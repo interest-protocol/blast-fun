@@ -88,7 +88,7 @@ export function liveCoin(coin: PortfolioCoin, price: number | null | undefined):
     value_usd: dollars,
     // The digits the number prints as: its binary expansion can fall just short of a milestone and lose a tenth.
     value_usd_exact: exact && exactText(exact),
-    // Measured from the cost as shown. The percent is read from the exact cost (`coinGain`), never from these cents.
+    // Keep the API cent field for legacy consumers. The gain display uses both exact figures when available.
     pnl_usd: cost === null ? null : (value - cost).toFixed(2),
     pnl_multiple: null,
   };

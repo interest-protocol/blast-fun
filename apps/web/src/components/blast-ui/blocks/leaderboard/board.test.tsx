@@ -158,10 +158,7 @@ test("ranks accounts all time, with the podium, holdings and a dated stale figur
   const loss = host.querySelector('[data-stat="c:rekt"] strong')!;
   assert.equal(loss.getAttribute("title"), "−$1,230.75");
   assert.match(loss.className, /loss/);
-  assert.match(
-    host.textContent!,
-    /PnL, all time: realized \+ unrealized across linked wallets on Blast coins, in USD · Updates every minute/,
-  );
+  assert.doesNotMatch(host.textContent!, /Updates every minute/);
 });
 
 test("ties share their rank, a null rank or figure reads as a dash, and only gains take the podium", async (t) => {

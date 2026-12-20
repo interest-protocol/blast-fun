@@ -1,6 +1,10 @@
 import { createContext, useContext } from "react";
-import { isAccount, type Owner } from "./scores";
+import type { SalePoint } from "../profile/sale-trace.ts";
+import type { Player, AccountPlayer } from "./scores";
 import type { SmartMoneyFill } from "@blast/core/modules/social/contracts/smart-money.ts";
+
+type ReadSaleHour = (coin: string, end: number, signal: AbortSignal) => Promise<readonly SalePoint[] | null>;
+export const SaleHourContext = createContext<ReadSaleHour | null>(null);
 
 type ShareAccount = {
   account_id: string;
@@ -9,11 +13,13 @@ type ShareAccount = {
 };
 export const TradeOwnerContext = createContext<ShareAccount | null>(null);
 
-/** The signed-in account's id when this trade is its own to export. */
-export function useTradeOwner(p: Owner, t: SmartMoneyFill) {
+export type CardOwner = Player | Pick<AccountPlayer, "callsign" | "wallet" | "avatarUrl" | "rank" | "pnlUsd">;
+
+/** Publishing is owner-only. Anyone may save an attributed public receipt. */
+export function useTradeOwner(p: CardOwner, t: SmartMoneyFill) {
   const account = useContext(TradeOwnerContext);
   if (!account) return null;
-  if (isAccount(p))
+  if (p.wallet === null)
     return account.callsign === p.callsign &&
       t.wallet === null &&
       t.callsign === p.callsign

@@ -83,8 +83,9 @@ for (const frame of ["desktop", "phone"] as const) {
     await rankings.getByRole("link").nth(9).waitFor();
     assert.equal(await rankings.getByRole("link").count(), 10);
     const strip = (await rankings.boundingBox())!;
-    assert.ok(strip.y >= (frame === "phone" ? 48 : 64) && strip.y + strip.height <= (await toggle.boundingBox())!.y,
-      `Top 10 opens between header and toolbar at ${strip.y}px`);
+    const button = (await toggle.boundingBox())!;
+    assert.ok(frame === "phone" ? strip.y >= 48 && strip.y + strip.height <= button.y : strip.y >= button.y + button.height,
+      `Top 10 stays clear of navigation at ${strip.y}px`);
     await toggle.click();
     await rankings.waitFor({ state: "detached" });
   });
@@ -118,4 +119,30 @@ test("phone: wide Trending tiles keep their ring and grid progress stays with it
       progress.top >= art.bottom && progress.top - art.bottom <= 16;
   }));
   assert.ok(gaps.every(Boolean), "each progress bar sits directly below its artwork");
+});
+
+test("desktop: a coin preview stays beside the row over Buy and the tabs hold still", async t => {
+  const { page, row } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  await row("AUG").first().waitFor();
+  await page.locator("button[data-header-profile]:visible").first().waitFor();
+  const item = page.locator('.k-qb[data-t="AUG"]:visible').first();
+  const risk = page.getByText("Holder risk");
+  await item.locator(".lr2-lnk").hover();
+  await risk.waitFor();
+  const before = await risk.boundingBox();
+  await item.locator(".k-qbuy").hover();
+  await page.getByText(/Buy .* in one tap/).first().waitFor();
+  assert.deepEqual(await risk.boundingBox(), before);
+  assert.equal(await item.locator("[data-signals] > svg").isVisible(), false);
+  const tab = page.getByRole("tab", { name: /Launches/ });
+  await tab.hover();
+  await risk.waitFor({ state: "hidden" });
+  const position = await tab.boundingBox();
+  await page.getByRole("button", { name: "Top 10", exact: true }).click();
+  await page.getByRole("navigation", { name: "Top 10 trending coins" }).getByRole("link").first().waitFor();
+  assert.deepEqual(await tab.boundingBox(), position);
+  for (const name of ["Trending", "Theses", "Launches"]) {
+    await page.getByRole("tab", { name: new RegExp(name) }).click();
+    assert.equal((await tab.boundingBox())?.y, position?.y);
+  }
 });

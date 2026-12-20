@@ -91,11 +91,11 @@ export function WatchlistCardView({
   return (
     <div className={clsx("card", fadeCard.surface, styles.listCard)} data-aside-card="" aria-busy={status === "loading" || undefined}>
       <h3 className={styles.lcH}>
-        <span>Watchlist</span>
+        <span>Following</span>
         {total > 0 ? <span className={styles.num}>{total.toLocaleString("en-US")}</span> : null}
       </h3>
       {status === "error" && items.length === 0 ? (
-        <EmptyState action={<Button onClick={onRetry} size="sm">Try again</Button>} className={styles.compactEmpty} role="alert" row title="Your watchlist couldn’t load">
+        <EmptyState action={<Button onClick={onRetry} size="sm">Try again</Button>} className={styles.compactEmpty} role="alert" row title="Followed coins couldn’t load">
           {errorMessage ?? diagnosticMessage("Try again.")}
         </EmptyState>
       ) : (status === "ready" || status === "visitor") && items.length === 0 ? (
@@ -103,7 +103,7 @@ export function WatchlistCardView({
           action={status === "ready" ? <ButtonLink href="/presale" size="sm" variant="ghost">Browse presales</ButtonLink> : undefined}
           className={styles.compactEmpty}
           row
-          title="No saved presales"
+          title="No followed presales"
         />
       ) : null}
       {status === "loading" && items.length === 0 ? <WatchlistRowsSkeleton /> : null}

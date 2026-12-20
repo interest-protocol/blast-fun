@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
 import { QueryProvider } from "#web/lib/query/provider.tsx";
-import { HOME_DEFAULT_QUERY, type HomeCoinsPage, type HomeQuery, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_QUERY, HOME_PAGE_MAX, type HomeCoinsPage, type HomeQuery, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { CoinCard } from "./CoinCard";
 import { homeBuyRoute, homeCoinKey, tradeCoinOf } from "./home-model";
 import { CoinList, DiscoverList, type ListProps } from "./sources";
@@ -830,13 +830,13 @@ test("the held Top 10 keeps its matching disclosures until release", async (t) =
   const root = createRoot(host);
   t.after(async () => { await act(() => root.unmount()); host.remove(); client.clear(); });
   const now = Date.now();
-  const alpha = { ...coin, symbol: "ALPHA" };
-  const beta = { ...coin, symbol: "BETA", coin_type: "0x2::fixture::OTHER" };
+  const alpha = { ...coin, launch_id: "0xa", symbol: "ALPHA" };
+  const beta = { ...coin, launch_id: "0xb", symbol: "BETA", coin_type: "0x2::fixture::OTHER" };
   const page = (leader: HomeCoin, paid: HomeCoin): HomeCoinsPage => ({
     coins: [leader, { ...paid, promoted_until_ms: now + 60_000 }], total: 2, page: 1, pages: 1, next_cursor: null,
     window: "24h", clock_ms: now, as_of: { checkpoint: 1, timestamp_ms: now, lag_ms: 0 },
   });
-  const key = trendingPageOptions("24h", "trending", 10).queryKey;
+  const key = trendingPageOptions("24h", "trending", HOME_PAGE_MAX).queryKey;
   let current = page(alpha, beta);
   t.mock.method(globalThis, "fetch", async () => Response.json(current));
   client.setQueryData(key, current);
@@ -855,4 +855,12 @@ test("the held Top 10 keeps its matching disclosures until release", async (t) =
   assert.match(paidLine(), /#2.*BETA/, "the held leader cannot inherit a live paid mark");
   await act(() => strip.dispatchEvent(testEvent("pointerout", { pointerType: "mouse", relatedTarget: host })));
   assert.match(paidLine(), /#2.*ALPHA/);
+  await act(async () => {
+    const other = { ...coin, coin_type: "0x3::fixture::EXTERNAL", symbol: "EXTERNAL" };
+    current = page(other, beta);
+    client.setQueryData(key, current);
+    await settleQueries(client);
+  });
+  assert.doesNotMatch(strip.textContent!, /EXTERNAL/);
+  assert.match(paidLine(), /#2.*BETA/, "filtering a non-launch preserves the source rank and its disclosure");
 });

@@ -1,15 +1,18 @@
 "use client";
 
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { PendingStatus, SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
-import Image from "next/image";
-import { useEffect, useId, useRef, useState } from "react";
+import { KitSheet, KitSheetHeader, KitSheetPopup } from "#web/components/blast-ui/kit/KitSheet.tsx";
+import { KitDialogHeader } from "#web/components/blast-ui/kit/KitDialog.tsx";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { referralPath } from "@blast/core/modules/social/referrals/contracts.ts";
 import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { useSocialViewer } from "../SignInGate";
 import { sharePnlCardOnX } from "./pnl-card-sharing";
-import { usePnlCardImage, usePnlReplay, type CardImage } from "./use-pnl-card-image.tsx";
+import { usePnlReplay } from "./use-pnl-replay.ts";
+import { usePnlCardImage, type CardImage } from "#web/components/blast-ui/blocks/profile/use-pnl-card-image.tsx";
 import { pnlCardDescription, type PnlCard } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
 import { SHARE_H, SHARE_W } from "#web/components/blast-ui/blocks/profile/replay-export.ts";
 import { PnlReplayCard } from "#web/components/blast-ui/blocks/profile/PnlReplayCard.tsx";
@@ -23,12 +26,12 @@ const MAKING = "Making your replay video";
 /** Download and Share hand on the replay video once it is recorded; the PNG when there is no video. */
 function SaveActions({ file, recording, sharing, share }: Readonly<{ file: CardImage; recording: boolean; sharing: boolean; share: () => void }>) {
   if (recording) return <>
-    <KitButton variant="line" disabled><LoadingIndicator label={MAKING}>Download</LoadingIndicator></KitButton>
+    <KitButton variant="line" disabled><LoadingIndicator label={MAKING}>Video</LoadingIndicator></KitButton>
     <KitButton variant="line" disabled><LoadingIndicator label={MAKING}>Share</LoadingIndicator></KitButton>
   </>;
   const canShare = typeof navigator !== "undefined" && navigator.canShare?.({ files: [file.file] });
   return <>
-    <a className="btn btn-line" download={file.file.name} href={file.url}>Download</a>
+    <KitButtonLink variant="line" prefetch={false} download={file.file.name} href={file.url}>{file.file.type === "video/mp4" ? "Video" : "PNG"}</KitButtonLink>
     {canShare ? <KitButton variant="line" disabled={sharing} onClick={share}>{sharing ? <LoadingIndicator label="Sharing card">Share</LoadingIndicator> : "Share"}</KitButton> : null}
   </>;
 }
@@ -40,6 +43,7 @@ function CardActions({ image, video, recording, sharing, status, share, shareOnX
   return <SheetCta className={styles.pnlCardActions}>
     {image ? <>
       <KitButton variant="primary" disabled={sharing} onClick={shareOnX}>{sharing ? <LoadingIndicator label="Preparing your card link">Share on X</LoadingIndicator> : "Share on X"}</KitButton>
+      {video || recording ? <KitButtonLink variant="line" prefetch={false} download={image.file.name} href={image.url}>PNG</KitButtonLink> : null}
       <SaveActions file={video ?? image} recording={recording} sharing={sharing} share={share} />
     </> : status === FAILED ? <KitButton variant="line" onClick={retry}>Retry card</KitButton> : null}
   </SheetCta>;
@@ -50,7 +54,9 @@ function CardPreview({ card, failed, image, replay }: Readonly<{ card: PnlCard; 
   if (replay) return <div className={styles.pnlReplayFit}><PnlReplayCard replay={replay} /></div>;
   if (replay === undefined) return <div className={styles.pnlReplayFit}><div aria-busy className={styles.pnlReplaySlot}><SkeletonBox className={styles.pnlCardSkeleton} /><PendingStatus label="Loading your trades" /></div></div>;
   return <div aria-busy={!image && !failed} className={styles.pnlCardCanvas}>
-    {image ? <Image alt={pnlCardDescription(card)} className={styles.pnlCardPreview} height={SHARE_H} src={image.url} unoptimized width={SHARE_W} /> : failed ? null : <><SkeletonBox className={styles.pnlCardSkeleton} /><PendingStatus label="Creating PnL card" /></>}
+    {/* A browser-only object URL. It never goes to the image optimizer. */}
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    {image ? <img alt={pnlCardDescription(card)} className={styles.pnlCardPreview} height={SHARE_H} src={image.url} width={SHARE_W} /> : failed ? null : <><SkeletonBox className={styles.pnlCardSkeleton} /><PendingStatus label="Creating PnL card" /></>}
   </div>;
 }
 
@@ -60,7 +66,32 @@ function cardLabel(card: PnlCard) {
   return card.days ? "All linked wallets · " + card.days + " days" : "All linked wallets · Since launch";
 }
 
-export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard; onClose: () => void }>) {
+type CardProps = Readonly<{ card: PnlCard; onClose: () => void }>;
+
+export default function PnlCardSheet({ card: snapshot, avatar, publicOnly, onClose }: CardProps & { avatar?: string | null; publicOnly?: boolean }) {
+  const card = useMemo(() => avatar ? { ...snapshot, avatar } : snapshot, [avatar, snapshot]);
+  return publicOnly ? <PublicCardSheet card={card} onClose={onClose} /> : <OwnerCardSheet card={card} onClose={onClose} />;
+}
+
+/** Only the visible profile figures. The replay and publishing endpoints belong to the signed-in viewer. */
+function PublicCardSheet({ card, onClose }: CardProps) {
+  const phone = usePhoneLayout();
+  const [open, setOpen] = useState(true);
+  const [attempt, retry] = useState(0);
+  const filename = "blast-pnl-" + card.callsign + ".png";
+  const { image, failed } = usePnlCardImage(card, null, filename + "#" + attempt, filename);
+  const title = "@" + card.callsign + " · PnL card";
+  return <KitSheet open={open} onOpenChange={setOpen} onOpenChangeComplete={next => { if (!next) onClose(); }}>
+    <KitSheetPopup formLayout={phone ? "sheet" : "wideDialog"}>
+      {phone ? <KitSheetHeader title={title} /> : <KitDialogHeader title={title} />}
+      <CardPreview card={card} failed={failed} image={image} replay={null} />
+      {image && <KitButtonLink variant="primary" prefetch={false} download={image.file.name} href={image.url}>Download PNG</KitButtonLink>}
+      {failed && <KitButton variant="line" onClick={() => retry(n => n + 1)}>Retry card</KitButton>}
+    </KitSheetPopup>
+  </KitSheet>;
+}
+
+function OwnerCardSheet({ card, onClose }: CardProps) {
   const viewer = useSocialViewer();
   const heading = useId();
   const shareRequest = useRef<AbortController | null>(null);
@@ -116,8 +147,7 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
     {/* Below the card, so the whole replay and its controls fit one short phone screen. */}
     <p className={styles.pnlNote}>
       {card.returnText ? card.days ? "Return on opening value plus purchases. " : "Return on total purchases. " : null}
-      {card.values?.length ? "Line shows trading PnL over the selected period. " : null}
-      {video || recording ? "Download and Share give you the replay as a video. " : null}Share on X creates a public card link.
+      Share on X creates a public card link.
     </p>
     <p aria-live="polite" className={styles.pnlNote} role="status">{status === "Creating PnL card…" || sharing ? <span className="sr">{status}</span> : status}</p>
     <CardActions image={image} video={video} recording={recording} retry={() => { setStatus(""); setAttempt(attempt + 1); }} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} status={status} />

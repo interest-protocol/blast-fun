@@ -288,7 +288,7 @@ test("collapsed Coins retains only the displayed marks, stops reading, and opens
     assert.equal(state.panels[state.visible_order[0]!]!.active_namespace, "coin");
     await page.click("Expand discovery");
     assert.ok(!document.querySelector('nav[aria-label="Coins shortcuts"]'));
-    await page.click("Saved");
+    await page.click("Followed coins");
     await page.click("Collapse discovery");
     assert.ok(!document.querySelector('nav[aria-label="Coins shortcuts"]'), "a signed-out list cannot retain public-source icons");
   } finally {
@@ -428,8 +428,8 @@ test("a guest Following source stays private and does not fall back to public di
     assert.match(document.body.textContent!, /Sign in to see who you follow/);
     assert.equal(page.requests.length, before);
     assert.equal(document.querySelector('[aria-label="Open KSTL in Focus"]'), null);
-    await page.click("Saved");
-    assert.match(document.body.textContent!, /Sign in to see your watchlist/);
+    await page.click("Followed coins");
+    assert.match(document.body.textContent!, /Sign in to see coins you follow/);
     assert.equal(page.requests.length, before);
   } finally {
     await page.dispose();
@@ -596,15 +596,15 @@ test("All ecosystem coins lists every curated coin without a tracked pool a page
     await page.click("All");
     assert.equal(region(), null);
     assert.deepEqual(listed().slice(0, 2), ["ACTV", "SUI"]);
-    // On Saved, All is the checked choice: picking it again keeps Saved, and leaving Ecosystem returns to Saved.
+    // All keeps Followed coins selected. Leaving Ecosystem returns to the same list.
     const pressed = () => [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed="true"]')].map((button) => button.textContent);
-    await page.click("Saved");
+    await page.click("Followed coins");
     await page.click("All");
-    assert.ok(pressed().includes("Saved"));
+    assert.ok(pressed().includes("Followed coins"));
     await page.click("Ecosystem");
     await page.click("All");
     assert.equal(region(), null);
-    assert.ok(pressed().includes("Saved"));
+    assert.ok(pressed().includes("Followed coins"));
   } finally {
     await page.dispose();
   }
@@ -1080,10 +1080,10 @@ test("authenticated Watchlist loads scoped ids and public by-id facts only while
     },
   );
   try {
-    await page.click("Saved");
+    await page.click("Followed coins");
     await page.settle();
     assert.match(document.body.textContent!, /KSTL/);
-    assert.doesNotMatch(document.body.textContent!, /most recently saved/);
+    assert.doesNotMatch(document.body.textContent!, /most recently followed/);
     const ids = reads.find(
       (read) => read.url === "/api/social/me/watchlist/keys",
     );
@@ -1141,12 +1141,12 @@ test("Watchlist explains its first 50 saved assets and where to find the rest", 
     },
   );
   try {
-    await page.click("Saved");
+    await page.click("Followed coins");
     await page.settle();
     assert.deepEqual(requested, [saved.slice(0, 50)]);
     assert.match(
       document.body.textContent!,
-      /Showing your 50 most recently saved\. Older saved sales are on the presales page’s Watchlist\./,
+      /Showing your 50 most recently followed coins\. Find older presales under Following\./,
     );
     assert.ok(document.querySelector('[aria-label="Open KSTL in Focus"]'));
     assert.equal(page.store.getSnapshot().visible_order.length, 0);
@@ -1187,18 +1187,18 @@ test("Watchlist empty wording covers only the first 50 when an available saved a
     },
   );
   try {
-    await page.click("Saved");
+    await page.click("Followed coins");
     await page.settle();
     assert.deepEqual(requested, [saved.slice(0, 50)]);
     assert.match(
       document.body.textContent!,
-      /No available coins among your 50 most recently saved/,
+      /No available coins among your 50 most recently followed/,
     );
     assert.doesNotMatch(
       document.body.textContent!,
-      /No available coins in your watchlist/,
+      /No followed coins available/,
     );
-    assert.match(document.body.textContent!, /Older saved sales are on the presales/);
+    assert.match(document.body.textContent!, /Find older presales under Following/);
     assert.equal(document.querySelector('[aria-label="Open KSTL in Focus"]'), null);
   } finally {
     await page.dispose();
@@ -1225,13 +1225,13 @@ test("Watchlist with exactly 50 saved assets has no coverage cap notice", async 
     },
   );
   try {
-    await page.click("Saved");
+    await page.click("Followed coins");
     await page.settle();
     assert.match(
       document.body.textContent!,
-      /No available coins in your watchlist/,
+      /No followed coins available/,
     );
-    assert.doesNotMatch(document.body.textContent!, /most recently saved/);
+    assert.doesNotMatch(document.body.textContent!, /most recently followed/);
   } finally {
     await page.dispose();
   }

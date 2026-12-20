@@ -557,7 +557,7 @@ function PersonalCoins({
   const { owner } = useWorkspace();
   const run = useShellActions();
   const what =
-    controls.source === "following" ? "who you follow" : "your watchlist";
+    controls.source === "following" ? "who you follow" : "coins you follow";
   if (viewer.sessionPending) return <CoinsPending />;
   if (
     owner.kind !== "account" ||
@@ -658,11 +658,11 @@ function WatchlistCoins({
   );
   if (snapshot.status === "error")
     return (
-      <LoadFailed onRetry={retry} title="Your watchlist could not load" />
+      <LoadFailed onRetry={retry} title="Followed coins could not load" />
     );
   if (snapshot.status !== "ready") return <CoinsPending />;
   if (!ids.length)
-    return <EmptyState compact role="status" title="No saved coins" action={<Button variant="ghost" size="sm" type="button" onClick={browse}>Browse coins</Button>} />;
+    return <EmptyState compact role="status" title="No followed coins" action={<Button variant="ghost" size="sm" type="button" onClick={browse}>Browse coins</Button>} />;
   const pages = Math.max(
     1,
     Math.ceil((read.data?.coins.length ?? 0) / controls.rows),
@@ -685,8 +685,7 @@ function WatchlistCoins({
     <>
       {limited && (
         <p className={styles.note}>
-          Showing your {HOME_COINS_MAX_IDS} most recently saved. Older saved
-          sales are on the presales page’s Watchlist.
+          Showing your {HOME_COINS_MAX_IDS} most recently followed coins. Find older presales under Following.
         </p>
       )}
       <CoinsResult
@@ -694,12 +693,12 @@ function WatchlistCoins({
         read={{ data, isError: read.isError, isFetching: read.isFetching, isPlaceholderData: read.isPlaceholderData, refetch: read.refetch }}
         viewKey={`watchlist:${controls.window}:${page}:${controls.rows}`}
         empty={<EmptyState compact role="status" title={limited
-          ? `No available coins among your ${HOME_COINS_MAX_IDS} most recently saved`
-          : "No available coins in your watchlist"} />}
+          ? `No available coins among your ${HOME_COINS_MAX_IDS} most recently followed coins`
+          : "No followed coins available"} />}
       />
       {read.data?.missing.map((id) => (
         <p key={id}>
-          Saved asset unavailable. <span className={styles.visuallyHidden}>{id}</span>
+          Followed coin unavailable. <span className={styles.visuallyHidden}>{id}</span>
         </p>
       ))}
     </>
@@ -869,7 +868,7 @@ function DiscoveryCategories({ searching, state, change, ecosystem }: DiscoveryC
             <div className={styles.categories} role="group" aria-label="Discover coins">
               <Button variant="segment" size="xs" type="button" aria-pressed={shown && state.source === "discover" && state.sort === "trending"} onClick={() => change({ ...state, source: "discover", sort: "trending" })}>Trending</Button>
               <Button variant="segment" size="xs" type="button" aria-pressed={shown && state.source === "discover" && state.sort === "newest"} onClick={() => change({ ...state, source: "discover", sort: "newest" })}>New</Button>
-              <Button variant="segment" size="xs" type="button" aria-pressed={shown && state.source === "watchlist"} onClick={() => change({ ...state, source: "watchlist" })}>Saved</Button>
+              <Button variant="segment" size="xs" type="button" aria-pressed={shown && state.source === "watchlist"} onClick={() => change({ ...state, source: "watchlist" })}>Followed coins</Button>
             </div>
   );
 }
@@ -885,7 +884,7 @@ function MoreCoinLists({ state, change, ecosystem, showEcosystem }: DiscoveryCho
                   // The menu reports a pick of the checked option too; it changes nothing.
                   if (value === current) return;
                   if (value === "ecosystem") showEcosystem();
-                  // All returns to the tabs' list: Saved stays Saved, Following and Relevant go back to Trending.
+                  // All returns to the tabs' list: Followed coins stays selected, Following and Relevant go back to Trending.
                   else if (value === "more") change({ ...state, source: state.source === "following" ? "discover" : state.source, sort: state.sort === "relevant" ? "trending" : state.sort });
                   else change({ ...state, source: value === "following" ? "following" : "discover", ...(value === "relevant" ? { sort: "relevant" } : {}) });
                 }}

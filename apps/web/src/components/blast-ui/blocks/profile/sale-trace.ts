@@ -21,3 +21,8 @@ export function saleTrace(points: readonly SalePoint[]) {
   const direction = change === 0n ? "Flat" : change > 0n ? "Price up" : "Price down";
   return { first, last, line, direction };
 }
+
+// The candle containing the sale can include prices after it. Exclude it entirely.
+export function saleHourEnd(timestampMs: number) {
+  return Math.floor(timestampMs / 60_000) * 60_000;
+}

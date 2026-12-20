@@ -14,7 +14,7 @@ import type { Locator, Page } from "playwright-core";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
 
-import { openHome, stub, type Frame, type Home, type HomeOptions } from "../lib/home.ts";
+import { openHome, stub, waitForDesktopToolbar, type Frame, type Home, type HomeOptions } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
@@ -62,6 +62,7 @@ async function openPosts(t: TestContext, frame: Frame, options: HomeOptions & { 
   // Both screens mount only the open tab: the posts' pools join the socket Launches opened, with no new
   // "fresh" status, so `live()` resolves only if the socket was fresh before the switch.
   if (options.waitForLive !== false) await home.live();
+  if (frame === "desktop") await waitForDesktopToolbar(home.page);
   await home.page.getByRole("tab", { name: "Theses", exact: true }).click();
   const panel = home.page.getByRole("tabpanel", { name: "Theses" });
   const first = home.page.locator("article[data-pid]").first();
@@ -257,7 +258,7 @@ for (const frame of FRAMES) {
     await toggle.click();
     await eventually(async () => (await posts.ids()).length === 4, "all trades");
     assert.deepEqual(await posts.ids(), [MOON_POST, "a:950:1:0:0", "a:900:1:0:0", "a:899:1:0:0"]);
-    await posts.page.getByRole("button", { name: "Show fewer trades for $MOON" }).click();
+    await posts.page.getByRole("button", { name: "Hide additional trades for $MOON" }).click();
     assert.deepEqual(await posts.ids(), [MOON_POST, "a:900:1:0:0", "a:899:1:0:0"]);
     assert.deepEqual(cursors, ["more-trades", "more-posts"]);
   });

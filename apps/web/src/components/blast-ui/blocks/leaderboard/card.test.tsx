@@ -33,6 +33,7 @@ const aliases = registerHooks({
     return next(specifier, context);
   },
 });
+const { saleReplay } = await import("./sale-replay.ts");
 const { TradeCard } = await import("./TradeCard.tsx");
 const { TradeOwnerContext } = await import("./card-session.ts");
 test.after(() => aliases.deregister());
@@ -91,8 +92,9 @@ test("an account's card names its callsign, rank and board figure, with no SuiNS
   assert.match(art.textContent!, /RANK #01/);
   assert.doesNotMatch(art.textContent!, /0x/);
   assert.doesNotMatch(art.outerHTML, /0x/);
-  assert.equal(client.getQueryCache().getAll().length, 0);
-  assert.equal(button(host, "Download"), undefined);
+  assert.equal(client.getQueryCache().getAll().length, 1, "only the pre-sale price query");
+  assert.ok(host.querySelector('[aria-label="Download trade card"]') ?? button(host, "Retry export"));
+  assert.equal(button(host, "Post on X"), undefined);
 
   // A stale or hidden board figure leaves the line out.
   await render(<TradeCard p={{ ...mira, pnlUsd: null }} t={accountSale} />);
@@ -102,7 +104,7 @@ test("an account's card names its callsign, rank and board figure, with no SuiNS
   );
 });
 
-test("only the signed-in account exports its card, and its post links the profile", async (t) => {
+test("anyone can download an attributed receipt, only the owner can post it", async (t) => {
   const urls = opened(t);
   const { host, render } = await mount(t);
   const own = { account_id: "a1", callsign: "mira", wallets: [] };
@@ -110,15 +112,20 @@ test("only the signed-in account exports its card, and its post links the profil
     ...own,
     callsign: "kai",
   });
-  assert.equal(button(host, "Download"), undefined);
+  assert.ok(host.querySelector('[aria-label="Download trade card"]') ?? button(host, "Retry export"));
+  assert.equal(button(host, "Post on X"), undefined);
   await render(
     <TradeCard p={mira} t={{ ...accountSale, wallet: winner.wallet }} />,
     own,
   );
-  assert.equal(button(host, "Download"), undefined);
+  assert.equal(host.querySelector('[aria-label="Download trade card"]'), null);
+  assert.equal(button(host, "Retry export"), undefined);
+  assert.equal(button(host, "Post on X"), undefined);
 
   await render(<TradeCard p={mira} t={accountSale} />, own);
-  assert.ok(button(host, "Download"));
+  // The DOM fixture has no canvas encoder. Anyone can retry when export fails.
+  assert.ok(host.querySelector('[aria-label="Download trade card"]') ?? button(host, "Retry export"));
+  assert.ok(button(host, "Post on X"));
   await act(async () => {
     button(host, "Post on X")!.dispatchEvent(testEvent("click"));
   });
@@ -144,4 +151,18 @@ test("a wallet's card still posts its transaction", async (t) => {
     button(host, "Post on X")!.dispatchEvent(testEvent("click"));
   });
   assert.match(urls[0]!.searchParams.get("url")!, new RegExp(sale.digest));
+});
+
+test("a sale replays only the available candle closes and keeps realized PnL fixed", async () => {
+  const { replayFrame, canPlay } = await import("../profile/pnl-replay.ts");
+  const props = { p: mira, t: accountSale };
+  const replay = saleReplay(props, "@mira", [{minute: 0, close: "1"}, {minute: 59, close: "3"}]);
+  assert.equal(replayFrame(replay, .5).value, 2);
+  assert.equal(replayFrame(replay, 0).pnl, replayFrame(replay, 1).pnl);
+  assert.ok(replay.line.at(-1)!.at <= accountSale.timestampMs);
+  const thin = saleReplay(props, "@mira", null);
+  assert.deepEqual(thin.line, []);
+  assert.equal(canPlay(thin), true);
+  assert.equal(thin.sale?.cost, 200);
+  assert.equal(thin.sale?.proceeds, 884.52);
 });

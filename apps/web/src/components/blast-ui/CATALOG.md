@@ -2045,12 +2045,12 @@ Home's Search launcher and centered results dialog.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-tabs` | List row (board) | desktop |
-| `desktop-tabs-held-order` | Positions selected and Tabs open | desktop |
+| `desktop-tabs-held-order` | Positions selected and Display open | desktop |
 | `desktop-tabs-grid-filtered` | List row on Trending, grid view, a range set, Posts has news | desktop |
 | `desktop-tabs-trending-sorted` | List row, Trending sorted by Market cap | desktop |
 | `desktop-tabs-posts` | List row, Posts (no view switch, no filters) | desktop |
-| `desktop-tabs-order` | Tabs popover open | desktop |
-| `desktop-tabs-order-changed` | Tabs popover, order changed | desktop |
+| `desktop-tabs-order` | Display dialog open | desktop |
+| `desktop-tabs-order-changed` | Display dialog, order changed | desktop |
 
 ### DesktopTrending
 
@@ -2556,8 +2556,6 @@ Launch market caps and required funds.
 
 [blocks/leaderboard/TradeCard.tsx](blocks/leaderboard/TradeCard.tsx) · examples [blocks/leaderboard/TradeCard.example.tsx](blocks/leaderboard/TradeCard.example.tsx) · `/dev/ui#blocks/leaderboard/TradeCard`
 
-A sale as a shareable card, named by its wallet or by its account.
-
 | Example | Title | Frame |
 | --- | --- | --- |
 | `leaderboard-card-owner` | Share my trade | both |
@@ -2565,6 +2563,14 @@ A sale as a shareable card, named by its wallet or by its account.
 | `leaderboard-card-loss` | Losing trade | both |
 | `leaderboard-card-account` | Account’s trade | both |
 | `leaderboard-card-account-owner` | Share my account’s trade | both |
+
+### TradeCardButton
+
+[blocks/leaderboard/TradeCardButton.tsx](blocks/leaderboard/TradeCardButton.tsx) · examples [blocks/leaderboard/TradeCardButton.example.tsx](blocks/leaderboard/TradeCardButton.example.tsx) · `/dev/ui#blocks/leaderboard/TradeCardButton`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `profile-trade-card-button` | Download a public trade | both |
 
 ### art
 

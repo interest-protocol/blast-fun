@@ -36,10 +36,10 @@ test("an unknown entry never turns market value into profit", () => {
   assert.deepEqual(holderLine({ ...HELD, basis_usd: null, basis_usd_exact: undefined }, SUPPLY, "84000"), { value: "$840", basis: null });
 });
 
-test("a small position's percent comes from the cost before its rounding to cents", () => {
-  // $0.17357 paid, $0.17517 now: +0.9%, where the cents' $0.17 would read +3%. The dollars still add up as shown.
+test("a small position uses the same unrounded cost for dollars and percent", () => {
+  // $0.17357 paid, $0.17517 now: +0.9%, where the cents' $0.17 would read +3%.
   const small = { basis_usd: "0.17", basis_usd_exact: "0.17357", tracked_balance: "10000000000" };
-  assert.deepEqual(holderLine(small, SUPPLY, "17.517"), { value: "$0.1752", basis: "$0.17", entry: "$17.36", pnl: "+$0.01", percent: "+0.9%", tone: "up" });
+  assert.deepEqual(holderLine(small, SUPPLY, "17.517"), { value: "$0.1752", basis: "$0.1736", entry: "$17.36", pnl: "+<$0.01", percent: "+0.9%", tone: "up" });
   // Until the read carries that cost: no percent, rather than a wrong one.
   const cents = holderLine({ ...small, basis_usd_exact: undefined }, SUPPLY, "17.517");
   assert.deepEqual([cents?.pnl, cents?.percent, cents?.tone], ["+$0.01", null, "up"]);
@@ -67,4 +67,17 @@ test("X69: a cost of $0.0042 rounded to $0.00 still has its cost, entry, gain an
   // Until the read carries the exact cost, the cost is still known to be under a cent.
   assert.deepEqual(holderLine({ ...x69, basis_usd_exact: undefined }, supply, "24273"),
     { value: "$0.0124", basis: "<$0.01", entry: "—", pnl: "—", percent: null, tone: "flat" });
+});
+
+test("cent rounding cannot distort gains, break-even or losses", () => {
+  const small = { ...HELD, basis_usd: "0.02", basis_usd_exact: "0.016" };
+  assert.deepEqual(holderLine(small, SUPPLY, "3.4"), {
+    value: "$0.034", basis: "$0.016", entry: "$1.6", pnl: "+$0.018", percent: "+112.5%", tone: "up",
+  });
+  assert.deepEqual(holderLine(small, SUPPLY, "1.6"), {
+    value: "$0.016", basis: "$0.016", entry: "$1.6", pnl: "$0", percent: "0.0%", tone: "flat",
+  });
+  const loss = holderLine({ ...small, basis_usd_exact: "0.024" }, SUPPLY, "1.1");
+  assert.deepEqual([loss?.basis, loss?.pnl, loss?.percent], ["$0.024", "−$0.013", "−54.1%"]);
+  assert.deepEqual(holderLine({ ...small, basis_usd: null }, SUPPLY, "3.4"), { value: "$0.034", basis: null });
 });

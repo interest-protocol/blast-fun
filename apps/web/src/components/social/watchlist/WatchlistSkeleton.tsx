@@ -26,12 +26,12 @@ export function PortfolioRailLoading() {
   return (
     <div
       aria-busy="true"
-      role="status" aria-label="Loading watchlist"
+      role="status" aria-label="Loading followed coins"
       className={clsx("card", fadeCard.surface, styles.listCard)}
       data-route-loading="rail"
     >
       <h3 className={styles.lcH}>
-        <span>Watchlist</span>
+        <span>Following</span>
       </h3>
       <WatchlistRowsSkeleton />
     </div>

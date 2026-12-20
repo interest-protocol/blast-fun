@@ -12,9 +12,9 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-tabs-held-order",
-    title: "Positions selected and Tabs open",
+    title: "Positions selected and Display open",
     frame: "desktop",
-    height: 340,
+    height: 480,
     render: () => <TabsRowExample held orderOpen />,
   },
   {
@@ -40,16 +40,16 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-tabs-order",
-    title: "Tabs popover open",
+    title: "Display dialog open",
     frame: "desktop",
-    height: 340,
+    height: 480,
     render: () => <TabsRowExample orderOpen />,
   },
   {
     id: "desktop-tabs-order-changed",
-    title: "Tabs popover, order changed",
+    title: "Display dialog, order changed",
     frame: "desktop",
-    height: 340,
+    height: 480,
     render: () => <TabsRowExample order={["trending", "launches", "posts"]} orderOpen />,
   },
 ];

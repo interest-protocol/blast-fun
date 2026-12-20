@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { EyeIcon, EyeOffIcon, WalletIcon } from "../../Icons.tsx";
 import { shortAddress } from "@blast/core/web/format.ts";
+import { PayMark } from "../trade/PayMark.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import styles from "./ActiveWalletCard.module.css";
@@ -11,7 +12,7 @@ export type WalletHolding = Readonly<{
   key: string;
   /** "SUI", "USDC", "Coins". */
   label: string;
-  /** Whole units ("1.25 SUI"); left out for a dollar-only bucket such as Coins. */
+  /** Whole units ("1.25"); left out for a dollar-only bucket such as Coins. */
   amount?: string;
   /** Its dollar value ("$2.10"); left out when unpriced. */
   value?: string | null;
@@ -22,7 +23,9 @@ function Holdings({ holdings }: Readonly<{ holdings: readonly WalletHolding[] }>
   return (
     <dl className={styles.holdings}>
       {holdings.map(item => <div key={item.key} className={styles.holding}>
-        <dt>{item.label}</dt>
+        <dt>{item.key === "sui" || item.key === "usdc"
+          ? <span role="img" aria-label={item.label} title={item.label}><PayMark pay={item.key} size={16} /></span>
+          : item.label}</dt>
         <dd>
           {item.value ? <b>{item.value}</b> : null}
           {item.amount ? <span>{item.amount}</span> : null}

@@ -91,14 +91,14 @@
 /* The foot's tools are quieter than the places. */
 .rail .nav.muted { color: var(--muted); }
 
-/* The current place: a flat tint with its icon in ink, as in the shell's rail; pink is for Launch, the action. */
+/* Current destination shares Home’s accent. */
 .nav[aria-current="page"] {
   color: var(--ink);
   background: var(--ink-tint-10);
 }
 /* Hovered, the current row keeps its tint: beats the kit's `[data-blast-ui] .nav:hover` 6% tint. */
 .rail .nav[aria-current="page"]:hover { background: var(--ink-tint-10); }
-.nav[aria-current="page"] > svg { stroke: var(--ink); }
+[data-blast-ui] .rail .nav[aria-current="page"], [data-blast-ui] .rail .nav[aria-current="page"] > svg { color:var(--pink-text); stroke:currentColor; }
 
 /*
  * Launch (Jose, 2026-12-08): a quiet outlined pill whose plus is the rail's one pink, so pink means an

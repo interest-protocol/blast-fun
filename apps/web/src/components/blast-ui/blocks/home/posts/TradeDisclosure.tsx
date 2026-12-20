@@ -11,8 +11,8 @@ export function TradeDisclosure({ post, handlers }: Readonly<{ post: PostView; h
   if (!moreTrades || !coin || !toggle) return null;
   const { count, buys, open } = moreTrades;
   const sells = count + 1 - buys;
-  const label = open ? "Show fewer trades" : `Show ${count} more ${count === 1 ? "trade" : "trades"}`;
-  const shown = open ? "Fewer trades" : `${count} more ${count === 1 ? "trade" : "trades"}`;
+  const label = open ? "Hide additional trades" : `Show ${count} more ${count === 1 ? "trade" : "trades"}`;
+  const shown = `${count + 1} trades`;
   return (
     <Evidence down={`${sells} ${sells === 1 ? "sell" : "sells"}`} up={`${buys} ${buys === 1 ? "buy" : "buys"}`}>
       <DisclosureButton aria-expanded={open} aria-label={`${label} for $${coin.symbol}`} onClick={() => toggle(id)} size="chip" variant="ghost">

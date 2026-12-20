@@ -70,7 +70,6 @@ function AssetList({ assets, owner }: Readonly<{ owner?: string; assets: SocialP
   return <>
     <div className={styles.bar}>
       <Seg className={toolbar.control} aria-label="PnL positions" items={FILTERS} fit value={filter} onValueChange={setFilter} />
-      <span>Since launch</span>
     </div>
     <div aria-hidden="true" className={styles.head} data-cards={owner ? "" : undefined}>
       <span>Coin</span><span>Realized</span><span>Unrealized</span><span>PnL</span><span />
@@ -90,12 +89,14 @@ export function AssetResults({ assets, owner }: Readonly<{ owner?: string; asset
   const phone = usePhoneLayout();
   const Popup = phone ? KitSheetPopup : KitDialogPopup;
   const Heading = phone ? KitSheetHeader : KitDialogHeader;
+  const priced = assets.filter(asset => asset.total_usd !== null || [asset.realized_usd, asset.unrealized_usd].some(value => value !== null && Number(value) !== 0));
+  if (!priced.length) return null;
   return <>
     <KitButton className={toolbar.action} aria-haspopup="dialog" onClick={() => setOpen(true)} size="sm" variant="line">PnL by coin</KitButton>
     {open ? <KitSheet open onOpenChange={next => { if (!next) setOpen(false); }}>
       <Popup className={styles.popup} {...(phone ? {} : { wide: true })}>
         <Heading title="PnL by coin" />
-        <AssetList assets={assets} owner={owner} />
+        <AssetList assets={priced} owner={owner} />
       </Popup>
     </KitSheet> : null}
   </>;

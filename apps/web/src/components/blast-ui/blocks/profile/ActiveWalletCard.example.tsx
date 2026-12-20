@@ -13,8 +13,8 @@ const actions = <>
   <AssetResults assets={pnl.assets} />
 </>;
 const holdings: WalletHolding[] = [
-  { key: "sui", label: "SUI", amount: "1.2481\u00a0SUI", value: "$2.10" },
-  { key: "usdc", label: "USDC", amount: "0.5\u00a0USDC", value: "$0.50" },
+  { key: "sui", label: "SUI", amount: "1.2481", value: "$2.10" },
+  { key: "usdc", label: "USDC", amount: "0.5", value: "$0.50" },
   { key: "coins", label: "Coins", value: "$1.22" },
 ];
 

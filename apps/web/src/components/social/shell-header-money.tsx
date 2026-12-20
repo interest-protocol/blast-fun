@@ -58,7 +58,7 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
   balances: Readonly<Record<QuickPay, string>> | null;
   portfolio: Pick<ReturnType<typeof usePortfolio>, "activeWallet" | "desktop" | "state">;
   onCashSwap: (key: string) => void;
-  preset: Readonly<{ anchor?: React.RefObject<HTMLButtonElement | null>; open: boolean; onOpenChange: (open: boolean) => void }>;
+  preset: Readonly<{ onSwap?: () => void; anchor?: React.RefObject<HTMLButtonElement | null>; open: boolean; onOpenChange: (open: boolean) => void }>;
 }>) {
   const { amountsHidden } = useShellPrefs();
   const accountState = useHeaderAccountState();

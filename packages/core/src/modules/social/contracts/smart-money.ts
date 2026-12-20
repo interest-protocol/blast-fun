@@ -46,6 +46,8 @@ export type SmartMoneyPage = {
   /** Absolute upper bound on browser reuse, from the original public wallet read. */
   reuseUntilMs?: number;
   checkpoint: string;
+  /** Publicly attributed trading wallets on the first all-outcomes profile page only. */
+  publicWallets?: string[];
   wallets: SmartMoneyScore[];
   trades: SmartMoneyFill[];
   next: string | null;

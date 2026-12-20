@@ -101,12 +101,12 @@ export function readableUsdPrice(raw: string): string {
  * before its rounding to cents, or a small position reads several points off. Tenths are cut, so a gain never rounds
  * up to a milestone, and a real move under a tenth reads `<0.1%`. Null when nothing was paid.
  */
-export function gainOver(value: Exact, cost: Exact): Readonly<{ dir: "up" | "down" | "flat"; pct: string }> | null {
+export function gainOver(value: Exact, cost: Exact): Readonly<{ dir: "up" | "down" | "flat"; pct: string; move: Exact }> | null {
   const gain = subtractExact(value, cost);
   const move = gain ?? subtractExact(cost, value);
   const ratio = move && divideExact(move, cost, 3);
   if (!move || !ratio) return null;
-  if (move.n === 0n) return { dir: "flat", pct: "0.0%" };
+  if (move.n === 0n) return { move, dir: "flat", pct: "0.0%" };
   const tenths = ratio.n === 0n ? "<0.1" : groupDigits(fixedExact(shiftExact(ratio, -2), 1));
-  return gain ? { dir: "up", pct: `+${tenths}%` } : { dir: "down", pct: `−${tenths}%` };
+  return gain ? { move, dir: "up", pct: `+${tenths}%` } : { move, dir: "down", pct: `−${tenths}%` };
 }

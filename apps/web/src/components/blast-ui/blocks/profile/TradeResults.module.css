@@ -1,19 +1,19 @@
 .feed { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(19rem,100%),1fr)); gap: .75rem; align-items: start; }
 .ticket { position: relative; min-width: 0; container-type: inline-size; }
-.sale summary, .cards summary { list-style: none; cursor: pointer; border-radius: var(--rd-l); }
-.sale summary::-webkit-details-marker, .cards summary::-webkit-details-marker { display: none; }
-.sale summary {
-  display: flex; flex-direction: column; justify-content: space-between;
+.cards summary { list-style: none; cursor: pointer; border-radius: var(--rd-l); }
+.cards summary::-webkit-details-marker { display: none; }
+.sale { border-radius: var(--rd-l); overflow: clip; }
+.sale > :first-child {
+  display: flex; flex-direction: column; justify-content: flex-start;
   position: relative; isolation: isolate; min-height: 14rem; padding: 1rem 1rem 0;
   box-sizing: border-box; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
 }
-.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; border-radius: var(--rd-l); }
+.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
 .mast { display: flex; align-items: center; gap: .5rem; line-height: 1.25rem; }
+.mast > :last-child:not(:nth-child(2)) { margin-inline-start: auto; }
 .mast b { font-size: 1rem; }
-.mast time, .more, .replay span { display: block; font-size: .8125rem; color: var(--on-art-muted); }
-.more { display: flex; align-items: center; min-height: 2.75rem; gap: .5rem; }
-.sale[open] .more span { transform: rotate(180deg); }
-.amount { display: block; width: 51%; line-height: 2rem; margin-block: .75rem; }
+.mast time, .replay span { display: block; font-size: .8125rem; color: var(--on-art-muted); }
+.amount { display: block; width: 51%; line-height: 2rem; margin-block: 1.5rem .75rem; }
 .amount b { font-family: var(--display); font-weight: 650; font-variant-numeric: tabular-nums; font-size: clamp(1.25rem,8.2cqi,2rem); letter-spacing: -.03em; }
 .amount small { display: block; margin-top: .25rem; font-size: 1rem; font-weight: 600; line-height: 1.25rem; }
 .amount[data-tone="up"] { color: var(--on-art-up); }
@@ -29,22 +29,46 @@
 @media (prefers-reduced-motion: no-preference) {
   :global(html:not([data-blast-motion="Off"])) .trace { animation: revealPrice .85s ease-out; }
 }
-.detail, .stats { font-size: .8125rem; color: var(--muted); }
+.detail, .stats { font-size: .9375rem; color: var(--muted); }
 .stats [data-tone="up"] { color: var(--up); }
 .stats [data-tone="down"] { color: var(--down); }
 .detail, .stats { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; padding-block: .75rem; }
+.receipt {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 1rem 1rem .25rem;
+  gap: .75rem;
+  background: var(--card);
+
+  color: var(--muted);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.receipt > span:first-child, .receipt .realized { grid-column: 1 / -1; }
+.receipt .realized b { display: inline; }
+.receipt b { display: block; margin-top: .25rem; font-size: 1.125rem; color: var(--ink); }
+.receipt a { display: flex; align-items: center; min-height: 2.75rem; color: var(--pink-text); }
+.receipt > :nth-child(3), .receipt > a + a { text-align: end; justify-content: flex-end; }
 .detail b { color: var(--ink); }
 .detail a { color: var(--pink-text); display: inline-flex; min-height: 2.75rem; align-items: center; }
-.stats { font-variant-numeric: tabular-nums; font-size: .875rem; margin-block-end: .5rem; }
+.stats { font-variant-numeric: tabular-nums; font-size: 1rem; font-weight: 600; margin-block-end: .5rem; }
 .stats [data-tone="up"] { margin-inline-start: auto; }
 .results { margin-block-end: 1.5rem; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem,100%),1fr)); gap: .75rem; }
 .cards details { min-width: 0; max-width: 22rem; }
 .cards img { display: block; width: 100%; height: auto; border-radius: var(--rd-l); }
 @media (hover: hover) and (pointer: fine) {
-  .sale summary:hover .more { color: var(--on-art); }
   .cards summary:hover { filter: brightness(1.08); }
 }
 @container profile (max-width: 22rem) {
   .stats { gap: .5rem; }
+}
+
+.wallet { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; margin-block-end: .75rem; padding: .5rem .75rem; border-radius: var(--rd-l); background: var(--card); font-variant-numeric: tabular-nums; }
+.wallet > :last-child { margin-inline-start: auto; }
+@container profile (max-width: 24rem) {
+  .wallet { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .wallet > :nth-child(2) { justify-self: end; }
+  .wallet > :nth-child(3) { justify-self: start; }
 }

@@ -67,7 +67,7 @@ test("UI-09: the list renders the design's rows, sorts and the empty and error s
   assert.match(words, /Presales/);
   assert.match(html, /aria-label="Filters, Ending soon"/);
   assert.doesNotMatch(words, /Fastest filling|Most backed|Backed by people you follow/);
-  assert.ok(!words.includes("Watchlist"), "no Watchlist chip without a watchlist");
+  assert.ok(!words.includes("Following only"), "no Watchlist chip without a watchlist");
   assert.match(words, /Tidal Known deployer TIDE Ends in 2m 99\.65% 398,600 USDC raised of a 400,000 USDC target, 99\.65 percent funded\. 398,600 of 400,000 USDC 2,216 backers/);
   assert.match(words, /Meridian Known deployer MRDN Audited Ends in 6h 13m 73\.68% 184,221 USDC raised of a 250,000 USDC target, 73\.68 percent funded\. 184,221 of 250,000 USDC 1,012 backers/);
   assert.match(words, /\d+ people you follow backed/);
@@ -75,11 +75,11 @@ test("UI-09: the list renders the design's rows, sorts and the empty and error s
   assert.match(html, /aria-label="Filters, Ending soon"/);
 
   const watch = renderToStaticMarkup(<PresalesList initial={live} nowMs={FIXTURE_NOW} sort="watch" status="live" view="list" watchlist={{ ids: new Set(), signedIn: true }} />);
-  assert.match(text(watch), /No saved presales yet/);
-  assert.match(text(watch), /Add to watchlist/);
+  assert.match(text(watch), /No followed presales yet/);
+  assert.match(text(watch), /Follow coin/);
   assert.match(text(watch), /Show all live presales/);
   const signedOutWatch = renderToStaticMarkup(<PresalesList initial={live} nowMs={FIXTURE_NOW} sort="ending" scope="watch" status="live" view="list" watchlist={{ ids: new Set(live.presales.map((sale) => sale.presale_id)), signedIn: false }} />);
-  assert.match(text(signedOutWatch), /Sign in to see your saved presales, or show all live presales ?\. Sign in/);
+  assert.match(text(signedOutWatch), /Sign in to see presales you follow, or show all live presales ?\. Sign in/);
   // One action per empty state: Show all is a link inside the sentence, to the unscoped list.
   const showAll = signedOutWatch.match(/<a class="[^"]*empty-link[^"]*" href="([^"]+)">show all live presales<\/a>/);
   assert.ok(showAll, "show all is an in-sentence link");

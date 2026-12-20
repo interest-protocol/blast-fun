@@ -35,21 +35,20 @@ export function holderLine(held: HeldCoin | null | undefined, supplyAtoms: bigin
   if (!cost.n) return { value: readableUsd(exactText(value)), basis: UNDER_A_CENT, entry: NO_FIGURE, pnl: NO_FIGURE, percent: null, tone: "flat" };
   const entry = divideExact(multiplyExact(cost, supply), balance);
   if (!entry) return null;
-  // A cost under half a cent reads $0.00: measure from what was paid, or the whole value would pass for gain.
-  return openPosition(value, basis.n ? basis : cost, exact && gainOver(value, exact), entry);
+  return openPosition(value, cost, exact && gainOver(value, cost), entry);
 }
 
-/** The dollars are measured from the cost as shown, so the figures add up; the direction and percent from the exact one. */
-function openPosition(value: Exact, basis: Exact, over: ReturnType<typeof gainOver>, entry: Exact): HolderLine | null {
-  const gain = subtractExact(value, basis);
-  const move = gain ?? subtractExact(basis, value);
+/** Round only when formatting. A cent-rounded cost can change the size or even the sign of a small gain. */
+function openPosition(value: Exact, cost: Exact, over: ReturnType<typeof gainOver>, entry: Exact): HolderLine | null {
+  const gain = subtractExact(value, cost);
+  const move = gain ?? subtractExact(cost, value);
   if (!move) return null;
   const subcent = unitsAt(move, 2, "half-up") === 0n;
   const tone = over?.dir ?? (subcent ? "flat" : gain ? "up" : "down");
   const sign = tone === "up" ? "+" : tone === "down" ? "−" : "";
   return {
     value: readableUsd(exactText(value)),
-    basis: readableUsd(exactText(basis)),
+    basis: readableUsd(exactText(cost)),
     entry: readableUsd(exactText(entry)),
     pnl: tone === "flat" ? "$0" : `${sign}${subcent ? UNDER_A_CENT : readableUsd(exactText(move))}`,
     percent: over?.pct ?? null,

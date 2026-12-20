@@ -16,7 +16,7 @@ import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 
 import { px, signPct, personName, shortAddress } from "@blast/core/web/format.ts";
@@ -256,7 +256,10 @@ function searchLabels(topic: string | undefined) {
   return { title: "Search", placeholder: "Coins, presales, people" };
 }
 
-export function SearchSheet() {
+const RailSearch = lazy(() => import("../app-home/search/RailSearch.tsx"));
+
+export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
+  const [rail, setRail] = useState<{ opener: HTMLElement | null } | null>(null);
   const home = isHomePath(usePathname());
   const viewer = useSocialViewer();
   const router = useRouter();
@@ -277,6 +280,10 @@ export function SearchSheet() {
   const markets = topic === "markets";
   const labels = searchLabels(topic);
   useShellAction("openSearch", (next) => {
+    if (!next && trading !== undefined) {
+      setRail({ opener: document.activeElement instanceof HTMLElement ? document.activeElement : null });
+      return;
+    }
     setTopic(next);
     setRaw("");
     setComposing(false);
@@ -449,6 +456,9 @@ export function SearchSheet() {
     </div>
   );
 
+  if (rail) return <Suspense fallback={<span className="sr" role="status">Opening search…</span>}>
+    <RailSearch trading={!!trading} opener={rail.opener} onClosed={() => setRail(null)} />
+  </Suspense>;
   return (
     <Sheet
       className={clsx(styles.sheet, home && styles.home)}

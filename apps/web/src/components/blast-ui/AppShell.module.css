@@ -1088,6 +1088,7 @@
     color: var(--ink-2);
   }
   .shell[data-home-header] .rail .railLaunch { display:none; }
+  .shell[data-home-header] .rail .navItem[aria-current="page"] > svg { color:var(--pink-text); }
   .shell[data-home-header] .rail .navItem[aria-current="page"] {
     color: var(--ink); background: var(--ink-tint-10); border-radius: var(--rd-toolbar);
     box-shadow: inset 0 1px var(--ink-tint-10);

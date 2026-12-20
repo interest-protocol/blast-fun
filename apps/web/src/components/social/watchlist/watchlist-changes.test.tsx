@@ -138,7 +138,7 @@ test("unsaving a followed presale removes it from the Watchlist card", async (t)
   assert.equal(star.getAttribute("aria-pressed"), "false");
   assert.equal(reads, 2);
   assert.equal(Boolean(row()), false, "the unsaved presale should leave the card");
-  assert.match(container.textContent ?? "", /No saved presales/);
+  assert.match(container.textContent ?? "", /No followed presales/);
 });
 
 test("Follow coin retries a failed read, updates immediately, rolls back and clears across accounts", async (t) => {

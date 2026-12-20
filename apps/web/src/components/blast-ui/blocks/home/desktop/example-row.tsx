@@ -1,6 +1,7 @@
 "use client";
 
 /* Client wrapper for the desktop Home list-row examples: it holds the tab, view, search, filters and tab order. */
+import { HomeDisplay } from "../../../controls.ts";
 import { useState, type ReactNode } from "react";
 
 import { LaunchFiltersExample } from "../LaunchFilterControls.example.client.tsx";
@@ -35,18 +36,21 @@ export type TabsRowStart = Readonly<{
 export function TabsRowExample(start: TabsRowStart) {
   const [tab, setTab] = useState<DesktopHomeTab>(start.tab ?? "launches");
   const [view, setView] = useState<DesktopView>(start.view ?? "list");
-  const [orderOpen, setOrderOpen] = useState(start.orderOpen ?? false);
   // The key stays with its position, so order and keys change as one state.
   const [{ order, keys }, setArrangement] = useState(() => {
     const order = start.order ?? DESKTOP_TAB_ORDER;
     return { order, keys: keysInOrder(DESKTOP_TAB_ORDER, order, DESKTOP_TAB_KEYS) };
   });
+  const [open, setOpen] = useState(start.orderOpen ?? false);
+  const [focus, setFocus] = useState(false);
+  const [top, setTop] = useState(false);
   const [query, setQuery] = useState(start.query ?? "");
   const [searchOpen, setSearchOpen] = useState(false);
   const filters = useTabsRowFilters(start, tab, view);
   const trending = tab === "trending";
   const changed = order.some((id, n) => id !== DESKTOP_TAB_ORDER[n]);
   return (
+    <HomeDisplay value={{ open, setOpen, top, setTop, focus, setFocus, rankings: null }}>
     <div className={styles.row}>
       <DesktopTabs keys={keys} tab={tab} tabs={order} unread={start.unread} view={tab === "launches" || trending ? view : null} viewKey="G"
         launchFilters={tab === "launches" && <LaunchFiltersExample held={start.held} />}
@@ -55,8 +59,6 @@ export function TabsRowExample(start: TabsRowStart) {
         filters={filters}
         order={{
           changed,
-          open: orderOpen,
-          onOpenChange: setOrderOpen,
           onMove: (id, to) => setArrangement((now) => {
             const next = now.order.filter((other) => other !== id);
             next.splice(to, 0, id);
@@ -69,6 +71,7 @@ export function TabsRowExample(start: TabsRowStart) {
           })),
         }} />
     </div>
+    </HomeDisplay>
   );
 }
 

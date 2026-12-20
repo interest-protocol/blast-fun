@@ -224,7 +224,7 @@ export const WINDOW_LABELS: Readonly<Record<HomeV1Window, string>> = { "1h": "1h
 export const AGE_LABELS: Readonly<Record<HomeAge, string>> = { "1h": "Last hour", "24h": "Last 24h", "7d": "Last 7 days", "30d": "Last 30 days", all: "Any time" };
 /** New's ages, one word each (its control on the tab). */
 export const NEW_AGE_LABELS: Readonly<Record<HomeNewAge, string>> = { "1h": "1h", "24h": "24h", "7d": "7d" };
-export const SOURCE_LABELS: Readonly<Record<HomeSource, string>> = { discover: "Discover", following: "Following", watchlist: "Watchlist" };
+export const SOURCE_LABELS: Readonly<Record<HomeSource, string>> = { discover: "Discover", following: "Following", watchlist: "Followed coins" };
 
 /** The spoken summary after a change: `Discover · Graduating · 12 coins · page 2 of 3 · sorted by Progress · last 24 hours`. */
 export function resultsAnnouncement(state: Pick<HomeViewState, "source" | "stage" | "page" | "sort" | "window">, count: number | null, pages = 1): string {

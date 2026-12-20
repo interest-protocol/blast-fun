@@ -212,13 +212,13 @@ function ProfileOverview({ profile, data, nowMs, loading, concealed }: Readonly<
 }>) {
   const { own, hidden = false, pnl = { status: "none" } } = data;
   return (
-  <PnlCardDialog value={props => <CardSheet {...props} />}>
+  <PnlCardDialog value={props => <CardSheet {...props} avatar={profile.avatar_url} publicOnly={!own || !!data.preview} />}>
     <div hidden={concealed} className={styles.overview}>
       <ProfileRecordCard onClaim={openProfileTool} period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} />
       {/* The owner's profile is their portfolio: History, Presales and Theses are pages in the profile menu, not tabs inside it. */}
       {own && !data.preview ? <OwnPortfolio holdings={loading ? null : holdingsFor(profile, data, pnl)} /> : <ProfileTabs
         callsign={profile.callsign}
-        trades={{ pnl, hidden }}
+        trades={{ pnl, hidden, avatar: profile.avatar_url }}
         preview={data.preview}
         holdings={holdingsFor(profile, data, pnl)}
         loading={loading}
