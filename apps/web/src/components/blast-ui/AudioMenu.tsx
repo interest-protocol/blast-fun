@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useSyncExternalStore, type RefObject } from "react";
+import { SkeletonRegion, SkeletonText } from "./Skeleton.tsx";
 import { KitButton } from "./kit/KitButton.tsx";
 import { Switch } from "./kit/Switch.tsx";
 import styles from "./SoundMixer.module.css";
@@ -37,7 +38,9 @@ function Music({ control }: Readonly<{ control: RefObject<HTMLButtonElement | nu
         </KitButton>
       ) : <>
         {title}
-        <span>{music === "starting" ? "Loading…" : music === "playing" ? "Lo-fi · On repeat" : "Lo-fi · 3:08"}</span>
+        {music === "starting" ? (
+          <SkeletonRegion inline label="Loading music"><SkeletonText>Lo-fi · On repeat</SkeletonText></SkeletonRegion>
+        ) : <span>{music === "playing" ? "Lo-fi · On repeat" : "Lo-fi · 3:08"}</span>}
       </>}
     </div>
     <Switch ref={control} aria-label="Background music" checked={music !== "off"} data-background-music-toggle="" onCheckedChange={setBackgroundMusic} variant="settings" />

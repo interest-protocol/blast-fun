@@ -6,11 +6,8 @@
  * identical: once for `system` under `prefers-color-scheme: dark`, once for
  * an explicit `data-theme="dark"`.
  *
- * Layout (the Rail, Topbar and page boards, 2026-10-27): a 248px rail, then a
- * column holding the 64px top bar and the page, at most 1180px with 40px
- * gutters (16px on phones); a right column sits 24px from the view. Page
- * titles start 24px under the top bar and keep 16px above the first card.
- * One brand hue.
+ * Desktop reserves the 64px rail and 12px inset. Standalone tools share a
+ * measure inside the page gutters. The trading board and chart can fill the screen.
  */
 
 /*
@@ -121,7 +118,7 @@
   --market-emphasis: 700;
   --market-symbol-weight: 635;
   --market-detail: color-mix(in srgb, var(--muted) 64%, var(--ink));
-  --rail: 4rem; --aside: 18.75rem; --gap: 1.5rem; --page-gutter: 2.5rem; --page-max: 73.75rem;
+  --rail: 4rem; --aside: 18.75rem; --gap: 1.5rem; --page-gutter: 2.5rem; --page-max: 73.75rem; --tool-max: 66rem;
   /* The page title block (PageHeader): space above the title and between it and the first card. */
   --page-title-top: 1.5rem; --page-title-gap: 1rem;
   --stick-top: 0.75rem;
@@ -1932,7 +1929,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --home-glass-fill: #e4e6ff;
   --home-glass-edge: inset 0 0 0 1px #8695d54d, 0 2px 6px #203b9512;
   --up: #005b42;
-  --down: #aa143d;
+  --down: #a01138;
 
   & .lane-col h3 { color: #21399d; }
   & span[data-ring]:not([data-gold]) { --ring: var(--pink-text); }

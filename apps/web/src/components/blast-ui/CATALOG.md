@@ -280,7 +280,7 @@ The one Blast 404, for every route that can miss: the root layout's catch-all, t
 
 [PageHeader.tsx](PageHeader.tsx) · examples [PageHeader.example.tsx](PageHeader.example.tsx) · `/dev/ui#PageHeader`
 
-A page's header (`.phead`): the title on the left and the page's actions on the right.
+Page titles and actions share the same type scale and spacing on every tool.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2045,6 +2045,7 @@ Home's Search launcher and centered results dialog.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `desktop-tab-order` | Reorder Home tabs from another page | desktop |
 | `desktop-tabs` | List row (board) | desktop |
 | `desktop-tabs-held-order` | Positions selected and Display open | desktop |
 | `desktop-tabs-grid-filtered` | List row on Trending, grid view, a range set, Posts has news | desktop |
@@ -2135,7 +2136,7 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 
 [blocks/home/phone/PhoneHeader.tsx](blocks/home/phone/PhoneHeader.tsx) · examples [blocks/home/phone/PhoneHeader.example.tsx](blocks/home/phone/PhoneHeader.example.tsx) · `/dev/ui#blocks/home/phone/PhoneHeader`
 
-The shared mobile 60 px header (`header.bar`): the helmet home and the wallet pill with today's move when signed in, or Sign in for guests.
+The shared mobile 48 px header (`header.bar`): the helmet home and the wallet pill with today's move when signed in, or Sign in for guests.
 
 | Example | Title | Frame |
 | --- | --- | --- |

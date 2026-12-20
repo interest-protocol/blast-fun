@@ -130,7 +130,7 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false,
         <IntentLink className={styles.symbol}
           aria-label={explore ? `View ${symbol} schedule ${shortAddress(row.schedule_id, 5, 4)}` : undefined}
           href={onCoin || explore ? href : "/vesting?coin=" + encodeURIComponent(row.coin_type)}>
-          <CoinMark showInitial coin={{ key: row.coin_type, symbol, iconUrl: row.coin_icon_url }} size={34} />
+          <CoinMark showInitial coin={{ key: row.coin_type, symbol, iconUrl: row.coin_icon_url }} size={32} />
           {onCoin ? shortAddress(row.schedule_id, 5, 3) : symbol}
         </IntentLink>
         {!onCoin && (explore || assets.size === 1) && <CopyControl size="avatar" value={row.coin_type} aria-label={`Copy ${symbol} coin type`} done="Coin type copied" />}

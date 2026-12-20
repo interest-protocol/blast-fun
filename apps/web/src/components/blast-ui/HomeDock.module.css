@@ -32,9 +32,8 @@
 .quickLabel { display:inline-flex; align-items:center; gap:.5rem; }
 .quickLabel svg { color:var(--pink); }
 
-.quote { display:inline-flex; gap:.25rem; font-variant-numeric:tabular-nums; color:var(--muted); }
+.quote { display:inline-flex; align-items:center; flex:0 0 6.5rem; gap:.25rem; font-variant-numeric:tabular-nums; color:var(--muted); }
 .quote b { font-weight:550; color:var(--ink); }
-@media (width < 1040px) { .quote { display:none; } }
 
 @media (width > 760px) { :global(html):has(.dock) { scroll-padding-bottom:5rem; } }
 

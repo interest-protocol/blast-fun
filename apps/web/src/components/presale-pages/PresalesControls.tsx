@@ -45,7 +45,6 @@ export function PresalesControls({
   onScope,
   search = "",
   onSearch,
-  showResultControls = true,
   featured,
   children,
   onView,
@@ -61,7 +60,6 @@ export function PresalesControls({
   onScope?: (scope: PresaleScope, event?: MouseEvent) => void;
   search?: string;
   onSearch?: (search: string) => void;
-  showResultControls?: boolean;
   featured?: ReactNode;
   children?: ReactNode;
   onView?: (view: PresaleListView) => void;
@@ -114,19 +112,17 @@ export function PresalesControls({
             <SearchIcon />
             <FieldBoxInput aria-label="Search presales by name, ticker or address" autoComplete="off" disabled={!onSearch} onChange={event => onSearch?.(event.target.value)} placeholder="Search presales" spellCheck={false} type="search" value={search} />
           </FieldBox>
-          {(watchlist || showResultControls) && (
-            <div className={cx("catalog-tools")}>
-              <PresaleDiscoveryToolbar showResultControls={showResultControls} status={status} sort={sort} watchlist={watchlist} scope={scope} onScope={onScope} onChoose={onChoose} layout={layout} onLayout={onLayout} phone={phone} />
-              {showResultControls && !phone ? <Segmented
-                className={cx(presaleSlots.resultLayout)}
-                disabled={!onLayout}
-                label="Result layout"
-                onChange={(key) => onLayout?.(key)}
-                options={LAYOUTS}
-                value={layout}
-              /> : null}
-            </div>
-          )}
+          <div className={cx("catalog-tools")}>
+            <PresaleDiscoveryToolbar status={status} sort={sort} watchlist={watchlist} scope={scope} onScope={onScope} onChoose={onChoose} layout={layout} onLayout={onLayout} phone={phone} />
+            {!phone ? <Segmented
+              className={cx(presaleSlots.resultLayout)}
+              disabled={!onLayout}
+              label="Result layout"
+              onChange={(key) => onLayout?.(key)}
+              options={LAYOUTS}
+              value={layout}
+            /> : null}
+          </div>
         </div>
       ) : null}
       {view === "list" ? featured : null}
@@ -195,17 +191,16 @@ function LegacyScopeNotice({ view, scope, status, onScope }: Readonly<{
   </div>;
 }
 
-function PresaleDiscoveryToolbar({ status, sort, watchlist, scope = "all", onScope, onChoose, showResultControls, layout, onLayout, phone }: Pick<Parameters<typeof PresalesControls>[0], "status" | "sort" | "watchlist" | "scope" | "onScope" | "onChoose" | "showResultControls" | "layout" | "onLayout"> & { phone: boolean }) {
-  if (!watchlist && !showResultControls) return null;
+function PresaleDiscoveryToolbar({ status, sort, watchlist, scope = "all", onScope, onChoose, layout, onLayout, phone }: Pick<Parameters<typeof PresalesControls>[0], "status" | "sort" | "watchlist" | "scope" | "onScope" | "onChoose" | "layout" | "onLayout"> & { phone: boolean }) {
   const sorts = discoverySorts(status, scope);
   const sortLabel = sorts.find(([value]) => value === sort)?.[1] ?? sorts[0][1];
   const active = scope !== "all" || sort !== sorts[0][0] || (phone && layout === "list");
   return <FilterMenu active={active} label={`Filters, ${sortLabel}${scope === "watch" ? ", Following" : ""}`}>
-    {showResultControls ? <label>Sort<SelectField aria-label="Sort" disabled={!onChoose} onChange={event => onChoose?.(status, event.target.value)} value={sort}>
+    <label>Sort<SelectField aria-label="Sort" disabled={!onChoose} onChange={event => onChoose?.(status, event.target.value)} value={sort}>
       {sorts.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-    </SelectField></label> : null}
+    </SelectField></label>
     {watchlist ? <Button aria-pressed={scope === "watch"} disabled={!onScope} onClick={event => onScope?.(scope === "watch" ? "all" : "watch", event)}><StarIcon />Following only</Button> : null}
-    {phone && showResultControls ? <label>Result layout<SelectField aria-label="Result layout" disabled={!onLayout} value={layout} onChange={event => onLayout?.(event.target.value as PresaleResultLayout)}>
+    {phone ? <label>Result layout<SelectField aria-label="Result layout" disabled={!onLayout} value={layout} onChange={event => onLayout?.(event.target.value as PresaleResultLayout)}>
       <option value="cards">Cards</option><option value="list">List</option>
     </SelectField></label> : null}
   </FilterMenu>;

@@ -544,11 +544,13 @@ pink active tab underline, neutral focus and meaningful live feedback.
     subtitle and its scene no caption (the title, banner and steps say the
     state; words in the scaled scene would fall under 12px). The error, the steps, the
     note and the button show without scrolling at 390x844 and 1280x800.
-20. A loading indicator appears only after 300 ms (`--t4`); faster answers
-    never flash one. A skeleton waits the same 300 ms and takes the populated
-    card's own layout and size (the launch Coin card's fields drawn as
-    boxes), so nothing moves when the data arrives. A button that is waiting keeps its label and says what it
-    waits for in its accessible name.
+20. Reserve the incoming rows, cards or chart from the first frame. Show
+    their skeleton after 300 ms (`--t4`). Keep loading messages in the
+    accessible status. Leave confirmed rows in place during a refresh.
+    A successful empty read shows an icon and a short label such as
+    “No upcoming presales”. Keep filters and layout controls in place.
+    A failed read offers recovery. A waiting button keeps its label and
+    names the pending action for screen readers.
 21. No placeholder is rendered as data. A required value that is missing,
     loading or failed shows the muted dash `—` (`NO_VALUE`), never a zero, a
     sample ticker ("Ticker") or filler text in data styling. Home's list rows

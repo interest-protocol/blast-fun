@@ -1,13 +1,6 @@
 .page {
-  max-width: 66rem;
+  max-width: var(--tool-max);
   padding-top: 0;
-}
-.page > :global([data-page-head]) {
-  padding-block: .75rem;
-}
-.page > :global([data-page-head]) h1 {
-  font-size: clamp(1.5rem, 5vw, 1.75rem);
-  line-height: 2rem;
 }
 .layout {
   display: grid;

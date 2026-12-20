@@ -1,7 +1,9 @@
+import { ExampleTabOrder } from "./DesktopTabs.example.client.tsx";
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { TabsRowExample } from "./example-row.tsx";
 
 const examples: KitExample[] = [
+  { id: "desktop-tab-order", title: "Reorder Home tabs from another page", frame: "desktop", height: 240, render: () => <ExampleTabOrder /> },
   {
     // The board's first frame: Launches, as a list, nothing filtered.
     id: "desktop-tabs",

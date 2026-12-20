@@ -4,7 +4,7 @@
   font-variant-numeric: tabular-nums;
 }
 .main {
-  max-width: 66.25rem;
+  max-width: var(--tool-max);
   margin: auto;
 }
 .x svg {
@@ -543,11 +543,7 @@
   }
 }
 .main [data-page-head] {
-  padding-top: 0.75rem;
   align-items: center;
-}
-.main [data-page-head] h1 {
-  margin: 0;
 }
 .updated {
   display: flex;
@@ -1126,6 +1122,9 @@
   width: 100%;
   gap: 1rem;
 }
+.formatSlot { height: 2.5rem; }
+.cardSlot { aspect-ratio: 360 / 456; }
+.downloadSlot { height: 2.75rem; }
 .artFit {
   display: block;
   width: 100%;
@@ -1153,10 +1152,6 @@
   .detail {
     padding: 1rem;
   }
-  .main [data-page-head] {
-    gap: 0.5rem;
-    padding-top: 0.5rem;
-  }
   .updated {
     font-size: 0.875rem;
     gap: 0.25rem;
@@ -1171,9 +1166,6 @@
   .main [data-page-head] {
     display: block;
     padding-bottom: 0.75rem;
-  }
-  .main [data-page-head] h1 {
-    font-size: 1.875rem;
   }
 }
 [data-blast-ui] :global(.k-sheet).sharePopup {

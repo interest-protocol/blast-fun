@@ -16,7 +16,7 @@
   align-items: center;
   gap: 0.5rem;
   padding: 2.5rem 1rem;
-  border-radius: 1rem;
+  border-radius: var(--rd-f);
   background: transparent;
   min-width: 0;
   justify-content: center;
@@ -27,6 +27,8 @@
 .action { max-width: 100%; margin-top: 0.5rem; }
 .compact .title, .row .title { font-size: 0.9375rem; line-height: 1.25rem; }
 .compact { padding: 0.75rem 1rem; }
+.compact .icon { inline-size: 2rem; block-size: 2rem; margin: 0; }
+.compact .icon svg { width: 1rem; height: 1rem; }
 
 .row {
   display: grid;

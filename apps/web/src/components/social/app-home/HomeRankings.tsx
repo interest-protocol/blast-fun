@@ -2,6 +2,8 @@
 
 import { useState, useRef } from "react";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
+import { SkeletonBox, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { ListIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { NextIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -57,7 +59,16 @@ export function HomeRankings({ trading, window, nowMs }: { nowMs: number; tradin
       </PaidTrending>
       {shown === latest && (page.failed || (pending && page.retry) ? <KitButton variant="text" type="button"
         disabled={page.waiting || page.pending} onClick={() => void page.refetch()}>Retry Top 10</KitButton>
-        : !leaders.length && <span role="status">{page.loading || pending ? "Loading Top 10…" : "No trending launches"}</span>)}
+        : !leaders.length && (page.loading || pending
+          ? <SkeletonRows className={styles.rankPending} rowClassName={styles.rankItem} count={5} label="Loading Top 10">
+              <SkeletonText>#1</SkeletonText>
+              <SkeletonBox className={styles.rankMark} />
+              <span className={styles.rankInfo}>
+                <b><SkeletonText>Ticker</SkeletonText></b>
+                <span><SkeletonText>Net flow</SkeletonText><SkeletonText>Buyers</SkeletonText></span>
+              </span>
+            </SkeletonRows>
+          : <span className={styles.rankEmpty} role="status"><ListIcon />No trending launches</span>))}
     </div>
   </nav>;
 }

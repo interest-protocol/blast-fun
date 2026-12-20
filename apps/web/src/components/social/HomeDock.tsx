@@ -1,6 +1,7 @@
 "use client";
 
 import { useContext } from "react";
+import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { HomeDockTools } from "#web/components/blast-ui/controls.ts";
 import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
 import type { usePayBalances } from "./app-home/use-home-rows.ts";
@@ -34,8 +35,11 @@ export function HomeDock({ onPortfolio, guest, balances, ready, onPreset, launch
   const tools = useContext(HomeDockTools);
   return <div className={styles.kit} data-kit=""><footer className={styles.dock} data-shell-dock="" aria-label="Trading dock">
     <Link aria-label="Launch" href={LAUNCH_PATH} data-header-launch="" aria-keyshortcuts={launchKey} className={styles.launch}><span aria-hidden="true">+</span> Launch</Link>
-    {suiPrice != null && Number.isFinite(suiPrice) && suiPrice > 0 &&
-      <span className={styles.quote}>SUI <b>${suiPrice.toFixed(4)}</b></span>}
+    {!guest && <span className={styles.quote}>
+      {suiPrice != null && Number.isFinite(suiPrice) && suiPrice > 0
+        ? <>SUI <b>${suiPrice.toFixed(4)}</b></>
+        : !ready && suiPrice === undefined ? <SkeletonLine label="Loading SUI price" /> : null}
+    </span>}
     <div className={styles.dockTools}>{tools}{guest && <GuestSettings />}</div>
     {ready && onPreset && onPortfolio && <>
       <KitButton variant="text" type="button" className={styles.preset} onClick={(event) => onPreset(event.currentTarget)}>

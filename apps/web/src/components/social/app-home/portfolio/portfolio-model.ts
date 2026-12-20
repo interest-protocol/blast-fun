@@ -52,9 +52,9 @@ function needsQuote(coin: PortfolioCoin): boolean {
  * The coins the stream prices for the portfolio: SUI (the wallet's own balance) and the held
  * coins, biggest first, within the tab's price budget. Sorted, so it changes only with the set.
  */
-export function portfolioPriceCoins(portfolio: SocialPortfolio | null, key: (type: string) => string | null): readonly string[] {
-  if (!portfolio?.coins) return [];
-  const biggest = portfolio.coins.filter(needsQuote).toSorted((a, b) => Number(b.value_usd ?? -1) - Number(a.value_usd ?? -1));
+export function portfolioPriceCoins(portfolio: SocialPortfolio | null, key: (type: string) => string | null, dockQuote = false): readonly string[] {
+  if (!portfolio?.coins && !dockQuote) return [];
+  const biggest = (portfolio?.coins ?? []).filter(needsQuote).toSorted((a, b) => Number(b.value_usd ?? -1) - Number(a.value_usd ?? -1));
   const types = [SUI_COIN_TYPE, ...biggest.map((coin) => coin.coin_type)].flatMap((type) => {
     const normal = key(type);
     return normal ? [normal] : [];

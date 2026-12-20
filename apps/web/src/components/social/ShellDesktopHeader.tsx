@@ -110,7 +110,7 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
   if (live && ready && !extras.money) return <ShellMoney header={header} trading={trading} />;
   return <>
     <DesktopHeader {...header} money={extras.money} />
-    {ready && extras.dock ? extras.dock : <HomeDock guest={accountState === "guest" || accountState === "guest-pending"} />}
+    {ready && extras.dock ? extras.dock : <HomeDock guest={accountState === "guest" || accountState === "guest-pending"} suiPrice={accountFailure ? null : undefined} />}
   </>;
 }
 

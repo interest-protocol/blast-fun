@@ -3,11 +3,8 @@
   width: 100%;
   max-width: 45rem;
   margin-inline: auto;
-  --page-title-top: 0.75rem;
-  --page-title-gap: 0.75rem;
 }
-:global([data-blast-ui]) .lc-page > :global([data-page-head]) { align-items: center; flex-wrap: wrap; gap: .5rem; min-height: 4.25rem; }
-:global([data-blast-ui]) .lc-page > :global([data-page-head]) h1 { font-size: clamp(1.5rem, 5vw, 1.75rem); line-height: 1.15; }
+:global([data-blast-ui]) .lc-page > :global([data-page-head]) { align-items: center; flex-wrap: wrap; gap: .5rem; }
 :global([data-blast-ui]) .lc-page .lc-reset { justify-self: start; margin-block: .25rem; }
 .lc-coin { display: flex; align-items: center; gap: .75rem; font-size: .9375rem; font-weight: 700; }
 .lc-coin > b { min-width: 0; overflow-wrap: anywhere; }

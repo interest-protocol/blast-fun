@@ -464,7 +464,6 @@
 /* One control row under the header: status tabs, search, Watchlist, sort and layout; it wraps on narrow screens. */
 :global([data-presale-browse]) .presale-controls { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; margin-bottom: 1.375rem; }
 /* The board's main column keeps 22px between the title, the hero and the control row. */
-@media (min-width: 761px) { :global([data-presale-browse]).presale-discovery { --page-title-gap: 1.375rem; } }
 /* Home’s tab track and selected fill, with Base UI keeping the indicator on the active tab. */
 :global([data-presale-browse]) .presale-views { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; flex: none; max-width: 100%; padding: var(--tab-inset); overflow-x: auto; scrollbar-width: none; border-radius: var(--rd-toolbar); background: var(--track); }
 :global([data-presale-browse]) .presale-views::-webkit-scrollbar { display: none; }

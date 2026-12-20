@@ -1,5 +1,5 @@
 /* The Airdrop page: the form beside a sticky summary (stacked under 900px, with a dock holding the cost and Send), as Create vesting lays out. */
-.page { max-width: 66rem; margin: 0 auto; padding: 0 0 3.5rem; color: var(--ink); }
+.page { max-width: var(--tool-max); margin: 0 auto; padding: 0 0 3.5rem; color: var(--ink); }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 21.25rem; gap: 1.5rem; align-items: start; }
 .fields { display: grid; gap: 1rem; min-width: 0; padding: 0; margin: 0; border: 0; }
 .section { composes: surface from "../../FadeCard.module.css"; display: grid; gap: 0.75rem; min-width: 0; padding: 1rem; }

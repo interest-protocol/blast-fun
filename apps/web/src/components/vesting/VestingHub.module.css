@@ -1,4 +1,4 @@
-.page { max-width: 70rem; margin-inline: auto; padding-bottom: 4rem; }
+.page { max-width: var(--tool-max); margin-inline: auto; padding-bottom: 4rem; }
 .content { display: grid; grid-template-columns: minmax(0,1fr); gap: 1rem; padding: 1rem; margin-top: 0; }
 .content > * { min-width: 0; }
 .summary { display: flex; align-items: center; font-size: .875rem; line-height: 1.25rem; flex-wrap: wrap; gap: .5rem .75rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }

@@ -749,7 +749,6 @@ export function PresalesList(props: PresalesListProps) {
   }
   const availableRows = catalogRows(rows, selection, now, featuredSales);
   const matchingRows = searchPresales(availableRows, search);
-  const showResultControls = busy || (view === "list" && matchingRows.length > 0);
 
   const content = {
     backed: <BackedPresales now={now} onBrowse={browseStatus ? browse : undefined} />,
@@ -789,7 +788,6 @@ export function PresalesList(props: PresalesListProps) {
       {hydrated && viewer.callsign ? <LegacyPresalesRedirect callsign={viewer.callsign} /> : null}
       <PresalesControls
         search={search}
-        showResultControls={showResultControls}
         onSearch={setSearch}
         featured={status === "live" && scope === "all" && !search.trim() ? <FeaturedPresales now={now} sales={featuredSales.filter(sale => catalogStatus(sale, now) === "live")} viewer={featuredViewer} /> : null}
         layout={layout}

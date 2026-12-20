@@ -105,7 +105,7 @@
   .filters { --toolbar-control-height: 44px; }
   .search > div { min-height: 44px; }
 }
-.pendingCoin { width: 2.125rem; height: 2.125rem; }
+.pendingCoin { width: 2rem; height: 2rem; }
 .row[aria-hidden] .asset { min-height: 2.75rem; }
 .row[aria-hidden] .route { min-height: 2rem; }
 .list[data-explore] .row {

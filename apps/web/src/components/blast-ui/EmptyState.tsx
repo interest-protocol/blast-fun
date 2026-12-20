@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
+import { ListIcon } from "./kit/icons.tsx";
 import styles from "./EmptyState.module.css";
 
 /**
@@ -53,9 +54,10 @@ export function EmptyState({
   timing?: "pending" | "settled";
 }>) {
   const Title = heading ? (`h${heading}` as const) : "p";
+  const cue = icon === undefined && role !== "alert" && timing !== "pending" && !page && !row ? <ListIcon /> : icon;
   return (
     <div className={clsx(styles.empty, compact && styles.compact, row && styles.row, page && styles.page, framed && "card", className)} data-empty-state="" data-list-empty={listEmpty ? "" : undefined} data-timing-state={timing} role={role}>
-      {illustration ?? (icon ? <span aria-hidden="true" className={styles.icon}>{icon}</span> : null)}
+      {illustration ?? (cue ? <span aria-hidden="true" className={styles.icon}>{cue}</span> : null)}
       <Title className={styles.title}>{title}</Title>
       {children ? <p className={styles.body}>{children}</p> : null}
       {action ? <div className={styles.action}>{action}</div> : null}

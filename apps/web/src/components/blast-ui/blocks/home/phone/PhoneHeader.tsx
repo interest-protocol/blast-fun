@@ -43,7 +43,7 @@ export type PhoneHeaderProps = Readonly<{
 }>;
 
 /**
- * The shared mobile 60 px header (`header.bar`): the helmet home and the wallet pill
+ * The shared mobile 48 px header (`header.bar`): the helmet home and the wallet pill
  * with today's move when signed in, or Sign in for guests. Notifications sit in the tab
  * bar's profile menu (`PhoneProfileMenu`), not here (Jose, 2026-12-11).
  */

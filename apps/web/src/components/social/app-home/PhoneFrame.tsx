@@ -85,8 +85,8 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
         profile={<PhoneProfileMenu
           service={service}
           actionsRef={profile}
-          wallets={ticker ? <HomeWalletSwitcher activeWallet={activeWallet} closeProfile={() => profile.current?.close()} /> : null}
-          portfolio={ticker && wallet ? { wallet, onWallet: showWallet } : undefined}
+          wallets={<HomeWalletSwitcher activeWallet={activeWallet} closeProfile={() => profile.current?.close()} />}
+          portfolio={wallet ? { wallet, onWallet: showWallet } : undefined}
           container={over} notificationsHref={NOTIFICATIONS_PATH} unread={unread}
           onOpenChange={(open) => { if (open) warmProfile(); }}
           onQuickBuySettings={() => run("openQuickBuy")}

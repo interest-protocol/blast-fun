@@ -1,5 +1,5 @@
 .page {
-  max-width: 70rem;
+  max-width: var(--tool-max);
   margin: 0 auto;
   padding: 1.5rem 0 3.5rem;
   color: var(--ink);
