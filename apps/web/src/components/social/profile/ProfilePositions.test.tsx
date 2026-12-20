@@ -110,7 +110,7 @@ test("the owner's closed coin shows its figures on the row and can make a coin c
   assert.ok(lumn.querySelector('[aria-label="Coin card for LUMN"]'));
 });
 
-test("only the owner gets coin cards", async (t) => {
+test("coin cards require an attributed profile", async (t) => {
   const visitor = await closedResults(t);
   assert.equal(coinRow(visitor, "LUMN")!.querySelector('[aria-label="Coin card for LUMN"]'), null);
 });

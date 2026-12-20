@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { PnlReplay as ReplayRead } from "@blast/core/web/contracts/pnl.ts";
-import { type PnlCard } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
+import type { PnlCard } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
 import { cardReplay, replayScope } from "#web/components/blast-ui/blocks/profile/card-replay.ts";
-import { type PnlReplay } from "#web/components/blast-ui/blocks/profile/pnl-replay.ts";
+import type { PnlReplay } from "#web/components/blast-ui/blocks/profile/pnl-replay.ts";
 import { useSocialViewer } from "../SignInGate";
 import { fetchPnlReplay } from "./pnl-client.ts";
 

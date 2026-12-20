@@ -8,8 +8,9 @@
   position: relative; isolation: isolate; min-height: 14rem; padding: 1rem 1rem 0;
   box-sizing: border-box; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
 }
-.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; border-radius: inherit; }
+.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
 .mast { display: flex; align-items: center; gap: .5rem; line-height: 1.25rem; }
+.mast > :last-child:not(:nth-child(2)) { margin-inline-start: auto; }
 .mast b { font-size: 1rem; }
 .mast time, .replay span { display: block; font-size: .8125rem; color: var(--on-art-muted); }
 .amount { display: block; width: 51%; line-height: 2rem; margin-block: 1.5rem .75rem; }

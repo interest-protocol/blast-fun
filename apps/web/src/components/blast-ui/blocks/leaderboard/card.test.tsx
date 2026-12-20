@@ -93,7 +93,8 @@ test("an account's card names its callsign, rank and board figure, with no SuiNS
   assert.doesNotMatch(art.textContent!, /0x/);
   assert.doesNotMatch(art.outerHTML, /0x/);
   assert.equal(client.getQueryCache().getAll().length, 1, "only the pre-sale price query");
-  assert.equal(host.querySelector('[aria-label="Download trade card"]'), null);
+  assert.ok(host.querySelector('[aria-label="Download trade card"]') ?? button(host, "Retry export"));
+  assert.equal(button(host, "Post on X"), undefined);
 
   // A stale or hidden board figure leaves the line out.
   await render(<TradeCard p={{ ...mira, pnlUsd: null }} t={accountSale} />);
@@ -103,7 +104,7 @@ test("an account's card names its callsign, rank and board figure, with no SuiNS
   );
 });
 
-test("only the signed-in account exports its card, and its post links the profile", async (t) => {
+test("anyone can download an attributed receipt, only the owner can post it", async (t) => {
   const urls = opened(t);
   const { host, render } = await mount(t);
   const own = { account_id: "a1", callsign: "mira", wallets: [] };
@@ -111,15 +112,18 @@ test("only the signed-in account exports its card, and its post links the profil
     ...own,
     callsign: "kai",
   });
-  assert.equal(host.querySelector('[aria-label="Download trade card"]'), null);
+  assert.ok(host.querySelector('[aria-label="Download trade card"]') ?? button(host, "Retry export"));
+  assert.equal(button(host, "Post on X"), undefined);
   await render(
     <TradeCard p={mira} t={{ ...accountSale, wallet: winner.wallet }} />,
     own,
   );
   assert.equal(host.querySelector('[aria-label="Download trade card"]'), null);
+  assert.equal(button(host, "Retry export"), undefined);
+  assert.equal(button(host, "Post on X"), undefined);
 
   await render(<TradeCard p={mira} t={accountSale} />, own);
-  // The DOM fixture has no canvas encoder. An owner can retry when export fails.
+  // The DOM fixture has no canvas encoder. Anyone can retry when export fails.
   assert.ok(host.querySelector('[aria-label="Download trade card"]') ?? button(host, "Retry export"));
   assert.ok(button(host, "Post on X"));
   await act(async () => {

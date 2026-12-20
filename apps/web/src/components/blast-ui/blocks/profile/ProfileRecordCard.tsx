@@ -252,7 +252,7 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
   if (own && empty) return claimRow;
   const record = recordState(pnl, hidden, period);
   const note = lifetimeOnly ? "Select All to see lifetime PnL." : recordNote(record, selected?.retry ?? retry);
-  const share = canAct ? cardAction(record, ownerCallsign) : null;
+  const share = !hidden && !wallet && ownerCallsign ? cardAction(record, ownerCallsign) : null;
   return (
     <ProfileRecord
       action={share}
@@ -262,7 +262,7 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
       claim={claimRow}
       label={wallet ? "Blast PnL · All time" : recordLabel(own, period)}
       second={breakdown(record, Boolean(selected), own ? worth : undefined)}
-      {...recordFacts(record, { hidden, note, selected, own, wallet, owner: own ? ownerCallsign : undefined })}
+      {...recordFacts(record, { hidden, note, selected, own, wallet, owner: wallet ? undefined : ownerCallsign })}
     />
   );
 }

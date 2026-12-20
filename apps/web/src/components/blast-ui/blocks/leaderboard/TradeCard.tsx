@@ -7,23 +7,23 @@ import type { SmartMoneyFill } from "@blast/core/modules/social/contracts/smart-
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useExplorerUrl } from "../../use-wallet-explorer.ts";
-import { KitButton } from "../../kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "../../kit/KitButton.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { saleReplay } from "./sale-replay.ts";
-import { usePnlCardImage } from "../profile/use-pnl-card-image.tsx";
+import { usePnlCardImage, type CardImage } from "../profile/use-pnl-card-image.tsx";
 import { PnlReplayArt, PnlReplayCard } from "../profile/PnlReplayCard.tsx";
 import { canPlay, type PnlReplay } from "../profile/pnl-replay.ts";
 import { saleHourEnd } from "../profile/sale-trace.ts";
 import { confirmedNameQuery } from "./name-query";
-import { SaleHourContext, useTradeOwner } from "./card-session";
-import { isAccount, type Owner, type Player } from "./scores";
+import { SaleHourContext, useTradeOwner, type CardOwner } from "./card-session";
+import type { Player } from "./scores";
 import styles from "./Leaderboard.module.css";
 
-type Props = Readonly<{ p: Owner; t: SmartMoneyFill }>;
+type Props = Readonly<{ p: CardOwner; t: SmartMoneyFill }>;
 const formats = [{ value: "video", label: "Replay" }, { value: "png", label: "PNG" }] as const;
 
 export function TradeCard({ p, t }: Props) {
-  return isAccount(p)
+  return p.wallet === null
     ? <Receipt p={p} t={t} label={"@" + p.callsign} shareUrl={"https://www.blast.fun/@" + encodeURIComponent(p.callsign)} />
     : <WalletCard p={p} t={t} />;
 }
@@ -56,6 +56,9 @@ function useCardIdentity(wallet: string, callsignValue: string | null) {
 
 function Receipt({ p, t, label, resolving, shareUrl }: Props & { label: string; resolving?: boolean; shareUrl: string | null }) {
   const owner = useTradeOwner(p, t);
+  const attributed = p.wallet === null
+    ? t.wallet === null && t.callsign === p.callsign
+    : t.wallet === p.wallet;
   const saleHour = useContext(SaleHourContext);
   const end = saleHourEnd(t.timestampMs);
   const history = useQuery({
@@ -73,35 +76,43 @@ function Receipt({ p, t, label, resolving, shareUrl }: Props & { label: string; 
     <div className={styles.artFit}>{video ? <PnlReplayCard replay={replay} /> : <PnlReplayArt replay={replay} progress={1} />}</div>
     {history.isFetching && <span role="status">Loading replay…</span>}
     {history.isError && <KitButton size="sm" onClick={() => void history.refetch()}>Retry replay</KitButton>}
-    {owner && <ExportActions key={[owner, label, t.position, replay.note, replay.avatar, resolving, history.dataUpdatedAt].join("/")} replay={replay} url={shareUrl}
+    {attributed && <ExportActions owner={!!owner} key={[owner, label, t.position, replay.note, replay.avatar, resolving, history.dataUpdatedAt].join("/")} replay={replay} url={shareUrl}
       video={video} pending={!!resolving || history.isFetching} />}
   </div>;
 }
 
-function ExportActions({ replay, url, video, pending }: Readonly<{ replay: PnlReplay; url: string | null; video: boolean; pending: boolean }>) {
+function ExportActions({ owner, replay, url, video, pending }: Readonly<{ owner: boolean; replay: PnlReplay; url: string | null; video: boolean; pending: boolean }>) {
   const [attempt, retry] = useState(0);
-  const output = usePnlCardImage(null, pending ? undefined : replay, String(attempt), "blast-trade.png");
+  const filename = "blast-trade-" + replay.callsign.replace(/[^a-z0-9_-]/gi, "_") + ".png";
+  const output = usePnlCardImage(null, pending ? undefined : replay, String(attempt), filename);
   const download = video && (output.recording || output.video) ? output.video : output.image;
   const file = !pending && download ? download.file : null;
+  return <>
+    {output.stage}
+    <div className={styles.exportActions}>
+      <DownloadButton download={pending ? null : download} failed={output.failed} retry={() => retry(n => n + 1)} />
+      {owner && <OwnerActions replay={replay} url={url} file={file} />}
+    </div>
+  </>;
+}
+
+function DownloadButton({ download, failed, retry }: Readonly<{ download: CardImage | null; failed: boolean; retry: () => void }>) {
+  if (failed) return <KitButton onClick={retry}>Retry export</KitButton>;
+  if (!download) return <KitButton variant="primary" aria-label="Download trade card" status="busy" disabled>Download</KitButton>;
+  return <KitButtonLink variant="primary" prefetch={false} download={download.file.name} href={download.url}>
+    {download.file.type === "video/mp4" ? "Download video" : "Download PNG"}
+  </KitButtonLink>;
+}
+
+function OwnerActions({ replay, url, file }: Readonly<{ replay: PnlReplay; url: string | null; file: File | null }>) {
   const text = "$" + replay.coin!.symbol + " · " + replay.sale!.result + " realized PnL on Blast" + (replay.returnText ? " (" + replay.returnText + ")" : "");
   const post = () => {
     const params = new URLSearchParams({ text, url: url ?? "https://www.blast.fun/" });
     window.open("https://x.com/intent/post?" + params, "_blank", "noopener,noreferrer");
   };
   return <>
-    {output.stage}
-    <div className={styles.exportActions}>
-      {output.failed ? <KitButton onClick={() => retry(n => n + 1)}>Retry export</KitButton> :
-        <KitButton variant="primary" aria-label="Download trade card" status={file ? "idle" : "busy"} disabled={!file} onClick={() => {
-          if (!download || !file) return;
-          const link = document.createElement("a");
-          link.href = download.url;
-          link.download = file.name;
-          link.click();
-        }}>{file ? file.type === "video/mp4" ? "Download video" : "Download PNG" : "Download"}</KitButton>}
-      <KitButton onClick={post}>Post on X</KitButton>
-      {file && <ShareFile file={file} />}
-    </div>
+    <KitButton onClick={post}>Post on X</KitButton>
+    {file && <ShareFile file={file} />}
   </>;
 }
 

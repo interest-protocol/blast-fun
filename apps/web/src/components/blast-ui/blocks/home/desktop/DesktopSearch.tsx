@@ -107,7 +107,7 @@ export function DesktopSearch({ opener, query, onQueryChange, open, onOpenChange
             id={inputId}
             onChange={(event) => onQueryChange(event.target.value.slice(0, SOCIAL_TRADE_COINS_MAX_QUERY))}
             onKeyDown={onKeyDown}
-            placeholder="Search coins, people and theses"
+            placeholder={phone ? "Search" : "Search coins, people and theses"}
             ref={input}
             role={listId ? "combobox" : undefined}
             spellCheck={false}

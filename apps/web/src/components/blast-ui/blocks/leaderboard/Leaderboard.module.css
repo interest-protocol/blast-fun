@@ -1151,6 +1151,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
 }
+.exportActions > :only-child,
 .exportActions .shareImage {
   grid-column: 1 / -1;
 }

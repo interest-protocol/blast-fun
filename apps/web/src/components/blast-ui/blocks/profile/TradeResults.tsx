@@ -68,7 +68,7 @@ export function SaleGraph({ symbol, points, action, request }: Readonly<{
   </div>;
 }
 
-export function SaleRow({ sale, nowMs, chart }: Readonly<{ sale: SmartMoneyFill; nowMs: number; chart?: ReactNode }>) {
+export function SaleRow({ sale, nowMs, chart, card }: Readonly<{ card?: ReactNode; sale: SmartMoneyFill; nowMs: number; chart?: ReactNode }>) {
   const { explorer } = useDevicePrefs();
   const url = explorerTransactionUrl(explorer, sale.digest);
   const at = new Date(sale.timestampMs);
@@ -88,6 +88,7 @@ export function SaleRow({ sale, nowMs, chart }: Readonly<{ sale: SmartMoneyFill;
         <span className={styles.mast}>
           <Tile decorative toneKey={sale.coin} symbol={sale.symbol} src={sale.icon} />
           <span><b>{sale.symbol}</b><time dateTime={at.toISOString()} title={exact}>Sold · {activityTime(at, nowMs)}</time></span>
+          {card}
         </span>
         <span className={styles.amount} data-tone={gain.tone ?? undefined}>
           {magnitude && <b><span className="sr">Realized </span>{headline}</b>}<small>{percent(sale.returnPct)}</small>

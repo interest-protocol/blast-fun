@@ -1,6 +1,8 @@
 "use client";
 
 import { lazy, Suspense, useState } from "react";
+import { TradeCardButton } from "#web/components/blast-ui/blocks/leaderboard/TradeCardButton.tsx";
+import { SaleHourContext } from "#web/components/blast-ui/blocks/leaderboard/card-session.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -50,7 +52,7 @@ function useSales({ key, read }: SalesRead, enabled: boolean) {
   }, useAppQueryClient());
 }
 
-function Sales({ query, nowMs }: Readonly<{ query: ReturnType<typeof useSales>; nowMs: number }>) {
+function Sales({ query, nowMs, avatar }: Readonly<{ avatar?: string | null; query: ReturnType<typeof useSales>; nowMs: number }>) {
   const now = useNow(nowMs, 30_000);
   if (query.isPending) return <ProfileListNote>Reading sales…</ProfileListNote>;
   if (query.isError && !query.data) return <ProfileListEnd>Sales unavailable.
@@ -60,10 +62,15 @@ function Sales({ query, nowMs }: Readonly<{ query: ReturnType<typeof useSales>; 
   const rows = query.data.pages.flatMap(page => page.trades);
   if (!rows.length && !query.hasNextPage) return <EmptyState icon={<HelmetMark />} title="No public sales yet">Sales appear here when the purchase cost is known.</EmptyState>;
   return <section aria-label="Sales">
+    <SaleHourContext.Provider value={saleHour}>
     <div className={styles.feed}>
       {rows.map((sale, index) => <SaleRow key={sale.position} sale={sale} nowMs={asOf}
+        card={sale.wallet === null && sale.callsign ? <TradeCardButton t={sale} p={{
+          callsign: sale.callsign, avatarUrl: avatar ?? sale.avatarUrl, wallet: null, rank: 0, pnlUsd: null,
+        }} /> : null}
         chart={<SaleHistory coin={sale.coin} symbol={sale.symbol} at={sale.timestampMs} eager={index < 2} />} />)}
     </div>
+    </SaleHourContext.Provider>
     {query.hasNextPage ? <ProfileListEnd>
       <KitButton size="sm" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>{query.isFetchNextPageError ? "Retry" : "Show more"}</KitButton>
     </ProfileListEnd> : null}
@@ -90,15 +97,15 @@ function TradingWallet({ address }: Readonly<{ address: string }>) {
   </section>;
 }
 
-export default function ProfileTrades({ callsign, nowMs, own, hidden, pnl }: Readonly<{
-  callsign: string; nowMs: number; own: boolean; hidden: boolean; pnl: Loadable<SocialPnl>;
+export default function ProfileTrades({ callsign, avatar, nowMs, own, hidden, pnl }: Readonly<{
+  callsign: string; avatar?: string | null; nowMs: number; own: boolean; hidden: boolean; pnl: Loadable<SocialPnl>;
 }>) {
   const query = useSales({ key: queryKeys.profiles.read(callsign, "sales"), read: (before, signal) => profileSales(callsign, before, signal) }, !hidden);
   if (hidden) return <ProfileListNote>Amounts hidden</ProfileListNote>;
   return <>
     {query.isSuccess ? <TradeStats scores={query.data.pages[0]?.wallets ?? []} /> : null}
     {query.isSuccess && query.data.pages[0]?.publicWallets?.map(address => <TradingWallet key={address} address={address} />)}
-    <Sales query={query} nowMs={nowMs} />
+    <Sales query={query} nowMs={nowMs} avatar={avatar} />
     {own && pnl.status === "ready" ? <CoinResults pnl={pnl.value} callsign={callsign} own /> : null}
   </>;
 }

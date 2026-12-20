@@ -4,7 +4,6 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   useLayoutEffect,
 } from "react";
 import Decimal from "decimal.js";
@@ -13,17 +12,6 @@ import { shortAddress } from "@blast/core/web/format.ts";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { Tile } from "#web/components/blast-ui/kit/Tile";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton";
-import {
-  KitDialog,
-  KitDialogHeader,
-  KitDialogPopup,
-  KitDialogTrigger,
-} from "#web/components/blast-ui/kit/KitDialog";
-import {
-  KitSheet,
-  KitSheetHeader,
-  KitSheetPopup,
-} from "#web/components/blast-ui/kit/KitSheet";
 import {
   SkeletonRegion,
   SkeletonBox,
@@ -47,7 +35,7 @@ import {
   type Owner,
 } from "./scores";
 import { Face } from "./Face";
-import { TradeCard } from "./TradeCard";
+import { TradeCardButton } from "./TradeCardButton.tsx";
 import type {
   SmartMoneyFill as Fill,
   SmartMoneyPage,
@@ -189,12 +177,6 @@ function cap(
   const usd = new Decimal(total).times(supply).div(atoms);
   return "≈$" + capFormat.format(usd.toNumber());
 }
-const phoneQuery = "(max-width:760px)";
-function subscribe(callback: () => void) {
-  const phone = matchMedia(phoneQuery);
-  phone.addEventListener("change", callback);
-  return () => phone.removeEventListener("change", callback);
-}
 function TradeRow({
   p,
   t,
@@ -204,13 +186,6 @@ function TradeRow({
   t: Fill;
   checkpoint: string;
 }) {
-  const mobile = useSyncExternalStore(
-    subscribe,
-    () => matchMedia(phoneQuery).matches,
-    () => false,
-  );
-  const Modal = mobile ? KitSheet : KitDialog;
-  const [cardOpen, setCardOpen] = useState(false);
   const ref = useRef<HTMLElement>(null);
   const [supply, set] = useState<string | null>();
   useEffect(() => {
@@ -325,41 +300,7 @@ function TradeRow({
         <b>{pct}</b>
       </div>
       <div className={styles.cardAction}>
-        <Modal open={cardOpen} onOpenChange={setCardOpen}>
-          <KitDialogTrigger
-            render={
-              <KitButton
-                className={toolbar.action}
-                aria-label={"Open " + t.symbol + " trade card"}
-              />
-            }
-          >
-            <svg
-              aria-hidden="true"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-            >
-              <rect x="6" y="3" width="15" height="18" rx="3" />
-              <path d="M3 7v12a3 3 0 0 0 3 3h11M9 15l3-4 3 2 3-4" />
-            </svg>
-            Card
-          </KitDialogTrigger>
-          {mobile ? (
-            <KitSheetPopup className={styles.sharePopup}>
-              <KitSheetHeader title="Trade card" />
-              <TradeCard p={p} t={t} />
-            </KitSheetPopup>
-          ) : (
-            <KitDialogPopup className={styles.sharePopup} wide>
-              <KitDialogHeader title="Trade card" />
-              <TradeCard p={p} t={t} />
-            </KitDialogPopup>
-          )}
-        </Modal>
+        <TradeCardButton p={p} t={t} />
       </div>
     </article>
   );

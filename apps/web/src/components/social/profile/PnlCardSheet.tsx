@@ -62,8 +62,33 @@ function cardLabel(card: PnlCard) {
   return card.days ? "All linked wallets · " + card.days + " days" : "All linked wallets · Since launch";
 }
 
-export default function PnlCardSheet({ card: snapshot, avatar, onClose }: Readonly<{ card: PnlCard; avatar?: string | null; onClose: () => void }>) {
+type CardProps = Readonly<{ card: PnlCard; onClose: () => void }>;
+
+export default function PnlCardSheet({ card: snapshot, avatar, publicOnly, onClose }: CardProps & { avatar?: string | null; publicOnly?: boolean }) {
   const card = useMemo(() => avatar ? { ...snapshot, avatar } : snapshot, [avatar, snapshot]);
+  return publicOnly ? <PublicCardSheet card={card} onClose={onClose} /> : <OwnerCardSheet card={card} onClose={onClose} />;
+}
+
+/** Only the visible profile figures. The replay and publishing endpoints belong to the signed-in viewer. */
+function PublicCardSheet({ card, onClose }: CardProps) {
+  const heading = useId();
+  const [open, setOpen] = useState(true);
+  const [attempt, retry] = useState(0);
+  const filename = "blast-pnl-" + card.callsign + ".png";
+  const { image, failed } = usePnlCardImage(card, null, filename + "#" + attempt, filename);
+  const close = () => setOpen(false);
+  return <Sheet hasCta labelledBy={heading} onClosed={onClose} onRequestClose={close} open={open}>
+    <SheetClose onClick={close} />
+    <SheetHeading id={heading} title={"@" + card.callsign + " · PnL card"} lead={cardLabel(card)} />
+    <CardPreview card={card} failed={failed} image={image} replay={null} />
+    <SheetCta className={styles.pnlCardActions}>
+      {image && <KitButtonLink variant="primary" prefetch={false} download={image.file.name} href={image.url}>Download PNG</KitButtonLink>}
+      {failed && <KitButton variant="line" onClick={() => retry(n => n + 1)}>Retry card</KitButton>}
+    </SheetCta>
+  </Sheet>;
+}
+
+function OwnerCardSheet({ card, onClose }: CardProps) {
   const viewer = useSocialViewer();
   const heading = useId();
   const shareRequest = useRef<AbortController | null>(null);
