@@ -43,7 +43,7 @@ function shell(props: Partial<Parameters<typeof AppShell>[0]> = {}, pathname = "
 test("More reads as current on a tool's page and only there", () => {
   const trigger = (pathname: string) => new JSDOM(shell({}, pathname)).window.document.querySelector('nav[aria-label="Primary"] [aria-label="More"]')!;
   assert.equal(trigger("/feed").getAttribute("aria-haspopup"), "menu");
-  for (const path of ["/vesting", "/vesting/new", "/airdrop"]) assert.equal(trigger(path).getAttribute("data-current"), "true", path);
+  for (const path of ["/vesting", "/vesting/new", "/airdrop", "/history"]) assert.equal(trigger(path).getAttribute("data-current"), "true", path);
   assert.equal(trigger("/feed").getAttribute("data-current"), null);
   assert.equal(trigger("/leaderboard").getAttribute("data-current"), null);
 });

@@ -79,9 +79,11 @@ test("every page path resolves to the same rail item and Home check, browser pat
   }
 });
 
-test("the tools behind More are their own items: Vesting with its schedules, Airdrop", () => {
+test("the tools behind More are their own items: Vesting with its schedules, Airdrop, History", () => {
   assert.equal(shellNavKeyFor("/vesting", null), "vesting");
   assert.equal(shellNavKeyFor("/vesting/new", null), "vesting");
   assert.equal(shellNavKeyFor("/airdrop", null), "airdrop");
+  assert.equal(shellNavKeyFor("/history", null), "history");
+  assert.equal(pageLabel("/history"), "History");
   assert.equal(pageLabel("/airdrop"), "Airdrop");
 });

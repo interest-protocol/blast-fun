@@ -32,9 +32,10 @@ function rows(menu: Element): string[] {
 
 test("the menu carries Notifications, the row the phone header's bell left to it", async () => {
   const { menu, root } = await open({ unread: true });
-  assert.deepEqual(rows(menu), ["Profile", "Leaderboard", "Vesting", "Airdrop", "Notifications", "Quick Buy Settings", "Settings", "Sound"]);
-  assert.equal(menu.children[6]?.getAttribute("href"), "/@kai#settings");
-  const alerts = menu.children[4]!;
+  assert.deepEqual(rows(menu), ["Profile", "Leaderboard", "History", "Vesting", "Airdrop", "Notifications", "Quick Buy Settings", "Settings", "Sound"]);
+  assert.equal(menu.children[2]?.getAttribute("href"), "/history");
+  assert.equal(menu.children[7]?.getAttribute("href"), "/@kai#settings");
+  const alerts = menu.children[5]!;
   assert.equal(alerts.localName, "a", "it links to the notifications page");
   assert.equal(alerts.getAttribute("href"), "/notifications");
   assert.equal(alerts.getAttribute("aria-label"), "Notifications, unread");
@@ -51,7 +52,7 @@ test("every row's glyph is drawn at the row size, so none can fill the menu", as
   // grew to fill the popup and pushed the label off the screen (seen on dev, 2026-12-11).
   const { menu, root } = await open({ unread: true });
   const glyphs = [...menu.children].map((row) => row.querySelector("svg")!);
-  assert.equal(glyphs.length, 8);
+  assert.equal(glyphs.length, 9);
   for (const glyph of glyphs) {
     assert.equal(glyph.getAttribute("width"), "20", `${glyph.parentElement?.textContent} has an unsized glyph`);
     assert.equal(glyph.getAttribute("height"), "20");
@@ -61,7 +62,7 @@ test("every row's glyph is drawn at the row size, so none can fill the menu", as
 
 test("nothing unread leaves the row and the ball plain; no page means no row", async () => {
   const read = await open({});
-  const alerts = read.menu.children[4]!;
+  const alerts = read.menu.children[5]!;
   assert.equal(alerts.getAttribute("aria-label"), "Notifications");
   assert.equal(alerts.querySelector(".tdot"), null);
   const ball = window.document.querySelector("[data-header-profile]")!;
@@ -70,21 +71,21 @@ test("nothing unread leaves the row and the ball plain; no page means no row", a
   await act(async () => read.root.unmount());
 
   const bare = await open({ notificationsHref: undefined });
-  assert.deepEqual(rows(bare.menu), ["Profile", "Leaderboard", "Vesting", "Airdrop", "Quick Buy Settings", "Settings", "Sound"]);
+  assert.deepEqual(rows(bare.menu), ["Profile", "Leaderboard", "History", "Vesting", "Airdrop", "Quick Buy Settings", "Settings", "Sound"]);
   await act(async () => bare.root.unmount());
 });
 
 test("guests can reach Sound without signing in or seeing private links", async () => {
   const { menu, root } = await open({ onSignIn: () => undefined });
-  assert.deepEqual(rows(menu), ["Sign in", "Leaderboard", "Vesting", "Airdrop", "Sound"]);
+  assert.deepEqual(rows(menu), ["Sign in", "Leaderboard", "History", "Vesting", "Airdrop", "Sound"]);
   assert.equal(menu.querySelector("a")?.getAttribute("href"), "/leaderboard");
   await act(async () => root.unmount());
 });
 
 test("Settings stays reachable before a profile URL exists", async () => {
   const { menu, root } = await open({ profileHref: undefined });
-  assert.deepEqual(rows(menu), ["Leaderboard", "Vesting", "Airdrop", "Notifications", "Quick Buy Settings", "Settings", "Sound"]);
-  assert.equal(menu.children[5]?.getAttribute("href"), "/settings");
+  assert.deepEqual(rows(menu), ["Leaderboard", "History", "Vesting", "Airdrop", "Notifications", "Quick Buy Settings", "Settings", "Sound"]);
+  assert.equal(menu.children[6]?.getAttribute("href"), "/settings");
   await act(async () => root.unmount());
 });
 
@@ -127,6 +128,6 @@ test("the identity row is the way to the profile, so no Profile row repeats it",
   const identity = menu.querySelector('[role="menuitem"][aria-label^="Your profile"]')!;
   assert.equal(identity.getAttribute("href"), "/@kai");
   assert.equal(identity.getAttribute("aria-label"), "Your profile, Kai Moreno, @kai");
-  assert.deepEqual(rows(menu).slice(1, 4), ["Leaderboard", "Vesting", "Airdrop"]);
+  assert.deepEqual(rows(menu).slice(1, 5), ["Leaderboard", "History", "Vesting", "Airdrop"]);
   await act(async () => root.unmount());
 });

@@ -96,3 +96,45 @@ test("the row reserves its slot, updates from the terminal, pins, removes and sw
   assert.deepEqual(parseRecents(window.localStorage.getItem(key)).coins, [second]);
   assert.equal(fetch.mock.callCount(), 0);
 });
+
+test("History freezes the first quote on mount, then resets it on the next visit only", async () => {
+  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  const guest = { status: "signed_out", sessionStatus: "signed_out", account: null, refresh: () => undefined } as UseSocialAccount;
+  const scope = historyKey(guest)!;
+  const user = { owner: "guest", scope, getAccessToken: async () => null };
+  const { readVisits, saveHistory } = await import("../history/visits.ts");
+  const { sinceVisit } = await import("../history/history.ts");
+  const root = createRoot(document.createElement("div"));
+  const quote = (price: string) => client.setQueryData(coinsByIdsQuery([second.coinType], "24h", undefined, "row").queryKey, {
+    coins: [{ ...row, coin_type: second.coinType, presale_id: null, price_usd: price, price_as_of_ms: Date.now() }],
+    missing: [], window: "24h", clock_ms: Date.now(), as_of: { checkpoint: 3, timestamp_ms: Date.now(), lag_ms: 0 },
+  });
+  const page = () => <StrictMode><QueryProvider client={client}><SocialAccountContext value={guest}>
+    <RecentCoins {...second} />
+  </SocialAccountContext></QueryProvider></StrictMode>;
+  const baseline = async () => {
+    const visits = await readVisits(user, new AbortController().signal);
+    assert.equal(visits.length, 1);
+    const visit = visits[0]!.visit;
+    assert.equal(visit.kind, "coin");
+    return visit.price;
+  };
+  try {
+    quote("1");
+    await act(async () => root.render(page()));
+    assert.equal(await baseline(), "1");
+    await act(async () => { quote("5"); root.render(page()); });
+    assert.equal(sinceVisit("5", await baseline())?.text, "+400%");
+    await act(async () => root.render(null));
+    await act(async () => root.render(page()));
+    assert.equal(await baseline(), "5");
+    await saveHistory(user, Promise.resolve({ action: "clear" }));
+    assert.deepEqual(await readVisits(user, new AbortController().signal), []);
+    assert.deepEqual(parseRecents(window.localStorage.getItem(scope)).coins, []);
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    window.localStorage.removeItem(scope);
+    window.localStorage.removeItem("blast.history.v1/guest");
+  }
+});

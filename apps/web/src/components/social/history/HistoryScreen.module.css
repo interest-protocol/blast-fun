@@ -1,0 +1,88 @@
+.page {
+  width: min(100%, 48rem);
+  margin-inline: auto;
+  padding: 2rem 1.24.5rem 5.5rem;
+  color: var(--ink);
+  --cols: minmax(0, 1fr) 8rem 9rem;
+  --control: 2rem;
+  --history-gap: .75rem;
+}
+.page h1 {
+  margin: 0 0 1.25rem;
+  font-size: 2rem; font-weight: 800; line-height: 1.1;
+  letter-spacing: -.04em;
+}
+.tools, .entry, .identity, .row, .clear {
+  display: flex;
+  align-items: center;
+  gap: var(--history-gap);
+}
+.tools { margin-bottom: 1.25rem; justify-content: space-between; }
+.tools input { min-width: 0; width: min(16rem, 45%); }
+.group, .coin {
+  display: grid;
+  grid-template-columns: var(--cols);
+  gap: var(--history-gap);
+  align-items: center;
+  text-align: end;
+}
+.group {
+  min-height: 2.5rem;
+  padding-inline: .75rem calc(.75rem + var(--control) + var(--history-gap));
+  margin-top: 1rem;
+  font-size: .8125rem;
+  color: var(--muted);
+  font-weight: 550;
+}
+.group h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: .9375rem;
+  text-align: start;
+}
+.row {
+  padding-inline: .75rem;
+  min-height: 4.25rem;
+  border-radius: var(--rd-m);
+  font-variant-numeric: tabular-nums;
+}
+.row:focus-within { background: var(--card); }
+@media (hover: hover) {
+  .row:hover { background: var(--card); }
+}
+.row > button { flex: 0 0 var(--control); }
+.entry, .coin {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 4.25rem;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--rd-s);
+}
+.identity { min-width: 0; text-align: start; }
+.name { display: grid; flex: 1; min-width: 0; gap: .1875rem; }
+.name > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name b { font-size: 1rem; font-weight: 700; }
+.name > span, .row time { font-size: .8125rem; color: var(--muted); }
+.coin .cap { font-size: .9375rem; color: var(--ink-2); }
+.coin strong { font-size: 1.125rem; font-weight: 750; }
+.coin strong[data-direction="up"] { color: var(--up); }
+.coin strong[data-direction="down"] { color: var(--down); }
+.clear { margin-top: 1rem; justify-content: center; flex-wrap: wrap; font-size: .875rem; }
+@media (max-width: 760px) {
+  .page { padding: 1rem 0 6rem; --history-gap: .5rem; --cols: minmax(0, 1fr) 4.5rem 5.5rem; }
+  .page h1 { margin-bottom: 1rem; font-size: 1.75rem; }
+  .tools { align-items: stretch; flex-direction: column; margin-bottom: .75rem; }
+  .tools input { width: 100%; font-size: 1rem; }
+  .group { padding-inline: 0 calc(var(--control) + var(--history-gap)); font-size: .75rem; }
+  .row { padding-inline: 0; }
+  .coin strong { font-size: 1rem; }
+  .name b { font-size: .9375rem; }
+  .coin .cap { font-size: .8125rem; }
+}
+@media (max-width: 374px) {
+  .page { --cols: minmax(0, 1fr) 6rem; }
+  .cap { display: none; }
+}
+
+.observed { display: block; color: var(--muted); font-size: .75rem; font-weight: 500; }

@@ -146,6 +146,7 @@ export const queryKeys = {
 
   /* ---- The viewer's own reads (private, no-store) ---- */
   me: {
+    history: (owner: string) => [ROOT, "me", "history", owner] as const,
     promotions: (viewer: string | null, session?: string) => [ROOT, "me", "promotions", viewer, session] as const,
     competitionRank: (slug: string, viewer: string | null) => [ROOT, "me", "competitions", "rank", slug, viewer] as const,
     invitees: (callsign: string) => [ROOT, "me", "invitees", callsign] as const,

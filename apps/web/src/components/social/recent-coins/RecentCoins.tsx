@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordVisit } from "#web/components/social/history/visits.ts";
 import Link from "next/link";
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HIDDEN_AMOUNT, NO_VALUE, signPct } from "@blast/core/web/format.ts";
@@ -116,6 +117,7 @@ export function RecentCoins(props: CoinVisit) {
   const viewer = useSocialViewer();
   const scope = viewer.sessionPending || viewer.signingOut ? null : historyKey(account);
   const coin = recentCoin(props);
+  useRecordVisit(coin);
   return <div className={styles.slot} data-recent-coins="">
     {scope && coin && <SavedCoins key={scope + "/" + coin.coinType} scope={scope} coin={coin} />}
   </div>;

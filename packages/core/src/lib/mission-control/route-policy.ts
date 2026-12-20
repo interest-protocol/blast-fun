@@ -33,7 +33,7 @@ const PUBLIC_PAGE_NAMESPACES = [
 ];
 const PUBLIC_API_NAMESPACES = ["/api/launchpad", "/api/presale", "/api/account", "/api/vesting"];
 
-const SOCIAL_PAGE_NAMESPACES = [SOCIAL_ENTRY, "/crew", SOCIAL_PAGE_PATHS.wallet, "/p", SOCIAL_PAGE_PATHS.notifications, SOCIAL_PAGE_PATHS.create, SOCIAL_PAGE_PATHS.claims, SOCIAL_PAGE_PATHS.invites, SOCIAL_PAGE_PATHS.leaderboard, "/competitions", "/agent"];
+const SOCIAL_PAGE_NAMESPACES = [SOCIAL_ENTRY, "/history", "/crew", SOCIAL_PAGE_PATHS.wallet, "/p", SOCIAL_PAGE_PATHS.notifications, SOCIAL_PAGE_PATHS.create, SOCIAL_PAGE_PATHS.claims, SOCIAL_PAGE_PATHS.invites, SOCIAL_PAGE_PATHS.leaderboard, "/competitions", "/agent"];
 const SOCIAL_API_NAMESPACE = "/api/social";
 /** The new app's reads (`/api/app/home`), served with the social surface whose Home reads them. */
 const APP_API_NAMESPACE = "/api/app";
