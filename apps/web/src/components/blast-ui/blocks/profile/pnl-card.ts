@@ -76,10 +76,10 @@ export function pnlCardSvg(card: PnlCard, options: { coinIcon?: string; avatar?:
     <text x="40" y="398" font-size="${size}" font-weight="900" font-style="italic" letter-spacing="-.04em" fill="${color}">${escapeSvgText(headline)}</text>
     ${card.returnText ? `<text x="44" y="486" font-size="${dollars}" letter-spacing="-.01em" font-weight="800">${escapeSvgText(dollarText)}</text>` : ""}
     ${card.note ? `<text x="44" y="581" font-size="24" font-weight="700" fill="${pnlPaint.subtle}">${escapeSvgText(card.note)}</text>` : ""}
-    <circle cx="64" cy="619" r="20" fill="${pnlPaint.tile}"/>
-    ${options.avatar ? `<clipPath id="profileFace"><circle cx="64" cy="619" r="20"/></clipPath><image href="${escapeSvgText(options.avatar)}" x="44" y="599" width="40" height="40" preserveAspectRatio="xMidYMid slice" clip-path="url(#profileFace)"/>`
-      : `<text x="64" y="626" font-size="21" font-weight="800" text-anchor="middle">${escapeSvgText([...card.callsign][0]?.toUpperCase() ?? "?")}</text>`}
-    <text x="96" y="629" font-size="24" font-weight="700">@${escapeSvgText(card.callsign)}</text>
+    <circle cx="76" cy="626" r="32" fill="${pnlPaint.tile}"/>
+    ${options.avatar ? `<clipPath id="profileFace"><circle cx="76" cy="626" r="32"/></clipPath><image href="${escapeSvgText(options.avatar)}" x="44" y="594" width="64" height="64" preserveAspectRatio="xMidYMid slice" clip-path="url(#profileFace)"/>`
+      : `<text x="76" y="637" font-size="32" font-weight="800" text-anchor="middle">${escapeSvgText([...card.callsign][0]?.toUpperCase() ?? "?")}</text>`}
+    <text x="124" y="638" font-size="36" font-weight="700">@${escapeSvgText(card.callsign)}</text>
   </svg>`;
 }
 

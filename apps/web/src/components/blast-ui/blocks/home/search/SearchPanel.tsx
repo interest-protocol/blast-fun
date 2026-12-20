@@ -108,7 +108,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
   let n = shownHot.length;
   return (
     <div className={styles.panel}>
-      <SegTabs aria-label="Topics" className={kitSlots.searchTabs} size="sm" value={topic} onValueChange={onTopic}
+      <SegTabs hotkeyPlacement="below" tight aria-label="Topics" className={kitSlots.searchTabs} size="sm" value={topic} onValueChange={onTopic}
         items={SEARCH_TOPICS.map((value) => ({ value, label: SEARCH_TOPIC_LABEL[value], hotkey: topicKeys[value] }))} />
       <div aria-busy={loading || undefined} aria-label={typed ? "Results" : "Suggestions"} className={clsx("sr-list", styles.results)} id={listId} role="listbox">
         {shownHot.length ? (
