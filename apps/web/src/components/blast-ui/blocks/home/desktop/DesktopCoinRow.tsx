@@ -136,7 +136,7 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
   return (
     <div className={clsx("k-row lr2", styles.row, arrived)} data-first-buy={firstBuy ? true : undefined}>
       <TradeFlash pop={pop} />
-      <Link destinationSymbol={coin.symbol} aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
+      <Link destinationSymbol={coin.symbol} aria-description={previewDescription(coin, pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
       <span className={styles.tile} data-coin-tile="">
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {coin.verified ? <span className={styles.verified} data-coin-check=""><VerifiedMark href={coin.href} size="s" tip /></span> : null}
@@ -195,6 +195,15 @@ function CoinDetails({ coin }: { coin: DesktopCoin }) {
       <Sparkline values={coin.spark} trend={coin.sparkTrend} form="table" />
       <div>Chart<b>{coin.sparkPeriod ?? "Live"}</b></div>
     </> : !coin.presale && <div>Chart<b>Awaiting history</b></div>}
+    <FlowDetails activity={activity} />
+    {coin.holders != null && <div>Holders<b>{coin.holders.toLocaleString("en-US")}</b></div>}
+    {activity?.largest && <div>Largest wallet · snapshot<b>{activity.largest}</b></div>}
+    {stats?.dev && !stats.dev.none && <div>Dev<b>{stats.dev.sold ? "Sold" : stats.dev.text}{stats.dev.old && " · old"}</b></div>}
+  </>;
+}
+
+function FlowDetails({ activity }: Pick<DesktopCoin, "activity">) {
+  return <>
     {activity?.volume.text && <div>Volume · {activity.volume.window}<b>{activity.volume.text}</b></div>}
     {activity?.tradeSides ? <div>
       <span>Buys <b className={styles.buys}>{activity.tradeSides.buys}</b></span>
@@ -204,15 +213,29 @@ function CoinDetails({ coin }: { coin: DesktopCoin }) {
       <span>Bought <b className={styles.buys}>{activity.flow.bought}</b></span>
       <span>Sold <b className={styles.sells}>{activity.flow.sold}</b></span>
     </div>}
-    {coin.holders != null && <div>Holders<b>{coin.holders.toLocaleString("en-US")}</b></div>}
-    {activity?.largest && <div>Largest holder<b>{activity.largest}</b></div>}
-    {stats?.dev && !stats.dev.none && <div>Dev<b>{stats.dev.sold ? "Sold" : stats.dev.text}{stats.dev.old && " · old"}</b></div>}
   </>;
 }
 
-function Concentration({ stats }: Pick<DesktopCoin, "stats">) {
+function previewDescription(coin: DesktopCoin, pop: DesktopCoinRowProps["pop"]) {
+  const { activity, stats } = coin;
+  return [
+    tradeDescription(pop),
+    !coin.presale && `Holder risk ${concentration(stats).level}`,
+    stats?.top10?.say,
+    stats?.dev?.say,
+    activity?.largest && `Largest wallet at snapshot ${activity.largest}`,
+    activity?.flow && `Bought ${activity.flow.bought}, sold ${activity.flow.sold}`,
+  ].filter(Boolean).join(". ");
+}
+
+function concentration(stats: DesktopCoin["stats"]) {
   const share = stats?.top10?.none ? undefined : stats?.top10;
   const level = !share || share.old ? "Unrated" : share.value >= 5000 ? "High" : share.value >= 2500 ? "Medium" : "Low";
+  return { level, share };
+}
+
+function Concentration({ stats }: Pick<DesktopCoin, "stats">) {
+  const { level, share } = concentration(stats);
   return <>
     <div>Holder risk<b className={styles.risk} data-level={level}>{level}</b></div>
     {share && <div>Top 10<b>{share.text}{share.old && " · old"}</b></div>}

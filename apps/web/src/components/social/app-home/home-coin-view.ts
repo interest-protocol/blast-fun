@@ -489,7 +489,7 @@ function previewStats(row: AppHomeCoin, window: HomeTrendingWindow): Pick<CoinAc
   const amount = (items: typeof activity.bought) => items?.length === 1 ? usdText(items[0]!) : null;
   const bought = amount(activity.bought);
   const sold = amount(activity.sold);
-  const largest = row.top_holders?.holders[0]?.share_bps;
+  const largest = row.top_holders?.holders.find((holder) => !holder.service)?.share_bps;
   return {
     ...(largest != null && { largest: `${largest / 100}%` }),
     ...(activity.window === window && activity.scope === "pool" && (bought || sold) && {

@@ -44,12 +44,12 @@ export type DesktopTabsProps = Readonly<{
   /** The switch's keyboard shortcut ("G"). */
   viewKey?: string;
   /**
-   * Filters and sort (`DesktopFilterPopover`, `DesktopSortPopover`), before the Tabs button. A tab with
+   * Filters and sort (`DesktopFilterPopover`, `DesktopSortPopover`), beside the view switch. A tab with
    * none (Launches filters in its lanes; Posts) keeps the button's room, so the switch beside it does
    * not slide when the tab changes.
    */
   filters?: ReactNode;
-  /** The Tabs popover reorders tabs by pointer or keyboard. */
+  /** Display reorders tabs by pointer or keyboard. */
   order: DesktopTabOrderProps;
 }>;
 
@@ -62,7 +62,7 @@ export type DesktopTabOrderProps = Readonly<{
 
 /**
  * Home's list row on desktop: the three lists, the search field, then the list or
- * grid switch, the filters and the Tabs button that reorders the lists.
+ * grid switch, the filters and the Display dialog with tab order.
  */
 function observeTabHeight(node: HTMLDivElement | null) {
   const home = node?.closest<HTMLElement>("[data-desktop-home]");

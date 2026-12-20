@@ -21,7 +21,9 @@ import styles from "./AppHomeScreen.module.css";
 
 export function HomeRankings({ trading, window }: { trading: boolean; window: HomeTrendingWindow }) {
   const page = useTrendingPage(window, "trending", HOME_PAGE_MAX, true, trading);
-  const leaders = page.rows.filter(isLaunch).slice(0, 10);
+  // A rank-only entry has no launch identity yet. Never renumber the coins behind it.
+  const pending = page.compact.length > 0;
+  const leaders = pending ? [] : page.rows.filter(isLaunch).slice(0, 10);
   const strip = useRef<HTMLDivElement>(null);
   const step = (direction: number) => {
     const node = strip.current;
@@ -48,7 +50,7 @@ export function HomeRankings({ trading, window }: { trading: boolean; window: Ho
     <div ref={strip} className={styles.rankStrip}>
       {(held ?? leaders).map((coin, i) => <Leader key={homeCoinKey(coin)} coin={coin} rank={i + 1} />)}
       {!held && (page.failed ? <KitButton variant="text" type="button" onClick={() => void page.refetch()}>Retry Top 10</KitButton>
-        : !leaders.length && <span role="status">{page.loading ? "Loading Top 10…" : "No trending launches"}</span>)}
+        : !leaders.length && <span role="status">{page.loading || pending ? "Loading Top 10…" : "No trending launches"}</span>)}
     </div>
   </nav>;
 }
