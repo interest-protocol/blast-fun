@@ -2,81 +2,82 @@
 
 import { useState } from "react";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
+import research from "#web/components/blast-ui/blocks/profile/WalletResearch.module.css";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ProfileListEnd, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { RoutedFills, WalletFills } from "#web/components/blast-ui/blocks/profile/WalletFills.tsx";
+import { ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { ReceiptList, receiptTimeline } from "#web/components/blast-ui/blocks/profile/WalletFills.tsx";
 import { fetchRoutedTrades, fetchWalletTrades, uniqueReceipts } from "#web/components/social/profile/wallet-trades.ts";
 
-function BlastHistory({ address }: Readonly<{ address: string }>) {
-  const query = useInfiniteQuery({
-    queryKey: queryKeys.wallets.read(address, "trades"),
-    queryFn: ({ pageParam, signal }) => fetchWalletTrades(address, pageParam, signal),
-    initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.next,
-    retry: false,
-    staleTime: 60_000,
-    gcTime: 0,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  }, useAppQueryClient());
-  if (query.error instanceof PublicError && query.error.httpStatus === 404) return <ProfileListNote>Trade history unavailable.</ProfileListNote>;
-  if (!query.data) return query.isError
-    ? <ProfileListEnd>Trades unavailable. <KitButton size="sm" onClick={() => void query.refetch()}>Try again</KitButton></ProfileListEnd>
-    : <ProfileListNote>Reading trades…</ProfileListNote>;
-  const fills = query.data.pages.flatMap((page) => page.trades);
-  return <>
-    {fills.length ? <WalletFills trades={fills} /> : <ProfileListNote>No indexed Blast buys or sells for this address.</ProfileListNote>}
-    {query.hasNextPage && <ProfileListEnd>
-      <KitButton size="sm" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>
-        {query.isFetchNextPageError ? "Retry older trades" : query.isFetchingNextPage ? "Loading…" : "Older trades"}
-      </KitButton>
-    </ProfileListEnd>}
-    <ProfileListNote>For deliveries to other addresses, check Routed swaps.</ProfileListNote>
-  </>;
-}
+const sources = [{ value: "blast", label: "Blast" }, { value: "combined", label: "+ Routed swaps" }] as const;
+const paging = {
+  initialPageParam: null as string | null,
+  retry: false,
+  staleTime: Infinity,
+  gcTime: 60_000,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+};
 
-function RoutedHistory({ address }: Readonly<{ address: string }>) {
-  const query = useInfiniteQuery({
+type Props = Readonly<{ address: string; cut?: string; start?: number | null; end?: number | null }>;
+
+export function WalletHistory({ address, cut, start, end }: Props) {
+  const [source, setSource] = useState<(typeof sources)[number]["value"]>("blast");
+  const combined = source === "combined";
+  const client = useAppQueryClient();
+  const key = queryKeys.wallets.read(address, "trades");
+  const direct = useInfiniteQuery({
+    ...paging,
+    queryKey: cut ? [...key, cut] : key,
+    queryFn: ({ pageParam, signal }) => fetchWalletTrades(address, pageParam, signal, cut),
+    getNextPageParam: (page, _pages, _param, params) => page.next && !params.includes(page.next) ? page.next : null,
+  }, client);
+  const routes = useInfiniteQuery({
+    ...paging,
+    enabled: combined,
     queryKey: queryKeys.wallets.read(address, "routed-trades"),
     queryFn: ({ pageParam, signal }) => fetchRoutedTrades(address, pageParam, signal),
-    initialPageParam: null as string | null,
     getNextPageParam: (page, _pages, _param, params) => page.next && !params.includes(page.next) ? page.next : null,
-    retry: false,
-    staleTime: Infinity,
-    gcTime: 0,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  }, useAppQueryClient());
-  if (query.error instanceof PublicError && query.error.httpStatus === 404) return <ProfileListNote>Trade history unavailable.</ProfileListNote>;
-  if (!query.data) return query.isError
-    ? <ProfileListEnd>Swap history unavailable. <KitButton size="sm" onClick={() => void query.refetch()}>Try again</KitButton></ProfileListEnd>
-    : <ProfileListNote>Checking swap receipts…</ProfileListNote>;
-  const pages = query.data.pages;
-  const rows = uniqueReceipts(pages);
+  }, client);
+  if ([direct.error, combined && routes.error].some(error => error instanceof PublicError && error.httpStatus === 404)) {
+    return <p className={research.note}>Trade history unavailable.</p>;
+  }
+  const pages = combined ? routes.data?.pages ?? [] : [];
   const skipped = pages.reduce((count, page) => count + page.skipped, 0);
-  return <>
-    <ProfileListNote>One Sui router · May overlap Blast trades. These receipts don’t change Blast PnL.</ProfileListNote>
-    {rows.length ? <RoutedFills trades={rows} /> : <ProfileListNote>No verified swaps in these receipts.</ProfileListNote>}
-    {!!skipped && <ProfileListNote>{skipped} unmatched or duplicate {skipped === 1 ? "event" : "events"} skipped.</ProfileListNote>}
-    {query.hasNextPage && <ProfileListEnd>
-      <KitButton size="sm" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>
-        {query.isFetchNextPageError ? "Retry older swaps" : query.isFetchingNextPage ? "Checking…" : "Older swaps"}
-      </KitButton>
-    </ProfileListEnd>}
-  </>;
-}
-
-const sources = [{ value: "blast", label: "Blast" }, { value: "routed", label: "Routed swaps" }] as const;
-
-export function WalletHistory({ address }: Readonly<{ address: string }>) {
-  const [source, setSource] = useState<(typeof sources)[number]["value"]>("blast");
+  const fills = direct.data?.pages.flatMap(page => page.trades) ?? [];
+  const swaps = uniqueReceipts(pages);
+  const within = (time: number) => (start == null || time > start) && (end == null || time <= end);
+  const groups = receiptTimeline(fills.filter(fill => within(Number(fill.timestamp_ms))),
+    swaps.filter(swap => within(Date.parse(swap.timestamp)) && (!cut || BigInt(swap.checkpoint) <= BigInt(cut))));
+  const more = direct.hasNextPage && (start == null || Number(fills.at(-1)?.timestamp_ms) > start);
+  const older = combined && routes.hasNextPage;
+  const waiting = direct.isPending || (combined && routes.isPending);
   return <>
     <Seg aria-label="Trade source" className={toolbar.control} items={sources} fit value={source} onValueChange={setSource} />
-    {source === "blast" ? <BlastHistory address={address} /> : <RoutedHistory address={address} />}
+    {combined && <p className={research.note}>One Sui router · Routes add evidence only. They don’t change Blast PnL.</p>}
+    {waiting && <p className={research.note}>{direct.isPending ? "Reading trades…" : "Checking swap receipts…"}</p>}
+    {direct.isError && !direct.data && <ProfileListEnd>Blast trades unavailable. <KitButton size="sm" onClick={() => void direct.refetch()}>Retry trades</KitButton></ProfileListEnd>}
+    {combined && routes.isError && !routes.data && <ProfileListEnd>Swap history unavailable. <KitButton size="sm" onClick={() => void routes.refetch()}>Retry swaps</KitButton></ProfileListEnd>}
+    {groups.length > 0 ? <>
+      <p className={research.note}>{groups.length} {groups.length === 1 ? "receipt" : "receipts"} loaded{more || older ? " · More history available" : ""}</p>
+      <ReceiptList groups={groups} address={address} />
+    </> : !waiting && direct.data && (!combined || routes.data) && <p className={research.note}>
+      {combined ? "No matching trades in the receipts loaded." : "No indexed Blast buys or sells in this period. Check routed swaps for other deliveries."}
+    </p>}
+    {skipped > 0 && <p className={research.note}>{skipped} unmatched or duplicate events skipped.</p>}
+    {more && <ProfileListEnd>
+      <KitButton size="sm" disabled={direct.isFetching} onClick={() => void direct.fetchNextPage()}>
+        {direct.isFetchNextPageError ? "Retry older trades" : direct.isFetchingNextPage ? "Loading…" : "Older trades"}
+      </KitButton>
+    </ProfileListEnd>}
+    {older && <ProfileListEnd>
+      <KitButton size="sm" disabled={routes.isFetching} onClick={() => void routes.fetchNextPage()}>
+        {routes.isFetchNextPageError ? "Retry older swaps" : routes.isFetchingNextPage ? "Checking…" : "Older swaps"}
+      </KitButton>
+    </ProfileListEnd>}
   </>;
 }

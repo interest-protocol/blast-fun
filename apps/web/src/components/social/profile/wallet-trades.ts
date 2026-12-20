@@ -4,11 +4,11 @@ import { socialWalletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 
-export async function fetchWalletTrades(address: string, before: string | null, signal: AbortSignal) {
-  const page = before ? "?before=" + encodeURIComponent(before) : "";
+export async function fetchWalletTrades(address: string, before: string | null, signal: AbortSignal, cut?: string) {
+  const page = before ? "?before=" + encodeURIComponent(before) : cut ? "?through=" + cut : "";
   const result = await callSocialApi({ getAccessToken: async () => null, signal },
     socialWalletPagePath(address) + "/trades" + page, { method: "GET" },
-    walletTradesSchema.refine((value) => value.address === address && (!value.next || value.next.startsWith(address + "."))));
+    walletTradesSchema.refine((value) => value.address === address && (!cut || (value.market_through === cut && value.receipts_through === cut)) && (!value.next || value.next.startsWith(address + "."))));
   return unwrapApiResult(result);
 }
 

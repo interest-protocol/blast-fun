@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BLAST_V1_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { RoutedFills, WalletFills } from "./WalletFills.tsx";
+import { ReceiptList, receiptTimeline, RoutedFills, WalletFills } from "./WalletFills.tsx";
 
 const buy = {
   id: "1", kind: "trade_buy", digest: "A".repeat(44), timestamp_ms: "1767225600123",
@@ -71,4 +71,17 @@ test("an unlisted token cannot borrow the SUI label", () => {
   assert.match(page, /Buy Unlisted · 0x1111/);
   assert.doesNotMatch(page, /Buy SUI/);
   assert.ok(page.includes(imitation));
+});
+
+test("overlap adds route evidence once without hiding sibling fills", () => {
+  const groups = receiptTimeline([buy, buy, { ...buy, id: "2" }], [routed, routed, {
+    ...routed, digest: "B".repeat(44), timestamp: "2026-01-02T00:00:00.000Z",
+  }]);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0]?.digest, "B".repeat(44));
+  assert.deepEqual(groups[1]?.fills.map(fill => fill.id), ["1", "2"]);
+  const page = renderToStaticMarkup(<ReceiptList groups={groups} address={routed.payer} />);
+  assert.equal(page.match(/Route details/g)?.length, 1);
+  assert.equal(page.match(/Bought/g)?.length, 2);
+  assert.equal(page.match(/Delivered/g)?.length, 2);
 });
