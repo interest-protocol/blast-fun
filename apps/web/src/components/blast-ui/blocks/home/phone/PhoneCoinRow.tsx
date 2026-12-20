@@ -144,7 +144,6 @@ function RichLink({ coin, className, enter, pop, rank, held = false, showAge, fi
   const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
   const verificationId = coin.verified ? id + "-verification" : undefined;
-  const progress = progressLead(!showAge || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy);
   return (
     <div className={className} data-enter={enter}>
       <TradeFlash pop={pop} />
@@ -156,9 +155,7 @@ function RichLink({ coin, className, enter, pop, rank, held = false, showAge, fi
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
-        {rank ? <RankByline coin={coin} firstBuy={firstBuy} pop={pop} rank={rank} /> : <CoinMeta lead={coin.presale ? <PresaleLead>{progress}</PresaleLead> : progress}
-          pop={pop} activity={coin.activity} age={held || !showAge ? null : coin.age} compact holderChange={coin.holderChange} holders={coin.presale?.backers ?? coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held}
-          trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />}
+        <RichByline coin={coin} firstBuy={firstBuy} held={held} pop={pop} rank={rank} showAge={showAge} />
       </span>
       {coin.presale && !marketCap ? <SaleRaiseFigures className={styles.figures} id={id + "-figures"} presale={coin.presale} /> : <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
         {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : null}
@@ -167,6 +164,16 @@ function RichLink({ coin, className, enter, pop, rank, held = false, showAge, fi
       <RichLabel coin={coin} id={id + "-facts"} showAge={showAge || Boolean(rank)} />
     </div>
   );
+}
+
+function RichByline({ coin, firstBuy, held, pop, rank, showAge }: Pick<LinkProps, "coin" | "rank" | "pop"> & Readonly<{
+  held: boolean; showAge: boolean; firstBuy?: FirstBuyPress;
+}>) {
+  if (rank) return <RankByline coin={coin} firstBuy={firstBuy} pop={pop} rank={rank} />;
+  const progress = progressLead(!showAge || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy);
+  return <CoinMeta lead={coin.presale ? <PresaleLead>{progress}</PresaleLead> : progress}
+    pop={pop} activity={coin.activity} age={held || !showAge ? null : coin.age} compact holderChange={coin.holderChange} holders={coin.presale?.backers ?? coin.holders}
+    onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held} trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />;
 }
 
 /** The graduated line row's link: ticker first, with the full name available to screen readers. */

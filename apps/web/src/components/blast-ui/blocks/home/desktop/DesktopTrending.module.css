@@ -226,13 +226,13 @@
 :global([data-blast-ui]) .withStats :global(.tr-sp) {
   align-items: center;
   justify-content: center;
-  gap: .375rem;
+  gap: .5rem;
 }
 :global([data-blast-ui]) .withStats :global(.tr-sp) > svg {
   flex: 1 1 0;
   min-inline-size: 0;
   inline-size: 100%;
-  block-size: 1.875rem;
+  block-size: 2rem;
 }
 
 /* Rank, identity, trend, cap, selected change, second change, volume, holders,
