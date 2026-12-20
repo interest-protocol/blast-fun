@@ -378,6 +378,28 @@ function quietPage(traders: number): HomeThreadPage {
   return { ...page, participants: [], totals: { ...page.totals, participants: traders, events: traders, buyers: traders, sellers: 0 } };
 }
 
+test("a graduated sale keeps the holder list and map available when linked wallets cannot load", async (t) => {
+  const sale = await mountSale(t, () => Response.json(quietPage(0)));
+  const holders = sale.container.querySelector<HTMLButtonElement>('[role="tab"][id$="-holders"]')!;
+  await act(async () => holders.click());
+  const panel = sale.container.querySelector('[data-activity-panel="holders"]')!;
+  const views = panel.querySelector('[aria-label="Holders view"]')!;
+  assert.equal(views.querySelector('[aria-pressed="true"], [aria-checked="true"]')?.textContent, "List");
+  const [list, map] = views.querySelectorAll("button");
+  const listBody = views.nextElementSibling;
+  assert.ok(listBody);
+  await act(async () => map!.click());
+  await sale.settle();
+  assert.ok(panel.querySelector("[data-holders-map]"));
+  assert.ok(panel.contains(listBody) && listBody.hasAttribute("hidden"));
+  await selectTrades(sale.container);
+  await act(async () => holders.click());
+  assert.ok(panel.querySelector("[data-holders-map]"), "the selected view survives tab changes");
+  await act(async () => list!.click());
+  assert.equal(panel.querySelector("[data-holders-map]"), null);
+  assert.ok(panel.contains(listBody) && !listBody.hasAttribute("hidden"));
+});
+
 test("a streamed trade under a cent never marks a quiet sale as traded; a small one does", async (t) => {
   const sale = await mountSale(t, () => Response.json(quietPage(0)));
   assert.match(sale.panel(), /No trades in the last 24 hours/);

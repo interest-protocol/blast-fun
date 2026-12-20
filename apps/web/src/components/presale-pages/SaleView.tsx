@@ -1531,6 +1531,7 @@ function TradingSale(props: TradingProps) {
               {/* A phone has no side panel: the Checks sit above the activity tabs, as on a bonding coin. */}
               {phone && supported && <SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
               <CoinTradingActivity {...activity} trades={<SalePoolTrades sale={sale} />}
+                holderMap={{ coinType: sale.sale_token, expected: null, units: { symbol: ticker, decimals: sale.sale_decimals ?? null }, dev: detail.creator?.wallet ?? null }}
                 posts={<CoinPosts detail={detail} nowMs={nowMs} />} />
             </>} />
         </SaleTradeFeed>

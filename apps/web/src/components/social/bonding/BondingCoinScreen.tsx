@@ -120,7 +120,6 @@ import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement, CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { coinMarketFacts, windowPressure, withoutHeaderFacts } from "./coin-market-facts.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
-import { HoldersMapSwitch, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
 import { bundleFact, linkedCheckState, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { ChecksLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import { ABSENT, type ActivityTab, ChecksPanel, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
@@ -1357,16 +1356,6 @@ function BondingCheckVerdict({ view, page, poolKey, expected }: Readonly<{
   return <CheckVerdict verdict={verdict} linked={{ ...linked, units: { symbol: view.identity.symbol, decimals: view.memeDecimals } }} />;
 }
 
-/** The Holders tab with its List/Map switch; the map reads only once chosen. */
-function HoldersWithMap({ coinType, expected, units, dev, children }: Readonly<{
-  coinType: string; expected: ExpectedDeployment | null; units: LinkedUnits; dev: string | null; children: ReactNode;
-}>) {
-  const [view, setView] = useState<HoldersView>("list");
-  const read = useCoinLinks(coinType, expected, view === "map", dev, view === "map");
-  return <HoldersMapSwitch view={view} onView={setView} read={read} units={units}>{children}</HoldersMapSwitch>;
-}
-
-
 /**
  * The share sheet's risk check: the Checks panel's figures and level with the header's holders and
  * Tokenomics' burn. It makes the panel's own linked-wallets read, once and without polling, so a
@@ -1497,9 +1486,12 @@ function LegacyPhoneChecks({ show, ...props }: LegacyCheckProps & Readonly<{ sho
   return usePhoneLayout() && show ? <LegacyChecks {...props} /> : null;
 }
 
-/** The trade panel's Checks and the level beside Buy, on an older graduated coin only; a major (SUI, USDC) gets none. */
+/** Only graduated Blast coins have the linked-wallet checks and holder map. */
 function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps) {
-  return graduated ? { verdict: <LegacyCheckVerdict {...props} />, checks: <LegacyChecks {...props} /> } : {};
+  return graduated ? {
+    verdict: <LegacyCheckVerdict {...props} />, checks: <LegacyChecks {...props} />,
+    holderMap: { coinType: props.coinType, expected: null, units: props.units, dev: null },
+  } : {};
 }
 
 export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false }: Readonly<{
@@ -1522,6 +1514,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const metadata = <PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
   const mark = verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null;
   const checkProps = { coinType, live, units: { symbol, decimals } };
+  const { holderMap, ...tradeChecks } = legacyCheckSlots(graduated, checkProps);
   return <CoinOpenedAtProvider key={coinType}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <PageBack header />
     <CoinPageWallet />
@@ -1543,7 +1536,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 overview={<LegacyOverview homeMarket={homeMarket} major={major} venue={venue} />}
                 activity={<>
                   <LegacyPhoneChecks show={graduated} {...checkProps} />
-                  <CoinTradingActivity key={coinType} {...activity}
+                  <CoinTradingActivity key={coinType} {...activity} holderMap={holderMap}
                     trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} entering={cue?.fresh ? cue.cursor : null} />} />
                 </>}
               />
@@ -1552,7 +1545,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
         </CoinPriceCurrencyProvider>
       </WalletTradesProvider>
       {trade == null ? null : <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol}
-        {...legacyCheckSlots(graduated, checkProps)} />}
+        {...tradeChecks} />}
       <LegacyMarketDetails market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
     </div>
     </CoinPositionProvider>
@@ -1601,7 +1594,8 @@ function TradingActivity({ page, coinType, symbol, decimals, expected, slots, sl
   anchored: boolean;
 }>) {
   return <CoinTradingActivity coin key={page.launchId + ":" + anchored} visit={visit} visitKey={anchored ? null : "coin-activity:" + page.launchId}
-    holders={coinType ? <HoldersWithMap coinType={coinType} expected={expected} units={{ symbol, decimals }} dev={coinCreatorAddress(page)}>{slot("holders")}</HoldersWithMap> : slot("holders")}
+    holders={slot("holders")}
+    holderMap={coinType ? { coinType, expected, units: { symbol, decimals }, dev: coinCreatorAddress(page) } : undefined}
     holderSummary={coinType ? (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} /> : undefined}
     vestings={coinType ? <CoinVesting coinType={coinType} source={{ symbol }} /> : null}
     top={coinType ? <CoinTopTraders coinType={coinType} /> : null}
