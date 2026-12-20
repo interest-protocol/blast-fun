@@ -1,3 +1,4 @@
+import type { MarketSnapshot } from "./market-batch.ts";
 import { exactPool } from "@blast/server/config/exact-pool.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
@@ -344,6 +345,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       discover: createReadCache<HomeCoinsPage>(10_000, 64, readNow),
       discoverBase: createReadCache<HomeDiscoverBase>(10_000, 6, readNow),
       coins: createReadCache<HomeCoinsByIds>(10_000, 64, readNow),
+      marketRows: createReadCache<MarketSnapshot>(10_000, 512, readNow),
       portfolios: createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(10_000, 64, readNow),
     } : undefined;
     const { trackedPoolMarket, trackedPoolLaunches } = options;
@@ -1573,6 +1575,32 @@ test("Coins by id (the Watchlist): the order asked, presales included with commi
     assert.equal(halo.rank.why, "2 participants · 3 commitments in the last 24h");
     for (const bad of ["", "?presale=abc", `?presale=${P.orbit}&window=2h`]) assert.equal((await coins(bad)).status, 400, bad);
   }));
+
+test("by_coin opts into independent clocks without changing legacy, hidden or other window reads", { skip }, async () => {
+  let elapsed = 0;
+  await withFixture(async ({ coins }) => {
+    const path = `?presale=${P.orbit}&mobile_market=1&live_inputs=1&rolling_change=1`;
+    const base = await ok<HomeCoinsByIds>(await coins(path), "home-coins-page");
+    assert.equal(base.row_clocks, undefined);
+    const cached = await ok<HomeCoinsByIds>(await coins(path + "&by_coin=1"), "home-coins-page");
+    assert.deepEqual(cached.coins, base.coins);
+    assert.deepEqual(cached.row_clocks?.[P.orbit]?.as_of, cached.as_of);
+    if (exactPool) {
+      const mixed = await ok<HomeCoinsByIds>(await coins(path + `&by_coin=1&presale=${encodeURIComponent(exactPool.coinType)}`), "home-coins-page");
+      assert.deepEqual(mixed.missing, [exactPool.coinType]);
+    }
+    elapsed = 4000;
+    const mixed = await ok<HomeCoinsByIds>(await coins(path + `&by_coin=1&presale=${P.halo}`), "home-coins-page", "public, s-maxage=6, stale-while-revalidate=20");
+    assert.deepEqual(symbols(mixed.coins), ["ORBIT", "HALO"]);
+    assert.deepEqual(mixed.coins[0], base.coins[0]);
+    assert.deepEqual(mixed.pool_volumes?.[base.coins[0]!.coin_type], base.pool_volumes?.[base.coins[0]!.coin_type]);
+    const hidden = await ok<HomeCoinsByIds>(await coins(path + "&by_coin=1", { trades: false }), "home-coins-page");
+    assert.equal(hidden.coins[0]!.activity.buyers, 0);
+    const hour = await ok<HomeCoinsByIds>(await coins(path + "&by_coin=1&window=1h"), "home-coins-page");
+    assert.equal(hour.coins[0]!.activity.window, "1h");
+    assert.equal((await coins(path + "&by_coin=1&presale=invalid")).status, 400);
+  }, { cached: true, elapsedMs: () => elapsed });
+});
 
 test("Migrated sale market: bounded top 100, grouped accounts, exact backend volume, and independent caches", { skip }, () =>
   withFixture(async ({ coins, admin }) => {

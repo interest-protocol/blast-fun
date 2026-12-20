@@ -1,3 +1,4 @@
+import type { MarketSnapshot } from "./market-batch.ts";
 import type { SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { optionalSource } from "../optional-source.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
@@ -120,6 +121,7 @@ function homeReadCaches() {
     appHome: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 16, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home" }),
     appHomeFiltered: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 64, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home.filtered" }),
     coins: createReadCache<HomeCoinsByIds>(HOME_PAGE_READ_TTL_MS, 64),
+    marketRows: createReadCache<MarketSnapshot>(HOME_PAGE_READ_TTL_MS, 512),
     // The leaderboard's accounting, shared across the fleet by `sharedLoad` so
     // one process's pass serves every instance. It keeps the page TTL
     // deliberately: a longer one would also hold a trader's unlinked wallet, a

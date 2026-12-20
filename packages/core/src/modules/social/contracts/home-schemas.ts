@@ -637,6 +637,10 @@ export const homeCoinsPageContractSchema = z
     next_cursor: z.xor([z.null(), z.string().min(1).max(600)]).optional(),
     window: z.enum(HOME_TRENDING_WINDOWS),
     clock_ms: feedItemDefinitions.millis,
+    row_clocks: z.record(z.string(), z.strictObject({
+      as_of: socialAsOfSchema,
+      clock_ms: feedItemDefinitions.millis,
+    })).optional().describe("Only on by_coin=1 list reads. Each requested key's own source clock. The page carries the oldest observation."),
     as_of: socialAsOfSchema,
     page: homeIntegerSchema.min(1).optional(),
     pages: homeIntegerSchema.min(1).optional(),
