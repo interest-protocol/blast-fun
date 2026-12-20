@@ -2,11 +2,12 @@
 
 import { useContext, useState, type ReactNode } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { ago, HIDDEN_AMOUNT, NO_VALUE, px, shortAddress, shortDollars } from "@blast/core/web/format.ts";
+import { HIDDEN_AMOUNT, NO_VALUE, px, shortAddress, shortDollars } from "@blast/core/web/format.ts";
 import type { HistoryLike, HistoryRecord } from "@blast/core/web/contracts/history.ts";
 import { postIdOf } from "@blast/core/web/contracts/item-routes.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
-import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
+import { HistoryAsset, HistoryHeader, HistoryTime } from "#web/components/blast-ui/blocks/profile/HistoryRow.tsx";
+import list from "#web/components/blast-ui/blocks/profile/HistoryRow.module.css";
 import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { RouteLink } from "#web/components/blast-ui/NavigationLink.tsx";
@@ -62,14 +63,6 @@ function useQuotes(records: HistoryRecord[], enabled: boolean, now: number) {
   return quotes;
 }
 
-function dayLabel(at: number, now: number) {
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  if (at >= today.getTime()) return "Today";
-  today.setDate(today.getDate() - 1);
-  return at >= today.getTime() ? "Yesterday" : "Earlier";
-}
-
 function matches(item: Row, tab: Tab, term: string) {
   if ("visit" in item) {
     const { visit } = item;
@@ -80,13 +73,12 @@ function matches(item: Row, tab: Tab, term: string) {
 }
 
 function Entry({ item, now, quote, hidden }: Readonly<{ item: Row; now: number; quote: Quote; hidden: boolean }>) {
-  const timestamp = new Date(item.at).toISOString();
-  const time = <time dateTime={timestamp} title={timestamp}>{ago(item.at, now)}</time>;
+  const time = <HistoryTime at={item.at} now={now} />;
   if ("id" in item) {
     const author = item.author ? "@" + item.author : "Post";
     return <RouteLink className={styles.entry} href={"/p/" + postIdOf(item.id)} prefetch={false}>
       <AvatarBall decorative name={author} size="sm" />
-      <span className={styles.name}><b>{author} {item.symbol && " · $" + item.symbol}</b><span>{item.text}</span></span>{time}
+      <span className={list.name}><b>{author} {item.symbol && " · $" + item.symbol}</b><span>{item.text}</span></span>{time}
     </RouteLink>;
   }
   const { visit } = item;
@@ -95,7 +87,7 @@ function Entry({ item, now, quote, hidden }: Readonly<{ item: Row; now: number; 
     const name = wallet ? shortAddress(visit.key, 8, 6) : "@" + visit.key;
     return <RouteLink className={styles.entry} href={wallet ? walletPagePath(visit.key) : profilePath(visit.key)} prefetch={false} title={visit.key}>
       <AvatarBall decorative name={name} size="sm" />
-      <span className={styles.name}><b>{name}</b><span>{wallet ? "Wallet" : "Profile"}</span></span>{time}
+      <span className={list.name}><b>{name}</b><span>{wallet ? "Wallet" : "Profile"}</span></span>{time}
     </RouteLink>;
   }
   return <CoinEntry visit={visit} quote={quote} time={time} hidden={hidden} />;
@@ -109,11 +101,9 @@ function CoinEntry({ visit, quote, time, hidden }: Readonly<{
   const cap = quote?.cap ? shortDollars(Number(quote.cap)) : NO_VALUE;
   const explanation = !visit.price ? "No price at last visit" : !quote ? "Current price unavailable"
     : px(Number(visit.price)) + " → " + px(Number(quote.price));
-  return <RouteLink className={styles.coin} href={recentPath(coin)} prefetch={false}>
-    <span className={styles.identity}><CoinMark coin={coin} size={32} showInitial />
-      <span className={styles.name}><b dir="auto">{visit.symbol}</b>{time}</span>
-    </span>
-    <span className={styles.cap}>{hidden ? HIDDEN_AMOUNT : cap}</span>
+  return <RouteLink className={list.coin} href={recentPath(coin)} prefetch={false}>
+    <HistoryAsset coin={coin} time={time} />
+    <span className={list.cap}>{hidden ? HIDDEN_AMOUNT : cap}</span>
     <strong data-direction={hidden ? undefined : change?.direction} title={hidden ? undefined : explanation}>
       {hidden ? HIDDEN_AMOUNT : change?.text ?? NO_VALUE}
       {quote?.quiet && !hidden && <small className={styles.observed}>Price {quote.quiet} ago</small>}
@@ -122,7 +112,7 @@ function CoinEntry({ visit, quote, time, hidden }: Readonly<{
 }
 
 function Loading() {
-  return <SkeletonRows count={4} label="Loading history" rowClassName={styles.row}>
+  return <SkeletonRows count={4} label="Loading history" rowClassName={list.row}>
     <SkeletonText>Recent visit</SkeletonText>
   </SkeletonRows>;
 }
@@ -178,16 +168,11 @@ function HistoryRows({ rows, tab, now, quotes, amountsHidden, failed, busy, remo
   const likes = tab === "likes";
   return <>
     {rows.map((item, index) => {
-      const day = dayLabel(item.at, now);
-      const previous = rows[index - 1];
       const visit = "visit" in item ? item.visit : null;
       const name = visit?.kind === "coin" ? visit.symbol : visit?.key;
       return <div key={"id" in item ? item.id : item.visit.key}>
-        {(!previous || dayLabel(previous.at, now) !== day) && <div className={styles.group}>
-          <h2>{day}</h2>
-          {tab === "coins" && <><span className={styles.cap}>Market cap</span><span>Since visit</span></>}
-        </div>}
-        <div className={styles.row}>
+        <HistoryHeader at={item.at} previous={rows[index - 1]?.at} now={now} tab={tab} />
+        <div className={list.row}>
           <Entry item={item} now={now} quote={quotes.get(visit?.key ?? "") ?? null} hidden={amountsHidden} />
           {visit && <IconButton size="sm" tone="muted" aria-label={"Remove " + name + " from history"} disabled={busy}
             onClick={() => void remove(visit.key)}><CloseIcon /></IconButton>}

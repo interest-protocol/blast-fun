@@ -2661,13 +2661,14 @@ One Claims section: a collapsed row that says what is inside before it opens.
 
 [blocks/profile/HistoryRow.tsx](blocks/profile/HistoryRow.tsx) · examples [blocks/profile/HistoryRow.example.tsx](blocks/profile/HistoryRow.example.tsx) · `/dev/ui#blocks/profile/HistoryRow`
 
-One line of account history, shown rather than told: the coin's mark, what happened to it in a coloured word, how much and when, and the transaction one tap away.
+Each transaction shares the coin list's day heading, icon, age and columns.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `history-coins` | Coin visit and change | both |
 | `history-trades` | Trading activity | both |
 | `history-movement` | Sent and received | both |
-| `history-rewards` | Reward and presale claim | both |
+| `history-rewards` | Rewards and presales | both |
 | `history-loading` | Loading: rows in the real row's shape | both |
 
 ### PnlCardButton

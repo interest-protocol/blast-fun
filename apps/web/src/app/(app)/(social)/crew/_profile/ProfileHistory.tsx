@@ -121,7 +121,10 @@ function WalletHistory({ scope, address }: Readonly<{ scope: string; address?: s
   const events = history.data.pages.flatMap((page) => page.events);
   if (!events.length) return <EmptyState icon={<HistoryIcon />} title="No activity yet" />;
   return <>
-    <ul className={styles.historyList}>{events.map((event) => <HistoryRow nowMs={now} key={event.id} event={event} icon={icons.get(event.coin_type)} />)}</ul>
+    <ul className={styles.historyList}>
+      {events.map((event, index) => <HistoryRow key={event.id} nowMs={now} event={event}
+        previous={events[index - 1]?.timestamp_ms} icon={icons.get(event.coin_type)} />)}
+    </ul>
     {failure}
     {history.hasNextPage ? <ProfileListEnd>
       <KitButton size="sm" disabled={history.isFetching} onClick={() => void history.fetchNextPage()}>Show more</KitButton>
