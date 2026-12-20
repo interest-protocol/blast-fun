@@ -15,7 +15,6 @@ import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices.ts";
 import { recentMarketBatches, type RecentCoin } from "./recent-coins.ts";
 
 export function dayMove(coin: HomeCoin, price: Parameters<typeof coinAtPrice>[1], asOf: number, now: number) {
-  if (coin.change_24h_from_ms !== undefined) return null;
   if (price === null || (coin.presale_id && coin.lifecycle !== "migrated")) return null;
   if (!price && "retainedMarketAsOf" in coin) return null;
   const inputs = coin.live_inputs;
@@ -36,8 +35,8 @@ function useTerminalMove(current: string) {
     enabled: false,
   }, useAppQueryClient());
   const coin = header.data?.coins.find(row => coinKey(row.coin_type) === current);
-  if (coin?.change_24h_from_ms !== undefined || (coin && "retainedMarketAsOf" in coin)) return null;
-  return change ?? null;
+  const retained = coin && "retainedMarketAsOf" in coin;
+  return { change: retained ? null : change ?? null, since: coin?.change_24h_from_ms };
 }
 
 function readOptions(ids: string[]) {
@@ -48,23 +47,23 @@ function readOptions(ids: string[]) {
 }
 
 export function useRecentMoves(coins: readonly RecentCoin[], current: string, hidden: boolean) {
-  const change = useTerminalMove(current);
+  const terminal = useTerminalMove(current);
   const batches = hidden ? [] : recentMarketBatches(coins, current);
   const reads = useQueries({ queries: batches.map(readOptions) }, useAppQueryClient());
   const answers = reads.flatMap(read => read.isSuccess && !read.failureCount ? [read.data] : []);
   const rows = answers.flatMap(page => page.coins);
   const latest = useHomePrices(rows, batches.length > 0);
   const now = useChartClock(5_000, batches.length > 0);
-  const moves = new Map<string, number | null>();
+  const moves = new Map<string, ReturnType<typeof useTerminalMove>>();
   if (hidden) return moves;
-  moves.set(current, change);
+  moves.set(current, terminal);
   if (now == null) return moves;
   for (const { coins: markets, as_of } of answers) {
     for (const row of markets) {
       const key = coinKey(row.coin_type);
       if (!key || key === current || !coins.some(c => c.coinType === key && c.presaleId === row.presale_id)) continue;
       const price = newerHomePrice(latest, row, as_of.checkpoint);
-      moves.set(key, dayMove(row, price, as_of.timestamp_ms, now));
+      moves.set(key, { change: dayMove(row, price, as_of.timestamp_ms, now), since: row.change_24h_from_ms });
     }
   }
   return moves;

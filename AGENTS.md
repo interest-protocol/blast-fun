@@ -2,11 +2,28 @@
 
 ## Frontend design
 
-**Design for a one-second read.** Decide what traders should see first,
-second and third. Keep comparable figures aligned and action targets still.
-Show live trades, changing hands and milestones as they happen. Keep the
-cost, risk and next action visible. Check desktop and phone with and without
-data and badges. Use [the web design direction](docs/design-system/BLAST-DESIGN-SYSTEM.md#direction)
+**Design for a one-second read.** Before coding, name the one thing the
+trader came to see or do. Give it the most space and visual priority.
+Decide what they should see second and third.
+
+- Keep frequent actions one tap away. Keep costs, risks, blockers and the
+  next action visible. Put secondary facts a short scroll away or behind
+  a clearly labeled control.
+- Use available width before adding a row. Keep comparable figures aligned
+  and leave enough room to scan and tap.
+- Design the phone layout independently. Keep frequent controls within
+  thumb reach. On a coin page, let the chart fill the space between the
+  compact header and trade bar. Put ranges and tools below it and make
+  optional overlays opt-in.
+- Show trades, changes of ownership and milestones as they happen. Keep
+  motion subtle and smooth. Loading, updates and opening or closing controls
+  must preserve the user's place and keep tap targets still.
+
+After implementation, make a **subtraction pass**. Challenge every default
+element and remove redundant containers, borders, labels, gaps and overlays.
+Verify the actual page in Chrome with live data on phone and desktop. Check
+the first screen, scroll and try the controls. Compare states with and
+without data and badges. Use [the web design direction](docs/design-system/BLAST-DESIGN-SYSTEM.md#direction)
 for details and [web checks](apps/web/AGENTS.md) for verification.
 
 ## Boundaries

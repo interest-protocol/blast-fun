@@ -8,7 +8,7 @@ export type RiskState = "ok" | "watch" | "risk" | "extreme";
 export const RISK_WORD: Readonly<Record<RiskState, string>> = { ok: "Low", watch: "Medium", risk: "High", extreme: "Extreme" };
 
 /** `note` says what a figure leaves out, where the label has no room for it. */
-export type CoinRiskFact = Readonly<{ label: string; value: string; state?: RiskState; note?: string }>;
+export type CoinRiskFact = Readonly<{ label: string; value: string; state?: RiskState; note?: string; decrease?: boolean }>;
 
 /**
  * What a coin's risk card states, every figure already written for display. The verdict and the

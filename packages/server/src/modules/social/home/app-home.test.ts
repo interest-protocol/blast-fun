@@ -4,7 +4,8 @@ import test from "node:test";
 
 import { HOME_TRENDING_WINDOWS } from "@blast/core/modules/social/contracts/home.ts";
 import { appHomeFilterParams } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { livePoolKey } from "@blast/server/modules/social/home/coins.ts";
+import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { livePoolKey, selectHomeDiscoverPage } from "@blast/server/modules/social/home/coins.ts";
 import { appHomeColumns, linksOf } from "@blast/server/modules/social/home/app-home.ts";
 import { scopedHomeCoinsSql } from "@blast/server/modules/social/home/sql.ts";
 import { Params } from "@blast/core/modules/social/presales/sql.ts";
@@ -29,6 +30,20 @@ const traded = (coinType: string, score: number, over: Record<string, unknown> =
 }) as unknown as Candidate;
 const base = (candidates: readonly Candidate[]) => ({ candidates, bounds } as never);
 const names = (rows: readonly Candidate[]) => rows.map((row) => row.coinType);
+
+test("Trending excludes majors before counting and assigning paid seats", () => {
+  const asset = (symbol: string) => CORE_COINS.find(c => c.symbol === symbol)!.coinType;
+  const order = [asset("hashiBTC"), asset("DEEP"), asset("ONE"), asset("FAITH"), "third", "fourth", "fifth", "paid"];
+  const candidates = order.map((key, index) => ({ ...traded(key, 1), inputs: { ...active, volume: 100 - index } }));
+  const source = { candidates, bounds: { ...bounds, presaleCheckpoint: 1 }, promoted: [{ coinKey: "paid", startedAtMs: 1, endsAtMs: 20_000_000 }] };
+  const query = parseHomeQuery(new URLSearchParams("community_only=1&sort=trending&limit=5"));
+  const first = selectHomeDiscoverPage(source, query, null);
+  assert.deepEqual(names(first.page), [asset("ONE"), "paid", asset("FAITH"), "third", "fourth"]);
+  assert.deepEqual([first.total, first.pages], [6, 2]);
+  assert.deepEqual(names(selectHomeDiscoverPage(source, { ...query, page: 2 }, null).page), ["fifth"]);
+  const all = parseHomeQuery(new URLSearchParams("sort=trending&limit=5"));
+  assert.equal(selectHomeDiscoverPage(source, all, null).total, 8);
+});
 
 test("New and Bonding rank live curves by fill before taking 20", () => {
   // 25 live curves launched in order, followed by one with higher fill.

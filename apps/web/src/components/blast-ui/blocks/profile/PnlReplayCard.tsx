@@ -5,6 +5,8 @@ import { pnlPaint } from "#web/components/blast-ui/artwork-colors.ts";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { RangeSlider } from "#web/components/blast-ui/kit/RangeSlider.tsx";
 import { PauseIcon, PlayIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
+import { cardAvatarSources } from "../../avatar-source.ts";
+import { useAvatarImage } from "../../use-avatar-image.ts";
 import { fontCss } from "../../social-card-fonts.ts";
 import { LOCKUP } from "./pnl-art.ts";
 import { fitText, width } from "./pnl-card.ts";
@@ -49,10 +51,13 @@ function toneColor(tone: ReplayFrame["tone"]) {
 }
 
 function Avatar({ replay, clip }: Readonly<{ replay: PnlReplay; clip: string }>) {
+  const remote = replay.avatar?.startsWith("https://");
+  const { image, onFailed } = useAvatarImage(remote ? replay.avatar : null, cardAvatarSources);
+  const photo = remote ? image : replay.avatar;
   return <>
     <circle cx="52" cy="48" r="36" fill={pnlPaint.tile} />
-    {replay.avatar
-      ? <image href={replay.avatar} x="16" y="12" width="72" height="72" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clip})`} />
+    {photo
+      ? <image href={photo} onError={onFailed} x="16" y="12" width="72" height="72" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clip})`} />
       : <text x="52" y="59" fontSize="32" fontWeight="800" textAnchor="middle">{[...replay.callsign][0]?.toUpperCase()}</text>}
   </>;
 }

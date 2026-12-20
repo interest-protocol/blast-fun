@@ -61,14 +61,22 @@ test("the 24h trade opt-in has separate phone, desktop and legacy cache entries"
   const opted = request(12, true);
   assert.deepEqual(trendingSeedQuery("24h", "trending"), opted);
   const seed = new URL(discoverQuery(opted, true).queryKey[4], "https://dev.blast.fun");
-  assert.equal(isLiveTrendingSeed(seed, false, true), true);
+  assert.equal(isLiveTrendingSeed(seed, false, true), false, "never hydrate from the all-market publisher");
   assert.equal(isLiveTrendingSeed(seed), false);
   for (const limit of [10, 12, 20, 22, 50]) {
     const query = trendingQuery("24h", "trending", limit);
     assert.deepEqual(query, request(limit, true));
     const url = new URL(discoverQuery(query, true).queryKey[4], seed);
-    assert.equal(isLiveTrendingSeed(url, false, true), limit === 12);
+    assert.equal(isLiveTrendingSeed(url, false, true), false);
+    assert.deepEqual(url.searchParams.getAll("community_only"), ["1"]);
     assert.deepEqual(url.searchParams.getAll("hide_zero_trades"), ["1"]);
+  }
+  for (const window of ["1m", "5m", "1h", "6h", "24h"] as const) {
+    for (const sort of ["trending", "newest", "marketCap", "gainers"]) {
+      const query = trendingQuery(window, sort, 12);
+      const url = new URL(discoverQuery(query, true).queryKey[4], seed);
+      assert.equal(url.searchParams.get("community_only"), "1");
+    }
   }
   const rows = Array.from({ length: 12 }, (_, i) => coin(i));
   const client = hydrated({ trending: { query: opted, page: page(rows, 14) }, posts: null }, AT);

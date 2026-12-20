@@ -20,14 +20,18 @@ export function useFullscreenPanel(selector: string) {
   useLayoutEffect(() => {
     const button = trigger.current;
     const frame = button?.closest<HTMLElement>(selector);
-    const parent = frame?.parentElement;
-    if (!expanded || !button || !frame || !parent) return;
+    if (!expanded || !button || !frame?.parentElement) return;
+    // Keep the rows below the chart in place. Otherwise scroll anchoring can
+    // move the page by the entire plot height when the dialog closes.
+    const space = frame.ownerDocument.createElement("div");
+    space.style.blockSize = frame.getBoundingClientRect().height + "px";
     expanded.showModal();
+    frame.replaceWith(space);
     expanded.append(frame);
     const release = focusModal(expanded);
     button.focus({ preventScroll: true });
     return () => {
-      parent.insertBefore(frame, expanded);
+      space.replaceWith(frame);
       expanded.close();
       release?.();
     };

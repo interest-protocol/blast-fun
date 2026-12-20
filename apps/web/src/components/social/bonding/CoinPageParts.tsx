@@ -1,7 +1,5 @@
 "use client";
 
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { CoinFollow } from "../watchlist/CoinFollow.tsx";
 import { detailCoins } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
@@ -31,12 +29,11 @@ import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
-import { checkLabel, checkNote, judgedChecks, levelReason, verdictFacts, type CheckStats } from "./coin-risk.ts";
+import { checkLabel, checkNote, judgedChecks, type CheckStats } from "./coin-risk.ts";
 import { TOP10_NOTE, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
-import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
-import { bundleFact, linkedCheckState, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
+import { linkedCheckState, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { BuyerCheck } from "./CoinTopTraders.tsx";
 
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
@@ -55,9 +52,8 @@ export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; w
 }
 
 /** `compact`: on a phone, one row of mark, name, stage and actions; the page shows the byline's creator and address elsewhere. */
-export function CoinIdentityHeader({ coin, quoteType, name, symbol, status, graduated, mark, actions, children, trailing, compact = false, metadataInChart = false }: Readonly<{
+export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark, actions, children, trailing, compact = false, metadataInChart = false }: Readonly<{
   coin: Parameters<typeof CoinMark>[0]["coin"];
-  quoteType: string | null;
   name: string | null;
   symbol: string | null;
   status: string;
@@ -70,9 +66,6 @@ export function CoinIdentityHeader({ coin, quoteType, name, symbol, status, grad
   compact?: boolean;
   metadataInChart?: boolean;
 }>) {
-  // Presales keep their id after listing. Standalone launches and pools use the coin type.
-  const follow = coin.coinType && !indexedPoolCoin(coin.coinType)?.major
-    ? <CoinFollow coinKey={coin.key} quoteType={quoteType} name={name ?? symbol ?? "this coin"} /> : null;
   return (
     <div className={styles.identity} data-coin-identity="" ref={node => { if (node && coin.coinType) detailCoins.set(node, coin.coinType); }} data-compact={compact || undefined}>
       <span className={styles.heroMark}><CoinMark detail coin={coin} size={55} /></span>
@@ -83,7 +76,7 @@ export function CoinIdentityHeader({ coin, quoteType, name, symbol, status, grad
           {!metadataInChart && <>{children}<CoinTypeTag coinType={coin.coinType} />{trailing}</>}
         </span>}
       />
-      {actions || follow ? <div className={styles.identityActions}>{actions}{follow}</div> : null}
+      {actions ? <div className={styles.identityActions}>{actions}</div> : null}
     </div>
   );
 }
@@ -400,37 +393,35 @@ import { RISK_WORD, type RiskState } from "#web/components/blast-ui/blocks/coin/
 export type CheckState = RiskState;
 
 function CurveChecks({ curve, coinType }: Readonly<{ curve: NonNullable<CheckStats["curve"]>; coinType?: string }>) {
-  const { facts, allocations, prices, quote } = curve;
-  const amounts = [["virtual", "Virtual"], ["raised", "Raised"], ["target", "Target"]] as const;
+  const { burns, allocations, prices, quote } = curve;
+  const amount = (key: "raised" | "target") => {
+    const full = curve.exact?.[key];
+    return full && full !== curve[key] ? <Explained note={`${full} ${quote}`}>{curve[key]}</Explained> : curve[key];
+  };
   return <div className={styles.curveChecks}>
-    <CurveSplit key={coinType} coinType={coinType} gap={curve.gap}>
-      <h3>Liquidity · {quote}</h3>
-      <dl className={styles.curveAmounts}>
-        {amounts.map(([key, label]) => {
-          const full = curve.exact?.[key];
-          return <div key={key}><dt>{label}</dt><dd>
-            {full && full !== curve[key]
-              ? <Explained note={`${label} · ${full} ${quote}`}>{curve[key]}</Explained>
-              : curve[key]}
-          </dd></div>;
-        })}
-      </dl>
-      {curve.remaining && <p className={styles.curveRemaining}>{curve.remaining} {quote} left to raise</p>}
-      <dl className={styles.curveFacts}>
-        {facts.filter(fact => fact !== curve.gap).map(fact => <div key={fact.label} data-state={fact.state}>
-          <dt>{fact.label === "Virtual liquidity" ? "Virtual vs default" : fact.label}</dt>
-          <dd>{fact.label === "Virtual liquidity" ? fact.value.replace(/ default$/, "") : fact.value}</dd>
-        </div>)}
-      </dl>
+    <CurveSplit key={coinType} coinType={coinType} curve={curve}>
       {prices && <>
         <h3>Est. price · {quote}</h3>
         <dl className={styles.curveFacts}>
-          <div><dt>Curve close</dt><dd>{prices.end}</dd></div>
-          <div><dt>Pool open</dt><dd>{prices.open}</dd></div>
+          <div><dt>Before graduation</dt><dd>{prices.end}</dd></div>
+          <div><dt>Pool opens</dt><dd>{prices.open}</dd></div>
         </dl>
       </>}
+      <h3>Fundraising · {quote}</h3>
+      <dl className={styles.curveAmounts}>
+        <div><dt>Raised</dt><dd>{amount("raised")}</dd></div>
+        <div><dt>Goal</dt><dd>{amount("target")}</dd></div>
+      </dl>
+      {curve.remaining && <p className={styles.curveRemaining}>{curve.remaining} {quote} left to raise</p>}
+      {burns.length > 0 && <dl className={styles.curveFacts}>
+        {burns.map(fact => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}
+      </dl>}
+      {curve.start && <p className={styles.curveComparison} data-state={curve.start.state}>
+        <Explained note={`${curve.exact?.virtual ?? curve.virtual} ${quote} sets the starting price. It doesn’t count toward the goal.`}>Starting price</Explained>
+        <strong>{curve.start.value}</strong>
+      </p>}
       {allocations.length > 0 && <table aria-label="Planned allocation">
-        <thead><tr><th>Destination</th><th>Supply</th><th>Raise</th></tr></thead>
+        <thead><tr><th>Destination</th><th>Supply</th><th>Funds raised</th></tr></thead>
         <tbody>{allocations.map(({ id, name, address, tokens, quote: share, vested }) =>
           <tr key={id}><th scope="row">{address
             ? <RecipientAddress address={address} dev={name === "Dev"} />
@@ -468,16 +459,12 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
   const [rowsRef, rowsVisible] = useInView<HTMLDListElement>();
   const { checks, level } = judgedChecks(stats, linked && linkedCheckState(linked.read));
   if (!checks) return null;
-  const bundle = linked && bundleFact(linked.read);
-  const reason = levelReason(checks, level, bundle);
   // The linked read polls while the card is in view, not only its row: a failed or uncovered read
   // draws no row, and a row that never mounts would never come into view to ask again.
   return <section ref={linked?.rowRef} className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
-    <div className={styles.checksHead}>
-      <h2 id="coin-checks">Checks</h2>
-      {level && checks.curve ? <CheckVerdict panelReason={reason} verdict={{ state: level, checks: verdictFacts(checks, bundle) }} />
-        : level ? <span className={styles.verdict} data-state={level}>{RISK_WORD[level]} risk{reason && <span className={styles.verdictWhy}> · {reason}</span>}</span> : null}
-    </div>
+    <h2 id="coin-checks" className={styles.riskTitle} data-state={level ?? undefined}>
+      {level ? RISK_WORD[level] + " risk" : "Risk"}
+    </h2>
     {checks.curve && <CurveChecks curve={checks.curve} coinType={coinType} />}
     <dl ref={rowsRef} className={styles.checkRows}>
       {checks.rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>

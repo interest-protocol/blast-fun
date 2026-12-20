@@ -52,7 +52,7 @@ export function CopyAddress({ value, label, copyLabel, name, className, inline, 
         return true;
       }}
     >
-      <span>{prefix}{text}</span>
+      <span>{prefix}<span className={styles.preview}>{text}</span></span>
     </CopyButton>
   );
 }

@@ -104,6 +104,18 @@ test("an account's card names its callsign, rank and board figure, with no SuiNS
   );
 });
 
+test("the trade preview uses the same full-size photo as the profile", async t => {
+  const { host, render } = await mount(t);
+  const base = "https://pbs.twimg.com/profile_images/123/photo";
+  await render(<TradeCard p={{ ...mira, avatarUrl: base + "_normal.jpg" }} t={accountSale} />);
+  const photo = host.querySelector('svg[role=img] image')!;
+  assert.equal(photo.getAttribute("href"), base + ".jpg");
+  await act(async () => { photo.dispatchEvent(testEvent("error")); });
+  assert.equal(photo.getAttribute("href"), base + "_400x400.jpg");
+  await act(async () => { photo.dispatchEvent(testEvent("error")); });
+  assert.equal(photo.getAttribute("href"), base + "_normal.jpg");
+});
+
 test("anyone can download an attributed receipt, only the owner can post it", async (t) => {
   const urls = opened(t);
   const { host, render } = await mount(t);

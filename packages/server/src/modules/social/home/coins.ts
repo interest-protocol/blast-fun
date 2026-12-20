@@ -1,3 +1,4 @@
+import { isCommunityMarket } from "../community-trending.ts";
 import { createQuoteOf, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import type { LivePromotion } from "@blast/core/modules/social/contracts/promotions.ts";
 import { readLivePromotions } from "@blast/server/modules/social/promotions/orders.ts";
@@ -1553,7 +1554,7 @@ export function selectHomeDiscoverPage(
   query: HomeQuery,
   cursor: HomeCursor | null,
 ) {
-  const eligible = candidates.filter((candidate) => passesFilters(query, {
+  const eligible = candidates.filter((candidate) => (!query.communityOnly || isCommunityMarket(candidate.coinType)) && passesFilters(query, {
     participants: candidate.inputs.breadth,
     launchedMs: candidate.launchedMs,
     // A sale not trading yet has its venue already, but nothing to trade there.

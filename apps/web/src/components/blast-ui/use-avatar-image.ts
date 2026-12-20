@@ -16,9 +16,9 @@ import { avatarImageSources, avatarSource } from "./avatar-source.ts";
  * The count is held against the URL it belongs to, so a reader who changes their picture starts
  * again at its first candidate instead of inheriting the old one's failures.
  */
-export function useAvatarImage(src: string | null | undefined): Readonly<{ image: string | null; onFailed: () => void }> {
+export function useAvatarImage(src: string | null | undefined, sourcesFor = avatarImageSources): Readonly<{ image: string | null; onFailed: () => void }> {
   const url = avatarSource(src ?? null);
-  const sources = url ? avatarImageSources(url) : [];
+  const sources = url ? sourcesFor(url) : [];
   const [failure, setFailure] = useState({ url, count: 0 });
   const count = failure.url === url ? failure.count : 0;
   if (failure.url !== url) setFailure({ url, count: 0 });

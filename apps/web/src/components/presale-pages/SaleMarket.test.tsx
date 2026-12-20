@@ -56,6 +56,22 @@ const view = (coin = fixtureMarket(), overrides = {}) => (
   />
 );
 
+test("tablet presales retain volume and holders below the compact header", async (t) => {
+  const match = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({
+    ...match(query), matches: query === "(max-width: 1024px)",
+  }));
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); });
+  await act(async () => root.render(view(fixtureMarket(), {
+    header: { identity: null, metadata: null },
+    chart: (_: MarketExtras, content: { overview: React.ReactNode }) => content.overview,
+  })));
+  assert.match(container.textContent!, /24h volume/);
+  assert.match(container.textContent!, /Holders/);
+});
+
 test("liquidity uses backend allocation independently of wallet balances and market availability", () => {
   const html = renderToStaticMarkup(
     view(fixtureMarket(), { coin: null, failed: true }),

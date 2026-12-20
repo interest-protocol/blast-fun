@@ -45,7 +45,10 @@
   border-radius: var(--rd-toolbar);
 }
 @media (hover: hover) {
-  [data-blast-ui] .options .grid button:hover { box-shadow: inset 0 0 0 1px var(--picker-hover); }
+  [data-blast-ui] .options .grid button:hover {
+    color: var(--tile-ink, var(--ink));
+    box-shadow: inset 0 0 0 1px var(--picker-hover);
+  }
 }
 [data-blast-ui] .options .grid button[aria-pressed=true] {
   background: var(--tile-fill, var(--picker-selected));
