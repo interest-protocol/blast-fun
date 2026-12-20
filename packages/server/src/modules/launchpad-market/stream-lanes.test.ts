@@ -52,12 +52,12 @@ function harness(prices?: ConstructorParameters<typeof MarketStreamRelay>[2]) {
     sockets.push(new Socket());
     return sockets.at(-1)!;
   }, { network: "mainnet", deployment: fingerprint }, prices, undefined, feed);
-  const join = () => {
+  const join = (wideSets = false) => {
     const chunks: Uint8Array[] = [];
     const result = relay.subscribe(new Request("https://frontend.test/api/launchpad/market/stream?activity=true"), {
       send: (chunk) => { chunks.push(chunk); return true; },
       close: () => {},
-    });
+    }, { wideSets });
     assert.ok(!(result instanceof Response));
     const frames = (event: string) => chunks.map((chunk) => new TextDecoder().decode(chunk))
       .filter((text) => text.startsWith(`event: ${event}\n`))
@@ -1159,17 +1159,22 @@ test("global progress cannot mask a reader that refused every Home pool", (t) =>
 
 test("a wide Home tab receives both the price clock and the lane sequence", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: 50_000 });
-  const price = { coin_type: coinOf(1), usd_price: "2", as_of_ms: 40_000 };
-  const { sockets, join, hello, publish, laneUp } = harness(async () => ({ checkpoint: 9, checkpoint_ms: 49_000, prices: [price] }));
-  const tab = join();
+  const prices = Array.from({ length: MARKET_STREAM_BUDGET.maxSetPriceCoins }, (_, i) => ({
+    coin_type: coinOf(i), usd_price: "2", as_of_ms: 40_000,
+  }));
+  const { sockets, join, hello, publish, laneUp } = harness(async () => ({ checkpoint: 9, checkpoint_ms: 49_000, prices }));
+  const tab = join(true);
   t.after(() => tab.sub.stop());
   hello(sockets[0]!);
-  tab.sub.set({ pools: [], priceCoins: [price.coin_type], presale: null, homeLanes: ["new"] });
+  tab.sub.set({ pools: [], priceCoins: prices.map((price) => price.coin_type), presale: null, homeLanes: ["new"] });
   publish(membership(1, [1]));
   sockets[0]!.receive({ type: "pong", activity_checkpoint: 3 });
   assert.deepEqual(tab.frames("heartbeat").at(-1), { lane_seq: {} }, "the lane stays live before the first price read");
   t.mock.timers.tick(1);
   await new Promise(setImmediate);
+  assert.deepEqual(tab.frames("price_status"), [], "full coverage needs no correction");
+  assert.deepEqual(tab.frames("prices").flatMap((frame) => frame.prices), prices);
+  assert.ok(tab.chunks.every((frame) => frame.byteLength <= MARKET_STREAM_BUDGET.maxChunkBytes));
   laneUp().receive({ type: "pong", market_checkpoint: 1 });
   t.mock.timers.tick(MARKET_STREAM_BUDGET.heartbeatMs - 1);
   sockets[0]!.receive({ type: "pong", activity_checkpoint: 4 });
