@@ -1674,6 +1674,9 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 [data-blast-ui]:is([data-applied-palette]:not([data-applied-palette="blast"]), :has([data-home-palette]:not([data-home-palette="blast"]))) {
   --thumb: color-mix(in srgb, var(--ink) 12%, var(--card));
   --c-selection: var(--thumb);
+  --card-ground: var(--card);
+  --card-sheen: none;
+  --c-seg-edge: var(--hair);
   --seg-track: var(--track);
   --c-seg-track: var(--track);
   --field: var(--card);
@@ -1682,4 +1685,19 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --toolbar-action: var(--raised);
   --toolbar-hover: var(--track);
   --toolbar-selected: var(--thumb);
+}
+
+[data-blast-ui] {
+  --home-down-13: color-mix(in srgb,var(--down) 13%,var(--card));
+  --home-down-26: color-mix(in srgb,var(--down) 26%,var(--card));
+  --home-down-32: color-mix(in srgb,var(--down) 32%,var(--card));
+  --home-pink-12: color-mix(in srgb,var(--pink) 12%,var(--bg));
+  --home-up-13: color-mix(in srgb,var(--up) 13%,var(--card));
+  --home-up-26: color-mix(in srgb,var(--up) 26%,var(--card));
+  --home-up-32: color-mix(in srgb,var(--up) 32%,var(--card));
+}
+[data-blast-ui]:is([data-applied-palette]:not([data-applied-palette="blast"]), :has([data-home-palette]:not([data-home-palette="blast"]))) {
+  --toolbar-well: var(--raised);
+  --seg-edge: var(--hair);
+  --toolbar-field-edge: var(--hair-2);
 }

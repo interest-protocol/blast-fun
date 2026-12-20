@@ -1085,6 +1085,8 @@ for (const frame of FRAMES) {
     const home = await openHome(t, { frame });
     await home.row("MOON").waitFor();
     await home.live();
+    // The streamed rows can be replaced when the desktop board takes over.
+    if (frame === "desktop") await waitForDesktopToolbar(home.page);
     await nameRow(home.row("MOON"), "MOON");
     await nameRow(home.row("HALO"), "HALO");
     await watchPops(home.page);

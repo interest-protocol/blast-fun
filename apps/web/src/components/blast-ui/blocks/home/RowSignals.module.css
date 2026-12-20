@@ -40,3 +40,5 @@
   }
 }
 [data-density="focus"] [data-desktop-home] .signals { display:none; }
+
+.empty { color:var(--muted); font-size:.75rem; }

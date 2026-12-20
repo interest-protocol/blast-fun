@@ -2045,12 +2045,12 @@ Home's Search launcher and centered results dialog.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-tabs` | List row (board) | desktop |
-| `desktop-tabs-held-order` | Positions selected and Tabs open | desktop |
+| `desktop-tabs-held-order` | Positions selected and Display open | desktop |
 | `desktop-tabs-grid-filtered` | List row on Trending, grid view, a range set, Posts has news | desktop |
 | `desktop-tabs-trending-sorted` | List row, Trending sorted by Market cap | desktop |
 | `desktop-tabs-posts` | List row, Posts (no view switch, no filters) | desktop |
-| `desktop-tabs-order` | Tabs popover open | desktop |
-| `desktop-tabs-order-changed` | Tabs popover, order changed | desktop |
+| `desktop-tabs-order` | Display dialog open | desktop |
+| `desktop-tabs-order-changed` | Display dialog, order changed | desktop |
 
 ### DesktopTrending
 

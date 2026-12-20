@@ -199,3 +199,8 @@
   [data-desktop-home] .row:has([data-long]) [data-signals] { display:none; }
 }
 [data-desktop-home] .row .line > b.ticker[data-long] { padding-block-end:.125rem; }
+
+[data-blast-ui] .buys, [data-blast-ui] .risk[data-level=Low] { color:var(--up); }
+[data-blast-ui] .sells, [data-blast-ui] .risk[data-level=High] { color:var(--down); }
+[data-blast-ui] .risk[data-level=Medium] { color:var(--warn); }
+[data-blast-ui] .risk[data-level=Unrated] { color:var(--muted); }

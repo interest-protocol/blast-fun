@@ -70,7 +70,11 @@ test("desktop and both phone rows describe a fill without unsolicited announceme
     <PhoneCoinRow coin={BOARD_GRADUATED[0]!} lane="graduated" {...props} />
   </>));
   const links = [...container.querySelectorAll("a[aria-description]")];
-  assert.deepEqual(links.map(link => link.getAttribute("aria-description")), Array(3).fill("Sell −$3.08"));
+  assert.deepEqual(links.map(link => link.getAttribute("aria-description")), [
+    "Sell −$3.08. Holder risk Unrated",
+    "Sell −$3.08",
+    "Sell −$3.08",
+  ]);
   assert.equal(links.some(link => link.closest("[aria-live]")), false);
 });
 

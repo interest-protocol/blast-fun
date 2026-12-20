@@ -13,14 +13,12 @@ import { DragDropProvider } from "#web/components/ui-libraries/DragDropProvider.
 
 import { GripIcon } from "../../../Icons.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
-import { GridIcon, ListIcon, SortIcon } from "../../../kit/icons.tsx";
+import { GridIcon, ListIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { UnderlineTabs } from "../../../kit/UnderlineTabs.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
 import controls from "../../../kit/Toolbar.module.css";
 import styles from "./DesktopTabs.module.css";
-import { useLandFocus } from "./land-focus.ts";
 
 import { DESKTOP_TAB_NAME, type DesktopHomeTab } from "./desktop-tabs.ts";
 
@@ -46,12 +44,12 @@ export type DesktopTabsProps = Readonly<{
   /** The switch's keyboard shortcut ("G"). */
   viewKey?: string;
   /**
-   * Filters and sort (`DesktopFilterPopover`, `DesktopSortPopover`), before the Tabs button. A tab with
+   * Filters and sort (`DesktopFilterPopover`, `DesktopSortPopover`), beside the view switch. A tab with
    * none (Launches filters in its lanes; Posts) keeps the button's room, so the switch beside it does
    * not slide when the tab changes.
    */
   filters?: ReactNode;
-  /** The Tabs popover reorders tabs by pointer or keyboard. */
+  /** Display reorders tabs by pointer or keyboard. */
   order: DesktopTabOrderProps;
 }>;
 
@@ -60,13 +58,11 @@ export type DesktopTabOrderProps = Readonly<{
   /** Back to the starting order. */
   onReset: () => void;
   changed: boolean;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
 }>;
 
 /**
  * Home's list row on desktop: the three lists, the search field, then the list or
- * grid switch, the filters and the Tabs button that reorders the lists.
+ * grid switch, the filters and the Display dialog with tab order.
  */
 function observeTabHeight(node: HTMLDivElement | null) {
   const home = node?.closest<HTMLElement>("[data-desktop-home]");
@@ -109,14 +105,10 @@ const TAB_SENSORS = [PointerSensor.configure({
   activationConstraints: () => [new PointerActivationConstraints.Distance({ value: 4 })],
 })];
 
-function TabOrder({ tabs, onMove, onReset, changed, open, onOpenChange }: DesktopTabOrderProps & Pick<DesktopTabsProps, "tabs">) {
+function TabOrder({ tabs, onMove, onReset, changed }: DesktopTabOrderProps & Pick<DesktopTabsProps, "tabs">) {
   const [message, setMessage] = useState("");
   const list = useRef<HTMLOListElement>(null);
   const instructions = useId();
-  const [own, setOwn] = useState(false);
-  const shown = open ?? own;
-  useLandFocus(shown, list, ".tb-h");
-
   const move = (id: DesktopHomeTab, to: number) => {
     if (to < 0 || to >= tabs.length || tabs.indexOf(id) === to) return;
     onMove(id, to);
@@ -138,45 +130,35 @@ function TabOrder({ tabs, onMove, onReset, changed, open, onOpenChange }: Deskto
 
   return (
     <div className={styles.anchor}>
-      <KitPopover onOpenChange={(next) => {
-        setOwn(next);
-        onOpenChange?.(next);
-      }} open={shown}>
-        <KitPopoverTrigger render={
-          <IconButton aria-label="Tabs" tone="matte" title="Tabs"><SortIcon /></IconButton>
-        } />
-        <KitPopoverPopup className={kitSlots.tabPopup}>
-          <div className="tb-hd">
-            <KitPopoverTitle>Tabs</KitPopoverTitle>
-            <KitButton aria-disabled={!changed} size="sm" variant="text"
-              onClick={() => {
-                onReset();
-                setMessage("Tabs reset");
-              }}>Reset</KitButton>
-          </div>
-          <DragDropProvider onDragEnd={drop} plugins={(defaults) => defaults.filter((plugin) => plugin !== Accessibility)} sensors={TAB_SENSORS}>
-            <ol aria-label="Tabs" className="tb-list" ref={list}>
-              {tabs.map((id, index) => (
-                <TabOrderRow id={id} index={index} instructions={instructions} key={id}
-                  onKeyDown={(event) => keyDown(id, index, event)} total={tabs.length} />
-              ))}
-            </ol>
-            <DragOverlay className={styles.overlay}>
-              {(source) => {
-                const id = tabs.find((tab) => tab === source.id);
-                return id ? (
-                  <div aria-hidden="true" className={clsx("tb-r", styles.lifted)}>
-                    <span className="tb-h"><GripIcon /></span>
-                    <span className="tb-n">{DESKTOP_TAB_NAME[id]}</span>
-                  </div>
-                ) : null;
-              }}
-            </DragOverlay>
-          </DragDropProvider>
-          <span className="vh" id={instructions}>Drag, or press Alt and an arrow key, to move this tab.</span>
-          <span className="vh" role="status">{message}</span>
-        </KitPopoverPopup>
-      </KitPopover>
+      <div className="tb-hd">
+        <strong>Tab order</strong>
+        <KitButton aria-disabled={!changed} size="sm" variant="text"
+          onClick={() => {
+            onReset();
+            setMessage("Tabs reset");
+          }}>Reset</KitButton>
+      </div>
+      <DragDropProvider onDragEnd={drop} plugins={(defaults) => defaults.filter((plugin) => plugin !== Accessibility)} sensors={TAB_SENSORS}>
+        <ol aria-label="Tabs" className="tb-list" ref={list}>
+          {tabs.map((id, index) => (
+            <TabOrderRow id={id} index={index} instructions={instructions} key={id}
+              onKeyDown={(event) => keyDown(id, index, event)} total={tabs.length} />
+          ))}
+        </ol>
+        <DragOverlay className={styles.overlay}>
+          {(source) => {
+            const id = tabs.find((tab) => tab === source.id);
+            return id ? (
+              <div aria-hidden="true" className={clsx("tb-r", styles.lifted)}>
+                <span className="tb-h"><GripIcon /></span>
+                <span className="tb-n">{DESKTOP_TAB_NAME[id]}</span>
+              </div>
+            ) : null;
+          }}
+        </DragOverlay>
+      </DragDropProvider>
+      <span className="vh" id={instructions}>Drag, or press Alt and an arrow key, to move this tab.</span>
+      <span className="vh" role="status">{message}</span>
     </div>
   );
 }

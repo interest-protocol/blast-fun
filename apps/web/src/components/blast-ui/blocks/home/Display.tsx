@@ -36,7 +36,7 @@ export function DisplayMenu({ children, phone = false }: { children?: ReactNode;
       <Seg aria-label="Row density" value={display.focus ? "focus" : "standard"} onValueChange={(value) => display.setFocus(value === "focus")}
         items={[{ value: "focus", label: "Focus" }, { value: "standard", label: "Standard" }]} />
       <p>{display.focus ? "Compact rows with key figures" : "Charts and trade counts when available"}</p>
-      {children && <div className={styles.order}>Tab order {children}</div>}
+      {children && <div className={styles.order}>{children}</div>}
     </div>
   );
   return phone ? (

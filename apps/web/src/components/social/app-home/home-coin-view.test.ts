@@ -580,3 +580,14 @@ test("view: a presale raising now is tagged with its raise in the raise coin and
   assert.equal(graduated.presale, undefined, "Graduated rows are coins, with no tag");
   assert.equal(graduated.progress, null);
 });
+
+test("sparse histories show only observed prices, including a distinct, current day baseline", () => {
+  const ctx = { column: "graduating", hot: false, nowMs: NOW } as const;
+  const draw = (row: AppHomeCoin) => homeCoinView(row, liveFigures(row), ctx).spark;
+  const base = coin("a", { price_as_of_ms: NOW, change_24h_from_ms: NOW - 2_000,
+    live_inputs: { open_24h_usd: "0.000018", baselines_until_ms: NOW + 30_000 } });
+  assert.deepEqual(draw(base), [0.000018, 0.00002]);
+  assert.equal(draw({ ...base, change_24h_from_ms: NOW }), undefined);
+  assert.equal(draw(coin("a", { live_inputs: { open_24h_usd: "0.000018", baselines_until_ms: NOW } })), undefined);
+  assert.deepEqual(draw(coin("a", { price_as_of_ms: NOW, spark: [[NOW - 3_000, "0.000019"], [NOW, "0.00002"]] })), [0.000019, 0.00002]);
+});

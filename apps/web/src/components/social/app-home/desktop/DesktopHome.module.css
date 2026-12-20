@@ -87,10 +87,12 @@
 .dock .preset, .cash, .cash span, .preset b {
   display:flex; align-items:center; gap:.25rem; white-space:nowrap;
 }
-.dock .preset.preset { padding:0; height:2.25rem; margin-inline-start:auto; gap:.5rem; }
+.dock .preset.preset { padding:0 0 0 .75rem; height:2.25rem; margin-inline-start:auto; gap:.5rem; }
 .preset b { padding:0 .75rem; height:2.25rem; border-radius: var(--rd-toolbar); background: var(--ink-tint-10); font-weight:550; }
 .preset b, .cash span { color:var(--ink); }
-.cash { gap:.75rem; }
+.dock .cash.cash { gap:.75rem; padding:0 .5rem; height:2.25rem; font:inherit; }
+.quickLabel { display:inline-flex; align-items:center; gap:.5rem; }
+.quickLabel svg { color:var(--pink); }
 
 .page .body > :global(.k-card.list:not(.bare)) { border-radius:var(--rd-board); background:var(--card); }
 
@@ -128,7 +130,7 @@
 @media (width < 1280px) {
   .dock { gap:.5rem; }
   .dockTools, .dockTools [data-desktop-corner] { gap:0; }
-  .cash { gap:.5rem; }
+  .dock .cash.cash { gap:.5rem; }
 }
 @media (width < 1160px) {
   .dock .quote { display:none; }
@@ -148,6 +150,7 @@
 }
 @media (width < 860px) {
   .dock { gap:.25rem; }
-  .dock .cash { flex-direction:column; align-items:start; gap:0; line-height:1rem; }
+  .dock .cash.cash { padding:0; flex-direction:column; align-items:start; gap:0; line-height:1rem; }
+  .dock .preset.preset { padding:0; }
   .dock .preset b { padding:0 .25rem; }
 }

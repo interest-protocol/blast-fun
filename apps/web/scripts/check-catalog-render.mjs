@@ -171,9 +171,15 @@ async function checkToolbarFeedback(page, id) {
   }
   if (id === 'desktop-tabs-grid-filtered') return checkGridPress(page);
   if (id !== 'desktop-tabs-held-order') return;
-  const tabs = page.locator('button[aria-label="Tabs"][aria-expanded="true"]');
-  await tabs.waitFor();
-  const controls = page.locator('button[aria-label="Positions"][aria-pressed="true"], button[aria-label="Tabs"]');
+  const display = page.getByRole('dialog', { name: 'Display' });
+  await display.getByRole('button', { name: 'Move Launches, position 1 of 3' }).press('Alt+ArrowDown');
+  await display.getByRole('button', { name: 'Move Launches, position 2 of 3' }).waitFor();
+  await page.keyboard.press('Escape');
+  await display.waitFor({ state: 'hidden' });
+  await page.locator('button[aria-label="Positions"][aria-pressed="true"]').waitFor();
+  await page.getByRole('button', { name: 'Following', exact: true }).click();
+  await page.mouse.move(0, 0);
+  const controls = page.locator('button[aria-label="Positions"][aria-pressed="true"], button[aria-label="Following"][aria-pressed="true"]');
   const faces = await controls.evaluateAll(async buttons => {
     await Promise.allSettled(buttons.flatMap(button => button.getAnimations().map(animation => animation.finished)));
     return buttons.map(button => {
@@ -181,10 +187,7 @@ async function checkToolbarFeedback(page, id) {
       return [style.backgroundColor, style.backgroundImage, style.boxShadow, style.transform, style.transitionDuration].join('|');
     });
   });
-  if (faces.length !== 2 || faces[0] !== faces[1]) throw new Error('Open Tabs and selected Positions should have the same finish and motion');
-  await page.keyboard.press('Escape');
-  await tabs.waitFor({ state: 'detached' });
-  await page.locator('button[aria-label="Positions"][aria-pressed="true"]').waitFor();
+  if (faces.length !== 2 || faces[0] !== faces[1]) throw new Error('Selected Following and Positions should have the same finish and motion');
 }
 
 async function checkPortfolioHeader(page, id) {
