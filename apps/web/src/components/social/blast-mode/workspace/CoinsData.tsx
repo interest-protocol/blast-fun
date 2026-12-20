@@ -685,8 +685,7 @@ function WatchlistCoins({
     <>
       {limited && (
         <p className={styles.note}>
-          Showing your {HOME_COINS_MAX_IDS} most recently saved. Older saved
-          sales are on the presales page’s Watchlist.
+          Showing your {HOME_COINS_MAX_IDS} most recently followed coins. Find older presales under Following.
         </p>
       )}
       <CoinsResult
@@ -699,7 +698,7 @@ function WatchlistCoins({
       />
       {read.data?.missing.map((id) => (
         <p key={id}>
-          Saved asset unavailable. <span className={styles.visuallyHidden}>{id}</span>
+          Followed coin unavailable. <span className={styles.visuallyHidden}>{id}</span>
         </p>
       ))}
     </>
@@ -885,7 +884,7 @@ function MoreCoinLists({ state, change, ecosystem, showEcosystem }: DiscoveryCho
                   // The menu reports a pick of the checked option too; it changes nothing.
                   if (value === current) return;
                   if (value === "ecosystem") showEcosystem();
-                  // All returns to the tabs' list: Saved stays Saved, Following and Relevant go back to Trending.
+                  // All returns to the tabs' list: Followed coins stays selected, Following and Relevant go back to Trending.
                   else if (value === "more") change({ ...state, source: state.source === "following" ? "discover" : state.source, sort: state.sort === "relevant" ? "trending" : state.sort });
                   else change({ ...state, source: value === "following" ? "following" : "discover", ...(value === "relevant" ? { sort: "relevant" } : {}) });
                 }}

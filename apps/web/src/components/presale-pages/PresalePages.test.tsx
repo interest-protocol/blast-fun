@@ -67,7 +67,7 @@ test("UI-09: the list renders the design's rows, sorts and the empty and error s
   assert.match(words, /Presales/);
   assert.match(html, /aria-label="Filters, Ending soon"/);
   assert.doesNotMatch(words, /Fastest filling|Most backed|Backed by people you follow/);
-  assert.ok(!words.includes("Watchlist"), "no Watchlist chip without a watchlist");
+  assert.ok(!words.includes("Following only"), "no Watchlist chip without a watchlist");
   assert.match(words, /Tidal Known deployer TIDE Ends in 2m 99\.65% 398,600 USDC raised of a 400,000 USDC target, 99\.65 percent funded\. 398,600 of 400,000 USDC 2,216 backers/);
   assert.match(words, /Meridian Known deployer MRDN Audited Ends in 6h 13m 73\.68% 184,221 USDC raised of a 250,000 USDC target, 73\.68 percent funded\. 184,221 of 250,000 USDC 1,012 backers/);
   assert.match(words, /\d+ people you follow backed/);

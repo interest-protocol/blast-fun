@@ -32,7 +32,7 @@ async function setup(t: TestContext, answer: () => Promise<{ rows: ReturnType<ty
   </SocialViewerProvider></QueryProvider>));
   const toggleFilters = () => act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="Filters"]')!.click());
   const click = async (label: string) => {
-    if (label === "Watchlist") {
+    if (label === "Following only") {
       await toggleFilters();
       await act(async () => Array.from(document.querySelectorAll("button")).find(button => button.textContent === "Following only")!.click());
       await toggleFilters();
@@ -66,18 +66,18 @@ test("Watchlist retains either Live order through toggles, lifecycle changes, re
   ];
   const page = await setup(t, async () => ({ rows, total: 2 }));
   assert.deepEqual(page.names(), page.live.presales.map((sale) => sale.name));
-  await page.click("Watchlist");
+  await page.click("Following only");
   assert.deepEqual(page.names(), ["Soon", "Popular"]);
   assert.equal(window.location.search, "?scope=watch");
   assert.ok(page.container.querySelector('[aria-label^="Filters"][aria-label$=", Following"]'));
   await page.sort("Most backers");
   assert.deepEqual(page.names(), ["Popular", "Soon"]);
   assert.equal(window.location.search, "?sort=backed&scope=watch");
-  await page.click("Watchlist");
+  await page.click("Following only");
   assert.equal(window.location.search, "?sort=backed");
   assert.ok(page.container.querySelector('[aria-label^="Filters, Most backers"]'));
   assert.ok(page.publicReads.some((query) => new URLSearchParams(query).get("sort") === "backed"));
-  await page.click("Watchlist");
+  await page.click("Following only");
   assert.deepEqual(page.names(), ["Popular", "Soon"]);
   const historyLength = window.history.length;
   await act(async () => {
