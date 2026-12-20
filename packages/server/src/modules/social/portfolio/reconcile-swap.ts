@@ -1,10 +1,11 @@
+import { CETUS_CONFIRM_EVENTS } from "@blast/core/lib/sui/cetus-events.ts";
 import { isValidTransactionDigest } from "@mysten/sui/utils";
 import { z } from "zod";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import type { RoutedTrade } from "@blast/core/modules/social/contracts/routed-trades.ts";
 
-export const ROUTER_EVENT = "0x33ec64e9bb369bf045ddc198c81adbf2acab424da37465d95296ee02045d2b17::router::ConfirmSwapEvent";
+export const ROUTER_EVENT = CETUS_CONFIRM_EVENTS.original;
 const owner = z.object({ address: z.string().regex(SUI_OBJECT_ID_PATTERN) });
 const complete = z.object({ hasNextPage: z.literal(false) });
 const gasUnit = z.union([z.number().int().nonnegative(), z.string().regex(/^\d{1,20}$/)]).transform(BigInt);
@@ -12,8 +13,11 @@ const amount = z.string().regex(/^[1-9]\d{0,19}$/).pipe(z.string().refine((value
 const coin = z.string().regex(COIN_TYPE);
 const moveCoin = z.string().transform((tag) => tag.startsWith("0x") ? tag : "0x" + tag).pipe(coin);
 const confirmation = z.object({
-  from: moveCoin, target: moveCoin, amount_in: amount, amount_out: amount,
-  fee_amount: z.literal("0"), fee_rate: z.literal(0),
+  type: z.object({ repr: z.literal(ROUTER_EVENT) }),
+  json: z.object({
+    from: moveCoin, target: moveCoin, amount_in: amount, amount_out: amount,
+    fee_amount: z.literal("0"), fee_rate: z.literal(0),
+  }),
 });
 
 const transaction = z.object({
@@ -50,8 +54,8 @@ export function reconcileSwap(raw: unknown, payer: string): RoutedTrade | null {
   const { effects } = tx;
   const confirmations = effects.events.nodes.filter(({ contents }) =>
     contents.type.repr.split("<", 1)[0]!.split("::").at(-1)?.startsWith("ConfirmSwapEvent"));
-  if (confirmations.length !== 1 || confirmations[0]!.contents.type.repr !== ROUTER_EVENT) return null;
-  const swap = confirmation.safeParse(confirmations[0]!.contents.json).data;
+  if (confirmations.length !== 1) return null;
+  const swap = confirmation.safeParse(confirmations[0]!.contents).data?.json;
   if (!swap || swap.from === swap.target) return null;
 
   const gas = effects.gasEffects.gasSummary;

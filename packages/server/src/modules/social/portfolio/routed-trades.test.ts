@@ -19,7 +19,7 @@ function tx() {
     effects: {
       status: "SUCCESS", timestamp: "2026-10-10T00:01:02.345Z", checkpoint: { sequenceNumber: 42 },
       gasEffects: { gasSummary: { computationCost: 2, storageCost: 7, storageRebate: 5 } },
-      events: { pageInfo: { hasNextPage: false }, nodes: [{ contents: { type: { repr: ROUTER_EVENT }, json } }] },
+      events: { pageInfo: { hasNextPage: false }, nodes: [{ contents: { type: { repr: String(ROUTER_EVENT) }, json } }] },
       balanceChanges: { pageInfo: { hasNextPage: false }, nodes: [change(token, json.amount_out, zero), change(SUI_COIN_TYPE, "-25")] },
     },
   };
