@@ -947,11 +947,10 @@ function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | nul
   });
 }
 
-function CoinActions({ links, callsign, share, risk, promotion }: Readonly<{ promotion: ReactNode; links: LaunchPageDetails["links"]; callsign?: string | null; share?: CoinShareModel | null; risk?: CoinRiskModel | null }>) {
-  return <CoinProjectLinks links={links} share={share} risk={risk}>
-    {promotion}
-    {callsign && <PostFollow key={callsign} callsign={callsign} persistent />}
-  </CoinProjectLinks>;
+function LaunchPromotion({ page, view }: Readonly<{ page: CoinPage; view: View }>) {
+  const { coinType, quoteType, quoteSymbol } = view.identity;
+  if (!page.confirmed || !coinType) return null;
+  return <CoinPromotion coinKey={coinType} quoteType={quoteType} quoteSymbol={quoteSymbol} />;
 }
 
 function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
@@ -972,6 +971,7 @@ function useCreatorCredit(page: CoinPage, view: View, details: LaunchPageDetails
 function CoinHeaderMetadata({ page, view, details, expected, share, risk }: Readonly<{
   page: CoinPage; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null; share?: CoinShareModel | null; risk?: CoinRiskModel | null;
 }>) {
+  const narrow = useNarrowCoin();
   const { callsign, assigned, paid, separate } = useCreatorCredit(page, view, details, expected);
   const status = statusLabel(view.lifecycle, page.confirmed);
   return <>{status !== "Bonding" && <span className={styles.stage}>{status}</span>}
@@ -982,8 +982,12 @@ function CoinHeaderMetadata({ page, view, details, expected, share, risk }: Read
         aria-label={`X fee recipient at launch @${assigned}`} title="Fee recipient at launch" prefetch={false}
         rel="noopener noreferrer" size="sm" target="_blank" variant="ghost"><XLogo />Fees @{assigned}</ButtonLink>}
     </span>
-    <CoinActions links={details?.links ?? []} callsign={callsign} share={share} risk={risk}
-      promotion={page.confirmed && view.identity.coinType && <CoinPromotion coinKey={view.identity.coinType} quoteType={view.identity.quoteType} quoteSymbol={view.identity.quoteSymbol} />} /></>;
+    <CoinProjectLinks links={details?.links ?? []} share={share} risk={risk} />
+    <span className={styles.projectActions}>
+      {narrow && <LaunchPromotion page={page} view={view} />}
+      {callsign && <PostFollow key={callsign} callsign={callsign} persistent />}
+    </span>
+  </>;
 }
 
 function PoolMetadata({ coinType, createdAt, pending }: Readonly<{
@@ -1323,14 +1327,14 @@ function useBondingCheckSource(view: View, page: CoinPage, poolKey: string | nul
    */
   const { coin, stats, isLoading, statsRetry } = useHomeCoin(view.identity.coinType, live.stats);
   const dev = useCheckDev(page, view);
-  const curve = curveChecks(view, page);
+  const curve = curveChecks(view, page, useCoinPriceCurrency()?.rate);
   const fallback: CheckStats | undefined = curve?.warning ? { curve, unread: true } : undefined;
   const source = coin ? { coin, curve, streamed: stats, latest: live.stats, devHealth: live.devHealth, liquidityUsd: rowFigures(coin, stats).liquidityUsd, dev, statsRetry } : null;
   return { source, fallback, loading: isLoading };
 }
 
-function curveChecks(view: View, page: CoinPage) {
-  const { curve, fresh, inputs, lifecycle, identity, quoteDecimals, memeDecimals } = view;
+function curveChecks(view: View, page: CoinPage, quoteUsd?: string | null) {
+  const { curve, fresh, inputs, lifecycle, identity, quoteDecimals } = view;
   if (lifecycle === "migrated" || page.source.kind === "venue") return undefined;
   return curveRisk({
     plan: curve?.plan ?? fresh?.allocationPlan ?? null, economics: curve?.economics ?? null,
@@ -1338,7 +1342,7 @@ function curveChecks(view: View, page: CoinPage) {
     target: inputs?.graduationTarget ?? fresh?.graduationTarget ?? null,
     raised: inputs?.quoteReserve ?? fresh?.realQuoteReserve ?? null,
     burns: burnFigures(fresh, view.economics?.inputs, inputs, false),
-    quote: identity.quoteSymbol, quoteDecimals, memeDecimals,
+    quote: identity.quoteSymbol, quoteDecimals, quoteUsd,
     amount: n => quoteDecimals === null ? "—" : formatAmountShort(n, quoteDecimals),
     launcher: launchWallet(page) ?? null,
   });
@@ -1409,7 +1413,7 @@ function burnedText(view: View, graduated: boolean): string | null {
   return total.projection ? `${amount} est. at graduation` : amount;
 }
 
-function LegacyMarketDetails({ market, decimals, symbol, name }: Readonly<{ market?: LegacyCoinMarket; decimals: number; symbol: string; name: string }>) {
+function LegacyMarketDetails({ market, decimals, symbol, name, promotion }: Readonly<{ promotion: ReactNode; market?: LegacyCoinMarket; decimals: number; symbol: string; name: string }>) {
   const { totalSupplyAtoms, feeRate } = market ?? {};
   const { description, links } = poolCoinMetadata(market?.description);
   const [selected, select] = useState("supply");
@@ -1430,13 +1434,14 @@ function LegacyMarketDetails({ market, decimals, symbol, name }: Readonly<{ mark
   }
   if (feeRate !== undefined) tabs.push({ value: "fees", label: "Fees",
     panel: <Card title="Pool fees"><dl className={styles.facts}><Fact label="Pool trading fee">{feeRate / 10_000}%</Fact></dl></Card> });
-  if (!about && !tabs.length) return null;
+  if (!about && !tabs.length) return promotion ? <div className={styles.details}>{promotion}</div> : null;
   return <div className={styles.details}>
     <section className={styles.card} data-coin-surface="" aria-label="Coin details">
       {tabs.length > 1 ? <CoinDetailTabs tabs={tabs} value={selected} onChange={select} />
         : tabs[0] && <div className={styles.detailPanel} data-kind={tabs[0].value}>{tabs[0].panel}</div>}
       {about}
     </section>
+    {promotion}
   </div>;
 }
 
@@ -1535,9 +1540,11 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const activity = usePoolActivity(coinType, symbol, { trades, units });
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
+  const narrow = useNarrowCoin();
+  const promotion = !major && <CoinPromotion coinKey={coinType} quoteType={quote.coinType} quoteSymbol={quote.symbol} />;
   const metadata = <>
     <PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />
-    {!major && <CoinPromotion coinKey={coinType} quoteType={quote.coinType} quoteSymbol={quote.symbol} />}
+    {narrow && promotion}
   </>;
   const mark = verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null;
   const checkProps = { coinType, live, units: { symbol, decimals, iconUrl: logoUrl } };
@@ -1574,7 +1581,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
       </WalletTradesProvider>
       {trade == null ? null : <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol}
         {...tradeChecks} />}
-      <LegacyMarketDetails market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
+      <LegacyMarketDetails promotion={!narrow && promotion} market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
     </div>
     </CoinPositionProvider>
   </div></CoinOpenedAtProvider>;
@@ -1656,6 +1663,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
   const { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, showTheses, checkpoint } = coinPageMarket(page, view);
   const fees = <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />;
   const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
+  const narrow = useNarrowCoin();
   const charted = showMarket && !marketOffline && slots.chart != null;
   return <CoinOpenedAtProvider key={page.launchId}><div className={styles.page} data-bonding-coin="" data-coin-page="" data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
     <CoinPageHeader page={page} view={view} details={details} verified={verified} marketCatchingUp={marketCatchingUp} compact={charted} />
@@ -1663,15 +1671,14 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
     <BondPreview key={page.launchId}>
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.launcher ?? null}>
     <CoinPositionProvider>
+    <CoinPriceCurrencyProvider quoteType={showMarket ? view.identity.quoteType : null} quoteSymbol={view.identity.quoteSymbol}>
       <div className={styles.layout} data-graduated={graduated || undefined} data-market-offline={marketOffline || undefined} data-no-market={!showMarket || undefined}>
         {showMarket ? (
-          <CoinPriceCurrencyProvider key={page.launchId} quoteType={view.identity.quoteType} quoteSymbol={view.identity.quoteSymbol}>
-            <CoinMarket key={marketKey} creator={creator} snapshot={view} page={page} details={details} poolKey={poolKey} checkpoint={checkpoint} expected={expected}
-              identity={<Identity page={page} view={view} details={details} verified={verified} compact />}
-              chart={charted ? slot("chart") : null}
-              activity={marketOffline ? null : <TradingActivity visit={visit} page={page} coinType={view.identity.coinType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} decimals={view.memeDecimals} expected={expected} slots={slots} slot={slot} anchored={activityAnchored} />}
-            />
-          </CoinPriceCurrencyProvider>
+          <CoinMarket key={marketKey} creator={creator} snapshot={view} page={page} details={details} poolKey={poolKey} checkpoint={checkpoint} expected={expected}
+            identity={<Identity page={page} view={view} details={details} verified={verified} compact />}
+            chart={charted ? slot("chart") : null}
+            activity={marketOffline ? null : <TradingActivity visit={visit} page={page} coinType={view.identity.coinType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} decimals={view.memeDecimals} expected={expected} slots={slots} slot={slot} anchored={activityAnchored} />}
+          />
         ) : null}
         <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={slot("execution")} symbol={view.identity.symbol}
           verdict={<BondingCheckVerdict view={view} page={page} poolKey={poolKey} expected={expected} />}
@@ -1683,8 +1690,10 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
           <CoinDetails expected={expected} key={page.launchId} launchId={page.launchId} poolFees={creator} view={view} graduated={graduated} details={details} />
           {showTheses && <Disclosure title="Theses">{slot("theses")}</Disclosure>}
           {!showMarket && fees}
+          {charted && !narrow && <LaunchPromotion page={page} view={view} />}
         </div>
       </div>
+    </CoinPriceCurrencyProvider>
     </CoinPositionProvider>
     </WalletTradesProvider>
     </BondPreview>

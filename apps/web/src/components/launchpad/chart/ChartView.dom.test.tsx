@@ -634,7 +634,8 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
   }
 });
 
-test("phone overlays start off, allow individual lines and reset to bare candles", async (t) => {
+test("phone overlays ignore desktop graduation, allow individual lines and reset to bare candles", async (t) => {
+  window.localStorage.setItem("blast.coin-chart.key-graduation", "shown");
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
   const { ChartCoin, CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
@@ -666,10 +667,11 @@ test("phone overlays start off, allow individual lines and reset to bare candles
     const graduation = panel.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Graduation"]')!;
     await act(async () => graduation.click());
     assert.equal(graduation.getAttribute("aria-checked"), "true");
-    assert.equal(window.localStorage.getItem("blast.coin-chart.key-graduation"), "shown");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.phone-key-graduation"), "shown");
     const reset = [...panel.querySelectorAll("button")].find(button => button.textContent === "Reset")!;
     await act(async () => reset.click());
     assert.equal(graduation.getAttribute("aria-checked"), "false");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.key-graduation"), "shown");
     const display = [...panel.querySelectorAll("h3")].find(heading => heading.textContent === "Display")!;
     const shown: string[] = [];
     for (let row = display.nextElementSibling; row && row.tagName !== "H3"; row = row.nextElementSibling) {
@@ -681,7 +683,7 @@ test("phone overlays start off, allow individual lines and reset to bare candles
   } finally {
     await act(async () => root.unmount());
     container.remove();
-    for (const key of ["own-trades", "key-ath", "key-graduation", "key-entry", "dev-trades", "wallet-tags", "large-trades", "smart-money", "trader-marks", "average-levels", "min-trade"]) {
+    for (const key of ["own-trades", "key-ath", "key-graduation", "phone-key-graduation", "key-entry", "dev-trades", "wallet-tags", "large-trades", "smart-money", "trader-marks", "average-levels", "min-trade"]) {
       window.localStorage.removeItem("blast.coin-chart." + key);
     }
   }

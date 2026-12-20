@@ -393,18 +393,18 @@ import { RISK_WORD, type RiskState } from "#web/components/blast-ui/blocks/coin/
 export type CheckState = RiskState;
 
 function CurveChecks({ curve, coinType }: Readonly<{ curve: NonNullable<CheckStats["curve"]>; coinType?: string }>) {
-  const { burns, allocations, prices, quote } = curve;
+  const { burns, allocations, caps, quote } = curve;
   const amount = (key: "raised" | "target") => {
     const full = curve.exact?.[key];
     return full && full !== curve[key] ? <Explained note={`${full} ${quote}`}>{curve[key]}</Explained> : curve[key];
   };
   return <div className={styles.curveChecks}>
     <CurveSplit key={coinType} coinType={coinType} curve={curve}>
-      {prices && <>
-        <h3>Est. price · {quote}</h3>
+      {caps && <>
+        <h3>Est. market cap · USD</h3>
         <dl className={styles.curveFacts}>
-          <div><dt>Before graduation</dt><dd>{prices.end}</dd></div>
-          <div><dt>Pool opens</dt><dd>{prices.open}</dd></div>
+          <div><dt>Before graduation</dt><dd>{caps.end}</dd></div>
+          <div><dt>Pool opens</dt><dd>{caps.open}</dd></div>
         </dl>
       </>}
       <h3>Fundraising · {quote}</h3>

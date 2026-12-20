@@ -14,7 +14,7 @@ const plan = {
 };
 const input = {
   plan, virtual: 600n * unit, target: 1700n * unit, raised: 1n, launcher: null, amount: String, quote: "SUI",
-  burns: { sell: null, supply: atomicSupply, burned: null, toBurn: null }, memeDecimals: 9, quoteDecimals: 9,
+  burns: { sell: null, supply: atomicSupply, burned: null, toBurn: null }, quoteDecimals: 9,
   economics: deriveLaunchEconomics({ atomicSupply, allocationPlan: plan, virtualQuote: 600n * unit, graduationTarget: 1700n * unit }),
 };
 
@@ -65,7 +65,21 @@ test("a large virtual reserve keeps Extreme visible even without holders or a ma
   assert.equal(values["Supply to one wallet"], "10%");
   assert.equal(values["Supply to wallets"], undefined);
   assert.equal(curve.allocations.at(-1)?.name, "0xdead");
-  assert.match(curve.prices!.open, /^0\.00000985/);
+  assert.equal(curve.caps, undefined);
+});
+
+test("USD market caps use the live reserve and deduct pending burns only once", () => {
+  const burns = { ...input.burns, supply: 1100n, burned: 50n, pending: 50n, toBurn: 250n };
+  const economics = { ...input.economics, liquidityQuote: 750_000_000n, liquidityMeme: 100n };
+  const launch = { ...input, virtual: 100n * unit, target: 300n * unit, burns, economics, quoteDecimals: 6, quoteUsd: "0.001" };
+  // 400,000 quote × 1,000 / 200 and 750 quote × 800 / 100, at $0.001 per quote.
+  assert.deepEqual(curveRisk(launch).caps, {
+    end: "$2K", open: "$6", change: { label: "Est. market cap change", value: "−99.7%", decrease: true },
+  });
+  assert.equal(curveRisk({ ...launch, quoteUsd: null }).caps, undefined);
+  assert.equal(curveRisk({ ...launch, quoteUsd: "0" }).caps, undefined);
+  assert.equal(curveRisk({ ...launch, burns: { ...burns, toBurn: null } }).caps, undefined);
+  assert.equal(curveRisk({ ...launch, burns: { ...burns, burned: null } }).caps, undefined);
 });
 
 test("split destinations combine and payout and pool warnings do not need a shape anomaly", () => {

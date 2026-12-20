@@ -1,6 +1,6 @@
 import { deriveLaunchEconomics } from "@interest-protocol/blast-sdk/launchpad";
-import { atLeastPow10, divideExact, exactAtoms, exactText, groupedExact, numShortExact, shortFloorExact } from "@blast/core/lib/exact-amount.ts";
-import { significantPrice } from "#web/components/launchpad/format.ts";
+import { atLeastPow10, divideExact, exactAtoms, exactDecimal, exactText, groupedExact, multiplyExact, numShortExact, shortFloorExact } from "@blast/core/lib/exact-amount.ts";
+import { readableUsd } from "#web/lib/market-format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { shortAddress } from "@blast/core/lib/format.ts";
 import type { CurveRead } from "@blast/core/modules/launchpad-coin/contracts.ts";
@@ -13,7 +13,7 @@ export type CurveRisk = Readonly<{
   incomplete: boolean;
   gap?: CoinRiskFact;
   start?: CoinRiskFact;
-  prices?: Readonly<{ end: string; open: string }>;
+  caps?: Readonly<{ end: string; open: string; change: CoinRiskFact }>;
   warning?: CoinRiskFact;
   facts: readonly CoinRiskFact[];
   burns: readonly CoinRiskFact[];
@@ -28,7 +28,7 @@ export type CurveRisk = Readonly<{
 
 type CurveInput = Readonly<{
   plan: CurveRead["plan"] | null;
-  memeDecimals: number | null;
+  quoteUsd?: string | null;
   quoteDecimals: number | null;
   economics: CurveRead["economics"];
   virtual: bigint | null;
@@ -145,14 +145,29 @@ function launchEconomics({ economics, plan, virtual, target, burns }: CurveInput
   }
 }
 
-function pricePair(input: CurveInput, terms: NonNullable<CurveRead["economics"]>, terminal: bigint) {
-  const { memeDecimals, quoteDecimals } = input;
-  if (memeDecimals === null || quoteDecimals === null) return undefined;
-  const price = (q: bigint, tokens: bigint) => {
-    const ratio = divideExact({ n: q, scale: quoteDecimals }, { n: tokens, scale: memeDecimals });
-    return ratio ? significantPrice(exactText(ratio), 5) : "—";
+/** Use the chart's current curve reserves. Pending burns are already out of live supply. */
+function graduationCaps(input: CurveInput, terms: NonNullable<CurveRead["economics"]>, terminal: bigint) {
+  const { supply, burned, pending, toBurn } = input.burns;
+  const { quoteDecimals } = input;
+  const rate = exactDecimal(input.quoteUsd);
+  if (!rate?.n || quoteDecimals === null || !supply || burned === null || pending == null || toBurn === null) return;
+  const reserve = toBurn - pending;
+  const live = supply - burned - pending;
+  if (reserve <= 0n || live <= reserve) return;
+  // Token atoms cancel between circulating supply and the pool's token reserve.
+  const cap = (quote: bigint, tokens: bigint, circulating: bigint) => {
+    const usd = multiplyExact(rate, { n: quote * circulating, scale: quoteDecimals });
+    const value = divideExact(usd, { n: tokens, scale: 0 });
+    return value ? readableUsd(exactText(value)) : "—";
   };
-  return { end: price(terminal, terms.terminalCurveMeme), open: price(terms.liquidityQuote, terms.liquidityMeme) };
+  const before = terminal * live * terms.liquidityMeme;
+  const after = terms.liquidityQuote * (live - reserve) * reserve;
+  const delta = (after - before) * 10_000n / before;
+  return {
+    end: cap(terminal, reserve, live),
+    open: cap(terms.liquidityQuote, terms.liquidityMeme, live - reserve),
+    change: { label: "Est. market cap change", value: (delta > 0n ? "+" : "") + bpsPercent(delta), decrease: delta < 0n },
+  };
 }
 
 /** Compare quote per token directly, before rounding prices or supply valuations. */
@@ -169,7 +184,7 @@ function graduation(input: CurveInput) {
     // A lower opening price does not mean someone took the difference. Wallet payouts
     // are graded separately. Keep the safeguards for severe price drops.
     state: drop >= 9_000n ? "extreme" : drop >= 5_000n ? "risk" : undefined };
-  return { gap, prices: pricePair(input, terms, terminal) };
+  return { gap, caps: graduationCaps(input, terms, terminal) };
 }
 
 function burnFacts(burns: BurnFigures) {
@@ -210,7 +225,7 @@ export function curveRisk(input: CurveInput): CurveRisk {
   const collected = display(raised, filling);
   // Two close amounts can still print alike. Never imply that the target has been reached.
   const remaining = filling && collected === goal && goal !== "—" ? display(target - raised) : undefined;
-  return { incomplete: !complete || !estimate, warning, start: start ?? undefined, prices: estimate?.prices, gap: estimate?.gap, facts, burns, allocations,
+  return { incomplete: !complete || !estimate, warning, start: start ?? undefined, caps: estimate?.caps, gap: estimate?.gap, facts, burns, allocations,
     quote, virtual: display(virtual), raised: collected, target: goal, remaining,
     exact: { virtual: full(virtual), raised: full(raised), target: full(target) } };
 }

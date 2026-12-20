@@ -1216,10 +1216,13 @@
   .page[data-coin-page] .terminalHeader .identity [data-page-head] { grid-area: name; align-self: center; }
   .page[data-coin-page] .terminalHeader .identity h1 { font-size: 1.25rem; line-height: 1.5rem; }
   .page[data-coin-page] .terminalHeader .identity .coinName { align-items: center; gap: .5rem; }
-  .page[data-coin-page] .terminalHeader .headerMetadata .coinActions { margin-inline-start: auto; }
+  .page[data-coin-page] .terminalHeader .headerMetadata .coinActions { margin-inline-start: auto; gap: .25rem; }
+  .page[data-coin-page] .terminalHeader .coinNameText { max-inline-size: 15rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .page[data-coin-page] .terminalHeader .headerMetadata .addresses { gap: .25rem; }
   .page[data-coin-page] .terminalHeader .addresses { --address-preview: none; font-size: .8125rem; font-weight: 550; }
-  @container (width >= 51rem) {
-    .page[data-coin-page] .terminalHeader .addresses .creator { --address-preview: inline; }
+  .page[data-coin-page] .terminalHeader .headerMetadata { container: coin-actions / inline-size; }
+  @container coin-actions (width >= 32rem) {
+    .page[data-coin-page] .terminalHeader .addresses .creator { --address-preview: inline; max-inline-size: 9rem; }
   }
   .page[data-coin-page] .terminalHeader :is(.headerMetadata, .addresses, .coinActions) {
     flex-wrap: wrap; gap: 0 .5rem; margin-inline-start: 0;
@@ -1234,8 +1237,7 @@
       inline-size: 1.75rem; block-size: 1.75rem; min-inline-size: 1.75rem; min-block-size: 1.75rem;
     }
   }
-  /* Follow arrives after the creator's account is read. Its button is taller than the row, so it overlaps the row's edges. */
-  .page[data-coin-page] .terminalHeader .headerMetadata .coinActions > :global([data-feel-follow]) { margin-block: -.25rem; }
+  .page[data-coin-page] .terminalHeader .projectActions { min-inline-size: 5.5rem; justify-content: flex-end; }
   .page[data-coin-page] .headerPrice { grid-area: price; display: flex; align-items: center; margin: .25rem 0 0; }
   .page[data-coin-page] .headerPrice .marketPriceRow { inline-size: 100%; }
   .page[data-coin-page] .headerPrice .marketPrice {
@@ -1556,6 +1558,14 @@
   gap: 0 .75rem;
   min-inline-size: 0;
 }
+.projectActions { display: inline-flex; align-items: center; gap: .5rem; }
+.projectActions:empty { display: none; }
+.projectActions :global([data-feel-follow]) { min-inline-size: 5.5rem; }
+.page[data-coin-page] .headerMetadata .addresses button {
+  --control-pad-start: .25rem;
+  --control-pad-end: .25rem;
+}
+.details > button { align-self: flex-start; }
 .addresses { column-gap: 1rem; }
 .addresses .creator { max-inline-size: 100%; flex-wrap: nowrap; gap: .25rem; }
 .page[data-coin-page] .addresses button {
@@ -1972,16 +1982,24 @@
   .chartActions .headerMetadata .coinActions {
     inline-size: auto; margin: 0; flex: 0 1 auto; gap: 0; justify-content: space-between;
   }
-  @media (max-width: 364px), (581px <= width <= 699px) {
-    .chartActions .headerMetadata .coinAddress { --address-preview: none; }
-  }
-  @media (max-width: 580px) {
-    .chartActions .headerMetadata .addresses, .chartActions .headerMetadata .coinActions {
-      inline-size: 100%; justify-content: space-between;
+  .chartActions .headerMetadata .projectActions { margin-inline-start: auto; }
+  @media (max-width: 760px) {
+    .chartActions .headerMetadata .addresses { --address-preview: none; }
+    .chartActions .headerMetadata .coinActions {
+      order: 1; inline-size: 100%; justify-content: space-around;
     }
-    .chartActions .headerMetadata .coinActions:has(> :only-child) { inline-size: auto; }
+    .page[data-coin-page] .chartActions .projectActions button {
+      padding-inline: .5rem;
+      min-inline-size: 4.5rem;
+      font-size: .8125rem;
+    }
   }
 
+  @media (max-width: 359px) {
+    .page[data-coin-page] .chartActions .headerMetadata,
+    .chartActions .headerMetadata .projectActions { column-gap: .25rem; }
+    .page[data-coin-page] .chartActions .addresses button { --control-pad-start: 0; --control-pad-end: 0; min-inline-size: 2.75rem; }
+  }
   .chartActions .headerMetadata button { min-block-size: 44px; }
   .chartActions .headerMetadata .coinAddress { max-inline-size: 100%; }
 }

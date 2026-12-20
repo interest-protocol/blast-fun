@@ -651,6 +651,11 @@
   }
 }
 .chart .compactHead[data-coin-panel] h2 { display: none; }
+.chart .compactHead[data-coin-panel] .compactTools .fullScreenAction {
+  justify-content: flex-start;
+  padding-inline: .625rem;
+  text-align: start;
+}
 .chart .compactHead[data-coin-panel] .compactTools[data-phone-tools] {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

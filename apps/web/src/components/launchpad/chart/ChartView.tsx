@@ -685,6 +685,13 @@ function useShownPreference(key: ShownPreference | "wallet-tags" | "dev-trades")
   };
 }
 
+// Enabling the graduation line on a wide chart must leave the phone plot clear.
+function useGraduationPreference() {
+  const desktop = useShownPreference("key-graduation");
+  const phone = useShownPreference("phone-key-graduation");
+  return usePhoneLayout() ? phone : desktop;
+}
+
 const NO_KEY_LEVELS = [] as const;
 const NO_INDICATORS: readonly ChartIndicatorId[] = [];
 
@@ -726,7 +733,7 @@ function useKeyLevels(view: ChartViewControls) {
   const { asset } = useHolderPosition(view.keepContext ? coin : null);
   const entry = entryPrice(asset?.basis_usd_exact ?? asset?.basis_usd, asset?.tracked_balance, view.tradeUsd, view.source.quoteDecimals);
   const switches: Record<KeyLevelId, ReturnType<typeof useShownPreference>> = {
-    ath: useShownPreference("key-ath"), graduation: useShownPreference("key-graduation"), entry: useShownPreference("key-entry"),
+    ath: useShownPreference("key-ath"), graduation: useGraduationPreference(), entry: useShownPreference("key-entry"),
   };
   const lines: KeyLine[] = KEY_LEVEL_IDS.filter(id => ({ ath, graduation, entry })[id] !== null)
     .map(id => ({ id, label: KEY_LEVEL_LABELS[id], hint: KEY_LEVEL_HINTS[id], ...switches[id] }));
@@ -743,7 +750,7 @@ function ExpandChartButton({ expanded, trigger, toggle }: Readonly<{
   expanded: boolean; trigger: RefObject<HTMLButtonElement | null>; toggle: () => void;
 }>) {
   const compact = useContext(CoinChartToolsOpen) !== null;
-  if (compact) return <KitButton ref={trigger} size="lg" aria-haspopup="dialog" onClick={toggle}>
+  if (compact) return <KitButton className={styles.fullScreenAction} ref={trigger} size="lg" aria-haspopup="dialog" onClick={toggle}>
     {expanded ? "Exit full screen" : "Full screen"}
   </KitButton>;
   return <IconButton ref={trigger} tone="matte" size="sm" className={styles.expand}
