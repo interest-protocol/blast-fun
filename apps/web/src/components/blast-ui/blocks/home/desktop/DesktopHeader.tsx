@@ -1,5 +1,8 @@
 "use client";
 
+import { HomeAppearanceMenu } from "../../../Appearance.tsx";
+import { BookIcon, SunIcon } from "../../../Icons.tsx";
+
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
@@ -204,6 +207,7 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
   wallet?: Readonly<{ label: string; description: string; title: string }>;
   children: (close: () => void) => ReactNode;
 }>) {
+  const appearance = useContext(HomeAppearanceMenu);
   const account = useContext(DesktopAccount);
   const profile = useContext(ProfileAnchor);
   const id = useId();
@@ -236,6 +240,10 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
         {account.menu.map((item) => (
           <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label} onNavigate={profileSectionNavigate(item.href)} prefetch={item.prefetch}>{item.label}</KitMenuLinkItem>
         ))}
+        {appearance && <>
+          <KitMenuItem icon={<SunIcon />} onClick={() => appearance("theme")}>Theme</KitMenuItem>
+          <KitMenuItem icon={<BookIcon />} onClick={() => appearance("guide")}>Home guide</KitMenuItem>
+        </>}
         {account.onQuickBuySettings ? (
           <KitMenuItem icon={<BoltIcon />} onClick={account.onQuickBuySettings}>Quick Buy Settings</KitMenuItem>
         ) : null}

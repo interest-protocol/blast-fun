@@ -163,3 +163,7 @@
   [data-blast-ui] .pill .tokens { display: none; }
   [data-blast-ui] .pill.pill, .pillSkeleton { min-inline-size: 8.5rem; }
 }
+
+[data-home-header] .pill.pill, [data-home-header] .pillSkeleton { min-inline-size: 12.6875rem; }
+[data-home-header] .pill .tokens { display:none; }
+[data-home-header] .pill .move::after { content:"24h"; margin-left:.375rem; color:var(--muted); font-size:.6875rem; }

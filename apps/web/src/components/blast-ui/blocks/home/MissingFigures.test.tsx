@@ -271,7 +271,7 @@ test("a list row keeps the figures that carry signal in its gray line and drops 
   const seen = container.querySelector(".k-row-main .k-row-sub")!.cloneNode(true) as Element;
   for (const spoken of seen.querySelectorAll(".vh")) spoken.remove();
   const zeroLine = (seen.textContent ?? "").replace(/\s+/g, " ");
-  assert.ok(zeroLine.includes("3 buys"), `a real count stays, got "${zeroLine}"`);
+  assert.equal(container.querySelector('[data-signals] [aria-label="3 buys and 0 sells"]')?.textContent, "3");
   assert.ok(!/\$0|\b0 (trades|sells)/.test(zeroLine), `zero counts are left out, got "${zeroLine}"`);
 });
 
@@ -365,7 +365,10 @@ test("a busy coin never grows the phone row: one line, its best figure first, th
   const wideCoin = { ...priced, age: busy.age, holders: busy.holders, holderChange: busy.holderChange, activity: busy.activity };
   await act(async () => root.render(<DesktopCoinRow coin={wideCoin} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
   const wide = (container.querySelector(".k-row-main .k-row-sub")?.textContent ?? "").replace(/\s+/g, " ");
-  for (const kept of ["19 buys", "8 sells", "Liq $12.4K"]) assert.ok(wide.includes(kept), `the desktop row keeps ${kept}, got "${wide}"`);
+  assert.ok(wide.includes("Liq $12.4K"));
+  const pair = container.querySelector("[data-signals] [role=img]")!;
+  assert.match(pair.getAttribute("aria-label")!, /19 buys.*8 sells/);
+  assert.deepEqual([...pair.children].map((node) => node.textContent), ["19", "8"]);
   // The count is the narrow line's stand-in for the pair. Showing both would say one thing twice.
   assert.ok(!wide.includes("27 trades"), `the wide row keeps the pair and not its total, got "${wide}"`);
 });
@@ -926,7 +929,7 @@ test("Trending keeps trend, cap and change together, labels the real period and 
   assert.match(launch!.textContent!, /Graduated/);
 });
 
-test("phone Trending shows the held rank, real window and stage without adding figures to other lists", async (t) => {
+test("phone Trending adds rank, window and stage while Launches retains its sparkline", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -950,7 +953,7 @@ test("phone Trending shows the held rank, real window and stage without adding f
   assert.match(pending!.textContent!, /#8/);
   assert.doesNotMatch(pending!.textContent!, /Bonding|Graduated|Vol 24h/);
   assert.equal(pending!.querySelector("button,.k-spark"), null);
-  assert.equal(ordinary!.querySelector(".k-spark"), null);
+  assert.equal(ordinary!.querySelectorAll(".k-spark").length, 1);
   assert.doesNotMatch(ordinary!.textContent!, /#7/);
 });
 

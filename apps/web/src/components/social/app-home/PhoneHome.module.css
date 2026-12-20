@@ -84,3 +84,23 @@
   contain: layout style paint;
   overflow-clip-margin: .5rem;
 }
+
+.screen { --shell-header-height:48px; }
+.screen .section { margin-top:0; --phone-gutter:14px; --card-pin:48px; }
+.screen .lanes :global(.k-card.list) {
+  background:var(--card); padding:0 1px; border-radius: var(--rd-board); box-shadow:inset 0 0 0 1px var(--ink-tint-6);
+}
+.screen .deferredRow { block-size:var(--launch-height); }
+.screen :global(.mn-lanes), .screen :global([data-shell-tabbar]) { border-radius: var(--rd-toolbar); }
+.screen :global(.mn-lanes) { height:2.75rem; }
+.screen :global(.mn-lthumb) { border-radius: var(--rd-s); }
+.screen :global([data-shell-topbar]) { background:var(--bg); padding-inline:.75rem; }
+
+.screen :global(.m-sub) { border-radius:var(--rd-toolbar); }
+.screen :global(.m-sub .mn-lanes > [role=radio]), .screen :global(.m-sub .mn-lthumb) { height:2.75rem; border-radius:var(--rd-s); }
+/* Trades and quiet-market links share one stable slot, clear of the Buy targets. */
+.screen .tape { min-height:2.75rem; margin-inline:calc(-1 * var(--phone-gutter)); }
+.screen .tape > div { padding-inline:var(--phone-gutter); }
+@media (width < 360px) {
+  .screen .section { --phone-gutter:8px; }
+}

@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -97,6 +98,7 @@ export type PortfolioInput = Readonly<{
 
 export type Portfolio = Readonly<{
   activeWallet: HomeWallet | undefined;
+  suiPrice?: number | null;
   positions: Positions;
   positionOwner: string | null;
   hidden: boolean;
@@ -155,7 +157,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const open = input.open ?? ownOpen;
   const buys = useQuickBuyState(quickBuys, open);
   const rowTrades = input.rowTrades === true && (!portfolio || portfolio.wallet_sync?.status === "ready");
-  const { state, coins, holdingsReady, positions, liveMarks, holdingsError, snapshot, readAt } = usePortfolioFigures({
+  const { state, coins, suiPrice, holdingsReady, positions, liveMarks, holdingsError, snapshot, readAt } = usePortfolioFigures({
     portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions: input.filterPositions === true, board, token: viewer.getAccessToken,
   });
   useEffect(() => {
@@ -340,6 +342,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   return {
     activeWallet,
     state,
+    suiPrice,
     positions,
     positionOwner: owner,
     hidden,
@@ -392,7 +395,8 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
   const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
   // liveCoin preserves the original reference when this asset has no stream price.
   const liveMarks = useMemo(() => coins?.filter((coin, i) => coin !== holdings?.coins?.[i]) ?? [], [coins, holdings]);
-  return { state, coins, liveMarks, holdingsReady, holdingsError, snapshot: holdings?.coins, readAt: dataUpdatedAt, positions: state.status === "unavailable" ? "unavailable" as const : positions };
+  const suiPrice = prices.get(coinKey(SUI_COIN_TYPE) ?? SUI_COIN_TYPE);
+  return { state, coins, suiPrice, liveMarks, holdingsReady, holdingsError, snapshot: holdings?.coins, readAt: dataUpdatedAt, positions: state.status === "unavailable" ? "unavailable" as const : positions };
 }
 
 /** The phone sheet once the read is in. */

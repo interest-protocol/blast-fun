@@ -1,5 +1,6 @@
 "use client";
 
+import { HomeAppearance } from "./Appearance.tsx";
 import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import { AudioMenu } from "./AudioMenu.tsx";
 import clsx from "clsx";
@@ -635,16 +636,16 @@ function ShellFrame({
   const wallet = { pathname, hidden: prefs.amountsHidden, portfolio, onRetry: onRetryPortfolio, actions };
 
   return (
-    <>
+    <HomeAppearance active={home}>
       <div className={styles.shell} data-account={Boolean(account) || undefined} data-navigated={navigated || undefined} {...shellRouteAttributes(pathname, home, homeHeader, noAside)}>
         <nav aria-label="Primary" className={styles.rail} data-shell-rail="" {...railOpen}>
-          <Link aria-label="Blast home" className={styles.railBrand} href={HOME_PATH}>
+          {!homeHeader && <Link aria-label="Blast home" className={styles.railBrand} href={HOME_PATH}>
             <BrandMark />
             <RailLabel>Blast</RailLabel>
-          </Link>
+          </Link>}
           <RailPlaces current={current} onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />
           <div className={styles.railFooter}>
-            <ServiceStatus />
+            {homeHeader ? desktopDock : <ServiceStatus />}
             <RailTools onFeedback={() => setFeedbackOpen(true)} />
             <NotificationsIconLink
               count={unreadCount}
@@ -659,7 +660,7 @@ function ShellFrame({
         </nav>
 
         {homeHeader && <StreamingHomeHeader onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />}
-        <ShellChrome dock={desktopDock} header={desktopHeader} />
+        <ShellChrome dock={homeHeader ? null : desktopDock} header={desktopHeader} />
         {phoneChrome !== undefined ? (
           !homeHeader && <div className={styles.phoneChrome} data-kit="">{phoneChrome}</div>
         ) : (
@@ -737,7 +738,7 @@ function ShellFrame({
       </AccountMenu>}
       <FeedbackSheet open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       {overlays}
-    </>
+    </HomeAppearance>
   );
 }
 

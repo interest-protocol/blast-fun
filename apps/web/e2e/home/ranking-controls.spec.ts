@@ -141,6 +141,7 @@ test("phone: filters contain focus and keep an invalid range editable", async (t
 test("desktop: launch filters align with the toolbar and reject an inverted range", async (t) => {
   const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
   await row("MOON").waitFor();
+  await waitForDesktopToolbar(page);
   const toolbar = page.locator(".hm-lhd:visible");
   const height = await toolbar.locator(".hm-tabs").evaluate(el => el.getBoundingClientRect().height);
   const filters = toolbar.getByRole("group", { name: "Filter launches" });
@@ -148,7 +149,6 @@ test("desktop: launch filters align with the toolbar and reject an inverted rang
     const button = filters.getByRole("button", { name, exact: true });
     assert.equal(await button.evaluate(el => el.getBoundingClientRect().height), height);
   }
-  await waitForDesktopToolbar(page);
   await page.getByRole("button", { name: "Filters for New" }).click();
   const dialog = page.getByRole("dialog", { name: "Filters for New" });
   await dialog.getByLabel("Market cap at least, dollars").fill("100K");
@@ -274,7 +274,7 @@ for (const frame of ["desktop", "phone"] as const) {
       await page.getByRole("radio", { name: "Grid" }).click();
       await page.locator(".gc:visible").first().waitFor();
     } else {
-      await page.getByRole("button", { name: "Show as grid" }).click();
+      await page.getByRole("radio", { name: "Show as grid" }).click();
       await page.locator(".lg-cw:visible").first().waitFor();
     }
     const count = () => page.locator("html").getAttribute("data-bursts");
@@ -283,7 +283,7 @@ for (const frame of ["desktop", "phone"] as const) {
     await page.getByRole("link", { name: /Orbit/ }).first().waitFor();
     await page.locator('html[data-bursts="2"]').waitFor({ state: "attached", timeout: 5000 });
     if (frame === "desktop") await page.getByRole("radio", { name: "List" }).click();
-    else await page.getByRole("button", { name: "Show as list" }).click();
+    else await page.getByRole("radio", { name: "Show as list" }).click();
     await home.row("MOON").waitFor();
     assert.equal(await count(), "2");
   });

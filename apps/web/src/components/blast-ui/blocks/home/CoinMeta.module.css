@@ -198,3 +198,9 @@
     background-color: var(--wash-color-10);
   }
 }
+
+[data-blast-ui] .meta[data-board] { column-gap:.125rem; }
+[data-blast-ui] .meta[data-board] .part::before { margin-right:.125rem; }
+@container (width < 23rem) {
+  [data-blast-ui] .meta[data-board] { font-size:.75rem; }
+}

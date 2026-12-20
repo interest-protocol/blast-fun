@@ -9,6 +9,12 @@ import "./DesktopHome.module.css";
 // Keep the search, filters and view switch aligned before the desktop chunk arrives.
 import "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.module.css";
 
+// The server streams populated lanes. Reserve their final header, card inset
+// and row dimensions before the interactive controls hydrate.
+import "#web/components/blast-ui/blocks/home/desktop/DesktopLane.module.css";
+import "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.module.css";
+import "#web/components/blast-ui/blocks/home/RowSignals.module.css";
+
 // React retains a failed import. Reload the document on explicit retry so
 // the browser can request the desktop bundle again after a connection loss.
 function DesktopUnavailable() {

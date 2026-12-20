@@ -60,9 +60,11 @@ function homeReads(page: Page): URLSearchParams[] {
 test("desktop: reaching the end of Launches loads more coins", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
+  await home.live({ scope: "home_lanes" });
   const rows = laneRows(home.page, "New");
   const before = await rows.count();
-  await home.page.getByText("Loading more coins", { exact: true }).filter({ visible: true }).locator("..").scrollIntoViewIfNeeded();
+  // The pending marker can be replaced while more rows stream in. Scroll the page itself.
+  await home.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await assertEventually(async () => (await rows.count()) >= before + 4, "four more coins in New");
 });
 

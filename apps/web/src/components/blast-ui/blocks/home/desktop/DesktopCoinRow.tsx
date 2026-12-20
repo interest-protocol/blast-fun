@@ -1,5 +1,10 @@
 "use client";
 
+import { HoverTip } from "../../../kit/HoverTip.tsx";
+import { Sparkline } from "../../../kit/Sparkline.tsx";
+import { hasSpark } from "../../../kit/sparkline-data.ts";
+import { readableUsdPrice } from "#web/lib/market-format.ts";
+
 import { TradeFlash } from "../TradeFlash.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
@@ -12,8 +17,7 @@ import { DotsIcon } from "../../../Icons.tsx";
 import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
-import { Sparkline } from "../../../kit/Sparkline.tsx";
-import { hasSpark } from "../../../kit/sparkline-data.ts";
+import { RowSignals } from "../RowSignals.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
@@ -71,7 +75,7 @@ function RowQuickBuy({ busy, coin, onQuickBuy, quickBuy, quickSell }: Pick<Deskt
   return (
     <QuickBuyDock place="row">
       <QuickBuy belowQuote amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
-        disabled={!quickBuy.amount || (!quickBuy.enough && !quickBuy.routes)} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} verb={coin.presale ? "put" : "buy"} onIntent={quickBuy.onIntent}
+        disabled={!quickBuy.amount || (!quickBuy.enough && !quickBuy.routes)} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} presale={Boolean(coin.presale)} onIntent={quickBuy.onIntent}
         tip={quickBuyTip(quickBuy, true)} onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
       {quickSell ? <PortfolioSell belowQuote compact name={coin.name} {...quickSell} /> : null}
     </QuickBuyDock>
@@ -123,21 +127,23 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
   return (
     <div className={clsx("k-row lr2", styles.row, arrived)} data-first-buy={firstBuy ? true : undefined}>
       <TradeFlash pop={pop} />
-      <Link destinationSymbol={coin.symbol} aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} title={coin.symbol} />
+      <HoverTip say={coin.name} detail={<CoinDetails coin={coin} />}>
+        <Link destinationSymbol={coin.symbol} aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
+      </HoverTip>
       <span className={styles.tile}>
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {coin.verified ? <span className={styles.verified}><VerifiedMark href={coin.href} size="s" tip /></span> : null}
       </span>
       <span className={clsx("k-row-main", styles.main)}>
         <span className={clsx("lr2-l1", styles.line)}>
-          <b className={styles.ticker}><Ticker bare symbol={coin.symbol} /></b>
+          <b className={styles.ticker} data-long={coin.symbol.length > 14 || undefined}><Ticker bare symbol={coin.symbol} /></b>
           {coin.hot ? <HotTag form="desktop" href={coin.href} tip /> : null}
           <RowLinks coin={coin} />
         </span>
-        <CoinMeta lead={coin.presale ? <PresaleLead>{progress}</PresaleLead> : progress}
+        <CoinMeta board lead={coin.presale ? <PresaleLead>{progress}</PresaleLead> : progress}
           pop={pop} activity={coin.activity} age={lane === "new" ? coin.age : null} holderChange={coin.holderChange} holders={coin.presale?.backers ?? coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
       </span>
-      {graduated && hasSpark(coin.spark) ? <Sparkline form="row" trend={coin.sparkTrend} values={coin.spark} /> : null}
+      {!coin.presale && <RowSignals coin={coin} />}
       <RowFigures before={before} coin={coin} pop={pop} tick={tick} />
     </div>
   );
@@ -171,4 +177,20 @@ function useBefore(coin: DesktopCoin, tick: number): Before {
     return next.before;
   }
   return seen.before;
+}
+
+function CoinDetails({ coin }: { coin: DesktopCoin }) {
+  const { activity, stats, priceUsd } = coin;
+  const share = stats?.top10?.none ? undefined : stats?.top10;
+  const concentration = !share || share.old ? null : share.value >= 5000 ? "High" : share.value >= 2500 ? "Medium" : "Low";
+  return <>
+    <div><strong>{coin.symbol}</strong> {priceUsd && <span>{readableUsdPrice(priceUsd)}</span>}</div>
+    {hasSpark(coin.spark) && <Sparkline values={coin.spark} trend={coin.sparkTrend} form="table" />}
+    {activity?.volume.text && <div>Volume · {activity.volume.window}<b>{activity.volume.text}</b></div>}
+    {activity?.tradeSides && <div>Buys / sells<b>{activity.tradeSides.buys} / {activity.tradeSides.sells}</b></div>}
+    {coin.holders != null && <div>Holders<b>{coin.holders.toLocaleString("en-US")}</b></div>}
+    {stats?.dev && !stats.dev.none && <div>Dev<b>{stats.dev.sold ? "Sold" : stats.dev.text}{stats.dev.old && " · old"}</b></div>}
+    {share && <div>Top 10<b>{share.text}{share.old && " · old"}</b></div>}
+    {concentration && <div>Holder concentration<b>{concentration}</b></div>}
+  </>;
 }

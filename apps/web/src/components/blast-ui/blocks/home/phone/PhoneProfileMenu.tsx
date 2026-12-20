@@ -1,6 +1,10 @@
 "use client";
 
-import { type ReactNode, useId, useRef, useState } from "react";
+import { KitMenuItem } from "../../../kit/KitPopover.tsx";
+import { HomeAppearanceMenu } from "../../../Appearance.tsx";
+import { BookIcon, SunIcon } from "../../../Icons.tsx";
+
+import { type ReactNode, useContext, useId, useRef, useState } from "react";
 import clsx from "clsx";
 import { Menu } from "@base-ui/react/menu";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
@@ -47,6 +51,7 @@ export type PhoneProfileMenuProps = Readonly<{
 
 /** Keep sound available to guests without exposing private profile links. */
 export function PhoneProfileMenu({ viewer, profileHref, notificationsHref, unread = false, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, onSignIn, container, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
+  const appearance = useContext(HomeAppearanceMenu);
   const root = usePortalContainer();
   const identityId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -76,6 +81,14 @@ export function PhoneProfileMenu({ viewer, profileHref, notificationsHref, unrea
             <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
             {MORE_TOOLS.map(({ href, Icon, label }) => <MenuLink href={href} icon={<Icon />} key={href} label={label} />)}
             {!onSignIn && <AccountLinks profileHref={profileHref} notificationsHref={notificationsHref} unread={unread} onQuickBuySettings={onQuickBuySettings} />}
+            {appearance && <>
+              <KitMenuItem className="m-pm-i" onClick={() => appearance("theme")}>
+                <SunIcon /><span className="t">Theme</span>
+              </KitMenuItem>
+              <KitMenuItem className="m-pm-i" onClick={() => appearance("guide")}>
+                <BookIcon /><span className="t">Home guide</span>
+              </KitMenuItem>
+            </>}
             <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={() => setSoundOpen(true)}>
               <SoundIcon size={20} />
               <span className="t">Sound</span>

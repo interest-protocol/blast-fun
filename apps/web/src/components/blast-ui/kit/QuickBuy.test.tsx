@@ -94,3 +94,17 @@ test("a thesis Buy shows the pay coin's logo after the amount, and still says th
   assert.match(html, />Buy 0\.01<img alt="SUI"[^>]*src="[^"]+"/);
   assert.doesNotMatch(html, /0\.01 SUI</);
 });
+
+test("presales have one Buy label while the signing wallet loads", () => {
+  for (const form of ["desktop", "phone", "phone-card"] as const) {
+    const html = renderToStaticMarkup(
+      <QuickBuyWalletPending value={{ id: "wallet-wait", text: "Loading your Blast wallet" }}>
+        <QuickBuy form={form} amount="10" coin="SUI" label="Buy 10 SUI · Review the Kelp presale" presale />
+      </QuickBuyWalletPending>,
+    );
+    assert.match(html, /aria-label="Buy 10 SUI · Review the Kelp presale"/);
+    assert.doesNotMatch(html, /data-wallet-pending|data-unavailable|>Put /);
+    const text = html.replace(/<[^>]+>/g, "");
+    assert.equal(text.replaceAll("\u00a0", " ").trim(), "Buy 10 SUI");
+  }
+});

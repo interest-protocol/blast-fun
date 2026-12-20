@@ -1,5 +1,8 @@
 "use client";
 
+import type { ReactNode } from "react";
+import { DisplayMenu, TopToggle } from "../Display.tsx";
+
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { KitSheetTrigger, type KitSheetHandle } from "../../../kit/KitSheet.tsx";
@@ -7,7 +10,8 @@ import { UnderlineTabs, type TabMotion } from "../../../kit/UnderlineTabs.tsx";
 
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { FiltersIcon, SortIcon } from "../../../kit/icons.tsx";
-import { ViewGlyphs } from "./phone-icons.tsx";
+import { GridIcon, ListIcon } from "../../../kit/icons.tsx";
+import { Seg } from "../../../kit/Seg.tsx";
 import styles from "./PhoneTabs.module.css";
 
 /** Home's three lists, in the phone's tab row. The coins your traders bought are Trending's Following chip. */
@@ -34,6 +38,7 @@ export type PhoneTabsFilter = Readonly<{
 
 export type PhoneTabsProps = Readonly<{
   /** The tabs in the user's order. */
+  personal?: ReactNode;
   tabs: readonly PhoneHomeTab[];
   tab: PhoneHomeTab;
   motion?: TabMotion;
@@ -54,22 +59,24 @@ export type PhoneTabsProps = Readonly<{
  * Home's tab row on the phone: the three lists with an underline that slides to the chosen one,
  * the list/grid toggle and the filter button. Sticks under the header while the page scrolls.
  */
-export function PhoneTabs({ tabs, tab, motion, onTab, unread, view, onView, filter, onFilter, stuck = false }: PhoneTabsProps) {
+export function PhoneTabs({ personal, tabs, tab, motion, onTab, unread, view, onView, filter, onFilter, stuck = false }: PhoneTabsProps) {
   return (
     <div className={view === "list" ? `mn-st ${styles.heading}` : "mn-st"} data-stuck={stuck ? "true" : "false"}>
       <div className={clsx("mn-row", styles.bar)}>
         <UnderlineTabs label="Home lists" motion={motion} names={PHONE_TAB_NAME} onTab={onTab} tab={tab} tabs={tabs} unread={unread} />
         {view ? (
-          <IconButton
-            aria-label={view === "grid" ? "Show as list" : "Show as grid"}
-            onClick={() => onView?.(view === "grid" ? "list" : "grid")}
-            size="sm"
-          >
-            <ViewGlyphs view={view} />
-          </IconButton>
+          <Seg aria-label="View" className={styles.view} fit value={view} onValueChange={(next) => onView?.(next)}
+            items={[
+              { value: "list", label: null, "aria-label": "Show as list", icon: <ListIcon /> },
+              { value: "grid", label: null, "aria-label": "Show as grid", icon: <GridIcon /> },
+            ]} />
         ) : (
           <span aria-hidden="true" className="mn-sp" />
         )}
+      </div>
+      <div className={styles.secondary}>
+        {personal && <TopToggle />}
+        {personal}
         {filter?.handle ? (
           <KitSheetTrigger handle={filter.handle} render={<IconButton aria-label={filter["aria-label"]} className={kitSlots.filterButton} dot={filter.on} size="sm"><FiltersIcon /></IconButton>} />
         ) : filter ? (
@@ -87,6 +94,7 @@ export function PhoneTabs({ tabs, tab, motion, onTab, unread, view, onView, filt
         ) : (
           <span aria-hidden="true" className="mn-sp" />
         )}
+        <DisplayMenu />
       </div>
     </div>
   );

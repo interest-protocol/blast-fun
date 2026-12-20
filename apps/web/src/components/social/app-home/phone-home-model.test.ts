@@ -162,9 +162,9 @@ test("a presale ⚡ is never short on its own coin: the join sheet pays from whi
   assert.equal(join?.route, "join");
   assert.deepEqual(join?.pill, { amount: "2", coin: "SUI", enough: true, held: "1.00", signs: false }, "1 SUI held, 2 wanted: still enabled");
   // Its words say join, never top up, on desktop, phone and the tip.
-  assert.equal(desktopLabel(join!.pill, "Tidal"), "Join the Tidal presale with 2 SUI");
-  assert.equal(phoneLabel(join!.pill, "Tidal"), "Join the Tidal presale with 2 SUI");
-  assert.deepEqual(quickBuyTip(join!.pill, true), { say: "Join the presale with 2 SUI" });
+  assert.equal(desktopLabel(join!.pill, "Tidal"), "Buy 2 SUI · Review the Tidal presale");
+  assert.equal(phoneLabel(join!.pill, "Tidal"), "Buy 2 SUI · Review the Tidal presale");
+  assert.deepEqual(quickBuyTip(join!.pill, true), { say: "Buy 2 SUI · Review the presale" });
   for (const text of [desktopLabel(join!.pill, "Tidal"), phoneLabel(join!.pill, "Tidal"), quickBuyTip(join!.pill, true).say]) assert.doesNotMatch(text, /Top up/);
   // A trade still spends the ⚡ coin, so it stays short when that balance is known and low.
   assert.equal(quickBuyEnough("join", "0", 2_000_000_000n), true);

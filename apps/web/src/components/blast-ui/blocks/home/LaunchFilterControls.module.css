@@ -11,3 +11,12 @@
   .filters { justify-content: center; padding-block: .5rem; gap: .5rem; }
   [data-blast-ui] .filters .chip { flex: none; padding-inline: .75rem; gap: .5rem; }
 }
+
+[data-desktop-home] .filters .chip { background:var(--track); border-radius: var(--rd-toolbar); }
+@media (min-width:1000px) and (max-width:1219px) {
+  [data-desktop-home] .filters .chip { width:auto; padding-inline:.75rem; }
+  [data-desktop-home] .filters .chip span { display:inline; }
+}
+[data-phone-home] .filters { display:contents; }
+[data-phone-home] .filters .chip { flex:1; min-width:0; padding:0; font-size:.75rem; background:var(--track); border-radius: var(--rd-toolbar); }
+[data-phone-home] .filters .chip svg { display:none; }

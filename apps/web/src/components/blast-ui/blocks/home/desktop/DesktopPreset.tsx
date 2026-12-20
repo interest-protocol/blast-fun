@@ -40,6 +40,7 @@ export type DesktopPresetProps = Readonly<{
   /** "0.5", "1", "3": shown with a % sign. */
   slippages: readonly string[];
   onSlippage: (slippage: string) => void;
+  anchor?: React.RefObject<HTMLButtonElement | null>;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }>;
@@ -74,7 +75,7 @@ function usePayKey(shown: boolean, popId: string, key: string | undefined, toggl
  * a preset, not a quick buy: its coin is also what every Sell pays out in, and its slippage covers
  * sells. Neutral on purpose, so pink stays on the ⚡ buttons that spend.
  */
-export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, amountsHidden, onAmount, slippage, slippages, onSlippage, open, onOpenChange }: DesktopPresetProps) {
+export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, amountsHidden, onAmount, slippage, slippages, onSlippage, anchor, open, onOpenChange }: DesktopPresetProps) {
   const profile = useContext(ProfileAnchor);
   const [own, setOwn] = useState(false);
   const [draft, setDraft] = useState("");
@@ -118,7 +119,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
   };
   return (
     <KitPopover onOpenChange={setOpen} open={shown}>
-      <KitPopoverPopup anchor={profile} finalFocus={profile} className={clsx(kitSlots.lanePopup, styles.pop)} id={popId} placement="below-end">
+      <KitPopoverPopup anchor={anchor ?? profile} finalFocus={anchor ?? profile} className={clsx(kitSlots.lanePopup, styles.pop)} id={popId} placement={anchor ? "above-end" : "below-end"}>
         <KitPopoverTitle>Quick Buy Settings</KitPopoverTitle>
         <div className={styles.group}>
           <span className={styles.label} id={payId}>Buy with, sell to</span>

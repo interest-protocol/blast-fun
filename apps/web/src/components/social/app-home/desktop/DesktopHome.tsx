@@ -1,5 +1,15 @@
 "use client";
 
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+
+import Link from "next/link";
+import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { headerToken } from "#web/components/blast-ui/header-figures.ts";
+import { PAY_COIN_ICON } from "#web/components/blast-ui/kit/icons-coin.tsx";
+
+import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
+
 /*
  * Home on a desktop (761 px and wider): the board below the shared header, including
  * the tabs row with search, filters and the view switch, the open tab (Launches' three live lanes,
@@ -10,7 +20,7 @@
 import { initialListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
@@ -128,6 +138,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   useListContent("home-desktop-pages", presses, setPresses);
   const [filtersOpen, setFiltersOpen] = useSlotOpen(`${tab}:${home.view}:${home.lane}`);
   const [orderOpen, setOrderOpen] = useState(false);
+  const presetTrigger = useRef<HTMLButtonElement | null>(null);
+  const [fromDock, setFromDock] = useState(false);
   const [headerOpen, setHeaderOpen] = useState<HeaderPopover | undefined>(undefined);
   const [feedback, setFeedback] = useState(false);
 
@@ -166,7 +178,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
 
   useShellAction("openHomeSwap", () => swap.open());
   useShellAction("openHomeSearch", openHomeSearch);
-  const popover = (name: HeaderPopover) => ({ open: headerOpen === name, onOpenChange: (open: boolean) => setHeaderOpen(open ? name : undefined) });
+  const popover = (name: HeaderPopover) => ({ open: headerOpen === name, onOpenChange: (open: boolean) => { if (open) setFromDock(false); setHeaderOpen(open ? name : undefined); } });
   /*
    * Home's money, lent to the shell's header. The same component every other page draws
    * (`ShellHeaderMoney`); what is Home's about it is behind it -- the board's prices move the
@@ -176,7 +188,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const money = (
     <ShellHeaderMoney balances={balances} portfolio={portfolio}
       keys={{ pay: keys.actions.pay, portfolio: keys.actions.portfolio }}
-      onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })} preset={popover("preset")} />
+      onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })} preset={{ ...popover("preset"), anchor: fromDock ? presetTrigger : undefined }} />
   );
   usePublishHeaderExtras({
     prices: priceStatus,
@@ -228,6 +240,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   return <div className={styles.page} data-desktop-home="" data-launches={launches ? "" : undefined}>
     <div className={styles.kit} data-kit="">
       <KitDefs />
+      <HomeDock suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} onPreset={(button) => { presetTrigger.current = button; setFromDock(true); setHeaderOpen("preset"); }} launchKey={keys.actions.launch} />
     </div>
     <div className={styles.column}>
       <div className={clsx("gut", styles.gut)}>
@@ -249,6 +262,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               }}
             />
           </div>
+          {launches && <TopCoins />}
           <div className={styles.body}>
             <span className="vh" ref={announcement} role="status" />
             {tab === "posts"
@@ -388,4 +402,38 @@ function TabFilters({ home, filter, onChange, timeframe, open, onOpenChange }: R
   const sort = TRENDING_SORTS.find((option) => option.value === home.sort)?.value ?? "trending";
   return <DesktopFilterPopover<TrendingSortValue> {...shared} ranges={trendingRanges(timeframe)}
     onReset={() => { onChange(NO_TAB_FILTER); home.setSort("trending"); }} sort={{ options: TRENDING_SORTS, value: sort, onChange: home.setSort }} />;
+}
+
+function PayMark({ pay }: { pay: keyof typeof PAY_COIN_ICON }) {
+  // eslint-disable-next-line @next/next/no-img-element -- Local 14px SVG, as in the Quick Buy sheet.
+  return <img alt="" src={PAY_COIN_ICON[pay]} width={14} height={14} />;
+}
+
+function HomeDock({ balances, ready, onPreset, launchKey, suiPrice }: {
+  suiPrice?: number | null;
+  balances: ReturnType<typeof usePayBalances>;
+  ready: boolean;
+  onPreset: (button: HTMLButtonElement) => void;
+  launchKey?: string;
+}) {
+  const [quick] = usePresetPrefs();
+  const { amountsHidden } = useShellPrefs();
+  const pay = quick.pay === "sui" ? "SUI" : "USDC";
+  return <footer className={styles.dock}>
+    <Link href={LAUNCH_PATH} data-header-launch="" aria-keyshortcuts={launchKey} className={styles.launch}><span aria-hidden="true">+</span> Launch</Link>
+    {suiPrice != null && Number.isFinite(suiPrice) && suiPrice > 0 &&
+      <span className={styles.quote}>SUI <b>${suiPrice.toFixed(4)}</b></span>}
+    {ready && <>
+      <KitButton variant="text" type="button" className={styles.preset} onClick={(event) => onPreset(event.currentTarget)}>
+        Quick Buy <b>{amountsHidden ? "•••" : quick.amount} <PayMark pay={pay} /> {pay} ⌃</b>
+      </KitButton>
+      {balances && !amountsHidden && <span className={styles.cash}>
+        Available
+        {(["SUI", "USDC"] as const).map((token) => <span key={token}>
+          <PayMark pay={token} />
+          {token === "SUI" ? headerToken(balances.sui, 9) : headerToken(balances.usdc, 6)} {token}
+        </span>)}
+      </span>}
+    </>}
+  </footer>;
 }
