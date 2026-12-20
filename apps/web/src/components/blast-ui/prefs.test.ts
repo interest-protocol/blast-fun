@@ -67,7 +67,7 @@ test("Home has the saved palette before hydration and chooses dark on a fresh vi
 });
 
 test("Home restores chain palettes only in the matching color scheme", () => {
-  for (const id of ["bitcoin", "ethereum", "sui", "solana", "classic"]) {
+  for (const id of ["bitcoin", "ethereum", "sui", "solana"]) {
     const light = id === "bitcoin" || id === "ethereum";
     const saved = (scheme: string) => boot(memory({
       "blast.theme": JSON.stringify(scheme), "blast.home.palette": id,

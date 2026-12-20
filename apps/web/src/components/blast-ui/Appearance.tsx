@@ -13,14 +13,14 @@ import { applyTheme, useIsDark, usePhoneLayout } from "./use-shell-prefs";
 import styles from "./HomeAppearance.module.css";
 
 const groups = [
-  { title: "Blast", columns: 3, choices: [
-    ["blast", "Blast Original"], ["daylight", "Daylight"], ["classic", "Blast Classic", "classic-helmet.svg"],
+  { title: "Blast", layout: "featured", choices: [
+    ["blast", "Blast Original"], ["daylight", "Daylight"],
   ] },
-  { title: "Chains", columns: 4, choices: [
+  { title: "Chains", layout: "chains", choices: [
     ["sui", "Sui", "coins/sui.svg"], ["solana", "Solana", "chains/solana.svg"],
     ["ethereum", "Ethereum", "coins/eth.svg"], ["bitcoin", "Bitcoin", "coins/btc.png"],
   ] },
-  { title: "Coding classics", columns: 2, choices: [
+  { title: "Coding classics", layout: "scales", choices: [
     ["dracula", "Dracula"], ["night-owl", "Night Owl"], ["cobalt2", "Cobalt2"],
     ["tokyo-night", "Tokyo Night"], ["one-dark", "One Dark"], ["monokai", "Monokai"],
     ["solarized-dark", "Solarized Dark"], ["ember", "Ember"],
@@ -36,10 +36,10 @@ function PaletteMark({ id, src }: { id: string; src?: string }) {
 
 function PaletteOptions({ current, choose }: { current: string; choose: (id: string) => void }) {
   return <div className={styles.options}>
-    {groups.map(({ title, columns, choices }) => (
+    {groups.map(({ title, layout, choices }) => (
       <section key={title} aria-label={title}>
         <h3>{title}</h3>
-        <div className={styles.grid} data-columns={columns}>
+        <div className={styles.grid} data-layout={layout}>
           {choices.map(([id, name, src]) => (
             <KitButton key={id} size="lg" variant="text" data-swatch={id}
               aria-pressed={current === id} onClick={() => choose(id)}>
