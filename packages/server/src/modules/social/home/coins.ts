@@ -32,7 +32,6 @@ import {
   type HomeCoinsPage,
   type HomeCurve,
   type HomeParticipant,
-  type HomeQuery,
   type HomeStage,
   type HomeRecentBuy,
   type HomeV1Window,
@@ -83,6 +82,7 @@ import {
   upcomingSaleWhy,
   whyShown,
   type HomeCursor,
+  type DiscoverQuery,
   type Rankable,
   type SaleTraction,
   type TradeCoverage,
@@ -1396,20 +1396,24 @@ export async function readHomeDiscoverBase(
 
 /** Select from every candidate before projecting the HTTP page or its compact shadow. */
 export function selectHomeDiscoverPage(
-  { candidates, bounds }: Pick<HomeDiscoverBase, "candidates" | "bounds">,
-  query: HomeQuery,
+  { candidates, bounds, dexVolumes }: Pick<HomeDiscoverBase, "candidates" | "bounds" | "dexVolumes">,
+  query: DiscoverQuery,
   cursor: HomeCursor | null,
 ) {
-  const eligible = candidates.filter((candidate) => passesFilters(query, {
-    participants: candidate.inputs.breadth,
-    launchedMs: candidate.launchedMs,
-    // A sale not trading yet has its venue already, but nothing to trade there.
-    tradable: isTradable(candidate.facts),
-    knownDeployer: isKnownDeployer(candidate.facts),
-    graduated: isGraduated(candidate.facts),
-    progressBps: candidate.progressBps ?? null,
-    nowMs: bounds.clockMs,
-  }));
+  const eligible = candidates.filter((candidate) => {
+    // Only a covered window proves zero. Keep presales, unknown counts and unpriced swaps.
+    if (query.hideZeroTrades && !candidate.sale && dexVolumes?.get(candidate.coinType)?.swaps.count === 0) return false;
+    return passesFilters(query, {
+      participants: candidate.inputs.breadth,
+      launchedMs: candidate.launchedMs,
+      // A sale not trading yet has its venue already, but nothing to trade there.
+      tradable: isTradable(candidate.facts),
+      knownDeployer: isKnownDeployer(candidate.facts),
+      graduated: isGraduated(candidate.facts),
+      progressBps: candidate.progressBps ?? null,
+      nowMs: bounds.clockMs,
+    });
+  });
   return pageOf(eligible, query.sort, cursor, query.limit, query.page);
 }
 
@@ -1417,10 +1421,10 @@ export function selectHomeDiscoverPage(
  * One Discover page (contract in `contracts/home.ts`), from a shared window
  * read when one is given. A bad cursor fails before any read starts.
  */
-export async function readHomeDiscover(db: ReadableDatabase, query: HomeQuery, context: HomeReadContext, base?: () => Promise<HomeDiscoverBase>): Promise<HomeCoinsPage> {
+export async function readHomeDiscover(db: ReadableDatabase, query: DiscoverQuery, context: HomeReadContext, base?: () => Promise<HomeDiscoverBase>): Promise<HomeCoinsPage> {
   const cursor = query.cursor === null ? null : decodeHomeCursor(query.cursor, query.sort);
   const { asOf, bounds, span, kinds, sides, candidates, dexVolumes, trackedMarkets } = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
-  const { page, nextCursor, pageNumber, pages, total, ranked } = selectHomeDiscoverPage({ candidates, bounds }, query, cursor);
+  const { page, nextCursor, pageNumber, pages, total, ranked } = selectHomeDiscoverPage({ candidates, bounds, dexVolumes }, query, cursor);
   const coins = await readStep("home_discover", "assemble", () => assembleCoins(db, { read: "home_discover", candidates: page, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets }), { window: query.window });
   const recentBuys = context.includeRecentBuys ? recentPageBuys(sides, coins, context.includeRecentBuyUsd === true) : [];
   return { coins, page: pageNumber, pages, total, ...(query.ranked ? { ranked } : {}), next_cursor: nextCursor, window: query.window, clock_ms: bounds.clockMs, as_of: asOf,
