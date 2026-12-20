@@ -41,3 +41,6 @@
 .coverage summary { padding-block: .75rem; cursor: pointer; color: var(--ink-2); }
 .coverage p + p { margin-block-start: .5rem; }
 .service { display: grid; gap: .25rem; padding-block-end: .75rem; overflow-wrap: anywhere; }
+
+/* A dense sample can reach every corner. Keep zoom off the bubbles. */
+.plot .zoomBar { position: static; inline-size: fit-content; margin: 0 .5rem .5rem auto; }
