@@ -321,9 +321,13 @@ for (const frame of ["desktop", "phone"] as const) {
       assert.equal(await page.locator('[data-swatch][aria-pressed="true"]').getAttribute("data-swatch"), id);
       assert.deepEqual(await layout(), initial, id);
       if (id === "classic" && frame === "desktop") {
-        const fills = await page.locator('[data-list-row] svg[aria-label^="Bonding "]:visible .fl')
-          .evaluateAll(paths => paths.map(path => path.getAttribute("stroke-dasharray")));
-        assert.ok(new Set(fills).size > 1, "Classic retains each coin’s bonding progress");
+        const rings = await page.locator('[data-list-row] svg[aria-label^="Bonding "]:visible .fl')
+          .evaluateAll(paths => paths.map(path => ({
+            fill: path.getAttribute("stroke-dasharray"),
+            stroke: getComputedStyle(path).stroke,
+          })));
+        assert.ok(new Set(rings.map(ring => ring.fill)).size > 1, "Classic retains each coin’s bonding progress");
+        assert.ok(rings.every(ring => ring.stroke === "rgb(236, 72, 153)"), "Classic rings use pink, independent of the dark button fill");
       }
     }
     await page.keyboard.press("Escape");
