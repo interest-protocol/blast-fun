@@ -8,10 +8,9 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { createReadCache, sharedLoad, SHARED_READ_TTL_MS, type SharedPublicRead } from "../read-cache.ts";
 import type { SocialRouteKit } from "../route-kit/route.ts";
 import { reconcileSwap, ROUTER_EVENT } from "./reconcile-swap.ts";
+import { historyReader, type FetchPage } from "./routed-history.ts";
 
-const query = `query RoutedTrades($wallet: SuiAddress!, $before: String) {
-  events(last: ${ROUTED_LIMIT}, before: $before, filter: { sender: $wallet, type: "${ROUTER_EVENT}" }) {
-    pageInfo { startCursor hasPreviousPage }
+const fields = `pageInfo { startCursor hasPreviousPage }
     nodes { transaction {
       digest sender { address } gasInput { gasSponsor { address } }
       effects {
@@ -26,7 +25,10 @@ const query = `query RoutedTrades($wallet: SuiAddress!, $before: String) {
           nodes { contents { type { repr } json } }
         }
       }
-    } }
+    } }`;
+const query = `query RoutedTrades($wallet: SuiAddress!, $before: String) {
+  events(last: ${ROUTED_LIMIT}, before: $before, filter: { sender: $wallet, type: "${ROUTER_EVENT}" }) {
+${fields}
   }
 }`;
 
@@ -71,22 +73,20 @@ export function routedPage(raw: unknown, address: string, before: string | null)
   });
 }
 
-type FetchPage = (wallet: string, before: string | null) => Promise<unknown>;
-
 // One page per explicit request. Bound distinct misses even when Redis is down.
 export function archiveReader(limit: number, now = Date.now, client: Pick<SuiGraphQLClient, "query"> = new SuiGraphQLClient({
   network: "mainnet", url: "https://graphql.mainnet.sui.io/graphql",
 })): FetchPage {
   let active = 0;
   let starts: number[] = [];
-  return async (wallet, before) => {
+  return async (wallet, before, document = query) => {
     const time = now();
     starts = starts.filter((start) => time - start < 1000);
     if (active >= limit || starts.length >= limit) throw new SocialRouteError("service_unavailable");
     starts.push(time);
     active++;
     try {
-      return await client.query({ query, variables: { wallet, before }, signal: AbortSignal.timeout(2500) });
+      return await client.query({ query: document, variables: { wallet, before }, signal: AbortSignal.timeout(2500) });
     } catch {
       throw new SocialRouteError("service_unavailable");
     } finally {
@@ -96,6 +96,7 @@ export function archiveReader(limit: number, now = Date.now, client: Pick<SuiGra
 }
 
 export function createRoutedTradesRoute(kit: SocialRouteKit, fetchPage: FetchPage, shared?: SharedPublicRead) {
+  const history = historyReader(fetchPage, fields, shared);
   const cache = createReadCache<RoutedTrades>(SHARED_READ_TTL_MS, 128);
   return kit.route(
     { name: "GET /api/social/wallets/{address}/routed-trades", auth: "none", bucket: "social_read_portfolio", cache: "public-fresh" },
@@ -104,6 +105,7 @@ export function createRoutedTradesRoute(kit: SocialRouteKit, fetchPage: FetchPag
       const url = new URL(ctx.request.url);
       const address = routeParams(SOCIAL_ROUTED_TRADES_PATH, url.pathname)?.address;
       if (!isSuiAddress(address)) invalid("address");
+      if (url.searchParams.has("history")) return ctx.json(await history(address, url.searchParams));
       const before = parsePage(address, url.searchParams);
       const key = "routed:v1:" + address + "." + (before ?? "");
       const load = async () => routedPage(await fetchPage(address, before), address, before);
