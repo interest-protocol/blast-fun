@@ -72,9 +72,11 @@
   [data-blast-ui] .toolbar[data-personal] { --tabs-min: 17.75rem; --search-min: 2.5rem; }
 }
 
-@media (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) {
+@media (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) and (forced-colors: none) {
   [data-blast-ui] .toolbar:global(.hm-lhd)::before {
-    background:var(--ground-fade-68);
+    background: var(--bg);
+    bottom: -.75rem;
+    mask-image: var(--home-toolbar-mask);
   }
 }
 @media (min-width:761px) and (max-width:1000px) {
