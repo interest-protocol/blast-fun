@@ -1079,6 +1079,14 @@ for (const frame of FRAMES) {
       await lastSale.waitFor({ state: "hidden" });
       const movers = home.page.getByRole("list", { name: /Coins moving/ });
       await movers.waitFor();
+      const quoteFits = await movers.evaluate(strip => {
+        const first = strip.querySelector("li a");
+        const change = first?.querySelector(".num")?.getBoundingClientRect();
+        const tile = first?.querySelector(".k-tile")?.getBoundingClientRect();
+        return change && tile && change.width > 0 && tile.width > 0 && tile.width === tile.height
+          && change.right <= strip.getBoundingClientRect().right + 1;
+      });
+      assert.ok(quoteFits, "the first mover has a square icon and its whole percentage fits at 320px");
       assert.deepEqual(await slotBounds(), slot, "the market returns in the same slot");
       const tabs = await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox();
       await home.page.getByRole("tab", { name: "Launches", exact: true }).click();

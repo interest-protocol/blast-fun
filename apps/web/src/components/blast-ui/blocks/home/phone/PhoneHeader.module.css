@@ -142,3 +142,6 @@
   justify-content: center;
 }
 [data-blast-ui] .bar[data-tape] .account > [data-header-sign-in] > :global(.mp-v) { min-width: 0; }
+@media (width <= 21rem) {
+  [data-blast-ui] .bar[data-tape] .account { --header-money-inline: 7rem; }
+}

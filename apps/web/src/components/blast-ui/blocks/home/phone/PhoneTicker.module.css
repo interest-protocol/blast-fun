@@ -126,13 +126,16 @@
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
+  inline-size: 100%;
   min-block-size: 44px;
 }
 
-/* The movers line scrolls, so a long symbol runs on whole rather than wrapping the row taller: a
-   ticker is never clipped or cut to an ellipsis, and the row carries it sideways instead. */
+/* Reserve the percentage even on a narrow phone. The link still names the full symbol. */
 [data-blast-ui] .moverSymbol {
+  min-inline-size: 0;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 [data-blast-ui] .move[data-dir="up"] { color: var(--c-up, var(--up)); }
@@ -166,9 +169,10 @@
   }
 }
 
-[data-blast-ui] .movers > li { flex: 0 0 100%; scroll-snap-align: start; }
+[data-blast-ui] .movers > li { flex: 0 0 100%; min-inline-size: 0; scroll-snap-align: start; }
+[data-blast-ui] .mover .move { flex: none; }
 @media (width <= 23.5rem) {
   [data-blast-ui] .quiet { gap: .25rem; }
   [data-blast-ui] .quiet .mover { font-size: .75rem; }
-  [data-blast-ui] .quiet .mover > :global(.k-tile) { width: 1rem; height: 1rem; font-size: .75rem; }
+  [data-blast-ui] .quiet .mover > :global(.k-tile) { flex-basis: 1rem; width: 1rem; height: 1rem; font-size: .75rem; }
 }
