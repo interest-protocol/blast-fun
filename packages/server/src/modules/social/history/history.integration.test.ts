@@ -6,7 +6,9 @@ import { visibleLikedEntries } from "@blast/core/modules/social/read-model/entri
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { PRESALE_STORY_ACCOUNTS, seedPresaleStory } from "../../../../../core/test/fixtures/modules/social/presales/presale-story.ts";
-import { changeHistory, readHistory } from "./route.ts";
+import { SOCIAL_CONFIG_DEFAULTS } from "@blast/core/modules/social/contracts/config.ts";
+import { likesSchema } from "@blast/core/modules/social/contracts/history.ts";
+import { changeHistory, readHistory, readLikes } from "./route.ts";
 
 test("history is scoped, ordered, replaceable and clearable by the web role", {
   skip: !process.env.MISSION_CONTROL_TEST_DATABASE_URL,
@@ -33,6 +35,15 @@ test("history is scoped, ordered, replaceable and clearable by the web role", {
       await changeHistory(db, kai, { action: "clear" });
       assert.deepEqual(await readHistory(db, kai), []);
       assert.deepEqual((await readHistory(db, luca)).map(row => row.visit), [visit]);
+      const plain = await readLikes(db, kai, [], SOCIAL_CONFIG_DEFAULTS, false);
+      const rich = await readLikes(db, kai, [], SOCIAL_CONFIG_DEFAULTS, true);
+      assert.ok(plain.every(like => !("artwork" in like)));
+      assert.deepEqual(rich.map(({ id, at, author, text, symbol }) => ({ id, at, author, text, symbol })), plain);
+      const parsed = likesSchema.parse({ owner: kai, likes: rich });
+      const coin = parsed.likes.find(like => like.artwork);
+      assert.ok(coin?.artwork?.coinType);
+      assert.ok(coin.artwork.coinType.endsWith("::" + coin.symbol));
+      assert.equal(coin.artwork.iconUrl, `https://i.blast.test/${coin.symbol?.toLowerCase()}.png`);
       const liked = await db.read<{entry_id: string}>("SELECT entry_id FROM social_reactions WHERE reaction = 'rocket' LIMIT 4");
       await visibleLikedEntries(db, [...liked.rows.map(row => row.entry_id), "a:1:0:0:0"], { bigCommitUsd: "100", bigTradeUsd: "100" });
     });
