@@ -18,6 +18,8 @@ import { LinkedHolders } from "./LinkedHolders.tsx";
 import { bundleAnswered, linkedDetail, linkedFigure, linkedHeadline, linkedState, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
 import styles from "./LinkedHolders.module.css";
 
+const ZERO = 0n;
+
 /**
  * Where a coin page shows its possibly linked wallets: a Checks row that opens the map, the map
  * behind any trigger (a dialog on desktop, a sheet on phones), and the Holders tab's List/Map
@@ -49,7 +51,7 @@ function MapViews({ read, units, sources }: MapProps) {
   const [choice, change] = useState<"links" | "sources" | null>(null);
   const view = choice ?? (read.uncovered ? "sources" : "links");
   const { snapshot, failed } = sources;
-  const held = snapshot?.positions.reduce((total, wallet) => wallet.service ? total : total + wallet.balance, 0n) ?? 0n;
+  const held = snapshot?.positions.reduce((total, wallet) => wallet.service ? total : total + wallet.balance, ZERO) ?? ZERO;
   return <div className={sourceStyles.frame}>
     <div className={sourceStyles.switch}>
       <Seg aria-label="Wallet evidence" value={view} onValueChange={change} size="sm"

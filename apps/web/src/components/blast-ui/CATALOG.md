@@ -1348,6 +1348,15 @@ The one Buy/Sell card on every coin page, whatever trades the coin underneath (i
 | `coin-dev-vested-single` | Dev vested once (opens the schedule) | both |
 | `coin-dev-transferred` | Dev transferred | both |
 
+### DistributionMap
+
+[blocks/coin/DistributionMap.tsx](blocks/coin/DistributionMap.tsx) · examples [blocks/coin/DistributionMap.example.tsx](blocks/coin/DistributionMap.example.tsx) · `/dev/ui#blocks/coin/DistributionMap`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `distribution-map-repeats` | Repeat recipients, one service and an empty wallet | both |
+| `distribution-map-partial` | Overlapping sources and limited history | both |
+
 ### FeeDestinations
 
 [blocks/coin/FeeDestinations.tsx](blocks/coin/FeeDestinations.tsx) · examples [blocks/coin/FeeDestinations.example.tsx](blocks/coin/FeeDestinations.example.tsx) · `/dev/ui#blocks/coin/FeeDestinations`
@@ -1457,6 +1466,7 @@ The whole view: headline, map and groups.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `linked-holders-identity` | Wallet name, developer tag and copy control | both |
 | `linked-holders-clusters` | Three clusters of possibly linked wallets | both |
 | `linked-holders-small` | One small cluster | both |
 | `linked-holders-evidence` | Groups, weaker ties, services, funders and transfers in | both |

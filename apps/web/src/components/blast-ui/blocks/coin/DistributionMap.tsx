@@ -22,6 +22,8 @@ import type { LinkedUnits } from "./linked-holders.ts";
 import { distributionView, share, type Receipt, type Recipient } from "./distribution-model.ts";
 import styles from "./DistributionMap.module.css";
 
+const ZERO = 0n;
+
 type Measure = "balance" | "received";
 type Props = Readonly<{ snapshot: CoinDistributions; namesActive?: boolean; units: LinkedUnits; dev: string | null }>;
 type Choice = Readonly<{ selected: string; onChange: (address: string) => void }>;
@@ -91,12 +93,12 @@ function BubblePlot({ rows, selected, onChange, supply }: Choice & Readonly<{ ro
         const size = Math.max(radius, Math.min(r, 4));
         return <g key={row.address} transform={`translate(${x} ${y})`}
           className={styles.bubble} data-active={row.address === selected || undefined}
-          data-empty={amount === 0n || undefined} data-repeat={row.receipts.length > 1 || undefined}
+          data-empty={amount === ZERO || undefined} data-repeat={row.receipts.length > 1 || undefined}
           onClick={() => onChange(row.address)}>
           <title>{shortAddress(row.address) + " · " + share(amount, supply)}</title>
           <circle fill="transparent" r={r + 1} />
           <circle className={styles.dot} r={size} />
-          {amount > 0n && <circle r={size} fill={`url(#${markers}-shade)`} />}
+          {amount > ZERO && <circle r={size} fill={`url(#${markers}-shade)`} />}
           {row.address === selected && <circle className={styles.ring} r={size + 1} />}
         </g>;
       })}
@@ -165,7 +167,7 @@ function Services({ rows, supply, dev }: Readonly<{
   rows: ReturnType<typeof distributionView>["services"]; supply: bigint; dev: string | null;
 }>) {
   if (!rows.length) return null;
-  const total = rows.reduce((held, wallet) => held + wallet.balance, 0n);
+  const total = rows.reduce((held, wallet) => held + wallet.balance, ZERO);
   return <details className={styles.coverage}>
     <summary>{countWords(rows.length, "listed service", "listed services")} excluded · {share(total, supply)} held</summary>
     {rows.map(row => <div key={row.address} className={styles.service}>
@@ -187,7 +189,7 @@ function Coverage({ snapshot, zero }: Readonly<{ snapshot: CoinDistributions; ze
     <p>Up to {scope.changesPerHolder} changes per holder. Only verified sends to five or more eligible recipients are shown. Other distributions can be missing.</p>
     {scope.firstCheckpoint !== null && scope.lastCheckpoint !== null && <p>Sampled checkpoints {scope.firstCheckpoint}–{scope.lastCheckpoint}.</p>}
     <p>Balances at checkpoint {snapshot.checkpoint} · {localDay(snapshot.timestampMs)}. Each address counts once. All percentages use launch supply. Holdings may include other buys and transfers. An empty balance does not prove a sale.</p>
-    {zero > 0n && <p>Excluded {share(zero, snapshot.originalSupply)} sent to reserved addresses.</p>}
+    {zero > ZERO && <p>Excluded {share(zero, snapshot.originalSupply)} sent to reserved addresses.</p>}
   </details>;
 }
 
@@ -214,7 +216,7 @@ export function DistributionMap({ snapshot, units, dev, namesActive = true }: Pr
   </div>;
   if (!view.recipients.length) return <>
     <p>No distributions found in the sampled history.</p>
-    <Coverage snapshot={snapshot} zero={0n} />
+    <Coverage snapshot={snapshot} zero={ZERO} />
   </>;
   const sourceRow = view.sources.length === 1 ? view.sources[0] : null;
   const whole = snapshot.originalSupply;
