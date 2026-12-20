@@ -122,13 +122,6 @@ function OlderTrades({ direct, pin }: Readonly<{ direct: Sources["direct"]; pin:
   </ProfileListEnd>;
 }
 
-function ReceiptCount({ total, more }: Readonly<{ total: number; more: boolean }>) {
-  if (!total) return null;
-  return <span className={research.note}>
-    {total.toLocaleString("en-US")}{more ? "+" : ""} {total === 1 ? "receipt" : "receipts"}
-  </span>;
-}
-
 function EmptyReceipts({ combined, more, routed }: Readonly<{
   combined: boolean; more: boolean; routed: ReturnType<typeof routedWindow>;
 }>) {
@@ -145,15 +138,14 @@ export function WalletHistory(props: Props) {
   const { groups, more, older, waiting, routed } = receiptWindow(queries, props);
   const listKey = [address, source, props.cut, props.start, props.end, queries.directHidden, queries.routeHidden].join(".");
   const loaded = !waiting && direct.isSuccess && (!combined || routes.isSuccess);
+  const sourcePicker = <Seg aria-label="Trade source" className={toolbar.control} items={sources} fit value={source}
+    onValueChange={value => { props.pin?.(); setSource(value); }} />;
   return <>
-    <div className={research.line}>
-      <Seg aria-label="Trade source" className={toolbar.control} items={sources} fit value={source} onValueChange={value => { props.pin?.(); setSource(value); }} />
-      {loaded && <ReceiptCount total={groups.length} more={more || older} />}
-    </div>
-    <ReceiptStatus {...queries} />
-    {combined && !queries.routeHidden && routes.data && <RouteCoverage routed={routed} groups={groups} />}
-    {older && <RoutePages queries={queries} scope={props} />}
-    {groups.length > 0 && <ReceiptList key={listKey} icons={props.icons} groups={groups} address={address} />}
+    <ReceiptList scope={listKey} icons={props.icons} groups={groups} address={address} source={sourcePicker} more={!loaded || more || older}>
+      <ReceiptStatus {...queries} />
+      {combined && !queries.routeHidden && routes.data && <RouteCoverage routed={routed} groups={groups} />}
+      {older && <RoutePages queries={queries} scope={props} />}
+    </ReceiptList>
     {loaded && !groups.length && <EmptyReceipts combined={combined} more={more || older} routed={routed} />}
     {more && <OlderTrades direct={direct} pin={props.pin} />}
   </>;

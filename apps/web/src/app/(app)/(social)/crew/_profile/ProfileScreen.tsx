@@ -33,8 +33,7 @@ import { mutualsLine } from "#web/components/social/profile/profile-model.ts";
 import { ProfileConnectionCounts } from "./ProfileConnectionCounts";
 import { ProfileFollow } from "./ProfileFollow.tsx";
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
-import { ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { HoldingsList, ProfileTabs, type ProfileHoldings } from "./ProfileTabs";
+import { ProfileTabs, type ProfileHoldings } from "./ProfileTabs";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import type { Loadable, usePeriodPnl } from "#web/components/social/profile/use-profile-data.ts";
 
@@ -214,25 +213,21 @@ function ProfileOverview({ profile, data, nowMs, loading, concealed }: Readonly<
   return (
   <PnlCardDialog value={props => <CardSheet {...props} avatar={profile.avatar_url} publicOnly={!own || !!data.preview} />}>
     <div hidden={concealed} className={styles.overview}>
-      <ProfileRecordCard onClaim={openProfileTool} period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} />
-      {/* The owner's profile is their portfolio: History, Presales and Theses are pages in the profile menu, not tabs inside it. */}
-      {own && !data.preview ? <OwnPortfolio holdings={loading ? null : holdingsFor(profile, data, pnl)} /> : <ProfileTabs
+      <ProfileTabs
+        key={profile.callsign}
         callsign={profile.callsign}
+        publicTrading={!profile.private && profile.portfolio_public}
+        record={<ProfileRecordCard onClaim={openProfileTool} period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} />}
         trades={{ pnl, hidden, avatar: profile.avatar_url }}
         preview={data.preview}
         holdings={holdingsFor(profile, data, pnl)}
         loading={loading}
         nowMs={nowMs}
         own={own}
-      />}
+      />
     </div>
   </PnlCardDialog>
   );
-}
-
-/** The owner's portfolio, in place of the visitor's section tabs; its row holds while the session restores. */
-function OwnPortfolio({ holdings }: Readonly<{ holdings: ProfileHoldings | null }>) {
-  return holdings ? <HoldingsList holdings={holdings} /> : <ProfileListNote>Reading portfolio…</ProfileListNote>;
 }
 
 /**

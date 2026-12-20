@@ -25,10 +25,10 @@ test("the owner route skeleton reserves the counts and the portfolio without inv
   assert.match(html, /followers/);
   assert.match(html, /following/);
   assert.doesNotMatch(html, /Season Zero.*Crew/);
-  // The owner's profile is the portfolio; its other pages are menu entries, not tabs.
-  assert.match(html, /Reading portfolio…/);
+  // The owner opens on Positions, with all five sections reserved.
+  assert.match(html, /Reading positions…/);
   assert.match(html, /href="#theses"/);
-  assert.doesNotMatch(html, /role="tab"/);
+  assert.equal(html.match(/role="tab"/g)?.length, 5);
   assert.doesNotMatch(html, /Presale calls|Created|Backed/);
 });
 

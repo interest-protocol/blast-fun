@@ -98,7 +98,7 @@
 .name { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-family: var(--display); font-size: 1.5rem; font-weight: 700; line-height: 1.75rem; min-width: 0; }
 .name > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .name svg { flex: 0 0 auto; width: 1.25rem; height: 1.25rem; color: var(--pink-accent); }
-.handle { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.125rem; font-size: 0.875rem; color: var(--muted); min-width: 0; }
+.handle { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.125rem; font-size: 0.875rem; color: var(--muted); min-width: 0; }
 .handle > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .handle a { display: inline-grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; color: var(--ink-2); }
 .handle a svg { width: 0.8125rem; height: 0.8125rem; }

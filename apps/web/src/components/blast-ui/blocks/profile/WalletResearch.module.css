@@ -41,3 +41,13 @@
 .coverage summary:hover { color: var(--ink); }
 .routeActions { padding-bottom: .5rem; }
 .routeActions [role="status"]:empty { display: none; }
+
+.record { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem .5rem; }
+.record > .summary { display: contents; }
+.record > .summary > :not(.period) { grid-column: 1 / -1; }
+.period { grid-column: 2; grid-row: 1; }
+.scope.scope { min-width: 0; justify-self: start; max-width: 100%; }
+@container profile (width < 20rem) {
+  .period { grid-column: 1 / -1; grid-row: auto; }
+}
+.scope select[data-ui-size] { max-width: 100%; text-overflow: ellipsis; font-variant-numeric: tabular-nums; min-height: 2.75rem; }

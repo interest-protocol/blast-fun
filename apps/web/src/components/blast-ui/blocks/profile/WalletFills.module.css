@@ -33,8 +33,9 @@
 .proof { padding-inline: .5rem; color: var(--muted); font-size: .8125rem; background: var(--raised); border-radius: var(--rd-m); }
 .wrap { scroll-margin-block-start: 5rem; }
 .value span { overflow-wrap: anywhere; }
-.filters { display: flex; gap: .5rem; margin-block: .5rem .75rem; }
-.filters > span { min-width: 0; }
+.filters { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
+.filters > span { min-width: 0; max-width: 14rem; }
+.wrap > [data-ui-select] { margin-bottom: .5rem; }
 .filters select { max-width: 100%; text-overflow: ellipsis; }
 @container (width < 27rem) {
   .filters > span { flex: 1; }

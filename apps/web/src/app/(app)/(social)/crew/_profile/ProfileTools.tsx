@@ -14,7 +14,7 @@ import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 
 const Vesting = lazy(() => import("./ProfileVesting.tsx"));
 const Presales = lazy(() => import("./ProfilePresales.tsx"));
-const Theses = lazy(() => import("./ProfileTabs.tsx").then(m => ({ default: m.ProfileTheses })));
+const Theses = lazy(() => import("./ProfileTheses.tsx").then(m => ({ default: m.ProfileTheses })));
 const History = lazy(() => import("./ProfileHistory.tsx").then(m => ({ default: m.ProfileHistory })));
 const Settings = lazy(() => import("#web/components/social/settings/SettingsScreen.tsx").then(m => ({ default: m.SettingsScreen })));
 const Invites = lazy(() => import("#web/components/social/referrals/InvitesPage.tsx").then(m => ({ default: m.InvitesPage })));
