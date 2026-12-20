@@ -9,7 +9,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
-import { poolDetails } from "@blast/server/config/exact-pool.ts";
+import { exactPool, poolDetails } from "@blast/server/config/exact-pool.ts";
 import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { identitySql, namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
@@ -710,7 +710,7 @@ export function coinOf(input: CoinInputs): HomeCoin {
     decimals: facts.sale_decimals,
     lifecycle: facts.lifecycle,
     venue: facts.venue,
-    tradable: isTradable(facts),
+    tradable: isTradable(facts) && (!facts.tracked_pool_only || facts.coin_type !== exactPool?.coinType || price !== null),
     opened_ms: facts.opened_ms === null ? null : Number(facts.opened_ms),
     launched_ms: facts.launched_ms === null ? null : Number(facts.launched_ms),
     launch_id: facts.launch_id,
@@ -1021,6 +1021,7 @@ export async function assembleCoins(
   const missingSupply = candidates.flatMap(({ facts }) => facts.presale_id !== null && facts.total_supply === null ? [facts.presale_id] : []);
   const trading = candidates.map((candidate) => candidate.facts).filter((facts) => facts.lifecycle === "migrated");
   const needsTrackedMarket = trading.some((facts) => facts.tracked_pool_only && (
+    facts.coin_type === exactPool?.coinType ||
     facts.total_supply === null ||
     (context.includeMobileMarket && facts.supply === null) ||
     !observedHomePrice(facts.price_usd, facts.price_as_of_ms, context.nowMs)
@@ -1095,8 +1096,17 @@ export async function assembleCoins(
       : presaleTotalSupply(candidate.facts.total_supply, terms);
     const supply = candidate.facts.supply ?? totalSupply ?? terms?.supply.total ?? null;
     const trackedMarket = candidate.facts.tracked_pool_only ? trackedMarkets?.[candidate.coinType] : undefined;
+    // A secondary tape may supply historical observations but never the exact market's current mark.
+    const exact = candidate.facts.tracked_pool_only && candidate.coinType === exactPool?.coinType;
+    const mark = exact ? trackedPoolPrice(candidate.coinType, trackedMarket) : undefined;
+    const facts = exact ? {
+      ...candidate.facts,
+      price_usd: mark?.priceUsd ?? null,
+      price_as_of_ms: mark ? String(mark.asOfMs) : null,
+      price_checkpoint: null,
+    } : candidate.facts;
     const indexed = coinOf({
-      facts: candidate.facts, activity, score: candidate.score, nowMs: context.nowMs, supply, totalSupply, posts: posts.get(id) ?? 0, spark: sparks.get(id) ?? [],
+      facts, activity, score: candidate.score, nowMs: context.nowMs, supply, totalSupply, posts: posts.get(id) ?? 0, spark: sparks.get(id) ?? [],
       // A tracked pool coin's live supply is the node's, as for its market cap.
       top_holders: topHoldersOf(holders.get(candidate.facts.coin_type) ?? [], supply ?? trackedMarket?.circulatingSupplyAtoms ?? null, people.identities),
       mobileMarket: mobileMarket?.get(id),

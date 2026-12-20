@@ -3522,7 +3522,9 @@ test("exact pool reads isolate a configured prerelease pair from discovery and l
   const known = INDEXED_POOL_COINS[0]!.coinType;
   const atoms = (value: number) => String(BigInt(value) * 10n ** BigInt(exactPool?.decimals ?? 9));
   let supplyAvailable = true;
-  return withFixture(async ({ admin, coins, discover, holders }) => {
+  let primaryActive = true;
+  return withFixture(async ({ admin, coins, discover, holders, now }) => {
+    await seedChainRead(admin, { prices: [{ coin_type: type, usd_price: "99", as_of_ms: now, source: "pool" }] });
     const page = await ok<HomeCoinsPage>(await discover("?limit=50"), "home-coins-page");
     assert.ok(!page.coins.some((coin) => coin.coin_type === type));
     const list = await ok<HomeCoinsByIds>(await coins(`?presale=${encoded}&presale=${encodeURIComponent(known)}`), "home-coins-page");
@@ -3541,6 +3543,8 @@ test("exact pool reads isolate a configured prerelease pair from discovery and l
     assert.equal(row.venue, "cetus");
     assert.equal(row.holders, null);
     assert.equal(row.price_usd, "0.001");
+    assert.equal(row.price_as_of_ms, now - MINUTE);
+    assert.equal(row.tradable, true);
     assert.equal(row.live_inputs?.circulating_supply, atoms(15));
     assert.equal(row.mobile_market?.market_cap_usd, "0.02");
     await seedChainRead(admin, {
@@ -3554,8 +3558,15 @@ test("exact pool reads isolate a configured prerelease pair from discovery and l
     supplyAvailable = false;
     const missing = await ok<HomeCoinsByIds>(await read(), "home-coins-page");
     assert.equal(missing.coins[0]?.mobile_market?.market_cap_usd, null);
-  }, { trackedPoolMarket: async (now) => ({
+    primaryActive = false;
+    const inactive = (await ok<HomeCoinsByIds>(await read(), "home-coins-page")).coins[0]!;
+    assert.equal(inactive.price_usd, null);
+    assert.equal(inactive.price_as_of_ms, null);
+    assert.equal(inactive.fdv_usd, null);
+    assert.equal(inactive.mobile_market?.market_cap_usd, null);
+    assert.equal(inactive.tradable, false);
+  }, { trackedPoolMarket: async (now) => primaryActive ? ({
     [type]: { price: { priceUsd: "0.001", asOfMs: now - MINUTE },
       ...(supplyAvailable && { totalSupplyAtoms: atoms(20), circulatingSupplyAtoms: atoms(15) }) },
-  }) });
+  }) : {} });
 });
