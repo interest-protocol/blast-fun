@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { pnlCardPng, type PnlCard } from "./pnl-card.ts";
 import { exportableReplay, replayPng } from "./replay-export.ts";
-import { canRecordReplay, replayVideo } from "./replay-video.tsx";
+import { replayVideo } from "./replay-video.tsx";
 import { PnlReplayArt } from "./PnlReplayCard.tsx";
 import { canPlay, type PnlReplay } from "./pnl-replay.ts";
 import styles from "./Profile.module.css";
@@ -39,7 +39,7 @@ function ReplayStage({ staged, filename, onImage, onFail }: Readonly<{ staged: S
 }
 
 /**
- * The replay as an MP4 for Download and Share, made once the card is staged so it is ready (a second or two later)
+ * The replay as an MP4 for Download and Share, made once the card is staged so it is ready
  * before a press needs it. null while it is made, and for good when this browser can't encode video or it failed.
  */
 function useReplayVideo(staged: Staged | null, key: string, filename: string) {
@@ -47,10 +47,7 @@ function useReplayVideo(staged: Staged | null, key: string, filename: string) {
   useEffect(() => {
     if (!staged || !canPlay(staged.replay)) return;
     const controller = new AbortController();
-    const make = async () => {
-      if (!await canRecordReplay()) throw new Error("This browser can’t make video.");
-      return replayVideo(staged.replay, staged.fonts, controller.signal);
-    };
+    const make = () => replayVideo(staged.replay, staged.fonts, controller.signal);
     const done = produce(make, filename.replace(/\.png$/, ".mp4"), key, video => setMade({ key, video }), () => setMade({ key, video: null }), "video/mp4");
     return () => { controller.abort(); done(); };
   }, [staged, key, filename]);

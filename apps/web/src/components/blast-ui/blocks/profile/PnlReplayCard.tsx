@@ -7,7 +7,7 @@ import { RangeSlider } from "#web/components/blast-ui/kit/RangeSlider.tsx";
 import { PauseIcon, PlayIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
 import { fontCss } from "../../social-card-fonts.ts";
 import { LOCKUP } from "./pnl-art.ts";
-import { width } from "./pnl-card.ts";
+import { fitText, width } from "./pnl-card.ts";
 import { smooth } from "./pnl-chart.ts";
 import { replayFrame, valueAt, type PnlReplay, type ReplayFrame, type ReplayMark } from "./pnl-replay.ts";
 import styles from "./PnlReplayCard.module.css";
@@ -15,23 +15,19 @@ import styles from "./PnlReplayCard.module.css";
 /** The card is drawn once at 360 × 456 and scales with its box, so the exported PNG is this same picture. */
 export const REPLAY_W = 360;
 export const REPLAY_H = 456;
-const PLOT = { left: 18, right: 282, top: 102, bottom: 220 } as const;
+const PLOT = { left: 18, right: 282, top: 122, bottom: 220 } as const;
 const TAG_X = 290;
 const PANEL = { x: 12, y: 262, w: 336, h: 132 } as const;
 const FOOT = 410;
 const SPARKS = [-150, -110, -70, -30, 10, 50, 140];
 /** The skipped-coins line sits in the gap between the identity row and the top of the plot, clear of the head's tag. */
-const NOTE_Y = 84;
+const NOTE_Y = 102;
 /** One replay, start to end, at 1×. */
 export const REPLAY_MS = 4200;
 
 function tick(ms: number, intraday: boolean) {
   return intraday ? new Date(ms).toISOString().slice(11, 16)
     : new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-}
-
-function fitText(text: string, room: number, max: number) {
-  return Math.min(max, room / Math.max(1, [...text].reduce((n, c) => n + (/[MW@%]/.test(c) ? 1.07 : .77), 0)));
 }
 
 function scale(replay: PnlReplay) {
@@ -54,10 +50,10 @@ function toneColor(tone: ReplayFrame["tone"]) {
 
 function Avatar({ replay, clip }: Readonly<{ replay: PnlReplay; clip: string }>) {
   return <>
-    <circle cx="40" cy="44" r="20" fill={pnlPaint.tile} />
+    <circle cx="52" cy="48" r="36" fill={pnlPaint.tile} />
     {replay.avatar
-      ? <image href={replay.avatar} x="20" y="24" width="40" height="40" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clip})`} />
-      : <text x="40" y="51" fontSize="19" fontWeight="800" textAnchor="middle">{[...replay.callsign][0]?.toUpperCase()}</text>}
+      ? <image href={replay.avatar} x="16" y="12" width="72" height="72" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clip})`} />
+      : <text x="52" y="59" fontSize="32" fontWeight="800" textAnchor="middle">{[...replay.callsign][0]?.toUpperCase()}</text>}
   </>;
 }
 
@@ -67,9 +63,9 @@ function Identity({ replay, ids }: Readonly<{ replay: PnlReplay; ids: Ids }>) {
   const name = replay.sale?.identity ?? "@" + replay.callsign;
   return <g>
     <Avatar replay={replay} clip={ids.avatar} />
-    <text x="72" y="40" fontSize={fitText(name, 153, 17)} fontWeight="800" letterSpacing="-.01em">{name}</text>
-    <rect x="72" y="49" width={chip} height="20" rx="10" fill={pnlPaint.tile} />
-    <text x={72 + chip / 2} y="63" fontSize="12" fontWeight="700" textAnchor="middle" fill={pnlPaint.label}>{replay.status}</text>
+    <text x="100" y="43" fontSize={fitText(name, replay.coin ? 128 : 148, 20)} fontWeight="800" letterSpacing="-.01em">{name}</text>
+    <rect x="100" y="53" width={chip} height="20" rx="10" fill={pnlPaint.tile} />
+    <text x={100 + chip / 2} y="67" fontSize="12" fontWeight="700" textAnchor="middle" fill={pnlPaint.label}>{replay.status}</text>
     {replay.coin ? <>
       <circle cx="326" cy="44" r="14" fill={pnlPaint.tile} />
       {replay.coin.icon
@@ -218,7 +214,7 @@ export function PnlReplayArt({ replay, progress, fontData, burst }: Readonly<{ r
     <defs>
       {/* The PNG and video embed their fonts: an SVG drawn into a canvas loads nothing, and no page class reaches it. */}
       {fontData ? <style>{fontCss(fontData) + "text{font-variant-numeric:tabular-nums}"}</style> : null}
-      <clipPath id={ids.avatar}><circle cx="40" cy="44" r="20" /></clipPath>
+      <clipPath id={ids.avatar}><circle cx="52" cy="48" r="36" /></clipPath>
       <clipPath id={ids.coin}><circle cx="326" cy="44" r="14" /></clipPath>
       <pattern id={id + "d"} width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".9" fill={pnlPaint.ink} fillOpacity=".07" /></pattern>
       <radialGradient id={id + "w"} cx="300" cy="120" r="320" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor={pnlPaint.pink} stopOpacity=".09" /><stop offset="1" stopColor={pnlPaint.pink} stopOpacity="0" /></radialGradient>
@@ -226,7 +222,7 @@ export function PnlReplayArt({ replay, progress, fontData, burst }: Readonly<{ r
     <rect width={REPLAY_W} height={REPLAY_H} rx="20" fill={pnlPaint.canvas} />
     <rect width={REPLAY_W} height={REPLAY_H} rx="20" fill={`url(#${id}w)`} />
     {/* A quiet dot grid behind the line: depth without lines that compete with it. */}
-    <rect x="0" y="78" width={REPLAY_W} height="174" fill={`url(#${id}d)`} />
+    <rect x="0" y="108" width={REPLAY_W} height="144" fill={`url(#${id}d)`} />
     <Identity replay={replay} ids={ids} />
     {replay.note ? <text x={PLOT.left} y={NOTE_Y} fontSize={fitText(replay.note, 324, 12)} fontWeight="700" fill={pnlPaint.subtle}>{replay.note}</text> : null}
     {replay.line.length > 1 ? <Chart replay={replay} frame={frame} ids={ids} burst={burst} /> :

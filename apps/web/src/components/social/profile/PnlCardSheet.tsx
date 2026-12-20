@@ -132,7 +132,7 @@ function OwnerCardSheet({ card, onClose }: CardProps) {
     shareRequest.current = controller;
     setSharing(true);
     setStatus("Preparing your card link…");
-    const message = await sharePnlCardOnX(image.file, { getAccessToken: viewer.getAccessToken ?? (async () => null) }, controller);
+    const message = await sharePnlCardOnX(image, { getAccessToken: viewer.getAccessToken ?? (async () => null) }, controller);
     if (!controller.signal.aborted) setStatus(message);
     setSharing(false);
     shareRequest.current = null;
