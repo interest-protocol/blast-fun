@@ -234,6 +234,7 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_launch_superseded_plans: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
   social_presale_pins: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],
   // 0072: each account's starred presales, the web runtime's alone (private, never on the replica).
+  social_history: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
   social_watchlist: ["blast_watcher:SELECT", "blast_web:DELETE,INSERT,SELECT"],
   // 0072: who search may find, read by the public search route on the replica.
   social_account_search: ["blast_replica:SELECT", "blast_web:SELECT"],
