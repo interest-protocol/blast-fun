@@ -99,7 +99,7 @@ type StarTarget = Pick<SocialPresaleSummary, "presale_id" | "name"> & Partial<So
  * the sign-in sheet (`/sign-in?next=` without the shell). A refusal puts
  * the star back and says so (OA-13).
  */
-export function useWatchStar(presale: StarTarget) {
+export function useWatchStar(presale: StarTarget, removeOnly = false) {
   const store = useContext(WatchlistContext);
   const snapshot = useWatchlistSnapshot();
   const run = useShellActions();
@@ -126,6 +126,7 @@ export function useWatchStar(presale: StarTarget) {
       return;
     }
     const next = !store.has(presale.presale_id);
+    if (removeOnly && next) return;
     void store.toggle(presale, next).then((outcome: ToggleOutcome) => {
       if (outcome === "limit") toast("Coin limit reached", { sub: "Unfollow a coin to add another.", tone: "error" });
       else if (outcome === "failed") toast("Couldn’t update My coins", { sub: "Nothing changed. Try again.", tone: "error" });
@@ -133,7 +134,7 @@ export function useWatchStar(presale: StarTarget) {
         toast(outcome === "on" ? "Added to My coins" : "Removed from My coins", { sub: "Home · Trending · My coins" });
       }
     });
-  }, [store, presale, run, retry, toast, waiting, accountMissing, account]);
+  }, [store, presale, run, retry, toast, waiting, accountMissing, account, removeOnly]);
   return { on, retry, waiting: Boolean(waiting), pending: store?.isPending(presale.presale_id) ?? false, toggle };
 }
 

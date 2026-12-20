@@ -54,8 +54,9 @@ export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; w
 }
 
 /** `compact`: on a phone, one row of mark, name, stage and actions; the page shows the byline's creator and address elsewhere. */
-export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark, actions, children, trailing, compact = false, metadataInChart = false }: Readonly<{
+export function CoinIdentityHeader({ coin, quoteType, name, symbol, status, graduated, mark, actions, children, trailing, compact = false, metadataInChart = false }: Readonly<{
   coin: Parameters<typeof CoinMark>[0]["coin"];
+  quoteType: string | null;
   name: string | null;
   symbol: string | null;
   status: string;
@@ -70,7 +71,7 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
 }>) {
   // Presales keep their id after listing. Standalone launches and pools use the coin type.
   const follow = coin.coinType && !indexedPoolCoin(coin.coinType)?.major
-    ? <CoinFollow coinKey={coin.key} name={name ?? symbol ?? "this coin"} /> : null;
+    ? <CoinFollow coinKey={coin.key} quoteType={quoteType} name={name ?? symbol ?? "this coin"} /> : null;
   return (
     <div className={styles.identity} data-coin-identity="" ref={node => { if (node && coin.coinType) detailCoins.set(node, coin.coinType); }} data-compact={compact || undefined}>
       <span className={styles.heroMark}><CoinMark detail coin={coin} size={55} /></span>

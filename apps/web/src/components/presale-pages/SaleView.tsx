@@ -5,6 +5,7 @@ import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
+import { isTestQuoteType } from "#web/lib/test-launches.ts";
 import { useCommitmentCues } from "./use-commitment-cues.ts";
 
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -1521,6 +1522,7 @@ function TradingSale(props: TradingProps) {
   const ticker = sale.symbol.replace(/^\$/, "");
   const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id);
   const identity = <CoinIdentityHeader
+    quoteType={sale.quote_type}
     coin={{ key: sale.presale_id, coinType: sale.sale_token, iconUrl: sale.icon_url, round: false }}
     name={sale.name} symbol={ticker} status="" graduated compact metadataInChart
     mark={sale.verified_team ? <CoinVerifiedMark /> : null} />;
@@ -1720,7 +1722,7 @@ export function SaleView({
     }}>
       <div className={cx("sale-head")}>
         <SaleBackBar listed={false} />
-        <SaleHead detail={detail} now={now} watch={watch} />
+        <SaleHead detail={detail} now={now} watch={isTestQuoteType(sale.quote_type) && !watch?.on && !watch?.pending ? undefined : watch} />
       </div>
       <div className={cx("sale-body")} data-sale-content="">
         {position}

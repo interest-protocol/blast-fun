@@ -2,6 +2,7 @@ import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
+import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
 import type { SocialPriceHistory } from "@blast/core/modules/social/contracts/prices.ts";
 
 import { fixtureSummaries } from "../../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
@@ -167,7 +168,7 @@ test("Follow coin retries a failed read, updates immediately, rolls back and cle
         return { status: "ok", body: null, httpStatus: 204 };
       },
     }}>
-      <CoinFollow coinKey={key} name="Coin" />
+      <CoinFollow coinKey={key} name="Coin" quoteType={CREATE_SUI_QUOTE_TYPE} />
     </WatchlistProvider>
   </AppRouterContext></QueryProvider>;
   await act(async () => root.render(view("first")));
@@ -225,7 +226,7 @@ test("a sibling tab receives only a refresh hint and checks its own account", as
       return { status: "ok", body: null, httpStatus: 204 };
     },
   }}>
-    <CoinFollow coinKey={key} name="Coin" />
+    <CoinFollow coinKey={key} name="Coin" quoteType={CREATE_SUI_QUOTE_TYPE} />
   </WatchlistProvider>;
   await act(async () => root.render(<QueryProvider client={client}><AppRouterContext value={router}>
     {["first", "same", "other"].map(view)}
@@ -234,4 +235,33 @@ test("a sibling tab receives only a refresh hint and checks its own account", as
   assert.deepEqual(hints, ["refresh"]);
   assert.deepEqual(reads, ["first", "same", "other", "same", "other"]);
   assert.deepEqual([...container.querySelectorAll("button")].map(button => button.getAttribute("aria-pressed")), ["true", "true", "false"]);
+});
+
+test("a previously saved test coin allows removal only", async (t) => {
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+  });
+  const key = `${id(4)}::c::C`;
+  const writes: boolean[] = [];
+  await act(async () => root.render(<QueryProvider client={client}>
+    <WatchlistProvider signedIn viewerKey="holder" calls={{
+      keys: async () => ({ status: "ok", httpStatus: 200, body: { keys: [key] } }),
+      page: async () => assert.fail("the header needs keys only"),
+      set: async (_options, _coinKey, on) => {
+        writes.push(on);
+        return { status: "ok", body: null, httpStatus: 204 };
+      },
+    }}>
+      <CoinFollow coinKey={key} name="Coin" quoteType={CREATE_TEST_SUI_QUOTE_TYPE} />
+    </WatchlistProvider>
+  </QueryProvider>));
+  const button = container.querySelector("button")!;
+  assert.equal(button.getAttribute("aria-label"), "Unfollow coin");
+  await act(async () => button.click());
+  assert.deepEqual(writes, [false]);
+  assert.equal(container.querySelector("button"), null);
 });
