@@ -5,7 +5,7 @@ import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx
 import { coinNameSlot as nameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
-import { CoinPromotion } from "#web/components/social/CoinPromotion.tsx";
+import { coinPromotionSlot } from "#web/components/social/CoinPromotion.tsx";
 import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx";
 import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 
@@ -962,7 +962,7 @@ function usePromotionSlots(enabled: boolean, promotion: ReactNode) {
 function LaunchPromotion({ page, view }: Readonly<{ page: CoinPage; view: View }>) {
   const { coinType, quoteType, quoteSymbol } = view.identity;
   if (!page.confirmed || !coinType) return null;
-  return <CoinPromotion coinKey={coinType} quoteType={quoteType} quoteSymbol={quoteSymbol} />;
+  return coinPromotionSlot({ coinKey: coinType, quoteType, quoteSymbol });
 }
 
 function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
@@ -1554,7 +1554,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const activity = usePoolActivity(coinType, symbol, { trades, units });
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
-  const promotion = usePromotionSlots(!major, <CoinPromotion coinKey={coinType} quoteType={quote.coinType} quoteSymbol={quote.symbol} />);
+  const promotion = usePromotionSlots(!major, coinPromotionSlot({ coinKey: coinType, quoteType: quote.coinType, quoteSymbol: quote.symbol }));
   const metadata = <>
     <PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />
     {promotion.mobile}
