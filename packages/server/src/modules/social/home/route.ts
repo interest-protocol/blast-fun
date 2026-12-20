@@ -305,10 +305,11 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const market = marketOptions(params);
       const details = detailOptions(params, window, market);
       const includePoolLiquidity = market.includeMobileMarket && params.get("live_metrics") === "1";
-      const ctxRead = { ...context(ctx), holderLimit, ...market, ...details.options, includePoolLiquidity,
+      const includeRecordedHigh = includePoolLiquidity && ids.length === 1 && params.get("recorded_high") === "1";
+      const ctxRead = { ...context(ctx), holderLimit, ...market, ...details.options, includePoolLiquidity, includeRecordedHigh,
         trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(ids.length === 1 ? ids[0] : undefined)) };
       const load = () => readHomeCoinsByIds(database(), ids, window, ctxRead);
-      const key = [ids, window, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ...(holderLimit === HOME_TOP_HOLDERS ? [] : [holderLimit]), ...details.key, ...(includePoolLiquidity ? ["pool_liquidity"] : [])];
+      const key = [ids, window, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ...(holderLimit === HOME_TOP_HOLDERS ? [] : [holderLimit]), ...details.key, ...(includePoolLiquidity ? ["pool_liquidity"] : []), ...(includeRecordedHigh ? ["recorded_high"] : [])];
       return cachedResponse(ctx, dependencies.caches?.coins, JSON.stringify(key), load);
     }),
     TRADERS: kit.route({ name: SOCIAL_HOME_TRADERS_ROUTE, ...publicRead, cache: "public-fresh" }, async (ctx) => {

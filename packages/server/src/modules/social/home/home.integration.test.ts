@@ -3403,6 +3403,34 @@ test("a visitor's read gets a connection while builds of every window wait on th
     }
   }));
 
+test("Recorded high uses the exact coin's historical USD caps and discloses gaps", { skip }, () =>
+  withFixture(async ({ admin, coins, now }) => {
+    const orbit = coinOf(P.orbit, "ORBIT");
+    const path = `?presale=${P.orbit}&mobile_market=1&live_metrics=1`;
+    const read = async (tail = "&recorded_high=1") => (await ok<HomeCoinsByIds>(await coins(path + tail), "home-coins-page")).coins[0]?.recorded_high;
+    assert.equal(await read(), undefined);
+    await admin.query("UPDATE blast_infra_fixture.activity SET market_cap_usd = CASE WHEN coin_type = $1 THEN 45000.5 ELSE 999999 END WHERE kind = 'trade_sell'", [orbit]);
+    const high = await read();
+    assert.deepEqual(high, { usd: "45000.5", at_ms: now - 9 * MINUTE, all_stamped: false });
+    assert.equal(await read(""), undefined);
+    assert.equal(await read("&recorded_high=1&presale=" + P.eman), undefined);
+    await admin.query("UPDATE blast_infra_fixture.activity SET market_cap_usd = 20000 WHERE coin_type = $1 AND kind = 'trade_buy'", [orbit]);
+    await admin.query("UPDATE blast_infra_fixture.prices SET usd_price = 17 WHERE coin_type = $1", [QUOTE]);
+    assert.deepEqual(await read(), { ...high, all_stamped: true });
+    await admin.query("UPDATE blast_infra_fixture.activity SET market_cap_usd = 999999, checkpoint = checkpoint + 900000 WHERE coin_type = $1 AND kind = 'trade_sell'", [orbit]);
+    assert.equal((await read())?.usd, "20000");
+    // The full page is still a complete history. One extra row makes its high ambiguous.
+    const fillTo = async (rows: number) => admin.query(`INSERT INTO blast_infra_fixture.activity
+      (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,coin_type,quote_type,quote_amount,coin_amount,market_cap_usd)
+      SELECT 1,100000+n,0,0,$2,'older-'||n,'trade_buy','market',$3,$3,$1,$4,1,1,500
+      FROM generate_series((SELECT count(*) FROM blast_infra_fixture.activity WHERE coin_type=$1 AND timestamp_ms <= $5) + 1, $6::bigint) n`,
+    [orbit, now - 60 * DAY, hex("a11"), QUOTE, now, rows]);
+    await fillTo(10_000);
+    assert.equal((await read())?.usd, "20000");
+    await fillTo(10_001);
+    assert.equal(await read(), undefined);
+  }));
+
 test("Home live metrics value the standalone JOEY vault by exact coin type", { skip }, () =>
   withFixture(async ({ admin, coins, now }) => {
     const joey = "0xbcd73dc8d774982c2da4e07cd1c6803ec29e128821d1ade9e9a7ce4975b44944::joey::JOEY";
