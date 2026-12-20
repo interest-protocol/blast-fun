@@ -61,7 +61,7 @@ export function VisitEvidence({ report, units }: Readonly<{ report: VisitReport;
     {report.gaps.length > 0 && <p role="status">{report.gaps.map(gap => warnings[gap]).join(" · ")}</p>}
     {report.events.length ? <>
       <p><strong>{report.count} {report.count === 1 ? "transaction" : "transactions"}</strong>{!report.complete && " · Partial history"}</p>
-      <dl>{(Object.keys(actions) as GroupEvent["kind"][]).map(kind => report.totals[kind] > 0n && <div key={kind}>
+      <dl>{(Object.keys(actions) as GroupEvent["kind"][]).map(kind => report.totals[kind] > BigInt(0) && <div key={kind}>
         <dt>{actions[kind]}</dt><dd>{quantity(report.totals[kind], units)}</dd>
       </div>)}</dl>
       {report.gross && <small>Totals include gross trades. Wallet amounts may differ after fees.</small>}
@@ -72,9 +72,19 @@ export function VisitEvidence({ report, units }: Readonly<{ report: VisitReport;
   </>;
 }
 
-type ReadProps = Readonly<{ coin: string; storageKey: string; units: LinkedUnits; previous: Visit; target: Visit; save: () => void; saved: boolean | null }>;
+type ReadProps = Readonly<{ coin: string; storageKey: string; units: LinkedUnits; previous: Visit; store: ReturnType<typeof createVisitStore>; saved: boolean | null }>;
 
-function SinceVisit({ coin, storageKey, units, previous, target, save, saved }: ReadProps) {
+function ActivityResult({ pending, last, report, units }: Readonly<{
+  pending: boolean; last: GroupActivity | undefined; report: VisitReport; units: LinkedUnits;
+}>) {
+  if (pending) return <p role="status">Checking receipts…</p>;
+  if (last?.status === "behind") return <p>History is catching up. Your last visit is saved.</p>;
+  if (!report.consistent || !last) return <p role="status">History unavailable. Your last visit is saved.</p>;
+  return <VisitEvidence report={report} units={units} />;
+}
+
+function SinceVisit({ coin, storageKey, units, previous, store, saved }: ReadProps) {
+  const { target } = store;
   const [reset, setReset] = useState(false);
   const wallets = useMemo(() => previous.groups.flat(), [previous]);
   const read = useInfiniteQuery({
@@ -91,23 +101,22 @@ function SinceVisit({ coin, storageKey, units, previous, target, save, saved }: 
   }, useAppQueryClient());
   const report = useMemo(() => reportVisit(read.data?.pages ?? [], previous, target), [read.data, previous, target]);
   const last = read.data?.pages.at(-1);
+  const settled = !read.isError && !read.isFetching;
   useEffect(() => {
-    if ((report.complete || reset) && !read.isError && !read.isFetching) save();
-  }, [reset, report.complete, read.isError, read.isFetching, save]);
+    if (report.complete && settled) store.save();
+  }, [report.complete, settled, store]);
   return <div className={styles.evidence}>
     <small>{wallets.length} wallets from {previous.groups.length} previous {previous.groups.length === 1 ? "group" : "groups"} · Includes wallets that exited</small>
-    {read.isPending ? <p role="status">Checking receipts…</p> : last?.status === "behind" ? <p>History is catching up. Your last visit is saved.</p>
-      : !report.consistent || !last ? <p role="status">History unavailable. Your last visit is saved.</p>
-        : <VisitEvidence report={report} units={units} />}
+    <ActivityResult pending={read.isPending} last={last} report={report} units={units} />
     {read.isError && <p role="alert">Couldn’t load all activity. <KitButton size="sm" onClick={() => {
       if (read.isFetchNextPageError) void read.fetchNextPage();
       else void read.refetch();
     }}>Retry</KitButton></p>}
     {read.hasNextPage && report.consistent && !read.isError && <KitButton size="sm" disabled={read.isFetching}
       onClick={() => void read.fetchNextPage()}>{read.isFetching ? "Loading…" : "Continue history"}</KitButton>}
-    {report.gaps.length > 0 && !report.complete && !read.hasNextPage && !read.isError && !read.isFetching && !reset && <>
+    {report.gaps.length > 0 && !report.complete && !read.hasNextPage && settled && !reset && <>
       <small>Keep this visit to retry later. Starting from this map skips the missing history for future comparisons.</small>
-      <KitButton variant="line" size="sm" onClick={() => setReset(true)}>Start from this map</KitButton>
+      <KitButton variant="line" size="sm" onClick={() => { store.save(); setReset(true); }}>Start from this map</KitButton>
     </>}
     {reset && saved && <p role="status">Future comparisons will start from this map.</p>}
     {saved === false && <small>This device couldn’t save the update or another tab changed it.</small>}
@@ -131,7 +140,7 @@ function VisitStart({ storageKey, links, units }: Readonly<{ storageKey: string;
       <KitButton variant="line" size="sm" aria-expanded={open} onClick={() => { setStarted(true); setOpen(value => !value); }}>
         {open ? "Hide activity" : "Since your last visit"}
       </KitButton>
-      <div hidden={!open}>{started && <SinceVisit coin={links.coin} storageKey={storageKey} previous={baseline} target={target} units={units} save={store.save} saved={saved} />}</div>
+      <div hidden={!open}>{started && <SinceVisit coin={links.coin} storageKey={storageKey} previous={baseline} store={store} units={units} saved={saved} />}</div>
     </> : <small>{!baseline ? "Enable device storage to compare visits." : BigInt(target.checkpoint) < BigInt(baseline.checkpoint)
       ? "Map catching up to your last visit." : "Groups saved on this device. Check back for buys, sales and transfers."}</small>}
   </section>;
