@@ -1,3 +1,5 @@
+import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { indexedContinuation } from "./routed-index.ts";
 import { z } from "zod";
 import { HISTORY_BATCH, HISTORY_RESPONSE, HISTORY_WINDOWS, WINDOW_EVENTS, routedHistorySchema, type RoutedHistory } from "@blast/core/modules/social/contracts/routed-trades.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -130,7 +132,7 @@ export function historyPage(raw: unknown, address: string, request: RequestPage)
     address, trades, skipped: checked - trades.length, next });
 }
 
-export function historyReader(fetch: FetchPage, fields: string, shared?: SharedPublicRead, now = Date.now) {
+export function historyReader(fetch: FetchPage, fields: string, shared?: SharedPublicRead, now = Date.now, database?: () => ReadableDatabase) {
   const inflight = createReadCache<RoutedHistory>(SHARED_READ_TTL_MS, CAPACITY, now);
   const saved = new Map<string, { page: RoutedHistory; expires: number }>();
   function peek(key: string) {
@@ -149,7 +151,7 @@ export function historyReader(fetch: FetchPage, fields: string, shared?: SharedP
       const successor = "routed:mainnet:v2:" + result.next;
       if (seen.has(successor)) unavailable();
       const older = peek(successor);
-      if (!older) break;
+      if (!older || result.trades.length + result.skipped + older.trades.length + older.skipped > HISTORY_RESPONSE) break;
       for (const row of older.trades) {
         if (receipts.has(row.digest)) unavailable();
         receipts.add(row.digest);
@@ -165,8 +167,16 @@ export function historyReader(fetch: FetchPage, fields: string, shared?: SharedP
   return async (address: string, params: URLSearchParams) => {
     const request = parsePage(address, params);
     const key = (request.continuation ? "routed:mainnet:v2:" : "routed:mainnet:v2:head:") + address + "." + request.upper + (request.before ? "." + request.before : "");
-    const load = async () => historyPage(await fetch(address, request.before,
-      documentFor(historyWindows(request.upper), fields)), address, request);
+    const load = async () => {
+      // The first page always verifies the head. Opaque event cursors are
+      // provider-specific and cannot be translated to checkpoint offsets.
+      if (database && request.continuation && !request.before) {
+        const indexed = await indexedContinuation(database, address, request.upper);
+        if (indexed) return indexed;
+      }
+      return historyPage(await fetch(address, request.before,
+        documentFor(historyWindows(request.upper), fields)), address, request);
+    };
     let first = peek(key);
     if (!first) {
       let readAt = now();
