@@ -2,7 +2,7 @@ import { pnlPaint } from "#web/components/blast-ui/artwork-colors.ts";
 import type { PnlAsset } from "@blast/core/web/contracts/pnl.ts";
 
 type Point = readonly [number, number];
-type Series = Readonly<{ values: readonly number[]; buy?: boolean; sell?: boolean; portfolio?: boolean }>;
+type Series = Readonly<{ values: readonly number[]; buy?: boolean; sell?: boolean }>;
 
 export function executionSeries(asset: PnlAsset, period?: string, mark?: number): Series | null {
   const closed = period === "Last closed trade";
@@ -34,29 +34,24 @@ export function smooth(points: Point[]) {
 
 function marker([x, y]: Point, label: "BUY" | "SELL", color: string) {
   const sale = label === "SELL";
-  const ty = y < 425 ? y + 42 : y - 23;
+  const ty = y < 300 ? y + 42 : y - 23;
   return `<circle cx="${x}" cy="${y}" r="9" fill="${sale ? color : pnlPaint.canvas}" stroke="${sale ? pnlPaint.canvas : pnlPaint.ink}" stroke-width="3.5"/>
     <text x="${x}" y="${ty}" font-size="24" font-weight="700" letter-spacing="0.1em" text-anchor="middle" fill="${sale ? color : pnlPaint.label}">${label}</text>`;
 }
 
-export function chart(series: Series | null, color: string, right: number) {
+export function chart(series: Series | null, color: string) {
   if (!series || series.values.length < 2 || !series.values.every(Number.isFinite)) return "";
-  const { values, portfolio } = series;
+  const { values } = series;
   const high = Math.max(...values);
   const low = Math.min(...values);
   const flat = high - low <= Math.max(Math.abs(high), Math.abs(low)) * 1e-12;
-  const start = portfolio ? 568 : Math.max(698, right + 56);
-  const end = portfolio ? 1214 : 1076;
   const points = values.map((value, i): Point => [
-    round(start + (end - start) * i / (values.length - 1)),
-    flat ? 418 : round(233 + 370 * (high - value) / (high - low)),
+    round(684 + 418 * i / (values.length - 1)),
+    flat ? 300 : round(158 + 284 * (high - value) / (high - low)),
   ]);
   const first = points[0]!;
   const last = points.at(-1)!;
-  const d = smooth(points);
-  return `<g mask="url(#cmk)">
-    <line x1="560" x2="1222" y1="${first[1]}" y2="${first[1]}" stroke="${pnlPaint.ink}" stroke-opacity=".32" stroke-width="2" stroke-dasharray="7 8"/>
-    <path d="${d}L${last[0]} 680L${first[0]} 680Z" fill="url(#car)"/>
-    <path d="${d}" fill="none" stroke="${pnlPaint.pink}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-  </g>${series.buy ? marker(first, "BUY", color) : ""}${series.sell ? marker(last, "SELL", color) : ""}`;
+  return `<line x1="684" x2="1102" y1="${first[1]}" y2="${first[1]}" stroke="${pnlPaint.ink}" stroke-opacity=".32" stroke-width="2" stroke-dasharray="7 8"/>
+    <path d="${smooth(points)}" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    ${series.buy ? marker(first, "BUY", color) : ""}${series.sell ? marker(last, "SELL", color) : ""}`;
 }

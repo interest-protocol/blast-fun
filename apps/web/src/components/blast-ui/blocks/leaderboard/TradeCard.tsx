@@ -73,7 +73,7 @@ function Receipt({ p, t, label, resolving, shareUrl }: Props & { label: string; 
   const video = playable && format === "video";
   return <div className={styles.tradeCard}>
     {playable && <Seg fit aria-label="Card format" items={formats} value={format} onValueChange={setFormat} />}
-    <div className={styles.artFit}>{video ? <PnlReplayCard replay={replay} /> : <PnlReplayArt replay={replay} progress={1} />}</div>
+    <div className={styles.artFit}>{video ? <PnlReplayCard replay={replay} /> : <PnlReplayArt replay={replay} progress={saleHour && history.isPending ? 0 : 1} />}</div>
     {history.isFetching && <span role="status">Loading replay…</span>}
     {history.isError && <KitButton size="sm" onClick={() => void history.refetch()}>Retry replay</KitButton>}
     {attributed && <ExportActions owner={!!owner} key={hashKey([owner, t.position, replay, !!resolving || history.isFetching])} initialReplay={replay} url={shareUrl}
