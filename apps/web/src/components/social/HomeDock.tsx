@@ -1,8 +1,7 @@
 "use client";
 
-import { useContext, type Ref } from "react";
+import type { Ref } from "react";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
-import { DesktopHealth, ServiceStatusButton } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
 import type { usePayBalances } from "./app-home/use-home-rows.ts";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
@@ -36,11 +35,9 @@ export function HomeDock({ onPortfolio, guest, balances, ready, onPreset, preset
   const [quick] = usePresetPrefs();
   const { amountsHidden } = useShellPrefs();
   const pay = quick.pay === "sui" ? "SUI" : "USDC";
-  const health = useContext(DesktopHealth);
   return <div className={styles.kit} data-kit=""><footer className={styles.dock} data-shell-dock="" aria-label="Trading dock">
     <Link aria-label="Launch" href={LAUNCH_PATH} data-header-launch="" aria-keyshortcuts={launchKey && keyShortcuts(launchKey)} className={styles.launch}><span aria-hidden="true">+</span> Launch</Link>
     <div className={styles.market}>
-      {health && <ServiceStatusButton dock status={health} />}
       {!guest && <span className={styles.quote}>
         {suiPrice != null && Number.isFinite(suiPrice) && suiPrice > 0
           ? <>SUI <b>${suiPrice.toFixed(4)}</b></>

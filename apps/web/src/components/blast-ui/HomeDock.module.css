@@ -20,10 +20,8 @@
 }
 
 [data-blast-ui] .dock .launch:hover { background:var(--ink-tint-10); }
-.dock:not(:has(.cash, .market button)) { right:auto; }
+.dock:not(:has(.cash)) { right:auto; }
 .market { margin-inline-start:auto; }
-.market:not(:has(.quote, button)) { display:contents; }
-.market:has(button) .quote { display:none; }
 .quote, .cash span { display:inline-flex; align-items:center; gap:.25rem; white-space:nowrap; }
 .quote { color:var(--muted); justify-content:center; min-width:6.5rem; }
 .quote b, .cash span, .preset b { color:var(--ink); font-weight:550; }
@@ -42,11 +40,7 @@
   .dock .quote, .dock .cash .available { display:none; }
 }
 @media (width < 880px) {
-  .dock:has(.market button) .cash.cash { flex-direction:column; align-items:start; justify-content:center; gap:0; line-height:1rem; }
   .dock .preset.preset { min-width:0; }
-}
-@media (width < 820px) {
-  .dock:has(.market button) .quickLabel { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 }
 @media (pointer: coarse) {
   [data-blast-ui] .dock .launch, .dock .preset.preset, .dock .cash.cash { min-height:44px; min-width:44px; }

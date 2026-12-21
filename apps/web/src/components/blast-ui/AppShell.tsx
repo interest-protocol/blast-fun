@@ -19,7 +19,7 @@ import { AccountMenu } from "./AccountMenu";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
 import { PhoneProfileMenu } from "./blocks/home/phone/PhoneProfileMenu";
 import { PhoneTabBar } from "./blocks/home/phone/PhoneTabBar";
-import { DesktopHealth, ServiceStatus, StatusDetails, StatusIcon } from "./ServiceStatus";
+import { DesktopHealth, ServiceStatus, ServiceStatusButton } from "./ServiceStatus";
 import styles from "./AppShell.module.css";
 import type { BlastMenuPlacement } from "./menu-placement.ts";
 import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger, useMenuHandle, type MenuHandle } from "./BlastMenu";
@@ -32,7 +32,6 @@ import {
   PencilIcon,
   HelmetMark,
   HomeIcon,
-  PauseIcon,
   PanelRightIcon,
   SearchIcon,
   SwapIcon,
@@ -60,11 +59,10 @@ import { TooltipGroup } from "./TooltipGroup";
 import { useListRestoration } from "./list-restoration.ts";
 import { useHeaderExtras } from "./header-extras.tsx";
 import { applyTheme, setShellPref, useShellPrefs } from "./use-shell-prefs";
-import { KitDialog, KitDialogHeader, KitDialogPopup } from "./kit/KitDialog.tsx";
-import { backgroundMusic, pauseBackgroundMusic } from "./background-music.ts";
+import { backgroundMusic, restoreBackgroundMusic, setBackgroundMusic } from "./background-music.ts";
 import { SITE_DOCS_URL, SITE_MAP_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 import { MapIcon } from "./Icons.tsx";
-import { DocsIcon, TelegramIcon, XIcon } from "./blocks/home/desktop/desktop-icons.tsx";
+import { DocsIcon, SoundOffIcon, TelegramIcon, XIcon } from "./blocks/home/desktop/desktop-icons.tsx";
 import { keyShortcuts } from "./blocks/home/desktop/hotkeys.ts";
 
 /** A fixed icon rail and desktop trading dock surround the page. Phones use the shared tab bar. */
@@ -387,26 +385,40 @@ function RailPlaces({ current, onSearch, onSwap, onFeedback, moreRef }: Readonly
 }>) {
   const keys = useHeaderExtras().railKeys;
   return <>
-    <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
-    <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys && keyShortcuts(keys.swap)} aria-label="Swap" title="Swap" className={styles.navItem} onClick={onSwap}>
-      <SwapIcon />
-    </Button>
-    <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" hotkey={keys?.leaderboard} />
-    <RailMore current={current} trigger={moreRef} onFeedback={onFeedback} />
-    <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(keys?.search ?? "/")} aria-label="Search" title={"Search (" + (keys?.search ?? "/") + ")"} className={styles.navItem} onClick={onSearch}>
-      <SearchIcon />
-    </Button>
-    <PauseMusic trigger={moreRef} />
+    <div className={styles.places}>
+      <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
+      <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys && keyShortcuts(keys.swap)} aria-label="Swap" title="Swap" className={styles.navItem} onClick={onSwap}>
+        <SwapIcon />
+      </Button>
+      <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" hotkey={keys?.leaderboard} />
+      <RailMore current={current} trigger={moreRef} onFeedback={onFeedback} />
+      <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(keys?.search ?? "/")} aria-label="Search" title={"Search (" + (keys?.search ?? "/") + ")"} className={styles.navItem} onClick={onSearch}>
+        <SearchIcon />
+      </Button>
+    </div>
+    <RailUtilities />
   </>;
 }
 
-function PauseMusic({ trigger }: { trigger: RefObject<HTMLButtonElement | null> }) {
+function RailUtilities() {
+  const { soundKey, railKeys } = useHeaderExtras();
+  const status = useContext(DesktopHealth);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useShellAction("openServiceStatus", () => { trigger.current?.focus({ preventScroll: true }); trigger.current?.click(); });
   const music = useSyncExternalStore(backgroundMusic.subscribe, backgroundMusic.getState, backgroundMusic.getInitialState);
-  if (music !== "playing") return null;
-  return <BoardAction surface="navigation" className={clsx(styles.navItem, styles.pause)} aria-label="Pause music" title="Pause music"
-    onClick={() => { trigger.current?.focus({ preventScroll: true }); pauseBackgroundMusic(); }}>
-    <PauseIcon />
-  </BoardAction>;
+  useEffect(restoreBackgroundMusic, []);
+  const on = music === "playing" || music === "starting";
+  const toggle = () => setBackgroundMusic(!on);
+  useShellAction("toggleMusic", toggle);
+  const label = music === "failed" ? "Retry music" : on ? "Turn music off" : "Turn music on";
+  return <div className={styles.utilities}>
+    <BoardAction surface="navigation" className={styles.navItem} aria-label="Sound" aria-description={label}
+      aria-pressed={on} aria-keyshortcuts={soundKey && keyShortcuts(soundKey)}
+      data-background-music-toggle="" title={label} onClick={toggle}>
+      {on ? <SoundIcon /> : <SoundOffIcon />}
+    </BoardAction>
+    {status && <ServiceStatusButton trigger={trigger} status={status} hotkey={railKeys?.service} />}
+  </div>;
 }
 
 function RailMore({ current, trigger, onFeedback }: Readonly<{
@@ -414,15 +426,12 @@ function RailMore({ current, trigger, onFeedback }: Readonly<{
   trigger: RefObject<HTMLButtonElement | null>;
   onFeedback: () => void;
 }>) {
-  const status = useContext(DesktopHealth);
-  const { soundKey, railKeys } = useHeaderExtras();
-  const [panel, setPanel] = useState<"sound" | "service" | null>(null);
-  useShellAction("openSound", () => setPanel("sound"));
+  const { railKeys } = useHeaderExtras();
   useShellAction("openMore", () => {
     trigger.current?.focus({ preventScroll: true });
     trigger.current?.click();
   });
-  return <>
+  return (
     <BlastMenu
       anchored
       className={clsx(styles.menu, styles.moreMenu)}
@@ -436,12 +445,6 @@ function RailMore({ current, trigger, onFeedback }: Readonly<{
           {label}
         </BlastMenuLinkItem>
       ))}
-      <BlastMenuItem className={styles.mitem} aria-haspopup="dialog" aria-keyshortcuts={soundKey && keyShortcuts(soundKey)} onClick={() => setPanel("sound")}>
-        <SoundIcon />Sound
-      </BlastMenuItem>
-      {status && <BlastMenuItem className={styles.mitem} aria-haspopup="dialog" aria-label={"Service status: " + status.label} onClick={() => setPanel("service")}>
-        <StatusIcon pending={status.pending} tone={status.tone} />Service status
-      </BlastMenuItem>}
       <BlastMenuItem className={styles.mitem} aria-haspopup="dialog" onClick={onFeedback}>
         <PencilIcon />Send feedback
       </BlastMenuItem>
@@ -456,14 +459,7 @@ function RailMore({ current, trigger, onFeedback }: Readonly<{
         </BlastMenuLinkItem>
       ))}
     </BlastMenu>
-    <AudioMenu profile={{ open: panel === "sound", onOpenChange: next => setPanel(next ? "sound" : null), trigger }} />
-    {status && <KitDialog open={panel === "service"} onOpenChange={next => setPanel(next ? "service" : null)}>
-      <KitDialogPopup finalFocus={trigger}>
-        <KitDialogHeader title="Service status" />
-        <StatusDetails status={status} />
-      </KitDialogPopup>
-    </KitDialog>}
-  </>;
+  );
 }
 
 function moreMenuPlacement(): BlastMenuPlacement {

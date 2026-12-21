@@ -1,7 +1,8 @@
 # Blast web audio
 
-Open Sound from More in the desktop rail, the phone Profile menu or Feel in touch Settings.
-On desktop Home, the Sound shortcut (M by default) opens the same controls. While music plays, Pause is available at the bottom of the rail.
+Toggle music directly above the service dot at the bottom of the desktop rail.
+On desktop Home, M toggles music by default. The speaker turns green when enabled.
+The phone Profile menu and Feel in touch Settings also offer Sound controls.
 
 Sound effects and previews are unavailable. Saved effect preferences are preserved
 and do not start playback.

@@ -47,7 +47,7 @@ function Music({ control }: Readonly<{ control: RefObject<HTMLButtonElement | nu
   </div>;
 }
 
-/** The desktop More menu, Profile and Settings share the same music controls. */
+/** Profile and Settings share the same music controls. */
 export function AudioMenu({ className, profile }: Readonly<{
   className?: string;
   /** A profile menu item unmounts on selection. Return focus to the persistent profile button. */

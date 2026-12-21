@@ -122,7 +122,8 @@ export type ShellActionName =
   | "openTrade"
   | "openAccountMenu"
   | "openMore"
-  | "openSound"
+  | "toggleMusic"
+  | "openServiceStatus"
   | "openQuickBuy";
 
 type SearchKey = Readonly<{

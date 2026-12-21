@@ -55,7 +55,8 @@ test("Home and the app share a fixed five-place rail and palette", () => {
   for (const route of ["/", "/leaderboard", "/vesting", "/airdrop", "/@kaimoreno", "/coin/sample", "/launch"]) {
     const page = new JSDOM(shell({ homeHeader: route === "/" }, route)).window.document;
     const nav = page.querySelector('[data-shell-rail]')!;
-    assert.deepEqual([...nav.children].map(node => node.getAttribute("aria-label")), ["Home", "Swap", "Leaderboard", "More", "Search"], route);
+    assert.deepEqual([...nav.querySelectorAll(":scope > :first-child > :is(a,button)")].map(node => node.getAttribute("aria-label")), ["Home", "Swap", "Leaderboard", "More", "Search"], route);
+    assert.ok(nav.querySelector('button[aria-label="Sound"][aria-pressed="false"]'), route);
     assert.ok(page.querySelector("[data-home-palette]"), route);
     assert.equal(nav.querySelector('[href="/history"], [href="/launch"]'), null);
     assert.equal(nav.getAttribute("data-open"), null);
@@ -220,7 +221,7 @@ test("unresolved authentication shows only a quiet, inaccessible account placeho
       const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
       assert.match(bar, /<div aria-hidden="true" class="accountPlaceholder"><\/div>/);
       assert.doesNotMatch(bar, /balancePlaceholder|avatarPlaceholder|Account menu|Sign in|data-nav-bal|\$0\.00|role="status"|Loading (?:account|balance|profile)/);
-      assert.equal([...bar.matchAll(/<button/g)].length, signedIn ? 2 : 1, "Search is visible in the markup and Notifications needs a signed-in session");
+      assert.equal([...bar.matchAll(/<button/g)].length, signedIn ? 3 : 2, "Search and service status remain available while Notifications needs a signed-in session");
       assert.doesNotMatch(bar, />Launch</, "Launch stays in the dock while the account loads");
     }
   }

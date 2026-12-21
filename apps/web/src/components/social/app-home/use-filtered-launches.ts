@@ -8,6 +8,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 
 import type { LaneChoice, PhoneChoices } from "./app-home-model.ts";
+import { useHomeFreshness } from "./use-home-freshness.ts";
 import { filteredLaunchesQuery } from "./app-home-client.ts";
 import { exclusiveLanes, liveBoard, type Board } from "./app-home-live.ts";
 import { hasCurrentHomeLane, type useHomeBoard } from "./use-home-board.ts";
@@ -46,6 +47,7 @@ export function useFilteredLaunches({ board, live, read: boardRead, stats }: Boa
   const settled = useDebouncedValue(path, 250);
   const read = useQuery({ ...filteredLaunchesQuery(path), enabled: !!path && path === settled }, client);
   const data = read.data;
+  useHomeFreshness("Filtered launches", path ? data?.as_of : null);
   // A retry of the same filter keeps the live fallback until a filtered answer succeeds.
   const failed = !!path && path === settled && (read.isError || (!data && read.errorUpdatedAt > 0));
   const isFiltered = (column: AppHomeColumn) => Object.keys(filters[column] ?? {}).length > 0;

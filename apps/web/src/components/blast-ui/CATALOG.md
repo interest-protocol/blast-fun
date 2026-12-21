@@ -75,12 +75,12 @@ Give the amount the actual space left beside its coin and keep the native input 
 
 [AudioMenu.tsx](AudioMenu.tsx) · examples [AudioMenu.example.tsx](AudioMenu.example.tsx) · `/dev/ui#AudioMenu`
 
-The desktop More menu, Profile and Settings share the same music controls.
+Profile and Settings share the same music controls.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `audio-menu` | Background music | both |
-| `audio-menu-dock` | Desktop Sound in More | desktop |
+| `audio-menu-dock` | Desktop music toggle on the rail | desktop |
 
 ### BlastMenu
 
@@ -340,7 +340,7 @@ A four-module quiet zone keeps the public URL or wallet scannable over artwork.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `service-status-sheet` | Service status from Profile | phone |
-| `service-status-dock` | Delayed prices in the trading dock | desktop |
+| `service-status-dock` | Delayed prices on the rail | desktop |
 
 ### Sheet
 

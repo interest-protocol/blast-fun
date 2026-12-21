@@ -211,7 +211,12 @@
 .rail .navItem:has([data-pending]) > svg { color: var(--ink); }
 .navItem:active svg { transform: scale(.94); transition-duration: 0s; }
 
-.rail .pause { margin-top:auto; }
+.rail .places { display:flex; flex-direction:column; gap:inherit; }
+@media (height < 26rem) {
+  .rail .places { flex-shrink:1; min-height:0; overflow-y:auto; scrollbar-width:none; }
+}
+.rail .utilities { margin-top:auto; display:grid; gap:inherit; }
+.rail .utilities [aria-pressed="true"] > svg { color:var(--up); }
 
 /* ---------- account menu (§1.4): the box base-ui's positioner places (`BlastMenu`) ---------- */
 .menu {

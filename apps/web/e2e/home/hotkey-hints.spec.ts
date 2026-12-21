@@ -59,6 +59,7 @@ test("desktop: trading dock shortcuts and More keep focus inside the active cont
   const dock = page.locator("[data-shell-dock]");
   const preset = dock.getByRole("button", { name: /Buy preset/ });
   await preset.waitFor();
+  await dock.getByText("SUI $3.2000", { exact: true }).waitFor();
   if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: process.env.E2E_ARTIFACTS + "/dock.png" });
   assert.equal(await preset.getAttribute("aria-keyshortcuts"), "B");
   assert.equal(await dock.getByRole("button", { name: /Open portfolio/ }).getAttribute("aria-keyshortcuts"), "P");
@@ -103,22 +104,33 @@ test("desktop: trading dock shortcuts and More keep focus inside the active cont
   await press("Home");
   await press("ArrowDown");
   await press("ArrowDown");
-  await more.getByRole("menuitem", { name: "Sound" }).and(page.locator(":focus")).waitFor();
+  await more.getByRole("menuitem", { name: "Send feedback" }).and(page.locator(":focus")).waitFor();
   await press("Enter");
-  const sound = page.getByRole("dialog", { name: "Sound" });
-  await sound.waitFor();
+  await page.getByRole("dialog", { name: "Send feedback" }).waitFor();
   await press("Escape");
   await page.locator("[data-more-navigation]:focus").waitFor();
+  const sound = page.getByRole("button", { name: "Sound", exact: true });
+  const status = page.getByRole("button", { name: /^Service status:/ });
+  const box = await status.boundingBox();
+  assert.ok(box && box.y > 690 && box.y + box.height <= 768);
   await press("m");
-  await sound.waitFor();
+  await sound.and(page.locator('[aria-pressed="true"]')).waitFor();
+  await press("m");
+  await sound.and(page.locator('[aria-pressed="false"]')).waitFor();
+  assert.deepEqual(await status.boundingBox(), box);
+  await press("h");
+  const panel = page.getByRole("dialog", { name: "Service status" });
+  await panel.waitFor();
+  await press("q");
+  await trending.waitFor();
   await press("Escape");
-  await sound.waitFor({ state: "hidden" });
+  await status.and(page.locator(":focus")).waitFor();
   await page.setViewportSize({ width: 1440, height: 900 });
   await press("?");
   const guide = page.getByRole("dialog", { name: "Hotkeys" });
   await guide.waitFor();
   if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: process.env.E2E_ARTIFACTS + "/guide.png" });
-  for (const binding of ["Account menu hotkey, A", "Leaderboard hotkey, R", "Notifications hotkey, N", "More menu hotkey, O", "Buy preset hotkey, B", "Portfolio hotkey, P", "Trending hotkey, W"]) {
+  for (const binding of ["Service status hotkey, H", "Account menu hotkey, A", "Leaderboard hotkey, R", "Notifications hotkey, N", "More menu hotkey, O", "Buy preset hotkey, B", "Portfolio hotkey, P", "Trending hotkey, W"]) {
     await guide.getByRole("button", { name: binding }).waitFor();
   }
 });

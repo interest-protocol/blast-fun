@@ -24,7 +24,8 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { homeCoinKey } from "../../coin-home/home-model";
 import { HOME_FEED_ENDPOINT } from "../../feed-client";
-import { feedItems, feedQuery, restartFeed, type FeedPages } from "../../feed-query";
+import { useHomeFreshness } from "../use-home-freshness.ts";
+import { feedItems, feedQuery, latestAsOf, restartFeed, type FeedPages } from "../../feed-query";
 import { useFeedOverlays } from "../../feed-ui/shell-bridge";
 import { liveFreshness } from "../../home/activity-hints";
 import { browserGapTimers, hintedGap, NEW_POSTS_MIN_GAP_MS, NEW_POSTS_POLL_MS } from "../../home/feed-freshness";
@@ -175,7 +176,7 @@ function feedSelection(data: FeedPages) {
       for (const item of page.items) recent.delete(item.entry_id);
     }
   }
-  return { items: feedItems(data), pages: data.pages.length, recent, repeated };
+  return { items: feedItems(data), asOf: latestAsOf(data), pages: data.pages.length, recent, repeated };
 }
 
 export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell, tradeHistory }: HomePostsInput) {
@@ -184,6 +185,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
   const options = feedQuery(HOME_FEED_ENDPOINT, null);
   const feed = useInfiniteQuery({ ...options, select: feedSelection }, client);
   const { refetch } = feed;
+  useHomeFreshness("Theses", feed.data?.asOf, feed.isRefetchError);
   const loaded = feed.data !== undefined;
   const items = useMemo(() => shownItems(feed.data?.items ?? [], nowMs), [feed.data, nowMs]);
   const viewer = useSocialViewer();

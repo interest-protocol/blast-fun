@@ -1,7 +1,8 @@
 "use client";
 
 import { KitSheet, KitSheetHeader, KitSheetPopup } from "./kit/KitSheet.tsx";
-import { ServiceStatusButton, StatusDetails, StatusIcon } from "./ServiceStatus.tsx";
+import { useServiceNotice, useServiceNotices } from "./service-notices.ts";
+import { ServiceNotices, ServiceStatusButton, StatusDetails, StatusIcon } from "./ServiceStatus.tsx";
 import { online } from "./example-service-health.ts";
 
 export function ServiceSheetExample() {
@@ -13,6 +14,12 @@ export function ServiceSheetExample() {
   </KitSheet>;
 }
 
-export function ServiceDockExample() {
-  return <ServiceStatusButton dock status={{ ...online, prices: "Syncing", warning: "Prices may be delayed", label: "Prices may be delayed", tone: "degraded" }} />;
+export function ServiceRailExample() {
+  return <ServiceNotices><DelayedRail /></ServiceNotices>;
+}
+
+function DelayedRail() {
+  useServiceNotice("Showing last available rankings");
+  const notices = useServiceNotices();
+  return <ServiceStatusButton status={{ ...online, notices, prices: "Syncing", label: "Prices may be delayed", tone: "degraded" }} />;
 }

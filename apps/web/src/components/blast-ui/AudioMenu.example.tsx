@@ -12,7 +12,7 @@ const examples: KitExample[] = [
   },
   {
     id: "audio-menu-dock",
-    title: "Desktop Sound in More",
+    title: "Desktop music toggle on the rail",
     frame: "desktop",
     height: 540,
     render: () => <ShellExample home />,

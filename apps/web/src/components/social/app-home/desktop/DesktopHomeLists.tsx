@@ -30,7 +30,8 @@ import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.
 import { homeCoinKey } from "../../coin-home/home-model";
 import { followedOrder, followingColumn } from "../app-home-following";
 import { statKey, type Trail } from "../app-home-live";
-import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, TrendingDetailsNotice } from "../HomeRetry.tsx";
+import { useTrendingFreshness } from "../use-home-freshness.ts";
+import { canRetryLaunches, HomeRetry, LaunchesFilterFailure } from "../HomeRetry.tsx";
 import { ListEnd } from "../ListEnd.tsx";
 import { FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, SPOKEN_WINDOW } from "../home-coin-view";
@@ -407,6 +408,7 @@ function AllTrending({ board, view, window, tradeHistory, filter, presses, onMor
   const sort = viewSort(view, ctx.home.sort, ctx.home.headerSort);
   const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
   const page = useTrendingPage(window, sort, limit, live, ctx.trading);
+  useTrendingFreshness(page);
   const { rows, entries } = page;
   const { figuresOf, pops, observe } = useRowFigures(rows, { trending: true, window, nowMs: ctx.nowMs, rankMetrics: page.rankMetrics, tradeHistory });
   const kept = entries.filter((row) => passesTrendingFilter(filter, row, figuresOf));
@@ -416,7 +418,6 @@ function AllTrending({ board, view, window, tradeHistory, filter, presses, onMor
   const shownSort = shownTrendingSort(kept, sort, figure);
   const ordered = trendingRows(kept, shownSort, figure);
   return <>
-    <TrendingDetailsNotice stale={page.rankStale} visible={page.failed && kept.some((row) => !("activity" in row))} />
     <PaidTrending until={page.promoted} sourceRanks={page.sourceRanks} nowMs={Math.max(ctx.nowMs, page.promotionClock)}>
       <TrendingList board={board} ctx={ctx} observe={observe} empty={
         page.failed && !page.shownRank ? <EmptyState compact role="alert" title="Trending did not load" />

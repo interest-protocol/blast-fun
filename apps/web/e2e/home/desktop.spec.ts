@@ -273,16 +273,12 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   await page.keyboard.press("Escape");
   await page.getByRole("heading", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
 
-  await moreButton(page).click();
-  assert.equal(await page.getByRole("menuitem", { name: "Sound" }).getAttribute("aria-keyshortcuts"), "K");
-  await page.keyboard.press("Escape");
-
-  // Every key fires.
+  const sound = page.getByRole("button", { name: "Sound", exact: true });
+  assert.equal(await sound.getAttribute("aria-keyshortcuts"), "K");
   await page.locator("body").press("k");
-  const soundDialog = page.getByRole("dialog", { name: "Sound", exact: true });
-  await soundDialog.getByRole("switch", { name: "Background music" }).waitFor();
-  await page.keyboard.press("Escape");
-  await page.locator('[role="dialog"]:has([aria-label="Background music"])').waitFor({ state: "detached" });
+  await sound.and(page.locator('[aria-pressed="true"]')).waitFor();
+  await page.locator("body").press("k");
+  await sound.and(page.locator('[aria-pressed="false"]')).waitFor();
   await page.locator("body").press("u");
   await page.getByRole("radio", { name: "Grid" }).and(page.locator('[aria-checked="true"]')).waitFor();
   await page.locator("body").press("g");
@@ -495,20 +491,20 @@ for (const [pay, currency, amount, balance] of [
 test("desktop: a saved effects opt-in stays silent and Sound only offers music", async (t) => {
   const home = await openHome(t, { frame: "desktop", storage: { [FEEL_SOUND_KEY]: "true" } });
   await home.row("MOON").waitFor();
-  const speaker = moreButton(home.page);
+  const speaker = home.page.getByRole("button", { name: "Sound", exact: true });
+  await waitForDesktopToolbar(home.page);
+  const position = await speaker.boundingBox();
+  assert.equal(await speaker.getAttribute("aria-pressed"), "false");
   await speaker.click();
-  await home.page.getByRole("menuitem", { name: "Sound" }).click();
-  const dialog = home.page.getByRole("dialog", { name: "Sound", exact: true });
-  await dialog.getByRole("switch", { name: "Background music" }).waitFor();
-  assert.equal(await dialog.getByRole("switch").count(), 1);
-  assert.equal(await dialog.getByRole("button", { name: /^Preview / }).count(), 0);
-  assert.equal(await dialog.getByRole("group", { name: "Sound set" }).count(), 0);
-  await home.page.keyboard.press("Escape");
-  await speaker.and(home.page.locator(":focus")).waitFor();
+  await speaker.and(home.page.locator('[aria-pressed="true"]')).waitFor();
+  assert.equal(await home.page.getByRole("dialog").count(), 0);
+  assert.deepEqual(await speaker.boundingBox(), position);
+  await speaker.click();
+  await speaker.and(home.page.locator('[aria-pressed="false"]')).waitFor();
   assert.equal(await home.page.evaluate(key => localStorage.getItem(key), FEEL_SOUND_KEY), "true");
 });
 
-test("desktop: More keeps Sound, service status, feedback and external links", async (t) => {
+test("desktop: More keeps feedback and external links while Sound and service status stay on the rail", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
@@ -524,12 +520,15 @@ test("desktop: More keeps Sound, service status, feedback and external links", a
     assert.equal(await link.getAttribute("target"), "_blank", `${name} opens in a new tab`);
     assert.equal(await link.getAttribute("href"), href);
   }
-  await more.getByRole("menuitem", { name: "Sound" }).waitFor();
+  assert.equal(await more.getByRole("menuitem", { name: /Sound|Service status/ }).count(), 0);
   await more.getByRole("menuitem", { name: "Send feedback" }).waitFor();
-  await more.getByRole("menuitem", { name: /^Service status: / }).click();
-  await page.getByRole("heading", { name: "Service status", exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await moreButton(page).and(page.locator(":focus")).waitFor();
+  const status = page.getByRole("button", { name: "Service status: Services online" });
+  await status.press("Enter");
+  await page.getByRole("heading", { name: "Service status", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await status.and(page.locator(":focus")).waitFor();
   assert.equal(await page.locator("[data-shell-dock] button").count(), 0);
 });
 
@@ -549,9 +548,10 @@ test("desktop: guests can use Hotkeys and Theme from settings and Feedback from 
   assert.equal(await swap.getAttribute("title"), "Swap");
   assert.deepEqual(await rail.boundingBox(), initial);
   assert.equal(await rail.getAttribute("data-open"), null);
+  await rail.getByRole("button", { name: "Service status: Services online" }).waitFor();
   const actions = rail.locator(":is(a,button)[aria-label]:visible");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Home", "Swap", "Leaderboard", "More", "Search",
+    "Home", "Swap", "Leaderboard", "More", "Search", "Sound", "Service status: Services online",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
   assert.equal(await page.locator("[data-header-actions]").getByRole("link", { name: "Notifications" }).getAttribute("href"), "/notifications");

@@ -33,10 +33,6 @@ export function restoreBackgroundMusic() {
   if (enabled) playMusic();
 }
 
-export function pauseBackgroundMusic() {
-  player?.pause();
-}
-
 export function setBackgroundMusic(enabled: boolean) {
   try {
     window.sessionStorage.setItem(MUSIC_KEY, String(enabled));

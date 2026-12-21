@@ -173,10 +173,14 @@ Competitions, Swap, phones and the shared library sheet.
   Keep a quiet Launch shortcut at the left of the desktop dock. Group the
   SUI rate, available balances and Buy preset on the right, under the wallet.
   Available opens Portfolio. Buy preset opens Quick Buy Settings without
-  placing an order. Replace the rate with a warning when data is late.
+  placing an order. Keep the rate in its own space.
   Keep notifications by the account. Theme and keyboard shortcuts belong in
-  the account menu or guest settings. More holds Sound, Service status and
-  Send feedback. Show Pause at the foot of the rail only while music plays.
+  the account menu or guest settings. More holds Send feedback, Docs,
+  How Blast works, X and Telegram alongside Vesting and Airdrop.
+  Pin the music toggle and the service dot at the foot of the rail.
+  Keep the dot in the phone header. Show Home delays and stale data in the
+  dot’s details only. Keep the dot in place through checks, disruptions and
+  recovery. Keep action blockers and retry controls where the user acts.
   History lives in the owner's Profile.
   Reuse Home's header, wallet, profile menu, Swap, Search and Theme picker.
   Use the shared phone navigation below the desktop breakpoint.
@@ -188,7 +192,7 @@ Competitions, Swap, phones and the shared library sheet.
   B edits the buy preset and U switches between SUI and USDC. Hide these
   three actions until the wallet is ready.
   A opens the account menu or guest settings. N opens Notifications,
-  R opens Leaderboard, O opens More and M opens Sound. L opens Launch,
+  R opens Leaderboard, O opens More, M toggles music and H opens Service status. L opens Launch,
   S opens Swap and / opens Search. G switches between list and grid,
   D opens Display and ? opens Hotkeys. Respect custom bindings and keep
   shortcuts quiet in menus, dialogs and text fields. Use arrows to move in

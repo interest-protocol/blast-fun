@@ -24,7 +24,7 @@ import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-tr
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
 import { ShellSwap } from "./app-home/swap/ShellSwap.tsx";
-import { DesktopHealth, useServiceHealth } from "#web/components/blast-ui/ServiceStatus.tsx";
+import { DesktopHealth, ServiceNotices, useServiceHealth } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { shellHeaderSession } from "./use-header-account-state.ts";
@@ -229,6 +229,7 @@ function SocialShellContent({
     <HeldBalanceProvider>
     <HeaderProfilePreview value={previewAvatar}>
     <HeaderExtrasProvider settings={settings}>
+    <ServiceNotices>
     <DesktopHealthProvider>
     <AppShell
       phoneChrome={<ShellPhone trading={trading} />}
@@ -282,6 +283,7 @@ function SocialShellContent({
       <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>
     </AppShell>
     </DesktopHealthProvider>
+    </ServiceNotices>
     </HeaderExtrasProvider>
     </HeaderProfilePreview>
     </HeldBalanceProvider>
@@ -300,7 +302,7 @@ function WalletLinkHost() {
   return <LinkWalletSheet key={session} {...props} />;
 }
 
-/** More and the dock share a health read. Phone chrome owns its own subscription. */
+/** The rail combines the service check with Home data freshness. Phone chrome owns its own subscription. */
 function DesktopHealthProvider({ children }: { children: React.ReactNode }) {
   const { prices } = useHeaderExtras();
   const phone = usePhoneLayout();

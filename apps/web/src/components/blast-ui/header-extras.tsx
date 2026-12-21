@@ -35,7 +35,7 @@ export type HeaderExtras = Readonly<{
   /** A page's back link. */
   lead?: ReactNode;
   prices?: PriceStatus;
-  /** The Sound hotkey in More; absent where the page teaches no letters. */
+  /** The Sound hotkey on the rail; absent where the page teaches no letters. */
   soundKey?: string;
 }>;
 
