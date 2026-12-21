@@ -25,7 +25,7 @@ import { TagButton } from "#web/components/blast-ui/kit/Tag.tsx";
 import { T3 } from "#web/components/blast-ui/motion-tokens.ts";
 import { useExplorerUrl, useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import {
-  allGroupsShare, countLabel, evidenceNote, hasTies, historyLine, largestCluster, linkedHeadline, linkedState, mediumKey, possibleLine, RELATION_LABELS,
+  allGroupsShare, countLabel, evidenceNote, hasTies, historyLine, largestCluster, linkedHeadline, linkedState, mediumKey, possibleLine, sentBothWays, tieLabel,
   serviceStatus, soldFact, soldText, sortedMedium, unlinkedLine, unlinkedStatus, withMapSupply, type LinkedUnits,
 } from "./linked-holders.ts";
 import { share as supplyShare } from "./distribution-model.ts";
@@ -736,6 +736,7 @@ function Inflows({ inflows, units, links, names, dev, limit, children }: Readonl
 
 /** The sentence under a weaker tie's head: what ties them, around which wallet. */
 function relationSentence(group: MediumGroup, names: ReadonlyMap<string, string>, dev: string | null, moved: ReactNode): ReactNode {
+  if (sentBothWays(group)) return "Both wallets sent coins to each other. They may have different owners.";
   const via = group.via === null ? null : <WalletName address={group.via} names={names} dev={dev} />;
   const others = group.members.filter((member) => member !== group.via);
   switch (group.relation) {
@@ -743,8 +744,8 @@ function relationSentence(group: MediumGroup, names: ReadonlyMap<string, string>
     case "received_from": return <>Each got coins from {via} within 3 days.</>;
     case "sent_to": return <>Each sent coins to {via} within 3 days.</>;
     case "pass_through": return <>Coins moved between them through {via}.</>;
-    case "one_way_transfer": return <>{via} sent {moved ?? "coins"} to {others.length === 1 ? <WalletName address={others[0]!} names={names} dev={dev} /> : "the others"}. Nothing came back.</>;
-    case "unvalued_transfer": return "One sent the other a coin with no set price.";
+    case "one_way_transfer": return <>{via} sent {moved ?? "coins"} to {others.length === 1 ? <WalletName address={others[0]!} names={names} dev={dev} /> : "the others"}.</>;
+    case "unvalued_transfer": return "These wallets transferred a coin with no set price.";
     case "busy_holder": return <>{via} has ties to {countWords(others.length, "holder", "holders")}, too many to read as one owner.</>;
   }
 }
@@ -854,8 +855,8 @@ function MediumRows({ links, all, onAll, returnTo, onOpen }: Readonly<{
     {groups.length > 0 ? <ol ref={list} className={styles.clusters} aria-label="Weaker ties">
       {shown.map((group) => <li key={mediumKey(group)}>
         <BoardAction surface="plain" className={styles.tieRow} data-tie={mediumKey(group)} onClick={() => onOpen(group)}
-          aria-label={`${RELATION_LABELS[group.relation]}, ${countWords(group.members.length, "wallet", "wallets")}, holds ${supplyShare(group.balance, links.liveSupply)}`}>
-          <span className={styles.rowName}>{RELATION_LABELS[group.relation]} <span className={styles.tieCount}>· {countWords(group.members.length, "wallet", "wallets")}</span></span>
+          aria-label={`${tieLabel(group)}, ${countWords(group.members.length, "wallet", "wallets")}, holds ${supplyShare(group.balance, links.liveSupply)}`}>
+          <span className={styles.rowName}>{tieLabel(group)} <span className={styles.tieCount}>· {countWords(group.members.length, "wallet", "wallets")}</span></span>
           <span className={styles.figure}>{supplyShare(group.balance, links.liveSupply)}</span>
         </BoardAction>
       </li>)}
@@ -897,7 +898,7 @@ function WalletStatus({ links, holder, onOpenTie }: Readonly<{
   return <ul className={styles.ties} aria-label="Weaker ties">
     {ties.map((group) => <li key={mediumKey(group)}>
       <BoardAction surface="plain" className={styles.tieRow} onClick={() => onOpenTie(group)}>
-        <span className={styles.rowName}>Weaker tie · {RELATION_LABELS[group.relation]} <span className={styles.tieCount}>· {countWords(group.members.length, "wallet", "wallets")}</span></span>
+        <span className={styles.rowName}>Weaker tie · {tieLabel(group)} <span className={styles.tieCount}>· {countWords(group.members.length, "wallet", "wallets")}</span></span>
         <span className={styles.figure}>{supplyShare(group.balance, links.liveSupply)}</span>
       </BoardAction>
     </li>)}

@@ -182,7 +182,7 @@ export function historyLine(links: CoinLinks): string | null {
     const partial = history?.partial ? ` · ${history.partial} partial` : "";
     const hours = history?.asOfMs == null ? 0 : (links.timestampMs - history.asOfMs) / HOUR_MS;
     const age = hours < 36 ? "" : ` · Oldest read ${Math.floor(hours / 24)}d ago`;
-    return `Wallets read ${read} of ${links.holders.length}${partial}${age} · No coin history`;
+    return `Wallets read ${read} of ${links.holders.length}${partial}${age} · No balance history`;
   }
   if (history === null || history.watched === 0) return null;
   if (history.pending > 0) return `Wallet history: ${history.complete + history.partial} of ${history.watched} read`;
@@ -197,14 +197,40 @@ export function serviceStatus(holder: LinkedHolder): string | null {
 }
 
 /** A weaker tie's row label. */
-export const RELATION_LABELS: Readonly<Record<MediumRelation, string>> = {
+const RELATION_LABELS: Readonly<Record<MediumRelation, string>> = {
   same_funder: "Same funder", received_from: "Same sender", sent_to: "Same receiver", pass_through: "Through one wallet",
-  one_way_transfer: "One-way send", unvalued_transfer: "Sent another coin", busy_holder: "Busy wallet",
+  one_way_transfer: "Direct send", unvalued_transfer: "Sent another coin", busy_holder: "Busy wallet",
 };
+
+// Two direct transfer categories can describe the same pair. Keep the
+// receipts together without changing ownership grades or adding shares.
+function directPair(group: MediumGroup): boolean {
+  return group.members.length === 2 && (group.relation === "one_way_transfer" || group.relation === "unvalued_transfer");
+}
+
+export function sentBothWays(group: MediumGroup): boolean {
+  if (!directPair(group)) return false;
+  const [a, b] = group.members;
+  return group.proofs.some((leg) => leg.from === a && leg.to === b)
+    && group.proofs.some((leg) => leg.from === b && leg.to === a);
+}
+
+export function tieLabel(group: MediumGroup): string {
+  return sentBothWays(group) ? "Both sent" : RELATION_LABELS[group.relation];
+}
 
 /** A weaker tie held across refreshes (ids are per answer): its relation, wallet and members. */
 export function mediumKey(group: MediumGroup): string {
-  return [group.relation, group.via ?? "", ...[...group.members].sort()].join("|");
+  const members = [...group.members].sort();
+  return directPair(group) ? ["pair", ...members].join("|") : [group.relation, group.via ?? "", ...members].join("|");
+}
+
+function combinePair(prior: MediumGroup, group: MediumGroup): MediumGroup {
+  const primary = group.relation === "one_way_transfer" ? group : prior;
+  return {
+    ...primary, id: Math.min(group.id, prior.id), coinType: null,
+    proofs: [...prior.proofs, ...group.proofs].sort((a, b) => a.timestampMs - b.timestampMs),
+  };
 }
 
 const PROOF_SHOWN = 10;
@@ -216,9 +242,16 @@ const PROOF_SHOWN = 10;
  */
 export function sortedMedium(links: CoinLinks): MediumGroup[] {
   const balances = new Map(links.holders.map((holder) => [holder.address, holder.balance]));
+  const pairs = new Map<string, MediumGroup>();
   const hubs = new Map<string, MediumGroup>();
   const rest: MediumGroup[] = [];
   for (const group of links.mediumGroups) {
+    if (directPair(group)) {
+      const key = mediumKey(group);
+      const prior = pairs.get(key);
+      pairs.set(key, prior ? combinePair(prior, group) : group);
+      continue;
+    }
     if (group.relation !== "busy_holder" || group.via === null) {
       rest.push(group);
       continue;
@@ -236,7 +269,7 @@ export function sortedMedium(links: CoinLinks): MediumGroup[] {
       proofs: [...seen.proofs, ...group.proofs].slice(0, PROOF_SHOWN),
     });
   }
-  return [...rest, ...hubs.values()].sort((a, b) => (a.shareBps === b.shareBps ? a.id - b.id : a.shareBps > b.shareBps ? -1 : 1));
+  return [...rest, ...pairs.values(), ...hubs.values()].sort((a, b) => (a.shareBps === b.shareBps ? a.id - b.id : a.shareBps > b.shareBps ? -1 : 1));
 }
 
 /** Weaker ties exist, listed or left out of the answer. */

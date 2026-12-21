@@ -4,7 +4,7 @@ import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-con
 import { evidenceFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
 import {
   LINKED_BANDS, countLabel, evidenceNote, hasTies, historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, serviceStatus,
-  sortedMedium, unlinkedLine, unlinkedStatus, withMapSupply, bundleFact,
+  sortedMedium, tieLabel, unlinkedLine, unlinkedStatus, withMapSupply, bundleFact,
 } from "./linked-holders.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
 import { SERVICE_KINDS } from "@blast/core/modules/launchpad-contract/links.ts";
@@ -164,7 +164,7 @@ test("listed wallets show coverage gaps without scoring an unknown history", () 
   const read = { links: snapshot, failed: false, pending: false, retry: () => {}, updatedAt: null };
   assert.equal(linkedCheckState(read), "none");
   assert.equal(bundleFact(read), null);
-  assert.equal(historyLine(snapshot), "Wallets read 4 of 200 · 1 partial · No coin history");
+  assert.equal(historyLine(snapshot), "Wallets read 4 of 200 · 1 partial · No balance history");
   assert.equal(linkedHeadline(snapshot), "No links found in available receipts");
   assert.equal(unlinkedLine(snapshot), null);
   assert.equal(linkedHeadline({ ...snapshot, history: null }), "Wallet history unavailable");
@@ -180,4 +180,28 @@ test("listed wallets show coverage gaps without scoring an unknown history", () 
   assert.equal(linkedHeadline(display), "Largest linked group holds 25%");
   assert.equal(withMapSupply(display, "900"), display);
   assert.equal(bundleFact({ ...read, links: display }), null);
+});
+
+test("a SUI payment and a reverse token send share one weaker tie and both receipts", () => {
+  const full = evidenceFixture({ groups: [] });
+  const send = full.mediumGroups.find((group) => group.relation === "one_way_transfer")!;
+  const leg = send.proofs[0]!;
+  const back = { ...leg, from: leg.to, to: leg.from, coinType: full.coin, timestampMs: leg.timestampMs - 50 };
+  const reverse = { ...send, id: 8, relation: "unvalued_transfer" as const, via: null, coinType: full.coin,
+    members: [...send.members].reverse(), proofs: [back] };
+  for (const mediumGroups of [[send, reverse], [reverse, send]]) {
+    const ties = sortedMedium({ ...full, mediumGroups });
+    assert.equal(ties.length, 1);
+    const pair = ties[0]!;
+    assert.equal(tieLabel(pair), "Both sent");
+    assert.equal(mediumKey(pair), mediumKey(send));
+    assert.deepEqual(pair.proofs, [back, leg]);
+    assert.deepEqual([pair.balance, pair.shareBps], [send.balance, send.shareBps]);
+  }
+  assert.equal(tieLabel(send), "Direct send");
+  const same = { ...reverse, proofs: [{ ...leg, coinType: full.coin }] };
+  const outside = { ...send, via: "outside", relation: "same_funder" as const };
+  const separate = sortedMedium({ ...full, mediumGroups: [send, same, outside] });
+  assert.equal(separate.length, 2);
+  assert.deepEqual(separate.map(tieLabel).sort(), ["Direct send", "Same funder"]);
 });
