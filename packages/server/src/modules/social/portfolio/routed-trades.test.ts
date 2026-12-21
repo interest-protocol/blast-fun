@@ -4,6 +4,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import { createSocialRouteKit } from "../route-kit/route.ts";
+import { bundleReader } from "./routed-bundle.ts";
 import { historyPage, historyReader } from "./routed-history.ts";
 import { readReceipt, reconcileSwap, ROUTER_EVENT } from "./reconcile-swap.ts";
 import { archiveReader, createRoutedTradesRoute, routedPage } from "./routed-trades.ts";
@@ -107,7 +108,7 @@ test("visibility before cache, shared concurrent loads, scoped pagination and er
     return before ? { errors: [{}] } : result(tx());
   });
   const read = (suffix = "") => handler(new Request(origin + "/api/social/wallets/" + address + "/routed-trades" + suffix), testClient("203.0.113.9"));
-  for (const arg of ["?other=1", "?before=" + zero + ".abc", "?before=" + address + ".!", "?before=x&before=y"]) {
+  for (const arg of ["?other=1", "?bundle=1", "?bundle=2&history=5", "?bundle=1&history=5&before=x", "?before=" + zero + ".abc", "?before=" + address + ".!", "?before=x&before=y"]) {
     assert.equal((await read(arg)).status, 400);
   }
   assert.deepEqual(calls, []);
@@ -285,4 +286,64 @@ test("an overflowing checkpoint is served entirely by the next page", async () =
   assert.equal(page.next, address + ".41");
   assert.equal(page.trades.length, 1);
   assert.equal(page.skipped, 0);
+});
+
+function head(next: string | null = address + ".42") {
+  return { scope: "single_router_history" as const, through: 50, address, trades: [], skipped: 0, next };
+}
+
+test("bundle uses an exact checkpoint once, preserving the excluded floor time and evidence", async () => {
+  const prior = tx();
+  prior.digest = "1".repeat(31) + "2";
+  prior.effects.checkpoint.sequenceNumber = 20;
+  prior.effects.timestamp = "2026-09-10T00:01:02.345Z";
+  const valid = { checkpoint: "42", floor_cp: "20", proof: tx() };
+  let reads = 0;
+  const bundle = bundleReader(() => {
+    reads++;
+    return replica([valid, valid, { ...valid, checkpoint: "20", proof: prior }])();
+  });
+  const start = head();
+  const [first, second] = await Promise.all([bundle(start), bundle(start)]);
+  assert.deepEqual(first, second);
+  assert.equal(first.indexed.length, 1);
+  assert.equal(first.indexed[0]?.next, address + ".20");
+  assert.equal(first.indexed[0]?.skipped, 1);
+  assert.deepEqual(first.indexed[0]?.trades, [readReceipt(tx(), address)]);
+  assert.equal(first.before_ms, Date.parse(prior.effects.timestamp));
+  assert.equal(start.trades.length, 0);
+  assert.equal((await bundle({ ...start, through: 51 })).indexed.length, 1);
+  assert.equal(reads, 1);
+});
+
+test("bundle cannot skip an opaque cursor, an incomplete interval, or an overlapping receipt", async () => {
+  const valid = { checkpoint: "42", floor_cp: "0", proof: tx() };
+  let reads = 0;
+  const bundle = bundleReader(() => replica(++reads === 1 ? [] : [valid])());
+  for (const token of [null, address + ".42.opaque", address + ".60", zero + ".42"]) {
+    assert.equal((await bundle(head(token))).indexed.length, 0);
+  }
+  assert.equal(reads, 0);
+  assert.deepEqual(await bundle(head()), { head: head(), indexed: [], before_ms: null });
+  assert.equal((await bundle(head())).indexed.length, 1);
+  assert.equal((await bundle({ ...head(), trades: [readReceipt(tx(), address)!] })).indexed.length, 0);
+  assert.equal(reads, 2);
+});
+
+test("a contradictory excluded proof cannot claim the start was reached", async () => {
+  for (const [id, timestamp] of [
+    [digest, "2026-09-10T00:01:02.345Z"],
+    ["1".repeat(31) + "2", "2026-12-10T00:01:02.345Z"],
+    ["1".repeat(31) + "2", "1970-01-01T00:00:00.000Z"],
+  ] as const) {
+    const prior = tx();
+    prior.digest = id;
+    prior.effects.checkpoint.sequenceNumber = 20;
+    prior.effects.timestamp = timestamp;
+    const bundle = bundleReader(replica([{ checkpoint: "42", floor_cp: "20", proof: tx() },
+      { checkpoint: "20", floor_cp: "20", proof: prior }]));
+    const response = await bundle(head());
+    assert.equal(response.before_ms, null);
+    assert.equal(response.indexed[0]?.next, address + ".20");
+  }
 });
