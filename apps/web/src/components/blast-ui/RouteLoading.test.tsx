@@ -19,6 +19,14 @@ import WalletLoading from "#web/app/(app)/(social)/wallet/[address]/loading.tsx"
 import { ProfileLoading } from "#web/app/(app)/(social)/crew/_profile/ProfileLoading.tsx";
 import { FeedSkeleton } from "#web/components/social/FeedSkeleton.tsx";
 import { PostLoading } from "#web/components/social/post/PostLoading.tsx";
+import { TelegramPanel } from "./TelegramPanel.tsx";
+
+test("Telegram reserves the account details and action without offering a connection during a read", () => {
+  const pending = JSDOM.fragment(renderToStaticMarkup(<TelegramPanel step="loading" />));
+  assert.equal(pending.querySelector("h1")?.textContent, "Blast on Telegram");
+  assert.ok(pending.querySelector('[aria-busy="true"][aria-label="Checking your account"]'));
+  assert.equal(pending.querySelector("button, a"), null);
+});
 
 test("the pending wallet reserves its trading record and trades without account actions or follower counts", () => {
   const html = renderToStaticMarkup(<WalletLoading />);
