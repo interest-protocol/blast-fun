@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { atomsGrouped, HIDDEN_AMOUNT, shortAddress } from "@blast/core/web/format.ts";
+import { atomsGrouped, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
+import { holderAddress } from "./holder-address.ts";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { useShellPrefs } from "../../use-shell-prefs.ts";
 import { CopyValue } from "../../kit/CopyValue.tsx";
@@ -24,7 +25,7 @@ function DevBalance({ dev }: Readonly<{ dev: DevHolding }>) {
   const amount = atomsGrouped(dev.balance, dev.decimals);
   return <div className={styles.devHolding}>
     <div><strong>Dev holding</strong>
-      <CopyAddress inline name={shortAddress(dev.address)} value={dev.address} copyLabel="Copy dev wallet address" />
+      <CopyAddress inline name={holderAddress(dev.address)} value={dev.address} copyLabel="Copy dev wallet address" />
     </div>
     <div>{amountsHidden ? HIDDEN_AMOUNT : <CopyValue label="dev balance" value={amount}>
       {compactBalance(amount)}
