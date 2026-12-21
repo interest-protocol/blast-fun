@@ -190,6 +190,7 @@ test("the public first view reserves the shell and shows a real receipt before a
       receipts={JSON.stringify(seed.receipts)} nowMs={end} />
   </WalletStart>));
   assert.doesNotMatch(html, />Account</);
+  assert.match(html, /<noscript>.*href="\?nojs=1".*<\/noscript>.*inert=""/s);
   assert.match(html, /inert=""/);
   assert.match(html, /hidden="" data-wallet-preview=""/);
   assert.match(html, /elementtiming="wallet-trade"/);

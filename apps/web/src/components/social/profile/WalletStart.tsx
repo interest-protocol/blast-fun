@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, type ReactNode } from "react";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import styles from "#web/components/blast-ui/AppShell.module.css";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
@@ -12,6 +13,7 @@ export const WalletPreview = createContext(false);
 export function WalletStart({ app, children }: Readonly<{ app: ReactNode; children: ReactNode }>) {
   if (useHydrated()) return app;
   return <WalletPreview value>
+    <noscript><KitButtonLink href="?nojs=1" prefetch={false}>Open wallet without JavaScript</KitButtonLink></noscript>
     <div className={styles.shell} data-no-aside="" data-wallet-start="" inert>
       <div className={styles.phoneChrome} data-kit="">
         <PhoneHeader accountState="loading" homeHref={HOME_PATH} wallet={null} />
