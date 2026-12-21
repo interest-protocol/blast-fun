@@ -33,7 +33,7 @@ import { TOP_COINS_MARKET_TTL_MS, readTopCoins, type HappeningDatabase, type Top
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { HAS_WALLET_SERVICES_SQL } from "@blast/server/modules/social/home/sql.ts";
 import { saleMetadataJoinSql } from "@blast/server/modules/social/sales/store.ts";
-import { TEST_SUI_COIN_TYPES_SQL } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
+import { liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { DISCOVERY_PARTICIPANT_CAP, DISCOVERY_PRESALE_GOAL_FRACTION, DISCOVERY_VOLUME_CAP, DISCOVERY_WEIGHTS } from "@blast/core/modules/social/discovery/relevance.ts";
 import { readSteps } from "@blast/server/modules/social/read-steps.ts";
@@ -204,7 +204,7 @@ FROM (
     AND p.quote_type = a.quote_type
   WHERE a.venue = 'blast_curve' AND a.kind = ANY($4::text[]) AND a.actor IS NOT NULL AND a.quote_amount > 0
     AND a.timestamp_ms > $1::bigint AND a.timestamp_ms <= $2::bigint AND a.checkpoint <= $3::bigint
-    AND p.quote_type NOT IN (${TEST_SUI_COIN_TYPES_SQL}) AND p.coin_type NOT IN (${TEST_SUI_COIN_TYPES_SQL})
+    AND p.quote_type IS NOT NULL AND ${liveOriginSql("p.coin_type", "p.quote_type")}
   GROUP BY a.coin_type HAVING bool_or(NOT ${TINY})
   ORDER BY ${breadthSql(`count(DISTINCT a.actor) FILTER (WHERE NOT ${TINY})`)}
     + ${DISCOVERY_WEIGHTS.activity} * ${logSql("sum(a.usd_value)", DISCOVERY_VOLUME_CAP)}

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
-import { TEST_SUI_COIN_TYPES_SQL } from "../read-model/blast-launch-coins.ts";
+import { liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
@@ -473,7 +473,7 @@ export async function readHomeTraders(db: ReadableDatabase, window: HomeV1Window
 
   const request = { span, bounds, kinds: visibleKinds(context.hiddenKinds), sales: { kind: "all" } as const, actors: { kind: "everyone" } as const };
   const liveSales = context.liveMarkets
-    ? `AND w.sale_coin NOT IN (${TEST_SUI_COIN_TYPES_SQL}) AND coalesce(w.sale_quote NOT IN (${TEST_SUI_COIN_TYPES_SQL}), true)` : "";
+    ? `AND ${liveOriginSql("w.sale_coin", "w.sale_quote")}` : "";
   const selectedIds = selected.map((trader) => accountByKey.get(trader.key)!);
   const grouped = new Params();
   const groupedIds = grouped.add(selectedIds);

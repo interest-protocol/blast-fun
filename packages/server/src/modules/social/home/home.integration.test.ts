@@ -1586,7 +1586,8 @@ test("uncached market reads also mark exclusions only for opted-in clients", { s
 
 test("by_coin distinguishes test markets from unknown keys only on request, including cache hits", { skip }, () =>
   withFixture(async ({ admin, coins }) => {
-    const { rows } = await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1 WHERE presale_id=$2 RETURNING sale_token", [TEST_SUI_COIN_TYPES[1], P.orbit]);
+    const quote = TEST_SUI_COIN_TYPES[1]!.replace(/^0x[0-9a-f]+/, address => "0x" + address.slice(2).toUpperCase());
+    const { rows } = await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1 WHERE presale_id=$2 RETURNING sale_token", [quote, P.orbit]);
     const excluded = [P.orbit, rows[0].sale_token, CREATE_TEST_SUI_QUOTE_TYPE];
     const unknown = "0x" + "e".repeat(64);
     const path = "?by_coin=1&presale=" + [...excluded, unknown, P.halo].map(encodeURIComponent).join("&presale=");
