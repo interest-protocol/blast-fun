@@ -40,6 +40,11 @@ function routeSeed(value: unknown, address: string, cut: string, end: number): H
   return page;
 }
 
+/** A prepared route can sit in the browser longer than the public read is valid. */
+export function freshWalletRead(readAt: number, now: number) {
+  return now - readAt < 60_000 && readAt <= now + 1_000;
+}
+
 /** Only an exact public month can supply the initial receipt queries. Drop a bad side independently. */
 export function parseWalletSnapshot(raw: unknown, address: string, now: number) {
   const snapshot = z.strictObject({
@@ -48,7 +53,7 @@ export function parseWalletSnapshot(raw: unknown, address: string, now: number) 
     direct: z.unknown(),
     routes: z.unknown(),
   }).safeParse(raw).data;
-  if (!snapshot || now - snapshot.read_at_ms >= 60_000 || snapshot.read_at_ms > now + 1_000) return;
+  if (!snapshot || !freshWalletRead(snapshot.read_at_ms, now)) return;
   const { month, read_at_ms } = snapshot;
   const { checkpoint, as_of_ms } = month.pnl.wallet_sync;
   if (!checkpoint || !as_of_ms || month.start_ms !== as_of_ms - 30 * 86_400_000) return;

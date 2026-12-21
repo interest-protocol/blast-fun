@@ -1,3 +1,5 @@
+import { isSuiAddress } from "@blast/core/lib/sui/ids.ts";
+import { SOCIAL_PAGE_PATHS } from "@blast/core/lib/social-page-routes.ts";
 import { staleSession, usesBrowserSession } from "#web/lib/browser-session.ts";
 import { referralCallsign, REFERRAL_COOKIE, REFERRAL_MAX_AGE } from "@blast/core/modules/social/referrals/contracts.ts";
 import { NextResponse, userAgent, type NextRequest, type ProxyConfig } from "next/server";
@@ -227,6 +229,16 @@ function sharedPageAnswer(request: NextRequest): NextResponse | "render-not-foun
   return internal ? "render-not-found" : null;
 }
 
+// Defer only the account header of a plain public wallet document.
+// Keep server identity on redirects, no-script reloads and client transitions.
+function markWalletDocument(request: NextRequest, headers: Headers) {
+  const { pathname, search } = request.nextUrl;
+  const prefix = SOCIAL_PAGE_PATHS.wallet + "/";
+  if (request.method !== "GET" || search || headers.has("rsc") || !pathname.startsWith(prefix)) return;
+  const address = pathname.slice(prefix.length);
+  if (isSuiAddress(address)) headers.set("x-blast-wallet-document", "1");
+}
+
 function routeRequest(request: NextRequest, nonce: string): NextResponse {
   if ((request.nextUrl.pathname === "/telegram" || request.nextUrl.pathname === "/api/social/telegram") && !webConfig().telegramEnabled) {
     return applyBrowserSecurity(notFound(request.nextUrl.pathname), nonce);
@@ -237,6 +249,7 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
   // Only the proxy's own profile rewrite sets the marker; a client-sent one is never forwarded.
   requestHeaders.delete(PROFILE_REWRITE_HEADER);
   requestHeaders.delete("x-blast-home-document");
+  requestHeaders.delete("x-blast-wallet-document");
   const plainHeaders = new Headers(requestHeaders);
   // The dev component catalog sits in the retired `/dev` namespace, which
   // stays not-found wherever the catalog is off (production).
@@ -268,6 +281,7 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
     return applyBrowserSecurity(NextResponse.next({ request: { headers: plainHeaders } }), null);
   }
   if (decision === "allow") {
+    markWalletDocument(request, requestHeaders);
     return applyBrowserSecurity(
       pnlCardRedirect(request) ?? NextResponse.next({ request: { headers: requestHeaders } }),
       nonce,

@@ -186,6 +186,7 @@ function withWallet(raw: string, people: readonly SearchPanelRow[]): readonly Se
   return [{
     key: `w:${address}`,
     href: walletPagePath(address),
+    prefetch: true,
     face: { kind: "person", name, toneKey: address },
     name,
     sub: "Wallet profile",

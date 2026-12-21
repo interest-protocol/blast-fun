@@ -218,6 +218,7 @@ test("a full Sui address opens a public wallet without an account or a saved rec
     assert.deepEqual(rememberPick(store(), [], row), []);
     const filled = panelGroups({ ...input, topic, people: rows(9, "p") })[0]!;
     assert.equal(filled.rows[0]?.href, row.href);
+    assert.deepEqual(filled.rows.filter(option => option.prefetch), [row]);
     assert.equal(filled.rows.length, topic === "all" ? 3 : 8);
   }
   for (const topic of ["coins", "posts"] as const) assert.deepEqual(panelGroups({ ...input, topic }), []);

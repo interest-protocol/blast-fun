@@ -35,6 +35,9 @@ export async function readHeaderSession(
   readMe: (request: Request) => Promise<Response>,
   privyEnabled: boolean,
 ): Promise<HeaderAccountRead | null> {
+  // The proxy strips this marker everywhere else. A null seed leaves the
+  // account pending until SocialSession resolves it through the usual me read.
+  if (request.headers.get("x-blast-wallet-document") === "1") return null;
   const cookieHeader = request.headers.get("cookie") ?? "";
   const selection = selectedAccountSession(cookieHeader);
   const usePrivy = privyEnabled && selection !== "wallet";

@@ -233,3 +233,16 @@ test("a Privy access or session cookie, and only that, starts Privy's SDK with t
   assert.equal(has("theme=dark;privy-token=a.b.c"), true);
   assert.equal(has("privy-caid=x; not-privy-token=y; privy-tokens=z"), false);
 });
+
+test("a public wallet document leaves either account to the browser without seeding a signed-out header", async () => {
+  for (const cookie of [`privy-token=${await token()}`, `blast_active_account=wallet; __Host-blast_wallet=${walletToken}`]) {
+    const headers = { cookie, "x-blast-wallet-document": "1" };
+    let reads = 0;
+    const result = await readHeaderSession(new Request(`${origin}/api/social/me`, { headers }), async () => {
+      reads++;
+      return new Response(null, { status: 401 });
+    }, true);
+    assert.equal(reads, 0);
+    assert.equal(result, null);
+  }
+});
