@@ -124,10 +124,14 @@ test("the public month opens combined receipts while other histories remain opt-
   const head = range(20, "example", 18);
   const route = joinBundle({ head, indexed: [range(18, "older", 10)], before_ms: start }, payer, 20);
   const seed = (key: readonly unknown[], page: unknown) => client.setQueryData(key, { pages: [page], pageParams: [null] });
-  seed([...queryKeys.wallets.read(payer, "trades"), "20"], { trades: [], next: null });
   seed([...queryKeys.wallets.read(payer, "routed-trades"), "20", "month"], route);
   const render = (month: boolean) => renderToStaticMarkup(withQueryClient(client,
     <WalletHistory address={payer} month={month} cut="20" start={start} end={start + 20} />));
+  const early = render(true);
+  assert.match(early, /role="status" class="sr-only">Reading trades/);
+  assert.match(early, /Start reached/);
+  seed([...queryKeys.wallets.read(payer, "trades"), "20"], { trades: [], next: null });
+  assert.doesNotMatch(render(true), /Reading trades/);
   assert.match(render(true), /Start reached/);
   assert.doesNotMatch(render(true), /Load 30 days|Older swaps/);
   assert.match(render(false), /No Blast trades this period/);
