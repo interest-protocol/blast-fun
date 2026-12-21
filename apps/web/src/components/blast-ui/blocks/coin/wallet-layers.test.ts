@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { evidenceFixture, linksFixture } from "./linked-holders.example-data.ts";
 import { flowStrength } from "./wallet-connections.ts";
-import { DEFAULT_LAYERS, trailBalances, walletTrail, type Flow } from "./wallet-layers.ts";
+import { DEFAULT_LAYERS, groupPreview, secondHop, trailBalances, walletTrail, type Flow } from "./wallet-layers.ts";
 import { paymentRows, SUI } from "./wallet-activity.ts";
 
 const full = evidenceFixture();
@@ -64,4 +64,25 @@ test("a sender must be debited in the same asset as the direct recipient", () =>
     { address: "other", amount: "123", coinType: full.coin },
   ] };
   assert.deepEqual(paymentRows(tx).map(row => [row.from, row.to, row.amount]), [[a, b, 9n]]);
+});
+
+test("the first funder can also be a recipient with their own second hop", () => {
+  const links = linksFixture([]);
+  const rows = [send("p", "a", "funded"), send("a", "p")];
+  const view = walletTrail(links, ["a"], deep, rows);
+  assert.deepEqual(view.members, ["a", "p"]);
+  assert.deepEqual(secondHop(view, deep, new Set()), [
+    { address: "p", upstream: true, before: 12 }, { address: "p", upstream: false },
+  ]);
+});
+
+test("the closed row includes a mapped funder's coins and excludes unavailable balances", () => {
+  const links = linksFixture([[0, 1]]);
+  const group = links.clusters[0]!;
+  const holders = links.holders.map((h, i) => i === 0 ? { ...h, funder: { ...source, address: links.holders[2]!.address, isHolder: true } } : h);
+  const preview = groupPreview({ ...links, holders }, group.members);
+  assert.equal(preview.balance, group.balance + holders[2]!.balance);
+  assert.equal(preview.members.length, 3);
+  assert.equal(preview.missing, 0);
+  assert.equal(groupPreview(full, [a, b]).missing, 1);
 });

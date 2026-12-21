@@ -9,7 +9,7 @@ import { zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { readFunderBalance, SUI } from "./wallet-activity.ts";
-import { DEFAULT_LAYERS, flowKey, walletTrail, type Layers, type Flow } from "./wallet-layers.ts";
+import { DEFAULT_LAYERS, flowKey, groupPreview, type Layers, type Flow } from "./wallet-layers.ts";
 import { useWalletTrail } from "./use-wallet-trail.ts";
 import { LayerControls, WalletTiers } from "./WalletTiers.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -647,6 +647,11 @@ export function WalletName({ address, names, dev, copy = false }: Readonly<{
   </span>;
 }
 
+function previewShare(trail: ReturnType<typeof groupPreview>, supply: bigint) {
+  const held = supplyShare(trail.balance, supply);
+  return trail.missing && held !== NO_VALUE ? held + "*" : held;
+}
+
 /** The group rows: one grid so every Holds and Sold figure lines up, a dash where one is missing. */
 function ClusterRows({ links, series, fresh, returnTo, onOpen }: Readonly<{
   links: CoinLinks; series: ReadonlyMap<number, string>; fresh: Fresh;
@@ -665,19 +670,21 @@ function ClusterRows({ links, series, fresh, returnTo, onOpen }: Readonly<{
     <ol ref={list} className={styles.clusters} aria-label="Connected wallets">
       {links.clusters.map((cluster) => {
         const anchor = cluster.members[0]!;
-        const trail = walletTrail(links, cluster.members, DEFAULT_LAYERS);
+        const trail = groupPreview(links, cluster.members);
+        const held = previewShare(trail, links.liveSupply);
         const strength = trail.rows.length ? flowStrength(trail.rows) : connectionStrength(cluster);
         return <li key={anchor}>
           <BoardAction surface="plain" className={styles.row} data-anchor={anchor} onClick={() => onOpen(cluster)}
-            aria-label={`${countWords(trail.members.length, "wallet", "wallets")}, holds ${supplyShare(cluster.balance, links.liveSupply)} of supply, sold ${soldText(cluster.soldBps)} of purchases, ${strength} connection`}>
+            aria-label={`${countWords(trail.members.length, "wallet", "wallets")}, holds ${held} of supply, sold ${soldText(cluster.soldBps)} of purchases, ${strength} connection`}>
             <span className={styles.swatch} data-series={series.get(cluster.id) ?? "rest"} aria-hidden="true" />
             <span className={styles.rowName}>{countWords(trail.members.length, "wallet", "wallets")}<span className={styles.strength}>{strength}</span></span>
-            <span className={styles.figure} data-new={fresh.held.has(anchor) ? "" : undefined}>{supplyShare(cluster.balance, links.liveSupply)}</span>
+            <span className={styles.figure} data-new={fresh.held.has(anchor) ? "" : undefined}>{held}</span>
             <span className={styles.figure} data-new={fresh.sold.has(anchor) ? "" : undefined}>{soldText(cluster.soldBps)}</span>
           </BoardAction>
         </li>;
       })}
     </ol>
+    {links.clusters.some(group => groupPreview(links, group.members).missing) && <p className={styles.note}>* Known balances. Open a group to check funders.</p>}
   </div>;
 }
 
@@ -825,7 +832,7 @@ type GroupProps = Readonly<{
 function walletRole(address: string, dev: string | null, trail?: ReturnType<typeof useWalletTrail>) {
   if (address === dev) return "DEV";
   switch (trail?.tiers.get(address)) {
-    case -2: return "Funder · 2";
+    case -2: return trail.rows.some(row => row.observed && row.from === address) ? "Earlier sender" : "Funder · 2";
     case -1: return trail.rows.some(row => row.observed && row.from === address) ? "Earlier sender" : "First funder";
     case 1: return "Recipient";
     case 2: return "Recipient · 2";
@@ -1073,17 +1080,19 @@ function MediumRows({ links, all, onAll, returnTo, onOpen }: Readonly<{
     {groups.length > 0 ? <div className={styles.tieHead} aria-hidden="true"><span>Tie</span><span>Holds</span></div> : null}
     {groups.length > 0 ? <ol ref={list} className={styles.clusters} aria-label="Other ties">
       {shown.map((group) => {
-        const trail = walletTrail(links, group.members, DEFAULT_LAYERS);
+        const trail = groupPreview(links, group.members);
+        const held = previewShare(trail, links.liveSupply);
         const wallets = countWords(trail.members.length, "wallet", "wallets");
         return <li key={mediumKey(group)}>
         <BoardAction surface="plain" className={styles.tieRow} data-tie={mediumKey(group)} onClick={() => onOpen(group)}
-          aria-label={`${tieLabel(group)}, ${wallets}, holds ${supplyShare(group.balance, links.liveSupply)}`}>
+          aria-label={`${tieLabel(group)}, ${wallets}, holds ${held}`}>
           <span className={styles.rowName}>{tieLabel(group)} <span className={styles.tieCount}>· {wallets}</span><span className={styles.strength}>{flowStrength(trail.rows)}</span></span>
-          <span className={styles.figure}>{supplyShare(group.balance, links.liveSupply)}</span>
+          <span className={styles.figure}>{held}</span>
         </BoardAction>
       </li>;
       })}
     </ol> : null}
+    {shown.some(group => groupPreview(links, group.members).missing) && <p className={styles.note}>* Known balances. Open a tie to check funders.</p>}
     {groups.length > shown.length ? <BoardAction surface="plain" className={styles.more} onClick={more}>Show {groups.length - shown.length} more</BoardAction> : null}
     <Omitted count={links.mediumGroupsOmitted} one={groups.length > 0 ? "more" : "other tie"} many={groups.length > 0 ? "more" : "other ties"} />
   </div>;
@@ -1473,8 +1482,7 @@ function useLayers(shown: CoinLinks, group: HolderCluster | MediumGroup | null, 
 }
 
 function globalRoots(links: CoinLinks) {
-  const members = new Set([...links.clusters, ...links.mediumGroups].flatMap(group => group.members));
-  return links.holders.filter(holder => !holder.service && (!members.size || members.has(holder.address))).map(holder => holder.address);
+  return links.holders.filter(holder => !holder.service).map(holder => holder.address);
 }
 
 function arrowAmount(row: Flow, units: LinkedUnits, links: CoinLinks) {
@@ -1531,24 +1539,22 @@ function TrailDetail({ links, units, names, dev, member, onMember, view, focus, 
   view: ActiveTrail; focus: (address?: string) => void; center?: string; group: TrailProps["group"];
 }>) {
   const visible = view.rows.filter(row => memberDirection(row, member));
+  const via = missingProofs(group, view, member, center);
   const strength = view.rows.length ? flowStrength(view.rows) : "Limited history";
-  const head = center ? "Tracing " + holderAddress(center) : "Connected wallets";
+  const head = center ? "Tracing " + holderAddress(center) : group ? "Connected wallets" : "Wallets shown";
   return <div className={styles.detail}>
     <div className={styles.detailHead}>
       <span className={styles.rowName}>{head} · {view.members.length}</span>
       <span className={styles.grade}>{strength}</span>
     </div>
-    <div className={styles.trailShare}>
-      <b>{supplyShare(view.balance, links.liveSupply)}</b> {view.missing ? "known share" : "of supply"}
-      {center && <KitButton size="sm" variant="text" onClick={() => focus()}>Reset focus</KitButton>}
-      {member && member !== center && <KitButton size="sm" variant="line" onClick={() => focus(member)}>Trace wallet</KitButton>}
-    </div>
+    <TrailShare view={view} links={links} member={member} center={center} focus={focus} />
     <Balances links={links} group={view} trail={view} units={units} names={names} dev={dev} member={member} onMember={onMember} />
     {!center && group && <TrailContext group={group} names={names} dev={dev} units={units} />}
     <section className={styles.part}>
       <h4 className={styles.partHead}>{member ? "Activity · " + (names.get(member) ?? holderAddress(member)) : "Transfers"}</h4>
-      {!visible.length && !view.loading && <p className={styles.note}>No transfers found in these layers.</p>}
+      {!visible.length && !via.length && !view.loading && <p className={styles.note}>No transfers found in these layers.</p>}
       <ul className={styles.evidence} aria-label="Connection evidence">
+        {legKeys(via).map(({ leg, key }) => <LegItem key={key} member={member} leg={leg} units={units} links={links} names={names} dev={dev} />)}
         {visible.map(row => <EvidenceItem key={flowKey(row)} link={row} units={units} links={links} names={names} dev={dev}
           direction={member && row.kind !== "funded" ? memberDirection(row, member) : null} on={false} />)}
       </ul>
@@ -1565,4 +1571,20 @@ function TrailContext({ group, names, dev, units }: Pick<GroupProps, "names" | "
   const bought = units.decimals === null ? null : atomsValue(group.boughtMeme, units.decimals);
   if (!bought) return null;
   return <p className={styles.note}>Original holders bought {smallQty(bought)} {units.symbol} · Sold {soldFact(group.soldBps)}</p>;
+}
+
+function missingProofs(group: TrailProps["group"], view: ActiveTrail, member?: string, center?: string) {
+  if (center || !group || !("proofs" in group)) return [];
+  return group.proofs.filter(leg => (!member || leg.from === member || leg.to === member)
+    && (!view.tiers.has(leg.from) || !view.tiers.has(leg.to)));
+}
+
+function TrailShare({ links, view, center, member, focus }: Readonly<{
+  links: CoinLinks; view: ActiveTrail; member?: string; center?: string; focus: (address?: string) => void;
+}>) {
+  return <div className={styles.trailShare}>
+      <b>{supplyShare(view.balance, links.liveSupply)}</b> {view.missing ? "known share" : "of supply"}
+      {center && <KitButton size="sm" variant="text" onClick={() => focus()}>Reset focus</KitButton>}
+      {member && member !== center && <KitButton size="sm" variant="line" onClick={() => focus(member)}>Trace wallet</KitButton>}
+    </div>;
 }

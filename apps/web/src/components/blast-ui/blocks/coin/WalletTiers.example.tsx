@@ -1,10 +1,9 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
-import { LinkedHolders } from "./LinkedHolders.tsx";
-import { evidenceFixture, LINKED_UNITS } from "./linked-holders.example-data.ts";
+import { TierExample } from "./WalletTiers.example.client.tsx";
 
 const examples: KitExample[] = [
   { id: "wallet-tiers", title: "Wallet layers · shared first funder and unavailable balance", frame: "both",
-    render: () => <LinkedHolders links={evidenceFixture({ groups: [[5, 8]] })} units={LINKED_UNITS} /> },
+    render: () => <TierExample /> },
 ];
 
 export default examples;

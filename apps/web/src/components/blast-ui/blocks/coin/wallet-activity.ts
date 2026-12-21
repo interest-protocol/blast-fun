@@ -38,12 +38,14 @@ export async function readFunderBalance(owner: string, coinType: string, signal:
   return balance.balance;
 }
 
-export async function recentPayments(address: string, upstream: boolean, checkpoint: number, signal: AbortSignal): Promise<Flow[]> {
+export async function recentPayments(address: string, upstream: boolean, checkpoint: number, signal: AbortSignal, before?: number): Promise<Flow[]> {
   const client = await mainnet();
   // Stay within a recent window. A fullnode prunes history and cannot certify a wallet's first deposit.
+  const startCheckpoint = Math.max(0, checkpoint - 4_000_000);
+  if (before !== undefined && before <= startCheckpoint) return [];
   const page = await client.core.listTransactions({
     filter: upstream ? { affectedAddress: address } : { sender: address },
-    startCheckpoint: Math.max(0, checkpoint - 4_000_000), limit: 24, order: upstream ? "ascending" : "descending",
+    startCheckpoint, endCheckpoint: before, limit: 24, order: upstream ? "ascending" : "descending",
     include: { transaction: true, balanceChanges: true }, signal,
   });
   const result: Flow[] = [];

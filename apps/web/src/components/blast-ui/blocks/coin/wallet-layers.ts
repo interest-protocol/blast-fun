@@ -62,13 +62,16 @@ export function sends(row: Flow) {
 function walk(tiers: Map<string, Tier>, roots: string[], rows: Flow[], upstream: boolean, depth: Depth) {
   const eligible = rows.filter(row => upstream ? row.kind === "funded" : sends(row));
   let frontier = new Set(roots);
+  const direct = new Set<string>();
   for (let hop = 1; hop <= Number(depth); hop++) {
     const next = new Set(eligible.filter(row => frontier.has(upstream ? row.to : row.from)).map(row => upstream ? row.from : row.to));
     for (const end of next) {
+      if (hop === 1 && tiers.get(end) !== 0) direct.add(end);
       if (Math.abs(tiers.get(end) ?? Infinity) > hop) tiers.set(end, (upstream ? -hop : hop) as Tier);
     }
     frontier = next;
   }
+  return direct;
 }
 
 /** Tiers expand a view, never the reader's ownership or Bundle classifications. */
@@ -77,10 +80,10 @@ export function walletTrail(links: CoinLinks, base: readonly string[], layers: L
   const roots = [...new Set(base)].filter(address => !excluded.has(address) && !burnAddress(address));
   const rows = payments([...mapTransfers(links), ...extra], excluded);
   const tiers = new Map<string, Tier>(roots.map(address => [address, 0]));
-  walk(tiers, roots, rows, true, layers.funding);
-  walk(tiers, roots, rows, false, layers.sent);
+  const funders = walk(tiers, roots, rows, true, layers.funding);
+  const recipients = walk(tiers, roots, rows, false, layers.sent);
   const visible = rows.filter(row => tiers.has(row.from) && tiers.has(row.to));
-  return { tiers, members: [...tiers.keys()], rows: visible };
+  return { tiers, funders, recipients, members: [...tiers.keys()], rows: visible };
 }
 
 export function trailBalances(links: CoinLinks, members: readonly string[], reads: ReadonlyMap<string, bigint>) {
@@ -94,4 +97,23 @@ export function trailBalances(links: CoinLinks, members: readonly string[], read
     balance += value;
   }
   return { balances, balance, missing: members.length - balances.size };
+}
+
+/** A displayed wallet may be on both paths. Follow both without duplicating its balance. */
+export function secondHop(trail: Trail, layers: Layers, mapped: ReadonlySet<string>) {
+  const prior = layers.funding === "2" ? [...trail.funders].filter(address => !mapped.has(address)) : [];
+  const after = layers.sent === "2" ? [...trail.recipients] : [];
+  return [
+    ...prior.map(address => {
+      const payments = trail.rows.filter(row => row.kind === "funded" && row.from === address && trail.tiers.get(row.to) === 0);
+      return { address, upstream: true, before: Math.min(...payments.map(row => row.first.checkpoint)) };
+    }),
+    ...after.map(address => ({ address, upstream: false })),
+  ];
+}
+
+/** Counts and figures on the closed row refer to the same set. Never request every group's missing balances. */
+export function groupPreview(links: CoinLinks, members: readonly string[]) {
+  const view = walletTrail(links, members, DEFAULT_LAYERS);
+  return { ...view, ...trailBalances(links, view.members, new Map()) };
 }
