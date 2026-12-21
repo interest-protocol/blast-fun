@@ -1,3 +1,4 @@
+import { createWalletMapRoute, walletMapReader } from "./wallet-map.ts";
 import { createGroupActivityRoute } from "./group-activity.ts";
 import { archiveReader, createRoutedTradesRoute } from "./routed-trades.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
@@ -36,4 +37,11 @@ export function socialRoutedTradesRoute(): ReturnType<typeof createRoutedTradesR
 export function socialGroupActivityRoute(): ReturnType<typeof createGroupActivityRoute> {
   return processSingleton("social.group-activity-route", () =>
     createGroupActivityRoute(sharedSocialRouteKit(), socialPublicPortfolioDatabase));
+}
+
+export function socialWalletMapRoute() {
+  return processSingleton("social.wallet-map-route", () =>
+    createWalletMapRoute(sharedSocialRouteKit(),
+      walletMapReader(socialMainnetClient("social.coins-fullnode").core, runtimeConfig().walletMapLimit),
+      publicReadCache("social")));
 }
