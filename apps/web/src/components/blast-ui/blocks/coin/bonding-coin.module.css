@@ -1268,7 +1268,7 @@
   .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="USD high"] { min-inline-size: 3rem; }
   /* Label over value; a 24h move, where a page passes one, sits beside the value. */
   .page[data-coin-page] .headerPrice .quote {
-    display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 0 .5rem; flex-basis: auto; min-block-size: 0;
+    display: grid; grid-template-columns: auto auto; align-items: center; gap: 0 .5rem; flex-basis: auto; min-block-size: 0;
   }
   .page[data-coin-page] .headerPrice .quote > .quoteLabel { grid-column: 1 / -1; }
   .page[data-coin-page] .headerPrice .quote > :is(strong, .priceHold) { order: 1; }
@@ -1987,6 +1987,19 @@
 /* The narrow terminal leads with identity and valuation. Keep controls within thumb reach. */
 @media (max-width: 1024px) {
   .page[data-coin-page] .terminalHeader > :is(.headerMetadata, [data-recent-coins]) { display: none; }
+  /* Liquidity, volume and holders move from the hidden header into the overview on hydration. */
+  .page[data-bonding-coin] .marketChart:has([data-header-facts]) .marketStats .stats {
+    grid-auto-rows: 1fr;
+    &::before { content: ""; grid-column: span 3; }
+  }
+  .page[data-bonding-coin] .marketChart:has([data-header-facts]) .curveMetrics .marketStats .stats::before {
+    grid-column: span 2;
+  }
+  @container (width < 44rem) {
+    .page[data-bonding-coin] .marketChart:has([data-header-facts]) .marketStats .stats {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
   /* Before hydration the history rail is in the hidden header. Reserve its row below the disclosures. */
   .marketChart:has(.terminalHeader [data-recent-coins], .chartActions [data-recent-coins]) { --coin-history-height: 3.25rem; }
   @media (min-width: 761px) and (pointer: fine) {

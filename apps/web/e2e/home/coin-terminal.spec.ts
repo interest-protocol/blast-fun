@@ -110,44 +110,57 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
       await route.continue();
     });
     const box = async (selector: string) => {
-      const target = page.locator(selector).filter({ visible: true }).first();
-      return target.evaluate(element => {
-        const { x, y, width, height } = element.getBoundingClientRect();
-        return { x, y, width, height };
-      }, undefined, { timeout: 30_000 });
+      // The server can replace the fallback between a visibility check and a separate measurement.
+      const bounds = await page.waitForFunction(query => {
+        for (const element of document.querySelectorAll(query)) {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          if (width && height && getComputedStyle(element).visibility === "visible") return { x, y, width, height };
+        }
+        return null;
+      }, selector, { timeout: 30_000 });
+      const rect = await bounds.jsonValue();
+      assert.ok(rect, selector);
+      return rect;
     };
     const targets = () => Promise.all([box(trade + " > button:nth-last-of-type(2)"), box(trade + " > button:last-of-type")]);
-    await page.reload({ waitUntil: "commit" });
+    await page.reload({ waitUntil: "commit", timeout: 30_000 });
     const before = await box(plot);
     const preview = docked ? "[data-trade-placeholder]" : '#coin-trade [aria-label="Loading trading"]';
     const placeholders = docked
       ? [await box(preview + " > span:nth-last-child(2)"), await box(preview + " > span:last-child")]
       : [await box(preview + " > span:first-child"), await box(preview + " > span:nth-child(2)")];
     // A missing returns row can move the overview for one frame and then put it right back.
-    const overview = pool ? await page.getByRole("region", { name: "Market overview" }).evaluateHandle(element => {
-      const start = element.getBoundingClientRect();
+    const overview = await page.getByRole("region", { name: "Market overview" }).evaluateHandle((element, watchCells) => {
+      const bounds = (region: Element) => {
+        const cells = watchCells ? region.querySelectorAll("[data-market-fact]") : [];
+        return [region, ...cells].map(node => node.getBoundingClientRect());
+      };
+      const start = bounds(element);
       let movement = 0;
       let frame: number;
       const sample = () => {
-        const rect = document.querySelector('[aria-label="Market overview"]')?.getBoundingClientRect();
-        movement = rect ? Math.max(movement, Math.abs(rect.y - start.y), Math.abs(rect.height - start.height)) : Infinity;
+        const region = document.querySelector('[aria-label="Market overview"]');
+        const current = region ? bounds(region) : [];
+        if (current.length !== start.length) movement = Infinity;
+        else current.forEach((rect, index) => {
+          const prior = start[index]!;
+          movement = Math.max(movement, Math.abs(rect.x - prior.x), Math.abs(rect.y - prior.y), Math.abs(rect.height - prior.height));
+        });
         frame = requestAnimationFrame(sample);
       };
       sample();
       return () => { cancelAnimationFrame(frame); return movement; };
-    }) : null;
+    }, pool);
     scripts.resolve();
     await page.locator(trade + " > button").first().waitFor({ timeout: 30_000 });
     const early = await targets();
     await page.locator("[data-kline-plot] canvas").first().waitFor({ state: "attached", timeout: 30_000 });
-    if (docked) await page.locator('[data-check-verdict="pending"]').waitFor({ state: "hidden" });
+    if (docked) await page.locator('[data-check-verdict="pending"]').waitFor({ state: "hidden", timeout: 30_000 });
     assert.deepEqual(early, placeholders, "both trade targets replace their placeholders in place");
     assert.deepEqual(await targets(), early, "risk and wallet reads keep both targets in place");
     const settled = await box(plot);
-    if (overview) {
-      const movement = await overview.evaluate(stop => stop());
-      assert.ok(movement <= 1, `market overview moved by ${movement}px during refresh`);
-    }
+    const movement = await overview.evaluate(stop => stop());
+    assert.ok(movement <= 1, `market overview moved by ${movement}px during refresh`);
     if (pool && frame === "phone") {
       assert.equal(Math.round(early[0]!.y - before.y - before.height), 32, "the last trade and daily move fit above the plot");
     }

@@ -1495,7 +1495,9 @@ function LegacyOverview({ homeMarket, major, venue, untracked }: Readonly<{ untr
   const facts = marketFacts(homeMarket, homeMarket.holders ?? null, { exists: true, dayVolumeUsd: null, untracked },
     major ? null : homeMarket.fdvUsd ?? null, phone)
     .map(fact => fact.label === "FDV" && fact.value == null ? { ...fact, value: homeMarket.fdvPending } : fact)
-    .filter(fact => fact.value != null && (!venue || fact.label !== "Buyers"));
+    // Keep the venue in its column if the pool read finishes without one of the primary figures.
+    .filter(fact => (untracked && venue && (fact.label === "24h volume" || fact.label === "FDV"))
+      || (fact.value != null && (!venue || fact.label !== "Buyers")));
   if (venue) facts.push({ label: "DEX", value: <DexIdentity venue={venue} iconOnly size={18} /> });
   return <>
     <MarketOverview facts={facts} timing={homeMarket} />
