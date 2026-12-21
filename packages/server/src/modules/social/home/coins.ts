@@ -1468,7 +1468,14 @@ export async function readHomeDiscover(db: ReadableDatabase, query: DiscoverQuer
   const cursor = query.cursor === null || position ? null : decodeHomeCursor(query.cursor, query.sort);
   const { asOf, bounds, span, kinds, sides, candidates, dexVolumes, trackedMarkets } = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
   const { page, nextCursor, pageNumber, pages, total, ranked } = query.sort === "trending" && !cursor
-    ? await trendingPages(eligibleForPage({ candidates, bounds, dexVolumes }, query), query, homeDiscoverBaseKey(query.window, query.stage, context), position)
+    ? await trendingPages(
+      eligibleForPage({ candidates, bounds, dexVolumes }, query), query, homeDiscoverBaseKey(query.window, query.stage, context), position,
+      candidate => {
+        const market = candidate.facts.tracked_pool_only ? trackedMarkets?.[candidate.coinType] : undefined;
+        const facts = currentMarketFacts(candidate.facts, market);
+        return dayChangeOf(facts, settledPriceOf(facts, context.nowMs), context.includeRollingChange ? bounds.clockMs : undefined).change_24h_bps;
+      },
+    )
     : selectHomeDiscoverPage({ candidates, bounds, dexVolumes }, query, cursor);
   const coins = await readStep("home_discover", "assemble", () => assembleCoins(db, { read: "home_discover", candidates: page, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets }), { window: query.window });
   const recentBuys = context.includeRecentBuys ? recentPageBuys(sides, coins, context.includeRecentBuyUsd === true) : [];

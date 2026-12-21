@@ -1328,6 +1328,30 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     assert.deepEqual(byId.coins.map((coin) => [coin.symbol, coin.dex_volume]), [["FILLING", undefined]]);
   }));
 
+test("Trending daily gain orders the entire market before cutting a page", { skip }, () =>
+  withFixture(async ({ admin, discover, now }) => {
+    const at = now - DAY - 5 * MINUTE;
+    await seedChainRead(admin, {
+      activity: [
+        buy(W.anon, ORBIT, 5000, now - MINUTE, { checkpoint: 49_998 }),
+        buy(W.satoshi, EMAN, 1200, now - MINUTE, { checkpoint: 49_999, presale_id: P.eman }),
+      ],
+      price_history: [{
+        coin_type: coinOf(P.eman, "EMAN"), resolution: "5m", bucket_ms: Math.floor(at / (5 * MINUTE)) * 5 * MINUTE,
+        usd_price: "0.1", as_of_ms: at, source: "pool",
+      }],
+    });
+    const read = async (suffix: string) => ok<HomeCoinsPage>(await discover("?sort=trending&limit=1&rolling_change=1" + suffix), "home-coins-page");
+    assert.deepEqual(symbols((await read("")).coins), ["ORBIT"]);
+    const first = await read("&daily_gainers=1");
+    assert.deepEqual(symbols(first.coins), ["EMAN"]);
+    assert.equal(first.coins[0]?.change_24h_bps, 10_000);
+    assert.ok(first.next_cursor);
+    const second = await read("&daily_gainers=1&cursor=" + encodeURIComponent(first.next_cursor));
+    assert.deepEqual(symbols(second.coins), ["ORBIT"]);
+    assert.equal(second.coins[0]?.change_24h_bps, 2_500);
+  }));
+
 test("Sparse coins retain a full 24-hour comparison and Home labels shorter native and legacy comparisons", { skip }, () =>
   withFixture(async ({ admin, coins, discover, following, market, now, replica }) => {
     const poolId = hex("c001");

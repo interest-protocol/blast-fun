@@ -574,7 +574,7 @@ function parsePage(raw: string | null): number {
 }
 
 /** `1` or `0`, absent meaning `0`; anything else refused. */
-function parseFlag(raw: string | null, parameter: "tradable" | "known_deployer" | "ranked" | "hide_zero_trades"): boolean {
+function parseFlag(raw: string | null, parameter: "tradable" | "known_deployer" | "ranked" | "hide_zero_trades" | "daily_gainers"): boolean {
   socialParameter(z.enum(["1", "0"]).nullable(), raw, parameter);
   return raw === "1";
 }
@@ -587,7 +587,7 @@ function parseChoice<Value extends string>(raw: string | null, fallback: Value, 
 }
 
 /** HTTP-only opt-in. The shared rank feed keeps its existing idle tail and total. */
-export type DiscoverQuery = HomeQuery & Readonly<{ hideZeroTrades?: true; communityOnly?: true }>;
+export type DiscoverQuery = HomeQuery & Readonly<{ hideZeroTrades?: true; communityOnly?: true; dailyGainers?: true }>;
 
 /**
  * The Discover query (contract in `contracts/home.ts`): each parameter at
@@ -604,6 +604,10 @@ export function parseHomeQuery(params: URLSearchParams): DiscoverQuery {
   const window = parseChoice<HomeTrendingWindow>(single(params, "window"), HOME_DEFAULT_QUERY.window, isHomeTrendingWindow, "window");
   const sort = parseChoice(single(params, "sort"), HOME_DEFAULT_QUERY.sort, isHomeSort, "sort");
   const stage = parseChoice(single(params, "stage"), HOME_DEFAULT_QUERY.stage, isHomeStage, "stage");
+  const dailyGainers = parseFlag(single(params, "daily_gainers"), "daily_gainers")
+    && window === "24h" && stage === "all" && sort === "trending";
+  // A legacy volume keyset cannot resume a gain-ordered traversal.
+  if (dailyGainers && cursor !== null && !cursor.startsWith("t.")) throw invalid("cursor");
   // Only filter on a count the request already asks to display. The opt-in alone adds no DEX read.
   const hideZeroTrades = parseFlag(single(params, "hide_zero_trades"), "hide_zero_trades")
     && window === "24h" && stage === "all" && isTrendingSort(sort) && params.get(HOME_DEX_SWAPS_PARAM) === "1";
@@ -611,6 +615,7 @@ export function parseHomeQuery(params: URLSearchParams): DiscoverQuery {
     window,
     sort,
     stage,
+    ...(dailyGainers && { dailyGainers: true }),
     ...(communityOnly(params) && { communityOnly: true }),
     ...(hideZeroTrades ? { hideZeroTrades: true } : {}),
     minParticipants: parseMinParticipants(single(params, "min_participants")),
