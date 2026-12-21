@@ -309,6 +309,7 @@ function BubbleMap({ links, placed: overview, series, names, dev, focus, selecte
     for (const chip of chips.current?.children ?? []) {
       const element = chip as HTMLElement;
       const [x, y] = transform.current.apply([Number(element.dataset.x), Number(element.dataset.y)]);
+      element.inert = x < 0 || x > SIZE || y < 0 || y > SIZE;
       element.style.left = `${x}%`;
       element.style.top = `${y}%`;
     }
@@ -465,13 +466,14 @@ function BubbleMap({ links, placed: overview, series, names, dev, focus, selecte
       {hoveredHolder.address === dev ? <span className={styles.badge}>DEV</span> : null}
       <b>{supplyShare(hoveredHolder.balance, links.liveSupply)}</b>
     </div> : null}
-    <div ref={chips} className={styles.chips} aria-hidden="true">
-      {labels.map((label) => <div key={label.anchor} className={styles.chip} data-x={label.x} data-y={label.y}
+    <div ref={chips} className={styles.chips}>
+      {labels.map((label) => <BoardAction surface="plain" key={label.anchor} className={styles.chip} data-x={label.x} data-y={label.y}
+        aria-label={`Show group holding ${label.share} of supply`}
         data-below={label.below ? "" : undefined}
         data-dim={selectedWallet !== null || selectedMembers !== null ? "" : undefined}
         onClick={() => onSelect({ kind: "cluster", anchor: label.anchor, tab: "wallets" })}>
         <span className={styles.swatch} data-series={series.get(label.cluster)} />{label.share}
-      </div>)}
+      </BoardAction>)}
     </div>
     <div ref={shares} className={styles.bubbleShares} aria-hidden="true">
       {placed.nodes.map((node) => {
@@ -493,16 +495,24 @@ function BubbleMap({ links, placed: overview, series, names, dev, focus, selecte
       <IconButton aria-label="Zoom out" onClick={() => zoomBy(1 / 1.6)}><MinusIcon /></IconButton>
     </div>
   </div>
-  {focus?.link ? <div className={styles.caption} data-pair={focus.cluster.members.length === 2 ? "" : undefined}>
-    <span>{names.get(focus.link.from) ?? shortAddress(focus.link.from)}</span>
-    {" "}{linkWords(focus.link, focus.units, links)}{" "}
-    <span>{names.get(focus.link.to) ?? shortAddress(focus.link.to)}</span>
-    {focus.link.count > 1 ? <> · Total across {focus.link.count} transactions</> : null}
-  </div> : null}
+  <TransferCaption focus={focus} links={links} names={names} />
   </>;
 }
 
 // ---------------------------------------------------------------------------------------------
+
+function TransferCaption({ focus, links, names }: Readonly<{
+  focus: GroupFocus | null; links: CoinLinks; names: ReadonlyMap<string, string>;
+}>) {
+  if (!focus?.link) return null;
+  const { link, units, cluster } = focus;
+  return <div className={styles.caption} data-pair={cluster.members.length === 2 ? "" : undefined}>
+    <span>{names.get(link.from) ?? shortAddress(link.from)}</span>
+    {" "}{linkWords(link, units, links)}{" "}
+    <span>{names.get(link.to) ?? shortAddress(link.to)}</span>
+    {link.count > 1 ? <> · Total across {link.count} transactions</> : null}
+  </div>;
+}
 
 /**
  * The verb between two wallets. A transfer, buy or first funding names what moved in the coin that
@@ -698,6 +708,8 @@ function PairAction({ link, units, links }: Readonly<{ link: HolderLink; units: 
   </>;
 }
 
+const FULL_PURCHASE_BPS = 10_000n;
+
 function GroupSummary({ focus, links, names, fresh }: Readonly<{
   focus: GroupFocus; links: CoinLinks; names: ReadonlyMap<string, string>; fresh: Fresh;
 }>) {
@@ -710,7 +722,7 @@ function GroupSummary({ focus, links, names, fresh }: Readonly<{
       <div>Group holds <b data-new={fresh.held.has(anchor) ? "" : undefined}>{supplyShare(cluster.balance, links.liveSupply)}</b> of supply</div>
       <div>
         <span>Bought {bought !== null && bought > 0 ? <strong>{shortQty(bought)} <span className="ticker">${units.symbol}</span></strong> : NO_VALUE}</span>
-        <span>Sold <strong data-new={fresh.sold.has(anchor) ? "" : undefined}>{soldFact(cluster.soldBps)}</strong>{cluster.soldBps !== null && cluster.soldBps <= 10_000n ? " of purchases" : null}</span>
+        <span>Sold <strong data-new={fresh.sold.has(anchor) ? "" : undefined}>{soldFact(cluster.soldBps)}</strong>{cluster.soldBps !== null && cluster.soldBps <= FULL_PURCHASE_BPS ? " of purchases" : null}</span>
       </div>
     </div>
     {pair && link ? <div className={styles.connection}>
@@ -1184,7 +1196,7 @@ function useLinkedSelection(shown: CoinLinks, placed: Placed, side: RefObject<HT
   const choose = (next: LinkedSelection) => {
     // Drawn at once (React's way to scroll to what a change renders), so the detail can scroll into view.
     flushSync(() => {
-      setFocusBack(side.current?.contains(document.activeElement) ?? false);
+      setFocusBack(Boolean(side.current?.contains(document.activeElement) || mapColumn.current?.contains(document.activeElement)));
       // A new choice is the reader's own move: no list row should take focus back for an older one.
       setReturnTo(null);
       setReturnTie(null);
