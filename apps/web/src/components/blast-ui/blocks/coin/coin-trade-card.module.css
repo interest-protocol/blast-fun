@@ -41,14 +41,16 @@
 
 /* What you get is a read-out, not a field: a quiet fill, no edge, a smaller figure, inset as the pay box so both figures start on one line. */
 .amt.amtOut {
-  /* Keep the receive panel on the same pixel boundary as the ticket placeholder. */
-  min-block-size: 5.75rem;
   gap: 0.125rem;
   padding: 0.25rem 1rem;
   border-radius: var(--rd-l);
   background: var(--card);
   box-shadow: none;
   cursor: var(--blast-cursor-arrow, default);
+}
+/* Only the desktop coin ticket replaces a fixed-height receive placeholder. */
+@media (width >= 80rem) {
+  [data-coin-page] .amt.amtOut { min-block-size: 5.75rem; }
 }
 .amtOut .lbl { font-size: 0.75rem; font-weight: 500; color: var(--muted); }
 

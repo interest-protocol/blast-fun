@@ -39,5 +39,5 @@
 }
 .checks { inline-size: 100%; block-size: 14.75rem; }
 @media (max-width: 760px) {
-  .checks { block-size: 12.5rem; }
+  .checks { block-size: 100%; }
 }

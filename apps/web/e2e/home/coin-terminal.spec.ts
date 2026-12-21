@@ -129,6 +129,15 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
         }
       });
     }
+    // Paint the phone risk skeleton even if the market response would arrive in one frame.
+    const market = Promise.withResolvers<void>();
+    t.after(() => market.resolve());
+    if (!pool && frame === "phone") {
+      await page.route("**/social/home/coins?*", async route => {
+        await market.promise;
+        await route.continue();
+      });
+    }
     // Hold the bundle so even a fast runner paints the streamed layout before React takes over.
     const scripts = Promise.withResolvers<void>();
     t.after(() => scripts.resolve());
@@ -171,6 +180,13 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
       return () => { cancelAnimationFrame(frame); return movement; };
     }, pool);
     scripts.resolve();
+    if (!pool && frame === "phone") {
+      const loading = page.locator('[aria-label="Loading checks"]:visible').first();
+      await loading.waitFor({ timeout: 30_000 });
+      await loading.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+      market.resolve();
+      await loading.waitFor({ state: "hidden", timeout: 30_000 });
+    }
     await page.locator(trade + " > button").first().waitFor({ timeout: 30_000 });
     const early = await targets();
     await page.locator("[data-kline-plot] canvas").first().waitFor({ state: "attached", timeout: 30_000 });
