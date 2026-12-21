@@ -25,6 +25,7 @@ import { holderAddress } from "./holder-address.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { CoinMark } from "../../CoinMark.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
+import { SkeletonLine, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -340,12 +341,21 @@ function BubbleMap({ links, transform, placed: overview, series, names, dev, foc
   const labels = useMemo(() => cluster ? [] : groupLabels(links, placed, series), [links, placed, series, cluster]);
   const developer = cluster ? null : placed.nodes.find(node => node.address === dev);
   const placeChips = useEffectEvent(() => {
+    const width = svg.current?.clientWidth ?? 0;
     for (const chip of chips.current?.children ?? []) {
       const element = chip as HTMLElement;
       const [x, y] = transform.current.apply([Number(element.dataset.x), Number(element.dataset.y)]);
       element.inert = x < 0 || x > SIZE || y < 0 || y > SIZE;
-      element.style.left = `${x}%`;
-      element.style.top = `${y}%`;
+      if (element.hasAttribute("data-dev") && developer && width) {
+        // Keep the tag on its bubble, clear of the percentage and inside the clipped map.
+        const radius = developer.r * transform.current.k * width / SIZE;
+        const offset = radius < 22 ? 0 : (y < 50 ? 1 : -1) * 1.375;
+        element.style.left = `clamp(1.5rem, ${x}%, 100% - 1.5rem)`;
+        element.style.top = `clamp(1rem, ${y}% + ${offset}rem, 100% - 1rem)`;
+      } else {
+        element.style.left = `${x}%`;
+        element.style.top = `${y}%`;
+      }
     }
   });
   useLayoutEffect(() => placeChips(), [labels, developer]);
@@ -375,7 +385,7 @@ function BubbleMap({ links, transform, placed: overview, series, names, dev, foc
   useEffect(() => {
     const element = svg.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => placeShares());
+    const observer = new ResizeObserver(() => { placeChips(); placeShares(); });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -675,7 +685,7 @@ function ClusterRows({ links, series, fresh, returnTo, onOpen }: Readonly<{
     if (anchor) list.current?.querySelector<HTMLElement>(`[data-anchor="${CSS.escape(anchor)}"]`)?.focus({ preventScroll: true });
   }, [returnTo, links]);
   return <div className={styles.rows}>
-    <div className={styles.rowHead} aria-hidden="true"><span /><span>Groups</span><span>Holds</span><span>Sold of buys</span></div>
+    <div className={styles.rowHead} aria-hidden="true"><span /><span>Groups</span><span>Holds</span><span title="Share of purchased tokens sold">Sold</span></div>
     <ol ref={list} className={styles.clusters} aria-label="Connected wallets">
       {links.clusters.map((cluster, index) => {
         const anchor = cluster.members[0]!;
@@ -844,6 +854,15 @@ type GroupProps = Readonly<{
   member?: string; onMember: (member?: string) => void;
 }>;
 
+function BalanceCells({ balance, units, supply, checking }: Readonly<{
+  balance: bigint | undefined; units: LinkedUnits; supply: CoinLinks["liveSupply"]; checking?: boolean;
+}>) {
+  return <>
+    <span className={styles.share}>{balance !== undefined ? balanceText(balance, units) : checking ? <SkeletonText>00.0K</SkeletonText> : NO_VALUE}</span>
+    <span className={styles.share}>{balance !== undefined ? supplyShare(balance, supply) : checking ? <SkeletonText>0.00%</SkeletonText> : NO_VALUE}</span>
+  </>;
+}
+
 function Balances({ links, group, units, names, dev, member, onMember, trail, initialRows = 40 }: GroupProps & Readonly<{
   group: Pick<HolderCluster, "members" | "balance">;
   trail?: ReturnType<typeof useWalletTrail>;
@@ -877,8 +896,7 @@ function Balances({ links, group, units, names, dev, member, onMember, trail, in
               <ExternalIcon />
             </IconButtonLink>
           </div>
-          <span className={styles.share}>{balance !== undefined ? balanceText(balance, units) : NO_VALUE}</span>
-          <span className={styles.share}>{balance !== undefined ? supplyShare(balance, links.liveSupply) : NO_VALUE}</span>
+          <BalanceCells balance={balance} units={units} supply={links.liveSupply} checking={trail?.checking} />
           {holder?.bundled ? <span className={styles.badgeSlot}><FromSniper /></span> : null}
         </li>;
       })}
@@ -1577,17 +1595,16 @@ function groupName(links: CoinLinks, group: TrailProps["group"]) {
 type ActiveTrail = ReturnType<typeof useWalletTrail>;
 
 function TrailStatus({ view, layers, service }: Readonly<{ view: ActiveTrail; layers: Layers; service: boolean }>) {
-  const busy = view.loading || view.checking;
-  return <div className={styles.trailStatus} data-busy={busy || undefined}>
-    <span role="status">{trailSummary(view, layers, service)}</span>
+  const busy = !view.failed && (view.loading || view.checking);
+  return <div className={styles.trailStatus}>
+    {busy ? <SkeletonLine label={view.loading ? "Checking payments" : "Checking balances"} />
+      : <span role="status">{trailSummary(view, layers, service)}</span>}
     {view.retry && <KitButton size="sm" variant="line" onClick={view.retry}>Retry</KitButton>}
   </div>;
 }
 
 function trailSummary(view: ActiveTrail, layers: Layers, service: boolean) {
   if (view.failed) return "Some payments unavailable";
-  if (view.loading) return "Finding direct payments…";
-  if (view.checking) return `Balances · ${view.balances.size} of ${view.members.length}`;
   if (view.missing) return countWords(view.missing, "balance unavailable", "balances unavailable");
   if (service) return "Service funding · See transfers";
   const funded = view.rows.some(row => row.kind === "funded" || row.firstFunding !== undefined);
@@ -1631,7 +1648,7 @@ function TrailTransfers({ view, group, member, center, focus, names, dev, units,
         {member !== center && <KitButton size="sm" variant="line" onClick={() => focus(member)}>Trace wallet</KitButton>}
       </div>}
       <TransferContext group={center ? null : group} names={names} dev={dev} units={units} links={links} extra={extra}
-        empty={!visible.length && !via.length} partial={view.partial} />
+        empty={!visible.length && !via.length && !view.loading} partial={view.partial} />
       <ul className={styles.evidence} aria-label="Connection evidence">
         {legKeys(via).map(({ leg, key }) => <LegItem key={key} member={member} leg={leg} units={units} links={links} names={names} dev={dev} />)}
         {visible.slice(0, limit).map(row => <EvidenceItem key={flowKey(row)} link={row} units={units} links={links} names={names} dev={dev}
@@ -1672,11 +1689,10 @@ function TrailShare({ links, units, view, center, group, dev, color }: Pick<Trai
     ? <bdi className={center === dev ? tones.developer : tones.focus}>{walletLabel(center, dev)}</bdi>
     : <span className={styles.groupName}>{color && <span className={styles.swatch} data-series={color} />}
       {primary.strong ? "Strong links" : groupName(links, group)}</span>;
-  const combined = view.partial || (primary.count < view.members.length && (Boolean(center) || primary.balance !== view.balance));
   const combinedLabel = totalLabel(view);
   return <div className={styles.trailShare}>
     <Holding label={title} pending={view.checking} value={primary.balance} links={links} units={units} />
-    {combined && <Holding label={combinedLabel} pending={view.checking} value={view.balances.size ? view.balance : undefined} links={links} units={units} />}
+    <Holding label={combinedLabel} pending={view.checking} value={view.balances.size ? view.balance : undefined} links={links} units={units} />
   </div>;
 }
 
@@ -1686,7 +1702,7 @@ function Holding({ label, value, links, units, pending }: Pick<TrailProps, "link
     ? number.toLocaleString("en-US", { maximumFractionDigits: 2 }) : value === undefined ? null : balanceText(value, units);
   return <div>
     <span>{label}</span>
-    <b>{value === undefined ? NO_VALUE : supplyShare(value, links.liveSupply)}</b>
-    <span>{tokens === null ? (pending ? "Checking…" : "Unavailable") : tokens + " " + (units.symbol ?? "tokens")}</span>
+    <b>{value === undefined && pending ? <SkeletonText>0.00%</SkeletonText> : value === undefined ? NO_VALUE : supplyShare(value, links.liveSupply)}</b>
+    <span>{tokens === null ? (pending ? <SkeletonLine label="Checking balance" /> : "Unavailable") : tokens + " " + (units.symbol ?? "tokens")}</span>
   </div>;
 }

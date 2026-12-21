@@ -71,7 +71,7 @@ export function VisitEvidence({ report, units }: Readonly<{ report: VisitReport;
     {report.events.length ? <>
       <ul>{report.events.slice(0, limit).map(event => <Proof key={event.id} event={event} units={units} now={now} />)}</ul>
       {more && <div ref={end} className={styles.end} aria-hidden="true" />}
-    </> : report.complete && <p>No trades or transfers since your last visit.</p>}
+    </> : report.complete && <p className={styles.empty}>No changes</p>}
   </>;
 }
 
@@ -86,7 +86,7 @@ function ActivityResult({ pending, last, report, units }: Readonly<{
   return <VisitEvidence report={report} units={units} />;
 }
 
-function useVisitActivity({ coin, storageKey, previous, store }: ReadProps) {
+function useVisitActivity({ coin, storageKey, previous, store }: ReadProps, open: boolean) {
   const { target } = store;
   const wallets = useMemo(() => previous.groups.flat(), [previous]);
   const read = useInfiniteQuery({
@@ -105,14 +105,15 @@ function useVisitActivity({ coin, storageKey, previous, store }: ReadProps) {
   const last = read.data?.pages.at(-1);
   const settled = !read.isError && !read.isFetching;
   useEffect(() => {
-    if (report.complete && settled) store.save();
-  }, [report.complete, settled, store]);
+    // Peeking at the first page must never clear unread activity.
+    if (report.complete && settled && (open || !report.events.length)) store.save();
+  }, [report.complete, report.events.length, settled, open, store]);
   const { hasNextPage, fetchNextPage } = read;
   useEffect(() => {
-    if (!settled || !hasNextPage || !report.consistent) return;
+    if (!open || !settled || !hasNextPage || !report.consistent) return;
     const timer = setTimeout(() => void fetchNextPage({ cancelRefetch: false }), 350);
     return () => clearTimeout(timer);
-  }, [settled, hasNextPage, report, fetchNextPage]);
+  }, [open, settled, hasNextPage, report, fetchNextPage]);
   return { read, report, last, settled };
 }
 
@@ -128,26 +129,24 @@ function VisitRecovery({ saved, store }: Pick<ReadProps, "saved" | "store">) {
 
 function VisitProgress({ read, report, last, settled }: ReturnType<typeof useVisitActivity>) {
   if (read.hasNextPage && report.consistent && !read.isError)
-    return <span role="status" className={styles.note}>Totals so far · Loading activity…</span>;
+    return <span className={styles.note}>Totals so far <SkeletonLine label="Loading activity" /></span>;
   if (settled && !read.hasNextPage && !report.complete && report.consistent && last)
     return <span role="status" className={styles.note}>Some activity is unavailable</span>;
   return null;
 }
 
-function SinceVisit(props: ReadProps) {
-  const { units, saved } = props;
-  const activity = useVisitActivity(props);
+function SinceVisit({ units, saved, store, activity }: Pick<ReadProps, "units" | "saved" | "store"> & { activity: ReturnType<typeof useVisitActivity> }) {
   const { read, report, last, settled } = activity;
   const missing = settled && !read.hasNextPage && !report.complete &&
     (report.consistent || last?.status === "unavailable") && report.gaps.some(gap => !gap.endsWith("_lag"));
   return <div data-visit-scroll="" className={styles.evidence}>
     <VisitProgress {...activity} />
-    {(!read.isError || last) && <ActivityResult pending={read.isPending} last={last} report={report} units={units} />}
+    {(!read.isError || last) && <ActivityResult pending={read.isPending || (read.isRefetching && !report.events.length)} last={last} report={report} units={units} />}
     {read.isError && <p role="alert">Couldn’t load all activity. <KitButton size="sm" onClick={() => {
       if (read.isFetchNextPageError) void read.fetchNextPage();
       else void read.refetch();
     }}>Retry</KitButton></p>}
-    {missing && <VisitRecovery saved={saved} store={props.store} />}
+    {missing && <VisitRecovery saved={saved} store={store} />}
     {saved === false && <span className={styles.note}>Couldn’t save this visit on this device.</span>}
   </div>;
 }
@@ -162,12 +161,28 @@ function VisitStart({ storageKey, links, units }: Readonly<{ storageKey: string;
   const { baseline, saved } = snapshot;
   const { target } = store;
   if (BigInt(target.checkpoint) <= BigInt(baseline.checkpoint)) return null;
+  return <VisitButton coin={links.coin} storageKey={storageKey} previous={baseline} store={store} units={units} saved={saved} />;
+}
+
+function VisitButton(props: ReadProps) {
+  const [open, setOpen] = useState(false);
+  const activity = useVisitActivity(props, open);
+  const { read, report, settled } = activity;
+  const quiet = settled && report.complete && !report.events.length && props.saved !== false;
+  function changeOpen(next: boolean) {
+    setOpen(next);
+    // The preview may have reached the indexer before it covered this visit.
+    if (next && settled && !report.complete && !read.hasNextPage) void read.refetch();
+  }
   return <section className={styles.visit} aria-label="Group activity">
-    <KitDialog>
-      <KitDialogTrigger render={<KitButton variant="line" size="lg" aria-label="Since your last visit" />}>Since last visit</KitDialogTrigger>
+    <KitDialog open={open} onOpenChange={changeOpen}>
+      <KitDialogTrigger disabled={quiet || read.isPending} render={<KitButton variant="line" size="xl" block
+        aria-label={quiet ? "No changes since your last visit" : "Since your last visit"} />}>
+        {read.isPending ? <SkeletonLine label="Checking activity" /> : quiet ? "No changes" : "Since last visit"}
+      </KitDialogTrigger>
       <KitDialogPopup wide solid>
         <KitDialogHeader title="Since your last visit" />
-        <SinceVisit coin={links.coin} storageKey={storageKey} previous={baseline} store={store} units={units} saved={saved} />
+        <SinceVisit activity={activity} units={props.units} store={props.store} saved={props.saved} />
       </KitDialogPopup>
     </KitDialog>
   </section>;

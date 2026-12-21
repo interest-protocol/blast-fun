@@ -156,7 +156,7 @@ export function HoldersMapSwitch({ view, onView, read, units, children, balances
     !sample.failed && !sample.pending && !sample.snapshot;
   return <>
     <div className={styles.mapNav}>
-      <Seg aria-label="Holders view" size="md" items={VIEWS} value={view} onValueChange={onView} />
+      <Seg aria-label="Holders view" size="lg" tight items={VIEWS} value={view} onValueChange={onView} />
       {view === "map" && activity}
     </div>
     {view === "map" ? <div className={styles.holdersBody} data-holders-map="">{balancesOnly ? balances : <LinksBody read={read} units={units} />}</div> : null}

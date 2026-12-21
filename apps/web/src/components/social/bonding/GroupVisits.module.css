@@ -1,4 +1,6 @@
-.visit { min-inline-size: 0; }
+.visit { flex: 0 0 9rem; min-inline-size: 0; }
+.visit button { padding-inline: .5rem; }
+.empty { text-align: center; padding-block: 1.5rem; font-size: 1.125rem; font-weight: 600; }
 .evidence {
   display: grid;
   align-content: start;

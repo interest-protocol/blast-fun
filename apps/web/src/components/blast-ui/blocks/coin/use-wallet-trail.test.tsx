@@ -81,3 +81,59 @@ test("funders come from the archive, and a cursor cycle is partial rather than a
   assert.equal(calls.filter(query => query === "?direction=first").length, 1);
   assert.equal(calls.length, 3);
 });
+
+test("the combined total stays visible when it equals the selected group", async t => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const { LinkedHolders } = await import("./LinkedHolders.tsx");
+  const client = createTestQueryClient();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); client.clear(); });
+  await act(async () => root.render(withQueryClient(client, <LinkedHolders links={linksFixture([[0, 1]], 3)} units={{ symbol: "TEST", decimals: 6 }} />)));
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label^="Group 1,"]')!.click());
+  assert.match(host.textContent!, /All wallets/);
+  assert.equal(host.querySelectorAll('[aria-label="Wallets"] li').length, 2);
+});
+
+test("only a complete quiet visit disables the activity button and advances unseen history", async t => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const { GroupVisits } = await import("#web/components/social/bonding/GroupVisits.tsx");
+  const client = createTestQueryClient();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const data = linksFixture([[0, 1]], 3);
+  const expected = { network: "mainnet", deployment: "a".repeat(64) } as const;
+  const key = ["blast.map-visit.v1", expected.network, expected.deployment, data.coin].join("/");
+  const previous = JSON.stringify({ checkpoint: "10", groups: [data.clusters[0]!.members] });
+  window.localStorage.setItem(key, previous);
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); client.clear(); window.localStorage.removeItem(key); });
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_input: string, init: RequestInit) => {
+    const { map_checkpoint } = JSON.parse(String(init.body));
+    calls.push(map_checkpoint);
+    return Response.json({ coin_type: data.coin, after_checkpoint: "10", map_checkpoint,
+      first_checkpoint: "11", through_checkpoint: map_checkpoint, status: "covered", next: null,
+      gaps: map_checkpoint === "25" ? ["receipt_coverage_missing"] : [],
+      events: map_checkpoint === "20" ? [{ kind: "transfer_internal", id: "internal", digest: "x".repeat(44),
+        checkpoint: "12", tx_slot: "3", timestamp_ms: "1787000000000", coin_atoms: "10",
+        from: data.holders[0]!.address, to: data.holders[1]!.address }] : [] });
+  });
+  const show = (checkpoint: number) => act(async () => root.render(withQueryClient(client,
+    <GroupVisits key={checkpoint} links={{ ...data, checkpoint }} units={{ symbol: "TEST", decimals: 6 }} expected={expected} />)));
+  await show(20);
+  await waitFor(() => calls.length && host.querySelector("button:enabled")?.textContent === "Since last visit", "unread visit", 2500);
+  assert.equal(window.localStorage.getItem(key), previous);
+  await show(25);
+  await waitFor(() => calls.length === 2 && host.querySelector("button:enabled")?.textContent === "Since last visit", "incomplete visit", 2500);
+  assert.equal(window.localStorage.getItem(key), previous);
+  await show(30);
+  await waitFor(() => host.querySelector("button:disabled")?.textContent === "No changes", "quiet visit", 2500);
+  assert.deepEqual(calls, ["20", "25", "30"]);
+  assert.equal(JSON.parse(window.localStorage.getItem(key)!).checkpoint, "30");
+});
