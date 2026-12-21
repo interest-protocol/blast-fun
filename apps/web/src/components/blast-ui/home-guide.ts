@@ -96,13 +96,21 @@ export function bindSpotlight(popup: HTMLElement, spot: HTMLElement, selectors: 
     spot.style.height = (bottom - start + 3) + "px";
     placeCard(popup, target, root);
   }
+  let frame: number | undefined;
+  function onScroll() {
+    frame ??= requestAnimationFrame(() => {
+      frame = undefined;
+      position();
+    });
+  }
   position();
   observer.observe(popup);
   window.addEventListener("resize", position);
-  window.addEventListener("scroll", position, true);
+  window.addEventListener("scroll", onScroll, true);
   return () => {
+    if (frame !== undefined) cancelAnimationFrame(frame);
     observer.disconnect();
     window.removeEventListener("resize", position);
-    window.removeEventListener("scroll", position, true);
+    window.removeEventListener("scroll", onScroll, true);
   };
 }
