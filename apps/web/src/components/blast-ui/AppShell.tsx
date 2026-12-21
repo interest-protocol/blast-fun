@@ -179,7 +179,7 @@ export function PendingPhoneFrame({ current, onSearch, onSwap }: Readonly<{
   onSwap: () => void;
 }>) {
   return <>
-    <PhoneHeader accountState="loading" homeHref={HOME_PATH} wallet={null} />
+    <PhoneHeader accountState="loading" homeHref={HOME_PATH} tickerBelow={current === "home"} wallet={null} />
     <div className={styles.homeFallbackTabs}>
       <PhoneTabBar current={current} homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={onSearch} onSwap={onSwap} profile={<PhoneProfileMenu pending profileHref={HOME_PATH} />} searchHref={HOME_PATH} />
     </div>

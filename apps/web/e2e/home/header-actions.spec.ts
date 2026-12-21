@@ -13,6 +13,11 @@ import { ALTERNATE_ADDRESS, ALTERNATE_COOKIE, ALTERNATE_NAME, ALTERNATE_TOKEN, H
 
 type Box = { x: number; y: number; width: number; height: number };
 type Frame = {
+  header: Box | null;
+  account: Box | null;
+  bell: Box | null;
+  navigation: Box[];
+  tabs: Box | null;
   launch: Box | null;
   balance: Box | null;
   balanceFormat: string;
@@ -52,10 +57,18 @@ function recordHeader() {
     if (launch || signIn || frames.length > 0) {
       frames.push({
         launch,
+        header: box("header.bar"),
+        account: box("[data-header-account]"),
+        bell: box('header [aria-label^="Notifications"]'),
+        navigation: Array.from(document.querySelectorAll("[data-shell-rail] :is(a, button), [data-shell-tabbar] :is(a, button)"),
+          control => control.getBoundingClientRect().toJSON()).filter(rect => rect.width && rect.height),
+        tabs: box('[role="tablist"][aria-label="Home lists"]'),
         balance: box("[data-header-balance]"),
         balanceFormat: visible("[data-header-balance]")?.textContent?.replace(/\d/g, "#") ?? "",
         // Home's phone ticker leaves a single portfolio slot in the account group.
-        wallet: box("[data-shell-topbar][data-tape] [data-header-account] > :last-child") ?? box("[data-header-wallet]"),
+        wallet: box('[data-shell-topbar][data-tape] [data-header-account] > span > [aria-hidden="true"]')
+          ?? box("[data-shell-topbar][data-tape] [data-header-account] > :last-child")
+          ?? box("[data-header-wallet]"),
         profile: box("[data-header-profile]"),
         photo: visible("[data-header-profile] img")?.getAttribute("src") ?? null,
         signIn,
@@ -77,6 +90,20 @@ function assertBox(actual: Box | null, expected: Box | null, description: string
   assert.ok(actual && expected, `${description}: both boxes must exist`);
   for (const key of ["x", "y", "width", "height"] as const) {
     assert.ok(Math.abs(actual[key] - expected[key]) <= 1, `${description} ${key}: ${actual[key]} vs ${expected[key]}`);
+  }
+}
+
+function assertHomeControls(frames: Frame[], settled: Frame, desktop: boolean) {
+  assert.equal(settled.navigation.length, desktop ? 7 : 5);
+  assert.ok(frames.some(frame => frame.tabs));
+  for (const frame of frames) {
+    assertBox(frame.header, settled.header, "Home header");
+    assertBox(frame.account, settled.account, "Account group");
+    if (desktop) assertBox(frame.bell, settled.bell, "Notifications");
+    // The tabs arrive with the board, after the shell can already be visible.
+    if (frame.tabs) assertBox(frame.tabs, settled.tabs, "Home lists");
+    assert.equal(frame.navigation.length, settled.navigation.length);
+    frame.navigation.forEach((box, i) => assertBox(box, settled.navigation[i]!, `Navigation control ${i + 1}`));
   }
 }
 
@@ -123,6 +150,7 @@ for (const frame of ["desktop", "phone"] as const) {
     const boardLaunch = page.locator(boardSelector + " [data-header-launch]");
     await boardLaunch.waitFor();
     const settled = await boardLaunch.boundingBox();
+    const accountBox = await page.locator("[data-header-account]:visible").boundingBox();
     const states = await page.evaluate(async (selector) => {
       const board = document.querySelector(selector);
       const launch = board?.querySelector("[data-header-launch]");
@@ -137,7 +165,7 @@ for (const frame of ["desktop", "phone"] as const) {
             const { x, y, width, height } = element.getBoundingClientRect();
             return { x, y, width, height };
           });
-          return { boxes, accounts: visible("[data-header-account]").length, legacyReady: Boolean(document.querySelector('[data-home-board="ready"]')) };
+          return { boxes, accounts: visible("[data-header-account]").map(el => el.getBoundingClientRect().toJSON()), legacyReady: Boolean(document.querySelector('[data-home-board="ready"]')) };
         } finally {
           placeholder.parentNode?.replaceChild(target, placeholder);
         }
@@ -156,7 +184,8 @@ for (const frame of ["desktop", "phone"] as const) {
     for (const [phase, state] of Object.entries(states)) {
       assert.ok(state);
       assert.equal(state.legacyReady, false, "the older-browser handoff keeps the fallback");
-      assert.equal(state.accounts, 1, "only one account group is visible");
+      assert.equal(state.accounts.length, 1, "only one account group is visible");
+      if (frame === "phone") assertBox(state.accounts[0], accountBox, "Phone portfolio while Home streams");
       assert.equal(state.boxes.length, 1, "only one Launch is visible");
       assertBox(state.boxes[0], settled, "Launch while Home streams (" + phase + ")");
     }
@@ -280,6 +309,7 @@ for (const frame of ["desktop", "phone"] as const) {
           const frames = await framesOf(page);
           assert.ok(frames.some((sample) => sample.state === "loading"));
           assertStable(frames, settled, { signedInReload: true });
+          if (path === "/") assertHomeControls(frames, settled, frame === "desktop");
         }
       } finally {
         await cdp.detach();

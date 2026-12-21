@@ -62,9 +62,49 @@ test("desktop: reaching the end of Launches loads more coins", async (t) => {
   await home.live({ scope: "home_lanes" });
   const rows = laneRows(home.page, "New");
   const before = await rows.count();
-  // The pending marker can be replaced while more rows stream in. Scroll the page itself.
+  assert.equal(await home.page.getByText("Loading more coins", { exact: true }).count(), 0, "local rows need no loading ring");
   await home.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await assertEventually(async () => (await rows.count()) >= before + 4, "four more coins in New");
+});
+
+test("desktop: a missing daily change leaves the market cap on its baseline", async t => {
+  const { page } = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
+  const quote = page.locator('.lr2 [data-cap][data-change="true"]').first();
+  await quote.waitFor();
+  // Compare identical figures in the same lane without waiting for a particular live tick.
+  const shifts = await quote.evaluate(node => {
+    const cap = node.querySelector(".lr-mc")!;
+    const change = node.querySelector(".k-delta")!;
+    const wrapper = node.closest(".k-qb")!;
+    const classes = wrapper.className;
+    function measure() {
+      const top = cap.getBoundingClientRect().top;
+      change.remove();
+      node.setAttribute("data-change", "false");
+      const shift = cap.getBoundingClientRect().top - top;
+      node.setAttribute("data-change", "true");
+      node.append(change);
+      return shift;
+    }
+    const root = document.documentElement.style;
+    const fontSize = root.fontSize;
+    try {
+      const withBuy = measure();
+      root.fontSize = "20px";
+      const enlargedWithBuy = measure();
+      // Rows without a buy route have only the base wrapper, with no QuickTrade grid.
+      wrapper.className = "k-qb";
+      const enlargedWithoutBuy = measure();
+      root.fontSize = fontSize;
+      return { withBuy, withoutBuy: measure(), enlargedWithBuy, enlargedWithoutBuy };
+    } finally {
+      root.fontSize = fontSize;
+      wrapper.className = classes;
+    }
+  });
+  for (const [mode, shift] of Object.entries(shifts)) {
+    assert.ok(Math.abs(shift) <= 1, `market cap moved by ${shift}px (${mode})`);
+  }
 });
 
 test("desktop: Launches reserves three columns from the first visible frame on reload", async (t) => {
@@ -102,19 +142,14 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
   const switcher = panel.getByRole("radiogroup", { name: "Lane" });
   const headings = panel.getByRole("heading", { name: /^(New|Bonding|Graduated)$/ });
 
-  // Home's measure is 2560px (see DesktopHome.module.css for where the number came from), centred
-  // in the column beside the 64px rail once the window is wider than that, with
-  // 24px on the left and 60px on the right for the dock strip. Under that measure the board is
-  // 148px narrower than the layout width, at x 88; past it the board is 2560 - 84 wide and centred.
-  // The layout width is the body's: the page scrolls on `body`, so a classic scrollbar comes out
-  // of that, not the window. The header shares the measure, so its edges are the body's at every
-  // width. Three lanes need 1060 of board, so 1208 is the first window that fits them; below that
-  // it is one lane and the switcher. `gap` is the toolbar's own bottom margin.
-  const RAIL = 64, LEFT = 24, RIGHT = 60, MEASURE = 2560;
-  const expected = (layoutWidth: number) => {
+  // The 64px rail sits 12px inside the viewport. The header and board share
+  // a centered 160rem column and matching gutters clamped to 20–48px.
+  const RAIL = 76, MEASURE = 2560;
+  const expected = (layoutWidth: number, viewport: number) => {
     const column = layoutWidth - RAIL;
     const measure = Math.min(column, MEASURE);
-    return { width: measure - LEFT - RIGHT, x: RAIL + (column - measure) / 2 + LEFT };
+    const gutter = Math.min(48, Math.max(20, viewport / 48));
+    return { width: Math.round(measure - gutter * 2), x: RAIL + (column - measure) / 2 + gutter, gutter };
   };
   const measure = () => panel.evaluate((element) => {
     const rail = document.querySelector("[data-shell-rail]")!.getBoundingClientRect();
@@ -144,44 +179,44 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
     };
   });
 
-  for (const width of [1280, 1600, 1920, 2560, 3440]) {
+  for (const width of [1024, 1172, 1280, 1600, 1920, 2560, 3440]) {
     await page.setViewportSize({ width, height: 768 });
     assert.equal(await headings.count(), 3);
     await switcher.waitFor({ state: "hidden" });
     const geometry = await measure();
-    const want = expected(geometry.layoutWidth);
+    const want = expected(geometry.layoutWidth, width);
     assert.equal(geometry.width, want.width, `board fills its measure at ${width}`);
     assert.ok(Math.abs(geometry.x - want.x) <= 1, `board keeps its left edge at ${width}`);
     assert.deepEqual(geometry.headerEdges, geometry.bodyEdges, `header and body share their edges at ${width}`);
     assert.equal(geometry.toolbarX, geometry.x, `toolbar starts with the board at ${width}`);
     assert.equal(geometry.tabsX, geometry.x, `tabs start with the board at ${width}`);
     assert.equal(geometry.toolbarWidth, geometry.width, `toolbar spans the board at ${width}`);
-    assert.equal(geometry.gap, 24, `toolbar keeps its gap at ${width}`);
+    assert.equal(geometry.gap, 16, `toolbar keeps its gap at ${width}`);
     assert.equal(geometry.dockClear, true, `dock fits beside the rail at ${width}`);
     assert.equal(geometry.columns.length, 3, `three lanes at ${width}`);
     const [first, ...rest] = geometry.columns;
     assert.ok(rest.every((column) => Math.abs(column - first) <= 1), `lanes stay equal at ${width}`);
-    assert.ok(Math.abs(geometry.columns.reduce((a, b) => a + b, 0) + 16 - geometry.width) <= 2,
+    assert.ok(Math.abs(geometry.columns.reduce((a, b) => a + b, 0) + 32 - geometry.width) <= 2,
       `lanes fill the board at ${width}`);
-    if (geometry.layoutWidth - RAIL <= MEASURE) assert.equal(geometry.leftOfBoard, 24, `board keeps 24px past the rail at ${width}`);
+    if (geometry.layoutWidth - RAIL <= MEASURE) assert.equal(geometry.leftOfBoard, Math.round(want.gutter), `board keeps its gutter past the rail at ${width}`);
   }
 
   // One lane and the switcher, with the board still growing with the window.
-  for (const width of [1024, 1172]) {
+  for (const width of [820, 970]) {
     await page.setViewportSize({ width, height: 768 });
     await switcher.waitFor();
     const geometry = await measure();
-    const want = expected(geometry.layoutWidth);
+    const want = expected(geometry.layoutWidth, width);
     assert.equal(geometry.width, want.width, `board fills its measure at ${width}`);
     assert.ok(Math.abs(geometry.x - want.x) <= 1, `board keeps its left edge at ${width}`);
     assert.deepEqual(geometry.headerEdges, geometry.bodyEdges, `header and body share their edges at ${width}`);
     assert.equal(geometry.toolbarX, geometry.x, `toolbar starts with the board at ${width}`);
     assert.equal(geometry.tabsX, geometry.x, `tabs start with the board at ${width}`);
-    assert.equal(geometry.gap, 24, `toolbar keeps its gap at ${width}`);
+    assert.equal(geometry.gap, 16, `toolbar keeps its gap at ${width}`);
     assert.equal(geometry.dockClear, true, `dock fits beside the rail at ${width}`);
   }
 
-  await page.setViewportSize({ width: 1024, height: 560 });
+  await page.setViewportSize({ width: 970, height: 560 });
   await switcher.waitFor();
   assert.deepEqual(await headings.allTextContents(), ["New"]);
   await switcher.getByRole("radio", { name: "New" }).focus();
@@ -199,19 +234,19 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
     const stage = element.querySelector<HTMLElement>(".lane-hd[data-stage='graduating']")!.getBoundingClientRect();
     const selector = element.firstElementChild!.getBoundingClientRect();
     return window.scrollY > 100 && Math.abs(selector.top - toolbar.bottom) <= 1
-      && Math.abs(stage.top - selector.bottom) <= 1 && stage.height === 48;
+      && Math.abs(stage.top - selector.bottom) <= 1 && stage.height === 44;
   }), "the compact switch and stage heading pin beneath the toolbar");
 
   await switcher.getByRole("radio", { name: "Graduated" }).click();
   await panel.getByRole("heading", { name: "Graduated" }).waitFor();
   await page.setViewportSize({ width: 1440, height: 900 });
   assert.equal(await headings.count(), 3);
-  await page.setViewportSize({ width: 1024, height: 560 });
+  await page.setViewportSize({ width: 970, height: 560 });
   assert.deepEqual(await headings.allTextContents(), ["Graduated"]);
 
   await page.setViewportSize({ width: 1440, height: 900 });
   const filters = await openPopover(page, panel.getByRole("button", { name: "Filters for Bonding" }), "Filters");
-  await page.setViewportSize({ width: 1024, height: 560 });
+  await page.setViewportSize({ width: 970, height: 560 });
   assert.deepEqual(await headings.allTextContents(), ["Bonding"]);
   await filters.getByRole("heading", { name: "Filters", exact: true }).waitFor();
   await page.keyboard.press("Escape");
@@ -720,7 +755,8 @@ test("desktop: Launches grid keeps market cap, social links, bonding and charts 
 
   // New: the Trending card layout, its stat rows under the market cap and no bonding bar.
   const pico = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^Pico, PICO,/ }) });
-  await pico.getByText("$6.7K", { exact: true }).waitFor();
+  await pico.waitFor();
+  assert.ok((await pico.innerText()).includes("$6.7K"), "the rolling digits show the market cap");
   await pico.getByRole("link", { name: /\b\d+ holders\b/ }).waitFor();
   await pico.locator("[data-holder-count]").waitFor();
   assert.equal(await pico.getByRole("link", { name: "Pico website" }).getAttribute("href"), "https://pico.example");

@@ -141,6 +141,7 @@ const examples: KitExample[] = [
             { coin: { ...RAD, address: "0x2", activity: FIRST_BUY_ACTIVITY }, lane: "new" },
             { coin: { ...MOON, address: "0x3", activity: FIRST_BUY_ACTIVITY, symbol: "WWWWWWWWWWWW", postQuantum: publication }, lane: "new" },
             { coin: { ...EMBER, address: "0x4", symbol: "WWWWWWWWWWWW", hot: false }, lane: "new", held: true },
+            { coin: { ...MOON, key: "pending-copy", address: "0x5", name: "Pending Moon", postQuantum: publication }, lane: "new" },
             { coin: { ...MOON, key: "held-copy", address: "0x5", name: "Held Moon", postQuantum: publication }, lane: "new", held: true },
           ]} />
         </div>

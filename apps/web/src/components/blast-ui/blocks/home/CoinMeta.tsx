@@ -49,12 +49,8 @@ export type CoinMetaProps = Readonly<{
    */
   compact?: boolean;
   /**
-   * A held row: Sell sits beside the bolt, so the row reserves 8rem for the two at 390px (8.5rem
-   * above 400px) and the line is left 90px against an unheld row's 130px. Everything shares one
-   * slot there, however much room the lane would otherwise have. Pass `age={null}` with it:
-   * measured in Chromium, the age plus one dot plus the widest figure needs 93.6px of that 90, so
-   * the slot wrapped onto the clipped second line and the row showed its ticker and its age and
-   * nothing else. The age is still spoken by the row's own label.
+   * Share one rotating figure slot beside Sell. PhoneCoinRow keeps the age in
+   * the markup and hides it only when the line cannot fit a complete figure beside it.
    */
   tight?: boolean;
 }>;

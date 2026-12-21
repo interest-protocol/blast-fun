@@ -101,7 +101,7 @@ async function checkAddressTarget(page: Page, name: string, adjacent?: "first" |
       if (await publication.isVisible()) await publication.tap({ trial: true });
       const ticker = row.locator(".ticker");
       assert.ok(await ticker.evaluate(el => el.clientWidth > 0), "The ticker remains visible");
-      if (name === "Held Moon") {
+      if (name === "Held Moon" || name === "Pending Moon") {
         assert.ok(await ticker.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "MOON fits beside the controls");
       }
     }
@@ -130,12 +130,38 @@ test("phone: the full address target stays clear of First buy, publication and S
   await checkAddressTarget(page, "Radial", "first");
   await checkAddressTarget(page, "Paper Moon", "first");
   await checkAddressTarget(page, "Ember", "sell");
+  await checkAddressTarget(page, "Pending Moon");
   await checkAddressTarget(page, "Held Moon", "sell");
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    const title = (name: string) => page.locator(".m-qbw").filter({ has: page.getByRole("button", { name: `Copy ${name} address` }) })
+      .locator(".ticker, button[aria-label^=Copy], .coinPostQuantumLink")
+      .evaluateAll(items => items.map(item => [item.getBoundingClientRect().x, item.getBoundingClientRect().width]));
+    assert.deepEqual(await title("Pending Moon"), await title("Held Moon"), `Sell keeps the title in place at ${width}px`);
+  }
 });
 
 test("phone: publication links, Sell and long presets keep the same two-line launch row", async (t) => {
   const { page } = await openHome(t, { frame: "phone", path: "/dev/ui/frame/phone-coin-row-states", reducedMotion: true });
   await assertLaunchRowLayout(page);
+});
+
+test("phone: loading a holding keeps the coin details and Buy in place", async t => {
+  const identity = Promise.withResolvers<void>();
+  t.after(() => identity.resolve());
+  const { page, row, live } = await openHome(t, { frame: "phone", signedIn: true, holdWalletIdentity: identity.promise, autoTicker: false });
+  await live({ scope: "home_lanes" });
+  const moon = row("MOON");
+  const sell = page.getByRole("button", { name: "Sell Paper Moon", exact: true });
+  const geometry = () => moon.locator('[data-part="age"], [data-part="age"] + [data-part], .m-qb')
+    .evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
+  await moon.locator('[data-part="age"]').waitFor();
+  assert.equal(await sell.isVisible(), false);
+  const pending = await geometry();
+  assert.equal(pending.length, 3);
+  identity.resolve();
+  await sell.waitFor();
+  assert.deepEqual(await geometry(), pending);
 });
 
 test("phone: the holder count fits a narrow row and updates without resizing", async (t) => {
