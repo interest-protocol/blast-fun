@@ -4,9 +4,9 @@ import { lazy, Suspense, useState, useSyncExternalStore, type ReactNode } from "
 import { shortAddress } from "@blast/core/web/format.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
-import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { PresaleListSkeleton } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
 import { PositionListSkeleton } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
-import { ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { ActivityError, EmptyActivity, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { PresaleRowsSkeleton } from "#web/components/presale-pages/PresalesSkeleton.tsx";
 import { WalletFiguresSkeleton, WalletResults } from "#web/components/blast-ui/blocks/profile/WalletResearch.tsx";
@@ -252,7 +252,7 @@ function AccountSalesDetails({ callsign, sales, trades, nowMs }: Props & { sales
 function SectionSkeleton({ section, own }: Readonly<{ section: Section; own: boolean }>) {
   if (section === "positions") return <PositionListSkeleton action={own} />;
   if (section === "trades") return <SalesSkeleton />;
-  return <SkeletonRows label={`Loading ${section}`} count={3} />;
+  return <PresaleListSkeleton label={`Loading ${section}`} />;
 }
 
 function LaunchPanel({ wallet, sales, own }: Readonly<{ wallet: Trading; sales: Sales; own: boolean }>) {
@@ -260,9 +260,10 @@ function LaunchPanel({ wallet, sales, own }: Readonly<{ wallet: Trading; sales: 
   const created = own && !wallet.selected;
   return <div className={research.launches}>
     {verified ? <WalletLaunches address={verified} bondingOnly={created} /> :
-      sales.isError || query.isError ? <KitButton size="sm" onClick={() => void (sales.isError ? sales : query).refetch()}>Retry wallets</KitButton> :
+      sales.isError || query.isError ? <ActivityError title="Wallets could not load" retry={() => void (sales.isError ? sales : query).refetch()} /> :
       addresses.length <= 1 && (sales.isFetching || addresses.length > 0) ? <SkeletonRows label="Checking wallets" count={3} /> :
-      <EmptyState compact title={addresses.length > 1 ? "Choose a trading wallet" : "No public trading wallet"} />}
+      addresses.length > 1 ? <ProfileListNote>Choose a trading wallet</ProfileListNote> :
+      <EmptyActivity title="No public trading wallet" />}
     {created && <section>
       <h3>Presales</h3>
       <Suspense fallback={<PresaleRowsSkeleton />}><CreatedPresales /></Suspense>

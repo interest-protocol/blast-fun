@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { DiagnosticCode, DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { ProfileBalance, PublicBalance } from "./ProfileBalance";
 import { PositionSheet } from "#web/components/blast-ui/blocks/profile/PositionSheet.tsx";
@@ -12,7 +12,7 @@ import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { encodeTradeAction } from "#web/components/social/coins/swap-model.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PortfolioSell } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
-import { ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { ActivityError, EmptyActivity, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { Portfolio } from "#web/components/social/app-home/portfolio/index.ts";
@@ -88,12 +88,13 @@ export function PublicPositions({ name, portfolio, retry, hidden = false }: Read
   const sync = snapshot?.wallet_sync?.status;
   const { summary, coins } = useMarkedHoldings(sync === "ready" ? snapshot : null, hidden);
   if (sync === "syncing") return <ProfileListNote>Syncing their positions…</ProfileListNote>;
-  if (portfolio.status === "error" || snapshot?.coins === null || (snapshot && sync !== "ready")) return <ProfileListNote>
-    <DiagnosticText message={(portfolio.status === "error" && portfolio.message) || diagnosticMessage("Their positions could not load.")} /> {retry ? <KitButton size="xs" variant="text" onClick={retry}>Try again</KitButton> : null}
-  </ProfileListNote>;
+  if (portfolio.status === "error" || snapshot?.coins === null || (snapshot && sync !== "ready")) return <ActivityError title="Their positions could not load." retry={retry}>
+    <DiagnosticCode generic="Their positions could not load."
+      message={(portfolio.status === "error" && portfolio.message) || diagnosticMessage("Their positions could not load.")} />
+  </ActivityError>;
   if (!snapshot?.coins) return <PositionListSkeleton />;
   return <>
     {summary ? <PublicBalance summary={summary} snapshot={snapshot} /> : null}
-    <PositionList {...preferences} coins={coins} empty={<ProfileListNote>{name} has no other coins.</ProfileListNote>} />
+    <PositionList {...preferences} coins={coins} empty={<EmptyActivity title={name + " has no other coins."} />} />
   </>;
 }

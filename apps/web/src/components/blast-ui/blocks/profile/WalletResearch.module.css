@@ -2,11 +2,10 @@
 button.walletCopy { --address-preview: none; inline-size: 2.75rem; flex: none; }
 a.walletAccount { min-width: 0; max-width: calc(100% - 7rem); }
 .walletAccount span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.summary, .positions, .cards, .entries { display: grid; min-width: 0; gap: .5rem; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
-button.card.card { display: grid; height: auto; gap: .5rem; justify-items: start; padding: 1rem; background: var(--card); border-radius: var(--rd-l); }
-.summary b, .summary strong, .positions strong, .positions b, .card b, .card strong { color: var(--ink); }
-.summary [data-tone="up"], .positions [data-tone="up"], .card [data-tone="up"] { color: var(--up); }
-.summary [data-tone="down"], .positions [data-tone="down"], .card [data-tone="down"] { color: var(--down); }
+.summary, .positions, .entries { display: grid; min-width: 0; gap: .5rem; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
+.summary b, .summary strong, .positions strong, .positions b { color: var(--ink); }
+.summary [data-tone="up"], .positions [data-tone="up"], .result [data-tone="up"] { color: var(--up); }
+.summary [data-tone="down"], .positions [data-tone="down"], .result [data-tone="down"] { color: var(--down); }
 .line, .split { display: flex; gap: .25rem .75rem; align-items: center; flex-wrap: wrap; }
 .line { justify-content: space-between; }
 .headline { font-size: 2rem; line-height: 2.5rem; overflow-wrap: anywhere; }
@@ -23,19 +22,12 @@ button.card.card { display: grid; height: auto; gap: .5rem; justify-items: start
 .chartNote { display: block; line-height: 1.25rem; color: var(--muted); }
 .chartNote:only-child { min-height: var(--plot-height, 5rem); display: grid; align-items: center; }
 .pendingByline { display: flex; align-items: center; min-height: 2.75rem; }
-.tabs.tabs { gap: .5rem; justify-content: space-between; overflow-x: auto; min-height: 2.75rem; }
-.tabs.tabs [role="tab"] { min-width: 2.75rem; font-size: .9375rem; }
 .columns { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: .25rem; text-align: right; align-items: center; overflow-wrap: anywhere; }
 .columns > :first-child { text-align: left; }
 .positions a { min-height: 2.75rem; }
-.cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
-.card { display: grid; gap: .5rem; overflow-wrap: anywhere; color: var(--muted); }
-.card > b { font-size: 1.5rem; line-height: 2rem; }
 
-button.card.card:hover, .positions a:hover { background: var(--raised); }
 .extra { margin-block-start: .75rem; color: var(--muted); font-size: .875rem; }
 @container profile (width < 24rem) {
-  .tabs.tabs [role="tab"] { font-size: .8125rem; }
 
   .columns { font-size: .75rem; grid-template-columns: minmax(0, 1.5fr) 1fr 1fr 1fr; }
 }
@@ -43,6 +35,8 @@ button.card.card:hover, .positions a:hover { background: var(--raised); }
 
 .routeActions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .routeActions button { min-height: 2.75rem; }
+.result { font-size: 1rem; overflow-wrap: anywhere; max-width: 50%; text-align: end; }
+@media (hover: hover) { .positions a:hover { background: var(--card); } }
 .asset { display: flex; align-items: center; gap: .5rem; min-width: 0; }
 .asset > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chart { padding-top: .5rem; }
@@ -80,10 +74,5 @@ button.card.card:hover, .positions a:hover { background: var(--raised); }
 
 /* Short tabs retain enough page height for the selected tab to stay under the pointer. */
 .panel { min-width: 0; min-height: calc(100svh - 9rem); }
-button.card { text-align: left; cursor: pointer; font: inherit; border: 0; color: var(--muted); }
-.card .asset { font-size: .9375rem; }
-.card .asset > [data-coin-mark] { width: 1.75rem; height: 1.75rem; }
-.card:focus-visible { outline: .125rem solid var(--ink); }
 .launches { display: grid; gap: 1.5rem; min-width: 0; }
 .launches h3 { font-size: 1rem; line-height: 1.5rem; margin: .5rem 0; }
-.empty { display: grid; place-items: center; min-height: 6rem; margin: 0; color: var(--muted); font-size: .9375rem; }

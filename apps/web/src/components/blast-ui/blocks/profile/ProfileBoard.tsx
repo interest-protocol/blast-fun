@@ -3,12 +3,13 @@
 import clsx from "clsx";
 import type { FocusEvent, MouseEventHandler, ReactNode } from "react";
 
-import { BoltIcon, DocIcon, PieIcon, UserIcon } from "../../Icons.tsx";
+import { EmptyState } from "../../EmptyState.tsx";
+import { HelmetMark, BoltIcon, DocIcon, PieIcon, UserIcon } from "../../Icons.tsx";
 import { LockIcon } from "../../kit/icons.tsx";
 import { HistoryIcon, SettingsIcon } from "../../kit/icons-overlay.tsx";
-import { KitButtonLink } from "../../kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "../../kit/KitButton.tsx";
 import { BoardAction } from "../../kit/BoardAction.tsx";
-import { profilePath, type currentProfileTool } from "../../nav.ts";
+import { HOME_PATH, profilePath, type currentProfileTool } from "../../nav.ts";
 import { MailIcon } from "./identity-actions.tsx";
 import { RouteLink as Link } from "../../NavigationLink.tsx";
 import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
@@ -23,6 +24,7 @@ import { CoinVerifiedMark } from "../../CoinVerifiedMark.tsx";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { NO_VALUE, shortAddress } from "@blast/core/web/format.ts";
 import styles from "./ProfileBoard.module.css";
+import list from "./HistoryRow.module.css";
 
 /** The shell can cover a focused control that the browser still considers in view. */
 function revealFocus({ currentTarget, target }: FocusEvent<HTMLElement>) {
@@ -323,7 +325,7 @@ export function ProfilePositionRow({ coin, action, holding, verified = false, co
   const typed = coinType && !coreCoin(coinType) ? coinType : null;
   const name = <RowName coin={coin} holding={holding} onOpen={onOpen} verified={verified} />;
   return (
-    <div className={styles.row} data-opens={onOpen ? "" : undefined} data-typed={typed ? "" : undefined} data-slot="profile-position">
+    <div className={clsx(list.row, styles.row)} data-opens={onOpen ? "" : undefined} data-typed={typed ? "" : undefined} data-slot="profile-position">
       <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
       {/* The address stacks under the name, so the mark, the figures and Sell centre on all three lines. */}
       {typed ? <span className={styles.rowStack}>
@@ -340,11 +342,20 @@ export function ProfilePositionRow({ coin, action, holding, verified = false, co
 
 /** The list's column labels, over the same columns as its rows, so each figure says what it is once. */
 export function ProfilePositionHead({ action = false }: Readonly<{ action?: boolean }>) {
-  return <div aria-hidden="true" className={styles.head}>
-    <span className={styles.headCoin}>Coin</span>
-    <span className={styles.headFig}>Value · PnL</span>
-    {action ? <span className={styles.rowAct} /> : null}
+  return <div className={clsx(list.group, list.presale)}>
+    <h2>Coin</h2>
+    <span className={styles.headFig}>Value · PnL{action && <span className={styles.rowAct} />}</span>
   </div>;
+}
+
+export function EmptyActivity({ title, children }: Readonly<{ title: string; children?: ReactNode }>) {
+  return <EmptyState role="status" icon={<HelmetMark />} title={title}
+    action={<KitButtonLink href={HOME_PATH} size="sm">Explore coins</KitButtonLink>}>{children}</EmptyState>;
+}
+
+export function ActivityError({ title, retry, children }: Readonly<{ title: string; retry?: () => void; children?: ReactNode }>) {
+  return <EmptyState role="alert" title={title}
+    action={retry && <KitButton size="sm" onClick={retry}>Try again</KitButton>}>{children}</EmptyState>;
 }
 
 /** The list's own end: "Show more", or the small balances the board folds away. */

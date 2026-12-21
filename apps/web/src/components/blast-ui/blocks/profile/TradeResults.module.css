@@ -1,29 +1,20 @@
-.feed { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(19rem,100%),1fr)); gap: .75rem; align-items: start; }
-.ticket { position: relative; min-width: 0; container-type: inline-size; }
+.feed { min-width: 0; }
+.feed > :first-child:has(h2) { padding-inline-end: 2rem; }
+.ticket > summary[data-ui-disclosure] { width: 100%; }
+.ticket > summary [data-ui-label] { min-height: 3.75rem; gap: var(--history-gap); font-weight: 400; color: var(--ink); }
+.ticket[open] > summary { background: var(--card); }
 .cards summary { list-style: none; cursor: pointer; border-radius: var(--rd-l); }
 .cards summary::-webkit-details-marker { display: none; }
-.sale { border-radius: var(--rd-l); overflow: clip; }
-.pendingSale.pendingSale { min-height: 14rem; border-radius: var(--rd-l); }
-.sale > :first-child {
-  display: flex; flex-direction: column; justify-content: flex-start;
-  position: relative; isolation: isolate; min-height: 14rem; padding: 1rem 1rem 0;
-  box-sizing: border-box; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
-}
-.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
-.mast { display: flex; align-items: center; gap: .5rem; line-height: 1.25rem; }
-.mast > :last-child:not(:nth-child(2)) { margin-inline-start: auto; }
-.mast b { font-size: 1rem; }
-.mast time, .replay span { display: block; font-size: .8125rem; color: var(--on-art-muted); }
-.amount { display: block; width: 51%; line-height: 2rem; margin-block: 1.5rem .75rem; }
-.amount b { font-family: var(--display); font-weight: 650; font-variant-numeric: tabular-nums; font-size: clamp(1.25rem,8.2cqi,2rem); letter-spacing: -.03em; }
-.amount small { display: block; margin-top: .25rem; font-size: 1rem; font-weight: 600; line-height: 1.25rem; }
-.amount[data-tone="up"] { color: var(--on-art-up); }
-.amount[data-tone="down"] { color: var(--on-art-down); }
-.chart { position: absolute; top: 3.5rem; right: 1rem; width: 44%; height: 10.25rem; display: grid; align-items: center; justify-items: end; pointer-events: none; }
-.chart .replay { display: grid; width: 100%; justify-items: end; color: var(--pink); }
+.amount { display: grid; text-align: end; gap: .25rem; }
+.amount b { font-size: 1rem; }
+.amount small { font-size: .8125rem; }
+.amount[data-tone="up"] { color: var(--up); }
+.amount[data-tone="down"] { color: var(--down); }
+.chart { grid-column: 1 / -1; }
+.chart .replay { display: grid; justify-items: center; color: var(--pink-text); }
 .replay .pendingChart, .replay svg { display: block; width: 100%; height: 7.5rem; }
 .ticket .chart .replay button {
-  pointer-events: auto; font-size: .8125rem; color: var(--on-art); min-height: 2.75rem;
+  font-size: .8125rem; color: var(--ink); min-height: 2.75rem;
   padding-inline: .25rem; max-width: 100%; white-space: normal; line-height: 1rem;
 }
 @keyframes revealPrice { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
@@ -39,8 +30,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: 1rem 1rem .25rem;
   gap: .75rem;
-  background: var(--card);
-
   color: var(--muted);
   font-size: .875rem;
   font-variant-numeric: tabular-nums;

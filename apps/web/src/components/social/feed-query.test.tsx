@@ -274,21 +274,40 @@ test("a profile tab keeps its cached empty answer while a stale read refreshes",
 
 test("a profile revisit remembers the selected tab and its answered empty result", async () => {
   const node = <ProfileTabs callsign="tab-audit" holdings={{ kind: "public", name: "Tab", portfolio: { status: "none" } }} nowMs={FIXTURE_NOW} own={false} />;
+  const noCalls = { calls: [], track_record: { presales_backed: 0, launched: 0, pnl_usd: null }, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } };
   const first = await mount(node);
   // Calls includes both the public presale record and the feed-backed posts.
   await press(first.container, "Calls");
-  await answer(/\/calls/, json({ calls: [], track_record: { presales_backed: 0, launched: 0, pnl_usd: null }, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } }));
+  await answer(/\/calls/, json(noCalls));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 140)));
   await answer(/\/items/, json(feedPage({ items: [], next_cursor: null })));
-  assert.match(first.container.textContent!, /No theses yet/);
+  assert.match(first.container.textContent!, /No calls yet/);
+  assert.equal(first.container.querySelectorAll("[data-empty-state]").length, 1);
   await first.unmount();
   const second = await mount(node, true);
   try {
-    assert.match(second.container.textContent!, /No theses yet/);
+    // This test client immediately drops unmounted calls. The fresh feed alone cannot prove both lists empty.
+    assert.equal(second.container.querySelector("[data-empty-state]"), null);
+    await answer(/\/calls/, json(noCalls));
+    assert.match(second.container.textContent!, /No calls yet/);
     assert.equal(button(second.container, "Calls")?.getAttribute("aria-selected"), "true");
     assert.deepEqual(requests.filter(path => path.includes("/items")), [], "the tab reuses the fresh posts");
   } finally {
     await second.unmount();
+  }
+});
+
+test("Calls keeps a failed read distinct from an empty feed and offers recovery", async () => {
+  const { container, unmount } = await mount(<ProfileTabs callsign="calls-error" holdings={{ kind: "public", name: "Tab", portfolio: { status: "none" } }} nowMs={FIXTURE_NOW} own={false} />);
+  try {
+    await press(container, "Calls");
+    await answer(/\/items/, json(feedPage({ items: [], next_cursor: null })));
+    assert.doesNotMatch(container.textContent!, /No calls yet|No theses yet/);
+    await answer(/\/calls/, json({}, 500));
+    assert.match(container.querySelector('[role="alert"]')!.textContent!, /Calls could not load.*Try again/);
+    assert.doesNotMatch(container.textContent!, /No calls yet|No theses yet/);
+  } finally {
+    await unmount();
   }
 });
 

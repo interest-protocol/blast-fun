@@ -325,7 +325,8 @@ label.epAv { cursor: pointer; }
 /* The record's info tap sits on the label line without growing it. */
 [data-blast-ui] .scope { margin-block: -0.5rem; color: var(--on-art-muted); }
 
-.publicValue { display: grid; gap: .5rem; padding: 1rem; background: var(--card); border-radius: var(--rd-l); font: 700 2.5rem/2.75rem var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.publicValue { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 4.25rem; padding-inline: .75rem; font: 700 1.25rem/1.5rem var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .publicValue { padding-inline: 0; } }
 .publicValue > span { font-family: var(--font); font-size: 1rem; font-weight: 600; line-height: 1.25rem; color: var(--muted); }
 
 @container profile (width < 46rem) {

@@ -1,5 +1,7 @@
 "use client";
 
+import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { ReceiptSeed } from "#web/components/social/profile/wallet-snapshot.ts";
 import { useRecordVisit } from "#web/components/social/history/visits.ts";
 import { lazy, useMemo, useState, type ReactNode } from "react";
@@ -10,18 +12,18 @@ import { shortAddress } from "@blast/core/web/format.ts";
 import type { WalletInterval } from "@blast/core/web/contracts/wallet-research.ts";
 import type { SocialWalletPage } from "@blast/core/web/contracts/wallet-page.ts";
 import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
-import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import list from "#web/components/blast-ui/blocks/profile/HistoryRow.module.css";
+import { PresaleListSkeleton } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { ReceiptSkeleton } from "#web/components/blast-ui/blocks/profile/ReceiptSkeleton.tsx";
-import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PositionList, PositionListSkeleton } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { position, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
-import { ProfileBoard, ProfileIdentity, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { ActivityError, EmptyActivity, ProfileBoard, ProfileIdentity, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { WalletResults, WalletSummary, type ResearchPeriod } from "#web/components/blast-ui/blocks/profile/WalletResearch.tsx";
 import research from "#web/components/blast-ui/blocks/profile/WalletResearch.module.css";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
@@ -29,7 +31,6 @@ import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.
 import { fetchWalletInterval, walletPageQuery, type WalletPageAnswer } from "#web/components/social/profile/wallet-page-client.ts";
 import { useAmountsHidden } from "#web/components/social/profile/use-profile-data.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
-import { diagnosticMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
@@ -66,10 +67,10 @@ function holding(coin: PortfolioCoin, hidden: boolean) {
 function WalletHoldings({ coins, hidden, retry }: Readonly<{ coins: readonly PortfolioCoin[] | null | undefined; hidden: boolean; retry: () => void }>) {
   const preferences = usePositionPreferences();
   if (coins === undefined) return <PositionListSkeleton />;
-  if (coins === null) return <ProfileListNote>
-    <DiagnosticText message={diagnosticMessage("Holdings could not load.")} /> <KitButton size="xs" variant="text" onClick={retry}>Try again</KitButton>
-  </ProfileListNote>;
-  return <PositionList {...preferences} coins={coins.map((coin) => holding(coin, hidden))} empty={<EmptyState compact role="status" title="No coins in this wallet" />} />;
+  if (coins === null) return <ActivityError title="Holdings could not load" retry={retry}>
+    <DiagnosticCode generic="Holdings could not load." message={diagnosticMessage("Holdings could not load.")} />
+  </ActivityError>;
+  return <PositionList {...preferences} coins={coins.map((coin) => holding(coin, hidden))} empty={<EmptyActivity title="No coins in this wallet" />} />;
 }
 
 const sections = ["positions", "trades", "cards", "launches", "calls"] as const;
@@ -80,7 +81,7 @@ export type Activity = Readonly<{ section: Section; select: (next: Section) => v
 
 export function ActivityTabs({ section, select, children }: Activity & Readonly<{ children: ReactNode }>) {
   return <>
-    <UnderlineTabs className={research.tabs} label="Profile sections" tabs={sections} tab={section} names={names} onTab={select} panelGroup="wallet" />
+    <UnderlineTabs className={list.tabs} label="Profile sections" tabs={sections} tab={section} names={names} onTab={select} panelGroup="wallet" />
     <section className={research.panel} id={`wallet-${section}-panel`} role="tabpanel" aria-labelledby={`wallet-${section}`} tabIndex={0}>
       {children}
     </section>
@@ -98,16 +99,14 @@ function WalletPanel({ receipts, section, address, hidden, nowMs, page, retry, p
   if (hidden) return <ProfileListNote>Amounts hidden</ProfileListNote>;
   const wallet = page.status === "ready" ? page.value : undefined;
   if (section === "calls") {
-    if (page.status === "error") return <ProfileListNote>
-      Public account unavailable. <KitButton size="xs" variant="text" onClick={retry}>Retry</KitButton>
-    </ProfileListNote>;
+    if (page.status === "error") return <ActivityError title="Public account unavailable" retry={retry} />;
     if (!wallet) return <SkeletonRows label="Checking public account" count={3} />;
     return <PublicCalls address={address} nowMs={nowMs} />;
   }
   if (section === "trades") return <TradePanel receipts={receipts} pin={pin} address={address} nowMs={nowMs} period={period} pnl={pnl} start={start} failed={failed} />;
   const coins = page.status === "error" ? null : wallet?.coins;
   return <>
-    {section === "cards" && !pnl && !failed && <SkeletonRows label="Loading cards" count={3} />}
+    {section === "cards" && !pnl && !failed && <PresaleListSkeleton label="Loading cards" />}
     {section === "positions" && <WalletHoldings coins={coins} hidden={hidden} retry={retry} />}
     {pnl && (section === "cards" ? <WalletResults pnl={pnl} cards period={period} address={address} /> :
       <details className={research.extra}>
@@ -120,10 +119,10 @@ function WalletPanel({ receipts, section, address, hidden, nowMs, page, retry, p
 /** Always confirm the public mapping again before opening another account's posts. */
 function PublicCalls({ address, nowMs }: Pick<RecordProps, "address" | "nowMs">) {
   const page = useQuery({ ...walletPageQuery(address), refetchOnMount: "always", refetchInterval: false }, useAppQueryClient());
-  if (page.isError) return <ProfileListNote>Public account unavailable.</ProfileListNote>;
+  if (page.isError) return <ActivityError title="Public account unavailable" retry={() => void page.refetch()} />;
   if (!page.isFetchedAfterMount || !page.data) return <SkeletonRows label="Checking public account" count={3} />;
   const { callsign } = page.data;
-  if (!callsign) return <EmptyState compact role="status" title="No public account for this wallet" />;
+  if (!callsign) return <EmptyActivity title="No public account for this wallet" />;
   return <WalletCalls key={callsign} callsign={callsign} nowMs={nowMs} showScope />;
 }
 

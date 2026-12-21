@@ -3,11 +3,12 @@
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useMemo, useState, type ReactNode } from "react";
+import { EmptyState } from "../../EmptyState.tsx";
 import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ProfileListEnd, ProfileListNote, ProfilePositionHead, ProfilePositionRow } from "./ProfileBoard.tsx";
+import { ProfileListEnd, ProfilePositionHead, ProfilePositionRow } from "./ProfileBoard.tsx";
 import type { DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 
 export type Position = DesktopPortfolioCoin & {
@@ -85,7 +86,8 @@ export function PositionList({ coins, action, onOpen, empty, hideSmallBalances, 
         setQuery(text);
         setShown(PAGE);
       }} />
-      {!page.length && query ? <ProfileListNote>No matching positions.</ProfileListNote> : null}
+      {!page.length && query.trim() ? <EmptyState icon={<SearchIcon />} title="No matching positions"
+        action={<KitButton size="sm" onClick={() => setQuery("")}>Clear search</KitButton>} /> : null}
       <PositionRows action={action} onOpen={onOpen} page={page} />
       {visible.length > shown || showSmall ? (
         <ProfileListEnd>

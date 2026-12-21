@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { PositionList, type Position } from "./PositionList.tsx";
-import { ProfileListNote } from "./ProfileBoard.tsx";
+import { EmptyActivity } from "./ProfileBoard.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 
 export function ExamplePositions({ coins, opens = false }: Readonly<{ coins: readonly Position[]; opens?: boolean }>) {
@@ -12,7 +12,7 @@ export function ExamplePositions({ coins, opens = false }: Readonly<{ coins: rea
       coins={coins}
       action={opens ? () => <KitButton size="sm" variant="line">Sell</KitButton> : undefined}
       onOpen={opens ? () => undefined : undefined}
-      empty={<ProfileListNote>No positions</ProfileListNote>}
+      empty={<EmptyActivity title="No positions" />}
       hideSmallBalances={hidden}
       onHideSmallBalancesChange={setHidden}
     />
