@@ -235,6 +235,13 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     const { slot, resume } = await prepareCoinRefresh(t, page, frame, pool, trade);
     await page.reload({ waitUntil: "commit", timeout: 30_000 });
     const before = await box(plot);
+    // The pool quote spans three rows while its 24h change is pending.
+    // A missing change after hydration can conceal an overlap with Recent.
+    if (frame === "phone") {
+      const recent = await box("[data-coin-chart-header] [data-recent-coins]");
+      const quote = await box("[data-coin-chart-header] [data-no-price]");
+      assert.ok(quote.y >= recent.y + recent.height - 1, "the quote starts below recent coins");
+    }
     if (pool) {
       assert.equal((await box(slot + ' [data-coin-slot="position"] > span')).height, 87.125);
       assert.equal((await box(slot + ' [data-coin-slot="orders"] > span')).height, 128);
