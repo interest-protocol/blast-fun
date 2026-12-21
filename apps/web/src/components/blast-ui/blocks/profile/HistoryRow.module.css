@@ -116,6 +116,6 @@
 
 .tabs[role="tablist"] { gap: clamp(.75rem, 4vw, 2rem); margin-bottom: 1rem; }
 @media (max-width: 760px) {
-  .tabs[role="tablist"] { gap: .375rem; margin-bottom: .75rem; }
+  .tabs[role="tablist"] { gap: .25rem; margin-bottom: .75rem; }
   .tabs[role="tablist"] [role="tab"] { flex: 1 0 auto; }
 }
