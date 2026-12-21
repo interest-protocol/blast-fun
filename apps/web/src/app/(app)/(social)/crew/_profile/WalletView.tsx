@@ -4,7 +4,7 @@ import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { freshWalletRead, type ReceiptSeed } from "#web/components/social/profile/wallet-snapshot.ts";
 import { useRecordVisit } from "#web/components/social/history/visits.ts";
-import { WalletPreview } from "#web/components/social/profile/WalletStart.tsx";
+import { WalletPreview } from "#web/components/social/profile/wallet-preview.ts";
 import { lazy, use, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 
