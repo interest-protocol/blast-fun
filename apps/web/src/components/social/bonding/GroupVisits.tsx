@@ -50,6 +50,7 @@ function Proof({ event, units, groups, now }: Readonly<{
     <div className={styles.trade}>
       <strong data-kind={event.kind}>{actions[event.kind]}</strong>
       <strong title={units.decimals === null ? event.coin_atoms : atomsText(event.coin_atoms, units.decimals)}>{quantity(BigInt(event.coin_atoms), units)}</strong>
+      {"settlement" in event && event.settlement === "gross" && <span className={styles.note}>Gross</span>}
       <time dateTime={date.toISOString()}>{activityTime(date, now)}</time>
       {receipt && <IconButtonLink href={receipt} target="_blank" rel="noreferrer" aria-label="View transaction" title="View transaction"><ExternalIcon /></IconButtonLink>}
     </div>
@@ -68,7 +69,7 @@ export function VisitEvidence({ report, units }: Readonly<{ report: VisitReport;
       {countWords(wallets.size, "wallet", "wallets")} <strong data-kind={kind}>{actions[kind].toLowerCase()}</strong>{" "}
       <strong>{quantity(report.totals[kind], units)}</strong>
     </p>)}
-    {report.gross && <span className={styles.note}>Trade amounts before fees</span>}
+    {report.gross && <span className={styles.note}>Gross trades are shown before fees.</span>}
     {report.events.length ? <>
       <ul>{report.events.slice(0, limit).map(event => <Proof key={event.id} event={event} groups={report.groups} units={units} now={now} />)}</ul>
       {more && <div ref={end} className={styles.end} aria-hidden="true" />}
@@ -83,7 +84,7 @@ function ActivityResult({ pending, last, report, units }: Readonly<{
 }>) {
   if (pending) return <p><SkeletonLine label="Checking receipts" /></p>;
   if (last?.status === "behind") return <p>History is catching up. Your last visit is saved.</p>;
-  if (!report.consistent || !last) return <p role="status">History unavailable. Your last visit is saved.</p>;
+  if (!report.consistent || !last) return <p role="status">History unavailable.</p>;
   return <VisitEvidence report={report} units={units} />;
 }
 
@@ -120,8 +121,10 @@ function useVisitActivity({ coin, storageKey, previous, store }: ReadProps) {
 function SinceVisit(props: ReadProps) {
   const { units, saved } = props;
   const { read, report, last, settled } = useVisitActivity(props);
+  const missing = settled && !read.hasNextPage && !report.complete &&
+    (report.consistent || last?.status === "unavailable") && report.gaps.some(gap => !gap.endsWith("_lag"));
   return <div data-visit-scroll="" className={styles.evidence}>
-    {read.isFetchingNextPage && <span role="status" className={styles.note}>Updating activity…</span>}
+    {read.hasNextPage && report.consistent && !read.isError && <span role="status" className={styles.note}>Totals so far · Loading activity…</span>}
     {settled && !read.hasNextPage && !report.complete && report.consistent &&
       <span role="status" className={styles.note}>Some activity is unavailable</span>}
     {(!read.isError || last) && <ActivityResult pending={read.isPending} last={last} report={report} units={units} />}
@@ -129,6 +132,13 @@ function SinceVisit(props: ReadProps) {
       if (read.isFetchNextPageError) void read.fetchNextPage();
       else void read.refetch();
     }}>Retry</KitButton></p>}
+    {missing && (saved === true
+      ? <p role="status">Your next comparison starts here.</p>
+      : saved === null && <details>
+        <summary>Skip missing activity</summary>
+        <p>Future comparisons will skip this visit’s missing activity.</p>
+        <KitButton size="sm" onClick={props.store.save}>Compare from now on</KitButton>
+      </details>)}
     {saved === false && <span className={styles.note}>Couldn’t save this visit on this device.</span>}
   </div>;
 }

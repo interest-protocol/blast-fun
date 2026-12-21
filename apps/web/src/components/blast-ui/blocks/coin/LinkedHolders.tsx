@@ -853,7 +853,7 @@ function Balances({ links, group, units, names, dev, member, onMember, trail }: 
   const roles = useContext(WalletRoles);
   const [limit, setLimit] = useState(40);
   const more = group.members.length > limit;
-  const end = useEndReached(trail && more ? () => setLimit(n => n + 40) : null, limit, 200, "[data-trail-scroll]");
+  const end = useEndReached(more ? () => setLimit(n => n + 40) : null, limit, 200, "[data-trail-scroll]");
   return <div className={styles.balances}>
     <div className={styles.columns}><span>Wallet</span><span>{units.symbol ?? "Amount"}</span><span>Supply</span></div>
     <ul className={styles.members} aria-label="Wallets">
@@ -883,8 +883,7 @@ function Balances({ links, group, units, names, dev, member, onMember, trail }: 
         </li>;
       })}
     </ul>
-    {trail && more && <div ref={end} className={styles.listEnd} aria-hidden="true" />}
-    {!trail && more && <BoardAction surface="plain" className={styles.more} onClick={() => setLimit(limit + 40)}>Show more wallets</BoardAction>}
+    {more && <div ref={end} className={styles.listEnd} aria-hidden="true" />}
     {!trail && <div className={styles.total}><span>Group total</span>
       <span>{balanceText(group.balance, units)}</span><span>{supplyShare(group.balance, links.liveSupply)}</span>
     </div>}
