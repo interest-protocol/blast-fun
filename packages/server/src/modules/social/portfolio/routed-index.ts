@@ -9,6 +9,10 @@ type Row = { checkpoint: string; floor_cp: string; proof: unknown };
 export async function indexedContinuation(
   database: () => ReadableDatabase, address: string, upper: number,
 ): Promise<RoutedHistory | undefined> {
+  return (await indexedRange(database, address, upper))?.page;
+}
+
+export async function indexedRange(database: () => ReadableDatabase, address: string, upper: number) {
   try {
     const { rows } = await database().read<Row>(
       `SELECT checkpoint::text AS checkpoint, floor_cp::text AS floor_cp, proof
@@ -38,15 +42,26 @@ function range(rows: Row[], upper: number) {
   return { floor, boundary };
 }
 
+function boundaryTime(row: Row, address: string, cp: number) {
+  const anchor = readReceipt(row.proof, address);
+  return anchor?.checkpoint === cp ? Date.parse(anchor.timestamp) : null;
+}
+
 function receipts(rows: Row[], { floor, boundary }: { floor: number; boundary: number }, upper: number, address: string) {
   const trades: RoutedHistory["trades"] = [];
   const seen = new Set<string>();
   let prior = upper;
   let checked = 0;
+  let beforeMs: number | null = null;
   for (const row of rows) {
     const cp = Number(row.checkpoint);
     if (!Number.isSafeInteger(cp) || cp > prior || cp < boundary || Number(row.floor_cp) !== floor) return;
-    if (cp === boundary) break;
+    if (cp === boundary) {
+      // A checkpoint can span pages. Its timestamp is common to all its
+      // transactions, but none of its fills belong in this range.
+      beforeMs = boundaryTime(row, address, cp);
+      break;
+    }
     if (row.proof == null) return;
     prior = cp;
     checked++;
@@ -57,6 +72,7 @@ function receipts(rows: Row[], { floor, boundary }: { floor: number; boundary: n
     seen.add(parsed.digest);
     trades.push(parsed);
   }
-  return routedHistorySchema.parse({ scope: "single_router_history", through: upper,
+  const page = routedHistorySchema.parse({ scope: "single_router_history", through: upper,
     address, trades, skipped: checked - trades.length, next: boundary ? address + "." + boundary : null });
+  return { page, beforeMs, atFloor: boundary === floor };
 }

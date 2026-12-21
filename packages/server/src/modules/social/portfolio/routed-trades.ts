@@ -9,6 +9,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { createReadCache, sharedLoad, SHARED_READ_TTL_MS, type SharedPublicRead } from "../read-cache.ts";
 import type { SocialRouteKit } from "../route-kit/route.ts";
 import { reconcileSwap, ROUTER_EVENT } from "./reconcile-swap.ts";
+import { bundleReader } from "./routed-bundle.ts";
 import { historyReader, type FetchPage } from "./routed-history.ts";
 
 const fields = `pageInfo { startCursor hasPreviousPage }
@@ -97,6 +98,7 @@ export function archiveReader(limit: number, now = Date.now, client: Pick<SuiGra
 }
 
 export function createRoutedTradesRoute(kit: SocialRouteKit, fetchPage: FetchPage, shared?: SharedPublicRead, database?: () => ReadableDatabase) {
+  const bundle = bundleReader(database);
   const history = historyReader(fetchPage, fields, shared, Date.now, database);
   const cache = createReadCache<RoutedTrades>(SHARED_READ_TTL_MS, 128);
   return kit.route(
@@ -106,6 +108,11 @@ export function createRoutedTradesRoute(kit: SocialRouteKit, fetchPage: FetchPag
       const url = new URL(ctx.request.url);
       const address = routeParams(SOCIAL_ROUTED_TRADES_PATH, url.pathname)?.address;
       if (!isSuiAddress(address)) invalid("address");
+      if (url.searchParams.has("bundle")) {
+        const cut = url.searchParams.get("history");
+        if (!cut || url.searchParams.size !== 2 || url.searchParams.get("bundle") !== "1") invalid("bundle");
+        return ctx.json(await bundle(await history(address, new URLSearchParams({ history: cut }))));
+      }
       if (url.searchParams.has("history")) return ctx.json(await history(address, url.searchParams));
       const before = parsePage(address, url.searchParams);
       const key = "routed:v1:" + address + "." + (before ?? "");
