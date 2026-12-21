@@ -84,7 +84,17 @@ function bandPoints(tier: Tier, members: string[], top: number, selected?: strin
   }));
 }
 
+function crossesMiddle(a: Point, b: Point) {
+  return a.y === b.y && Math.abs(a.x - b.x) > 220;
+}
+
 function route(a: Point, b: Point) {
+  if (crossesMiddle(a, b)) {
+    const sign = Math.sign(b.x - a.x);
+    const top = a.y - 86;
+    return "M" + (a.x + sign * 24) + " " + (a.y - 33) + "C" +
+      [a.x + sign * 66, top, b.x - sign * 66, top, b.x - sign * 24, b.y - 33].join(" ");
+  }
   if (a.y === b.y) {
     const sign = Math.sign(b.x - a.x);
     return "M" + (a.x + sign * (a.r + 4)) + " " + a.y + "H" + (b.x - sign * (b.r + 5));
@@ -104,9 +114,8 @@ function connections(view: View, points: Map<string, Point>) {
     const b = points.get(row.to);
     const key = [row.from, row.to].sort().join("/");
     if (!a || !b || seen.has(key) || !sends(row)) return [];
-    // Cross-tier shortcuts and non-adjacent siblings would run through another
-    // wallet. Retain their full receipts in the transfer list.
-    if (Math.abs(a.tier - b.tier) > 1 || (a.y === b.y && Math.abs(a.x - b.x) > 220)) return [];
+    // Cross-tier shortcuts would run through the selected wallet.
+    if (Math.abs(a.tier - b.tier) > 1) return [];
     seen.add(key);
     const strong = both(row);
     const color = strong ? "both" : a.tier < 0 && b.tier <= 0 ? "incoming" : "outgoing";
@@ -126,27 +135,38 @@ export function WalletTiers({ view, links, roles, selected, select, amount, prev
   const { points, height, chain } = diagram(view, offsets, selected, previous);
   const more = (tier: Tier) => setOffsets({ ...offsets, [tier]: (offsets[tier] ?? 0) + 2 });
   const edges = connections(view, points);
+  const headroom = edges.some(({ a, b }) => crossesMiddle(a, b) && a.y < 100) ? 64 : 0;
 
   return <div className={styles.well}>
-    <svg viewBox={`0 0 360 ${height}`} role="group" aria-label="Wallet connections by layer">
+    <svg viewBox={`0 ${-headroom} 360 ${height + headroom}`} role="group" aria-label="Wallet connections by layer">
       <defs>
         {["incoming", "outgoing", "both"].map(color => <marker key={color} id={id + color} markerWidth="11" markerHeight="11" refX="10" refY="5.5" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
           <path d="M0 0L11 5.5L0 11Z" className={styles[color]} fill="currentColor" />
         </marker>)}
       </defs>
-      {edges.map(({ a, b, strong, key, color, row }) => <g key={key}>
-        <path d={route(a, b)} className={[styles.line, styles[color]].join(" ")} data-strong={strong || undefined}
-          markerStart={strong ? `url(#${id + color})` : undefined} markerEnd={`url(#${id + color})`} />
-        {chain && <PaymentText x={253} y={(a.y + b.y) / 2 + 5} className={styles[color]}
-          native={row.coinType === SUI} label={strong ? "Both ways" : pairAmount(view.rows, row, amount)} />}
-        {a.y === b.y && Math.abs(a.x - b.x) === 220 &&
-          <PaymentText x={180} y={a.y - 12} native={row.coinType === SUI} label={strong ? "Both ways" : pairAmount(view.rows, row, amount)} />}
-      </g>)}
+      {edges.map(edge => {
+        const { a, b, strong, key, color } = edge;
+        return <g key={key}>
+          <path d={route(a, b)} className={[styles.line, styles[color]].join(" ")} data-strong={strong || undefined}
+            markerStart={strong ? `url(#${id + color})` : undefined} markerEnd={`url(#${id + color})`} />
+          {edgeLabel(edge, chain, view, amount)}
+        </g>;
+      })}
       {[...points.values()].map(point => <TierBubble key={point.more ? "more" + point.tier : point.address}
         point={point} showMore={more} view={view} links={links} roles={roles} selected={selected} select={select}
         payment={chain ? null : paymentLabel(view, point, amount, points)} />)}
     </svg>
   </div>;
+}
+
+function edgeLabel(edge: ReturnType<typeof connections>[number], chain: boolean, view: View, amount: Props["amount"]) {
+  const { a, b, strong, color, row } = edge;
+  const arc = crossesMiddle(a, b);
+  // Only the top row has a free area for the amount above an arc.
+  if (!chain && (a.y !== b.y || (arc ? a.y >= 100 : Math.abs(a.x - b.x) !== 220))) return null;
+  const y = chain ? (a.y + b.y) / 2 + 5 : a.y - (arc ? 83 : 12);
+  return <PaymentText x={chain ? 253 : 180} y={y} className={styles[color]}
+    native={row.coinType === SUI} label={strong ? "Both ways" : pairAmount(view.rows, row, amount)} />;
 }
 
 function paymentLabel(view: View, point: Point, amount: Props["amount"], points: Map<string, Point>) {
