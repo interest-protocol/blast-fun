@@ -126,7 +126,7 @@
 .bubble[data-dev] { stroke: var(--wallet-dev); stroke-width: .125rem; }
 .bubble[data-selected] { stroke-width: .1875rem; }
 .bubble[data-selected]:not([data-dev]) { stroke: var(--series-1); }
-.chips .chip[data-dev] { font-size: .875rem; padding: 0 .25rem; transform: translate(-50%, -50%); background: var(--wallet-dev); color: var(--bg); }
+.chips .chip[data-dev] { z-index: 1; font-size: .875rem; padding: 0 .25rem; transform: translate(-50%, -50%); background: var(--wallet-dev); color: var(--bg); }
 
 .bubble[data-dim] { opacity: .35; }
 
@@ -198,7 +198,7 @@
 
 .tip {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: .5rem;
@@ -246,7 +246,7 @@
 
 .chip[data-below] { transform: translate(-50%, .25rem); }
 .chip:focus-visible { box-shadow: var(--focus); }
-.chip[data-dim] { visibility: hidden; }
+.chip[data-dim], .chip[inert] { visibility: hidden; }
 .chip .swatch { inline-size: .5rem; block-size: .5rem; }
 
 
@@ -710,11 +710,12 @@
   flex-wrap: wrap;
   min-block-size: 2.75rem;
 }
-.mapNav > :first-child { flex: 1 1 9rem; }
+.mapNav > :first-child { flex: 1 1 8rem; }
 .holdersBody { margin-block-start: .5rem; }
 
 .mapColumn {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: .5rem;
   min-inline-size: 0;
 }
@@ -986,10 +987,10 @@
 .rows .more { padding: 0 .75rem; }
 
 .trailHead {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: .5rem 1rem;
-  flex-wrap: wrap;
+  gap: 1rem;
 }
 .trailHead .back {
   color: var(--ink);
@@ -1002,6 +1003,8 @@
 .trailHead .back:hover { background: var(--toolbar-hover); }
 .diagram {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
   grid-template-rows: minmax(0, 1fr) auto;
   gap: .5rem;
   inline-size: 100%;
@@ -1023,11 +1026,7 @@
   from { opacity: .55; transform: scale(.97); }
 }
 .trailShare {
-  display: flex;
-  gap: 1.5rem;
-  align-items: center;
-  flex: 1;
-  justify-content: space-between;
+  display: contents;
   color: var(--ink-2);
   font-size: 1rem;
   font-variant-numeric: tabular-nums;
@@ -1037,20 +1036,30 @@
   column-gap: .5rem;
   grid-template-columns: auto auto;
   align-items: center;
+  justify-items: center;
+  min-inline-size: 0;
 }
+.trailShare > div:last-child { justify-self: end; }
 .trailShare > div > span:last-child { grid-column: 2; }
 .groupName { display: inline-flex; gap: .5rem; align-items: center; font-weight: 600; color: var(--ink); }
+@container (width < 47.5rem) {
+  .trailHead { gap: .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .trailHead .back span { max-inline-size: 4.25rem; overflow: hidden; text-overflow: ellipsis; }
+  .trailHead .back { font-size: .9375rem; gap: .25rem; }
+  .trailShare { font-size: .9375rem; }
+  .trailShare > div { grid-template-columns: minmax(0, 1fr); }
+  .trailShare > div:last-child { justify-self: stretch; justify-items: end; }
+  .trailShare > div > span:last-child { grid-column: 1; }
+  .trailShare > div > :is(span, bdi) { max-inline-size: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
 @container (max-width: 42rem) {
   .head, .trailHead { min-block-size: 5.75rem; }
-  .trailHead { gap: .25rem .5rem; }
-  .trailHead .back span { max-inline-size: 4.25rem; overflow: hidden; text-overflow: ellipsis; }
-  .trailHead .back { max-inline-size: 6rem; }
-  .trailShare { gap: .75rem; font-size: .9375rem; min-inline-size: 0; }
-  .trailShare > div { min-inline-size: 0; }
-  .trailShare > div > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .trailShare > div { grid-template-columns: auto; }
-  .trailShare > div > span:last-child { grid-column: 1; }
-  .trailHead .back { font-size: .9375rem; gap: .25rem; }
+}
+@container (max-width: 21rem) {
+  .diagram button[aria-pressed] { padding-inline: .5rem; gap: .25rem; }
+  .trailHead { grid-template-columns: 2.75rem repeat(2, minmax(0, 1fr)); }
+  .trailHead .back { min-inline-size: 2.75rem; justify-content: center; }
+  .trailHead .back span { display: none; }
 }
 .trailShare b {
   color: var(--ink);
@@ -1060,7 +1069,8 @@
 /* The diagram sets the desktop height. Neither list can extend the page. */
 .side[data-trail] { min-block-size: 0; }
 .side[data-trail] .detail {
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-content: start;
+  grid-template-rows: auto minmax(0, max-content);
   min-inline-size: 0;
   min-block-size: 0;
   gap: .5rem;
@@ -1112,5 +1122,4 @@
   font-size: .9375rem;
   font-variant-numeric: tabular-nums;
 }
-.trailStatus[data-busy] span { color: var(--wallet-focus); }
 .side[data-trail] .detail :is(.columns, .members, .roleLabel, .evidence) { font-size: .9375rem; }
