@@ -346,9 +346,10 @@ test("a Trending header and its sort chip are one control", () => {
   }
   assert.equal(sortOfHeader("trending", "mc"), "marketCap", "a header press picks its chip");
   assert.equal(headerOfSort("marketCap"), "mc", "and the chip shows on its header");
-  assert.equal(sortOfHeader("marketCap", "vol"), "trending", "Volume is Trending's own order");
-  assert.equal(headerOfSort("trending"), "vol", "so Trending shows on the Volume header");
-  assert.equal(sortOfHeader("trending", "vol"), "trending", "and pressing it again keeps Trending");
+  assert.equal(headerOfSort("trending"), null, "daily Trending is a mixed order");
+  assert.equal(headerOfSort("volume"), "vol");
+  assert.deepEqual(headerPress("trending", null, "vol"), { headerSort: "volume" });
+  assert.deepEqual(headerPress("trending", "volume", "vol"), { headerSort: null });
   assert.equal(sortOfHeader("gainers", "c1"), "trending", "pressing the sorted header again goes back to Trending");
   assert.equal(sortOfHeader("trending", "net"), "net", "a trader-stat header sorts highest first");
   assert.equal(sortOfHeader("net", "net"), "trending", "and a second press goes back to Trending");

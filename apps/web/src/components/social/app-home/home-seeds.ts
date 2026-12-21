@@ -10,7 +10,7 @@ import { marketReadCoolingDown } from "../coin-home/market-refresh";
 import { feedFirstPage, HOME_FEED_ENDPOINT } from "../feed-client";
 import { SHOW_MORE } from "./desktop/desktop-home-model";
 import type { AppHomePrefs, TrendingWindow } from "./app-home-model";
-import { trendingQuery } from "./phone-home-model";
+import { chipSort, trendingQuery, viewSort } from "./phone-home-model";
 
 /**
  * How old a page is at mount when it is a replay from the router cache (browser Back) rather than one
@@ -58,12 +58,19 @@ export function fillSeeds(client: QueryClient, state: DehydratedState, during: "
 /** Which Home tree is on screen: the phone's or the desktop's. Their Trending lists read different keys. */
 export type HomeTree = "phone" | "desktop";
 
+type ListPrefs = Pick<AppHomePrefs, "tab" | "trendingWindow" | "sort" | "view" | "headerSort">;
+
+export function reopenedTrendingQuery(prefs: ListPrefs, tree: HomeTree) {
+  const sort = tree === "phone" ? chipSort(prefs.sort) : viewSort(prefs.view, prefs.sort, prefs.headerSort);
+  return trendingSeedQuery(prefs.trendingWindow, sort);
+}
+
 /** The cache key of the list Home reopens on, as `tree` reads it; null for Launches. */
-export function reopenedListKey(prefs: Pick<AppHomePrefs, "tab" | "trendingWindow" | "sort">, tree: HomeTree): QueryKey | null {
+export function reopenedListKey(prefs: ListPrefs, tree: HomeTree): QueryKey | null {
   if (prefs.tab === "posts") return queryKeys.feed.list(HOME_FEED_ENDPOINT);
   if (prefs.tab !== "trending") return null;
   const limit = tree === "phone" ? HOME_PAGE_DEFAULT : SHOW_MORE.trending.first;
-  return discoverKey({ ...trendingSeedQuery(prefs.trendingWindow, prefs.sort), limit });
+  return discoverKey({ ...reopenedTrendingQuery(prefs, tree), limit });
 }
 
 /**

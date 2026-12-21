@@ -604,7 +604,10 @@ test("filtered Trending keeps HTTP membership and total across a legacy rank rep
   const larger = { ...page, coins: [partial, market("1", 1)], total: 15, pages: 1 };
   const marked = projectHomeRank(larger, {
     ...frame, rows: [row(idle), { ...row(paid), promoted_until_ms: 30 }, row(partial)],
-  }, true);
+  }, "filtered");
+  const daily = projectHomeRank(larger, frame, "daily");
+  assert.deepEqual(daily?.coins.map(entry => entry.symbol), ["TOKEN2", "TOKEN1"], "a volume frame preserves the daily gain order");
+  assert.equal(daily?.coins[0]?.metrics?.key, partial.coin_type);
   assert.deepEqual(marked?.coins.map(entry => entry.symbol), ["TOKEN2", "TOKEN1"], "a legacy paid seat cannot move an organic row");
   assert.equal(marked?.total, 15);
   assert.equal(marked?.pages, 1, "the larger read owns its page count");

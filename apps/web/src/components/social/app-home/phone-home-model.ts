@@ -236,13 +236,10 @@ export function quickPayFacts(route: HomeBuyRoute, spend: Readonly<{ amount: str
   return !enough && want !== null && want > 0n && (route === "curve" || route === "swap") ? { enough, routes: true } : { enough };
 }
 
-/**
- * The Filters sheet's Sort by chips, as the Home read orders them; Gainers sorts the read by its move.
- * Trending is the window's dollars ("trending means volume"): the one figure every coin has, Blast or
- * outside, so the Volume column explains each row's place. A saved "volume" choice reads as Trending.
- */
+/** Daily Trending requests the mixed order. The Volume header always requests pure volume. */
 export const TRENDING_ORDER: Readonly<Record<string, HomeSort>> = {
   trending: "trending",
+  volume: "trending",
   gainers: "trending",
   marketCap: "market_cap",
   newest: "newest",
@@ -263,10 +260,12 @@ export const HIDE_ZERO_TRADES_24H = true;
 
 /** Trending's Home read, the same on the phone, the desktop and the server's first paint. */
 export function trendingQuery(window: TrendingWindow, sort: string, limit: number, hideZeroTrades = HIDE_ZERO_TRADES_24H): HomeQuery {
-  const order = TRENDING_ORDER[trendingSort(sort)]!;
+  const selected = trendingSort(sort);
+  const order = TRENDING_ORDER[selected]!;
   return {
     ...HOME_DEFAULT_QUERY, window, sort: order, limit, presales: true, communityOnly: true,
     ...(window === "1m" && { minuteChange: true }),
+    ...(window === "24h" && selected === "trending" ? { dailyGainers: true } : {}),
     ...(hideZeroTrades && window === "24h" && order === "trending" ? { hideZeroTrades: true } : {}),
   };
 }
@@ -277,7 +276,7 @@ export function trendingQuery(window: TrendingWindow, sort: string, limit: numbe
  * order. The chosen sort stays stored and applies again once a row has its figure.
  */
 export function shownTrendingSort<T>(rows: readonly T[], sort: string, figure: (row: T, sort: string) => number | null): string {
-  if (sort === "trending" || TRENDING_ORDER[sort] !== "trending" || rows.length === 0) return sort;
+  if (sort === "trending" || sort === "volume" || TRENDING_ORDER[sort] !== "trending" || rows.length === 0) return sort;
   return rows.some((row) => figure(row, sort) !== null) ? sort : "trending";
 }
 
@@ -287,7 +286,7 @@ export function shownTrendingSort<T>(rows: readonly T[], sort: string, figure: (
  * is worked out once. Every other sort keeps the read's order.
  */
 export function trendingRows<T>(rows: readonly T[], sort: string, figure: (row: T, sort: string) => number | null): readonly T[] {
-  if (sort === "trending" || TRENDING_ORDER[sort] !== "trending") return rows;
+  if (sort === "trending" || sort === "volume" || TRENDING_ORDER[sort] !== "trending") return rows;
   return rows
     .map((row) => ({ row, value: figure(row, sort) ?? -Infinity }))
     .toSorted((a, b) => b.value - a.value)

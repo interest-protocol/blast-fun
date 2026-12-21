@@ -43,7 +43,7 @@ export function rankFigure(row: AppHomeCoin, figures: LiveFigures, sort: string,
  * other sort ranks as Trending's does (`rankFigure`).
  */
 export function followedFigure(row: AppHomeCoin, figures: LiveFigures, sort: string, window: TrendingWindow, nowMs: number): number | null {
-  if (sort === "trending") return figures.volume.usd === null ? null : Number(figures.volume.usd);
+  if (sort === "trending" || sort === "volume") return figures.volume.usd === null ? null : Number(figures.volume.usd);
   if (sort === "marketCap") {
     const cap = marketCapOf(row, figures);
     return cap === null ? null : Number(cap);

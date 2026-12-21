@@ -83,6 +83,9 @@ function newerTrendingRank(sort: string, data: HomeCoinsPage | undefined, retain
     && (data === undefined || data.clock_ms < retainedProjection.clockMs) ? retainedProjection : null;
 }
 
+// Both server orders own row positions and paid disclosures.
+const rankSortOf = (sort: string) => sort === "volume" ? "trending" : sort;
+
 export function useTrendingPage(window: TrendingWindow, sort: string, limit: number, live: boolean, trading: boolean) {
   const client = useAppQueryClient();
   const policy = useTrendingRead(trendingPageOptions(window, sort, limit, live));
@@ -94,7 +97,8 @@ export function useTrendingPage(window: TrendingWindow, sort: string, limit: num
   // The socket ranks ten coins. Desktop starts at twelve and the HTTP read can grow beneath those ten.
   const rankQuery = useMemo(() => trendingQuery(window, sort, HOME_PAGE_DEFAULT), [window, sort]);
   const { projection, retainedProjection, motionVersion } = useHomeRank(rankQuery, live && trading, data);
-  const retainedRank = newerTrendingRank(sort, data, retainedProjection);
+  const rankSort = rankSortOf(sort);
+  const retainedRank = newerTrendingRank(rankSort, data, retainedProjection);
   const rank = projection ?? retainedRank;
   const ranked = useMemo(() => rank?.coins.map(homeCoinKey) ?? [], [rank]);
   const rankMetrics = useMemo(() => {
@@ -117,10 +121,10 @@ export function useTrendingPage(window: TrendingWindow, sort: string, limit: num
     const pending = new Set(rank.coins.flatMap((coin) => "rankOnly" in coin ? [homeCoinKey(coin)] : []));
     return discoverRows(rowsInRankOrder(data.coins.filter((coin) => !pending.has(homeCoinKey(coin))), ranked, rank.total));
   }, [data, rank, ranked]);
-  const shownRank = sort === "trending" ? rank : null;
+  const shownRank = rankSort === "trending" ? rank : null;
   // Only the opted-in HTTP page can attest to paid seats in its filtered order.
   const paidRank = query.communityOnly || query.hideZeroTrades ? undefined : shownRank?.coins;
-  const promoted = useMemo(() => promotionExpiries(sort, data?.coins ?? [], paidRank), [data, paidRank, sort]);
+  const promoted = useMemo(() => promotionExpiries(rankSort, data?.coins ?? [], paidRank), [data, paidRank, rankSort]);
   const promotionClock = Math.max(shownRank?.clockMs ?? 0, data?.clock_ms ?? 0);
   const compact = useMemo(() => shownRank?.coins.flatMap((coin): RankedTrendingCoin[] => {
       if ("activity" in coin) return [];
@@ -132,8 +136,8 @@ export function useTrendingPage(window: TrendingWindow, sort: string, limit: num
   [compact, limit, shownRank, ranked, rows]);
   // Filtering and interaction holds only change where we draw an entry.
   // Its rank and disclosure must still refer to the same unfiltered order.
-  const sourceRanks = useMemo(() => sort === "trending"
-    ? new Map(entries.map((coin, i) => [homeCoinKey(coin), i + 1] as const)) : undefined, [entries, sort]);
+  const sourceRanks = useMemo(() => rankSort === "trending"
+    ? new Map(entries.map((coin, i) => [homeCoinKey(coin), i + 1] as const)) : undefined, [entries, rankSort]);
   const more = rank && data ? limit < HOME_PAGE_MAX && rank.total > limit : page.more;
   return { ...page, loading: page.loading && shownRank === null, more: live && more,
     rows, entries, compact, shownRank, promoted, sourceRanks, promotionClock, rankStale: retainedRank !== null, rankMetrics, motionVersion, refetch: policy.retry };

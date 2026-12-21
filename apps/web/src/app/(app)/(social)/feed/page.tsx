@@ -81,7 +81,7 @@ async function HomeBoard({ params, phoneOnly }: Readonly<{ params: Awaited<Refer
     requestLaunchFlags(),
     prefs.tab === "launches"
       ? launchBoard(personal)
-      : otherBoard(prefs),
+      : otherBoard(prefs, phoneOnly),
   ]);
   return <AppHomeScreen {...board} publicLaunches={!personal && prefs.tab === "launches"} initialPrefs={prefs} phoneOnly={phoneOnly} trading={trading} />;
 }
@@ -91,12 +91,12 @@ async function launchBoard(personal: boolean) {
   return { initial, nowMs: requestNow(), seeds: null };
 }
 
-async function otherBoard(prefs: AppHomePrefs) {
-  const [{ homeSeedState, trendingSeedQuery }, { readTrendingFromBackend, readHomePostsFromBackend }] = await Promise.all([
+async function otherBoard(prefs: AppHomePrefs, phoneOnly: boolean) {
+  const [{ homeSeedState, reopenedTrendingQuery }, { readTrendingFromBackend, readHomePostsFromBackend }] = await Promise.all([
     import("#web/components/social/app-home/home-seeds.ts"),
     import("#web/lib/backend-api/social-reads.ts"),
   ]);
-  const query = trendingSeedQuery(prefs.trendingWindow, prefs.sort);
+  const query = reopenedTrendingQuery(prefs, phoneOnly ? "phone" : "desktop");
   const trending = prefs.tab === "trending" ? await seedRead("trending", (signal) => readTrendingFromBackend(query, signal)) : null;
   const posts = prefs.tab === "posts" ? await seedRead("posts", readHomePostsFromBackend) : null;
   const nowMs = requestNow();
