@@ -80,3 +80,42 @@ test("the node budget limits starts even when each miss returns immediately", as
   now = 1001;
   await read(peer, { coin });
 });
+
+test("initial funding requires complete archive coverage and a direct first transaction", async () => {
+  let earliest = 1;
+  let checks = 0;
+  let requests = 0;
+  const tx = {
+    sender: peer, status: { success: true }, digest: "1".repeat(32), checkpoint: "50", timestampMs: 100,
+    transaction: { gasData: { owner: peer }, commands: [{ $kind: "TransferObjects" }] },
+    balanceChanges: [{ address: peer, amount: "-10", coinType: SUI_COIN_TYPE },
+      { address, amount: "9", coinType: SUI_COIN_TYPE }],
+  };
+  const archive = {
+    query: async () => {
+      checks++;
+      return { data: { chainIdentifier: "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S",
+        serviceConfig: { availableRange: { first: { sequenceNumber: earliest } } } } };
+    },
+    core: { listTransactions: async (options: Record<string, unknown>) => {
+      requests++;
+      assert.deepEqual(options.filter, { affectedAddress: address });
+      assert.equal(options.limit, 1);
+      assert.equal(options.order, "ascending");
+      return { hasNextPage: true, transactions: [{ Transaction: tx }] };
+    } },
+  } as unknown as Parameters<typeof walletMapReader>[3];
+  const read = walletMapReader(node({}), 10, Date.now, archive);
+  const first = () => read(address, { direction: "first" });
+  await assert.rejects(first());
+  assert.equal(requests, 0);
+  earliest = 0;
+  assert.deepEqual(await first(), { rows: [{ from: peer, to: address, coinType: SUI_COIN_TYPE, amount: "9",
+    digest: tx.digest, checkpoint: 50, timestampMs: 100 }], next: null });
+  tx.transaction.commands[0]!.$kind = "Publish";
+  assert.deepEqual(await first(), { rows: [], next: null });
+  tx.transaction.commands[0]!.$kind = "TransferObjects";
+  tx.transaction.gasData.owner = address;
+  assert.deepEqual(await first(), { rows: [], next: null });
+  assert.equal(checks, 2);
+});

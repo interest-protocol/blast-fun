@@ -9,13 +9,13 @@ import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { holderAddress } from "./holder-address.ts";
 import { share } from "./distribution-model.ts";
 import { reciprocalPairs } from "./wallet-connections.ts";
-import { orderRecipients, sends, type Flow, type Layers, type Tier } from "./wallet-layers.ts";
+import { sends, type Flow, type Layers, type Tier } from "./wallet-layers.ts";
 import { tierLabel, type WalletRole } from "./wallet-roles.ts";
 import type { useWalletTrail } from "./use-wallet-trail.ts";
 import styles from "./WalletTiers.module.css";
 
 type View = ReturnType<typeof useWalletTrail>;
-const DEPTHS = [{ value: "0", label: "Off" }, { value: "1", label: "Direct" }, { value: "2", label: "2 hops" }] as const;
+const DEPTHS = [{ value: "0", label: "Off" }, { value: "1", label: "Direct" }] as const;
 
 export function LayerControls({ layers, change, group }: Readonly<{ group?: boolean; layers: Layers; change: (layers: Layers) => void }>) {
   return <div className={styles.controls}>
@@ -26,7 +26,7 @@ export function LayerControls({ layers, change, group }: Readonly<{ group?: bool
   </div>;
 }
 
-const BANDS = [-2, -1, 0, 1, 2] as const;
+const BANDS = [-1, 0, 1] as const;
 type Point = { x: number; y: number; r: number; address: string; tier: Tier; more: number; single: boolean };
 
 /** A single wallet has labels on its sides. A row of siblings reserves two lines below
@@ -35,8 +35,7 @@ function diagram(view: View, offsets: Partial<Record<Tier, number>>, selected?: 
   const points = new Map<string, Point>();
   let top = 8;
   for (const tier of BANDS) {
-    const layer = view.members.filter(address => view.tiers.get(address) === tier);
-    const members = tier === 2 ? orderRecipients(view, layer, [...points.keys()].filter(a => view.tiers.get(a) === 1)) : layer;
+    const members = view.members.filter(address => view.tiers.get(address) === tier);
     if (!members.length) continue;
     if (previous && members.includes(previous)) members.unshift(...members.splice(members.indexOf(previous), 1));
     const start = (offsets[tier] ?? 0) % members.length;
@@ -105,7 +104,7 @@ export function WalletTiers({ view, links, roles, selected, select, amount, prev
   const id = useId().replace(/[^a-z0-9]/gi, "");
   const [offsets, setOffsets] = useState<Partial<Record<Tier, number>>>({});
   const { points, height } = diagram(view, offsets, selected, previous);
-  const more = (tier: Tier) => setOffsets({ ...offsets, ...(tier === 1 ? { 2: 0 } : {}), [tier]: (offsets[tier] ?? 0) + 2 });
+  const more = (tier: Tier) => setOffsets({ ...offsets, [tier]: (offsets[tier] ?? 0) + 2 });
   const edges = connections(view, points);
 
   return <div className={styles.well}>
@@ -137,7 +136,7 @@ function paymentLabel(view: View, point: Point, amount: Props["amount"], points:
   if (!tier) return null;
   const rows = view.rows.filter(row => sends(row) && (tier < 0
     ? row.from === address && view.tiers.get(row.to) === tier + 1
-    : row.to === address && (view.tiers.get(row.from) === tier - 1 || (tier === 2 && view.recipients.has(row.from)))));
+    : row.to === address && view.tiers.get(row.from) === 0));
   const first = rows.find(row => points.has(tier < 0 ? row.to : row.from)) ?? rows[0];
   if (!first) return null;
   const parent = tier < 0 ? first.to : first.from;
@@ -193,7 +192,7 @@ function TierBubble({ point, view, links, roles, selected, select, showMore, pay
     </foreignObject></g>;
   const showDev = role.tone === "developer" && payment && (!point.single || payment.via);
   return <g className={[styles.node, styles[role.tone]].join(" ")} data-active={selected === address || undefined}
-    data-focus={tier === 0 && point.single || undefined} data-distant={Math.abs(tier) === 2 || undefined}>
+    data-focus={tier === 0 && point.single || undefined}>
     <circle cx={x} cy={y} r={r} className={styles.disc} />
     {showDev && <text className={styles.role} x={x} y={y - 5}>DEV</text>}
     <BubbleLabels point={point} payment={payment} role={role.label} />
