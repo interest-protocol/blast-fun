@@ -232,6 +232,11 @@ test("desktop: Top 10 opens on its own and remembers being hidden", async (t) =>
   await top.click();
   await rankings.getByRole("link").nth(9).waitFor();
   assert.deepEqual(await top.boundingBox(), start);
+  const firstRank = await rankings.getByRole("link").first().boundingBox();
+  for (const name of ["Pause rankings", "Previous rankings", "Next rankings"]) {
+    const control = await page.getByRole("button", { name }).boundingBox();
+    assert.ok(control && firstRank && control.y + control.height <= firstRank.y);
+  }
   assert.equal(await tape.count(), 0);
   await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
   await top.click();

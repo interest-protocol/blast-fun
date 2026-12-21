@@ -853,6 +853,7 @@ test("the held Top 10 keeps its matching disclosures until release", async (t) =
   </QueryProvider></AppRouterContext>));
   const strip = host.querySelector('nav[aria-label="Top 10 trending coins"]')!;
   assert.equal(host.querySelector('nav[aria-label="Recent buys"]'), null);
+  assert.equal(strip.previousElementSibling?.querySelectorAll("button").length, 3);
   const loading = strip.querySelector('[role="status"][aria-busy="true"]')!;
   assert.equal(loading.textContent, "");
   assert.equal(loading.getAttribute("aria-label"), "Loading Top 10");

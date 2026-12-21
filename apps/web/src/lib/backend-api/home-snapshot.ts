@@ -6,6 +6,10 @@ import { SITE_ORIGIN } from "#web/lib/site.ts";
 import type { BackendPageReadDependencies } from "./private-page-read.ts";
 
 type Snapshot<T> = { value: T; fresh: number; expires: number };
+type SharedSlot<T> = {
+  read: () => Promise<Snapshot<T> | undefined>;
+  write: (snapshot: Snapshot<T>, ttl: number) => Promise<void>;
+};
 type Load<T> = (signal: AbortSignal, source: BackendPageReadDependencies) => Promise<T | null>;
 type Finish = (task: () => Promise<void>) => void;
 
@@ -24,10 +28,22 @@ function lifetime(response: Response, started: number) {
 /** One slot per fixed public Home query. Only validated data survives a request.
  * Concurrent renders share the fill, never the visitor's cookies or authorization.
  * A render can stop waiting before the bounded fill finishes for the next visitor. */
-export function homeSnapshot<T>(load: Load<T>, now = Date.now, relay = backendPrivateServerRead) {
+export function homeSnapshot<T>(load: Load<T>, now = Date.now, relay = backendPrivateServerRead, shared?: SharedSlot<T>) {
   let saved: Snapshot<T> | undefined;
   let pending: Promise<void> | undefined;
-  return (request: Headers, finish: Finish) => {
+  let lookup: Promise<void> | undefined;
+  return async (request: Headers, finish: Finish) => {
+    // A cold instance can borrow a public result from this region. A slow or
+    // unavailable cache must leave time for the normal backend read.
+    if (shared && !pending && (!saved || now() >= saved.expires)) {
+      lookup ??= Promise.race([
+        shared.read().catch(() => undefined),
+        new Promise<undefined>(resolve => setTimeout(resolve, 35)),
+      ]).then(hit => {
+        if (hit && now() < hit.expires && hit.fresh <= now() + 10_000 && hit.expires <= hit.fresh + 20_000) saved = hit;
+      }).finally(() => { lookup = undefined; });
+      await lookup;
+    }
     const start = now();
     if (saved && start < saved.fresh) return Promise.resolve(saved.value);
     const stale = saved && start < saved.expires ? saved : undefined;
@@ -38,6 +54,7 @@ export function homeSnapshot<T>(load: Load<T>, now = Date.now, relay = backendPr
     }
     const ingress = ingressHeaders(request);
     let policy: ReturnType<typeof lifetime> = null;
+    let write: Promise<void> | undefined;
     const task = load(AbortSignal.timeout(1_500), {
       origin: SITE_ORIGIN,
       headers: async () => new Headers(ingress),
@@ -47,12 +64,18 @@ export function homeSnapshot<T>(load: Load<T>, now = Date.now, relay = backendPr
         return response;
       },
     }).then((value) => {
-      if (value !== null) saved = policy && now() < policy.expires ? { ...policy, value } : undefined;
+      if (value !== null) {
+        saved = policy && now() < policy.expires ? { ...policy, value } : undefined;
+        if (shared && saved) {
+          const ttl = Math.ceil((saved.expires - now()) / 1000);
+          if (ttl > 0) write = shared.write(saved, ttl).catch(() => undefined);
+        }
+      }
       return value;
     }).finally(() => { pending = undefined; });
     const settled = task.then(() => undefined, () => undefined);
     pending = settled;
-    finish(() => settled);
+    finish(async () => { await settled; await write; });
     return stale ? Promise.resolve(stale.value) : task;
   };
 }

@@ -73,16 +73,14 @@ export function HomeStrip(ranking: Rankings) {
     return () => window.clearInterval(timer);
   }, [paused, reduced]);
   return <div className={styles.rankings}>
-    <div className={styles.stripRow}>
-      <HomeRankings strip={strip} {...ranking} />
-      <div className={styles.stripControls}>
-        {!reduced && <IconButton aria-label={paused ? "Play rankings" : "Pause rankings"} onClick={() => setPaused(!paused)}>
-          {paused ? <PlayIcon /> : <PauseIcon />}
-        </IconButton>}
-        <IconButton aria-label="Previous rankings" onClick={() => advance(strip.current, -1)}><PreviousIcon /></IconButton>
-        <IconButton aria-label="Next rankings" onClick={() => advance(strip.current, 1)}><NextIcon /></IconButton>
-      </div>
+    <div className={styles.stripControls}>
+      {!reduced && <IconButton aria-label={paused ? "Play rankings" : "Pause rankings"} onClick={() => setPaused(!paused)}>
+        {paused ? <PlayIcon /> : <PauseIcon />}
+      </IconButton>}
+      <IconButton aria-label="Previous rankings" onClick={() => advance(strip.current, -1)}><PreviousIcon /></IconButton>
+      <IconButton aria-label="Next rankings" onClick={() => advance(strip.current, 1)}><NextIcon /></IconButton>
     </div>
+    <HomeRankings strip={strip} {...ranking} />
   </div>;
 }
 
