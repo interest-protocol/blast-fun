@@ -3,11 +3,12 @@
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import clsx from "clsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { hexlify, toUtf8Bytes } from "ethers";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEventHandler, type RefObject } from "react";
 
+import { shortAddress } from "@blast/core/web/format.ts";
 import { exactNumber, exactText, unitsAt } from "@blast/core/lib/exact-amount.ts";
 import { mayanBridgeOutput, type MayanBridgeNetwork, type MayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import {
@@ -58,7 +59,7 @@ import { BridgeQuoteLoading, BridgeQuoteSummary } from "./BridgeQuoteSummary.tsx
 import { BridgeTransferProgress, type BridgeTransfer, type BridgeTransferTerms } from "./BridgeTransferProgress.tsx";
 import { BridgeFeeSheet } from "./BridgeFeeSheet.tsx";
 import { bridgeBalanceText, CHAINS, DESTINATIONS, parseBridgeAmount, sourceAddressKey } from "./bridge-model.ts";
-import { bridgeOutAbort, prepareBridgeOut, previewBridgeOut, recentBridgeOut, settleBridgeOut, sponsoredBridgeOutBytes } from "./bridge-out-client.ts";
+import { bridgeOutAbort, BridgeMinimumError, prepareBridgeOut, previewBridgeOut, recentBridgeOut, settleBridgeOut, sponsoredBridgeOutBytes } from "./bridge-out-client.ts";
 import { alignEvmChain, explorerLink, mergeRows, type BridgeRow, type SourceWallet } from "./bridge-sdk.ts";
 import { BridgeFooter } from "./RecentBridges.tsx";
 import { dropSendRecord, saveSendRecord, subscribeSendRecords, withSendLock } from "./send-record.ts";
@@ -294,22 +295,21 @@ function useBridgeOutRecovery({ sender, signedIn, sheetOpen, setNotice }: {
   return { accountKey, acknowledge, history, historyKey, pending, resolution, rows, settlement };
 }
 
-function readBridgeOutQuote(currentAmount: string | undefined, settled: string, rates: {
-  preview: OutboundQuote | null | undefined;
-  repriced?: OutboundQuote;
-  decimals: number;
-}) {
-  const quoted = rates.repriced ?? (currentAmount === settled ? rates.preview : null);
+function readBridgeOutQuote(quote: UseQueryResult<OutboundQuote | null>, ready: boolean, repriced: OutboundQuote | undefined, decimals: number) {
+  const quoted = ready ? repriced ?? quote.data : null;
   const approval = quoted?.approval;
   const expected = exactNumber(quoted?.display?.expectedAmountOut ?? Number.NaN);
-  const estimatedAtoms = expected && unitsAt(expected, rates.decimals, "floor");
+  const estimatedAtoms = expected && unitsAt(expected, decimals, "floor");
+  const estimated = approval && estimatedAtoms !== null && estimatedAtoms >= BigInt(approval.minimumOut)
+    ? exactText({ n: estimatedAtoms, scale: decimals }) : null;
+  const quoteIssue = bridgeOutQuoteIssue(quote, { ready, repriced: Boolean(repriced), incomplete: Boolean(approval && !estimated) });
+  // Never authorize a wallet prompt with a floor alone, including after a rate change.
+  if (!approval || !estimated || quoteIssue) return { quoteIssue, approval: null, estimated: null, minimum: null, refund: null, slippageBps: undefined };
   return {
-    approval,
-    estimated: approval && estimatedAtoms !== null && estimatedAtoms >= BigInt(approval.minimumOut)
-      ? exactText({ n: estimatedAtoms, scale: rates.decimals }) : null,
+    quoteIssue, approval, estimated,
     slippageBps: quoted?.display?.slippageBps,
-    minimum: approval ? decimal(approval.minimumOut, rates.decimals) : null,
-    refund: approval?.minimumRefundUsdc == null ? null : decimal(approval.minimumRefundUsdc, 6),
+    minimum: decimal(approval.minimumOut, decimals),
+    refund: approval.minimumRefundUsdc == null ? null : decimal(approval.minimumRefundUsdc, 6),
   };
 }
 
@@ -368,33 +368,23 @@ function useBridgeOutQuote({ chain, from, to, amount, sender, recipient, signedI
     retry: false,
   }, queryClient);
   const repriced = changed?.key === key ? changed.quote : undefined;
-  const { approval, estimated, minimum, refund, slippageBps } = readBridgeOutQuote(atomText, settled, {
-    preview: quote.data, repriced, decimals: output.decimals,
-  });
-  const quoteIssue = bridgeOutQuoteIssue({
-    settled: Boolean(ask && !waitingForAmount && (repriced || !quote.isFetching)),
-    failure: !repriced && quote.isError ? publicErrorMessage(quote.error, "Couldn’t load the rate.", "bridge_quote_failed") : null,
-    empty: !repriced && quote.data === null,
-    incomplete: Boolean(approval && !estimated),
-  });
+  const rate = readBridgeOutQuote(quote, Boolean(ask && !waitingForAmount), repriced, output.decimals);
   const { balanceLabel, short } = sourceBalance(balance, atoms, from);
-  // Never authorize a wallet prompt with a floor alone, including after a rate change.
-  const usable = estimated && !quoteIssue;
-  return {
-    amountError, approval: usable ? approval : null, ask, atoms, balance, balanceLabel, estimated: usable ? estimated : null,
-    input, key, minimum: usable ? minimum : null, output, quote, quoteIssue, refund, repriced, short, slippageBps, waitingForAmount,
-  };
+  return { ...rate, amountError, ask, atoms, balance, balanceLabel, input, key, output, quote, repriced, short, waitingForAmount };
 }
 
-function bridgeOutQuoteIssue({ settled, failure, empty, incomplete }: {
-  settled: boolean;
-  failure: string | null;
-  empty: boolean;
+function bridgeOutQuoteIssue(quote: UseQueryResult<OutboundQuote | null>, { ready, repriced, incomplete }: {
+  ready: boolean;
+  repriced: boolean;
   incomplete: boolean;
 }) {
-  if (!settled) return null;
-  if (failure) return { text: failure, retry: true };
-  if (empty) return { text: NO_ROUTE, retry: false };
+  if (!ready) return null;
+  if (!repriced) {
+    if (quote.isFetching) return null;
+    if (quote.error instanceof BridgeMinimumError) return { text: `Bridge minimum is ${quote.error.minimumUsdc} USDC. Increase the amount.`, retry: false };
+    if (quote.isError) return { text: publicErrorMessage(quote.error, "Couldn’t load the rate.", "bridge_quote_failed"), retry: true };
+    if (quote.data === null) return { text: NO_ROUTE, retry: false };
+  }
   if (incomplete) return { text: "Incomplete rate. Get a new quote.", retry: true };
   return null;
 }
@@ -796,7 +786,7 @@ export function PendingBridgeOut({ form, pending }: { form: BridgeOutView; pendi
   return (
     <div className={styles.message} role="status">
       <DiagnosticText message={line} />
-      {" "}<TransactionLink href={explorerLink(pending.digest)} label="View on Mayan" />
+      {" "}<span title={pending.digest}>{shortAddress(pending.digest)}</span><TransactionLink href={explorerLink(pending.digest)} label="View on Mayan" />
       <Button disabled={settlement.isFetching} onClick={() => { void settlement.refetch(); }} size="xs" variant="ghost">Check send</Button>
       {canStartAgain ? <Button disabled={settlement.isFetching} onClick={acknowledge} size="xs" variant="ghost">I checked. Start a new bridge.</Button> : null}
       {notice ? <span><DiagnosticText message={notice} /></span> : null}

@@ -5,12 +5,5 @@
       "cognitive": 15,
       "nesting": 1
     }
-  },
-  "src/components/social/bridge/BridgeOutForm.tsx": {
-    "useBridgeOut": {
-      "cyclomatic": 17,
-      "cognitive": 12,
-      "nesting": 1
-    }
   }
 }

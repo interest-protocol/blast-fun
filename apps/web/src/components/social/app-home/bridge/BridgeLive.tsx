@@ -143,7 +143,7 @@ function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
     setQuery("");
     setScreen(next);
   };
-  const watchers = (rows: readonly BridgeRow[]) => rows.map((row) => <RowWatch key={row.hash} onArrived={onArrived} onWatch={watch} row={row} sdk={sdk} />);
+  const watchers = (rows: readonly BridgeRow[]) => rows.map((row) => <RowWatch key={row.hash} showing={screen.kind === "status" && screen.hash === row.hash} onArrived={onArrived} onWatch={watch} row={row} sdk={sdk} />);
   return {
     screen,
     go,
@@ -161,11 +161,13 @@ type Panel = ReturnType<typeof usePanel>;
 
 /** One row's live state through the V1 hook: Mayan's status every 2 s while pending and visible, never after it settles. */
 function RowWatch({
+  showing,
   row,
   sdk,
   onArrived,
   onWatch,
 }: Readonly<{
+  showing: boolean;
   row: BridgeRow;
   sdk: BridgeSdk;
   onArrived: OnArrived;
@@ -177,13 +179,23 @@ function RowWatch({
     onArrived,
     now: Date.now,
   });
+  // The explorer can mark arrival before indexing the payout. Check once on an open receipt, never poll a completed transfer.
+  const receipt = useQuery({
+    queryKey: ["bridge", "receipt", row.hash],
+    queryFn: () => sdk.status(row.hash),
+    enabled: showing && state === "done" && !toAmount,
+    retry: false,
+    staleTime: 15_000,
+    refetchOnWindowFocus: false,
+  });
+  const received = state === "done" ? toAmount ?? (receipt.data?.state === "done" ? receipt.data.toAmount : null) : null;
   useEffect(() => {
     onWatch(row.hash, {
       state,
-      toAmount: toAmount ?? null,
+      toAmount: received,
       seenOnSource: seenOnSource === true,
     });
-  }, [onWatch, row.hash, state, toAmount, seenOnSource]);
+  }, [onWatch, row.hash, state, received, seenOnSource]);
   return null;
 }
 
@@ -200,7 +212,8 @@ function useNow(ticking: boolean): number {
 
 function rowState(row: BridgeRow, watched: Watched | undefined): Readonly<{ state: TransferState; got: string | null }> {
   const state = row.state === "pending" ? (watched?.state ?? "pending") : row.state;
-  const amount = row.state === "done" ? row.toAmount : watched?.state === "done" ? watched.toAmount : null;
+  const confirmed = watched?.state === "done" ? watched.toAmount : null;
+  const amount = row.state === "done" ? row.toAmount ?? confirmed : confirmed;
   return { state, got: amount ? displayAmount(amount, row.toSymbol) : null };
 }
 

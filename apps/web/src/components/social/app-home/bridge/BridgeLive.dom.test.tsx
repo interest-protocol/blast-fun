@@ -73,7 +73,7 @@ async function mayan(t: TestContext, quote: () => Answer = quoted, explorer: (ur
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input), "http://127.0.0.1");
     asked.paths.push(`${init?.method ?? "GET"} ${url.origin}${url.pathname}`);
-    if (url.href.startsWith(MAYAN_EXPLORER)) return Response.json(explorer(url));
+    if (url.href.startsWith(MAYAN_EXPLORER)) return Response.json(await explorer(url));
     return Response.json({}, { status: 404 });
   });
   t.after(() => {
@@ -277,6 +277,7 @@ async function outbound(t: TestContext, options: Parameters<typeof mockBridgeOut
 const rates = (...quotes: object[]) => Response.json({ minimumSdkVersion: [1, 0, 0], quotes });
 
 for (const [reason, badQuote] of [
+  ["invalid estimate", (route: object) => rates({ ...route, expectedAmountOut: -1 })],
   ["missing estimate", (route: object) => rates({ ...route, expectedAmountOut: undefined })],
   ["estimate below minimum", (route: object) => rates({ ...route, expectedAmountOut: 0.1 })],
   ["unavailable provider", () => Response.json({}, { status: 503 })],
@@ -298,6 +299,16 @@ for (const [reason, badQuote] of [
   });
 }
 
+test("outbound: a minimum is distinct from a missing route or provider failure", async (t) => {
+  const { panel, signatures } = await outbound(t, {
+    quote: () => Response.json({ code: "AMOUNT_TOO_SMALL", data: { minAmountIn: 2.5 } }, { status: 400 }),
+  });
+  await panel.type("ws-br-amt", "1");
+  await waitFor(() => panel.text().includes("2.5 USDC. Increase the amount."), "USDC bridge minimum");
+  assert.equal(panel.primary()?.getAttribute("aria-disabled"), "true");
+  assert.deepEqual(signatures, []);
+});
+
 test("outbound: no route explains how to recover and blocks signing", async (t) => {
   const { panel, signatures } = await outbound(t, { quote: () => rates() });
   await panel.type("ws-br-amt", "1");
@@ -308,22 +319,24 @@ test("outbound: no route explains how to recover and blocks signing", async (t) 
   assert.deepEqual(signatures, []);
 });
 
-test("outbound: the auction refunds on Base and an incomplete reprice cannot ask for another signature", async (t) => {
-  const { panel, signatures } = await outbound(t, {
-    prepare: () => Response.json({ status: "rate_changed", approval: {
-      minimumOut: "950000000000000000", minimumRefundUsdc: "1600000000", maximumRefundFeeUsdc: "1000000",
-    } }),
+for (const expectedAmountOut of [undefined, -1, 0.1]) {
+  test(`outbound: the auction refunds on Base and a reprice of ${expectedAmountOut} cannot prompt again`, async (t) => {
+    const { panel, signatures } = await outbound(t, {
+      prepare: () => Response.json({ status: "rate_changed", display: expectedAmountOut === undefined ? undefined : { expectedAmountOut, slippageBps: 50 }, approval: {
+        minimumOut: "950000000000000000", minimumRefundUsdc: "1600000000", maximumRefundFeeUsdc: "1000000",
+      } }),
+    });
+    await panel.type("ws-br-amt", "1");
+    await panel.click(await waitFor(() => panel.q(".ws-dt"), "auction details"));
+    assert.match(panel.q(".ws-q")?.textContent ?? "", /At least 1611\.342662 USDC on Base after fees/);
+    await panel.click(panel.primary());
+    await waitFor(() => panel.primary()?.textContent === "Retry quote", "incomplete repricing");
+    assert.equal(panel.q(".ws-dt"), null);
+    await panel.click(panel.primary());
+    await waitFor(() => panel.q(".ws-dt"), "refreshed rate");
+    assert.deepEqual(signatures, ["personal_sign"]);
   });
-  await panel.type("ws-br-amt", "1");
-  await panel.click(await waitFor(() => panel.q(".ws-dt"), "auction details"));
-  assert.match(panel.q(".ws-q")?.textContent ?? "", /At least 1611\.342662 USDC on Base after fees/);
-  await panel.click(panel.primary());
-  await waitFor(() => panel.primary()?.textContent === "Retry quote", "incomplete repricing");
-  assert.equal(panel.q(".ws-dt"), null);
-  await panel.click(panel.primary());
-  await waitFor(() => panel.q(".ws-dt"), "refreshed rate");
-  assert.deepEqual(signatures, ["personal_sign"]);
-});
+}
 
 test("outbound: direct USDC has no auction refund", async (t) => {
   const { panel } = await outbound(t, { quote: (route) => rates({
@@ -363,10 +376,11 @@ test("outbound: a saved receipt blocks sending until a matching check and explic
   assert.deepEqual(signatures, []);
 });
 
-
 test("a completed Mayan status without an amount never reuses a pending history estimate", async (t) => {
-  await mayan(t, quoted, (url) => url.pathname.includes("/swap/trx/")
-    ? { clientStatus: "COMPLETED", toAmount: null }
+  let checks = 0;
+  const payout = Promise.withResolvers<string>();
+  await mayan(t, quoted, async (url) => url.pathname.includes("/swap/trx/")
+    ? { clientStatus: "COMPLETED", toAmount: ++checks === 1 ? null : await payout.promise }
     : { data: [{
       sourceTxHash: "0xabc", initiatedAt: new Date().toISOString(), sourceChain: "30", destChain: "21", destAddress: BLAST,
       fromAmount: "20", fromTokenSymbol: "USDC", toAmount: "34.1234", toTokenSymbol: "SUI", clientStatus: "INPROGRESS",
@@ -378,4 +392,7 @@ test("a completed Mayan status without an amount never reuses a pending history 
   await panel.click(recent);
   assert.match(panel.text(), /Amount pending/);
   assert.doesNotMatch(panel.text(), /34\.12/);
+  payout.resolve("33.75");
+  await waitFor(() => panel.text().includes("33.75"), "the actual payout replaces the placeholder");
+  assert.equal(checks, 2);
 });
