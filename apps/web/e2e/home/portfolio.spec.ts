@@ -15,7 +15,7 @@ import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts
 import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { Locator, Page, Request } from "playwright-core";
 
-import { COINS, expectTradeReceipt, openHome, stub, VIEWER, waitForToast } from "../lib/home.ts";
+import { COINS, expectTradeReceipt, openHome, stub, VIEWER, waitForDesktopToolbar, waitForToast } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 
 const totalButton = (page: Page) => page.locator('[data-header-balance="ready"]');
@@ -606,6 +606,48 @@ test("desktop: a busy Buy and an unaffordable Buy keep their face beside Sell", 
   await wallet.reject();
   await assertEventually(async () => (await buy.getAttribute("aria-busy")) !== "true", "the Buy is free again");
 });
+
+for (const side of ["buy", "sell"] as const) {
+  test(`desktop: Positions keeps other rows mounted during a ${side} refresh`, async t => {
+    const home = await openHome(t, { frame: "desktop", signedIn: true });
+    const { page, wallet } = home;
+    await waitForDesktopToolbar(page);
+    await home.row("PICO").waitFor();
+    await page.getByRole("group", { name: "Filter launches" }).getByRole("button", { name: "Positions" }).click();
+    await home.row("PICO").waitFor({ state: "hidden" });
+    const moon = home.row("MOON");
+    await moon.waitFor();
+    const sell = page.getByRole("button", { name: "Sell August", exact: true });
+    await assertEventually(() => sell.isEnabled(), "the active wallet's holdings");
+    const original = await moon.elementHandle();
+    const release = Promise.withResolvers<void>();
+    let waiting = false;
+    await page.route(url => url.pathname === "/api/social/me/portfolio" && url.searchParams.get("view") !== "summary", async route => {
+      waiting = true;
+      await release.promise;
+      await route.fallback();
+    });
+    try {
+      if (side === "buy") await home.quickBuy("AUG");
+      else {
+        await home.row("AUG").hover();
+        await sell.click();
+        await sellPreset(page, 25).click();
+      }
+      const request = await wallet.next(15_000);
+      await wallet.approve();
+      const receipt = await expectTradeReceipt(page, side === "buy" ? /Bought AUG/ : /Sold AUG/, request);
+      assert.equal(await receipt.locator("xpath=ancestor::*[@data-sonner-toaster]").getAttribute("data-y-position"), "bottom");
+      await assertEventually(() => waiting && sell.isDisabled(), "the delayed balance gates selling");
+      assert.ok(await original?.evaluate(row => row.isConnected), "an unrelated row stays mounted");
+      assert.equal(await moon.isVisible(), true);
+      assert.equal(await home.row("PICO").count(), 0);
+    } finally {
+      release.resolve();
+    }
+    await assertEventually(() => sell.isEnabled(), "selling resumes after the fresh read");
+  });
+}
 
 test("desktop: board Quick Sell uses active holdings and the selected payout", async (t) => {
   const { page, wallet } = await openHome(t, {

@@ -104,7 +104,9 @@ test("pages share the Home left edge and gutter beside the rail", () => {
   has(find(shell, ".shell"), "grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, calc(var(--page-max) - var(--page-gutter) - var(--aside))) var(--aside) minmax(var(--page-gutter), 1fr);");
   has(find(shell, ".main"), "padding: 0 var(--gap) 64px var(--page-gutter);");
   has(find(shell, ".view"), "min-width: 0; margin: 0;");
-  // Without a right column the page takes the whole 1180px, gutters on both sides.
+  // Tools and the outer grid must both use the header's workspace width.
+  has(centered, "--page-max: var(--home-measure);");
+  has(centered, "--tool-max: var(--page-max);");
   has(find(shell, ".shell[data-no-aside], :global([data-aside=\"collapsed\"]) .shell[data-no-aside]"), "grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr);");
   has(find(shell, ".shell[data-no-aside] .main"), "padding-right: var(--page-gutter);");
   // Below 1220 the column goes and the page takes its place.

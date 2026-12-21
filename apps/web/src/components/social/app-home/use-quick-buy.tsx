@@ -58,7 +58,7 @@ type TapCoin = Readonly<{ key: string; href: string; symbol: string; walletAddre
 /** A Home buy button, including the desktop shortcut for choosing a different amount. */
 export type HomeBuyPress = (buy: RowBuy, coin: TapCoin, dialog: boolean) => void;
 
-export type QuickBuyTap = (buy: RowBuy, coin: TapCoin, source?: QuickBuyJob["source"]) => void;
+export type QuickBuyTap = (buy: RowBuy, coin: TapCoin) => void;
 
 function quickBuyError(id: string, text: string, code: string) {
   const message = diagnosticMessage(text, { code });
@@ -149,7 +149,6 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
       id: `quick-buy:${job.key}`,
       coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url },
       side: "buy",
-      top: job.source === "board",
       status: outcome.sent ? "pending" : "confirmed",
       digest: outcome.digest,
       paid: outcome.paid ?? `${job.buy.amount} ${job.buy.pill.coin}`,
@@ -217,7 +216,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     if (due) run("openSignIn");
   }, [viewer.signedIn, run]);
 
-  const tap: QuickBuyTap = (buy, coin, source = "board") => {
+  const tap: QuickBuyTap = (buy, coin) => {
     if (accountSwitchPending()) return;
     const key = lockKey(buy);
     const walletAddress = coin.walletAddress ?? address;
@@ -271,7 +270,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     if (!walletAddress) return;
     active.current.add(key);
     next.current += 1;
-    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, source, isCurrentViewer: captureViewer(), href: coin.href };
+    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, isCurrentViewer: captureViewer(), href: coin.href };
     dispatch({ type: "start", key: coin.key });
     if (buy.route === "swap") {
       void (buy.pill.routes ? routedSwap(kit, buy, job) : quickBuySwap(kit, buy, job.isCurrentViewer, job.walletAddress)).then((outcome) => onSettled(job, outcome));

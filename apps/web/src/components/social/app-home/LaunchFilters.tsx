@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { replaceHomeUrl } from "./use-home-prefs";
@@ -78,10 +78,31 @@ export function useLaunchSwitches(enabled: boolean) {
     onlyFollowed: enabled && !signedOut && params.get("followBuys") === "1" };
 }
 
+type Membership = Readonly<{ owner: string; keys: ReadonlySet<string> }>;
+
+/** The summary and full holdings finish separately after a trade. Keep only the
+ * visible filter's coin keys between them, never balances or sell eligibility. */
+export function launchMembership(previous: Membership | null, owner: string | null, positions: Positions | undefined): Membership | null {
+  if (!owner || !positions || positions === "unavailable") return null;
+  if (positions === "pending") return previous?.owner === owner ? previous : null;
+  if (previous?.owner === owner && previous.keys.size === positions.size) {
+    if (previous.keys === positions) return previous;
+    for (const key of positions) {
+      if (!previous.keys.has(key)) return { owner, keys: positions };
+    }
+    return previous;
+  }
+  return { owner, keys: positions };
+}
+
 export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>, { positions, positionOwner }: Pick<Portfolio, "positions" | "positionOwner">, signIn: () => void) {
   const { signedOut, onlyHeld, onlyFollowed } = switches;
   const follows = useLaunchFollows(onlyFollowed);
-  const heldKeys = onlyHeld ? positions : undefined;
+  const [previous, setPrevious] = useState<Membership | null>(null);
+  const current = onlyHeld ? positions : undefined;
+  const membership = launchMembership(previous, positionOwner, current);
+  if (membership !== previous) setPrevious(membership);
+  const heldKeys = membership?.keys ?? current;
   const followedKeys = onlyFollowed ? follows.keys : undefined;
   const { error, waiting } = filterStatus(heldKeys, onlyFollowed, follows);
   const controls = <LaunchFilterControls held={onlyHeld} followed={onlyFollowed}

@@ -1,5 +1,5 @@
 /* A post's permalink page: a way back Home, the shared page header and the one card (FEATURE-MAP §3.7; the page is not drawn in the design). */
-.page { min-width: 0; }
+.page { min-width: 0; max-inline-size: 45rem; margin-inline: auto; }
 /* `[data-back-bar]` lets the page header below drop its top padding (PageHeader.module.css). */
 .backbar { display: flex; align-items: center; min-height: max(44px, 2.75rem); margin-top: 1.3125rem; }
 @media (max-width: 760px) { .backbar { margin-top: 0.8125rem; } }

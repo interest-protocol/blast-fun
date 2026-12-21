@@ -11,7 +11,7 @@
 
 @media (min-width: 1055px) {
   .layout {
-    max-inline-size: 64rem;
+    max-inline-size: none;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
   /* With nobody invited yet, both empty boxes are one height: Payments and People you invited side by side. */

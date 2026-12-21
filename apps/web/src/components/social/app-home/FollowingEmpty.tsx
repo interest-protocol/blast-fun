@@ -2,6 +2,7 @@
 
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HomeEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -31,9 +32,8 @@ export function LaunchEmpty({ personal, home, column, filtered }: Readonly<{
     action={<KitButton onClick={personal.clear} size="lg" variant="primary">Browse launches</KitButton>} />;
   if (filtered) return <HomeEmpty title="No coins fit these filters"
     action={<KitButton onClick={() => home.setChoice(column, NO_CHOICE)} size="lg">Reset {LANE_WORD[column]} filters</KitButton>} />;
-  if (personal.active) return <HomeEmpty title={personal.held && personal.followed ? "No shared positions" :
-    personal.held ? "No positions in this stage" : "No recent buys in this stage"}
-    action={<KitButton onClick={personal.clear} size="lg">Show all launches</KitButton>} />;
+  if (personal.active) return <EmptyState row role="status" title={personal.held && personal.followed ? "No shared positions" :
+    personal.held ? "No positions" : "No recent launches"} />;
   return <HomeEmpty title={LANE_EMPTY_WORD[column]} />;
 }
 

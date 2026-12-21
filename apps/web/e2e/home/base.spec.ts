@@ -9,7 +9,8 @@ import { test } from "node:test";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { COINS, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
+import { board as leaderboard } from "../../src/components/blast-ui/blocks/leaderboard/example-board.ts";
+import { COINS, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { poolOf } from "../stub/board.ts";
 
@@ -1187,14 +1188,15 @@ for (const frame of FRAMES) {
       expectTradeReceipt(home.page, /Bought AUG/, request),
       home.row("AUG").locator('[data-side="buy"][data-tier]').waitFor({ timeout: 15_000 }),
     ]);
-    const buySlot = home.page.locator(".k-toast-dock[data-y-position=top]");
+    const buySlot = home.page.locator(".k-toast-dock[data-y-position=bottom]");
     assert.equal(await buySlot.locator(".k-toast", { hasText: /Bought AUG/ }).filter({ visible: true }).count(), 1);
     assert.equal(await home.page.locator(".k-toast", { hasText: /Bought AUG/ }).filter({ visible: true }).count(), 1);
     const receiptBox = await fill.boundingBox();
-    assert.ok(receiptBox && receiptBox.y >= 0 && receiptBox.y < 120, "the only receipt stays at the top after buying from the list");
-    const renderedTicker = await home.page.locator("[data-home-live-trade]").evaluateAll((links) =>
-      links.filter((link) => link.getClientRects().length > 0).map((link) => getComputedStyle(link).visibility));
-    assert.deepEqual(renderedTicker, ["hidden"], "the public ticker is still present and gives way to the receipt");
+    const dock = await home.page.locator(frame === "phone" ? "[data-shell-tabbar]:visible" : "[data-shell-dock]").boundingBox();
+    const height = home.page.viewportSize()!.height;
+    assert.ok(receiptBox && dock && receiptBox.y > height / 2 && receiptBox.y + receiptBox.height <= dock.y,
+      "the receipt appears at the bottom, above the trading controls");
+    assert.equal(await ticker.isVisible(), true, "the receipt leaves the public ticker in place");
     assert.ok((await fill.innerText()).replace(/\s+/g, " ").startsWith(`Bought AUG for ${spend}`), "the receipt confirms the amount shown before signing");
     assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "create", "execute", "settle"]);
     await eventually(async () => (await pill.getAttribute("aria-busy")) !== "true", "the pill is free again");
@@ -1693,4 +1695,44 @@ test("the dev catalog renders leaderboard loaders, trades, owner cards and firew
     assert.equal(response?.status(), 200, id);
     await page.locator(`[data-example="leaderboard-${id}"]`).locator(selector).first().waitFor();
   }
+});
+
+test("desktop: leaderboard accounts reach both edges of the trading dock", async t => {
+  const { page } = await openHome(t, { frame: "desktop", path: "about:blank", reducedMotion: true });
+  await page.route("**/api/social/home/traders?*", route => route.fulfill({ json: leaderboard }));
+  await page.goto("/leaderboard", { timeout: 90_000 });
+  const accounts = page.getByRole("list", { name: "Accounts", exact: true });
+  await accounts.waitFor();
+  for (const width of [1440, 1870, 2560]) {
+    await page.setViewportSize({ width, height: 900 });
+    const list = await accounts.boundingBox();
+    const dock = await page.locator("[data-shell-dock]").boundingBox();
+    assert.ok(list && dock);
+    assert.ok(Math.abs(list.x - dock.x) <= 1 && Math.abs(list.width - dock.width) <= 1, `aligned at ${width}px`);
+  }
+});
+
+test("desktop: an empty Following stage fits beside one coin without a reset button", async t => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const { page } = home;
+  await page.route("**/api/social/me/home/following*", async route => {
+    const data = route.request().postDataJSON();
+    if (data.mode !== "coins") return route.fallback();
+    const response = await fetch(new URL("/api/social/me/home/following", STUB_URL), {
+      method: "POST", headers: { cookie: `__Host-blast_wallet=${VIEWER.sessionToken}`, "content-type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    const body = await response.json();
+    return route.fulfill({ json: { ...body, coins: body.coins.slice(0, 1), total: 1 } });
+  });
+  await waitForDesktopToolbar(page);
+  await home.row("PICO").waitFor();
+  await page.getByRole("group", { name: "Filter launches" }).getByRole("button", { name: "Following" }).click();
+  const empty = page.getByText("No recent launches", { exact: true });
+  await empty.first().waitFor();
+  assert.equal(await empty.count(), 2);
+  assert.equal(await page.getByRole("button", { name: "Show all launches" }).count(), 0);
+  const coin = await home.row("MOON").boundingBox();
+  const message = await page.getByRole("status").filter({ hasText: "No recent launches" }).first().boundingBox();
+  assert.ok(message && coin && message.height <= coin.height);
 });
