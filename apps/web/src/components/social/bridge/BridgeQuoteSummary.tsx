@@ -58,7 +58,7 @@ export function BridgeQuoteSummary({ quote, notice, refreshing }: Readonly<{
             </> : null}
             {slippageBps !== undefined ? <>
               <dt>Mayan slippage</dt>
-              <dd>Auto ({slippageBps / 100}%)</dd>
+              <dd>{slippageBps / 100}%</dd>
             </> : null}
           </dl>
         </details>

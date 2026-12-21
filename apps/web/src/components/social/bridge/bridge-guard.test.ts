@@ -47,6 +47,15 @@ test("a matching Blink quote passes for an EVM token and for native SOL", () => 
   assert.equal(reason(QUOTES.baseUsdcToSui, { ...BASE_USDC, blastAddress: BLAST.toUpperCase().replace("0X", "0x"), sourceAddress: BASE_USDC.sourceAddress.toUpperCase().replace("0X", "0x") }), null);
 });
 
+test("the wallet guard enforces the Blink slippage cap independently of route selection", () => {
+  const blink = QUOTES.baseUsdcToSui;
+  assert.equal(reason(withOrder(blink, (_, cross) => (cross.slippageBps = 599)), BASE_USDC), "wrong slippage");
+  assert.equal(reason({ ...blink, minReceivedBaseUnits: "1" }, BASE_USDC), "wrong minimum output");
+  for (const slippageBps of [501, -1, 0.1, NaN, Infinity]) {
+    assert.equal(reason({ ...QUOTES.baseUsdcToSui, slippageBps }, BASE_USDC), "wrong slippage");
+  }
+});
+
 test("the guard refuses every quote that is not exactly what was asked", () => {
   const base = QUOTES.baseUsdcToSui;
   assert.equal(reason({ ...base, type: "SWIFT" }, BASE_USDC), "unsupported route");

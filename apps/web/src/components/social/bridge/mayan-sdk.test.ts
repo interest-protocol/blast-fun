@@ -31,7 +31,7 @@ const SIGNED_OUT: QuoteInput = { chain: "base", token: REQUEST.token, to: REQUES
 /** `deadline64` moved past the real clock, which the adapter reads. */
 const fresh = (quote: Quote): Quote => ({ ...quote, deadline64: String(Math.floor(Date.now() / 1000) + 3600) });
 
-async function fakeMayan(t: TestContext, quotes: readonly Quote[]) {
+async function fakeMayan(t: TestContext, quotes: readonly Quote[], next = quotes) {
   const bodies: Array<Record<string, unknown>> = [];
   const server = createServer((request, response) => {
     let body = "";
@@ -39,7 +39,7 @@ async function fakeMayan(t: TestContext, quotes: readonly Quote[]) {
     request.on("end", () => {
       bodies.push(JSON.parse(body) as Record<string, unknown>);
       response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ quotes, minimumSdkVersion: [1, 0, 0] }));
+      response.end(JSON.stringify({ quotes: bodies.length === 1 ? quotes : next, minimumSdkVersion: [1, 0, 0] }));
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -139,6 +139,43 @@ test("one request asks the routes we check, and Fast MCTP wins over MCTP and Bli
   assert.deepEqual(flags(bodies[0]!), { blink: true, fastMctp: true, mctp: true, swift: false, wormhole: false, shuttle: false, monoChain: false, gasless: false, fullList: true });
   assert.equal("swapperAddress" in bodies[0]!, false);
   assert.equal("destinationAddress" in bodies[0]!, false);
+});
+
+const highAuto = { ...BLINK, slippageBps: 599 };
+
+test("a high automatic Blink quote gets one fresh quote at the cap for the same wallets and amount", async (t) => {
+  const bodies = await fakeMayan(t, [highAuto], [{ ...BLINK, slippageBps: 500 }]);
+  const result = await mayanSdk().quote({ ...SIGNED_OUT, swapper: SOURCE, destination: BLAST });
+  assert.equal(result.slippageBps, 500);
+  assert.equal(bodies[0]!.swapperAddress, SOURCE);
+  assert.equal(bodies[0]!.destinationAddress, BLAST);
+  assert.deepEqual(bodies.map((body) => body.slippageBps), ["auto", 500]);
+  assert.deepEqual(bodies[1], { ...bodies[0], slippageBps: 500 });
+});
+
+test("a second excessive quote stays blocked, even for an anonymous preview", async (t) => {
+  const bodies = await fakeMayan(t, [highAuto]);
+  await assert.rejects(mayanSdk().quote(SIGNED_OUT), { code: "BRIDGE_SLIPPAGE_LIMIT" });
+  assert.deepEqual(bodies.map((body) => body.slippageBps), ["auto", 500]);
+  assert.ok(bodies.every((body) => !("swapperAddress" in body || "destinationAddress" in body)));
+});
+
+test("a replacement still has to match the amount", async (t) => {
+  const bodies = await fakeMayan(t, [highAuto], [{ ...BLINK, effectiveAmountIn64: "1" }]);
+  await assert.rejects(mayanSdk().quote(SIGNED_OUT));
+  assert.equal(bodies.length, 2);
+});
+
+test("a usable alternative wins without asking again", async (t) => {
+  const bodies = await fakeMayan(t, [highAuto, fresh(MCTP)]);
+  assert.equal((await mayanSdk().quote(SIGNED_OUT)).type, "MCTP");
+  assert.equal(bodies.length, 1);
+});
+
+test("a mismatched quote or malformed slippage cannot trigger a second request", async (t) => {
+  const bodies = await fakeMayan(t, [{ ...highAuto, effectiveAmountIn64: "1" }, { ...BLINK, slippageBps: 501.5 }]);
+  await assert.rejects(mayanSdk().quote(SIGNED_OUT));
+  assert.equal(bodies.length, 1);
 });
 
 for (const only of [FAST, MCTP]) {

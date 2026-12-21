@@ -67,7 +67,7 @@ function sourceRefusal(quote: Quote, { chain, token }: QuoteAsk): string | null 
 /** Our order, not Mayan's; the reasons are under Routes in docs/social/mayan-bridge-in.md. */
 const ROUTE_ORDER = ["FAST_MCTP", "MCTP", "BLINK"] as const;
 /** Our limit, not Mayan's rule: 500 bps is the most its price API documents for `slippageBps`. */
-const MAX_SLIPPAGE_BPS = 500;
+export const MAX_SLIPPAGE_BPS = 500;
 /** Our margin, not Mayan's rule: time left for the wallet prompt and the source chain. */
 const DEADLINE_HEADROOM_MS = 60_000;
 
@@ -161,6 +161,14 @@ function mctpRefusal(quote: Quote, to: DestinationToken, now: number): string | 
   return coversShownMinimum(quote, to) ? null : "unsigned minimum output";
 }
 
+/** Apply the ceiling to the actual Blink minimum, allowing for whole output atoms. */
+function withinBlinkLimit(quote: Quote, decimals: number): boolean {
+  const minimum = exactAtoms(quote.minReceivedBaseUnits, decimals);
+  const expected = exactAtoms(quote.expectedAmountOutBaseUnits, decimals);
+  if (!minimum || !expected || expected.n <= 0n || minimum.n <= 0n) return false;
+  return minimum.n >= expected.n * BigInt(10_000 - MAX_SLIPPAGE_BPS) / 10_000n;
+}
+
 /**
  * Whether the quote that came back is for what we asked, so the card may show it:
  * the chains, the source coin and amount, the coin on Sui, no referrer, no gas
@@ -178,8 +186,8 @@ export function checkQuote(quote: Quote, ask: QuoteAsk, now: number): GuardResul
   if (quote.gasDrop) return refused("unexpected gas drop");
   if (quote.gasless) return refused("gasless order");
   if (!(quote.minReceived > 0 && quote.minReceived <= quote.expectedAmountOut)) return refused("wrong minimum output");
-  if (!(quote.slippageBps >= 0 && quote.slippageBps <= MAX_SLIPPAGE_BPS)) return refused("wrong slippage");
-  if (quote.type === "BLINK") return PASSED;
+  if (!Number.isInteger(quote.slippageBps) || quote.slippageBps < 0 || quote.slippageBps > MAX_SLIPPAGE_BPS) return refused("wrong slippage");
+  if (quote.type === "BLINK") return withinBlinkLimit(quote, ask.to.decimals) ? PASSED : refused("wrong minimum output");
   const refusal = mctpRefusal(quote, ask.to, now);
   return refusal ? refused(refusal) : PASSED;
 }
@@ -209,9 +217,9 @@ export function pickRoute(quotes: readonly Quote[], ask: QuoteAsk, now: number):
  * we hand its SDK, then let the SDK build the transaction.
  */
 export function guardQuote(quote: Quote, request: BridgeRequest, now: number): GuardResult {
-  if (quote.type === "BLINK") return guardBlinkQuote(quote, request, now);
   const checked = checkQuote(quote, request, now);
   if (!checked.ok) return checked;
+  if (quote.type === "BLINK") return guardBlinkQuote(quote, request, now);
   // The Blast address is the only recipient, and where a refund goes.
   const recipient = normalizeSuiAddress(request.blastAddress);
   return isValidSuiAddress(recipient) && BigInt(recipient) !== 0n ? PASSED : refused("wrong recipient");
@@ -236,6 +244,7 @@ function guardBlinkQuote(quote: Quote, request: BridgeRequest, now: number): Gua
   }
   // Gasless orders take another SDK path (Permit2 or a sponsored Solana deposit) that this card never builds.
   if (quote.gasless || order.gasless) return { ok: false, reason: "gasless order" };
+  if (order.slippageBps !== quote.slippageBps) return refused("wrong slippage");
   const params = order.orderParams;
   const { chain, token, amountIn64 } = request;
   if (params.srcChain !== chain || params.dstChain !== "sui" || quote.fromChain !== chain || quote.toChain !== "sui") {

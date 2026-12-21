@@ -1,7 +1,7 @@
 import { BRIDGE_LOGO } from "#web/components/blast-ui/blocks/home/bridge/bridge-brands.ts";
 import { MAYAN_BRIDGE_NETWORKS, mayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { groupedExact } from "@blast/core/web/exact-amount.ts";
+import { compareExact, exactAtoms, exactNumber, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { atomsToField, parseAtoms, sellPresetAtoms, type SellPreset } from "../trade/trade-ticket.ts";
@@ -243,14 +243,31 @@ function overLimitText(message: unknown, token: SourceToken): string {
   return `${limit ?? "Try a smaller amount."} Code: bridge_amount_too_large.`;
 }
 
+/** Mayan can omit a bound or report a minimum below the amount it just refused. */
+function amountLimitText(small: boolean, value: unknown, token: SourceToken, amountIn64?: string): string {
+  const limit = typeof value === "number" && value > 0 ? exactNumber(value) : null;
+  const amount = exactAtoms(amountIn64, token.decimals);
+  const consistent = limit && (!amount || compareExact(limit, amount) === (small ? 1 : -1));
+  const hint = consistent
+    ? `${small ? "Minimum" : "Maximum"} is ${value}\u00a0${token.symbol}.`
+    : `Try a ${small ? "larger" : "smaller"} amount.`;
+  return `${hint} Code: bridge_amount_too_${small ? "small" : "large"}.`;
+}
+
 /** A short sentence for a failed quote, in Mayan's limits where it gives them. */
-export function quoteErrorText(error: unknown, chain: ChainInfo, token: SourceToken): string {
+export function quoteErrorText(error: unknown, chain: ChainInfo, token: SourceToken, amountIn64?: string): string {
   const { code, data, message } = (error ?? {}) as QuoteFailure;
   if (isPausedError(error)) return PAUSED_TEXT;
-  if (code === "ROUTE_NOT_FOUND") return noRouteText(chain, token);
+  if (code === "TOKEN_NOT_FOUND") return `Mayan doesn’t support ${token.symbol} on ${chain.label}. Choose another coin. Code: bridge_token_not_found.`;
+  if (code === "BRIDGE_SLIPPAGE_LIMIT") return "No quote within 5% slippage. Try another amount. Code: bridge_slippage_limit.";
+  if (code === "ROUTE_NOT_FOUND") {
+    if (typeof message === "string" && /aggregator error: http error|price unavailable/i.test(message)) return QUOTE_FAILED_TEXT;
+    if (typeof message === "string" && /liquidity unavailable/i.test(message)) return "No liquidity at this amount. Try another amount or coin. Code: bridge_liquidity.";
+    return noRouteText(chain, token);
+  }
   if (code === "BRIDGE_LIMIT_EXCEEDED" || code === "ALLOWANCE_TOO_LOW") return overLimitText(message, token);
-  if (code === "AMOUNT_TOO_SMALL" && typeof data?.minAmountIn === "number") return `Minimum is ${data.minAmountIn}\u00a0${token.symbol}. Code: bridge_amount_too_small.`;
-  if (code === "AMOUNT_TOO_LARGE" && typeof data?.maxAmountIn === "number") return `Maximum is ${data.maxAmountIn}\u00a0${token.symbol}. Code: bridge_amount_too_large.`;
+  if (code === "AMOUNT_TOO_SMALL") return amountLimitText(true, data?.minAmountIn, token, amountIn64);
+  if (code === "AMOUNT_TOO_LARGE") return amountLimitText(false, data?.maxAmountIn, token, amountIn64);
   return QUOTE_FAILED_TEXT;
 }
 

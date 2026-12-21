@@ -368,7 +368,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
       if (press.aborted) return null;
       if (isPausedError(error)) onPaused(error);
       console.error("Bridge quote failed before signing", error);
-      setFailed(quoteErrorText(error, info, token));
+      setFailed(quoteErrorText(error, info, token, ask.amountIn64));
       return null;
     }
     if (press.aborted) return null;
@@ -634,7 +634,7 @@ type ActionInputs = Readonly<{
 function formAction({ reads, send, selection, wallet, atoms, paused, signedIn, blastAddress, solanaSignature, unconfirmed, switchingNetwork, networkError }: ActionInputs) {
   const { info, token } = selection;
   const quoteSettled = reads.quote.isError && !reads.quote.isFetching && atoms !== null && !reads.typing && !paused;
-  const quoteError = quoteSettled ? quoteErrorText(reads.quote.error, info, token) : null;
+  const quoteError = quoteSettled ? quoteErrorText(reads.quote.error, info, token, atoms.toString()) : null;
   const insufficient = reads.balance.isSuccess && atoms !== null && exceedsBalance(atoms, reads.balance.data, token);
   const next = bridgeAction({
     paused,

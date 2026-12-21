@@ -403,7 +403,7 @@ test("a checked quote bridges on one press, lists the row and reports the arriva
     assert.equal(details.open, false);
     await act(async () => details.querySelector("summary")?.click());
     assert.equal(details.open, true);
-    assert.match(details.textContent ?? "", /Mayan slippageAuto \(1\.41%\)/);
+    assert.match(details.textContent ?? "", /Mayan slippage1\.41%/);
     assert.deepEqual([...form.summary()!.querySelectorAll("img")].map((img) => img.getAttribute("src")), [
       "/blast-ui/coins/sui.svg", "/blast-ui/chains/base.svg",
     ]);
