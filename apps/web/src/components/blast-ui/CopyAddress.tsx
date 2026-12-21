@@ -18,7 +18,7 @@ function breakable(preview: string): ReactNode {
   })];
 }
 
-export function CopyAddress({ value, label, copyLabel, name, className, inline, title, tabIndex, stopPropagation }: Readonly<{
+export function CopyAddress({ value, label, copyLabel, name, className, inline, title, fullValueTip, tabIndex, stopPropagation }: Readonly<{
   value: string;
   label?: string;
   copyLabel: string;
@@ -28,6 +28,8 @@ export function CopyAddress({ value, label, copyLabel, name, className, inline, 
   inline?: boolean;
   /** With `inline`: the address is what its card is about, so it reads in ink at the size around it. */
   title?: boolean;
+  /** Reveal the exact clipboard value on hover and keyboard focus without expanding the label. */
+  fullValueTip?: boolean;
   tabIndex?: number;
   stopPropagation?: boolean;
 }>) {
@@ -47,6 +49,7 @@ export function CopyAddress({ value, label, copyLabel, name, className, inline, 
       tabIndex={tabIndex}
       stopPropagation={stopPropagation}
       title={inline ? value : copyLabel}
+      tip={fullValueTip ? value : undefined}
       onCopy={async () => {
         await navigator.clipboard.writeText(value);
         return true;

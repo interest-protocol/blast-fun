@@ -207,7 +207,7 @@ function CreatorByline({ page, handle, callsign }: Readonly<{ page: CoinPage; ha
   if (!wallet) return null;
   const name = callsign ? `@${callsign}` : handle ? `@${handle}` : (wallet === creator && page.creatorName) || shortId(wallet);
   return <span className={styles.creator}>
-    <CopyAddress inline value={wallet} label={dev ? "Dev" : "Launcher"} copyLabel={dev ? "Copy dev wallet address" : "Copy launcher wallet address"} name={name} />
+    <CopyAddress inline fullValueTip value={wallet} label={dev ? "Dev" : "Launcher"} copyLabel={dev ? "Copy dev wallet address" : "Copy launcher wallet address"} name={name} />
   </span>;
 }
 
