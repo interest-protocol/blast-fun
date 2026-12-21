@@ -12,6 +12,6 @@ function preview(coinType: string, inline: boolean) {
 
 export function CoinTypeTag({ coinType, inline = false, tabIndex, stopPropagation }: Readonly<{ coinType: string | null | undefined; inline?: boolean; tabIndex?: number; stopPropagation?: boolean }>) {
   if (!coinType) return null;
-  const control = <CopyAddress inline={inline} value={coinType} name={preview(coinType, inline)} label={inline ? "Coin" : "Address"} copyLabel="Copy full coin address" tabIndex={tabIndex} stopPropagation={stopPropagation} />;
+  const control = <CopyAddress inline={inline} fullValueTip={inline} value={coinType} name={preview(coinType, inline)} label={inline ? "Coin" : "Address"} copyLabel="Copy full coin address" tabIndex={tabIndex} stopPropagation={stopPropagation} />;
   return inline ? control : <span data-coin-type-tag="">{control}</span>;
 }

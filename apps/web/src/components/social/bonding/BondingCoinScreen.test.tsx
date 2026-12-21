@@ -160,7 +160,7 @@ test("a transfer moves Dev without carrying over the original name or crediting 
   assert.equal(byline(null), "Launcher 0xaaaa…aaaa");
 });
 
-test("clicking the creator byline copies the full wallet behind a SuiNS name", async (t) => {
+test("Dev and Coin open tooltips on focus and copy the full wallet and coin type", async (t) => {
   const { document, window } = installTestDom();
   const { createRoot } = await import("react-dom/client");
   const page = coinScreenFixture();
@@ -178,12 +178,18 @@ test("clicking the creator byline copies the full wallet behind a SuiNS name", a
   assert.ok(button.querySelector("svg"));
   const byline = [...button.querySelectorAll("span")].find((span) => span.textContent === "Dev creator.sui");
   assert.ok(byline);
-  await act(async () => byline.click());
-  assert.deepEqual(copies, [page.coin.data.creator]);
-  assert.equal(button.getAttribute("aria-label"), "Copied");
+  await act(async () => button.focus());
+  assert.ok(button.hasAttribute("data-popup-open"));
+  assert.equal(button.title, "");
   const tag = container.querySelector<HTMLButtonElement>('[data-coin-actions] button[aria-label$="Copy full coin address"]');
   assert.equal(container.querySelector("[data-coin-actions] [popovertarget]"), null);
   assert.ok(tag);
+  await act(async () => tag.focus());
+  assert.ok(tag.hasAttribute("data-popup-open"));
+  assert.equal(tag.title, "");
+  await act(async () => byline.click());
+  assert.deepEqual(copies, [page.coin.data.creator]);
+  assert.equal(button.getAttribute("aria-label"), "Copied");
   await act(async () => tag.click());
   assert.deepEqual(copies, [page.coin.data.creator, page.coin.data.coinType]);
   assert.equal(tag.getAttribute("aria-label"), "Copied");
