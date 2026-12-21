@@ -42,9 +42,9 @@ function range(rows: Row[], upper: number) {
   return { floor, boundary };
 }
 
-function boundaryTime(row: Row, address: string, cp: number) {
+function boundaryProof(row: Row, address: string, cp: number) {
   const anchor = readReceipt(row.proof, address);
-  return anchor?.checkpoint === cp ? Date.parse(anchor.timestamp) : null;
+  return anchor?.checkpoint === cp ? { digest: anchor.digest, time: Date.parse(anchor.timestamp) } : null;
 }
 
 function receipts(rows: Row[], { floor, boundary }: { floor: number; boundary: number }, upper: number, address: string) {
@@ -52,14 +52,14 @@ function receipts(rows: Row[], { floor, boundary }: { floor: number; boundary: n
   const seen = new Set<string>();
   let prior = upper;
   let checked = 0;
-  let beforeMs: number | null = null;
+  let anchor = null;
   for (const row of rows) {
     const cp = Number(row.checkpoint);
     if (!Number.isSafeInteger(cp) || cp > prior || cp < boundary || Number(row.floor_cp) !== floor) return;
     if (cp === boundary) {
       // A checkpoint can span pages. Its timestamp is common to all its
       // transactions, but none of its fills belong in this range.
-      beforeMs = boundaryTime(row, address, cp);
+      anchor = boundaryProof(row, address, cp);
       break;
     }
     if (row.proof == null) return;
@@ -74,5 +74,5 @@ function receipts(rows: Row[], { floor, boundary }: { floor: number; boundary: n
   }
   const page = routedHistorySchema.parse({ scope: "single_router_history", through: upper,
     address, trades, skipped: checked - trades.length, next: boundary ? address + "." + boundary : null });
-  return { page, beforeMs, atFloor: boundary === floor };
+  return { page, anchor, atFloor: boundary === floor };
 }

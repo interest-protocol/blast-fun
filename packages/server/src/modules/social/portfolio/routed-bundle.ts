@@ -14,6 +14,7 @@ export function bundleReader(database?: () => ReadableDatabase) {
     if (!database) return bundle;
     const seen = new Set(head.trades.map(t => t.digest));
     let page = head;
+    let oldest = Date.parse(head.trades.at(-1)?.timestamp ?? "") || Infinity;
     let size = Buffer.byteLength(JSON.stringify(head));
     while (page.next && bundle.indexed.length < INDEX_PAGES) {
       const cursor = page.next;
@@ -24,25 +25,32 @@ export function bundleReader(database?: () => ReadableDatabase) {
         if (!result) throw new Error("Missing wallet range");
         return result;
       }).catch(() => undefined);
-      if (!range || !appendable(range.page, page, seen)) break;
+      if (!range) break;
+      const time = oldestReceipt(range.page, oldest, seen);
+      if (time === null) break;
+      oldest = time;
       size += Buffer.byteLength(JSON.stringify(range.page));
       if (size > 3_500_000) break;
       page = range.page;
       bundle.indexed.push(page);
-      bundle.before_ms = range.beforeMs;
+      bundle.before_ms = boundaryTime(range.anchor, oldest, seen);
       if (range.atFloor) break;
     }
     return bundle;
   };
 }
 
-function appendable(older: RoutedHistory, newer: RoutedHistory, seen: Set<string>) {
-  let time = Date.parse(newer.trades.at(-1)?.timestamp ?? "") || Infinity;
+function boundaryTime(anchor: Range["anchor"], oldest: number, seen: Set<string>) {
+  if (!anchor || seen.has(anchor.digest) || !(anchor.time > 0 && anchor.time <= oldest)) return null;
+  return anchor.time;
+}
+
+function oldestReceipt(older: RoutedHistory, time: number, seen: Set<string>) {
   for (const trade of older.trades) {
     const timestamp = Date.parse(trade.timestamp);
-    if (timestamp > time || seen.has(trade.digest)) return false;
+    if (timestamp > time || seen.has(trade.digest)) return null;
     seen.add(trade.digest);
     time = timestamp;
   }
-  return true;
+  return time;
 }

@@ -294,6 +294,7 @@ function head(next: string | null = address + ".42") {
 
 test("bundle uses an exact checkpoint once, preserving the excluded floor time and evidence", async () => {
   const prior = tx();
+  prior.digest = "1".repeat(31) + "2";
   prior.effects.checkpoint.sequenceNumber = 20;
   prior.effects.timestamp = "2026-09-10T00:01:02.345Z";
   const valid = { checkpoint: "42", floor_cp: "20", proof: tx() };
@@ -327,4 +328,22 @@ test("bundle cannot skip an opaque cursor, an incomplete interval, or an overlap
   assert.equal((await bundle(head())).indexed.length, 1);
   assert.equal((await bundle({ ...head(), trades: [readReceipt(tx(), address)!] })).indexed.length, 0);
   assert.equal(reads, 2);
+});
+
+test("a contradictory excluded proof cannot claim the start was reached", async () => {
+  for (const [id, timestamp] of [
+    [digest, "2026-09-10T00:01:02.345Z"],
+    ["1".repeat(31) + "2", "2026-12-10T00:01:02.345Z"],
+    ["1".repeat(31) + "2", "1970-01-01T00:00:00.000Z"],
+  ] as const) {
+    const prior = tx();
+    prior.digest = id;
+    prior.effects.checkpoint.sequenceNumber = 20;
+    prior.effects.timestamp = timestamp;
+    const bundle = bundleReader(replica([{ checkpoint: "42", floor_cp: "20", proof: tx() },
+      { checkpoint: "20", floor_cp: "20", proof: prior }]));
+    const response = await bundle(head());
+    assert.equal(response.before_ms, null);
+    assert.equal(response.indexed[0]?.next, address + ".20");
+  }
 });
