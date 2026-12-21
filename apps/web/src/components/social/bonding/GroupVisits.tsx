@@ -50,7 +50,7 @@ function Proof({ event, units, groups, now }: Readonly<{
     <div className={styles.trade}>
       <strong data-kind={event.kind}>{actions[event.kind]}</strong>
       <strong title={units.decimals === null ? event.coin_atoms : atomsText(event.coin_atoms, units.decimals)}>{quantity(BigInt(event.coin_atoms), units)}</strong>
-      <time dateTime={date.toISOString()} title={date.toLocaleString()}>{activityTime(date, now)}</time>
+      <time dateTime={date.toISOString()}>{activityTime(date, now)}</time>
       {receipt && <IconButtonLink href={receipt} target="_blank" rel="noreferrer" aria-label="View transaction" title="View transaction"><ExternalIcon /></IconButtonLink>}
     </div>
     <div className={styles.route}>{"wallet" in event ? wallet(event.wallet) : <>{wallet(event.from)} → {wallet(event.to)}</>}</div>
@@ -139,11 +139,10 @@ function VisitStart({ storageKey, links, units }: Readonly<{ storageKey: string;
     write: value => writeBrowserStorage("local", storageKey, value),
   }));
   const snapshot = useSyncExternalStore(store.subscribe, store.snapshot, () => undefined);
-  if (snapshot?.baseline == null) return null;
+  if (!snapshot?.baseline) return null;
   const { baseline, saved } = snapshot;
   const { target } = store;
-  const ready = baseline && BigInt(target.checkpoint) > BigInt(baseline.checkpoint);
-  if (!ready || !baseline) return null;
+  if (BigInt(target.checkpoint) <= BigInt(baseline.checkpoint)) return null;
   return <section className={styles.visit} aria-label="Group activity">
     <KitDialog>
       <KitDialogTrigger render={<KitButton variant="line" size="sm" />}>Since your last visit</KitDialogTrigger>

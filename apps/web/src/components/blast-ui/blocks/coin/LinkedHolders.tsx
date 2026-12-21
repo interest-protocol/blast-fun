@@ -626,7 +626,7 @@ function Transaction({ at, label, step }: Readonly<{ at: LinkProof; label: strin
   if (!url && at.timestampMs === null) return null;
   return <span className={step ? styles.range : styles.proof}>
     {step}
-    {at.timestampMs !== null && <time data-recent={age !== null && age >= 0 && age < 86_400_000 || undefined} dateTime={new Date(at.timestampMs).toISOString()} title={new Date(at.timestampMs).toLocaleString()}>{readAt === null ? localDay(at.timestampMs) : activityTime(new Date(at.timestampMs), readAt)}</time>}
+    {at.timestampMs !== null && <time data-recent={age !== null && age >= 0 && age < 86_400_000 || undefined} dateTime={new Date(at.timestampMs).toISOString()} title={localDay(at.timestampMs)}>{readAt === null ? localDay(at.timestampMs) : activityTime(new Date(at.timestampMs), readAt)}</time>}
     {url && <IconButtonLink size="lg" href={url} target="_blank" rel="noreferrer" aria-label={label} title={label}>
       <ExternalIcon aria-hidden="true" />
     </IconButtonLink>}
@@ -1554,7 +1554,6 @@ function TrailView({ links, units, names, dev, group, wallet, roots, layers, cha
       <WalletTiers key={center} previous={step ? path.at(-2)?.address ?? wallet : undefined} view={view} links={links} roles={roles} selected={member} select={focus} amount={row => arrowAmount(row, units, links)} />
     </div>
     <div ref={side} className={styles.side} data-trail="">
-
       <WalletRoles value={roles}><TrailDetail key={center} layers={active} links={links} units={units} names={names} dev={dev} member={member} onMember={pick}
         view={view} focus={focus} center={center} group={group} /></WalletRoles>
     </div>
@@ -1594,7 +1593,7 @@ function TrailDetail(props: DetailProps) {
     <SegTabs size="lg" aria-label="Map details" value={transfers ? "transfers" : "wallets"}
       onValueChange={value => { onMember(undefined); setTab(value); }}
       items={[{ value: "wallets", label: "Wallets · " + view.members.length },
-        { value: "transfers", label: "Transfers · " + view.rows.length }]} />
+        { value: "transfers", label: member ? "Wallet activity" : "Transfers · " + view.rows.length }]} />
     <div data-trail-scroll="" className={styles.trailScroll} hidden={transfers} role="region" aria-label="Wallet balances" tabIndex={0}>
       <Balances links={links} group={view} trail={view} units={units} names={names} dev={dev} member={member} onMember={onMember} />
     </div>
@@ -1615,7 +1614,7 @@ function TrailTransfers({ view, group, member, center, focus, names, dev, units,
         {member !== center && <KitButton size="sm" variant="line" onClick={() => focus(member)}>Trace wallet</KitButton>}
       </div>}
       {!center && group && <TrailContext group={group} names={names} dev={dev} units={units} />}
-      {!visible.length && !via.length && <p className={styles.note}>{view.loading ? "Finding transfers…" : "No transfers found"}</p>}
+      {!visible.length && !via.length && <p className={styles.note}>{view.partial ? "Transfer history incomplete" : "No transfers found"}</p>}
       <ul className={styles.evidence} aria-label="Connection evidence">
         {legKeys(via).map(({ leg, key }) => <LegItem key={key} member={member} leg={leg} units={units} links={links} names={names} dev={dev} />)}
         {visible.slice(0, limit).map(row => <EvidenceItem key={flowKey(row)} link={row} units={units} links={links} names={names} dev={dev}
