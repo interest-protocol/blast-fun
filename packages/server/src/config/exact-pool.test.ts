@@ -45,7 +45,13 @@ test("preview markets use only primary SUI pools and retire when cataloged", () 
     { coinType: first.coinType }, { poolKey: first.poolKey }, { poolKey: listed.poolKey },
     { decimals: 19 }, { quote: SUI_POOL_QUOTE }, { additionalTapePool: first.poolKey }, { poolKey: "cetus:0x1" },
   ]) assert.throws(() => markets([first, { ...second, ...patch }]), /Invalid BLAST_PREVIEW_MARKETS_JSON/);
-  assert.throws(() => markets([first, second, { ...first, coinType: listed.coinType, poolKey: listed.poolKey }]));
+  assert.deepEqual(markets([first, second, { ...first, coinType: listed.coinType, poolKey: listed.poolKey }]), markets([first, second]));
+  const batch = Array.from({ length: 9 }, (_, i) => ({
+    ...pair, coinType: "0x" + String(i + 1).repeat(64) + "::token::TOKEN",
+    poolKey: "cetus:0x" + String(i + 1).repeat(64), additionalTapePool: undefined,
+  }));
+  assert.equal(markets(batch.slice(0, 8)).length, 8);
+  assert.throws(() => markets(batch), /Invalid BLAST_PREVIEW_MARKETS_JSON/);
   assert.throws(() => previewMarkets("bad input"), /Invalid BLAST_PREVIEW_MARKETS_JSON/);
 });
 

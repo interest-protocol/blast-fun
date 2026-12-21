@@ -33,7 +33,10 @@ export function exactPoolRegistration(raw: string | undefined) {
 
 // Keep the initial three-field format valid during rollout. It can supply caps only.
 const primary = registration.pick({ coinType: true, poolKey: true, decimals: true });
-const marketPairs = z.array(z.union([registration, primary])).max(2);
+// Bound parsing separately from the active batch. Published entries retire without
+// consuming a slot. Each pending market adds a metadata read and a burn balance read.
+const marketPairs = z.array(z.union([registration, primary])).max(64);
+const MAX_PENDING_MARKETS = 8;
 
 /** Full metadata also permits an exact market read, never discovery or ranking. */
 export function previewMarkets(raw: string | undefined, exact?: ReturnType<typeof exactPoolRegistration>) {
@@ -46,7 +49,7 @@ export function previewMarkets(raw: string | undefined, exact?: ReturnType<typeo
       ? [pair.poolKey, pair.additionalTapePool] : [pair.poolKey]);
     const unique = new Set(registrations.map(pair => pair.coinType)).size === registrations.length
       && new Set(keys).size === keys.length;
-    if (unique && pending.every(pair => !isStandalonePool(pair.poolKey) &&
+    if (unique && pending.length <= MAX_PENDING_MARKETS && pending.every(pair => !isStandalonePool(pair.poolKey) &&
       (!("additionalTapePool" in pair) || !pair.additionalTapePool || !isStandalonePool(pair.additionalTapePool)))) {
       return pending.map((pair) => ({ ...pair, quote: SUI_POOL_QUOTE, preview: true as const }));
     }
