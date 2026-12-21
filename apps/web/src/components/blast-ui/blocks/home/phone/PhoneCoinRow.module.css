@@ -289,9 +289,9 @@
   [data-phone-home] .wrap .row { --trade-width:7.5rem; }
 }
 @container phone-coin (width < 24rem) {
-  /* Keep the symbol and Paid disclosure legible. Publication remains on coin detail. */
-  [data-phone-home] .wrap:is([data-sell], [data-trending]) .row :global(.k-row-main):has(.copy) :is(:global(.coinPostQuantumLink), :global(.lr-hot)),
-  [data-phone-home] .wrap[data-sell] .row :global(.k-row-main):has(.copy):has([aria-label="Paid"]) .rank { display:none; }
+  /* Keep the symbol, Copy and Paid in place before and after wallet verification. */
+  [data-phone-home] .wrap:is([data-trending], :not(:has([data-press]))) .row :global(.k-row-main):has(.copy) :is(:global(.coinPostQuantumLink), :global(.lr-hot)),
+  [data-phone-home] .wrap .row :global(.k-row-main):has(.copy):has([aria-label="Paid"]) .rank { display:none; }
 }
 /* The reserved Sell column has no control until the trader owns the coin. */
 [data-phone-home] .wrap:not([data-sell]) .actions { pointer-events:none; }

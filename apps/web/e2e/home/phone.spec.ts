@@ -101,7 +101,7 @@ async function checkAddressTarget(page: Page, name: string, adjacent?: "first" |
       if (await publication.isVisible()) await publication.tap({ trial: true });
       const ticker = row.locator(".ticker");
       assert.ok(await ticker.evaluate(el => el.clientWidth > 0), "The ticker remains visible");
-      if (name === "Held Moon") {
+      if (name === "Held Moon" || name === "Pending Moon") {
         assert.ok(await ticker.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "MOON fits beside the controls");
       }
     }
@@ -130,7 +130,15 @@ test("phone: the full address target stays clear of First buy, publication and S
   await checkAddressTarget(page, "Radial", "first");
   await checkAddressTarget(page, "Paper Moon", "first");
   await checkAddressTarget(page, "Ember", "sell");
+  await checkAddressTarget(page, "Pending Moon");
   await checkAddressTarget(page, "Held Moon", "sell");
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    const title = (name: string) => page.locator(".m-qbw").filter({ has: page.getByRole("button", { name: `Copy ${name} address` }) })
+      .locator(".ticker, button[aria-label^=Copy], .coinPostQuantumLink")
+      .evaluateAll(items => items.map(item => [item.getBoundingClientRect().x, item.getBoundingClientRect().width]));
+    assert.deepEqual(await title("Pending Moon"), await title("Held Moon"), `Sell keeps the title in place at ${width}px`);
+  }
 });
 
 test("phone: publication links, Sell and long presets keep the same two-line launch row", async (t) => {
