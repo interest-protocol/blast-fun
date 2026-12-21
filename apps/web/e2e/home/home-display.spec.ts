@@ -233,10 +233,8 @@ test("desktop: Top 10 opens on its own and remembers being hidden", async (t) =>
   await rankings.getByRole("link").nth(9).waitFor();
   assert.deepEqual(await top.boundingBox(), start);
   const firstRank = await rankings.getByRole("link").first().boundingBox();
-  for (const name of ["Pause rankings", "Previous rankings", "Next rankings"]) {
-    const control = await page.getByRole("button", { name }).boundingBox();
-    assert.ok(control && firstRank && control.y + control.height <= firstRank.y);
-  }
+  assert.ok(firstRank && start && firstRank.y - start.y - start.height <= 16, "only the gutter separates the cards and toolbar");
+  assert.equal(await page.getByRole("button", { name: /^(Pause|Play|Previous|Next) rankings$/ }).count(), 0);
   assert.equal(await tape.count(), 0);
   await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
   await top.click();
@@ -255,7 +253,7 @@ test("desktop: Top 10 opens on its own and remembers being hidden", async (t) =>
   await rankings.waitFor({ state: "detached" });
 });
 
-test("desktop: daily Top 10 stays sequential, pauses and wraps back to first", async t => {
+test("desktop: daily Top 10 stays sequential, drags and wraps back to first", async t => {
   const { page, setReducedMotion } = await openHome(t, {
     frame: "desktop", reducedMotion: true,
     cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ top: true, trendingWindow: "1m" })) },
@@ -270,15 +268,20 @@ test("desktop: daily Top 10 stays sequential, pauses and wraps back to first", a
   // Start without autoplay so even a slow first response leaves us at the first card.
   const offset = () => rankings.evaluate(node => node.scrollLeft);
   assert.equal(await offset(), 0);
+  const card = (await links.nth(1).boundingBox())!;
+  const x = card.x + card.width / 2;
+  const y = card.y + card.height / 2;
+  const home = page.url();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - card.width, y, { steps: 8 });
+  await page.mouse.up();
+  assert.ok(await offset() > card.width / 2, "mouse drag moves the strip");
+  assert.equal(page.url(), home, "releasing a drag never opens a coin");
+  await rankings.evaluate(node => node.scrollTo({ left: node.scrollWidth, behavior: "instant" }));
   await setReducedMotion(false);
-  await page.getByRole("button", { name: "Pause rankings" }).click();
-  await page.getByRole("button", { name: "Previous rankings" }).click();
-  assert.ok(await rankings.evaluate(node => node.scrollLeft > 0 && node.scrollLeft + node.clientWidth >= node.scrollWidth - 1));
-  await page.getByRole("button", { name: "Next rankings" }).click();
-  assert.equal(await offset(), 0);
-  await page.getByRole("button", { name: "Play rankings" }).click();
   await page.mouse.move(1, 1);
+  await page.waitForFunction(node => node.scrollLeft < 1, await rankings.elementHandle(), { timeout: 10_000 });
   await page.waitForFunction(node => node.scrollLeft > 0, await rankings.elementHandle(), { timeout: 10_000 });
   await setReducedMotion(true);
-  await page.getByRole("button", { name: "Pause rankings" }).waitFor({ state: "hidden" });
 });

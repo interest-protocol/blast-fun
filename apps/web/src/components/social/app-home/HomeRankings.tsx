@@ -2,12 +2,10 @@
 
 import clsx from "clsx";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
-import { Suspense, use, useEffect, useState, useRef, type Ref } from "react";
+import { Suspense, use, useEffect, useState, useRef, type PointerEvent, type Ref } from "react";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 import { ListIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
-import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { shortQty } from "@blast/core/lib/format.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -51,37 +49,55 @@ function observeHomePaint() {
 type Rankings = Readonly<{ nowMs: number; trading: boolean; live: boolean }>;
 type Strip = Readonly<{ strip?: Ref<HTMLElement> }>;
 
-/** Advance by one card. Wrap at either edge without duplicating interactive links. */
-function advance(node: HTMLElement | null, direction: 1 | -1) {
-  if (!node) return;
-  const end = node.scrollWidth - node.clientWidth;
-  const first = node.children[0], second = node.children[1];
-  if (end <= 1 || !first || !second) return;
-  if (direction === 1 && node.scrollLeft >= end - 1) node.scrollTo({ left: 0, behavior: "instant" });
-  else if (direction === -1 && node.scrollLeft <= 1) node.scrollTo({ left: end, behavior: "instant" });
-  else node.scrollBy({ left: direction * (second.getBoundingClientRect().left - first.getBoundingClientRect().left) });
+/** Let the browser animate one card at a time, including the return to #1. */
+function advance(node: HTMLElement | null) {
+  if (!node || document.hidden || node.matches(":hover, :focus-within, [data-dragging]")) return;
+  const [first, second] = node.children;
+  if (!first || !second || node.scrollWidth <= node.clientWidth) return;
+  const last = node.scrollLeft >= node.scrollWidth - node.clientWidth - 1;
+  node.scrollTo({ left: last ? 0 : node.scrollLeft + second.getBoundingClientRect().left - first.getBoundingClientRect().left, behavior: "smooth" });
+}
+
+/** Native scrolling handles touch and trackpads. Capture a mouse only after
+ * it moves so a click still lands on the link and a drag ends on the strip. */
+function useStripDrag() {
+  const start = useRef<{ id: number; x: number; left: number } | null>(null);
+  function down(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType !== "mouse" || event.button !== 0 || !event.isPrimary) return;
+    if (event.target instanceof Element && event.target.closest("button")) return;
+    event.preventDefault();
+    start.current = { id: event.pointerId, x: event.clientX, left: event.currentTarget.scrollLeft };
+  }
+  function move(event: PointerEvent<HTMLElement>) {
+    const origin = start.current;
+    if (!origin || origin.id !== event.pointerId || !(event.buttons & 1)) return;
+    const node = event.currentTarget;
+    const delta = origin.x - event.clientX;
+    if (!node.hasPointerCapture(origin.id)) {
+      if (Math.abs(delta) < 5) return;
+      node.setPointerCapture(origin.id);
+      node.dataset.dragging = "";
+    }
+    node.scrollLeft = origin.left + delta;
+  }
+  function end(event: PointerEvent<HTMLElement>) {
+    if (start.current?.id !== event.pointerId) return;
+    start.current = null;
+    delete event.currentTarget.dataset.dragging;
+  }
+  return { onPointerDown: down, onPointerMove: move, onPointerUp: end, onPointerCancel: end, onLostPointerCapture: end };
 }
 
 export function HomeStrip({ topSeed, ...ranking }: Rankings & Pick<AppHomeScreenProps, "topSeed">) {
   const strip = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
-  const [paused, setPaused] = useState(false);
   useEffect(observeHomePaint, []);
   useEffect(() => {
-    if (reduced || paused) return;
-    const timer = window.setInterval(() => {
-      if (!document.hidden && !strip.current?.matches(":hover, :focus-within")) advance(strip.current, 1);
-    }, 4_000);
+    if (reduced) return;
+    const timer = window.setInterval(() => advance(strip.current), 4_000);
     return () => window.clearInterval(timer);
-  }, [paused, reduced]);
+  }, [reduced]);
   return <div className={styles.rankings}>
-    <div className={styles.stripControls}>
-      {!reduced && <IconButton aria-label={paused ? "Play rankings" : "Pause rankings"} onClick={() => setPaused(!paused)}>
-        {paused ? <PlayIcon /> : <PauseIcon />}
-      </IconButton>}
-      <IconButton aria-label="Previous rankings" onClick={() => advance(strip.current, -1)}><PreviousIcon /></IconButton>
-      <IconButton aria-label="Next rankings" onClick={() => advance(strip.current, 1)}><NextIcon /></IconButton>
-    </div>
     {topSeed ? <Suspense fallback={<div className={styles.rankStrip}>
       <noscript><meta httpEquiv="refresh" content="0;url=/?nojs=1" /></noscript>
       <StripSkeleton />
@@ -108,7 +124,9 @@ function HomeRankings({ trading, nowMs, strip, live }: Rankings & Strip) {
   const shown = held?.leaders.length ? held : latest;
   if (held && !held.leaders.length && leaders.length) setHeld(latest);
   const hold = () => setHeld(shown);
+  const drag = useStripDrag();
   return <nav aria-label="Top 10 trending coins" ref={strip} className={styles.rankStrip}
+    {...drag}
     onPointerEnter={hold}
     onPointerLeave={(event) => {
       if (!event.currentTarget.matches(":focus-within")) setHeld(null);
