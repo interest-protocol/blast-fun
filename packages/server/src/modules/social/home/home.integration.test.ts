@@ -1332,7 +1332,10 @@ test("Trending daily gain orders the entire market before cutting a page", { ski
   withFixture(async ({ admin, discover, now }) => {
     const at = now - DAY - 5 * MINUTE;
     await seedChainRead(admin, {
-      activity: [buy(W.anon, ORBIT, 5000, now - MINUTE), buy(W.satoshi, EMAN, 1200, now - MINUTE)],
+      activity: [
+        buy(W.anon, ORBIT, 5000, now - MINUTE, { checkpoint: 49_998 }),
+        buy(W.satoshi, EMAN, 1200, now - MINUTE, { checkpoint: 49_999, presale_id: P.eman }),
+      ],
       price_history: [{
         coin_type: coinOf(P.eman, "EMAN"), resolution: "5m", bucket_ms: Math.floor(at / (5 * MINUTE)) * 5 * MINUTE,
         usd_price: "0.1", as_of_ms: at, source: "pool",
