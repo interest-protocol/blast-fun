@@ -156,7 +156,8 @@ test("phone: price warnings stay tappable in the header without moving the five 
   await nav.getByRole("link", { name: "Home" }).focus();
   await stub.laneMode("full");
   await dot.waitFor({ state: "hidden" });
-  await page.getByRole("button", { name: "Service status: Services online" }).waitFor();
+  assert.equal(await header.getByRole("button", { name: /^Service status:/ }).count(), 0);
+  assert.deepEqual(await header.locator('[data-header-account="signed-in"]').boundingBox(), account);
   assert.deepEqual(await targets(), before);
 });
 
@@ -636,10 +637,15 @@ for (const frame of FRAMES) {
     if (process.env.E2E_ARTIFACTS) await home.page.screenshot({ scale: "css", path: `${process.env.E2E_ARTIFACTS}/${frame}-price-warning.png` });
     await stub.laneMode("full");
     await livePrices(home.page).waitFor();
-    await home.page.keyboard.press("Escape");
-    await panel.waitFor({ state: "hidden" });
     const online = home.page.getByRole("button", { name: "Service status: Services online" });
     await online.waitFor();
+    await home.page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    if (frame === "phone") {
+      await online.waitFor({ state: "hidden" });
+      const logo = home.page.getByRole("link", { name: "Blast home", exact: true });
+      await eventually(() => logo.evaluate(node => document.activeElement === node), "focus returns to the Home link after recovery");
+    }
     await warning.waitFor({ state: "hidden" });
     await stub.tick({ symbol: "MOON", holders: 322, volume: 724 });
     await expectHolders(row, frame, 322);
@@ -843,8 +849,9 @@ for (const frame of FRAMES) {
     await page.unroute(matchesTrending);
     await page.getByRole("tab", { name: "Launches", exact: true }).click();
     const online = page.getByRole("button", { name: "Service status: Services online" });
-    await online.waitFor();
-    assert.deepEqual(await online.boundingBox(), before);
+    await online.waitFor({ state: frame === "phone" ? "hidden" : "visible" });
+    await dot.waitFor({ state: "hidden" });
+    if (frame === "desktop") assert.deepEqual(await online.boundingBox(), before);
   });
 
   test(`${frame}: 24-hour Trending rows slide to their new ranks on the socket`, async (t) => {

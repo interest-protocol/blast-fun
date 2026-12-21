@@ -81,6 +81,15 @@
   }
 }
 
+[data-blast-ui] .live > .pending {
+  width: 100%;
+  justify-content: flex-start;
+  gap: .5rem;
+  overflow: hidden;
+}
+.pending .mark { flex: none; width: 1.375rem; height: 1.375rem; }
+.pending .quote { flex: none; width: 5rem; height: .75rem; margin-inline-end: .5rem; }
+
 /* The quiet slot (no trade yet): the same row and the same height as the pill, so the tabs never move.
    No block size of its own: `.tk-hit` already holds the slot at 44px, and a size here would load after
    the kit's rule, win on equal specificity and shorten the row by 8px whenever the slot went quiet. */
@@ -126,7 +135,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  inline-size: 100%;
+  max-inline-size: 100%;
   min-block-size: 44px;
 }
 
@@ -169,7 +178,8 @@
   }
 }
 
-[data-blast-ui] .movers > li { flex: 0 0 100%; min-inline-size: 0; scroll-snap-align: start; }
+/* Let the next coin peek into view. Only a single oversized quote needs to shrink. */
+[data-blast-ui] .movers > li { flex: none; max-inline-size: 100%; scroll-snap-align: start; }
 [data-blast-ui] .mover .move { flex: none; }
 @media (width <= 23.5rem) {
   [data-blast-ui] .quiet { gap: .25rem; }

@@ -16,6 +16,17 @@ const named = (id: string, name: string): PhoneTickerBuy => ({
   coin: { symbol: "ORBIT", name: "Orbit", href: "/coin/orbit", logo: null },
 });
 
+test("only a pending market uses the skeleton and a live trade takes priority", () => {
+  const host = document.createElement("div");
+  host.innerHTML = renderToStaticMarkup(<PhoneTicker pending buy={null} />);
+  assert.equal(host.textContent, "");
+  assert.equal(host.querySelectorAll(".tk-hit > span").length, 4);
+  host.innerHTML = renderToStaticMarkup(<PhoneTicker buy={null} />);
+  assert.equal(host.querySelectorAll(".tk-hit > span").length, 0);
+  host.innerHTML = renderToStaticMarkup(<PhoneTicker pending buy={named("1", "maya")} />);
+  assert.ok(host.querySelector('a[aria-label^="maya bought"]'));
+});
+
 test("trades and movers use the hosted WAL mark only for the matching coin type", () => {
   const logo = "https://example.test/issuer.png";
   for (const [key, expected] of [[CREATE_WAL_QUOTE_TYPE, "/blast-ui/coins/wal.webp"], ["0x1::wal::WAL", logo]] as const) {

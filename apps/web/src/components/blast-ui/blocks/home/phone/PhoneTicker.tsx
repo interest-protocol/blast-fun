@@ -8,6 +8,7 @@ import { ago } from "@blast/core/web/format.ts";
 
 import { tickerAmount } from "#web/lib/market-format.ts";
 
+import { SkeletonBox } from "../../../Skeleton.tsx";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
 import { kitSlots } from "../../../kit/board-slots.ts";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
@@ -80,6 +81,7 @@ export type PhoneTickerProps = Readonly<{
    * emptiness: a board with trades shows them, a quiet board shows what is moving.
    */
   movers?: readonly PhoneTickerMover[];
+  pending?: boolean;
   /**
    * With no trade and no mover, where "Launch a coin" goes. Left out until the board has
    * answered, so a late read keeps the empty slot instead of asking for a coin that exists.
@@ -135,7 +137,7 @@ function useRoll(buy: Shown | null, names?: unknown): Seen {
  * an empty board (`Quiet`); it keeps the pill's height either way, so the tabs
  * never move.
  */
-export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh = true, nowMs, movers, startHref, moversWindow = "24h", names }: PhoneTickerProps) {
+export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh = true, nowMs, movers, pending, startHref, moversWindow = "24h", names }: PhoneTickerProps) {
   // A live event holds the pill over the trade; the trade (kept or fresh) comes back when it runs out.
   const latest: Shown | null = hint ?? latestTrade;
   const latestFresh = hint !== null || tradeFresh;
@@ -158,7 +160,7 @@ export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh =
         >
           <Pill buy={buy} fresh={fresh} roll={roll} />
         </IntentLink>
-      ) : <Quiet movers={movers} onHold={setHeld} startHref={startHref} window={moversWindow} />}
+      ) : <Quiet movers={movers} pending={pending} onHold={setHeld} startHref={startHref} window={moversWindow} />}
     </div>
   );
 }
@@ -168,8 +170,9 @@ export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh =
  * with nothing on it, else the empty slot at the pill's height (the board has not answered
  * yet). It never says that nothing happened.
  */
-function Quiet({ movers, startHref, window: period, onHold }: Readonly<{
+function Quiet({ movers, pending, startHref, window: period, onHold }: Readonly<{
   movers: readonly PhoneTickerMover[] | undefined;
+  pending?: boolean;
   startHref: string | undefined;
   window: string;
   onHold: (held: boolean) => void;
@@ -211,7 +214,14 @@ function Quiet({ movers, startHref, window: period, onHold }: Readonly<{
   // The same release handlers on the empty slot: content can run out while the row is held (the
   // movers went stale under a finger), and without them the hold would never end and the slot would
   // stay empty through every later trade.
-  return <div aria-hidden="true" className="tk-hit" {...hold} />;
+  return <div aria-hidden="true" className={clsx("tk-hit", styles.pending)} {...hold}>
+    {pending && <>
+      <SkeletonBox className={styles.mark} />
+      <SkeletonBox className={styles.quote} />
+      <SkeletonBox className={styles.mark} />
+      <SkeletonBox className={styles.quote} />
+    </>}
+  </div>;
 }
 
 /** The pill: the trade's timer bar, its line rolling in, and the line it replaced rolling out. */

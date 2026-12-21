@@ -27,6 +27,19 @@ test("the phone header identifies a partial portfolio and its 24h change", () =>
   assert.equal(button.getAttribute("aria-label"), "Portfolio $227, down 1% over 24 hours. Some assets are unpriced.");
 });
 
+test("Home puts one market row after the header, clear of the account in every state", () => {
+  for (const accountState of ["guest", "loading", "signed-in"] as const) {
+    const wallet = accountState === "signed-in" ? { value: "$253", today: null } : null;
+    const html = renderToString(<PhoneHeader accountState={accountState} homeHref="/" tickerBelow
+      ticker={<div data-home-live-trade="">TARD</div>} wallet={wallet} />);
+    const doc = new JSDOM(html).window.document;
+    const bar = doc.querySelector("[data-shell-topbar]")!;
+    assert.ok(bar.querySelector(`[data-header-account="${accountState}"]`));
+    assert.equal(doc.querySelectorAll("[data-home-live-trade]").length, 1);
+    assert.ok(bar.nextElementSibling?.querySelector("[data-home-live-trade]"));
+  }
+});
+
 test("the unavailable portfolio has a dash, a real zero does not", () => {
   for (const value of [null, "$0"]) {
     const html = renderToString(<PhoneHeader accountState="signed-in" homeHref="/" wallet={{ value, today: null }} />);
