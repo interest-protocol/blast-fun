@@ -35,9 +35,9 @@ button.card.card:hover, .positions a:hover { background: var(--raised); }
 .chart { padding-top: .5rem; }
 .summary .facts { color: var(--muted); }
 .proof, .routeActions { color: var(--muted); font-size: .8125rem; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
-.proof { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .75rem; justify-content: space-between; }
-.proof { min-height: 2.75rem; }
-.routeTools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding-bottom: .5rem; }
+.proof { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; justify-content: space-between; min-height: 2.75rem; }
+.routeTools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.routeTools:empty { display: none; }
 .routeActions [role="status"]:empty { display: none; }
 
 .record { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem .5rem; }
