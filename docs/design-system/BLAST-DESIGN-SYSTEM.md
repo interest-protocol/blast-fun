@@ -172,8 +172,10 @@ Competitions, Swap, phones and the shared library sheet.
   icon width on hover and focus. Give icons accessible names and tooltips.
   Keep a quiet Launch shortcut at the left of the desktop dock. Group the
   SUI rate, available balances and Buy preset on the right, under the wallet.
-  Available opens Portfolio. Buy preset opens Quick Buy Settings without
-  placing an order. Keep the rate in its own space.
+  Pair the rate with the SUI mark and reserve its space. Available opens
+  Portfolio. Keep the lightning bolt beside Buy preset. The button opens
+  Quick Buy Settings without placing an order. Press it again to dismiss
+  the panel and discard any unconfirmed amount.
   Keep notifications by the account. Theme and keyboard shortcuts belong in
   the account menu or guest settings. More holds Send feedback, Docs,
   How Blast works, X and Telegram alongside Vesting and Airdrop.

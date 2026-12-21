@@ -1,5 +1,8 @@
 "use client";
 
+import { useContext, useState } from "react";
+import { ProfileAnchor } from "#web/components/blast-ui/blocks/home/desktop/profile-anchor.ts";
+import type { KitPopoverTriggerProps } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 
 import { headerToken, headerWallet } from "#web/components/blast-ui/header-figures.ts";
@@ -52,13 +55,13 @@ function usePayBalanceText(signedIn: boolean, balances: Readonly<Record<QuickPay
  * This is the shell's, not Home's. It reads the preset from shell state, so the figures it shows and the
  * figures ⚡ spends are the same ones on every page, and switching page cannot quietly change them.
  */
-export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset }: Readonly<{
+export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, presetTrigger }: Readonly<{
   /** Home's hotkey letters while Home is mounted; elsewhere the pills carry no letter. */
   keys?: Readonly<{ pay?: string; portfolio?: string }>;
   balances: Readonly<Record<QuickPay, string>> | null;
   portfolio: Pick<ReturnType<typeof usePortfolio>, "activeWallet" | "desktop" | "state">;
   onCashSwap: (key: string) => void;
-  preset: Readonly<{ anchor?: React.RefObject<HTMLButtonElement | null>; open: boolean; onOpenChange: (open: boolean) => void }>;
+  presetTrigger: KitPopoverTriggerProps;
 }>) {
   const { amountsHidden } = useShellPrefs();
   const accountState = useHeaderAccountState();
@@ -70,7 +73,12 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
   const payBalances = usePayBalanceText(signedIn, balances);
   const pages = useDrawerPages(!loading && desktop?.open === true);
   const [quick, setQuick] = usePresetPrefs();
-  useShellAction("openQuickBuy", () => { if (signedIn && !switching) preset.onOpenChange(true); });
+  const profile = useContext(ProfileAnchor);
+  const [preset, setPreset] = useState<{ open: boolean; triggerId?: string }>({ open: false });
+  // Without an explicit account trigger, Base UI associates the popup with the dock by default.
+  useShellAction("openQuickBuy", () => {
+    if (signedIn && !switching) setPreset({ open: true, triggerId: profile?.current?.id });
+  });
   if (accountState === "guest" || accountState === "guest-pending") return null;
   const change = presetHandlers(setQuick);
   const presetPop = (
@@ -79,7 +87,8 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
       onAmount={change.onAmount} onPay={change.onPay} onSlippage={change.onSlippage}
       pay={PAY_COIN[quick.pay]} payKey={keys?.pay} presets={quickPercentPresets(quick.pay, balances?.[quick.pay])}
       slippage={slippageText(quick.slippageBps)} slippages={SLIPPAGE_CHOICES.map(slippageText)}
-      {...preset}
+      dock={presetTrigger} {...preset}
+      onOpenChange={(open) => setPreset({ open, triggerId: open ? presetTrigger.id : preset.triggerId })}
     />
   );
   if (loading) return <><DesktopMoneySkeleton switching={switching} />{presetPop}</>;
