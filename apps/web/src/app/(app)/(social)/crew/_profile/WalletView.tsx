@@ -2,7 +2,7 @@
 
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import type { ReceiptSeed } from "#web/components/social/profile/wallet-snapshot.ts";
+import { freshWalletRead, type ReceiptSeed } from "#web/components/social/profile/wallet-snapshot.ts";
 import { useRecordVisit } from "#web/components/social/history/visits.ts";
 import { lazy, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -149,10 +149,16 @@ function WalletRecord(props: RecordProps) {
 }
 
 function useWalletInterval({ address, nowMs, month }: Pick<RecordProps, "address" | "nowMs" | "month">, period: ResearchPeriod, ready: boolean) {
+  const hydrated = useHydrated();
   return useQuery({
     queryKey: queryKeys.wallets.read(address, period === "all" ? "1m" : period),
     queryFn: ({ signal }) => fetchWalletInterval(address, period === "1w" ? "1w" : "1m", signal),
-    ...(month && period === "1m" && month.address === address ? { initialData: month, initialDataUpdatedAt: nowMs } : {}),
+    ...(month && period === "1m" && month.address === address ? {
+      // Keep SSR and its hydration identical. A later Search navigation must
+      // recheck the timestamp before starting a cursor from prefetched data.
+      initialData: () => !hydrated || freshWalletRead(nowMs, Date.now(), month.pnl.wallet_sync) ? month : undefined,
+      initialDataUpdatedAt: nowMs,
+    } : {}),
     enabled: ready && !!address && period !== "all",
     retry: false, staleTime: 60_000, refetchOnWindowFocus: false, refetchOnReconnect: false,
   }, useAppQueryClient());

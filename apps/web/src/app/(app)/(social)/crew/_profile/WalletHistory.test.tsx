@@ -1,4 +1,4 @@
-import { parseWalletSnapshot } from "#web/components/social/profile/wallet-snapshot.ts";
+import { freshWalletRead, parseWalletSnapshot } from "#web/components/social/profile/wallet-snapshot.ts";
 import { PROFILE_PNL } from "../../../../../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { routedWindow, uniqueReceipts } from "#web/components/social/profile/wallet-trades.ts";
 import assert from "node:assert/strict";
@@ -107,6 +107,15 @@ const direct = { address: payer, scope: "indexed_blast_trades", market_through: 
 const row = { ...range(20, "A".repeat(44), 18).trades[0]!, timestamp: new Date(end).toISOString() };
 const routes = { address: payer, scope: "single_router_history", through: 20, skipped: 0, next: null, trades: [row] };
 const snapshot = { read_at_ms: end, month, direct, routes };
+
+test("a prepared wallet has only the remainder of the original minute", () => {
+  const sync = parseWalletSnapshot(snapshot, payer, end)!.month.pnl.wallet_sync;
+  assert.equal(freshWalletRead(end, end + 59_999, sync), true);
+  assert.equal(freshWalletRead(end, end + 60_000, sync), false);
+  assert.equal(freshWalletRead(end, end - 1_001, sync), false);
+  assert.equal(freshWalletRead(end + 110_000, end + 119_999, sync), true);
+  assert.equal(freshWalletRead(end + 110_000, end + 120_000, sync), false);
+});
 
 test("server receipt seeds fail independently and never replace a different or expired month", () => {
   const parse = (patch: object) => parseWalletSnapshot({ ...snapshot, ...patch }, payer, end);

@@ -27,7 +27,9 @@ const SOCIAL_PAGES = ["/crew/kai", "/feed", "/p/a-1200-0-0-0"];
 const SOCIAL_APIS = ["/api/social/me", "/api/social/me/wallet?identity=1", "/api/social"];
 /** OA-4: profiles live at `/@<callsign>`; `|marked` sends the rewrite's own marker header. */
 const PROFILE_PATHS = ["/@kai", "/@kai?tab=calls", "/crew/kai?tab=calls", "/crew/kai|marked"];
-const PATHS = ["/", ROOT_WITH_QUERY, ...SOCIAL_PAGES, ...SOCIAL_APIS, ...PROFILE_PATHS, "/telegram", "/api/social/telegram", "/presale", "/sign-in", "/privacy"];
+const WALLET = "/wallet/0x" + "ab".repeat(32);
+const OTHER_WALLET_REQUESTS = [WALLET + "?nojs=1", WALLET + "?ref=kai", WALLET + "|rsc", WALLET + "|fetch", WALLET.slice(0, -1), WALLET.replace("ab", "AB")];
+const PATHS = [WALLET, ...OTHER_WALLET_REQUESTS, "/", ROOT_WITH_QUERY, ...SOCIAL_PAGES, ...SOCIAL_APIS, ...PROFILE_PATHS, "/telegram", "/api/social/telegram", "/presale", "/sign-in", "/privacy"];
 
 type Answer = Readonly<{
   status: number;
@@ -39,6 +41,7 @@ type Answer = Readonly<{
   rewrite: string | null;
   location: string | null;
   homeDocument: string | null;
+  walletDocument: string | null;
   forwardedProfileRewrite: string | null;
   forwardedNonce: string | null;
   forwardedCsp: string | null;
@@ -62,6 +65,9 @@ const answers = {};
 for (const path of ${JSON.stringify(PATHS)}) {
   const [target, mark] = path.split("|");
   const headers = mark === "marked" ? { "x-blast-profile-rewrite": "1" } : {};
+  if (mark === "rsc") headers["rsc"] = "1";
+  if (mark === "fetch") headers["sec-fetch-dest"] = "empty";
+  headers["x-blast-wallet-document"] = "0x" + "cd".repeat(32);
   headers["x-blast-home-document"] = "1";
   const response = await proxy(new NextRequest(${JSON.stringify(ORIGIN)} + target, { headers: gate(target, headers) }));
   answers[path] = {
@@ -73,6 +79,7 @@ for (const path of ${JSON.stringify(PATHS)}) {
     next: response.headers.get("x-middleware-next") === "1",
     rewrite: response.headers.get("x-middleware-rewrite"),
     location: response.headers.get("location"),
+    walletDocument: response.headers.get("x-middleware-request-x-blast-wallet-document"),
     homeDocument: response.headers.get("x-middleware-request-x-blast-home-document"),
     forwardedProfileRewrite: response.headers.get("x-middleware-request-x-blast-profile-rewrite"),
     forwardedNonce: response.headers.get("x-middleware-request-x-nonce"),
@@ -180,6 +187,17 @@ test("T-006-AC-1: with the social feed and the presale on, / is rewritten to the
     // The presale's own pages are untouched.
     assert.equal(answers["/presale"]!.next, true, message);
     assert.equal(answers["/sign-in"]!.next, true, message);
+  }
+});
+
+test("only plain canonical wallet documents can defer the header read", () => {
+  for (const experience of EXPERIENCE) {
+    const answers = outcome({ social: "true", experience });
+    assert.equal(answers[WALLET]!.walletDocument, "1");
+    assert.equal(answers[WALLET]!.homeDocument, null);
+    for (const path of [...OTHER_WALLET_REQUESTS, "/", "/feed", "/@kai", "/privacy"]) {
+      assert.equal(answers[path]!.walletDocument, null, path);
+    }
   }
 });
 

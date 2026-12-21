@@ -34,6 +34,8 @@ export type SearchPanelRow = Readonly<{
   /** Stable across reads (`c:<coin type>`, `p:<callsign>`, `q:<post id>`). */
   key: string;
   href: string;
+  /** Only the exact wallet match prepares a full route. Other links keep Next's default. */
+  prefetch?: true;
   face: SearchRowFace;
   name: string;
   sub: string;
@@ -135,6 +137,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
               const index = n++;
               return (
                 <Link aria-label={[row.label, row.verifiedCommunity && "Verified community", row.postQuantum && COIN_POST_QUANTUM_LABEL].filter(Boolean).join(", ")} aria-selected={index === active} className="sr-r" href={row.href} id={searchOptionId(listId, index)}
+                  prefetch={group.id === "people" ? row.prefetch : undefined}
                   key={`${group.id}:${row.key}`} ref={index === active ? scrollToOption : undefined} role="option" tabIndex={-1}
                   onClick={(event) => onOpen(row, event)}
                   onPointerMove={() => { if (index !== active) onActive(index); }}>
