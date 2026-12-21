@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 
-import { openHome, stub } from "../lib/home.ts";
+import { openHome, stub, waitForDesktopToolbar } from "../lib/home.ts";
 
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: Home keeps one row height per mode, remembers Focus and loads Top 10 on demand`, async (t) => {
@@ -24,7 +24,14 @@ for (const frame of ["desktop", "phone"] as const) {
         assert.ok(heights);
         assert.ok(heights.length >= 3, `missing rows at ${width}px`);
         assert.deepEqual([...new Set(heights)], [expected], `row heights at ${width}px`);
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        // Desktop reserves a scrollbar gutter even when the OS draws no scrollbar.
+        const layout = await page.evaluate(() => ({
+          viewport: window.innerWidth, content: document.body.clientWidth,
+          scroll: document.documentElement.scrollWidth,
+        }));
+        assert.equal(layout.viewport, width);
+        assert.ok(layout.content <= width);
+        assert.equal(layout.scroll, layout.content, `horizontal overflow at ${width}px`);
         // Measure the rendered paths, including CSS scaling and the actual stroke on each form.
         const tiles = await page.locator("[data-coin-tile]:visible").evaluateAll((items) => items.map((item) => {
           const logo = item.querySelector(".k-tile")!.getBoundingClientRect();
@@ -84,6 +91,7 @@ for (const frame of ["desktop", "phone"] as const) {
       assert.equal(await rankings.count(), 0);
       return;
     }
+    await waitForDesktopToolbar(page);
     await page.evaluate(() => window.scrollTo(0, 340));
     await toggle.click();
     await rankings.getByRole("link").nth(9).waitFor();
@@ -249,6 +257,7 @@ test("desktop: the strip opens smoothly, shows real fills and remembers the hidd
   await toggle.click();
   await tape.waitFor({ state: "detached" });
   await page.reload();
+  await waitForDesktopToolbar(page);
   await toggle.waitFor();
   assert.equal(await toggle.getAttribute("aria-expanded"), "false");
   assert.equal(await tape.count(), 0);
