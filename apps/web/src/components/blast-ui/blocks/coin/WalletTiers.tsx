@@ -9,7 +9,7 @@ import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { holderAddress } from "./holder-address.ts";
 import { share } from "./distribution-model.ts";
 import { reciprocalPairs } from "./wallet-connections.ts";
-import { sends, type Flow, type Layers, type Tier } from "./wallet-layers.ts";
+import { orderRecipients, sends, type Flow, type Layers, type Tier } from "./wallet-layers.ts";
 import { tierLabel, type WalletRole } from "./wallet-roles.ts";
 import type { useWalletTrail } from "./use-wallet-trail.ts";
 import styles from "./WalletTiers.module.css";
@@ -35,7 +35,8 @@ function diagram(view: View, offsets: Partial<Record<Tier, number>>, selected?: 
   const points = new Map<string, Point>();
   let top = 8;
   for (const tier of BANDS) {
-    const members = view.members.filter(address => view.tiers.get(address) === tier);
+    const layer = view.members.filter(address => view.tiers.get(address) === tier);
+    const members = tier === 2 ? orderRecipients(view, layer, [...points.keys()].filter(a => view.tiers.get(a) === 1)) : layer;
     if (!members.length) continue;
     if (previous && members.includes(previous)) members.unshift(...members.splice(members.indexOf(previous), 1));
     const start = (offsets[tier] ?? 0) % members.length;
@@ -104,7 +105,7 @@ export function WalletTiers({ view, links, roles, selected, select, amount, prev
   const id = useId().replace(/[^a-z0-9]/gi, "");
   const [offsets, setOffsets] = useState<Partial<Record<Tier, number>>>({});
   const { points, height } = diagram(view, offsets, selected, previous);
-  const more = (tier: Tier) => setOffsets({ ...offsets, [tier]: (offsets[tier] ?? 0) + 2 });
+  const more = (tier: Tier) => setOffsets({ ...offsets, ...(tier === 1 ? { 2: 0 } : {}), [tier]: (offsets[tier] ?? 0) + 2 });
   const edges = connections(view, points);
 
   return <div className={styles.well}>
@@ -137,7 +138,7 @@ function paymentLabel(view: View, point: Point, amount: Props["amount"], points:
   const rows = view.rows.filter(row => sends(row) && (tier < 0
     ? row.from === address && view.tiers.get(row.to) === tier + 1
     : row.to === address && (view.tiers.get(row.from) === tier - 1 || (tier === 2 && view.recipients.has(row.from)))));
-  const first = rows[0];
+  const first = rows.find(row => points.has(tier < 0 ? row.to : row.from)) ?? rows[0];
   if (!first) return null;
   const parent = tier < 0 ? first.to : first.from;
   const connected = points.has(parent) && Math.abs(tier - view.tiers.get(parent)!) === 1;

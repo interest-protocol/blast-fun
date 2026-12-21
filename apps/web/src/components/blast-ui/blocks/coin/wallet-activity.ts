@@ -1,62 +1,37 @@
-import type { SuiClientTypes } from "@mysten/sui/client";
-import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
+import { gatedFetch } from "#web/lib/api-gate-client.ts";
+import { walletMapBalance, walletMapPage, type WalletMapPage } from "@blast/core/web/contracts/wallet-map.ts";
 import type { Flow } from "./wallet-layers.ts";
+import { walletRead } from "./wallet-reads.ts";
 
 export const SUI = "0x" + "2".padStart(64, "0") + "::sui::SUI";
-type Payment = Pick<SuiClientTypes.Transaction<{ balanceChanges: true }>, "sender" | "balanceChanges" | "digest" | "checkpoint" | "timestampMs">;
+export type PaymentRequest = { address: string; upstream: boolean; before?: number; cursor?: string };
 
-/** Never interpret a swap, pool interaction or gas sponsorship as a direct payment. */
-export function simpleSend(commands: readonly SuiClientTypes.TransactionCommand[]) {
-  return commands.length > 0 && commands.every(command => {
-    if (command.$kind !== "MoveCall") return ["SplitCoins", "MergeCoins", "TransferObjects"].includes(command.$kind);
-    const call = command.MoveCall;
-    return /^0x0*2$/.test(call.package) && ["transfer::public_transfer", "coin::send_funds", "balance::send_funds", "coin::redeem_funds",
-      "balance::redeem_funds", "funds_accumulator::withdrawal_split"].includes(call.module + "::" + call.function);
+function lookup(address: string, params: URLSearchParams, signal: AbortSignal) {
+  return walletRead(signal, async deadline => {
+    const response = await gatedFetch("/api/social/wallets/" + address + "/map?" + params, { signal: deadline });
+    if (!response.ok) throw new Error("Wallet read failed");
+    return response.json() as Promise<unknown>;
   });
 }
 
-export function paymentRows(tx: Payment): Flow[] {
-  const { sender, balanceChanges, digest, timestampMs, checkpoint } = tx;
-  if (!checkpoint || !timestampMs) return [];
-  const proof = { digest, timestampMs, checkpoint: Number(checkpoint), txSlot: null };
-  return balanceChanges.flatMap(({ address, amount, coinType }) => {
-    if (address === sender || BigInt(amount) <= 0n) return [];
-    const paid = balanceChanges.some(change => change.address === sender && change.coinType === coinType && BigInt(change.amount) < 0n);
-    if (!paid) return [];
-    return [{ from: sender, to: address, coinType, amount: BigInt(amount), kind: "transfer", count: 1, first: proof, last: proof }];
-  });
+export async function readFunderBalance(owner: string, coin: string, signal: AbortSignal) {
+  const data = await lookup(owner, new URLSearchParams({ coin }), signal);
+  return walletMapBalance.parse(data).balance;
 }
 
-async function mainnet() {
-  const { SuiGrpcClient } = await import("@mysten/sui/grpc");
-  return new SuiGrpcClient({ network: "mainnet", baseUrl: SUI_MAINNET_GRPC_URL, format: "text" });
+export function evidence(row: WalletMapPage["rows"][number], upstream: boolean): Flow {
+  const { from, to, coinType, amount, digest, timestampMs, checkpoint } = row;
+  const proof = { digest, timestampMs, checkpoint, txSlot: null };
+  return { from, to, coinType, amount: BigInt(amount), count: 1, first: proof, last: proof,
+    ...(upstream ? { kind: "funded", observed: true } : { kind: "transfer" }) };
 }
 
-export async function readFunderBalance(owner: string, coinType: string, signal: AbortSignal) {
-  const client = await mainnet();
-  const { balance } = await client.core.getBalance({ owner, coinType, signal });
-  return balance.balance;
-}
-
-export async function recentPayments(address: string, upstream: boolean, checkpoint: number, signal: AbortSignal, before?: number): Promise<Flow[]> {
-  const client = await mainnet();
-  // Stay within a recent window. A fullnode prunes history and cannot certify a wallet's first deposit.
-  const startCheckpoint = Math.max(0, checkpoint - 4_000_000);
-  if (before !== undefined && before <= startCheckpoint) return [];
-  const page = await client.core.listTransactions({
-    filter: upstream ? { affectedAddress: address } : { sender: address },
-    startCheckpoint, endCheckpoint: before, limit: 24, order: upstream ? "ascending" : "descending",
-    include: { transaction: true, balanceChanges: true }, signal,
-  });
-  const result: Flow[] = [];
-  for (const { Transaction: tx } of page.transactions) {
-    if (!tx || tx.transaction.gasData.owner !== tx.sender || !simpleSend(tx.transaction.commands)) continue;
-    const rows = paymentRows(tx);
-    if (!upstream) result.push(...rows.filter(row => row.from === address));
-    else {
-      const first = rows.find(row => row.to === address && row.coinType === SUI);
-      if (first) return [{ ...first, kind: "funded", observed: true }];
-    }
-  }
-  return result;
+export async function recentPayments(request: PaymentRequest, start: number, signal: AbortSignal) {
+  const { address, upstream, before, cursor } = request;
+  if (before !== undefined && before <= start) return { rows: [], next: null };
+  const params = new URLSearchParams({ direction: upstream ? "received" : "sent", start: String(start) });
+  if (before !== undefined) params.set("before", String(before));
+  if (cursor) params.set("cursor", cursor);
+  const page = walletMapPage.parse(await lookup(address, params, signal));
+  return { rows: page.rows.map(row => evidence(row, upstream)), next: page.next };
 }

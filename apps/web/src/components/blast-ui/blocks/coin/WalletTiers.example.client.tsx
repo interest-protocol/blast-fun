@@ -12,7 +12,7 @@ const links = evidenceFixture({ groups: [[5, 8]] });
 export function TierExample() {
   const [layers, change] = useState(DEFAULT_LAYERS);
   const [selected, select] = useState<string>();
-  const view = useWalletTrail(links, links.clusters[0]!.members, layers, false, selected);
+  const view = useWalletTrail(links, links.clusters[0]!.members, layers, false);
   return <>
     <LayerControls layers={layers} change={change} />
     <WalletTiers links={links} view={view} selected={selected} select={select} roles={walletRoles(view, null)} amount={() => "12.5 SUI"} />

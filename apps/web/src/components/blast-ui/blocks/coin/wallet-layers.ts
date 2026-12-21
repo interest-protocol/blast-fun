@@ -141,3 +141,18 @@ export function primaryHoldings(view: Trail & { balances: ReadonlyMap<string, bi
   }
   return { count: members.length, strong: reciprocal.size > 0, balance: members.length ? balance : undefined };
 }
+
+/** Show a continuous payment path first. Paging still reaches children of off-screen senders. */
+export function orderRecipients(trail: Trail, members: string[], parents: string[]) {
+  const available = new Set(members);
+  const preferred = new Set<string>();
+  const visible = new Set(parents);
+  for (const address of parents) {
+    const child = trail.rows.find(row => row.from === address && sends(row) && available.has(row.to) && !preferred.has(row.to));
+    if (child) preferred.add(child.to);
+  }
+  for (const row of trail.rows) {
+    if (visible.has(row.from) && sends(row) && available.has(row.to)) preferred.add(row.to);
+  }
+  return [...preferred, ...members.filter(address => !preferred.has(address))];
+}

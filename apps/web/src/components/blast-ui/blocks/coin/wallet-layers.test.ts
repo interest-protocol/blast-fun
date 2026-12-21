@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { evidenceFixture, linksFixture } from "./linked-holders.example-data.ts";
 import { flowStrength } from "./wallet-connections.ts";
-import { DEFAULT_LAYERS, WALLET_LAYERS, primaryHoldings, groupPreview, secondHop, trailBalances, walletTrail, type Flow } from "./wallet-layers.ts";
-import { paymentRows, SUI } from "./wallet-activity.ts";
+import { orderRecipients, DEFAULT_LAYERS, WALLET_LAYERS, primaryHoldings, groupPreview, secondHop, trailBalances, walletTrail, type Flow } from "./wallet-layers.ts";
+import { evidence, SUI } from "./wallet-activity.ts";
 import { walletRoles } from "./wallet-roles.ts";
 
 const full = evidenceFixture();
@@ -59,12 +59,13 @@ test("burn and service wallets cannot bridge layers", () => {
   }
 });
 
-test("a sender must be debited in the same asset as the direct recipient", () => {
-  const tx = { digest: "tx", sender: a, timestampMs: 1, checkpoint: "24", balanceChanges: [
-    { address: a, amount: "-10", coinType: SUI }, { address: b, amount: "9", coinType: SUI },
-    { address: "other", amount: "123", coinType: full.coin },
-  ] };
-  assert.deepEqual(paymentRows(tx).map(row => [row.from, row.to, row.amount]), [[a, b, 9n]]);
+test("API evidence preserves large payments and labels the earliest observed SUI sender", () => {
+  const payment = { digest: "tx", from: a, to: b, timestampMs: 1, checkpoint: 24, amount: "9007199254740993", coinType: SUI };
+  const flow = evidence(payment, true);
+  assert.equal(flow.observed, true);
+  assert.equal(flow.amount, 9007199254740993n);
+  assert.equal(flow.first.digest, "tx");
+  assert.equal(evidence(payment, false).kind, "transfer");
 });
 
 test("the first funder can also be a recipient with their own second hop", () => {
@@ -139,4 +140,12 @@ test("one-way group payments distinguish sender and recipient without assigning 
   const mutual = walletRoles({ tiers, rows: [send(a, b), send(b, a)] }, null);
   assert.equal(mutual.get(a)?.tone, "holder");
   assert.equal(mutual.get(b)?.tone, "holder");
+});
+
+test("the visible parents get a second-hop arrow first without dropping hidden branches", () => {
+  const view = walletTrail(linksFixture([]), ["root"], deep, [
+    send("root", "off"), send("root", "dev"), send("root", "b"),
+    send("off", "z"), send("dev", "one"), send("dev", "two"), send("b", "three"),
+  ]);
+  assert.deepEqual(orderRecipients(view, ["z", "one", "two", "three"], ["dev", "b"]), ["one", "three", "two", "z"]);
 });
