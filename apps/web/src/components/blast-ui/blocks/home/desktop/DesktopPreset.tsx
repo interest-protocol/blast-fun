@@ -41,7 +41,7 @@ export type DesktopPresetProps = Readonly<{
   slippages: readonly string[];
   onSlippage: (slippage: string) => void;
   dock?: KitPopoverTriggerProps;
-  fromDock?: boolean;
+  triggerId?: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }>;
@@ -76,8 +76,9 @@ function usePayKey(shown: boolean, popId: string, key: string | undefined, toggl
  * a preset, not a quick buy: its coin is also what every Sell pays out in, and its slippage covers
  * sells. Neutral on purpose, so pink stays on the ⚡ buttons that spend.
  */
-export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, amountsHidden, onAmount, slippage, slippages, onSlippage, dock, fromDock, open, onOpenChange }: DesktopPresetProps) {
+export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, amountsHidden, onAmount, slippage, slippages, onSlippage, dock, triggerId, open, onOpenChange }: DesktopPresetProps) {
   const profile = useContext(ProfileAnchor);
+  const fromDock = dock && triggerId === dock.id;
   const [own, setOwn] = useState(false);
   const [draft, setDraft] = useState("");
   const [invalid, setInvalid] = useState(false);
@@ -119,7 +120,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
     setOpen(false);
   };
   return (
-    <KitPopover handle={dock?.handle} triggerId={fromDock ? dock?.id : null} onOpenChange={setOpen} open={shown}>
+    <KitPopover handle={dock?.handle} triggerId={triggerId ?? null} onOpenChange={setOpen} open={shown}>
       <KitPopoverPopup anchor={fromDock ? undefined : profile} finalFocus={fromDock ? undefined : profile} className={clsx(kitSlots.lanePopup, styles.pop)} id={popId} placement={fromDock ? "above-end" : "below-end"}>
         <KitPopoverTitle>Quick Buy Settings</KitPopoverTitle>
         <div className={styles.group}>

@@ -62,11 +62,13 @@ test("desktop: Buy preset toggles Quick Buy Settings without moving or applying 
   const settings = page.getByRole("heading", { name: "Quick Buy Settings" });
   const amount = page.getByRole("textbox", { name: /Custom buy amount/ });
   const original = await preset.innerText();
-  const bounds = await preset.boundingBox();
+  // Measure layout independently of the shared button's press animation.
+  const layout = () => preset.evaluate((button: HTMLButtonElement) => [button.offsetLeft, button.offsetTop, button.offsetWidth, button.offsetHeight]);
+  const bounds = await layout();
   await preset.click();
   await settings.waitFor();
   await amount.fill("0.29");
-  assert.deepEqual(await preset.boundingBox(), bounds);
+  assert.deepEqual(await layout(), bounds);
   await preset.click();
   await settings.waitFor({ state: "hidden", timeout: 2000 });
   assert.equal(await preset.innerText(), original);
@@ -81,7 +83,7 @@ test("desktop: Buy preset toggles Quick Buy Settings without moving or applying 
   await settings.waitFor();
   await preset.click();
   await settings.waitFor({ state: "hidden" });
-  assert.deepEqual(await preset.boundingBox(), bounds);
+  assert.deepEqual(await layout(), bounds);
 
   await openQuickBuySettings(page);
   assert.equal(await preset.getAttribute("aria-expanded"), "false");

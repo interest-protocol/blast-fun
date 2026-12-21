@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { ProfileAnchor } from "#web/components/blast-ui/blocks/home/desktop/profile-anchor.ts";
 import type { KitPopoverTriggerProps } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 
@@ -72,8 +73,12 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
   const payBalances = usePayBalanceText(signedIn, balances);
   const pages = useDrawerPages(!loading && desktop?.open === true);
   const [quick, setQuick] = usePresetPrefs();
-  const [preset, setPreset] = useState({ open: false, fromDock: false });
-  useShellAction("openQuickBuy", () => { if (signedIn && !switching) setPreset({ open: true, fromDock: false }); });
+  const profile = useContext(ProfileAnchor);
+  const [preset, setPreset] = useState<{ open: boolean; triggerId?: string }>({ open: false });
+  // Without an explicit account trigger, Base UI associates the popup with the dock by default.
+  useShellAction("openQuickBuy", () => {
+    if (signedIn && !switching) setPreset({ open: true, triggerId: profile?.current?.id });
+  });
   if (accountState === "guest" || accountState === "guest-pending") return null;
   const change = presetHandlers(setQuick);
   const presetPop = (
@@ -83,7 +88,7 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
       pay={PAY_COIN[quick.pay]} payKey={keys?.pay} presets={quickPercentPresets(quick.pay, balances?.[quick.pay])}
       slippage={slippageText(quick.slippageBps)} slippages={SLIPPAGE_CHOICES.map(slippageText)}
       dock={presetTrigger} {...preset}
-      onOpenChange={(open) => setPreset({ open, fromDock: open || preset.fromDock })}
+      onOpenChange={(open) => setPreset({ open, triggerId: open ? presetTrigger.id : preset.triggerId })}
     />
   );
   if (loading) return <><DesktopMoneySkeleton switching={switching} />{presetPop}</>;
