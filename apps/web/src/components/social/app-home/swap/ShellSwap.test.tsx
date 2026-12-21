@@ -13,10 +13,11 @@ const { ShellActionsProvider, useShellAction, useShellActions } = await import("
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { SocialAccountContext } = await import("../../use-social-account");
 const { SocialViewerProvider } = await import("../../SignInGate.tsx");
+const { SwapHost } = await import("./SwapHost.tsx");
 const { ShellSwap } = await import("./ShellSwap.tsx");
 const { USDC_COIN } = await import("./swap-dialog-model.ts");
 
-async function mount(t: TestContext, signedIn: boolean, phone = false) {
+async function mount(t: TestContext, signedIn: boolean, phone = false, surface = <ShellSwap />) {
   const match = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => query === SHELL_PHONE_QUERY ? { ...match(query), matches: phone } : match(query));
   const reads: string[] = [];
@@ -43,7 +44,7 @@ async function mount(t: TestContext, signedIn: boolean, phone = false) {
     useLayoutEffect(() => { run = dispatch; }, [dispatch]);
     useShellAction("openSignIn", signIn);
     useShellAction("openTrade", trade);
-    return <ShellSwap />;
+    return surface;
   }
   const motion = recordAnimations();
   const container = document.createElement("div");
@@ -90,6 +91,15 @@ test("desktop guests use Home's sign-in gate without mounting a second trade sur
   assert.equal(reads.length, 0);
   assert.equal(explicit(), true);
   assert.deepEqual(trade.mock.calls[0]?.arguments, ["sell"]);
+});
+
+test("the Swap shortcut selects the default Sell amount for replacement", async t => {
+  await mount(t, true, false, <SwapHost request={{ id: 1, fromShortcut: true }} onClose={() => {}} />);
+  const field = document.querySelector<HTMLInputElement>('[role="dialog"] input[inputmode="decimal"]');
+  assert.ok(field && field === document.activeElement);
+  assert.ok(field.value.length > 0);
+  assert.equal(field.selectionStart, 0);
+  assert.equal(field.selectionEnd, field.value.length);
 });
 
 test("cash rows keep their selected pay coin in the shared Swap dialog", async t => {

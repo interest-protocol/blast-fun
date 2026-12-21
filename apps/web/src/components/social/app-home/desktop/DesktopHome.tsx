@@ -144,7 +144,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   const openDisplay = () => display?.setOpen(true);
   const openHotkeys = () => setHotkeysOpen(true);
   const announce = useHomeKeys({
-    keys, home, walletReady, onPortfolio, onPreset, onSwap: () => swap.open(),
+    keys, home, walletReady, onPortfolio, onPreset, onSwap: () => swap.open({ fromShortcut: true }),
     onDisplay: openDisplay,
     onHelp: () => setHotkeysOpen((open) => !open),
   });

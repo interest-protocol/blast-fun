@@ -7,6 +7,7 @@ import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
+import { focusForTyping } from "../focus-for-typing.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
@@ -115,6 +116,7 @@ export type PickerFeedback = Readonly<{
 }>;
 
 export type SwapDialogProps = Readonly<{
+  selectAmountOnOpen?: boolean;
   pickerFeedback?: PickerFeedback;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -137,7 +139,7 @@ export type SwapDialogProps = Readonly<{
  * Home's Swap dialog. The form holds the amounts and trade controls; the picker offers
  * search, base coins and groups of eligible markets.
  */
-export function SwapDialog({ open, onOpenChange, view, ...on }: SwapDialogProps) {
+export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on }: SwapDialogProps) {
   const payRef = useRef<HTMLInputElement>(null);
   const queryRef = useRef<HTMLInputElement>(null);
   const payId = useId();
@@ -175,7 +177,10 @@ export function SwapDialog({ open, onOpenChange, view, ...on }: SwapDialogProps)
     <KitDialog onOpenChange={onOpenChange} open={open}>
       <KitDialogPopup
         className={clsx(kitSlots.swapDialog, styles.dialog, picking && styles.picking)}
-        initialFocus={picking ? queryRef : (type) => type === "touch" || window.matchMedia?.("(pointer: coarse)").matches ? true : payRef.current}
+        initialFocus={picking ? queryRef : (type) => {
+          if (selectAmountOnOpen) return focusForTyping(payRef.current, true);
+          return type === "touch" || window.matchMedia?.("(pointer: coarse)").matches ? true : payRef.current;
+        }}
       >
         <KitDialogHeader
           back={picking ? <KitDialogBack onClick={on.onBack} /> : undefined}

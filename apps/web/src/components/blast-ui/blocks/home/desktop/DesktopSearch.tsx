@@ -19,6 +19,7 @@ import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../
 import { usePhoneLayout } from "../../../use-shell-prefs.ts";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
+import { focusForTyping } from "../focus-for-typing.ts";
 import { capNumber } from "../dollar-text.ts";
 import { MoneyRangeField } from "../MoneyRangeField.tsx";
 import type { MoneyRange } from "../money-range.ts";
@@ -93,7 +94,7 @@ export function DesktopSearch({ opener, query, onQueryChange, open, onOpenChange
       <KitSheetPopup
         className={styles.searchDialog}
         finalFocus={() => from.current?.isConnected ? from.current : trigger.current}
-        initialFocus={input}
+        initialFocus={phone ? input : () => focusForTyping(input.current)}
         formLayout={phone ? "sheet" : "wideDialog"}
       >
         {phone ? <KitSheetHeader title="Search" /> : <KitDialogHeader title="Search" />}

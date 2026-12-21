@@ -331,15 +331,18 @@ test("desktop: a rebound Search shortcut opens the modal and Escape restores the
   await page.getByRole("heading", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
 
   await page.locator("body").press("s");
-  await field.waitFor();
-  await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "combobox");
+  await page.keyboard.type("moon");
+  assert.equal(await field.inputValue(), "moon", "the first character goes to Search without a click");
   assert.equal(await field.getAttribute("aria-expanded"), "true");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
 
   await page.keyboard.press("Escape");
   await search.waitFor({ state: "hidden" });
   await page.keyboard.press("/");
   const swap = page.getByRole("dialog", { name: "Swap", exact: true });
-  await swap.waitFor();
+  await page.keyboard.type("5");
+  assert.equal(await swap.getByRole("textbox", { name: "Sell", exact: true }).inputValue(), "5", "typing replaces the preset");
   assert.equal(await search.count(), 0);
   await page.keyboard.press("Escape");
   await swap.waitFor({ state: "hidden" });
