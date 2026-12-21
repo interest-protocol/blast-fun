@@ -140,10 +140,6 @@ export function WalletTiers({ view, links, dev, selected, select, amount, previo
   </div>;
 }
 
-function countPayments(rows: Flow[]) {
-  return rows.reduce((sum, row) => sum + row.count, 0) + " payments";
-}
-
 function paymentLabel(view: View, point: Point, amount: Props["amount"], points: Map<string, Point>) {
   const { address, tier } = point;
   if (!tier) return null;
@@ -155,7 +151,9 @@ function paymentLabel(view: View, point: Point, amount: Props["amount"], points:
   const parent = tier < 0 ? first.to : first.from;
   const connected = points.has(parent) && Math.abs(tier - view.tiers.get(parent)!) === 1;
   const funding = tier < 0 && first.firstFunding !== undefined ? { ...first, amount: first.firstFunding } : first;
-  const label = rows.length > 1 ? countPayments(rows) : amount(funding);
+  // Indexed totals and recent receipts can overlap. Only count distinct counterparties.
+  const wallets = new Set(rows.map(row => tier < 0 ? row.to : row.from));
+  const label = wallets.size > 1 ? wallets.size + " wallets" : rows.length > 1 ? "Multiple" : amount(funding);
   return { label, native: first.coinType === SUI, via: connected ? null : (tier < 0 ? "To " : "From ") + holderAddress(parent).slice(0, 6) };
 }
 
