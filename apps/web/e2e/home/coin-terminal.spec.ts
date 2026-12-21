@@ -250,6 +250,11 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     const settled = await box(plot);
     const movement = await overview.evaluate(stop => stop());
     assert.ok(movement <= 1, `market overview or activity tabs moved by ${movement}px during refresh`);
+    if (frame === "phone") {
+      const recent = await box("[data-coin-chart-header] [data-recent-coins]");
+      const quote = await box("[data-coin-chart-header] [data-no-price]");
+      assert.ok(quote.y >= recent.y + recent.height - 1, "the quote starts below recent coins");
+    }
     if (pool && frame === "phone") {
       assert.equal(Math.round(early[0]!.y - before.y - before.height), 20, "reserve one compact feed warning above the dock");
     }
