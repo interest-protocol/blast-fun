@@ -849,10 +849,11 @@ function Balances({ links, group, units, names, dev, member, onMember, trail }: 
 }>) {
   const holders = new Map(links.holders.map(holder => [holder.address, holder]));
   const roles = useContext(WalletRoles);
+  const [limit, setLimit] = useState(40);
   return <div className={styles.balances}>
     <div className={styles.columns}><span>Wallet</span><span>{units.symbol ?? "Amount"}</span><span>Supply</span></div>
     <ul className={styles.members} aria-label="Wallets">
-      {group.members.map(address => {
+      {group.members.slice(0, limit).map(address => {
         const holder = holders.get(address);
         const balance = trail ? trail.balances.get(address) : holder?.balance;
         const role = roles.get(address) ?? (address === dev ? devRole : undefined);
@@ -878,6 +879,7 @@ function Balances({ links, group, units, names, dev, member, onMember, trail }: 
         </li>;
       })}
     </ul>
+    {group.members.length > limit && <BoardAction surface="plain" className={styles.more} onClick={() => setLimit(limit + 40)}>Show more wallets</BoardAction>}
     {!trail && <div className={styles.total}><span>Group total</span>
       <span>{balanceText(group.balance, units)}</span><span>{supplyShare(group.balance, links.liveSupply)}</span>
     </div>}
@@ -1522,7 +1524,7 @@ function TrailView({ links, units, names, dev, group, wallet, roots, layers, cha
   const step = path.at(-1);
   const center = step?.address ?? wallet;
   const active = step?.layers ?? layers;
-  const view = useWalletTrail(links, center ? [center] : roots, active, units.mainnet === true, picked);
+  const view = useWalletTrail(links, center ? [center] : roots, active, units.mainnet === true);
   const roles = walletRoles(view, dev);
   const member = picked && view.tiers.has(picked) ? picked : undefined;
   const focus = (address?: string) => {
@@ -1558,14 +1560,22 @@ type ActiveTrail = ReturnType<typeof useWalletTrail>;
 
 function TrailStatus({ view, layers }: Readonly<{ view: ActiveTrail; layers: Layers }>) {
   const summary = trailSummary(view, layers);
-  if (!summary && !view.missing) return null;
-  return <p className={styles.trailStatus} role="status">{summary} {view.missing ? countWords(view.missing, "balance unavailable", "balances unavailable") : null}</p>;
+  const busy = view.loading || view.checking;
+  const action = view.retry ?? view.loadMore;
+  return <div className={styles.trailStatus}>
+    <span role="status">{summary}</span>
+    {action && <KitButton size="sm" variant="line" disabled={busy} onClick={action}>
+      {view.retry ? "Retry" : "Load older payments"}
+    </KitButton>}
+  </div>;
 }
 
 function trailSummary(view: ActiveTrail, layers: Layers) {
   if (view.loading) return "Checking payments…";
+  if (view.checking) return "Balances " + view.balances.size + " / " + view.members.length;
   if (view.failed) return "Some payments couldn’t load.";
-  if (view.capped) return "Partial history. Tap a wallet to see its payments.";
+  if (view.missing) return countWords(view.missing, "balance unavailable", "balances unavailable");
+  if (view.loadMore) return "";
   const tiers = new Set(view.tiers.values());
   const empty = [
     layers.funding === "2" && !tiers.has(-2) && "No earlier funder found.",
@@ -1577,6 +1587,7 @@ function trailSummary(view: ActiveTrail, layers: Layers) {
 function TrailDetail({ links, units, names, dev, member, onMember, view, focus, center, group }: GroupProps & Readonly<{
   view: ActiveTrail; focus: (address?: string) => void; center?: string; group: TrailProps["group"];
 }>) {
+  const [limit, setLimit] = useState(40);
   const visible = view.rows.filter(row => memberDirection(row, member));
   const via = missingProofs(group, view, member, center);
 
@@ -1591,12 +1602,13 @@ function TrailDetail({ links, units, names, dev, member, onMember, view, focus, 
     {!center && group && <TrailContext group={group} names={names} dev={dev} units={units} />}
     <section className={styles.part}>
       <h4 className={styles.partHead}>{member ? "Activity · " + (names.get(member) ?? holderAddress(member)) : "Recorded transfers"}</h4>
-      {!visible.length && !via.length && !view.loading && <p className={styles.note}>No transfers found in these layers.</p>}
+      {!visible.length && !via.length && !view.loading && !view.failed && <p className={styles.note}>No transfers found in these layers.</p>}
       <ul className={styles.evidence} aria-label="Connection evidence">
         {legKeys(via).map(({ leg, key }) => <LegItem key={key} member={member} leg={leg} units={units} links={links} names={names} dev={dev} />)}
-        {visible.map(row => <EvidenceItem key={flowKey(row)} link={row} units={units} links={links} names={names} dev={dev}
+        {visible.slice(0, limit).map(row => <EvidenceItem key={flowKey(row)} link={row} units={units} links={links} names={names} dev={dev}
           direction={member && row.kind !== "funded" ? memberDirection(row, member) : null} on={false} />)}
       </ul>
+      {visible.length > limit && <BoardAction surface="plain" className={styles.more} onClick={() => setLimit(limit + 40)}>Show more transfers</BoardAction>}
     </section>
     {group && !center ? <Incoming links={links} group={{ ...group, members: view.members }} units={units} names={names} dev={dev} member={member} /> : null}
   </div>;
@@ -1626,7 +1638,7 @@ function TrailShare({ links, units, view, center, group, dev }: Pick<TrailProps,
   const combined = primary.count < view.members.length;
   return <div className={styles.trailShare}>
     <Holding label={center ? <bdi className={center === dev ? tones.developer : tones.focus}>{title}</bdi> : title} value={primary.balance} links={links} units={units} />
-    {combined && <Holding label={view.missing ? "Known total" : "All wallets"} value={view.balances.size ? view.balance : undefined} links={links} units={units} />}
+    {combined && <Holding label={view.missing || view.loading || view.failed ? "Known total" : "All wallets"} value={view.balances.size ? view.balance : undefined} links={links} units={units} />}
   </div>;
 }
 

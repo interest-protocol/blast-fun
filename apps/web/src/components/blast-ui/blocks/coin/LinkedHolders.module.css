@@ -979,5 +979,17 @@
   font-size: 1.5rem;
   line-height: 2rem;
 }
-.trailStatus { margin: .5rem 0 0; color: var(--ink-2); font-size: .9375rem; }
+.trailStatus {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  min-block-size: 2.75rem;
+  margin-block-start: .5rem;
+  color: var(--ink-2);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.trailStatus span:empty { display: none; }
 .detail:has(.trailShare) :is(.grade, .columns, .members, .roleLabel, .evidence) { font-size: .9375rem; }
