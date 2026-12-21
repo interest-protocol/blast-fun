@@ -1,0 +1,24 @@
+"use client";
+
+import { createContext, type ReactNode } from "react";
+import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
+import styles from "#web/components/blast-ui/AppShell.module.css";
+import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
+
+export const WalletPreview = createContext(false);
+
+/** The same wallet slot in its final column. Only the interactive tree owns the visit. */
+export function WalletStart({ app, children }: Readonly<{ app: ReactNode; children: ReactNode }>) {
+  if (useHydrated()) return app;
+  return <WalletPreview value>
+    <div className={styles.shell} data-no-aside="" data-wallet-start="" inert>
+      <div className={styles.phoneChrome} data-kit="">
+        <PhoneHeader accountState="loading" homeHref={HOME_PATH} wallet={null} />
+      </div>
+      <main className={styles.main} data-shell-column="" id="main">
+        <div className={styles.view} id="view">{children}</div>
+      </main>
+    </div>
+  </WalletPreview>;
+}

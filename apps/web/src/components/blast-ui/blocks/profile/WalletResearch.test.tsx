@@ -20,6 +20,7 @@ test("wallet PnL reserves its total and split during a read and offers a retry o
   const failed = renderToStaticMarkup(<WalletSummary {...props} failed />);
   assert.doesNotMatch(failed, /Loading wallet PnL/);
   assert.match(failed, /History unavailable.*Try again/);
+  assert.match(failed, /k-btn[^"]*\blg\b/, "retry keeps the 44px cutoff row");
 });
 
 test("empty, incomplete and hidden records cannot show a definitive total", () => {

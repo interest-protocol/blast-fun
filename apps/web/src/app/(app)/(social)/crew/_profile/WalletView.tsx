@@ -4,7 +4,8 @@ import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { freshWalletRead, type ReceiptSeed } from "#web/components/social/profile/wallet-snapshot.ts";
 import { useRecordVisit } from "#web/components/social/history/visits.ts";
-import { lazy, useMemo, useState, type ReactNode } from "react";
+import { WalletPreview } from "#web/components/social/profile/WalletStart.tsx";
+import { lazy, use, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { shortAddress } from "@blast/core/web/format.ts";
@@ -218,7 +219,8 @@ function SaleHistory({ address, nowMs }: Readonly<{ address: string; nowMs: numb
 export function WalletView({ address, initial, month, nowMs, receipts, readAt }: Readonly<{ receipts?: string; readAt?: number; month?: WalletInterval; address: string; initial: Promise<WalletPageAnswer | null>; nowMs: number }>) {
   const enabled = useHydrated();
   const seed = useMemo<ReceiptSeed | undefined>(() => receipts ? JSON.parse(receipts) : undefined, [receipts]);
-  useRecordVisit({ kind: "wallet", key: address });
+  const preview = use(WalletPreview);
+  useRecordVisit(preview ? null : { kind: "wallet", key: address });
   const query = useQuery({
     ...walletPageQuery(address, { answer: initial, nowMs }),
     enabled,
