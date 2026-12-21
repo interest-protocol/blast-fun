@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { burnAddress, bundleShares, connectionStrength } from "./wallet-connections.ts";
 import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-contract/links.ts";
 import { evidenceFixture, linksFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
 import {
@@ -26,7 +27,7 @@ test("the verdict leads with the largest group, not the sum of unrelated groups"
   assert.equal(largestCluster(three)?.id, 1);
   assert.equal(linkedFigure(three), "Yes · 18%");
   assert.equal(linkedDetail(three), "largest of 3 groups");
-  assert.equal(linkedHeadline(three), "Possibly one owner holds 18.34% of supply; 3 groups hold 34.34% in all");
+  assert.equal(linkedHeadline(three), "Largest group holds 18.34% of supply; 3 groups hold 34.34% in all");
   assert.equal(linkedState(three), "risk");
 });
 
@@ -78,7 +79,7 @@ test("weaker ties: never in the headline, sorted by share, keyed by what ties th
   assert.ok(sorted.every((group, index) => index === 0 || sorted[index - 1]!.shareBps >= group.shareBps));
   const [first] = sorted;
   assert.equal(mediumKey({ ...first!, id: 99, members: [...first!.members].reverse() }), mediumKey(first!), "a refresh's new id or order finds the same tie");
-  assert.match(possibleLine(only)!, /^With weaker ties: up to [\d.]+% across \d+ wallets$/);
+  assert.match(possibleLine(only)!, /^Including other ties, up to [\d.]+% across \d+ wallets$/);
   assert.equal(possibleLine({ ...only, possibleShareBps: only.linkedShareBps }), null, "nothing to add");
 });
 
@@ -147,13 +148,13 @@ test("every service kind has a short label and a status", () => {
 });
 
 test("tiny holdings stay distinct from zero for wallets and combined groups", () => {
-  assert.equal(linkedHeadline(links([cluster(1, 0n)])), "Possibly one owner holds 0% of supply");
+  assert.equal(linkedHeadline(links([cluster(1, 0n)])), "Largest group holds 0% of supply");
   const dust = links([cluster(1, 21n), cluster(2, 1n)]);
-  assert.equal(linkedHeadline({ ...dust, liveSupply: 0n }), "Possibly one owner holds — of supply; 2 groups hold — in all");
-  assert.equal(linkedHeadline(dust), "Possibly one owner holds <0.01% of supply; 2 groups hold <0.01% in all");
+  assert.equal(linkedHeadline({ ...dust, liveSupply: 0n }), "Largest group holds — of supply; 2 groups hold — in all");
+  assert.equal(linkedHeadline(dust), "Largest group holds <0.01% of supply; 2 groups hold <0.01% in all");
   const noGroups = links([]);
   assert.equal(unlinkedLine({ ...noGroups, holders: noGroups.holders.slice(0, 2) }), "2 top holders hold <0.01%, the largest <0.01%");
-  assert.equal(linkedHeadline(links([cluster(1, 100n)])), "Possibly one owner holds 0.01% of supply");
+  assert.equal(linkedHeadline(links([cluster(1, 100n)])), "Largest group holds 0.01% of supply");
 });
 
 test("listed wallets show coverage gaps without scoring an unknown history", () => {
@@ -244,4 +245,56 @@ test("a weaker pair needs a receipt between two known wallets, even for a tiny b
   assert.equal(directReceipt({ ...direct, proofs: [] }, full), undefined);
   assert.equal(directReceipt({ ...direct, proofs: [{ ...leg, to: leg.from }] }, full), undefined);
   assert.equal(directReceipt(direct, { ...full, holders: full.holders.filter(holder => holder.address !== leg.to) }), undefined);
+});
+
+test("first funding is a weak connection and the same transaction cannot strengthen itself", () => {
+  const full = linksFixture([[0, 1]]);
+  const row = { ...full.links[0]!, kind: "funded" as const };
+  const duplicate = { ...row, kind: "asset_transfer" as const };
+  const group = full.clusters[0]!;
+  assert.equal(connectionStrength(group, [row, duplicate]), "Weak");
+  assert.equal(linkedFigure({ ...full, links: [row, duplicate] }), "No");
+  assert.equal(linkedFigure(full), "No");
+  assert.equal(largestCluster(full)?.balance, group.balance);
+  const next = { ...duplicate, first: { ...row.first, txSlot: 9 } };
+  assert.equal(connectionStrength(group, [row, next]), "Stronger");
+  assert.equal(linkedState({ ...full, links: [row, next] }), "watch");
+  assert.equal(linkedState({ ...full, links: [{ ...row, kind: "gas" }] }), "watch");
+});
+
+test("a one-off payment between two repeated pairs cannot combine their balances for Bundle", () => {
+  const full = linksFixture([[0, 1, 2, 3]]);
+  const [a, b, c, d] = full.clusters[0]!.members;
+  const repeat = { ...full.links[0]!, count: 2 };
+  const rows = [repeat, { ...repeat, from: b!, to: c!, count: 1 }, { ...repeat, from: c!, to: d! }];
+  assert.equal(connectionStrength(full.clusters[0]!, rows), "Mixed");
+  assert.equal(linkedState({ ...full, links: rows }), "watch");
+  assert.equal(linkedState({ ...full, links: rows.map(link => ({ ...link, count: 2 })) }), "risk");
+  assert.equal(linkedState({ ...full, links: rows.map(link => ({ ...link, count: 1 })) }), "ok");
+  assert.equal(linkedState({ ...full, links: [{ ...repeat, to: a! }] }), "ok");
+});
+
+test("repeat direct sends count once per transaction even when the map lists a separate tie", () => {
+  const full = evidenceFixture({ groups: [] });
+  const group = full.mediumGroups.find(row => row.relation === "one_way_transfer")!;
+  const leg = group.proofs[0]!;
+  const same = { ...group, proofs: [leg, { ...leg, coinType: full.coin }] };
+  const twice = { ...group, proofs: [leg, { ...leg, digest: "another" }] };
+  assert.equal(connectionStrength(same), "Weak");
+  assert.equal(connectionStrength(twice), "Stronger");
+  assert.equal(bundleShares({ ...full, mediumGroups: [twice] }).length, 1);
+});
+
+test("burn and service wallets cannot join repeated payments or become ordinary funders", () => {
+  const full = linksFixture([[0, 1]]);
+  const repeat = { ...full.links[0]!, count: 3 };
+  const listed = full.holders.map(h => h.address === repeat.from ? { ...h, service: { name: "Exchange", kind: "exchange" as const } } : h);
+  assert.deepEqual(bundleShares({ ...full, links: [repeat], holders: listed }), []);
+  for (const address of ["0x0", "0x" + "0".repeat(64), "0x" + "0".repeat(60) + "dead"]) {
+    assert.equal(burnAddress(address), true);
+    const funder = { address, amount: 1n, coinType: full.coin, isHolder: false, service: null, digest: "tx", timestampMs: 1, checkpoint: 1 };
+    const holders = full.holders.map(h => h.address === repeat.to ? { ...h, funder } : h);
+    assert.deepEqual(outsideFunding({ ...full, holders }, full.clusters[0]!.members), []);
+  }
+  assert.equal(burnAddress("0x00008ecd" + "0".repeat(56)), false);
 });

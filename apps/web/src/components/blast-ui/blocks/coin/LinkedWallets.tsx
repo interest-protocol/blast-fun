@@ -65,10 +65,10 @@ function MapViews({ read, units, sources }: MapProps) {
 }
 
 function Ownership({ read, units }: Readonly<{ read: LinksRead; units: LinkedUnits }>) {
-  if (read.links) return <LinkedHolders links={read.links} units={units} updatedAt={read.updatedAt} names={read.names} dev={read.dev} />;
-  if (read.uncovered) return <EmptyState title="Possibly linked wallets aren’t available for this coin yet" />;
+  if (read.links) return <LinkedHolders links={read.links} units={{ ...units, mainnet: read.mainnet }} updatedAt={read.updatedAt} names={read.names} dev={read.dev} />;
+  if (read.uncovered) return <EmptyState title="Connected wallets aren’t available for this coin yet" />;
   if (read.failed) {
-    return <EmptyState role="alert" title="Possibly linked wallets couldn’t load" action={<KitButton size="lg" onClick={read.retry}>Retry</KitButton>} />;
+    return <EmptyState role="alert" title="Connected wallets couldn’t load" action={<KitButton size="lg" onClick={read.retry}>Retry</KitButton>} />;
   }
   // The answer's own frame, headline, map well and rows, so nothing moves when the read lands.
   return <SkeletonRegion label="Loading linked wallets" className={styles.frame}><div className={styles.view} aria-hidden="true">
@@ -97,8 +97,8 @@ export function LinkedWalletsOverlay({ read, units, trigger, open: held, onOpenC
   return <KitSheet open={held ?? own} onOpenChange={onOpenChange ?? setOwn}>
     {trigger}
     {phone
-      ? <KitSheetPopup finalFocus={finalFocus}><KitSheetHeader title={read.distributions ? "Wallet map" : "Possibly linked wallets"} />{body}</KitSheetPopup>
-      : <KitDialogPopup wide className={styles.dialog} finalFocus={finalFocus}><KitDialogHeader title={read.distributions ? "Wallet map" : "Possibly linked wallets"} />{body}</KitDialogPopup>}
+      ? <KitSheetPopup finalFocus={finalFocus}><KitSheetHeader title={read.distributions ? "Wallet map" : "Connected wallets"} />{body}</KitSheetPopup>
+      : <KitDialogPopup wide className={styles.dialog} finalFocus={finalFocus}><KitDialogHeader title={read.distributions ? "Wallet map" : "Connected wallets"} />{body}</KitDialogPopup>}
   </KitSheet>;
 }
 

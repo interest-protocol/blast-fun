@@ -429,3 +429,12 @@ test("only targets below half a cent use paired exact figures", async () => {
   assert.deepEqual(tinyTargetFigures(usdc, null, "1"), { raised: null, target: "0.000001" });
   assert.deepEqual(tinyTargetFigures(usdc, "5000", "1"), { raised: null, target: "0.000001" });
 });
+
+test("short labels distinguish zero-padded wallets and reserve 0x0 for the zero address", async () => {
+  const f = await import("./format.ts");
+  for (const id of ["2a18", "4ed6", "8ecd"]) {
+    const address = `0x0000${id}${"a".repeat(52)}0000`;
+    assert.equal(f.shortAddress(address), `0x…${id}…0000`);
+  }
+  assert.equal(f.shortAddress("0x" + "0".repeat(64)), "0x0");
+});

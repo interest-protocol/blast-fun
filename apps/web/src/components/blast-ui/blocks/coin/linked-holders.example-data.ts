@@ -117,10 +117,11 @@ export function presaleNoHistoryFixture(): CoinLinks {
 /** A fixed read time, so the server and client renders agree. */
 const READ_AT = 1_790_235_049_218;
 const retry = () => undefined;
+const repeated = linksFixture([[6, 10]]);
 /** The links read in each of its states. */
 export const LINKED_READS = {
   answered: { links: linksFixture([[0, 3, 7, 11], [1, 4, 19], [6, 30]]), updatedAt: READ_AT, pending: false, failed: false, retry },
-  small: { links: linksFixture([[6, 10]]), updatedAt: READ_AT, pending: false, failed: false, retry },
+  small: { links: { ...repeated, links: repeated.links.map(row => ({ ...row, count: 2 })) }, updatedAt: READ_AT, pending: false, failed: false, retry },
   none: { links: linksFixture([], 30), updatedAt: READ_AT, pending: false, failed: false, retry },
   loading: { links: null, updatedAt: null, pending: true, failed: false, retry },
   failed: { links: null, updatedAt: null, pending: false, failed: true, retry },
