@@ -6,7 +6,7 @@ import type { CheckStats } from "../../bonding/coin-risk.ts";
 
 export type Preview = Readonly<{
   coin: DesktopCoin;
-  row: Pick<AppHomeCoin, "launch_id" | "creator" | "top_holders" | "lifecycle">;
+  row: Pick<AppHomeCoin, "launch_id" | "creator" | "top_holders" | "curve" | "venue" | "lifecycle" | "presale_id">;
   health?: TraderHealth;
 }>;
 

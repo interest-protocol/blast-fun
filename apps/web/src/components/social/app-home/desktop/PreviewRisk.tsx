@@ -15,6 +15,7 @@ import { linkedCheckState } from "#web/components/blast-ui/blocks/coin/linked-ho
 import { RISK_WORD } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import { HolderRisk } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
 import { coinsByIdsQuery } from "../../coin-home/home-client.ts";
+import { hasBondingCurve } from "../home-coin-view.ts";
 import { useCoinLinks } from "../../bonding/coin-linked-holders.ts";
 import { currentShare, previewChecks, type Preview } from "./preview-checks.ts";
 import { judgedChecks } from "../../bonding/coin-risk.ts";
@@ -40,7 +41,8 @@ function previewCurve({ launch, economics, plan }: CurveRead) {
 }
 
 function usePreviewCurve({ coin, row }: Preview, enabled: boolean) {
-  const launch = coin.kind === "graduated" || row.lifecycle === "migrated" ? null : row.launch_id;
+  const bonding = hasBondingCurve(row);
+  const launch = bonding ? row.launch_id : null;
   const curve = useQuery({
     queryKey: ["blast", "public", "preview-curve", launch, coin.address],
     queryFn: () => launch ? readPreviewCurve(launch, coin.address) : null,
@@ -49,7 +51,7 @@ function usePreviewCurve({ coin, row }: Preview, enabled: boolean) {
   return {
     plan: curve.isError ? undefined : curve.data ?? undefined,
     pending: !!launch && curve.isPending,
-    failed: !!launch && curve.isError,
+    failed: bonding && (!launch || curve.isError),
   };
 }
 
