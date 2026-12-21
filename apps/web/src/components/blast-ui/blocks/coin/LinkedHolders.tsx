@@ -2,6 +2,7 @@
 
 import { forceCollide, forceLink, forceSimulation, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force";
 import { hierarchy, pack } from "d3-hierarchy";
+import { useBubbleDrag } from "./use-bubble-drag.ts";
 import { select } from "d3-selection";
 import "d3-transition";
 import { mapZoom, MAX_ZOOM, MIN_ZOOM, PANS, SIZE } from "./wallet-map-zoom.ts";
@@ -76,8 +77,6 @@ const linkKey = (link: HolderLink) => `${link.kind}:${link.coinType}:${link.from
 // Layout: the circle pack seeds every position; linked wallets then settle on springs for a fixed
 // number of ticks (no running simulation), and wallets placed by an earlier answer stay put.
 
-/** The marble's light, from the highlight to the rim. */
-const MARBLE_STOPS = [["0%", "hot"], ["14%", "light"], ["52%", "base"], ["88%", "deep"], ["100%", "rim"]] as const;
 const TICKS = 150;
 /** Room between linked wallets, so the line and arrow between them read. */
 const GAP = 4;
@@ -174,7 +173,9 @@ function segment(edge: Pick<Edge, "source" | "target">) {
   const b = edge.target as Node;
   const dx = (b.x ?? 0) - (a.x ?? 0);
   const dy = (b.y ?? 0) - (a.y ?? 0);
-  const length = Math.hypot(dx, dy) || 1;
+  const length = Math.hypot(dx, dy);
+  // Overlapping rims during a pull would turn the arrow backwards.
+  if (length <= a.r + b.r + 0.6) return null;
   const ux = dx / length;
   const uy = dy / length;
   return { x1: (a.x ?? 0) + ux * a.r, y1: (a.y ?? 0) + uy * a.r, x2: (b.x ?? 0) - ux * (b.r + 0.6), y2: (b.y ?? 0) - uy * (b.r + 0.6) };
@@ -247,22 +248,6 @@ const SNAP = 0.08;
 const easeOut = (t: number) => 1 - (1 - t) ** 4;
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function WalletLighting({ markers }: Readonly<{ markers: string }>) {
-  return <>
-        <radialGradient id={`${markers}-shade`} cx="38%" cy="32%" r="72%" fx="30%" fy="24%">
-          {MARBLE_STOPS.map(([offset, tone]) => <stop key={tone} offset={offset} className={styles.stop} data-tone={tone} />)}
-        </radialGradient>
-        <radialGradient id={`${markers}-glint`}>
-          <stop offset="0%" className={styles.stop} data-tone="glint" />
-          <stop offset="100%" className={styles.stop} data-tone="glint-clear" />
-        </radialGradient>
-        <radialGradient id={`${markers}-shadow`}>
-          <stop offset="0%" className={styles.stop} data-tone="shadow" />
-          <stop offset="100%" className={styles.stop} data-tone="clear" />
-        </radialGradient>
-  </>;
-}
-
 type GroupFocus = Readonly<{ cluster: HolderCluster | MediumGroup; link?: HolderLink; units: LinkedUnits }>;
 
 function focusedMap(overview: Placed, focus: GroupFocus, links: CoinLinks): Placed {
@@ -297,7 +282,15 @@ function BubbleMap({ links, transform, placed: overview, series, names, dev, foc
 }>) {
   const cluster = focus?.cluster;
   const activeLink = focus?.link;
-  const placed = useMemo(() => focus ? focusedMap(overview, focus, links) : overview, [overview, focus, links]);
+  const packed = useMemo(() => focus ? focusedMap(overview, focus, links) : overview, [overview, focus, links]);
+  const { bubbles, bind, onPointerDownCapture } = useBubbleDrag(packed.nodes, SIZE);
+  const placed = useMemo(() => {
+    if (bubbles === packed.nodes) return packed;
+    const byAddress = new Map(bubbles.map(node => [node.address, node]));
+    return { nodes: bubbles, edges: packed.edges.map(edge => ({
+      ...edge, source: byAddress.get((edge.source as Node).address)!, target: byAddress.get((edge.target as Node).address)!,
+    })) };
+  }, [bubbles, packed]);
   const svg = useRef<SVGSVGElement>(null);
   const scene = useRef<SVGGElement>(null);
   const tip = useRef<HTMLDivElement>(null);
@@ -361,7 +354,7 @@ function BubbleMap({ links, transform, placed: overview, series, names, dev, foc
   useLayoutEffect(() => placeChips(), [labels, developer]);
 
   // Each wallet's share inside its bubble, where it fits legibly at the current zoom (HTML, so it
-  // stays 12px whatever the zoom; the tip covers the rest on a pointer).
+  // stays the same size whatever the zoom; the tip covers the rest on a pointer).
   const placeShares = useEffectEvent(() => {
     const width = svg.current?.clientWidth ?? 0;
     const { k } = transform.current;
@@ -373,7 +366,7 @@ function BubbleMap({ links, transform, placed: overview, series, names, dev, foc
       // A service's name shows where it fits; the share alone where only that does.
       if (named) named.hidden = room < Number(element.dataset.need);
       const figure = element.lastChild?.textContent ?? "";
-      const fits = room > 0 && room >= (figure.length > 4 ? 48 : 44);
+      const fits = room >= (figure.length > 4 ? 48 : 44);
       element.hidden = !fits;
       if (!fits) continue;
       const [x, y] = transform.current.apply([Number(element.dataset.x), Number(element.dataset.y)]);
@@ -444,27 +437,20 @@ function BubbleMap({ links, transform, placed: overview, series, names, dev, foc
 
   return <>
   <div className={styles.well} data-focused={focus ? "" : undefined}>
-    <svg ref={svg} className={styles.map} viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={mapTitle(focus, links)}
+    <svg ref={svg} onPointerDownCapture={onPointerDownCapture} className={styles.map} viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={mapTitle(focus, links)}
       onPointerLeave={() => { setHover(null); setBusy("hover", false); }}
       onClick={(event) => { if (!focus && event.target === event.currentTarget) onSelect(null); }}
       onDoubleClick={() => fit()}>
       <defs>
         {["1", "2", "3", "4", "rest", "none"].map((name) => <marker key={name} id={`${markers}-${name}`} viewBox="0 0 6 6" refX="5" refY="3"
-          markerWidth="2.4" markerHeight="2.4" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+          markerWidth="1.5" markerHeight="1.5" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
           <path d="M0 0L6 3L0 6z" className={styles.arrow} data-series={name} />
         </marker>)}
-        {/* Each wallet is a marble: a soft key light up and to the left, the hue at the body, a
-            deep core shade and a faint rim where the well's light bounces back. */}
-        <WalletLighting markers={markers} />
       </defs>
       <g ref={scene}>
-        {/* Contact shadows first, so they show only in the gaps: the marbles rest on the well. */}
-        <g className={styles.shadows} aria-hidden="true">
-          {placed.nodes.map((node) => <ellipse key={node.address} cx={(node.x ?? 0) + node.r * 0.12} cy={(node.y ?? 0) + node.r * 0.78}
-            rx={node.r * 0.92} ry={node.r * 0.36} fill={`url(#${markers}-shadow)`} data-dim={dimmed(node.address) ? "" : undefined} />)}
-        </g>
         {placed.edges.map((edge) => {
           const line = segment(edge);
+          if (!line) return null;
           const on = activeLink ? linkKey(activeLink) === edge.key : cluster?.id === edge.cluster;
           const name = cluster && "relation" in cluster ? "rest" : on ? series.get(edge.cluster) ?? "rest" : "none";
           return <g key={edge.key} className={styles.edge} data-on={on ? "" : undefined} data-new={fresh.links.has(edge.key) ? "" : undefined}
@@ -474,7 +460,7 @@ function BubbleMap({ links, transform, placed: overview, series, names, dev, foc
             <line {...line} className={styles.line} data-series={name} data-kind={edge.kind} markerEnd={`url(#${markers}-${name})`} />
           </g>;
         })}
-        {placed.nodes.map((node) => <circle key={node.address} cx={node.x} cy={node.y} r={node.r}
+        {placed.nodes.map((node, index) => <circle key={node.address} {...bind(index)} cx={node.x} cy={node.y} r={node.r}
           className={styles.bubble}
           data-series={node.cluster === null ? "none" : series.get(node.cluster) ?? "rest"}
           data-dim={dimmed(node.address) ? "" : undefined}
@@ -486,22 +472,6 @@ function BubbleMap({ links, transform, placed: overview, series, names, dev, foc
           onPointerEnter={() => { setHover(node.address); setBusy("hover", true); }}
           onPointerLeave={() => { setHover(null); setBusy("hover", false); }}
           onClick={() => onSelect({ kind: "wallet", address: node.address })} />)}
-        {/* The light over each flat hue: highlight, body, core shade and rim. */}
-        <g className={styles.glints} aria-hidden="true">
-          {/* Services stay flat: a known exchange or router is not a wallet the groups weigh. */}
-          {placed.nodes.filter((node) => !holders.get(node.address)!.service).map((node) => <circle key={node.address} cx={node.x} cy={node.y} r={node.r} fill={`url(#${markers}-shade)`}
-            data-dim={dimmed(node.address) ? "" : undefined} />)}
-        </g>
-        {/* Glass on the coloured marbles only: a window reflection up and to the left. The grey
-            wallets stay matte, so the groups catch the eye first. */}
-        <g className={styles.glints} aria-hidden="true">
-          {placed.nodes.filter((node) => node.cluster !== null).map((node) => {
-            const x = (node.x ?? 0) - node.r * 0.34;
-            const y = (node.y ?? 0) - node.r * 0.44;
-            return <ellipse key={node.address} cx={x} cy={y} rx={node.r * 0.4} ry={node.r * 0.22} transform={`rotate(-32 ${x} ${y})`}
-              fill={`url(#${markers}-glint)`} data-dim={dimmed(node.address) ? "" : undefined} />;
-          })}
-        </g>
       </g>
     </svg>
     {hoveredHolder ? <div ref={tip} className={styles.tip} aria-hidden="true">
