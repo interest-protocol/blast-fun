@@ -45,8 +45,7 @@ export function usePhoneTicker({ initial, initialAt, nowMs, board, enabled, live
   const liveBoard = board?.board != null || nowMs - launchRead.dataUpdatedAt < TICKER_MOVERS_FRESH_MS;
   // One ticker for every tab, so the tabs row keeps its place across tabs.
   // With no trade yet the slot carries the market instead: the coins moving now, and on a board the
-  // read answered with nothing on it, the one thing to do. Until that read answers it stays the empty
-  // slot it is today, so a cue never asks for a coin while coins are on their way.
+  // read answered with nothing on it, the one thing to do. Reserve the same row while the first read is pending.
   const trade = tickerTrade(keptTrade, tapeNames);
   // A market event the lane feed found (a coin bonding, a buy rush...) holds the pill for its moment.
   const hint = useTickerHint();
@@ -60,6 +59,7 @@ export function usePhoneTicker({ initial, initialAt, nowMs, board, enabled, live
       names={tapeNames}
       fresh={tradeHistory.latestTrade !== null}
       movers={movers}
+      pending={!read && launchRead.isPending}
       moversWindow={LAUNCHES_WINDOW}
       nowMs={nowMs}
       startHref={launchRead.data && liveBoard && views.length === 0 ? LAUNCH_PATH : undefined}

@@ -66,7 +66,7 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
   const signIn = useOpenSignIn();
   return <>
     <PhoneHeader
-      lead={lead} ticker={ticker}
+      lead={lead} ticker={ticker} tickerBelow={current === "home"}
       onRetryAccount={retry}
       status={<ServiceStatusButton mobile status={service} />}
       homeHref={HOME_PATH} onSignIn={signIn} onWallet={showWallet}

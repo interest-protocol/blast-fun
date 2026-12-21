@@ -11,6 +11,7 @@ import type { HeaderAccountState } from "#web/components/blast-ui/header-account
 import { walletLabel } from "./wallet-label.ts";
 import { PendingStatus } from "../../../Skeleton.tsx";
 import { HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
+import { ChevronDownIcon } from "../../../kit/icons.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
 import { HelmetLogo } from "./phone-icons.tsx";
 import { touchPress } from "./touch-press.ts";
@@ -29,6 +30,8 @@ export type PhoneHeaderProps = Readonly<{
   homeHref: string;
   lead?: ReactNode;
   ticker?: ReactNode;
+  /** Home gives the market its own scrolling row below the sticky account bar. */
+  tickerBelow?: boolean;
   /** The wallet pill's figures; null when signed out, which shows Sign in in its place. */
   wallet: PhoneWallet | null;
   status?: ReactNode;
@@ -46,14 +49,15 @@ export type PhoneHeaderProps = Readonly<{
  * with today's move when signed in, or Sign in for guests. Notifications sit in the tab
  * bar's profile menu (`PhoneProfileMenu`), not here (Jose, 2026-12-11).
  */
-export function PhoneHeader({ homeHref, lead, ticker, wallet, status, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn, onRetryAccount }: PhoneHeaderProps) {
-  return (
-    <header data-shell-topbar="" data-tape="" className={clsx("bar", styles.bar)}>
+export function PhoneHeader({ homeHref, lead, ticker, tickerBelow = false, wallet, status, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn, onRetryAccount }: PhoneHeaderProps) {
+  const market = <div className={styles.tape}>{ticker}</div>;
+  return <>
+    <header data-shell-topbar="" data-tape={tickerBelow ? "below" : ""} className={clsx("bar", styles.bar)}>
       {lead ?? <Link aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
         <HelmetLogo />
       </Link>}
       {status}
-      <div className={styles.tape}>{ticker}</div>
+      {!tickerBelow && market}
       <div className={accountState ? styles.account : undefined} data-header-account={accountState}>
         {onRetryAccount && !switchingWallet ? (
           <BoardAction surface="account" {...touchPress} aria-label="Retry loading account" onClick={onRetryAccount}>
@@ -65,7 +69,7 @@ export function PhoneHeader({ homeHref, lead, ticker, wallet, status, accountSta
             <PendingStatus label={switchingWallet ? "Switching wallets" : "Loading portfolio"} />
           </span>
         ) : wallet ? (
-          <WalletButton onWallet={onWallet} wallet={wallet} walletOpen={walletOpen} />
+          <WalletButton compact={tickerBelow} onWallet={onWallet} wallet={wallet} walletOpen={walletOpen} />
         ) : (
           <BoardAction surface="account" {...touchPress} data-header-sign-in="" disabled={accountState === "guest-pending"} focusableDisabled onClick={onSignIn}>
             <span className="mp-v">Sign in</span>
@@ -73,10 +77,12 @@ export function PhoneHeader({ homeHref, lead, ticker, wallet, status, accountSta
         )}
       </div>
     </header>
-  );
+    {tickerBelow && market}
+  </>;
 }
 
-function WalletButton({ wallet, walletOpen, onWallet }: Readonly<{
+function WalletButton({ compact, wallet, walletOpen, onWallet }: Readonly<{
+  compact: boolean;
   wallet: PhoneWallet;
   walletOpen: boolean;
   onWallet?: () => void;
@@ -88,6 +94,7 @@ function WalletButton({ wallet, walletOpen, onWallet }: Readonly<{
     <BoardAction data-long-pair={length > 10 || undefined} surface="balance" {...touchPress} aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} onClick={onWallet}>
       <span ref={amount} className="mp-v">{wallet.value ?? "—"}{wallet.hasUnpricedAssets ? "*" : null}</span>
       {wallet.today ? <Delta className={kitSlots.portfolioDelta} dir={wallet.today.dir} text={wallet.today.text} /> : null}
+      {compact && <ChevronDownIcon className={styles.chevron} />}
     </BoardAction>
   );
 }
