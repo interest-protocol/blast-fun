@@ -402,10 +402,10 @@
     --coin-plot-top: calc(var(--shell-header-height, 4rem) + 13rem);
   }
 }
-/* A wide stacked ticket leaves the return strip above the trade buttons. */
+/* A wide stacked ticket leaves the price status and return strip above the trade buttons. */
 @media (1024px < width < 80rem) {
   .marketChart {
-    --coin-plot-estimate: clamp(11.5rem, 100svh - var(--coin-plot-top) - 5.25rem - var(--shell-dock-clearance, 0px), 26.75rem);
+    --coin-plot-estimate: clamp(11.5rem, 100svh - var(--coin-plot-top) - 6.75rem - var(--shell-dock-clearance, 0px), 26.75rem);
   }
 }
 
@@ -2049,9 +2049,9 @@
   .chartActions .headerMetadata .coinAddress { max-inline-size: 100%; }
 }
 @media (761px <= width <= 1024px) {
-  /* Identity, returns, disclosures, the trade buttons and their clearance above the shell dock. */
+  /* Identity, price status, returns, disclosures, the trade buttons and their clearance above the shell dock. */
   .marketChart {
-    --coin-plot-estimate: max(13.75rem, 100svh - var(--shell-header-height, 4rem) - 11.5rem - var(--shell-dock-clearance, 0px));
+    --coin-plot-estimate: max(13.75rem, 100svh - var(--shell-header-height, 4rem) - 13rem - var(--shell-dock-clearance, 0px));
   }
   .chartActions .actionPair { min-block-size: 2.75rem; }
   .page[data-coin-page] .terminalHeader {

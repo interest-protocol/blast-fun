@@ -134,6 +134,11 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     if (pool) {
       assert.equal(Math.round(early[0]!.y - before.y - before.height), 32, "the last trade and daily move fit above the plot");
     }
+    if (frame === "tablet") {
+      const feed = page.locator("[data-plot-status]").first();
+      const bounds = await feed.boundingBox();
+      assert.ok(bounds && bounds.height >= 24, "reserve a line even when prices are current");
+    }
     for (const field of ["x", "y", "width", "height"] as const) {
       assert.ok(Math.abs(before[field] - settled[field]) <= 1, `plot ${field} changed from ${before[field]} to ${settled[field]}`);
     }
