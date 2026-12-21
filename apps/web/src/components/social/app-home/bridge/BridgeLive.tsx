@@ -18,7 +18,7 @@ import { estimatesBridgeOutReceipt } from "@blast/core/modules/social/contracts/
 
 import { useBridgeCard, useBridgeStartup, type BridgeCardView } from "../../bridge/BridgeCard.tsx";
 import { useBridgeForm, type BridgeFormView } from "../../bridge/BridgeForm.tsx";
-import { bridgeOutReadyLine, useBridgeOut, type BridgeOutView } from "../../bridge/BridgeOutForm.tsx";
+import { bridgeOutReadyLine, PendingBridgeOut, useBridgeOut, type BridgeOutView } from "../../bridge/BridgeOutForm.tsx";
 import { BridgeFeeSheet } from "../../bridge/BridgeFeeSheet.tsx";
 import { estimatesBridgeInReceipt, quoteFacts } from "../../bridge/bridge-guard.ts";
 import {
@@ -200,7 +200,7 @@ function useNow(ticking: boolean): number {
 
 function rowState(row: BridgeRow, watched: Watched | undefined): Readonly<{ state: TransferState; got: string | null }> {
   const state = row.state === "pending" ? (watched?.state ?? "pending") : row.state;
-  const amount = state === "pending" ? null : (watched?.toAmount ?? (state === "done" ? row.toAmount : null));
+  const amount = row.state === "done" ? row.toAmount : watched?.state === "done" ? watched.toAmount : null;
   return { state, got: amount ? displayAmount(amount, row.toSymbol) : null };
 }
 
@@ -459,7 +459,9 @@ function inboundLine(form: BridgeFormView): FormInputs["line"] {
   if (form.action.kind === "short") return { text: `Not enough ${form.selection.token.symbol}.`, err: true };
   if (form.send.rateChanged && facts)
     return {
-      text: `Rate moved. You now get at least ${facts.minimum} ${to.symbol}.`,
+      text: form.reads.shown && estimatesBridgeInReceipt(form.reads.shown)
+        ? `Rate moved. Estimated after fees: ${facts.minimum} ${to.symbol}.`
+        : `Rate moved. You now get at least ${facts.minimum} ${to.symbol}.`,
       err: false,
     };
   const line = form.message.line;
@@ -599,7 +601,7 @@ function Outbound({ card, flippedRef, blast, coins, onDone }: DirectionProps & P
     onPickGet: () => panel.go({ kind: "pick", side: "get" }),
     onFlip: () => flip(card),
     onPress: () => {
-      if (card.form.signedIn && !form.wallet) panel.go({ kind: "wallets" });
+      if (!form.retryQuote && card.form.signedIn && !form.wallet) panel.go({ kind: "wallets" });
       else form.onPress();
     },
     onDetails: () => panel.setDetails((open) => !open),
@@ -617,6 +619,9 @@ function Outbound({ card, flippedRef, blast, coins, onDone }: DirectionProps & P
   return (
     <>
       <PrivyCoinSignerBridge onChange={form.onPrivy} />
+      {form.pending && (view.step === "form" || shownRow?.hash === form.pending.digest) ? (
+        <PendingBridgeOut form={form} pending={form.pending} />
+      ) : null}
       <BridgeView flippedRef={flippedRef} on={on} view={view} />
       {panel.watchers(form.rows)}
       {feeReview ? (
@@ -704,14 +709,14 @@ function outboundView(form: BridgeOutView, card: BridgeCardView, panel: Panel, e
 }
 
 function outboundDetails(form: BridgeOutView): FormInputs["details"] {
-  if (!form.estimated || !form.minimum) return null;
+  if (!form.estimated || !form.minimum || form.quoteIssue) return null;
   return {
     rate: "",
     minimum: `${form.minimum} ${form.output.symbol}`,
     mayChange: form.ask ? estimatesBridgeOutReceipt(form.ask) : false,
     fee: "",
     slippage: form.slippageBps === undefined ? "" : `${form.slippageBps / 100}%`,
-    refund: form.refund ? `${form.refund} USDC back on Sui` : "USDC back on Sui",
+    refund: form.refund ? `At least ${form.refund} USDC on ${form.info.label} after fees` : null,
   };
 }
 
@@ -734,24 +739,18 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, b
     max: atoms !== null && atoms > 0n && !form.locked,
     invalid: Boolean(form.amountError) || form.short,
     payUsd: null,
-    out: form.estimated,
+    out: form.quoteIssue ? "—" : form.estimated,
     outUsd: null,
     quoting: (form.waitingForAmount || form.quote.isFetching) && !form.estimated && Boolean(form.ask),
     // Mayan takes its fees out of the minimum above, so outbound has no fee of its own to state.
     fees: false,
     wallet,
     blast,
-    route: form.estimated || form.quote.isFetching ? { type: null, eta: null } : null,
+    route: !form.quoteIssue && (form.estimated || form.quote.isFetching) ? { type: null, eta: null } : null,
     line: outboundLine(form, card.form.signedIn),
     action: {
       label: form.step ?? form.actionLabel,
-      /*
-       * A send needs only the approval, while the worst case needs a minimum, and Mayan may answer
-       * with neither a positive expected amount nor a minimum -- on a fresh quote or on the reply to
-       * a moved rate. That left "Bridge" live with no route, no worst case, no fee and "0" to come.
-       * Nothing is pressable until the form can say what it commits to.
-       */
-      off: form.locked || form.disableSend || (Boolean(form.ask) && !form.minimum),
+      off: form.locked || form.disableSend || (!form.retryQuote && Boolean(form.ask) && !form.estimated),
       busy: form.busy,
     },
     locked: form.locked,
@@ -763,6 +762,8 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, b
 }
 
 function outboundLine(form: BridgeOutView, signedIn: boolean): FormInputs["line"] {
+  if (form.pending) return { text: "", err: false };
+  if (form.quoteIssue) return { text: plainLine(form.quoteIssue.text), err: true };
   if (form.notice) return { text: plainLine(form.notice), err: true };
   if (form.amountError) return { text: plainLine(form.amountError), err: true };
   if (form.short) return { text: `Not enough ${form.from}.`, err: true };
