@@ -71,7 +71,8 @@ function HomeRankings({ trading, nowMs, live }: Rankings) {
   // Preserve the daily ranking and paid placements from the API.
   const page = useTrendingPage("24h", "trending", HOME_PAGE_DEFAULT, live, trading);
   const pending = page.compact.length > 0;
-  const leaders = pending ? [] : page.rows.slice(0, 10);
+  // Keep the slide for each rank mounted when live updates reorder coins.
+  const leaders = pending ? [] : page.rows.slice(0, 10).map((coin, i) => ({ coin, rank: i + 1 }));
   const latest = { leaders, promoted: page.promoted, metrics: page.rankMetrics };
   const [held, setHeld] = useState<typeof latest | null>(null);
   // A pointer entering during loading holds the first populated order.
@@ -90,16 +91,23 @@ function HomeRankings({ trading, nowMs, live }: Rankings) {
     }}>
       <div className={styles.rankStrip}>
         <PaidTrending until={shown.promoted} nowMs={Math.max(nowMs, page.promotionClock)}>
-          {shown.leaders.map((coin, index) => {
-            const rank = index + 1;
-            return <Leader key={rank} coin={coin} rank={rank} metrics={shown.metrics.get(homeCoinKey(coin))} />;
-          })}
+          {shown.leaders.map(({ coin, rank }) => (
+            <Leader key={rank} coin={coin} rank={rank} metrics={shown.metrics.get(homeCoinKey(coin))} />
+          ))}
         </PaidTrending>
-        {shown === latest && (page.failed || (pending && page.retry) ? <KitButton variant="text" type="button"
-          disabled={page.waiting || page.pending} onClick={() => void page.refetch()}>Retry Top 10</KitButton>
-          : !leaders.length && (page.loading || pending ? <StripSkeleton /> : <span className={styles.rankEmpty} role="status"><ListIcon />No trending coins</span>))}
+        {shown === latest && <RankingStatus page={page} pending={pending} />}
       </div>
   </nav>;
+}
+
+function RankingStatus({ page, pending }: { page: ReturnType<typeof useTrendingPage>; pending: boolean }) {
+  if (page.failed || (pending && page.retry)) {
+    return <KitButton variant="text" type="button" disabled={page.waiting || page.pending}
+      onClick={() => void page.refetch()}>Retry Top 10</KitButton>;
+  }
+  if (!pending && page.rows.length) return null;
+  if (page.loading || pending) return <StripSkeleton />;
+  return <span className={styles.rankEmpty} role="status"><ListIcon />No trending coins</span>;
 }
 
 function StripSkeleton() {
