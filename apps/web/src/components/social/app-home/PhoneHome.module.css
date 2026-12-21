@@ -105,12 +105,6 @@
 
 .screen :global(.m-sub) { border-radius:var(--rd-toolbar); }
 .screen :global(.m-sub .mn-lanes > [role=radio]), .screen :global(.m-sub .mn-lthumb) { height:2.75rem; border-radius:var(--rd-s); }
-/* Trades and quiet-market links share one stable slot, clear of the Buy targets. */
-.screen .tape { flex: 1 1 0; min-width: 0; }
-.screen .tape > [data-home-live-trade] { min-width: 0; padding: 0; }
-.screen .tape :global(.tk-hit) { overflow-x: auto; scrollbar-width: none; }
-.screen .tape :global(.tk-in) { min-width: max-content; }
-.screen .tape :global(.tk-hit):focus-visible { outline-offset: -0.125rem; }
 @media (width < 360px) {
   .screen .section { --phone-gutter:0.5rem; }
 }

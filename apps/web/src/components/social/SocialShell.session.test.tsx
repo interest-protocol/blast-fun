@@ -25,7 +25,7 @@ test("the real social shell server-renders a verified account while its client s
         </SocialAccountContext>
       </PathnameContext></AppRouterContext>,
     ));
-    // Desktop paints the seeded session. Mobile reserves Home’s two wallet slots until verification.
+    // Desktop paints the seeded session. Mobile reserves Home’s ticker and portfolio slots until verification.
     const bars = [...html.matchAll(/<header[\s\S]*?<\/header>/g)].map((each) => each[0]);
     assert.equal(bars.length, 2, "the desktop header and the phone bar");
     const [desktop, phone] = bars;
@@ -41,8 +41,9 @@ test("the real social shell server-renders a verified account while its client s
     assert.doesNotMatch(desktop, /data-header-preset|<button[^>]*data-header-(?:balance|wallet)/);
 
     assert.match(phone, /data-shell-topbar/);
-    assert.match(phone, /data-header-wallet="loading"/);
-    assert.match(phone, /Loading wallet/);
+    assert.match(phone, /data-tape/);
+    assert.doesNotMatch(phone, /data-header-wallet/);
+    assert.match(phone, /Loading portfolio/);
     assert.doesNotMatch(phone, /Account menu|Notifications|Portfolio value/);
     assert.equal(html.match(/data-shell-tabbar=/g)?.length, 1);
 
@@ -69,7 +70,9 @@ for (const path of ["/", "/launch", "/@kai", "/settings", "/coin/test"]) {
       assert.equal(doc.querySelectorAll("[data-shell-topbar]").length, 1);
       const phone = doc.querySelector("[data-shell-topbar]")!;
       assert.ok(phone.querySelector('[aria-label="Blast home"]'));
-      assert.ok(phone.querySelector('[data-header-wallet="loading"]'));
+      assert.ok(phone.matches('[data-tape]'));
+      assert.equal(phone.querySelectorAll('[data-header-account="loading"] > *').length, 1);
+      assert.equal(phone.querySelector("[data-header-wallet]"), null);
       assert.equal(phone.querySelector('[aria-label="Account menu"], [aria-label^="Notifications"], [data-header-sign-in]'), null);
       assert.equal(doc.querySelectorAll("[data-shell-tabbar]").length, 1);
       const tabs = doc.querySelector("[data-shell-tabbar]")!;

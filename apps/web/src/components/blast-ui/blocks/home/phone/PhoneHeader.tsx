@@ -10,7 +10,7 @@ import { useFeedbackReveal } from "../../../feedback-motion.ts";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { walletLabel } from "./wallet-label.ts";
 import { PendingStatus } from "../../../Skeleton.tsx";
-import { HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
+import { HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
 import { HelmetLogo } from "./phone-icons.tsx";
 import { touchPress } from "./touch-press.ts";
@@ -31,7 +31,6 @@ export type PhoneHeaderProps = Readonly<{
   ticker?: ReactNode;
   /** The wallet pill's figures; null when signed out, which shows Sign in in its place. */
   wallet: PhoneWallet | null;
-  walletSwitcher?: ReactNode;
   status?: ReactNode;
   accountState?: HeaderAccountState;
   switchingWallet?: boolean;
@@ -47,26 +46,26 @@ export type PhoneHeaderProps = Readonly<{
  * with today's move when signed in, or Sign in for guests. Notifications sit in the tab
  * bar's profile menu (`PhoneProfileMenu`), not here (Jose, 2026-12-11).
  */
-export function PhoneHeader({ homeHref, lead, ticker, wallet, walletSwitcher, status, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn, onRetryAccount }: PhoneHeaderProps) {
+export function PhoneHeader({ homeHref, lead, ticker, wallet, status, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn, onRetryAccount }: PhoneHeaderProps) {
   return (
-    <header data-shell-topbar="" data-tape={ticker ? "" : undefined} className={clsx("bar", styles.bar)}>
+    <header data-shell-topbar="" data-tape="" className={clsx("bar", styles.bar)}>
       {lead ?? <Link aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
         <HelmetLogo />
       </Link>}
-      {status ?? (!ticker && accountState === "loading" && <span aria-hidden="true" className={styles.statusSlot} />)}
-      {ticker ?? <span className={styles.spacer} />}
+      {status}
+      <div className={styles.tape}>{ticker}</div>
       <div className={accountState ? styles.account : undefined} data-header-account={accountState}>
         {onRetryAccount && !switchingWallet ? (
           <BoardAction surface="account" {...touchPress} aria-label="Retry loading account" onClick={onRetryAccount}>
             <span className="mp-v">Retry account</span>
           </BoardAction>
         ) : accountState === "loading" || switchingWallet ? (
-          <PendingWallet switching={switchingWallet} compact={Boolean(ticker)} />
+          <span>
+            <HeaderWalletSkeleton />
+            <PendingStatus label={switchingWallet ? "Switching wallets" : "Loading portfolio"} />
+          </span>
         ) : wallet ? (
-          <>
-            {!ticker && walletSwitcher}
-            <WalletButton onWallet={onWallet} wallet={wallet} walletOpen={walletOpen} />
-          </>
+          <WalletButton onWallet={onWallet} wallet={wallet} walletOpen={walletOpen} />
         ) : (
           <BoardAction surface="account" {...touchPress} data-header-sign-in="" disabled={accountState === "guest-pending"} focusableDisabled onClick={onSignIn}>
             <span className="mp-v">Sign in</span>
@@ -74,23 +73,6 @@ export function PhoneHeader({ homeHref, lead, ticker, wallet, walletSwitcher, st
         )}
       </div>
     </header>
-  );
-}
-
-function PendingWallet({ switching, compact }: Readonly<{ switching: boolean; compact: boolean }>) {
-  const preview = useWalletPreview();
-  if (compact) return <span>
-    <HeaderWalletSkeleton />
-    <PendingStatus label={switching ? "Switching wallets" : "Loading portfolio"} />
-  </span>;
-  return (
-    <>
-      <span data-header-wallet="loading" data-switch-address={preview.address}>
-        <HeaderWalletSkeleton text={preview.label} />
-        <PendingStatus label={switching ? "Switching wallets" : "Loading wallet"} />
-      </span>
-      <HeaderWalletSkeleton />
-    </>
   );
 }
 

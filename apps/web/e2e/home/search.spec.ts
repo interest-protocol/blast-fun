@@ -275,8 +275,8 @@ test("desktop: the rail's Search focuses the field and opens the panel", async (
   await home.live();
   await home.page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Search" }).click();
   const field = home.page.getByRole("dialog", { name: "Search", exact: true }).getByRole("combobox");
-  await field.waitFor();
-  assert.equal(await field.evaluate((el) => el === document.activeElement), true, "the field has focus");
+  // The dialog applies initial focus after mounting the field.
+  await field.and(home.page.locator(":focus")).waitFor({ timeout: 2_000 });
 });
 
 test("desktop: an opened coin is under Recent after a reload", async (t) => {

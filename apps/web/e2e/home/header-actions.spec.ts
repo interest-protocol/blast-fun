@@ -475,7 +475,10 @@ test("Launch keeps the selected wallet when switching to the phone header", asyn
   assert.equal(summaries, 0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("[data-header-launch]:visible > span.tab-ln-c").waitFor({ timeout: 30_000 });
-  await page.locator("button[data-header-wallet]:visible").waitFor({ timeout: 30_000 });
+  const bar = page.locator("header[data-tape]:visible");
+  await bar.locator("[data-home-live-trade]").waitFor();
+  await bar.getByRole("button", { name: /^Portfolio/ }).waitFor();
+  assert.equal(await bar.locator("[data-header-wallet]").count(), 0, "wallet switching lives in Profile, as on Home");
   assert.equal(summaries, 0, "the phone frame also reads only the selected wallet");
 });
 

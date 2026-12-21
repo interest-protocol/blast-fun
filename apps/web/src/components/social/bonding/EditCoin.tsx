@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { defineBlastDeployment, type BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
@@ -67,7 +68,7 @@ function Editor(props: EditorProps) {
     enabled: open, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false, retry: false,
   }, useAppQueryClient());
   const close = () => setOpen(false);
-  const body = query.isFetching ? <p role="status">Checking coin details…</p> : query.isSuccess ?
+  const body = query.isFetching ? <SkeletonLine label="Checking coin details" /> : query.isSuccess ?
     <EditForm {...props} before={query.data} close={close} /> :
     <div><p role="alert">Couldn’t verify this coin and wallet.</p>
       <KitButton onClick={() => void query.refetch()}>Check again</KitButton></div>;

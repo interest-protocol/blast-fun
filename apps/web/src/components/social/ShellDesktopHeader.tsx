@@ -141,7 +141,6 @@ export function useShellMoney(trading: boolean, positions = false) {
       open: presetOpen !== null,
       anchor: presetOpen === "dock" ? presetTrigger : undefined,
       onOpenChange: (open) => setPresetOpen(open ? "account" : null),
-      onSwap: () => run("openHomeSwap"),
     }}
   />;
   const dock = <HomeDock guest={false} ready balances={balances} suiPrice={portfolio.suiPrice}

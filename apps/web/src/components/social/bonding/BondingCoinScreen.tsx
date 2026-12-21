@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
 import { coinNameSlot as nameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
@@ -644,7 +645,7 @@ function ProjectedFees({ view, config }: Readonly<{ view: View; config: PoolFeeS
     retry: false,
   }, useAppQueryClient());
   return <FeeBreakdown view={view} liveSplit={null} projection={defaults.data} status={
-    defaults.isFetching ? <span role="status">Checking fee policy…</span> :
+    defaults.isFetching ? <SkeletonLine label="Checking fee policy" /> :
       defaults.isError && <p role="status">Fee policy check failed. <KitButton variant="text" onClick={() => void defaults.refetch()}>Retry</KitButton></p>
   } />;
 }

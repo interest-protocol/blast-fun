@@ -14,12 +14,12 @@
   gap: 8px;
 }
 
-/* Reserve the service-status button while the shell waits for the streamed phone board. */
-.statusSlot { flex: 0 0 44px; }
-
-[data-blast-ui] .spacer {
-  flex: 1 1 0px;
-}
+/* Trades and quiet-market links share one stable slot, clear of the Buy targets. */
+[data-blast-ui] .tape { flex: 1 1 0; min-width: 0; }
+[data-blast-ui] .tape > [data-home-live-trade] { min-width: 0; padding: 0; }
+[data-blast-ui] .tape :global(.tk-hit) { overflow-x: auto; scrollbar-width: none; }
+[data-blast-ui] .tape :global(.tk-in) { min-width: max-content; }
+[data-blast-ui] .tape :global(.tk-hit):focus-visible { outline-offset: -0.125rem; }
 
 [data-blast-ui] .bar.bar :global(.mp.num) {
   flex-shrink: 0;
@@ -47,59 +47,15 @@
   }
 }
 
-/*
- * Every account slot keeps one width in every state — loading, signed out, a total on its own, a
- * total with its move — so nothing on the header moves as the figures arrive (Jose, 2026-12-11:
- * "yes reserve unconditionally, empty band is fine"; when no wasted space and nothing moves
- * conflict, nothing moves wins).
- *
- * This file first did the opposite: it let the money pill collapse when an account had no move,
- * because a short total looked adrift in dead space on Jose's phone. The dead space was real but
- * the cause was not the width — production never sent the move at all (#592). Collapsing it would
- * have slid the address pill 73px sideways the moment the figure arrived.
- */
+/* Keep the balance, skeleton, sign-in and retry in the same slot. */
 .account {
-  --header-action-height: max(44px, 2.75rem);
-  --header-address-inline: 7rem;
   --header-money-inline: 8.5rem;
-  --header-slot-gap: 0.5rem;
   display: flex;
-  gap: var(--header-slot-gap);
   align-items: center;
-  /*
-   * The row reserves both slots itself. Left to its content, a loading skeleton sized
-   * `inline-size: 100%` contributes only its min width, so the row came out 72px narrow and the
-   * address skeleton shrank to 40px against a 112px address pill.
-   */
-  flex-grow: 0;
-  flex-shrink: 1;
-  inline-size: calc(var(--header-address-inline) + var(--header-slot-gap) + var(--header-money-inline));
   min-inline-size: 0;
 }
-/*
- * Longhands, and the root attribute, on purpose: `flex: 0 1 var(--x)` is dropped as invalid at
- * substitution time, and kit.css sets `.mp { flex: 0 1 auto }` at a specificity that beats a bare
- * class, which let the pill shrink 5px below its reserved width.
- */
-/* The row owns the height of both controls, including the loading slots. */
-[data-blast-ui] .bar.bar .account > :is([data-header-wallet], :last-child) {
-  block-size: var(--header-action-height);
-}
-/* Only the address gives way. The open menu inserts focus guards around its trigger,
-   so the first child is no longer the address while the picker is open. */
-[data-blast-ui] .bar.bar .account > [data-header-wallet] {
-  flex-grow: 0;
-  flex-shrink: 1;
-  flex-basis: var(--header-address-inline);
-  min-inline-size: 2.5rem;
-  overflow: hidden;
-}
-.account > span[data-header-wallet] { display: grid; }
-/* Sign in and Retry stay in the balance slot when the address is absent. */
-[data-blast-ui] .bar.bar .account > :only-child { margin-inline-start: auto; }
-
-/* Holds a skeleton, Sign in, or the pill, and is the same width for all three. */
 [data-blast-ui] .bar.bar .account > :last-child {
+  block-size: max(44px, 2.75rem);
   flex-grow: 0;
   flex-shrink: 0;
   flex-basis: var(--header-money-inline);
@@ -114,12 +70,8 @@
 
 @media (max-width: 360px) {
   .account {
-    --header-address-inline: 5.5rem;
     --header-money-inline: 7.5rem;
-    --header-slot-gap: 0.25rem;
   }
-
-  [data-blast-ui] .bar.bar .account > [data-header-wallet] { min-inline-size: 2.25rem; }
 }
 
 [data-blast-ui] .bar.bar .account > [data-long-pair] {

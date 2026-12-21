@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -69,7 +70,7 @@ function PromotionRead({ coinKey }: Readonly<{ coinKey: string }>) {
   }, useAppQueryClient());
   if (!enabled) return null;
   if (read.isError) return <p>Couldn’t load promotions. <KitButton variant="text" size="sm" onClick={() => void read.refetch()}>Retry</KitButton></p>;
-  if (!read.data) return <p role="status">Checking promotions…</p>;
+  if (!read.data) return <SkeletonLine label="Checking promotions" />;
   return <PromotionDetails data={read.data} coinKey={coinKey} nowMs={read.dataUpdatedAt} />;
 }
 

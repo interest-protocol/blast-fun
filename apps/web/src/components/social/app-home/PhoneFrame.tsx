@@ -39,7 +39,7 @@ function useAccountRetry(viewer: ReturnType<typeof useSocialViewer>) {
 /** Home lends its live figures and lane pill. All pages use the same controls. */
 export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pill, children }: Readonly<{
   current: "home" | "launch" | null;
-  ticker?: ReactNode;
+  ticker: ReactNode;
   priceStatus?: PriceStatus;
   onSwap: () => void;
   portfolio: PortfolioSummaryState;
@@ -68,13 +68,12 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
     <PhoneHeader
       lead={lead} ticker={ticker}
       onRetryAccount={retry}
-      status={current === "home" ? <>
+      status={<>
         <span className="sr-only" role="status">{priceStatus === "Recovered" ? "Prices live" : service.warning}</span>
         <ServiceStatusButton mobile status={service} />
-      </> : <ServiceStatusButton corner status={service} />}
+      </>}
       homeHref={HOME_PATH} onSignIn={signIn} onWallet={showWallet}
       accountState={accountState} switchingWallet={switchingWallet}
-      walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
       wallet={wallet} walletOpen={walletOpen}
     />
     {children}
