@@ -100,6 +100,7 @@ export type PortfolioInput = Readonly<{
 export type Portfolio = Readonly<{
   activeWallet: HomeWallet | undefined;
   suiPrice?: number | null;
+  balancesLoading: boolean;
   positions: Positions;
   positionOwner: string | null;
   hidden: boolean;
@@ -345,6 +346,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   return {
     activeWallet,
+    balancesLoading: balancesLoading(state, portfolio),
     state,
     suiPrice,
     positions,
@@ -367,6 +369,10 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
 function sheetSale(board: PortfolioInput["board"], coin: PortfolioCoin | null, pending: boolean) {
   return !board && coin?.presale_id && !pending ? heldTradeCoin(coin) : null;
+}
+
+function balancesLoading(state: PortfolioSummaryState, portfolio: SocialPortfolio | null) {
+  return state.status === "loading" || portfolio?.wallet_sync?.status === "syncing";
 }
 
 function readyCommitments(portfolio: SocialPortfolio | null) {

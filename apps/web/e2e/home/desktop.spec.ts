@@ -409,6 +409,7 @@ test("desktop: a huge ⚡ amount keeps the header in the window at the desktop b
   const actions = page.locator("[data-header-actions]:has([data-header-money])");
   await assertEventually(() => actions.evaluate((box) => box.getBoundingClientRect().right <= window.innerWidth
     && document.documentElement.scrollWidth <= window.innerWidth), "the narrow header fits");
+  assert.ok(await page.locator("[data-shell-dock]").evaluate(box => box.scrollWidth <= box.clientWidth), "the long preset fits the dock");
   await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Swap", exact: true }).click();
   await page.getByRole("dialog", { name: "Swap", exact: true }).waitFor();
 });
@@ -541,6 +542,11 @@ test("desktop: guests can use Hotkeys and Theme from settings and Feedback from 
   const settings = page.getByRole("button", { name: "Home settings" });
   const hotkeys = page.getByRole("menuitem", { name: "Keyboard shortcuts" });
   await settings.waitFor();
+  await settings.click();
+  await hotkeys.waitFor();
+  await settings.click();
+  await hotkeys.waitFor({ state: "hidden" });
+  assert.equal(await dock.locator("[aria-busy=true]").count(), 0);
   const swap = rail.getByRole("button", { name: "Swap" });
   const initial = await rail.boundingBox();
   await swap.hover();
@@ -1151,4 +1157,28 @@ test("desktop: the account menu includes display preferences and feedback opens 
   await moreButton(home.page).click();
   await home.page.getByRole("menuitem", { name: "Send feedback" }).click();
   await home.page.getByRole("dialog", { name: "Send feedback" }).waitFor();
+});
+
+test("desktop: the dock keeps its full width through a cold wallet reload", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true });
+  const ready = page.locator('[data-header-balance="ready"]');
+  await ready.waitFor();
+  await page.addInitScript(() => {
+    const widths = new Set<number>();
+    Reflect.set(window, "__dockWidths", widths);
+    function sample() {
+      const launch = [...document.querySelectorAll("a[data-header-launch]")].find(el => el.getClientRects().length);
+      const dock = launch?.parentElement;
+      if (dock?.offsetWidth) widths.add(dock.offsetWidth);
+      if (!document.querySelector('[data-header-balance="ready"]')) requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await ready.waitFor();
+  const dock = page.locator("[data-shell-dock]");
+  const width = await dock.evaluate(el => el.getBoundingClientRect().width);
+  const widths: number[] = await page.evaluate(() => Array.from(Reflect.get(window, "__dockWidths")));
+  assert.ok(widths.length && widths.every(value => Math.abs(value - width) <= 1), `dock widths on reload: ${widths} → ${width}`);
+  assert.equal(await dock.locator("[aria-busy=true]").count(), 0);
 });

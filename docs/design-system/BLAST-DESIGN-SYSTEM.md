@@ -172,8 +172,11 @@ Competitions, Swap, phones and the shared library sheet.
   icon width on hover and focus. Give icons accessible names and tooltips.
   Keep a quiet Launch shortcut at the left of the desktop dock. Group the
   SUI rate, available balances and Buy preset on the right, under the wallet.
-  Pair the rate with the SUI mark and reserve its space. Available opens
-  Portfolio. Keep the lightning bolt beside Buy preset. The button opens
+  Keep the dock at full width from the first frame. Reserve the rate,
+  balances and preset with skeletons while they load. Pair the rate with
+  the SUI mark. The header balance and Available open Portfolio. Keep both
+  clear of the drawer so a repeat click closes it.
+  Keep the lightning bolt beside Buy preset. The button opens
   Quick Buy Settings without placing an order. Press it again to dismiss
   the panel and discard any unconfirmed amount.
   Keep notifications by the account. Theme and keyboard shortcuts belong in

@@ -20,14 +20,17 @@
 }
 
 [data-blast-ui] .dock .launch:hover { background:var(--ink-tint-10); }
-.dock:not(:has(.cash)) { right:auto; }
-.market { margin-inline-start:auto; }
+.market { display:flex; margin-inline-start:auto; }
 .quote, .cash span { display:inline-flex; align-items:center; gap:.25rem; white-space:nowrap; }
 .quote { color:var(--muted); justify-content:center; min-width:6.5rem; }
 .quote b, .cash span, .preset b { color:var(--ink); font-weight:550; }
 .dock .cash.cash, .quote, .preset { font-variant-numeric:tabular-nums; }
-.dock .cash.cash { display:flex; gap:.75rem; padding:0 .75rem; height:2.25rem; font-size:inherit; }
+.dock .cash.cash { display:flex; align-items:center; justify-content:center; min-width:20.25rem; gap:.75rem; padding:0 .75rem; height:2.25rem; font-size:inherit; }
+.dock .cash .balanceSlots { gap:inherit; }
 .dock .cash .available, .quickLabel { color:var(--ink-2); font-weight:500; }
+.dock .pricePlaceholder, .dock .balancePlaceholder, .dock .presetPlaceholder { background:var(--ink-tint-10); }
+.pricePlaceholder, .balancePlaceholder { width:4.5rem; height:.875rem; }
+.dock .presetPlaceholder { width:12.75rem; height:2.25rem; border-radius:var(--rd-toolbar); }
 .dock .preset.preset { min-width:12.75rem; font-size:inherit; white-space:nowrap; background:var(--ink-tint-10); }
 .preset b { margin-inline-start:.25rem; }
 .bolt { color:var(--pink-text); }
@@ -36,14 +39,17 @@
 @media (width > 760px) { :global(html):has(.dock) { scroll-padding-bottom:5rem; } }
 @media (width < 1080px) {
   .dock { gap:.5rem; }
-  .dock .cash.cash { gap:.5rem; padding:0 .25rem; }
+  .dock .cash.cash { min-width:18.5rem; gap:.5rem; padding:0 .25rem; }
 }
 @media (width < 970px) {
+  .dock .cash.cash { min-width:14rem; }
   .dock .quote, .dock .cash .available { display:none; }
 }
 @media (width < 880px) {
-  .dock .preset.preset { min-width:0; }
+  .dock .cash.cash { min-width:12rem; }
+  .dock .preset.preset { min-width:11.5rem; }
+  .dock .presetPlaceholder { width:11.5rem; }
 }
 @media (pointer: coarse) {
-  [data-blast-ui] .dock .launch, .dock .preset.preset, .dock .cash.cash { min-height:44px; min-width:44px; }
+  [data-blast-ui] .dock .launch, .dock .preset.preset, .dock .cash.cash, .dock .presetPlaceholder { min-height:44px; }
 }
