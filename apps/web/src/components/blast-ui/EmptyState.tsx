@@ -4,6 +4,11 @@ import type { ReactNode } from "react";
 import { ListIcon } from "./kit/icons.tsx";
 import styles from "./EmptyState.module.css";
 
+function defaultIcon(role?: "alert" | "status", timing?: "pending" | "settled", page?: boolean, row?: boolean) {
+  if (role === "alert" || timing === "pending" || page || row) return null;
+  return <ListIcon />;
+}
+
 /**
  * The one empty, not-found and read-failure message (System board): a short
  * title, an optional sentence and the next useful action, centred in a quiet
@@ -54,7 +59,7 @@ export function EmptyState({
   timing?: "pending" | "settled";
 }>) {
   const Title = heading ? (`h${heading}` as const) : "p";
-  const cue = icon === undefined && role !== "alert" && timing !== "pending" && !page && !row ? <ListIcon /> : icon;
+  const cue = icon === undefined ? defaultIcon(role, timing, page, row) : icon;
   return (
     <div className={clsx(styles.empty, compact && styles.compact, row && styles.row, page && styles.page, framed && "card", className)} data-empty-state="" data-list-empty={listEmpty ? "" : undefined} data-timing-state={timing} role={role}>
       {illustration ?? (cue ? <span aria-hidden="true" className={styles.icon}>{cue}</span> : null)}

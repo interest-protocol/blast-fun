@@ -87,7 +87,7 @@ export function WalletFiguresSkeleton({ label }: Readonly<{ label: string }>) {
 
 function WalletFigures({ period, pnl, start, daily, failed }: RecordProps) {
   if (!pnl) return failed ? <span role="status">History unavailable</span> : <WalletFiguresSkeleton label="Loading wallet PnL" />;
-  const estimate = period === "all" && pnl && !failed ? pricedTotals(pnl) : null;
+  const estimate = period === "all" && !failed ? pricedTotals(pnl) : null;
   const totals = estimate?.totals ?? readyTotals(pnl);
   if (!totals) return <span role="status">{failed ? "History unavailable" : coverage(pnl)}</span>;
   return <>

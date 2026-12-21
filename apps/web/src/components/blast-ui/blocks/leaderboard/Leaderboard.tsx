@@ -762,6 +762,21 @@ function Body({
   return <EmptyState title="No ranked accounts yet" />;
 }
 
+function boardView(draft: string, query: BoardQuery, loaded?: Loaded, failedQuery?: BoardQuery) {
+  // Keep a page turn or refresh in place. A different search, including
+  // clearing the field, needs its own layout as soon as the draft changes.
+  const search = draft.trim();
+  const data = loaded?.query.search === search ? loaded.data : undefined;
+  const current = !!loaded && same(loaded.query, query);
+  const failed = !!failedQuery && same(failedQuery, query) && query.search === search;
+  const error = failed && !current
+    ? loaded ? "Can’t load accounts" : "Can’t load rankings"
+    : undefined;
+  const podium = data ? !data.search && data.page === 1 : !search;
+  const showTools = !!(search || query.search) || (loaded ? loaded.data.global_total > 0 : !failed);
+  return { search, data, current, failed, error, podium, showTools };
+}
+
 export function Leaderboard({
   load = traders,
   loadAccount = accountScores,
@@ -848,20 +863,11 @@ export function Leaderboard({
     };
   }, [attempt, load, query]);
 
-  // Keep a page turn or refresh in place. A different search, including
-  // clearing the field, needs its own layout as soon as the draft changes.
-  const search = draft.trim();
-  const data = loaded?.query.search === search ? loaded.data : undefined;
-  const current = !!loaded && same(loaded.query, query);
-  const failed = !!failedQuery && same(failedQuery, query) && query.search === search;
-  const error = failed && !current
-    ? loaded ? "Can’t load accounts" : "Can’t load rankings"
-    : undefined;
+  const { search, data, current, failed, error, podium, showTools } = boardView(draft, query, loaded, failedQuery);
   function again() {
     fail(undefined);
     retry((i) => i + 1);
   }
-  const podium = data ? !data.search && data.page === 1 : !search;
   const selected = data?.traders.find((t) => t.key === openKey);
   function select(t: HomeTrader) {
     focus(t === selected ? undefined : t.key);
@@ -882,7 +888,6 @@ export function Leaderboard({
     ask({ search: query.search, page });
     start.current?.scrollIntoView({ block: "start" });
   }
-  const searching = !!(search || query.search);
   return (
     <div data-kit="" className={styles.page}>
       <div className={styles.main}>
@@ -896,7 +901,7 @@ export function Leaderboard({
             <div className={styles.overtake}>{pass}</div>
           )}
         </div>
-        {(searching || (loaded ? loaded.data.global_total > 0 : !failed)) && (
+        {showTools && (
           <Tools {...{ data, failed, draft, edit, searchNow, start }} />
         )}
         {failed && data && current && (

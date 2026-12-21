@@ -70,17 +70,19 @@ function Receipt({ p, t, label, resolving, shareUrl }: Props & { label: string; 
   }, useAppQueryClient());
   const [format, setFormat] = useState<"video" | "png">("video");
   const replay = useMemo(() => saleReplay({ p, t }, label, history.data ?? null), [p, t, label, history.data]);
-  const playable = (!saleHour || !history.isPending) && canPlay(replay);
+  const loadingReplay = !!saleHour && history.isPending;
+  const pending = !!resolving || history.isFetching;
+  const playable = !loadingReplay && canPlay(replay);
   const video = playable && format === "video";
   return <div className={styles.tradeCard}>
-    {saleHour && history.isPending && <SkeletonRegion label="Loading replay">
+    {loadingReplay && <SkeletonRegion label="Loading replay">
       <SkeletonBox className={styles.formatSlot} />
     </SkeletonRegion>}
     {playable && <Seg fit aria-label="Card format" items={formats} value={format} onValueChange={setFormat} />}
-    <div className={styles.artFit}>{video ? <PnlReplayCard replay={replay} /> : <PnlReplayArt replay={replay} progress={saleHour && history.isPending ? 0 : 1} />}</div>
+    <div className={styles.artFit}>{video ? <PnlReplayCard replay={replay} /> : <PnlReplayArt replay={replay} progress={loadingReplay ? 0 : 1} />}</div>
     {history.isError && <KitButton size="sm" onClick={() => void history.refetch()}>Retry replay</KitButton>}
-    {attributed && <ExportActions owner={!!owner} key={hashKey([owner, t.position, replay, !!resolving || history.isFetching])} initialReplay={replay} url={shareUrl}
-      video={video} pending={!!resolving || history.isFetching} />}
+    {attributed && <ExportActions owner={!!owner} key={hashKey([owner, t.position, replay, pending])} initialReplay={replay} url={shareUrl}
+      video={video} pending={pending} />}
   </div>;
 }
 

@@ -824,7 +824,7 @@ function useIntervalTransition(view: ChartViewControls) {
   return { retained, choose };
 }
 
-function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
+function useCompactLayout() {
   const coin = useContext(ChartCoin);
   const small = usePhoneLayout();
   // The terminal can resolve its width while the streamed chart is still waiting for its seed.
@@ -834,6 +834,11 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const phone = tools !== null || small;
   const pageRanges = useContext(CoinPageRanges) !== null;
   const ranges = pageRanges || (phone && coin !== null);
+  return { tools, phone, pageRanges, ranges };
+}
+
+function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
+  const { tools, phone, pageRanges, ranges } = useCompactLayout();
   const { traders, creator, allVenues } = useChartTraders(view.keepContext);
   const [visible, setVisible] = useState(true);
   const minTrade = useMinTradeChoice();

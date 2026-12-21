@@ -336,17 +336,22 @@ function AggregatorSwap({ state, ended, flipTo, retryRoute }: Readonly<{
   return <SwapView controls={shown} state={state} />;
 }
 
+function usePickerSearch({ picking, active, marketFeedback }: ViewState) {
+  const query = picking?.query.trim() ?? "";
+  const settled = useSettledQuery(query, active && picking !== null);
+  const search = useSearchResults(settled, active && query === settled);
+  const searchResults = query === settled && (search.isSuccess || search.data?.length) ? search.data ?? null : null;
+  const pickerFeedbackState = query === "" ? marketFeedback
+    : query === settled && !search.isSuccess ? pickerFeedback(search, "Search didn’t load.") : undefined;
+  return { searchResults, pickerFeedbackState };
+}
+
 function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state: ViewState }>) {
   const { active, onClose, markets, trending, recent, onRecent, held, pair, setPair, field, setField, picking, setPicking } = state;
   const { amountsHidden } = useShellPrefs();
   const choosingLocked = controls.locked || controls.waiting;
 
-  const query = picking?.query.trim() ?? "";
-  const settled = useSettledQuery(query, active && picking !== null);
-  const search = useSearchResults(settled, active && query === settled);
-  const searchResults = query === settled && (search.isSuccess || search.data?.length) ? search.data ?? null : null;
-  const pickerFeedbackState = query === "" ? state.marketFeedback
-    : query === settled && !search.isSuccess ? pickerFeedback(search, "Search didn’t load.") : undefined;
+  const { searchResults, pickerFeedbackState } = usePickerSearch(state);
 
   const pairFor = (side: SwapSide) => ({
     current: side === "pay" ? pair.pay.coinType : pair.get?.coinType ?? null,

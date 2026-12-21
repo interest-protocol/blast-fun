@@ -150,6 +150,14 @@ function EmptyReceipts({ combined, more, routed }: Readonly<{
   return <EmptyState compact icon={<HistoryIcon />} role="status" title={title} />;
 }
 
+function receiptsLoaded({ direct, routes, combined }: ReturnType<typeof useReceipts>, waiting: boolean) {
+  return !waiting && direct.isSuccess && (!combined || routes.isSuccess);
+}
+
+function PendingReceipts({ label, hasTrades }: { label: string; hasTrades: boolean }) {
+  return hasTrades ? <PendingStatus label={label} /> : <SkeletonRows label={label} count={3} />;
+}
+
 export function WalletHistory(props: Props) {
   const { address } = props;
   const [source, setSource] = useState<(typeof sources)[number]["value"]>("blast");
@@ -157,13 +165,12 @@ export function WalletHistory(props: Props) {
   const { direct, routes, combined } = queries;
   const { groups, more, older, waiting, routed } = receiptWindow(queries, props);
   const listKey = [address, source, props.cut, props.start, props.end, queries.directHidden, queries.routeHidden].join(".");
-  const pendingLabel = direct.isPending ? "Loading trades" : "Checking swap receipts";
-  const loaded = !waiting && direct.isSuccess && (!combined || routes.isSuccess);
+  const loaded = receiptsLoaded(queries, waiting);
   const sourcePicker = <Seg aria-label="Trade source" className={toolbar.control} items={sources} fit value={source}
     onValueChange={value => { props.pin?.(); setSource(value); }} />;
   return <>
     <ReceiptList scope={listKey} icons={props.icons} groups={groups} address={address} source={sourcePicker} more={!loaded || more || older}>
-      {waiting && (groups.length ? <PendingStatus label={pendingLabel} /> : <SkeletonRows label={pendingLabel} count={3} />)}
+      {waiting && <PendingReceipts hasTrades={groups.length > 0} label={direct.isPending ? "Loading trades" : "Checking swap receipts"} />}
       <ReceiptStatus {...queries} />
       {combined && !queries.routeHidden && routes.data && <div className={research.routeTools}>
         {older && <RoutePages queries={queries} scope={props} />}

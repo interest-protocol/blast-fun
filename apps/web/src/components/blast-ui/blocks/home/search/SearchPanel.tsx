@@ -92,6 +92,14 @@ function SearchFeedback({ topic, typed, onClear, onRetry, error }: Pick<SearchPa
 /** The option id of row `index`, for `aria-activedescendant`. */
 export const searchOptionId = (listId: string, index: number) => `${listId}-o-${index}`;
 
+function searchStatus({ typed, topic, hot, hotPending, groups, loading }: Pick<SearchPanelProps, "typed" | "topic" | "hot" | "hotPending" | "groups" | "loading">) {
+  // The cards are results too: a strip of them is never "nothing matched".
+  const shownHot = typed ? [] : hot ?? [];
+  const waitingForHot = hotPending && !typed && (topic === "all" || topic === "coins") && !shownHot.length;
+  const none = !waitingForHot && !loading && shownHot.length === 0 && groups.every((group) => group.rows.length === 0);
+  return { shownHot, waitingForHot, none };
+}
+
 /**
  * The contents of Home's Search dialog: topic tabs, the grouped results as a listbox
  * (Recent, then Coins or Trending, People and Posts), the board's "Try a ticker or a name" when
@@ -103,10 +111,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
   const scrollToOption = useCallback((node: HTMLAnchorElement | null) => {
     if (node?.id === activeId) node.scrollIntoView?.({ block: "nearest" });
   }, [activeId]);
-  // The cards are results too: a strip of them is never "nothing matched".
-  const shownHot = typed ? [] : hot ?? [];
-  const waitingForHot = hotPending && !typed && (topic === "all" || topic === "coins") && !shownHot.length;
-  const none = !waitingForHot && !loading && shownHot.length === 0 && groups.every((group) => group.rows.length === 0);
+  const { shownHot, waitingForHot, none } = searchStatus({ typed, topic, hot, hotPending, groups, loading });
   let n = shownHot.length;
   return (
     <div className={styles.panel}>
