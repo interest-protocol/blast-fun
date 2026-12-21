@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
 import { warmCoinChart } from "#web/components/charts/kline/coin-renderer.ts";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useFirstCoinTap } from "./app-home/use-first-coin-tap";
 import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
@@ -23,6 +23,7 @@ import { PORTFOLIO_LOADING } from "#web/components/blast-ui/portfolio.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
+import { ShellSwap } from "./app-home/swap/ShellSwap.tsx";
 import { ShellCorner } from "./ShellCorner.tsx";
 import { shellHeaderSession } from "./use-header-account-state.ts";
 import { ShellPhone } from "./ShellPhone";
@@ -150,6 +151,27 @@ function CreatorAlerts({ viewer, enabled }: Readonly<{ viewer: ShellViewer | nul
   return <CreatorCapAlerts accountId={viewer.accountId} callsign={viewer.callsign} />;
 }
 
+const BoardSettings = dynamic(() => import("./app-home/BoardSettings.tsx"), { ssr: false });
+
+function useBoardPanel(home: boolean) {
+  const [boardPanel, setBoardPanel] = useState<"hotkeys" | "display" | null>(null);
+  const settings = useMemo(() => home ? undefined : {
+    onDisplay: () => setBoardPanel("display"),
+    onHotkeys: () => setBoardPanel("hotkeys"),
+  }, [home]);
+  if (home && boardPanel) setBoardPanel(null);
+  return { settings, panel: home ? null : boardPanel, closePanel: () => setBoardPanel(null) };
+}
+
+function useShellViewer() {
+  const viewer = useSocialViewer();
+  const { account, status, sessionIdentity, message, refresh: refreshAccount } = useSocialAccount();
+  const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
+  const accountId = shellViewer?.accountId ?? null;
+  const watchlistViewerKey = viewerStoreKey(viewer.signedIn, accountId ?? viewer.callsign, viewer.sessionIdentity);
+  return { viewer, shellViewer, accountId, watchlistViewerKey, status, sessionIdentity, message, refreshAccount };
+}
+
 function SocialShellContent({
   banner,
   initialSession = null,
@@ -160,20 +182,17 @@ function SocialShellContent({
   children,
 }: SocialShellProps) {
   const pathname = usePathname();
+  const home = isHomePath(pathname);
   const bridge = useBridge();
   useListTraversal(isHomePath);
   useEffect(() => isHomePath(pathname) ? idleCode(warmCoinChart) : undefined, [pathname]);
-  const viewer = useSocialViewer();
-  const { account, status, sessionIdentity, message, refresh: refreshAccount } = useSocialAccount();
-  const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
-  const accountId = shellViewer?.accountId ?? null;
-  const watchlistViewerKey = viewerStoreKey(viewer.signedIn, accountId ?? viewer.callsign, viewer.sessionIdentity);
+  const { viewer, shellViewer, accountId, watchlistViewerKey, status, sessionIdentity, message, refreshAccount } = useShellViewer();
   const { desktopSession, accountFailure, headerActions, headerSession, previewAvatar } = useSocialHeader({
     pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message, refreshAccount,
   });
   const warmSettings = useAccountSettingsSync(accountId, viewer.getAccessToken);
   const portfolio = useShellPortfolio({
-    enabled: viewer.signedIn && !isHomePath(pathname) && !isLaunchOrProfile(pathname),
+    enabled: viewer.signedIn && !home && !isLaunchOrProfile(pathname),
     accountId,
     getAccessToken: viewer.getAccessToken,
   });
@@ -192,6 +211,7 @@ function SocialShellContent({
   // R3-55: the one trade path (quote and swap) every trading surface runs. Not gated on the presale
   // deployment: the route builds, and the wallet pays when Blast cannot sponsor.
   const trade = useTradeHost({ balances });
+  const { settings, panel, closePanel } = useBoardPanel(home);
   const overlays = useMemo(
     () => ({ ...commit.overlays, claimPath: claim.claimPath, tradeKit: trade.tradeKit }),
     [claim.claimPath, commit.overlays, trade.tradeKit],
@@ -206,12 +226,12 @@ function SocialShellContent({
     <CreatorAlerts viewer={shellViewer} enabled={Boolean(claim.claimPath)} />
     <HeldBalanceProvider>
     <HeaderProfilePreview value={previewAvatar}>
-    <HeaderExtrasProvider>
+    <HeaderExtrasProvider settings={settings}>
     <AppShell
       phoneChrome={<ShellPhone trading={trading} />}
       desktopHeader={
         <ShellDesktopHeader
-          home={isHomePath(pathname)}
+          home={home}
           session={desktopSession}
           accountFailure={accountFailure}
           onAccountMenuOpen={warmSettings}
@@ -221,11 +241,11 @@ function SocialShellContent({
         />
       }
       desktopDock={<ShellCorner />}
-      homeHeader={isHomePath(pathname)}
+      homeHeader={home}
       headerActions={headerActions}
       accountMenuItems={(closeMenu) => <AccountSwitchItems closeMenu={closeMenu} />}
       renderAvatar={renderAccountAvatar}
-      aside={isHomePath(pathname) ? null : rail}
+      aside={home ? null : rail}
       asideMini={<TrendingCoinStrip />}
       banner={banner}
       bridge={bridge}
@@ -238,6 +258,9 @@ function SocialShellContent({
           <WalletLinkHost key={`link-${watchlistViewerKey}`} />
           <WalletUnlinkHost key={watchlistViewerKey} />
           <SearchSheet trading={trading} />
+          {panel && <BoardSettings panel={panel} close={closePanel}
+            walletReady={desktopSession.accountState === "signed-in" && !desktopSession.switchingWallet} />}
+          {!home && <ShellSwap key={`swap-${watchlistViewerKey}`} />}
           <CoinsOverlay />
           <CelebrationHost />
           <LiveQueries />

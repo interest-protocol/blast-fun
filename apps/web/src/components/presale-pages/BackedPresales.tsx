@@ -10,7 +10,7 @@ import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { usePresaleClaims } from "#web/components/social/claim/ClaimButton.tsx";
-import { PresaleRowsSkeleton } from "./PresalesSkeleton";
+import { ClaimRowsSkeleton } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
 import { cx } from "./cx";
 
 export function BackedPresales({ now, onBrowse }: Readonly<{ now: number; onBrowse?: () => void }>) {
@@ -20,9 +20,10 @@ export function BackedPresales({ now, onBrowse }: Readonly<{ now: number; onBrow
   const claims = usePresaleClaims(useShellClaimPath(), { toastRefusals: true });
   const positions = useMePresales(!claims.walletPending, true, claims.wallet ?? undefined);
   const pending = !hydrated || viewer.sessionPending || claims.walletPending || positions.status === "loading";
+  const classes = { list: cx("backed-positions"), row: cx("backed-position") };
   let content: ReactNode;
   if (pending) {
-    content = <PresaleRowsSkeleton />;
+    content = <ClaimRowsSkeleton classes={classes} compact={false} label="Loading backed presales" />;
   } else if (!viewer.signedIn) {
     content = (
       <EmptyState icon={<HelmetMark />} action={<SignInLink className={cx("btn btn-soft btn-sm")} />} framed title="Sign in to see the presales you’ve backed" />
@@ -36,7 +37,7 @@ export function BackedPresales({ now, onBrowse }: Readonly<{ now: number; onBrow
       </EmptyState>
     );
   } else if (positions.status === "ready" && positions.value.positions.length) {
-    content = <PositionsList classes={{ list: cx("backed-positions"), row: cx("backed-position") }} claims={claims} hidden={hidden} nowMs={now} positions={positions.value.positions} />;
+    content = <PositionsList classes={classes} claims={claims} hidden={hidden} nowMs={now} positions={positions.value.positions} />;
   } else {
     content = <EmptyState action={onBrowse && <Button onClick={onBrowse} size="sm" variant="ghost">Browse presales</Button>} framed icon={<HelmetMark />} title="No backed presales yet" />;
   }

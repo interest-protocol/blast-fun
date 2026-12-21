@@ -5,7 +5,7 @@ import { prefersReducedMotion } from "../../use-shell-prefs.ts";
 import { ChevronDownIcon } from "../../kit/icons.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 
-import { HomeDisplay } from "../../controls.ts";
+import { HomeDisplay, type DisplaySettings } from "../../controls.ts";
 import { use, type ReactNode } from "react";
 import { KitDialog, KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup } from "../../kit/KitSheet.tsx";
@@ -14,13 +14,13 @@ import styles from "./Display.module.css";
 
 export function TopToggle() {
   const display = use(HomeDisplay);
-  return display && <KitButton variant="text" className={styles.toggle} type="button" aria-expanded={display.top} onClick={() => {
+  return display && <KitButton variant="text" className={styles.toggle} type="button" title="Top 10 and recent buys" aria-expanded={display.top} onClick={() => {
     // The trigger sticks to the viewport while the ranking strip lives at the top of the board.
     if (!display.top && window.scrollY > 0) window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" });
     display.setTop(!display.top);
   }}>
     <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M1 12l5-5 3 3 6-7m-5 0h5v5" /></svg>
-    {display.tape ? "Trades" : "Top 10"}
+    Top 10
     <ChevronDownIcon />
   </KitButton>;
 }
@@ -30,15 +30,10 @@ export function TopCoins({ children }: Readonly<{ children: ReactNode }>) {
   return display && <Collapse open={display.top} keepMounted={false}>{children}</Collapse>;
 }
 
-export function TopChoice() {
-  const display = use(HomeDisplay);
-  return display && <Seg fit aria-label="Show above launches" value={display.tape ? "tape" : "top"}
-    items={[{ value: "top", label: "Top 10" }, { value: "tape", label: "Trade tape" }]}
-    onValueChange={(value) => display.setTape(value === "tape")} />;
-}
-
-export function DisplayMenu({ children, phone = false }: { children?: ReactNode; phone?: boolean }) {
-  const display = use(HomeDisplay);
+export function DisplayMenu({ children, phone = false, settings }: Readonly<{
+  children?: ReactNode; phone?: boolean; settings?: DisplaySettings;
+}>) {
+  const display = settings ?? use(HomeDisplay);
   if (!display) return children;
   const panel = (
     <div className={styles.panel}>

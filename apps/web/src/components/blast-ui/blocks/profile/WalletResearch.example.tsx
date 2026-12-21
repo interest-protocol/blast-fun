@@ -1,6 +1,6 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
 import { ExampleWalletSummary } from "./WalletResearch.example.client.tsx";
-import { WalletChart, WalletResults } from "./WalletResearch.tsx";
+import { WalletChart, WalletFiguresSkeleton, WalletResults } from "./WalletResearch.tsx";
 
 const start = 1_800_000_000_000;
 const daily = ["0.00", "1.00", null, "-3.00", "-2.00", "1.00", "2.00", "3.00"];
@@ -13,6 +13,7 @@ const pnl = {
 } as const;
 
 const examples: KitExample[] = [
+  { id: "wallet-summary-loading", title: "Loading wallet PnL", frame: "both", height: 180, render: () => <WalletFiguresSkeleton period="1m" label="Loading wallet PnL" /> },
   { id: "wallet-summary", title: "One week of Blast trades", frame: "both", height: 460,
     render: () => <ExampleWalletSummary period="1w" pnl={{ ...pnl, assets: [...pnl.assets] }} start={start} daily={daily} failed={false} hidden={false} /> },
   { id: "wallet-chart", title: "Missing daily price", frame: "both", height: 200,

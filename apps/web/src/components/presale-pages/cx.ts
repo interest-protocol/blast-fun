@@ -50,5 +50,11 @@ export const presaleSlots = {
   saleRow: "card srow2",
   tileLink: "tile-link",
   tradingChartLoading: "trading-chart-loading",
+  waitingMark: "waiting-mark",
+  waitingProgress: "waiting-progress",
+  presaleRows: "rows2",
+  presaleGrid: "presale-grid",
+  tileCover: "tile-cover",
+  calEvents: "cal-events",
   watchlist: "watchlist",
 } as const;

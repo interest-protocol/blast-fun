@@ -7,10 +7,11 @@ import { isValidElement } from "react";
 // The Next catalog enumerates and calls the render functions
 // on the server. Stop at the client module just as the frame's bundler does.
 test("leaderboard catalog entries pass only data across the client boundary", async (t) => {
-  const boundary = new URL("./Leaderboard.example.client.tsx", import.meta.url);
+  const boundaries = ["./Leaderboard.example.client.tsx", "./trades.example.client.tsx"].map(path => new URL(path, import.meta.url));
   const hooks = registerHooks({
     load(url, context, next) {
-      if (url !== boundary.href) return next(url, context);
+      const boundary = boundaries.find(candidate => candidate.href === url);
+      if (!boundary) return next(url, context);
       assert.match(readFileSync(boundary, "utf8"), /^["']use client["']/);
       return {
         shortCircuit: true,

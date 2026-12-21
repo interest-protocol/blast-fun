@@ -1,0 +1,30 @@
+.page {
+  max-inline-size: calc(var(--page-max) + 2 * var(--page-gutter));
+  margin-inline: auto;
+  padding-inline: var(--page-gutter);
+  padding-block-end: env(safe-area-inset-bottom, 0px);
+  color: var(--ink);
+  background: var(--bg);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 4rem;
+}
+
+.bar a {
+  display: grid;
+  place-items: center start;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+
+.bar svg { inline-size: 2rem; }
+.bar a path { fill: var(--pink); }
+
+@media (max-width: 760px) {
+  .bar { min-block-size: 3rem; }
+  .bar button { min-block-size: 44px; min-inline-size: 44px; }
+}

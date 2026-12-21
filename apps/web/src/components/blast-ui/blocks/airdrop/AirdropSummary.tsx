@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { NO_VALUE } from "@blast/core/lib/format.ts";
 
 import { CoinMark } from "../../CoinMark.tsx";
@@ -28,8 +28,8 @@ export function AirdropSummary({ coin = null, headline, note, tone = "muted", pr
   transactions: string | null;
   /** Approvals an external wallet asks for (one per transaction); null when the wallet signs without asking. */
   approvals?: number | null;
-  /** "up to 0.42 SUI", "Estimating", or null before there is anything to estimate. */
-  gas: string | null;
+  /** The gas ceiling, a skeleton while estimating, or null before there is anything to estimate. */
+  gas: ReactNode;
 }>) {
   return (
     <div className={styles.summaryBody}>

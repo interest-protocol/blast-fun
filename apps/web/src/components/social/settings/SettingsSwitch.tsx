@@ -1,5 +1,5 @@
 import { Switch as KitSwitch } from "#web/components/blast-ui/kit/Switch.tsx";
-import clsx from "clsx";
+import { SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import styles from "./SettingsView.module.css";
 
 export function Switch({
@@ -15,12 +15,6 @@ export function Switch({
   busy: boolean;
   disabled?: boolean;
 }>) {
-  if (busy)
-    return (
-      <span
-        aria-hidden="true"
-        className={clsx(styles.skeleton, styles.switchSize)}
-      />
-    );
-  return <KitSwitch aria-label={label} checked={on} disabled={disabled} onCheckedChange={onChange} />;
+  if (busy) return <SkeletonBox className={styles.switchSize} />;
+  return <KitSwitch variant="settings" aria-label={label} checked={on} disabled={disabled} onCheckedChange={onChange} />;
 }

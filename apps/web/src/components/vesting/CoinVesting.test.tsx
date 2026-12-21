@@ -7,6 +7,19 @@ import { VestingCard } from "#web/components/blast-ui/blocks/vesting/VestingCard
 import { row, now, single, unlock } from "#web/components/blast-ui/blocks/vesting/example-data.ts";
 import { JSDOM } from "jsdom";
 
+test("pending vestings reserve schedule rows without exposing a false balance or an action", () => {
+  for (const explore of [true, false]) {
+    const doc = JSDOM.fragment(renderToStaticMarkup(
+      <VestingList rows={undefined} explore={explore} now={now} wallet={null} />,
+    ));
+    const pending = doc.querySelector('[role="status"][aria-busy="true"][data-list-pending]');
+    assert.equal(pending?.getAttribute("aria-label"), "Loading vestings");
+    assert.equal(pending?.querySelectorAll(":scope > [aria-hidden=true] dl").length, 3);
+    assert.equal(doc.querySelector("a, button, article"), null);
+    assert.equal(doc.querySelector("div")?.hasAttribute("data-explore"), explore);
+  }
+});
+
 test("the holder shortcut discloses partial tags and never treats unclaimed funds as locked", () => {
   const panel = renderToStaticMarkup(<CoinVestingSummary rows={[row, row]} now={now} partial
     aggregate={{ made: true, receives: false, remaining: "200000000000" }} open={() => undefined} />);

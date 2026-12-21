@@ -4,8 +4,12 @@ import { lazy, Suspense, useState, useSyncExternalStore, type ReactNode } from "
 import { shortAddress } from "@blast/core/web/format.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { PositionListSkeleton } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { WalletResults } from "#web/components/blast-ui/blocks/profile/WalletResearch.tsx";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
+import { PresaleRowsSkeleton } from "#web/components/presale-pages/PresalesSkeleton.tsx";
+import { WalletFiguresSkeleton, WalletResults } from "#web/components/blast-ui/blocks/profile/WalletResearch.tsx";
 import research from "#web/components/blast-ui/blocks/profile/WalletResearch.module.css";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { useQuery } from "@tanstack/react-query";
@@ -15,7 +19,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { OwnPositions, PublicPositions, type PositionPortfolio } from "./ProfilePositions.tsx";
-import { ProfileSales, useProfileSales } from "./ProfileTrades.tsx";
+import { ProfileSales, SalesSkeleton, useProfileSales } from "./ProfileTrades.tsx";
 import { WalletHistory } from "./WalletHistory.tsx";
 import { pricedTotals } from "#web/components/blast-ui/blocks/profile/pnl-model.ts";
 import { receiptDay, utc } from "#web/components/blast-ui/blocks/profile/wallet-research.ts";
@@ -82,7 +86,8 @@ function preferProfile(account: SocialPnl, wallet: SocialPnl) {
 function ProfileReceipts({ address, pnl, pin, refresh, period }: Pick<Props, "period"> & Readonly<{ address: string; pnl: SocialPnl; pin: () => void; refresh?: () => void }>) {
   const { as_of_ms, checkpoint } = pnl.wallet_sync;
   const interval = period && period.range !== "all" ? period.result : undefined;
-  if (interval && interval.status !== "ready") return <ProfileListNote>{interval.status === "loading" ? "Loading…" : "Period unavailable"}</ProfileListNote>;
+  if (interval?.status === "loading") return <SkeletonRows label="Loading trades" count={3} />;
+  if (interval && interval.status !== "ready") return <ProfileListNote>Period unavailable</ProfileListNote>;
   const slice = interval?.value;
   if (!as_of_ms || !checkpoint) return <ProfileListNote>Cutoff unavailable</ProfileListNote>;
   const end = Math.min(as_of_ms, slice?.end_ms ?? as_of_ms);
@@ -171,7 +176,7 @@ function RecordArea({ wallet, record, trades, own }: Pick<Props, "record" | "tra
   const { addresses, selected, choose, address, content, query, cut } = wallet;
   const pending = query.isError
     ? <KitButton size="sm" onClick={() => void query.refetch()}>Retry wallet</KitButton>
-    : <ProfileListNote>Checking wallet…</ProfileListNote>;
+    : <WalletFiguresSkeleton label="Checking wallet" />;
   const snapshot = cut ? { status: "ready" as const, value: cut.pnl } : trades?.pnl ?? { status: "none" as const };
   return <div className={address ? research.record : cut && !own ? research.account : styles.overview}>
     {(addresses.length > 1 || (!own && addresses.length === 1)) && <SelectField className={research.scope} aria-label="Profile or trading wallet" variant="toolbar"
@@ -197,14 +202,14 @@ function AccountTrades({ wallet, sales, ...props }: Props & { wallet: Trading; s
   const { verified, cut, addresses } = wallet;
   if (addresses.length === 1 && !verified) return wallet.query.isError
     ? <KitButton size="sm" onClick={() => void wallet.query.refetch()}>Retry wallet</KitButton>
-    : <ProfileListNote>Checking wallet…</ProfileListNote>;
+    : <SkeletonRows label="Checking wallet" count={3} />;
   if (cut) return <>
     <ProfileReceipts key={cut.address} {...cut} />
     {(!props.period || props.period.range === "all") && <AccountSalesDetails {...props} sales={sales} />}
   </>;
   if (props.period && props.period.range !== "all") return <ProfileListNote>Trade period unavailable</ProfileListNote>;
   if (verified && props.own) {
-    if (props.trades?.pnl.status === "loading") return <ProfileListNote>Loading…</ProfileListNote>;
+    if (props.trades?.pnl.status === "loading") return <SkeletonRows label="Loading trades" count={3} />;
     return <>
       <ProfileListNote>Latest trades · PnL cutoff unavailable</ProfileListNote>
       <WalletHistory key={verified} address={verified} />
@@ -226,7 +231,7 @@ export function ProfileTabs(props: Props) {
   return <>
     <RecordArea own={props.own} wallet={wallet} record={props.record} trades={props.trades} />
     <ActivityTabs {...activity}>
-      {props.loading && <ProfileListNote>Reading {section}…</ProfileListNote>}
+      {props.loading && <SectionSkeleton section={section} own={props.own} />}
       {section === "cards" && props.crewCard}
       {!checking && !props.loading && <>
         <ActivePanel wallet={wallet} {...props} sales={sales} section={section} />
@@ -244,17 +249,23 @@ function AccountSalesDetails({ callsign, sales, trades, nowMs }: Props & { sales
   </details>;
 }
 
+function SectionSkeleton({ section, own }: Readonly<{ section: Section; own: boolean }>) {
+  if (section === "positions") return <PositionListSkeleton action={own} />;
+  if (section === "trades") return <SalesSkeleton />;
+  return <SkeletonRows label={`Loading ${section}`} count={3} />;
+}
+
 function LaunchPanel({ wallet, sales, own }: Readonly<{ wallet: Trading; sales: Sales; own: boolean }>) {
   const { verified, addresses, query } = wallet;
   const created = own && !wallet.selected;
   return <div className={research.launches}>
     {verified ? <WalletLaunches address={verified} bondingOnly={created} /> :
       sales.isError || query.isError ? <KitButton size="sm" onClick={() => void (sales.isError ? sales : query).refetch()}>Retry wallets</KitButton> :
-      <p className={research.empty}>{addresses.length > 1 ? "Choose a trading wallet" :
-        sales.isFetching || addresses.length ? "Checking wallets…" : "No public trading wallet"}</p>}
+      addresses.length <= 1 && (sales.isFetching || addresses.length > 0) ? <SkeletonRows label="Checking wallets" count={3} /> :
+      <EmptyState compact title={addresses.length > 1 ? "Choose a trading wallet" : "No public trading wallet"} />}
     {created && <section>
       <h3>Presales</h3>
-      <Suspense fallback={<ProfileListNote>Loading…</ProfileListNote>}><CreatedPresales /></Suspense>
+      <Suspense fallback={<PresaleRowsSkeleton />}><CreatedPresales /></Suspense>
     </section>}
   </div>;
 }

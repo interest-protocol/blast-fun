@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { APP_HOME_PREFS_COOKIE, appHomePrefsCookieLine, FOLLOWING_LINK_KEYS, isFollowingLink, parseAppHomePrefs, withFollowingLink, type AppHomePrefs } from "./app-home-model";
+import { APP_HOME_DEFAULT_PREFS, APP_HOME_PREFS_COOKIE, appHomePrefsCookieLine, FOLLOWING_LINK_KEYS, isFollowingLink, parseAppHomePrefs, withFollowingLink, type AppHomePrefs } from "./app-home-model";
 
 /**
  * Whether Home has mounted in this tab. The first mount hydrates the server's HTML, so it starts from
@@ -64,6 +64,17 @@ function dropFollowingLink(): void {
   } catch {
     spentLink = window.location.href;
   }
+}
+
+/** Read the latest Home choices when editing density off the board. Leave the current route alone. */
+export function useBoardDensity() {
+  const [focus, update] = useState(() => Boolean(cookiePrefs(APP_HOME_DEFAULT_PREFS).focus));
+  function setFocus(next: boolean) {
+    update(next);
+    writePrefs({ ...cookiePrefs(APP_HOME_DEFAULT_PREFS), focus: next });
+    mounted = true;
+  }
+  return { focus, setFocus };
 }
 
 function writePrefs(prefs: AppHomePrefs): void {

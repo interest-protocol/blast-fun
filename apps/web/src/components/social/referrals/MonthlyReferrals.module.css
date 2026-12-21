@@ -1,3 +1,5 @@
+.month { composes: surface from "../../blast-ui/FadeCard.module.css"; }
+
 .months {
   display: grid;
   gap: var(--s2);

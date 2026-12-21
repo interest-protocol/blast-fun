@@ -7,8 +7,8 @@ import { installNoopCanvas, installTestDom, waitFor } from "../../../../test/fix
 const dom = installTestDom();
 installNoopCanvas(dom);
 const { act } = await import("react");
-const { createRoot } = await import("react-dom/client");
-const { renderToStaticMarkup } = await import("react-dom/server");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
+const { renderToStaticMarkup, renderToString } = await import("react-dom/server");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const hook = registerHooks({ resolve(specifier, context, next) {
   if (specifier === "./TradingViewChart" && context.parentURL?.endsWith("/charts/PoolCandleChart.tsx")) return {
@@ -686,6 +686,40 @@ test("phone overlays ignore desktop graduation, allow individual lines and reset
     for (const key of ["own-trades", "key-ath", "key-graduation", "phone-key-graduation", "key-entry", "dev-trades", "wallet-tags", "large-trades", "smart-money", "trader-marks", "average-levels", "min-trade"]) {
       window.localStorage.removeItem("blast.coin-chart." + key);
     }
+  }
+});
+
+test("a streamed chart hydrates after the outer terminal has selected the phone toolbar", async () => {
+  const { CoinPageRanges, CoinChartToolsOpen } = await import("../../blast-ui/blocks/coin/coin-returns.ts");
+  const controls = { interval: "5m", range: "all" } as const;
+  const chart = (panel: boolean | null) => <AppRouterContext value={{ push() {} } as never}>
+    <CoinChartToolsOpen value={panel}>
+      <CoinPageRanges value={{}}>
+        <ChartView compact
+          source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+          state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
+          controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
+          onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+      </CoinPageRanges>
+    </CoinChartToolsOpen>
+  </AppRouterContext>;
+  const container = document.body.appendChild(document.createElement("div"));
+  container.innerHTML = renderToString(chart(null));
+  const frame = container.querySelector("[data-compact-chart]");
+  const errors: unknown[] = [];
+  let root: ReturnType<typeof hydrateRoot> | undefined;
+  try {
+    await act(async () => {
+      root = hydrateRoot(container, chart(false), { onRecoverableError: error => errors.push(error) });
+    });
+    assert.deepEqual(errors, []);
+    assert.ok(frame && frame === container.querySelector("[data-compact-chart]"));
+    assert.ok(frame.querySelector('[data-coin-panel="closed"] [data-phone-tools]'));
+    await act(async () => root?.render(chart(true)));
+    assert.ok(frame.querySelector('[data-coin-panel="open"] [data-interval-menu]'));
+  } finally {
+    await act(async () => root?.unmount());
+    container.remove();
   }
 });
 

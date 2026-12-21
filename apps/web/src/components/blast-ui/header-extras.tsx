@@ -23,12 +23,14 @@ export type HeaderExtras = Readonly<{
   railKeys?: Readonly<{ launch: string; swap: string; search: string; help: string }>;
   payKey?: string;
   portfolioKey?: string;
-  /** Opens the board's Hotkeys sheet from the rail; absent where there is no board. */
+  /** Opens the board’s Hotkeys sheet. */
   onHotkeys?: () => void;
   onDisplay?: () => void;
   displayKey?: string;
   /** Home's money (balance pill, drawer and ⚡ Preset); the shell draws its own on every other page. */
   money?: ReactNode;
+  /** Profile supplies the matching trading dock from the same portfolio read. */
+  dock?: ReactNode;
   /** A page's back link. */
   lead?: ReactNode;
   prices?: PriceStatus;
@@ -41,17 +43,21 @@ const NONE: HeaderExtras = Object.freeze({ buy: null });
 const ExtrasContext = createContext<HeaderExtras>(NONE);
 const PublishContext = createContext<((extras: HeaderExtras | null) => void) | null>(null);
 
-export function HeaderExtrasProvider({ children }: Readonly<{ children?: ReactNode }>) {
+export function HeaderExtrasProvider({ children, settings }: Readonly<{
+  children?: ReactNode;
+  settings?: Pick<HeaderExtras, "onDisplay" | "onHotkeys">;
+}>) {
   const [extras, setExtras] = useState<HeaderExtras | null>(null);
   const publish = useMemo(() => (next: HeaderExtras | null) => setExtras(next), []);
+  const value = useMemo(() => settings ? { ...(extras ?? NONE), ...settings } : extras ?? NONE, [extras, settings]);
   return (
     <PublishContext value={publish}>
-      <ExtrasContext value={extras ?? NONE}>{children}</ExtrasContext>
+      <ExtrasContext value={value}>{children}</ExtrasContext>
     </PublishContext>
   );
 }
 
-/** The shell header's view: Home's extras while Home is mounted, nothing anywhere else. */
+/** The shell header's view: the current page’s additions and the shared settings shortcuts. */
 export function useHeaderExtras(): HeaderExtras {
   return use(ExtrasContext);
 }
@@ -63,12 +69,12 @@ export function useHeaderExtras(): HeaderExtras {
  */
 export function usePublishHeaderExtras(extras: HeaderExtras): void {
   const publish = use(PublishContext);
-  const { buy, hint = null, names, railKeys, payKey, portfolioKey, onHotkeys, onDisplay, displayKey, money, lead, prices, soundKey } = extras;
+  const { buy, hint = null, names, railKeys, payKey, portfolioKey, onHotkeys, onDisplay, displayKey, money, dock, lead, prices, soundKey } = extras;
   useEffect(() => {
     if (!publish) return;
-    publish({ buy, hint, names, railKeys, payKey, portfolioKey, onHotkeys, onDisplay, displayKey, money, lead, prices, soundKey });
+    publish({ buy, hint, names, railKeys, payKey, portfolioKey, onHotkeys, onDisplay, displayKey, money, dock, lead, prices, soundKey });
     return () => publish(null);
-  }, [publish, buy, hint, names, railKeys, payKey, portfolioKey, onHotkeys, onDisplay, displayKey, money, lead, prices, soundKey]);
+  }, [publish, buy, hint, names, railKeys, payKey, portfolioKey, onHotkeys, onDisplay, displayKey, money, dock, lead, prices, soundKey]);
 }
 
 /** Lends the shell's header this page's back link, and takes it back when the page goes. */

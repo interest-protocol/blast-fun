@@ -15,7 +15,7 @@ export type LedgerEntry = {
   reason: string;
 };
 
-export const LEDGER_CAP = 17;
+export const LEDGER_CAP = 13;
 
 export const SPACING_LEDGER: readonly LedgerEntry[] = [
   {
@@ -24,7 +24,7 @@ export const SPACING_LEDGER: readonly LedgerEntry[] = [
     selector: "[data-blast-ui] .mn-st",
     property: "top",
     value: "60px",
-    reason: "The phone tabs stick under the 60px phone header (PhoneHeader.module.css, useStuck in PhoneHome.tsx).",
+    reason: "The original kit pins its tabs at 60px. PhoneTabs.module.css uses the shared header height.",
   },
   {
     file: "src/components/blast-ui/kit/kit.css",
@@ -45,34 +45,10 @@ export const SPACING_LEDGER: readonly LedgerEntry[] = [
   {
     file: "src/components/blast-ui/AppShell.module.css",
     media: "",
-    selector: ".rail",
-    property: "--rail-footer-padding",
-    value: "calc((3rem - 1.125rem) / 2)",
-    reason: "Centres the rail's 18px glyphs in its 48px rows.",
-  },
-  {
-    file: "src/components/blast-ui/AppShell.module.css",
-    media: "",
     selector: ".rail .navItem.navItem[data-ui-button]",
     property: "--control-pad",
     value: "calc((3rem - 1.125rem) / 2)",
-    reason: "Centres the rail's 18px icons in its 48px rows, under the logo.",
-  },
-  {
-    file: "src/components/blast-ui/AppShell.module.css",
-    media: "",
-    selector: ".rail .badgeDot",
-    property: "top",
-    value: "calc((var(--rail-row) - 1.125rem) / 2 - 0.5rem)",
-    reason: "Puts the badge on the 18px icon's top edge, whatever the row height.",
-  },
-  {
-    file: "src/components/blast-ui/AppShell.module.css",
-    media: "",
-    selector: ".rail .badgeDot",
-    property: "left",
-    value: "calc((3rem + 1.125rem) / 2 - 0.5rem)",
-    reason: "Puts the badge on the centred 18px icon's right edge.",
+    reason: "Centres the rail's 18px icons in its 48px rows.",
   },
   {
     file: "src/components/blast-ui/AppShell.module.css",
@@ -104,7 +80,7 @@ export const SPACING_LEDGER: readonly LedgerEntry[] = [
     selector: ".nav",
     property: "padding",
     value: "0 calc((3rem - 1.125rem) / 2)",
-    reason: "Centres the rail's 18px icons in its 48px rows, under the logo.",
+    reason: "Centres the rail's 18px icons in its 48px rows.",
   },
   {
     file: "src/components/blast-ui/blocks/home/desktop/DesktopRail.module.css",
@@ -112,7 +88,7 @@ export const SPACING_LEDGER: readonly LedgerEntry[] = [
     selector: ".rail .nav",
     property: "padding",
     value: "0 calc((3rem - 1.125rem) / 2)",
-    reason: "Centres the rail's 18px icons in its 48px rows, under the logo.",
+    reason: "Centres the rail's 18px icons in its 48px rows.",
   },
   {
     file: "src/components/blast-ui/blocks/home/desktop/DesktopRail.module.css",
@@ -137,14 +113,6 @@ export const SPACING_LEDGER: readonly LedgerEntry[] = [
     property: "width",
     value: "2.125rem",
     reason: "The helmet artwork keeps its 3:2 aspect at 23px high (34 x 23).",
-  },
-  {
-    file: "src/components/blast-ui/AppShell.module.css",
-    media: "",
-    selector: ".railBrand",
-    property: "padding",
-    value: "0 calc((3rem - 2.125rem) / 2)",
-    reason: "Centres the 34px helmet in the rail's 48px column, over the icons below it.",
   },
   {
     file: "src/components/blast-ui/blocks/home/desktop/DesktopRail.module.css",

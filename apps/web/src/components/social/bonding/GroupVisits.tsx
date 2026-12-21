@@ -9,6 +9,7 @@ import { atomsText, atomsValue, shortAddress, shortQty } from "@blast/core/web/f
 import type { LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { CopyControl } from "#web/components/blast-ui/kit/CopyControl.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
@@ -77,7 +78,7 @@ type ReadProps = Readonly<{ coin: string; storageKey: string; units: LinkedUnits
 function ActivityResult({ pending, last, report, units }: Readonly<{
   pending: boolean; last: GroupActivity | undefined; report: VisitReport; units: LinkedUnits;
 }>) {
-  if (pending) return <p role="status">Checking receipts…</p>;
+  if (pending) return <p><SkeletonLine label="Checking receipts" /></p>;
   if (last?.status === "behind") return <p>History is catching up. Your last visit is saved.</p>;
   if (!report.consistent || !last) return <p role="status">History unavailable. Your last visit is saved.</p>;
   return <VisitEvidence report={report} units={units} />;
@@ -118,8 +119,8 @@ function SinceVisit(props: ReadProps) {
       if (read.isFetchNextPageError) void read.fetchNextPage();
       else void read.refetch();
     }}>Retry</KitButton></p>}
-    {read.hasNextPage && report.consistent && !read.isError && <KitButton size="sm" disabled={read.isFetching}
-      onClick={() => void read.fetchNextPage()}>{read.isFetching ? "Loading…" : "Continue history"}</KitButton>}
+    {read.hasNextPage && report.consistent && !read.isError && <KitButton size="sm" loading={read.isFetching} loadingLabel="Loading more receipts"
+      onClick={() => void read.fetchNextPage()}>Continue history</KitButton>}
     {report.gaps.length > 0 && !report.complete && !read.hasNextPage && settled && !reset && <>
       <small>Keep this visit to retry later. Starting from this map skips the missing history for future comparisons.</small>
       <KitButton variant="line" size="sm" onClick={() => { store.save(); setReset(true); }}>Start from this map</KitButton>

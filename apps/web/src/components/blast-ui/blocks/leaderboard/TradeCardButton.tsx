@@ -3,6 +3,7 @@
 import { lazy, Suspense, useState } from "react";
 import type { SmartMoneyFill } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
+import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import toolbar from "../../kit/Toolbar.module.css";
 import type { CardOwner } from "./card-session.ts";
@@ -25,7 +26,17 @@ export function TradeCardButton({ p, t }: Readonly<{ p: CardOwner; t: SmartMoney
   const mobile = usePhoneLayout();
   const Modal = mobile ? KitSheet : KitDialog;
   const [cardOpen, setCardOpen] = useState(false);
-  const card = <Suspense fallback={<span role="status">Loading card…</span>}><TradeCard p={p} t={t} /></Suspense>;
+  const card = (
+    <Suspense fallback={
+      <SkeletonRegion className={styles.tradeCard} label="Loading trade card">
+        <SkeletonBox className={styles.formatSlot} />
+        <div className={styles.artFit}><SkeletonBox className={styles.cardSlot} /></div>
+        <SkeletonBox className={styles.downloadSlot} />
+      </SkeletonRegion>
+    }>
+      <TradeCard p={p} t={t} />
+    </Suspense>
+  );
   return (
     <Modal open={cardOpen} onOpenChange={setCardOpen}>
       <KitDialogTrigger

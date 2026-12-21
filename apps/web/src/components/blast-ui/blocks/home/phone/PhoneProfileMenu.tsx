@@ -1,5 +1,6 @@
 "use client";
 
+import { useHeaderExtras } from "../../../header-extras.tsx";
 import { HomeAppearanceMenu, HomeDisplay } from "#web/components/blast-ui/controls.ts";
 import { KitMenuItem } from "../../../kit/KitPopover.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
@@ -180,9 +181,11 @@ function PortfolioItem(portfolio: NonNullable<PhoneProfileMenuProps["portfolio"]
 
 function AppearanceItems() {
   const display = useContext(HomeDisplay);
+  const { onDisplay } = useHeaderExtras();
+  const openDisplay = display ? () => display.setOpen(true) : onDisplay;
   const appearance = useContext(HomeAppearanceMenu);
   return <>
-    {display && <KitMenuItem className="m-pm-i" onClick={() => display.setOpen(true)}>
+    {openDisplay && <KitMenuItem className="m-pm-i" onClick={openDisplay}>
       <EyeIcon /><span className="t">Display</span>
     </KitMenuItem>}
     {appearance && <>

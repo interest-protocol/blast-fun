@@ -1,3 +1,4 @@
+import { PositionListSkeleton } from "./PositionList.tsx";
 import { ExamplePositions } from "./PositionList.example.client.tsx";
 /** A coin type in a package of its own, so each example row shows a different short address. */
 const typeOf = (byte: string, name: string) => `0x${byte.repeat(32)}::${name.toLowerCase()}::${name}`;
@@ -25,6 +26,7 @@ const wide = [
 import type { KitExample } from "../../kit/catalog/example.ts";
 
 const examples: KitExample[] = [
+  { id: "positions-loading", title: "Loading positions", frame: "both", render: () => <PositionListSkeleton action /> },
   { id: "positions-search", title: "Search, small holdings, verified checks and coin addresses", frame: "both", height: 430, render: () => <ExamplePositions coins={coins} /> },
   { id: "positions-owner", title: "Your rows: press one to open the position", frame: "both", height: 430, render: () => <ExamplePositions coins={owned} opens /> },
   { id: "positions-long-figures", title: "Long figures and tickers: Sell and the values hold their columns at 320 px", frame: "both", height: 430, render: () => <ExamplePositions coins={wide} opens /> },

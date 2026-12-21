@@ -8,7 +8,8 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ProfileListNote, ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { SkeletonBox, SkeletonRegion, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { SaleRow, TradeStats, SaleGraph } from "#web/components/blast-ui/blocks/profile/TradeResults.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/TradeResults.module.css";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
@@ -25,7 +26,12 @@ function SaleHistory({ coin, symbol, at, eager }: Readonly<{ coin: string; symbo
     staleTime: Infinity,
     refetchOnWindowFocus: false,
   }, useAppQueryClient());
-  const action = history.isFetching ? "Loading chart…" : history.isError ? "Retry chart" : "Show chart";
+  if (history.isFetching && history.data === undefined) {
+    return <SkeletonRegion className={styles.replay} label={`Loading ${symbol} chart`}>
+      <SkeletonBox className={styles.pendingChart} />
+    </SkeletonRegion>;
+  }
+  const action = history.isError ? "Retry chart" : "Show chart";
   return <SaleGraph points={history.data} symbol={symbol} action={action}
     request={history.isFetching ? undefined : () => void history.refetch()} />;
 }
@@ -45,9 +51,20 @@ function useSales({ key, read }: SalesRead, enabled: boolean) {
   }, useAppQueryClient());
 }
 
+export function SalesSkeleton() {
+  return <SkeletonRows label="Loading sales" count={2} className={styles.feed} rowClassName={styles.ticket}>
+    <SkeletonBox className={styles.pendingSale} />
+    <div className={styles.receipt}>
+      <SkeletonText>Sale date and venue</SkeletonText>
+      <SkeletonText>Purchase cost</SkeletonText>
+      <SkeletonText>Proceeds</SkeletonText>
+    </div>
+  </SkeletonRows>;
+}
+
 function Sales({ query, nowMs, avatar, first }: Readonly<{ first?: FirstPage; avatar?: string | null; query: ReturnType<typeof useSales>; nowMs: number }>) {
   const now = useNow(nowMs, 30_000);
-  if (query.isPending) return <ProfileListNote>Reading sales…</ProfileListNote>;
+  if (query.isPending) return <SalesSkeleton />;
   if (query.isError && !query.data) return <ProfileListEnd>Sales unavailable.
     <KitButton size="sm" onClick={() => void query.refetch()}>Retry</KitButton>
   </ProfileListEnd>;
@@ -66,7 +83,7 @@ function Sales({ query, nowMs, avatar, first }: Readonly<{ first?: FirstPage; av
     </div>
     </SaleHourContext.Provider>
     {query.hasNextPage ? <ProfileListEnd>
-      <KitButton size="sm" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>{query.isFetchNextPageError ? "Retry" : "Show more"}</KitButton>
+      <KitButton size="sm" disabled={query.isFetching} loading={query.isFetchingNextPage} loadingLabel="Loading more sales" onClick={() => void query.fetchNextPage()}>{query.isFetchNextPageError ? "Retry" : "Show more"}</KitButton>
     </ProfileListEnd> : null}
   </section>;
 }
@@ -100,7 +117,7 @@ export function ProfileSales({ callsign, query, avatar, nowMs }: Readonly<{
   callsign: string; query: ReturnType<typeof useProfileSales>; avatar?: string | null; nowMs: number;
 }>) {
   if (query.isError) return <KitButton size="sm" onClick={() => void query.refetch()}>Retry sales</KitButton>;
-  if (!query.isSuccess || !query.isFetchedAfterMount) return <ProfileListNote>Reading sales…</ProfileListNote>;
+  if (!query.isSuccess || !query.isFetchedAfterMount) return <SalesSkeleton />;
   return <AccountSales callsign={callsign} first={query.data} nowMs={nowMs} avatar={avatar} />;
 }
 

@@ -17,6 +17,7 @@ export type HomeSearchProps = Readonly<{
   hotkey?: string;
   /** Home's coin views with live figures (every lane and Trending). */
   coins: readonly HomeCoinView[];
+  coinsPending?: boolean;
   /** The page clock, for post ages. */
   nowMs: number;
   /** The Hotkeys panel's key and opener, for the shortcut guide in Search. */
@@ -46,7 +47,7 @@ const noSubscribe = () => () => {};
 const isMac = () => /Mac|iP/.test(navigator.platform || navigator.userAgent);
 
 /** Home Search with keyboard navigation and locally remembered recent picks. */
-export function HomeSearch({ external, hotkey = "/", coins, nowMs, helpKey, onHotkeys }: HomeSearchProps) {
+export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs, helpKey, onHotkeys }: HomeSearchProps) {
   const listId = `sr-list-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [raw, setRaw] = useState("");
   const [opened, setOpen] = useState<boolean>();
@@ -127,7 +128,7 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs, helpKey, onHo
         setLitId(null);
         enterHeld.current = false;
       }}>
-      <SearchPanel error={error} onRetry={retry} active={lit} groups={groups} helpKey={helpKey} hot={hot} listId={listId} loading={loading} onActive={setActive}
+      <SearchPanel error={error} onRetry={retry} active={lit} groups={groups} helpKey={helpKey} hot={hot} hotPending={coinsPending} listId={listId} loading={loading} onActive={setActive}
         onHotkeys={onHotkeys ? () => {
           helpRequested.current = true;
           setOpen(false);

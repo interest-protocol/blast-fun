@@ -21,7 +21,7 @@ const DAY_MS = 86_400_000;
 type LoadState = "idle" | "running" | Awaited<ReturnType<typeof loadRouteHistory>>;
 
 function progress(status: LoadState, failed: boolean, count: number) {
-  if (status === "running") return `Loading · Page ${count}`;
+  if (status === "running") return `Page ${count}`;
   if (failed || status === "failed") return "Couldn’t load older swaps.";
   if (status === "paused") return "Paused";
   if (status === "limit") return `${ROUTE_PAGE_CAP} pages checked this run. More swaps available.`;
@@ -85,8 +85,8 @@ export function WalletRouteLoader(props: Props) {
     <div className={styles.routeActions}>
       {running ? <KitButton size="sm" onClick={pause}>Pause</KitButton> : <>
         {canLoad && <KitButton size="sm" disabled={busy} onClick={() => void load()}>{label} {days} days</KitButton>}
-        <KitButton size="sm" variant="line" disabled={busy} onClick={step}>
-          {failed ? "Retry older swaps" : busy ? "Checking…" : "Older swaps"}
+        <KitButton size="sm" variant="line" loading={busy} loadingLabel="Checking older swaps" disabled={busy} onClick={step}>
+          {failed ? "Retry older swaps" : "Older swaps"}
         </KitButton>
       </>}
       <span role="status">{progress(status, failed, pages.length)}</span>

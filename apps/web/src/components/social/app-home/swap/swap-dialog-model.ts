@@ -39,6 +39,12 @@ export type SwapOpen = Readonly<{ from?: SocialTradeCoin; to?: SocialTradeCoin; 
 export const SUI_COIN = PUBLIC_PREFERRED_COINS.find((coin) => coin.coinType === SUI_COIN_TYPE)!;
 export const USDC_COIN = PUBLIC_PREFERRED_COINS.find((coin) => coin.coinType === USDC_COIN_TYPE)!;
 
+/** A cash row's coin (SUI or USDC by its type), as the Swap dialog takes it: the dialog fills in what you hold. */
+export function cashTradeCoin(coinType: string): SocialTradeCoin {
+  const coin = coinType === USDC_COIN.coinType ? USDC_COIN : SUI_COIN;
+  return { coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, icon_url: null, usd_price: null, presale_id: null };
+}
+
 /** The board's amount when the dialog opens paying SUI. */
 export const OPEN_AMOUNT = "10";
 export const PRESETS = [["25%", "25"], ["50%", "50"], ["75%", "75"], ["Max", "max"]] as const;

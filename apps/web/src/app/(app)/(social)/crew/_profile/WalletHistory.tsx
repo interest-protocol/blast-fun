@@ -1,6 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { HistoryIcon } from "#web/components/blast-ui/kit/icons.tsx";
+import { PendingStatus } from "#web/components/blast-ui/Skeleton.tsx";
+import { ReceiptSkeleton } from "#web/components/blast-ui/blocks/profile/ReceiptSkeleton.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { InfoIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -98,9 +102,7 @@ function receiptWindow({ direct, routes, combined, directHidden, routeHidden }: 
 }
 
 function ReceiptStatus({ direct, routes, combined, retrySwaps, directHidden, routeHidden }: Sources) {
-  const waiting = direct.isPending || (combined && routes.isPending);
   return <>
-    {waiting && <p className={research.note}>{direct.isPending ? "Reading trades…" : "Checking swap receipts…"}</p>}
     {directHidden && <p className={research.note}>Trade history unavailable.</p>}
     {combined && routeHidden && <p className={research.note}>Swap history unavailable.</p>}
     {!directHidden && direct.isError && !direct.data && <ProfileListEnd>Blast trades unavailable. <KitButton size="sm" onClick={() => void direct.refetch()}>Retry trades</KitButton></ProfileListEnd>}
@@ -144,8 +146,9 @@ function RouteCoverage({ routed, groups, indexed }: Pick<ReturnType<typeof recei
 
 function OlderTrades({ direct, pin }: Readonly<{ direct: Sources["direct"]; pin: Props["pin"] }>) {
   return <ProfileListEnd>
-    <KitButton size="sm" disabled={direct.isFetching} onClick={() => { pin?.(); void direct.fetchNextPage(); }}>
-      {direct.isFetchNextPageError ? "Retry older trades" : direct.isFetchingNextPage ? "Loading…" : "Older trades"}
+    <KitButton size="sm" loading={direct.isFetchingNextPage} loadingLabel="Loading older trades"
+      disabled={direct.isFetching} onClick={() => { pin?.(); void direct.fetchNextPage(); }}>
+      {direct.isFetchNextPageError ? "Retry older trades" : "Older trades"}
     </KitButton>
   </ProfileListEnd>;
 }
@@ -153,9 +156,20 @@ function OlderTrades({ direct, pin }: Readonly<{ direct: Sources["direct"]; pin:
 function EmptyReceipts({ combined, more, routed }: Readonly<{
   combined: boolean; more: boolean; routed: ReturnType<typeof routedWindow>;
 }>) {
-  if (more) return <p className={research.note}>No matches yet</p>;
-  if (combined && (routed.stalled || routed.skipped > 0)) return <p className={research.note}>No matches in verified receipts</p>;
-  return <p className={research.note}>{combined ? "No matching receipts." : "No Blast trades this period."}</p>;
+  const partial = combined && (routed.stalled || routed.skipped > 0);
+  const title = more ? "No matches yet"
+    : partial ? "No matches in verified receipts"
+    : combined ? "No matching receipts"
+    : "No Blast trades this period";
+  return <EmptyState compact icon={<HistoryIcon />} role="status" title={title} />;
+}
+
+function receiptsLoaded({ direct, routes, combined }: ReturnType<typeof useReceipts>, waiting: boolean) {
+  return !waiting && direct.isSuccess && (!combined || routes.isSuccess);
+}
+
+function PendingReceipts({ label, hasTrades }: { label: string; hasTrades: boolean }) {
+  return hasTrades ? <PendingStatus label={label} /> : <ReceiptSkeleton label={label} />;
 }
 
 function useSource(props: Props) {
@@ -173,9 +187,10 @@ export function WalletHistory(props: Props) {
   const { direct, routes, combined } = queries;
   const { groups, more, older, waiting, routed, indexed } = receiptWindow(queries, props);
   const listKey = [address, source, props.cut, props.start, props.end, queries.directHidden, queries.routeHidden].join(".");
-  const loaded = !waiting && direct.isSuccess && (!combined || routes.isSuccess);
+  const loaded = receiptsLoaded(queries, waiting);
   return <>
     <ReceiptList scope={listKey} icons={props.icons} groups={groups} address={address} source={picker} more={!loaded || more || older}>
+      {waiting && <PendingReceipts hasTrades={groups.length > 0} label={direct.isPending ? "Loading trades" : "Checking swap receipts"} />}
       <ReceiptStatus {...queries} />
       {combined && !queries.routeHidden && routes.data && <div className={research.routeTools}>
         {older && <RoutePages queries={queries} scope={props} />}

@@ -5,11 +5,11 @@ import Image from "next/image";
 import { HelmetMark, SunIcon } from "./Icons.tsx";
 import { CheckIcon } from "./kit/icons.tsx";
 import { LIGHT_HOME_PALETTES } from "./prefs.ts";
-import { HomeAppearanceMenu, type Panel } from "./controls.ts";
+import { HomeAppearanceMenu, PaletteName, type Panel } from "./controls.ts";
 import { KitButton } from "./kit/KitButton.tsx";
 import { KitDialog, KitDialogHeader, KitDialogPopup } from "./kit/KitDialog.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup } from "./kit/KitSheet.tsx";
-import { applyTheme, useIsDark, usePhoneLayout } from "./use-shell-prefs";
+import { applyTheme, useIsDark, usePhoneLayout, useShellPrefs } from "./use-shell-prefs";
 import styles from "./HomeAppearance.module.css";
 
 const groups = [
@@ -27,6 +27,11 @@ const groups = [
   ] },
 ] as const;
 
+const paletteNames = new Map<string, string>();
+for (const group of groups) {
+  for (const [id, name] of group.choices) paletteNames.set(id, name);
+}
+
 function PaletteMark({ id, src }: { id: string; src?: string }) {
   if (id === "blast") return <HelmetMark />;
   if (id === "daylight") return <SunIcon />;
@@ -35,6 +40,7 @@ function PaletteMark({ id, src }: { id: string; src?: string }) {
 }
 
 function PaletteOptions({ current, choose }: { current: string; choose: (id: string) => void }) {
+  const { theme } = useShellPrefs();
   return <div className={styles.options}>
     {groups.map(({ title, layout, choices }) => (
       <section key={title} aria-label={title}>
@@ -51,6 +57,10 @@ function PaletteOptions({ current, choose }: { current: string; choose: (id: str
         </div>
       </section>
     ))}
+    <KitButton variant="text" aria-pressed={theme === "system"}
+      onClick={() => theme === "system" ? choose(current) : applyTheme("system")}>
+      {theme === "system" && <CheckIcon />} Follow device appearance
+    </KitButton>
   </div>;
 }
 
@@ -77,7 +87,7 @@ function watchPalette(update: () => void) {
 function savedPalette() {
   try {
     const saved = localStorage.getItem(key);
-    if (saved && groups.some(group => group.choices.some(([id]) => id === saved))) return saved;
+    if (saved && paletteNames.has(saved)) return saved;
   } catch { /* Storage is optional. */ }
   return "blast";
 }
@@ -121,7 +131,7 @@ export function HomeAppearance({ active, children }: { active: boolean; children
   const pickerClass = panel === "theme" ? styles.picker : undefined;
   const modal = { open: panel !== null, onOpenChange: (open: boolean) => { if (!open) setPanel(null); } };
   return <HomeAppearanceMenu value={active ? (next) => { setStep(0); setPanel(next); } : null}>
-    {children}
+    <PaletteName value={paletteNames.get(current) ?? null}>{children}</PaletteName>
     {active && <>
       <span hidden data-home-palette={current} />
       {phone ? <KitSheet {...modal}>

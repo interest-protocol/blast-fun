@@ -128,3 +128,27 @@ test("an old Following link holds on Back until a press saves the screen, then l
     await tab.close();
   }
 });
+
+test("Display away from Home updates only density, preserving the route and latest tab choices", async () => {
+  const tab = await freshTab("external-display");
+  const { useBoardDensity } = await import("./use-home-prefs.ts");
+  let setFocus!: (next: boolean) => void;
+  function Display() {
+    setFocus = useBoardDensity().setFocus;
+    return null;
+  }
+  const host = tab.dom.window.document.createElement("div");
+  const root = createRoot(host);
+  try {
+    tab.dom.window.history.replaceState(null, "", "/vesting?tab=following");
+    await act(async () => root.render(<Display />));
+    tab.otherTab({ ...APP_HOME_DEFAULT_PREFS, tab: "trending", view: "grid", top: true });
+    await act(async () => setFocus(true));
+    assert.equal(tab.stored().top, true);
+    assert.deepEqual([tab.stored().focus, tab.stored().tab, tab.stored().view], [true, "trending", "grid"]);
+    assert.equal(tab.dom.window.location.pathname + tab.dom.window.location.search, "/vesting?tab=following");
+  } finally {
+    await act(async () => root.unmount());
+    await tab.close();
+  }
+});

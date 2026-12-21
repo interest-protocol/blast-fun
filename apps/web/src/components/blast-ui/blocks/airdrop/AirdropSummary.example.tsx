@@ -2,6 +2,7 @@ import clsx from "clsx";
 import type { ReactNode } from "react";
 
 import type { KitExample } from "../../kit/catalog/example.ts";
+import { SkeletonLine } from "../../Skeleton.tsx";
 import styles from "./Airdrop.module.css";
 import { AirdropSummary } from "./AirdropSummary.tsx";
 
@@ -12,7 +13,7 @@ const examples: KitExample[] = [
   { id: "airdrop-summary-empty", title: "Summary before a coin or list", frame: "both",
     render: () => <Card><AirdropSummary headline="Choose a coin" note="Sent straight to every wallet" tone="muted" wallets={null} transactions={null} gas={null} /></Card> },
   { id: "airdrop-summary-estimating", title: "Summary: gas being estimated", frame: "both",
-    render: () => <Card><AirdropSummary coin={PIP} headline="124,000 PIP" note="Sent straight to every wallet" wallets="1,240" transactions="3" gas="Estimating" /></Card> },
+    render: () => <Card><AirdropSummary coin={PIP} headline="124,000 PIP" note="Sent straight to every wallet" wallets="1,240" transactions="3" gas={<SkeletonLine label="Estimating gas" />} /></Card> },
   { id: "airdrop-summary-ready", title: "Summary: 1,240 wallets, approvals in an external wallet", frame: "both",
     render: () => <Card><AirdropSummary coin={PIP} headline="124,000 PIP" note="Sent straight to every wallet" wallets="1,240" transactions="3" approvals={3} gas="up to 0.4213 SUI" /></Card> },
   { id: "airdrop-summary-short", title: "Summary: the wallet holds less than the total", frame: "both",

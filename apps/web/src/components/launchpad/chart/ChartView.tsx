@@ -28,6 +28,7 @@ import { CheckboxInput } from "#web/components/blast-ui/kit/Checkbox.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { CoinHistoryEmpty } from "#web/components/blast-ui/blocks/coin/CoinHistoryEmpty.tsx";
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { CoinChartToolsOpen } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
 import { CoinReturnStrip } from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx";
 import { ChartCandlesIcon, PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -823,12 +824,21 @@ function useIntervalTransition(view: ChartViewControls) {
   return { retained, choose };
 }
 
-function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
+function useCompactLayout() {
   const coin = useContext(ChartCoin);
   const small = usePhoneLayout();
-  const phone = useContext(CoinChartToolsOpen) !== null || small;
+  // The terminal can resolve its width while the streamed chart is still waiting for its seed.
+  // Match the server toolbar until this chart boundary hydrates, then apply the live panel state.
+  const panel = useContext(CoinChartToolsOpen);
+  const tools = useHydrated() ? panel : null;
+  const phone = tools !== null || small;
   const pageRanges = useContext(CoinPageRanges) !== null;
   const ranges = pageRanges || (phone && coin !== null);
+  return { tools, phone, pageRanges, ranges };
+}
+
+function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
+  const { tools, phone, pageRanges, ranges } = useCompactLayout();
   const { traders, creator, allVenues } = useChartTraders(view.keepContext);
   const [visible, setVisible] = useState(true);
   const minTrade = useMinTradeChoice();
@@ -841,7 +851,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
   const { retained, choose } = useIntervalTransition(view);
   const empty = emptyHistory(view, { pageRanges, retained });
-  return <><PortalHost value={expanded}><ChartStudies view={view} visible={visible}>
+  return <CoinChartToolsOpen value={tools}><PortalHost value={expanded}><ChartStudies view={view} visible={visible}>
     <CompactChartFrame head={<>
       <CompactChartTitle view={view} />
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
@@ -862,7 +872,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   </CompactChartFrame></ChartStudies></PortalHost>
     {pageRanges && <FullscreenPanel ref={dialog} className={styles.fullChart}
       label={source.symbol + " chart"} onClose={closed} />}
-  </>;
+  </CoinChartToolsOpen>;
 }
 
 /**

@@ -1,4 +1,5 @@
 import "server-only";
+import { RECENT_BUYS_PATH, readRecentBuys } from "#web/components/social/app-home/recent-buys.ts";
 import type { SocialItemResponse } from "@blast/core/modules/social/contracts/item-routes.ts";
 import type { SocialProfileCalls } from "@blast/core/modules/social/contracts/profile-page.ts";
 import { socialProfilePath, withProfileDetails, type SocialProfile } from "@blast/core/modules/social/contracts/profiles.ts";
@@ -18,6 +19,10 @@ async function socialRead<Result>(path: string, signal?: AbortSignal): Promise<R
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("Social backend read unavailable.");
   return await response.json() as Result;
+}
+
+export async function readRecentBuysFromBackend(signal: AbortSignal) {
+  return readRecentBuys(await socialRead<unknown>(RECENT_BUYS_PATH, signal));
 }
 
 export function readPostFromBackend(entryId: string): Promise<SocialItemResponse | null> {

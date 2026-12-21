@@ -1,3 +1,5 @@
+"use client";
+
 import styles from "./Leaderboard.module.css";
 import { recent } from "./trade-cache";
 import {
@@ -340,6 +342,42 @@ function Placeholders({ count }: { count: number }) {
     </SkeletonRegion>
   );
 }
+
+const headings = ["Coin", "Sold on", "Avg. entry MC", "Exit MC", "Realized PnL"];
+
+function TradeColumns({ pending = false }: { pending?: boolean }) {
+  return (
+    <div className={styles.columns} aria-hidden="true">
+      {headings.map((label) => (
+        <span key={label}>{pending ? <SkeletonText>{label}</SkeletonText> : label}</span>
+      ))}
+    </div>
+  );
+}
+
+/** Before the first read we know the trader, but not how many sales exist. */
+export function HistorySkeleton() {
+  return (
+    <div className={styles.detail}>
+      <div className={styles.trader} aria-hidden="true">
+        <div className={styles.owner}>
+          <SkeletonBox className={styles.walletFace} round />
+          <SkeletonText>Account name</SkeletonText>
+        </div>
+        <div className={styles.volume}><SkeletonBox className={styles.cardGhost} /></div>
+      </div>
+      <div className={styles.tradeTools} aria-hidden="true">
+        <h2><SkeletonText>Top wins</SkeletonText></h2>
+        <SkeletonBox className={styles.cardGhost} />
+      </div>
+      <TradeColumns pending />
+      <div className={styles.results}>
+        <Placeholders count={1} />
+      </div>
+    </div>
+  );
+}
+
 // Hide a wallet's profile attribution until its public history confirms it
 // can still be shown. An account is named by its own published identity.
 function traderIdentity(
@@ -500,16 +538,11 @@ export function History({
           }}
         />
       </div>
-      <div className={styles.columns} aria-hidden="true">
-        <span>Coin</span>
-        <span>Sold on</span>
-        <span>Avg. entry MC</span>
-        <span>Exit MC</span>
-        <span>Realized PnL</span>
-      </div>
+      <TradeColumns />
       <div className={styles.results} ref={list} data-rows={rows}>
         {failed ? (
           <EmptyState
+            role="alert"
             title="Can’t load trades"
             compact
             action={

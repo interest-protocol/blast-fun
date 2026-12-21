@@ -4,6 +4,24 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { PROFILE_PNL } from "../../../../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { WalletSummary, WalletChart, WalletResults } from "./WalletResearch.tsx";
 
+test("wallet PnL reserves its total and split during a read and offers a retry on failure", () => {
+  const props = { period: "all" as const, change() {}, retry() {}, hidden: false };
+  const pending = renderToStaticMarkup(<WalletSummary {...props} failed={false} />);
+  assert.match(pending, /aria-busy="true" aria-label="Loading wallet PnL"/);
+  assert.match(pending, /class="headline"/);
+  assert.match(pending, /class="split"/);
+  assert.doesNotMatch(pending, /pendingChart/);
+  for (const period of ["1w", "1m"] as const) {
+    const interval = renderToStaticMarkup(<WalletSummary {...props} period={period} failed={false} />);
+    assert.match(interval, /pendingChart/);
+    assert.doesNotMatch(interval, /Daily cumulative|<svg role="img"/);
+  }
+  assert.doesNotMatch(pending, /Cutoff unavailable|Refresh|Try again/);
+  const failed = renderToStaticMarkup(<WalletSummary {...props} failed />);
+  assert.doesNotMatch(failed, /Loading wallet PnL/);
+  assert.match(failed, /History unavailable.*Try again/);
+});
+
 test("empty, incomplete and hidden records cannot show a definitive total", () => {
   const props = { period: "all" as const, change() {}, failed: false, retry() {}, hidden: false };
   const quiet = { ...PROFILE_PNL, assets: [], totals: { total_usd: "0.00", realized_usd: "0.00", unrealized_usd: "0.00" } };
@@ -11,6 +29,7 @@ test("empty, incomplete and hidden records cannot show a definitive total", () =
   assert.doesNotMatch(page, /\$0\.00/);
   assert.match(page, /No tracked positions/);
   const monthly = renderToStaticMarkup(<WalletSummary {...props} period="1m" pnl={quiet} daily={["0.00", "0.00"]} start={1700000000000} />);
+  assert.match(monthly, /data-period="1m".*data-empty-state=.*<svg.*No tracked positions/s);
   assert.doesNotMatch(monthly, /Daily PnL|\$0\.00|Unrealized|Realized|<svg role="img"/);
   assert.match(monthly, /Fees &amp; details/);
   assert.match(renderToStaticMarkup(<WalletSummary {...props} pnl={{ ...quiet, history_complete: false }} />), /Partial history/);
@@ -18,6 +37,9 @@ test("empty, incomplete and hidden records cannot show a definitive total", () =
 });
 
 test("unknown daily marks break the line and remain unknown in the table", () => {
+  const sparse = renderToStaticMarkup(<WalletChart daily={[null, "2.00"]} start={1700000000000} />);
+  assert.match(sparse, /class="chart".*Daily PnL unavailable/);
+  assert.doesNotMatch(sparse, /<svg/);
   const page = renderToStaticMarkup(<WalletChart daily={["0.00", "2.00", null, "-1.00"]} start={1700000000000} />);
   assert.match(page, /Gaps/);
   assert.equal(page.match(/<circle/g)?.length, 3);

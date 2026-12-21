@@ -315,7 +315,9 @@ test("public preview shows one record and the same five tabs after a verified ad
     assert.match(container.textContent!, /KSTL/);
     assert.equal(container.querySelectorAll('[role="tabpanel"]').length, 1);
     await press(container, "Positions");
-    assert.match(container.textContent!, /This wallet holds no coins/);
+    const empty = container.querySelector("[data-empty-state]");
+    assert.match(empty?.textContent ?? "", /No coins in this wallet/);
+    assert.ok(empty?.querySelector("svg"));
     await act(async () => { client.setQueryData(queryKeys.wallets.read(wallet, "page"), { address: wallet, callsign: null, coins: [], pnl: PROFILE_PNL }); });
     await settle();
     assert.match(container.textContent!, /Account overview/);
@@ -352,7 +354,8 @@ test("owner can open Trades before the wallet list resolves without losing the t
     assert.ok(header);
     await press(container, "Trades");
     await answer(/smart-money/, json(salesPage("solo")));
-    assert.match(container.textContent!, /Checking wallet/);
+    assert.ok(container.querySelector('[aria-busy="true"][aria-label="Checking wallet"]'));
+    assert.equal(container.querySelector("[data-empty-state]"), null);
     await answer(/wallets/, json({ address: wallet, callsign: "solo", coins: [], pnl: PROFILE_PNL }));
     assert.equal(button(container, "Trades"), tab);
     assert.equal(tab?.getAttribute("aria-selected"), "true");

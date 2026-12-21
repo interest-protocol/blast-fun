@@ -6,7 +6,6 @@ import { endFirstTap } from "#web/lib/first-tap.ts";
 import { useIdlePreparation } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useKitSheetHandle } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { initialListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
-import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { phoneHomeLanes } from "#web/lib/live-stream/home-start.ts";
@@ -25,42 +24,35 @@ import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
 import { useTabMotion, type TabMotion } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
-import { PhoneTicker } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { TrendingBar } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
 import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
-import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { homeCoinKey } from "../coin-home/home-model";
 import { useOpenSignIn } from "../SignInGate";
 import { useLaunchFilters, useLaunchSwitches, type LaunchSelection } from "./LaunchFilters";
 import { useFilteredLaunches } from "./use-filtered-launches";
-import { appHomeQuery } from "./app-home-client";
 import { followedOrder, followingColumn } from "./app-home-following";
 import { statKey, type Trail } from "./app-home-live";
 import {
-  APP_HOME_TABS, FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
+  APP_HOME_TABS, FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, liveFigures, NO_CHOICE, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
 } from "./app-home-model";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, TrendingDetailsNotice } from "./HomeRetry";
 import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
-  chipSort, filterLabel, rowBuy, rowSell, TICKER_MOVERS_FRESH_MS, tickerMovers, tickerTrade, trendingRows,
+  chipSort, filterLabel, rowBuy, rowSell, trendingRows,
   type RowBuy,
 } from "./phone-home-model";
 import { FeedLive, useFeedLive } from "#web/components/blast-ui/blocks/home/feed-live.tsx";
-import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
-import { useAnnounceTickerHint, useTickerHint } from "./use-ticker-hint.ts";
+import { useHomeBoard, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
+import { useAnnounceTickerHint } from "./use-ticker-hint.ts";
 import { useCoinBuy, type HomeController, type QuickBuys } from "./use-home-controller";
-import { useTapeNames } from "../buy-alerts/tape-names";
-import { useKeptTrade } from "./use-kept-trade";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
 import { quickBuyPill, type QuickBuyTap } from "./use-quick-buy";
-import { boardCoins } from "./desktop/desktop-home-model";
 import { followedFigure, windowMove } from "./desktop/trending-rows";
 import { FollowingFailed, LaunchEmpty, TrendingEmpty } from "./FollowingEmpty";
 import { MyCoinsChip, MyCoinsNotice, PersonalListEmpty } from "./MyCoins";
@@ -71,6 +63,7 @@ import { useShellPortfolioContext } from "../shell-portfolio-context";
 import { usePortfolio, type PortfolioInput } from "./portfolio/index.ts";
 import { HomePosts } from "./posts/index.ts";
 import { WalletHost } from "./wallet/index.ts";
+import { usePhoneTicker } from "./use-phone-ticker.tsx";
 import { PhoneFrame, QuickBuySheet } from "./PhoneFrame";
 import styles from "./PhoneHome.module.css";
 
@@ -90,24 +83,6 @@ export type PhoneHomeProps = Readonly<{
   live: boolean;
 }>;
 
-function usePhoneMarkets({ initial, initialAt, nowMs, board, enabled }: Pick<PhoneHomeProps, "initial" | "initialAt" | "nowMs"> & {
-  board: LaneBoard | null; enabled: boolean;
-}) {
-  const client = useAppQueryClient();
-  const launchRead = useQuery({
-    ...appHomeQuery(LAUNCHES_WINDOW),
-    enabled: enabled && board?.board == null,
-    refetchInterval: TICKER_MOVERS_FRESH_MS,
-    initialData: initial?.window === LAUNCHES_WINDOW ? initial : undefined,
-    initialDataUpdatedAt: initialAt,
-  }, client);
-  const read = board?.board ?? launchRead.data?.columns ?? null;
-  const { markets, views } = useMemo(() => boardCoins(read, board?.figuresOf ?? liveFigures, nowMs), [read, board, nowMs]);
-  // The other tabs share the cached Launches read for the header. Never show stale moves offline.
-  const liveBoard = board?.board != null || nowMs - launchRead.dataUpdatedAt < TICKER_MOVERS_FRESH_MS;
-  return { markets, views, liveBoard, answered: launchRead.data !== undefined };
-}
-
 /**
  * The phone Home: the header with the wallet, the open tab (Launches with its ticker and lane pill,
  * Trending with its Following chip, or Posts) and the floating tab bar. Only the open tab is mounted, so only its
@@ -116,18 +91,13 @@ function usePhoneMarkets({ initial, initialAt, nowMs, board, enabled }: Pick<Pho
 export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, home, live, unreadPosts, tap }: PhoneHomeProps) {
   useEffect(endFirstTap, []);
   const nowMs = useNow(serverNowMs, 30_000);
-  // The kept trade is held here, above the tabs; every board updates it through the history it hands back.
-  const { history: tradeHistory, kept: keptTrade } = useKeptTrade(useHomeTradeHistory());
-  useHomeMarketTicker(tradeHistory, live);
-  // A trade by any public Blast account carries their callsign and face on the ticker.
-  const tapeNames = useTapeNames();
   const balances = usePayBalances();
   // The wallet pill and the wallet sheet's money: one live summary. Launches lends its live board, so a
   // held coin on it moves the total with the row; elsewhere the holdings price on their own stream.
   const [board, setBoard] = useState<LaneBoard | null>(null);
   const swap = useSwap({ guestPreview: true });
   const { refresh: traded } = useShellPortfolioContext();
-  const { markets, views, liveBoard, answered } = usePhoneMarkets({ initial, initialAt, nowMs, board,
+  const { markets, ticker, tradeHistory } = usePhoneTicker({ initial, initialAt, nowMs, board, live,
     enabled: (live || swap.host.request !== null) && home.tab !== "launches" });
   const onSwap = () => swap.open();
   const switches = useLaunchSwitches(home.tab === "launches");
@@ -143,28 +113,6 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   // does draw pops from showing it. It still moves the shared ticker and shares the trade identities.
   const [postsSeen] = useState<HomeTradeHistory["seen"]>(() => new Map());
   const postsHistory = { ...tradeHistory, seen: postsSeen };
-  // One ticker for every tab, so the tabs row keeps its place across tabs.
-  // With no trade yet the slot carries the market instead: the coins moving now, and on a board the
-  // read answered with nothing on it, the one thing to do. Until that read answers it stays the empty
-  // slot it is today, so a cue never asks for a coin while coins are on their way.
-  const trade = tickerTrade(keptTrade, tapeNames);
-  // A market event the lane feed found (a coin bonding, a buy rush...) holds the pill for its moment.
-  const hint = useTickerHint();
-  // Named even while a trade holds the slot: a trade landing under a finger hands the slot back to
-  // the quiet row, which must still have its coins to show (it costs one pass over the rows in view).
-  const movers = useMemo(() => (liveBoard ? tickerMovers(views) : []), [liveBoard, views]);
-  const ticker = (
-    <PhoneTicker
-      buy={tradeHistory.latestTrade || !movers.length ? trade : null}
-      hint={hint}
-      names={tapeNames}
-      fresh={tradeHistory.latestTrade !== null}
-      movers={movers}
-      moversWindow={LAUNCHES_WINDOW}
-      nowMs={nowMs}
-      startHref={answered && views.length === 0 ? LAUNCH_PATH : undefined}
-    />
-  );
   const tabMotion = useTabMotion();
   const shared = { tabMotion, home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory, ticker } as const;
   // The buys and sells in flight outlive a tab switch.
@@ -203,7 +151,7 @@ type ScreenProps = Readonly<{
   children: ReactNode;
   priceStatus?: PriceStatus;
   /** Above the tabs: the latest trade. */
-  ticker?: ReactNode;
+  ticker: ReactNode;
   /** Floats over the screen with the tab bar: Launches' lane pill. */
   pill?: ReactNode;
   /** The tab's Filters sheet. */
@@ -253,7 +201,7 @@ function PhoneScreen({ personalControls, tabMotion, home, children, priceStatus,
   const feedLive = useFeedLive();
   return <div className={styles.screen} data-kit="" data-phone-home="" data-feed-live={feedLive}>
     <KitDefs />
-    <PhoneFrame current="home" ticker={<div className={styles.tape}>{ticker}</div>} onSwap={onSwap} pill={pill} portfolio={portfolio} priceStatus={priceStatus}>
+    <PhoneFrame current="home" ticker={ticker} onSwap={onSwap} pill={pill} portfolio={portfolio} priceStatus={priceStatus}>
       <section className={styles.section} ref={section}>
         <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
         <PhoneTabs personal={personalControls}

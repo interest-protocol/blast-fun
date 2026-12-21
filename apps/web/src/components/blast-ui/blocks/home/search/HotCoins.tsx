@@ -52,6 +52,7 @@ export type HotCoinsOption = Readonly<{
 
 export type HotCoinsProps = Readonly<{
   coins: readonly HotCoinCard[];
+  loading?: boolean;
   /** A card with an `href` was opened: remember it and close, as a result row does. The link navigates on its own. */
   onOpen?: (coin: HotCoinCard, event: MouseEvent<HTMLAnchorElement>) => void;
   /** A card without an `href` was pressed: the picker takes the coin. */
@@ -70,8 +71,24 @@ export type HotCoinsProps = Readonly<{
  * (`option`) rather than a strip beside it: the arrow keys walk them and Enter opens the lit
  * one, exactly as they did when Trending was a list. The picker has no listbox and passes none.
  */
-export function HotCoins({ coins, onOpen, onChoose, title = "Hot", option }: HotCoinsProps) {
-  if (coins.length === 0) return null;
+export function HotCoins({ coins, loading, onOpen, onChoose, title = "Hot", option }: HotCoinsProps) {
+  if (coins.length === 0) return loading ? (
+    <div aria-hidden="true" className={clsx(styles.strip, "k-sk-list")}>
+      <div className={clsx(styles.heading, "k-sk-visual")}>{title}</div>
+      <div className={clsx(styles.rail, "k-sk-visual")} inert>
+        {[0, 1, 2].map((index) => (
+          <div className={actionStyles.card} key={index}>
+            <span className={styles.identity}>
+              <span className={clsx("k-sk", styles.mark)} />
+              <span className="k-sk k-sk-fig" />
+            </span>
+            <span className={styles.plot} />
+            <span className={styles.figures}><span className="k-sk k-sk-l1" /></span>
+          </div>
+        ))}
+      </div>
+    </div>
+  ) : null;
   const rail = (
     <div className={styles.rail}>
       {coins.map((coin, index) => (

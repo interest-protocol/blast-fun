@@ -1,6 +1,13 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
-import { AddressPill, PhoneStatusExample } from "./example-phone-stage.tsx";
+import { ExampleTicker } from "./example-phone-stage.tsx";
+import { PhoneTicker } from "./PhoneTicker.tsx";
 import { PhoneHeader } from "./PhoneHeader.tsx";
+
+const trade = {
+  who: { name: "maya_thunderbolt_cap", avatar: null, tone: "buyer-gold" },
+  amount: 12840.5, pay: "USDC", big: true,
+  coin: { symbol: "STONE", name: "Stone Cut", href: "#stone", logo: null },
+} as const;
 
 const examples: KitExample[] = [
   {
@@ -10,7 +17,7 @@ const examples: KitExample[] = [
     frame: "phone",
     height: 60,
     render: () => (
-      <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />} wallet={{ value: "$14,251", today: { text: "+<1%", dir: "up" } }} />
+      <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />} wallet={{ value: "$14,251", today: { text: "+<1%", dir: "up" } }} />
     ),
   },
   {
@@ -20,17 +27,17 @@ const examples: KitExample[] = [
     height: 360,
     render: () => (
       <>
-        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
           wallet={{ value: "<$1", today: { text: "−<1%", dir: "down" } }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
           wallet={{ value: "$20", today: { text: "+1%", dir: "up" } }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
           wallet={{ value: "$227", hasUnpricedAssets: true, today: { text: "−1%", dir: "down" } }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
           wallet={{ value: "$227", hasUnpricedAssets: true, today: null }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
           wallet={{ value: null, today: null }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
           wallet={{ value: "••••", today: null }} />
       </>
     ),
@@ -41,7 +48,7 @@ const examples: KitExample[] = [
     frame: "phone",
     height: 60,
     render: () => (
-      <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />} wallet={{ value: "$1.2M", today: { text: "−1%", dir: "down" } }} />
+      <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />} wallet={{ value: "$1.2M", today: { text: "−1%", dir: "down" } }} />
     ),
   },
   {
@@ -51,28 +58,28 @@ const examples: KitExample[] = [
     height: 180,
     render: () => (
       <>
-        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
           wallet={{ value: "$1.28B", today: { text: "\u221277%", dir: "down" } }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
           wallet={{ value: "$999K", today: { text: "+12K%", dir: "up" } }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />} wallet={{ value: "$0", today: null }} />
+        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />} wallet={{ value: "$0", today: null }} />
       </>
     ),
   },
   {
     id: "phone-header-switcher",
-    title: "Header with the wallet switcher: loading, a short total, a long total, a nine-figure total",
+    title: "Header with a pending balance, a buy, a sell and a nine-figure total",
     frame: "phone",
     height: 240,
     render: () => (
       <>
-        {/* Loading first: its two slots must be exactly as wide as the loaded ones below it. */}
+        {/* Trades and long names must leave the balance in place. */}
         <PhoneHeader accountState="loading" homeHref="#home" wallet={null} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<PhoneTicker buy={{ ...trade, id: "buy", verb: "bought" }} />}
           wallet={{ value: "$171", today: null }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<PhoneTicker buy={{ ...trade, id: "sell", verb: "sold", sellReturn: { costAtoms: "4", proceedsAtoms: "12" } }} />}
           wallet={{ value: "$14,251", today: { text: "+<1%", dir: "up" } }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
           wallet={{ value: "$1.28B", today: { text: "\u221277%", dir: "down" } }} />
       </>
     ),

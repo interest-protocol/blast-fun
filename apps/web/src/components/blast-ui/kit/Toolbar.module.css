@@ -38,6 +38,8 @@
 [data-blast-ui] select.action { cursor: pointer; font-weight: 550; }
 [data-blast-ui] select.action option { background: var(--card); color: var(--ink); }
 @media (max-width: 760px), (pointer: coarse) {
+  [data-blast-ui] .control:global(.k-field) input { font-size: max(1rem, 16px); }
+  [data-blast-ui] .control:global(.k-field),
   [data-blast-ui] .filter:global(.k-preset), [data-blast-ui] select.action, [data-blast-ui] .action:global(.k-btn), [data-blast-ui] .filter:global(.k-btn) {
     --control-height: 44px;
     min-block-size: 44px;

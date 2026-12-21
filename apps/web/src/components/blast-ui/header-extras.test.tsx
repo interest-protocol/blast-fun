@@ -65,3 +65,19 @@ test("the dock's Sound shortcut shows only where a page teaches letters", async 
 
   await act(async () => root.unmount());
 });
+
+test("the coin back link and shared settings remain usable together", async () => {
+  const { dom, root } = freshTab();
+  const fired: string[] = [];
+  function Controls() {
+    const { onDisplay, onHotkeys } = useHeaderExtras();
+    return <><button onClick={onDisplay}>Display</button><button onClick={onHotkeys}>Hotkeys</button></>;
+  }
+  const settings = { onDisplay: () => fired.push("density"), onHotkeys: () => fired.push("shortcuts") };
+  await act(async () => root.render(<HeaderExtrasProvider settings={settings}><Bar /><Controls /><Page label="Coin" /></HeaderExtrasProvider>));
+  assert.equal(dom.window.document.querySelector("[data-back]")?.textContent, "Coin");
+  for (const button of dom.window.document.querySelectorAll("button")) button.click();
+  assert.deepEqual(fired, ["density", "shortcuts"]);
+  await act(async () => root.unmount());
+  dom.window.close();
+});

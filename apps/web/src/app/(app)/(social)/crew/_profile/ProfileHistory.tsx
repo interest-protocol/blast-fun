@@ -71,9 +71,8 @@ function useCoinIcons(address?: string) {
   return useMemo(() => new Map(pnl.status === "ready" ? pnl.value.assets.map(asset => [asset.coin_type, asset.icon_url] as const) : []), [pnl]);
 }
 
-/** Both links open the same tabs. Preserve the starting view of each bookmarked link. */
-export function ProfileHistory({ embedded = false, address }: Readonly<{ embedded?: boolean; address?: string }>) {
-  return <HistoryScreen embedded={embedded} exportAction={<HistoryExport />} transactions={<HistoryBody address={address} />} />;
+export function ProfileHistory({ address, initialTab }: Readonly<{ address?: string; initialTab?: "coins" | "transactions" }>) {
+  return <HistoryScreen initialTab={initialTab} exportAction={<HistoryExport />} transactions={<HistoryBody address={address} />} />;
 }
 
 /** Export waits for a ready account, like the list it saves. */

@@ -10,11 +10,17 @@
   bottom: 12px;
   height: 60px;
   padding: 4px;
-  border-radius: var(--rd-l, 0.75rem);
+  border-radius: var(--rd-toolbar);
+  background: var(--home-glass-fill);
+  box-shadow: var(--home-glass-edge);
+  -webkit-backdrop-filter: var(--home-glass-filter);
+  backdrop-filter: var(--home-glass-filter);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center;
 }
+
+[data-blast-ui] .bar.bar :global(.tab-ln-c) { border-radius: var(--rd-toolbar); }
 
 /* Keep the icon centered inside the touch target. */
 [data-blast-ui] .tab.tab {

@@ -9,6 +9,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
 import { LockIcon, PlusIcon, ScheduleIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { VestingCarousel, VestingCarouselPending } from "#web/components/blast-ui/blocks/vesting/VestingCarousel.tsx";
@@ -38,8 +39,8 @@ export function VestingHub({ query, view }: Readonly<{ query: string; view: stri
   const filter = view === "created" || view === "history" ? view : "receiving";
   return <div className={styles.page}>
     <PageHeader title={mine ? "My vestings" : "Explore vestings"} actions={<>
-      <KitButtonLink href={mine ? "/vesting" : owner} size="lg" icon={<LockIcon />}>{mine ? "Explore" : "My vestings"}</KitButtonLink>
-      <KitButtonLink href="/vesting/new" size="lg" variant="primary" icon={<PlusIcon />} aria-label="Create vesting">Create</KitButtonLink>
+      <KitButtonLink href={mine ? "/vesting" : owner} className={toolbar.action} icon={<LockIcon />}>{mine ? "Explore" : "My vestings"}</KitButtonLink>
+      <KitButtonLink href="/vesting/new" variant="primary" icon={<PlusIcon />} aria-label="Create vesting">Create</KitButtonLink>
     </>} />
     {mine ? <div className={clsx("card", fade.surface, styles.content)}>
       <MySchedules viewer={viewer} identity={identity} filter={filter} />
@@ -70,9 +71,9 @@ function Mine({ wallet, filter }: Readonly<{ wallet: string; filter: ScheduleFil
   const ready = rows.filter(row => payable(row, wallet, now));
   const visible = onlyReady ? ready : ready.concat(rows.filter(row => !payable(row, wallet, now)));
   return <>
-    <Seg aria-label="My schedules" items={filters} value={filter} onValueChange={value => router.push("/vesting?view=" + value)} />
+    <Seg aria-label="My schedules" className={toolbar.control} items={filters} value={filter} onValueChange={value => router.push("/vesting?view=" + value)} />
     {filter === "receiving" && !!rows.length && !read.isError && <div className={styles.summary}>
-      <Chip pressed={onlyReady} onClick={() => setOnlyReady(!onlyReady)}><ScheduleIcon name="ready" />Ready · {ready.length}</Chip>
+      <Chip className={toolbar.filter} pressed={onlyReady} onClick={() => setOnlyReady(!onlyReady)}><ScheduleIcon name="ready" />Ready · {ready.length}</Chip>
       <span role="status">{visible.length} {visible.length === 1 ? "vesting" : "vestings"}</span>
     </div>}
     {filter === "history" ? <VestingHistory wallet={wallet} hidden={hidden} /> : <>
@@ -95,8 +96,7 @@ function MyResults({ read, visible, now, wallet, hidden, filter, filtered, showA
   showAll: () => void;
 }>) {
   if (read.isError) return <ClaimsLoadError title="Schedules unavailable" retry={() => void read.refetch()} />;
-  if (!read.data) return <PendingPanel label="Loading vestings" />;
-  if (visible.length) return <VestingList rows={visible} now={now} wallet={wallet} hidden={hidden} />;
+  if (!read.data || visible.length) return <VestingList rows={read.data && visible} now={now} wallet={wallet} hidden={hidden} />;
   if (filtered) return <EmptyState title="Nothing ready" action={<KitButton onClick={showAll}>Show all</KitButton>} />;
   const empty = { receiving: "No incoming vestings", created: "No vestings created" };
   return <EmptyState title={empty[filter]}>Schedules for your active wallet appear here.</EmptyState>;
@@ -130,7 +130,7 @@ function Explore({ query, wallet }: Readonly<{ query: string; wallet: string | n
   const now = useReleaseClock(rows, read.dataUpdatedAt, "list");
   const filtered = rows.filter(row => matchesScope(row, lock, dev, now));
   const visible = filtered.filter(row => matchesScope(row, tab, false, now));
-  const counts = {
+  const counts = read.data && {
     All: filtered.length,
     "Next 7d": filtered.filter(row => matchesScope(row, "Next 7d", false, now)).length,
     Canceled: rows.filter(row => matchesScope(row, "Canceled", dev, now)).length,
@@ -167,8 +167,7 @@ function Results({ read, query, visible, now, wallet, reset }: Readonly<{
     if (read.error.message === "Invalid search") return <EmptyState title="Check your search">Use a ticker, full coin type or complete Sui address.</EmptyState>;
     return <ClaimsLoadError title="Vestings unavailable" retry={() => void read.refetch()} />;
   }
-  if (read.isPending) return <PendingPanel label="Loading vestings" />;
-  if (visible.length) return <VestingList rows={visible} now={now} wallet={wallet} explore {...identities} />;
+  if (read.isPending || visible.length) return <VestingList rows={read.data && visible} now={now} wallet={wallet} explore {...identities} />;
   if (!read.data?.pages[0]?.schedules.length) return <EmptyState title={query ? "No matching Blast schedules" : "No vestings yet"} />;
   return <EmptyState title={read.hasNextPage ? "No matches loaded" : "No matches"}
     action={<KitButton onClick={reset}>Reset filters</KitButton>} />;

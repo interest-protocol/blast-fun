@@ -9,13 +9,16 @@ import { shortAddress } from "@blast/core/web/format.ts";
 import type { WalletInterval } from "@blast/core/web/contracts/wallet-research.ts";
 import type { SocialWalletPage } from "@blast/core/web/contracts/wallet-page.ts";
 import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
+import { ReceiptSkeleton } from "#web/components/blast-ui/blocks/profile/ReceiptSkeleton.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
+import { PositionList, PositionListSkeleton } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { position, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
 import { ProfileBoard, ProfileIdentity, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { WalletResults, WalletSummary, type ResearchPeriod } from "#web/components/blast-ui/blocks/profile/WalletResearch.tsx";
@@ -46,9 +49,9 @@ const CardSheet = lazy(() => import("#web/components/social/profile/PnlCardSheet
 function WalletByline({ address, callsign }: Readonly<{ address: string; callsign: string | null }>) {
   const explorer = useWalletExplorer(address);
   return <>
-    <CopyAddress value={address} name="Copy address" copyLabel={shortAddress(address)} inline />
+    <CopyAddress className={research.walletCopy} value={address} name="Copy address" copyLabel={shortAddress(address)} inline />
     {explorer ? <TransactionLink href={explorer.url} label={explorer.label} /> : null}
-    {callsign ? <KitButtonLink href={`/@${callsign}`} size="xs" variant="text">@{callsign}</KitButtonLink> : null}
+    {callsign ? <KitButtonLink className={research.walletAccount} href={`/@${callsign}`} size="xs" variant="text"><span>@{callsign}</span></KitButtonLink> : null}
   </>;
 }
 
@@ -61,11 +64,11 @@ function holding(coin: PortfolioCoin, hidden: boolean) {
 /** Everything the wallet holds now, SUI and stablecoins included, valued as a profile's positions are. */
 function WalletHoldings({ coins, hidden, retry }: Readonly<{ coins: readonly PortfolioCoin[] | null | undefined; hidden: boolean; retry: () => void }>) {
   const preferences = usePositionPreferences();
-  if (coins === undefined) return <ProfileListNote>Reading holdings…</ProfileListNote>;
+  if (coins === undefined) return <PositionListSkeleton />;
   if (coins === null) return <ProfileListNote>
     <DiagnosticText message={diagnosticMessage("Holdings could not load.")} /> <KitButton size="xs" variant="text" onClick={retry}>Try again</KitButton>
   </ProfileListNote>;
-  return <PositionList {...preferences} coins={coins.map((coin) => holding(coin, hidden))} empty={<ProfileListNote>This wallet holds no coins.</ProfileListNote>} />;
+  return <PositionList {...preferences} coins={coins.map((coin) => holding(coin, hidden))} empty={<EmptyState compact role="status" title="No coins in this wallet" />} />;
 }
 
 const sections = ["positions", "trades", "cards", "launches", "calls"] as const;
@@ -93,10 +96,17 @@ function WalletPanel({ section, address, hidden, nowMs, page, retry, pnl, start,
   if (section === "launches") return <WalletLaunches address={address} />;
   if (hidden) return <ProfileListNote>Amounts hidden</ProfileListNote>;
   const wallet = page.status === "ready" ? page.value : undefined;
-  if (section === "calls") return <PublicCalls address={address} nowMs={nowMs} />;
+  if (section === "calls") {
+    if (page.status === "error") return <ProfileListNote>
+      Public account unavailable. <KitButton size="xs" variant="text" onClick={retry}>Retry</KitButton>
+    </ProfileListNote>;
+    if (!wallet) return <SkeletonRows label="Checking public account" count={3} />;
+    return <PublicCalls address={address} nowMs={nowMs} />;
+  }
   if (section === "trades") return <TradePanel pin={pin} address={address} nowMs={nowMs} period={period} pnl={pnl} start={start} failed={failed} />;
   const coins = page.status === "error" ? null : wallet?.coins;
   return <>
+    {section === "cards" && !pnl && !failed && <SkeletonRows label="Loading cards" count={3} />}
     {section === "positions" && <WalletHoldings coins={coins} hidden={hidden} retry={retry} />}
     {pnl && (section === "cards" ? <WalletResults pnl={pnl} cards period={period} address={address} /> :
       <details className={research.extra}>
@@ -110,14 +120,14 @@ function WalletPanel({ section, address, hidden, nowMs, page, retry, pnl, start,
 function PublicCalls({ address, nowMs }: Pick<RecordProps, "address" | "nowMs">) {
   const page = useQuery({ ...walletPageQuery(address), refetchOnMount: "always", refetchInterval: false }, useAppQueryClient());
   if (page.isError) return <ProfileListNote>Public account unavailable.</ProfileListNote>;
-  if (!page.isFetchedAfterMount || !page.data) return <ProfileListNote>Checking public account…</ProfileListNote>;
+  if (!page.isFetchedAfterMount || !page.data) return <SkeletonRows label="Checking public account" count={3} />;
   const { callsign } = page.data;
-  if (!callsign) return <ProfileListNote>No public account for this wallet.</ProfileListNote>;
+  if (!callsign) return <EmptyState compact role="status" title="No public account for this wallet" />;
   return <WalletCalls key={callsign} callsign={callsign} nowMs={nowMs} showScope />;
 }
 
 function TradePanel({ address, nowMs, period, pnl, start, failed, pin }: Pick<PanelProps, "pin" | "address" | "nowMs" | "period" | "pnl" | "start" | "failed">) {
-  if (!pnl && !failed) return <ProfileListNote>Reading trade period…</ProfileListNote>;
+  if (!pnl && !failed) return <ReceiptSkeleton pendingSource />;
   if (period !== "all" && start == null) return <ProfileListNote>Trade period unavailable.</ProfileListNote>;
   return <>
     {!pnl?.wallet_sync.checkpoint && <ProfileListNote>Latest activity · PnL cutoff unavailable</ProfileListNote>}
@@ -146,10 +156,12 @@ function useWalletInterval({ address, nowMs, month }: Pick<RecordProps, "address
   }, useAppQueryClient());
 }
 
+export const publicWalletPeriod = "1m";
+
 /** Both entry points keep filters, receipts and the header on one snapshot. */
 export function useWalletContent({ address, nowMs, page, retry, month }: RecordProps, section: Section, inline = false) {
   const hidden = useAmountsHidden();
-  const initialPeriod = inline ? "all" : "1m";
+  const initialPeriod = inline ? "all" : publicWalletPeriod;
   const [period, setPeriod] = useState<ResearchPeriod>(initialPeriod);
   // A later public identity check must never restart an older receipt cursor.
   const [pinned, setPinned] = useState<SocialWalletPage["pnl"]>();
@@ -188,15 +200,13 @@ function SaleHistory({ address, nowMs }: Readonly<{ address: string; nowMs: numb
  * address: its PnL in Blast coins, what it holds now, and its indexed trades. Only a public, sharing account's
  * wallet names that account, as Holders does.
  */
-export function WalletView({ address, initial, month, nowMs }: Readonly<{ month?: WalletInterval; address: string; initial: WalletPageAnswer | null; nowMs: number }>) {
+export function WalletView({ address, initial, month, nowMs }: Readonly<{ month?: WalletInterval; address: string; initial: Promise<WalletPageAnswer | null>; nowMs: number }>) {
   const enabled = useHydrated();
   useRecordVisit({ kind: "wallet", key: address });
   const query = useQuery({
-    ...walletPageQuery(address),
+    ...walletPageQuery(address, { answer: initial, nowMs }),
     enabled,
     refetchOnWindowFocus: "always",
-    // The server's read, so the browser does not ask again on arrival.
-    ...(initial ? { initialData: initial, initialDataUpdatedAt: nowMs } : {}),
   }, useAppQueryClient());
   const short = shortAddress(address);
   return <>

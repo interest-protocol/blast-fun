@@ -36,6 +36,16 @@
   color: var(--ink-2);
 }
 
+.pending {
+  display: grid;
+  align-items: center;
+  grid-template-rows: repeat(2, 1lh);
+}
+
+.line { height: .875rem; }
+.line:nth-child(2) { width: 68%; }
+.pendingAction { height: 3rem; }
+
 .wallet {
   margin-block-start: var(--blast-space-4);
   color: var(--muted);

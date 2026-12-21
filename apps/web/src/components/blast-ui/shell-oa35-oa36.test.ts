@@ -52,14 +52,39 @@ const find = (list: Rule[], selector: string, media: string | null = null) => {
 };
 const has = (body: string, declaration: string) => assert.ok(body.includes(declaration), `${declaration} in { ${body} }`);
 
-test("boards: the flush rail takes 64px, the right column 300px (Home's 220px) and 24px from the view (the 8-point group gap), the page 1180px with 40px gutters", () => {
+test("Home and the other phone pages share the same header height and navigation surface", () => {
+  const header = rules(read("./blocks/home/phone/PhoneHeader.module.css"));
+  const tabs = rules(read("./blocks/home/phone/PhoneTabBar.module.css"));
+  has(find(shell, ".shell", "(max-width: 760px)"), "--shell-header-height: 48px;");
+  has(find(header, "[data-blast-ui] .bar.bar"), "height: var(--shell-header-height, 48px);");
+  has(find(tabs, "[data-blast-ui] .bar.bar"), "background: var(--home-glass-fill);");
+  assert.doesNotMatch(read("../social/app-home/PhoneHome.module.css"), /--shell-header-height\s*:/);
+});
+
+test("tools share the title typography and measure in every palette", () => {
+  has(find(base, "[data-blast-ui]"), "--tool-max: var(--page-max);");
+  const create = read("../social/create/create.module.css");
+  assert.doesNotMatch(create, /--page-title-top\s*:/);
+  assert.match(create, /\.cr-steps-bar\s*\{[^}]*top: var\(--page-title-top\)/);
+  for (const page of ["./blocks/airdrop/Airdrop", "./blocks/leaderboard/Leaderboard", "./blocks/vesting/Creation", "../vesting/VestingHub"]) {
+    const css = read(page + ".module.css");
+    assert.match(css, /max-width: var\(--tool-max\)/);
+    assert.doesNotMatch(css, /data-page-head[^{}]*h1/);
+  }
+  const header = rules(read("./PageHeader.module.css"));
+  has(find(header, ".phead h1"), "font-size: 36px; line-height: 40px; font-weight: 650; letter-spacing: -.04em;");
+  has(find(header, ".phead h1", "(max-width: 760px)"), "font-size: 32px; line-height: 36px;");
+});
+
+test("the desktop track reserves the 64px rail and 12px inset beside the page", () => {
   has(find(base, "[data-blast-ui]"), "--rail: 64px; --aside: 300px; --gap: 24px; --page-gutter: 40px; --page-max: 1180px;");
   has(find(shell, ".shell[data-home]"), "--aside: 220px;");
   // Proportional scale: the column keeps the board's width at every desktop size, so no wide-screen override is left.
   assert.ok(!base.some((rule) => rule.media === "(min-width: 1680px)" && /--aside/.test(rule.body)));
   // Every coin owns its ticket within the same full-width terminal, including graduated sales.
   const terminal = find(shell, ".shell.shell:has(:global([data-coin-page]))", "not all and (max-width: 760px)");
-  has(terminal, "grid-template-columns: var(--rail) minmax(0, 1fr) 0px;");
+  has(find(shell, ".shell"), "--rail-track: calc(var(--rail) + 12px);");
+  has(terminal, "grid-template-columns: var(--rail-track) minmax(0, 1fr) 0px;");
   assert.ok(!shell.some(rule => rule.selector.includes("[data-sale-page]") && rule.body.includes("grid-template-columns")));
   const oldColumns = /\b(344|368|396|420|375\.6)px\b/;
   assert.doesNotMatch(read("./blast-ui.css"), oldColumns);
@@ -72,28 +97,30 @@ test("boards: the flush rail takes 64px, the right column 300px (Home's 220px) a
   assert.doesNotMatch(read("./AppShell.module.css"), /data-shell-aside="settings"/);
 });
 
-test("boards: the page column ends 40px inside 1180px beside the right column, and the view fills it from the content edge", () => {
+test("pages center beside the rail track and share the Home gutter", () => {
+  const centered = find(shell, ".shell", "not all and (max-width: 760px)");
+  has(centered, "--lead: max(0px, (100% - var(--rail-track) - var(--page-max)) / 2);");
   // The rail's column grows by `--lead`, half the free space, so the page sits centred beside the rail.
-  has(find(shell, ".shell"), "grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, calc(var(--page-max) - var(--page-gutter) - var(--aside))) var(--aside) minmax(var(--page-gutter), 1fr);");
+  has(find(shell, ".shell"), "grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, calc(var(--page-max) - var(--page-gutter) - var(--aside))) var(--aside) minmax(var(--page-gutter), 1fr);");
   has(find(shell, ".main"), "padding: 0 var(--gap) 64px var(--page-gutter);");
   has(find(shell, ".view"), "min-width: 0; margin: 0;");
   // Without a right column the page takes the whole 1180px, gutters on both sides.
-  has(find(shell, ".shell[data-no-aside], :global([data-aside=\"collapsed\"]) .shell[data-no-aside]"), "grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr);");
+  has(find(shell, ".shell[data-no-aside], :global([data-aside=\"collapsed\"]) .shell[data-no-aside]"), "grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr);");
   has(find(shell, ".shell[data-no-aside] .main"), "padding-right: var(--page-gutter);");
   // Below 1220 the column goes and the page takes its place.
   has(find(shell, ".aside", "(max-width: 1219px)"), "display: none;");
   has(find(shell, ".main", "(max-width: 1219px)"), "padding-right: var(--page-gutter);");
 });
 
-test("the flush rail sits on the page's background, scrolls with no visible scrollbar and keeps 40px rows (48px on touch), its quiet tools at the foot", () => {
-  for (const declaration of ["width: var(--rail);", "height: 100dvh;", "gap: 4px;", "background: var(--bg);", "overflow-y: auto;", "scrollbar-width: none;"]) has(find(shell, ".rail"), declaration);
+test("the flush rail sits on the page's background, scrolls with no visible scrollbar and keeps 40px rows (48px on touch), the trading utilities in the dock", () => {
+  for (const declaration of ["width: var(--rail);", "overflow-y: auto;", "scrollbar-width: none;"]) has(find(shell, ".rail"), declaration);
   for (const gone of ["backdrop-filter", "border-radius", "var(--float"]) assert.ok(!find(shell, ".rail").includes(gone), gone);
   assert.equal(find(shell, ".rail::-webkit-scrollbar"), "display: none;");
   has(find(shell, ".rail > *"), "flex-shrink: 0;");
   has(find(shell, ".navItem"), "width: 100%; height: var(--rail-row, 48px);");
   has(find(shell, ".rail"), "--rail-row: 40px;");
   has(find(shell, ".rail", "(pointer: coarse)"), "--rail-row: 48px;");
-  has(find(shell, ".railFooter"), "margin-top: auto;");
+  assert.doesNotMatch(read("./AppShell.module.css"), /railFooter|railLaunch|rail\[data-open\]/);
   for (const gone of [".bal", ".cashRows", ".cashAdd", ".cashActs", ".fold", ".eye", ".railSpacer", ".railToggle"]) assert.ok(!shell.some((rule) => rule.selector.split(/[ ,:]/).includes(gone)), gone);
 });
 

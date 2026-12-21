@@ -7,8 +7,9 @@ import profile from "#web/components/blast-ui/blocks/profile/Profile.module.css"
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { PresaleMark } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
@@ -27,7 +28,7 @@ export function WalletLaunches({ address, bondingOnly }: Readonly<{ address: str
     staleTime: 60_000, retry: false,
   }, useAppQueryClient());
   if (result.isError) return <KitButton onClick={() => void result.refetch()}>Retry launches</KitButton>;
-  if (!result.data) return <ProfileListNote>Reading launches…</ProfileListNote>;
+  if (!result.data) return <SkeletonRows label="Loading launches" count={3} />;
   const { launches, more } = result.data;
   const groups = [
     { title: "Bonding curve", role: "launcher", empty: "No bonding curve launches" },
@@ -38,7 +39,7 @@ export function WalletLaunches({ address, bondingOnly }: Readonly<{ address: str
       const rows = launches.filter(item => item.role === group.role);
       return <section key={group.role}>
         <h3>{group.title}</h3>
-        {rows.length === 0 && <p className={styles.empty}>{more ? "None in latest 50" : group.empty}</p>}
+        {rows.length === 0 && <EmptyState compact title={more ? "None in latest 50" : group.empty} />}
         {rows.map(item => <IntentLink className={profile.prow} key={item.coin_type} href={coinPagePath(item.coin_type)}>
           <CoinMark size={40} showInitial coin={{ key: item.coin_type, symbol: item.symbol, iconUrl: null }} />
           <span className={profile.t}>
@@ -66,7 +67,7 @@ function PresaleCalls({ callsign }: Readonly<{ callsign: string }>) {
     retry: false,
   }, useAppQueryClient());
   if (result.isError) return <KitButton onClick={() => void result.refetch()}>Retry calls</KitButton>;
-  if (!result.data) return <ProfileListNote>Loading…</ProfileListNote>;
+  if (!result.data) return <SkeletonRows label="Loading public calls" count={3} />;
   if (!result.data.calls.length) return null;
   return <section aria-label={`Presale calls by @${callsign}`}>
     {result.data.calls.map(call => {

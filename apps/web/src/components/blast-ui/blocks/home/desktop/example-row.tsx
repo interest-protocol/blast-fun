@@ -44,14 +44,13 @@ export function TabsRowExample(start: TabsRowStart) {
   const [open, setOpen] = useState(start.orderOpen ?? false);
   const [focus, setFocus] = useState(false);
   const [top, setTop] = useState(false);
-  const [tape, setTape] = useState(false);
   const [query, setQuery] = useState(start.query ?? "");
   const [searchOpen, setSearchOpen] = useState(false);
   const filters = useTabsRowFilters(start, tab, view);
   const trending = tab === "trending";
   const changed = order.some((id, n) => id !== DESKTOP_TAB_ORDER[n]);
   return (
-    <HomeDisplay value={{ open, setOpen, top, setTop, focus, setFocus, tape, setTape }}>
+    <HomeDisplay value={{ open, setOpen, top, setTop, focus, setFocus }}>
     <div className={styles.row}>
       <DesktopTabs keys={keys} tab={tab} tabs={order} unread={start.unread} view={tab === "launches" || trending ? view : null} viewKey="G"
         launchFilters={tab === "launches" && <LaunchFiltersExample held={start.held} />}

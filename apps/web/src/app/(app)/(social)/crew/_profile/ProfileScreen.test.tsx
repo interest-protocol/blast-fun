@@ -67,13 +67,16 @@ test("a menu page opens at the top and Profile keeps its place; nothing scrolls 
     await act(async () => root.render(
       <AppRouterContext value={router}><PathnameContext value="/@kai"><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
         <QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "token"}>
-          <ProfileScreen data={{ own: true, pnl: { status: "loading" } }} nowMs={0} onEdit={noop} onShare={noop} profile={KAI} sheet={<span key="kai" />} />
+          <ProfileScreen data={{ own: true, pnl: { status: "loading" } }} nowMs={0} onEdit={noop} onShare={noop} profile={{ ...KAI, cover_url: "https://media.blast.fun/social-covers/kai.webp" }} sheet={<span key="kai" />} />
         </SocialViewerProvider></QueryProvider>
       </PresetPrefsProvider></PathnameContext></AppRouterContext>,
     ));
+    const cover = host.querySelector('[data-profile-board] > article > img');
+    assert.ok(cover);
     for (const hash of ["#history", "", "#settings", "#history", ""]) {
       scrolls.length = 0;
       await act(async () => { window.history.replaceState(null, "", "/@kai" + hash); window.dispatchEvent(new window.Event("hashchange")); });
+      assert.equal(host.querySelector('[data-profile-board] > article > img'), cover, "the cover stays mounted across profile tools");
       // A menu page opens at the top; Profile stays where the reader left it (Back restores it natively).
       if (hash) assert.deepEqual(scrolls.at(-1), { top: 0, behavior: "instant" }, `top of the page after ${hash}`);
       else assert.equal(scrolls.length, 0, "returning to Profile does not scroll");
@@ -142,8 +145,45 @@ test("a server-preloaded month waits for device visibility before showing figure
     return <>{summary}{panel}</>;
   }
   const html = renderToStaticMarkup(<QueryProvider client={client}><Preview /></QueryProvider>);
-  assert.match(html, /Reading trade period/);
+  assert.match(html, /aria-busy="true" aria-label="Loading trades"/);
   assert.doesNotMatch(html, /Realized|Daily PnL|Daily cumulative|Trade source/);
   assert.equal(client.getQueryCache().getAll().length, 1);
   client.clear();
+});
+
+test("failed account verification in Calls stays stopped until explicit retry", async t => {
+  const { useWalletContent } = await import("./WalletView.tsx");
+  const { settleQueries } = await import("#web/lib/query/test-client.ts");
+  const { useQuery } = await import("@tanstack/react-query");
+  const { walletPageQuery } = await import("#web/components/social/profile/wallet-page-client.ts");
+  const { loadableOf } = await import("#web/lib/query/seed.ts");
+  const { PROFILE_PNL } = await import("../../../../../../test/fixtures/social/profile/pnl-fixtures.ts");
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const address = "0x" + "1".repeat(64);
+  const query = walletPageQuery(address);
+  client.setQueryData(query.queryKey, { address, callsign: "kai", coins: [], pnl: { ...PROFILE_PNL, assets: [] } });
+  const request = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
+  function Calls() {
+    const wallet = useQuery(query, client);
+    return useWalletContent({
+      address, nowMs: 1, page: loadableOf(wallet, true), retry: () => void wallet.refetch(),
+    }, "calls", true).panel;
+  }
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<QueryProvider client={client}><Calls /></QueryProvider>));
+    for (const reads of [1, 2]) {
+      await act(async () => settleQueries(client));
+      assert.equal(request.mock.callCount(), reads);
+      assert.match(host.textContent ?? "", /Public account unavailable/);
+      const retry = host.querySelector("button");
+      assert.equal(retry?.textContent, "Retry");
+      if (reads === 1) await act(async () => retry!.click());
+    }
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    client.clear();
+  }
 });

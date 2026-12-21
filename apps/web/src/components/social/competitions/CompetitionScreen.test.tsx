@@ -10,6 +10,7 @@ import type { Competition } from "@blast/core/modules/social/competitions/contra
 import { SocialViewerProvider } from "#web/components/social/SignInGate.tsx";
 
 import { CompetitionHero } from "./CompetitionHeader.tsx";
+import { CompetitionReadPending, CompetitionScreen } from "./CompetitionScreen.tsx";
 import { competitionStatus, competitionWhen } from "./competition-format.ts";
 import { wholeUsd } from "./competition-volume.ts";
 
@@ -100,11 +101,25 @@ test("Competitions board: volumes read in whole dollars and a nonzero volume nev
   assert.equal(wholeUsd("0.00"), "$0");
 });
 
-test("Competitions board: the card, tiles and leaderboard rows keep the board's geometry", () => {
+test("Competitions use the destination's header and cards on first load, and ranking rows only on the leaderboard", () => {
+  const directory = render(<CompetitionReadPending />);
+  assert.match(directory, /<h1[^>]*>Competitions<\/h1>/);
+  assert.match(directory, /aria-label="Loading competitions"/);
+  assert.match(directory, /class="card hero"/);
+  assert.doesNotMatch(directory, /Loading leaderboard/);
+  const event = render(<CompetitionScreen slug={COMPETITION.slug} />);
+  assert.match(event, /class="card hero"/);
+  assert.match(event, /aria-label="Loading leaderboard"/);
+  assert.equal(event.match(/class="row"/g)?.length, 5);
+});
+
+test("Competitions use the Home surface while retaining the event title and leaderboard row geometry", () => {
   const css = readFileSync(new URL("./CompetitionScreen.module.css", import.meta.url), "utf8");
-  assert.match(css, /\.screen \.hero \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto;[^}]*gap: 24px;[^}]*padding: 24px;[^}]*border-radius: 24px;[^}]*background: linear-gradient\(120deg, var\(--info-soft\), transparent 55%\), var\(--card\);/);
+  assert.match(css, /\.hero \{ composes: surface from "[^"]+FadeCard.module.css";/);
+  assert.match(css, /\.board \{ composes: surface from "[^"]+FadeCard.module.css";/);
+  assert.match(css, /\.screen \.hero \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto;[^}]*gap: 24px;[^}]*padding: 24px;/);
   assert.match(css, /\.heroName \{[^}]*font-family: var\(--display\);[^}]*font-size: 30px;[^}]*font-weight: 650;[^}]*letter-spacing: -\.035em;/);
-  assert.match(css, /\.stat \{[^}]*padding: 12px 16px; border-radius: var\(--r-sm\);/);
-  assert.match(css, /\.screen \.board \{ margin-top: 20px; padding: 16px 10px 10px; border-radius: 24px; \}/);
+  assert.match(css, /\.stat > b \{[^}]*font-variant-numeric: tabular-nums;/);
+  assert.match(css, /\.screen \.board \{ margin-top: 20px; padding: 16px 10px 10px; \}/);
   assert.match(css, /\.row \{[^}]*grid-template-columns: 40px 36px minmax\(0, 1fr\) auto auto;[^}]*gap: 12px;[^}]*min-height: 60px;[^}]*padding: 0 12px;/);
 });

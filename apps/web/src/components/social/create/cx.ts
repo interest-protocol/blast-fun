@@ -32,7 +32,6 @@ export const createSlots = {
   publishBtn: "cr-publish-btn",
   quote: "cr-quote",
   quoteRow: "qp-row",
-  quoteSearch: "qp-search",
   quoteSheet: "cr-qsheet",
   segment: "cr-seg",
   sheet: "cr-sheet",

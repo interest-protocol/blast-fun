@@ -49,31 +49,21 @@ test("More reads as current on a tool's page and only there", () => {
   assert.equal(trigger("/leaderboard").getAttribute("data-current"), null);
 });
 
-test("the rail is the helmet, Launch, then Home, Swap, Leaderboard, More and Search, then feedback, theme, the bell and Settings at its foot, each named beside its icon", () => {
+test("Home and the app share a fixed five-place rail and palette", () => {
   const html = shell();
   const document = new JSDOM(html).window.document;
-  const rail = document.querySelector('nav[aria-label="Primary"]')!;
-  const [brand, ...places] = [...rail.children].filter((child) => !child.classList.contains("railFooter"));
-  assert.equal(brand.getAttribute("aria-label"), "Blast home");
-  assert.equal(brand.getAttribute("href"), "/");
-  assert.equal(brand.textContent, "Blast");
-  assert.deepEqual(places.map((item) => item.getAttribute("aria-label")), ["Launch", "Home", "Swap", "Leaderboard", "More", "Search"]);
-  // The open rail's names are decorative: each control keeps its own accessible name, and no tooltip is left.
-  assert.ok(places.every((item) => item.classList.contains("navItem") && item.querySelector("svg") && item.querySelector('.navLabel[aria-hidden="true"]')?.textContent === item.getAttribute("aria-label")));
-  assert.equal(rail.querySelector("[data-base-ui-tooltip-trigger], [data-popup-open]"), null);
-  const foot = [...rail.querySelectorAll(".railFooter > *")];
-  assert.deepEqual(foot.map((item) => item.getAttribute("aria-label")), ["Send feedback", "Dark theme", "Notifications", "Settings"]);
-  assert.deepEqual(foot.map((item) => item.querySelector(".navLabel")?.textContent), ["Send feedback", "Theme", "Notifications", "Settings"]);
-  // Settings opens the profile's Settings tool, as the account menus do.
-  assert.match(rail.querySelector('a[aria-label="Settings"]')?.getAttribute("href") ?? "", /^\/@[^#]+#settings$/);
-  assert.equal(rail.getAttribute("data-open"), null, "the rail rests closed on the first paint");
+  for (const route of ["/", "/leaderboard", "/vesting", "/airdrop", "/@kaimoreno", "/coin/sample", "/launch"]) {
+    const page = new JSDOM(shell({ homeHeader: route === "/" }, route)).window.document;
+    const nav = page.querySelector('[data-shell-rail]')!;
+    assert.deepEqual([...nav.children].map(node => node.getAttribute("aria-label")), ["Home", "Swap", "Leaderboard", "More", "Search"], route);
+    assert.ok(page.querySelector("[data-home-palette]"), route);
+    assert.equal(nav.querySelector('[href="/history"], [href="/launch"]'), null);
+    assert.equal(nav.getAttribute("data-open"), null);
+  }
+  const rail = document.querySelector('[data-shell-rail]')!;
   assert.equal(rail.querySelector('a[aria-label="Home"]')?.getAttribute("aria-current"), "page");
   assert.equal(rail.querySelector('button[aria-label="Swap"]')?.getAttribute("aria-haspopup"), "dialog");
   assert.equal(rail.querySelector('button[aria-label="Search"]')?.getAttribute("aria-keyshortcuts"), "/");
-  assert.equal(rail.querySelector('[aria-label="Hotkeys"]'), null, "no board shortcuts outside Home");
-  assert.equal(rail.querySelector('button[aria-label="Search"] kbd')?.textContent, "/", "Search shows its key in the open rail");
-  assert.equal(rail.querySelectorAll("kbd").length, 1);
-  assert.doesNotMatch(rail.outerHTML, /href="\/competitions"|href="\/presale"|Profile|Collapse sidebar/);
   const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   assert.match(bar, /<button(?=[^>]*aria-keyshortcuts="\/")(?=[^>]*aria-label="Search")(?=[^>]*title="Search \(\/\)")[^>]*>/);
   // The phone header leads to Sound through Profile, including before hydration.
@@ -99,12 +89,11 @@ test("the phone tab bar floats on the kit's thick glass; the flush desktop rail 
   assert.ok(!rail.classList.contains("k-glass-thick"), "the flush rail draws the page background, not glass");
 });
 
-test("the account bar puts the bell, then the wallet pill and the account; Launch heads the rail", () => {
+test("the account bar puts the bell, then the wallet pill and the account", () => {
   const html = shell();
   const rail = html.slice(html.indexOf('<nav aria-label="Primary"'), html.indexOf("</nav>"));
   assert.ok(!rail.includes("data-nav-bal"));
-  // Launch is the rail's outlined pill, straight under the helmet and above Home (Jose, 2026-12-08).
-  assert.match(rail, /aria-label="Blast home"[\s\S]*?<\/a><a(?=[^>]*aria-label="Launch")(?=[^>]*class="navItem railLaunch")(?=[^>]*href="\/launch")[^>]*><svg[\s\S]*?>Launch<\/span><\/a><a(?=[^>]*aria-label="Home")/);
+  assert.doesNotMatch(rail, /href="\/launch"/);
   const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
   assert.doesNotMatch(bar, /Total balance/);
   assert.match(bar, /data-nav-bal=""><span class="balanceExact">\$4,760\.34<\/span>/);
@@ -162,7 +151,7 @@ test("one notification bell in the account bar exposes unread state and retains 
   assert.ok(!page.includes('class="icon-btn nb"'), "the bell no longer uses the legacy square");
   const guest = new JSDOM(shell({ signedIn: false, viewer: null })).window.document;
   assert.equal(guest.querySelector('[data-shell-topbar] [aria-label^="Notifications"]'), null);
-  assert.ok(guest.querySelector('[data-shell-rail] [aria-label="Notifications"]'));
+  assert.equal(guest.querySelector('[data-shell-rail] [aria-label="Notifications"]'), null);
 });
 
 test("desktop guests see Sign in without a preset, even while signing in or receiving stale Home controls", () => {
@@ -232,7 +221,7 @@ test("unresolved authentication shows only a quiet, inaccessible account placeho
       assert.match(bar, /<div aria-hidden="true" class="accountPlaceholder"><\/div>/);
       assert.doesNotMatch(bar, /balancePlaceholder|avatarPlaceholder|Account menu|Sign in|data-nav-bal|\$0\.00|role="status"|Loading (?:account|balance|profile)/);
       assert.equal([...bar.matchAll(/<button/g)].length, signedIn ? 2 : 1, "Search is visible in the markup and Notifications needs a signed-in session");
-      assert.doesNotMatch(bar, />Launch</, "Launch stays in the rail while the account loads");
+      assert.doesNotMatch(bar, />Launch</, "Launch stays in the dock while the account loads");
     }
   }
 });
@@ -325,4 +314,5 @@ test("the public leaderboard has its own rail selection and the full page column
   const page = new JSDOM(shell({}, "/leaderboard")).window.document;
   assert.equal(page.querySelector('nav[aria-label="Primary"] [aria-current="page"]')?.getAttribute("href"), "/leaderboard");
   assert.ok(page.querySelector("[data-no-aside]"));
+  assert.equal(page.querySelector("[data-centered-page]"), null, "Leaderboard uses the same content edges as Presales");
 });

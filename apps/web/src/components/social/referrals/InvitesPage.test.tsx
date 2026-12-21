@@ -12,6 +12,7 @@ const { createTestQueryClient, settleQueries } = await import("#web/lib/query/te
 const { SocialViewerProvider } = await import("../SignInGate");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { InvitesPage } = await import("./InvitesPage");
+const { default: InvitesLoading } = await import("#web/app/(app)/(social)/invites/loading.tsx");
 const { ReferralAccounting } = await import("./ReferralAccounting");
 test("referral amounts hide unavailable figures and copy readable amounts with the full coin type", async (t) => {
   const coinType = `0x${"a".repeat(64)}::usd::USD`;
@@ -133,6 +134,14 @@ test("Invites shares the owner’s referral link and loads people and receipts i
     </QueryProvider>
   );
 
+  await act(async () => root.render(
+    <QueryProvider client={client}>
+      <SocialViewerProvider signedIn callsign="kai_9"><InvitesLoading /></SocialViewerProvider>
+    </QueryProvider>,
+  ));
+  assert.ok(container.querySelector('[aria-label="Loading referral payments"]'));
+  assert.ok(container.querySelector('[aria-label="Loading people you invited"]'));
+  assert.equal(reads.length, 0);
   await act(async () => root.render(render(false, true)));
   assert.ok(container.querySelector('[aria-label="Loading referral payments"]'));
   // Both lists wait as their own rows: three month cards and three people, no read until the session answers.

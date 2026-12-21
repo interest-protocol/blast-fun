@@ -4,6 +4,7 @@ import { unlockDate } from "#web/lib/vesting/schedule-display.ts";
 import clsx from "clsx";
 import { compactVestingAmount, exactAmount } from "#web/lib/vesting/amount-display.ts";
 import { CopyValue } from "../../kit/CopyValue.tsx";
+import fade from "../../FadeCard.module.css";
 import { LockIcon, ScheduleIcon } from "../../kit/icons.tsx";
 import { RiskBadge } from "./VestingList.tsx";
 import styles from "./OneTimeRelease.module.css";
@@ -17,7 +18,7 @@ export function OneTimeRelease({ schedule, now, unlock, symbol }: Props) {
   const amount = <span className={styles.tokens}>{compact}<span>{symbol}</span></span>;
   const locked = now < unlock && schedule.status === "active";
   return (
-    <div className={clsx("card", styles.release)}>
+    <div className={clsx("card", fade.surface, styles.release)}>
       <div className={styles.row}>
         <h2>{locked ? <LockIcon /> : <ScheduleIcon name="paid" />}One-time release</h2>
         <RiskBadge row={schedule} />

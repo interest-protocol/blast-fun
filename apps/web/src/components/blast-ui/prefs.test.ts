@@ -58,12 +58,22 @@ test("UI-01: the rail's remembered choice wins over the viewport, either way", (
 });
 
 test("Home has the saved palette before hydration and chooses dark on a fresh visit", () => {
-  assert.equal(readShellPrefs(memory(), 390, "/").theme, "dark");
-  assert.equal(boot(memory(), 390, "/swap").get("data-theme-setting"), "system");
+  assert.equal(readShellPrefs(memory(), 390).theme, "dark");
+  assert.equal(boot(memory(), 390, "/leaderboard").get("data-theme-setting"), "dark");
   assert.equal(boot(memory({ "blast.theme": '"light"' }), 390, "/").get("data-theme-setting"), "light");
   assert.equal(boot(memory(), 390, "/").get("data-theme"), "dark");
   assert.equal(boot(memory({ "blast.theme": '"light"' }), 390, "/").get("data-initial-palette"), "daylight");
   assert.equal(boot(memory({ "blast.home.palette": "night-owl" }), 1280, "/").get("data-initial-palette"), "night-owl");
+});
+
+test("every app route starts with Home’s palette before hydration", () => {
+  for (const route of ["/", "/leaderboard", "/vesting", "/@kai", "/airdrop", "/coin/test", "/launch"]) {
+    for (const palette of ["blast", "daylight", "sui", "solana", "ethereum", "bitcoin", "dracula", "night-owl", "cobalt2", "tokyo-night", "one-dark", "monokai", "solarized-dark", "ember"]) {
+      const scheme = ["daylight", "bitcoin", "ethereum"].includes(palette) ? "light" : "dark";
+      const stored = memory({ "blast.theme": JSON.stringify(scheme), "blast.home.palette": palette });
+      assert.equal(boot(stored, 1440, route).get("data-initial-palette"), palette, route);
+    }
+  }
 });
 
 test("Home restores chain palettes only in the matching color scheme", () => {
@@ -77,21 +87,21 @@ test("Home restores chain palettes only in the matching color scheme", () => {
   }
 });
 
-test("UI-01: the theme persists per device as the prototype stores it (blast.theme, JSON), and junk uses system", () => {
+test("UI-01: the theme persists per device as the prototype stores it (blast.theme, JSON), and junk uses Blast Original", () => {
   const storage = memory();
   for (const theme of ["light", "dark", "system"] as const) {
     writeShellPref(storage, "theme", theme);
     assert.equal(storage.data.get("blast.theme"), JSON.stringify(theme));
     assert.equal(readShellPrefs(storage, 1440).theme, theme);
   }
-  for (const junk of ["sepia", "{", "1", '"Dark"']) assert.equal(readShellPrefs(memory({ "blast.theme": junk }), 1440).theme, "system", junk);
+  for (const junk of ["sepia", "{", "1", '"Dark"']) assert.equal(readShellPrefs(memory({ "blast.theme": junk }), 1440).theme, "dark", junk);
 });
 
 test("UI-01: the privacy eye and the right column's collapse are remembered; anything but true is off", () => {
   const storage = memory();
   writeShellPref(storage, "amountsHidden", true);
   writeShellPref(storage, "asideCollapsed", true);
-  assert.deepEqual(readShellPrefs(storage, 1440), { theme: "system", railMini: false, asideCollapsed: true, amountsHidden: true, hideSmallBalances: true, recapPinned: false });
+  assert.deepEqual(readShellPrefs(storage, 1440), { theme: "dark", railMini: false, asideCollapsed: true, amountsHidden: true, hideSmallBalances: true, recapPinned: false });
   assert.equal(readShellPrefs(memory({ "blast.hideBal": '"true"', "blast.collapsed": "1" }), 1440).amountsHidden, false);
   assert.equal(readShellPrefs(memory({ "blast.collapsed": "1" }), 1440).asideCollapsed, false);
 });
@@ -135,6 +145,7 @@ test("UI-01: the boot script (no flash) applies exactly what readShellPrefs read
     const storage = memory(entries);
     const expected = Object.entries(shellPrefAttributes(readShellPrefs(storage, width))).filter(([, value]) => value !== null);
     const actual = boot(storage, width);
+    actual.delete("data-initial-palette");
     assert.deepEqual(Object.fromEntries(actual), Object.fromEntries(expected), `${theme} ${rail} ${width}`);
   }
   // Blocked storage: the defaults for the width, and a stale data-theme is replaced.
@@ -188,7 +199,7 @@ test("R3-02: the boot script sets the status bar before the first paint, for eve
     ['"system"', true, THEME_COLOR.dark],
     ['"system"', false, THEME_COLOR.light],
     [undefined, true, THEME_COLOR.dark],
-    [undefined, false, THEME_COLOR.light],
+    [undefined, false, THEME_COLOR.dark],
   ] as const) {
     const meta = fakeMeta("#10171e");
     const attributes = new Map<string, string>();
@@ -219,7 +230,7 @@ test("R3-02: a page without a theme-color meta, or without matchMedia, still boo
   const window = { innerWidth: 1440, localStorage: { getItem: () => null, setItem: () => undefined } };
   assert.doesNotThrow(() =>
     runInNewContext(SHELL_PREFS_BOOT_SCRIPT, { window, document: { currentScript: { parentElement: root } } }));
-  assert.equal(attributes.get("data-theme-setting"), "system", "the preferences are still applied");
+  assert.equal(attributes.get("data-theme-setting"), "dark", "the preferences are still applied");
 });
 
 test("small balances are hidden by default, can be shown, and survive boot and attribute roundtrips", () => {

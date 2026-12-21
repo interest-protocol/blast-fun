@@ -10,6 +10,7 @@ import { marketReadCoolingDown } from "../coin-home/market-refresh";
 import { feedFirstPage, HOME_FEED_ENDPOINT } from "../feed-client";
 import { SHOW_MORE } from "./desktop/desktop-home-model";
 import type { AppHomePrefs, TrendingWindow } from "./app-home-model";
+import type { RecentBuysPage } from "./recent-buys.ts";
 import { chipSort, trendingQuery, viewSort } from "./phone-home-model";
 
 /**
@@ -231,7 +232,10 @@ function discoverKey(query: HomeQuery) {
   return queryKeys.home.discover(withHomeDiscoverDetails(socialHomePath(query)));
 }
 
+export const topTenQuery = () => trendingQuery("24h", "trending", HOME_PAGE_DEFAULT);
+
 export type HomeSeeds = Readonly<{
+  recentBuys?: RecentBuysPage | null;
   trending: Readonly<{ query: HomeQuery; page: HomeCoinsPage }> | null;
   posts: SocialFeedPage | null;
 }>;
@@ -245,8 +249,9 @@ export type HomeSeeds = Readonly<{
  * keeps the total and no cursor (Trending grows by rows, never by cursor). Null when nothing was read.
  */
 export function homeSeedState(seeds: HomeSeeds, updatedAt: number): DehydratedState | null {
-  if (!seeds.trending && !seeds.posts) return null;
+  if (!seeds.trending && !seeds.posts && !seeds.recentBuys) return null;
   const client = new QueryClient();
+  if (seeds.recentBuys) client.setQueryData(queryKeys.home.recentBuys, seeds.recentBuys, { updatedAt });
   if (seeds.trending) {
     const { query, page } = seeds.trending;
     for (const limit of TRENDING_FIRST_ROWS) {

@@ -99,8 +99,6 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
       focus: Boolean(prefs.focus), top: Boolean(prefs.top),
       setFocus: (focus) => update((now) => ({ ...now, focus })),
       setTop: (top) => update((now) => ({ ...now, top })),
-      tape: Boolean(prefs.tape),
-      setTape: (tape) => update((now) => ({ ...now, tape })),
     }}>
     <div data-density={prefs.focus ? "focus" : "standard"} className={styles.history} data-start-lane={publicLaunches ? initialPrefs.lane : undefined} ref={list}>
       <div className={styles.phoneTree}>
