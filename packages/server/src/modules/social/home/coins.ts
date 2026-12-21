@@ -12,7 +12,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
-import { exactPool, poolDetails } from "@blast/server/config/exact-pool.ts";
+import { isExactPoolCoin, poolDetails } from "@blast/server/config/exact-pool.ts";
 import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { identitySql, namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
@@ -727,7 +727,7 @@ export function coinOf(input: CoinInputs): HomeCoin {
     decimals: facts.sale_decimals,
     lifecycle: facts.lifecycle,
     venue: facts.venue,
-    tradable: isTradable(facts) && (!facts.tracked_pool_only || facts.coin_type !== exactPool?.coinType || price !== null),
+    tradable: isTradable(facts) && (!facts.tracked_pool_only || !isExactPoolCoin(facts.coin_type) || price !== null),
     opened_ms: facts.opened_ms === null ? null : Number(facts.opened_ms),
     launched_ms: facts.launched_ms === null ? null : Number(facts.launched_ms),
     launch_id: facts.launch_id,
@@ -988,7 +988,7 @@ export function trackedPoolPrice(coinType: string, market: TrackedPoolMarket | u
 
 // A secondary tape may supply historical observations but never the exact market's current mark.
 function currentMarketFacts(facts: FactsRow, market: TrackedPoolMarket | undefined): FactsRow {
-  if (!facts.tracked_pool_only || facts.coin_type !== exactPool?.coinType) return facts;
+  if (!facts.tracked_pool_only || !isExactPoolCoin(facts.coin_type)) return facts;
   const mark = trackedPoolPrice(facts.coin_type, market);
   return {
     ...facts,
@@ -1054,7 +1054,7 @@ export async function assembleCoins(
   const missingSupply = candidates.flatMap(({ facts }) => facts.presale_id !== null && facts.total_supply === null ? [facts.presale_id] : []);
   const trading = candidates.map((candidate) => candidate.facts).filter((facts) => facts.lifecycle === "migrated");
   const needsTrackedMarket = trading.some((facts) => facts.tracked_pool_only && (
-    facts.coin_type === exactPool?.coinType ||
+    isExactPoolCoin(facts.coin_type) ||
     facts.total_supply === null ||
     (context.includeMobileMarket && facts.supply === null) ||
     !observedHomePrice(facts.price_usd, facts.price_as_of_ms, context.nowMs)

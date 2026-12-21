@@ -225,13 +225,10 @@ export function promotedSpotsRead(environment: Environment = process.env): boole
   return environment.BLAST_PROMOTED_SPOTS_READ === "1";
 }
 
-/** Home SQL needs the public pair at initialization, independent of signed-service credentials. */
-export function exactPoolFromEnvironment(environment: Environment = process.env) {
-  return exactPoolRegistration(environment.BLAST_EXACT_POOL_JSON);
-}
-
-export function previewMarketsFromEnvironment(environment: Environment = process.env) {
-  return previewMarkets(environment.BLAST_PREVIEW_MARKETS_JSON);
+/** Home SQL and the cached pool reader share one validated registration at startup. */
+export function poolRegistrationsFromEnvironment(environment: Environment = process.env) {
+  const exactPool = exactPoolRegistration(environment.BLAST_EXACT_POOL_JSON);
+  return { exactPool, previews: previewMarkets(environment.BLAST_PREVIEW_MARKETS_JSON, exactPool) };
 }
 
 /** The process's runtime config, parsed from `process.env` on first use. */
