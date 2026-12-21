@@ -24,25 +24,27 @@ type ShellProps = Readonly<{ children: ReactNode; rail: ReactNode; banner: React
 /** Send stylesheet links while the private account and public board reads run.
  * Keep the same shell mounted across navigations and the no-script path inline. */
 export default async function AppLayout(props: ShellProps) {
+  const { social, trading } = await requestLaunchFlags();
+  if (!social) return props.children;
   const request = await headers();
-  const shell = <AppShell {...props} />;
-  if (!request.has("x-blast-home-document") || phoneDocument(request)) return shell;
+  const shell = <AppShell {...props} trading={trading} />;
+  const stream = request.has("x-blast-home-document") && !phoneDocument(request) && await expandedLaunches();
+  return <BlastUiRoot nonce={request.get("x-nonce")}>
+    {stream ? <Suspense fallback={<>
+      <noscript><meta httpEquiv="refresh" content="0;url=/?nojs=1" /></noscript>
+      <SkeletonRows label="Home" />
+    </>}>{shell}</Suspense> : shell}
+  </BlastUiRoot>;
+}
+
+async function expandedLaunches() {
   const { parseAppHomePrefs, APP_HOME_PREFS_COOKIE } = await import("#web/components/social/app-home/app-home-model.ts");
   const prefs = parseAppHomePrefs((await cookies()).get(APP_HOME_PREFS_COOKIE)?.value);
-  if (!prefs.top || prefs.tab !== "launches") return shell;
-  return <Suspense fallback={<>
-    <noscript><meta httpEquiv="refresh" content="0;url=/?nojs=1" /></noscript>
-    <SkeletonRows label="Home" />
-  </>}>{shell}</Suspense>;
+  return prefs.top && prefs.tab === "launches";
 }
 
 /** Shared shell and session survive navigation between social, presale, settings and sign-in pages. */
-async function AppShell({ children, rail, banner }: ShellProps) {
-  const { social, trading } = await requestLaunchFlags();
-  if (!social) {
-    return children;
-  }
-
+async function AppShell({ children, rail, banner, trading }: ShellProps & { trading: boolean }) {
   const { presale: config, presaleDeployment, bridge, bridgeOut } = webConfig();
   const jar = await cookies();
   // The ⚡ preset rides every page, so the shell reads it; Home's older cookie seeds a reader who has not set it since.
@@ -76,19 +78,17 @@ async function AppShell({ children, rail, banner }: ShellProps) {
   );
 
   return (
-    <BlastUiRoot nonce={nonce}>
-      <FeelProvider>
-        <PresaleProviders config={config} nonce={nonce} privySession={hasPrivySessionCookie(requestHeaders)}>
-          <SocialSession
-            initialSelection={selectedAccountSession(requestHeaders.get("cookie") ?? "")}
-            accountSeed={initialAccount?.accountSeed}
-          >
-            <BridgeProvider enabled={bridge} reverseEnabled={bridgeOut}>
-              <SocialRouteFeedback>{shell}</SocialRouteFeedback>
-            </BridgeProvider>
-          </SocialSession>
-        </PresaleProviders>
-      </FeelProvider>
-    </BlastUiRoot>
+    <FeelProvider>
+      <PresaleProviders config={config} nonce={nonce} privySession={hasPrivySessionCookie(requestHeaders)}>
+        <SocialSession
+          initialSelection={selectedAccountSession(requestHeaders.get("cookie") ?? "")}
+          accountSeed={initialAccount?.accountSeed}
+        >
+          <BridgeProvider enabled={bridge} reverseEnabled={bridgeOut}>
+            <SocialRouteFeedback>{shell}</SocialRouteFeedback>
+          </BridgeProvider>
+        </SocialSession>
+      </PresaleProviders>
+    </FeelProvider>
   );
 }
