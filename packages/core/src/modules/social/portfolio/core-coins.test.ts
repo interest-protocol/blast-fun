@@ -27,6 +27,8 @@ test("a coin with a relevant second pool reads both SUI-paired tapes but charts 
     ["WAL", "cetus:0x72f5c6eef73d77de271886219a2543e7c29a33de19a6c69c5cf1899f729c3f17", "bluefin:0xe60bc7ade245b9f35b49686dfab0a18e5ca9176d49bef1b90f60d67d06315ff0"],
     ["DEEP", "cetus:0xe01243f37f712ef87e556afb9b1d03d0fae13f96d324ec912daffc339dfdcbd2", "cetus:0xd978d331772a5b90d5a4781e1232d18afd12019d0c35db79e3674beeda8f9126"],
     ["FAITH", "cetus:0xc4c09f20f63d6dc10bf5c2163381b122c5368c54233820fd5fd3929fa9dac977", "cetus:0x85795f84c4ae0778760a97c3f8fd967ceabbf45833aa7ae9dafd92c78e4f8817"],
+    ["POP", "cetus:0xc2dcaf39fd9e34a6f5ec0df8db731b8050282a5622764b11edd7c17e215ee5df", "cetus:0x69e18a8227bcb5638d6afd6f76349d2ae8ac21b48214f0f1d95c9d3ac01aad72"],
+    ["QCAT", "cetus:0x0c178b8e4ded48117cf910f68ed69d9615d2587389cbb069d17bb2cd9adb10d4", "cetus:0x3a62d1492045f0ff81859463831a48c081bc97a82221eb324971a6c90b037b3d"],
     ["MANIFEST", "bluefin:0x15a1adef56e1b716c29a6ce7df539fd7b8080da283199c92c6caa6f641a61c3f", "cetus:0x91b262b36f9626f741ad1c2980779aafde29bc85afdc48e56c47292ff21ef7d6"],
   ] as const) {
     const coin = INDEXED_POOL_COINS.find((entry) => entry.symbol === symbol)!;
