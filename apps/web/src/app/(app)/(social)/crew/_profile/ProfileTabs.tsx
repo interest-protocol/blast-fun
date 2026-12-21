@@ -26,6 +26,7 @@ import { receiptDay, utc } from "#web/components/blast-ui/blocks/profile/wallet-
 import { WalletCalls, WalletLaunches } from "./WalletPublicActivity.tsx";
 import { ActivityTabs, useWalletContent, type Activity, type Section } from "./WalletView.tsx";
 
+const ProfileOrders = lazy(() => import("#web/components/launchpad/trade/orders/OrderBook.tsx"));
 const CreatedPresales = lazy(async () => ({ default: (await import("./ProfilePresales.tsx")).Created }));
 /** Whose positions this page shows, and on whose terms; null when there are none to show. */
 export type ProfileHoldings =
@@ -49,7 +50,7 @@ type Props = Readonly<{
   trades?: Readonly<{ avatar?: string | null; pnl: Loadable<SocialPnl>; hidden: boolean }>;
 }>;
 
-function useActivity({ own, callsign, trades }: Props): Activity {
+function useActivity({ own, callsign, trades, preview }: Props): Activity {
   const first = own || !trades ? "positions" : "trades";
   const key = (own ? "own:" : "visitor:") + callsign;
   const section = useSyncExternalStore(subscribe, () => remembered.get(key) ?? first, () => first);
@@ -57,7 +58,7 @@ function useActivity({ own, callsign, trades }: Props): Activity {
     remembered.set(key, next);
     for (const listener of listeners) listener();
   }
-  return { section, select };
+  return { section: section === "orders" && (!own || preview) ? first : section, select };
 }
 
 type Sales = ReturnType<typeof useProfileSales>;
@@ -230,10 +231,13 @@ export function ProfileTabs(props: Props) {
   const checking = !!wallet.selected && !wallet.address;
   return <>
     <RecordArea own={props.own} wallet={wallet} record={props.record} trades={props.trades} />
-    <ActivityTabs {...activity}>
+    <ActivityTabs {...activity} orders={props.own && !props.preview}>
       {props.loading && <SectionSkeleton section={section} own={props.own} />}
       {section === "cards" && props.crewCard}
-      {!checking && !props.loading && <>
+      {section === "orders" && props.own && !props.preview && !props.loading && (props.trades?.hidden
+        ? <ProfileListNote>Amounts hidden</ProfileListNote>
+        : <Suspense fallback={<SkeletonRows label="Loading orders" count={3} />}><ProfileOrders /></Suspense>)}
+      {!checking && !props.loading && section !== "orders" && <>
         <ActivePanel wallet={wallet} {...props} sales={sales} section={section} />
         {wallet.address && section === "cards" && <AccountSalesDetails {...props} sales={sales} />}
       </>}

@@ -97,6 +97,7 @@
 }
 
 /* Every block starts and ends on the gutter; the corner belongs to Close. */
+.orderInset { padding-inline: 1rem; }
 .head { padding: 0 4rem 0.5rem 1rem; }
 .hero { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; min-width: 0; }
 .big { font-size: 2rem; line-height: 2.5rem; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }

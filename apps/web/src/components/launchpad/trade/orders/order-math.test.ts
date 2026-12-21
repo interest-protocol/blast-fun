@@ -159,3 +159,14 @@ test("the placed toast says what went into the order and what stayed for gas aft
     `Paid ${paid}; ${amountWithSymbol(placed, 9, "SUI")} went into the order, ${amountWithSymbol(80_000_000n, 9, "SUI")} kept for gas. It shows under Your orders.`,
   );
 });
+
+test("a DCA sends each trade to the chosen Sui address, otherwise uses Aftermath's owner default", () => {
+  const draft = { side: "buy", amount: 10n * SUI, trades: 5, everyMs: 3600000, limit: null } as const;
+  const customRecipient = "0x" + "ab".repeat(32);
+  assert.equal(dcaRequest(market, draft, "owner", null).customRecipient, undefined);
+  assert.equal(dcaRequest(market, { ...draft, customRecipient }, "owner", null).customRecipient, customRecipient);
+  assert.equal(dcaProblem(market, { ...draft, customRecipient }, null, null), null);
+  for (const bad of ["", "0xabc", "0x" + "0".repeat(64), "0x" + "z".repeat(64)]) {
+    assert.match(dcaProblem(market, { ...draft, customRecipient: bad }, null, null)!, /address/);
+  }
+});

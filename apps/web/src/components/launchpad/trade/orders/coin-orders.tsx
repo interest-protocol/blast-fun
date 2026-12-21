@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { CoinOrdersPlacement, useHasOrdersPlace } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { requestTradeMode } from "#web/components/blast-ui/blocks/coin/coin-trade-visibility.ts";
 import { OrdersCard, type OrderRowView } from "#web/components/blast-ui/blocks/coin/OrdersCard.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { useActiveTradeSigner } from "../CoinTradeSignerProvider.tsx";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 
@@ -14,6 +16,8 @@ import { pastLimitOrders, sameCoin, type DcaOrder, type LimitOrder } from "./aft
 import { capAt, capText, moveText, shortSpan, spanText, type OrderMarket, type OrderSide } from "./order-math.ts";
 import { publishMarket, useMarketFigures, useOrderSigner } from "./order-store.ts";
 import { cancelOpenOrder, ensureCredential, useCoinOrders, useRefreshOrders, type OpenOrders } from "./use-orders.ts";
+
+const OrderHistory = lazy(() => import("./OrderBook.tsx"));
 
 type Units = Readonly<{ symbol: string; memeDecimals: number; quoteDecimals: number; quoteSymbol: string }>;
 
@@ -43,7 +47,7 @@ export function useCoinOrdersLink({ coinType: pageCoin, quoteType, capUsd, quote
   useEffect(() => {
     if (!coinType) return;
     publishMarket(coinType, live && quoteType
-      ? { cap, quotePerToken: perToken, quoteUsd: usd !== null && usd > 0 ? usd : null, quote: { coinType: quoteType, symbol: quoteSymbol, decimals: quoteDecimals } }
+      ? { observed: Date.now(), cap, quotePerToken: perToken, quoteUsd: usd !== null && usd > 0 ? usd : null, quote: { coinType: quoteType, symbol: quoteSymbol, decimals: quoteDecimals } }
       : null);
   }, [coinType, live, cap, perToken, usd, quoteType, quoteSymbol, quoteDecimals]);
   useEffect(() => () => { if (coinType) publishMarket(coinType, null); }, [coinType]);
@@ -52,10 +56,13 @@ export function useCoinOrdersLink({ coinType: pageCoin, quoteType, capUsd, quote
 }
 
 function WalletOrders({ coinType, units }: Readonly<{ coinType: string; units: Units }>) {
-  const address = useActiveWallet().wallet?.address ?? null;
+  const { wallet } = useActiveWallet();
+  const fallback = useActiveTradeSigner();
+  const { amountsHidden } = useShellPrefs();
+  const address = amountsHidden ? null : wallet?.address ?? null;
   const figures = useMarketFigures(coinType);
   const query = useCoinOrders(address, coinType);
-  const signer = useOrderSigner();
+  const signer = useOrderSigner() ?? fallback;
   const refresh = useRefreshOrders();
   const [error, setError] = useState<string | null>(null);
   // Without live figures (a price read down) the rows still show, with their amounts and Cancel, minus the cap.
@@ -70,11 +77,11 @@ function WalletOrders({ coinType, units }: Readonly<{ coinType: string; units: U
       throw new Error("no signer");
     }
     setError(null);
-    await act(signer);
-    await refresh(address);
+    await act(signer).finally(() => refresh(address));
   };
   return <OrdersCard
     rows={rows}
+    history={<Suspense fallback={null}><OrderHistory key={address} coinType={coinType} address={address} /></Suspense>}
     limitHidden={query.orders?.limit === null}
     error={error ?? (query.isError ? "Your orders could not load. They still fill." : null)}
     onShowLimit={() => void withSigner((current) => ensureCredential(current)).catch(() => undefined)}
@@ -123,8 +130,8 @@ function limitRow(order: LimitOrder, market: OrderMarket, now: number): OrderRow
   return {
     id: order.objectId,
     side,
-    verb: side === "buy" ? "Buy" : "Sell",
-    title: trigger === null ? "limit order" : `at ${capText(trigger)}\u00a0MC`,
+    verb: side === "buy" ? "Limit buy" : "Limit sell",
+    title: trigger === null ? "" : `at ${capText(trigger)}\u00a0MC`,
     status: trigger === null ? time : `${moveText(market.cap, trigger)} · ${time}`,
     amount: amountText(left, side, market),
     facts: [

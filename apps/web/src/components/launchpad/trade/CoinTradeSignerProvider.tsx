@@ -56,7 +56,7 @@ function PrivyTradeSignerProvider({ network, children }: Props) {
   const query = useActiveWallet();
   const wallet = query.isError ? null : query.wallet;
   const embeddedPending = !walletSession && !privy.ready;
-  const signer = canonicalSigner(wallet, embeddedTradeSigner(network, runtime, wallet));
+  const signer = activeTradeSigner(wallet, runtime, network);
   const [session] = useState(createSessionSignerSource);
   useLayoutEffect(() => {
     session.update(signer);
@@ -91,6 +91,16 @@ function PrivyTradeSignerProvider({ network, children }: Props) {
       </WalletContext>
     </LaunchpadSignerSourceProvider>
   );
+}
+
+export function useActiveTradeSigner() {
+  const { wallet } = useActiveWallet();
+  const { runtime } = usePrivySession();
+  return activeTradeSigner(wallet, runtime, "mainnet");
+}
+
+function activeTradeSigner(wallet: SocialWallet | null, runtime: PrivyRuntime | null, network: string) {
+  return canonicalSigner(wallet, embeddedTradeSigner(network, runtime, wallet));
 }
 
 function embeddedTradeSigner(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
@@ -39,7 +39,8 @@ export type OrderMode = "limit" | "dca";
  * line of what it does (verb, trigger, size) over one line of how it stands;
  * a tap opens its facts and Cancel, which confirms and says what comes back.
  */
-export function OrdersCard({ rows, limitHidden = false, onShowLimit, onCancel, onNew, error = null, initialOpen = null, initialConfirming = false }: Readonly<{
+export function OrdersCard({ rows, history, limitHidden = false, onShowLimit, onCancel, onNew, error = null, initialOpen = null, initialConfirming = false }: Readonly<{
+  history?: ReactNode;
   /** Null while the first read is out. */
   rows: readonly OrderRowView[] | null;
   /** Limit orders need the wallet's one free signature before they can be read. */
@@ -53,7 +54,7 @@ export function OrdersCard({ rows, limitHidden = false, onShowLimit, onCancel, o
   initialConfirming?: boolean;
 }>) {
   const count = rows?.length ?? 0;
-  const heading = <h2>Your orders{count > 0 && <span className={styles.count}>{count} open</span>}</h2>;
+  const heading = <h2>Your orders{count > 0 && <span className={styles.count}>{count} open</span>}{history}</h2>;
   if (rows === null) {
     return <section data-coin-surface="" className={styles.card} aria-label="Your orders" aria-busy="true">
       {heading}
@@ -99,7 +100,7 @@ function OrderRow({ row, onCancel, open, confirming: startConfirming }: Readonly
     <div className={styles.more}>
       <dl>{row.facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
       {confirming ? <div className={styles.confirm} role="group" aria-label={`Cancel this ${row.name}?`}>
-        <p>{failed ? "The cancel did not go through. Try again." : `${row.refund} goes back to your wallet.`}</p>
+        <p>{failed ? "Cancellation unconfirmed. Check the order before retrying." : `${row.refund} reserved. Unspent funds return to your wallet. Trades can still happen until cancellation.`}</p>
         <KitButton size="lg" variant="text" onClick={() => setConfirming(false)} disabled={cancelling}>Keep</KitButton>
         <KitButton size="lg" variant="line" danger status={cancelling ? "busy" : "idle"} onClick={() => void cancel()}>Cancel order</KitButton>
       </div> : <KitButton size="lg" variant="line" block onClick={() => setConfirming(true)}>Cancel {row.name}</KitButton>}

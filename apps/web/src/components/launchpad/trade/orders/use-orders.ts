@@ -17,6 +17,7 @@ import {
   dcaOrderKind,
   forgetCredential,
   isRegistered,
+  matchesDcaRecipient,
   limitOrderKind,
   OrderServiceError,
   register,
@@ -59,17 +60,20 @@ async function readOrders(address: string, signal: AbortSignal): Promise<OpenOrd
   return { dca, limit };
 }
 
-/** This wallet's open Aftermath orders on one coin. */
-export function useCoinOrders(address: string | null, coinType: string | null) {
-  const query = useQuery({
+export function useOpenOrders(address: string | null) {
+  return useQuery({
     queryKey: ordersKey(address ?? ""),
     queryFn: ({ signal }) => readOrders(address ?? "", signal),
-    enabled: !!address && !!coinType,
+    enabled: !!address,
     staleTime: ORDERS_POLL_MS / 2,
     // Poll only while some order is open; with none, the read on mount, on focus and after placing is enough.
     refetchInterval: (current) => (hasOpen(current.state.data) ? pollInterval(ORDERS_POLL_MS, current) : false),
     refetchIntervalInBackground: false,
   }, useAppQueryClient());
+}
+
+export function useCoinOrders(address: string | null, coinType: string | null) {
+  const query = useOpenOrders(coinType ? address : null);
   const data = query.data;
   // One object per read, so effects keyed on it (fill notices) run when orders change, not on every cap tick.
   const orders = useMemo(() => {
@@ -112,6 +116,9 @@ export async function placeOrder(signer: LaunchpadSigner, order: Readonly<{ kind
   const transaction = Transaction.fromKind(txKind);
   const unexpected = unexpectedCommand(order.kind, transaction.getData().commands);
   if (unexpected) throw new OrderSignError(`Aftermath sent an order transaction Blast does not recognise (${unexpected}). Nothing was signed.`);
+  if (order.kind === "dca" && !matchesDcaRecipient(transaction, order.request.customRecipient ?? signer.address)) {
+    throw new OrderSignError("The DCA recipient could not be verified. No order was signed.");
+  }
   transaction.setSender(signer.address);
   const bytes = await transaction.build({ client });
   const signed = await signer.signTransaction(bytes);
@@ -131,5 +138,10 @@ export async function cancelOpenOrder(signer: LaunchpadSigner, kind: "limit" | "
 
 export function useRefreshOrders() {
   const client = useAppQueryClient();
-  return (address: string) => client.invalidateQueries({ queryKey: ordersKey(address) });
+  return async (address: string) => {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: ordersKey(address) }),
+      client.invalidateQueries({ queryKey: ["order-history", address] }),
+    ]);
+  };
 }

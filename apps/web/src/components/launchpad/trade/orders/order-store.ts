@@ -12,7 +12,7 @@ import type { LaunchpadSigner } from "../../transaction/signer.ts";
  * orders card beside the position can sign a cancel without its own wallet.
  */
 /** `quote` is the coin the page's own ticket pays with; `quotePerToken` and `quoteUsd` are in it. */
-export type MarketFigures = Readonly<{ cap: number; quotePerToken: number; quoteUsd: number | null; quote: OrderQuote }>;
+export type MarketFigures = Readonly<{ observed: number; cap: number; quotePerToken: number; quoteUsd: number | null; quote: OrderQuote }>;
 export type OrderQuote = Readonly<{ coinType: string; symbol: string; decimals: number }>;
 
 type State = Readonly<{ markets: ReadonlyMap<string, MarketFigures>; signer: LaunchpadSigner | null }>;

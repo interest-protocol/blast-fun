@@ -32,6 +32,8 @@ export type LimitTicket = Readonly<{
 }>;
 
 export type DcaTicket = Readonly<{
+  recipient?: string;
+  onRecipient?: (value?: string) => void;
   /** "Buys" or "Sells". */
   countLabel: string;
   counts: readonly OrderChoice[];
@@ -82,7 +84,7 @@ export function OrderTicket({ id, amount, receive, limit, dca, sentence, failure
   return <div className={styles.ticket} data-order-mode={limit ? "limit" : "dca"}>
     {amount}
     {limit && <LimitFields id={id} limit={limit} receive={receive} />}
-    {dca && <DcaFields id={id} dca={dca} />}
+    {dca && <DcaFields id={id} dca={dca} locked={action.signing} />}
     <p className={styles.sentence}>{sentence}</p>
     {failure && <p role="alert" className={styles.failure}>{failure}</p>}
     {dock ? dock(button) : button}
@@ -133,7 +135,7 @@ function LimitFields({ id, limit, receive }: Readonly<{ id: string; limit: Limit
   </>;
 }
 
-function DcaFields({ id, dca }: Readonly<{ id: string; dca: DcaTicket }>) {
+function DcaFields({ id, dca, locked }: Readonly<{ id: string; dca: DcaTicket; locked: boolean }>) {
   const { limit } = dca;
   return <>
     <FieldGroup label={dca.countLabel} labelId={`${id}-order-count`} className={styles.group}>
@@ -149,5 +151,17 @@ function DcaFields({ id, dca }: Readonly<{ id: string; dca: DcaTicket }>) {
         <CapInput id={`${id}-order-limit`} field={limit} />
       </FieldGroup>}
     </div>
+    {dca.onRecipient && <div className={styles.toggle}>
+      <span id={`${id}-recipient-label`}>Send to another wallet</span>
+      <Switch disabled={locked} aria-labelledby={`${id}-recipient-label`} checked={dca.recipient !== undefined}
+        onCheckedChange={on => dca.onRecipient?.(on ? "" : undefined)} />
+      {dca.recipient !== undefined && <FieldGroup className={styles.wide} label="Recipient for every trade" htmlFor={`${id}-recipient`}>
+        <FieldBox surface="toolbar">
+          <FieldBoxInput readOnly={locked} id={`${id}-recipient`} value={dca.recipient} placeholder="0x…" autoComplete="off" spellCheck={false}
+            onChange={event => dca.onRecipient?.(event.target.value.trim())} />
+        </FieldBox>
+        {dca.recipient && <p className={styles.note}>All proceeds go to {dca.recipient}. This cannot be undone.</p>}
+      </FieldGroup>}
+    </div>}
   </>;
 }

@@ -94,6 +94,13 @@ const atoms = (text: string, decimals: number) => {
 type Balances = Readonly<{ quote: bigint; meme: bigint }> | null;
 type LimitState = Readonly<{ target: Target; stopOn: boolean; stop: string; expiry: string }>;
 
+function useDcaSettings() {
+  const owner = useActiveWallet().wallet?.address ?? undefined;
+  const [settings, setDca] = useState<DcaState>({ trades: "5", every: String(HOUR), capOn: false, cap: "" });
+  const dca = settings.owner === owner ? settings : { ...settings, recipient: undefined, owner };
+  return { dca, setDca, customRecipient: dca.recipient?.trim().toLowerCase() };
+}
+
 /** The form's state and what it adds up to: the two drafts, the spendable balance and the one reason it cannot go. */
 function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, balances: Balances, payWith: PayCoin, payBalance: bigint | null, typed: readonly [string, (amount: string) => void]) {
   // Paying with another coin: the amount is in that coin, and it becomes the quote coin before the order exists.
@@ -101,7 +108,7 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   const pay = payWith;
   const [amount, setAmount] = typed;
   const [limit, setLimit] = useState<LimitState>(() => ({ target: { preset: side === "buy" ? "0.75" : "2", typed: "" }, stopOn: false, stop: "", expiry: String(7 * DAY) }));
-  const [dca, setDca] = useState<DcaState>({ trades: "5", every: String(HOUR), capOn: false, cap: "" });
+  const { dca, setDca, customRecipient } = useDcaSettings();
   // A buy reads its coin's balance from the wallet (the coin list a sheet hands in can miss a held coin); the page's figure covers the wait.
   const balance = swapping ? payBalance : side === "buy" ? payBalance ?? sideBalance(side, balances) : sideBalance(side, balances);
   // The keeper's gas is SUI: checked here when the order also pays in SUI; otherwise the wallet's dry run says so.
@@ -117,7 +124,7 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
     stopOn: side === "sell" && limit.stopOn,
     expiryMs: Number(limit.expiry),
   };
-  const dcaDraft = { side, amount: amountAtoms, trades, everyMs: Number(dca.every), limit: dca.capOn ? parseCap(dca.cap) : null, limitOn: dca.capOn };
+  const dcaDraft = { side, customRecipient, amount: amountAtoms, trades, everyMs: Number(dca.every), limit: dca.capOn ? parseCap(dca.cap) : null, limitOn: dca.capOn };
   const keeper = keeperSui(mode === "dca" ? trades : 1);
   const reservesGas = swapping ? sameCoin(pay.type, SUI_TYPE) : paysSui;
   const reserve = reservesGas ? keeper : null;
@@ -154,9 +161,15 @@ function useSubmitOrder(mode: OrderMode, side: OrderSide, market: OrderMarket, f
   const toast = useToast();
   const refreshOrders = useRefreshOrders();
   const submit = async () => {
+    if (phase.kind === "signing" || form.problem) return;
+    setPhase({ kind: "signing" });
     const signer = signers.current() ?? await signers.connect(signers.kinds[0]!).catch(() => null);
     if (!signer) {
       setPhase({ kind: "failed", message: "Your wallet is not ready. Try again." });
+      return;
+    }
+    if (mode === "dca" && form.dcaDraft.customRecipient && form.dca.owner !== signer.address) {
+      setPhase({ kind: "failed", message: "Wallet changed. Check the recipient and try again." });
       return;
     }
     await submitOrder({ mode, side, market, form, onSwapped, signer, setPhase, freshBalance, toast, refreshOrders });
@@ -182,7 +195,6 @@ type SubmitOrder = Readonly<{
  * function, outside the hook, so the React Compiler never compiles its try/catch.
  */
 async function submitOrder({ mode, side, market, form, onSwapped, signer, setPhase, freshBalance, toast, refreshOrders }: SubmitOrder) {
-  setPhase({ kind: "signing" });
   const fee = orderFee();
   let swapped: bigint | null = null;
   const paidAtoms = atoms(form.amount, form.pay.decimals);
@@ -369,6 +381,8 @@ function limitTicket(side: OrderSide, market: OrderMarket, state: LimitState, se
 
 function dcaTicket(side: OrderSide, market: OrderMarket, state: DcaState, setState: (update: (state: DcaState) => DcaState) => void): DcaTicket {
   return {
+    recipient: state.recipient,
+    onRecipient: (recipient) => setState((current) => ({ ...current, owner: state.owner, recipient })),
     countLabel: side === "buy" ? "Buys" : "Sells",
     counts: options(TRADES),
     count: state.trades,
@@ -387,7 +401,7 @@ function dcaTicket(side: OrderSide, market: OrderMarket, state: DcaState, setSta
   };
 }
 
-type DcaState = Readonly<{ trades: string; every: string; capOn: boolean; cap: string }>;
+type DcaState = Readonly<{ owner?: string; recipient?: string; trades: string; every: string; capOn: boolean; cap: string }>;
 
 function limitSentence(side: OrderSide, draft: Readonly<{ target: number | null; stop: number | null; expiryMs: number }>, amount: string, paySymbol: string, getSymbol: string, swapTo: string | null): string {
   if (!amount.trim() || draft.target === null) return side === "buy" ? "Set an amount and a market cap to buy at." : "Set an amount and a market cap to sell at.";
