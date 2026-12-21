@@ -61,6 +61,15 @@ export function bridgeOutAbort(signals: readonly AbortSignal[], timeoutMs?: numb
   };
 }
 
+export class BridgeMinimumError extends Error {
+  readonly minimumUsdc: number;
+
+  constructor(minimumUsdc: number) {
+    super("Below the bridge minimum");
+    this.minimumUsdc = minimumUsdc;
+  }
+}
+
 async function readMayanQuotes(url: string, body: string, parent: AbortSignal) {
   const request = bridgeOutAbort([parent], MAYAN_QUOTE_TIMEOUT_MS);
   try {
@@ -71,6 +80,15 @@ async function readMayanQuotes(url: string, body: string, parent: AbortSignal) {
       redirect: "error",
       signal: request.signal,
     });
+    if (response.status === 400 || response.status === 422) {
+      const failure = z.object({
+        code: z.string(), data: z.object({ minAmountIn: z.number().positive() }).optional(),
+      }).safeParse(await response.json());
+      if (failure.success && failure.data.code === "ROUTE_NOT_FOUND") return [];
+      if (failure.success && failure.data.code === "AMOUNT_TOO_SMALL" && failure.data.data) {
+        throw new BridgeMinimumError(failure.data.data.minAmountIn);
+      }
+    }
     if (!response.ok) throw new Error("Mayan quote request failed");
     const envelope = quoteEnvelope.parse(await response.json());
     if (!checkSdkVersionSupport(envelope.minimumSdkVersion)) throw new Error("Mayan quote SDK version is unsupported");
@@ -92,7 +110,7 @@ export async function previewBridgeOut(ask: MayanBridgeOutQuoteRequest, sender: 
     if (answer.status !== "route" || answer.route.amountIn !== amount) return null;
     amount = minOut(answer.route.amountOut, MAYAN_BRIDGE_OUT_SOURCE_SLIPPAGE_BPS);
   }
-  if (amount < MAYAN_BRIDGE_OUT_MINIMUM_USDC) return null;
+  if (amount < MAYAN_BRIDGE_OUT_MINIMUM_USDC) throw new BridgeMinimumError(Number(MAYAN_BRIDGE_OUT_MINIMUM_USDC) / 10 ** MAYAN_BRIDGE_OUT_INPUTS.USDC.decimals);
   signal.throwIfAborted();
   const bridge = { from: "USDC" as const, chain: ask.chain, to: ask.to, amountIn64: amount.toString() };
   const { url, body } = generateFetchQuoteUrlAndBody({

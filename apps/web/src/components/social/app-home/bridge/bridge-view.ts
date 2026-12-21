@@ -203,7 +203,7 @@ function doneStatus(input: StatusInputs, from: string, to: string, got: string |
       { key: "arrived", label: `Arrived on ${to}`, value: got ? `+${got}` : "", state: "done" },
     ],
     href: input.href,
-    receipt: { sent: `${input.sent} on ${from}`, got: got ? `${got} on ${to}` : to, fee: input.fee ?? "", took },
+    receipt: { sent: `${input.sent} on ${from}`, got: got ? `${got} on ${to}` : "Amount pending", fee: input.fee ?? "", took },
     button: "Done",
   };
 }
@@ -247,10 +247,9 @@ function movingStatus(input: StatusInputs, from: string, to: string, got: string
 /** One bridge as the board's status card: on the way with its three steps, arrived with a receipt, or refunded. */
 export function statusStep(input: StatusInputs): Omit<BridgeStatusStep, "announce"> {
   const { from, to } = routeOf(input);
-  const got = input.got ?? input.estimate;
-  if (input.state === "done") return doneStatus(input, from, to, got);
+  if (input.state === "done") return doneStatus(input, from, to, input.got);
   if (input.state !== "pending") return stoppedStatus(input, from);
-  return movingStatus(input, from, to, got);
+  return movingStatus(input, from, to, input.got ?? input.estimate);
 }
 
 export type FormInputs = Readonly<{

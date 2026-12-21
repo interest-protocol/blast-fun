@@ -67,6 +67,10 @@ test("status moves with the clock, then lands with a receipt or a refund", () =>
   assert.equal(done.title, "Arrived");
   assert.deepEqual(done.receipt, { sent: "100 USDC on Base", got: "99.81 USDC on Sui", fee: "0.20 USDC", took: "2:05" });
 
+  const missing = statusStep({ ...input, state: "done" });
+  assert.equal(missing.receipt?.got, "Amount pending");
+  assert.doesNotMatch(JSON.stringify(missing), /99\.8/);
+
   const refunded = statusStep({ ...input, state: "refunded" });
   assert.equal(refunded.title, "Refunded");
   assert.equal(refunded.receipt, null);

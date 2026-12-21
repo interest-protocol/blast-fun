@@ -10,15 +10,17 @@ import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
 
 import { addresses, type Quote } from "@mayanfinance/swap-sdk";
+import { MAYAN_BRIDGE_NETWORKS } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import { FetchRequest } from "ethers";
 
 import type { PrivyRuntime, PrivySession, PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 
+import { mockBridgeOutQuote } from "../../../../../test/fixtures/social/bridge/mock-bridge-out.ts";
 import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import { BRIDGE_CHAINS } from "../../bridge/bridge-config.ts";
 import { MAYAN_EXPLORER, type Eip1193 } from "../../bridge/bridge-sdk.ts";
 
-const dom = installTestDom();
+const dom = installTestDom("https://dev.blast.fun/");
 Object.defineProperty(navigator, "locks", { configurable: true, value: {
   request: async (_name: string, _options: LockOptions, work: (lock: object) => unknown) => work({}),
 } });
@@ -27,24 +29,29 @@ const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { PrivySessionContext, PrivySourceWalletsContext, privySessionValue } = await import("#web/components/auth/privy-session.ts");
 const { PrivySourceWalletsStore } = await import("#web/components/presale/providers/privy-start.ts");
+const { BridgeProvider } = await import("../../bridge/bridge-context.tsx");
+const { SocialViewerProvider } = await import("../../SignInGate.tsx");
 const { default: BridgeLive } = await import("./BridgeLive.tsx");
 
 // A live Base ETH to SUI answer captured 2026-11-28 with placeholder addresses (V1's tests use the same file).
-const ETH_TO_SUI = (JSON.parse(readFileSync(new URL("../../../../../test/fixtures/social/bridge/all-routes-base-eth-sui.json", import.meta.url), "utf8")) as Quote[])[0]!;
+function captured(pair: "eth-sui" | "usdc-usdc") {
+  return (JSON.parse(readFileSync(new URL(`../../../../../test/fixtures/social/bridge/all-routes-base-${pair}.json`, import.meta.url), "utf8")) as Quote[])[0]!;
+}
+const ETH_TO_SUI = captured("eth-sui");
 const BLAST = `0x${"ab".repeat(32)}`;
 const SOURCE = `0x${"11".repeat(20)}`;
 
 type Asked = { quotes: Array<Record<string, unknown>>; paths: string[]; rpc: string[] };
 type Answer = Readonly<{ status: number; body: unknown }>;
 
-const quoted = (): Answer => ({ status: 200, body: { quotes: [{ ...ETH_TO_SUI, deadline64: String(Math.floor(Date.now() / 1000) + 3600) }], minimumSdkVersion: [1, 0, 0] } });
+const quoted = (route = ETH_TO_SUI): Answer => ({ status: 200, body: { quotes: [{ ...route, deadline64: String(Math.floor(Date.now() / 1000) + 3600) }], minimumSdkVersion: [1, 0, 0] } });
 
 /**
  * Mayan, on loopback: the SDK's price API (it calls through cross-fetch, so `addresses.PRICE_URL` points at a local
- * server: POST /quote answers with `quote`, GET /tokens with an empty list) and the explorer (global fetch: no rows).
+ * server: POST /quote answers with `quote`, GET /tokens with an empty list) and the explorer (global fetch: no rows by default).
  * Chain RPC reads through ethers are refused and recorded, so nothing reaches a real node.
  */
-async function mayan(t: TestContext, quote: () => Answer = quoted): Promise<Asked> {
+async function mayan(t: TestContext, quote: () => Answer = quoted, explorer: (url: URL) => unknown = () => ({ data: [] })): Promise<Asked> {
   const asked: Asked = { quotes: [], paths: [], rpc: [] };
   const server = createServer((request, response) => {
     let body = "";
@@ -69,7 +76,7 @@ async function mayan(t: TestContext, quote: () => Answer = quoted): Promise<Aske
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input), "http://127.0.0.1");
     asked.paths.push(`${init?.method ?? "GET"} ${url.origin}${url.pathname}`);
-    if (url.href.startsWith(MAYAN_EXPLORER)) return Response.json({ data: [] });
+    if (url.href.startsWith(MAYAN_EXPLORER)) return Response.json(await explorer(url));
     return Response.json({}, { status: 404 });
   });
   t.after(() => {
@@ -80,11 +87,17 @@ async function mayan(t: TestContext, quote: () => Answer = quoted): Promise<Aske
   return asked;
 }
 
-function evmWallet(name: string, address: string) {
+function evmWallet(name: string, address: string, signatures?: string[]) {
   return {
     address, chainId: "eip155:8453", walletClientType: name.toLowerCase(), connectedAt: 1, meta: { name },
     disconnect: () => undefined, switchChain: async () => undefined,
-    getEthereumProvider: async (): Promise<Eip1193> => ({ request: async ({ method }) => method === "eth_chainId" ? "0x2105" : null }),
+    getEthereumProvider: async (): Promise<Eip1193> => ({ request: async ({ method }) => {
+      if (method === "personal_sign" && signatures) {
+        signatures.push(method);
+        return `0x${"ff".repeat(65)}`;
+      }
+      return method === "eth_chainId" ? "0x2105" : null;
+    } }),
   };
 }
 
@@ -99,7 +112,7 @@ function wallets(connects: Connects, evm: ReturnType<typeof evmWallet>[]): Privy
   };
 }
 
-async function mount({ signedIn, evm = [] }: Readonly<{ signedIn: boolean; evm?: ReturnType<typeof evmWallet>[] }>) {
+async function mount({ signedIn, evm = [], reverse = false }: Readonly<{ signedIn: boolean; reverse?: boolean; evm?: ReturnType<typeof evmWallet>[] }>) {
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.appendChild(container);
@@ -110,7 +123,11 @@ async function mount({ signedIn, evm = [] }: Readonly<{ signedIn: boolean; evm?:
   await act(async () => root.render(withQueryClient(createTestQueryClient(),
     <PrivySessionContext value={session}>
       <PrivySourceWalletsContext value={store}>
-        <BridgeLive blastAddress={signedIn ? BLAST : null} onSignIn={() => undefined} signedIn={signedIn} />
+        <SocialViewerProvider signedIn={signedIn} sessionIdentity="wallet" getAccessToken={async () => "test-token"}>
+          <BridgeProvider enabled reverseEnabled={reverse}>
+            <BridgeLive blastAddress={signedIn ? BLAST : null} onSignIn={() => undefined} signedIn={signedIn} />
+          </BridgeProvider>
+        </SocialViewerProvider>
       </PrivySourceWalletsContext>
     </PrivySessionContext>,
   )));
@@ -169,6 +186,7 @@ test("signed out, an amount gets Mayan's rate in the board's form: amount, route
     assert.equal(details.getAttribute("aria-controls"), panel.q(".ws-q")?.id);
     // Details keeps what the form does not already show.
     assert.match(panel.q(".ws-q")?.textContent ?? "", /Slippage/);
+    assert.match(panel.q(".ws-q")?.textContent ?? "", /USDC back on Sui/);
     assert.equal(asked.quotes.length, 1, "one quote for the settled amount");
     assert.equal("swapperAddress" in asked.quotes[0]!, false);
     assert.equal("destinationAddress" in asked.quotes[0]!, false);
@@ -178,6 +196,17 @@ test("signed out, an amount gets Mayan's rate in the board's form: amount, route
   } finally {
     await panel.unmount();
   }
+});
+
+test("inbound: direct USDC has no auction refund", async (t) => {
+  await mayan(t, () => quoted(captured("usdc-usdc")));
+  const panel = await mount({ signedIn: false });
+  t.after(panel.unmount);
+  await panel.click(await waitFor(() => panel.coin("Get"), "Sui destination"));
+  await panel.click(panel.rows("Coins on Sui")[1]!);
+  await panel.type("ws-br-amt", "20");
+  await panel.click(await waitFor(() => panel.q(".ws-dt"), "direct USDC details"));
+  assert.doesNotMatch(panel.q(".ws-q")?.textContent ?? "", /If it fails|refund|back on Sui/i);
 });
 
 test("the pickers show all chains, search narrows, and choosing a chain or coin changes the form", async (t) => {
@@ -247,4 +276,138 @@ test("Mayan's refusal reads as one plain line, without the diagnostic code", asy
   } finally {
     await panel.unmount();
   }
+});
+
+async function outbound(t: TestContext, options: Parameters<typeof mockBridgeOutQuote>[3]) {
+  const signatures: string[] = [];
+  const asked = mockBridgeOutQuote(t, "base", undefined, options);
+  FetchRequest.registerGetUrl(async () => { throw new Error("no chain RPC in tests"); });
+  t.after(() => FetchRequest.registerGetUrl(FetchRequest.createGetUrlFunc()));
+  const panel = await mount({ signedIn: true, reverse: true, evm: [evmWallet("MetaMask", SOURCE, signatures)] });
+  t.after(panel.unmount);
+  await panel.click(await waitFor(() => panel.q(".sw-flip"), "flip to outbound"));
+  return { panel, signatures, ...asked };
+}
+
+const rates = (...quotes: object[]) => Response.json({ minimumSdkVersion: [1, 0, 0], quotes });
+
+for (const [reason, badQuote] of [
+  ["invalid estimate", (route: object) => rates({ ...route, expectedAmountOut: -1 })],
+  ["missing estimate", (route: object) => rates({ ...route, expectedAmountOut: undefined })],
+  ["estimate below minimum", (route: object) => rates({ ...route, expectedAmountOut: 0.1 })],
+  ["unavailable provider", () => Response.json({}, { status: 503 })],
+] as const) {
+  test(`outbound: ${reason} offers a fresh quote without a wallet prompt`, async (t) => {
+    let retry = false;
+    const { panel, signatures, quotes } = await outbound(t, { quote: (route) => retry ? rates(route) : badQuote(route) });
+    await panel.type("ws-br-amt", "1");
+    await waitFor(() => panel.primary()?.textContent === "Retry quote", "quote retry");
+    assert.match(panel.text(), /Incomplete rate|Couldn’t load the rate/);
+    assert.equal(panel.q("output")?.textContent, "—");
+    assert.equal(panel.q(".ws-dt"), null);
+    retry = true;
+    await panel.click(panel.primary());
+    await waitFor(() => panel.q(".ws-dt"), "complete replacement quote");
+    assert.equal(quotes.length, 2);
+    assert.deepEqual(signatures, []);
+    assert.equal(panel.primary()?.textContent, "Bridge");
+  });
+}
+
+test("outbound: a minimum is distinct from a missing route or provider failure", async (t) => {
+  const { panel, signatures } = await outbound(t, {
+    quote: () => Response.json({ code: "AMOUNT_TOO_SMALL", data: { minAmountIn: 2.5 } }, { status: 400 }),
+  });
+  await panel.type("ws-br-amt", "1");
+  await waitFor(() => panel.text().includes("2.5 USDC. Increase the amount."), "USDC bridge minimum");
+  assert.equal(panel.primary()?.getAttribute("aria-disabled"), "true");
+  assert.deepEqual(signatures, []);
+});
+
+test("outbound: no route explains how to recover and blocks signing", async (t) => {
+  const { panel, signatures } = await outbound(t, { quote: () => rates() });
+  await panel.type("ws-br-amt", "1");
+  await waitFor(() => panel.text().includes("Try a different amount."), "no route guidance");
+  assert.doesNotMatch(panel.text(), /Code:/);
+  assert.equal(panel.primary()?.getAttribute("aria-disabled"), "true");
+  await panel.click(panel.primary());
+  assert.deepEqual(signatures, []);
+});
+
+for (const expectedAmountOut of [undefined, -1, 0.1]) {
+  test(`outbound: the auction refunds on Base and a reprice of ${expectedAmountOut} cannot prompt again`, async (t) => {
+    const { panel, signatures } = await outbound(t, {
+      prepare: () => Response.json({ status: "rate_changed", display: expectedAmountOut === undefined ? undefined : { expectedAmountOut, slippageBps: 50 }, approval: {
+        minimumOut: "950000000000000000", minimumRefundUsdc: "1600000000", maximumRefundFeeUsdc: "1000000",
+      } }),
+    });
+    await panel.type("ws-br-amt", "1");
+    await panel.click(await waitFor(() => panel.q(".ws-dt"), "auction details"));
+    assert.match(panel.q(".ws-q")?.textContent ?? "", /At least 1611\.342662 USDC on Base after fees/);
+    await panel.click(panel.primary());
+    await waitFor(() => panel.primary()?.textContent === "Retry quote", "incomplete repricing");
+    assert.equal(panel.q(".ws-dt"), null);
+    await panel.click(panel.primary());
+    await waitFor(() => panel.q(".ws-dt"), "refreshed rate");
+    assert.deepEqual(signatures, ["personal_sign"]);
+  });
+}
+
+test("outbound: direct USDC has no auction refund", async (t) => {
+  const { panel } = await outbound(t, { quote: (route) => rates({
+    ...route, hasAuction: false, minReceivedBaseUnits: "1600000000", minAmountOut: 1600, expectedAmountOut: 1610,
+    toToken: { contract: MAYAN_BRIDGE_NETWORKS.base.usdc, chainId: 8453, wChainId: 30, decimals: 6 },
+  }) });
+  await panel.click(panel.coin("Get"));
+  await panel.click(await waitFor(() => panel.rows("Coins on Base").find((row) => row.getAttribute("aria-label") === "USDC on Base"), "USDC"));
+  await panel.type("ws-br-amt", "1");
+  await panel.click(await waitFor(() => panel.q(".ws-dt"), "direct details"));
+  assert.doesNotMatch(panel.q(".ws-q")?.textContent ?? "", /refund|back on Sui/i);
+});
+
+test("outbound: a saved receipt blocks sending until a matching check and explicit acknowledgement", async (t) => {
+  const key = "blast:mayan-send:" + BLAST;
+  const digest = "A".repeat(44);
+  const saved = JSON.stringify({ digest, expiresAtMs: Date.now() - 10_000_000, reservationId: "dc4663e2-7630-41fb-8d15-9c2a8b972537" });
+  window.localStorage.setItem(key, saved);
+  t.after(() => window.localStorage.removeItem(key));
+  let checks = 0;
+  const { panel, signatures } = await outbound(t, {
+    settle: () => Response.json({ digest: ++checks === 1 ? "B".repeat(44) : digest, state: "unconfirmed", canAcknowledge: true }),
+  });
+  const button = (text: string) => [...dom.document.querySelectorAll("button")].find((item) => item.textContent === text);
+  const acknowledge = () => button("I checked. Start a new bridge.");
+  await panel.type("ws-br-amt", "1");
+  await waitFor(() => checks === 1 && panel.q(".ws-dt"), "pending send with a complete quote");
+  assert.equal(panel.q(`a[href*="${digest}"]`)?.textContent, "Mayan · AAAAAA…AAAA");
+  assert.equal(panel.primary()?.getAttribute("aria-disabled"), "true");
+  assert.equal(acknowledge(), undefined);
+  await panel.click(button("Check send")!);
+  await waitFor(acknowledge, "matching receipt");
+  assert.equal(window.localStorage.getItem(key), saved);
+  await panel.click(acknowledge()!);
+  await waitFor(() => !button("Check send"), "the pending record cleared");
+  assert.equal(window.localStorage.getItem(key), null);
+  assert.deepEqual(signatures, []);
+});
+
+test("a completed Mayan status without an amount never reuses a pending history estimate", async (t) => {
+  let checks = 0;
+  const payout = Promise.withResolvers<string>();
+  await mayan(t, quoted, async (url) => url.pathname.includes("/swap/trx/")
+    ? { clientStatus: "COMPLETED", toAmount: ++checks === 1 ? null : await payout.promise }
+    : { data: [{
+      sourceTxHash: "0xabc", initiatedAt: new Date().toISOString(), sourceChain: "30", destChain: "21", destAddress: BLAST,
+      fromAmount: "20", fromTokenSymbol: "USDC", toAmount: "34.1234", toTokenSymbol: "SUI", clientStatus: "INPROGRESS",
+    }] });
+  const panel = await mount({ signedIn: true });
+  t.after(panel.unmount);
+  const recent = await waitFor(() => panel.rows("Recent bridges").find((row) => row.textContent?.includes("Arrived")), "arrival");
+  assert.doesNotMatch(recent.textContent ?? "", /34\.12/);
+  await panel.click(recent);
+  assert.match(panel.text(), /Amount pending/);
+  assert.doesNotMatch(panel.text(), /34\.12/);
+  payout.resolve("33.75");
+  await waitFor(() => panel.text().includes("33.75"), "the actual payout replaces the placeholder");
+  assert.equal(checks, 2);
 });
