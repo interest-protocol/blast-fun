@@ -81,8 +81,7 @@ const renderAccountAvatar: RenderAvatar = (props) => <AccountAvatar {...props} /
  * still opens and quotes, and blasting is off with a published reason, exactly
  * as Create's publishing is. The claim transaction (R3-63) rides along on the
  * same provider and the same gate: no mainnet deployment, no claim button.
- * `rail` fills the right column on every page but the coin Home, whose ledger takes the width; it
- * column and `banner` sits above the page; both may be empty.
+ * `rail` fills the right column on pages with a side panel. `banner` sits above the page.
  */
 type SocialShellProps = Readonly<{ banner?: ReactNode; curveTrade?: CurveTradeSetup | null; initialPreset?: PresetPrefs; initialSession?: HeaderSession | null; initialProfile?: HeaderProfileSeed | null; rail?: ReactNode; presaleDeployed?: boolean; trading?: boolean; children: ReactNode }>;
 

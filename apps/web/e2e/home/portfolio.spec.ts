@@ -619,6 +619,7 @@ for (const side of ["buy", "sell"] as const) {
     await moon.waitFor();
     const sell = page.getByRole("button", { name: "Sell August", exact: true });
     await assertEventually(() => sell.isEnabled(), "the active wallet's holdings");
+    if (side === "buy") await home.live();
     const original = await moon.elementHandle();
     const release = Promise.withResolvers<void>();
     let waiting = false;
