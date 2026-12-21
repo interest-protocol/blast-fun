@@ -339,6 +339,8 @@ test("desktop: the first Paid click after scrolling opens the disclosure", async
   await page.mouse.wheel(48, 0);
   await page.waitForFunction(({ node, left }) => node.getBoundingClientRect().left < left - 10,
     { node: await paid.elementHandle(), left: before.x });
+  // The wheel plugin still owns mouse presses until the gesture ends.
+  await page.waitForFunction(node => !node.classList.contains("is-wheel-dragging"), await rankings.elementHandle());
   await paid.click();
   await page.getByText("Someone paid to promote this coin", { exact: false }).waitFor();
 });
