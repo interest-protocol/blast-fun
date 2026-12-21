@@ -1,19 +1,27 @@
 .wrap { min-width: 0; container-type: inline-size; font-variant-numeric: tabular-nums; }
 .list { margin: 0; padding: 0; list-style: none; }
 .head, .summary, .detail { font-size: .8125rem; color: var(--muted); line-height: 1.25rem; }
-.head { display: flex; justify-content: space-between; padding: 0 3rem .5rem 0; }
-.row { display: grid; grid-template-columns: minmax(0, 1fr) 2.75rem; align-items: start; }
-.row > a { align-self: start; margin-top: .5rem; }
-.summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 1.75rem minmax(0, 1fr) minmax(0, 42%); align-items: center; gap: .5rem; min-height: 3.75rem; padding-right: .25rem; border-radius: var(--rd-m); }
+.head { display: flex; justify-content: space-between; align-items: center; min-height: 2.5rem; padding-inline-end: calc(.75rem + 3rem); font-weight: 550; }
+.head > :first-child { margin: 0; color: var(--ink); font-size: .9375rem; font-weight: 700; }
+.row, .head { padding-inline-start: .75rem; }
+.row { padding-inline-end: .75rem; }
+@media (max-width: 760px) {
+  .row { padding-inline: 0; }
+  .head { padding-inline: 0 3rem; font-size: .75rem; }
+}
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 2.75rem; align-items: start; border-radius: var(--rd-m); }
+.row > a { align-self: start; margin-top: .75rem; }
+.summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 2rem minmax(0, 1fr) minmax(0, 42%); align-items: center; gap: .75rem; min-height: 4.25rem; padding-right: .25rem; border-radius: var(--rd-m); }
 .summary::-webkit-details-marker { display: none; }
-.summary:hover, .row details[open] .summary { background: var(--raised); }
+@media (hover: hover) { .row:hover { background: var(--card); } }
+.row:focus-within, .row:has(details[open]) { background: var(--card); }
 .side { text-align: center; font-weight: 650; }
 
 .side[data-side="buy"] { color: var(--up); }
 .side[data-side="sell"] { color: var(--down); }
 .coin, .value { display: grid; min-width: 0; }
 .value { text-align: right; }
-.summary b { font-size: .9375rem; color: var(--ink); font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.summary b { font-size: 1rem; color: var(--ink); font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .summary .value b { white-space: normal; overflow-wrap: anywhere; }
 @container (max-width: 22rem) {
   .summary .value b { font-size: .8125rem; }
@@ -22,14 +30,13 @@
 .detail b { color: var(--ink); }
 .detail a { min-height: 2.75rem; display: inline-flex; align-items: center; color: var(--ink); text-decoration: underline; }
 @container (max-width: 21rem) {
-  .summary { gap: .25rem; }
   .summary time { font-size: .75rem; }
   .detail { padding-left: .5rem; }
 }
 
 .pair { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .pair span { min-width: 0; }
-.receipt { content-visibility: auto; contain-intrinsic-block-size: auto 3.75rem; }
+.receipt { content-visibility: auto; contain-intrinsic-block-size: auto 4.25rem; }
 .proof { padding-inline: .5rem; color: var(--muted); font-size: .8125rem; background: var(--raised); border-radius: var(--rd-m); }
 .wrap { scroll-margin-block-start: 5rem; }
 .value span { overflow-wrap: anywhere; }
@@ -44,8 +51,8 @@
 @container (width < 27rem) {
   .filters > span { flex: 1; }
 
-  .summary .coin b { font-size: .8125rem; }
-  .summary { font-size: .75rem; }
+  .summary .coin b { font-size: .9375rem; }
+  .summary { font-size: .75rem; gap: .5rem; }
 }
 
 button.pick.pick { display: flex; align-items: center; gap: .5rem; padding: 0 .75rem; min-height: 2.75rem; min-width: 0; max-width: 14rem; border-radius: var(--rd-m); background: var(--raised); color: var(--ink); cursor: pointer; font-size: .875rem; font-weight: 600; }

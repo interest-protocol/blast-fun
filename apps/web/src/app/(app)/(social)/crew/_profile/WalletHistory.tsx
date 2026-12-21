@@ -17,7 +17,7 @@ import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { EmptyActivity, ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { receiptTimeline, loadedGas } from "#web/components/blast-ui/blocks/profile/wallet-research.ts";
 import { ReceiptList } from "#web/components/blast-ui/blocks/profile/WalletFills.tsx";
 import { fetchReceiptBundle, fetchRoutedTrades, fetchWalletTrades, routedWindow } from "#web/components/social/profile/wallet-trades.ts";
@@ -164,7 +164,9 @@ function EmptyReceipts({ combined, more, routed }: Readonly<{
     : partial ? "No matches in verified receipts"
     : combined ? "No matching receipts"
     : "No Blast trades this period";
-  return <EmptyState compact icon={<HistoryIcon />} role="status" title={title} />;
+  return more || partial
+    ? <EmptyState icon={<HistoryIcon />} role="status" title={title} />
+    : <EmptyActivity title={title} />;
 }
 
 function receiptsLoaded({ direct, routes, combined }: ReturnType<typeof useReceipts>, waiting: boolean) {

@@ -178,7 +178,7 @@ test("failed account verification in Calls stays stopped until explicit retry", 
       assert.equal(request.mock.callCount(), reads);
       assert.match(host.textContent ?? "", /Public account unavailable/);
       const retry = host.querySelector("button");
-      assert.equal(retry?.textContent, "Retry");
+      assert.equal(retry?.textContent, "Try again");
       if (reads === 1) await act(async () => retry!.click());
     }
   } finally {

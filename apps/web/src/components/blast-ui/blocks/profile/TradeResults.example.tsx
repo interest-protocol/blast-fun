@@ -3,6 +3,7 @@ import type { SmartMoneyFill } from "@blast/core/modules/social/contracts/smart-
 import { AvatarBall } from "../../kit/AvatarBall.tsx";
 import { ProfileBoard, ProfileIdentity, ProfileRecord } from "./ProfileBoard.tsx";
 import { CoinResults, SaleGraph, SaleRow, TradeStats } from "./TradeResults.tsx";
+import { PresaleHeader } from "./PresaleRows.tsx";
 import { pnl } from "./example-pnl.ts";
 import styles from "./TradeResults.module.css";
 
@@ -21,6 +22,7 @@ const examples: KitExample[] = [
       <ProfileRecord label="Trading PnL" amount="+$66.00" tone="up" />
       <TradeStats scores={[{ wallet: null, callsign: "kai", avatarUrl: null, smart: false, buys: 2, sells: 2, wins: 1, losses: 1, realizedUsd: "66" }]} />
       <div className={styles.feed}>
+        <PresaleHeader title="Sales" detail="Realized PnL" />
         <SaleRow sale={win} nowMs={win.timestampMs + 300000} chart={chart(win.symbol, prices)} />
         <SaleRow sale={{ ...sale, timestampMs: sale.timestampMs - 10500000 }} nowMs={sale.timestampMs + 300000} chart={chart(sale.symbol, [...prices].reverse())} />
       </div>
