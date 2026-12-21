@@ -1417,7 +1417,7 @@
     min-block-size: 1.25rem;
   }
   .page[data-coin-page] .marketPrice:has(> [data-chart-last-trade="headline"]) .quote:has(.priceChange) {
-    grid-row: 1 / 4;
+    grid-row: price-start / trade-end;
     grid-template-rows: subgrid;
     align-self: stretch;
     row-gap: 0;

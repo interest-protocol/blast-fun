@@ -145,7 +145,7 @@
     background: var(--board-tint-4);
     border-radius: var(--rd-m);
   }
-  .tabs .coins { padding-block: 0; }
+  .tabs .coins { align-self: stretch; align-items: center; padding-block: 0; }
   .tabs .row .manage {
     --px: .5rem;
     min-inline-size: 4rem;
