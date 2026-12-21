@@ -211,6 +211,11 @@
 
 .chip {
   position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  pointer-events: auto;
+  cursor: pointer;
   padding: 0 .5rem;
   border-radius: var(--rd-xs);
   background: var(--raised);
@@ -226,8 +231,9 @@
 }
 
 .chip[data-below] { transform: translate(-50%, .25rem); }
-.chip[data-dim] { opacity: 0; }
-/* A plain matte tag: the group's hue is already on its bubbles and on the list's dot. */
+.chip[data-dim] { opacity: 0; pointer-events: none; }
+.chip .swatch { inline-size: .5rem; block-size: .5rem; }
+
 
 .tipRank {
   color: var(--muted);
@@ -265,7 +271,7 @@
 .rowHead,
 .row {
   display: grid;
-  grid-template-columns: .75rem minmax(0, 1fr) 4.5rem 4.5rem;
+  grid-template-columns: .75rem minmax(0, 1fr) 5rem 5rem;
   align-items: center;
   gap: .75rem;
   padding-inline: .75rem;
@@ -327,10 +333,10 @@
 
 /* A figure a refresh changed flashes once; Sold in down (they sold), the rest in ink. */
 .figure[data-new],
-.facts dd[data-new] { animation: linked-flash 1.2s var(--ease-std); }
+.summary [data-new] { animation: linked-flash 1.2s var(--ease-std); }
 
 .row .figure:last-child[data-new],
-.facts div:last-child dd[data-new] { animation-name: linked-flash-down; }
+.summary strong[data-new] { animation-name: linked-flash-down; }
 
 @keyframes linked-flash {
   from { background: var(--chip); }
@@ -388,6 +394,87 @@
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
+}
+
+/* Keep the selected group's totals and evidence readable at every zoom level. */
+.summary,
+.connection {
+  position: absolute;
+  inset-inline: .75rem;
+  text-align: center;
+  font-size: .875rem;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.summary { inset-block-start: 6%; }
+.summary b { font-size: 1.5rem; font-weight: 650; letter-spacing: -.02em; }
+.summary strong, .summary b { color: var(--ink); }
+.summary div + div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .125rem .875rem;
+  margin-block-start: .25rem;
+  font-size: .8125rem;
+}
+
+.caption {
+  font-size: .875rem;
+  color: var(--ink-2);
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.caption > span { font-weight: 600; color: var(--ink); }
+.well:has(.map:not([data-off-fit])) + .caption[data-pair] { display: none; }
+
+.endpoint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.via small { font-size: .75rem; }
+
+.connection {
+  inset: 0;
+  display: block;
+}
+
+.connection .endpoint {
+  position: absolute;
+  inset-block-start: 69%;
+  inline-size: 40%;
+  font-size: .875rem;
+}
+
+.connection .endpoint:first-child { inset-inline-start: 1%; }
+.connection .endpoint:last-child { inset-inline-end: 1%; }
+.connection .via {
+  position: absolute;
+  inset-block-end: 52%;
+  inset-inline: 35%;
+  display: grid;
+  justify-items: center;
+  justify-content: center;
+  gap: .125rem;
+  color: var(--muted);
+  font-size: .75rem;
+  line-height: 1rem;
+}
+.connection .amount { font-size: .875rem; }
+.connection .via :is(.amount, .asset) { flex-wrap: wrap; justify-content: center; gap: .125rem; white-space: normal; overflow-wrap: anywhere; }
+.map[data-off-fit] ~ .connection { display: none; }
+
+.well[data-focused] .bubbleShare { font-weight: 650; }
+@container (min-width: 22rem) { .well[data-focused] .bubbleShare { font-size: .875rem; } }
+.well[data-focused] .line { stroke-width: 1.5px; }
+.map[data-off-fit] ~ .summary {
+  background: var(--toolbar-well);
+  border-radius: var(--rd-m);
 }
 
 .members,
@@ -550,7 +637,7 @@
   .edge[data-new] .line,
   .bubble[data-new],
   .figure[data-new],
-  .facts dd[data-new] { animation: none; }
+  .summary [data-new] { animation: none; }
 }
 
 /* The List/Map choice sits a group's gap above either view. */

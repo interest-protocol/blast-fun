@@ -46,6 +46,13 @@ export function withMapSupply(links: CoinLinks, circulating: LinkedUnits["circul
   };
 }
 
+/** Only links inside this group can explain why these wallets appear together. */
+export function groupEvidence(links: CoinLinks, cluster: HolderCluster) {
+  const members = new Set(cluster.members);
+  return links.links.filter(link => members.has(link.from) && members.has(link.to))
+    .sort((a, b) => (b.last.timestampMs ?? -1) - (a.last.timestampMs ?? -1));
+}
+
 /** The group holding the most, or null with none. */
 export function largestCluster(links: CoinLinks): HolderCluster | null {
   return links.clusters.reduce<HolderCluster | null>((top, cluster) => (top === null || cluster.balance > top.balance ? cluster : top), null);
@@ -314,5 +321,5 @@ export function soldText(bps: bigint | null): string {
 
 /** The detail's Sold fact: past 100% it says so in words. */
 export function soldFact(bps: bigint | null): string {
-  return bps !== null && bps > 10_000n ? "More than bought" : soldText(bps);
+  return bps !== null && bps > 10_000n ? "more than bought" : soldText(bps);
 }

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-contract/links.ts";
-import { evidenceFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
+import { evidenceFixture, linksFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
 import {
-  LINKED_BANDS, countLabel, evidenceNote, hasTies, historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, serviceStatus,
+  LINKED_BANDS, countLabel, evidenceNote, groupEvidence, hasTies, historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, serviceStatus,
   sortedMedium, tieLabel, unlinkedLine, unlinkedStatus, withMapSupply, bundleFact,
 } from "./linked-holders.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
@@ -204,4 +204,14 @@ test("a SUI payment and a reverse token send share one weaker tie and both recei
   const separate = sortedMedium({ ...full, mediumGroups: [send, same, outside] });
   assert.equal(separate.length, 2);
   assert.deepEqual(separate.map(tieLabel).sort(), ["Direct send", "Same funder"]);
+});
+
+test("group focus uses the newest internal link, preserves direction, and never substitutes another group's evidence", () => {
+  const links = linksFixture([[0, 1, 2], [3, 4]]);
+  const [first, last, unrelated] = links.links;
+  const other = { ...unrelated!, from: first!.from };
+  const rows = groupEvidence({ ...links, links: [...links.links, other] }, links.clusters[0]!);
+  assert.deepEqual(rows, [last, first]);
+  assert.deepEqual(groupEvidence(links, links.clusters[1]!), [unrelated]);
+  assert.deepEqual(groupEvidence({ ...links, links: [], linksOmitted: 3 }, links.clusters[0]!), []);
 });
