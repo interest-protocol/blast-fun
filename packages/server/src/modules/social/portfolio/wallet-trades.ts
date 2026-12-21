@@ -105,6 +105,10 @@ async function trades(db: ReadableDatabase, address: string, page: ReturnType<ty
   });
 }
 
+export function pinnedTrades(db: ReadableDatabase, address: string, through: string) {
+  return trades(db, address, parsePage(address, new URLSearchParams({ through })));
+}
+
 export function createWalletTradesRoute(kit: SocialRouteKit, chain: () => ReadableDatabase) {
   const cache = createReadCache<WalletTrades>(SHARED_READ_TTL_MS, 128);
   return kit.route(

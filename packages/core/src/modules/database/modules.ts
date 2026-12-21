@@ -407,6 +407,7 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.wallet_balances",
   "chain_read_v1.wallet_sync",
   "chain_read_v1.wallet_route_history",
+  "chain_read_v1.wallet_route_live",
   "chain_read_v1.coin_holder_history",
   "chain_read_v1.prices",
   "chain_read_v1.vesting_schedules",

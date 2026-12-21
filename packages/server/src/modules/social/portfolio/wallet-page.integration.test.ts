@@ -322,6 +322,17 @@ test("one wallet interval ties the chart, assets and paged fills to the receipt 
       assert.equal(record.daily_usd.at(-1), record.pnl.totals.total_usd);
       assert.equal(record.pnl.wallet_sync.checkpoint, String(RECEIPTS));
     }
+    const response = await read(TRADER + "?research=snapshot");
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const snapshot = await response.json();
+    assert.deepEqual(Object.keys(snapshot).sort(), ["direct", "month", "read_at_ms", "routes"]);
+    assert.equal(snapshot.routes, null, "an older replica cannot certify routed coverage");
+    const cut = walletIntervalSchema.parse(snapshot.month).pnl.wallet_sync.checkpoint;
+    assert.equal(cut, String(RECEIPTS));
+    assert.deepEqual(snapshot.direct, await (await trades(TRADER, "?through=" + cut)).json());
+    assert.deepEqual(await (await read(TRADER + "?research=snapshot")).json(), snapshot);
+    assert.equal((await read(TRADER + "?research=snapshot&through=99")).status, 400);
     const before = walletTradesSchema.parse(await (await trades(TRADER, "?through=80002")).json());
     assert.deepEqual(before.trades.map(t => t.kind), ["trade_buy"]);
     assert.equal((await trades(TRADER, "?through=100001")).status, 400);
