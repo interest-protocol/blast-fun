@@ -154,7 +154,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
 
     // The old Following tab, saved or linked, is Trending with its Following chip on. Trending's page is still
     // read: a signed-out visitor sees every coin, and the followed list is the viewer's own browser read.
-    const trendingSeed = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true, communityOnly: true, hideZeroTrades: true }));
+    const trendingSeed = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true, communityOnly: true, hideZeroTrades: true, dailyGainers: true }));
     state.cookie = saved({ tab: "following" });
     const following = await Home({});
     assert.equal(opened.size, 2, "the saved tab loads its seed helpers");

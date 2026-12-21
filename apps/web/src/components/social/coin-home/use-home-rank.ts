@@ -21,14 +21,16 @@ export function isHomeRankQuery(query: HomeQuery): query is HomeQuery & Readonly
 /** The two lists can seat different paid coins. Keep the entire filtered
  * order if either list has placements, including rows outside the socket's
  * top ten. Matched rows still update their figures and retire stale routes. */
-function filteredOrder(page: HomeCoinsPage, ranked: readonly HomeListCoin[]): readonly HomeListCoin[] {
-  if (!page.coins.some(coin => coin.promoted_until_ms) && !ranked.some(coin => coin.metrics?.promoted_until_ms)) return ranked;
+function filteredOrder(page: HomeCoinsPage, ranked: readonly HomeListCoin[], keepOrder: boolean): readonly HomeListCoin[] {
+  if (!keepOrder && !page.coins.some(coin => coin.promoted_until_ms) && !ranked.some(coin => coin.metrics?.promoted_until_ms)) return ranked;
   const live = new Map(ranked.map(coin => [homeCoinKey(coin), coin]));
   return page.coins.map(coin => live.get(homeCoinKey(coin)) ?? coin);
 }
 
 /** Only ranking and its aggregates come from the snapshot. Price and trade routes still belong to the full read. */
-export function projectHomeRank(page: HomeCoinsPage | undefined, snapshot: HomeRankSnapshot | null, filtered = false) {
+export function projectHomeRank(page: HomeCoinsPage | undefined, snapshot: HomeRankSnapshot | null, mode: "live" | "filtered" | "daily") {
+  // The socket ranks by volume. Overlay its metrics without changing the daily API order.
+  const filtered = mode !== "live";
   // The publisher renews an unchanged rank without issuing a revision. HTTP's clock can advance independently.
   if (!snapshot) return null;
   // The v2 socket has no eligibility flag and reports the total before the HTTP filter.
@@ -48,7 +50,7 @@ export function projectHomeRank(page: HomeCoinsPage | undefined, snapshot: HomeR
     };
   });
   return {
-    coins: filtered && page ? filteredOrder(page, coins) : coins,
+    coins: filtered && page ? filteredOrder(page, coins, mode === "daily") : coins,
     clockMs: snapshot.clock_ms, dexClockMs: snapshot.dex_clock_ms, marketCheckpoint: snapshot.market_checkpoint,
     total, pages: filtered && page ? page.pages : Math.max(1, Math.ceil(total / 10)),
   };
@@ -84,8 +86,8 @@ export function useHomeRank(query: HomeQuery, trading: boolean, page: HomeCoinsP
     return () => stream?.stop();
   }, [enabled, kind]);
   const snapshot = enabled && latest?.snapshot.kind === kind ? latest.snapshot : null;
-  const filtered = query.communityOnly || query.hideZeroTrades;
-  const available = useMemo(() => projectHomeRank(page, snapshot, filtered), [page, snapshot, filtered]);
+  const mode = query.dailyGainers ? "daily" : query.communityOnly || query.hideZeroTrades ? "filtered" : "live";
+  const available = useMemo(() => projectHomeRank(page, snapshot, mode), [page, snapshot, mode]);
   const projection = latest?.confirmed ? available : null;
   const retainedProjection = latest?.confirmed ? null : available;
   const metrics = enabled ? (projection ? "live" as const : "fallback" as const) : undefined;

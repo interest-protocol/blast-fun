@@ -263,10 +263,12 @@ export const HIDE_ZERO_TRADES_24H = true;
 
 /** Trending's Home read, the same on the phone, the desktop and the server's first paint. */
 export function trendingQuery(window: TrendingWindow, sort: string, limit: number, hideZeroTrades = HIDE_ZERO_TRADES_24H): HomeQuery {
-  const order = TRENDING_ORDER[trendingSort(sort)]!;
+  const selected = trendingSort(sort);
+  const order = TRENDING_ORDER[selected]!;
   return {
     ...HOME_DEFAULT_QUERY, window, sort: order, limit, presales: true, communityOnly: true,
     ...(window === "1m" && { minuteChange: true }),
+    ...(window === "24h" && selected === "trending" ? { dailyGainers: true } : {}),
     ...(hideZeroTrades && window === "24h" && order === "trending" ? { hideZeroTrades: true } : {}),
   };
 }
