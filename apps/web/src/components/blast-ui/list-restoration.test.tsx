@@ -349,3 +349,39 @@ test("a return starts at the saved list size only for the matching history entry
   window.history.replaceState(null, "", "/?board=2");
   assert.equal(initialListContent("launches", 0), 0);
 });
+
+test("selecting Profile starts at the top while browser Back still restores the saved position", async t => {
+  const { showProfileSection } = await import("./nav.ts");
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const page = document.scrollingElement ?? document.documentElement;
+  t.mock.method(window, "scrollTo", (options: ScrollToOptions) => { page.scrollTop = options.top ?? 0; });
+  function Profile() {
+    const ref = useListRestoration("page:/@kai", null, () => undefined);
+    return <div ref={ref}>Profile</div>;
+  }
+  window.history.replaceState({}, "", "/@kai");
+  try {
+    await act(async () => root.render(<Profile />));
+    for (const explicit of [true, false]) {
+      page.scrollTop = 224;
+      captureLists();
+      showProfileSection("#presales", "profile-link-presales");
+      showProfileSection("#history");
+      page.scrollTop = 10;
+      const back = new Promise<void>(resolve => window.addEventListener("popstate", () => resolve(), { once: true }));
+      if (explicit) showProfileSection("");
+      else window.history.back();
+      await back;
+      await frame();
+      assert.equal(page.scrollTop, explicit ? 0 : 224);
+    }
+    window.history.replaceState({}, "", "/@kai#presales");
+    showProfileSection("");
+    assert.equal(page.scrollTop, 0);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    window.history.replaceState({}, "", "/");
+  }
+});

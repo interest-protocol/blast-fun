@@ -4,43 +4,33 @@ import { shortAddress } from "@blast/core/web/format.ts";
 import { usePresaleClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.tsx";
 
-import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
+import list from "#web/components/blast-ui/blocks/profile/HistoryRow.module.css";
 import { Sparkline } from "#web/components/charts/MarketSparkline.tsx";
 import { sparkOf, usePrice } from "#web/components/social/prices/price-client.ts";
 
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useState } from "react";
-import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
-import { BackedPresales } from "#web/components/presale-pages/BackedPresales.tsx";
+import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { PositionsList } from "#web/components/social/portfolio/HoldingsLists.tsx";
 import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
-import { PresaleRowsSkeleton } from "#web/components/presale-pages/PresalesSkeleton.tsx";
 import { WatchlistCard } from "#web/components/social/watchlist/WatchlistCard.tsx";
-import { CallsList, CreatedPresalesList } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
+import { CallsList, CreatedPresalesList, PresaleListSkeleton } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
 import { RecordGroup } from "#web/components/blast-ui/blocks/profile/RecordGroup.tsx";
-import { backedTogether, inRightNowOf, ownInRightNow, trackTiles } from "#web/components/social/profile/profile-model.ts";
+import { backedTogether, inRightNowOf, ownInRightNow } from "#web/components/social/profile/profile-model.ts";
 import { useAmountsHidden, useMePresales, useProfileCalls } from "#web/components/social/profile/use-profile-data.ts";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 
-const VIEWS = [{ value: "backed", label: "Backed" }, { value: "created", label: "Created" }, { value: "record", label: "Record" }, { value: "saved", label: "Following" }] as const;
-
-/** View-only backings: every linked wallet, or one that isn't active. */
-function OtherBackings({ nowMs, wallet }: Readonly<{ nowMs: number; wallet?: string }>) {
-  const me = useMePresales(true, true, wallet);
-  const hidden = useAmountsHidden();
-  if (me.status === "error") return <ClaimsLoadError title="Backed presales unavailable" message={me.message} retry={me.retry} />;
-  // The same rows Backed shows for the active wallet while it reads.
-  if (me.status !== "ready") return <PresaleRowsSkeleton />;
-  return <PositionsList hidden={hidden} nowMs={nowMs} positions={me.value.positions} />;
-}
+const VIEWS = ["backed", "created", "record", "saved"] as const;
+const NAMES = { backed: "Backed", created: "Created", record: "Record", saved: "Following" };
 
 function Backings({ nowMs }: Readonly<{ nowMs: number }>) {
   const { account } = useSocialAccount();
   const [view, setView] = useState("active");
   useListContent("profile:backings", view, setView, { restoreOnMount: true });
-  const active = usePresaleClaims(useShellClaimPath()).wallet;
+  const claims = usePresaleClaims(useShellClaimPath(), { toastRefusals: true });
+  const active = claims.wallet;
   const others = account?.wallets.map(item => item.address).filter(address => address !== active) ?? [];
   const multiple = others.length > 0;
   // A wallet that is no longer linked falls back to the active one.
@@ -53,8 +43,21 @@ function Backings({ nowMs }: Readonly<{ nowMs: number }>) {
         <option value="all">All wallets · View only</option>
       </SelectField>
     </div> : null}
-    {shown === "active" ? <BackedPresales now={nowMs} /> : <OtherBackings key={shown} nowMs={nowMs} wallet={shown === "all" ? undefined : shown} />}
+    <BackedRows key={shown} view={shown} claims={claims} nowMs={nowMs} />
   </>;
+}
+
+function BackedRows({ view, claims, nowMs }: Readonly<{
+  view: string; claims: ReturnType<typeof usePresaleClaims>; nowMs: number;
+}>) {
+  const hidden = useAmountsHidden();
+  const wallet = view === "active" ? claims.wallet ?? undefined : view === "all" ? undefined : view;
+  const me = useMePresales(!claims.walletPending, true, wallet);
+  if (claims.walletPending || me.status === "loading" || me.status === "none") {
+    return <PresaleListSkeleton label="Loading backed presales" />;
+  }
+  if (me.status === "error") return <ClaimsLoadError title="Backed presales unavailable" message={me.message} retry={me.retry} />;
+  return <PositionsList profile claims={view === "active" ? claims : undefined} hidden={hidden} nowMs={nowMs} positions={me.value.positions} />;
 }
 
 export function Created() {
@@ -66,33 +69,30 @@ function RecordList({ preview, callsign, nowMs, own }: Readonly<{ preview?: bool
   const me = useMePresales(!preview, true);
   const calls = useProfileCalls(callsign, null);
   const hidden = useAmountsHidden();
-  if (!own && calls.status === "ready" && !calls.value.calls.length) return <div className={styles.profilePair}>No presales</div>;
   return <>
-    {calls.status === "ready" ? <div className={styles.profilePair}>
-      {trackTiles(calls.value.track_record).map(tile => <span key={tile.label}>{tile.label} <b>{tile.value}</b></span>)}
-    </div> : null}
-    {own && me.status === "ready" ? <RecordGroup title="In right now" rows={ownInRightNow(me.value.positions, nowMs, hidden)} /> : null}
+    {own && me.status === "ready" ? <RecordGroup title="In right now" detail="Backed" rows={ownInRightNow(me.value.positions, nowMs, hidden)} /> : null}
     {me.status === "error" ? <ClaimsLoadError title="Your presales unavailable" message={me.message} retry={me.retry} /> : null}
-    {!own && !hidden && calls.status === "ready" ? <RecordGroup title="In right now" rows={inRightNowOf(calls.value.calls, nowMs)} /> : null}
+    {!own && !hidden && calls.status === "ready" ? <RecordGroup title="In right now" detail="Backed" rows={inRightNowOf(calls.value.calls, nowMs)} /> : null}
     {!hidden && !own && calls.status === "ready" && me.status === "ready" ?
-      <RecordGroup title="Backed together" rows={backedTogether("@" + callsign, me.value.positions, calls.value.calls, false)} /> : null}
-    <div className={styles.profilePair}><b>Public activity</b></div>
+      <RecordGroup title="Backed together" detail="Result" rows={backedTogether("@" + callsign, me.value.positions, calls.value.calls, false)} /> : null}
     <CallsList spark={(presaleId, up) => <CallSpark presaleId={presaleId} up={up} />} calls={calls} onRetry={calls.retry} hidden={hidden} />
   </>;
 }
 
 export default function ProfilePresales({ preview, callsign, nowMs, own }: Readonly<{ preview?: boolean; callsign: string; nowMs: number; own: boolean }>) {
-  const [view, setView] = useState<(typeof VIEWS)[number]["value"]>("backed");
+  const [view, setView] = useState<(typeof VIEWS)[number]>("backed");
   useListContent("profile:presales:" + callsign, view, setView, { restoreOnMount: true });
   if (!own) return <RecordList preview={preview} callsign={callsign} nowMs={nowMs} own={own} />;
   return <>
-    <div className={styles.toolRow}>
-      <Seg className={toolbar.control} aria-label="Your presales" items={VIEWS} fit value={view} onValueChange={setView} />
-    </div>
-    {view === "created" ? <Created /> : null}
-    {view === "record" ? <RecordList callsign={callsign} nowMs={nowMs} own={own} /> : null}
-    {view === "saved" ? <WatchlistCard nowMs={nowMs} /> : null}
-    {view === "backed" ? <Backings nowMs={nowMs} /> : null}
+    <UnderlineTabs className={list.tabs} label="Your presales" tabs={VIEWS} names={NAMES} tab={view} onTab={setView} panelGroup="presales" />
+    {VIEWS.map(id => <div key={id} role="tabpanel" hidden={id !== view} id={`presales-${id}-panel`} aria-labelledby={`presales-${id}`}>
+      {id === view && <>
+        {id === "created" && <Created />}
+        {id === "record" && <RecordList callsign={callsign} nowMs={nowMs} own={own} />}
+        {id === "saved" && <WatchlistCard profile nowMs={nowMs} />}
+        {id === "backed" && <Backings nowMs={nowMs} />}
+      </>}
+    </div>)}
   </>;
 }
 

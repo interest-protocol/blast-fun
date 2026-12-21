@@ -3,7 +3,9 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { HistoryHeader, HistoryRow, HistorySkeleton } from "./HistoryRow.tsx";
-import { ClaimRowsSkeleton } from "./PresaleRows.tsx";
+import { presale } from "./example-presale.ts";
+import { RecordGroup } from "./RecordGroup.tsx";
+import { CallsList, ClaimRowsSkeleton } from "./PresaleRows.tsx";
 import { VestingRecord, VestingRecordSkeleton } from "./VestingRecord.tsx";
 import { rows, row, now } from "../vesting/example-data.ts";
 
@@ -93,4 +95,18 @@ test("Presale claims load as claim rows: the row's mark, two lines and a Claim-s
   const wide = renderToStaticMarkup(<ClaimRowsSkeleton compact={false} />);
   assert.doesNotMatch(wide, /data-compact/);
   assert.equal(wide.match(/<ol class="stepper">/g)?.length, 2);
+});
+
+test("Record distinguishes the same sale in current backings and public activity for Back", () => {
+  const call = {
+    presale, committed_usd: "12.00", committed_atoms: "12000000", entry_price_usd: null, price_usd: null, multiple: null,
+    value_usd: null, pnl_usd: null, last_commit_ms: 1789458400000, why: null, series: null,
+  };
+  const html = renderToStaticMarkup(<>
+    <RecordGroup title="In right now" detail="Backed" rows={[{ presale, sub: "62% filled", right: { top: "$12", tone: null }, status: null }]} />
+    <CallsList calls={{ status: "ready", value: { calls: [call] } }} hidden={false} />
+  </>);
+  assert.equal(html.split('data-list-row="' + presale.presale_id + '"').length, 3);
+  assert.equal(new Set([...html.matchAll(/data-list-lane="([^"]+)"/g)].map(match => match[1])).size, 2);
+  assert.doesNotMatch(html, /Presales backed|Backed now trading/);
 });

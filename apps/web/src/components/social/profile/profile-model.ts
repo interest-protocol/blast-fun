@@ -8,7 +8,6 @@ import type {
   MeVesting,
   ProfileCall,
   ProfilePresale,
-  ProfileTrackRecord,
   SocialProfileMutuals,
 } from "@blast/core/web/contracts/profile-page.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
@@ -23,19 +22,6 @@ import { saleClaimTarget, type ClaimTarget } from "../claim/claims";
  */
 
 const num = (value: string | null): number | null => (value === null ? null : Number(value));
-
-export type TrackTile = Readonly<{ label: string; value: string; tone: "up" | "down" | null }>;
-
-/**
- * Presale participation counts; the separate PnL tile uses account trading
- * history rather than the calls' hypothetical performance.
- */
-export function trackTiles(record: ProfileTrackRecord | null): readonly TrackTile[] {
-  return [
-    { label: "Presales backed", value: record ? String(record.presales_backed) : NO_VALUE, tone: null },
-    { label: "Backed, now trading", value: record ? String(record.launched) : NO_VALUE, tone: null },
-  ];
-}
 
 /** The mutuals line: "Followed by Luca, Mira, Ana and others you follow" (the last part only when there are more). */
 export function mutualsLine(mutuals: SocialProfileMutuals): string | null {

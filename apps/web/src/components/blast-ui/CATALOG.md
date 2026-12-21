@@ -2743,6 +2743,8 @@ One position, opened from its row (Jose, 2026-12-17: the coin card was a dump of
 | --- | --- | --- |
 | `presale-mark-status` | Presale icon and status | both |
 | `presales-backed` | Backed presale | both |
+| `presales-no-followed` | No followed presales | both |
+| `presales-record` | Public activity | both |
 | `presales-hidden` | Amounts hidden | both |
 | `presales-created` | Created presale | both |
 | `presales-no-calls` | No public activity | both |
