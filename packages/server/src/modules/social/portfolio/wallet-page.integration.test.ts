@@ -21,6 +21,7 @@ import { createWalletTradesRoute } from "./wallet-trades.ts";
 import { walletTradesSchema, WALLET_TRADE_LIMIT } from "@blast/core/modules/social/contracts/wallet-trades.ts";
 import { createSocialWalletPageRoute } from "./wallet-page-route.ts";
 import type { CoinsFullnode } from "@blast/server/modules/social/coins/wallet.ts";
+import { readRecentHoldings } from "./wallet-holdings.ts";
 import { hex } from "../../../../../core/test/kit.ts";
 
 /**
@@ -348,4 +349,42 @@ test("one wallet interval ties the chart, assets and paged fills to the receipt 
     assert.equal((await read(QUIET + "?research=1w&research=1m")).status, 400);
     const launches = walletLaunchesSchema.parse(await (await read(QUIET + "?research=launches")).json());
     assert.deepEqual(launches, { address: QUIET, launches: [], more: false });
+  }));
+
+test("the first page pins unchanged balances, PnL and both trade sources to a recent common checkpoint", { skip }, () =>
+  withRoute(async (read, admin) => {
+    const common = RECEIPTS - 4;
+    await admin.query(`
+      CREATE VIEW chain_read_v1.wallet_route_live AS
+        SELECT decode(substr(owner, 3), 'hex') AS owner, 90000::bigint AS finished, 0::bigint AS floor_cp,
+          ${common}::bigint AS through_cp, NULL::bigint AS checkpoint, NULL::bigint AS ordinal, NULL::jsonb AS proof
+        FROM blast_infra_fixture.coin_balances;
+      CREATE VIEW chain_read_v1.wallet_route_history AS SELECT * FROM chain_read_v1.wallet_route_live WHERE false;
+      GRANT SELECT ON chain_read_v1.wallet_route_live, chain_read_v1.wallet_route_history TO blast_replica`);
+    await admin.query("INSERT INTO blast_infra_fixture.checkpoint_headers (checkpoint, timestamp_ms) VALUES ($1,$2)", [common, NOW - 7_000]);
+    await admin.query("UPDATE blast_infra_fixture.coin_balances SET updated_checkpoint = $1 WHERE owner = $2", [common + 1, STRANGER]);
+    await admin.query("INSERT INTO blast_infra_fixture.price_history VALUES ($1,'5m',$2,0.5,$3,'pool')",
+      [AGED_COIN, Math.floor((NOW - 10000) / 300000) * 300000, NOW - 10000]);
+    const first = await (await read(TRADER + "?research=recent")).json();
+    const month = walletIntervalSchema.parse(first.month);
+    assert.equal(month.pnl.wallet_sync.checkpoint, String(common));
+    assert.equal(month.pnl.wallet_sync.as_of_ms, NOW - 7_000);
+    assert.equal(month.daily_usd.at(-1), "200.00");
+    assert.equal(month.pnl.totals.total_usd, month.daily_usd.at(-1));
+    assert.equal(first.direct.market_through, String(common));
+    assert.equal(first.direct.receipts_through, String(common));
+    assert.deepEqual(first.direct.trades.map((t: { kind: string }) => t.kind), ["trade_sell", "trade_buy"]);
+    assert.equal(first.routes.through, common);
+    assert.equal(first.routes.trades.length, 0);
+    const changed = await (await read(STRANGER + "?research=recent")).json();
+    assert.equal(changed.month.pnl.wallet_sync.checkpoint, String(RECEIPTS));
+    assert.equal(changed.routes, null);
+    assert.equal((await (await read(TRADER + "?research=snapshot")).json()).month.pnl.wallet_sync.checkpoint, String(RECEIPTS));
+    const db = autocommitReader(admin, "social", { prepare: true });
+    for (const lag of [10000, 10001, -1]) {
+      await admin.query("UPDATE blast_infra_fixture.checkpoint_headers SET timestamp_ms = $1 WHERE checkpoint = $2", [NOW - 2000 - lag, common]);
+      assert.equal((await readRecentHoldings(db, TRADER)).sync.checkpoint, String(lag === 10000 ? common : RECEIPTS));
+    }
+    await admin.query("DELETE FROM blast_infra_fixture.checkpoint_headers WHERE checkpoint = $1", [common]);
+    assert.equal((await readRecentHoldings(db, TRADER)).sync.checkpoint, String(RECEIPTS));
   }));

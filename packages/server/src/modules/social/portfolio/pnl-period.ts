@@ -241,8 +241,8 @@ export async function readPeriodPnl(db: ReadableDatabase, addresses: readonly st
 }
 
 /** One wallet, one book. Sum displayed cents so every row reconciles, including rounding. */
-export async function walletInterval(db: ReadableDatabase, address: string, period: PeriodPnl["period"], now: number) {
-  const { ledger, assets, lifetime } = await publicWalletBook(db, address, now);
+export async function walletInterval(db: ReadableDatabase, address: string, period: PeriodPnl["period"], now: number, holdings?: WalletHoldings) {
+  const { ledger, assets, lifetime } = await publicWalletBook(db, address, now, holdings);
   const days = period === "1w" ? 7 : 30;
   const end = lifetime.wallet_sync.as_of_ms;
   const unknown = { total_usd: null, realized_usd: null, unrealized_usd: null };
