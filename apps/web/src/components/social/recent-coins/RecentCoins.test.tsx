@@ -134,7 +134,7 @@ test("switching coins keeps fresh moves while a different batch loads, then trus
   });
   const now = Date.now();
   const market = (coins: HomeCoin[], at = now) => ({
-    coins, missing: [], window: "24h" as const, clock_ms: at, as_of: { checkpoint: 3, timestamp_ms: at, lag_ms: 0 },
+    coins, missing: [] as string[], window: "24h" as const, clock_ms: at, as_of: { checkpoint: 3, timestamp_ms: at, lag_ms: 0 },
   });
   const other = { ...row, coin_type: third.coinType, presale_id: null };
   client.setQueryData(coinsByIdsQuery([third.coinType], "24h", 1, "market").queryKey, market([other], now - 180_000));
@@ -152,9 +152,47 @@ test("switching coins keeps fresh moves while a different batch loads, then trus
   assert.match(links[1]!.getAttribute("title") ?? "", /Since first price \+425\.1%/);
   assert.equal(links[1]!.querySelector("[data-short]"), null);
   assert.match(links[2]!.getAttribute("title") ?? "", /Loading change/);
-  await act(async () => { answer.resolve(market([other])); await read; });
-  await waitFor(() => links[2]!.getAttribute("title")?.includes("−3.2%"), "fresh batch takes over");
+  await act(async () => {
+    const page = { ...market([other]), missing: [first.presaleId!], excluded: [] };
+    answer.resolve(page);
+    await read;
+  });
+  await waitFor(() => host.querySelector("nav li:last-child a")?.getAttribute("title")?.includes("−3.2%"), "fresh batch takes over");
+  assert.equal(host.querySelectorAll("nav a").length, 3);
   assert.match(links[1]!.getAttribute("title") ?? "", /unavailable/);
+  assert.ok(parseRecents(window.localStorage.getItem(scope)).coins.some(c => c.coinType === first.coinType),
+    "a missing result alone never erases a saved visit");
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("a confirmed test presale and pinned curve leave storage together, a quiet coin stays", async t => {
+  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  const user = session("test-markets");
+  const scope = historyKey(user)!;
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const curve = recentCoin({ coinType: "0x3::three::THREE", symbol: "THREE", iconUrl: null })!;
+  const quiet = recentCoin({ coinType: "0x4::four::FOUR", symbol: "FOUR", iconUrl: null })!;
+  window.localStorage.setItem(scope, JSON.stringify({ coins: [curve, first, quiet], pin: curve.coinType }));
+  const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected request"); });
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    window.localStorage.removeItem(scope);
+  });
+  const excluded = [curve.coinType, first.presaleId!];
+  const query = coinsByIdsQuery([...excluded, quiet.coinType].sort(), "24h", 1, "market");
+  client.setQueryData(query.queryKey, {
+    coins: [{ ...row, coin_type: quiet.coinType, presale_id: null, change_24h_bps: null }],
+    missing: excluded, excluded, window: "24h", clock_ms: Date.now(),
+    as_of: { checkpoint: 3, timestamp_ms: Date.now(), lag_ms: 0 },
+  });
+  await act(async () => root.render(<QueryProvider client={client}><SocialAccountContext value={user}>
+    <RecentCoins {...second} tabs />
+  </SocialAccountContext></QueryProvider>));
+  await waitFor(() => host.querySelector("nav li:last-child a")?.getAttribute("title")?.includes("FOUR"), "quiet market stays");
+  assert.deepEqual(parseRecents(window.localStorage.getItem(scope)), { coins: [second, quiet], pin: null });
+  assert.equal(host.querySelectorAll("nav a").length, 2);
   assert.equal(fetch.mock.callCount(), 0);
 });
 
@@ -198,4 +236,21 @@ test("History freezes the first quote on mount, then resets it on the next visit
     window.localStorage.removeItem(scope);
     window.localStorage.removeItem("blast.history.v1/guest");
   }
+});
+
+test("guest cleanup respects queued visits, clears and ordinary missing markets", async t => {
+  const { pruneGuestVisits, readVisits, saveHistory } = await import("../history/visits.ts");
+  const user = { owner: "guest", scope: "guest-test-recent", getAccessToken: async () => null };
+  const save = (coin: typeof first) => saveHistory(user, Promise.resolve({ action: "visit", visit: {
+    kind: "coin", key: coin.coinType, presaleId: coin.presaleId, symbol: coin.symbol, price: null,
+  } }));
+  const clear = () => saveHistory(user, Promise.resolve({ action: "clear" }));
+  t.after(async () => { await clear(); window.localStorage.removeItem(user.scope); });
+  await clear();
+  const blocked = new Set([first.presaleId!]);
+  await Promise.all([save(first), save(second), pruneGuestVisits(blocked)]);
+  const read = () => readVisits(user, new AbortController().signal);
+  assert.deepEqual((await read()).map(row => row.visit.key), [second.coinType]);
+  await Promise.all([clear(), pruneGuestVisits(blocked)]);
+  assert.deepEqual(await read(), []);
 });

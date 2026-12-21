@@ -239,7 +239,7 @@ test("invalidated, retained and expired opens refresh while a recent confirmed m
   client.setQueryData<unknown>(quotes(b).queryKey, { ...held, coins: [{ ...held.coins[0], retainedMarketAsOf: now }] });
   const expired = answer([c]);
   client.setQueryData<unknown>(quotes(c).queryKey, { ...expired, coins: [{ ...expired.coins[0], live_inputs: { open_24h_until_ms: now } }] });
-  client.setQueryData<unknown>(quotes(d).queryKey, { ...answer([]), missing: [d] });
+  client.setQueryData<unknown>(quotes(d).queryKey, { ...answer([]), missing: [d], excluded: [] });
   const reply = await client.fetchQuery(quotes(a, b, c, d));
   assert.deepEqual(reply.missing, [d]);
   assert.deepEqual(requests.map(q => q.getAll("presale")), [[a, b, c]]);
@@ -280,11 +280,31 @@ test("reopening the same saved list checks each original expiry before skipping 
   t.mock.method(Date, "now", () => current);
   client.setQueryData<unknown>(followedFiguresQuery([a], "24h").queryKey, answer([a], 59_000));
   client.setQueryData<unknown>(followedFiguresQuery([b], "24h").queryKey, answer([b]));
-  client.setQueryData<unknown>(followedFiguresQuery([c], "24h").queryKey, { ...answer([], 9_000), missing: [c] });
+  client.setQueryData<unknown>(followedFiguresQuery([c], "24h").queryKey, { ...answer([], 9_000), missing: [c], excluded: [] });
   const options = followedFiguresQuery([a, b, c], "24h");
   await client.fetchQuery(options);
   assert.equal(requests.length, 0);
   current += 2_000;
   await client.fetchQuery(options);
   assert.deepEqual(requests.map(q => q.getAll("presale")), [[a, c]]);
+});
+
+test("test exclusions survive per-coin cache reuse without removing ordinary misses", async t => {
+  const b = "0x" + "b".repeat(64) + "::b::B";
+  const c = "0x" + "c".repeat(64);
+  const { client, requests, answer } = marketClient(t);
+  globalThis.fetch = async input => {
+    const params = new URL(String(input), "https://blast.fun").searchParams;
+    requests.push(params);
+    return Response.json({ ...answer([a]), missing: [b, c], excluded: [b] });
+  };
+  client.setQueryData<unknown>(coinsByIdsQuery([b], "24h", undefined, "row").queryKey, { ...answer([]), missing: [b] });
+  const page = await client.fetchQuery(quotes(a, b, c));
+  assert.deepEqual(requests[0]?.getAll("presale"), [a, b, c]);
+  assert.deepEqual(page.excluded, [b]);
+  assert.equal(requests[0]?.get("visibility"), "1");
+  const reused = await client.fetchQuery(quotes(c, b));
+  assert.deepEqual(reused.missing, [c, b]);
+  assert.deepEqual(reused.excluded, [b]);
+  assert.equal(requests.length, 1);
 });

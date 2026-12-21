@@ -23,13 +23,28 @@ function marketBatchPath(ids: readonly string[], window: HomeV1Window, detail: M
 // A combined list is only as current as its oldest row. Keep the actual source
 // clock too, so a newer row never accepts a tick from an older checkpoint.
 const clock = z.object({ as_of: socialAsOfSchema, clock_ms: z.number().int().nonnegative() });
-const marketBatchSchema = homeCoinsByIdsReadSchema.extend({ row_clocks: z.record(z.string(), clock).optional() });
+const marketBatchSchema = homeCoinsByIdsReadSchema.extend({
+  excluded: z.array(z.string()).max(50).optional(),
+  row_clocks: z.record(z.string(), clock).optional(),
+});
 type Clock = Pick<HomeCoinsByIds, "as_of" | "clock_ms">;
-type MarketPage = HomeCoinsByIds & { readonly row_clocks?: Readonly<Record<string, Clock>> };
+export type MarketPage = HomeCoinsByIds & {
+  readonly excluded?: readonly string[];
+  readonly row_clocks?: Readonly<Record<string, Clock>>;
+};
 type MarketSnapshot = Clock & {
   readonly coin: HomeCoin | null;
+  readonly excluded?: boolean;
   readonly volume?: NonNullable<HomeCoinsByIds["pool_volumes"]>[string];
 };
+
+// A market can be legitimate without a price row (majors, opening rounds).
+// A negative header read alone cannot establish that it is safe to show.
+export function unlistedKeys(page: MarketPage) {
+  if (!page.excluded) return [];
+  const excluded = new Set(page.excluded);
+  return page.missing.filter(id => !excluded.has(id));
+}
 
 export function marketClock(page: Clock & Pick<MarketPage, "row_clocks">, id: string): Clock {
   const { as_of, clock_ms } = page.row_clocks?.[id] ?? page;
@@ -52,7 +67,10 @@ function marketSnapshots(page: MarketPage | AppHome) {
     const id = coin.presale_id ?? coin.coin_type;
     rows.set(id, { ...marketClock(page, id), coin, volume: "pool_volumes" in page ? page.pool_volumes?.[coin.coin_type] : undefined });
   }
-  if ("missing" in page) for (const id of page.missing ?? []) rows.set(id, { ...marketClock(page, id), coin: null });
+  if ("missing" in page) {
+    const excluded = page.excluded && new Set(page.excluded);
+    for (const id of page.missing ?? []) rows.set(id, { ...marketClock(page, id), coin: null, excluded: excluded?.has(id) });
+  }
   // A mixed legacy read cannot confirm or rule out an exact-only registration.
   if (rows.size > 1) for (const id of rows.keys()) if (exactOnly(id)) rows.delete(id);
   indexes.set(page, rows);
@@ -77,7 +95,9 @@ function marketPage(ids: readonly string[], window: HomeV1Window, rows: Readonly
     if (!oldest || newerThan(oldest, row.as_of)) oldest = row.as_of;
   }
   if (!oldest) throw new Error("Empty market batch");
-  return { coins, missing, window, pool_volumes: volumes, clock_ms: earliest, as_of: oldest, row_clocks: clocks };
+  const excluded = missing.every(id => rows.get(id)?.excluded !== undefined)
+    ? missing.filter(id => rows.get(id)?.excluded) : undefined;
+  return { coins, missing, excluded, window, pool_volumes: volumes, clock_ms: earliest, as_of: oldest, row_clocks: clocks };
 }
 
 const MINUTE = 60_000;
@@ -101,7 +121,9 @@ export function cachedMarkets(client: QueryClient, ids: readonly string[], windo
     const index = marketSnapshots(page);
     for (const id of wanted) {
       const row = index.get(id);
-      if (!row) continue;
+      // Header reads have no visibility decision. They must not shadow a
+      // classified miss at the same checkpoint when a new batch is composed.
+      if (!row || (!row.coin && row.excluded === undefined)) continue;
       const previous = rows.get(id);
       if (previous && !newerThan(row.as_of, previous.as_of)) continue;
       // The board suppresses changes on quiet markets. It cannot prove the price was removed.
@@ -127,8 +149,8 @@ export function cachedMarkets(client: QueryClient, ids: readonly string[], windo
   return rows;
 }
 
-function expiresAt({ coin, as_of }: MarketSnapshot) {
-  if (!coin) return as_of.timestamp_ms + PUBLIC_STALE_MS;
+function expiresAt({ coin, as_of, excluded }: MarketSnapshot) {
+  if (!coin) return excluded === undefined ? 0 : as_of.timestamp_ms + PUBLIC_STALE_MS;
   if ("retainedMarketAsOf" in coin || "traderStatsAsOfMs" in coin) return 0;
   const until = coin.live_inputs?.open_24h_until_ms ?? coin.live_inputs?.baselines_until_ms;
   return Math.min(as_of.timestamp_ms + MINUTE, until ?? Infinity,
@@ -168,7 +190,7 @@ export async function readMarketList(
     return !row || row.as_of.timestamp_ms > now || expiresAt(row) <= now;
   });
   if (misses.length) {
-    const page = await publicJson<MarketPage>(marketBatchPath(misses, window, detail) + "&by_coin=1",
+    const page = await publicJson<MarketPage>(marketBatchPath(misses, window, detail) + "&by_coin=1&visibility=1",
       "Your followed coins", marketBatchSchema, { signal: publicReadSignal(signal) });
     if (page.window !== window) throw new Error("Wrong market window");
     const freshRows = marketSnapshots(page);

@@ -1,3 +1,4 @@
+import { TEST_SUI_COIN_TYPES } from "@blast/core/web/contracts/create.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { historyKey, parseRecents, recentCoin, recentMarketBatches, recentPath, updateRecents } from "./recent-coins.ts";
@@ -56,4 +57,15 @@ test("a third visit keeps tracked FAITH exact and JOEY in the regular market bat
   const coins = [current, faith, joey, saleCoin, faith];
   assert.deepEqual(recentMarketBatches(coins, current.coinType), [[joey.coinType, sale].sort(), [faith.coinType]]);
   assert.deepEqual(recentMarketBatches([faith, joey], faith.coinType), [[joey.coinType]]);
+});
+
+test("test token identities and quotes are never recorded, even under an ordinary ticker", () => {
+  for (const type of TEST_SUI_COIN_TYPES) {
+    assert.equal(recentCoin({ ...make(1), quoteType: type }), null);
+    const mixed = type.replace(/^0x[0-9a-f]+/, address => "0x" + address.slice(2).toUpperCase());
+    assert.equal(recentCoin({ ...make(1), quoteType: mixed }), null);
+    assert.ok(recentCoin({ ...make(1), quoteType: type.toLowerCase() }));
+    assert.equal(recentCoin({ ...make(1), coinType: type }), null);
+  }
+  assert.ok(recentCoin({ ...make(1), symbol: "TEST_SUI" }));
 });
