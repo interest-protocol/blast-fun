@@ -118,27 +118,38 @@ function useVisitActivity({ coin, storageKey, previous, store }: ReadProps) {
   return { read, report, last, settled };
 }
 
+function VisitRecovery({ saved, store }: Pick<ReadProps, "saved" | "store">) {
+  if (saved === true) return <p role="status">Your next comparison starts here.</p>;
+  if (saved === false) return null;
+  return <details>
+    <summary>Skip missing activity</summary>
+    <p>Future comparisons will skip this visit’s missing activity.</p>
+    <KitButton size="sm" onClick={store.save}>Compare from now on</KitButton>
+  </details>;
+}
+
+function VisitProgress({ read, report, last, settled }: ReturnType<typeof useVisitActivity>) {
+  if (read.hasNextPage && report.consistent && !read.isError)
+    return <span role="status" className={styles.note}>Totals so far · Loading activity…</span>;
+  if (settled && !read.hasNextPage && !report.complete && report.consistent && last)
+    return <span role="status" className={styles.note}>Some activity is unavailable</span>;
+  return null;
+}
+
 function SinceVisit(props: ReadProps) {
   const { units, saved } = props;
-  const { read, report, last, settled } = useVisitActivity(props);
+  const activity = useVisitActivity(props);
+  const { read, report, last, settled } = activity;
   const missing = settled && !read.hasNextPage && !report.complete &&
     (report.consistent || last?.status === "unavailable") && report.gaps.some(gap => !gap.endsWith("_lag"));
   return <div data-visit-scroll="" className={styles.evidence}>
-    {read.hasNextPage && report.consistent && !read.isError && <span role="status" className={styles.note}>Totals so far · Loading activity…</span>}
-    {settled && !read.hasNextPage && !report.complete && report.consistent &&
-      <span role="status" className={styles.note}>Some activity is unavailable</span>}
+    <VisitProgress {...activity} />
     {(!read.isError || last) && <ActivityResult pending={read.isPending} last={last} report={report} units={units} />}
     {read.isError && <p role="alert">Couldn’t load all activity. <KitButton size="sm" onClick={() => {
       if (read.isFetchNextPageError) void read.fetchNextPage();
       else void read.refetch();
     }}>Retry</KitButton></p>}
-    {missing && (saved === true
-      ? <p role="status">Your next comparison starts here.</p>
-      : saved === null && <details>
-        <summary>Skip missing activity</summary>
-        <p>Future comparisons will skip this visit’s missing activity.</p>
-        <KitButton size="sm" onClick={props.store.save}>Compare from now on</KitButton>
-      </details>)}
+    {missing && <VisitRecovery saved={saved} store={props.store} />}
     {saved === false && <span className={styles.note}>Couldn’t save this visit on this device.</span>}
   </div>;
 }
