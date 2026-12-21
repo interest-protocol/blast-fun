@@ -272,6 +272,9 @@
   position:relative; z-index:2; flex:0 0 44px;
   width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--muted);
 }
+/* The same bound on both sides keeps long symbols out of a live Sell target. */
+[data-phone-home] .wrap[data-sell] .actions { max-inline-size:min(54cqi, 9.75rem); }
+[data-phone-home] .wrap[data-sell] .row :global(.k-row-main):has(.copy) { margin-inline-end:min(54cqi, 9.75rem); }
 /* The reserved Sell column has no control until the trader owns the coin. */
 [data-phone-home] .wrap:not([data-sell]) .actions { pointer-events:none; }
 [data-phone-home] .wrap:not([data-sell]) .actions > :global(.k-qbuy) { pointer-events:auto; }
@@ -279,6 +282,10 @@
 [data-phone-home] .wrap .row :global(.k-row-main):has([data-press]):has(.copy) {
   position:relative;
   padding-inline-end:44px;
+}
+[data-phone-home] .wrap .row :global(.k-row-main):has(.copy) :global(.coinPostQuantumLink) {
+  inline-size:44px;
+  margin-inline:0;
 }
 [data-phone-home] .wrap .row :global(.k-row-main):has([data-press]) .copy {
   position:absolute;

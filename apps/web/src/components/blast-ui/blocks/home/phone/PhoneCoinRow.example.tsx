@@ -131,13 +131,17 @@ const examples: KitExample[] = [
   { id: "phone-coin-row-graduated", title: "Launches, Graduated lane: line rows", frame: "phone", height: 844, render: () => launches(2, "Graduated") },
   {
     id: "phone-coin-row-copy",
-    title: "Short ticker with separate copy and first buy actions",
+    title: "Separate copy, publication and trade actions",
     frame: "phone",
     height: 844,
     render: () => (
       <PhoneStage>
         <div data-phone-home="">
-          <RowsExample rows={[{ coin: { ...RAD, address: "0x2", activity: FIRST_BUY_ACTIVITY, symbol: "RAD", name: "Radial" }, lane: "new" }]} />
+          <RowsExample rows={[
+            { coin: { ...RAD, address: "0x2", activity: FIRST_BUY_ACTIVITY }, lane: "new" },
+            { coin: { ...MOON, address: "0x3", activity: FIRST_BUY_ACTIVITY, symbol: "WWWWWWWWWWWW", postQuantum: publication }, lane: "new" },
+            { coin: { ...EMBER, address: "0x4", symbol: "WWWWWWWWWWWW", hot: false }, lane: "new", held: true },
+          ]} />
         </div>
       </PhoneStage>
     ),

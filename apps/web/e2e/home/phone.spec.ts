@@ -76,8 +76,8 @@ test("phone: Home ignores old lane cookies and remembers a newly chosen lane", a
   assert.equal(await checkedLane(home.page), "Graduated");
 });
 
-async function checkAddressTarget(page: Page, firstBuy: boolean) {
-  const copy = page.getByRole("button", { name: "Copy Radial address" }).filter({ visible: true }).first();
+async function checkAddressTarget(page: Page, name: string, adjacent?: "first" | "sell") {
+  const copy = page.getByRole("button", { name: `Copy ${name} address` }).filter({ visible: true }).first();
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
     await copy.scrollIntoViewIfNeeded();
@@ -89,16 +89,22 @@ async function checkAddressTarget(page: Page, firstBuy: boolean) {
       ))));
     });
     assert.ok(reachable, `${width}px: all four edges and corners belong to Copy`);
-    if (firstBuy) {
-      const buy = page.getByRole("button", { name: /^First buy:/ });
-      const bounds = await buy.boundingBox();
-      assert.ok(bounds && bounds.x + bounds.width <= (await copy.boundingBox())!.x, "First buy stays clear of Copy");
-      await buy.tap({ trial: true });
+    if (adjacent) {
+      const row = page.locator(".m-qbw").filter({ has: copy });
+      const action = row.getByRole("button", { name: adjacent === "first" ? /^First buy:/ : /^Sell / });
+      const bounds = await action.boundingBox();
+      const target = await copy.boundingBox();
+      assert.ok(bounds && target && (bounds.x + bounds.width <= target.x || target.x + target.width <= bounds.x),
+        "The trade action stays clear of Copy");
+      await action.tap({ trial: true });
+      const publication = row.locator(".coinPostQuantumLink");
+      if (await publication.count()) await publication.tap({ trial: true });
     }
   }
   const start = page.url();
   await page.evaluate(() => {
-    Object.defineProperty(navigator, "clipboard", { value: {
+    delete document.body.dataset.copiedAddress;
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
       writeText: async (value: string) => { document.body.dataset.copiedAddress = value; },
     } });
   });
@@ -111,12 +117,14 @@ async function checkAddressTarget(page: Page, firstBuy: boolean) {
 test("phone: the full address target copies without opening the underlying coin", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
   await row("MOON").waitFor();
-  await checkAddressTarget(page, false);
+  await checkAddressTarget(page, "Radial");
 });
 
-test("phone: the full address target never overlaps First buy", async (t) => {
+test("phone: the full address target stays clear of First buy, publication and Sell", async (t) => {
   const { page } = await openHome(t, { frame: "phone", path: "/dev/ui/frame/phone-coin-row-copy", reducedMotion: true });
-  await checkAddressTarget(page, true);
+  await checkAddressTarget(page, "Radial", "first");
+  await checkAddressTarget(page, "Paper Moon", "first");
+  await checkAddressTarget(page, "Ember", "sell");
 });
 
 test("phone: publication links, Sell and long presets keep the same two-line launch row", async (t) => {
