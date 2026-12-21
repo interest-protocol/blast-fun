@@ -190,7 +190,7 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     const movement = await overview.evaluate(stop => stop());
     assert.ok(movement <= 1, `market overview moved by ${movement}px during refresh`);
     if (pool && frame === "phone") {
-      assert.equal(Math.round(early[0]!.y - before.y - before.height), 8, "recent coins use the spare space above the dock");
+      assert.equal(Math.round(early[0]!.y - before.y - before.height), 20, "reserve one compact feed warning above the dock");
     }
     if (frame === "tablet") {
       const feed = page.locator("[data-plot-status]").first();

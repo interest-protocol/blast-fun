@@ -188,7 +188,7 @@
 :global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *):not(:has([data-plot-status]))::after {
   content: "";
   display: block;
-  min-block-size: var(--phone-status-height, 1.5rem);
+  min-block-size: var(--phone-plot-gap, 1.5rem);
 }
 .alertCard {
   display: flex;

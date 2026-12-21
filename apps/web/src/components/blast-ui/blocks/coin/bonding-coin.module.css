@@ -1352,9 +1352,10 @@
   }
   .marketChart:has(.terminalHeader > [data-recent-coins="tabs"]:not(:empty)) {
     --phone-history-height: 44px;
-    --phone-plot-gap: .5rem;
-    --phone-status-height: 0px;
+    /* Reserve the same line above the dock through feed reconnects. */
+    --phone-plot-gap: 1.25rem;
   }
+  .marketChart .reconnecting { line-height: 1rem; }
   .marketChart:has(.headerPrice [data-chart-last-trade="headline"]) {
     --coin-heading-height: 5.25rem;
   }
