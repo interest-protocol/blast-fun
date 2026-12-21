@@ -72,7 +72,7 @@ test("the 24h trade opt-in has separate phone, desktop and legacy cache entries"
     assert.deepEqual(url.searchParams.getAll("hide_zero_trades"), ["1"]);
   }
   for (const window of ["1m", "5m", "1h", "6h", "24h"] as const) {
-    for (const sort of ["trending", "newest", "marketCap", "gainers"]) {
+    for (const sort of ["trending", "volume", "newest", "marketCap", "gainers"]) {
       const query = trendingQuery(window, sort, 12);
       const url = new URL(discoverQuery(query, true).queryKey[4], seed);
       assert.equal(url.searchParams.get("community_only"), "1");
@@ -396,13 +396,16 @@ test("a list removed and built again by a new mount during the gap is never remo
 });
 
 const LATER = AT + SEED_REPLAY_MS + 1;
-const PREFS_TRENDING = { tab: "trending", trendingWindow: "24h", sort: "marketCap" } as const;
+const PREFS_TRENDING = { tab: "trending", view: "list", headerSort: null, trendingWindow: "24h", sort: "marketCap" } as const;
 const PHONE_TRENDING = discoverQuery(trendingQuery("24h", "marketCap", HOME_PAGE_DEFAULT), true).queryKey;
 const DESKTOP_TRENDING = discoverQuery(trendingQuery("24h", "marketCap", shownRows("trending", 0)), true).queryKey;
 const postsOnScreen = { shown: POSTS_KEY, hidden: null };
 const postsPages = (...ids: string[]) => ({ pages: ids.map((id) => ({ page: posts(id), answered: 0 })), pageParams: ids.map((_, i) => (i === 0 ? null : ids[i]!)) });
 
 test("the reopened list's key is the one each tree reads", () => {
+  const byVolume = { ...PREFS_TRENDING, sort: "trending", headerSort: "volume" };
+  assert.deepEqual(reopenedListKey(byVolume, "desktop"), discoverQuery(trendingQuery("24h", "volume", 12), true).queryKey);
+  assert.deepEqual(reopenedListKey(byVolume, "phone"), discoverQuery(trendingQuery("24h", "trending", 10), true).queryKey);
   assert.deepEqual(reopenedListKey(PREFS_TRENDING, "phone"), PHONE_TRENDING);
   assert.deepEqual(reopenedListKey(PREFS_TRENDING, "desktop"), DESKTOP_TRENDING);
   assert.deepEqual(reopenedListKey({ ...PREFS_TRENDING, tab: "posts" }, "phone"), POSTS_KEY);

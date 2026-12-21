@@ -169,11 +169,13 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     state.requests.splice(0);
     assert.deepEqual(pick(screen(v1).initialPrefs), { tab: "trending", following: true });
 
-    // Trending reads the desktop's first page (12 rows) of the saved timeframe; a saved "volume" order reads as Trending
-    // (the same order), presales and traded curves included. The phone's ten come from it.
+    // A legacy volume chip falls back to Trending. The desktop's explicit Volume header requests volume.
     state.cookie = saved({ tab: "trending", trendingWindow: "24h", sort: "volume" });
     await Home({});
     assert.deepEqual(state.requests.splice(0), [trendingSeed], "the saved 24h page filters confirmed zero-trade rows");
+    state.cookie = saved({ tab: "trending", trendingWindow: "24h", headerSort: "volume" });
+    await Home({});
+    assert.deepEqual(state.requests.splice(0), [withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true, communityOnly: true, hideZeroTrades: true }))]);
     state.cookie = saved({ tab: "trending", trendingWindow: "1h" });
     await Home({});
     assert.deepEqual(state.requests.splice(0), [withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "1h", sort: "trending", limit: 12, presales: true, communityOnly: true }))], "the 1h page includes quiet community coins");

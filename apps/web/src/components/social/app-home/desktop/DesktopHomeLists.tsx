@@ -395,7 +395,7 @@ export function TrendingPanel({ following, myCoins, signedOut, onFollowing, onMy
 
 /**
  * Every trending coin over the picked window (1m to 24h) in the chosen order, live. The list view is the board's table,
- * whose change, Volume and Market cap headers pick the same sort as Filters' chips; reaching the end
+ * whose change and Market cap headers pick the same sort as Filters' chips; reaching the end
  * reads a longer page, up to 50.
  */
 function AllTrending({ board, view, window, tradeHistory, filter, presses, onMore, live, ...ctx }: TrendingProps) {
@@ -417,7 +417,7 @@ function AllTrending({ board, view, window, tradeHistory, filter, presses, onMor
         page.failed && !page.shownRank ? <EmptyState compact role="alert" title="Trending did not load" />
           : <TrendingEmpty filtered={entries.length > 0} home={ctx.home} />} figuresOf={figuresOf}
         label={`Trending coins, ${SPOKEN_WINDOW[window]}`} loading={page.loading} motionVersion={page.motionVersion} ordered={ordered} pops={pops}
-        rankGroup={JSON.stringify([window, sort, filter])} sort={shownSort} sortable={sortableHeaders(kept, figure)} view={view} window={window} />
+        rankGroup={JSON.stringify([window, sort, filter])} sort={shownSort === "trending" && window !== "24h" ? "volume" : shownSort} sortable={sortableHeaders(kept, figure)} view={view} window={window} />
     </PaidTrending>
     <ListEnd key={JSON.stringify([window, sort, filter])} label="Loading more coins" more={page.more} onMore={onMore} pending={page.pending}
       retry={page.retry} shown={limit} waiting={page.waiting} />
@@ -451,7 +451,7 @@ function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onM
       : <TrendingList board={board} ctx={ctx} observe={observe} empty={read.state === "failed"
         ? <EmptyState compact role="alert" title={mine ? "My coins didn’t load" : <FollowingFailed error={read.error} />} /> : <TrendingEmpty filtered home={ctx.home} />} figuresOf={figuresOf}
         label={mine ? name : `Coins your traders bought, ${SPOKEN_WINDOW[window]}`} loading={read.state === "loading"} ordered={ordered.slice(0, want)} pops={pops}
-        rankGroup={JSON.stringify([name, read.callsign, window, sort, filter])} sort={shownSort} sortable={sortableHeaders(kept, figure)} view={view} window={window} />}
+        rankGroup={JSON.stringify([name, read.callsign, window, sort, filter])} sort={shownSort === "trending" ? "volume" : shownSort} sortable={sortableHeaders(kept, figure)} view={view} window={window} />}
     <ListEnd key={JSON.stringify([window, sort, filter, "following"])} label="Loading more coins" more={kept.length > want || read.unread} onMore={onMore}
       pending={read.pending} retry={read.retryMore} shown={want} />
     <Retry key={read.callsign} failed={read.failed} fetching={read.fetching} name={name} onRetry={read.refetch} />
