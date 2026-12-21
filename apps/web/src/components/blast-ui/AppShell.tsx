@@ -2,6 +2,7 @@
 
 import { BoardAction } from "./kit/BoardAction.tsx";
 import { DesktopNotifications } from "#web/components/blast-ui/controls.ts";
+import { DockSkeleton } from "./DockSkeleton.tsx";
 import dockStyles from "./HomeDock.module.css";
 import { HomeAppearance } from "./Appearance.tsx";
 import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
@@ -186,7 +187,8 @@ export function PendingPhoneFrame({ current, onSearch, onSwap }: Readonly<{
 }
 
 /** The Home controls occupy their final slots while the board streams in. */
-function StreamingHomeHeader({ onSearch, onSwap }: Readonly<{
+function StreamingHomeHeader({ guest, onSearch, onSwap }: Readonly<{
+  guest: boolean;
   onSearch: () => void;
   onSwap: () => void;
 }>) {
@@ -221,6 +223,7 @@ function StreamingHomeHeader({ onSearch, onSwap }: Readonly<{
     <div className={styles.homeHeaderFallback} ref={fallback}>
       <div className={dockStyles.dock}>
         <Link href={LAUNCH_PATH} data-header-launch="" aria-label="Launch" className={dockStyles.launch}><span aria-hidden="true">+</span> Launch</Link>
+        {!guest && <DockSkeleton />}
       </div>
       <div className={styles.homeHeaderPhone} data-kit="">
         <PendingPhoneFrame current="home" onSearch={onSearch} onSwap={onSwap} />
@@ -610,7 +613,7 @@ function ShellFrame({
           <RailPlaces moreRef={moreRef} onFeedback={() => setFeedbackOpen(true)} current={current} onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />
         </nav>
 
-        {homeHeader && <StreamingHomeHeader onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />}
+        {homeHeader && <StreamingHomeHeader guest={guest} onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />}
         {desktopHeader && <div className={styles.deskHeader} data-shell-desk-header="">{desktopHeader}</div>}
         {phoneChrome !== undefined ? (
           !homeHeader && <div className={styles.phoneChrome} data-kit="">{phoneChrome}</div>

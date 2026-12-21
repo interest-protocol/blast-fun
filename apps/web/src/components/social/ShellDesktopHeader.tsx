@@ -110,7 +110,7 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
   if (live && ready && !extras.money) return <ShellMoney header={header} trading={trading} />;
   return <>
     <DesktopHeader {...header} money={extras.money} />
-    {ready && extras.dock ? extras.dock : <HomeDock guest={accountState === "guest" || accountState === "guest-pending"} suiPrice={accountFailure ? null : undefined} />}
+    {ready && extras.dock ? extras.dock : <HomeDock guest={accountState === "guest" || accountState === "guest-pending"} loading={!accountFailure} />}
   </>;
 }
 
@@ -138,7 +138,7 @@ export function useShellMoney(trading: boolean, positions = false) {
     onCashSwap={(key) => run("openHomeSwap", key)}
     presetTrigger={presetTrigger}
   />;
-  const dock = <HomeDock guest={false} ready balances={balances} suiPrice={portfolio.suiPrice}
+  const dock = <HomeDock guest={false} ready loading={portfolio.balancesLoading} balances={balances} suiPrice={portfolio.suiPrice}
     onPortfolio={portfolio.state.status !== "loading" && portfolio.desktop ? portfolio.toggle : undefined}
     presetTrigger={presetTrigger} />;
   return { portfolio, money, dock, runners: runner };

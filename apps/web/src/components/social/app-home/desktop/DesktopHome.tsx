@@ -215,7 +215,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   return <div className={styles.page} data-desktop-home="" data-launches={launches ? "" : undefined}>
     <div className={styles.kit} data-kit="">
       <KitDefs />
-      <HomeDock guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady}
+      <HomeDock guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} loading={!walletReady || portfolio.balancesLoading}
         onPortfolio={onPortfolio} presetTrigger={presetTrigger}
         launchKey={keys.actions.launch} portfolioKey={keys.actions.portfolio} presetKey={keys.actions.preset} />
     </div>

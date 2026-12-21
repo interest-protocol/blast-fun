@@ -136,7 +136,13 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
   const money = page.locator("[data-header-money]");
   const slots = money.locator("[data-header-balance], [data-header-wallet]");
   const geometry = () => slots.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().toJSON()));
+  await money.locator("[data-header-wallet]").waitFor();
   const pending = await geometry();
+  const dock = page.locator("[data-shell-dock]");
+  const loadingCash = dock.getByRole("status", { name: "Loading available balances" });
+  await dock.getByRole("button", { name: /Buy preset/ }).waitFor();
+  const slot = await loadingCash.evaluate(el => el.getBoundingClientRect().toJSON());
+  assert.equal(await dock.getByRole("button", { name: /Open portfolio/ }).count(), 0);
   assert.equal(pending.length, 2);
   assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
   assert.equal(await page.getByRole("button", { name: "Deposit", exact: true }).count(), 0);
@@ -154,6 +160,9 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
   await money.locator("button[data-header-wallet]:focus").waitFor();
   assert.equal(await money.locator("button").count(), 2);
   const ready = await geometry();
+  await loadingCash.waitFor({ state: "hidden" });
+  const available = dock.getByRole("button", { name: /Open portfolio/ });
+  assert.deepEqual(await available.evaluate(el => el.getBoundingClientRect().toJSON()), slot);
   assert.deepEqual(ready.slice(1), pending.slice(1), "wallet fills its skeleton exactly");
   assert.equal(pending[0].width, 204);
   for (const edge of ["right", "top", "bottom"]) {
@@ -903,4 +912,47 @@ test("phone: signed out, no wallet money", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   await home.row("MOON").waitFor();
   assert.equal(await home.page.locator("#wl-sheet .wl-tot").count(), 0);
+});
+
+test("desktop: a second click at either portfolio button closes the drawer", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true });
+  const available = page.locator("[data-shell-dock]").getByRole("button", { name: /^Open portfolio/ });
+  await page.setViewportSize({ width: 844, height: 320 });
+  for (const trigger of [totalButton(page), available]) {
+    await trigger.waitFor();
+    const box = await trigger.boundingBox();
+    assert.ok(box);
+    await trigger.click();
+    await sheet(page).waitFor();
+    await sheet(page).evaluate(async (panel) => {
+      await Promise.allSettled(panel.getAnimations().map((animation) => animation.finished));
+    });
+    // A landscape window must still allow reaching and interacting with the last rows.
+    await holding(page, "AUG").getByRole("button", { name: "Sell August" }).click({ trial: true });
+    // A modal intercepts pointer input. Repeat the physical click where the user opened it.
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await sheet(page).waitFor({ state: "hidden", timeout: 3000 });
+  }
+});
+
+test("desktop: the dock keeps its placeholders until the wallet finishes syncing", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true });
+  const summary = /\/api\/social\/me\/portfolio(?:\?|$)/;
+  await page.route(summary, async (route) => {
+    const url = new URL(route.request().url());
+    const response = await fetch(new URL(url.pathname + url.search, STUB_URL), {
+      headers: { cookie: `__Host-blast_wallet=${VIEWER.sessionToken}` },
+    });
+    const data = await response.json();
+    data.wallet_sync.status = "syncing";
+    return route.fulfill({ json: data });
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator('[data-header-balance="unavailable"]').waitFor();
+  const dock = page.locator("[data-shell-dock]");
+  const loading = dock.getByRole("status", { name: "Loading available balances" });
+  await loading.waitFor();
+  await page.unroute(summary);
+  await dock.getByRole("button", { name: /^Open portfolio Available/ }).waitFor({ timeout: 20_000 });
+  assert.equal(await loading.count(), 0);
 });

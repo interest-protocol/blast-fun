@@ -15,6 +15,7 @@ import copyAddress from "#web/components/blast-ui/CopyAddress.example.tsx";
 import copyButton from "#web/components/blast-ui/CopyButton.example.tsx";
 import dateStamp from "#web/components/blast-ui/DateStamp.example.tsx";
 import disclosure from "#web/components/blast-ui/Disclosure.example.tsx";
+import dockSkeleton from "#web/components/blast-ui/DockSkeleton.example.tsx";
 import emptyState from "#web/components/blast-ui/EmptyState.example.tsx";
 import feedbackSheet from "#web/components/blast-ui/FeedbackSheet.example.tsx";
 import headerAccountSlots from "#web/components/blast-ui/HeaderAccountSlots.example.tsx";
@@ -255,6 +256,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(copyButton, { component: "CopyButton", path: "src/components/blast-ui/CopyButton.tsx", layer: 2 }),
   ...withSource(dateStamp, { component: "DateStamp", path: "src/components/blast-ui/DateStamp.tsx", layer: 2 }),
   ...withSource(disclosure, { component: "Disclosure", path: "src/components/blast-ui/Disclosure.tsx", layer: 2 }),
+  ...withSource(dockSkeleton, { component: "DockSkeleton", path: "src/components/blast-ui/DockSkeleton.tsx", layer: 2 }),
   ...withSource(emptyState, { component: "EmptyState", path: "src/components/blast-ui/EmptyState.tsx", layer: 2 }),
   ...withSource(feedbackSheet, { component: "FeedbackSheet", path: "src/components/blast-ui/FeedbackSheet.tsx", layer: 2 }),
   ...withSource(headerAccountSlots, { component: "HeaderAccountSlots", path: "src/components/blast-ui/HeaderAccountSlots.tsx", layer: 2 }),

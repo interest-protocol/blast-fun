@@ -174,6 +174,17 @@ A compact date or time label; hover shows the exact UTC timestamp and a press co
 | `disclosure-flush` | Flush with the card's rows | both |
 | `disclosure-quiet` | Secondary facts in a card | both |
 
+### DockSkeleton
+
+[DockSkeleton.tsx](DockSkeleton.tsx) · examples [DockSkeleton.example.tsx](DockSkeleton.example.tsx) · `/dev/ui#DockSkeleton`
+
+Reserve the same three slots in the streamed shell and while the account resolves.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `dock-loading` | Trading dock on first render | desktop |
+| `dock-wallet-pending` | Buy preset ready while balances load | desktop |
+
 ### EmptyState
 
 [EmptyState.tsx](EmptyState.tsx) · examples [EmptyState.example.tsx](EmptyState.example.tsx) · `/dev/ui#EmptyState`

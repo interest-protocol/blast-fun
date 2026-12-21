@@ -189,3 +189,38 @@ for (const [key, path] of [["N", "/notifications"], ["R", "/leaderboard"]] as co
     await page.waitForURL(url => url.pathname === path);
   });
 }
+
+test("desktop: repeat clicks close menus, filters and service status and toggle Sound", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true });
+  await page.locator('[data-header-balance="ready"]').waitFor();
+  const sound = page.getByRole("button", { name: "Sound", exact: true });
+  for (const pressed of ["true", "false"]) {
+    await sound.click();
+    await sound.and(page.locator(`[aria-pressed="${pressed}"]`)).waitFor();
+  }
+  for (const [trigger, panel] of [
+    [page.getByRole("button", { name: /^Service status:/ }), page.getByRole("dialog", { name: "Service status" })],
+    [page.getByRole("button", { name: "More", exact: true }), page.getByRole("menu", { name: "More" })],
+    [page.locator("button[data-header-profile]:visible"), page.getByRole("menu", { name: "Account" })],
+    [page.getByRole("button", { name: "Filters for Bonding" }), page.getByRole("heading", { name: "Filters", exact: true })],
+  ] as const) {
+    await trigger.click();
+    await panel.waitFor();
+    await trigger.click();
+    await panel.waitFor({ state: "hidden" });
+    assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+  }
+});
+
+test("phone: tapping the service dot and profile trigger again closes their panels", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", signedIn: true });
+  for (const [trigger, panel] of [
+    [page.getByRole("button", { name: /^Service status:/ }), page.getByRole("dialog", { name: "Service status" })],
+    [page.getByRole("button", { name: /^Your profile/ }), page.getByRole("menuitem", { name: "Home guide" })],
+  ] as const) {
+    await trigger.tap();
+    await panel.waitFor();
+    await trigger.tap();
+    await panel.waitFor({ state: "hidden" });
+  }
+});
