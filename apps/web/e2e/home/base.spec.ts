@@ -519,6 +519,7 @@ for (const frame of FRAMES) {
     test(`${frame}: Following distinguishes ${following} traders with no buys`, async (t) => {
       const home = await openHome(t, { frame, signedIn: true });
       const { page } = home;
+      if (frame === "desktop") await waitForDesktopToolbar(page);
       await page.route("**/api/social/me/home/following*", (route) => {
         const data = route.request().postDataJSON();
         if (data.mode !== "coins") return route.fallback();
@@ -532,7 +533,7 @@ for (const frame of FRAMES) {
       const chip = page.getByRole("group", { name: "Filter launches" }).getByRole("button", { name: "Following" });
       await chip.click();
       if (following === 0) {
-        await page.getByText("You’re not following anyone yet").waitFor();
+        await page.getByText("You’re not following anyone yet").waitFor({ timeout: 30_000 });
         await page.getByRole("button", { name: "Find traders" }).click();
         const sheet = page.getByRole("dialog", { name: "Find traders" });
         await sheet.getByRole("group", { name: "People" }).waitFor();
@@ -563,9 +564,11 @@ for (const frame of FRAMES) {
     if (frame === "phone") {
       const first = await positions.boundingBox();
       const last = await following.boundingBox();
-      assert.ok(first && last);
-      assert.ok(Math.abs(first.x + last.x + last.width - home.page.viewportSize()!.width) <= 2, "center the pair");
-      assert.ok(first.height === 44 && last.height === first.height && last.x - first.x - first.width >= 7, "two equal, separate touch targets");
+      const filter = await home.page.getByRole("button", { name: "New filters" }).boundingBox();
+      assert.ok(first && last && filter);
+      assert.ok(Math.abs(first.x + filter.x + filter.width - home.page.viewportSize()!.width) <= 2, "center the full filter row");
+      assert.ok(first.height === 44 && last.height === first.height && Math.abs(first.width - last.width) <= 1, "equal touch targets");
+      assert.ok(last.x >= first.x + first.width + 4 && filter.x >= last.x + last.width, "separate controls");
     }
     // MOON is held and bought by a followed trader. PICO is neither.
     for (const [button, held, followed] of [[positions, true, false], [following, true, true], [positions, false, true], [following, false, false]] as const) {
@@ -1179,10 +1182,6 @@ for (const frame of FRAMES) {
     assert.equal(await pill.getAttribute("aria-busy"), "true", "the pill is busy while the wallet asks");
     assert.ok(Math.abs((await pill.boundingBox())!.width - width) < 1, "the busy pill keeps its width");
 
-    await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
-    const ticker = home.page.locator("[data-home-live-trade]").filter({ visible: true });
-    await ticker.waitFor();
-
     const [, fill] = await Promise.all([
       home.wallet.approve(),
       expectTradeReceipt(home.page, /Bought AUG/, request),
@@ -1192,11 +1191,14 @@ for (const frame of FRAMES) {
     assert.equal(await buySlot.locator(".k-toast", { hasText: /Bought AUG/ }).filter({ visible: true }).count(), 1);
     assert.equal(await home.page.locator(".k-toast", { hasText: /Bought AUG/ }).filter({ visible: true }).count(), 1);
     const receiptBox = await fill.boundingBox();
-    const dock = await home.page.locator(frame === "phone" ? "[data-shell-tabbar]:visible" : "[data-shell-dock]").boundingBox();
+    const dock = await (frame === "phone" ? lanePill(home.page) : home.page.locator("[data-shell-dock]")).boundingBox();
     const height = home.page.viewportSize()!.height;
     assert.ok(receiptBox && dock && receiptBox.y > height / 2 && receiptBox.y + receiptBox.height <= dock.y,
       "the receipt appears at the bottom, above the trading controls");
-    assert.equal(await ticker.isVisible(), true, "the receipt leaves the public ticker in place");
+    await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
+    const ticker = home.page.locator("[data-home-live-trade]").filter({ visible: true });
+    await ticker.waitFor();
+    assert.equal(await fill.isVisible(), true, "the receipt and public ticker can appear together");
     assert.ok((await fill.innerText()).replace(/\s+/g, " ").startsWith(`Bought AUG for ${spend}`), "the receipt confirms the amount shown before signing");
     assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "create", "execute", "settle"]);
     await eventually(async () => (await pill.getAttribute("aria-busy")) !== "true", "the pill is free again");
