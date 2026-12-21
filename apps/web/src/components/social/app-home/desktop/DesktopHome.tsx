@@ -260,7 +260,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
             />
           </div>
           {launches && <TopCoins>
-            <HomeStrip nowMs={nowMs} trading={trading} tape={Boolean(display?.tape)} trades={tradeHistory.recent} />
+            <HomeStrip live={streaming} nowMs={nowMs} trading={trading} trades={tradeHistory.recent} />
           </TopCoins>}
           <div className={styles.body}>
             <span className="vh" ref={announcement} role="status" />
