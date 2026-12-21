@@ -7,7 +7,8 @@ import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useMemo } from "react";
 
-import { Button, ButtonLink, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { ButtonLink, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { BellIcon, COIN_VERIFIED_LABEL } from "#web/components/blast-ui/Icons.tsx";
@@ -20,7 +21,7 @@ import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 
 import { ChevIcon } from "../profile/ProfileIcons";
 import { useCommitClock } from "../commit/commit-clock";
-import { PresaleMark } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
+import { EmptyPresales, PresaleHeader, PresaleListSkeleton, PresaleMark, PresaleRow, StatusChip } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { pricesByKey, salesPricesQuery } from "../prices/price-client";
 import { useViewerFollow, useViewerStateStore } from "../ViewerState";
@@ -95,7 +96,7 @@ export function WatchlistCardView({
         {total > 0 ? <span className={styles.num}>{total.toLocaleString("en-US")}</span> : null}
       </h3>
       {status === "error" && items.length === 0 ? (
-        <EmptyState action={<Button onClick={onRetry} size="sm">Try again</Button>} className={styles.compactEmpty} role="alert" row title="Followed coins couldn’t load">
+        <EmptyState action={<KitButton onClick={onRetry} size="sm">Try again</KitButton>} className={styles.compactEmpty} role="alert" row title="Followed coins couldn’t load">
           {errorMessage ?? diagnosticMessage("Try again.")}
         </EmptyState>
       ) : (status === "ready" || status === "visitor") && items.length === 0 ? (
@@ -126,6 +127,13 @@ function WatchlistOpening({ start }: Readonly<{ start: number }>) {
   return <span>{open === null ? NOT_OPEN_YET : <>Opens <DateStamp at={open} plain /></>}</span>;
 }
 
+function CoinPrice({ coin }: Readonly<{ coin: NonNullable<ReturnType<typeof watchedCoin>> }>) {
+  return <>
+    <b>{coin.price}</b>
+    {coin.move === "loading" ? <SkeletonText>+0.00%</SkeletonText> : coin.move && <span className={styles[coin.move.tone]}>{coin.move.text}</span>}
+  </>;
+}
+
 /**
  * One row (the Portfolio board's three kinds): a presale now trading is a
  * coin, its ticker with the price over its 24-hour change; an open one its
@@ -139,8 +147,7 @@ function WatchlistItem({ presale, nowMs, changeBps }: Readonly<{ presale: Watchl
         <PresaleMark presale={presale} />
         {presale.verifiedTeam ? <span className={styles.tickNamed}><b className={styles.tick}>{presale.symbol}</b><CoinVerifiedMark /></span> : <b className={styles.tick}>{presale.symbol}</b>}
         <span className={styles.v}>
-          <b>{coin.price}</b>
-          {coin.move === "loading" ? <SkeletonText>+0.00%</SkeletonText> : coin.move ? <span className={styles[coin.move.tone]}>{coin.move.text}</span> : null}
+          <CoinPrice coin={coin} />
         </span>
       </Link>
     );
@@ -169,12 +176,35 @@ function WatchlistItem({ presale, nowMs, changeBps }: Readonly<{ presale: Watchl
   );
 }
 
+/** Profile uses the same watchlist order, live prices and notification action as the rail. */
+export function FollowingPresales({ items, status, changes, nowMs, onRetry, errorMessage }: Omit<Parameters<typeof WatchlistCardView>[0], "total">) {
+  if (!items.length) {
+    if (status === "loading") return <PresaleListSkeleton label="Loading followed presales" />;
+    if (status === "error") return <EmptyState role="alert" title="Followed coins couldn’t load"
+      action={<KitButton onClick={onRetry} size="sm">Try again</KitButton>}>{errorMessage ?? diagnosticMessage("Try again.")}</EmptyState>;
+    return <EmptyPresales title="No followed presales yet" />;
+  }
+  return <>
+    <PresaleHeader detail={watchedCoinIds(items).length ? "Price · 24h" : "Status"} />
+    {watchlistOrder(items).map(item => {
+      const coin = watchedCoin(item, changes ? changes.get(item.presale_id) : null);
+      const pending = item.phase === "pending";
+      return <PresaleRow key={item.presale_id} presale={{ ...item, verified_team: item.verifiedTeam }}
+        sub={pending ? <WatchlistOpening start={item.start_ms} /> : item.phase === "open" || (coin && item.multiple !== null)
+          ? <WatchlistTime presale={item} serverNowMs={nowMs} /> : item.symbol}
+        action={pending && <NotifyBell presale={item} />}
+        value={coin ? <CoinPrice coin={coin} /> : !pending && <StatusChip status={item.phase} />} />;
+    })}
+  </>;
+}
+
 /**
  * The right column's Watchlist shows up to ten saved presales and their total.
  * A signed-in viewer's rows come from the watchlist store as saves change.
  * Outside that context the server-provided rows show.
  */
-export function WatchlistCard({ rows: given, nowMs }: Readonly<{
+export function WatchlistCard({ rows: given, nowMs, profile }: Readonly<{
+  profile?: boolean;
   rows?: readonly WatchlistRow[] | null;
   /** The server's time for the first render. */
   nowMs: number;
@@ -182,6 +212,8 @@ export function WatchlistCard({ rows: given, nowMs }: Readonly<{
   const { rows, signedIn, retry } = useWatchlistRows();
   const items = !signedIn && given ? given : rows?.items.map((item) => rowOfSummary(item.presale)) ?? [];
   const changes = useWatchedChanges(items);
+  if (profile) return <FollowingPresales items={items} changes={changes} nowMs={nowMs} onRetry={retry}
+    status={!signedIn ? "visitor" : rows?.status ?? "loading"} errorMessage={rows?.errorMessage} />;
   if (!signedIn && given) {
     return <WatchlistCardView changes={changes} items={given} nowMs={nowMs} status="ready" total={given.length} />;
   }

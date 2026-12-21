@@ -1,5 +1,6 @@
 "use client";
 
+import { isOverviewReturn } from "./nav.ts";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 type Position = Readonly<{ top: number; left: number; row: string | null; offset: number; focus: string | null }>;
@@ -236,7 +237,12 @@ export function useListRestoration<T>(
       window.dispatchEvent(new window.Event("blast:capture-content"));
       writeEntry(target);
     };
-    const restoreEntry = () => {
+    const restoreEntry = (event?: Event) => {
+      if (event && isOverviewReturn(event)) {
+        observer?.disconnect();
+        window.cancelAnimationFrame(frame);
+        return;
+      }
       keepEntryCurrent = false;
       waitingForPosition = false;
       window.clearTimeout(scrollTimer);

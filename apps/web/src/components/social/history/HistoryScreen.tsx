@@ -209,7 +209,7 @@ export function HistoryScreen({ embedded, exportAction, transactions }: Readonly
     <PageHeader title="History" actions={tab === "transactions" ? exportAction :
       <TextField className={styles.search} type="search" aria-label="Search history" value={search} placeholder="Search history"
         onChange={event => setSearch(event.currentTarget.value)} />} />
-    <UnderlineTabs className={styles.tabs} label="History" tabs={tabs} names={names} tab={tab} onTab={setTab} panelGroup="history" />
+    <UnderlineTabs className={list.tabs} label="History" tabs={tabs} names={names} tab={tab} onTab={setTab} panelGroup="history" />
     {tabs.map(id => <div key={id} role="tabpanel" id={`history-${id}-panel`} aria-labelledby={`history-${id}`} hidden={tab !== id}>
       {tab === id && (id === "transactions" ? transactions : <BrowsingHistory tab={id} search={search} />)}
     </div>)}

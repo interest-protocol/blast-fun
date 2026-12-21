@@ -7,7 +7,7 @@ import type { SocialPresaleSummary } from "@blast/core/modules/social/contracts/
 import type { ApiResult } from "#web/components/social/social-api.ts";
 import { clearViewerQueries } from "#web/lib/query/invalidate.ts";
 import { createTestQueryClient, settleQueries } from "#web/lib/query/test-client.ts";
-import { WatchlistCardView } from "./WatchlistCard";
+import { FollowingPresales, WatchlistCardView } from "./WatchlistCard";
 import { cachedWatchlistCalls } from "./watchlist-cache.ts";
 import { fetchWatchlistKeys } from "./watchlist-client.ts";
 import { rowOfProfilePresale, rowOfSummary, watchedCoin, watchedCoinIds, watchlistLine, type WatchlistRow } from "./watchlist-model";
@@ -364,4 +364,18 @@ test("a stale viewer read never publishes keys, a failed save never broadcasts",
   await next.loadIds();
   assert.equal(await next.toggle(summary(2), true), "failed");
   assert.deepEqual([...next.getSnapshot().ids], [id(1)]);
+});
+
+test("profile Following uses unframed rows and a centered empty state without changing the rail", () => {
+  const empty = renderToStaticMarkup(<FollowingPresales items={[]} status="ready" nowMs={NOW} />);
+  assert.match(empty, /No followed presales yet/);
+  assert.match(empty, /href="\/presale"/);
+  assert.doesNotMatch(empty, /data-aside-card|compactEmpty|<h3/);
+  const pending = rowOfSummary(summary(2, { name: "Sable", phase: "pending" }));
+  const coin = rowOfSummary(summary(3, { name: "Kite", phase: "trading", price_usd: "0.12" }));
+  const rows = renderToStaticMarkup(<FollowingPresales items={[pending, coin]} status="ready" nowMs={NOW}
+    changes={new Map([[coin.presale_id, 571]])} />);
+  assert.match(rows, /Coin.*Price · 24h.*Kite.*\+5.71%.*Sable.*Notify me for Sable/);
+  assert.equal((rows.match(/data-list-row=/g) ?? []).length, 2);
+  assert.doesNotMatch(rows, /data-aside-card|listCard|<h3/);
 });
