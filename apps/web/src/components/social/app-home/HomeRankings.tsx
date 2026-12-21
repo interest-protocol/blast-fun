@@ -112,8 +112,8 @@ export function HomeRankings({ trading, nowMs, strip }: Rankings & Strip) {
 }
 
 function StripSkeleton({ tape = false }: { tape?: boolean }) {
-  return <span role="status" aria-busy={!tape} aria-label={tape ? "Waiting for trades" : "Loading Top 10"} className={clsx("k-sk-list", styles.rankLoading)}>
-    {Array.from({ length: 5 }, (_, i) => <span key={i} aria-hidden="true" className={clsx("k-sk-visual", styles.rankItem, styles.placeholder)}>
+  return <span role="status" aria-busy={!tape} aria-label={tape ? "Loading recent trades" : "Loading Top 10"} className={clsx("k-sk-list", styles.rankLoading)}>
+    {Array.from({ length: 5 }, (_, i) => <span key={i} aria-hidden="true" className={clsx(styles.rankItem, styles.placeholder)}>
       {!tape && <span className={clsx("k-sk", styles.place)} />}
       <span className={clsx("k-sk", styles.logo)} />
       <span className={styles.lines}>

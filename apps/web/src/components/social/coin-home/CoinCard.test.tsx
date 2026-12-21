@@ -849,13 +849,13 @@ test("the held Top 10 keeps its matching disclosures until release", async (t) =
   </QueryProvider></AppRouterContext>));
   const strip = host.querySelector('nav[aria-label="Top 10 trending coins"]')!;
   const tapePlaceholder = host.querySelector('nav[aria-label="Recent trades"] [role="status"]')!;
-  assert.equal(tapePlaceholder.getAttribute("aria-label"), "Waiting for trades");
+  assert.equal(tapePlaceholder.getAttribute("aria-label"), "Loading recent trades");
   assert.equal(tapePlaceholder.textContent, "");
-  assert.equal(tapePlaceholder.querySelectorAll(".k-sk-visual").length, 5);
+  assert.equal(tapePlaceholder.querySelectorAll(':scope > [aria-hidden="true"]').length, 5);
   const loading = strip.querySelector('[role="status"][aria-busy="true"]')!;
   assert.equal(loading.textContent, "");
   assert.equal(loading.getAttribute("aria-label"), "Loading Top 10");
-  assert.equal(loading.querySelectorAll(".k-sk-visual").length, 5);
+  assert.equal(loading.querySelectorAll(':scope > [aria-hidden="true"]').length, 5);
   await act(() => strip.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" })));
   await act(async () => {
     await client.cancelQueries({ queryKey: key });

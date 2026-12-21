@@ -230,12 +230,12 @@ test("desktop: one control shows Top 10 above live fills and remembers hiding bo
   const start = await top.boundingBox();
   await top.click();
   await rankings.getByRole("link").nth(9).waitFor();
-  const waiting = tape.getByRole("status", { name: "Waiting for trades" });
-  await waiting.waitFor();
-  assert.equal(await waiting.innerText(), "");
+  const skeleton = tape.getByRole("status", { name: "Loading recent trades" });
+  await skeleton.waitFor();
+  assert.equal(await skeleton.innerText(), "");
   assert.equal(await page.getByRole("radio", { name: "Trade tape" }).count(), 0);
   assert.deepEqual(await top.boundingBox(), start);
-  const placeholder = await waiting.locator(":scope > span").first().boundingBox();
+  const placeholder = await skeleton.locator(":scope > span").first().boundingBox();
   const firstRank = await rankings.getByRole("link").first().boundingBox();
   assert.ok(placeholder && firstRank);
   assert.equal(placeholder.x, firstRank.x);
