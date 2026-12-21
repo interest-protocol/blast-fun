@@ -96,3 +96,9 @@ export function marketPoints(asset: SocialPriceHistory | undefined, quote: Socia
     return rate && rate > 0 && Number(price) > 0 ? [{ at, value: Number(price) / rate }] : [];
   });
 }
+
+export function orderTitle(order: Order, asset: string, quote: string) {
+  if (order.active) return order.buy ? "Buying " + asset : "Sell " + asset + " for " + quote;
+  if (!order.paid) return (order.buy ? "Buy " : "Sell ") + asset;
+  return (order.buy ? "Bought " : "Sold ") + asset;
+}

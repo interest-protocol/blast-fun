@@ -6,8 +6,7 @@ import { CoinOrdersPlacement, useHasOrdersPlace } from "#web/components/blast-ui
 import { requestTradeMode } from "#web/components/blast-ui/blocks/coin/coin-trade-visibility.ts";
 import { OrdersCard, type OrderRowView } from "#web/components/blast-ui/blocks/coin/OrdersCard.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { usePrivySession } from "#web/components/auth/privy-session.ts";
-import { activeTradeSigner } from "../CoinTradeSignerProvider.tsx";
+import { useActiveTradeSigner } from "../CoinTradeSignerProvider.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
@@ -58,12 +57,12 @@ export function useCoinOrdersLink({ coinType: pageCoin, quoteType, capUsd, quote
 
 function WalletOrders({ coinType, units }: Readonly<{ coinType: string; units: Units }>) {
   const { wallet } = useActiveWallet();
-  const { runtime } = usePrivySession();
+  const fallback = useActiveTradeSigner();
   const { amountsHidden } = useShellPrefs();
   const address = amountsHidden ? null : wallet?.address ?? null;
   const figures = useMarketFigures(coinType);
   const query = useCoinOrders(address, coinType);
-  const signer = useOrderSigner() ?? activeTradeSigner(wallet, runtime, "mainnet");
+  const signer = useOrderSigner() ?? fallback;
   const refresh = useRefreshOrders();
   const [error, setError] = useState<string | null>(null);
   // Without live figures (a price read down) the rows still show, with their amounts and Cancel, minus the cap.
@@ -78,7 +77,7 @@ function WalletOrders({ coinType, units }: Readonly<{ coinType: string; units: U
       throw new Error("no signer");
     }
     setError(null);
-    try { await act(signer); } finally { await refresh(address); }
+    await act(signer).finally(() => refresh(address));
   };
   return <OrdersCard
     rows={rows}

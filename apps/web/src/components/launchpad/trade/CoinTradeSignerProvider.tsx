@@ -93,7 +93,13 @@ function PrivyTradeSignerProvider({ network, children }: Props) {
   );
 }
 
-export function activeTradeSigner(wallet: SocialWallet | null, runtime: PrivyRuntime | null, network: string) {
+export function useActiveTradeSigner() {
+  const { wallet } = useActiveWallet();
+  const { runtime } = usePrivySession();
+  return activeTradeSigner(wallet, runtime, "mainnet");
+}
+
+function activeTradeSigner(wallet: SocialWallet | null, runtime: PrivyRuntime | null, network: string) {
   return canonicalSigner(wallet, embeddedTradeSigner(network, runtime, wallet));
 }
 

@@ -94,6 +94,13 @@ const atoms = (text: string, decimals: number) => {
 type Balances = Readonly<{ quote: bigint; meme: bigint }> | null;
 type LimitState = Readonly<{ target: Target; stopOn: boolean; stop: string; expiry: string }>;
 
+function useDcaSettings() {
+  const owner = useActiveWallet().wallet?.address ?? undefined;
+  const [settings, setDca] = useState<DcaState>({ trades: "5", every: String(HOUR), capOn: false, cap: "" });
+  const dca = settings.owner === owner ? settings : { ...settings, recipient: undefined, owner };
+  return { dca, setDca, customRecipient: dca.recipient?.trim().toLowerCase() };
+}
+
 /** The form's state and what it adds up to: the two drafts, the spendable balance and the one reason it cannot go. */
 function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, balances: Balances, payWith: PayCoin, payBalance: bigint | null, typed: readonly [string, (amount: string) => void]) {
   // Paying with another coin: the amount is in that coin, and it becomes the quote coin before the order exists.
@@ -101,9 +108,7 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   const pay = payWith;
   const [amount, setAmount] = typed;
   const [limit, setLimit] = useState<LimitState>(() => ({ target: { preset: side === "buy" ? "0.75" : "2", typed: "" }, stopOn: false, stop: "", expiry: String(7 * DAY) }));
-  const owner = useActiveWallet().wallet?.address ?? undefined;
-  const [settings, setDca] = useState<DcaState>({ trades: "5", every: String(HOUR), capOn: false, cap: "" });
-  const dca = settings.owner === owner ? settings : { ...settings, recipient: undefined, owner };
+  const { dca, setDca, customRecipient } = useDcaSettings();
   // A buy reads its coin's balance from the wallet (the coin list a sheet hands in can miss a held coin); the page's figure covers the wait.
   const balance = swapping ? payBalance : side === "buy" ? payBalance ?? sideBalance(side, balances) : sideBalance(side, balances);
   // The keeper's gas is SUI: checked here when the order also pays in SUI; otherwise the wallet's dry run says so.
@@ -119,7 +124,7 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
     stopOn: side === "sell" && limit.stopOn,
     expiryMs: Number(limit.expiry),
   };
-  const dcaDraft = { side, customRecipient: dca.recipient?.trim().toLowerCase(), amount: amountAtoms, trades, everyMs: Number(dca.every), limit: dca.capOn ? parseCap(dca.cap) : null, limitOn: dca.capOn };
+  const dcaDraft = { side, customRecipient, amount: amountAtoms, trades, everyMs: Number(dca.every), limit: dca.capOn ? parseCap(dca.cap) : null, limitOn: dca.capOn };
   const keeper = keeperSui(mode === "dca" ? trades : 1);
   const reservesGas = swapping ? sameCoin(pay.type, SUI_TYPE) : paysSui;
   const reserve = reservesGas ? keeper : null;

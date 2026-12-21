@@ -7,9 +7,8 @@ import { atomsGrouped } from "@blast/core/web/format.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
-import { usePrivySession } from "#web/components/auth/privy-session.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
-import { activeTradeSigner } from "../CoinTradeSignerProvider.tsx";
+import { useActiveTradeSigner } from "../CoinTradeSignerProvider.tsx";
 import { cancelOpenOrder, useRefreshOrders } from "./use-orders.ts";
 import { spanText } from "./order-math.ts";
 import { useMarketFigures } from "./order-store.ts";
@@ -18,29 +17,17 @@ import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { chartNumber } from "#web/components/charts/chart-price.ts";
 import { fetchPrices } from "#web/components/social/prices/price-client.ts";
-import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
+import { useAsset } from "./order-asset.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { readQuoteAsset, type QuoteAsset } from "../quote-asset.ts";
+import type { QuoteAsset } from "../quote-asset.ts";
 import { sameCoin } from "./aftermath-orders.ts";
-import { limitDistance, marketPoints, orderPrices, type Order, type Point } from "./order-history.ts";
+import { orderTitle, limitDistance, marketPoints, orderPrices, type Order, type Point } from "./order-history.ts";
 import styles from "./orders.module.css";
 
-const stamp = (at: number) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const stamp = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format;
 const priceText = (value: number | null) => value === null ? "—" : chartNumber(value);
 const amount = (atoms: bigint, unit: QuoteAsset) => compactFigure(String(atoms), unit.decimals) + " " + unit.symbol;
-
-export function assetQuery(type: string) {
-  return {
-    queryKey: ["order-asset", type],
-    queryFn: () => readQuoteAsset(createMainnetClient(), type),
-    staleTime: Infinity, retry: false,
-  } as const;
-}
-
-export function useAsset(type: string, enabled = true) {
-  return useQuery({ ...assetQuery(type), enabled }, useAppQueryClient());
-}
 
 function useMarket(order: Order) {
   const [window] = useState<PriceWindow>(() => {
@@ -68,12 +55,6 @@ function useMarket(order: Order) {
 function Tx({ digest }: Readonly<{ digest: string }>) {
   const href = useExplorerUrl("tx", digest);
   return href ? <TransactionLink href={href} /> : <span />;
-}
-
-export function orderTitle(order: Order, asset: string, quote: string) {
-  if (order.active) return order.buy ? "Buying " + asset : "Sell " + asset + " for " + quote;
-  if (!order.paid) return (order.buy ? "Buy " : "Sell ") + asset;
-  return (order.buy ? "Bought " : "Sold ") + asset;
 }
 
 type Prices = ReturnType<typeof orderPrices>;
@@ -127,6 +108,14 @@ function PriceLabels({ target, buy, geometry }: Readonly<{ target: number | null
   </svg>;
 }
 
+function plotAccessibility(count: number, selected: number) {
+  if (!count) return { role: "img" as const };
+  return {
+    role: "slider" as const, tabIndex: 0,
+    "aria-valuemin": 1, "aria-valuemax": count, "aria-valuenow": selected + 1,
+  };
+}
+
 function Plot(props: PlotProps) {
   const { order, prices: { target, fills }, selected, select } = props;
   const geometry = chartGeometry(props);
@@ -135,7 +124,13 @@ function Plot(props: PlotProps) {
   const focus = marks[selected];
   return <div className={styles.plot} data-side={order.buy ? "buy" : "sell"}>
     <div className={styles.graph}>
-      <svg role="img" aria-label={order.kind + " price chart. " + marks.length + (order.buy ? " buys" : " sells")}
+      <svg {...plotAccessibility(fills.length, selected)}
+        onKeyDown={event => {
+          if (!fills.length || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+          event.preventDefault();
+          select(Math.max(0, Math.min(fills.length - 1, selected + (event.key === "ArrowRight" ? 1 : -1))));
+        }}
+        aria-label={order.kind + " price chart. " + marks.length + (order.buy ? " buys" : " sells")}
         onClick={event => {
           if (!fills.length) return;
           const rect = event.currentTarget.getBoundingClientRect();
@@ -159,7 +154,7 @@ function Plot(props: PlotProps) {
 
 function Cancel({ address, order, reserved }: Readonly<{ address: string; order: Order; reserved: string }>) {
   const { wallet } = useActiveWallet();
-  const { runtime } = usePrivySession();
+  const signer = useActiveTradeSigner();
   const refresh = useRefreshOrders();
   const question = useRef<HTMLDivElement>(null);
   const [state, set] = useState<"idle" | "confirm" | "busy" | "checking" | "failed">("idle");
@@ -167,7 +162,6 @@ function Cancel({ address, order, reserved }: Readonly<{ address: string; order:
     if (state === "confirm" || state === "failed") question.current?.scrollIntoView({ block: "nearest" });
   }, [state]);
   async function cancel() {
-    const signer = activeTradeSigner(wallet, runtime, "mainnet");
     if (signer?.address !== address) return set("failed");
     set("busy");
     try {
@@ -216,14 +210,19 @@ function useExecution(props: DetailProps) {
 
 type Execution = ReturnType<typeof useExecution>;
 
+function balanceLabel({ active, buy }: Order) {
+  if (active) return buy ? "Left to spend" : "Left to sell";
+  return buy ? "Unspent" : "Unsold";
+}
+
 function Summary({ order, asset, quote, waiting, paid, received, input, output, reserved, buy, dca, done, own, recipient }: Execution) {
   const reservedOnly = waiting && !paid;
-  const left = order.active ? (buy ? "Left to spend" : "Left to sell") : (buy ? "Unspent" : "Unsold");
+  const left = balanceLabel(order);
   const owner = own ? "Your wallet · " : "Other wallet · ";
   return <>
     <div className={styles.identity}>
       <CoinMark coin={{ key: order.asset, ...asset }} size={34} showInitial />
-      <div><strong>{orderTitle(order, asset.symbol, quote.symbol)}</strong><small>{stamp(order.created.timestamp)}</small></div>
+      <div><strong>{orderTitle(order, asset.symbol, quote.symbol)}</strong><small>{stamp(order.created.timestamp)} UTC</small></div>
       <span className={styles.status} data-status={order.status}>{order.status}</span>
     </div>
     <div className={styles.totals}>
@@ -234,35 +233,48 @@ function Summary({ order, asset, quote, waiting, paid, received, input, output, 
     {dca && <div className={styles.axis}>{done} of {dca.overview.totalTrades} {buy ? "buys" : "sales"}
       <progress className={styles.progress} aria-label="Order progress" value={done} max={dca.overview.totalTrades} />
       Every {spanText(dca.overview.intervalMs)}</div>}
-    {order.remaining > 0n && !reservedOnly && <div className={styles.axis}>{left}<b>{reserved}</b></div>}
+    {Boolean(order.remaining) && !reservedOnly && <div className={styles.axis}>{left}<b>{reserved}</b></div>}
     <div className={styles.axis}>Recipient<b>{recipient ? owner + shortAddress(recipient) : "Unknown"}</b></div>
   </>;
 }
 
-function Chart({ buy, order, asset, quote, waiting, current, target, average, dca, verb, market, prices, selected, select, focus, fills }: Execution) {
-  if (!waiting && order.limit && !average) return <>
-    <b>No trade made</b>
-    <Plot order={order} prices={prices} selected={selected} select={select} market={market.data?.points ?? []} current={null} />
-  </>;
-  const title = waiting && current && target ? limitDistance(buy, target, current.value) : priceText(average ?? target);
+function SelectedTrade({ buy, verb, focus, selected, fills, asset, quote }: Execution) {
+  if (!focus) return null;
   return <>
-    <div className={styles.headline}>
-      <div><small>{waiting ? "Price" : order.limit ? "Trade price" : "Average price"} per {asset.symbol} · {quote.symbol}</small>
-        <strong>{title}</strong></div>
-      {dca && <b data-side={verb}>● {buy ? "Buys" : "Sales"}</b>}
-    </div>
-    {market.isPending ? <SkeletonRows count={4} label="Loading market prices" /> :
-      <Plot order={order} prices={prices} selected={selected} select={select} market={market.data?.points ?? []} current={current} />}
-    {focus && <>
       <div className={styles.selected}><b>{selected === fills.length - 1 ? "Latest " + verb : (buy ? "Buy " : "Sale ") + (selected + 1)}</b>{stamp(focus.at)}<Tx digest={focus.digest} /></div>
       <div className={styles.axis}><b>{amount(buy ? focus.received : focus.paid, asset)}</b>at {priceText(focus.value)} {quote.symbol} each</div>
-    </>}
   </>;
 }
 
-function Market({ order, limit, current, quote, target, buy, waiting, market }: Execution) {
+function Chart(execution: Execution) {
+  const { buy, order, asset, quote, waiting, current, target, average, dca, verb, market, prices, selected, select } = execution;
+  const noTrade = !waiting && order.limit && !average;
+  const title = waiting && current && target ? limitDistance(buy, target, current.value) : priceText(average ?? target);
+  return <>
+    {noTrade ? <b>No trade made</b> : <div className={styles.headline}>
+      <div><small>{priceLabel(order)} per {asset.symbol} · {quote.symbol}</small>
+        <strong>{title}</strong></div>
+      {dca && <b data-side={verb}>● {buy ? "Buys" : "Sales"}</b>}
+    </div>}
+    {market.isPending ? <SkeletonRows count={4} label="Loading market prices" /> :
+      <Plot order={order} prices={prices} selected={selected} select={select} market={market.data?.points ?? []} current={current} />}
+    <SelectedTrade {...execution} />
+  </>;
+}
+
+function priceLabel({ limit, active }: Order) {
+  if (!limit) return "Average price";
+  return active ? "Price" : "Trade price";
+}
+
+function pricesOnChart({ waiting, current, target, market }: Execution) {
   const points = market.data?.points;
-  const labelled = waiting && current && target && points?.length && current.at >= points[points.length - 1]!.at;
+  return waiting && current && target && points?.length && current.at >= points[points.length - 1]!.at;
+}
+
+function Market(execution: Execution) {
+  const { order, limit, current, quote, target, buy, waiting } = execution;
+  const labelled = pricesOnChart(execution);
   return <>
     {limit?.finished && <div className={styles.axis}>{order.status} · {stamp(limit.finished.timestamp)}<Tx digest={limit.finished.txnDigest} /></div>}
     {!labelled && <div className={styles.axis}>Market {current ? "· " + stamp(current.at) : ""}<b>{current ? priceText(current.value) + " " + quote.symbol : "Unavailable"}</b></div>}
@@ -296,7 +308,7 @@ function Result(props: DetailProps) {
       <div>Allocated <b>{atomsGrouped(order.allocation, input.decimals)} {input.symbol}</b></div>
       <div>Paid <b>{atomsGrouped(paid, input.decimals)} {input.symbol}</b></div>
       <div>Received <b>{atomsGrouped(received, output.decimals)} {output.symbol}</b></div>
-      {dca?.failed.map((failure, i) => <div key={i}>Missed · {stamp(failure.timestamp)} <b>{failure.reason ?? "Unknown"}</b></div>)}
+      {dca?.failed.map(failure => <div key={failure.timestamp}>Missed · {stamp(failure.timestamp)} <b>{failure.reason ?? "Unknown"}</b></div>)}
     </details>
   </div>;
 }

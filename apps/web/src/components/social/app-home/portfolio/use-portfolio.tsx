@@ -138,6 +138,11 @@ async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: Por
 
 const PortfolioOrders = lazy(() => import("#web/components/launchpad/trade/orders/OrderBook.tsx"));
 
+function portfolioOrders(owner: boolean, address: string | null | undefined, hidden: boolean) {
+  if (!owner || !address || hidden) return null;
+  return <Suspense fallback={null}><PortfolioOrders key={address} address={address} drawer /></Suspense>;
+}
+
 /**
  * Home's portfolio: the shell's read moved by live prices (the price stream for every held coin the
  * tab can afford, and the board's own rows), each holding's sell row signing on the shared trade
@@ -332,8 +337,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   const figures = signedIn ? balanceFigures(state, hidden) : null;
   const todayMark = ticks.marks.today;
-  const orders = owner && address && !hidden
-    ? <Suspense fallback={null}><PortfolioOrders key={address} address={address} drawer /></Suspense> : null;
+  const orders = portfolioOrders(Boolean(owner), address, hidden);
   const desktop: Portfolio["desktop"] = figures ? {
     ...figures,
     orders,
@@ -347,7 +351,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     onOpenChange: setOpen,
   } : null;
 
-  const phone = signedIn ? phoneView(state, hidden, coins, figures, activeWallet, holdingsPending) : null;
+  const phone = signedIn ? phoneView(state, hidden, coins, figures, activeWallet, holdingsPending, orders) : null;
 
   return {
     activeWallet,
@@ -364,7 +368,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     retryHoldings,
     holdingsMessage: holdingsMessage ?? holdingsError,
     desktop,
-    phone: phone && { ...phone, orders },
+    phone,
     quickSell,
     open,
     setOpen,
@@ -421,7 +425,7 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
 }
 
 /** The phone sheet once the read is in. */
-function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof balanceFigures>, activeWallet: HomeWallet | undefined, holdingsPending: boolean): Portfolio["phone"] {
+function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof balanceFigures>, activeWallet: HomeWallet | undefined, holdingsPending: boolean, orders: PortfolioWalletProps["orders"]): Portfolio["phone"] {
   if (state.status === "loading") return null;
   const move = figures?.today;
   const sign = move?.dir === "up" ? "+" : move?.dir === "down" ? "−" : "";
@@ -431,6 +435,7 @@ function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonl
     total: figures?.total ?? null,
     hasUnpricedAssets: figures?.hasUnpricedAssets,
     activeWallet,
+    orders,
     today: move && figures?.total ? { text: `${sign}${move.amount}`, dir: move.dir } : null,
     presaleFunds: presaleFundsNote(state, hidden),
     holdingsPending,

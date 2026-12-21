@@ -5,7 +5,6 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
-import { usePrivySession } from "#web/components/auth/privy-session.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -19,11 +18,12 @@ import { typeSymbol } from "#web/components/social/coins/coin-display.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { chartNumber } from "#web/components/charts/chart-price.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
-import { activeTradeSigner } from "../CoinTradeSignerProvider.tsx";
+import { useActiveTradeSigner } from "../CoinTradeSignerProvider.tsx";
 import { pastDcaOrders, pastLimitOrders } from "./aftermath-orders.ts";
 import { ensureCredential, useOpenOrders, useRefreshOrders } from "./use-orders.ts";
-import { orderPrices, orderList, type Order } from "./order-history.ts";
-import { OrderDetail, orderTitle, useAsset, assetQuery } from "./OrderDetail.tsx";
+import { orderTitle, orderPrices, orderList, type Order } from "./order-history.ts";
+import { assetQuery, useAsset } from "./order-asset.ts";
+import { OrderDetail } from "./OrderDetail.tsx";
 import styles from "./orders.module.css";
 
 
@@ -37,15 +37,13 @@ function Panel({ title, children }: Readonly<{ title: string; children: ReactNod
 }
 
 function ShowLimits({ address }: Readonly<{ address: string }>) {
-  const { wallet } = useActiveWallet();
-  const { runtime } = usePrivySession();
+  const signer = useActiveTradeSigner();
   const refresh = useRefreshOrders();
   const [state, set] = useState<"idle" | "busy" | "failed">("idle");
   async function show() {
     set("busy");
     try {
-      const signer = activeTradeSigner(wallet, runtime, "mainnet");
-      if (!signer || signer.address !== address) throw new Error("Wallet changed");
+      if (signer?.address !== address) return set("failed");
       await ensureCredential(signer);
       await refresh(address);
       set("idle");
@@ -57,10 +55,10 @@ function ShowLimits({ address }: Readonly<{ address: string }>) {
   </div>;
 }
 
-function OrderRow({ order, address, compact }: Readonly<{ order: Order; address: string; compact?: boolean }>) {
-  const [open, setOpen] = useState(false);
-  const { asset, quote, buy, active, dca } = order;
-  const coin = coreCoin(asset);
+const orderDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+function useRowAmounts(order: Order) {
+  const { asset, quote } = order;
   const known = (type: string) => createQuoteOf(type) ?? coreCoin(type);
   const assetMetadata = useAsset(asset, !known(asset));
   const quoteMetadata = useAsset(quote, !known(quote));
@@ -73,20 +71,38 @@ function OrderRow({ order, address, compact }: Readonly<{ order: Order; address:
     const unit = type === asset ? units : currency;
     return (unit ? compactFigure(String(atoms), unit.decimals) ?? "—" : "—") + " " + (type === asset ? symbol : quoteSymbol);
   };
+  return { symbol, quoteSymbol, amount, prices };
+}
+
+function rowCaption(order: Order, done: number, compact: boolean, quote: string, target?: number | null) {
+  if (!order.active) return orderDate.format(order.created.timestamp);
+  if (!order.dca) return target ? "At " + chartNumber(target) + " " + quote : order.status;
+  return done + (compact ? "/" : " of ") + order.dca.overview.totalTrades + (order.buy ? " buys" : " sales");
+}
+
+function inputLabel(order: Order) {
+  if (order.active) return "Reserved";
+  return order.buy ? "Spent" : "Sold";
+}
+
+function OrderRow({ order, address, compact }: Readonly<{ order: Order; address: string; compact?: boolean }>) {
+  const [open, setOpen] = useState(false);
+  const { asset, quote, buy, active, dca } = order;
+  const coin = coreCoin(asset);
+  const { symbol, quoteSymbol, amount, prices } = useRowAmounts(order);
   const input = buy ? quote : asset;
   const output = buy ? asset : quote;
   const done = dca ? dca.overview.totalTrades - dca.overview.tradesRemaining : 0;
-  const condition = dca ? done + (compact ? "/" : " of ") + dca.overview.totalTrades + (buy ? " buys" : " sells")
-    : prices?.target ? "At " + chartNumber(prices.target) + " " + quoteSymbol : order.status;
+  const caption = rowCaption(order, done, !!compact, quoteSymbol, prices?.target);
   return <KitSheet open={open} onOpenChange={setOpen}>
     <KitSheetTrigger className={styles.row} data-compact={compact || undefined} data-active={active}>
       <CoinMark coin={{ key: asset, symbol, iconUrl: coin?.logoUrl ?? null }} size={32} showInitial />
       <span className={styles.name}>
         <strong>{orderTitle(order, symbol, quoteSymbol)}</strong>
-        <small><b className={styles.tag}>{order.kind}</b> {active ? condition : new Date(order.created.timestamp).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</small>
+        <small><b className={styles.tag}>{order.kind}</b> {caption}</small>
       </span>
       {!compact && <span className={styles.status} data-status={order.status}>{order.status}</span>}
-      <span className={styles.money}><small>{active ? "Reserved" : buy ? "Spent" : "Sold"}</small>
+      <span className={styles.money}><small>{inputLabel(order)}</small>
         <strong>{amount(active ? order.remaining : order.paid, input)}</strong></span>
       {!compact && <span className={styles.money}><small>{active ? "Received so far" : "Received"}</small>
         <strong>{amount(order.received, output)}</strong></span>}
