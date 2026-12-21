@@ -21,7 +21,9 @@ test("a quiet market hydrates older buys on first paint without a fresh trade", 
   assert.equal(page.buys[0].atMs, purchase.occurred_at_ms);
   assert.equal(page.buys[0].amount, 1.5);
   const client = new QueryClient();
-  hydrate(client, homeSeedState({ recentBuys: page, posts: null, trending: null }, now));
+  const seeds = homeSeedState({ recentBuys: page, posts: null, trending: null }, now);
+  assert.ok(seeds);
+  hydrate(client, seeds);
   assert.deepEqual(client.getQueryData(queryKeys.home.recentBuys), page);
   client.clear();
 });
