@@ -78,6 +78,7 @@ export function walletAddressParameter(request: Request): string {
 export function createSocialWalletPageRoute({ kit, identity, chain, fullnode, now = Date.now }: SocialWalletPageRouteDependencies) {
   const research = walletResearch(chain, now);
   const snapshot = walletSnapshotReader(chain, now);
+  const recent = walletSnapshotReader(chain, now, true);
   return Object.freeze({
     GET: kit.route(
       { name: SOCIAL_WALLET_PAGE_ROUTE, auth: "none", bucket: "social_read_portfolio", cache: "public-fresh" },
@@ -87,8 +88,9 @@ export function createSocialWalletPageRoute({ kit, identity, chain, fullnode, no
         const publicPage = params.size === 1 && params.get("research") === "page";
         if (params.has("research") && !publicPage) {
           if (!context.trading) throw new SocialRouteError("not_found");
-          if (params.size === 1 && params.get("research") === "snapshot") {
-            const response = context.json(await snapshot(address));
+          const view = params.get("research");
+          if (params.size === 1 && (view === "snapshot" || view === "recent")) {
+            const response = context.json(await (view === "recent" ? recent : snapshot)(address));
             // The snapshot already has its own age. Do not extend it at a proxy.
             response.headers.set("Cache-Control", "no-store");
             return response;

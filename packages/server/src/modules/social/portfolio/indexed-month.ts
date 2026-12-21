@@ -1,5 +1,5 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import type { RoutedReceipt } from "@blast/core/modules/social/contracts/routed-trades.ts";
+import { WINDOW_EVENTS, type RoutedHistory, type RoutedReceipt } from "@blast/core/modules/social/contracts/routed-trades.ts";
 import { readReceipt } from "./reconcile-swap.ts";
 
 const MAX_ROWS = 3600;
@@ -84,4 +84,24 @@ function decodeMonth(rows: readonly Row[], address: string, cut: number, start: 
   }
   // Zero alone attests exhaustive archive history without a dated anchor.
   return floor === 0 && rows.length <= MAX_ROWS ? { address, through: cut, after_ms: 0, trades } : null;
+}
+
+/** A verified prefix is enough to open Trades. Leave the entire first
+ * excluded checkpoint to the cursor, including any fills on both sides
+ * of the limit. A dense first checkpoint needs the archive event cursor. */
+export async function indexedRecent(db: ReadableDatabase, address: string, cut: number, end: number): Promise<RoutedHistory | null> {
+  if (!Number.isSafeInteger(cut) || cut <= 0) return null;
+  const { rows } = await db.read<Row>(MONTH, [address, cut, WINDOW_EVENTS + 1]);
+  const first = rows[0];
+  const floor = first && boundary(first, cut);
+  if (!first || floor === undefined) return null;
+  const overflow = rows[WINDOW_EVENTS];
+  const lower = overflow ? Number(overflow.checkpoint) : floor;
+  if (!Number.isSafeInteger(lower) || lower < floor || (lower && Number(first.checkpoint) <= lower)) return null;
+  const count = lower ? rows.findIndex(row => Number(row.checkpoint) === lower) : rows.length;
+  if (count < 0) return null;
+  const prefix = decodeMonth(rows.slice(0, count), address, cut, 0, end, 0);
+  if (!prefix) return null;
+  return { scope: "single_router_history", address, through: cut, trades: prefix.trades, skipped: 0,
+    next: lower ? address + "." + lower : null };
 }

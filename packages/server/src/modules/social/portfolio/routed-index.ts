@@ -7,12 +7,12 @@ type Row = { checkpoint: string; floor_cp: string; proof: unknown };
 // The replica exposes one completed interval per sender. Its low checkpoint
 // may be partial, so use it only as a real cursor back to the public archive.
 export async function indexedContinuation(
-  database: () => ReadableDatabase, address: string, upper: number,
+  database: () => ReadableDatabase, address: string, upper: number, limit = HISTORY_RESPONSE,
 ): Promise<RoutedHistory | undefined> {
-  return (await indexedRange(database, address, upper))?.page;
+  return (await indexedRange(database, address, upper, limit))?.page;
 }
 
-export async function indexedRange(database: () => ReadableDatabase, address: string, upper: number) {
+export async function indexedRange(database: () => ReadableDatabase, address: string, upper: number, limit = HISTORY_RESPONSE) {
   try {
     const { rows } = await database().read<Row>(
       `SELECT checkpoint::text AS checkpoint, floor_cp::text AS floor_cp, proof
@@ -20,9 +20,9 @@ export async function indexedRange(database: () => ReadableDatabase, address: st
        WHERE owner = decode(substr($1, 3), 'hex') AND $2::bigint > floor_cp
          AND $2::bigint <= finished AND h.checkpoint <= $2
        ORDER BY h.checkpoint DESC, h.ordinal ASC LIMIT $3`,
-      [address, upper, HISTORY_RESPONSE + 1],
+      [address, upper, limit + 1],
     );
-    const bounds = range(rows, upper);
+    const bounds = range(rows, upper, limit);
     return bounds && receipts(rows, bounds, upper, address);
   } catch {
     // Migrations, replica outages and unrecognized records all leave the
@@ -31,11 +31,11 @@ export async function indexedRange(database: () => ReadableDatabase, address: st
   }
 }
 
-function range(rows: Row[], upper: number) {
+function range(rows: Row[], upper: number, limit: number) {
   if (!rows.length || Number(rows[0].checkpoint) !== upper) return;
   const floor = Number(rows[0].floor_cp);
   if (!Number.isSafeInteger(floor) || floor < 0 || floor >= upper) return;
-  const overflow = rows[HISTORY_RESPONSE];
+  const overflow = rows[limit];
   const boundary = overflow ? Number(overflow.checkpoint) : floor;
   if (!Number.isSafeInteger(boundary) || boundary < floor || boundary >= upper) return;
   if (!overflow && floor && Number(rows.at(-1)?.checkpoint) !== floor) return;

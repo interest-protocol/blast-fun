@@ -1,4 +1,4 @@
-import { indexedMonth } from "./indexed-month.ts";
+import { indexedMonth, indexedRecent } from "./indexed-month.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -386,4 +386,44 @@ test("the indexed month requires a contiguous owner range, correct payer and com
   const anchored = await read({ ...position, floor_cp: "21" }, { ...position, floor_cp: "21", checkpoint: "21", proof: older });
   assert.equal(anchored?.trades.length, 1);
   assert.equal(anchored?.after_ms, ms - 5000);
+});
+
+test("recent reads stop before a split checkpoint, and never certify gaps or dense first blocks", async () => {
+  const ms = Date.parse(tx().effects.timestamp);
+  const position = { checkpoint: "42", ordinal: "1", proof: tx(), through_cp: "50", finished: "41", floor_cp: "0" };
+  const read = (...rows: object[]) => indexedRecent({ read: async (_sql: string, values: readonly unknown[]) => {
+    assert.deepEqual(values, [address, 49, 51]);
+    return { rows };
+  } } as unknown as ReadableDatabase, address, 49, ms + 100);
+  const boundary = { ...position, checkpoint: "41" };
+  const page = await read(position, ...Array(50).fill(boundary));
+  assert.deepEqual(page?.trades, [readReceipt(position.proof, address)]);
+  assert.equal(page?.next, address + ".41");
+  assert.equal((await read(position))?.next, null);
+  assert.equal(await read(...Array(51).fill(position)), null);
+  assert.equal(await read({ ...position, floor_cp: "20" }), null);
+  assert.equal(await read({ ...position, through_cp: "48" }), null);
+  assert.equal(await read({ ...position, proof: null }), null);
+  assert.equal(await read(position, { ...position, ordinal: "2" }), null);
+  assert.deepEqual((await read({ ...position, checkpoint: null, ordinal: null, proof: null }))?.trades, []);
+});
+
+test("one scroll requests one archive window, never packs cached successors", async () => {
+  const read = historyReader(async (_, before, query) => {
+    assert.doesNotMatch(query!, /p1:/);
+    const raw = tx();
+    raw.effects.checkpoint.sequenceNumber = before ? 61000 : 62000;
+    const p0 = result(raw).data.events;
+    p0.pageInfo.hasPreviousPage = !before;
+    return { data: { checkpoint: { sequenceNumber: 70000 }, p0, tail: { nodes: [] } } };
+  }, "");
+  const params = new URLSearchParams("history=65000&page=1");
+  const first = await read(address, params);
+  assert.ok(first.next);
+  const next = new URLSearchParams(params);
+  next.set("before", first.next);
+  assert.equal((await read(address, next)).next, null);
+  assert.deepEqual(await read(address, params), first);
+  await assert.rejects(read(address, new URLSearchParams("history=65000&page=2")));
+  await assert.rejects(read(address, new URLSearchParams("history=65000&page=1&page=1")));
 });
