@@ -26,30 +26,33 @@ function lifetime(response: Response, started: number) {
  * A render can stop waiting before the bounded fill finishes for the next visitor. */
 export function homeSnapshot<T>(load: Load<T>, now = Date.now, relay = backendPrivateServerRead) {
   let saved: Snapshot<T> | undefined;
-  let pending: Promise<T | null> | undefined;
+  let pending: Promise<void> | undefined;
   return (request: Headers, finish: Finish) => {
     const start = now();
     if (saved && start < saved.fresh) return Promise.resolve(saved.value);
     const stale = saved && start < saved.expires ? saved : undefined;
-    if (!pending) {
-      const ingress = ingressHeaders(request);
-      let policy: ReturnType<typeof lifetime> = null;
-      const task = load(AbortSignal.timeout(1_500), {
-        origin: SITE_ORIGIN,
-        headers: async () => new Headers(ingress),
-        relay: async (req) => {
-          const response = await relay(req);
-          policy = lifetime(response, start);
-          return response;
-        },
-      }).then((value) => {
-        if (value !== null) saved = policy && now() < policy.expires ? { ...policy, value } : undefined;
-        return value;
-      }).finally(() => { pending = undefined; });
-      pending = task;
-      const settled = task.then(() => undefined, () => undefined);
-      finish(() => settled);
+    if (pending) {
+      // Only the initiating render may consume an uncacheable answer.
+      if (stale) return Promise.resolve(stale.value);
+      return pending.then(() => saved && now() < saved.expires ? saved.value : null);
     }
-    return stale ? Promise.resolve(stale.value) : pending;
+    const ingress = ingressHeaders(request);
+    let policy: ReturnType<typeof lifetime> = null;
+    const task = load(AbortSignal.timeout(1_500), {
+      origin: SITE_ORIGIN,
+      headers: async () => new Headers(ingress),
+      relay: async (req) => {
+        const response = await relay(req);
+        policy = lifetime(response, start);
+        return response;
+      },
+    }).then((value) => {
+      if (value !== null) saved = policy && now() < policy.expires ? { ...policy, value } : undefined;
+      return value;
+    }).finally(() => { pending = undefined; });
+    const settled = task.then(() => undefined, () => undefined);
+    pending = settled;
+    finish(() => settled);
+    return stale ? Promise.resolve(stale.value) : task;
   };
 }

@@ -19,7 +19,7 @@ function fixture(headers: Record<string, string>) {
     assert.deepEqual([...req.headers], [["x-vercel-forwarded-for", "192.0.2.1"]]);
     return new Response(String(++count), { headers });
   });
-  return { read: (ms: number) => { time = ms; return read(request, finish); }, calls: () => count };
+  return { read: (ms: number, visitor = request) => { time = ms; return read(visitor, finish); }, calls: () => count };
 }
 
 test("renders share one anonymous load, respect Age and revalidate a stale result once", async () => {
@@ -39,7 +39,8 @@ test("never retain a private response, cookie, unrecognized policy or variant", 
     { "cache-control": policy + ", no-cache" },
   ] as Record<string, string>[]) {
     const page = fixture(headers);
-    assert.equal(await page.read(0), 1);
+    const visitor = new Headers({ "x-vercel-forwarded-for": "192.0.2.2" });
+    assert.deepEqual(await Promise.all([page.read(0), page.read(0, visitor)]), [1, null]);
     assert.equal(await page.read(1), 2);
   }
 });
