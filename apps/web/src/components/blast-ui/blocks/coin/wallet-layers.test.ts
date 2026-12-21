@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { evidenceFixture, linksFixture } from "./linked-holders.example-data.ts";
 import { flowStrength } from "./wallet-connections.ts";
-import { DEFAULT_LAYERS, WALLET_LAYERS, primaryHoldings, groupPreview, secondHop, trailBalances, walletTrail, type Flow } from "./wallet-layers.ts";
+import { orderRecipients, DEFAULT_LAYERS, WALLET_LAYERS, primaryHoldings, groupPreview, secondHop, trailBalances, walletTrail, type Flow } from "./wallet-layers.ts";
 import { evidence, SUI } from "./wallet-activity.ts";
 import { walletRoles } from "./wallet-roles.ts";
 
@@ -140,4 +140,12 @@ test("one-way group payments distinguish sender and recipient without assigning 
   const mutual = walletRoles({ tiers, rows: [send(a, b), send(b, a)] }, null);
   assert.equal(mutual.get(a)?.tone, "holder");
   assert.equal(mutual.get(b)?.tone, "holder");
+});
+
+test("the visible parents get a second-hop arrow first without dropping hidden branches", () => {
+  const view = walletTrail(linksFixture([]), ["root"], deep, [
+    send("root", "off"), send("root", "dev"), send("root", "b"),
+    send("off", "z"), send("dev", "one"), send("dev", "two"), send("b", "three"),
+  ]);
+  assert.deepEqual(orderRecipients(view, ["z", "one", "two", "three"], ["dev", "b"]), ["one", "three", "two", "z"]);
 });
