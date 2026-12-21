@@ -1,6 +1,5 @@
 "use client";
 import clsx from "clsx";
-import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 
 import { useParams, usePathname } from "next/navigation";
 import { BackBar } from "./BackBar";
@@ -14,8 +13,7 @@ import type { ConnectionTab } from "@blast/core/web/contracts/connections.ts";
 import styles from "./Connections.module.css";
 
 export function ConnectionRowsLoading({ tab = "connections", count }: Readonly<{ tab?: string; count?: number }>) {
-  if (count === undefined || count === 0) return <PendingPanel label={`Loading ${tab}`} />;
-  const rows = Math.min(count, 20);
+  const rows = Math.min(count ?? 4, 20);
   return <div role="status" aria-label={`Loading ${tab}`}>
     <span className="sr">Loading {tab}…</span>
     <ul className={styles.list} aria-hidden="true">{Array.from({ length: rows }, (_, row) => <li className={styles.row} key={row}>

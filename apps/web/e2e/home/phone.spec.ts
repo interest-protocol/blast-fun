@@ -76,6 +76,27 @@ test("phone: Home ignores old lane cookies and remembers a newly chosen lane", a
   assert.equal(await checkedLane(home.page), "Graduated");
 });
 
+test("phone: the full address target copies without opening the underlying coin", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
+  await row("MOON").waitFor();
+  const copy = page.getByRole("button", { name: "Copy Radial address" }).filter({ visible: true }).first();
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    await copy.scrollIntoViewIfNeeded();
+    const reachable = await copy.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      const offsets = [-21.5, 0, 21.5];
+      return offsets.every(dx => offsets.every(dy => node.contains(document.elementFromPoint(
+        rect.left + rect.width / 2 + dx, rect.top + rect.height / 2 + dy,
+      ))));
+    });
+    assert.ok(reachable, `${width}px: all four edges and corners belong to Copy`);
+  }
+  const start = page.url();
+  await copy.tap({ position: { x: 2, y: 2 } });
+  assert.equal(page.url(), start);
+});
+
 test("phone: publication links, Sell and long presets keep the same two-line launch row", async (t) => {
   const { page } = await openHome(t, { frame: "phone", path: "/dev/ui/frame/phone-coin-row-states", reducedMotion: true });
   await assertLaunchRowLayout(page);

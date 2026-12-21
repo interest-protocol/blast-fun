@@ -10,17 +10,3 @@
   height: auto;
   image-rendering: pixelated;
 }
-
-.home.home {
-  min-block-size: min(21rem, 39dvh);
-  padding: clamp(1rem, 4dvh, 2.5rem) 1rem;
-}
-.home .art {
-  width: clamp(5rem, 13dvh, 7rem);
-  margin-block-end: 0.25rem;
-  background: radial-gradient(ellipse at 50% 88%, color-mix(in srgb, var(--pink-text) 18%, transparent), transparent 56%);
-}
-@media (max-height: 680px) {
-  .home.home { padding-block: 0.75rem; }
-  .home .art { width: 4rem; margin-block-end: 0; }
-}

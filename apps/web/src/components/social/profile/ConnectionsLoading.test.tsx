@@ -22,14 +22,14 @@ for (const tab of ["followers", "following"] as const) {
     assert.equal(input.placeholder, `Search ${tab}`);
     assert.equal(input.disabled, true);
     assert.ok(input.closest(".k-field.md.control"));
-    assert.equal(container.querySelectorAll("li").length, 0);
+    assert.equal(container.querySelectorAll("li .avatarSkeleton").length, 4);
     assert.doesNotMatch(container.textContent!, /Edit profile|Settings|Presale calls/);
     assert.match(container.querySelector('[role="status"]')!.textContent!, new RegExp(`Loading ${tab}`));
     await act(async () => root.render(<ConnectionRowsLoading tab={tab} count={1} />));
     assert.equal(container.querySelectorAll("li").length, 1);
     await act(async () => root.render(<ConnectionRowsLoading tab={tab} count={0} />));
     assert.equal(container.querySelectorAll("li").length, 0);
-    assert.ok(container.querySelector('.empty[role="status"]'));
+    assert.ok(container.querySelector('[role="status"]'));
     await act(async () => root.render(<ConnectionRowsLoading tab={tab} count={1000} />));
     assert.equal(container.querySelectorAll("li").length, 20);
   });

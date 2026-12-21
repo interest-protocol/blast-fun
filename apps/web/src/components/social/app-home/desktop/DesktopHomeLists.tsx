@@ -166,8 +166,7 @@ function showSharedEmpty(personal: LaunchSelection, filtered: ReturnType<typeof 
   });
 }
 
-function LaneEmpty({ column, home, lane = false, personal, shared, status }: Readonly<{
-  lane?: boolean;
+function LaneEmpty({ column, home, personal, shared, status }: Readonly<{
   shared?: boolean;
   column: AppHomeColumn;
   home: HomeController;
@@ -176,7 +175,7 @@ function LaneEmpty({ column, home, lane = false, personal, shared, status }: Rea
 }>) {
   if (shared) return null;
   if (status.failed) return <EmptyState compact role="alert" title={status.active ? "Filters did not load" : "Home did not load"} />;
-  return <LaunchEmpty column={column} filtered={status.active} home={home} lane={lane} personal={personal} />;
+  return <LaunchEmpty column={column} filtered={status.active} home={home} personal={personal} />;
 }
 
 /** Launches: live New, Bonding and Graduated lanes, shown together where they fit. */
@@ -265,7 +264,7 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
           <div className={styles.lane} data-current={column === lane} key={column}>
             <DesktopLane
               loading={personal.waiting || (!rows.length && !status.current && !status.failed)}
-              empty={<LaneEmpty column={column} home={home} lane personal={personal} shared={boardEmpty} status={status} />}
+              empty={<LaneEmpty column={column} home={home} personal={personal} shared={boardEmpty} status={status} />}
               filter={laneFilterOf(column, home.choice(column))}
               filtersOpen={filtersOpen === column}
               hidden={UNBACKED_FIELDS[column]}
@@ -453,7 +452,7 @@ function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onM
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
   return <>
     {mine && <MyCoinsNotice key={read.callsign} missing={read.missing} partial={read.failed && read.all.length > 0} />}
-    {empty ? <PersonalListEmpty mine={mine} missing={read.missing} onAll={onAll} why={empty} window={followingWindow(window)} />
+    {empty ? <PersonalListEmpty mine={mine} missing={read.missing} onAll={onAll} why={empty} />
       : <TrendingList board={board} ctx={ctx} observe={observe} empty={read.state === "failed"
         ? <EmptyState compact role="alert" title={mine ? "My coins didn’t load" : <FollowingFailed error={read.error} />} /> : <TrendingEmpty filtered home={ctx.home} />} figuresOf={figuresOf}
         label={mine ? name : `Coins your traders bought, ${SPOKEN_WINDOW[window]}`} loading={read.state === "loading"} ordered={ordered.slice(0, want)} pops={pops}

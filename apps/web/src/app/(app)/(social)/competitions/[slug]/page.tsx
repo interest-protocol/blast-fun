@@ -9,5 +9,5 @@ export default async function CompetitionPage({
 }: Readonly<{ params: Promise<{ slug: string }> }>) {
   const { slug } = await params;
   if (!competitionSlug.safeParse(slug).success) notFound();
-  return <><PageBack header parent={{ href: "/competitions", label: "Competitions" }} /><CompetitionScreen key={slug} slug={slug} /></>;
+  return <><PageBack parent={{ href: "/competitions", label: "Competitions" }} /><CompetitionScreen key={slug} slug={slug} /></>;
 }

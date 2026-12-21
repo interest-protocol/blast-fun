@@ -282,7 +282,7 @@
 
 @media (max-width: 760px) {
   /* Mobile board: 16px gutters; the title sits 4px under the header and 12px above the content. */
-  [data-blast-ui] { --stick-top: calc(env(safe-area-inset-top, 0px) + 4rem); --page-gutter: 1rem; --page-title-top: 0.25rem; --page-title-gap: 0.75rem; }
+  [data-blast-ui] { --stick-top: calc(env(safe-area-inset-top, 0px) + 4rem); --page-gutter: 0.75rem; --page-title-top: 0.25rem; --page-title-gap: 0.75rem; }
 }
 
 /*

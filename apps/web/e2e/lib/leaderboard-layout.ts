@@ -8,16 +8,19 @@ export async function assertLeaderboardLayout(page: Page) {
   await fourth.waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const gutters = await fourth.evaluate((node) => {
-    const rail = document.querySelector("[data-shell-rail]")!;
+    const header = document.querySelector("[data-shell-desk-header] .gut");
+    const expected = window.matchMedia("(max-width: 760px)").matches
+      ? 0.75 * parseFloat(getComputedStyle(document.documentElement).fontSize)
+      : header!.getBoundingClientRect().left + parseFloat(getComputedStyle(header!).paddingLeft);
     const row = node.getBoundingClientRect();
     return {
-      left: row.left - rail.getBoundingClientRect().right,
+      expected, left: row.left,
       right: document.documentElement.clientWidth - row.right,
     };
   });
   assert.ok(
-    Math.abs(gutters.left - gutters.right) < 2,
-    `Standings centered beside navigation at ${page.viewportSize()?.width}px: ${gutters.left}px left, ${gutters.right}px right`,
+    Math.abs(gutters.left - gutters.expected) < 2 && gutters.right > 0,
+    `Standings aligned with Home at ${page.viewportSize()?.width}px: ${gutters.left}px left, ${gutters.right}px right`,
   );
   const header = await title.evaluate((node) => {
     const range = document.createRange();
