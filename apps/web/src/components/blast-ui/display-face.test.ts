@@ -44,7 +44,6 @@ const ROLES = [
   ["components/blast-ui/blocks/profile/ProfileBoard.module.css", ".name", { weight: "700", spacing: null, tabular: false }],
   ["components/blast-ui/blocks/profile/ProfileBoard.module.css", ".big", { weight: "700", spacing: "-.5px", tabular: true }],
   ["components/blast-ui/blocks/profile/Profile.module.css", ".publicValue", { weight: "700", spacing: null, tabular: true }],
-  ["components/blast-ui/blocks/profile/TradeResults.module.css", ".amount b", CARD_FIGURE],
   // Create boards (2026-10-27): the review hero's coin name (26/650) and the raise target (28/650, a figure).
   ["components/social/create/create.module.css", `${SCOPE}.cr-hero-id .t b`, { ...CARD_FIGURE, tabular: false }],
   ["components/social/create/create.module.css", `${SCOPE}.cr-launch-title`, { weight: "700", spacing: "-.035em", tabular: false }],
@@ -160,6 +159,15 @@ test("OA-32: next/font self-hosts Bricolage Grotesque with the optical-size axis
     read("components/blast-ui/BlastUiRoot.tsx"),
     /className=\{(?:`\$\{geist\.variable\} \$\{geistMono\.variable\} \$\{bricolage\.variable\}`|clsx\(geist\.variable, geistMono\.variable, bricolage\.variable\))\}/,
   );
+});
+
+test("Profile sale amounts use the list face and tabular digits", () => {
+  const sale = rules("components/blast-ui/blocks/profile/TradeResults.module.css").find(([selector]) => selector === ".amount b")?.[1];
+  assert.ok(sale);
+  assert.doesNotMatch(sale, /var\(--display\)/);
+  assert.match(sale, /font-size:\s*16px/);
+  const rows = read("components/blast-ui/blocks/profile/HistoryRow.module.css");
+  assert.match(rows, /\.row\s*\{[^}]*font-variant-numeric:\s*tabular-nums/);
 });
 
 test("OA-32: each display role retains its declared weight, tracking and numeric policy", () => {

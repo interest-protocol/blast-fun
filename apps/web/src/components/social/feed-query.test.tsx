@@ -326,6 +326,7 @@ test("public preview shows one record and the same five tabs after a verified ad
   try {
     await answer(/smart-money/, json(salesPage("kai")));
     await answer(/wallets/, json({ address: wallet, callsign: "kai", coins: [], pnl: PROFILE_PNL }));
+    for (let i = 0; i < 20 && container.textContent?.includes("Checking wallet"); i++) await settle();
     assert.equal(container.querySelectorAll('[role="tab"]').length, 5);
     assert.match(container.textContent!, /Blast PnL/);
     assert.doesNotMatch(container.textContent!, /Account overview/);
