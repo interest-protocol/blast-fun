@@ -48,6 +48,10 @@
   box-shadow: none;
   cursor: var(--blast-cursor-arrow, default);
 }
+/* Only the desktop coin ticket replaces a fixed-height receive placeholder. */
+@media (width >= 80rem) {
+  [data-coin-page] .amt.amtOut { min-block-size: 5.75rem; }
+}
 .amtOut .lbl { font-size: 0.75rem; font-weight: 500; color: var(--muted); }
 
 /* The label and the balance at either end, 12px muted; the pay line keeps the balance's height before it lands. */

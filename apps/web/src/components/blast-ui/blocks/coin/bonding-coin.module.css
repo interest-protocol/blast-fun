@@ -65,6 +65,7 @@
    chips may wrap to a second line on a narrow card, but "1h" must never be parted from its move. */
 
 /* The checks: a label and a share per row, and one word for the lot. */
+.market .phoneChecksPreview { display: none; }
 .checks { display: grid; gap: .75rem; }
 .checks .riskTitle { margin: 0; font-size: 1rem; line-height: 1.5rem; font-weight: 650; }
 .riskTitle[data-state="ok"] { color: var(--up); }
@@ -1425,6 +1426,10 @@
     grid-row: 3;
     line-height: 1.25rem;
   }
+  /* A smaller 24h suffix on the same baseline must fit inside the 20px row. */
+  .page[data-coin-page] .marketPrice:has(> [data-chart-last-trade="headline"]) .quote .priceChange > span {
+    line-height: 1rem;
+  }
   .page[data-coin-page] .marketPrice:has(.quote .priceChange) > [data-chart-last-trade="headline"] { grid-column: 1; }
   .page[data-coin-page] .headerPrice [data-chart-last-trade] time { margin-inline-start: .25rem; }
 
@@ -1752,9 +1757,16 @@
     border-block-start: 1px solid var(--hair);
   }
   .positionSlot:has([data-coin-position]) + .pressure { margin-block-start: 1rem; }
-  .page[data-coin-page] .market .checks { background: transparent; padding: 1rem 0 .75rem; }
+  /* Reserve the heading and four rows before the phone layout and linked-wallet reads resolve. */
+  .market .phoneChecksPreview { display: block; }
+  .market .phoneChecksPreview, .page[data-coin-page] .market .checks { min-block-size: 16.5rem; }
+  .page[data-coin-page] .market .checks {
+    background: transparent;
+    padding: 1rem 0 .75rem;
+    grid-template-rows: auto 1fr;
+  }
   .page[data-coin-page] .market .riskTitle { font-size: 1.25rem; }
-  .page[data-coin-page] .pressureWallets { display: none; }
+  .page[data-coin-page] .pressureWallets, .page[data-coin-page] .pressureReserve { display: none; }
   .page[data-coin-page] .pressureRow { grid-template-columns: 1fr auto 1fr; grid-template-areas: "buy net sell"; column-gap: .5rem; }
   .page[data-coin-page] .pressureNet { text-align: center; }
 }

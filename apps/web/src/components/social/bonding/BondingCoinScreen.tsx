@@ -1,6 +1,6 @@
 "use client";
 
-import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonBox, SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
 import { coinNameSlot as nameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
@@ -895,7 +895,8 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
       <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} returns={returns} activity={<>
           {/* A phone has no side panel: the Checks sit above the activity tabs, read before the
               tape (Popular gap plan, item 3), and the creator's fees follow the tabs. */}
-          {phone && <BondingChecks view={view} page={page} poolKey={poolKey} expected={expected} />}
+          {phone ? <BondingChecks view={view} page={page} poolKey={poolKey} expected={expected} />
+            : view.identity.coinType && <SkeletonBox className={styles.phoneChecksPreview} />}
           {activity}
           {phone && <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />}
         </>}
@@ -1026,7 +1027,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
   const phone = usePhoneLayout();
   const pressure = <>
     <CoinPositionSlot preview={!phone} />
-    {chart && <CoinPressure view={view} streamed={streamed} compact={phone} />}
+    {chart && <CoinPressure view={view} streamed={streamed} />}
   </>;
   // A desktop chart's header carries liquidity, volume and holders (`CoinHeaderFacts`); the row under the chart keeps the rest.
   const inHeader = useHeaderFactsShown(chart);
@@ -1265,9 +1266,8 @@ function poolFacts(view: View): Readonly<{ exists: boolean; dayVolumeUsd: string
 }
 
 /** The window's pressure, read from the row the facts above it already paid for. */
-function CoinPressure({ view, streamed, compact }: Readonly<{ view: View; streamed: LiveCoinStats | null; compact?: boolean }>) {
+function CoinPressure({ view, streamed }: Readonly<{ view: View; streamed: LiveCoinStats | null }>) {
   const market = useHomeCoinMarket(view.identity.coinType, streamed);
-  if (compact && !market.pressure) return null;
   return <PressureBar pressure={market.pressure} />;
 }
 
@@ -1533,7 +1533,9 @@ function LegacyCheckVerdict({ coinType, live, units }: LegacyCheckProps) {
 
 /** A phone has no side panel: an older graduated coin's Checks sit above its activity tabs, as a curve coin's do. */
 function LegacyPhoneChecks({ show, ...props }: LegacyCheckProps & Readonly<{ show: boolean }>) {
-  return usePhoneLayout() && show ? <LegacyChecks {...props} /> : null;
+  const phone = usePhoneLayout();
+  if (!show) return null;
+  return phone ? <LegacyChecks {...props} /> : <SkeletonBox className={styles.phoneChecksPreview} />;
 }
 
 /** A listed coin can have tracked balances without Blast launch checks. */
