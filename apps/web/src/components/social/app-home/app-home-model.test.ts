@@ -42,6 +42,12 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
   } as unknown as AppHomeCoin;
 }
 
+test("prefs: a saved tape view opens both rows without retaining the old switch", () => {
+  const legacy = { ...APP_HOME_DEFAULT_PREFS, top: true, tape: true };
+  assert.deepEqual(parseAppHomePrefs(JSON.stringify(legacy)), { ...APP_HOME_DEFAULT_PREFS, top: true });
+  assert.doesNotMatch(decodeURIComponent(appHomePrefsCookieLine(legacy, false)), /"tape"/);
+});
+
 test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the server's store); junk is the default", () => {
   const prefs: AppHomePrefs = {
     ...APP_HOME_DEFAULT_PREFS, view: "grid", tab: "trending", lane: "graduated",

@@ -2,7 +2,6 @@
 
 import clsx from "clsx";
 import { useEffect, useState, useRef, type Ref } from "react";
-import { TopChoice } from "#web/components/blast-ui/blocks/home/Display.tsx";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import { useTapeNames } from "../buy-alerts/tape-names.ts";
 import { tickerTrade } from "./phone-home-model.ts";
@@ -42,41 +41,48 @@ function advance(node: HTMLElement | null, direction: 1 | -1) {
   else node.scrollBy({ left: direction * (second.getBoundingClientRect().left - first.getBoundingClientRect().left) });
 }
 
-export function HomeStrip({ tape, trades, ...ranking }: Rankings & Readonly<{ tape: boolean; trades: readonly HomeTickerTrade[] }>) {
+export function HomeStrip({ trades, ...ranking }: Rankings & Readonly<{ trades: readonly HomeTickerTrade[] }>) {
   const strip = useRef<HTMLElement>(null);
+  const tape = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
   const [paused, setPaused] = useState(false);
   useEffect(() => {
-    if (tape || reduced || paused) return;
+    if (reduced || paused) return;
     const timer = window.setInterval(() => {
       if (!document.hidden && !strip.current?.matches(":hover, :focus-within")) advance(strip.current, 1);
     }, 4_000);
     return () => window.clearInterval(timer);
-  }, [paused, reduced, tape]);
-  const step = (direction: 1 | -1) => {
-    const node = strip.current;
-    if (tape && node) node.scrollBy({ left: direction * node.clientWidth });
-    else advance(node, direction);
+  }, [paused, reduced]);
+  const stepTrades = (direction: 1 | -1) => {
+    const node = tape.current;
+    if (!node) return;
+    // The next group of whole cards starts one gap beyond the visible page.
+    const gap = Number.parseFloat(getComputedStyle(node).columnGap);
+    node.scrollBy({ left: direction * (node.clientWidth + gap) });
   };
-  const list = tape ? "trades" : "rankings";
   return <div className={styles.rankings}>
-    <div className={styles.rankHeader} data-trade-count={tape ? trades.length : undefined}>
-      <TopChoice />
-      <span>{tape ? "UTC" : "Trending"}</span>
-      {!tape && !reduced && <IconButton aria-label={paused ? "Play rankings" : "Pause rankings"} onClick={() => setPaused(!paused)}>
-        {paused ? <PlayIcon /> : <PauseIcon />}
-      </IconButton>}
-      {(!tape || trades.length > 2) && <>
-        <IconButton aria-label={"Previous " + list} onClick={() => step(-1)}><PreviousIcon /></IconButton>
-        <IconButton aria-label={"Next " + list} onClick={() => step(1)}><NextIcon /></IconButton>
-      </>}
+    <div className={styles.stripRow}>
+      <HomeRankings strip={strip} {...ranking} />
+      <div className={styles.stripControls}>
+        {!reduced && <IconButton aria-label={paused ? "Play rankings" : "Pause rankings"} onClick={() => setPaused(!paused)}>
+          {paused ? <PlayIcon /> : <PauseIcon />}
+        </IconButton>}
+        <IconButton aria-label="Previous rankings" onClick={() => advance(strip.current, -1)}><PreviousIcon /></IconButton>
+        <IconButton aria-label="Next rankings" onClick={() => advance(strip.current, 1)}><NextIcon /></IconButton>
+      </div>
     </div>
-    {tape ? <TradeTape strip={strip} trades={trades} /> : <HomeRankings strip={strip} {...ranking} />}
+    <div className={styles.stripRow}>
+      <TradeTape strip={tape} trades={trades} />
+      {trades.length > 2 && <div className={styles.stripControls} data-trade-count={trades.length}>
+        <IconButton aria-label="Previous trades" onClick={() => stepTrades(-1)}><PreviousIcon /></IconButton>
+        <IconButton aria-label="Next trades" onClick={() => stepTrades(1)}><NextIcon /></IconButton>
+      </div>}
+    </div>
   </div>;
 }
 
 export function HomeRankings({ trading, nowMs, strip }: Rankings & Strip) {
-  // The backend orders active community markets by priced volume. Keep its paid seats and order intact.
+  // Preserve the daily ranking and paid placements from the API.
   const page = useTrendingPage("24h", "trending", HOME_PAGE_DEFAULT, true, trading);
   const pending = page.compact.length > 0;
   const leaders = pending ? [] : page.rows.slice(0, 10);
@@ -101,14 +107,14 @@ export function HomeRankings({ trading, nowMs, strip }: Rankings & Strip) {
       </PaidTrending>
       {shown === latest && (page.failed || (pending && page.retry) ? <KitButton variant="text" type="button"
         disabled={page.waiting || page.pending} onClick={() => void page.refetch()}>Retry Top 10</KitButton>
-        : !leaders.length && (page.loading || pending ? <RankingSkeleton /> : <span role="status">No trending coins</span>))}
+        : !leaders.length && (page.loading || pending ? <StripSkeleton /> : <span role="status">No trending coins</span>))}
   </nav>;
 }
 
-function RankingSkeleton() {
-  return <span role="status" aria-busy="true" aria-label="Loading Top 10" className={clsx("k-sk-list", styles.rankLoading)}>
+function StripSkeleton({ tape = false }: { tape?: boolean }) {
+  return <span role="status" aria-busy={!tape} aria-label={tape ? "Waiting for trades" : "Loading Top 10"} className={clsx("k-sk-list", styles.rankLoading)}>
     {Array.from({ length: 5 }, (_, i) => <span key={i} aria-hidden="true" className={clsx("k-sk-visual", styles.rankItem, styles.placeholder)}>
-      <span className={clsx("k-sk", styles.place)} />
+      {!tape && <span className={clsx("k-sk", styles.place)} />}
       <span className={clsx("k-sk", styles.logo)} />
       <span className={styles.lines}>
         <span className="k-sk" />
@@ -155,7 +161,7 @@ function TradeTape({ strip, trades }: Strip & Readonly<{ trades: readonly HomeTi
   const names = useTapeNames();
   const { rows, inactive, controls } = useRankHold(trades, tradeKey, "tape");
   return <nav aria-label="Recent trades" tabIndex={-1} ref={strip} className={clsx(styles.rankStrip, styles.tape)} {...controls}>
-    {!rows.length && <span role="status">Waiting for trades…</span>}
+    {!rows.length && <StripSkeleton tape />}
     {rows.map((row) => {
       const key = tradeKey(row);
       const trade = tickerTrade(row, names);
@@ -169,7 +175,7 @@ function TradeTape({ strip, trades }: Strip & Readonly<{ trades: readonly HomeTi
         <IntentLink ref={retainTapeFocus} className={styles.trade} href={coin.href} destinationSymbol={coin.symbol} title={label} aria-label={label}>
           <Tile size="sm" symbol={coin.symbol} toneKey={coin.toneKey} src={coin.logo} face decorative />
           <span className={styles.tradeDetails}>
-            <span><b dir="auto"><Ticker bare symbol={coin.symbol} /></b><time dateTime={time}>{time.slice(11, 19)}</time></span>
+            <span><b dir="auto"><Ticker bare symbol={coin.symbol} /></b><time dateTime={time} title={time.slice(11, 19) + " UTC"}>{time.slice(11, 19)}</time></span>
             <span><bdi>{who.name}</bdi><span className={row.side === "buy" ? styles.inflow : styles.outflow}>{verb} {value}</span></span>
           </span>
         </IntentLink>

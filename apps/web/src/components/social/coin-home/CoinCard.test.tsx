@@ -825,7 +825,7 @@ test("the held Top 10 keeps its matching disclosures until release", async (t) =
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
-  const { HomeRankings } = await import("../app-home/HomeRankings.tsx");
+  const { HomeStrip } = await import("../app-home/HomeRankings.tsx");
   const { settleQueries } = await import("#web/lib/query/test-client.ts");
   const client = new QueryClient();
   const host = document.createElement("div");
@@ -845,9 +845,13 @@ test("the held Top 10 keeps its matching disclosures until release", async (t) =
   const waiting = new Promise<void>(resolve => { release = resolve; });
   t.mock.method(globalThis, "fetch", async () => { await waiting; return Response.json(current); });
   await act(() => root.render(<AppRouterContext value={router}><QueryProvider client={client}>
-    <HomeRankings trading={false} nowMs={now} />
+    <HomeStrip trading={false} nowMs={now} trades={[]} />
   </QueryProvider></AppRouterContext>));
-  const strip = host.querySelector("nav")!;
+  const strip = host.querySelector('nav[aria-label="Top 10 trending coins"]')!;
+  const tapePlaceholder = host.querySelector('nav[aria-label="Recent trades"] [role="status"]')!;
+  assert.equal(tapePlaceholder.getAttribute("aria-label"), "Waiting for trades");
+  assert.equal(tapePlaceholder.textContent, "");
+  assert.equal(tapePlaceholder.querySelectorAll(".k-sk-visual").length, 5);
   const loading = strip.querySelector('[role="status"][aria-busy="true"]')!;
   assert.equal(loading.textContent, "");
   assert.equal(loading.getAttribute("aria-label"), "Loading Top 10");
