@@ -19,7 +19,7 @@ export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: strin
   const client = useAppQueryClient();
   const [nowMs] = useState(() => Date.now());
   const cached = presaleId ? client.getQueryData<SocialPresaleDetail>(queryKeys.presales.detail(presaleId)) : undefined;
-  if (cached?.presale?.presale_id === presaleId && cached?.presale?.phase === "trading") return <CoinLoading />;
+  if (cached?.presale?.presale_id === presaleId && cached?.presale?.phase === "trading") return <SaleSkeleton listed />;
   if (cached && cached.presale?.presale_id === presaleId && cached.raise && cached.backers) {
     return (
       <div role="status" aria-label="Refreshing presale" aria-busy="true">
@@ -33,7 +33,7 @@ export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: strin
 
 /** The Sale board's frame while the sale reads: the head (cover, name, pills, meta, actions), the main card, the state line and the terms. */
 export function SaleSkeleton({ listed }: Readonly<{ listed?: boolean }>) {
-  if (listed) return <CoinLoading />;
+  if (listed) return <CoinLoading phoneHistory={false} />;
   return (
     <div
       aria-busy="true"
