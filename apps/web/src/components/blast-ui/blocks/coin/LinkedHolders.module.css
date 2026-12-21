@@ -389,54 +389,7 @@
   gap: .5rem;
 }
 
-.incoming {
-  position: absolute;
-  inset-inline-start: .75rem;
-  inset-block-end: 4%;
-  font-size: .8125rem;
-  color: var(--ink-2);
-  pointer-events: none;
-}
 
-.funding {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  text-align: center;
-  font-size: .8125rem;
-  color: var(--ink-2);
-}
-.funding svg { inline-size: 100%; block-size: 100%; }
-.outerNode { fill: none; stroke: var(--ink-2); stroke-width: .125rem; vector-effect: non-scaling-stroke; }
-.fundingAmount {
-  display: grid;
-  justify-items: center;
-  position: absolute;
-  inset-block-start: 70%;
-  inset-inline-start: 2%;
-  inline-size: 34%;
-}
-.fundingAmount[data-right] { inset-inline-start: 64%; }
-.sender {
-  position: absolute;
-  inset-block-start: 84%;
-  inset-inline: 30%;
-}
-.sender strong {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: .875rem;
-  color: var(--ink);
-}
-.well:has(.funding) .endpoint { inset-block-start: auto; inset-block-end: 67%; }
-.map[data-off-fit] ~ :is(.funding, .incoming) { display: none; }
-@container (max-width: 22rem) {
-  .fundingAmount, .sender { font-size: .75rem; line-height: 1rem; }
-  .sender { inset-inline: 26% 34%; }
-  .sender strong, .well:has(.funding) .endpoint { font-size: .8125rem; }
-}
 
 /* Keep the selected group's totals and evidence readable at every zoom level. */
 .summary,
@@ -984,3 +937,27 @@
 
 /* Above the shell's button reset, so Show more starts where the rows' text does. */
 .rows .more { padding: 0 .75rem; }
+
+.layerButton { margin-block-end: .5rem; }
+.layerTools {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem 1.5rem;
+}
+.trailShare {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .375rem;
+  color: var(--ink-2);
+  min-block-size: 2.5rem;
+}
+.trailShare b {
+  color: var(--ink);
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.trailShare button:first-of-type { margin-inline-start: auto; }

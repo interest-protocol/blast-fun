@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { evidenceFixture, linksFixture } from "./linked-holders.example-data.ts";
+import { flowStrength } from "./wallet-connections.ts";
+import { DEFAULT_LAYERS, trailBalances, walletTrail, type Flow } from "./wallet-layers.ts";
+import { paymentRows, SUI } from "./wallet-activity.ts";
+
+const full = evidenceFixture();
+const source = full.holders[5]!.funder!;
+const a = full.holders[5]!.address;
+const b = full.holders[8]!.address;
+const deep = { funding: "2", sent: "2" } as const;
+
+function send(from: string, to: string, kind: Flow["kind"] = "transfer", digest = from + to): Flow {
+  const at = { digest, timestampMs: 1, checkpoint: 12, txSlot: null };
+  return { kind, from, to, coinType: SUI, amount: 20n, count: 1, first: at, last: at };
+}
+
+test("a shared first funder counts once even with zero coins and two receipts", () => {
+  const trail = walletTrail(full, [a, b], DEFAULT_LAYERS);
+  assert.deepEqual(trail.members, [a, b, source.address]);
+  assert.equal(trail.rows.length, 2);
+  assert.equal(flowStrength(trail.rows), "Weak");
+  const sum = full.holders[5]!.balance + full.holders[8]!.balance;
+  for (const balance of [0n, 123n]) {
+    const total = trailBalances(full, trail.members, new Map([[source.address, balance], [a, 555n]]));
+    assert.equal(total.balance, sum + balance);
+    assert.equal(total.missing, 0);
+  }
+  assert.equal(trailBalances(full, trail.members, new Map()).missing, 1);
+  assert.deepEqual(walletTrail(full, [a, b], { ...DEFAULT_LAYERS, funding: "0" }).members, [a, b]);
+});
+
+test("tiers walk two hops independently, without collecting siblings or inflating cycles", () => {
+  const links = linksFixture([]);
+  const rows = [send("p", "a", "funded"), send("q", "p", "funded"), send("r", "q", "funded"),
+    send("p", "sibling"), send("a", "b"), send("b", "c"), send("c", "d"), send("b", "a")];
+  const view = walletTrail(links, ["a", "a"], deep, rows);
+  assert.deepEqual([...view.tiers], [["a", 0], ["p", -1], ["q", -2], ["b", 1], ["c", 2]]);
+  assert.equal(flowStrength(view.rows), "Mixed");
+  assert.deepEqual(walletTrail(links, ["a"], { funding: "0", sent: "1" }, rows).members, ["a", "b"]);
+  assert.deepEqual(walletTrail(links, ["a"], DEFAULT_LAYERS, rows).members, ["a", "p"]);
+});
+
+test("only reciprocal payments with distinct evidence are strong", () => {
+  const out = send(a, b);
+  assert.equal(flowStrength([{ ...out, count: 10 }]), "Weak");
+  assert.equal(flowStrength([out, send(b, a, "transfer", out.first.digest!)]), "Weak");
+  assert.equal(flowStrength([out, send(b, a)]), "Strong");
+  assert.equal(flowStrength([out, send(b, a, "gas")]), "Weak");
+});
+
+test("burn and service wallets cannot bridge layers", () => {
+  const h = full.holders[0]!;
+  for (const blocked of [h.funder!.address, full.holders[2]!.address, "0x0", "0x000dead"]) {
+    const view = walletTrail(full, [a], deep, [send(a, blocked), send(blocked, "other")]);
+    assert.ok(!view.members.includes(blocked) && !view.members.includes("other"));
+  }
+});
+
+test("a sender must be debited in the same asset as the direct recipient", () => {
+  const tx = { digest: "tx", sender: a, timestampMs: 1, checkpoint: "24", balanceChanges: [
+    { address: a, amount: "-10", coinType: SUI }, { address: b, amount: "9", coinType: SUI },
+    { address: "other", amount: "123", coinType: full.coin },
+  ] };
+  assert.deepEqual(paymentRows(tx).map(row => [row.from, row.to, row.amount]), [[a, b, 9n]]);
+});

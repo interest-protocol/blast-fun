@@ -1,0 +1,33 @@
+.controls, .controls > div, .legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+  font-size: .875rem;
+  color: var(--ink-2);
+}
+.controls > div { flex: 1; }
+.controls { gap: .5rem 1.5rem; }
+.well {
+  border-radius: var(--rd-l);
+  background: var(--toolbar-well);
+  padding: .5rem 0;
+}
+.well svg { display: block; inline-size: 100%; max-inline-size: 28rem; margin-inline: auto; }
+.well text { font-size: .875rem; font-weight: 600; text-anchor: middle; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.well .label, .well .amount { paint-order: stroke; stroke: var(--toolbar-well); stroke-width: .375rem; stroke-linejoin: round; }
+.well .label { font-size: .8125rem; }
+.well .percent { fill: var(--white); text-shadow: 0 1px .1875rem var(--board-shadow-45); }
+.line { stroke: var(--ink-2); stroke-width: .09375rem; stroke-dasharray: 4 4; }
+.line[data-strong] { stroke-dasharray: none; stroke-width: .15625rem; }
+.arrow { fill: var(--ink-2); }
+.node { cursor: pointer; }
+.disc { fill: var(--muted); }
+.disc[data-core] { fill: var(--series-1); }
+.node:is(:focus-visible, [aria-pressed=true]) .disc { stroke: var(--ink); stroke-width: .1875rem; }
+@media (hover: hover) {
+  .node:hover .disc { stroke: var(--ink); stroke-width: .125rem; }
+}
+.more { fill: var(--track); stroke: var(--muted); }
+.legend { justify-content: center; gap: .25rem 1rem; font-size: .8125rem; padding: .5rem; }

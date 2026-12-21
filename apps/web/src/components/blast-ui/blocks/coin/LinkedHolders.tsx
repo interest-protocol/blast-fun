@@ -8,10 +8,13 @@ import { mapZoom, MAX_ZOOM, MIN_ZOOM, PANS, SIZE } from "./wallet-map-zoom.ts";
 import { zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
+import { readFunderBalance, SUI } from "./wallet-activity.ts";
+import { DEFAULT_LAYERS, flowKey, walletTrail, type Layers, type Flow } from "./wallet-layers.ts";
+import { useWalletTrail } from "./use-wallet-trail.ts";
+import { LayerControls, WalletTiers } from "./WalletTiers.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
-import { burnAddress, connectionStrength } from "./wallet-connections.ts";
+import { burnAddress, connectionStrength, flowStrength } from "./wallet-connections.ts";
 import { flushSync } from "react-dom";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { CoinLinks, HolderCluster, HolderLink, LinkedHolder, LinkInflow, LinkLeg, LinkProof, MediumGroup } from "@blast/core/modules/launchpad-contract/links.ts";
@@ -22,7 +25,7 @@ import { CoinMark } from "../../CoinMark.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
-import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { IconButton, IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { ExternalIcon, LinkIcon, MapIcon, MinusIcon, PlusIcon, PreviousIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
@@ -41,7 +44,7 @@ import styles from "./LinkedHolders.module.css";
 
 /**
  * A coin's possibly linked holders: the verdict, the map and the groups behind it. Takes the
- * validated links read; fetches nothing.
+ * validated links read. An open trail can request public wallet receipts and balances.
  *
  * Read order: the largest group's share (one owner holding 18% is the risk, not three unrelated
  * groups summed), then that group on the map, then its row (holds, sold). Colour means one thing
@@ -521,7 +524,7 @@ function BubbleMap({ links, placed: overview, series, names, dev, focus, selecte
         </span>;
       })}
     </div>
-    {focus ? <GroupSummary focus={focus} links={links} names={names} fresh={fresh} dev={dev} selected={selectedWallet} placed={placed} markers={markers} /> : null}
+    {focus ? <GroupSummary focus={focus} links={links} names={names} fresh={fresh} dev={dev} /> : null}
     {/* Fit comes first, so appearing once zoomed it does not move Zoom in and out. */}
     <div className={styles.zoom}>
       <IconButton className={styles.fit} aria-label="Fit the map" onClick={fit}><ReplayIcon /></IconButton>
@@ -558,8 +561,14 @@ function linkWords(link: HolderLink, units: LinkedUnits, links: CoinLinks): Reac
 }
 
 /** What moved, in that coin: "2,000 USDC" when its decimals are known, the ticker alone when not. */
+function assetInfo(coinType: string, units: LinkedUnits, links: CoinLinks) {
+  if (coinType === links.coin) return units;
+  if (coinType === SUI) return { symbol: "SUI", decimals: 9 };
+  return links.coins.get(coinType);
+}
+
 function coinWords(amount: bigint, coinType: string, units: LinkedUnits, links: CoinLinks): Readonly<{ ticker: ReactNode; priced: ReactNode }> {
-  const coin = coinType === links.coin ? units : links.coins.get(coinType) ?? null;
+  const coin = assetInfo(coinType, units, links);
   const value = coin?.decimals == null ? null : atomsValue(amount, coin.decimals);
   const ticker = coin?.symbol ? <span className={styles.asset}>
     <CoinMark coin={{ key: coinType, coinType, iconUrl: coinType === links.coin ? units.iconUrl ?? null : null, symbol: coin.symbol }} size={16} showInitial />
@@ -573,12 +582,12 @@ const smallQty = (value: number) => (value >= 1 ? shortQty(value) : value.toLoca
 
 /** Each direction has its own amount. The indexer only gives totals for repeated sends. */
 function EvidenceItem({ link, units, links, names, dev, on, direction }: Readonly<{
-  link: HolderLink; units: LinkedUnits; links: CoinLinks; names: ReadonlyMap<string, string>; dev: string | null; on: boolean; direction: string | null;
+  link: Flow; units: LinkedUnits; links: CoinLinks; names: ReadonlyMap<string, string>; dev: string | null; on: boolean; direction: string | null;
 }>) {
   return <li data-on={on ? "" : undefined}>
     {["transfer", "asset_transfer", "funded"].includes(link.kind) ? <>
       <span className={styles.route}>
-        <PairAction link={link} units={units} links={links} direction={direction} />
+        <PairAction link={link} units={units} links={links} direction={link.observed ? "Earliest seen" : direction} />
       </span>
       <span><WalletName address={link.from} names={names} dev={dev} /> → <WalletName address={link.to} names={names} dev={dev} /></span>
     </> : <>
@@ -656,12 +665,13 @@ function ClusterRows({ links, series, fresh, returnTo, onOpen }: Readonly<{
     <ol ref={list} className={styles.clusters} aria-label="Connected wallets">
       {links.clusters.map((cluster) => {
         const anchor = cluster.members[0]!;
-        const strength = connectionStrength(cluster, groupEvidence(links, cluster));
+        const trail = walletTrail(links, cluster.members, DEFAULT_LAYERS);
+        const strength = trail.rows.length ? flowStrength(trail.rows) : connectionStrength(cluster);
         return <li key={anchor}>
           <BoardAction surface="plain" className={styles.row} data-anchor={anchor} onClick={() => onOpen(cluster)}
-            aria-label={`${countWords(cluster.members.length, "wallet", "wallets")}, holds ${supplyShare(cluster.balance, links.liveSupply)} of supply, sold ${soldText(cluster.soldBps)} of purchases, ${strength} connection`}>
+            aria-label={`${countWords(trail.members.length, "wallet", "wallets")}, holds ${supplyShare(cluster.balance, links.liveSupply)} of supply, sold ${soldText(cluster.soldBps)} of purchases, ${strength} connection`}>
             <span className={styles.swatch} data-series={series.get(cluster.id) ?? "rest"} aria-hidden="true" />
-            <span className={styles.rowName}>{countWords(cluster.members.length, "wallet", "wallets")}<span className={styles.strength}>{strength}</span></span>
+            <span className={styles.rowName}>{countWords(trail.members.length, "wallet", "wallets")}<span className={styles.strength}>{strength}</span></span>
             <span className={styles.figure} data-new={fresh.held.has(anchor) ? "" : undefined}>{supplyShare(cluster.balance, links.liveSupply)}</span>
             <span className={styles.figure} data-new={fresh.sold.has(anchor) ? "" : undefined}>{soldText(cluster.soldBps)}</span>
           </BoardAction>
@@ -755,13 +765,6 @@ function PairAction({ link, units, links, direction }: Readonly<{ link: HolderLi
 
 const FULL_PURCHASE_BPS = 10_000n;
 
-async function readFunderBalance(owner: string, coinType: string, signal: AbortSignal) {
-  const { SuiGrpcClient } = await import("@mysten/sui/grpc");
-  const client = new SuiGrpcClient({ network: "mainnet", baseUrl: SUI_MAINNET_GRPC_URL, format: "text" });
-  const { balance } = await client.core.getBalance({ owner, coinType, signal });
-  return balance.balance;
-}
-
 /** Only look up the external sender in the open view. A missing holder row
  * alone tells us nothing about its current balance. */
 function FunderBalance({ owner, coin, units }: Readonly<{ owner: string; coin: string; units: LinkedUnits }>) {
@@ -771,37 +774,8 @@ function FunderBalance({ owner, coin, units }: Readonly<{ owner: string; coin: s
     queryFn: ({ signal }) => readFunderBalance(owner, coin, signal),
     staleTime: 30_000, retry: false, refetchInterval: query => pollInterval(60_000, query),
   }, useAppQueryClient());
-  if (read.isError || read.data === undefined || units.decimals === null) return <>Outside group</>;
+  if (read.isError || read.data === undefined || units.decimals === null) return <>{NO_VALUE}</>;
   return <>{balanceText(BigInt(read.data), units)} {units.symbol}</>;
-}
-
-function FirstFunding({ focus, links, names, selected, placed, markers }: Readonly<{
-  focus: GroupFocus; links: CoinLinks; names: ReadonlyMap<string, string>; selected: string | null;
-  placed: Placed; markers: string;
-}>) {
-  const sources = outsideFunding(links, focus.cluster.members).filter(row => !row.service);
-  const first = sources.find(row => row.to === selected) ?? sources[0];
-  if (!first) return null;
-  const target = placed.nodes.find(node => node.address === first.to);
-  if (!target || placed.nodes.length !== 2 || (sources.length > 1 && first.to !== selected)) {
-    return <div className={styles.incoming}>{countWords(new Set(sources.map(row => row.from)).size, "outside funder", "outside funders")}</div>;
-  }
-  const { priced, ticker } = coinWords(first.source.amount, first.source.coinType, focus.units, links);
-  const source: Node = { x: 50, y: 77, r: 5.5, address: first.from, cluster: null, group: "" };
-  const sender = names.get(first.from) ?? holderAddress(first.from);
-  return <div className={styles.funding}>
-    <svg viewBox="0 0 100 100" aria-hidden="true">
-      <line {...segment({ source, target })} className={styles.line} strokeDasharray="4 4" data-series="rest" markerEnd={`url(#${markers}-rest)`} />
-      <circle cx={source.x} cy={source.y} r={source.r} className={styles.outerNode} />
-    </svg>
-    <div className={styles.fundingAmount} data-right={(target.x ?? 0) > 50 ? "" : undefined}>
-      First funding{priced ?? ticker}
-    </div>
-    <div className={styles.sender}>
-      <strong>{sender}</strong>
-      {first.source.isHolder ? "Outside group" : <FunderBalance owner={first.from} coin={links.coin} units={focus.units} />}
-    </div>
-  </div>;
 }
 
 function GroupFacts({ cluster, units, fresh, links }: Readonly<{
@@ -818,9 +792,8 @@ function GroupFacts({ cluster, units, fresh, links }: Readonly<{
   </>;
 }
 
-function GroupSummary({ focus, links, names, fresh, dev, selected, placed, markers }: Readonly<{
-  placed: Placed; markers: string;
-  focus: GroupFocus; links: CoinLinks; names: ReadonlyMap<string, string>; fresh: Fresh; dev: string | null; selected: string | null;
+function GroupSummary({ focus, links, names, fresh, dev }: Readonly<{
+  focus: GroupFocus; links: CoinLinks; names: ReadonlyMap<string, string>; fresh: Fresh; dev: string | null;
 }>) {
   const { cluster, units, link } = focus;
   return <>
@@ -830,7 +803,6 @@ function GroupSummary({ focus, links, names, fresh, dev, selected, placed, marke
         <div>{connectionStrength(cluster)} connection · {tieLabel(cluster)}</div>
       </>}
     </div>
-    <FirstFunding focus={focus} links={links} names={names} selected={selected} placed={placed} markers={markers} />
     {cluster.members.length === 2 && link ? <div className={styles.connection}>
       <span className={styles.endpoint}>{link.from === dev ? <b>DEV</b> : null}<span>{names.get(link.from) ?? holderAddress(link.from)}</span></span>
       <span className={styles.via}><PairAction link={link} units={units} links={links} /></span>
@@ -850,8 +822,19 @@ type GroupProps = Readonly<{
   member?: string; onMember: (member?: string) => void;
 }>;
 
-function Balances({ links, group, units, names, dev, member, onMember }: GroupProps & Readonly<{
-  group: HolderCluster | MediumGroup;
+function walletRole(address: string, dev: string | null, trail?: ReturnType<typeof useWalletTrail>) {
+  if (address === dev) return "DEV";
+  switch (trail?.tiers.get(address)) {
+    case -2: return "Funder · 2";
+    case -1: return trail.rows.some(row => row.observed && row.from === address) ? "Earlier sender" : "First funder";
+    case 1: return "Recipient";
+    case 2: return "Recipient · 2";
+  }
+}
+
+function Balances({ links, group, units, names, dev, member, onMember, trail }: GroupProps & Readonly<{
+  group: Pick<HolderCluster, "members" | "balance">;
+  trail?: ReturnType<typeof useWalletTrail>;
 }>) {
   const holders = new Map(links.holders.map(holder => [holder.address, holder]));
   return <div className={styles.balances}>
@@ -859,6 +842,8 @@ function Balances({ links, group, units, names, dev, member, onMember }: GroupPr
     <ul className={styles.members} aria-label="Wallets">
       {group.members.map(address => {
         const holder = holders.get(address);
+        const balance = trail ? trail.balances.get(address) : holder?.balance;
+        const role = walletRole(address, dev, trail);
         const label = names.get(address) ?? holderAddress(address);
         const selected = member === address;
         return <li key={address} data-selected={selected ? "" : undefined}>
@@ -866,7 +851,7 @@ function Balances({ links, group, units, names, dev, member, onMember }: GroupPr
             <BoardAction surface="plain" className={styles.pick} title={address} aria-pressed={selected}
               aria-label={"Show activity for " + label + (address === dev ? " (developer)" : "")} onClick={() => onMember(selected ? undefined : address)}>
               <span className={styles.address} data-name={names.has(address) ? "" : undefined}>{label}</span>
-              {address === dev ? <span className={styles.devLabel}>DEV</span> : null}
+              {role ? <span className={styles.devLabel}>{role}</span> : null}
             </BoardAction>
             <CopyButton className={styles.copy} label={"Copy wallet address for " + label} title="Copy wallet address"
               onCopy={async () => { await navigator.clipboard.writeText(address); return true; }} />
@@ -874,13 +859,13 @@ function Balances({ links, group, units, names, dev, member, onMember }: GroupPr
               <ExternalIcon />
             </IconButtonLink>
           </div>
-          <span className={styles.share}>{holder ? balanceText(holder.balance, units) : NO_VALUE}</span>
-          <span className={styles.share}>{holder ? supplyShare(holder.balance, links.liveSupply) : NO_VALUE}</span>
+          <span className={styles.share}>{balance !== undefined ? balanceText(balance, units) : NO_VALUE}</span>
+          <span className={styles.share}>{balance !== undefined ? supplyShare(balance, links.liveSupply) : NO_VALUE}</span>
           {holder?.bundled ? <span className={styles.badgeSlot}><FromSniper /></span> : null}
         </li>;
       })}
     </ul>
-    <div className={styles.total}><span>Group total</span>
+    <div className={styles.total}><span>{trail?.missing ? "Known total" : "Group total"}</span>
       <span>{balanceText(group.balance, units)}</span><span>{supplyShare(group.balance, links.liveSupply)}</span>
     </div>
   </div>;
@@ -891,7 +876,7 @@ function Incoming({ links, group, units, names, dev, member }: Omit<GroupProps, 
 }>) {
   const inside = new Set(group.members);
   const outside = links.inflows.filter(row => inside.has(row.to) && !inside.has(row.from) && (!member || row.to === member));
-  const funded = outsideFunding(links, group.members).filter(row => !member || row.to === member);
+  const funded = outsideFunding(links, group.members).filter(row => row.service && (!member || row.to === member));
   if (!outside.length && !funded.length) return null;
   return <Inflows inflows={outside} units={units} links={links} names={names} dev={dev}>
     {funded.map(row => <li key={row.to}><FunderLine holder={row.holder}
@@ -901,9 +886,9 @@ function Incoming({ links, group, units, names, dev, member }: Omit<GroupProps, 
 
 function connectionNote(strength: ReturnType<typeof connectionStrength>) {
   switch (strength) {
-    case "Weak": return "A single payment can connect different owners.";
-    case "Stronger": return "Repeated or coordinated activity. Ownership unverified.";
-    case "Mixed": return "Some wallets have only a single payment in common.";
+    case "Weak": return "One-way payments can connect different owners.";
+    case "Strong": return "Transfers in both directions. Ownership unverified.";
+    case "Mixed": return "Some wallets sent funds both ways. Others only sent one way.";
     case "Limited history": return "Some transaction records are missing.";
   }
 }
@@ -963,7 +948,7 @@ function Inflows({ inflows, units, links, names, dev, limit, children }: Readonl
   children?: ReactNode;
 }>) {
   const shown = limit === undefined ? inflows : inflows.slice(0, limit);
-  const title = inflows.length ? "Other incoming transfers" : "Outside the group";
+  const title = inflows.length ? "Other incoming transfers" : "Excluded services";
   return <section className={styles.part} aria-label={title}>
     <h4 className={styles.partHead}>{title}{shown.length < inflows.length ? ` · ${shown.length} largest of ${inflows.length}${links.inflowsTruncated ? "+" : ""}` : null}</h4>
     <ul className={styles.evidence}>
@@ -1087,13 +1072,17 @@ function MediumRows({ links, all, onAll, returnTo, onOpen }: Readonly<{
     {head ? <p className={styles.possible}>{head}</p> : null}
     {groups.length > 0 ? <div className={styles.tieHead} aria-hidden="true"><span>Tie</span><span>Holds</span></div> : null}
     {groups.length > 0 ? <ol ref={list} className={styles.clusters} aria-label="Other ties">
-      {shown.map((group) => <li key={mediumKey(group)}>
+      {shown.map((group) => {
+        const trail = walletTrail(links, group.members, DEFAULT_LAYERS);
+        const wallets = countWords(trail.members.length, "wallet", "wallets");
+        return <li key={mediumKey(group)}>
         <BoardAction surface="plain" className={styles.tieRow} data-tie={mediumKey(group)} onClick={() => onOpen(group)}
-          aria-label={`${tieLabel(group)}, ${countWords(group.members.length, "wallet", "wallets")}, holds ${supplyShare(group.balance, links.liveSupply)}`}>
-          <span className={styles.rowName}>{tieLabel(group)} <span className={styles.tieCount}>· {countWords(group.members.length, "wallet", "wallets")}</span><span className={styles.strength}>{connectionStrength(group)}</span></span>
+          aria-label={`${tieLabel(group)}, ${wallets}, holds ${supplyShare(group.balance, links.liveSupply)}`}>
+          <span className={styles.rowName}>{tieLabel(group)} <span className={styles.tieCount}>· {wallets}</span><span className={styles.strength}>{flowStrength(trail.rows)}</span></span>
           <span className={styles.figure}>{supplyShare(group.balance, links.liveSupply)}</span>
         </BoardAction>
-      </li>)}
+      </li>;
+      })}
     </ol> : null}
     {groups.length > shown.length ? <BoardAction surface="plain" className={styles.more} onClick={more}>Show {groups.length - shown.length} more</BoardAction> : null}
     <Omitted count={links.mediumGroupsOmitted} one={groups.length > 0 ? "more" : "other tie"} many={groups.length > 0 ? "more" : "other ties"} />
@@ -1440,11 +1429,27 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
     return { cluster: openCluster, link, units };
   }, [openCluster, openMedium, openWallet, selection, shown, units]);
 
+  const group = openCluster ?? openMedium;
+  const scope = group ? group.members.slice().sort().join("/") : openWallet?.address ?? "global";
+  const [modes, setModes] = useState<Record<string, boolean>>({});
+  const [depths, setDepths] = useState<Record<string, Layers>>({});
+  const expanded = modes[scope] ?? Boolean(group);
+  const canTrace = !openWallet?.service && shown.holders.length > 0;
+  const trigger = canTrace && <KitButton size="sm" variant="line" onClick={() => setModes({ ...modes, [scope]: !expanded })}>
+    {expanded ? (group ? "Holders only" : "Bubble map") : "Map layers"}
+  </KitButton>;
+  const key = shown.coin + ":" + scope;
+  const roots = group?.members ?? (openWallet ? [openWallet.address] : globalRoots(shown));
+  const layers = depths[key] ?? DEFAULT_LAYERS;
+
   return <div className={styles.frame}><div className={styles.view}>
     <Headline links={shown} updatedAt={updatedAt}>
       {openCluster || openMedium || openWallet ? <BackButton label={backLabel(shown, openMedium, listTab)} focus={focusBack} onBack={back} /> : null}
     </Headline>
+    {expanded && canTrace ? <TrailView key={key} links={shown} units={units} names={names} dev={dev} roots={roots} group={group}
+      layers={layers} change={next => setDepths({ ...depths, [key]: next })} trigger={trigger} mapColumn={mapColumn} side={side} /> : <>
     <div ref={mapColumn} className={styles.mapColumn}>
+      {trigger ? <div className={styles.layerButton}>{trigger}</div> : null}
       <BubbleMap key={focus ? focus.cluster.members[0] : "overview"} links={shown} placed={placed} series={series} names={names} dev={dev} fresh={fresh} onBusy={onBusy}
         focus={focus} selectedWallet={openWallet?.address ?? selectedMember(selection, openCluster ?? openMedium) ?? null}
         selectedMembers={openMedium ? new Set(openMedium.members) : null} onSelect={choose} />
@@ -1456,5 +1461,93 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
         allTies={allTies} onAllTies={() => setAllTies(true)}
         onSelect={choose} />
     </div>
+    </>}
   </div></div>;
+}
+
+function globalRoots(links: CoinLinks) {
+  const members = new Set([...links.clusters, ...links.mediumGroups].flatMap(group => group.members));
+  return links.holders.filter(holder => !holder.service && (!members.size || members.has(holder.address))).map(holder => holder.address);
+}
+
+function arrowAmount(row: Flow, units: LinkedUnits, links: CoinLinks) {
+  const coin = assetInfo(row.coinType, units, links);
+  const number = coin?.decimals == null ? null : atomsValue(row.amount, coin.decimals);
+  if (!coin?.symbol || number === null) return "Sent";
+  const label = smallQty(number) + " " + coin.symbol;
+  return label.length <= 14 ? label : "Sent";
+}
+
+type TrailProps = Omit<GroupProps, "member" | "onMember"> & Readonly<{
+  group: HolderCluster | MediumGroup | null; roots: readonly string[];
+  layers: Layers; change: (next: Layers) => void; trigger: ReactNode;
+  mapColumn: RefObject<HTMLDivElement | null>; side: RefObject<HTMLDivElement | null>;
+}>;
+
+function TrailView({ links, units, names, dev, group, roots, layers, change, trigger, mapColumn, side }: TrailProps) {
+  const [picked, pick] = useState<string>();
+  const [center, setCenter] = useState<string>();
+  const active = center ? [center] : roots;
+  const view = useWalletTrail(links, active, layers, units.mainnet === true, picked);
+  const member = picked && view.tiers.has(picked) ? picked : undefined;
+  const focus = (address?: string) => {
+    pick(undefined);
+    setCenter(address);
+    mapColumn.current?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+  };
+  return <>
+    <div className={styles.layerTools}>
+      <LayerControls layers={layers} change={change} />
+      {trigger}
+    </div>
+    <div ref={mapColumn} className={styles.mapColumn}>
+      <WalletTiers view={view} links={links} dev={dev} selected={member} select={pick} amount={row => arrowAmount(row, units, links)} />
+      <TrailStatus view={view} layers={layers} />
+    </div>
+    <div ref={side} className={styles.side}>
+      <TrailDetail links={links} units={units} names={names} dev={dev} member={member} onMember={pick}
+        view={view} focus={focus} center={center} group={group} />
+    </div>
+  </>;
+}
+
+type ActiveTrail = ReturnType<typeof useWalletTrail>;
+
+function TrailStatus({ view, layers }: Readonly<{ view: ActiveTrail; layers: Layers }>) {
+  if (layers.sent === "0" && layers.funding !== "2" && !view.missing) return null;
+  const summary = view.loading ? "Reading transfers…" : view.failed ? "Some transfers couldn’t load." :
+    view.capped ? "Sampled wallets. Select a wallet to trace it." : "Available transfers only.";
+  return <p className={styles.note} role="status">{summary} {view.missing ? countWords(view.missing, "balance unavailable", "balances unavailable") : null}</p>;
+}
+
+function TrailDetail({ links, units, names, dev, member, onMember, view, focus, center, group }: GroupProps & Readonly<{
+  view: ActiveTrail; focus: (address?: string) => void; center?: string; group: TrailProps["group"];
+}>) {
+  const visible = view.rows.filter(row => memberDirection(row, member));
+  const strength = view.rows.length ? flowStrength(view.rows) : "Limited history";
+  const head = center ? "Tracing " + holderAddress(center) : "Connected wallets";
+  return <div className={styles.detail}>
+    <div className={styles.detailHead}>
+      <span className={styles.rowName}>{head} · {view.members.length}</span>
+      <span className={styles.grade}>{strength}</span>
+    </div>
+    <div className={styles.trailShare}>
+      <b>{supplyShare(view.balance, links.liveSupply)}</b> {view.missing ? "known share" : "of supply"}
+      {center && <KitButton size="sm" variant="text" onClick={() => focus()}>Reset focus</KitButton>}
+      {member && member !== center && <KitButton size="sm" variant="line" onClick={() => focus(member)}>Trace wallet</KitButton>}
+    </div>
+    <Balances links={links} group={view} trail={view} units={units} names={names} dev={dev} member={member} onMember={onMember} />
+    {group && !center && "grade" in group ? <p className={styles.note}>Original holders sold {soldFact(group.soldBps)} of purchases</p> : null}
+    {group && !center && "relation" in group && !directReceipt(group, links)
+      ? <p className={styles.relation}>{relationSentence(group, names, dev, null)}</p> : null}
+    <section className={styles.part}>
+      <h4 className={styles.partHead}>{member ? "Activity · " + (names.get(member) ?? holderAddress(member)) : "Transfers"}</h4>
+      {!visible.length && !view.loading && <p className={styles.note}>No transfers found in these layers.</p>}
+      <ul className={styles.evidence} aria-label="Connection evidence">
+        {visible.map(row => <EvidenceItem key={flowKey(row)} link={row} units={units} links={links} names={names} dev={dev}
+          direction={member && row.kind !== "funded" ? memberDirection(row, member) : null} on={false} />)}
+      </ul>
+    </section>
+    {group && !center ? <Incoming links={links} group={group} units={units} names={names} dev={dev} member={member} /> : null}
+  </div>;
 }
