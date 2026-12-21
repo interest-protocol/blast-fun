@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PRICE_MAX_POINTS, type PriceWindow } from "@blast/core/web/contracts/prices.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
+import { RangeSlider } from "#web/components/blast-ui/kit/RangeSlider.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
@@ -108,35 +109,27 @@ function PriceLabels({ target, buy, geometry }: Readonly<{ target: number | null
   </svg>;
 }
 
-function plotAccessibility(count: number, selected: number) {
-  if (!count) return { role: "img" as const };
-  return {
-    role: "slider" as const, tabIndex: 0,
-    "aria-valuemin": 1, "aria-valuemax": count, "aria-valuenow": selected + 1,
-  };
-}
-
 function Plot(props: PlotProps) {
   const { order, prices: { target, fills }, selected, select } = props;
   const geometry = chartGeometry(props);
   if (!geometry) return <small>Price history unavailable</small>;
   const { targetY, marketY, lastPrice, start, last, marks, x, y, line, guide } = geometry;
   const focus = marks[selected];
+  function selectAt(svg: SVGSVGElement, clientX: number) {
+    if (!fills.length) return;
+    const rect = svg.getBoundingClientRect();
+    const at = (clientX - rect.left) / rect.width * 100;
+    select(fills.reduce((best, fill, i) => Math.abs(x(fill.at) - at) < Math.abs(x(fills[best]!.at) - at) ? i : best, 0));
+  }
   return <div className={styles.plot} data-side={order.buy ? "buy" : "sell"}>
     <div className={styles.graph}>
-      <svg {...plotAccessibility(fills.length, selected)}
-        onKeyDown={event => {
-          if (!fills.length || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
-          event.preventDefault();
-          select(Math.max(0, Math.min(fills.length - 1, selected + (event.key === "ArrowRight" ? 1 : -1))));
-        }}
+      {fills.length > 1 && <RangeSlider className={styles.scrub} min={1} max={fills.length}
+        aria-label={order.buy ? "Select buy" : "Select sale"} value={selected + 1}
+        onChange={event => select(Number(event.currentTarget.value) - 1)} />}
+      <svg role="img"
         aria-label={order.kind + " price chart. " + marks.length + (order.buy ? " buys" : " sells")}
-        onClick={event => {
-          if (!fills.length) return;
-          const rect = event.currentTarget.getBoundingClientRect();
-          const at = (event.clientX - rect.left) / rect.width * 100;
-          select(fills.reduce((best, fill, i) => Math.abs(x(fill.at) - at) < Math.abs(x(fills[best]!.at) - at) ? i : best, 0));
-        }}>
+        onPointerDown={event => selectAt(event.currentTarget, event.clientX)}
+        onPointerMove={event => { if (event.buttons === 1) selectAt(event.currentTarget, event.clientX); }}>
         {[10, 30, 50, 70, 90].map(tick => <line key={tick} x2="100%" y1={tick + "%"} y2={tick + "%"} stroke="var(--hair)" />)}
         {guide && <line x2="100%" y1={targetY + "%"} y2={targetY + "%"} stroke={target ? "var(--warn)" : "var(--muted)"} strokeDasharray="4 3" />}
         <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">

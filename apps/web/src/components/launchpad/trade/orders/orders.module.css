@@ -96,7 +96,10 @@
 .headline { padding-top: .5rem; align-items: center; }
 .headline strong { display: block; font-size: clamp(1.25rem, 5vw, 1.5rem); letter-spacing: -.035em; }
 .headline b { font-size: .8125rem; }
-.graph { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; height: clamp(10rem, 26dvh, 15rem); }
+.graph .scrub { position: absolute; pointer-events: none; opacity: 0; width: 100%; }
+.scrub + svg { touch-action: pan-y pinch-zoom; }
+.scrub:focus-visible + svg { outline: 2px solid var(--info); outline-offset: .25rem; }
+.graph { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; height: clamp(10rem, 26dvh, 15rem); }
 .graph svg { width: 100%; height: 100%; overflow: visible; cursor: crosshair; }
 .ticks { position: relative; min-width: 4.5rem; display: flex; flex-direction: column; justify-content: space-between; text-align: end; padding-block: 10%; }
 .ticks, .axis { font-size: .75rem; }
