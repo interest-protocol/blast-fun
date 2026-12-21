@@ -218,6 +218,28 @@ function bootShellPrefs(
   root.setAttribute("data-amounts", read("blast.hideBal") === true ? "hidden" : "shown");
   root.setAttribute("data-small-balances", read("blast.hideSmallBalances") !== false ? "hidden" : "shown");
   root.setAttribute("data-recap", read("blast.recapPin") === true ? "pinned" : "free");
+
+  // A reload can paint the market before React knows whether the account has cards.
+  // Consume the tab's last measurements once, never on a new visit or after a resize.
+  const restoreCoinLayout = () => {
+    try {
+      const raw = window.sessionStorage.getItem("blast.coinLayout");
+      if (!raw) return;
+      window.sessionStorage.removeItem("blast.coinLayout");
+      const navigation = window.performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+      if (navigation?.type !== "reload" || !root.ownerDocument.location.pathname.startsWith("/coin/")) return;
+      const saved = JSON.parse(raw);
+      const age = Date.now() - saved.at;
+      if (saved.width !== width || !Number.isFinite(age) || age < 0 || age > 30_000) return;
+      for (const card of ["position", "orders"]) {
+        const height = saved[card];
+        if (!Number.isFinite(height) || height <= 0 || height > 4096) continue;
+        root.style.setProperty("--coin-" + card + "-height", height + "px");
+        root.setAttribute("data-restore-" + card, "");
+      }
+    } catch { /* Storage can be unavailable or malformed. */ }
+  };
+  restoreCoinLayout();
 }
 
 /** The inline boot script (needs the request's CSP nonce). */

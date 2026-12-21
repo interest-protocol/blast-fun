@@ -1,9 +1,9 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { HolderLine } from "./holder-line.ts";
 import styles from "./bonding-coin.module.css";
@@ -19,17 +19,64 @@ const PlaceOrders = createContext<((node: HTMLDivElement | null) => void) | null
 export function CoinPositionProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [host, place] = useState<HTMLDivElement | null>(null);
   const [ordersHost, placeOrders] = useState<HTMLDivElement | null>(null);
+  // Measure only on departure. Neither account data nor the coin goes into storage.
+  useEffect(() => {
+    if (!host || !ordersHost) return;
+    const measure = (slot: HTMLElement) => {
+      const card = slot.lastElementChild;
+      if (!card || card.matches("details[open]") || card.querySelector("details[open]")) return 0;
+      return card.getBoundingClientRect().height;
+    };
+    const remember = () => {
+      try {
+        const position = measure(host);
+        const orders = measure(ordersHost);
+        if (position || orders) {
+          window.sessionStorage.setItem("blast.coinLayout", JSON.stringify({ at: Date.now(), width: window.innerWidth, position, orders }));
+        } else window.sessionStorage.removeItem("blast.coinLayout");
+      } catch { /* Optional storage. */ }
+    };
+    window.addEventListener("pagehide", remember);
+    return () => window.removeEventListener("pagehide", remember);
+  }, [host, ordersHost]);
+
+  // A changed account or a closed position may never supply a replacement.
+  useEffect(() => {
+    const root = document.querySelector<HTMLElement>("[data-restore-position], [data-restore-orders]");
+    if (!root) return;
+    const slot = root.querySelector("[data-coin-slot]");
+    const width = window.innerWidth;
+    const release = () => {
+      for (const card of ["position", "orders"]) {
+        root.removeAttribute("data-restore-" + card);
+        root.style.removeProperty("--coin-" + card + "-height");
+      }
+    };
+    const timer = window.setTimeout(release, 8000);
+    const resized = () => { if (width !== window.innerWidth) release(); };
+    window.addEventListener("resize", resized);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("resize", resized);
+      // Strict Mode replays effects without removing the slots.
+      if (!slot?.isConnected) release();
+    };
+  }, []);
   return <PlacePosition value={place}><PlaceOrders value={placeOrders}><PositionHost value={host}><OrdersHost value={ordersHost}>
     {children}
   </OrdersHost></PositionHost></PlaceOrders></PlacePosition>;
 }
 
-export function CoinPositionSlot() {
+export function CoinPositionSlot({ preview = false }: Readonly<{ preview?: boolean }>) {
   const place = useContext(PlacePosition);
   const placeOrders = useContext(PlaceOrders);
   return place && <>
-    <div ref={place} className={styles.positionSlot} />
-    <div ref={placeOrders} className={styles.positionSlot} />
+    <div ref={preview ? undefined : place} className={styles.positionSlot} data-coin-slot="position" data-phone-preview={preview || undefined}>
+      <SkeletonBox className={styles.positionHold} />
+    </div>
+    <div ref={preview ? undefined : placeOrders} className={styles.positionSlot} data-coin-slot="orders" data-phone-preview={preview || undefined}>
+      <SkeletonBox className={styles.ordersHold} />
+    </div>
   </>;
 }
 

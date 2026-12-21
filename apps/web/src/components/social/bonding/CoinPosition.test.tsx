@@ -32,6 +32,10 @@ for (const phone of [false, true]) {
     assert.match(card.querySelector(phone ? "summary" : "h2")?.textContent ?? "", /10 MOON/);
     assert.equal(card.querySelector("strong")?.textContent, "$15");
     assert.equal(card.querySelectorAll("dd")[1]?.textContent, "+$5");
+    t.mock.method(card, "getBoundingClientRect", () => ({ height: 87.125 }));
+    dom.window.dispatchEvent(new dom.window.Event("pagehide"));
+    const saved = JSON.parse(dom.window.sessionStorage.getItem("blast.coinLayout")!);
+    assert.deepEqual(saved, { at: saved.at, width: dom.window.innerWidth, position: 87.125, orders: 0 });
     if (phone) card.setAttribute("open", "");
     await render("50");
     assert.equal(card.querySelectorAll("dd")[1]?.textContent, "−$5");
@@ -42,5 +46,7 @@ for (const phone of [false, true]) {
     assert.doesNotMatch(mount.textContent ?? "", /%|Profit|P&L/);
     await render(null);
     assert.equal(mount.textContent, "");
+    dom.window.dispatchEvent(new dom.window.Event("pagehide"));
+    assert.equal(dom.window.sessionStorage.getItem("blast.coinLayout"), null);
   });
 }

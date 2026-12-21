@@ -1563,6 +1563,26 @@
 }
 
 .positionSlot { display: contents; }
+/* Both placements exist in the server HTML. Only the active one accepts portals. */
+@media (min-width: 761px) {
+  .positionSlot[data-phone-preview] { display: none; }
+}
+.positionSlot > .positionHold, .positionSlot > .ordersHold { display: none; }
+:global([data-restore-position]) .positionSlot > .positionHold:only-child {
+  display: block;
+  block-size: var(--coin-position-height, auto);
+}
+:global([data-restore-orders]) .positionSlot > .ordersHold:only-child {
+  display: block;
+  block-size: var(--coin-orders-height, auto);
+}
+:global([data-restore-orders]) .positionSlot[data-coin-slot="orders"] > section[aria-busy="true"] {
+  block-size: var(--coin-orders-height, auto);
+  align-content: start;
+}
+@media (max-width: 760px) {
+  .positionSlot > .positionHold, .positionSlot > .ordersHold { margin-inline: .5rem; }
+}
 .page[data-coin-page] .addresses .creator button > span:last-child { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
 .page[data-coin-page] .addresses .creator button > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .positionCard {
@@ -1688,7 +1708,7 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    align-items: baseline;
+    align-items: center;
     gap: .25rem .5rem;
     padding: 1rem;
     border-radius: var(--rd-l);
@@ -1716,7 +1736,7 @@
     transform: rotate(45deg);
   }
   .positionCard[open] summary > span:first-child::after { transform: rotate(225deg); }
-  .positionCard strong { color: var(--ink); font-size: 1.375rem; letter-spacing: -.025em; }
+  .positionCard strong { color: var(--ink); line-height: 2rem; font-size: 1.375rem; letter-spacing: -.025em; }
   .positionCard summary .priceChange { font-size: .875rem; font-weight: 600; }
   .positionCard summary::-webkit-details-marker { display: none; }
   .positionCard summary:focus-visible { outline: .125rem solid var(--ink); outline-offset: .125rem; }
