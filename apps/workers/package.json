@@ -19,7 +19,7 @@
   "dependencies": {
     "zod": "4.6.7",
     "@blast/core": "*",
-    "@mysten/sui": "^3.0.1",
+    "@mysten/sui": "^3.2.0",
     "@vercel/blob": "^2.8.1",
     "drizzle-orm": "^0.45.4",
     "effect": "4.1.4",

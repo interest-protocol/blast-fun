@@ -84,9 +84,9 @@ export const DEFAULT_TRADE_PROVIDERS: readonly string[] = Object.freeze(["CETUS"
 export { CETUS_ROUTER_ORIGIN };
 /** The aggregator API (`@cetusprotocol/aggregator-sdk`'s `DEFAULT_ENDPOINT`). */
 export const CETUS_ROUTER_ENDPOINT = `${CETUS_ROUTER_ORIGIN}/router_v3`;
-/** The SDK version the query names (installed SDK 1.7.3); an upgrade must recheck the query. */
-const CETUS_SDK_VERSION = "1010703";
-/** The aggregator v3 package the SDK assumes when an answer names none (SDK 1.7.3 `getRouterResult`). */
+/** The SDK version the query names (installed SDK 1.8.3); an upgrade must recheck the query. */
+const CETUS_SDK_VERSION = "1010803";
+/** The aggregator v3 package the SDK assumes when an answer names none (SDK 1.8.3 `getRouterResult`). */
 const CETUS_DEFAULT_AGGREGATOR_V3 = "0x3864c7c59a4889fec05d1aae4bc9dba5a0e0940594b424fbed44cb3f6ac4c032";
 /** The largest answer read; more is refused before it is parsed. */
 const MAX_ROUTE_BYTES = 4 * 1024 * 1024;
@@ -96,7 +96,7 @@ const MAX_ROUTE_BYTES = 4 * 1024 * 1024;
  * reaches a sale coin through USDC and SUI. Cetus refuses a depth above 3.
  */
 const NARROW_ROUTE = Object.freeze({ depth: "3", split_count: "2" });
-/** Aggregator codes that mean no pool reaches the coin (SDK 1.7.3 `processErrorStatusCode`: 5000 insufficient liquidity, 5001/5010 no route). */
+/** Aggregator codes that mean no pool reaches the coin (SDK 1.8.3 `processErrorStatusCode`: 5000 insufficient liquidity, 5001/5010 no route). */
 const NO_ROUTE_CODES = new Set([5000, 5001, 5010]);
 
 /** Why an answered route cannot be quoted: the `unusable_route` metric's detail. */

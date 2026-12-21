@@ -40,16 +40,13 @@ import { PrivyCoinSignerBridge } from "../../coins/signers.tsx";
 import { sellPresetAtoms } from "../../trade/trade-ticket.ts";
 import { BRIDGE_IDLE, bridgeStartingView } from "./bridge-starting.ts";
 import {
-  OTHER_WALLET,
   formStep,
   pickStep,
   plainLine,
   recentRow,
   statusStep,
-  walletsStep,
   type FormInputs,
   type PickToken,
-  type WalletChoice,
 } from "./bridge-view.ts";
 
 export type BridgeLiveProps = Readonly<{
@@ -63,11 +60,10 @@ export type BridgeLiveProps = Readonly<{
 
 type DirectionProps = Readonly<{ card: BridgeCardView; flippedRef: RefObject<boolean>; blast: string | null; onDone?: () => void }>;
 
-/** Which screen of the panel shows: the form, a picker, the wallet list, or one bridge's status. */
+/** Which screen of the panel shows: the form, a picker or one bridge's status. */
 type Screen =
   | Readonly<{ kind: "form" }>
   | Readonly<{ kind: "pick"; side: "pay" | "get" }>
-  | Readonly<{ kind: "wallets" }>
   | Readonly<{ kind: "status"; hash: string }>;
 
 type Watched = Readonly<{
@@ -252,6 +248,7 @@ function statusView(row: BridgeRow, panel: Panel, now: number): BridgePanelView 
   });
   return {
     ...view,
+    unverifiedSymbols: !row.outbound,
     announce: state === "done" && got ? `Arrived: ${got}.` : "",
   };
 }
@@ -274,16 +271,6 @@ function useShowSent(hash: string | undefined, panel: Panel, quote: SentQuote) {
   }, [hash]);
 }
 
-function walletChoices(card: BridgeCardView, kind: "evm" | "solana"): WalletChoice[] {
-  const { current, options } = card.form.wallets.sources[kind];
-  return options.map((option) => ({
-    id: option.id,
-    name: option.name,
-    address: option.address,
-    current: option.id === current?.id,
-  }));
-}
-
 function flip(card: BridgeCardView) {
   // The V1 flip restores focus only when its own button had it; this panel's flip keeps its own focus.
   card.onFlip({
@@ -294,7 +281,7 @@ function flip(card: BridgeCardView) {
 function Inbound({ card, flippedRef, blast, onDone }: DirectionProps) {
   const form = useBridgeForm(card.form);
   const panel = usePanel(card.form.sdk, card.form.onArrived);
-  const { selection, reads, send, action } = form;
+  const { selection, reads, send } = form;
   // The board opens on paying USDC for SUI (the V1 card starts on the chain's native coin).
   const opened = useRef(false);
   const { chooseToken, setToIndex } = form;
@@ -342,11 +329,6 @@ function Inbound({ card, flippedRef, blast, onDone }: DirectionProps) {
       }
       panel.go(FORM);
     },
-    onWallet: (key) => {
-      if (key === OTHER_WALLET) card.form.wallets.connect(info.kind);
-      else form.changed((id: string) => card.form.wallets.choose(info.kind, id))(key);
-      panel.go(FORM);
-    },
     onAmount: form.changed(form.setAmount),
     onMax: () => {
       if (form.balance !== undefined) form.changed(form.setAmount)(presetField(form.balance, token, "max"));
@@ -356,10 +338,7 @@ function Inbound({ card, flippedRef, blast, onDone }: DirectionProps) {
     onFlip: () => {
       if (card.reverse) flip(card);
     },
-    onPress: () => {
-      if (action.kind === "connect") panel.go({ kind: "wallets" });
-      else form.press();
-    },
+    onPress: form.press,
     onDetails: () => panel.setDetails((open) => !open),
     onRecent: (hash) => panel.go({ kind: "status", hash }),
     onStatusButton: () => {
@@ -371,7 +350,7 @@ function Inbound({ card, flippedRef, blast, onDone }: DirectionProps) {
     },
   };
 
-  const view = inboundView(form, card, panel, {
+  const view = inboundView(form, panel, {
     tokens: tokens.data,
     shownRow,
     now,
@@ -401,17 +380,12 @@ type InboundExtras = Readonly<{
   reverse: boolean;
 }>;
 
-function inboundView(form: BridgeFormView, card: BridgeCardView, panel: Panel, extras: InboundExtras): BridgePanelView {
+function inboundView(form: BridgeFormView, panel: Panel, extras: InboundExtras): BridgePanelView {
   const { selection } = form;
   const { chain, info, token, to } = selection;
   const busy = form.send.busy;
   const announce = busy && form.send.transfer ? `Confirm in ${extras.wallet?.name ?? "your wallet"}.` : "";
   if (extras.shownRow) return statusView(extras.shownRow, panel, extras.now);
-  if (panel.screen.kind === "wallets")
-    return {
-      ...walletsStep(chain, true, walletChoices(card, info.kind), false),
-      announce,
-    };
   if (panel.screen.kind === "pick") {
     const held = form.balance === undefined ? "" : `${bridgeBalanceText(form.balance, token.decimals)} ${token.symbol}`;
     const pay = panel.screen.side === "pay";
@@ -580,7 +554,6 @@ function Outbound({ card, flippedRef, blast, coins, onDone }: DirectionProps & P
   });
   const shownRow = panel.screen.kind === "status" ? form.rows.find((row) => panel.screen.kind === "status" && row.hash === panel.screen.hash) : undefined;
   const now = useNow(shownRow !== undefined);
-  const { info } = form;
 
   const on: BridgeViewActions = {
     ...BRIDGE_IDLE,
@@ -599,11 +572,6 @@ function Outbound({ card, flippedRef, blast, coins, onDone }: DirectionProps & P
         });
       panel.go(FORM);
     },
-    onWallet: (key) => {
-      if (key === OTHER_WALLET) card.form.wallets.connect(info.kind);
-      else form.edit(() => card.form.wallets.choose(info.kind, key));
-      panel.go(FORM);
-    },
     onAmount: (text) => form.edit(() => form.setAmount(text)),
     onMax: () => {
       if (form.balance.status !== "ready") return;
@@ -613,10 +581,7 @@ function Outbound({ card, flippedRef, blast, coins, onDone }: DirectionProps & P
     onPickPay: () => panel.go({ kind: "pick", side: "pay" }),
     onPickGet: () => panel.go({ kind: "pick", side: "get" }),
     onFlip: () => flip(card),
-    onPress: () => {
-      if (!form.retryQuote && card.form.signedIn && !form.wallet) panel.go({ kind: "wallets" });
-      else form.onPress();
-    },
+    onPress: form.onPress,
     onDetails: () => panel.setDetails((open) => !open),
     onRecent: (hash) => panel.go({ kind: "status", hash }),
     onStatusButton: () => {
@@ -665,11 +630,6 @@ function holdsOf(coins: BridgeLiveProps["coins"]): OutboundExtras["holds"] {
 function outboundView(form: BridgeOutView, card: BridgeCardView, panel: Panel, extras: OutboundExtras): BridgePanelView {
   const { chain, info, from } = form;
   const announce = form.step ?? "";
-  if (panel.screen.kind === "wallets")
-    return {
-      ...walletsStep(chain, false, walletChoices(card, info.kind), false),
-      announce,
-    };
   if (panel.screen.kind === "pick") {
     const get = panel.screen.side === "get";
     const [native, usdc] = info.tokens;

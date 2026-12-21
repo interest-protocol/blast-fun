@@ -109,7 +109,7 @@ function estimatedUsdc(quote: Quote): bigint | null {
   // The SDK swaps to USDC first unless the source coin is the route's own input coin.
   const input = quote.type === "MCTP" ? quote.mctpInputContract : quote.fastMctpInputContract;
   const bridged = quote.fromToken.contract === input ? usdcAtoms(quote.effectiveAmountIn64) : sdkAtoms(quote.minMiddleAmount, 6);
-  // SDK 16.1.0: only the Solana Fast MCTP builder signs `redeemRelayerFee64`, the others `redeemRelayerFee`. Take the larger.
+  // SDK 16.2.0: only the Solana Fast MCTP builder signs `redeemRelayerFee64`, the others `redeemRelayerFee`. Take the larger.
   const evmRedeem = sdkAtoms(quote.redeemRelayerFee, 6);
   const solanaRedeem = usdcAtoms(quote.redeemRelayerFee64 ?? "0");
   const circle = usdcAtoms(quote.circleMaxFee64 ?? "0");
@@ -139,7 +139,7 @@ export function bridgeInReceiptText(quote: Quote, decimals: number): string {
 /**
  * Our check that what the SDK signs covers the minimum the card shows, in whole
  * atoms and cut as the SDK cuts them. An auction order signs `minAmountOut`, to
- * at most eight places (SDK 16.1.0), so a SUI minimum loses its ninth. Without
+ * at most eight places (SDK 16.2.0), so a SUI minimum loses its ninth. Without
  * an auction, compare the displayed estimate with the signed fees and the
  * protocol fee Mayan quoted.
  */

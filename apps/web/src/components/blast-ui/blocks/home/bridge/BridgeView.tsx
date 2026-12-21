@@ -21,6 +21,7 @@ import { SkeletonText } from "../../../Skeleton.tsx";
 import { EASE_DRAWER, EASE_IN_OUT, T3 } from "../../../motion-tokens.ts";
 import { reducedMotion, useSlideIn } from "../../../use-slide-in.ts";
 import { ArrivedCheck, OutArrow, RefundArrow, RouteBolt, RouteClock } from "./bridge-icons.tsx";
+import { BRIDGE_ASSETS } from "./bridge-brands.ts";
 import styles from "./BridgeView.module.css";
 
 /** The fields' ids, as the board names them: the host focuses them after a pick or an unready press. */
@@ -85,6 +86,8 @@ export type BridgeWalletsStep = Readonly<{
 }>;
 
 export type BridgeRecentRow = Readonly<{
+  /** Explorer tickers alone do not identify a token contract. */
+  unverifiedSymbols?: boolean;
   key: string;
   tile: BridgeTile;
   /** "Solana → Sui". */
@@ -150,6 +153,8 @@ export type BridgeFormStep = Readonly<{
 }>;
 
 export type BridgeStatusStep = Readonly<{
+  /** Explorer tickers alone do not identify a token contract. */
+  unverifiedSymbols?: boolean;
   step: "status";
   /** `move` spins, `done` checks, `refund` shows the refund ring. */
   state: "move" | "done" | "refund";
@@ -395,14 +400,14 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         */}
       <div className="ws-go">
         <KitButton aria-disabled={action.off} onClick={on.onPress} size="xl" status={action.busy ? "busy" : "idle"} variant="primary">
-          <span className="num">{action.label}</span>
+          <span className="num">{amountIcons(action.label, pay.coin)}</span>
         </KitButton>
         {view.cancel ? <KitButton className={kitSlots.swapAction} onClick={on.onCancel} size="xl">Cancel</KitButton> : null}
       </div>
       {/* This row holds its place on the form step like the ones above the button, so Recent stays put. */}
       <div className={styles.rate}>
         {details ? (
-          <DisclosureButton rate={details.rate} aria-controls={BRIDGE_FIELD.details} aria-expanded={details.open} onClick={on.onDetails}>
+          <DisclosureButton rate={amountIcons(details.rate, pay.coin)} aria-controls={BRIDGE_FIELD.details} aria-expanded={details.open} onClick={on.onDetails}>
             Details
           </DisclosureButton>
         ) : null}
@@ -411,7 +416,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
       {details?.open ? (
         <dl className="ws-rows ws-q" id={BRIDGE_FIELD.details}>
           <div><dt>Slippage</dt><dd>{details.slippage}</dd></div>
-          {details.refund ? <div><dt>If it fails</dt><dd>{details.refund}</dd></div> : null}
+          {details.refund ? <div><dt>If it fails</dt><dd>{amountIcons(details.refund)}</dd></div> : null}
         </dl>
       ) : null}
       {view.recent.length ? (
@@ -422,7 +427,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
               <li key={row.key}>
                 <BoardAction surface="walletRecent" aria-label={row.label} onClick={() => on.onRecent(row.key)}>
                   <span className="ws-rcp"><BrandTile hidden tile={row.tile} /><span>{row.route}</span></span>
-                  <span className="num ws-rcs" data-s={row.state}>{row.text}</span>
+                  <span className="num ws-rcs" data-s={row.state}>{row.unverifiedSymbols ? row.text : amountIcons(row.text)}</span>
                 </BoardAction>
               </li>
             ))}
@@ -434,6 +439,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
 }
 
 function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeViewActions }>) {
+  const amount = (text: string) => view.unverifiedSymbols ? text : amountIcons(text);
   const bar = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     bar.current?.style.setProperty("transform", `scaleX(${view.progress})`);
@@ -447,7 +453,7 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
           {view.state === "refund" ? <span aria-hidden="true" className="ws-ring ref"><RefundArrow /></span> : null}
           <div>
             <p className="ws-stt">{view.title}</p>
-            <p className="ws-sts num" data-up={view.state === "done"}>{view.sub}</p>
+            <p className="ws-sts num" data-up={view.state === "done"}>{amount(view.sub)}</p>
           </div>
         </div>
         <div aria-hidden="true" className="ws-bar"><span ref={bar} /></div>
@@ -456,7 +462,7 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
             <li data-s={item.state} key={item.key}>
               <span aria-hidden="true" className="ws-dot" />
               <span className="ws-sl">{item.label}</span>
-              <span className="num ws-sv">{item.value}</span>
+              <span className="num ws-sv">{amount(item.value)}</span>
             </li>
           ))}
         </ol>
@@ -464,10 +470,10 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
       </div>
       {view.receipt ? (
         <dl className="ws-rows ws-q">
-          <div><dt>Sent</dt><dd className="num">{view.receipt.sent}</dd></div>
-          <div><dt>Got</dt><dd className="num" data-g="true">{view.receipt.got}</dd></div>
-          <div><dt>Fee</dt><dd className="num">{view.receipt.fee}</dd></div>
-          <div><dt>Took</dt><dd className="num">{view.receipt.took}</dd></div>
+          <div><dt>Sent</dt><dd className="num">{amount(view.receipt.sent)}</dd></div>
+          <div><dt>Got</dt><dd className="num" data-g="true">{amount(view.receipt.got)}</dd></div>
+          {view.receipt.fee ? <div><dt>Fee</dt><dd className="num">{amount(view.receipt.fee)}</dd></div> : null}
+          {view.receipt.took ? <div><dt>Took</dt><dd className="num">{view.receipt.took}</dd></div> : null}
         </dl>
       ) : null}
       <div className="ws-go">
@@ -515,7 +521,7 @@ function WalletLine({ text, address }: Readonly<{ text: string; address?: string
  * wallet, so none of them is `bare`.
  */
 function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
-  const { action, details, get, line, route } = view;
+  const { action, details, line, route } = view;
   /*
    * The rows are the terms of a trade the trader can make, so they stay through a moved rate or a
    * wallet that said no, where the button is still live and those terms are what it commits to. They
@@ -530,12 +536,12 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
         {route ? (
           <>
             <span className="ws-rtn"><RouteBolt />{route.name}</span>
-            <span className="num ws-rte"><RouteClock />{route.eta}</span>
+            {route.eta ? <span className="num ws-rte"><RouteClock />{route.eta}</span> : null}
           </>
         ) : null}
       </div>
       <div aria-live="polite" className={clsx(styles.line, view.bare && styles.bare)}>
-        {terms ? <FactRows coin={get.coin} details={details} fees={view.fees} quoting={view.quoting} /> : null}
+        {terms ? <FactRows details={details} fees={view.fees} pay={view.pay.coin} quoting={view.quoting} /> : null}
         {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}>{line.text}</p> : null}
       </div>
     </>
@@ -543,18 +549,18 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
 }
 
 /** The two figures, or their places while the rate is still coming. */
-function FactRows({ coin, details, fees, quoting }: Readonly<{ coin: BridgeCoin; details: BridgeFormStep["details"]; fees: boolean; quoting: boolean }>) {
+function FactRows({ details, fees, pay, quoting }: Readonly<{ pay: BridgeCoin; details: BridgeFormStep["details"]; fees: boolean; quoting: boolean }>) {
   /* A rate in flight makes the figures on screen the previous amount's, so they wait rather than lie. */
   const shown = quoting ? null : details;
   return (
-    <dl aria-label={shown ? undefined : "Getting the rate"} className={clsx("ws-rows", styles.facts)} role={shown ? undefined : "status"}>
+    <dl aria-label={shown ? undefined : "Getting the rate"} className="ws-rows" role={shown ? undefined : "status"}>
       <div>
         {/* Only a route that cannot be re-priced at redemption gets to promise a floor. The two
             predicates that decide it are the same ones V1 uses, so the label cannot drift from the
             figure. V1 words the floor case "Minimum received"; this keeps the shorter label Jose
             approved for a key/value row and changes only the case where it would be untrue. */}
         <dt>{shown?.mayChange ? "Estimated after fees" : "At least"}</dt>
-        <dd className="num">{shown ? <><RowCoin coin={coin} />{shown.minimum}</> : <SkeletonText>0.000 SUI</SkeletonText>}</dd>
+        <dd className="num">{shown ? amountIcons(shown.minimum) : <SkeletonText>0.000 SUI</SkeletonText>}</dd>
       </div>
       {/* Outbound states no fee of its own: Mayan's fees are already taken out of the minimum above,
           so the row would be a dash in every outbound state. It is left out rather than shown empty,
@@ -562,28 +568,32 @@ function FactRows({ coin, details, fees, quoting }: Readonly<{ coin: BridgeCoin;
       {fees ? (
         <div>
           <dt>Fee</dt>
-          <dd className="num">{shown ? shown.fee : <SkeletonText>$0.00</SkeletonText>}</dd>
+          <dd className="num">{shown ? amountIcons(shown.fee, pay) : <SkeletonText>$0.00</SkeletonText>}</dd>
         </div>
       ) : null}
     </dl>
   );
 }
 
-/**
- * The coin beside a figure in the facts rows: its logo at text size, with the same fallback tile as the
- * big mark and no chain badge, because the two fields above already name the chains.
- */
-function RowCoin({ coin }: Readonly<{ coin: BridgeCoin }>) {
-  const img = useRef<HTMLImageElement>(null);
-  const fallback = useRef<HTMLSpanElement>(null);
-  if (!coin.img) return <BrandTile className={styles.rowCoin} tile={coin.tile} />;
+/** Only replace units attached to figures. A chain name or a wallet name stays text. */
+function amountIcons(text: string, pay?: BridgeCoin) {
+  return text.split(/(\d[ \u00a0])([A-Z]+)(?=\s|$)/).map((part, index) => {
+    if (index % 3 !== 2) return part;
+    const src = BRIDGE_ASSETS.get(part);
+    // A catalog token sharing a ticker with a built-in asset may be a different coin.
+    if (!src || (pay?.symbol === part && pay.img !== src)) return part;
+    return <AmountIcon key={part + index} src={src} symbol={part} />;
+  });
+}
+
+function AmountIcon({ src, symbol }: Readonly<{ src: string; symbol: string }>) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return symbol;
   return (
     <>
-      {/* A token list logo can be on any HTTPS host; the place's rule sizes it. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img alt="" className={styles.rowCoin} height={16} onError={() => { img.current?.setAttribute("hidden", ""); fallback.current?.removeAttribute("hidden"); }}
-        ref={img} referrerPolicy="no-referrer" src={coin.img} width={16} />
-      <BrandTile className={styles.rowCoin} hidden spanRef={fallback} start="hidden" tile={coin.tile} />
+      {/* eslint-disable-next-line @next/next/no-img-element -- bundled token artwork */}
+      <img alt="" className={styles.rowCoin} height={16} onError={() => setFailed(true)} src={src} title={symbol} width={16} />
+      <span className="vh">{symbol}</span>
     </>
   );
 }

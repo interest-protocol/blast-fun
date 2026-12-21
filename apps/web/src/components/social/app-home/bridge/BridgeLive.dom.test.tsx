@@ -173,8 +173,13 @@ test("signed out, an amount gets Mayan's rate in the board's form: amount, route
     const out = await waitFor(() => /^24\.7\d+$/.test(panel.q("output")?.textContent ?? "") && panel.q("output"), "the quoted SUI");
     assert.equal(out.hasAttribute("data-zero"), false);
     assert.match(panel.q(".ws-rt")?.textContent ?? "", /Fast~35s/);
+    assert.equal(panel.q(".ws-rte")?.textContent, "~35s");
     // The worst case sits on the form, above the button, with no press needed to see it.
-    // The coin's fallback letter sits between the two, decorative and aria-hidden.
+    const unit = panel.q(".ws-rows dd img");
+    assert.equal(unit?.getAttribute("title"), "SUI");
+    await act(async () => { unit?.dispatchEvent(new window.Event("error")); });
+    assert.equal(panel.q(".ws-rows dd img"), null);
+    assert.equal(panel.q(".ws-rows dd .vh"), null);
     assert.match(panel.q(".ws-rows")?.textContent ?? "", /At least[^0-9]*24\.42\d* SUI/);
     const details = panel.q(".ws-dt");
     assert.ok(details);
@@ -242,14 +247,13 @@ test("the pickers show all chains, search narrows, and choosing a chain or coin 
   }
 });
 
-test("Connect lists the source wallets; Wallets opens Privy's EVM picker; a connected wallet shows on From", async (t) => {
+test("Connect opens Privy's EVM picker on the first click and shows the chosen wallet on From", async (t) => {
   await mayan(t);
   const panel = await mount({ signedIn: true });
   try {
     await waitFor(() => panel.primary()?.textContent === "Connect Base wallet", "the connect button");
     await panel.click(panel.primary());
-    assert.deepEqual(panel.rows("Wallets").map((row) => row.querySelector("b")?.textContent), ["Wallets"]);
-    await panel.click(panel.rows("Wallets")[0]!);
+    assert.equal(panel.rows("Wallets").length, 0);
     assert.equal(panel.connects.length, 1);
     const asked = panel.connects[0];
     assert.ok(asked && "walletChainType" in asked);
@@ -263,6 +267,42 @@ test("Connect lists the source wallets; Wallets opens Privy's EVM picker; a conn
     await panel.unmount();
   }
 });
+
+test("Connect opens the EVM recipient picker directly and cancellation leaves the destination selected", async (t) => {
+  await mayan(t);
+  const panel = await mount({ signedIn: true, reverse: true });
+  t.after(panel.unmount);
+  await panel.click(await waitFor(() => panel.q(".sw-flip"), "outbound"));
+  await waitFor(() => panel.primary()?.textContent === "Connect Base wallet", "Base connection");
+  await panel.click(panel.primary());
+  assert.equal(panel.connects.length, 1);
+  const options = panel.connects[0]!;
+  assert.ok("walletChainType" in options && options.walletChainType === "ethereum-only");
+  assert.match(String(options.description), /receive on Base/);
+  assert.equal(panel.rows("Wallets").length, 0);
+  assert.equal(panel.primary()?.textContent, "Connect Base wallet");
+});
+
+for (const outbound of [false, true]) {
+  test(`Connect opens Solana directly for the ${outbound ? "recipient" : "sender"} and keeps the form on cancel`, async (t) => {
+    await mayan(t);
+    const panel = await mount({ signedIn: true, reverse: true });
+    t.after(panel.unmount);
+    if (outbound) await panel.click(await waitFor(() => panel.q(".sw-flip"), "outbound"));
+    await panel.click(await waitFor(() => panel.coin(outbound ? "Get" : "From"), "external coin"));
+    const solana = await waitFor(() => [...panel.q("[role=radiogroup]")!.querySelectorAll<HTMLElement>("[role=radio]")].find((tile) => tile.textContent?.endsWith("Solana")), "Solana tile");
+    await panel.click(solana);
+    await panel.click(panel.q("button[aria-label=Back]"));
+    await waitFor(() => panel.primary()?.textContent === "Connect Solana wallet", "Solana connection");
+    await panel.click(panel.primary());
+    assert.equal(panel.connects.length, 1);
+    const options = panel.connects[0]!;
+    assert.ok("walletChainType" in options && options.walletChainType === "solana-only");
+    assert.match(String(options.description ?? ""), outbound ? /receive on Solana/ : /send from Solana/);
+    assert.equal(panel.rows("Wallets").length, 0);
+    assert.equal(panel.primary()?.textContent, "Connect Solana wallet");
+  });
+}
 
 test("Mayan's refusal reads as one plain line, without the diagnostic code", async (t) => {
   const asked = await mayan(t, () => ({ status: 400, body: { code: "AMOUNT_TOO_SMALL", message: "Amount too small" } }));
@@ -362,6 +402,7 @@ test("outbound: direct USDC has no auction refund", async (t) => {
   await panel.click(await waitFor(() => panel.rows("Coins on Base").find((row) => row.getAttribute("aria-label") === "USDC on Base"), "USDC"));
   await panel.type("ws-br-amt", "1");
   await panel.click(await waitFor(() => panel.q(".ws-dt"), "direct details"));
+  assert.equal(panel.q(".ws-rte"), null, "omit the clock when the route has no ETA");
   assert.doesNotMatch(panel.q(".ws-q")?.textContent ?? "", /refund|back on Sui/i);
 });
 
@@ -410,4 +451,9 @@ test("a completed Mayan status without an amount never reuses a pending history 
   payout.resolve("33.75");
   await waitFor(() => panel.text().includes("33.75"), "the actual payout replaces the placeholder");
   assert.equal(checks, 2);
+  // An explorer ticker can belong to a different contract with the same symbol.
+  assert.match(panel.q(".ws-q")?.textContent ?? "", /20\sUSDC.*33.75\sSUI/);
+  assert.equal(panel.q(".ws-q img"), null);
+  assert.equal(panel.q(".ws-st img"), null);
+  assert.doesNotMatch(panel.q(".ws-q")?.textContent ?? "", /Fee/);
 });

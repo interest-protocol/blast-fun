@@ -1,5 +1,7 @@
 import type { Quote } from "@mayanfinance/swap-sdk";
 
+import { MAYAN_BRIDGE_NETWORK_IDS, MAYAN_BRIDGE_NETWORKS } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
+
 import { PublicError } from "#web/lib/errors.ts";
 
 import type { BridgeChain } from "./bridge-config.ts";
@@ -153,7 +155,7 @@ export type TransferStatus = Readonly<{ state: TransferState; toAmount: string |
 export const MAYAN_EXPLORER = "https://explorer-api.mayan.finance";
 
 /** Mayan's explorer names chains by Wormhole id. */
-const WORMHOLE_CHAINS: Readonly<Record<string, BridgeChain>> = { "1": "solana", "2": "ethereum", "5": "polygon", "23": "arbitrum", "24": "optimism", "30": "base" };
+const WORMHOLE_CHAINS = new Map(MAYAN_BRIDGE_NETWORK_IDS.map((chain) => [String(MAYAN_BRIDGE_NETWORKS[chain].wormhole), chain]));
 const SUI_WORMHOLE_ID = "21";
 /** The explorer's names for MCTP and Fast MCTP, with or without a swap. */
 const MCTP_SERVICE = /^MCTP_(FAST_)?(BRIDGE|SWAP)$/;
@@ -189,7 +191,7 @@ export function explorerRows(json: unknown, blastAddress: string, limit = 5): Br
     if (!hash || !at || String(swap.destChain) !== SUI_WORMHOLE_ID || text(swap.destAddress)?.toLowerCase() !== blastAddress.toLowerCase()) continue;
     rows.push({
       hash,
-      chain: WORMHOLE_CHAINS[String(swap.sourceChain)] ?? null,
+      chain: WORMHOLE_CHAINS.get(String(swap.sourceChain)) ?? null,
       fromAmount: text(swap.fromAmount) ?? "",
       fromSymbol: text(swap.fromTokenSymbol) ?? "",
       toAmount: text(swap.toAmount),
