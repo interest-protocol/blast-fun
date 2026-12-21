@@ -8,6 +8,7 @@ import { socialFeedPageSchema, type SocialFeedPage } from "@blast/core/web/contr
 import { HOME_FEED_ENDPOINT } from "#web/components/social/feed-client.ts";
 import { withoutTestPosts } from "#web/lib/test-launches.ts";
 import { socialWalletPagePath, socialWalletPageSchema } from "@blast/core/web/contracts/wallet-page.ts";
+import { intervalFor } from "#web/components/social/profile/wallet-interval.ts";
 import type { WalletPageAnswer } from "#web/components/social/profile/wallet-page-client.ts";
 import { readPrivateBackendPage } from "./private-page-read.ts";
 
@@ -31,6 +32,11 @@ export function readProfileFromBackend(callsign: string): Promise<SocialProfile 
 export async function readWalletPageFromBackend(address: string, signal?: AbortSignal): Promise<WalletPageAnswer | null> {
   const parsed = socialWalletPageSchema.safeParse(await socialRead<unknown>(socialWalletPagePath(address) + "?research=page", signal));
   return parsed.success && parsed.data.address === address ? parsed.data : null;
+}
+
+export async function readWalletMonthFromBackend(address: string, signal: AbortSignal) {
+  const raw = await socialRead<unknown>(socialWalletPagePath(address) + "?research=1m", signal);
+  return intervalFor(address, "1m").safeParse(raw).data;
 }
 
 export function readProfileCallsFromBackend(callsign: string): Promise<SocialProfileCalls | null> {

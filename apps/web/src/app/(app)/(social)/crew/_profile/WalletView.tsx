@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { shortAddress } from "@blast/core/web/format.ts";
 
+import type { WalletInterval } from "@blast/core/web/contracts/wallet-research.ts";
 import type { SocialWalletPage } from "@blast/core/web/contracts/wallet-page.ts";
 import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
@@ -82,7 +83,7 @@ export function ActivityTabs({ section, select, children }: Activity & Readonly<
   </>;
 }
 
-type RecordProps = Readonly<{ address: string; nowMs: number; page: Loadable<SocialWalletPage>; retry: () => void }>;
+type RecordProps = Readonly<{ month?: WalletInterval; address: string; nowMs: number; page: Loadable<SocialWalletPage>; retry: () => void }>;
 type PanelProps = RecordProps & Readonly<{
   section: Section; period: ResearchPeriod; pnl?: Omit<SocialPnl, "period">;
   start?: number | null; failed: boolean; hidden: boolean; pin: () => void;
@@ -120,7 +121,7 @@ function TradePanel({ address, nowMs, period, pnl, start, failed, pin }: Pick<Pa
   if (period !== "all" && start == null) return <ProfileListNote>Trade period unavailable.</ProfileListNote>;
   return <>
     {!pnl?.wallet_sync.checkpoint && <ProfileListNote>Latest activity · PnL cutoff unavailable</ProfileListNote>}
-    <WalletHistory icons={new Map(pnl?.assets.map(asset => [asset.coin_type, asset.icon_url]))}
+    <WalletHistory month={period === "1m"} icons={new Map(pnl?.assets.map(asset => [asset.coin_type, asset.icon_url]))}
       pin={pin} address={address} cut={pnl?.wallet_sync.checkpoint ?? undefined} start={start} end={pnl?.wallet_sync.as_of_ms} />
     {period === "all" && <SaleHistory address={address} nowMs={nowMs} />}
   </>;
@@ -136,20 +137,22 @@ function WalletRecord(props: RecordProps) {
 }
 
 /** Both entry points keep filters, receipts and the header on one snapshot. */
-export function useWalletContent({ address, nowMs, page, retry }: RecordProps, section: Section, inline = false) {
+export function useWalletContent({ address, nowMs, page, retry, month }: RecordProps, section: Section, inline = false) {
   const hidden = useAmountsHidden();
-  const [period, setPeriod] = useState<ResearchPeriod>("all");
+  const initialPeriod = inline ? "all" : "1m";
+  const [period, setPeriod] = useState<ResearchPeriod>(initialPeriod);
   // A later public identity check must never restart an older receipt cursor.
   const [pinned, setPinned] = useState<SocialWalletPage["pnl"]>();
   const [previous, setPrevious] = useState(address);
   if (previous !== address) {
     setPrevious(address);
     setPinned(undefined);
-    setPeriod("all");
+    setPeriod(initialPeriod);
   }
   const interval = useQuery({
     queryKey: queryKeys.wallets.read(address, period === "all" ? "1m" : period),
     queryFn: ({ signal }) => fetchWalletInterval(address, period === "1w" ? "1w" : "1m", signal),
+    ...(month && period === "1m" && month.address === address ? { initialData: month, initialDataUpdatedAt: nowMs } : {}),
     enabled: !!address && previous === address && period !== "all" && !hidden,
     retry: false, staleTime: 60_000, refetchOnWindowFocus: false, refetchOnReconnect: false,
   }, useAppQueryClient());
@@ -179,7 +182,7 @@ function SaleHistory({ address, nowMs }: Readonly<{ address: string; nowMs: numb
  * address: its PnL in Blast coins, what it holds now, and its indexed trades. Only a public, sharing account's
  * wallet names that account, as Holders does.
  */
-export function WalletView({ address, initial, nowMs }: Readonly<{ address: string; initial: WalletPageAnswer | null; nowMs: number }>) {
+export function WalletView({ address, initial, month, nowMs }: Readonly<{ month?: WalletInterval; address: string; initial: WalletPageAnswer | null; nowMs: number }>) {
   const enabled = useHydrated();
   useRecordVisit({ kind: "wallet", key: address });
   const query = useQuery({
@@ -201,7 +204,7 @@ export function WalletView({ address, initial, nowMs }: Readonly<{ address: stri
       label={`Wallet ${short}`}
     >
       <PnlCardDialog value={props => <CardSheet {...props} publicOnly />}>
-        <WalletRecord key={address} address={address} nowMs={nowMs} page={loadableOf(query, enabled)} retry={() => void query.refetch()} />
+        <WalletRecord key={address} month={month} address={address} nowMs={nowMs} page={loadableOf(query, enabled)} retry={() => void query.refetch()} />
       </PnlCardDialog>
     </ProfileBoard>
   </>;

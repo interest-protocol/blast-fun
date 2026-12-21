@@ -52,3 +52,13 @@ export const routedHistorySchema = routedTradesSchema.extend({
 }).refine(value => value.trades.length + value.skipped <= HISTORY_RESPONSE);
 export type RoutedHistory = z.infer<typeof routedHistorySchema>;
 export type ReceiptPage = RoutedTrades | RoutedHistory;
+
+// A fresh head and at most four exact, completed checkpoint ranges. The
+// boundary is the time of the first *excluded* checkpoint, never a fill.
+export const INDEX_PAGES = 4;
+export const routedBundleSchema = z.strictObject({
+  head: routedHistorySchema,
+  indexed: z.array(routedHistorySchema).max(INDEX_PAGES),
+  before_ms: z.number().int().positive().nullable(),
+});
+export type RoutedBundle = z.infer<typeof routedBundleSchema>;
