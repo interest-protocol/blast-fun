@@ -1,4 +1,4 @@
-import { TEST_SUI_COIN_TYPES_SQL } from "@blast/core/modules/social/read-model/test-markets.ts";
+import { canonicalQuoteSql, TEST_SUI_COIN_TYPES_SQL } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { createStructuredLog, type LogFields } from "@blast/core/lib/logging.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
@@ -153,7 +153,7 @@ export async function listLaunchDrafts(db: ReadableDatabase, accountId: string, 
 const LOCK_ACCOUNT = `SELECT pg_advisory_xact_lock(hashtext('${TABLE}'), hashtext($1))`;
 // An interrupted publication stays recoverable and does not occupy an editable draft slot.
 const COUNT_SQL = `SELECT count(*)::int AS drafts FROM ${TABLE} WHERE account_id = $1
-  AND coalesce(body->>'quote_type','') NOT IN (${TEST_SUI_COIN_TYPES_SQL})
+  AND coalesce(${canonicalQuoteSql("body->>'quote_type'")},'') NOT IN (${TEST_SUI_COIN_TYPES_SQL})
   AND published_launch_id IS NULL AND coin_type IS NULL AND publication IS NULL AND abandoned_at IS NULL`;
 
 /** Reset abandons the editor draft. A pinned worker publication remains available to resume. */

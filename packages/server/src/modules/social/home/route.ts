@@ -1,5 +1,5 @@
 import { exactPool } from "@blast/server/config/exact-pool.ts";
-import { readMarketBatch, type MarketSnapshot } from "./market-batch.ts";
+import { classifyMissing, readMarketBatch, type MarketSnapshot } from "./market-batch.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { SMART_MONEY_PATH, type SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { parseSmartMoney, readSmartMoney } from "./smart-money.ts";
@@ -316,7 +316,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const includeRecordedHigh = includePoolLiquidity && ids.length === 1 && params.get("recorded_high") === "1";
       const ctxRead = { ...context(ctx), holderLimit, ...market, ...details.options, includePoolLiquidity, includeRecordedHigh,
         trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(ids.length === 1 ? ids[0] : undefined)) };
-      const load = () => readHomeCoinsByIds(database(), ids, window, ctxRead);
+      const visibility = params.get("by_coin") === "1" && params.get("visibility") === "1";
       const key = [ids, window, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ...(holderLimit === HOME_TOP_HOLDERS ? [] : [holderLimit]), ...details.key, ...(includePoolLiquidity ? ["pool_liquidity"] : []), ...(includeRecordedHigh ? ["recorded_high"] : [])];
       const cache = dependencies.caches?.marketRows;
       // A partial miss must never turn a list into a single, exact prerelease lookup.
@@ -324,13 +324,22 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       if (cache && params.get("by_coin") === "1" && !mixedExact && !includeRecordedHigh && holderLimit <= HOME_TOP_HOLDERS) {
         // Keep every visibility, window and detail dimension of the existing page key.
         const scope = JSON.stringify(key.slice(1));
-        const read = (keys: readonly string[]) => readHomeCoinsByIds(database(), keys, window, {
-          ...ctxRead, trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(keys.length === 1 ? keys[0] : undefined)),
-        });
+        const read = async (keys: readonly string[]) => {
+          const db = database();
+          const page = await readHomeCoinsByIds(db, keys, window, {
+            ...ctxRead, trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(keys.length === 1 ? keys[0] : undefined)),
+          });
+          return classifyMissing(db, page);
+        };
         return cachedResponse(ctx, undefined, scope, readAt =>
-          readMarketBatch(ids, window, scope, cache, read, readAt), { now });
+          readMarketBatch(ids, window, scope, cache, read, readAt, visibility), { now });
       }
-      return cachedResponse(ctx, dependencies.caches?.coins, JSON.stringify(key), load);
+      const load = async () => {
+        const db = database();
+        const page = await readHomeCoinsByIds(db, ids, window, ctxRead);
+        return visibility ? classifyMissing(db, page) : page;
+      };
+      return cachedResponse(ctx, dependencies.caches?.coins, JSON.stringify(visibility ? [...key, "visibility"] : key), load);
     }),
     TRADERS: kit.route({ name: SOCIAL_HOME_TRADERS_ROUTE, ...publicRead, cache: "public-fresh" }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;

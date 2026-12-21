@@ -1,3 +1,4 @@
+import { visibleSaleSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { accountIdOf, lockSocialAccount } from "../accounts/lookup.ts";
 import {
   SOCIAL_FOLLOW_LIMIT,
@@ -38,7 +39,8 @@ export async function follow(
   await lockSocialAccount(social, followerId);
   const current = await social.read<{ total: number; present: boolean }>(
     `SELECT count(*)::int AS total, COALESCE(bool_or(target_kind = $2 AND target_id = $3), false) AS present
-     FROM social_follows WHERE follower_account_id = $1`,
+     FROM social_follows WHERE follower_account_id = $1
+       AND (target_kind <> 'presale' OR ${visibleSaleSql("social_follows.target_id")})`,
     [followerId, kind, targetId],
   );
   const { total, present } = current.rows[0]!;
