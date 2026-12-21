@@ -1,6 +1,4 @@
-# One shared allowance across blast-fun and blast-infra. See AGENTS.md.
-# Only a manual request on a stable major change should consume a review.
-# The deep-review label records scope for maintainers. It never requests work.
+# Manual reviews only. Follow the shared Blast policy in AGENTS.md.
 reviews:
   auto_review:
     enabled: false
