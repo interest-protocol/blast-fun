@@ -102,13 +102,6 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     const docked = frame !== "desktop";
     const trade = docked ? "[data-coin-trade-dock]" : '[aria-label="Trade direction"]';
     const plot = "[data-chart-skeleton], [data-kline-plot]";
-    // Hold the bundle so even a fast runner paints the streamed layout before React takes over.
-    const scripts = Promise.withResolvers<void>();
-    t.after(() => scripts.resolve());
-    await page.route("**/_next/static/**/*.js*", async route => {
-      await scripts.promise;
-      await route.continue();
-    });
     const box = async (selector: string) => {
       // The server can replace the fallback between a visibility check and a separate measurement.
       const bounds = await page.waitForFunction(query => {
@@ -136,6 +129,13 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
         }
       });
     }
+    // Hold the bundle so even a fast runner paints the streamed layout before React takes over.
+    const scripts = Promise.withResolvers<void>();
+    t.after(() => scripts.resolve());
+    await page.route("**/_next/static/**/*.js*", async route => {
+      await scripts.promise;
+      await route.continue();
+    });
     await page.reload({ waitUntil: "commit", timeout: 30_000 });
     const before = await box(plot);
     if (pool) {
