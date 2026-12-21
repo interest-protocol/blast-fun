@@ -24,7 +24,8 @@ import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-tr
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
 import { ShellSwap } from "./app-home/swap/ShellSwap.tsx";
-import { DesktopHealth, ServiceNotices, useServiceHealth } from "#web/components/blast-ui/ServiceStatus.tsx";
+import { DesktopHealth } from "#web/components/blast-ui/service-notices.ts";
+import { ServiceNotices, useServiceHealth } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { shellHeaderSession } from "./use-header-account-state.ts";

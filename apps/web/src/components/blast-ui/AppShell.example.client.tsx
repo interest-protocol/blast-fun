@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { online } from "./example-service-health.ts";
-import { DesktopHealth } from "./ServiceStatus.tsx";
+import { DesktopHealth } from "./service-notices.ts";
 import { AppShell } from "./AppShell.tsx";
 import { HeaderExample } from "./blocks/home/desktop/example-bar.tsx";
 import { DesktopHotkeys } from "./blocks/home/desktop/DesktopHotkeys.tsx";

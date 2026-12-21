@@ -90,6 +90,11 @@ function useWalletSheet() {
   return { guest: accountState === "guest" || accountState === "guest-pending", walletReady, sheetOpen, setSheetOpen };
 }
 
+function hiddenWalletActions(walletReady: boolean, canOpenPortfolio: boolean): HomeAction[] {
+  if (!walletReady) return ["portfolio", "preset", "pay"];
+  return canOpenPortfolio ? [] : ["portfolio"];
+}
+
 export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
   const { guest, walletReady, sheetOpen, setSheetOpen } = useWalletSheet();
@@ -249,7 +254,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         </section>
       </div>
       <div className={styles.kit} data-kit="">
-        <DesktopHotkeys hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: !walletReady ? ["portfolio", "preset", "pay"] : onPortfolio ? [] : ["portfolio"], ...popover("hotkeys") }} />
+        <DesktopHotkeys hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: hiddenWalletActions(walletReady, !!onPortfolio), ...popover("hotkeys") }} />
         <span className="vh" role="status">{announce}</span>
       </div>
     </div>

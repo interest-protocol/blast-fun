@@ -20,7 +20,7 @@ function PayMark({ pay }: { pay: keyof typeof PAY_COIN_ICON }) {
   return <img alt="" src={PAY_COIN_ICON[pay]} width={14} height={14} />;
 }
 
-export function HomeDock({ onPortfolio, guest, balances, ready, onPreset, presetTrigger, launchKey, presetKey, portfolioKey, suiPrice }: {
+type HomeDockProps = {
   guest: boolean;
   suiPrice?: number | null;
   balances?: ReturnType<typeof usePayBalances>;
@@ -31,7 +31,21 @@ export function HomeDock({ onPortfolio, guest, balances, ready, onPreset, preset
   launchKey?: string;
   presetKey?: string;
   portfolioKey?: string;
-}) {
+};
+
+function AvailableBalances({ balances, onPortfolio, portfolioKey, amountsHidden }: Pick<HomeDockProps, "balances" | "onPortfolio" | "portfolioKey"> & { amountsHidden: boolean }) {
+  return <KitButton type="button" variant="text" className={styles.cash} onClick={onPortfolio}
+    aria-disabled={!onPortfolio || undefined} aria-keyshortcuts={onPortfolio && portfolioKey ? keyShortcuts(portfolioKey) : undefined}>
+    <span className="vh">{onPortfolio ? "Open portfolio" : "Portfolio unavailable"}</span>
+    <span className={styles.available}>Available</span>
+    {(["SUI", "USDC"] as const).map((token) => <span key={token}>
+      <PayMark pay={token} />
+      {amountsHidden ? "•••" : token === "SUI" ? headerToken(balances?.sui, 9) : headerToken(balances?.usdc, 6)} {token}
+    </span>)}
+  </KitButton>;
+}
+
+export function HomeDock({ onPortfolio, guest, balances, ready, onPreset, presetTrigger, launchKey, presetKey, portfolioKey, suiPrice }: HomeDockProps) {
   const [quick] = usePresetPrefs();
   const { amountsHidden } = useShellPrefs();
   const pay = quick.pay === "sui" ? "SUI" : "USDC";
@@ -45,15 +59,7 @@ export function HomeDock({ onPortfolio, guest, balances, ready, onPreset, preset
       </span>}
     </div>
     {ready && onPreset && <>
-      <KitButton type="button" variant="text" className={styles.cash} onClick={onPortfolio}
-        aria-disabled={!onPortfolio || undefined} aria-keyshortcuts={onPortfolio && portfolioKey ? keyShortcuts(portfolioKey) : undefined}>
-        <span className="vh">{onPortfolio ? "Open portfolio" : "Portfolio unavailable"}</span>
-        <span className={styles.available}>Available</span>
-        {(["SUI", "USDC"] as const).map((token) => <span key={token}>
-          <PayMark pay={token} />
-          {amountsHidden ? "•••" : token === "SUI" ? headerToken(balances?.sui, 9) : headerToken(balances?.usdc, 6)} {token}
-        </span>)}
-      </KitButton>
+      <AvailableBalances balances={balances} onPortfolio={onPortfolio} portfolioKey={portfolioKey} amountsHidden={amountsHidden} />
       <DisclosureButton ref={presetTrigger} size="chip" className={styles.preset} aria-haspopup="dialog"
         aria-keyshortcuts={presetKey && keyShortcuts(presetKey)} onClick={onPreset}>
         <span className={styles.quickLabel}>Buy preset</span> <b>{amountsHidden ? "•••" : quick.amount} {pay}</b>

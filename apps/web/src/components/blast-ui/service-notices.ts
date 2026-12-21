@@ -1,6 +1,9 @@
 "use client";
 
 import { createContext, useContext, useEffect, useId } from "react";
+import type { ServiceHealthView } from "./ServiceStatus.tsx";
+
+export const DesktopHealth = createContext<ServiceHealthView | null>(null);
 
 // Each mounted data source owns its notice. Recovering one leaves the others intact.
 export const Notices = createContext<readonly string[]>([]);

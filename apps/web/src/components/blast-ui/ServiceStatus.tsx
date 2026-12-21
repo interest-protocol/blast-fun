@@ -2,7 +2,7 @@
 
 import { Popover } from "@base-ui/react/popover";
 import clsx from "clsx";
-import { createContext, type ReactNode, type Ref, useMemo, useState } from "react";
+import { type ReactNode, type Ref, useMemo, useState } from "react";
 import { Notices, Publish, useServiceNotices } from "./service-notices.ts";
 import { keyShortcuts } from "./blocks/home/desktop/hotkeys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -71,8 +71,6 @@ export function ServiceNotices({ children }: { children: ReactNode }) {
   const notices = useMemo(() => [...new Set(byId.values())], [byId]);
   return <Publish value={publish}><Notices value={notices}>{children}</Notices></Publish>;
 }
-
-export const DesktopHealth = createContext<ServiceHealthView | null>(null);
 
 type StatusProps = Readonly<{
   trigger?: Ref<HTMLButtonElement>;
