@@ -41,6 +41,7 @@ export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.coin_metadata",
   "chain_read_v1.coin_unavailable",
   "chain_read_v1.coins",
+  "chain_read_v1.launch_roles",
   "chain_read_v1.presale_coin_supply",
   "chain_read_v1.lifecycle_planning",
   "chain_read_v1.pool_activity_sides",
@@ -196,6 +197,12 @@ export const CHAIN_FIXTURE = `
     decimals, launcher, creator, pool_key, created_checkpoint, created_at_ms,
     greatest(currency_supply - balance_0x0, 0) AS supply, currency_supply AS total_supply
   FROM public.coins;
+  CREATE VIEW chain_read_v1.launch_roles AS
+  SELECT coin_type, launcher,
+    CASE WHEN metadata ? 'dev' THEN metadata->>'dev' ELSE launcher END AS dev
+  FROM public.coins WHERE pool_key IS NOT NULL;
+  ALTER VIEW chain_read_v1.launch_roles OWNER TO blast_indexer;
+  GRANT SELECT ON chain_read_v1.launch_roles TO blast_web, blast_watcher, blast_social, blast_replica;
   CREATE VIEW chain_read_v1.presale_coin_supply AS
   SELECT coin_type, total_supply FROM presale_coin_metadata WHERE total_supply IS NOT NULL;
   CREATE VIEW chain_read_v1.pools AS
