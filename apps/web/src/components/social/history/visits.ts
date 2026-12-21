@@ -53,6 +53,17 @@ export function saveHistory(user: Owner, action: Promise<HistoryAction>) {
   return synced;
 }
 
+// Guest history predates server-side filtering. Re-read inside the same queue
+// as visits and clears, so a late market answer cannot restore an older list.
+export function pruneGuestVisits(excluded: ReadonlySet<string>) {
+  pending = pending.then(() => {
+    const current = guestRecords(readBrowserStorage("local", GUEST));
+    const kept = current.filter(({ visit }) => visit.kind !== "coin" || !excluded.has(visit.presaleId ?? visit.key));
+    if (kept.length !== current.length) writeBrowserStorage("local", GUEST, JSON.stringify(kept));
+  });
+  return pending;
+}
+
 export async function readVisits(user: Owner, signal: AbortSignal) {
   await pending;
   if (user.owner === "guest") return guestRecords(readBrowserStorage("local", GUEST));

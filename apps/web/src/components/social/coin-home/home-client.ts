@@ -1,4 +1,4 @@
-import { marketStaleTime, readMarketList } from "./market-batch.ts";
+import { marketStaleTime, readMarketList, type MarketPage } from "./market-batch.ts";
 import { infiniteQueryOptions, keepPreviousData, queryOptions, replaceEqualDeep, type InfiniteData } from "@tanstack/react-query";
 
 import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
@@ -141,7 +141,7 @@ export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Win
   const list = detail === "market" && holderLimit === 1 && window === "24h";
   return queryOptions({
     queryKey: detail ? [...key, detail === "row" ? "row_details" : "rolling_market_details"] : key,
-    queryFn: ({ client, signal, queryKey }) => list
+    queryFn: ({ client, signal, queryKey }): Promise<MarketPage> => list
       ? readMarketList(client, queryKey, presaleIds, window, detail, signal)
       : fetchHomeCoins(presaleIds, window, signal, holderLimit, detail),
     staleTime: list ? marketStaleTime : PUBLIC_STALE_MS,

@@ -70,7 +70,14 @@ function CoinRail({ coin, history, apply }: RailProps) {
   const [edge, setEdge] = useState<"next" | "start" | null>(null);
   const [error, setError] = useState(false);
   const { amountsHidden } = useShellPrefs();
-  const moves = useRecentMoves(history.coins, coin.coinType, amountsHidden);
+  const { moves, excluded } = useRecentMoves(history.coins, coin.coinType, amountsHidden);
+  // Only public results can restore links from an older browser session.
+  const visible = history.coins.filter(item => moves.has(item.coinType));
+  useEffect(() => {
+    if (history.coins.some(item => excluded.has(item.presaleId ?? item.coinType))) {
+      apply({ kind: "exclude", ids: excluded });
+    }
+  }, [apply, history, excluded]);
   const pinned = history.pin === coin.coinType;
   const toggle = (pinned ? "Unpin " : "Pin ") + coin.symbol + (pinned ? "" : " first");
   useEffect(() => {
@@ -91,7 +98,7 @@ function CoinRail({ coin, history, apply }: RailProps) {
       observer?.disconnect();
       node.removeEventListener("scroll", measure);
     };
-  }, [history]);
+  }, [history, visible.length]);
   return <nav className={styles.row} aria-label="Recent coins">
     <IconButton ref={pin} size="sm" className={styles.pin} aria-label={toggle} title={toggle} aria-pressed={pinned}
       onClick={() => {
@@ -99,7 +106,7 @@ function CoinRail({ coin, history, apply }: RailProps) {
         if (list.current) list.current.scrollLeft = 0;
       }}><Pin filled={pinned} /></IconButton>
     <ul className={styles.coins} ref={list}>
-      {history.coins.map(item => <CoinChip key={item.coinType} coin={item} current={item.coinType === coin.coinType}
+      {visible.map(item => <CoinChip key={item.coinType} coin={item} current={item.coinType === coin.coinType}
         hidden={amountsHidden} pinned={item.coinType === history.pin} move={moves.get(item.coinType)}
         remove={() => {
           pin.current?.focus({ preventScroll: true });
