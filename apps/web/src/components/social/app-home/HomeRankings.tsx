@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
-import { useEffect, useState, useRef, type Ref } from "react";
+import { Suspense, use, useEffect, useState, useRef, type Ref } from "react";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 import { ListIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
@@ -21,6 +21,8 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
+import type { AppHomeScreenProps } from "./AppHomeScreen.tsx";
+import { useHomeSeeds } from "./use-home-seeds.ts";
 import { useTrendingPage } from "./use-trending-page.ts";
 import styles from "./AppHomeScreen.module.css";
 
@@ -60,7 +62,7 @@ function advance(node: HTMLElement | null, direction: 1 | -1) {
   else node.scrollBy({ left: direction * (second.getBoundingClientRect().left - first.getBoundingClientRect().left) });
 }
 
-export function HomeStrip(ranking: Rankings) {
+export function HomeStrip({ topSeed, ...ranking }: Rankings & Pick<AppHomeScreenProps, "topSeed">) {
   const strip = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
   const [paused, setPaused] = useState(false);
@@ -80,8 +82,19 @@ export function HomeStrip(ranking: Rankings) {
       <IconButton aria-label="Previous rankings" onClick={() => advance(strip.current, -1)}><PreviousIcon /></IconButton>
       <IconButton aria-label="Next rankings" onClick={() => advance(strip.current, 1)}><NextIcon /></IconButton>
     </div>
-    <HomeRankings strip={strip} {...ranking} />
+    {topSeed ? <Suspense fallback={<div className={styles.rankStrip}>
+      <noscript><meta httpEquiv="refresh" content="0;url=/?nojs=1" /></noscript>
+      <StripSkeleton />
+    </div>}>
+      <SeededRankings topSeed={topSeed} strip={strip} {...ranking} />
+    </Suspense> : <HomeRankings strip={strip} {...ranking} />}
   </div>;
+}
+
+function SeededRankings({ topSeed, ...ranking }: Rankings & Strip & Required<Pick<AppHomeScreenProps, "topSeed">>) {
+  const seed = use(topSeed);
+  const ready = useHomeSeeds(seed, ranking.nowMs, null, ranking.live);
+  return <HomeRankings {...ranking} live={ranking.live && ready} />;
 }
 
 function HomeRankings({ trading, nowMs, strip, live }: Rankings & Strip) {

@@ -2,6 +2,7 @@
 
 import { HomeDisplay } from "#web/components/blast-ui/controls.ts";
 import { HomeDock } from "../../HomeDock.tsx";
+import type { AppHomeScreenProps } from "../AppHomeScreen.tsx";
 import { HomeStrip } from "../HomeRankings.tsx";
 import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
 
@@ -67,6 +68,7 @@ const NO_PRESSES: Readonly<Record<ListTab, number>> = { launches: 0, trending: 0
 
 export type DesktopHomeProps = Readonly<{
   home: HomeController;
+  topSeed?: AppHomeScreenProps["topSeed"];
   initial: AppHomeRead | null;
   /** The display clock's start (the server time on first paint). */
   nowMs: number;
@@ -95,7 +97,7 @@ function hiddenWalletActions(walletReady: boolean, canOpenPortfolio: boolean): H
   return canOpenPortfolio ? [] : ["portfolio"];
 }
 
-export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
+export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
   const { guest, walletReady, sheetOpen, setSheetOpen } = useWalletSheet();
   const { keys, tabs } = useDesktopPrefs();
@@ -231,7 +233,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
             />
           </div>
           {launches && <TopCoins>
-            <HomeStrip live={streaming} nowMs={nowMs} trading={trading} />
+            <HomeStrip topSeed={topSeed} live={streaming} nowMs={nowMs} trading={trading} />
           </TopCoins>}
           <div className={styles.body}>
             <span className="vh" ref={announcement} role="status" />

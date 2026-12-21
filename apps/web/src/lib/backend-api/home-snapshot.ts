@@ -18,7 +18,9 @@ type Finish = (task: () => Promise<void>) => void;
 function lifetime(response: Response, started: number) {
   const h = response.headers;
   const policy = /^public, s-maxage=(\d+)(?:, stale-while-revalidate=(\d+))?$/.exec(h.get("cache-control") ?? "");
-  if (!policy || response.status !== 200 || h.has("set-cookie") || (h.has("vary") && h.get("vary")?.toLowerCase() !== "accept-encoding")) return null;
+  if (!policy || response.status !== 200 || h.has("set-cookie")) return null;
+  // The backend and the transport can both append the compression variant.
+  if (h.get("vary")?.split(",").some(name => name.trim().toLowerCase() !== "accept-encoding")) return null;
   const age = Number(h.get("age") ?? 0);
   if (!Number.isSafeInteger(age) || age < 0) return null;
   const fresh = started + (Math.min(10, Number(policy[1])) - age) * 1000;

@@ -34,6 +34,7 @@ export type AppHomeScreenProps = Readonly<{
   phoneOnly?: boolean;
   /** The server's first page for the tab Home reopens on, Trending or Posts (`homeSeedState`). */
   seeds: DehydratedState | null;
+  topSeed?: Promise<DehydratedState | null>;
   trading: boolean;
 }>;
 
@@ -69,7 +70,7 @@ export function AppHomeScreen(props: AppHomeScreenProps) {
   return <Activity mode="visible"><HomeBoard {...props} /></Activity>;
 }
 
-function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, seeds, trading }: AppHomeScreenProps) {
+function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, seeds, topSeed, trading }: AppHomeScreenProps) {
   // Only delay the initial hydration, never suspend an interactive board.
   const [navigation] = useState(initialNavigation);
   if (navigation) use(navigation);
@@ -89,7 +90,7 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
   const tap: QuickBuyTap = (...args) => buy.current?.(...args);
   const desktop = onPhone === null && phoneOnly ? <WidePending /> : onPhone ? null : (
     <Activity mode="visible">
-      <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />
+      <DesktopHome topSeed={topSeed} home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />
     </Activity>
   );
   return <HomeQuickBuy ref={buy} store={home.quickBuys}>
