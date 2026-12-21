@@ -116,18 +116,23 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
       return rect;
     };
     const targets = () => Promise.all([box(trade + " > button:nth-last-of-type(2)"), box(trade + " > button:last-of-type")]);
-    // The stub has no QCAT position. Stand in for the two loaded cards on the
-    // departing page so the real pagehide and pre-paint scripts run together.
+    // The stub has no QCAT position. Stand in for the same two cards on both
+    // visits so the fallback for a closed position cannot expire mid-test.
     const slot = frame === "phone" ? '[aria-label="Price chart"]' : "#coin-trade";
-    if (pool) {
-      await page.locator(trade + " > button").first().waitFor({ timeout: 30_000 });
-      await page.locator(slot + " [data-coin-slot]").evaluateAll(slots => {
+    const showCards = async () => {
+      const hosts = page.locator(slot + " [data-coin-slot]:not([data-phone-preview])");
+      await hosts.nth(1).waitFor({ state: "attached" });
+      await hosts.evaluateAll(slots => {
         for (const host of slots) {
           const card = document.createElement("section");
           card.style.height = host.getAttribute("data-coin-slot") === "position" ? "87.125px" : "128px";
           host.append(card);
         }
       });
+    };
+    if (pool) {
+      await page.locator(trade + " > button").first().waitFor({ timeout: 30_000 });
+      await showCards();
     }
     // Paint the phone risk skeleton even if the market response would arrive in one frame.
     const market = Promise.withResolvers<void>();
@@ -188,6 +193,7 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
       await loading.waitFor({ state: "hidden", timeout: 30_000 });
     }
     await page.locator(trade + " > button").first().waitFor({ timeout: 30_000 });
+    if (pool) await showCards();
     const early = await targets();
     await page.locator("[data-kline-plot] canvas").first().waitFor({ state: "attached", timeout: 30_000 });
     if (docked) await page.locator('[data-check-verdict="pending"]').waitFor({ state: "hidden", timeout: 30_000 });
