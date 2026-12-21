@@ -36,7 +36,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
       }
       if (specifier === "next/server" && context.parentURL?.includes("/(social)/feed/")) {
         return localModule(`export async function connection() {}
-          export function after(run) { ${at}.finished.push(run); }`);
+          export function after(run) { if (run.name === "markHomeServed") ${at}.finished.push(run); else void run(); }`);
       }
       if (specifier === "#web/lib/server-config.ts" && context.parentURL?.endsWith("/launches-read.ts")) {
         return localModule(`export function webConfig() { return { legacyDevHomeBoard: ${at}.legacyBoard, relay: { devHomeBoard: ${at}.publisher } }; }`);

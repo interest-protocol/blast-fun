@@ -10,6 +10,7 @@ import { AppHomeScreen } from "#web/components/social/app-home/AppHomeScreen.tsx
 import { type AppHomePrefs, APP_HOME_PREFS_COOKIE, isFollowingLink, LAUNCHES_WINDOW, parseAppHomePrefs, withFollowingLink } from "#web/components/social/app-home/app-home-model.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
+import { homeSnapshot } from "#web/lib/backend-api/home-snapshot.ts";
 import { readAppHomeFromBackend } from "#web/lib/backend-api/launches-read.ts";
 
 // Home's title is the brand alone (FEATURE-MAP §0.3). `/` serves this page, so `/` is its address.
@@ -19,8 +20,10 @@ export async function generateMetadata({ searchParams }: Readonly<{ searchParams
 
 /** Bound the first board read independently of the relay's longer retry budget. */
 const SEED_BUDGET_MS = 1_000;
-// Only wait for warm results. Slow rankings fall through to the browser query.
-const TOP_TEN_BUDGET_MS = 180;
+// On expanded desktop, give both reads one deadline. Leave time for
+// transfer and paint, even if the separate Launches publisher is slow.
+const TOP_ROWS_BUDGET_MS = 420;
+const launches = homeSnapshot((signal, source) => readAppHomeFromBackend(LAUNCHES_WINDOW, signal, source));
 
 const requestNow = cache((): number => Date.now());
 
@@ -88,22 +91,19 @@ async function HomeBoard({ params, phoneOnly }: Readonly<{ params: Awaited<Refer
 }
 
 async function launchBoard(personal: boolean, top: boolean) {
+  const request = await headers();
+  const deadline = AbortSignal.timeout(top ? TOP_ROWS_BUDGET_MS : SEED_BUDGET_MS);
   const [initial, seeds] = await Promise.all([
-    personal ? null : seedRead("app-home", (signal) => readAppHomeFromBackend(LAUNCHES_WINDOW, signal)),
-    top ? topTenSeed() : null,
+    personal ? null : seedRead("app-home", () => launches(request, after), deadline),
+    top ? topRows(request, deadline) : null,
   ]);
   return { initial, nowMs: requestNow(), seeds };
 }
 
-async function topTenSeed() {
-  const deadline = AbortSignal.timeout(TOP_TEN_BUDGET_MS);
-  const [{ homeSeedState, topTenQuery }, { readTrendingFromBackend }] = await Promise.all([
-    import("#web/components/social/app-home/home-seeds.ts"),
-    import("#web/lib/backend-api/social-reads.ts"),
-  ]);
+async function topRows(request: Headers, deadline: AbortSignal) {
+  const { topTen, query, homeSeedState } = await import("./top-rows.ts");
   if (deadline.aborted) return null;
-  const query = topTenQuery();
-  const trending = await seedRead("trending", (signal) => readTrendingFromBackend(query, signal), deadline);
+  const trending = await seedRead("trending", () => topTen(request, after), deadline);
   return homeSeedState({ trending: trending && { query, page: trending }, posts: null }, requestNow());
 }
 

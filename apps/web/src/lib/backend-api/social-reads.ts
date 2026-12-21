@@ -10,11 +10,11 @@ import { withoutTestPosts } from "#web/lib/test-launches.ts";
 import { socialWalletPagePath, socialWalletPageSchema } from "@blast/core/web/contracts/wallet-page.ts";
 import { intervalFor } from "#web/components/social/profile/wallet-interval.ts";
 import type { WalletPageAnswer } from "#web/components/social/profile/wallet-page-client.ts";
-import { readPrivateBackendPage } from "./private-page-read.ts";
+import { readPrivateBackendPage, type BackendPageReadDependencies } from "./private-page-read.ts";
 
 /** Only HTTP adaptation lives here; Bun owns visibility, clocks, account materialization and SQL. */
-async function socialRead<Result>(path: string, signal?: AbortSignal): Promise<Result | null> {
-  const response = await readPrivateBackendPage(path, undefined, signal);
+async function socialRead<Result>(path: string, signal?: AbortSignal, source?: BackendPageReadDependencies): Promise<Result | null> {
+  const response = await readPrivateBackendPage(path, source, signal);
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("Social backend read unavailable.");
   return await response.json() as Result;
@@ -48,8 +48,8 @@ export function readProfileCallsFromBackend(callsign: string): Promise<SocialPro
  * contract; test coins are still in, because each tree's first page drops them from its own rows
  * (`homeSeedState`). Null when the backend answers otherwise.
  */
-export async function readTrendingFromBackend(query: HomeQuery, signal?: AbortSignal): Promise<HomeCoinsPage | null> {
-  const parsed = homeCoinsPageReadSchema.safeParse(await socialRead<unknown>(withHomeDiscoverDetails(socialHomePath(query)), signal));
+export async function readTrendingFromBackend(query: HomeQuery, signal?: AbortSignal, source?: BackendPageReadDependencies): Promise<HomeCoinsPage | null> {
+  const parsed = homeCoinsPageReadSchema.safeParse(await socialRead<unknown>(withHomeDiscoverDetails(socialHomePath(query)), signal, source));
   return parsed.success ? parsed.data as HomeCoinsPage : null;
 }
 

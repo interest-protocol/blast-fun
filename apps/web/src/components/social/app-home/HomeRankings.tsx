@@ -1,6 +1,7 @@
 "use client";
 
 import clsx from "clsx";
+import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { useEffect, useState, useRef, type Ref } from "react";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 import { ListIcon } from "#web/components/blast-ui/kit/icons.tsx";
@@ -23,6 +24,28 @@ import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
 import { useTrendingPage } from "./use-trending-page.ts";
 import styles from "./AppHomeScreen.module.css";
 
+// Chrome records the text paint even before hydration. On Dev, #home-timing
+// exposes the buffered first paint for Top 10 without sending any telemetry.
+const cardTiming = SITE_ORIGIN === "https://dev.blast.fun" ? { elementtiming: "home-card" } : {};
+
+function observeHomePaint() {
+  if (!("elementtiming" in cardTiming) || location.hash !== "#home-timing" ||
+    !window.PerformanceObserver?.supportedEntryTypes.includes("element")) return;
+  const observer = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) {
+      if (!("identifier" in entry) || entry.identifier !== "home-card" ||
+        !("element" in entry) || !(entry.element instanceof Element)) continue;
+      const row = entry.element.closest("nav");
+      if (!row?.isConnected) continue;
+      row.dataset.firstCardMs = String(Math.round(entry.startTime));
+      observer.disconnect();
+      break;
+    }
+  });
+  observer.observe({ type: "element", buffered: true });
+  return () => observer.disconnect();
+}
+
 type Rankings = Readonly<{ nowMs: number; trading: boolean; live: boolean }>;
 type Strip = Readonly<{ strip?: Ref<HTMLElement> }>;
 
@@ -41,6 +64,7 @@ export function HomeStrip(ranking: Rankings) {
   const strip = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
   const [paused, setPaused] = useState(false);
+  useEffect(observeHomePaint, []);
   useEffect(() => {
     if (reduced || paused) return;
     const timer = window.setInterval(() => {
@@ -112,7 +136,7 @@ function Leader({ coin, rank, metrics }: { coin: AppHomeCoin; rank: number; metr
   const trades = windowTrades(coin, figures, "24h")?.total;
   return <span className={styles.rankItem}>
     <IntentLink href={homeCoinHref(coin) ?? coinPagePath(coin.coin_type)}>
-      <span>#{rank}</span>
+      <span {...cardTiming}>#{rank}</span>
       <Tile size="sm" symbol={coin.symbol} toneKey={coin.coin_type} src={coin.icon_url} face decorative />
       <span className={styles.rankInfo}>
         <b dir="auto"><Ticker bare symbol={coin.symbol} /></b>
