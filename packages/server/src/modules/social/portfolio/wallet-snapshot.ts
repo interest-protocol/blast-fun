@@ -17,12 +17,15 @@ type Snapshot = Readonly<{
 /** Public chain data only. Attribution, viewer state and present balances never share this cache. */
 export function walletSnapshotReader(chain: () => ReadableDatabase, now: () => number) {
   const cache = createReadCache<Snapshot>(60_000, 8, now);
-  return (address: string) => cache.read(address, async () => {
+  return (address: string) => cache.read(address, async (ageFrom) => {
     const read_at_ms = now();
     const db = chain();
     const month = walletIntervalSchema.parse(await walletInterval(db, address, "1m", read_at_ms));
     const { checkpoint, as_of_ms } = month.pnl.wallet_sync;
     if (!checkpoint || !as_of_ms || !month.start_ms) return { read_at_ms, month, direct: null, routes: null };
+    // A ready balance is stale 120 seconds after its checkpoint. Age
+    // the one-minute cache early when half that budget is already gone.
+    if (month.pnl.wallet_sync.status === "ready") ageFrom(as_of_ms + 60_000);
     // A missing projection leaves just that source to the ordinary browser path.
     // No archive call on speculative page loads, even when the index is behind.
     const [direct, routes] = await Promise.all([

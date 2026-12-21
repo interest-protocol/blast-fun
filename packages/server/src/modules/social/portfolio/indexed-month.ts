@@ -57,6 +57,10 @@ function readPosition(row: Row, address: string, previous: number, ordinal: bigi
   return trade && trade.checkpoint === cp ? { cp, order, trade } : null;
 }
 
+function validTime(ms: number, time: number, sameCheckpoint: boolean) {
+  return ms > 0 && (sameCheckpoint ? ms === time : ms <= time);
+}
+
 function decodeMonth(rows: readonly Row[], address: string, cut: number, start: number, end: number, floor: number) {
   const trades: RoutedReceipt[] = [];
   const seen = new Set<string>();
@@ -69,7 +73,7 @@ function decodeMonth(rows: readonly Row[], address: string, cut: number, start: 
     if (!position || seen.has(position.trade.digest)) return null;
     const { cp, order, trade } = position;
     const ms = Date.parse(trade.timestamp);
-    if (!(ms <= time)) return null;
+    if (!validTime(ms, time, cp === previous)) return null;
     if (ms <= start) return { address, through: cut, after_ms: ms, trades };
     if (cp === floor || trades.length >= MAX_ROWS) return null;
     previous = cp;

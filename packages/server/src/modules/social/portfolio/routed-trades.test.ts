@@ -375,6 +375,14 @@ test("the indexed month requires a contiguous owner range, correct payer and com
   older.digest = "11111111111111111111111111111112";
   older.effects.checkpoint.sequenceNumber = 21;
   older.effects.timestamp = new Date(ms - 5000).toISOString();
+  for (const cp of [42, 49]) {
+    older.effects.checkpoint.sequenceNumber = cp;
+    const bad = { ...position, ordinal: "2", checkpoint: String(cp), proof: older };
+    assert.equal(await (cp === 49 ? read(bad) : read(position, bad)), null);
+  }
+  older.effects.checkpoint.sequenceNumber = 21;
+  const epoch = { ...older, effects: { ...older.effects, timestamp: new Date(0).toISOString() } };
+  assert.equal(await read({ ...position, checkpoint: "21", proof: epoch }), null);
   const anchored = await read({ ...position, floor_cp: "21" }, { ...position, floor_cp: "21", checkpoint: "21", proof: older });
   assert.equal(anchored?.trades.length, 1);
   assert.equal(anchored?.after_ms, ms - 5000);
