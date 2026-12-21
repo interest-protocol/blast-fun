@@ -2,7 +2,7 @@
 
 import { useRecordVisit } from "#web/components/social/history/visits.ts";
 import Link from "next/link";
-import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type RefObject, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HIDDEN_AMOUNT, NO_VALUE, signPct } from "@blast/core/web/format.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CloseIcon, NextIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -65,13 +65,7 @@ function CoinChip({ coin, current, pinned, move, hidden, remove }: ChipProps) {
 
 type RailProps = Readonly<{ coin: RecentCoin; history: Recents; store: ReturnType<typeof recentStore>; compact: boolean }>;
 
-function CoinRail({ coin, history, store, compact }: RailProps) {
-  const [editing, setEditing] = useState(false);
-  const browsing = compact && !editing;
-  const list = useRef<HTMLUListElement>(null);
-  const pin = useRef<HTMLButtonElement>(null);
-  const [edge, setEdge] = useState<"next" | "start" | null>(null);
-  const [error, setError] = useState(false);
+function useCoinDestinations({ coin, history, store }: RailProps, browsing: boolean) {
   const { amountsHidden } = useShellPrefs();
   const { moves, excluded, loading } = useRecentMoves(history.coins, coin.coinType, amountsHidden);
   // Only public results can restore links from an older browser session.
@@ -85,11 +79,16 @@ function CoinRail({ coin, history, store, compact }: RailProps) {
       store.apply({ kind: "exclude", ids: excluded });
     }
   }, [store, history, excluded]);
-  const pinned = history.pin === coin.coinType;
-  const toggle = (pinned ? "Unpin " : "Pin ") + coin.symbol + (pinned ? "" : " first");
+  return { amountsHidden, moves, destinations, waiting };
+}
+
+function ScrollCoins({ list, history, count }: Readonly<{
+  list: RefObject<HTMLUListElement | null>; history: Recents; count: number;
+}>) {
+  const [edge, setEdge] = useState<"next" | "start" | null>(null);
   useEffect(() => {
     const node = list.current;
-    if (!node || browsing) return;
+    if (!node) return;
     const measure = () => {
       const max = node.scrollWidth - node.clientWidth;
       if (max <= 1) setEdge(null);
@@ -105,7 +104,25 @@ function CoinRail({ coin, history, store, compact }: RailProps) {
       observer?.disconnect();
       node.removeEventListener("scroll", measure);
     };
-  }, [history, visible.length, browsing]);
+  }, [list, history, count]);
+  if (!edge) return null;
+  return <IconButton size="xs" aria-label={edge === "next" ? "More recent coins" : "First recent coins"}
+    onClick={() => {
+      const node = list.current;
+      if (node) node.scrollTo({ left: edge === "start" ? 0 : node.scrollLeft + node.clientWidth * 0.8 });
+    }}>{edge === "next" ? <NextIcon /> : <PreviousIcon />}</IconButton>;
+}
+
+function CoinRail(props: RailProps) {
+  const { coin, history, store, compact } = props;
+  const [editing, setEditing] = useState(false);
+  const browsing = compact && !editing;
+  const list = useRef<HTMLUListElement>(null);
+  const pin = useRef<HTMLButtonElement>(null);
+  const [error, setError] = useState(false);
+  const { amountsHidden, moves, destinations, waiting } = useCoinDestinations(props, browsing);
+  const pinned = history.pin === coin.coinType;
+  const toggle = (pinned ? "Unpin " : "Pin ") + coin.symbol + (pinned ? "" : " first");
   return <nav className={styles.row} aria-label="Recent coins" data-browsing={browsing || undefined}>
     {compact && <KitButton className={styles.manage} variant="text" size="sm"
       aria-label={editing ? "Done editing recent coins" : "Recent coins, edit"} aria-expanded={editing}
@@ -127,11 +144,7 @@ function CoinRail({ coin, history, store, compact }: RailProps) {
             setError(!store.apply({ kind: "remove", type: item.coinType }));
           }} />)}
     </ul>
-    {!browsing && edge && <IconButton size="xs" aria-label={edge === "next" ? "More recent coins" : "First recent coins"}
-      onClick={() => {
-        const node = list.current;
-        if (node) node.scrollLeft = edge === "start" ? 0 : node.scrollLeft + node.clientWidth * 0.8;
-      }}>{edge === "next" ? <NextIcon /> : <PreviousIcon />}</IconButton>}
+    {!browsing && <ScrollCoins list={list} history={history} count={destinations.length} />}
     {error && <span role="alert" className={styles.warning}>Enable device storage to save changes.</span>}
   </nav>;
 }
