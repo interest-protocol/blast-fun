@@ -155,14 +155,14 @@
 }
 
 /* Scale the quote and its empty line together in the plain column and the Quick Buy grid. */
-[data-desktop-home] .row :global(.lr-end)[data-cap] { --quote-line: 1.25rem; }
+[data-desktop-home] .row :global(.lr-end)[data-cap]::after,
 [data-desktop-home] .row :global(.lr-end)[data-cap] > :is(:global(.lr-mc), :global(.k-delta)) {
-  line-height: var(--quote-line);
+  line-height: 1.25rem;
 }
 [data-desktop-home] .row :global(.lr-end)[data-cap][data-change="false"]::after {
   content: "";
   grid-row: 2;
-  block-size: var(--quote-line);
+  block-size: 1lh;
 }
 
 [data-desktop-home] .row:global(.lr2) {
