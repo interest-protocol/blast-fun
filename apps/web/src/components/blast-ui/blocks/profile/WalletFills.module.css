@@ -2,7 +2,8 @@
 .list { margin: 0; padding: 0; list-style: none; }
 .head, .summary, .detail { font-size: .8125rem; color: var(--muted); line-height: 1.25rem; }
 .head { display: flex; justify-content: space-between; align-items: center; min-height: 2.5rem; padding-inline-end: calc(.75rem + 3rem); font-weight: 550; }
-.head > :first-child { margin: 0; color: var(--ink); font-size: .9375rem; font-weight: 700; }
+.count { display: flex; flex-wrap: wrap; align-items: center; }
+.count h2 { margin: 0; color: var(--ink); font-size: .9375rem; font-weight: 700; }
 .row, .head { padding-inline-start: .75rem; }
 .row { padding-inline-end: .75rem; }
 @media (max-width: 760px) {
@@ -36,9 +37,7 @@
 
 .pair { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .pair span { min-width: 0; }
-.receipt { content-visibility: auto; contain-intrinsic-block-size: auto 4.25rem; }
 .proof { padding-inline: .5rem; color: var(--muted); font-size: .8125rem; background: var(--raised); border-radius: var(--rd-m); }
-.wrap { scroll-margin-block-start: 5rem; }
 .value span { overflow-wrap: anywhere; }
 .filters { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
 .filters > span { min-width: 0; max-width: 14rem; }

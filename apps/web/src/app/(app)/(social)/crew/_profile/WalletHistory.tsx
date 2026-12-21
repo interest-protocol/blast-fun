@@ -20,10 +20,10 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyActivity, ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { receiptTimeline, loadedGas } from "#web/components/blast-ui/blocks/profile/wallet-research.ts";
 import { ReceiptList } from "#web/components/blast-ui/blocks/profile/WalletFills.tsx";
-import { fetchReceiptBundle, fetchRoutedTrades, fetchWalletTrades, routedWindow } from "#web/components/social/profile/wallet-trades.ts";
+import { fetchRoutedTrades, fetchWalletTrades, routedWindow } from "#web/components/social/profile/wallet-trades.ts";
 
-import { clearHistory, joinHistory, reserveHistoryRead } from "#web/components/social/profile/route-history.ts";
-import { WalletRouteLoader } from "./WalletRouteLoader.tsx";
+import { reserveHistoryRead } from "#web/components/social/profile/route-history.ts";
+import { useEndReached } from "#web/lib/use-end-reached.ts";
 
 const sources = [{ value: "blast", label: "Blast" }, { value: "combined", label: "+ Swaps", "aria-label": "Blast + routed swaps" }] as const;
 const paging = {
@@ -49,7 +49,6 @@ function useReceipts({ address, cut, month, seed }: Props, combined: boolean) {
   }, client);
   const routeKey = [...queryKeys.wallets.read(address, "routed-trades"), cut ?? "latest", month ? "month" : "page"];
   const starts = useRef<number[]>([]);
-  const manual = useRef<string | undefined>(undefined);
   const routes = useInfiniteQuery({
     ...paging,
     enabled: combined,
@@ -59,29 +58,11 @@ function useReceipts({ address, cut, month, seed }: Props, combined: boolean) {
     networkMode: "always",
     queryFn: async ({ pageParam, signal }) => {
       if (cut) await reserveHistoryRead(starts.current, signal);
-      try {
-        if (month && cut && !pageParam && manual.current !== address + "." + cut) {
-          const bundle = await fetchReceiptBundle(address, cut, signal);
-          signal.throwIfAborted();
-          return bundle;
-        }
-        const page = await fetchRoutedTrades(address, pageParam, signal, cut);
-        signal.throwIfAborted();
-        return joinHistory(client, pageParam, page);
-      } catch (error) {
-        if (hidden(error)) clearHistory(client);
-        throw error;
-      }
+      return fetchRoutedTrades(address, pageParam, signal, cut);
     },
     getNextPageParam: (page, _pages, _param, params) => page.next && !params.includes(page.next) ? page.next : null,
   }, client);
-  const cancel = () => { void client.cancelQueries({ queryKey: routeKey, exact: true }); };
-  function retrySwaps() {
-    // Older servers and malformed bundles still allow a user-started single page.
-    if (month && cut) manual.current = address + "." + cut;
-    void routes.refetch();
-  }
-  return { direct, routes, combined, cancel, retrySwaps, directHidden: hidden(direct.error), routeHidden: hidden(routes.error) };
+  return { direct, routes, combined, directHidden: hidden(direct.error), routeHidden: hidden(routes.error) };
 }
 
 function hidden(error: unknown) {
@@ -99,61 +80,61 @@ function receiptWindow({ direct, routes, combined, directHidden, routeHidden }: 
   const more = !directHidden && direct.hasNextPage && (start == null || Number(fills.at(-1)?.timestamp_ms) > start);
   const older = routed.more && routes.hasNextPage;
   const waiting = direct.isPending || (combined && routes.isPending);
-  const head = routes.data?.pages[0];
-  const indexed = head && "indexedPages" in head && typeof head.indexedPages === "number" ? head.indexedPages : undefined;
-  return { groups, more, older, waiting, routed, indexed };
+  // Advance the stream whose unread trades might appear first. Keep
+  // older rows buffered so a busy coin cannot push them down mid-scroll.
+  const blastEdge = more ? Number(fills.at(-1)?.timestamp_ms ?? Infinity) : -Infinity;
+  const lastSwap = routed.trades.at(-1);
+  const swapEdge = older ? lastSwap ? Date.parse(lastSwap.timestamp) : Infinity : -Infinity;
+  const next = older && (!more || swapEdge > blastEdge) ? routes : direct;
+  const edge = Math.max(blastEdge, swapEdge);
+  const visible = waiting ? [] : groups.filter(group => group.time >= edge);
+  return { groups: visible, more: more || older, waiting, routed, next };
 }
 
-function ReceiptStatus({ direct, routes, combined, retrySwaps, directHidden, routeHidden }: Sources) {
+function ReceiptStatus({ direct, routes, combined, directHidden, routeHidden }: Sources) {
   return <>
     {directHidden && <p className={research.note}>Trade history unavailable.</p>}
     {combined && routeHidden && <p className={research.note}>Swap history unavailable.</p>}
     {!directHidden && direct.isError && !direct.data && <ProfileListEnd>Blast trades unavailable. <KitButton size="sm" onClick={() => void direct.refetch()}>Retry trades</KitButton></ProfileListEnd>}
-    {combined && !routeHidden && routes.isError && !routes.data && <ProfileListEnd>Swap history unavailable. <KitButton size="sm" onClick={retrySwaps}>Retry swaps</KitButton></ProfileListEnd>}
+    {combined && !routeHidden && routes.isError && !routes.data && <ProfileListEnd>Swap history unavailable. <KitButton size="sm" onClick={() => void routes.refetch()}>Retry swaps</KitButton></ProfileListEnd>}
   </>;
 }
 
-function RoutePages({ queries, scope }: Readonly<{ queries: Sources; scope: Props }>) {
-  const { routes } = queries;
-  async function next() {
-    const result = await routes.fetchNextPage({ cancelRefetch: false });
-    if (!result.isError) return result.data?.pages;
-    return undefined;
-  }
-  return <WalletRouteLoader key={[scope.address, scope.cut, scope.start, scope.end].join(".")}
-    pin={scope.pin} pages={routes.data?.pages ?? []} start={scope.start} end={scope.end}
-    busy={routes.isFetching} failed={routes.isFetchNextPageError} next={next} cancel={queries.cancel} />;
-}
-
-function RouteCoverage({ routed, groups, indexed }: Pick<ReturnType<typeof receiptWindow>, "routed" | "groups"> & { indexed?: number }) {
+function RouteCoverage({ routed, groups }: Pick<ReturnType<typeof receiptWindow>, "routed" | "groups">) {
   if (!routed.checked && !routed.stalled && !routed.reachedStart && !routed.skipped) return null;
   return <div className={research.proof}>
     <KitPopover>
       <KitPopoverTrigger render={<IconButton size="sm" hit aria-label="Swap coverage"><InfoIcon /></IconButton>} />
       <KitPopoverNote label="Swap coverage" align="start">
         <div>One router · Outside PnL and holdings</div>
-        {!!indexed && <div>Includes saved receipts</div>}
         <div>{routed.trades.length} swaps · {routed.checked} checked</div>
         {routed.external > 0 && <div>{routed.external} delivered elsewhere</div>}
         {routed.unknown > 0 && <div>{routed.unknown} recipient unknown</div>}
         {routed.extra > 0 && <div>{routed.extra} extra credits</div>}
         {routed.outside > 0 && <div>{routed.outside} outside cutoff</div>}
+        {routed.reachedStart && <div>Start reached</div>}
         <div>{loadedGas(groups)}</div>
       </KitPopoverNote>
     </KitPopover>
     {routed.stalled && <span>History incomplete</span>}
     {routed.skipped > 0 && <span>{routed.skipped} skipped</span>}
-    {routed.reachedStart && <span>Start reached</span>}
   </div>;
 }
 
-function OlderTrades({ direct, pin }: Readonly<{ direct: Sources["direct"]; pin: Props["pin"] }>) {
-  return <ProfileListEnd>
-    <KitButton size="sm" loading={direct.isFetchingNextPage} loadingLabel="Loading older trades"
-      disabled={direct.isFetching} onClick={() => { pin?.(); void direct.fetchNextPage(); }}>
-      {direct.isFetchNextPageError ? "Retry older trades" : "Older trades"}
-    </KitButton>
-  </ProfileListEnd>;
+function ReceiptEnd({ next, pin }: Readonly<{ next: Sources["direct"] | Sources["routes"]; pin: Props["pin"] }>) {
+  const grow = () => {
+    pin?.();
+    void next.fetchNextPage({ cancelRefetch: false });
+  };
+  const failed = next.isFetchNextPageError;
+  const marker = useEndReached(next.isFetching || failed ? null : grow, next.data?.pages.length ?? 0, 480, undefined, true);
+  // A sparse page or a coin filter can leave too few trades to scroll.
+  return <div ref={marker}>
+    <ProfileListEnd>
+      <KitButton size="sm" loading={next.isFetchingNextPage} loadingLabel="Loading more trades"
+        disabled={next.isFetching} onClick={grow}>{failed ? "Retry" : "Load more"}</KitButton>
+    </ProfileListEnd>
+  </div>;
 }
 
 function EmptyReceipts({ combined, more, routed }: Readonly<{
@@ -190,19 +171,16 @@ export function WalletHistory(props: Props) {
   const { source, picker } = useSource(props);
   const queries = useReceipts(props, source === "combined");
   const { direct, routes, combined } = queries;
-  const { groups, more, older, waiting, routed, indexed } = receiptWindow(queries, props);
+  const { groups, more, waiting, routed, next } = receiptWindow(queries, props);
   const listKey = [address, source, props.cut, props.start, props.end, queries.directHidden, queries.routeHidden].join(".");
   const loaded = receiptsLoaded(queries, waiting);
   return <>
-    <ReceiptList preview={!!props.seed} scope={listKey} icons={props.icons} groups={groups} address={address} source={picker} more={!loaded || more || older}>
+    <ReceiptList scope={listKey} icons={props.icons} groups={groups} address={address} source={picker} more={!loaded || more}
+      coverage={combined && !queries.routeHidden && routes.data && <RouteCoverage routed={routed} groups={groups} />}>
       {waiting && <PendingReceipts hasTrades={groups.length > 0} label={direct.isPending ? "Loading trades" : "Checking swap receipts"} />}
       <ReceiptStatus {...queries} />
-      {combined && !queries.routeHidden && routes.data && <div className={research.routeTools}>
-        {older && <RoutePages queries={queries} scope={props} />}
-        <RouteCoverage indexed={indexed} routed={routed} groups={groups} />
-      </div>}
     </ReceiptList>
-    {loaded && !groups.length && <EmptyReceipts combined={combined} more={more || older} routed={routed} />}
-    {more && <OlderTrades direct={direct} pin={props.pin} />}
+    {loaded && !groups.length && <EmptyReceipts combined={combined} more={more} routed={routed} />}
+    {more && !waiting && <ReceiptEnd key={listKey + (next === direct ? ".blast" : ".swaps")} next={next} pin={props.pin} />}
   </>;
 }

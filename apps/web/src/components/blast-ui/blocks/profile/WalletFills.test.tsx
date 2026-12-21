@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BLAST_V1_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
-const dom = installTestDom();
+installTestDom();
 const { ReceiptList, RoutedFills, WalletFills } = await import("./WalletFills.tsx");
 
 const buy = {
@@ -93,14 +93,13 @@ test("overlap adds route evidence once without hiding sibling fills", () => {
   assert.equal(page.match(/Delivered/g)?.length, 2);
 });
 
-test("deep receipt history bounds rendered rows and keeps the oldest range reachable", () => {
+test("deep receipt history bounds rendered rows without a page picker", () => {
   const routes = Array.from({ length: 205 }, (_, i) => ({
     ...routed, digest: String(i).padStart(44, "A"), timestamp: new Date(Date.UTC(2026, 0, 1) - i * 60_000).toISOString(),
   }));
   const page = renderToStaticMarkup(<ReceiptList groups={receiptTimeline([], routes)} address={routed.payer} />);
-  assert.equal(page.match(/The payer received none/g)?.length, 100);
-  assert.match(page, /2025-12-31 UTC">201–205 · 31 Dec/);
-  assert.match(page, /2026-01-01 UTC"[^>]*>1–100 · 1 Jan/);
+  assert.equal(page.match(/The payer received none/g)?.length, 12);
+  assert.doesNotMatch(page, /<select/);
 });
 
 test("a router output without a balance credit never implies a transfer or a position", () => {
@@ -135,7 +134,7 @@ test("filtering by type preserves sibling fills, separates lookalikes and omits 
   assert.match(page, /All coins/);
 });
 
-test("a missing coin clears its filter and older range before it returns", async t => {
+test("a missing coin clears its filter before it returns", async t => {
   const mount = document.body.appendChild(document.createElement("main"));
   mount.setAttribute("data-blast-ui", "");
   const root = createRoot(mount);
@@ -147,11 +146,6 @@ test("a missing coin clears its filter and older range before it returns", async
   const render = async (many: boolean) => act(async () => root.render(
     <ReceiptList groups={receiptTimeline([buy], many ? rows : [])} address={routed.payer} />,
   ));
-  const choose = async (index: number, value: string) => act(async () => {
-    const field = mount.querySelectorAll("select")[index]!;
-    field.value = value;
-    field.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-  });
   await render(true);
   const picker = mount.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
   await act(async () => {
@@ -166,10 +160,9 @@ test("a missing coin clears its filter and older range before it returns", async
   assert.ok(item);
   assert.ok(item.querySelector('svg[role="img"]'));
   await act(async () => item.click());
-  await choose(0, "100");
-  assert.equal(mount.querySelectorAll("li details").length, 1);
+  assert.equal(mount.querySelectorAll("li details").length, 12);
   await render(false);
   await render(true);
   assert.equal(mount.querySelector('button[aria-haspopup="menu"]')?.textContent, "All coins");
-  assert.equal(mount.querySelector("select")?.value, "0");
+  assert.equal(mount.querySelector("select"), null);
 });
