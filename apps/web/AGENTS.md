@@ -48,10 +48,25 @@ template to copy:
 Before the PR, show desktop and 390px phone with realistic data, empty and
 full, beside Create vesting, and confirm alignment and that nothing shifts.
 
-For shared UI, list the data states that change the presentation and verify
-each one. Two coins can exercise the same state. For wallet groups, compare
-one-way, two-way and mixed payments in the diagram, header and wallet list.
-Cover the distinction in a regression test when fixing an inconsistency.
+## Component consistency
+
+Apply this to every component, from a shared button to a single screen’s
+dialog, including changes to styles, copy or the data that selects a view.
+
+1. Before editing, trace the callers and list what changes the visible result
+   or available actions. Two coins, accounts or records that render the same
+   way cover one state. Include differences within populated data, such as
+   incoming and outgoing transfers or one-way, two-way and mixed wallet groups.
+2. Share rendering for equivalent cases. Keep hierarchy, color meanings,
+   alignment and controls consistent across variants. Explain any intentional
+   difference. When fixing a mismatch, add a regression test that exercises
+   both the missed case and the case that already worked.
+3. Compare each distinct presentation on phone and desktop in both themes.
+   Check the live page and use labeled catalog examples or fixtures for
+   hard-to-reach states. For wallet groups, compare the diagram, header and
+   wallet list. Record each state, evidence and any gaps in the PR.
+4. The independent reviewer checks the list against the affected code paths
+   and holds approval for missing coverage or unexplained differences.
 
 ## Check visual changes in the dev catalog
 

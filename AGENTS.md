@@ -6,6 +6,13 @@
 trader came to see or do. Give it the most space and visual priority.
 Decide what they should see second and third.
 
+**Every UI component follows the same rule**, including components used on
+one screen. Before editing, identify affected callers, variants and data
+states across routes and product versions. Fix equivalent presentations
+together. Follow the [component checks](apps/web/AGENTS.md#component-consistency)
+for implementation and review. Withhold approval if the PR lacks evidence
+for any affected presentation or a regression test for an inconsistency fix.
+
 - Keep frequent actions one tap away. Keep costs, risks, blockers and the
   next action visible. Put secondary facts a short scroll away or behind
   a clearly labeled control.
