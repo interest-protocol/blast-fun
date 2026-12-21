@@ -1,7 +1,8 @@
 "use client";
 
+import type { ReceiptSeed } from "#web/components/social/profile/wallet-snapshot.ts";
 import { useRecordVisit } from "#web/components/social/history/visits.ts";
-import { lazy, useState, type ReactNode } from "react";
+import { lazy, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { shortAddress } from "@blast/core/web/format.ts";
@@ -86,13 +87,13 @@ export function ActivityTabs({ section, select, children }: Activity & Readonly<
   </>;
 }
 
-type RecordProps = Readonly<{ month?: WalletInterval; address: string; nowMs: number; page: Loadable<SocialWalletPage>; retry: () => void }>;
+type RecordProps = Readonly<{ receipts?: ReceiptSeed; readAt?: number; month?: WalletInterval; address: string; nowMs: number; page: Loadable<SocialWalletPage>; retry: () => void }>;
 type PanelProps = RecordProps & Readonly<{
   section: Section; period: ResearchPeriod; pnl?: Omit<SocialPnl, "period">;
   start?: number | null; failed: boolean; hidden: boolean; pin: () => void;
 }>;
 
-function WalletPanel({ section, address, hidden, nowMs, page, retry, pnl, start, period, failed, pin }: PanelProps) {
+function WalletPanel({ receipts, section, address, hidden, nowMs, page, retry, pnl, start, period, failed, pin }: PanelProps) {
   if (section === "launches") return <WalletLaunches address={address} />;
   if (hidden) return <ProfileListNote>Amounts hidden</ProfileListNote>;
   const wallet = page.status === "ready" ? page.value : undefined;
@@ -103,7 +104,7 @@ function WalletPanel({ section, address, hidden, nowMs, page, retry, pnl, start,
     if (!wallet) return <SkeletonRows label="Checking public account" count={3} />;
     return <PublicCalls address={address} nowMs={nowMs} />;
   }
-  if (section === "trades") return <TradePanel pin={pin} address={address} nowMs={nowMs} period={period} pnl={pnl} start={start} failed={failed} />;
+  if (section === "trades") return <TradePanel receipts={receipts} pin={pin} address={address} nowMs={nowMs} period={period} pnl={pnl} start={start} failed={failed} />;
   const coins = page.status === "error" ? null : wallet?.coins;
   return <>
     {section === "cards" && !pnl && !failed && <SkeletonRows label="Loading cards" count={3} />}
@@ -126,12 +127,12 @@ function PublicCalls({ address, nowMs }: Pick<RecordProps, "address" | "nowMs">)
   return <WalletCalls key={callsign} callsign={callsign} nowMs={nowMs} showScope />;
 }
 
-function TradePanel({ address, nowMs, period, pnl, start, failed, pin }: Pick<PanelProps, "pin" | "address" | "nowMs" | "period" | "pnl" | "start" | "failed">) {
+function TradePanel({ receipts, address, nowMs, period, pnl, start, failed, pin }: Pick<PanelProps, "receipts" | "pin" | "address" | "nowMs" | "period" | "pnl" | "start" | "failed">) {
   if (!pnl && !failed) return <ReceiptSkeleton pendingSource />;
   if (period !== "all" && start == null) return <ProfileListNote>Trade period unavailable.</ProfileListNote>;
   return <>
     {!pnl?.wallet_sync.checkpoint && <ProfileListNote>Latest activity · PnL cutoff unavailable</ProfileListNote>}
-    <WalletHistory month={period === "1m"} icons={new Map(pnl?.assets.map(asset => [asset.coin_type, asset.icon_url]))}
+    <WalletHistory seed={receipts} month={period === "1m"} icons={new Map(pnl?.assets.map(asset => [asset.coin_type, asset.icon_url]))}
       pin={pin} address={address} cut={pnl?.wallet_sync.checkpoint ?? undefined} start={start} end={pnl?.wallet_sync.as_of_ms} />
     {period === "all" && <SaleHistory address={address} nowMs={nowMs} />}
   </>;
@@ -140,7 +141,8 @@ function TradePanel({ address, nowMs, period, pnl, start, failed, pin }: Pick<Pa
 function WalletRecord(props: RecordProps) {
   const [section, select] = useState<Section>("trades");
   const content = useWalletContent(props, section);
-  return <div className={styles.overview}>
+  const hydrated = useHydrated();
+  return <div className={styles.overview} hidden={!!props.receipts && !hydrated} data-wallet-preview={props.receipts ? "" : undefined}>
     {content.summary}
     <ActivityTabs section={section} select={select}>{content.panel}</ActivityTabs>
   </div>;
@@ -159,7 +161,7 @@ function useWalletInterval({ address, nowMs, month }: Pick<RecordProps, "address
 export const publicWalletPeriod = "1m";
 
 /** Both entry points keep filters, receipts and the header on one snapshot. */
-export function useWalletContent({ address, nowMs, page, retry, month }: RecordProps, section: Section, inline = false) {
+export function useWalletContent({ address, nowMs, page, retry, month, receipts, readAt }: RecordProps, section: Section, inline = false) {
   const hidden = useAmountsHidden();
   const initialPeriod = inline ? "all" : publicWalletPeriod;
   const [period, setPeriod] = useState<ResearchPeriod>(initialPeriod);
@@ -171,18 +173,18 @@ export function useWalletContent({ address, nowMs, page, retry, month }: RecordP
     setPinned(undefined);
     setPeriod(initialPeriod);
   }
-  // The server can preload the month, but only the device knows whether to show it.
+  // A validated public snapshot can paint behind the shell's device privacy guard.
   const hydrated = useHydrated();
-  const interval = useWalletInterval({ address, nowMs, month }, period, hydrated && !hidden && previous === address);
+  const interval = useWalletInterval({ address, nowMs: readAt ?? nowMs, month }, period, hydrated && !hidden && previous === address);
   const wallet = page.status === "ready" ? page.value : undefined;
-  const slice = hydrated && period !== "all" && interval.isSuccess ? interval.data : undefined;
+  const slice = (hydrated || receipts) && period !== "all" && interval.isSuccess ? interval.data : undefined;
   const pnl = period === "all" ? pinned ?? wallet?.pnl : slice?.pnl;
   const failed = period === "all" ? !pinned && page.status === "error" : interval.isError;
   return {
     summary: <WalletSummary period={period} change={setPeriod} hidden={hidden} failed={failed} pnl={pnl}
       address={inline ? address : undefined} start={slice?.start_ms} daily={slice?.daily_usd}
       retry={() => { setPinned(undefined); retry(); if (period !== "all") void interval.refetch(); }} />,
-    panel: <WalletPanel key={address} address={address} page={page} nowMs={nowMs} section={section} period={period}
+    panel: <WalletPanel key={address} receipts={slice === month ? receipts : undefined} address={address} page={page} nowMs={nowMs} section={section} period={period}
       pin={() => { if (period === "all") setPinned(pinned ?? wallet?.pnl); }} start={slice?.start_ms} hidden={hidden} retry={retry} failed={failed} pnl={pnl} />,
   };
 }
@@ -200,8 +202,9 @@ function SaleHistory({ address, nowMs }: Readonly<{ address: string; nowMs: numb
  * address: its PnL in Blast coins, what it holds now, and its indexed trades. Only a public, sharing account's
  * wallet names that account, as Holders does.
  */
-export function WalletView({ address, initial, month, nowMs }: Readonly<{ month?: WalletInterval; address: string; initial: Promise<WalletPageAnswer | null>; nowMs: number }>) {
+export function WalletView({ address, initial, month, nowMs, receipts, readAt }: Readonly<{ receipts?: string; readAt?: number; month?: WalletInterval; address: string; initial: Promise<WalletPageAnswer | null>; nowMs: number }>) {
   const enabled = useHydrated();
+  const seed = useMemo<ReceiptSeed | undefined>(() => receipts ? JSON.parse(receipts) : undefined, [receipts]);
   useRecordVisit({ kind: "wallet", key: address });
   const query = useQuery({
     ...walletPageQuery(address, { answer: initial, nowMs }),
@@ -220,7 +223,7 @@ export function WalletView({ address, initial, month, nowMs }: Readonly<{ month?
       label={`Wallet ${short}`}
     >
       <PnlCardDialog value={props => <CardSheet {...props} publicOnly />}>
-        <WalletRecord key={address} month={month} address={address} nowMs={nowMs} page={loadableOf(query, enabled)} retry={() => void query.refetch()} />
+        <WalletRecord key={address} receipts={seed} readAt={readAt} month={month} address={address} nowMs={nowMs} page={loadableOf(query, enabled)} retry={() => void query.refetch()} />
       </PnlCardDialog>
     </ProfileBoard>
   </>;

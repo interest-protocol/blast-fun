@@ -9,7 +9,7 @@ import { socialFeedPageSchema, type SocialFeedPage } from "@blast/core/web/contr
 import { HOME_FEED_ENDPOINT } from "#web/components/social/feed-client.ts";
 import { withoutTestPosts } from "#web/lib/test-launches.ts";
 import { socialWalletPagePath, socialWalletPageSchema } from "@blast/core/web/contracts/wallet-page.ts";
-import { intervalFor } from "#web/components/social/profile/wallet-interval.ts";
+import { parseWalletSnapshot } from "#web/components/social/profile/wallet-snapshot.ts";
 import type { WalletPageAnswer } from "#web/components/social/profile/wallet-page-client.ts";
 import { readPrivateBackendPage } from "./private-page-read.ts";
 
@@ -39,9 +39,12 @@ export async function readWalletPageFromBackend(address: string, signal?: AbortS
   return parsed.success && parsed.data.address === address ? parsed.data : null;
 }
 
-export async function readWalletMonthFromBackend(address: string, signal: AbortSignal) {
-  const raw = await socialRead<unknown>(socialWalletPagePath(address) + "?research=1m", signal);
-  return intervalFor(address, "1m").safeParse(raw).data;
+export async function readWalletSnapshotFromBackend(address: string, signal: AbortSignal) {
+  const raw = await socialRead<unknown>(socialWalletPagePath(address) + "?research=snapshot", signal);
+  const snapshot = parseWalletSnapshot(raw, address, Date.now());
+  if (!snapshot) return;
+  // Flight transports one JSON string instead of thousands of nested references.
+  return { month: snapshot.month, readAt: snapshot.readAt, receipts: JSON.stringify(snapshot.receipts) };
 }
 
 export function readProfileCallsFromBackend(callsign: string): Promise<SocialProfileCalls | null> {

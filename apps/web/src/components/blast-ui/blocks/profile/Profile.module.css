@@ -222,6 +222,8 @@ label.epAv { cursor: pointer; }
 }
 
 .overview:not([hidden]) { display: contents; }
+/* A server preview is hidden even without CSS or script until the device explicitly shows amounts. */
+[data-blast-ui][data-amounts="shown"] .overview[hidden][data-wallet-preview] { display: contents !important; }
 
 .range { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }
 @media (max-width: 40rem) {
