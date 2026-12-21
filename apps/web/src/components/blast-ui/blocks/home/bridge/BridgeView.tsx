@@ -536,7 +536,7 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
         {route ? (
           <>
             <span className="ws-rtn"><RouteBolt />{route.name}</span>
-            <span className="num ws-rte"><RouteClock />{route.eta}</span>
+            {route.eta ? <span className="num ws-rte"><RouteClock />{route.eta}</span> : null}
           </>
         ) : null}
       </div>

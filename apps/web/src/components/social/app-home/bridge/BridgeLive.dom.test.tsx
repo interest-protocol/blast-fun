@@ -173,6 +173,7 @@ test("signed out, an amount gets Mayan's rate in the board's form: amount, route
     const out = await waitFor(() => /^24\.7\d+$/.test(panel.q("output")?.textContent ?? "") && panel.q("output"), "the quoted SUI");
     assert.equal(out.hasAttribute("data-zero"), false);
     assert.match(panel.q(".ws-rt")?.textContent ?? "", /Fast~35s/);
+    assert.equal(panel.q(".ws-rte")?.textContent, "~35s");
     // The worst case sits on the form, above the button, with no press needed to see it.
     const unit = panel.q(".ws-rows dd img");
     assert.equal(unit?.getAttribute("title"), "SUI");
@@ -401,6 +402,7 @@ test("outbound: direct USDC has no auction refund", async (t) => {
   await panel.click(await waitFor(() => panel.rows("Coins on Base").find((row) => row.getAttribute("aria-label") === "USDC on Base"), "USDC"));
   await panel.type("ws-br-amt", "1");
   await panel.click(await waitFor(() => panel.q(".ws-dt"), "direct details"));
+  assert.equal(panel.q(".ws-rte"), null, "omit the clock when the route has no ETA");
   assert.doesNotMatch(panel.q(".ws-q")?.textContent ?? "", /refund|back on Sui/i);
 });
 
