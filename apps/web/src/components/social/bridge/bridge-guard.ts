@@ -64,8 +64,8 @@ function sourceRefusal(quote: Quote, { chain, token }: QuoteAsk): string | null 
   return null;
 }
 
-/** Our order, not Mayan's; the reasons are under Routes in docs/social/mayan-bridge-in.md. */
-const ROUTE_ORDER = ["FAST_MCTP", "MCTP", "BLINK"] as const;
+/** Only these route types have transaction checks. Mayan supplies their order. */
+const SUPPORTED_ROUTES = ["FAST_MCTP", "MCTP", "BLINK"] as const;
 /** Our limit, not Mayan's rule: 500 bps is the most its price API documents for `slippageBps`. */
 export const MAX_SLIPPAGE_BPS = 500;
 /** Our margin, not Mayan's rule: time left for the wallet prompt and the source chain. */
@@ -179,7 +179,7 @@ function withinBlinkLimit(quote: Quote, decimals: number): boolean {
  * order carries its own expiry, checked before sending with the same margin.
  */
 export function checkQuote(quote: Quote, ask: QuoteAsk, now: number): GuardResult {
-  if (!ROUTE_ORDER.some((route) => route === quote.type)) return refused("unsupported route");
+  if (!SUPPORTED_ROUTES.some((route) => route === quote.type)) return refused("unsupported route");
   if (quote.fromChain !== ask.chain || quote.toChain !== "sui") return refused("wrong chains");
   const source = sourceRefusal(quote, ask);
   if (source) return refused(source);
@@ -205,13 +205,15 @@ export function assertSendTarget(quote: Quote, to: unknown): void {
   }
 }
 
-/** The first route in our order whose quote passes `checkQuote`. */
-export function pickRoute(quotes: readonly Quote[], ask: QuoteAsk, now: number): Quote | undefined {
-  for (const route of ROUTE_ORDER) {
-    const quote = quotes.find((candidate) => candidate.type === route && checkQuote(candidate, ask, now).ok);
-    if (quote) return quote;
+/** Preserve Mayan’s ranking, skipping offers the wallet flow cannot accept. */
+export function pickRoute(quotes: readonly Quote[], ask: QuoteInput, now: number): Quote | undefined {
+  const { swapper, destination } = ask;
+  if (swapper === undefined && destination === undefined) {
+    return quotes.find((quote) => checkQuote(quote, ask, now).ok);
   }
-  return undefined;
+  if (!swapper || !destination) return undefined;
+  const request = { ...ask, sourceAddress: swapper, blastAddress: destination };
+  return quotes.find((quote) => guardQuote(quote, request, now).ok);
 }
 
 /**

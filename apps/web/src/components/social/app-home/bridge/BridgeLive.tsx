@@ -722,7 +722,7 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, b
     fees: false,
     wallet,
     blast,
-    route: !form.quoteIssue && (form.estimated || form.quote.isFetching) ? { type: null, eta: null } : null,
+    route: !form.quoteIssue && (form.estimated || form.quote.isFetching) ? { type: form.estimated ? "FAST_MCTP" : null, eta: null } : null,
     line: outboundLine(form, card.form.signedIn),
     action: {
       label: form.step ?? form.actionLabel,

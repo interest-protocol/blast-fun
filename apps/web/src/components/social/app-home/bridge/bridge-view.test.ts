@@ -75,7 +75,7 @@ test("the form shows the quote, route and USD only where the quote states them",
   const input: FormInputs = {
     into: true, chain: "base", pay: { symbol: "USDC", logo: null, chain: "base" }, get: { symbol: "USDC", logo: null, chain: "sui" },
     amount: "100", balance: "450", max: true, invalid: false, payUsd: null, out: "99.8", outUsd: 99.8, quoting: false, fees: true,
-    wallet: { name: "MetaMask", address: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F" }, route: { type: "SWIFT", eta: 35 },
+    wallet: { name: "MetaMask", address: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F" }, route: { type: "FAST_MCTP", eta: 35 },
     line: { text: "", err: false }, action: { label: "Bridge 100 USDC", off: false, busy: false }, locked: false, flipOff: false,
     details: null, detailsOpen: false, recent: [],
   };
@@ -83,7 +83,7 @@ test("the form shows the quote, route and USD only where the quote states them",
   assert.equal(step.pay.usd, "");
   assert.equal(step.get.usd, "≈ $99.80");
   assert.equal(step.pay.wallet, "MetaMask · 0x71C7…976F");
-  assert.deepEqual(step.route, { name: "Fast", eta: "~35s" });
+  assert.deepEqual(step.route, { name: "Mayan · Fast MCTP", eta: "~35s" });
   assert.equal(formStep({ ...input, quoting: true }).get.amount, "…");
   assert.equal(formStep({ ...input, into: false }).get.wallet, "MetaMask · 0x71C7…976F");
 });
@@ -92,7 +92,8 @@ test("small words: eta, route kind and plain error lines", () => {
   assert.equal(etaShort(null), "");
   assert.equal(etaShort(0.2), "~1s");
   assert.equal(etaShort(130), "~2m");
-  assert.equal(routeName("MCTP"), "Standard");
-  assert.equal(routeName("SWIFT"), "Fast");
+  assert.equal(routeName("MCTP"), "Mayan · MCTP");
+  assert.equal(routeName("BLINK"), "Mayan · Blink");
+  assert.equal(routeName(null), "Mayan");
   assert.equal(plainLine("Mayan is busy. Code: 503."), "Mayan is busy.");
 });
