@@ -143,3 +143,38 @@ export function keyWallets(view: Trail & { balances: ReadonlyMap<string, bigint>
   const rows = view.rows.filter(row => visible.has(row.from) && visible.has(row.to));
   return { members, rows };
 }
+
+/** Order only the rendered rows. Keep query order and the full balance set stable.
+ * Within a group, show senders before their recipients. Cycles retain input order. */
+export function flowOrder({ members, tiers, rows }: Pick<Trail, "members" | "tiers" | "rows">) {
+  const roots = members.filter(address => tiers.get(address) === 0);
+  const incoming = new Map(roots.map(address => [address, 0]));
+  const outgoing = new Map<string, string[]>();
+  for (const row of rows) {
+    if (!sends(row) || !incoming.has(row.from) || !incoming.has(row.to)) continue;
+    const targets = outgoing.get(row.from) ?? [];
+    targets.push(row.to);
+    outgoing.set(row.from, targets);
+    incoming.set(row.to, incoming.get(row.to)! + 1);
+  }
+  const queue = roots.filter(address => !incoming.get(address));
+  for (const address of queue) {
+    incoming.delete(address);
+    for (const to of outgoing.get(address) ?? []) {
+      const remaining = incoming.get(to)! - 1;
+      incoming.set(to, remaining);
+      if (!remaining) queue.push(to);
+    }
+  }
+  const ordered = [...members.filter(a => tiers.get(a) === -1), ...queue, ...incoming.keys(),
+    ...members.filter(a => tiers.get(a) === 1)];
+  const rank = new Map(ordered.map((address, i) => [address, i]));
+  return { members: ordered, rows: [...rows].sort((a, b) => rank.get(a.from)! - rank.get(b.from)!) };
+}
+
+/** A pair can have several receipts in different assets. Never present one as the whole amount. */
+export function pairAmount(rows: readonly Flow[], row: Flow, format: (payment: Flow) => string) {
+  if (rows.some(other => other !== row && other.from === row.from && other.to === row.to && sends(other))) return "Multiple";
+  if (row.firstFunding !== undefined) return format({ ...row, amount: row.firstFunding });
+  return row.count > 1 ? "Multiple" : format(row);
+}

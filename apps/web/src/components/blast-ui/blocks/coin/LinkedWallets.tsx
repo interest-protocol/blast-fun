@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode, type Ref, type RefObject } from "react";
+import { Activity, useState, type ReactNode, type Ref, type RefObject } from "react";
 import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ChevronIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -47,20 +47,26 @@ function DistributionBody({ read, units, sources }: MapProps) {
   return <EmptyState title="Distribution history is unavailable for this coin" />;
 }
 
+function hasDistributionEvidence({ snapshot, failed }: MapProps["sources"]) {
+  return failed || (snapshot && snapshot.coverage.status !== "unavailable" && snapshot.positions.some(wallet => !wallet.service));
+}
+
 function MapViews({ read, units, sources }: MapProps) {
   const [choice, change] = useState<"links" | "sources" | null>(null);
   const view = choice ?? (read.uncovered ? "sources" : "links");
   const { snapshot, failed } = sources;
+  // Never replace a live map with an empty sample. Preserve the current selection on refresh.
+  const offer = view === "sources" || hasDistributionEvidence(sources);
   const held = snapshot?.positions.reduce((total, wallet) => wallet.service ? total : total + wallet.balance, ZERO) ?? ZERO;
   return <div className={sourceStyles.frame}>
-    <div className={sourceStyles.switch}>
+    {offer && <div className={sourceStyles.switch}>
       <Seg aria-label="Wallet evidence" value={view} onValueChange={change} size="sm"
         items={[{ value: "links", label: "Links" }, { value: "sources", label: "Distributions" }]} />
       {view === "links" && snapshot && snapshot.positions.length > 0 && !failed &&
         <span className={sourceStyles.summary}>Recipients hold {share(held, snapshot.originalSupply)} of launch supply · {snapshot.coverage.status === "partial" ? "Partial history" : "Sample"}</span>}
-    </div>
-    {view === "links" ? <Ownership read={read} units={units} />
-      : <DistributionBody read={read} units={units} sources={sources} />}
+    </div>}
+    <Activity mode={view === "links" ? "visible" : "hidden"}><Ownership read={read} units={units} /></Activity>
+    {view === "sources" && <DistributionBody read={read} units={units} sources={sources} />}
   </div>;
 }
 
@@ -149,8 +155,11 @@ export function HoldersMapSwitch({ view, onView, read, units, children, balances
   const balancesOnly = balances && read.uncovered && !read.failed && !read.pending && sample &&
     !sample.failed && !sample.pending && !sample.snapshot;
   return <>
-    <Seg aria-label="Holders view" size="sm" items={VIEWS} value={view} onValueChange={onView} />
-    {view === "map" ? <div className={styles.holdersBody} data-holders-map="">{activity}{balancesOnly ? balances : <LinksBody read={read} units={units} />}</div> : null}
-    <div className={styles.holdersBody} hidden={view === "map"}>{children}</div>
+    <div className={styles.mapNav}>
+      <Seg aria-label="Holders view" size="md" items={VIEWS} value={view} onValueChange={onView} />
+      {view === "map" && activity}
+    </div>
+    {view === "map" ? <div className={styles.holdersBody} data-holders-map="">{balancesOnly ? balances : <LinksBody read={read} units={units} />}</div> : null}
+    <div className={styles.holdersBody} data-holders-list="" hidden={view === "map"}>{children}</div>
   </>;
 }

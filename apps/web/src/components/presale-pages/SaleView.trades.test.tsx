@@ -386,7 +386,7 @@ test("a graduated sale keeps the holder list and map available when linked walle
   const views = panel.querySelector('[aria-label="Holders view"]')!;
   assert.equal(views.querySelector('[aria-pressed="true"], [aria-checked="true"]')?.textContent, "List");
   const [list, map] = views.querySelectorAll("button");
-  const listBody = views.nextElementSibling;
+  const listBody = panel.querySelector("[data-holders-list]");
   assert.ok(listBody);
   await act(async () => map!.click());
   await sale.settle();

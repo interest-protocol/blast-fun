@@ -6,13 +6,15 @@
 
 .view {
   display: grid;
-  gap: 1rem 1.5rem;
+  gap: .75rem 1rem;
+  scroll-margin-block-start: 5rem;
   grid-template-columns: minmax(0, 1fr);
 }
 
 [data-blast-ui] :global(.k-dialog).dialog { width: 52rem; }
 
 /* 1st read: the largest group's share, in its band colour. */
+.head, .trailHead { min-block-size: 5rem; align-content: center; }
 .head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -67,7 +69,7 @@
     grid-template-columns: minmax(24rem, 34rem) 22rem;
     align-items: start;
   }
-  .head { grid-column: 1 / -1; }
+  .head, .trailHead { grid-column: 1 / -1; }
   .updated { grid-column: 2; grid-row: 1; justify-self: end; }
 }
 
@@ -336,7 +338,7 @@
 .swatch[data-series="4"] { background: var(--series-4); }
 .swatch[data-series="rest"] { background: var(--ink-2); opacity: .5; }
 
-.rowName { font-weight: 600; font-size: .875rem; }
+.rowName { font-weight: 600; font-size: 1rem; }
 
 .figure {
   font-size: .875rem;
@@ -701,7 +703,15 @@
 }
 
 /* The List/Map choice sits a group's gap above either view. */
-.holdersBody { margin-block-start: 1rem; }
+.mapNav {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
+  min-block-size: 2.75rem;
+}
+.mapNav > :first-child { flex: 1 1 9rem; }
+.holdersBody { margin-block-start: .5rem; }
 
 .mapColumn {
   display: grid;
@@ -842,7 +852,7 @@
 .status svg { inline-size: 1rem; block-size: 1rem; flex: none; color: var(--muted); }
 
 /* Weaker ties: their own two-column grid (tie, Holds), apart from the groups' figures. */
-.lists { display: grid; gap: .75rem; }
+.lists { display: grid; gap: 1rem; }
 
 .tieHead,
 .tieRow {
@@ -874,7 +884,26 @@
 .clusters .tieRow,
 .ties .tieRow { padding: 0 .75rem; }
 
-.tieCount { color: var(--muted); font-weight: 500; }
+.lists :is(.rowHead, .tieHead) {
+  min-block-size: 2rem;
+  font-size: .875rem;
+  color: var(--ink-2);
+}
+.lists .rowHead span:nth-child(2), .lists .tieHead span:first-child {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.lists .clusters :is(.row, .tieRow) {
+  min-block-size: 3.75rem;
+  background: var(--toolbar-well);
+}
+.lists .clusters :is(.row, .tieRow):hover { background: var(--toolbar-hover); }
+.lists :is(.tieHead, .tieRow) {
+  grid-template-columns: minmax(0, 1fr) 5rem 5rem;
+}
+.lists .figure { font-size: 1rem; }
+.lists .strength { font-size: .9375rem; }
 
 .possible,
 .history {
@@ -956,24 +985,73 @@
 /* Above the shell's button reset, so Show more starts where the rows' text does. */
 .rows .more { padding: 0 .75rem; }
 
-.layerButton { margin-block-end: .5rem; }
-.layerTools {
-  grid-column: 1 / -1;
+.trailHead {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: .5rem 1rem;
   flex-wrap: wrap;
-  gap: .75rem 1.5rem;
+}
+.trailHead .back {
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+  padding-inline: .5rem;
+  border-radius: var(--rd-m);
+  background: var(--toolbar-well);
+}
+.trailHead .back:hover { background: var(--toolbar-hover); }
+.diagram {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: .5rem;
+  inline-size: 100%;
+  max-inline-size: 22rem;
+  aspect-ratio: 1;
+  min-block-size: 21rem;
+  padding: .5rem;
+  background: var(--toolbar-well);
+  border-radius: var(--rd-l);
+  margin-inline: auto;
+}
+@container (min-width: 47.5rem) {
+  .diagram { max-inline-size: 34rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .diagram > :first-child, .well { animation: enter-map var(--t2) var(--ease-std); }
+}
+@keyframes enter-map {
+  from { opacity: .55; transform: scale(.97); }
 }
 .trailShare {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-  gap: .75rem;
+  display: flex;
+  gap: 1.5rem;
+  align-items: center;
+  flex: 1;
+  justify-content: space-between;
   color: var(--ink-2);
   font-size: 1rem;
   font-variant-numeric: tabular-nums;
 }
-.trailShare > div { display: grid; gap: .125rem; }
+.trailShare > div {
+  display: grid;
+  column-gap: .5rem;
+  grid-template-columns: auto auto;
+  align-items: center;
+}
+.trailShare > div > span:last-child { grid-column: 2; }
+.groupName { display: inline-flex; gap: .5rem; align-items: center; font-weight: 600; color: var(--ink); }
+@container (max-width: 42rem) {
+  .head, .trailHead { min-block-size: 5.75rem; }
+  .trailHead { gap: .25rem .5rem; }
+  .trailHead .back span { max-inline-size: 4.25rem; overflow: hidden; text-overflow: ellipsis; }
+  .trailHead .back { max-inline-size: 6rem; }
+  .trailShare { gap: .75rem; font-size: .9375rem; min-inline-size: 0; }
+  .trailShare > div { min-inline-size: 0; }
+  .trailShare > div > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trailShare > div { grid-template-columns: auto; }
+  .trailShare > div > span:last-child { grid-column: 1; }
+  .trailHead .back { font-size: .9375rem; gap: .25rem; }
+}
 .trailShare b {
   color: var(--ink);
   font-size: 1.5rem;
@@ -982,7 +1060,7 @@
 /* The diagram sets the desktop height. Neither list can extend the page. */
 .side[data-trail] { min-block-size: 0; }
 .side[data-trail] .detail {
-  grid-template-rows: auto auto auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   min-inline-size: 0;
   min-block-size: 0;
   gap: .5rem;
@@ -996,6 +1074,12 @@
   font-variant-numeric: tabular-nums;
 }
 @container (min-width: 47.5rem) {
+  .side:not([data-trail]) {
+    max-block-size: min(34rem, calc(100cqi - 23rem));
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+  }
   .side[data-trail] {
     align-self: stretch;
     contain: size;
@@ -1029,4 +1113,4 @@
   font-variant-numeric: tabular-nums;
 }
 .trailStatus[data-busy] span { color: var(--wallet-focus); }
-.detail:has(.trailShare) :is(.columns, .members, .roleLabel, .evidence) { font-size: .9375rem; }
+.side[data-trail] .detail :is(.columns, .members, .roleLabel, .evidence) { font-size: .9375rem; }

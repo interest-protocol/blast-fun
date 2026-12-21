@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { evidenceFixture, linksFixture } from "./linked-holders.example-data.ts";
 import { flowStrength } from "./wallet-connections.ts";
-import { keyWallets, DEFAULT_LAYERS, WALLET_LAYERS, primaryHoldings, groupPreview, trailBalances, walletTrail, type Flow } from "./wallet-layers.ts";
+import { pairAmount, flowOrder, keyWallets, DEFAULT_LAYERS, WALLET_LAYERS, primaryHoldings, groupPreview, trailBalances, walletTrail, type Flow } from "./wallet-layers.ts";
 import { evidence, SUI } from "./wallet-activity.ts";
 import { walletRoles } from "./wallet-roles.ts";
 
@@ -151,4 +151,33 @@ test("key wallets include DEV, funders, reciprocal and holding wallets without c
   assert.equal(view.rows.length, 7);
   balances.set("pending", 1n);
   assert.equal(keyWallets({ ...view, balances }, "dev").members.at(-1), "pending");
+});
+
+test("show a funded chain in payment order without changing the underlying holdings or roots", () => {
+  const view = walletTrail(linksFixture([]), ["recipient", "sender"], DEFAULT_LAYERS,
+    [send("sender", "recipient", "funded"), send("first", "sender", "funded")]);
+  const ordered = flowOrder(view);
+  assert.deepEqual(ordered.members, ["first", "sender", "recipient"]);
+  assert.deepEqual(ordered.rows.map(row => row.from), ["first", "sender"]);
+  assert.deepEqual(view.members, ["recipient", "sender", "first"]);
+  assert.deepEqual([...view.tiers.values()], [0, 0, -1]);
+});
+
+test("cycles keep both directions and branching payments keep siblings in their original order", () => {
+  const view = walletTrail(linksFixture([]), ["b", "a"], WALLET_LAYERS,
+    [send("a", "b"), send("b", "a"), send("a", "c"), send("a", "d"), send("first", "b", "funded")]);
+  const ordered = flowOrder(view);
+  assert.deepEqual(ordered.members, ["first", "b", "a", "c", "d"]);
+  assert.equal(ordered.rows.length, 5);
+  assert.equal(ordered.rows[0]!.from, "first");
+});
+
+test("a payment label never passes off one receipt as the total or an aggregate as first funding", () => {
+  const first = send("first", "sender", "funded");
+  const next = { ...send("first", "sender", "transfer", "next"), amount: 70n };
+  const amount = (row: Flow) => String(row.amount);
+  assert.equal(pairAmount([first, next], first, amount), "Multiple");
+  const aggregate = { ...first, count: 2, amount: 90n, firstFunding: first.amount };
+  assert.equal(pairAmount([aggregate], aggregate, amount), "20");
+  assert.equal(pairAmount([first, send("sender", "recipient")], first, amount), "20");
 });

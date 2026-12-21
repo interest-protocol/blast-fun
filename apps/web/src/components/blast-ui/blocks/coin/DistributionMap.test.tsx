@@ -179,3 +179,13 @@ test("balance bubbles separate grouped profiles from addresses without invented 
   assert.doesNotMatch(direct.body.textContent!, /0%/);
   assert.match(renderToStaticMarkup(<CurrentHolderMap units={units} holders={[]} />), /No current holders/);
 });
+
+test("empty distribution samples do not send a trader away from the links view", () => {
+  const snapshot = { ...sample, sources: [], positions: [] };
+  const read = { links: null, updatedAt: null, failed: false, pending: true, retry() {},
+    distributions: { coin: sample.coin, snapshot, pending: false, failed: false, retry() {} } };
+  const doc = new JSDOM(renderToStaticMarkup(<HoldersMapSwitch view="map" onView={() => {}} units={units}
+    read={read} activity={<button>Since last visit</button>}>List</HoldersMapSwitch>)).window.document;
+  assert.doesNotMatch(doc.body.textContent!, /Distributions/);
+  assert.match(doc.body.textContent!, /Since last visit/);
+});
