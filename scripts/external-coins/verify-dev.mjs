@@ -68,13 +68,19 @@ try {
       assert(held.has(coinType), "Hints pool subscription missing for " + symbol);
       console.log(width, label, "Limit, DCA and Hints passed");
     }
+    if (width === 1440) {
+      // Mobile only shows recents after two visits. Also check the pinned price away from its chart.
+      const other = CORE_COINS.find(c => c.symbol === "FAITH");
+      await page.goto(origin + "/coin/" + encodeURIComponent(other.coinType), { waitUntil: "domcontentloaded" });
+      const pinned = coins.at(-1);
+      const recent = page.getByRole("navigation", { name: "Recent coins" });
+      await recent.locator('a[aria-label^="' + pinned.symbol + ' · Pinned first"][aria-label*="' +
+        pinned.period + '"][aria-label*="%"]').first().waitFor({ state: "visible" });
+      const deadline = Date.now() + 15000;
+      while (!prices.has(pinned.coinType) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
+    }
   }
-  // The current chart can be excluded from recent prices. Verify it from a different page.
-  const other = CORE_COINS.find(c => c.symbol === "FAITH");
-  await page.goto(origin + "/coin/" + encodeURIComponent(other.coinType), { waitUntil: "domcontentloaded" });
-  const deadline = Date.now() + 15000;
   for (const { coinType, symbol } of coins) {
-    while (!prices.has(coinType) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
     assert(prices.has(coinType), "Hints price missing for " + symbol);
   }
 } finally {
