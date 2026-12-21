@@ -15,8 +15,6 @@
   .split { grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); }
 }
 .plot { justify-items: center; grid-template-columns: minmax(0,1fr); }
-.plot > div { max-inline-size: 22rem; }
-.bubble { cursor: pointer; }
 .dot { fill: var(--series-1); }
 .bubble[data-repeat] .dot { fill: var(--series-2); }
 .bubble[data-empty] .dot { fill: none; stroke: var(--muted); stroke-width: 1.5; }

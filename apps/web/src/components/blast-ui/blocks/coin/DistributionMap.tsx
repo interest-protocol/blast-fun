@@ -2,9 +2,10 @@
 
 import clsx from "clsx";
 import { hierarchy, pack } from "d3-hierarchy";
+import { useBubbleDrag } from "./use-bubble-drag.ts";
 import { select } from "d3-selection";
 import { zoomIdentity, type ZoomBehavior } from "d3-zoom";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEventHandler, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { atomsValue, countWords, localDay, shortQty } from "@blast/core/web/format.ts";
 import { holderAddress } from "./holder-address.ts";
@@ -23,7 +24,7 @@ import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { MinusIcon, PlusIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
 import map from "./LinkedHolders.module.css";
 import { mapZoom, PANS, SIZE } from "./wallet-map-zoom.ts";
-import { WalletLighting, WalletName } from "./LinkedHolders.tsx";
+import { WalletName } from "./LinkedHolders.tsx";
 import type { LinkedUnits } from "./linked-holders.ts";
 import { distributionView, share, type Receipt, type Recipient } from "./distribution-model.ts";
 import styles from "./DistributionMap.module.css";
@@ -43,7 +44,7 @@ function place<T extends { balance: bigint; received?: bigint }>(rows: readonly 
   return pack<Node>().size([360, 360]).padding(3)(root).leaves();
 }
 
-function ZoomPlot({ children, markers, label }: Readonly<{ children: ReactNode; markers: string; label: string }>) {
+function ZoomPlot({ children, label, onPointerDownCapture }: Readonly<{ children: ReactNode; label: string; onPointerDownCapture: PointerEventHandler<SVGSVGElement> }>) {
   const svg = useRef<SVGSVGElement>(null);
   const scene = useRef<SVGGElement>(null);
   const zoom = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
@@ -70,9 +71,8 @@ function ZoomPlot({ children, markers, label }: Readonly<{ children: ReactNode; 
     else zoom.current.transform(selection, zoomIdentity);
   }
   return <div className={map.well}>
-    <svg ref={svg} className={map.map} viewBox={`0 0 ${SIZE} ${SIZE}`} role="img"
+    <svg ref={svg} onPointerDownCapture={onPointerDownCapture} className={map.map} viewBox={`0 0 ${SIZE} ${SIZE}`} role="img"
       aria-label={label} onDoubleClick={() => adjust()}>
-      <defs><WalletLighting markers={markers} /></defs>
       <g ref={scene}><g transform={`translate(1 1) scale(${(SIZE - 2) / 360})`}>{children}</g></g>
     </svg>
     <div className={clsx(map.zoom, styles.zoomBar)}>
@@ -85,26 +85,24 @@ function ZoomPlot({ children, markers, label }: Readonly<{ children: ReactNode; 
 
 function BubblePlot({ rows, selected, onChange, supply }: Choice & Readonly<{ rows: readonly Recipient[]; supply: bigint }>) {
   const [basis, setBasis] = useState<Measure>("balance");
-  const markers = `distribution-${useId().replace(/[^\w-]/g, "")}`;
-  const nodes = useMemo(() => place(rows), [rows]);
+  const { bubbles, bind, onPointerDownCapture } = useBubbleDrag(useMemo(() => place(rows), [rows]), 360);
   return <div className={styles.plot}>
     <Seg aria-label="Bubble size" size="sm" value={basis} onValueChange={setBasis}
       items={[{ value: "balance", label: "Held" }, { value: "received", label: "Received" }]} />
     {/* The adjacent recipient selector gives every tiny bubble a keyboard and touch equivalent. */}
-    <ZoomPlot markers={markers} label="Recipients by share of launch supply">
-      {nodes.map(({ x, y, r, data }) => {
+    <ZoomPlot onPointerDownCapture={onPointerDownCapture} label="Recipients by share of launch supply">
+      {bubbles.map(({ x, y, r, data }, index) => {
         const row = data.row!;
         const amount = row[basis];
         const radius = r * Math.sqrt(Number(amount) / data.size);
         const size = Math.max(radius, Math.min(r, 4));
-        return <g key={row.address} transform={`translate(${x} ${y})`}
+        return <g {...bind(index)} key={row.address} transform={`translate(${x} ${y})`}
           className={styles.bubble} data-active={row.address === selected || undefined}
           data-empty={amount === ZERO || undefined} data-repeat={row.receipts.length > 1 || undefined}
           onClick={() => onChange(row.address)}>
           <title>{holderAddress(row.address) + " · " + share(amount, supply)}</title>
           <circle fill="transparent" r={r + 1} />
           <circle className={styles.dot} r={size} />
-          {amount > ZERO && <circle r={size} fill={`url(#${markers}-shade)`} />}
           {row.address === selected && <circle className={styles.ring} r={size + 1} />}
         </g>;
       })}
@@ -223,11 +221,10 @@ export function DistributionMap({ snapshot, units, dev, namesActive = true }: Pr
 
 /** A holder can be a grouped account. Balance size is the only evidence on this view. */
 export function CurrentHolderMap({ holders, units }: Readonly<{ holders: readonly HomeHolderPosition[]; units: LinkedUnits }>) {
-  const markers = `balances-${useId().replace(/[^\w-]/g, "")}`;
   const rows = useMemo(() => holderRows(holders, null).map((row, i) => ({
     ...row, balance: BigInt(holders[i]!.balance),
   })).filter(row => row.balance > ZERO && !row.service), [holders]);
-  const nodes = useMemo(() => place(rows), [rows]);
+  const { bubbles, bind, onPointerDownCapture } = useBubbleDrag(useMemo(() => place(rows), [rows]), 360);
   const [picked, pick] = useState(() => rows[0]?.key);
   if (!rows.length) return <EmptyState title="No current holders to map" />;
   const chosen = rows.find(row => row.key === picked);
@@ -240,15 +237,14 @@ export function CurrentHolderMap({ holders, units }: Readonly<{ holders: readonl
       </div>
       <div className={styles.split}>
         <div className={styles.plot}>
-          <ZoomPlot markers={markers} label="Top holders by current balance">
-            {nodes.map(({ x, y, r, data }) => {
+          <ZoomPlot onPointerDownCapture={onPointerDownCapture} label="Top holders by current balance">
+            {bubbles.map(({ x, y, r, data }, index) => {
               const row = data.row!;
-              return <g key={row.key} transform={`translate(${x} ${y})`}
+              return <g {...bind(index)} key={row.key} transform={`translate(${x} ${y})`}
                 className={styles.bubble} data-active={row.key === chosen?.key || undefined} onClick={() => pick(row.key)}>
                 <title>{row.name + " · " + (row.share ?? quantity(row.balance, units) ?? "Share unavailable")}</title>
                 <circle fill="transparent" r={r + 1} />
                 <circle className={styles.dot} r={r} />
-                <circle r={r} fill={`url(#${markers}-shade)`} />
                 {row.key === chosen?.key && <circle className={styles.ring} r={r + 1} />}
               </g>;
             })}

@@ -1,5 +1,5 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
-import { LinkedHolders, WalletLighting, WalletName } from "./LinkedHolders.tsx";
+import { LinkedHolders, WalletName } from "./LinkedHolders.tsx";
 import { evidenceFixture, LINKED_DEV, LINKED_NAMES, LINKED_UNITS, linksFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
 
 /** A fixed read time, so the server and client renders agree. */
@@ -8,9 +8,7 @@ const READ_AT = 1_790_235_049_218;
 const examples: KitExample[] = [
   { id: "linked-holders-identity", title: "Wallet name, developer tag and copy control", frame: "both", render: () => <>
     <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32">
-      <defs><WalletLighting markers="identity-sample" /></defs>
       <circle cx="16" cy="16" r="15" fill="currentColor" />
-      <circle cx="16" cy="16" r="15" fill="url(#identity-sample-shade)" />
     </svg>
     <WalletName address={LINKED_DEV} dev={LINKED_DEV} names={LINKED_NAMES} copy />
   </> },

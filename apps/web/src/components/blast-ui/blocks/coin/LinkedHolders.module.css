@@ -66,7 +66,7 @@
 
 @container (min-width: 47.5rem) {
   .view {
-    grid-template-columns: minmax(24rem, 34rem) 22rem;
+    grid-template-columns: minmax(0, 1.15fr) minmax(22rem, 1fr);
     align-items: start;
   }
   .head, .trailHead { grid-column: 1 / -1; }
@@ -77,16 +77,10 @@
 .well {
   position: relative;
   inline-size: 100%;
-  max-inline-size: 22rem;
-  margin-inline: auto;
   border-radius: var(--rd-l);
   background: var(--toolbar-well);
   box-shadow: inset 0 1px .1875rem var(--board-shadow-30), inset 0 0 0 1px var(--toolbar-field-edge, var(--seg-edge));
   overflow: hidden;
-}
-
-@container (min-width: 47.5rem) {
-  .well { max-inline-size: 34rem; }
 }
 
 /* One finger scrolls the page until the map is zoomed in; then it pans. */
@@ -105,48 +99,32 @@
 .map[data-zoomed]:active { cursor: grabbing; }
 
 .bubble {
-  stroke: none;
+  fill: currentColor;
+  fill-opacity: .3;
+  stroke: currentColor;
+  stroke-width: 1.5px;
   vector-effect: non-scaling-stroke;
-  cursor: pointer;
   transition: opacity var(--t2) var(--ease-std);
 }
 
-/* Flat hues; a shading layer above makes them marbles. Unlinked wallets stay grey and matte. */
-.bubble[data-series="1"] { fill: var(--series-1); }
-.bubble[data-series="2"] { fill: var(--series-2); }
-.bubble[data-series="3"] { fill: var(--series-3); }
-.bubble[data-series="4"] { fill: var(--series-4); }
-.bubble[data-series="rest"] { fill: var(--ink-2); fill-opacity: .8; }
-.bubble[data-series="none"] { fill: var(--muted); fill-opacity: .5; }
-/* A known service: a flat, hollow disc, so it reads apart from the wallets the groups weigh (before
-   hover and DEV, so their rings still win). */
-.bubble[data-service] { fill: var(--track); fill-opacity: 1; stroke: var(--muted); stroke-width: 1px; }
-.bubble[data-hover] { stroke: var(--ink); stroke-width: 1.5px; }
+.map [data-wallet] { cursor: grab; }
+.map [data-wallet]:active { cursor: grabbing; }
+
+.bubble[data-series="1"] { color: var(--series-1); }
+.bubble[data-series="2"] { color: var(--series-2); }
+.bubble[data-series="3"] { color: var(--series-3); }
+.bubble[data-series="4"] { color: var(--series-4); }
+.bubble[data-series="rest"] { color: var(--ink-2); }
+.bubble[data-series="none"] { color: var(--muted); fill-opacity: .16; stroke-opacity: .6; }
+.bubble[data-service] { fill: var(--track); fill-opacity: 1; stroke: var(--muted); }
+.bubble[data-hover] { stroke: var(--ink); stroke-width: 2px; stroke-opacity: 1; }
 /* Group colour is independent of the developer role. */
-.bubble[data-dev] { stroke: var(--wallet-dev); stroke-width: .125rem; }
+.bubble[data-dev] { stroke: var(--wallet-dev); stroke-opacity: 1; stroke-width: .125rem; }
 .bubble[data-selected] { stroke-width: .1875rem; }
 .bubble[data-selected]:not([data-dev]) { stroke: var(--series-1); }
 .chips .chip[data-dev] { z-index: 1; font-size: .875rem; padding: 0 .25rem; transform: translate(-50%, -50%); background: var(--wallet-dev); color: var(--bg); }
 
 .bubble[data-dim] { opacity: .35; }
-
-
-/* The shading layer: neutral light and shade over any hue. */
-.stop[data-tone="hot"] { stop-color: var(--white); stop-opacity: .7; }
-.stop[data-tone="light"] { stop-color: var(--white); stop-opacity: .26; }
-.stop[data-tone="base"] { stop-color: var(--white); stop-opacity: 0; }
-.stop[data-tone="deep"] { stop-color: var(--board-shadow-45); }
-.stop[data-tone="rim"] { stop-color: var(--board-shadow-30); }
-.stop[data-tone="shadow"] { stop-color: var(--board-shadow-30); stop-opacity: 1; }
-.stop[data-tone="clear"] { stop-color: var(--board-shadow-30); stop-opacity: 0; }
-
-.stop[data-tone="glint"] { stop-color: var(--white); stop-opacity: .55; }
-.stop[data-tone="glint-clear"] { stop-color: var(--white); stop-opacity: 0; }
-
-.shadows,
-.glints { pointer-events: none; }
-.shadows [data-dim],
-.glints [data-dim] { opacity: .35; }
 
 .edge { cursor: pointer; }
 
@@ -732,12 +710,12 @@
 .rows .dust { text-align: start; }
 
 /* With no groups and nothing open, the side's one message sits level with the map. */
-.side[data-empty] {
+.view .side[data-empty] {
   align-self: stretch;
   align-content: center;
 }
 
-/* Each wallet's share inside its bubble, at 12px whatever the zoom; hidden where it would not fit. */
+/* Keep shares legible independently of the map zoom. */
 .bubbleShares { position: absolute; inset: 0; pointer-events: none; }
 
 .bubbleShare {
@@ -748,12 +726,11 @@
   line-height: 1rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  /* A halo of the page colour keeps the figure readable on the grey and on every group hue. */
-  text-shadow: 0 0 .125rem var(--bg), 0 0 .25rem var(--bg);
   transform: translate(-50%, -50%);
   transition: opacity var(--t2) var(--ease-std);
 }
 
+@container (min-width: 60rem) { .bubbleShare { font-size: .875rem; } }
 .bubbleShare[data-dim] { opacity: .35; }
 .bubbleShare:has(.bubbleName) { display: grid; justify-items: center; }
 .bubbleShare[hidden] { display: none; }
@@ -1008,16 +985,12 @@
   grid-template-rows: minmax(0, 1fr) auto;
   gap: .5rem;
   inline-size: 100%;
-  max-inline-size: 22rem;
   aspect-ratio: 1;
   min-block-size: 21rem;
   padding: .5rem;
   background: var(--toolbar-well);
   border-radius: var(--rd-l);
   margin-inline: auto;
-}
-@container (min-width: 47.5rem) {
-  .diagram { max-inline-size: 34rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .diagram > :first-child, .well { animation: enter-map var(--t2) var(--ease-std); }
@@ -1085,10 +1058,12 @@
 }
 @container (min-width: 47.5rem) {
   .side:not([data-trail]) {
-    max-block-size: min(34rem, calc(100cqi - 23rem));
+    align-self: stretch;
+    contain: size;
+    align-content: start;
+    min-block-size: 0;
     overflow: auto;
     scrollbar-width: thin;
-    scrollbar-gutter: stable;
   }
   .side[data-trail] {
     align-self: stretch;
