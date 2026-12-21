@@ -234,7 +234,8 @@ function sharedPageAnswer(request: NextRequest): NextResponse | "render-not-foun
 function markWalletDocument(request: NextRequest, headers: Headers) {
   const { pathname, search } = request.nextUrl;
   const prefix = SOCIAL_PAGE_PATHS.wallet + "/";
-  if (request.method !== "GET" || search || headers.has("rsc") || !pathname.startsWith(prefix)) return;
+  if (request.method !== "GET" || search || !pathname.startsWith(prefix)) return;
+  if (pageRequestKind(headers) !== "document" || headers.has("rsc")) return;
   const address = pathname.slice(prefix.length);
   if (isSuiAddress(address)) headers.set("x-blast-wallet-document", "1");
 }

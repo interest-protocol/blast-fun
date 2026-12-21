@@ -28,7 +28,7 @@ const SOCIAL_APIS = ["/api/social/me", "/api/social/me/wallet?identity=1", "/api
 /** OA-4: profiles live at `/@<callsign>`; `|marked` sends the rewrite's own marker header. */
 const PROFILE_PATHS = ["/@kai", "/@kai?tab=calls", "/crew/kai?tab=calls", "/crew/kai|marked"];
 const WALLET = "/wallet/0x" + "ab".repeat(32);
-const OTHER_WALLET_REQUESTS = [WALLET + "?nojs=1", WALLET + "?ref=kai", WALLET + "|rsc", WALLET.slice(0, -1), WALLET.replace("ab", "AB")];
+const OTHER_WALLET_REQUESTS = [WALLET + "?nojs=1", WALLET + "?ref=kai", WALLET + "|rsc", WALLET + "|fetch", WALLET.slice(0, -1), WALLET.replace("ab", "AB")];
 const PATHS = [WALLET, ...OTHER_WALLET_REQUESTS, "/", ROOT_WITH_QUERY, ...SOCIAL_PAGES, ...SOCIAL_APIS, ...PROFILE_PATHS, "/telegram", "/api/social/telegram", "/presale", "/sign-in", "/privacy"];
 
 type Answer = Readonly<{
@@ -66,6 +66,7 @@ for (const path of ${JSON.stringify(PATHS)}) {
   const [target, mark] = path.split("|");
   const headers = mark === "marked" ? { "x-blast-profile-rewrite": "1" } : {};
   if (mark === "rsc") headers["rsc"] = "1";
+  if (mark === "fetch") headers["sec-fetch-dest"] = "empty";
   headers["x-blast-wallet-document"] = "0x" + "cd".repeat(32);
   headers["x-blast-home-document"] = "1";
   const response = await proxy(new NextRequest(${JSON.stringify(ORIGIN)} + target, { headers: gate(target, headers) }));

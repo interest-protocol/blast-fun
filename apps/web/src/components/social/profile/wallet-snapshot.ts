@@ -1,4 +1,5 @@
 import { ACTIVITY_CURSOR_PATTERN } from "@blast/core/web/contracts/activity.ts";
+import type { WalletInterval } from "@blast/core/web/contracts/wallet-research.ts";
 import { z } from "zod";
 import { walletTradesSchema } from "@blast/core/web/contracts/wallet-trades.ts";
 import { WINDOW_EVENTS, routedHistorySchema } from "@blast/core/web/contracts/routed-trades.ts";
@@ -41,8 +42,9 @@ function routeSeed(value: unknown, address: string, cut: string, end: number): H
 }
 
 /** A prepared route can sit in the browser longer than the public read is valid. */
-export function freshWalletRead(readAt: number, now: number) {
-  return now - readAt < 60_000 && readAt <= now + 1_000;
+export function freshWalletRead(readAt: number, now: number, sync: WalletInterval["pnl"]["wallet_sync"]) {
+  if (now - readAt >= 60_000 || readAt > now + 1_000) return false;
+  return sync.status !== "ready" || (sync.as_of_ms !== null && now - sync.as_of_ms < 120_000);
 }
 
 /** Only an exact public month can supply the initial receipt queries. Drop a bad side independently. */
@@ -53,11 +55,11 @@ export function parseWalletSnapshot(raw: unknown, address: string, now: number) 
     direct: z.unknown(),
     routes: z.unknown(),
   }).safeParse(raw).data;
-  if (!snapshot || !freshWalletRead(snapshot.read_at_ms, now)) return;
+  if (!snapshot) return;
   const { month, read_at_ms } = snapshot;
   const { checkpoint, as_of_ms } = month.pnl.wallet_sync;
   if (!checkpoint || !as_of_ms || month.start_ms !== as_of_ms - 30 * 86_400_000) return;
-  if (month.pnl.wallet_sync.status === "ready" && now - as_of_ms >= 120_000) return;
+  if (!freshWalletRead(read_at_ms, now, month.pnl.wallet_sync)) return;
   const direct = walletTradesSchema.safeParse(snapshot.direct).data;
   const receipts: ReceiptSeed = {
     direct: direct?.address === address && direct.market_through === checkpoint && direct.receipts_through === checkpoint &&

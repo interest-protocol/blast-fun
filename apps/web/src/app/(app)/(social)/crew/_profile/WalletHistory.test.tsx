@@ -109,9 +109,12 @@ const routes = { address: payer, scope: "single_router_history", through: 20, sk
 const snapshot = { read_at_ms: end, month, direct, routes };
 
 test("a prepared wallet has only the remainder of the original minute", () => {
-  assert.equal(freshWalletRead(end, end + 59_999), true);
-  assert.equal(freshWalletRead(end, end + 60_000), false);
-  assert.equal(freshWalletRead(end, end - 1_001), false);
+  const sync = parseWalletSnapshot(snapshot, payer, end)!.month.pnl.wallet_sync;
+  assert.equal(freshWalletRead(end, end + 59_999, sync), true);
+  assert.equal(freshWalletRead(end, end + 60_000, sync), false);
+  assert.equal(freshWalletRead(end, end - 1_001, sync), false);
+  assert.equal(freshWalletRead(end + 110_000, end + 119_999, sync), true);
+  assert.equal(freshWalletRead(end + 110_000, end + 120_000, sync), false);
 });
 
 test("server receipt seeds fail independently and never replace a different or expired month", () => {

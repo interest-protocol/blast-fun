@@ -156,7 +156,7 @@ function useWalletInterval({ address, nowMs, month }: Pick<RecordProps, "address
     ...(month && period === "1m" && month.address === address ? {
       // Keep SSR and its hydration identical. A later Search navigation must
       // recheck the timestamp before starting a cursor from prefetched data.
-      initialData: () => !hydrated || freshWalletRead(nowMs, Date.now()) ? month : undefined,
+      initialData: () => !hydrated || freshWalletRead(nowMs, Date.now(), month.pnl.wallet_sync) ? month : undefined,
       initialDataUpdatedAt: nowMs,
     } : {}),
     enabled: ready && !!address && period !== "all",
