@@ -179,3 +179,21 @@ test("combined scrolling buffers older direct trades until the swap cursor catch
   assert.doesNotMatch(html, /Load more/);
   client.clear();
 });
+
+test("the public first view reserves the shell and shows a real receipt before account controls mount", async () => {
+  const { WalletStart } = await import("#web/components/social/profile/WalletStart.tsx");
+  const { WalletView } = await import("./WalletView.tsx");
+  const client = createTestQueryClient();
+  const seed = parseWalletSnapshot(snapshot, payer, end)!;
+  const html = renderToStaticMarkup(withQueryClient(client, <WalletStart app={<span>Account</span>}>
+    <WalletView address={payer} initial={Promise.resolve(null)} month={seed.month}
+      receipts={JSON.stringify(seed.receipts)} nowMs={end} />
+  </WalletStart>));
+  assert.doesNotMatch(html, />Account</);
+  assert.match(html, /<noscript>.*href="\?nojs=1".*<\/noscript>.*inert=""/s);
+  assert.match(html, /inert=""/);
+  assert.match(html, /hidden="" data-wallet-preview=""/);
+  assert.match(html, /elementtiming="wallet-trade"/);
+  assert.equal(html.split(row.digest).length - 1, 1);
+  client.clear();
+});

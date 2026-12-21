@@ -61,7 +61,7 @@ function FillRow({ fill, address, iconUrl = null, disclosure }: Readonly<{ discl
           <time title={exact} dateTime={iso}>{iso ? receiptDay(date.valueOf()) + " " + iso.slice(11, 16) : "—"}</time>
         </span>
         <span className={styles.value}>
-          <b>{paid} {quote}</b>
+          <b {...{ elementtiming: "wallet-trade" }}>{paid} {quote}</b>
           <span>{fill.settlement === "gross" && "Gross · "}{dollars(fill.usd_value)}</span>
         </span>
       </summary>
@@ -156,7 +156,7 @@ function RoutedRow({ trade, embedded = false, disclosure }: Readonly<{ disclosur
           <time title={exact} dateTime={timestamp}>{receiptDay(Date.parse(timestamp)) + " " + timestamp.slice(11, 16)}</time>
         </span>
         <span className={styles.value}>
-          <b>{units(input)}</b>
+          <b {...{ elementtiming: "wallet-trade" }}>{units(input)}</b>
           <span>{destinationLabel(trade)}{"evidence" in trade && trade.evidence === "extra_credit" && " · Extra credit"}</span>
         </span>
       </summary>

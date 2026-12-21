@@ -10,6 +10,7 @@ import { serverTradeAvailability, type CurveTradeSetup } from "#web/components/l
 import { PresaleProviders } from "#web/components/presale/providers/PresaleProviders.tsx";
 import { selectedAccountSession } from "#web/components/social/account-selection.ts";
 import { BridgeProvider } from "#web/components/social/bridge/bridge-context.tsx";
+import { WalletStart } from "#web/components/social/profile/WalletStart.tsx";
 import { SocialSession } from "#web/components/social/SocialSession.tsx";
 import { SocialRouteFeedback, SocialShell } from "#web/components/social/SocialShell.tsx";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
@@ -60,20 +61,22 @@ export default async function AppLayout({
     </SocialShell>
   );
 
-  return (
-    <BlastUiRoot nonce={nonce}>
-      <FeelProvider>
-        <PresaleProviders config={config} nonce={nonce} privySession={hasPrivySessionCookie(requestHeaders)}>
-          <SocialSession
-            initialSelection={selectedAccountSession(requestHeaders.get("cookie") ?? "")}
-            accountSeed={initialAccount?.accountSeed}
-          >
-            <BridgeProvider enabled={bridge} reverseEnabled={bridgeOut}>
-              <SocialRouteFeedback>{shell}</SocialRouteFeedback>
-            </BridgeProvider>
-          </SocialSession>
-        </PresaleProviders>
-      </FeelProvider>
-    </BlastUiRoot>
+  const app = (
+    <FeelProvider>
+      <PresaleProviders config={config} nonce={nonce} privySession={hasPrivySessionCookie(requestHeaders)}>
+        <SocialSession
+          initialSelection={selectedAccountSession(requestHeaders.get("cookie") ?? "")}
+          accountSeed={initialAccount?.accountSeed}
+        >
+          <BridgeProvider enabled={bridge} reverseEnabled={bridgeOut}>
+            <SocialRouteFeedback>{shell}</SocialRouteFeedback>
+          </BridgeProvider>
+        </SocialSession>
+      </PresaleProviders>
+    </FeelProvider>
   );
+  const preview = requestHeaders.get("x-blast-wallet-document") === "1" && webConfig().canonicalDev;
+  return <BlastUiRoot nonce={nonce}>
+    {preview ? <WalletStart app={app}>{children}</WalletStart> : app}
+  </BlastUiRoot>;
 }

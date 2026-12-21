@@ -145,7 +145,7 @@ export function WalletSummary(props: RecordProps) {
     <div className={styles.figures} data-period={period}>
       {hidden ? <ProfileListNote>Amounts hidden</ProfileListNote> : <WalletFigures {...props} />}
     </div>
-    {failed ? <KitButton size="sm" onClick={retry}>Try again</KitButton> : <RecordDetails {...props} />}
+    {failed ? <KitButton size="lg" onClick={retry}>Try again</KitButton> : <RecordDetails {...props} />}
   </section>;
 }
 
