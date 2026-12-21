@@ -266,6 +266,14 @@ async function checkVestingChart(page, id) {
   await page.locator('[data-blast-ui] [role="img"] canvas').first().waitFor({ state: 'visible' });
 }
 
+async function checkCoinChart(page, id) {
+  if (id === 'chart-coin-controls') return page.locator('[data-chart-skeleton]').waitFor();
+  // The other chart frames have candles. Mounting the server skeleton alone is insufficient.
+  if (id === 'chart-opening-history' || id === 'chart-quiet-history' || id === 'chart-launch-spike') {
+    await page.locator('[data-kline-plot][data-timing-state="settled"] canvas').first().waitFor({ state: 'visible' });
+  }
+}
+
 async function checkAccountMenu(page, width) {
   const menu = page.getByRole('menu');
   await menu.waitFor({ state: 'visible', timeout: 4000 });
@@ -302,10 +310,7 @@ async function worker() {
       // The frame by itself is insufficient. A dialog can have a mounted but empty portal.
       await target.waitFor({ state: 'attached', timeout: 20000 });
       await hydrated(page);
-      // These frames have candles. Mounting the server skeleton alone is insufficient.
-      if (id === 'chart-opening-history' || id === 'chart-quiet-history' || id === 'chart-launch-spike') {
-        await page.locator('[data-kline-plot][data-timing-state="settled"] canvas').first().waitFor({ state: 'visible' });
-      }
+      await checkCoinChart(page, id);
       await checkVestingChart(page, id);
       await checkMarketStory(page, id);
       await checkGuestHeader(page, id);
