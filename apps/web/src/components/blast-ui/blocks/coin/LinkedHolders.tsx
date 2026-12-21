@@ -25,7 +25,7 @@ import { holderAddress } from "./holder-address.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { CoinMark } from "../../CoinMark.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
-import { SkeletonLine, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { PendingStatus, SkeletonLine, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -1595,10 +1595,12 @@ function groupName(links: CoinLinks, group: TrailProps["group"]) {
 type ActiveTrail = ReturnType<typeof useWalletTrail>;
 
 function TrailStatus({ view, layers, service }: Readonly<{ view: ActiveTrail; layers: Layers; service: boolean }>) {
-  const busy = !view.failed && (view.loading || view.checking);
+  if (!view.failed && (view.loading || view.checking))
+    return <PendingStatus label={view.loading ? "Checking payments" : "Checking balances"} />;
+  const summary = trailSummary(view, layers, service);
+  if (!summary && !view.retry) return null;
   return <div className={styles.trailStatus}>
-    {busy ? <SkeletonLine label={view.loading ? "Checking payments" : "Checking balances"} />
-      : <span role="status">{trailSummary(view, layers, service)}</span>}
+    <span role="status">{summary}</span>
     {view.retry && <KitButton size="sm" variant="line" onClick={view.retry}>Retry</KitButton>}
   </div>;
 }
@@ -1648,7 +1650,7 @@ function TrailTransfers({ view, group, member, center, focus, names, dev, units,
         {member !== center && <KitButton size="sm" variant="line" onClick={() => focus(member)}>Trace wallet</KitButton>}
       </div>}
       <TransferContext group={center ? null : group} names={names} dev={dev} units={units} links={links} extra={extra}
-        empty={!visible.length && !via.length && !view.loading} partial={view.partial} />
+        empty={!visible.length && !via.length} loading={view.loading} partial={view.partial} />
       <ul className={styles.evidence} aria-label="Connection evidence">
         {legKeys(via).map(({ leg, key }) => <LegItem key={key} member={member} leg={leg} units={units} links={links} names={names} dev={dev} />)}
         {visible.slice(0, limit).map(row => <EvidenceItem key={flowKey(row)} link={row} units={units} links={links} names={names} dev={dev}
@@ -1660,14 +1662,15 @@ function TrailTransfers({ view, group, member, center, focus, names, dev, units,
   </section>;
 }
 
-function TransferContext({ group, names, dev, units, links, extra, empty, partial }: Pick<DetailProps, "group" | "names" | "dev" | "units" | "links"> & {
-  extra?: LinkedHolder; empty: boolean; partial: boolean;
+function TransferContext({ group, names, dev, units, links, extra, empty, loading, partial }: Pick<DetailProps, "group" | "names" | "dev" | "units" | "links"> & {
+  extra?: LinkedHolder; empty: boolean; loading: boolean; partial: boolean;
 }) {
   if (extra) return <FunderLine holder={extra} units={units} links={links} names={names} dev={dev} member />;
   if (group && "relation" in group && !["one_way_transfer", "unvalued_transfer"].includes(group.relation)) {
     return <p className={styles.relation}>{relationSentence(group, names, dev, null)}</p>;
   }
   if (!empty) return null;
+  if (loading) return <p className={styles.note}><SkeletonText>0x0000…0000 → 0x0000…0000</SkeletonText></p>;
   return <p className={styles.note}>{partial ? "Transfer history incomplete" : "No transfers found"}</p>;
 }
 

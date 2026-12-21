@@ -98,6 +98,32 @@ test("the combined total stays visible when it equals the selected group", async
   assert.equal(host.querySelectorAll('[aria-label="Wallets"] li').length, 2);
 });
 
+test("reading payments leaves the populated wallet list in place with no visible loading footer", async t => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const { LinkedHolders } = await import("./LinkedHolders.tsx");
+  const client = createTestQueryClient();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const pending = Promise.withResolvers<Response>();
+  t.mock.method(globalThis, "fetch", () => pending.promise);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    pending.resolve(Response.json({ rows: [], next: null }));
+    host.remove();
+    client.clear();
+  });
+  await act(async () => root.render(withQueryClient(client,
+    <LinkedHolders links={linksFixture([[0, 1]], 3)} units={{ symbol: "TEST", decimals: 6, mainnet: true }} />)));
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label^="Group 1,"]')!.click());
+  const region = host.querySelector('[aria-label="Wallet balances"]')!;
+  assert.equal(region.querySelectorAll("li").length, 2);
+  assert.ok(region.parentElement?.querySelector('.sr-only[role="status"][aria-label="Checking payments"]'));
+  assert.equal(region.parentElement?.querySelector('[aria-busy="true"]:not(.sr-only)'), null);
+});
+
 test("only a complete quiet visit disables the activity button and advances unseen history", async t => {
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");

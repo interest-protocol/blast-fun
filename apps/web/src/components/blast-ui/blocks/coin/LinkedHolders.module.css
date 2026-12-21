@@ -1069,7 +1069,8 @@
 /* The diagram sets the desktop height. Neither list can extend the page. */
 .side[data-trail] { min-block-size: 0; }
 .side[data-trail] .detail {
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-content: start;
+  grid-template-rows: auto minmax(0, max-content);
   min-inline-size: 0;
   min-block-size: 0;
   gap: .5rem;
