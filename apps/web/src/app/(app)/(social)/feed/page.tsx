@@ -19,8 +19,8 @@ export async function generateMetadata({ searchParams }: Readonly<{ searchParams
 
 /** Bound the first board read independently of the relay's longer retry budget. */
 const SEED_BUDGET_MS = 1_000;
-// Only wait for warm results. Slow optional reads fall through to the cards' browser queries.
-const TOP_ROWS_BUDGET_MS = 180;
+// Only wait for warm results. Slow rankings fall through to the browser query.
+const TOP_TEN_BUDGET_MS = 180;
 
 const requestNow = cache((): number => Date.now());
 
@@ -77,7 +77,7 @@ async function HomeBoard({ params, phoneOnly }: Readonly<{ params: Awaited<Refer
   const prefs = isFollowingLink((key) => params?.[key]) ? withFollowingLink(saved) : saved;
   // A personal Launches link must not show public rows before the viewer's filters hydrate.
   const personal = [params?.positions, params?.followBuys].some(value => (Array.isArray(value) ? value[0] : value) === "1");
-  // A collapsed desktop or phone board makes no requests for the optional rows.
+  // A collapsed desktop or phone board makes no requests for Top 10.
   const [{ trading }, board] = await Promise.all([
     requestLaunchFlags(),
     prefs.tab === "launches"
@@ -90,24 +90,21 @@ async function HomeBoard({ params, phoneOnly }: Readonly<{ params: Awaited<Refer
 async function launchBoard(personal: boolean, top: boolean) {
   const [initial, seeds] = await Promise.all([
     personal ? null : seedRead("app-home", (signal) => readAppHomeFromBackend(LAUNCHES_WINDOW, signal)),
-    top ? topRows() : null,
+    top ? topTenSeed() : null,
   ]);
   return { initial, nowMs: requestNow(), seeds };
 }
 
-async function topRows() {
-  const deadline = AbortSignal.timeout(TOP_ROWS_BUDGET_MS);
-  const [{ homeSeedState, topTenQuery }, { readTrendingFromBackend, readRecentBuysFromBackend }] = await Promise.all([
+async function topTenSeed() {
+  const deadline = AbortSignal.timeout(TOP_TEN_BUDGET_MS);
+  const [{ homeSeedState, topTenQuery }, { readTrendingFromBackend }] = await Promise.all([
     import("#web/components/social/app-home/home-seeds.ts"),
     import("#web/lib/backend-api/social-reads.ts"),
   ]);
   if (deadline.aborted) return null;
   const query = topTenQuery();
-  const [trending, recentBuys] = await Promise.all([
-    seedRead("trending", (signal) => readTrendingFromBackend(query, signal), deadline),
-    seedRead("recent-buys", readRecentBuysFromBackend, deadline),
-  ]);
-  return homeSeedState({ trending: trending && { query, page: trending }, recentBuys, posts: null }, requestNow());
+  const trending = await seedRead("trending", (signal) => readTrendingFromBackend(query, signal), deadline);
+  return homeSeedState({ trending: trending && { query, page: trending }, posts: null }, requestNow());
 }
 
 async function otherBoard(prefs: AppHomePrefs, phoneOnly: boolean) {

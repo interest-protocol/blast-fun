@@ -115,7 +115,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
 
   const tab: DesktopHomeTab = home.tab;
   const launches = tab === "launches";
-  const tradeHistory = useHomeTradeHistory(undefined, { keepTape: true });
+  const tradeHistory = useHomeTradeHistory();
   useHomeMarketTicker(tradeHistory, streaming);
   // A trade by any public Blast account carries their callsign and face on the pill.
   const tapeNames = useTapeNames();
@@ -240,7 +240,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
             />
           </div>
           {launches && <TopCoins>
-            <HomeStrip live={streaming} nowMs={nowMs} trading={trading} trades={tradeHistory.recent} />
+            <HomeStrip live={streaming} nowMs={nowMs} trading={trading} />
           </TopCoins>}
           <div className={styles.body}>
             <span className="vh" ref={announcement} role="status" />
