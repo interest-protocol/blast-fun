@@ -1,3 +1,4 @@
+import { walletSnapshotReader } from "./wallet-snapshot.ts";
 import { publicWalletBook } from "./public-wallet-book.ts";
 import { walletResearch } from "./wallet-research.ts";
 import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
@@ -76,6 +77,7 @@ export function walletAddressParameter(request: Request): string {
 /** `GET /api/social/wallets/{address}` (contract in `contracts/wallet-page.ts`). */
 export function createSocialWalletPageRoute({ kit, identity, chain, fullnode, now = Date.now }: SocialWalletPageRouteDependencies) {
   const research = walletResearch(chain, now);
+  const snapshot = walletSnapshotReader(chain, now);
   return Object.freeze({
     GET: kit.route(
       { name: SOCIAL_WALLET_PAGE_ROUTE, auth: "none", bucket: "social_read_portfolio", cache: "public-fresh" },
@@ -85,6 +87,12 @@ export function createSocialWalletPageRoute({ kit, identity, chain, fullnode, no
         const publicPage = params.size === 1 && params.get("research") === "page";
         if (params.has("research") && !publicPage) {
           if (!context.trading) throw new SocialRouteError("not_found");
+          if (params.size === 1 && params.get("research") === "snapshot") {
+            const response = context.json(await snapshot(address));
+            // The snapshot already has its own age. Do not extend it at a proxy.
+            response.headers.set("Cache-Control", "no-store");
+            return response;
+          }
           return context.json(await research(address, params));
         }
         const body = await timed("social.wallet_page", async (): Promise<SocialWalletPage> => {

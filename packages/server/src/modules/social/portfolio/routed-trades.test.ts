@@ -1,3 +1,5 @@
+import { indexedMonth } from "./indexed-month.ts";
+import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -346,4 +348,42 @@ test("a contradictory excluded proof cannot claim the start was reached", async 
     assert.equal(response.before_ms, null);
     assert.equal(response.indexed[0]?.next, address + ".20");
   }
+});
+
+test("the indexed month requires a contiguous owner range, correct payer and complete floor", async () => {
+  const ms = Date.parse(tx().effects.timestamp);
+  const position = { checkpoint: "42", ordinal: "1", proof: tx(), through_cp: "50", finished: "41", floor_cp: "0" };
+  const read = (...rows: object[]) => indexedMonth({ read: async (sql: string, values: readonly unknown[]) => {
+    assert.match(sql, /chain_read_v1.wallet_route_live/);
+    assert.deepEqual(values, [address, 49, 3601]);
+    return { rows };
+  } } as unknown as ReadableDatabase, address, 49, ms - 5000, ms + 100);
+  const saved = await read(position);
+  assert.deepEqual(saved?.trades, [readReceipt(position.proof, address)]);
+  assert.equal(saved?.through, 49);
+  const empty = { ...position, checkpoint: null, ordinal: null, proof: null };
+  assert.deepEqual((await read(empty))?.trades, []);
+  assert.equal(await read(), null);
+  for (const mismatch of [{ through_cp: "48" }, { checkpoint: "43" }, { floor_cp: "20" },
+    { floor_cp: "42" }, { proof: null },
+    { proof: { ...tx(), sender: { address: zero } } }]) {
+    assert.equal(await read({ ...position, ...mismatch }), null);
+  }
+  assert.equal(await read(position, { ...position, ordinal: "2" }), null);
+  assert.equal(await read(position, empty), null);
+  const older = tx();
+  older.digest = "11111111111111111111111111111112";
+  older.effects.checkpoint.sequenceNumber = 21;
+  older.effects.timestamp = new Date(ms - 5000).toISOString();
+  for (const cp of [42, 49]) {
+    older.effects.checkpoint.sequenceNumber = cp;
+    const bad = { ...position, ordinal: "2", checkpoint: String(cp), proof: older };
+    assert.equal(await (cp === 49 ? read(bad) : read(position, bad)), null);
+  }
+  older.effects.checkpoint.sequenceNumber = 21;
+  const epoch = { ...older, effects: { ...older.effects, timestamp: new Date(0).toISOString() } };
+  assert.equal(await read({ ...position, checkpoint: "21", proof: epoch }), null);
+  const anchored = await read({ ...position, floor_cp: "21" }, { ...position, floor_cp: "21", checkpoint: "21", proof: older });
+  assert.equal(anchored?.trades.length, 1);
+  assert.equal(anchored?.after_ms, ms - 5000);
 });
