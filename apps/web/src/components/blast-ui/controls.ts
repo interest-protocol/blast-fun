@@ -17,5 +17,5 @@ type Display = {
 export type DisplaySettings = Pick<Display, "open" | "setOpen" | "focus" | "setFocus">;
 export const HomeDisplay = createContext<Display | null>(null);
 
-/** Shell controls displayed alongside Home’s trading controls on desktop. */
-export const HomeDockTools = createContext<ReactNode>(null);
+/** The desktop bell shares the shell’s notification stream. */
+export const DesktopNotifications = createContext<ReactNode>(null);

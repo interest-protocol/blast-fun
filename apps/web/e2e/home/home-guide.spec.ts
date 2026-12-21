@@ -34,7 +34,7 @@ for (const frame of ["desktop", "phone"] as const) {
       assert.ok(card.y >= ring.y + ring.height || card.y + card.height <= ring.y ||
         card.x + card.width <= ring.x, "guide leaves the highlight clear");
     };
-    const first = frame === "phone" ? "button[data-header-profile]" : 'button[aria-label="Theme"]';
+    const first = "button[data-header-profile]";
     await open();
     await check(1, first);
     const next = guide.getByRole("button", { name: "Next" });

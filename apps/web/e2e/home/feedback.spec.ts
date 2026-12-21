@@ -17,11 +17,12 @@ test("feedback keeps a draft across dismissal, retries once with the same ID and
     return route.fulfill({ status: 204 });
   });
 
-  const trigger = page.getByRole("button", { name: "Send feedback" });
+  const trigger = page.getByRole("button", { name: "More", exact: true });
   const dialog = page.getByRole("dialog", { name: "Send feedback" });
   const message = dialog.getByRole("textbox", { name: "Message" });
   const send = dialog.getByRole("button", { name: "Send", exact: true });
   await trigger.press("Enter");
+  await page.getByRole("menuitem", { name: "Send feedback" }).press("Enter");
   await dialog.getByRole("radio", { name: "Feature request", checked: true }).press("ArrowRight");
   await dialog.getByRole("radio", { name: "Feedback", checked: true }).waitFor();
   await message.fill("   ");
@@ -33,6 +34,7 @@ test("feedback keeps a draft across dismissal, retries once with the same ID and
   await dialog.waitFor({ state: "detached" });
   await trigger.and(page.locator(":focus")).waitFor();
   await trigger.press("Enter");
+  await page.getByRole("menuitem", { name: "Send feedback" }).press("Enter");
   assert.equal(await message.inputValue(), "  Clearer shortcuts  ");
 
   try {
@@ -55,6 +57,7 @@ test("feedback keeps a draft across dismissal, retries once with the same ID and
   await done.click();
   await done.waitFor({ state: "detached" });
   await trigger.click();
+  await page.getByRole("menuitem", { name: "Send feedback" }).click();
   assert.equal(await message.inputValue(), "");
   await dialog.getByRole("radio", { name: "Feature request", checked: true }).waitFor();
 });
@@ -62,7 +65,8 @@ test("feedback keeps a draft across dismissal, retries once with the same ID and
 test("feedback owns shortcuts and stays accessible above the phone keyboard", async (t) => {
   const { page, row } = await openHome(t, { frame: "desktop" });
   await row("MOON").waitFor();
-  await page.getByRole("button", { name: "Send feedback" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Send feedback" }).click();
   const dialog = page.getByRole("dialog", { name: "Send feedback" });
   await dialog.getByRole("button", { name: "Close" }).press("/");
   const message = dialog.getByRole("textbox", { name: "Message" });

@@ -19,7 +19,7 @@ export default function BoardSettings({ panel, close, walletReady }: Readonly<{
   const onOpenChange = (open: boolean) => { if (!open) close(); };
   if (panel === "hotkeys") return <DesktopHotkeys hotkeys={{
     keys: prefs.keys, tabOrder: prefs.tabs, onChange: (keys) => saveDesktopPrefs({ keys }),
-    hidden: walletReady ? ["blast"] : ["blast", "pay"], open: true, onOpenChange,
+    hidden: walletReady ? [] : ["portfolio", "preset", "pay"], open: true, onOpenChange,
   }} />;
   return <DisplayMenu phone={phone} settings={{ ...density, open: true, setOpen: onOpenChange }}>
     {!phone && <TabOrder tabs={prefs.tabs} {...tabOrderControls(prefs)} />}

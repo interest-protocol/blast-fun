@@ -615,7 +615,7 @@ test("phone: Profile opens live service details, refreshes and restores focus wi
   await sheet.getByRole("button", { name: "Close", exact: true }).tap();
   await profile.and(page.locator(":focus")).waitFor();
   assert.equal(await nav.getByRole("link").or(nav.getByRole("button")).count(), 5);
-  assert.equal(await page.getByRole("button", { name: /^Service status:/ }).count(), 0);
+  await page.getByRole("button", { name: "Service status: Services online" }).waitFor();
 });
 
 test("phone: guests can check a price delay in Profile and see it recover in the same sheet", async (t) => {

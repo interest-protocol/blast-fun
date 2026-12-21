@@ -144,6 +144,7 @@ export function useShellMoney(trading: boolean, positions = false) {
     }}
   />;
   const dock = <HomeDock guest={false} ready balances={balances} suiPrice={portfolio.suiPrice}
-    onPortfolio={portfolio.toggle} onPreset={(button) => { presetTrigger.current = button; setPresetOpen("dock"); }} />;
+    onPortfolio={portfolio.state.status !== "loading" && portfolio.desktop ? portfolio.toggle : undefined}
+    presetTrigger={presetTrigger} onPreset={() => setPresetOpen("dock")} />;
   return { portfolio, money, dock, runners: runner };
 }

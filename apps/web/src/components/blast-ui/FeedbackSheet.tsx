@@ -24,7 +24,7 @@ const EMPTY_DRAFT: Readonly<{ kind: FeedbackKind; message: string; sent: boolean
   sent: false,
 };
 
-export function FeedbackSheet({ open, onClose }: Readonly<{ open: boolean; onClose: () => void }>) {
+export function FeedbackSheet({ open, onClose, finalFocus }: Pick<FeedbackViewProps, "open" | "onClose" | "finalFocus">) {
   const [wasOpen, setWasOpen] = useState(open);
   const submissionId = useRef<string | null>(null);
   const [draft, setDraft] = useState(EMPTY_DRAFT);
@@ -72,6 +72,7 @@ export function FeedbackSheet({ open, onClose }: Readonly<{ open: boolean; onClo
 
   return <FeedbackSheetView
     open={open}
+    finalFocus={finalFocus}
     onClose={onClose}
     draft={draft}
     sending={sending}
@@ -84,6 +85,7 @@ export function FeedbackSheet({ open, onClose }: Readonly<{ open: boolean; onClo
 type FeedbackViewProps = Readonly<{
   open: boolean;
   onClose: () => void;
+  finalFocus?: React.RefObject<HTMLButtonElement | null>;
   draft: typeof EMPTY_DRAFT;
   sending: boolean;
   error: string;
@@ -91,7 +93,7 @@ type FeedbackViewProps = Readonly<{
   onSend: (text: string) => void;
 }>;
 
-export function FeedbackSheetView({ open, onClose, draft, sending, error, onEdit, onSend }: FeedbackViewProps) {
+export function FeedbackSheetView({ open, onClose, finalFocus, draft, sending, error, onEdit, onSend }: FeedbackViewProps) {
   const phone = usePhoneLayout();
   const messageId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -153,7 +155,7 @@ export function FeedbackSheetView({ open, onClose, draft, sending, error, onEdit
 
   return (
     <KitSheet open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <KitSheetPopup formLayout={phone ? "sheet" : "wideDialog"}>
+      <KitSheetPopup finalFocus={phone ? undefined : finalFocus} formLayout={phone ? "sheet" : "wideDialog"}>
         {phone ? <KitSheetHeader title={title} /> : <KitDialogHeader title={title} />}
         {body}
       </KitSheetPopup>

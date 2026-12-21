@@ -1,5 +1,7 @@
 "use client";
 
+import { keyShortcuts } from "./hotkeys.ts";
+
 import { DisplayMenu, TopToggle } from "../Display.tsx";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
@@ -87,7 +89,7 @@ export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, launchFilt
       <div className={clsx("hm-lhd-r", styles.actions)}>
         <DisplayMenu><TabOrder tabs={tabs} {...order} /></DisplayMenu>
         {view ? (
-          <Seg aria-keyshortcuts={viewKey} aria-label="View" className={clsx(kitSlots.viewSwitch, controls.control)} fit
+          <Seg aria-keyshortcuts={viewKey && keyShortcuts(viewKey)} aria-label="View" className={clsx(kitSlots.viewSwitch, controls.control)} fit
             onValueChange={(next) => onView?.(next)} value={view}
             items={[
               { value: "list", label: null, "aria-label": "List", icon: <ListIcon /> },

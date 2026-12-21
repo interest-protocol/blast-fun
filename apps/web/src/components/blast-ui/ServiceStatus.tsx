@@ -2,7 +2,9 @@
 
 import { Popover } from "@base-ui/react/popover";
 import clsx from "clsx";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, type Ref, useMemo, useState } from "react";
+import { Notices, Publish, useServiceNotices } from "./service-notices.ts";
+import { keyShortcuts } from "./blocks/home/desktop/hotkeys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import { Button } from "./Button";
@@ -36,10 +38,11 @@ function serviceIndicator(warning: string | null, pending: boolean, fresh: Healt
   return { label: "Services online", tone: "healthy" };
 }
 
-export function useServiceHealth(prices?: PriceStatus) {
-  const health = useHealthRead();
+export function useServiceHealth(prices?: PriceStatus, enabled = true) {
+  const health = useHealthRead(enabled);
   const fresh = health.data && !health.isError && !health.isStale ? health.data : null;
-  const warning = priceWarning(prices);
+  const notices = useServiceNotices();
+  const warning = priceWarning(prices) ?? notices.at(0) ?? null;
   const pending = health.isPending && !warning;
   const indicator = serviceIndicator(warning, pending, fresh);
   const connections = health.isPending || fresh ? connectionLabels(fresh) : null;
@@ -48,17 +51,32 @@ export function useServiceHealth(prices?: PriceStatus) {
     : denied ? "Access required. Reload the page to sign in." : "We can’t check right now.";
 
   return {
-    prices, denied, warning, pending, ...indicator, connections, impact,
+    prices, denied, pending, notices, ...indicator, connections, impact,
     refreshing: health.isFetching, refresh: () => { void health.refetch(); },
   };
 }
 
 export type ServiceHealthView = ReturnType<typeof useServiceHealth>;
 
+export function ServiceNotices({ children }: { children: ReactNode }) {
+  const [byId, setById] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const publish = useMemo(() => (id: string, message: string | null) => {
+    setById(current => {
+      const next = new Map(current);
+      if (message) next.set(id, message);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const notices = useMemo(() => [...new Set(byId.values())], [byId]);
+  return <Publish value={publish}><Notices value={notices}>{children}</Notices></Publish>;
+}
+
 type StatusProps = Readonly<{
+  trigger?: Ref<HTMLButtonElement>;
+  hotkey?: string;
   mobile?: boolean;
   navigation?: boolean;
-  corner?: boolean;
   popupId?: string;
 }>;
 
@@ -68,30 +86,20 @@ export function ServiceStatus({ prices, ...props }: StatusProps & { prices?: Pri
 }
 
 /** The phone header and Profile share a single health subscription. */
-export function ServiceStatusButton({ mobile = false, navigation = false, corner = false, status, popupId }: StatusProps & { status: ServiceHealthView }) {
+export function ServiceStatusButton({ trigger, hotkey, mobile = false, navigation = false, status, popupId }: StatusProps & { status: ServiceHealthView }) {
   const container = usePortalContainer();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const { warning, pending, label, tone, prices } = status;
-
-  if (!navigation && !corner && tone !== "degraded" && !open && !focused) return null;
-
+  const { pending, label, tone, notices } = status;
   return (
-    <div className={placeClass(navigation, corner, mobile)}>
-      {corner && <span className="sr-only" role="status">{warning ?? (prices === "Recovered" ? "Prices live" : null)}</span>}
-      <Popover.Root open={open} onOpenChange={setOpen}>
-        <Popover.Trigger ref={trigger} className={styles.trigger} aria-label={`Service status: ${label}`} title={navigation || warning ? undefined : label} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
-          <StatusIcon corner={corner} pending={pending} tone={tone} />
-          {corner ? null : <span className={styles.label}>{navigation ? "Service status" : label}</span>}
+    <div className={placeClass(navigation, mobile)}>
+      <Popover.Root>
+        <Popover.Trigger ref={trigger} className={styles.trigger} aria-label={`Service status: ${label}`}
+          aria-keyshortcuts={hotkey && keyShortcuts(hotkey)} aria-description={notices.join(" ") || undefined} title="Service status">
+          <StatusIcon pending={pending} tone={tone} />
+          {navigation && <span>Service status</span>}
         </Popover.Trigger>
         <Popover.Portal container={container}>
           <Popover.Positioner sideOffset={8} collisionPadding={16} className={styles.layer}>
-            <Popover.Popup id={popupId} className={clsx("k-glass-thick", styles.popup)} onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }} finalFocus={() => {
-              if (trigger.current?.getClientRects().length && (navigation || corner || tone === "degraded")) return true;
-              return Array.from(document.querySelectorAll<HTMLButtonElement>("[data-more-navigation]"))
-                .find((button) => button.getClientRects().length > 0) ?? true;
-            }}>
+            <Popover.Popup id={popupId} className={clsx("k-glass-thick", styles.popup)} onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}>
               <Popover.Title className={styles.title}>Service status</Popover.Title>
               <StatusDetails status={status}>
                 <Popover.Close render={<Button size="sm" variant="ghost" />}>Close</Popover.Close>
@@ -104,20 +112,19 @@ export function ServiceStatusButton({ mobile = false, navigation = false, corner
   );
 }
 
-/** Where this status sits: Settings' row, Home's corner, the phone top bar or the desktop rail. */
-function placeClass(navigation: boolean, corner: boolean, mobile: boolean): string | undefined {
+function placeClass(navigation: boolean, mobile: boolean): string | undefined {
   if (navigation) return styles.navigation;
-  if (corner) return styles.corner;
   if (mobile) return styles.mobile;
   return styles.desktop;
 }
 
 export function StatusDetails({ status, children }: Readonly<{ status: ServiceHealthView; children?: ReactNode }>) {
-  const { label, warning, connections, impact, denied, prices, refreshing, refresh } = status;
+  const { label, connections, impact, denied, prices, refreshing, refresh } = status;
   return <>
-    <p className={styles.summary} role={warning ? undefined : "status"}>{label}</p>
+    <p className={styles.summary} role="status">{label}</p>
+    {status.notices.filter(note => note !== label).map(note => <p key={note} className={styles.impact}>{note}</p>)}
     {connections || prices ? <dl className={styles.facts}>
-      {prices && <div><dt>Prices</dt><dd className={warning ? styles.warning : undefined}>{prices === "Recovered" ? "Live" : prices}</dd></div>}
+      {prices && <div><dt>Prices</dt><dd className={priceWarning(prices) ? styles.warning : undefined}>{prices === "Recovered" ? "Live" : prices}</dd></div>}
       {connections && <>
         <div><dt>Your wait</dt><dd>{connections.you}</dd></div>
         <div><dt>Services</dt><dd>{connections.backend}</dd></div>
@@ -133,9 +140,8 @@ export function StatusDetails({ status, children }: Readonly<{ status: ServiceHe
   </>;
 }
 
-export function StatusIcon({ pending, tone, corner }: Readonly<{ pending: boolean; tone: string; corner: boolean }>) {
+export function StatusIcon({ pending, tone }: Readonly<{ pending: boolean; tone: string }>) {
   if (pending) return <SkeletonBox className={styles.iconSkeleton} round />;
-  // In the corner a "?" would sit beside the Hotkeys "?" key cap, so an unknown state is a plain hollow ring there.
-  const symbols: Record<string, string> = { healthy: "", degraded: "!", unknown: corner ? "" : "?" };
+  const symbols: Record<string, string> = { healthy: "", degraded: "!", unknown: "?" };
   return <span className={styles.icon} data-tone={tone} aria-hidden="true">{symbols[tone]}</span>;
 }

@@ -39,6 +39,7 @@ import { takeOwnTrade } from "./own-trades.ts";
 import { homeTickerCoin } from "./ticker-coin.ts";
 import { useOwnWallets } from "./use-own-wallets.ts";
 import { useHomeLive, type Arrival } from "./use-home-live";
+import { useHomeFreshness } from "./use-home-freshness.ts";
 import { homePriceStatus, useStreamWord } from "./use-stream-word";
 import { useHomePools } from "./use-home-pools";
 import { holdTapeName, useTapeNames, wantTapeName } from "../buy-alerts/tape-names";
@@ -299,6 +300,7 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
     refetchInterval: (query) => recheckFailed(query) || BOARD_REFRESH_MS,
   }, client);
   const data = read.data;
+  useHomeFreshness("Launches", data?.as_of, read.isRefetchError, followed.length > 0);
   const { lanesLive, laneless, legacyMetrics, hadMarketFallback, usesPools, showLaneBoard, staleLaneBoard, boardRef, pools, live } = useLaneSource(followed, data !== undefined);
   const stats = useMemo(() => {
     // Membership can fall back to HTTP. Keep the last dated observations for
