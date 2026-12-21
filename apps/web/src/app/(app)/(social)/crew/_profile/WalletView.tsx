@@ -93,8 +93,13 @@ function WalletPanel({ section, address, hidden, nowMs, page, retry, pnl, start,
   if (section === "launches") return <WalletLaunches address={address} />;
   if (hidden) return <ProfileListNote>Amounts hidden</ProfileListNote>;
   const wallet = page.status === "ready" ? page.value : undefined;
-  if (section === "calls" && page.status === "loading") return <ProfileListNote>Checking public account…</ProfileListNote>;
-  if (section === "calls") return <PublicCalls address={address} nowMs={nowMs} />;
+  if (section === "calls") {
+    if (page.status === "error") return <ProfileListNote>
+      Public account unavailable. <KitButton size="xs" variant="text" onClick={retry}>Retry</KitButton>
+    </ProfileListNote>;
+    if (!wallet) return <ProfileListNote>Checking public account…</ProfileListNote>;
+    return <PublicCalls address={address} nowMs={nowMs} />;
+  }
   if (section === "trades") return <TradePanel pin={pin} address={address} nowMs={nowMs} period={period} pnl={pnl} start={start} failed={failed} />;
   const coins = page.status === "error" ? null : wallet?.coins;
   return <>

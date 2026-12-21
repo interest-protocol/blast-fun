@@ -1,5 +1,5 @@
 /* Leave the account link room to arrive without moving the trade list. */
-.walletCopy { --address-preview: none; min-inline-size: 2.75rem; }
+button.walletCopy { --address-preview: none; inline-size: 2.75rem; flex: none; }
 a.walletAccount { min-width: 0; max-width: calc(100% - 7rem); }
 .walletAccount span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .summary, .positions, .cards, .entries { display: grid; min-width: 0; gap: .5rem; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }

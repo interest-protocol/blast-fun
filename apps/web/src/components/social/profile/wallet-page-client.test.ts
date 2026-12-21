@@ -7,7 +7,7 @@ import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { walletPageQuery, type WalletPageAnswer } from "./wallet-page-client.ts";
 
 const address = "0x" + "1".repeat(64);
-const page: WalletPageAnswer = { address, callsign: "kai", coins: [], pnl: PROFILE_PNL };
+const page: WalletPageAnswer = { address, callsign: "kai", coins: [], pnl: { ...PROFILE_PNL, assets: [...PROFILE_PNL.assets] } };
 
 test("a streamed wallet seeds a cold query once, never a later identity check", async t => {
   const request = t.mock.method(globalThis, "fetch", async () => Response.json({ ...page, callsign: null }));
