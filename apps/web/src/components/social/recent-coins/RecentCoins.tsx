@@ -77,8 +77,9 @@ function CoinRail({ coin, history, store, compact }: RailProps) {
   // Only public results can restore links from an older browser session.
   const visible = history.coins.filter(item => moves.has(item.coinType));
   const others = visible.filter(item => item.coinType !== coin.coinType);
-  // Avoid putting a temporary current-coin link under a tap intended for a prior visit.
-  const destinations = browsing && (loading || others.length) ? others : visible;
+  // Keep the first tap stable when separate market batches resolve out of order.
+  const waiting = browsing && loading && visible.length < history.coins.length;
+  const destinations = browsing && others.length ? others : visible;
   useEffect(() => {
     if (history.coins.some(item => excluded.has(item.presaleId ?? item.coinType))) {
       store.apply({ kind: "exclude", ids: excluded });
@@ -118,13 +119,13 @@ function CoinRail({ coin, history, store, compact }: RailProps) {
         if (list.current) list.current.scrollLeft = 0;
       }}><Pin filled={pinned} /></IconButton>}
     <ul className={styles.coins} ref={list}>
-      {browsing && loading && !destinations.length && <li aria-hidden="true"><SkeletonBox className={styles.loading} /></li>}
-      {destinations.map(item => <CoinChip key={item.coinType} coin={item} current={item.coinType === coin.coinType}
-        hidden={amountsHidden} pinned={item.coinType === history.pin} move={moves.get(item.coinType)}
-        remove={browsing ? undefined : () => {
-          pin.current?.focus({ preventScroll: true });
-          setError(!store.apply({ kind: "remove", type: item.coinType }));
-        }} />)}
+      {waiting ? <li aria-hidden="true"><SkeletonBox className={styles.loading} /></li>
+        : destinations.map(item => <CoinChip key={item.coinType} coin={item} current={item.coinType === coin.coinType}
+          hidden={amountsHidden} pinned={item.coinType === history.pin} move={moves.get(item.coinType)}
+          remove={browsing ? undefined : () => {
+            pin.current?.focus({ preventScroll: true });
+            setError(!store.apply({ kind: "remove", type: item.coinType }));
+          }} />)}
     </ul>
     {!browsing && edge && <IconButton size="xs" aria-label={edge === "next" ? "More recent coins" : "First recent coins"}
       onClick={() => {
