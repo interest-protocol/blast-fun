@@ -253,7 +253,7 @@ test("desktop: Top 10 opens on its own and remembers being hidden", async (t) =>
   await rankings.waitFor({ state: "detached" });
 });
 
-test("desktop: daily Top 10 stays sequential, drags and wraps back to first", async t => {
+test("desktop: daily Top 10 drags and continues forward from #10 to #1", async t => {
   const { page, setReducedMotion } = await openHome(t, {
     frame: "desktop", reducedMotion: true,
     cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ top: true, trendingWindow: "1m" })) },
@@ -281,7 +281,18 @@ test("desktop: daily Top 10 stays sequential, drags and wraps back to first", as
   await rankings.evaluate(node => node.scrollTo({ left: node.scrollWidth, behavior: "instant" }));
   await setReducedMotion(false);
   await page.mouse.move(1, 1);
-  await page.waitForFunction(node => node.scrollLeft < 1, await rankings.elementHandle(), { timeout: 10_000 });
-  await page.waitForFunction(node => node.scrollLeft > 0, await rankings.elementHandle(), { timeout: 10_000 });
+  // Check visible cards, not the scroll offset. A rewind also passes through zero.
+  await page.waitForFunction(node => {
+    const bounds = node.getBoundingClientRect();
+    const ranks = Array.from(node.querySelectorAll("a")).filter(link => {
+      const box = link.getBoundingClientRect();
+      return box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
+    }).map(link => link.firstElementChild?.textContent);
+    return ranks.at(-2) === "#10" && ranks.at(-1) === "#1";
+  }, await rankings.elementHandle(), { timeout: 10_000 });
+  assert.equal(await links.count(), 10, "one focus target per coin across the seam");
+  const order = await links.evaluateAll(items => items.map(item => item.firstElementChild?.textContent));
+  assert.equal(new Set(order).size, 10);
+  assert.equal(order[order.indexOf("#10") + 1], "#1");
   await setReducedMotion(true);
 });
