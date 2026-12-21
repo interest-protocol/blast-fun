@@ -20,6 +20,9 @@
   gap: .25rem 1rem;
 }
 
+.head[data-open] { align-items: center; }
+.head[data-open] .updated { grid-column: 2; grid-row: 1; justify-self: end; }
+
 .headline {
   margin: 0;
   font-size: 1.0625rem;
@@ -449,6 +452,11 @@
   font-size: .875rem;
 }
 
+.endpoint b::after { content: " · "; }
+@container (max-width: 21rem) {
+  .endpoint b + span, .endpoint b::after { display: none; }
+  .connection .via .amount { font-size: .875rem; }
+}
 .connection .endpoint:first-child { inset-inline-start: 1%; }
 .connection .endpoint:last-child { inset-inline-end: 1%; }
 .connection .via {
@@ -463,7 +471,7 @@
   font-size: .75rem;
   line-height: 1rem;
 }
-.connection .amount { font-size: .875rem; }
+.connection .amount { font-size: 1rem; line-height: 1.25rem; font-weight: 650; }
 .connection .via :is(.amount, .asset) { flex-wrap: wrap; justify-content: center; gap: .125rem; white-space: normal; overflow-wrap: anywhere; }
 .map[data-off-fit] ~ .connection { display: none; }
 
@@ -504,9 +512,19 @@
 .columns span, .pick { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .columns span:first-child, .total span:first-child { text-align: start; }
 .total { padding-block: .5rem; font-weight: 650; color: var(--ink); border-block-start: 1px solid var(--seg-edge); }
-.members li[data-selected] { background: var(--toolbar-hover); border-radius: var(--rd-s); }
+.members li[data-selected] {
+  margin-inline: -.75rem;
+  padding-inline: .75rem;
+  background: var(--toolbar-hover);
+  border-radius: var(--rd-s);
+}
+.members li > .share:nth-child(2), .columns span:nth-child(2), .total span:nth-child(2) { text-align: center; }
+.members .share, .total { font-size: .875rem; line-height: 1.25rem; }
+.members .share { font-weight: 550; }
+.devLabel { color: var(--muted); font-size: .75rem; line-height: 1rem; font-weight: 600; }
 .identity { display: flex; align-items: center; min-inline-size: 0; }
-.pick { flex: 1; text-align: start; display: flex; align-items: center; min-block-size: 2.5rem; cursor: pointer; }
+.pick { flex: 1; text-align: start; display: flex; flex-direction: column; justify-content: center; align-items: start; min-block-size: 2.75rem; cursor: pointer; }
+.pick .address { max-inline-size: 100%; line-height: 1.25rem; }
 .pick:hover .address, .pick[aria-pressed="true"] .address { text-decoration: underline; }
 .badgeSlot { display: flex; align-items: center; gap: .25rem; grid-column: 1 / -1; }
 @container (max-width: 21rem) {
@@ -570,19 +588,25 @@
 
 .address[data-name] { font-family: inherit; font-weight: 550; }
 
-.address:hover,
-.proof a:hover { text-decoration: underline; }
+.address:hover { text-decoration: underline; }
 
 .proof {
   align-items: center;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 .75rem;
+  gap: .25rem;
   color: var(--muted);
   font-size: .8125rem;
 }
 
-.proof a { color: inherit; text-decoration: none; }
+.evidence li, .funder { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.evidence li > *, .funder > * { grid-column: 1 / -1; }
+:is(.evidence li, .funder):has(> .proof) > .route:first-child { grid-column: 1; }
+.evidence li > .proof, .funder > .proof { grid-column: 2; grid-row: 1; justify-self: end; }
+.range { display: flex; gap: .5rem; align-items: center; }
+.evidence .route, .funder .route { font-size: .875rem; color: var(--ink-2); }
+.evidence .route b { color: var(--ink); }
+.evidence .amount, .funder .amount { font-weight: 650; }
+.evidence li > span:not(.route), .funder > span:not(.route) { overflow-wrap: anywhere; }
 
 @media (pointer: coarse) {
   .address,
@@ -758,6 +782,7 @@
 }
 
 .hero {
+  text-align: center;
   display: grid;
   gap: .25rem;
 }
@@ -867,14 +892,16 @@
 
 .partHead {
   margin: 0;
-  font-size: .8125rem;
+  font-size: .875rem;
+  line-height: 1.25rem;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--ink);
 }
 
 .serviceName { color: var(--ink); font-weight: 550; }
 
 .tieDescription { display: grid; gap: .25rem; font-size: .8125rem; color: var(--muted); }
+.counterparty { display: inline-block; max-inline-size: 100%; }
 .tieDescription > span { color: var(--ink); overflow-wrap: anywhere; }
 .funder {
   display: grid;
