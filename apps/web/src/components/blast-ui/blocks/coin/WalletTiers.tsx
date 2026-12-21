@@ -10,7 +10,7 @@ import { CheckIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
 import { holderAddress } from "./holder-address.ts";
 import { share } from "./distribution-model.ts";
 import { reciprocalPairs } from "./wallet-connections.ts";
-import { sends, type Flow, type Layers, type Tier } from "./wallet-layers.ts";
+import { pairAmount, sends, type Flow, type Layers, type Tier } from "./wallet-layers.ts";
 import { tierLabel, type WalletRole } from "./wallet-roles.ts";
 import type { useWalletTrail } from "./use-wallet-trail.ts";
 import styles from "./WalletTiers.module.css";
@@ -138,9 +138,9 @@ export function WalletTiers({ view, links, roles, selected, select, amount, prev
         <path d={route(a, b)} className={[styles.line, styles[color]].join(" ")} data-strong={strong || undefined}
           markerStart={strong ? `url(#${id + color})` : undefined} markerEnd={`url(#${id + color})`} />
         {chain && <PaymentText x={253} y={(a.y + b.y) / 2 + 5} className={styles[color]}
-          native={row.coinType === SUI} label={strong ? "Both ways" : amount(row)} />}
+          native={row.coinType === SUI} label={strong ? "Both ways" : pairAmount(view.rows, row, amount)} />}
         {a.y === b.y && Math.abs(a.x - b.x) === 220 &&
-          <PaymentText x={180} y={a.y - 12} native={row.coinType === SUI} label={strong ? "Both ways" : amount(row)} />}
+          <PaymentText x={180} y={a.y - 12} native={row.coinType === SUI} label={strong ? "Both ways" : pairAmount(view.rows, row, amount)} />}
       </g>)}
       {[...points.values()].map(point => <TierBubble key={point.more ? "more" + point.tier : point.address}
         point={point} showMore={more} view={view} links={links} roles={roles} selected={selected} select={select}

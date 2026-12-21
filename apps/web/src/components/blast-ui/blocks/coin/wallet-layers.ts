@@ -171,3 +171,10 @@ export function flowOrder({ members, tiers, rows }: Pick<Trail, "members" | "tie
   const rank = new Map(ordered.map((address, i) => [address, i]));
   return { members: ordered, rows: [...rows].sort((a, b) => rank.get(a.from)! - rank.get(b.from)!) };
 }
+
+/** A pair can have several receipts in different assets. Never present one as the whole amount. */
+export function pairAmount(rows: readonly Flow[], row: Flow, format: (payment: Flow) => string) {
+  if (rows.some(other => other !== row && other.from === row.from && other.to === row.to && sends(other))) return "Multiple";
+  if (row.firstFunding !== undefined) return format({ ...row, amount: row.firstFunding });
+  return row.count > 1 ? "Multiple" : format(row);
+}

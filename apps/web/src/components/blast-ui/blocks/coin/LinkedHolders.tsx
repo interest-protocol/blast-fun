@@ -1542,11 +1542,12 @@ function TrailView(props: TrailProps) {
   const shown = { ...view, ...flowOrder({ ...filtered, tiers: view.tiers }) };
   const roles = walletRoles(view, dev);
   const member = picked && view.tiers.has(picked) ? picked : undefined;
-  const parent = previous ? walletLabel(previous, dev) : groupName(links, group);
+  const navigation = step
+    ? { label: previous ? walletLabel(previous, dev) : groupName(links, group), focus: true, onBack: () => focus() }
+    : { label: "Map", focus: props.focusBack, onBack: props.back };
   return <div className={styles.view}>
     <div className={styles.trailHead}>
-      <BackButton key={center ?? "group"} label={step ? parent : "Map"} focus={props.focusBack || Boolean(step)}
-        onBack={step ? () => focus() : props.back} />
+      <BackButton key={center ?? "group"} {...navigation} />
       <TrailShare view={view} links={links} units={units} center={center} group={group} dev={dev} color={props.color} />
     </div>
     <div ref={mapColumn} className={styles.mapColumn}>
@@ -1575,20 +1576,22 @@ function groupName(links: CoinLinks, group: TrailProps["group"]) {
 
 type ActiveTrail = ReturnType<typeof useWalletTrail>;
 
-function TrailStatus({ view, layers }: Readonly<{ view: ActiveTrail; layers: Layers }>) {
+function TrailStatus({ view, layers, service }: Readonly<{ view: ActiveTrail; layers: Layers; service: boolean }>) {
   const busy = view.loading || view.checking;
   return <div className={styles.trailStatus} data-busy={busy || undefined}>
-    <span role="status">{trailSummary(view, layers)}</span>
+    <span role="status">{trailSummary(view, layers, service)}</span>
     {view.retry && <KitButton size="sm" variant="line" onClick={view.retry}>Retry</KitButton>}
   </div>;
 }
 
-function trailSummary(view: ActiveTrail, layers: Layers) {
+function trailSummary(view: ActiveTrail, layers: Layers, service: boolean) {
   if (view.failed) return "Some payments unavailable";
   if (view.loading) return "Finding direct payments…";
   if (view.checking) return `Balances · ${view.balances.size} of ${view.members.length}`;
   if (view.missing) return countWords(view.missing, "balance unavailable", "balances unavailable");
-  if (layers.funding !== "0" && !view.funders.size) return "First funder unverified";
+  if (service) return "Service funding · See transfers";
+  const funded = view.rows.some(row => row.kind === "funded" || row.firstFunding !== undefined);
+  if (layers.funding !== "0" && !funded) return "First funder unverified";
   return view.rows.length ? "" : "No links found";
 }
 
@@ -1600,20 +1603,22 @@ function TrailDetail(props: DetailProps & { totals: ActiveTrail; initialRows: nu
   const { links, units, names, dev, member, onMember, view, layers } = props;
   const [tab, setTab] = useState<"wallets" | "transfers">("wallets");
   const transfers = member !== undefined || tab === "transfers";
+  const service = outsideFunding(links, view.members).find(row => row.service && view.tiers.get(row.to) === 0);
+  const extra = props.center ? service?.holder : undefined;
   return <div className={styles.detail}>
     <SegTabs size="lg" aria-label="Map details" value={transfers ? "transfers" : "wallets"}
       onValueChange={value => { onMember(undefined); setTab(value); }}
       items={[{ value: "wallets", label: "Wallets · " + view.members.length },
-        { value: "transfers", label: member ? "Wallet activity" : "Transfers · " + view.rows.length }]} />
+        { value: "transfers", label: member ? "Wallet activity" : "Transfers · " + (view.rows.length + Number(Boolean(extra))) }]} />
     <div data-trail-scroll="" className={styles.trailScroll} hidden={transfers} role="region" aria-label="Wallet balances" tabIndex={0}>
       <Balances links={links} group={view} trail={view} initialRows={props.initialRows} units={units} names={names} dev={dev} member={member} onMember={address => address ? props.focus(address) : onMember(undefined)} />
     </div>
-    {transfers && <TrailTransfers key={member ?? "all"} {...props} />}
-    <TrailStatus view={props.totals} layers={layers} />
+    {transfers && <TrailTransfers key={member ?? "all"} {...props} extra={extra} />}
+    <TrailStatus view={props.totals} layers={layers} service={Boolean(service)} />
   </div>;
 }
 
-function TrailTransfers({ view, group, member, center, focus, names, dev, units, links, onMember }: DetailProps) {
+function TrailTransfers({ view, group, member, center, focus, names, dev, units, links, onMember, extra }: DetailProps & { extra?: LinkedHolder }) {
   const [limit, setLimit] = useState(40);
   const visible = view.rows.filter(row => memberDirection(row, member));
   const via = missingProofs(group, view, member, center);
@@ -1625,9 +1630,8 @@ function TrailTransfers({ view, group, member, center, focus, names, dev, units,
         <KitButton size="sm" variant="line" onClick={() => onMember(undefined)}><PreviousIcon />{names.get(member) ?? holderAddress(member)}</KitButton>
         {member !== center && <KitButton size="sm" variant="line" onClick={() => focus(member)}>Trace wallet</KitButton>}
       </div>}
-      {!center && group && "relation" in group && !["one_way_transfer", "unvalued_transfer"].includes(group.relation) &&
-        <p className={styles.relation}>{relationSentence(group, names, dev, null)}</p>}
-      {!visible.length && !via.length && <p className={styles.note}>{view.partial ? "Transfer history incomplete" : "No transfers found"}</p>}
+      <TransferContext group={center ? null : group} names={names} dev={dev} units={units} links={links} extra={extra}
+        empty={!visible.length && !via.length} partial={view.partial} />
       <ul className={styles.evidence} aria-label="Connection evidence">
         {legKeys(via).map(({ leg, key }) => <LegItem key={key} member={member} leg={leg} units={units} links={links} names={names} dev={dev} />)}
         {visible.slice(0, limit).map(row => <EvidenceItem key={flowKey(row)} link={row} units={units} links={links} names={names} dev={dev}
@@ -1637,6 +1641,17 @@ function TrailTransfers({ view, group, member, center, focus, names, dev, units,
       {group && !center ? <Incoming links={links} group={{ ...group, members: view.members }} units={units} names={names} dev={dev} member={member} /> : null}
     </div>
   </section>;
+}
+
+function TransferContext({ group, names, dev, units, links, extra, empty, partial }: Pick<DetailProps, "group" | "names" | "dev" | "units" | "links"> & {
+  extra?: LinkedHolder; empty: boolean; partial: boolean;
+}) {
+  if (extra) return <FunderLine holder={extra} units={units} links={links} names={names} dev={dev} member />;
+  if (group && "relation" in group && !["one_way_transfer", "unvalued_transfer"].includes(group.relation)) {
+    return <p className={styles.relation}>{relationSentence(group, names, dev, null)}</p>;
+  }
+  if (!empty) return null;
+  return <p className={styles.note}>{partial ? "Transfer history incomplete" : "No transfers found"}</p>;
 }
 
 function missingProofs(group: TrailProps["group"], view: ActiveTrail, member?: string, center?: string) {

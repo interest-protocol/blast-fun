@@ -124,7 +124,6 @@ export type VisitReport = ReturnType<typeof reportVisit>;
 export function reportVisit(pages: readonly GroupActivity[], previous: Visit, target: Visit) {
   const events = new Map<string, GroupEvent>();
   const receipts = new Set<string>();
-  const groups = new Map(previous.groups.flatMap((group, i) => group.map(wallet => [wallet, i + 1] as const)));
   let consistent = checkWindows(pages, previous, target);
   for (const page of pages) {
     for (const e of page.events) {
@@ -148,5 +147,5 @@ export function reportVisit(pages: readonly GroupActivity[], previous: Visit, ta
     participants.set(event.kind, actors);
   }
   const gross = [...events.values()].some(e => "settlement" in e && e.settlement === "gross");
-  return { gross, participants, events: [...events.values()].sort((a, b) => Number(b.timestamp_ms) - Number(a.timestamp_ms)), count: receipts.size, gaps, complete, consistent, totals, groups };
+  return { gross, participants, events: [...events.values()].sort((a, b) => Number(b.timestamp_ms) - Number(a.timestamp_ms)), count: receipts.size, gaps, complete, consistent, totals };
 }

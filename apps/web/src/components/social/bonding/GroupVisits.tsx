@@ -33,17 +33,15 @@ function quantity(atoms: bigint, units: LinkedUnits) {
   return shortQty(figure) + " " + units.symbol;
 }
 
-function Proof({ event, units, groups, now }: Readonly<{
-  event: GroupEvent; units: LinkedUnits; groups: ReadonlyMap<string, number>; now: number;
+function Proof({ event, units, now }: Readonly<{
+  event: GroupEvent; units: LinkedUnits; now: number;
 }>) {
   const receipt = useExplorerUrl("tx", event.digest);
   const date = new Date(Number(event.timestamp_ms));
   const wallet = (address: string) => {
-    const group = groups.get(address);
     return <span className={styles.wallet}>
       <a href={"/wallet/" + address} title={address}>{holderAddress(address)}</a>
       <CopyControl value={address} aria-label={"Copy address " + holderAddress(address)} />
-      {group && <span>Group {group}</span>}
     </span>;
   };
   return <li>
@@ -71,7 +69,7 @@ export function VisitEvidence({ report, units }: Readonly<{ report: VisitReport;
     </p>)}
     {report.gross && <span className={styles.note}>Gross trades are shown before fees.</span>}
     {report.events.length ? <>
-      <ul>{report.events.slice(0, limit).map(event => <Proof key={event.id} event={event} groups={report.groups} units={units} now={now} />)}</ul>
+      <ul>{report.events.slice(0, limit).map(event => <Proof key={event.id} event={event} units={units} now={now} />)}</ul>
       {more && <div ref={end} className={styles.end} aria-hidden="true" />}
     </> : report.complete && <p>No trades or transfers since your last visit.</p>}
   </>;

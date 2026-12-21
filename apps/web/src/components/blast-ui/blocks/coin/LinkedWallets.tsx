@@ -47,13 +47,16 @@ function DistributionBody({ read, units, sources }: MapProps) {
   return <EmptyState title="Distribution history is unavailable for this coin" />;
 }
 
+function hasDistributionEvidence({ snapshot, failed }: MapProps["sources"]) {
+  return failed || (snapshot && snapshot.coverage.status !== "unavailable" && snapshot.positions.some(wallet => !wallet.service));
+}
+
 function MapViews({ read, units, sources }: MapProps) {
   const [choice, change] = useState<"links" | "sources" | null>(null);
   const view = choice ?? (read.uncovered ? "sources" : "links");
   const { snapshot, failed } = sources;
   // Never replace a live map with an empty sample. Preserve the current selection on refresh.
-  const offer = view === "sources" || failed || (snapshot && snapshot.coverage.status !== "unavailable"
-    && snapshot.positions.some(wallet => !wallet.service));
+  const offer = view === "sources" || hasDistributionEvidence(sources);
   const held = snapshot?.positions.reduce((total, wallet) => wallet.service ? total : total + wallet.balance, ZERO) ?? ZERO;
   return <div className={sourceStyles.frame}>
     {offer && <div className={sourceStyles.switch}>
