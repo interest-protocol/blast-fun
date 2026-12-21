@@ -4,6 +4,7 @@ import { ChecksLoading, CoinLoading, CoinScreenBoundary, TradeBoundary, TradeDoc
 
 const examples: KitExample[] = [
   { id: "coin-opening", title: "Opening coin", frame: "both", render: () => <CoinScreenBoundary fallback={null}><CoinLoading /></CoinScreenBoundary> },
+  { id: "listed-sale-opening", title: "Opening a listed presale", frame: "both", render: () => <CoinLoading phoneHistory={false} /> },
   { id: "coin-trade-opening", title: "Opening the trade ticket", frame: "both", render: () =>
     <div className={styles.page} data-coin-page="">
       <div className={styles.aside}><TradeBoundary><TradeLoading /></TradeBoundary></div>

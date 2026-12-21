@@ -188,7 +188,7 @@
 :global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *):not(:has([data-plot-status]))::after {
   content: "";
   display: block;
-  min-block-size: 1.5rem;
+  min-block-size: var(--phone-status-height, 1.5rem);
 }
 .alertCard {
   display: flex;
@@ -413,7 +413,7 @@
   /* Reserve the header and fixed trade bar until both have been measured.
      Returns, the last trade and chart controls scroll below the plot. */
   :global([data-coin-page]:not([data-sale-page]):has(#coin-trade, [data-coin-trade-dock])) .chart[data-compact-chart]:not(dialog *) {
-    --kline-grow: calc(max(220px, 100svh - var(--coin-chart-dock-chrome, var(--coin-plot-estimate)) - 2rem) - 428px);
+    --kline-grow: calc(max(220px, 100svh - var(--coin-chart-dock-chrome, var(--coin-plot-estimate)) - var(--phone-status-height, 2rem)) - 428px);
   }
   /* The server cannot know it draws for a phone, so it sends the desktop toolbar, which cannot be pressed yet. Hold the
      phone row's 36 px in its place, blank like the loading row. */

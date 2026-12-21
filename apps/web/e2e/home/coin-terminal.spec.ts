@@ -13,6 +13,44 @@ import { COINS, openHome, stub } from "../lib/home.ts";
 
 const path = "/coin/" + encodeURIComponent(COINS.AUG!.coinType);
 
+test("phone coin history replaces the ticker and stays above the identity while edited", async t => {
+  const coins = ["MOON", "NIGHT", "SUN", "VELA"].map(symbol => ({
+    coinType: COINS[symbol]!.coinType, symbol, iconUrl: null,
+  }));
+  const { page } = await openHome(t, { frame: "phone", path,
+    storage: { "blast.recent-coins.v1/guest": JSON.stringify({ coins, pin: null }) },
+  });
+  const recent = page.getByRole("navigation", { name: "Recent coins" });
+  const links = recent.getByRole("link");
+  const saved = Promise.withResolvers<void>();
+  t.after(() => saved.resolve());
+  await page.route("**/social/home/coins?*", async route => {
+    if (decodeURIComponent(route.request().url()).includes(coins[0]!.coinType)) await saved.promise;
+    await route.fallback();
+  });
+  await page.reload({ waitUntil: "commit", timeout: 30_000 });
+  await recent.getByRole("button", { name: "Recent coins, edit" }).waitFor({ timeout: 30_000 });
+  assert.equal(await links.count(), 0, "avoid a temporary link while saved coins are checked");
+  saved.resolve();
+  await links.nth(3).waitFor({ state: "attached", timeout: 30_000 });
+  assert.equal(await links.count(), 4);
+  assert.equal(await page.locator("[data-home-live-trade]").count(), 0);
+  assert.equal(await page.locator("[data-coin-chart-actions] [data-recent-coins]").count(), 0);
+  const box = await recent.boundingBox();
+  const heading = await page.locator("[data-coin-identity]").first().boundingBox();
+  const third = await links.nth(2).boundingBox();
+  assert.ok(box && heading && third && box.y + box.height <= heading.y + 1);
+  assert.ok(third.x + third.width <= box.x + box.width && third.height >= 44);
+  await recent.getByRole("button", { name: "Recent coins, edit" }).click();
+  await recent.getByRole("button", { name: "Pin AUG first" }).click();
+  await recent.getByRole("button", { name: "Remove MOON from recent coins" }).click();
+  await recent.getByRole("button", { name: "Done editing recent coins" }).click();
+  assert.deepEqual(await recent.boundingBox(), box);
+  assert.equal(await links.count(), 3);
+  await links.first().click();
+  await page.waitForURL(url => decodeURIComponent(url.pathname) === "/coin/" + COINS.NIGHT!.coinType);
+});
+
 test("hovering each trader icon explains its direction without toggling the overlay", async t => {
   const { page } = await openHome(t, { frame: "desktop", path });
   await page.getByRole("button", { name: /^Traders/ }).first().click();
@@ -179,7 +217,7 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     const movement = await overview.evaluate(stop => stop());
     assert.ok(movement <= 1, `market overview moved by ${movement}px during refresh`);
     if (pool && frame === "phone") {
-      assert.equal(Math.round(early[0]!.y - before.y - before.height), 32, "the last trade and daily move fit above the plot");
+      assert.equal(Math.round(early[0]!.y - before.y - before.height), 20, "reserve one compact feed warning above the dock");
     }
     if (frame === "tablet") {
       const feed = page.locator("[data-plot-status]").first();

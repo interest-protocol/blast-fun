@@ -13,7 +13,8 @@ import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-clie
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { fixtureDetail, fixtureId } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { PresalesLoading } from "#web/components/presale-pages/PresalesLoading.tsx";
-import { SaleLoading } from "#web/components/presale-pages/SaleLoading.tsx";
+import { SaleLoading, SaleSkeleton } from "#web/components/presale-pages/SaleLoading.tsx";
+import { CoinLoading } from "./blocks/coin/CoinLoading.tsx";
 import { HomeRailLoading } from "#web/components/social/happening/HomeRailLoading.tsx";
 import WalletLoading from "#web/app/(app)/(social)/wallet/[address]/loading.tsx";
 import { ProfileLoading } from "#web/app/(app)/(social)/crew/_profile/ProfileLoading.tsx";
@@ -166,7 +167,11 @@ test("cold visits reserve a neutral header and graduated sales reserve the coin 
   const cold = at("mrdn");
   assert.match(cold, /data-route-loading="sale"/);
   assert.doesNotMatch(cold, /Opening coin|data-sale-content/);
-  assert.match(at("kstl"), /Opening coin/);
+  assert.match(renderToStaticMarkup(<CoinLoading />), /data-recent-coins="tabs"/);
+  for (const listed of [at("kstl"), renderToStaticMarkup(<SaleSkeleton listed />)]) {
+    assert.match(listed, /Opening coin/);
+    assert.doesNotMatch(listed, /data-recent-coins/);
+  }
   for (const html of [cold, at("kstl")]) {
     assert.doesNotMatch(html, /Buy allocation|LP locked|Loading presale action/);
   }

@@ -139,3 +139,27 @@
   .chip b { align-self: end; max-inline-size: 7ch; }
   .chip a > span:last-child { align-self: start; text-align: start; }
 }
+@media (max-width: 760px) {
+  .tabs .row, .tabs .pending {
+    min-block-size: 44px;
+    background: var(--board-tint-4);
+    border-radius: var(--rd-m);
+  }
+  .tabs .coins { padding-block: 0; }
+  .tabs .row .manage {
+    --px: .5rem;
+    min-inline-size: 4rem;
+    color: var(--ink-2);
+    font-size: .75rem;
+  }
+  .tabs [data-browsing] .chip {
+    flex-basis: max(5.5rem, calc((100% - .5rem) / 3));
+    background: transparent;
+  }
+  .tabs [data-browsing] .chip a {
+    flex: 1;
+    grid-template-columns: 1.125rem minmax(0, 1fr);
+    min-inline-size: 0;
+  }
+  .tabs [data-browsing] .chip b { max-inline-size: 100%; }
+}
