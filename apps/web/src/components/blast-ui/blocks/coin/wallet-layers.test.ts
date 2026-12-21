@@ -4,6 +4,7 @@ import { evidenceFixture, linksFixture } from "./linked-holders.example-data.ts"
 import { flowStrength } from "./wallet-connections.ts";
 import { DEFAULT_LAYERS, WALLET_LAYERS, primaryHoldings, groupPreview, secondHop, trailBalances, walletTrail, type Flow } from "./wallet-layers.ts";
 import { paymentRows, SUI } from "./wallet-activity.ts";
+import { walletRoles } from "./wallet-roles.ts";
 
 const full = evidenceFixture();
 const source = full.holders[5]!.funder!;
@@ -112,4 +113,30 @@ test("an aggregate sharing the first funding receipt keeps the funder in either 
     assert.equal(view.rows[0]!.amount, 40n);
     assert.deepEqual(secondHop(view, deep, new Set()), [{ address: "p", upstream: true, before: 12 }]);
   }
+});
+
+test("the same wallet keeps its role across incoming, returned and onward payments", () => {
+  const tiers = new Map([["source", -2], [a, -1], [b, 0], ["dev", 1], ["other", 1], ["end", 2]] as const);
+  const rows = [send("source", a, "funded"), { ...send(a, b, "funded"), observed: true },
+    send(b, a), send(b, "dev"), send(b, "other"), send("dev", "end")];
+  const roles = walletRoles({ tiers, rows }, "dev");
+  assert.deepEqual([...roles.values()], [
+    { label: "Funder · 2", tone: "incoming" },
+    { label: "Earlier sender", tone: "incoming" },
+    { label: "This wallet", tone: "focus" },
+    { label: "DEV", tone: "developer" },
+    { label: "Recipient", tone: "outgoing" },
+    { label: "Recipient · 2", tone: "outgoing" },
+  ]);
+  assert.equal(walletRoles({ tiers, rows }, b).get(b)?.tone, "developer");
+});
+
+test("one-way group payments distinguish sender and recipient without assigning a direction to mutual holders", () => {
+  const tiers = new Map([[a, 0], [b, 0]] as const);
+  const roles = walletRoles({ tiers, rows: [send(a, b)] }, null);
+  assert.equal(roles.get(a)?.label, "Sender");
+  assert.equal(roles.get(b)?.label, "Recipient");
+  const mutual = walletRoles({ tiers, rows: [send(a, b), send(b, a)] }, null);
+  assert.equal(mutual.get(a)?.tone, "holder");
+  assert.equal(mutual.get(b)?.tone, "holder");
 });

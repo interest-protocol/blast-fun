@@ -121,9 +121,10 @@
 .bubble[data-service] { fill: var(--track); fill-opacity: 1; stroke: var(--muted); stroke-width: 1px; }
 .bubble[data-hover] { stroke: var(--ink); stroke-width: 1.5px; }
 /* Group colour is independent of the developer role. */
-.bubble[data-dev] { stroke: var(--ink); stroke-width: .125rem; }
-.bubble[data-selected] { stroke: var(--ink); stroke-width: .1875rem; }
-.chips .chip[data-dev] { font-size: .75rem; font-weight: 650; padding: 0 .25rem; transform: translate(-50%, -50%); background: var(--ink); color: var(--raised); }
+.bubble[data-dev] { stroke: var(--wallet-dev); stroke-width: .125rem; }
+.bubble[data-selected] { stroke-width: .1875rem; }
+.bubble[data-selected]:not([data-dev]) { stroke: var(--series-1); }
+.chips .chip[data-dev] { font-size: .875rem; padding: 0 .25rem; transform: translate(-50%, -50%); background: var(--wallet-dev); color: var(--bg); }
 
 .bubble[data-dim] { opacity: .35; }
 
@@ -435,7 +436,7 @@
   line-height: 1.5rem;
   overflow-wrap: anywhere;
 }
-.caption > span { font-weight: 600; color: var(--ink); }
+.caption > span { font-weight: 600; }
 .well:has(.map:not([data-off-fit])) + .caption[data-pair] { display: none; }
 
 .endpoint {
@@ -529,7 +530,7 @@
 .members li > .share:nth-child(2), .columns span:nth-child(2), .total span:nth-child(2) { text-align: center; }
 .members .share, .total { font-size: .875rem; line-height: 1.25rem; }
 .members .share { font-weight: 550; }
-.devLabel { color: var(--muted); font-size: .75rem; line-height: 1rem; font-weight: 600; }
+.roleLabel { font-size: .875rem; line-height: 1.25rem; font-weight: 600; }
 .identity { display: flex; align-items: center; min-inline-size: 0; }
 .pick { flex: 1; text-align: start; display: flex; flex-direction: column; justify-content: center; align-items: start; min-block-size: 2.75rem; cursor: pointer; }
 .pick .address { max-inline-size: 100%; line-height: 1.25rem; }
@@ -547,7 +548,7 @@
   color: var(--ink);
 }
 
-.badge {
+.badge, .devBadge {
   padding: 0 .5rem;
   border-radius: var(--rd-xs);
   background: var(--chip);
@@ -555,6 +556,12 @@
   font-size: .75rem;
   white-space: nowrap;
 }
+
+.devBadge { color: var(--wallet-dev); background: var(--warn-soft); font-size: .875rem; font-weight: 650; }
+.wallet[data-role] .address { color: inherit; }
+.trailShare bdi, .route > span:first-child { font-weight: 600; }
+.proof time, .range time { font-size: .9375rem; color: var(--ink-2); font-weight: 550; font-variant-numeric: tabular-nums; }
+.proof time[data-recent], .range time[data-recent] { color: var(--info); font-weight: 650; }
 
 .evidence li {
   display: grid;
@@ -781,6 +788,8 @@
   line-height: 1.5rem;
 }
 
+.walletTitle[data-focus="true"] { color: var(--wallet-focus); }
+.walletTitle[data-dev="true"] { color: var(--wallet-dev); }
 .walletTitle[data-name] { font-family: inherit; }
 
 .walletTools {
@@ -971,4 +980,4 @@
   line-height: 2rem;
 }
 .trailStatus { margin: .5rem 0 0; color: var(--ink-2); font-size: .9375rem; }
-.detail:has(.trailShare) :is(.grade, .columns, .members, .devLabel, .evidence) { font-size: .9375rem; }
+.detail:has(.trailShare) :is(.grade, .columns, .members, .roleLabel, .evidence) { font-size: .9375rem; }
