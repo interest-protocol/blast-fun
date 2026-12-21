@@ -1,4 +1,5 @@
 .logo { grid-area: mark; inline-size: 2.5rem; block-size: 2.5rem; }
+.history { display: none; }
 .name { grid-area: name; inline-size: min(75%, 12rem); block-size: 1.5rem; }
 .metadata { grid-area: metadata; inline-size: min(100%, 19rem); block-size: 1rem; }
 .price { grid-area: price; inline-size: 100%; block-size: 3.25rem; margin-block-start: .75rem; }
@@ -7,6 +8,7 @@
   .price { inline-size: 6rem; margin: 0; block-size: 2.5rem; }
 }
 @media (max-width: 760px) {
+  .history { grid-area: history; display: grid; block-size: 44px; padding-block: .25rem; }
   .logo { grid-area: identity; }
   .name { grid-area: identity; margin-inline-start: 3rem; inline-size: min(50%, 8rem); }
   .price { grid-area: price; block-size: 3rem; margin: 0; }
@@ -17,7 +19,7 @@
 }
 .chart { block-size: var(--coin-plot-estimate, clamp(18rem, 45dvh, 32rem)); }
 @media (max-width: 760px) {
-  .chart { block-size: max(13.75rem, 100svh - var(--coin-plot-estimate) - 2rem); }
+  .chart { block-size: max(13.75rem, 100svh - var(--coin-plot-estimate) - var(--phone-plot-gap, 2rem)); }
 }
 .activity { block-size: 10rem; }
 .ticket {

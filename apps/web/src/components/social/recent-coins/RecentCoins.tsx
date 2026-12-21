@@ -8,8 +8,9 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CloseIcon, NextIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
 import { SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { priceDirection } from "#web/components/blast-ui/blocks/coin/price-change.ts";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { SocialAccountContext } from "../use-social-account.ts";
 import { useSocialViewer } from "../SignInGate.tsx";
 import { historyKey, recentCoin, recentPath, type CoinVisit, type RecentCoin, type Recents } from "./recent-coins.ts";
@@ -33,7 +34,7 @@ function changeText(bps: number) {
 }
 
 type ChipProps = Readonly<{
-  coin: RecentCoin; current: boolean; pinned: boolean; move?: RecentMove; hidden: boolean; remove: () => void;
+  coin: RecentCoin; current: boolean; pinned: boolean; move?: RecentMove; hidden: boolean; remove?: () => void;
 }>;
 
 function chipChange(move: RecentMove | undefined, hidden: boolean) {
@@ -56,15 +57,17 @@ function CoinChip({ coin, current, pinned, move, hidden, remove }: ChipProps) {
       <b dir="auto">{symbol}</b>
       <span data-direction={direction}>{text ?? <SkeletonBox className={styles.loading} />}</span>
     </Link>
-    <IconButton size="xs" className={styles.remove} aria-label={"Remove " + symbol + " from recent coins"} onClick={remove}>
+    {remove && <IconButton size="xs" className={styles.remove} aria-label={"Remove " + symbol + " from recent coins"} onClick={remove}>
       <CloseIcon />
-    </IconButton>
+    </IconButton>}
   </li>;
 }
 
-type RailProps = Readonly<{ coin: RecentCoin; history: Recents; store: ReturnType<typeof recentStore> }>;
+type RailProps = Readonly<{ coin: RecentCoin; history: Recents; store: ReturnType<typeof recentStore>; compact: boolean }>;
 
-function CoinRail({ coin, history, store }: RailProps) {
+function CoinRail({ coin, history, store, compact }: RailProps) {
+  const [editing, setEditing] = useState(false);
+  const browsing = compact && !editing;
   const list = useRef<HTMLUListElement>(null);
   const pin = useRef<HTMLButtonElement>(null);
   const [edge, setEdge] = useState<"next" | "start" | null>(null);
@@ -73,6 +76,8 @@ function CoinRail({ coin, history, store }: RailProps) {
   const { moves, excluded } = useRecentMoves(history.coins, coin.coinType, amountsHidden);
   // Only public results can restore links from an older browser session.
   const visible = history.coins.filter(item => moves.has(item.coinType));
+  const others = visible.filter(item => item.coinType !== coin.coinType);
+  const destinations = browsing && others.length ? others : visible;
   useEffect(() => {
     if (history.coins.some(item => excluded.has(item.presaleId ?? item.coinType))) {
       store.apply({ kind: "exclude", ids: excluded });
@@ -82,7 +87,7 @@ function CoinRail({ coin, history, store }: RailProps) {
   const toggle = (pinned ? "Unpin " : "Pin ") + coin.symbol + (pinned ? "" : " first");
   useEffect(() => {
     const node = list.current;
-    if (!node) return;
+    if (!node || browsing) return;
     const measure = () => {
       const max = node.scrollWidth - node.clientWidth;
       if (max <= 1) setEdge(null);
@@ -98,22 +103,28 @@ function CoinRail({ coin, history, store }: RailProps) {
       observer?.disconnect();
       node.removeEventListener("scroll", measure);
     };
-  }, [history, visible.length]);
-  return <nav className={styles.row} aria-label="Recent coins">
-    <IconButton ref={pin} size="sm" className={styles.pin} aria-label={toggle} title={toggle} aria-pressed={pinned}
+  }, [history, visible.length, browsing]);
+  return <nav className={styles.row} aria-label="Recent coins" data-browsing={browsing || undefined}>
+    {compact && <KitButton className={styles.manage} variant="text" size="sm"
+      aria-label={editing ? "Done editing recent coins" : "Recent coins, edit"} aria-expanded={editing}
+      onClick={() => {
+        setEditing(!editing);
+        if (list.current) list.current.scrollLeft = 0;
+      }}>{editing ? "Done" : "Recent"}</KitButton>}
+    {!browsing && <IconButton ref={pin} size="sm" className={styles.pin} aria-label={toggle} title={toggle} aria-pressed={pinned}
       onClick={() => {
         setError(!store.apply({ kind: "pin", coin }));
         if (list.current) list.current.scrollLeft = 0;
-      }}><Pin filled={pinned} /></IconButton>
+      }}><Pin filled={pinned} /></IconButton>}
     <ul className={styles.coins} ref={list}>
-      {visible.map(item => <CoinChip key={item.coinType} coin={item} current={item.coinType === coin.coinType}
+      {destinations.map(item => <CoinChip key={item.coinType} coin={item} current={item.coinType === coin.coinType}
         hidden={amountsHidden} pinned={item.coinType === history.pin} move={moves.get(item.coinType)}
-        remove={() => {
+        remove={browsing ? undefined : () => {
           pin.current?.focus({ preventScroll: true });
           setError(!store.apply({ kind: "remove", type: item.coinType }));
         }} />)}
     </ul>
-    {edge && <IconButton size="xs" aria-label={edge === "next" ? "More recent coins" : "First recent coins"}
+    {!browsing && edge && <IconButton size="xs" aria-label={edge === "next" ? "More recent coins" : "First recent coins"}
       onClick={() => {
         const node = list.current;
         if (node) node.scrollLeft = edge === "start" ? 0 : node.scrollLeft + node.clientWidth * 0.8;
@@ -131,11 +142,12 @@ function CurrentCoin({ coin }: Readonly<{ coin: RecentCoin }>) {
 }
 
 function SavedCoins({ scope, coin, tabs }: Readonly<{ scope: string; coin: RecentCoin; tabs: boolean }>) {
+  const phone = usePhoneLayout();
   const [store] = useState(() => recentStore(scope, coin));
   const history = useSyncExternalStore(store.subscribe, store.snapshot, () => null);
   if (!history) return tabs ? <CurrentCoin coin={coin} /> : null;
   if (history.coins.length < (tabs ? 1 : 2)) return null;
-  return <CoinRail coin={coin} history={history} store={store} />;
+  return <CoinRail coin={coin} history={history} store={store} compact={tabs && phone} />;
 }
 
 export function RecentCoins({ tabs = false, ...props }: CoinVisit & { tabs?: boolean }) {
@@ -144,7 +156,7 @@ export function RecentCoins({ tabs = false, ...props }: CoinVisit & { tabs?: boo
   const scope = viewer.sessionPending || viewer.signingOut ? null : historyKey(account);
   const coin = recentCoin(props);
   useRecordVisit(coin);
-  return <div className={tabs ? styles.tabs : styles.slot} data-recent-coins="">
+  return <div className={tabs ? styles.tabs : styles.slot} data-recent-coins={tabs ? "tabs" : ""}>
     {scope && coin ? <SavedCoins key={scope + "/" + coin.coinType} scope={scope} coin={coin} tabs={tabs} />
       : tabs && coin && <CurrentCoin coin={coin} />}
   </div>;

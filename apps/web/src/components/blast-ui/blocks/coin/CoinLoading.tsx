@@ -18,6 +18,7 @@ export function CoinLoading() {
           <div className={styles.market}>
             <div className={styles.marketChart}>
               <div className={styles.terminalHeader}>
+                <div data-recent-coins="tabs" className={pending.history}><SkeletonBox /></div>
                 <SkeletonBox className={pending.logo} round />
                 <SkeletonBox className={pending.name} />
                 <SkeletonBox className={pending.metadata} />

@@ -50,9 +50,10 @@ export function useNarrowCoin() {
 }
 
 /** Give the plot and trade controls the same space regardless of the coin's data source. */
-export function CoinTerminal({ identity, metadata, price, foot, chart, returns, overview, activity, recentCoins }: Readonly<{
+export function CoinTerminal({ identity, metadata, price, foot, chart, returns, overview, activity, recentCoins, phoneHistory }: Readonly<{
   identity: ReactNode; metadata: ReactNode; price: ReactNode; foot: ReactNode;
   chart: ReactNode; returns: CoinReturns; overview: ReactNode; activity: ReactNode; recentCoins?: ReactNode;
+  phoneHistory?: boolean;
 }>) {
   const narrow = useNarrowCoin();
   const phone = usePhoneLayout();
@@ -81,9 +82,10 @@ export function CoinTerminal({ identity, metadata, price, foot, chart, returns, 
     };
   }, [narrow, panel, phone]);
   const history = <CoinPageRanges value={returns}>{recentCoins}</CoinPageRanges>;
+  const historyBelow = narrow && !(phone && phoneHistory);
   return <>
     <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={false}
-      metadata={!narrow && metadata} recentCoins={!narrow && history} />} foot={foot}>
+      metadata={!narrow && metadata} recentCoins={!historyBelow && history} />} foot={foot}>
       <CoinChartToolsOpen value={narrow ? panel === "tools" : null}>
         <CoinPageRanges value={returns}>{chart}</CoinPageRanges>
       </CoinChartToolsOpen>
@@ -97,7 +99,7 @@ export function CoinTerminal({ identity, metadata, price, foot, chart, returns, 
           <DisclosureButton size="md" data-chart-tools-trigger="" aria-expanded={panel === "tools"}
             onClick={() => setPanel(panel === "tools" ? null : "tools")}>Chart tools</DisclosureButton>
         </div>
-        {history}
+        {historyBelow && history}
       </div>}
       {overview}
     </ChartCard>

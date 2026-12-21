@@ -1038,7 +1038,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
         <div className={styles.progressCard}><RaiseProgress view={view} tradeId={tradeId} /></div>
       </section> : pressure;
   if (!chart) return <>{price}{overview}{activity}</>;
-  return <CoinTerminal identity={identity} metadata={metadata} price={price} foot={foot}
+  return <CoinTerminal phoneHistory identity={identity} metadata={metadata} price={price} foot={foot}
     recentCoins={<RecentCoins tabs coinType={view.identity.coinType} quoteType={view.identity.quoteType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} />}
     returns={returns} chart={chart} overview={overview} activity={activity} />;
 }
@@ -1580,7 +1580,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
         <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
           <div className={styles.market}>
             <ChartMarketCapSupply value={homeMarket.supply}>
-              <PoolTerminal venue={venue} streamed={live.stats} streamJoining={live.joining}
+              <PoolTerminal phoneHistory venue={venue} streamed={live.stats} streamJoining={live.joining}
                 recentCoins={<RecentCoins tabs coinType={coinType} quoteType={quote.coinType} iconUrl={logoUrl} symbol={symbol} />}
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
                 price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: livePriceCursor(price),

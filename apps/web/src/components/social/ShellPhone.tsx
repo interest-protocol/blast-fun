@@ -21,11 +21,12 @@ import { WalletHost } from "./app-home/wallet";
 /** Reserve the phone slots during hydration. Desktop never subscribes to phone data. */
 export function ShellPhone({ trading }: Readonly<{ trading: boolean }>) {
   const phone = useOnPhone();
-  const current = usePathname() === LAUNCH_PATH ? "launch" : null;
+  const pathname = usePathname();
+  const current = pathname === LAUNCH_PATH ? "launch" : null;
   const run = useShellActions();
   if (phone === false) return null;
   if (phone === null) return <PendingPhoneFrame current={current} onSearch={() => run("openSearch")} onSwap={() => run("openHomeSwap")} />;
-  return <PhoneControls current={current} trading={trading} />;
+  return <PhoneControls current={current} trading={trading} showTicker={!pathname?.startsWith("/coin/")} />;
 }
 
 /** Only mounted after the phone breakpoint is known. Ticks never rerender the wallet. */
@@ -35,7 +36,7 @@ function ShellTicker() {
   return usePhoneTicker({ nowMs, enabled: true, live: true }).ticker;
 }
 
-function PhoneControls({ current, trading }: Readonly<{ current: "launch" | null; trading: boolean }>) {
+function PhoneControls({ current, trading, showTicker }: Readonly<{ current: "launch" | null; trading: boolean; showTicker: boolean }>) {
   const run = useShellActions();
   const [quick] = usePresetPrefs();
   const quickBuys = useQuickBuys();
@@ -45,7 +46,7 @@ function PhoneControls({ current, trading }: Readonly<{ current: "launch" | null
   return <>
     {/* Home owns its dock on the board. Elsewhere keep switch failures above the wallet picker. */}
     <KitToaster />
-    <PhoneFrame current={current} ticker={<ShellTicker />} onSwap={() => run("openHomeSwap")} portfolio={portfolio.state} />
+    <PhoneFrame current={current} ticker={showTicker && <ShellTicker />} onSwap={() => run("openHomeSwap")} portfolio={portfolio.state} />
     <QuickBuySheet />
     <WalletHost frame="phone" portfolio={portfolio.phone} />
     {runner}
