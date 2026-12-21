@@ -137,7 +137,7 @@ test("a server-preloaded month waits for device visibility before showing figure
     const { summary, panel } = useWalletContent({
       address, nowMs: 1, page: { status: "loading" }, retry: noop,
       month: { address, period: "1m", start_ms: 1, daily_usd: ["0", "123"],
-        pnl: { ...PROFILE_PNL, period: "1m" } },
+        pnl: { ...PROFILE_PNL, assets: [...PROFILE_PNL.assets], period: "1m" } },
     }, "trades");
     return <>{summary}{panel}</>;
   }
