@@ -292,7 +292,7 @@
 /* A first buy can execute a trade. Keep the whole copy target beside both lines. */
 [data-phone-home] .wrap .row :global(.k-row-main):has([data-press]):has(.copy) {
   position:relative;
-  padding-inline-end:44px;
+  padding-inline-end:48px;
 }
 [data-phone-home] .wrap .row :global(.k-row-main):has(.copy) :global(.coinPostQuantumLink) {
   inline-size:44px;

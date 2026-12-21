@@ -14,7 +14,7 @@ import styles from "./Connections.module.css";
 
 export function ConnectionRowsLoading({ tab = "connections", count }: Readonly<{ tab?: string; count?: number }>) {
   const rows = Math.min(count ?? 4, 20);
-  return <div role="status" aria-label={`Loading ${tab}`}>
+  return <div role="status" aria-busy="true" aria-label={`Loading ${tab}`}>
     <span className="sr">Loading {tab}…</span>
     <ul className={styles.list} aria-hidden="true">{Array.from({ length: rows }, (_, row) => <li className={styles.row} key={row}>
       <span className={styles.person}><span className={styles.avatarSkeleton} /><span className={styles.identity}><b><SkeletonText>Connection name</SkeletonText></b><span><SkeletonText>@callsign</SkeletonText></span><small className={styles.relationship} /></span></span>
