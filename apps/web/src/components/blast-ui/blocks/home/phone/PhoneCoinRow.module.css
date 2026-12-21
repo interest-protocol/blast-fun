@@ -272,9 +272,20 @@
   position:relative; z-index:2; flex:0 0 44px;
   width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--muted);
 }
-/* The same bound on both sides keeps long symbols out of a live Sell target. */
-[data-phone-home] .wrap[data-sell] .actions { max-inline-size:min(54cqi, 9.75rem); }
-[data-phone-home] .wrap[data-sell] .row :global(.k-row-main):has(.copy) { margin-inline-end:min(54cqi, 9.75rem); }
+/* Bound both sides of the gap so long tickers and exact presets never share a tap. */
+[data-phone-home] .wrap .actions,
+[data-phone-home] .wrap .row { --trade-width:min(54cqi, 9.75rem); }
+[data-phone-home] .wrap .actions.actions { max-inline-size:var(--trade-width); }
+[data-phone-home] .wrap[data-sell] .row :global(.k-row-main):has(.copy) { margin-inline-end:var(--trade-width); }
+@container phone-coin (width < 21rem) {
+  [data-phone-home] .wrap .actions,
+  [data-phone-home] .wrap .row { --trade-width:7.5rem; }
+}
+@container phone-coin (width < 24rem) {
+  /* Keep the symbol and Paid disclosure legible. Publication remains on coin detail. */
+  [data-phone-home] .wrap:is([data-sell], [data-trending]) .row :global(.k-row-main):has(.copy) :is(:global(.coinPostQuantumLink), :global(.lr-hot)),
+  [data-phone-home] .wrap[data-sell] .row :global(.k-row-main):has(.copy):has([aria-label="Paid"]) .rank { display:none; }
+}
 /* The reserved Sell column has no control until the trader owns the coin. */
 [data-phone-home] .wrap:not([data-sell]) .actions { pointer-events:none; }
 [data-phone-home] .wrap:not([data-sell]) .actions > :global(.k-qbuy) { pointer-events:auto; }

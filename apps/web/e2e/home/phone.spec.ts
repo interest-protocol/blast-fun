@@ -98,7 +98,12 @@ async function checkAddressTarget(page: Page, name: string, adjacent?: "first" |
         "The trade action stays clear of Copy");
       await action.tap({ trial: true });
       const publication = row.locator(".coinPostQuantumLink");
-      if (await publication.count()) await publication.tap({ trial: true });
+      if (await publication.isVisible()) await publication.tap({ trial: true });
+      const ticker = row.locator(".ticker");
+      assert.ok(await ticker.evaluate(el => el.clientWidth > 0), "The ticker remains visible");
+      if (name === "Held Moon") {
+        assert.ok(await ticker.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "MOON fits beside the controls");
+      }
     }
   }
   const start = page.url();
@@ -125,6 +130,7 @@ test("phone: the full address target stays clear of First buy, publication and S
   await checkAddressTarget(page, "Radial", "first");
   await checkAddressTarget(page, "Paper Moon", "first");
   await checkAddressTarget(page, "Ember", "sell");
+  await checkAddressTarget(page, "Held Moon", "sell");
 });
 
 test("phone: publication links, Sell and long presets keep the same two-line launch row", async (t) => {
