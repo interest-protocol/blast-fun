@@ -78,7 +78,7 @@ const LazyPlot = dynamic(loadCoinRenderer, {
   loading: () => <div data-timing-state="pending"><CompactPlotLoading /></div>,
 });
 
-function KLineCoinChart(props: KLineCoinChartProps) {
+export function KLineCoinChart(props: KLineCoinChartProps) {
   // Pin the renderer for this mount. Finishing a cold import must not replace
   // a live plot, which would discard the visible range and user inspection.
   const [Plot] = useState(() => loadedCoinRenderer() ?? LazyPlot);

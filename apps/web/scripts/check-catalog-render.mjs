@@ -302,6 +302,10 @@ async function worker() {
       // The frame by itself is insufficient. A dialog can have a mounted but empty portal.
       await target.waitFor({ state: 'attached', timeout: 20000 });
       await hydrated(page);
+      // These frames have candles. Mounting the server skeleton alone is insufficient.
+      if (id === 'chart-opening-history' || id === 'chart-quiet-history' || id === 'chart-launch-spike') {
+        await page.locator('[data-kline-plot][data-timing-state="settled"] canvas').first().waitFor({ state: 'visible' });
+      }
       await checkVestingChart(page, id);
       await checkMarketStory(page, id);
       await checkGuestHeader(page, id);
