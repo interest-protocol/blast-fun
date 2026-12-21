@@ -390,9 +390,17 @@
   /* Reserve the header and fixed trade bar until both have been measured.
      Returns, the last trade and chart controls scroll below the plot. */
   :global([data-coin-page]:not([data-sale-page]):has(#coin-trade, [data-coin-trade-dock])) .chart[data-compact-chart]:not(dialog *) {
-    --coin-chart-dock-chrome: calc(12rem + env(safe-area-inset-top, 0px) + var(--shell-phone-nav-height, 4.5rem));
-    --kline-grow: calc(max(220px, 100svh - var(--coin-chart-dock-chrome) - .5rem) - 428px);
+    --kline-grow: calc(max(220px, 100svh - var(--coin-chart-dock-chrome, var(--coin-plot-estimate)) - 2rem) - 428px);
   }
+  /* The dock gap includes one line for a reconnecting feed. Longer warnings still grow. */
+  :global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *) .alertSlot[data-plot-status],
+  :global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *):not(:has([data-plot-status]))::after {
+    content: "";
+    display: block;
+    min-block-size: 1.5rem;
+  }
+  /* The narrow terminal opens its tools over the plot. The server toolbar must take no row either. */
+  :global([data-coin-page]:not([data-sale-page])) .compactHead:has([data-range-tools]):not([data-coin-panel], dialog *) { display: none; }
   /* The server cannot know it draws for a phone, so it sends the desktop toolbar, which cannot be pressed yet. Hold the
      phone row's 36 px in its place, blank like the loading row. */
   :global([data-coin-page]) .compactHead:has([data-range-tools]:not([data-phone-tools])) {

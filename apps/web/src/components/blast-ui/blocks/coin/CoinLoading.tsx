@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import { Suspense, useState, type ReactNode } from "react";
+import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
 import styles from "./bonding-coin.module.css";
 import pending from "./CoinLoading.module.css";
@@ -27,7 +28,7 @@ export function CoinLoading() {
             <SkeletonBox className={pending.activity} />
           </div>
           <div className={styles.aside}>
-            <SkeletonBox className={pending.trade} />
+            <div className={styles.pinZone}><div className={styles.card}><TradeLoading /></div></div>
           </div>
         </div>
       </SkeletonRegion>
@@ -37,7 +38,27 @@ export function CoinLoading() {
 
 /** Hold the trade ticket's height while its code and quote load, so the cards under it stay put. */
 export function TradeLoading() {
-  return <SkeletonRegion label="Loading trading"><SkeletonBox className={pending.ticket} /></SkeletonRegion>;
+  return <SkeletonRegion label="Loading trading" className={pending.ticket}>
+    <SkeletonBox className={pending.direction} />
+    <SkeletonBox className={pending.direction} />
+    <SkeletonBox className={pending.orderType} />
+    <SkeletonBox className={pending.pay} />
+    <SkeletonBox className={pending.receive} />
+    <SkeletonBox className={pending.submit} />
+  </SkeletonRegion>;
+}
+
+// The responsive portal takes over on hydration. Show one fallback until its interactive ticket is ready.
+export function TradeBoundary({ children, fallback = <TradeLoading /> }: Readonly<{ children: ReactNode; fallback?: ReactNode }>) {
+  return <ClientOnly fallback={fallback}><Suspense fallback={fallback}>{children}</Suspense></ClientOnly>;
+}
+
+export function TradeDockLoading({ checks }: Readonly<{ checks: boolean }>) {
+  return <div className={clsx(styles.tradeDock, pending.phoneDock)} data-trade-placeholder="" aria-hidden="true">
+    {checks && <span className={styles.dockVerdict} />}
+    <SkeletonBox className={pending.action} />
+    <SkeletonBox className={pending.action} />
+  </div>;
 }
 
 /** Hold the Checks card's place while its first read is on its way. */

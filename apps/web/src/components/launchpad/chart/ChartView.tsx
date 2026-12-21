@@ -1044,9 +1044,10 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
       const bottom = Number.parseFloat(getComputedStyle(dock).bottom) || 0;
       // A lazy canvas replaces an equal-height placeholder without resizing the stage.
       // Measure the status directly so a warning already present at mount still fits.
+      const reserved = status && phone && narrow ? Number.parseFloat(getComputedStyle(status).minBlockSize) || 0 : 0;
       const after = (lastRow ? Math.max(0, lastRow.getBoundingClientRect().bottom - plotBounds.bottom) : 0)
-        + (status?.getBoundingClientRect().height ?? 0);
-      frame.style.setProperty(property, `${Math.ceil(before + bar + bottom + after)}px`);
+        + Math.max(0, (status?.getBoundingClientRect().height ?? 0) - reserved);
+      frame.style.setProperty(property, `${Math.round(before + bar + bottom + after)}px`);
     };
     // A height write inside the observer can resize the observed plot again
     // mid-delivery. Batch dock and warning changes in the next frame.
