@@ -1,9 +1,10 @@
 import type { CoinLinks, HolderLink, LinkLeg, LinkProof } from "@blast/core/modules/launchpad-contract/links.ts";
-import { burnAddress } from "./wallet-connections.ts";
+import { burnAddress, reciprocalPairs } from "./wallet-connections.ts";
 
 export type Depth = "0" | "1" | "2";
 export type Layers = Readonly<{ funding: Depth; sent: Depth }>;
 export const DEFAULT_LAYERS: Layers = { funding: "1", sent: "0" };
+export const WALLET_LAYERS: Layers = { funding: "1", sent: "1" };
 export type Flow = HolderLink & { observed?: boolean };
 export type Tier = -2 | -1 | 0 | 1 | 2;
 export type Trail = ReturnType<typeof walletTrail>;
@@ -116,4 +117,19 @@ export function secondHop(trail: Trail, layers: Layers, mapped: ReadonlySet<stri
 export function groupPreview(links: CoinLinks, members: readonly string[]) {
   const view = walletTrail(links, members, DEFAULT_LAYERS);
   return { ...view, ...trailBalances(links, view.members, new Map()) };
+}
+
+/** A wallet stays its own baseline. A mixed group separates reciprocal pairs from one-way additions. */
+export function primaryHoldings(view: Trail & { balances: ReadonlyMap<string, bigint> }, group: boolean) {
+  const roots = view.members.filter(address => view.tiers.get(address) === 0);
+  const core = view.rows.filter(row => view.tiers.get(row.from) === 0 && view.tiers.get(row.to) === 0 && sends(row));
+  const reciprocal = group ? new Set(core.filter(reciprocalPairs(core)).flatMap(row => [row.from, row.to])) : new Set<string>();
+  const members = reciprocal.size ? [...reciprocal] : roots;
+  let balance = 0n;
+  for (const address of members) {
+    const value = view.balances.get(address);
+    if (value === undefined) return { count: members.length, strong: reciprocal.size > 0, balance: undefined };
+    balance += value;
+  }
+  return { count: members.length, strong: reciprocal.size > 0, balance: members.length ? balance : undefined };
 }

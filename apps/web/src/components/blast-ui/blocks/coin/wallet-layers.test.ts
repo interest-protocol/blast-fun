@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { evidenceFixture, linksFixture } from "./linked-holders.example-data.ts";
 import { flowStrength } from "./wallet-connections.ts";
-import { DEFAULT_LAYERS, groupPreview, secondHop, trailBalances, walletTrail, type Flow } from "./wallet-layers.ts";
+import { DEFAULT_LAYERS, WALLET_LAYERS, primaryHoldings, groupPreview, secondHop, trailBalances, walletTrail, type Flow } from "./wallet-layers.ts";
 import { paymentRows, SUI } from "./wallet-activity.ts";
 
 const full = evidenceFixture();
@@ -85,4 +85,17 @@ test("the closed row includes a mapped funder's coins and excludes unavailable b
   assert.equal(preview.members.length, 3);
   assert.equal(preview.missing, 0);
   assert.equal(groupPreview(full, [a, b]).missing, 1);
+});
+
+test("wallet focus shows direct money in and out while group focus keeps reciprocal holdings separate", () => {
+  const links = linksFixture([]);
+  const rows = [send("p", "a", "funded"), send("a", "b"), send("b", "a"), send("a", "c"), send("c", "d")];
+  const balances = new Map([["a", 9n], ["b", 7n], ["p", 0n], ["c", 1n]] as const);
+  const local = walletTrail(links, ["a"], WALLET_LAYERS, rows);
+  assert.deepEqual(local.members, ["a", "p", "b", "c"]);
+  assert.deepEqual(primaryHoldings({ ...local, balances }, false), { count: 1, strong: false, balance: 9n });
+  const group = walletTrail(links, ["a", "b", "c"], DEFAULT_LAYERS, rows);
+  assert.deepEqual(primaryHoldings({ ...group, balances }, true), { count: 2, strong: true, balance: 16n });
+  assert.equal(trailBalances(links, group.members, balances).balance, 17n);
+  assert.equal(primaryHoldings({ ...local, balances: new Map() }, false).balance, undefined);
 });

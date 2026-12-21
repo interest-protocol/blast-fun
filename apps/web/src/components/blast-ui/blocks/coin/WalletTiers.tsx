@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
@@ -12,51 +12,65 @@ import type { useWalletTrail } from "./use-wallet-trail.ts";
 import styles from "./WalletTiers.module.css";
 
 type View = ReturnType<typeof useWalletTrail>;
-const DEPTHS = [{ value: "0", label: "Off" }, { value: "1", label: "1" }, { value: "2", label: "2" }] as const;
+const DEPTHS = [{ value: "0", label: "Off" }, { value: "1", label: "Direct" }, { value: "2", label: "2 hops" }] as const;
 
-export function LayerControls({ layers, change }: Readonly<{ layers: Layers; change: (layers: Layers) => void }>) {
+export function LayerControls({ layers, change, group }: Readonly<{ group?: boolean; layers: Layers; change: (layers: Layers) => void }>) {
   return <div className={styles.controls}>
-    <div>Funders<Seg size="md" aria-label="Funder layers" items={DEPTHS} value={layers.funding}
+    <div><span className={styles.incoming}>Funders</span><Seg size="lg" tight aria-label="Funder layers" items={DEPTHS} value={layers.funding}
       onValueChange={funding => change({ ...layers, funding })} /></div>
-    <div>Sent to<Seg size="md" aria-label="Recipient layers" items={DEPTHS} value={layers.sent}
+    <div><span className={styles.outgoing}>{group ? "Add recipients" : "Sent to"}</span><Seg size="lg" tight aria-label="Recipient layers" items={DEPTHS} value={layers.sent}
       onValueChange={sent => change({ ...layers, sent })} /></div>
   </div>;
 }
 
 const BANDS = [-2, -1, 0, 1, 2] as const;
-const ROW = 140;
-type Point = { x: number; y: number; r: number; address: string; tier: Tier; more: number };
+type Point = { x: number; y: number; r: number; address: string; tier: Tier; more: number; single: boolean };
 
-function diagram(view: View, selected?: string) {
-  const bands = BANDS.map(tier => ({ tier, members: view.members.filter(address => view.tiers.get(address) === tier) }))
-    .filter(band => band.members.length);
+/** A single wallet has labels on its sides. A row of siblings reserves two lines below
+ * each circle. The next row always starts after a clear channel for the arrows. */
+function diagram(view: View, offsets: Partial<Record<Tier, number>>, selected?: string, previous?: string) {
   const points = new Map<string, Point>();
-  for (const [index, { tier, members }] of bands.entries()) {
-    for (const point of bandPoints(tier, members, index, selected)) {
-      points.set(point.more ? "more" + tier : point.address, point);
-    }
+  let top = 8;
+  for (const tier of BANDS) {
+    const members = view.members.filter(address => view.tiers.get(address) === tier);
+    if (!members.length) continue;
+    if (previous && members.includes(previous)) members.unshift(...members.splice(members.indexOf(previous), 1));
+    const start = (offsets[tier] ?? 0) % members.length;
+    const ordered = [...members.slice(start), ...members.slice(0, start)];
+    const nodes = bandPoints(tier, ordered, top, selected);
+    for (const point of nodes) points.set(point.more ? "more" + tier : point.address, point);
+    top = bottom(nodes[0]!) + 56;
   }
-  return { points, height: bands.length * ROW };
+  return { points, height: Math.max(100, top - 48) };
 }
 
-function bandPoints(tier: Tier, members: string[], index: number, selected?: string) {
+function bottom(point: Point) {
+  return point.y + point.r + (point.single ? 0 : 48);
+}
+
+function bandPoints(tier: Tier, members: string[], top: number, selected?: string) {
   const visible = members.slice(0, 3);
   if (selected && members.indexOf(selected) >= 2 && members.length > 3) visible[1] = selected;
-  const spread = visible.length === 2 ? 214 : 114;
+  const spread = visible.length === 2 ? 220 : 120;
+  const single = visible.length === 1;
+  const r = tier === 0 && single ? 43 : 36;
   return visible.map((address, slot) => ({
     x: 180 + (slot - (visible.length - 1) / 2) * spread,
-    y: index * ROW + 66, r: tier === 0 ? 34 : 27, address, tier,
+    y: top + r, r, address, tier, single,
     more: slot === 2 && members.length > 3 ? members.length - 2 : 0,
   }));
 }
 
-function arrow(a: Point, b: Point) {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const length = Math.hypot(dx, dy);
-  const ux = dx / length;
-  const uy = dy / length;
-  return { x1: a.x + ux * (a.r + 4), y1: a.y + uy * (a.r + 4), x2: b.x - ux * (b.r + 4), y2: b.y - uy * (b.r + 4) };
+function route(a: Point, b: Point) {
+  if (a.y === b.y) {
+    const sign = Math.sign(b.x - a.x);
+    return "M" + (a.x + sign * (a.r + 4)) + " " + a.y + "H" + (b.x - sign * (b.r + 5));
+  }
+  const down = b.y > a.y;
+  const y1 = down ? bottom(a) + 4 : a.y - a.r - 4;
+  const y2 = down ? b.y - b.r - 5 : bottom(b) + 5;
+  const middle = (y1 + y2) / 2;
+  return "M" + a.x + " " + y1 + "C" + [a.x, middle, b.x, middle, b.x, y2].join(" ");
 }
 
 function connections(view: View, points: Map<string, Point>) {
@@ -67,8 +81,13 @@ function connections(view: View, points: Map<string, Point>) {
     const b = points.get(row.to);
     const key = [row.from, row.to].sort().join("/");
     if (!a || !b || seen.has(key) || !sends(row)) return [];
+    // Cross-tier shortcuts and non-adjacent siblings would run through another
+    // wallet. Retain their full receipts in the transfer list.
+    if (Math.abs(a.tier - b.tier) > 1 || (a.y === b.y && Math.abs(a.x - b.x) > 220)) return [];
     seen.add(key);
-    return [{ a, b, key, row, strong: both(row) }];
+    const strong = both(row);
+    const color = strong ? "both" : a.tier < 0 && b.tier <= 0 ? "incoming" : "outgoing";
+    return [{ a, b, key, row, strong, color }];
   });
 }
 
@@ -79,56 +98,76 @@ function tierLabel(tier: Tier, observed: boolean) {
 }
 
 type Props = Readonly<{
-  view: View; links: CoinLinks; dev: string | null; selected?: string;
+  view: View; links: CoinLinks; dev: string | null; selected?: string; previous?: string;
   select: (address?: string) => void; amount: (row: Flow) => string;
 }>;
 
 /** Keep the diagram legible at phone width. The list retains every address, including the collapsed tails. */
-export function WalletTiers({ view, links, dev, selected, select, amount }: Props) {
+export function WalletTiers({ view, links, dev, selected, select, amount, previous }: Props) {
   const id = useId().replace(/[^a-z0-9]/gi, "");
-  const { points, height } = diagram(view, selected);
+  const [offsets, setOffsets] = useState<Partial<Record<Tier, number>>>({});
+  const { points, height } = diagram(view, offsets, selected, previous);
+  const more = (tier: Tier) => setOffsets({ ...offsets, [tier]: (offsets[tier] ?? 0) + 2 });
   const edges = connections(view, points);
 
   return <div className={styles.well}>
     <svg viewBox={`0 0 360 ${height}`} role="group" aria-label="Wallet connections by layer">
       <defs>
-        <marker id={id} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
-          <path d="M0 0L7 3.5L0 7Z" className={styles.arrow} />
-        </marker>
+        {["incoming", "outgoing", "both"].map(color => <marker key={color} id={id + color} markerWidth="11" markerHeight="11" refX="10" refY="5.5" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+          <path d="M0 0L11 5.5L0 11Z" className={styles[color]} fill="currentColor" />
+        </marker>)}
         <radialGradient id={id + "light"} cx=".3" cy=".2" r=".88">
           <stop offset="0" stopColor="var(--white)" stopOpacity=".5" /><stop offset=".54" stopColor="var(--white)" stopOpacity="0" />
           <stop offset="1" stopColor="var(--board-shadow-45)" />
         </radialGradient>
       </defs>
-      {edges.map(({ a, b, strong, key }) => <line key={key} {...arrow(a, b)} className={styles.line} data-strong={strong || undefined}
-        markerStart={strong ? `url(#${id})` : undefined} markerEnd={`url(#${id})`} />)}
-      {edges.map(({ a, b, row, strong, key }) => {
-        const y = (a.y + b.y) / 2;
-        if (Math.abs(a.y - b.y) > ROW || (a.y === b.y && Math.abs(a.x - b.x) !== 214)) return null;
-        if (edges.filter(edge => edge.a.y + edge.b.y === y * 2).length > 1) return null;
-        return <text key={key} className={styles.amount} x={180} y={a.y === b.y ? y - 10 : y + 9}>{strong ? "Both ways" : amount(row)}</text>;
-      })}
+      {edges.map(({ a, b, strong, key, color, row }) => <g key={key}>
+        <path d={route(a, b)} className={[styles.line, styles[color]].join(" ")} data-strong={strong || undefined}
+          markerStart={strong ? `url(#${id + color})` : undefined} markerEnd={`url(#${id + color})`} />
+        {a.y === b.y && Math.abs(a.x - b.x) === 220 &&
+          <text x={180} y={a.y - 12}>{strong ? "Both ways" : amount(row)}</text>}
+      </g>)}
       {[...points.values()].map(point => <TierBubble key={point.more ? "more" + point.tier : point.address}
-        point={point} view={view} links={links} dev={dev} selected={selected} select={select} light={id + "light"} />)}
+        point={point} showMore={more} view={view} links={links} dev={dev} selected={selected} select={select} light={id + "light"}
+        payment={paymentLabel(view, point, amount)} />)}
     </svg>
-    <div className={styles.legend}><span>⇢ One way · Weak</span><span>↔ Both ways · Strong</span></div>
+    {edges.length > 0 && <div className={styles.legend}>
+      {edges.some(edge => !edge.strong) && <span>One way → Weak link</span>}
+      {edges.some(edge => edge.strong) && <span>Both ways ↔ Strong link</span>}
+    </div>}
   </div>;
 }
 
-function TierBubble({ point, view, links, dev, selected, select, light }: Omit<Props, "amount"> & { point: Point; light: string }) {
+function paymentLabel(view: View, point: Point, amount: Props["amount"]) {
+  const { address, tier } = point;
+  if (!tier) return null;
+  const rows = view.rows.filter(row => sends(row) && (tier < 0
+    ? row.from === address && view.tiers.get(row.to) === tier + 1
+    : row.to === address && view.tiers.get(row.from) === tier - 1));
+  if (rows.length === 1) return amount(rows[0]!);
+  return rows.length ? rows.length + " payments" : null;
+}
+
+function TierBubble({ point, view, links, dev, selected, select, light, showMore, payment }: Omit<Props, "amount"> & { point: Point; payment: string | null; light: string; showMore: (tier: Tier) => void }) {
   const { address, x, y, r, tier, more } = point;
   const value = view.balances.get(address);
   const label = holderAddress(address);
-  const role = address === dev ? "DEV" : tierLabel(tier, view.rows.some(row => row.from === address && row.observed));
-  const activate = () => select(selected === address ? undefined : address);
-  if (more) return <g><circle cx={x} cy={y} r={r} className={styles.more} /><text x={x} y={y + 5}>+{more}</text></g>;
+  const role = address === dev ? "DEV" : tier === 0 && point.single ? "This wallet" : tierLabel(tier, view.rows.some(row => row.from === address && row.observed));
+  const activate = () => select(address);
+  if (more) return <g><circle cx={x} cy={y} r={r} className={styles.more} /><text x={x} y={y + 5}>+{more}</text>
+    <text className={styles.label} x={x} y={y + r + 18}>See more</text>
+    <foreignObject x={point.single ? 4 : x - 56} y={y - r} width={point.single ? 352 : 112} height={bottom(point) - y + r}>
+      <BoardAction surface="plain" className={styles.hit} aria-label={"Show more " + tierLabel(tier, false) + " wallets"} onClick={() => showMore(tier)} />
+    </foreignObject></g>;
   return <g className={styles.node} data-active={selected === address || undefined}>
     <circle cx={x} cy={y} r={r} className={styles.disc} data-core={tier === 0 || undefined} />
     <circle cx={x} cy={y} r={r} fill={`url(#${light})`} />
-    <text className={styles.label} x={x} y={y - r - 10}>{role}</text>
+    {point.single && <text x={66} y={y + 5}>{role}</text>}
     <text className={styles.percent} x={x} y={y + 5}>{value === undefined ? "—" : share(value, links.liveSupply)}</text>
-    <text className={styles.label} x={x} y={y + r + 18}>{label}</text>
-    <foreignObject x={x - 54} y={y - 56} width={108} height={112}>
+    <text className={styles.label} x={point.single ? 296 : x} y={point.single ? y + (payment ? -5 : 5) : y + r + 21}>{label}</text>
+    {(!point.single || payment) && <text x={point.single ? 296 : x} y={point.single ? y + 17 : y + r + 43}
+      className={tier < 0 ? styles.incoming : tier > 0 ? styles.outgoing : styles.both}>{payment ?? role}</text>}
+    <foreignObject x={point.single ? 4 : x - 56} y={y - r} width={point.single ? 352 : 112} height={bottom(point) - y + r}>
       <BoardAction surface="plain" className={styles.hit} aria-label={role + " " + label}
         aria-pressed={selected === address} onClick={activate} />
     </foreignObject>

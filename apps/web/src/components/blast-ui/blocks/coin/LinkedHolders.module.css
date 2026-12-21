@@ -948,16 +948,18 @@
   gap: .75rem 1.5rem;
 }
 .trailShare {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: .75rem;
   color: var(--ink-2);
-  min-block-size: 2.5rem;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
 }
+.trailShare > div { display: grid; gap: .125rem; }
 .trailShare b {
   color: var(--ink);
   font-size: 1.5rem;
-  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
 }
-.trailShare button:first-of-type { margin-inline-start: auto; }
+.trailStatus { margin: .5rem 0 0; color: var(--ink-2); font-size: .9375rem; }
+.detail:has(.trailShare) :is(.grade, .columns, .members, .devLabel, .evidence) { font-size: .9375rem; }
