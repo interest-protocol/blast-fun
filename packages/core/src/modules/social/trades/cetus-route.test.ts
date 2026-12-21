@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { SDK_VERSION } from "@cetusprotocol/aggregator-sdk";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { BLAST_TRADE_FEE_ESTIMATE_RATE } from "@blast/core/lib/blast-trade-fee.ts";
@@ -40,6 +41,7 @@ test("a route keeps u64 atoms exact, takes Blast's fee from its output, and asks
   const fee = 18_446_744_073_709_551_615n * 3_000n / 1_000_000n;
   assert.equal(answer.route.blastFee, fee);
   assert.equal(answer.route.amountOut, 18_446_744_073_709_551_615n - fee);
+  assert.equal(urls[0]!.searchParams.get("v"), String(SDK_VERSION));
   assert.equal(urls[0]!.searchParams.get("providers"), "CETUS,BLUEFIN");
   assert.equal(urls[0]!.searchParams.get("depth"), null);
 });

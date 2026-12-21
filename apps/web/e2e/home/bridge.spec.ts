@@ -121,7 +121,6 @@ const LIVE_STATUS = "Mayan's live status for a sent bridge needs a real transfer
 async function connect(sheet: Locator) {
   await primary(sheet).filter({ hasText: "Connect Base wallet" }).waitFor({ timeout: 15_000 });
   await primary(sheet).click();
-  await wallets(sheet).first().click();
   await sheet.getByText("MetaMask · 0x1111…1111").waitFor({ timeout: 10_000 });
 }
 
@@ -158,13 +157,11 @@ for (const frame of ["desktop", "phone"] as const) {
     await sheet.getByText("No coin matches on Base. Try the ticker.").waitFor();
   });
 
-  test(`${frame}: Connect lists the source wallets and picks one`, async (t) => {
+  test(`${frame}: Connect opens the wallet provider directly`, async (t) => {
     const { home, sheet } = await catalogFrame(t, frame, LIVE[frame]);
     await primary(sheet).filter({ hasText: "Connect Base wallet" }).waitFor({ timeout: 15_000 });
     await primary(sheet).click();
-    await wallets(sheet).first().waitFor();
-    assert.deepEqual(await wallets(sheet).locator("b").allInnerTexts(), ["Wallets"], "Privy's picker, one row");
-    await wallets(sheet).first().click();
+    assert.equal(await wallets(sheet).count(), 0, "no intermediate wallet list");
     // The stub picker connects a MetaMask on Base at once; the form shows it on From, with its USDC balance.
     await sheet.getByText("MetaMask · 0x1111…1111").waitFor({ timeout: 10_000 });
     await sheet.getByText("Balance 450").waitFor({ timeout: 10_000 });
@@ -243,7 +240,7 @@ for (const frame of ["desktop", "phone"] as const) {
     const moving = await catalogFrame(t, frame, MOVING[frame]);
     await moving.sheet.locator(".ws-st[data-s=move]").waitFor();
     assert.equal(await moving.sheet.locator(".ws-stt").innerText(), "On the way");
-    assert.match(await moving.sheet.locator(".ws-sts").innerText(), /31\.231 SUI · 0:12 left/);
+    assert.match((await moving.sheet.locator(".ws-sts").textContent()) ?? "", /31\.231 SUI · 0:12 left/);
     assert.equal((await primary(moving.sheet).innerText()).trim(), "Bridge more");
     const link = moving.sheet.locator("a.ws-ex");
     assert.equal(await link.getAttribute("target"), "_blank");
@@ -252,9 +249,10 @@ for (const frame of ["desktop", "phone"] as const) {
     const done = await catalogFrame(t, frame, DONE[frame]);
     await done.sheet.locator(".ws-st[data-s=done]").waitFor();
     assert.equal(await done.sheet.locator(".ws-stt").innerText(), "Arrived");
-    assert.equal(await done.sheet.locator(".ws-sts").innerText(), "+31.231 SUI in your Blast wallet");
+    assert.equal(await done.sheet.locator(".ws-sts").textContent(), "+31.231 SUI in your Blast wallet");
+    assert.equal(await done.sheet.locator('.ws-sts img[title="SUI"]').evaluate((img) => (img as HTMLImageElement).naturalWidth > 0), true);
     assert.deepEqual(await done.sheet.locator(".ws-q dt").allInnerTexts(), ["Sent", "Got", "Fee", "Took"]);
-    assert.equal(await done.sheet.locator(".ws-q dd[data-g=true]").innerText(), "31.231 SUI on Sui");
+    assert.equal(await done.sheet.locator(".ws-q dd[data-g=true]").textContent(), "31.231 SUI on Sui");
     assert.equal((await primary(done.sheet).innerText()).trim(), "Done");
   });
 }

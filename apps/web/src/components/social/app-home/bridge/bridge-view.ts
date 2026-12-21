@@ -1,4 +1,4 @@
-import { BRIDGE_LOGO, chainTile, coinTile, walletTile } from "#web/components/blast-ui/blocks/home/bridge/bridge-brands.ts";
+import { BRIDGE_LOGO, chainTile, coinTile } from "#web/components/blast-ui/blocks/home/bridge/bridge-brands.ts";
 import type {
   BridgeCoin,
   BridgeFormStep,
@@ -6,7 +6,6 @@ import type {
   BridgePickStep,
   BridgeRecentRow,
   BridgeStatusStep,
-  BridgeWalletsStep,
 } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
 import { splitDiagnostic } from "#web/lib/errors.ts";
 
@@ -117,24 +116,6 @@ export function pickStep({ title, chain, chains, query, tokens, current, held, h
     listLabel: `Coins on ${name}`,
     rows,
     none: rows.length ? null : `No coin matches on ${name}. Try the ticker.`,
-  };
-}
-
-export type WalletChoice = Readonly<{ id: string; name: string; address: string; current: boolean }>;
-
-/** The source wallets: the ones already connected, then Privy's picker for any other. */
-export const OTHER_WALLET = "other";
-
-export function walletsStep(chain: BridgeChain, into: boolean, options: readonly WalletChoice[], connecting: boolean): Omit<BridgeWalletsStep, "announce"> {
-  const name = CHAINS[chain].label;
-  return {
-    step: "wallets",
-    title: `Connect ${name} wallet`,
-    rows: [
-      ...options.map((option) => ({ key: option.id, name: option.name, tile: walletTile(option.name), sub: option.current ? "Using" : shortWallet(option.address), busy: false })),
-      { key: OTHER_WALLET, name: options.length ? "Other wallet" : "Wallets", tile: walletTile("W"), sub: connecting ? "Opening" : "", busy: connecting },
-    ],
-    note: into ? "This wallet sends. Coins land in your Blast wallet." : `This wallet receives on ${name}.`,
   };
 }
 

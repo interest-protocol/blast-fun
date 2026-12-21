@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { BRIDGE_CHAINS } from "../../bridge/bridge-config.ts";
-import { chainTiles, etaShort, formStep, matchTokens, pickStep, PICK_ROWS, plainLine, recentRow, routeName, statusStep, walletsStep, type FormInputs, type StatusInputs } from "./bridge-view.ts";
+import { chainTiles, etaShort, formStep, matchTokens, pickStep, PICK_ROWS, plainLine, recentRow, routeName, statusStep, type FormInputs, type StatusInputs } from "./bridge-view.ts";
 
 test("chain tiles show every supported chain with its logo and current selection", () => {
   const tiles = chainTiles("hyperevm");
@@ -34,13 +34,6 @@ test("the coin picker matches ticker, name and contract, and caps its rows", () 
   const sui = pickStep({ title: "To", chain: "sui", chains: false, query: "", tokens, current: "native", held: "" });
   assert.equal(sui.chains, null);
   assert.equal(sui.search, null);
-});
-
-test("source wallets list the connected ones, then the other-wallet row", () => {
-  const empty = walletsStep("base", true, [], false);
-  assert.deepEqual(empty.rows.map((r) => r.name), ["Wallets"]);
-  const listed = walletsStep("base", true, [{ id: "a", name: "MetaMask", address: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F", current: false }], true);
-  assert.deepEqual(listed.rows.map((r) => [r.name, r.sub, r.busy]), [["MetaMask", "0x71C7…976F", false], ["Other wallet", "Opening", true]]);
 });
 
 test("recent rows read as the board's states", () => {

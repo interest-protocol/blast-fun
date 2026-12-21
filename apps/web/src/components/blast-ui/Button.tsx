@@ -90,7 +90,7 @@ type DisclosureButtonProps = ButtonProps & (
 );
 
 type RateDisclosureProps = Pick<ComponentPropsWithRef<"button">, "ref" | "onClick"> & {
-  rate: string;
+  rate: ReactNode;
   "aria-controls": string;
   "aria-expanded": boolean;
   children: ReactNode;

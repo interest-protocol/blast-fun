@@ -18,6 +18,13 @@ export const BRIDGE_LOGO = {
   sui: PAY_COIN_ICON.SUI,
 } as const;
 
+/** Local artwork for the bridge's built-in assets. Never use a network badge for ETH on an L2. */
+export const BRIDGE_ASSETS = new Map([
+  ["SUI", BRIDGE_LOGO.sui], ["USDC", BRIDGE_LOGO.usdc], ["ETH", BRIDGE_LOGO.ethereum],
+  ["SOL", BRIDGE_LOGO.solana], ["POL", BRIDGE_LOGO.polygon], ["AVAX", BRIDGE_LOGO.avalanche],
+  ["HYPE", BRIDGE_LOGO.hyperevm], ["MON", BRIDGE_LOGO.monad],
+]);
+
 /** A letter on the raised fill, for a coin with no brand colour or logo (the board's `tok` default). */
 export const PLAIN_TILE_BG = "var(--board-tile-bg)";
 export const PLAIN_TILE_FG = "var(--ink)";
