@@ -3,7 +3,7 @@ import type { Page } from "playwright-core";
 
 /** A grid can wrap into a second row without overflowing the viewport. */
 export async function assertLeaderboardLayout(page: Page) {
-  const title = page.getByText("Realized PnL", { exact: true });
+  const title = page.getByText("PnL, all time", { exact: true }).filter({ visible: true }).last();
   const fourth = page.locator('[data-place="4"]');
   await fourth.waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -32,20 +32,20 @@ export async function assertLeaderboardLayout(page: Page) {
       top: node.getBoundingClientRect().top,
     };
   });
-  assert.equal(header.lines, 1, "Realized PnL fits on one line");
-  const wallet = await page
-    .getByText("Wallet", { exact: true })
+  assert.equal(header.lines, 1, "PnL, all time fits on one line");
+  const account = await page
+    .getByText("Account", { exact: true })
     .filter({ visible: true })
     .last()
     .boundingBox();
   assert.ok(
-    wallet && Math.abs(wallet.y - header.top) < 2,
-    "Wallet and Realized PnL share one header row",
+    account && Math.abs(account.y - header.top) < 2,
+    "Account and PnL share one header row",
   );
   const columns = await fourth.evaluate((node) => {
     const headers = node.previousElementSibling!;
     const phone = window.matchMedia("(max-width: 760px)").matches;
-    return ["Wallet", "Trades", "Wins / Losses"].map((label, index) => {
+    return ["Account", "Top holdings", "PnL, all time"].map((label, index) => {
       const header = headers.children[index + 1]!;
       const cell = node.children[index + 1]!;
       const heading = header.getBoundingClientRect();
@@ -53,7 +53,7 @@ export async function assertLeaderboardLayout(page: Page) {
       return {
         label,
         matches: header.textContent === label,
-        hidden: phone && index > 0,
+        hidden: phone && index === 1,
         aligned:
           heading.width > 0 &&
           Math.abs(heading.left - value.left) < 2 &&
@@ -71,8 +71,8 @@ export async function assertLeaderboardLayout(page: Page) {
   }
   const row = await fourth.evaluate((node) => {
     const rect = node.getBoundingClientRect();
-    const pnl = node.querySelector("strong")!.getBoundingClientRect();
-    const disclosure = node.querySelector("button")!.getBoundingClientRect();
+    const pnl = node.querySelector("strong")!.parentElement!.getBoundingClientRect();
+    const disclosure = node.querySelector("[data-row-disclosure]")!.getBoundingClientRect();
     return {
       right: pnl.right,
       offset: pnl.top + pnl.height / 2 - (rect.top + rect.height / 2),
@@ -83,7 +83,7 @@ export async function assertLeaderboardLayout(page: Page) {
     Math.abs(row.right - header.right) < 2,
     "PnL values align with the heading",
   );
-  assert.ok(Math.abs(row.offset) < 2, "PnL stays centred in the wallet row");
+  assert.ok(Math.abs(row.offset) < 2, "PnL and its timestamp stay centred in the account row");
   assert.ok(row.gap >= 0, "PnL clears the trade disclosure");
   assert.ok(
     await page.evaluate(

@@ -80,8 +80,8 @@ function CreatorIncome({ data, claims }: Readonly<{ data: ClaimsViewData; claims
 
 /**
  * Claims for a trader who has no time: the top line says how many claims are ready and where,
- * then each section is one collapsed card whose header already says what is inside. Claimable
- * sections come first (caps, launch fees, presale, creator earnings), then what only lists.
+ * then each section is one collapsed card whose header already says what is inside. Optional
+ * creator caps come last so a late empty response never moves a section under the pointer.
  */
 function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; nowMs: number; claims: ReturnType<typeof useToastedClaims> }>) {
   const wallets = launchWalletsOf(data);
@@ -90,13 +90,9 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; no
     return <EmptyState icon={<WalletIcon />} action={data.mode === "no-account" ? <ContinueSetup /> : null} title={data.mode === "visitor" ? "Sign in to see your claims" : "Finish setting up your account"} />;
   }
   const launches = wallets === null || wallets.length > 0;
-  const middle = <>
+  const sections = <>
     <ClaimsVesting claims={claims} data={data} nowMs={nowMs} organize={organize} />
     <CreatorIncome data={data} claims={claims} />
-  </>;
-  return <ClaimsTallyProvider><div className={styles.claims}>
-    <ClaimsSummary />
-    {launches || data.creatorAccount ? <LaunchRewards addresses={wallets} active={data.mode === "ready"} hidden={data.hidden} claims={claims} claimWallet={data.claimWallet ?? null} creatorAccount={data.creatorAccount} creatorWallet={data.creatorWallet}>{middle}</LaunchRewards> : middle}
     <HolderRewards data={data} nowMs={nowMs} />
     <ClaimsAllocations claims={claims} data={data} nowMs={nowMs} />
     {launches ? (
@@ -104,6 +100,10 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; no
         <LaunchesBody data={data} />
       </ClaimsSection>
     ) : null}
+  </>;
+  return <ClaimsTallyProvider><div className={styles.claims}>
+    <ClaimsSummary />
+    {launches || data.creatorAccount ? <LaunchRewards addresses={wallets} active={data.mode === "ready"} hidden={data.hidden} claims={claims} claimWallet={data.claimWallet ?? null} creatorAccount={data.creatorAccount} creatorWallet={data.creatorWallet}>{sections}</LaunchRewards> : sections}
   </div></ClaimsTallyProvider>;
 }
 

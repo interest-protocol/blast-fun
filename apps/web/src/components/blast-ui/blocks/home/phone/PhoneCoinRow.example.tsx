@@ -130,6 +130,19 @@ const examples: KitExample[] = [
   { id: "phone-coin-row-graduating", title: "Launches, Graduating lane (no age)", frame: "phone", height: 844, render: () => launches(1, "Graduating") },
   { id: "phone-coin-row-graduated", title: "Launches, Graduated lane: line rows", frame: "phone", height: 844, render: () => launches(2, "Graduated") },
   {
+    id: "phone-coin-row-copy",
+    title: "Short ticker with separate copy and first buy actions",
+    frame: "phone",
+    height: 844,
+    render: () => (
+      <PhoneStage>
+        <div data-phone-home="">
+          <RowsExample rows={[{ coin: { ...RAD, address: "0x2", activity: FIRST_BUY_ACTIVITY, symbol: "RAD", name: "Radial" }, lane: "new" }]} />
+        </div>
+      </PhoneStage>
+    ),
+  },
+  {
     id: "phone-coin-row-states",
     title: "Rows: unpriced, long ticker, buying, held with Sell, not enough, trade bubble, a fully loaded meta line, pay coin, graduated without a price",
     frame: "phone",

@@ -2109,6 +2109,7 @@ A phone Home row.
 | `phone-coin-row` | Launches, New lane, as on the board | phone |
 | `phone-coin-row-graduating` | Launches, Graduating lane (no age) | phone |
 | `phone-coin-row-graduated` | Launches, Graduated lane: line rows | phone |
+| `phone-coin-row-copy` | Short ticker with separate copy and first buy actions | phone |
 | `phone-coin-row-states` | Rows: unpriced, long ticker, buying, held with Sell, not enough, trade bubble, a fully loaded meta line, pay coin, graduated without a price | phone |
 | `phone-coin-row-live` | Row taking live trades | phone |
 | `phone-coin-row-presale` | Presales beside curves: New at 18% and Bonding at 73% (commit only) | phone |

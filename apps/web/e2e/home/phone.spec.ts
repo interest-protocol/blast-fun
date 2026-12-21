@@ -76,9 +76,7 @@ test("phone: Home ignores old lane cookies and remembers a newly chosen lane", a
   assert.equal(await checkedLane(home.page), "Graduated");
 });
 
-test("phone: the full address target copies without opening the underlying coin", async (t) => {
-  const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
-  await row("MOON").waitFor();
+async function checkAddressTarget(page: Page, firstBuy: boolean) {
   const copy = page.getByRole("button", { name: "Copy Radial address" }).filter({ visible: true }).first();
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
@@ -91,10 +89,34 @@ test("phone: the full address target copies without opening the underlying coin"
       ))));
     });
     assert.ok(reachable, `${width}px: all four edges and corners belong to Copy`);
+    if (firstBuy) {
+      const buy = page.getByRole("button", { name: /^First buy:/ });
+      const bounds = await buy.boundingBox();
+      assert.ok(bounds && bounds.x + bounds.width <= (await copy.boundingBox())!.x, "First buy stays clear of Copy");
+      await buy.tap({ trial: true });
+    }
   }
   const start = page.url();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async (value: string) => { document.body.dataset.copiedAddress = value; },
+    } });
+  });
   await copy.tap({ position: { x: 2, y: 2 } });
+  await page.locator("body[data-copied-address]").waitFor();
+  assert.ok(await page.locator("body").getAttribute("data-copied-address"));
   assert.equal(page.url(), start);
+}
+
+test("phone: the full address target copies without opening the underlying coin", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
+  await row("MOON").waitFor();
+  await checkAddressTarget(page, false);
+});
+
+test("phone: the full address target never overlaps First buy", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", path: "/dev/ui/frame/phone-coin-row-copy", reducedMotion: true });
+  await checkAddressTarget(page, true);
 });
 
 test("phone: publication links, Sell and long presets keep the same two-line launch row", async (t) => {
@@ -684,9 +706,9 @@ test("phone: Sound offers music alone and restores focus on a small screen", asy
 
 test("phone: Profile opens the public leaderboard and columns stay aligned as the screen widens", async (t) => {
   const { page } = await openHome(t, { frame: "phone", reducedMotion: true });
-  const { sample } = await import("../../src/components/blast-ui/blocks/leaderboard/example-board.ts");
+  const { board } = await import("../../src/components/blast-ui/blocks/leaderboard/example-board.ts");
   const { assertLeaderboardLayout } = await import("../lib/leaderboard-layout.ts");
-  await page.route("**/api/social/home/smart-money?leaderboard=1", route => route.fulfill({ json: sample }));
+  await page.route("**/api/social/home/traders**", route => route.fulfill({ json: board }));
   await page.getByRole("button", { name: "Profile menu", exact: true }).tap();
   const leaderboard = page.getByRole("menuitem", { name: "Leaderboard" });
   // As with Launch, next dev compiles the route on the first visit.

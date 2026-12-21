@@ -85,6 +85,7 @@ const ROLES = [
   ["components/blast-ui/blocks/airdrop/Airdrop.module.css", ".headline", { weight: "600", spacing: "-1px", tabular: false }],
   ["components/blast-ui/blocks/airdrop/Airdrop.module.css", ".dockTotal", { weight: "600", spacing: null, tabular: false }],
   ["components/blast-ui/blocks/vesting/Creation.module.css", ".summaryAmount", { weight: "600", spacing: "-1px", tabular: false }],
+  ["components/vesting/VestingDetail.module.css", ".page .header h1", { weight: "650", spacing: "-0.04em", tabular: false }],
   ["components/vesting/VestingDetail.module.css", ".claimAmount", { weight: "750", spacing: "-.045em", tabular: false }],
   ["components/vesting/VestingDetail.module.css", ".timeline strong, .timeline > .date", { weight: "700", spacing: "-.035em", tabular: false }],
   ["components/vesting/VestingDetail.module.css", ".nextAmount", { weight: "650", spacing: "-.025em", tabular: false }],

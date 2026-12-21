@@ -272,6 +272,19 @@
   position:relative; z-index:2; flex:0 0 44px;
   width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--muted);
 }
+/* The reserved Sell column has no control until the trader owns the coin. */
+[data-phone-home] .wrap:not([data-sell]) .actions { pointer-events:none; }
+[data-phone-home] .wrap:not([data-sell]) .actions > :global(.k-qbuy) { pointer-events:auto; }
+/* A first buy can execute a trade. Keep the whole copy target beside both lines. */
+[data-phone-home] .wrap .row :global(.k-row-main):has([data-press]):has(.copy) {
+  position:relative;
+  padding-inline-end:44px;
+}
+[data-phone-home] .wrap .row :global(.k-row-main):has([data-press]) .copy {
+  position:absolute;
+  inset:-4px 0 auto auto;
+  margin:0;
+}
 [data-density="focus"] .wrap .actions { bottom:0; }
 [data-density="focus"] .wrap .row .figures:global(.lr-end) { top:.0625rem; }
 @container phone-coin (width < 21rem) {
