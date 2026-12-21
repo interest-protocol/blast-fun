@@ -98,10 +98,9 @@
 .transfer strong[data-arrived="true"] { color: var(--c-up); }
 
 /* Give the two address suffixes their full width on compact phones. */
-.transfer > div > button { --row-inset: 0.125rem; }
 @media (max-width: 22.5rem) {
   .transfer { column-gap: 0.25rem; }
-  .transfer > div { font-size: 0.75rem; }
+  .transfer > div { --address-start-display: none; font-size: 0.75rem; }
   .transfer strong { font-size: 1rem; }
 }
 .step.step :global(.ws-q dd) { min-inline-size: 0; overflow-wrap: anywhere; }

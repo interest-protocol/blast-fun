@@ -60,7 +60,7 @@ import { BridgeFeeSheet } from "./BridgeFeeSheet.tsx";
 import { bridgeBalanceText, CHAINS, DESTINATIONS, parseBridgeAmount, sourceAddressKey } from "./bridge-model.ts";
 import { bridgeOutAbort, BridgeMinimumError, prepareBridgeOut, previewBridgeOut, recentBridgeOut, settleBridgeOut, sponsoredBridgeOutBytes } from "./bridge-out-client.ts";
 import { alignEvmChain, explorerLink, mergeRows, type BridgeRow, type SourceWallet } from "./bridge-sdk.ts";
-import { BridgeFooter } from "./RecentBridges.tsx";
+import { useBridgeSubmissions, BridgeFooter } from "./RecentBridges.tsx";
 import { dropSendRecord, saveSendRecord, subscribeSendRecords, withSendLock } from "./send-record.ts";
 import { SourceWalletMenu } from "./SourceWalletMenu.tsx";
 import styles from "./bridge.module.css";
@@ -413,7 +413,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
   const [changed, setChanged] = useState<Readonly<{ key: string; quote: OutboundQuote }> | null>(null);
   const [feeReview, setFeeReview] = useState<FeeReview | null>(null);
   const [feeOpen, setFeeOpen] = useState(false);
-  const [sent, setSent] = useState<readonly BridgeRow[]>([]);
+  const [sent, setSent] = useBridgeSubmissions();
   const [transfer, setTransfer] = useState<BridgeTransfer | null>(null);
   const viewer = useSocialViewer();
   const walletSession = useWalletSession();
@@ -551,7 +551,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
   return {
     acknowledge, actionLabel, amount, amountError, ask, balance, balanceLabel, busy, chain, feeReview, disableSend, edit,
     estimated, from, history, info, input, key, locked, feeOpen, minimum, notice: chainChoice.networkError ?? notice, onPress, onPrivy, output, pending, quote, quoteIssue, retryQuote,
-    recipient, refreshingRate, refund, resolution, rows: mergeRows(sent, rows), sent, send, sender, setAmount,
+    recipient, refreshingRate, refund, resolution, rows: mergeRows(sent, rows), listed: rows, sent, send, sender, setAmount,
     setFeeReview, setFrom, setFeeOpen, setTo, settlement, sheetOpen, short, slippageBps, source, step, to, transfer, waitingForAmount, wallet,
   };
 }

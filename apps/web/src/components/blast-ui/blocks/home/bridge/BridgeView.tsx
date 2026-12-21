@@ -424,14 +424,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         ) : null}
       </div>
       {/* Opening the details is the trader's own press, so this is the one thing under here that grows. */}
-      {details?.open ? (
-        <dl className="ws-rows ws-q" id={BRIDGE_FIELD.details}>
-          {compact !== pay.amount ? <div><dt>Exact input</dt><dd className="num">{pay.amount} {pay.coin.symbol}</dd></div> : null}
-          {output !== get.amount ? <div><dt>Quoted output</dt><dd className="num">{get.amount} {get.coin.symbol}</dd></div> : null}
-          <div><dt>Slippage</dt><dd>{details.slippage}</dd></div>
-          {details.refund ? <div><dt>If it fails</dt><dd>{amountIcons(details.refund)}</dd></div> : null}
-        </dl>
-      ) : null}
+      <QuoteDetails view={view} />
       {view.recent.length ? (
         <div className="ws-rc">
           <p className="ws-k">Recent</p>
@@ -448,6 +441,19 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         </div>
       ) : null}
     </>
+  );
+}
+
+function QuoteDetails({ view }: Readonly<{ view: BridgeFormStep }>) {
+  const { pay, get, details } = view;
+  if (!details?.open) return null;
+  return (
+    <dl className="ws-rows ws-q" id={BRIDGE_FIELD.details}>
+      {shortBridgeAmount(pay.amount) !== pay.amount ? <div><dt>Exact input</dt><dd className="num">{pay.amount} {pay.coin.symbol}</dd></div> : null}
+      {shortBridgeAmount(get.amount) !== get.amount ? <div><dt>Quoted output</dt><dd className="num">{get.amount} {get.coin.symbol}</dd></div> : null}
+      <div><dt>Slippage</dt><dd>{details.slippage}</dd></div>
+      {details.refund ? <div><dt>If it fails</dt><dd>{amountIcons(details.refund)}</dd></div> : null}
+    </dl>
   );
 }
 

@@ -69,7 +69,7 @@ import { BridgeFeeSheet } from "./BridgeFeeSheet.tsx";
 import { BridgeQuoteLoading, BridgeQuoteSummary, type BridgeQuoteDetails } from "./BridgeQuoteSummary.tsx";
 import { BridgeTransferProgress, type BridgeTransfer, type BridgeTransferTerms } from "./BridgeTransferProgress.tsx";
 import { clearEvmSubmission, evmSubmission, readEvmSubmission, withEvmSubmissionLock } from "./evm-submission.ts";
-import { BridgeFooter, type OnArrived } from "./RecentBridges.tsx";
+import { useBridgeSubmissions, BridgeFooter, type OnArrived } from "./RecentBridges.tsx";
 import { announceSendRecords, isSendRecordUnavailable, subscribeSendRecords } from "./send-record.ts";
 import { SourceTokenPicker } from "./SourceTokenPicker.tsx";
 import { readSolanaSubmission, solanaSubmissionSignature, withSolanaSubmissionLock } from "./solana-submission.ts";
@@ -328,7 +328,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   const [rateChangedFor, setRateChangedFor] = useState<string | null>(null);
   // The inputs of the send the wallet said no to; new inputs or the next press clear it.
   const [cancelledFor, setCancelledFor] = useState<string | null>(null);
-  const [sent, setSent] = useState<readonly BridgeRow[]>([]);
+  const [sent, setSent] = useBridgeSubmissions();
   const [transfer, setTransfer] = useState<BridgeTransfer | null>(null);
   const [solanaNotice, setSolanaNotice] = useState<Readonly<{ address: string; text: string; error: boolean }> | null>(null);
   const evmProvider = evmWallet?.provider ?? null;
