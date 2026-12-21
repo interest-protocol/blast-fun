@@ -164,9 +164,14 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     await Home({});
     assert.deepEqual(state.requests.splice(0), [newest], "the desktop preference adds no reads on a phone");
     state.headers = {};
+    const linkedTop = screen(await Home({ searchParams: Promise.resolve({ ref: "abc" }) }));
+    assert.equal(linkedTop.topSeed, undefined, "a referral document remains inline without a reveal script");
+    assert.deepEqual(state.requests.splice(0).sort(), [newest, topTen].sort());
+    state.headers = { "x-blast-home-document": "1" };
     state.mode = "slow-top";
     const streamedTop = screen(await Home({}));
     assert.ok(streamedTop.topSeed instanceof Promise, "the board can render while Top 10 is still pending");
+    state.headers = {};
     assert.equal(streamedTop.seeds, null);
     assert.equal(await streamedTop.topSeed, null, "an expired server read falls back to the existing browser query");
     state.requests.splice(0);

@@ -84,13 +84,13 @@ async function HomeBoard({ params, phoneOnly }: Readonly<{ params: Awaited<Refer
   const [{ trading }, board] = await Promise.all([
     requestLaunchFlags(),
     prefs.tab === "launches"
-      ? launchBoard(personal, Boolean(prefs.top) && !phoneOnly, params?.nojs !== "1")
+      ? launchBoard(personal, Boolean(prefs.top) && !phoneOnly)
       : otherBoard(prefs, phoneOnly),
   ]);
   return <AppHomeScreen {...board} publicLaunches={!personal && prefs.tab === "launches"} initialPrefs={prefs} phoneOnly={phoneOnly} trading={trading} />;
 }
 
-async function launchBoard(personal: boolean, top: boolean, stream: boolean) {
+async function launchBoard(personal: boolean, top: boolean) {
   const request = await headers();
   const deadline = AbortSignal.timeout(top ? EXPANDED_LAUNCHES_BUDGET_MS : SEED_BUDGET_MS);
   const lanes = personal ? null : seedRead("app-home", () => launches(request, after), deadline);
@@ -98,7 +98,7 @@ async function launchBoard(personal: boolean, top: boolean, stream: boolean) {
   // a ranking arriving after the lanes can still paint before hydration.
   const topSeed = top ? topRows(request) : undefined;
   const initial = await lanes;
-  if (topSeed && stream) return { initial, nowMs: requestNow(), seeds: null, topSeed };
+  if (topSeed && request.has("x-blast-home-document")) return { initial, nowMs: requestNow(), seeds: null, topSeed };
   const seeds = topSeed ? await topSeed : null;
   return { initial, nowMs: requestNow(), seeds };
 }

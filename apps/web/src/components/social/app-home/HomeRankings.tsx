@@ -82,7 +82,10 @@ export function HomeStrip({ topSeed, ...ranking }: Rankings & Pick<AppHomeScreen
       <IconButton aria-label="Previous rankings" onClick={() => advance(strip.current, -1)}><PreviousIcon /></IconButton>
       <IconButton aria-label="Next rankings" onClick={() => advance(strip.current, 1)}><NextIcon /></IconButton>
     </div>
-    {topSeed ? <Suspense fallback={<div className={styles.rankStrip}><StripSkeleton /></div>}>
+    {topSeed ? <Suspense fallback={<div className={styles.rankStrip}>
+      <noscript><meta httpEquiv="refresh" content="0;url=/?nojs=1" /></noscript>
+      <StripSkeleton />
+    </div>}>
       <SeededRankings topSeed={topSeed} strip={strip} {...ranking} />
     </Suspense> : <HomeRankings strip={strip} {...ranking} />}
   </div>;
