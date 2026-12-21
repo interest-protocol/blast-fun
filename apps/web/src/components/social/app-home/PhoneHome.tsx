@@ -39,7 +39,8 @@ import { statKey, type Trail } from "./app-home-live";
 import {
   APP_HOME_TABS, FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, liveFigures, NO_CHOICE, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
 } from "./app-home-model";
-import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, TrendingDetailsNotice } from "./HomeRetry";
+import { useTrendingFreshness } from "./use-home-freshness.ts";
+import { canRetryLaunches, HomeRetry, LaunchesFilterFailure } from "./HomeRetry";
 import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
@@ -460,11 +461,11 @@ function TrendingList({ home, nowMs, trading, tap, balances, quickSell, tradeHis
   useListContent("home-phone-trending", more, setMore);
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
   const page = useTrendingPage(window, sort, limit, live, trading);
+  useTrendingFreshness(page);
   const { rows } = page;
   const { figuresOf, feedLive, pops, observe } = useRowFigures(rows, { trending: true, window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
   const ordered = trendingRows(page.entries, sort, (row) => "activity" in row ? windowMove(row, figuresOf(row), window, nowMs) : null);
   return <FeedLive live={feedLive}>
-    <TrendingDetailsNotice stale={page.rankStale} visible={page.compact.length > 0 && page.failed} />
     <PaidTrending until={page.promoted} sourceRanks={page.sourceRanks} nowMs={Math.max(nowMs, page.promotionClock)}>
       <ListCard
         settledEmpty={page.data || page.shownRank ? <TrendingEmpty home={home} /> : null}
@@ -507,7 +508,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, quickSell, tradeHis
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
   return <FeedLive live={feedLive}>
     {home.myCoins && <MyCoinsNotice key={read.callsign} missing={read.missing} partial={read.failed && read.all.length > 0} />}
-    {empty ? <PersonalListEmpty mine={home.myCoins} missing={read.missing} onAll={() => home.setFollowing(false)} why={empty} window={followingWindow(window)} /> : <ListCard
+    {empty ? <PersonalListEmpty mine={home.myCoins} missing={read.missing} onAll={() => home.setFollowing(false)} why={empty} /> : <ListCard
       empty={read.state === "failed" ? failure : null}
       figuresOf={figuresOf} observe={observe} heading={name} home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={pops}
       rankGroup={`following:${read.callsign}:${order}`} rows={ordered.slice(0, want)} trading={trading} window={window} balances={balances}

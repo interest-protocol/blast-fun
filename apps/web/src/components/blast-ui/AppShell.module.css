@@ -118,9 +118,9 @@
   .shell:has(:global([data-sale-page])) .asideFull :global(.sale-transition-content) > :global(.card):first-child { margin-top: 0; }
 }
 
-/* Center each page beside the rail once it reaches its own width limit. */
+/* Keep the leading edge aligned with Home even on pages with a narrower reading measure. */
 @media not all and (max-width: 760px) {
-  .shell { --lead: max(0px, (100% - var(--rail-track) - var(--page-max)) / 2); }
+  .shell { --lead: max(0px, (100% - var(--rail-track) - var(--home-measure)) / 2); }
   .topbar { margin-left: calc(-1 * var(--lead)); }
 }
 
@@ -211,14 +211,12 @@
 .rail .navItem:has([data-pending]) > svg { color: var(--ink); }
 .navItem:active svg { transform: scale(.94); transition-duration: 0s; }
 
-/* The theme button shows the theme in use: the sun in light, the moon in dark. */
-.themeMoon { display: none; }
-@media (prefers-color-scheme: dark) {
-  :global([data-blast-ui]:not([data-theme="light"])) .themeMoon { display: block; }
-  :global([data-blast-ui]:not([data-theme="light"])) .themeSun { display: none; }
+.rail .places { display:flex; flex-direction:column; gap:inherit; }
+@media (height < 26rem) {
+  .rail .places { flex-shrink:1; min-height:0; overflow-y:auto; scrollbar-width:none; }
 }
-:global([data-blast-ui][data-theme="dark"]) .themeMoon { display: block; }
-:global([data-blast-ui][data-theme="dark"]) .themeSun { display: none; }
+.rail .utilities { margin-top:auto; display:grid; gap:inherit; }
+.rail .utilities [aria-pressed="true"] > svg { color:var(--up); }
 
 /* ---------- account menu (§1.4): the box base-ui's positioner places (`BlastMenu`) ---------- */
 .menu {

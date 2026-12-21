@@ -24,26 +24,28 @@ type KitDialogPopupProps = Readonly<{
   solid?: boolean;
   /** A darker backdrop for dialogs that need more separation from the page. */
   strongBackdrop?: boolean;
+  /** A custom visual layer under the popup. The modal still intercepts every background press. */
+  backdrop?: Readonly<{ className: string; children: ReactNode }>;
   /** Board variants (`wsd`) or a screen's own spacing class. */
   className?: string;
   /** Usually {@link KitDialogHeader} and a body. */
   children: ReactNode;
 }> &
-  Pick<ComponentProps<typeof Dialog.Popup>, "id" | "aria-label" | "initialFocus" | "finalFocus">;
+  Pick<ComponentProps<typeof Dialog.Popup>, "id" | "aria-label" | "initialFocus" | "finalFocus" | "ref">;
 
 /**
  * The board's desktop dialog: `.k-scrim` behind `.k-glass-thick.k-dialog`,
  * portalled into the Blast UI root. kit.css centres it on the viewport.
  */
-export function KitDialogPopup({ wide = false, solid = false, strongBackdrop = false, className, children, ...popup }: KitDialogPopupProps) {
+export function KitDialogPopup({ wide = false, solid = false, strongBackdrop = false, backdrop, className, children, ...popup }: KitDialogPopupProps) {
   const container = usePortalContainer();
   return (
     <Dialog.Portal container={container} ref={focusModal}>
       <Dialog.Backdrop
-        className={clsx("k-scrim fixed", strongBackdrop && "strong", scrimStyles.scrim)}
+        className={backdrop?.className ?? clsx("k-scrim fixed", strongBackdrop && "strong", scrimStyles.scrim)}
         data-kit=""
         render={(attrs, state) => <div {...attrs} aria-hidden={hiddenWhile(state)} />}
-      />
+      >{backdrop?.children}</Dialog.Backdrop>
       <Dialog.Popup
         {...popup}
         className={dialogClasses({ solid, wide, className })}

@@ -104,7 +104,8 @@ test("desktop: profile and portfolio use the selected palette together", async (
   const fills = new Set<string>();
   const drawerFills = new Set<string>();
   for (const theme of ["Dracula", "Night Owl", "Daylight"]) {
-    await page.getByRole("button", { name: "Theme", exact: true }).click();
+    await profile.click();
+    await page.getByRole("menuitem", { name: "Theme", exact: true }).click();
     await page.getByRole("button", { name: theme, exact: true }).click();
     await page.keyboard.press("Escape");
     await page.mouse.move(0, 0);

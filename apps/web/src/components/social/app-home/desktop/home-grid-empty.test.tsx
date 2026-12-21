@@ -58,10 +58,11 @@ function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT
   />;
 }
 
-test("an empty desktop Launches grid shows Blast Girl and its lane message", () => {
+test("an empty desktop Launches grid uses one quiet lane message", () => {
   const html = renderToStaticMarkup(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><DesktopGrid /></PresetPrefsProvider>);
-  assert.match(html, mascot);
-  assert.match(html, /New launches land here live/);
+  assert.doesNotMatch(html, mascot);
+  assert.match(html, /data-empty-state.*?<svg/);
+  assert.match(html, /No new launches/);
   assert.doesNotMatch(renderToStaticMarkup(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><DesktopGrid pending /></PresetPrefsProvider>), mascot);
 });
 
@@ -74,8 +75,8 @@ test("a failed personal filter never claims the lane is empty", () => {
 
 test("a remembered lane is the server's first frame: the desktop grid and the phone pager", () => {
   const html = renderToStaticMarkup(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><DesktopGrid prefs={{ ...APP_HOME_DEFAULT_PREFS, view: "grid", lane: "graduated" }} /></PresetPrefsProvider>);
-  assert.match(html, /Graduations land here live/);
-  assert.doesNotMatch(html, /New launches land here live/);
+  assert.match(html, /No graduated coins/);
+  assert.doesNotMatch(html, /No new launches/);
   assert.match(html, /aria-label="Lane" data-i="2"/, "the lane control's thumb sits on Graduated");
   assert.match(html, /role="radio" aria-checked="true"[^>]*>Graduated</);
 
@@ -86,19 +87,20 @@ test("a remembered lane is the server's first frame: the desktop grid and the ph
   assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard heading="Launches" page={0} pages={pages} view="grid" />), /data-start/, "the first lane needs no shift");
 });
 
-test("the settled phone list and grid show the mascot inside its swipeable lane", () => {
+test("the settled phone list and grid show a compact icon inside its swipeable lane", () => {
   const pages = [
     { key: "new", label: "New", rows: null },
-    { key: "graduating", label: "Bonding", rows: null, empty: <HomeEmpty title="Coins at 50% or more appear here" /> },
+    { key: "graduating", label: "Bonding", rows: null, empty: <HomeEmpty title="No bonding coins" /> },
   ];
   const props = { heading: "Launches", pages, page: 1 };
   const html = renderToStaticMarkup(<PhoneListCard {...props} view="grid" />);
-  assert.match(html, mascot);
-  assert.match(html, /Coins at 50% or more appear here/);
-  assert.match(html, /class="ln-pg nosb[^"]*".*aria-label="Bonding"[^>]+role="tabpanel"><div[^>]+role="status"><picture/);
-  assert.match(renderToStaticMarkup(<PhoneListCard {...props} view="list" />), mascot);
-  assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} page={0} view="list" />), mascot);
-  assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} loading view="grid" />), mascot);
+  assert.doesNotMatch(html, mascot);
+  assert.match(html, /data-empty-state.*?<svg/);
+  assert.match(html, /No bonding coins/);
+  assert.match(html, /class="ln-pg nosb[^"]*".*aria-label="Bonding"[^>]+role="tabpanel"><div[^>]+role="status"><span[^>]*><svg/);
+  assert.match(renderToStaticMarkup(<PhoneListCard {...props} view="list" />), /No bonding coins/);
+  assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} page={0} view="list" />), /No bonding coins/);
+  assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} loading view="grid" />), /No bonding coins/);
 });
 
 test("a failed refresh needs a live result for the selected lane", () => {

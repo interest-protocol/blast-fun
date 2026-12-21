@@ -69,6 +69,6 @@ test("coin cards open a dialog for the selected period and exclude unknown cost"
   const pnl = { ...PROFILE_PNL, assets: [PROFILE_PNL.assets[0]!, { ...PROFILE_PNL.assets[1]!, basis_usd: null }] };
   const page = renderToStaticMarkup(<WalletResults period="1m" address={"0x" + "1".repeat(64)} cards pnl={pnl} />);
   assert.match(page, /aria-haspopup="dialog"/);
-  assert.match(page, /KSTL.*\+\$80\.00.*30 days/s);
+  assert.match(page, /Coin.*PnL · USD.*KSTL.*30 days.*\+\$80\.00/s);
   assert.doesNotMatch(page, /LUMN|<a |Since launch/);
 });

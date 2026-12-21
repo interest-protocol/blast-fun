@@ -2,6 +2,7 @@
 
 import { createContext, use, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import type { HomeHotkeys } from "./blocks/home/desktop/hotkeys.ts";
 import type { PriceStatus } from "./service-status.ts";
 import type { DesktopBuy } from "./blocks/home/desktop/DesktopHeader";
 import type { TickerHintView } from "./blocks/home/ticker-hint.ts";
@@ -20,7 +21,7 @@ export type HeaderExtras = Readonly<{
   hint?: TickerHintView | null;
   /** The tape's naming state; the pill lets a pinned name go when it changes. */
   names?: unknown;
-  railKeys?: Readonly<{ launch: string; swap: string; search: string; help: string }>;
+  railKeys?: HomeHotkeys["actions"];
   payKey?: string;
   portfolioKey?: string;
   /** Opens the board’s Hotkeys sheet. */
@@ -34,7 +35,7 @@ export type HeaderExtras = Readonly<{
   /** A page's back link. */
   lead?: ReactNode;
   prices?: PriceStatus;
-  /** The Sound hotkey for the shell's dock; absent where the page teaches no letters. */
+  /** The Sound hotkey on the rail; absent where the page teaches no letters. */
   soundKey?: string;
 }>;
 

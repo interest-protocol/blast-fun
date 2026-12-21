@@ -16,7 +16,7 @@ export function HomePosts({ frame, view, ...input }: HomePostsProps) {
   const posts = useHomePosts(input);
   return (
     <div className={styles.kit} data-kit="">
-      <PostsPanel {...posts} onBrowse={() => input.home.openTab("launches")} frame={frame} view={view} />
+      <PostsPanel {...posts} frame={frame} view={view} />
     </div>
   );
 }

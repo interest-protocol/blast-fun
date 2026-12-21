@@ -54,11 +54,6 @@ export function BlastGirlDance({ animate = true }: Readonly<{ animate?: boolean 
   );
 }
 
-/** One hero per feed. Adjacent desktop lanes use a small, still mark. */
-export function HomeEmpty({ title, children, action, lane = false }: Readonly<{
-  title: string; children?: ReactNode; action?: ReactNode; lane?: boolean;
-}>) {
-  return <EmptyState action={action} className={styles.home}
-    illustration={lane ? undefined : <BlastGirlDance />} icon={lane ? <HelmetMark /> : undefined}
-    role="status" title={title}>{children}</EmptyState>;
+export function HomeEmpty({ title, action }: Readonly<{ title: string; action?: ReactNode }>) {
+  return <EmptyState action={action} compact icon={<HelmetMark />} role="status" title={title} />;
 }

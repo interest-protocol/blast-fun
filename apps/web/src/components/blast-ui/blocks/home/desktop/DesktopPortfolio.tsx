@@ -344,6 +344,7 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
   usePageFocus(root, shown);
   // The key that opened the drawer closes it too; Home's own keys stay quiet while a dialog is open.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.repeat || event.nativeEvent.isComposing || event.defaultPrevented) return;
     if (!hotkey || event.ctrlKey || event.metaKey || event.altKey || event.key.toUpperCase() !== hotkey.toUpperCase()) return;
     if (event.target instanceof HTMLElement && typing(event.target)) return;
     event.preventDefault();

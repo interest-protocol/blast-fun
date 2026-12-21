@@ -75,12 +75,12 @@ Give the amount the actual space left beside its coin and keep the native input 
 
 [AudioMenu.tsx](AudioMenu.tsx) · examples [AudioMenu.example.tsx](AudioMenu.example.tsx) · `/dev/ui#AudioMenu`
 
-The desktop dock, Profile and Settings share the same music controls.
+Profile and Settings share the same music controls.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `audio-menu` | Background music | both |
-| `audio-menu-dock` | Desktop dock with Sound shortcut | desktop |
+| `audio-menu-dock` | Desktop music toggle on the rail | desktop |
 
 ### BlastMenu
 
@@ -340,7 +340,7 @@ A four-module quiet zone keeps the public URL or wallet scannable over artwork.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `service-status-sheet` | Service status from Profile | phone |
-| `service-status-dock` | Service status in the trading dock | desktop |
+| `service-status-dock` | Delayed prices on the rail | desktop |
 
 ### Sheet
 
@@ -1720,6 +1720,16 @@ A presale vault's fee rewards.
 | `coin-shared-rewards` | Creator and holders | both |
 | `coin-creator-rewards` | Creator only | both |
 
+### WalletTiers
+
+[blocks/coin/WalletTiers.tsx](blocks/coin/WalletTiers.tsx) · examples [blocks/coin/WalletTiers.example.tsx](blocks/coin/WalletTiers.example.tsx) · `/dev/ui#blocks/coin/WalletTiers`
+
+Keep the diagram legible at phone width.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `wallet-tiers` | Wallet layers · shared first funder and unavailable balance | both |
+
 ### wallet-concepts
 
 [blocks/coin/wallet-concepts.tsx](blocks/coin/wallet-concepts.tsx) · examples [blocks/coin/wallet-concepts.example.tsx](blocks/coin/wallet-concepts.example.tsx) · `/dev/ui#blocks/coin/wallet-concepts`
@@ -1905,17 +1915,6 @@ A desktop Home lane row (`CoinRow`).
 | `desktop-coin-row-worst` | Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T | desktop |
 | `desktop-coin-row-worst-graduating` | Worst case in the Graduating lane (no age column) | desktop |
 | `desktop-coin-row-worst-graduated` | Worst case as line rows: no chart, a two-point chart, no market cap | desktop |
-
-### DesktopCorner
-
-[blocks/home/desktop/DesktopCorner.tsx](blocks/home/desktop/DesktopCorner.tsx) · examples [blocks/home/desktop/DesktopCorner.example.tsx](blocks/home/desktop/DesktopCorner.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCorner`
-
-Sound, social links, documentation and service status in the desktop page's right gutter.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `desktop-corner` | Corner with Sound, X, Telegram, Docs, How Blast works and service status | desktop |
-| `desktop-corner-sound-off` | Corner, sound off | desktop |
 
 ### DesktopHeader
 
@@ -2110,6 +2109,7 @@ A phone Home row.
 | `phone-coin-row` | Launches, New lane, as on the board | phone |
 | `phone-coin-row-graduating` | Launches, Graduating lane (no age) | phone |
 | `phone-coin-row-graduated` | Launches, Graduated lane: line rows | phone |
+| `phone-coin-row-copy` | Separate copy, publication and trade actions | phone |
 | `phone-coin-row-states` | Rows: unpriced, long ticker, buying, held with Sell, not enough, trade bubble, a fully loaded meta line, pay coin, graduated without a price | phone |
 | `phone-coin-row-live` | Row taking live trades | phone |
 | `phone-coin-row-presale` | Presales beside curves: New at 18% and Bonding at 73% (commit only) | phone |

@@ -177,6 +177,24 @@ test("at $0 the balance opens the portfolio, and loading holds the pill's place"
   }
 });
 
+test("the phone wallet reserves rows until holdings arrive and opens compact when already known", async (t) => {
+  const { root, container, dispose } = mountHome();
+  t.after(dispose);
+  const balances = [{ key: "sui", pay: "SUI" as const, symbol: "SUI", amount: "12", usd: "$44" }];
+  const sheet = (pending: boolean) => <PortfolioWallet balances={balances} total="$44" today={null} holdingsPending={pending} />;
+  await act(async () => root.render(sheet(true)));
+  const list = container.querySelector(".wl-bals")!;
+  assert.ok(list.classList.contains("reserved"));
+  assert.equal(list.querySelectorAll('[aria-label="Loading wallet holdings"] .wl-bal').length, 3);
+  assert.equal(list.querySelector(".wl-sym")!.textContent, "SUI");
+  await act(async () => root.render(sheet(false)));
+  assert.equal(list.querySelectorAll(".wl-bal").length, 1);
+  assert.ok(list.classList.contains("reserved"));
+  await act(async () => root.render(null));
+  await act(async () => root.render(sheet(false)));
+  assert.equal(container.querySelector(".wl-bals.reserved"), null);
+});
+
 test("the mobile wallet shows its 24-hour percentage and holding gain", async () => {
   const { root, container, dispose } = mountHome();
   try {

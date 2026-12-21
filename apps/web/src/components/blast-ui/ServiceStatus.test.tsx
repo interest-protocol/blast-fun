@@ -11,7 +11,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 
 // Use the same query in both responsive instances, as the real shell does.
-test("More entries share a probe with warnings that appear only for a confirmed disruption", async (t) => {
+test("Persistent status dots share a probe and recover independently of layout", async (t) => {
   const client = createTestQueryClient();
   let mode = "healthy";
   let calls = 0;
@@ -37,21 +37,21 @@ test("More entries share a probe with warnings that appear only for a confirmed 
   await act(async () => root.render(withQueryClient(client, <><ServiceStatus /><ServiceStatus mobile /><ServiceStatus navigation /><ServiceStatus navigation /></>)));
   await act(async () => settleQueries(client));
   assert.equal(calls, 1);
-  assert.equal(container.querySelectorAll('[data-tone="healthy"]').length, 2);
-  assert.equal(container.querySelectorAll('[title="Service status"]').length, 0);
+  assert.equal(container.querySelectorAll('[data-tone="healthy"]').length, 4);
+  assert.equal(container.querySelectorAll('[title="Service status"]').length, 4);
   assert.equal(container.querySelectorAll('[title="Services online"]').length, 0);
 
   for (mode of ["stalled", "error", "malformed", "healthy"]) {
     await act(async () => { await client.refetchQueries({ queryKey: ["service-health"] }); await settleQueries(client); });
     const healthy = mode === "healthy";
-    assert.equal(container.querySelectorAll('[data-tone="healthy"]').length, healthy ? 2 : 0);
+    assert.equal(container.querySelectorAll('[data-tone="healthy"]').length, healthy ? 4 : 0);
     const expected = healthy ? "Services online" : mode === "stalled" ? "Service disruption" : "Status unavailable";
-    assert.equal(container.querySelectorAll(`[aria-label="Service status: ${expected}"]`).length, mode === "stalled" ? 4 : 2);
-    assert.equal(container.querySelectorAll('[title="Service disruption"]').length, mode === "stalled" ? 2 : 0);
+    assert.equal(container.querySelectorAll(`[aria-label="Service status: ${expected}"]`).length, 4);
+    assert.equal(container.querySelectorAll('[title="Service disruption"]').length, 0);
   }
 });
 
-test("the corner dot always shows, names itself without a label and draws no ? when unknown", async (t) => {
+test("the rail keeps the same target when the service check fails", async (t) => {
   const client = createTestQueryClient();
   let ok = true;
   t.mock.method(globalThis, "fetch", async () => ok
@@ -66,15 +66,16 @@ test("the corner dot always shows, names itself without a label and draws no ? w
     client.clear();
     container.remove();
   });
-  await act(async () => root.render(withQueryClient(client, <ServiceStatus corner />)));
+  await act(async () => root.render(withQueryClient(client, <ServiceStatus />)));
   await act(async () => settleQueries(client));
   const trigger = () => container.querySelector("button");
-  assert.equal(trigger()?.getAttribute("aria-label"), "Service status: Services online", "healthy, the corner still shows its dot");
-  assert.equal(trigger()?.textContent, "", "no visible label beside the dot");
+  const original = trigger();
+  assert.equal(original?.getAttribute("aria-label"), "Service status: Services online");
   ok = false;
   await act(async () => { await client.refetchQueries({ queryKey: ["service-health"] }); await settleQueries(client); });
   assert.equal(trigger()?.getAttribute("aria-label"), "Service status: Status unavailable");
-  assert.equal(trigger()?.textContent, "", "unknown is a hollow ring, not a second ?");
+  assert.equal(trigger(), original);
+  assert.equal(trigger()?.textContent, "?");
 });
 
 test("a disruption says what the user will notice, not a raw state", () => {
@@ -142,7 +143,7 @@ test("a poll's answer becomes the three values a row shows", async (t) => {
   assert.match(rows.you, /^\d+ ms$/, "the reader's own trip is measured here, not sent by the server");
 });
 
-test("the Home dot reflects delayed prices independently of the services check", async (t) => {
+test("the status dot alone reflects delayed prices independently of the services check", async (t) => {
   const client = createTestQueryClient();
   let ok = true;
   t.mock.method(globalThis, "fetch", async () => ok
@@ -157,22 +158,20 @@ test("the Home dot reflects delayed prices independently of the services check",
     container.remove();
   });
   async function show(prices: PriceStatus) {
-    await act(async () => root.render(withQueryClient(client, <ServiceStatus corner prices={prices} />)));
+    await act(async () => root.render(withQueryClient(client, <ServiceStatus prices={prices} />)));
     await act(async () => settleQueries(client));
     return container.querySelector("button")!;
   }
-  await show("Live");
-  const announcement = container.querySelector('[role="status"]')!;
-  assert.equal(announcement.textContent, "", "a routine join stays quiet");
+  const original = await show("Live");
   for (const prices of ["Reconnecting", "Syncing", "Partial", "Last available"] as const) {
     const trigger = await show(prices);
+    assert.equal(trigger, original);
     assert.ok(trigger.querySelector('[data-tone="degraded"]'), prices);
     assert.match(trigger.getAttribute("aria-label")!, /prices may be delayed|last available launches/i);
-    assert.equal(trigger.textContent, "!", "no warning text next to the dot");
+    assert.equal(container.textContent, "!");
   }
   assert.ok((await show("Recovered")).querySelector('[data-tone="healthy"]'));
-  assert.equal(announcement.textContent, "Prices live");
-  assert.ok((await show("Live")).querySelector('[data-tone="healthy"]'));
+  assert.equal(await show("Live"), original);
   ok = false;
   await act(async () => { await client.refetchQueries({ queryKey: ["service-health"] }); await settleQueries(client); });
   assert.ok((await show("Reconnecting")).querySelector('[data-tone="degraded"]'));

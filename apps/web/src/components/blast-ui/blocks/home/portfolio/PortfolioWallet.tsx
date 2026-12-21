@@ -1,6 +1,9 @@
-import clsx from "clsx";
-import type { ReactNode } from "react";
+"use client";
 
+import clsx from "clsx";
+import { useState, type ReactNode } from "react";
+
+import { SkeletonBox, SkeletonRegion, SkeletonText } from "../../../Skeleton.tsx";
 import { CopyAddress } from "../../../CopyAddress.tsx";
 import { UNAVAILABLE_NOTE, UNAVAILABLE_USD, UNPRICED_NOTE, type HomeWallet } from "../../../portfolio.ts";
 import { Delta, type DeltaDir } from "../../../kit/Delta.tsx";
@@ -36,6 +39,7 @@ export type PortfolioWalletProps = Readonly<{
   today: Readonly<{ text: string; dir: DeltaDir }> | null;
   /** Presale funds counted in the total but not in available wallet coins. */
   presaleFunds?: string;
+  holdingsPending?: boolean;
   balances: readonly PortfolioWalletBalance[];
   /** The wallet sheet's funding actions (Deposit, Withdraw, Bridge). */
   children?: ReactNode;
@@ -44,7 +48,9 @@ export type PortfolioWalletProps = Readonly<{
 /**
  * The phone wallet sheet's total, 24-hour move, and balances.
  */
-export function PortfolioWallet({ total, hasUnpricedAssets, activeWallet, today, presaleFunds, balances, children }: PortfolioWalletProps) {
+export function PortfolioWallet({ total, hasUnpricedAssets, activeWallet, today, presaleFunds, balances, holdingsPending, children }: PortfolioWalletProps) {
+  // Reserve the pending rows for this opening only. A known small wallet still opens compact.
+  const [reserveRows] = useState(Boolean(holdingsPending));
   const [whole, cents] = splitCents(total ?? UNAVAILABLE_USD);
   const note = total === null ? UNAVAILABLE_NOTE : hasUnpricedAssets ? UNPRICED_NOTE : null;
   return (
@@ -63,7 +69,7 @@ export function PortfolioWallet({ total, hasUnpricedAssets, activeWallet, today,
         </div>
       ) : null}
       {presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{presaleFunds}</p> : null}
-      <div className={clsx("wl-bals", styles.balances)}>
+      <div className={clsx("wl-bals", styles.balances, reserveRows && styles.reserved)}>
         {balances.map((balance) => (
           <div className="wl-bal" key={balance.key}>
             {balance.pay ? (
@@ -83,6 +89,18 @@ export function PortfolioWallet({ total, hasUnpricedAssets, activeWallet, today,
             </span>
           </div>
         ))}
+        {holdingsPending ? <SkeletonRegion label="Loading wallet holdings">
+          {[0, 1, 2].map((row) => (
+            <div aria-hidden="true" className="wl-bal" key={row}>
+              <SkeletonBox className={styles.mark} round />
+              <span className="wl-id">
+                <span className="wl-sym"><SkeletonText>COIN</SkeletonText></span>
+                <span className="wl-amt"><SkeletonText>0,000.00</SkeletonText></span>
+              </span>
+              <span className="wl-val"><SkeletonText>$000.00</SkeletonText></span>
+            </div>
+          ))}
+        </SkeletonRegion> : null}
       </div>
       {children}
     </>

@@ -38,11 +38,20 @@
 }
 
 .subline {
-  grid-column: 1;
+  grid-column: 1 / -1;
   margin: 0;
-  font-size: .875rem;
-  line-height: 1.25rem;
-  color: var(--muted);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.75rem;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.subline b {
+  color: var(--ink);
+  font-size: 1.375rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 
 .updated {
@@ -112,9 +121,10 @@
 .bubble[data-service] { fill: var(--track); fill-opacity: 1; stroke: var(--muted); stroke-width: 1px; }
 .bubble[data-hover] { stroke: var(--ink); stroke-width: 1.5px; }
 /* Group colour is independent of the developer role. */
-.bubble[data-dev] { stroke: var(--ink); stroke-width: .125rem; }
-.bubble[data-selected] { stroke: var(--ink); stroke-width: .1875rem; }
-.chips .chip[data-dev] { font-size: .75rem; font-weight: 650; padding: 0 .25rem; transform: translate(-50%, -50%); background: var(--ink); color: var(--raised); }
+.bubble[data-dev] { stroke: var(--wallet-dev); stroke-width: .125rem; }
+.bubble[data-selected] { stroke-width: .1875rem; }
+.bubble[data-selected]:not([data-dev]) { stroke: var(--series-1); }
+.chips .chip[data-dev] { font-size: .875rem; padding: 0 .25rem; transform: translate(-50%, -50%); background: var(--wallet-dev); color: var(--bg); }
 
 .bubble[data-dim] { opacity: .35; }
 
@@ -389,54 +399,7 @@
   gap: .5rem;
 }
 
-.incoming {
-  position: absolute;
-  inset-inline-start: .75rem;
-  inset-block-end: 4%;
-  font-size: .8125rem;
-  color: var(--ink-2);
-  pointer-events: none;
-}
 
-.funding {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  text-align: center;
-  font-size: .8125rem;
-  color: var(--ink-2);
-}
-.funding svg { inline-size: 100%; block-size: 100%; }
-.outerNode { fill: none; stroke: var(--ink-2); stroke-width: .125rem; vector-effect: non-scaling-stroke; }
-.fundingAmount {
-  display: grid;
-  justify-items: center;
-  position: absolute;
-  inset-block-start: 70%;
-  inset-inline-start: 2%;
-  inline-size: 34%;
-}
-.fundingAmount[data-right] { inset-inline-start: 64%; }
-.sender {
-  position: absolute;
-  inset-block-start: 84%;
-  inset-inline: 30%;
-}
-.sender strong {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: .875rem;
-  color: var(--ink);
-}
-.well:has(.funding) .endpoint { inset-block-start: auto; inset-block-end: 67%; }
-.map[data-off-fit] ~ :is(.funding, .incoming) { display: none; }
-@container (max-width: 22rem) {
-  .fundingAmount, .sender { font-size: .75rem; line-height: 1rem; }
-  .sender { inset-inline: 26% 34%; }
-  .sender strong, .well:has(.funding) .endpoint { font-size: .8125rem; }
-}
 
 /* Keep the selected group's totals and evidence readable at every zoom level. */
 .summary,
@@ -473,7 +436,7 @@
   line-height: 1.5rem;
   overflow-wrap: anywhere;
 }
-.caption > span { font-weight: 600; color: var(--ink); }
+.caption > span { font-weight: 600; }
 .well:has(.map:not([data-off-fit])) + .caption[data-pair] { display: none; }
 
 .endpoint {
@@ -567,7 +530,7 @@
 .members li > .share:nth-child(2), .columns span:nth-child(2), .total span:nth-child(2) { text-align: center; }
 .members .share, .total { font-size: .875rem; line-height: 1.25rem; }
 .members .share { font-weight: 550; }
-.devLabel { color: var(--muted); font-size: .75rem; line-height: 1rem; font-weight: 600; }
+.roleLabel { font-size: .875rem; line-height: 1.25rem; font-weight: 600; }
 .identity { display: flex; align-items: center; min-inline-size: 0; }
 .pick { flex: 1; text-align: start; display: flex; flex-direction: column; justify-content: center; align-items: start; min-block-size: 2.75rem; cursor: pointer; }
 .pick .address { max-inline-size: 100%; line-height: 1.25rem; }
@@ -585,7 +548,7 @@
   color: var(--ink);
 }
 
-.badge {
+.badge, .devBadge {
   padding: 0 .5rem;
   border-radius: var(--rd-xs);
   background: var(--chip);
@@ -593,6 +556,12 @@
   font-size: .75rem;
   white-space: nowrap;
 }
+
+.devBadge { color: var(--wallet-dev); background: var(--warn-soft); font-size: .875rem; font-weight: 650; }
+.wallet[data-role] .address { color: inherit; }
+.trailShare bdi, .route > span:first-child { font-weight: 600; }
+.proof time, .range time { font-size: .9375rem; color: var(--ink-2); font-weight: 550; font-variant-numeric: tabular-nums; }
+.proof time[data-recent], .range time[data-recent] { color: var(--info); font-weight: 650; }
 
 .evidence li {
   display: grid;
@@ -819,6 +788,8 @@
   line-height: 1.5rem;
 }
 
+.walletTitle[data-focus="true"] { color: var(--wallet-focus); }
+.walletTitle[data-dev="true"] { color: var(--wallet-dev); }
 .walletTitle[data-name] { font-family: inherit; }
 
 .walletTools {
@@ -984,3 +955,41 @@
 
 /* Above the shell's button reset, so Show more starts where the rows' text does. */
 .rows .more { padding: 0 .75rem; }
+
+.layerButton { margin-block-end: .5rem; }
+.layerTools {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem 1.5rem;
+}
+.trailShare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: .75rem;
+  color: var(--ink-2);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.trailShare > div { display: grid; gap: .125rem; }
+.trailShare b {
+  color: var(--ink);
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+.trailStatus {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  min-block-size: 2.75rem;
+  margin-block-start: .5rem;
+  color: var(--ink-2);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.trailStatus span:empty { display: none; }
+.detail:has(.trailShare) :is(.grade, .columns, .members, .roleLabel, .evidence) { font-size: .9375rem; }

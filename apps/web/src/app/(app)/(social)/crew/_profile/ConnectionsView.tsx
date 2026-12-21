@@ -2,8 +2,6 @@
 
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import clsx from "clsx";
 import { personName } from "@blast/core/web/format.ts";
@@ -20,7 +18,6 @@ import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useViewerFollowsYou, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
 import { BackBar } from "#web/components/social/profile/BackBar.tsx";
-import { copyProfileLink } from "#web/components/social/profile/share-profile.tsx";
 import { ProfileFollow } from "./ProfileFollow.tsx";
 import { Avatar } from "#web/components/social/profile/parts.tsx";
 import { useIsOwnProfile } from "#web/components/social/profile/use-profile-data.ts";
@@ -94,7 +91,7 @@ function ConnectionList({ query, tab, q, searching, count, ownProfile, clear }: 
   }, [store, ownProfile, tab, visible, retained]);
   if (query.isPending || searching) return <ConnectionRowsLoading tab={tab} count={searching || q ? undefined : count} />;
   if (query.isError && !query.data) return <ConnectionError error={query.error} retry={() => void query.refetch()} />;
-  if (visible.length === 0) return <ConnectionEmpty clear={clear} own={ownProfile} tab={tab} searching={Boolean(q)} />;
+  if (visible.length === 0) return <ConnectionEmpty clear={clear} tab={tab} searching={Boolean(q)} />;
   return <>
     <ul className={styles.list} aria-label={tab === "followers" ? "Followers" : "Following"} aria-busy={query.isFetching || searching || undefined}>
       {visible.map((account) => <ConnectionRow hideFollowsYou={ownProfile && tab === "followers"} key={account.callsign} account={account} own={viewer.signedIn && viewer.callsign === account.callsign} removed={retained.get(account.callsign)?.removed ?? false} followingHint={ownProfile && tab === "following" ? !(retained.get(account.callsign)?.removed ?? false) : undefined} />)}
@@ -104,20 +101,9 @@ function ConnectionList({ query, tab, q, searching, count, ownProfile, clear }: 
   </>;
 }
 
-function ConnectionEmpty({ tab, searching, clear, own }: Readonly<{ tab: ConnectionTab; searching: boolean; clear: () => void; own: boolean }>) {
-  const run = useShellActions();
-  const { callsign } = useSocialViewer();
-  if (searching) return <EmptyState action={<KitButton onClick={clear}>Clear search</KitButton>} icon={<SearchIcon />} role="status" title="No matching people">
-    Try a name or @handle.
-  </EmptyState>;
-  if (tab === "followers") return <EmptyState icon={<PeopleIcon />} title="No followers yet"
-    action={own && callsign && <CopyButton label="Copy profile link" size="md" variant="secondary" onCopy={() => copyProfileLink(callsign)}>Copy profile link</CopyButton>}>
-    {own ? "Share your profile so friends can find you." : null}
-  </EmptyState>;
-  return <EmptyState icon={<PeopleIcon />} title="Not following anyone yet"
-    action={own && <KitButton onClick={() => run("openSearch", "people")}>Find traders</KitButton>}>
-    {own ? "Follow a trader to see what they buy." : null}
-  </EmptyState>;
+function ConnectionEmpty({ tab, searching, clear }: Readonly<{ tab: ConnectionTab; searching: boolean; clear: () => void }>) {
+  if (searching) return <EmptyState compact action={<KitButton onClick={clear}>Clear search</KitButton>} icon={<SearchIcon />} role="status" title="No matching people" />;
+  return <EmptyState compact icon={<PeopleIcon />} role="status" title={tab === "followers" ? "No followers yet" : "Not following anyone yet"} />;
 }
 
 function ConnectionRow({ account, own, removed, followingHint, hideFollowsYou }: Readonly<{ hideFollowsYou: boolean; account: ConnectionAccount; own: boolean; removed: boolean; followingHint?: boolean }>) {

@@ -95,7 +95,7 @@ export function PhoneProfileMenu({ actionsRef, wallets, service, portfolio, view
             {service && <KitMenuItem aria-haspopup="dialog" aria-label={`Service status: ${service.label}`} className="m-pm-i" onClick={() => setSheet("service")}>
               <InfoIcon />
               <span className="t">Service status</span>
-              <StatusIcon pending={service.pending} tone={service.tone} corner={false} />
+              <StatusIcon pending={service.pending} tone={service.tone} />
             </KitMenuItem>}
           </Menu.Popup>
         </Menu.Positioner>
@@ -104,7 +104,7 @@ export function PhoneProfileMenu({ actionsRef, wallets, service, portfolio, view
     <AudioMenu profile={{ open: sheet === "sound", onOpenChange: next => setSheet(next ? "sound" : null), trigger }} />
     {service && <KitSheet open={sheet === "service"} onOpenChange={next => setSheet(next ? "service" : null)}>
       <KitSheetPopup finalFocus={trigger}>
-        <KitSheetHeader title="Service status" icon={<StatusIcon pending={service.pending} tone={service.tone} corner={false} />} />
+        <KitSheetHeader title="Service status" icon={<StatusIcon pending={service.pending} tone={service.tone} />} />
         <StatusDetails status={service} />
       </KitSheetPopup>
     </KitSheet>}

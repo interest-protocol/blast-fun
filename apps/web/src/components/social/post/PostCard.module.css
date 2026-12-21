@@ -259,3 +259,8 @@ a.name:active { opacity: .6; } /* the gate's `.prow a.n` */
 .thesis .thru { display: inline-flex; }
 .thesis .sub { margin: 0; color: var(--ink-2); font-size: 0.9375rem; line-height: 1.25rem; }
 .skeleton { display: contents; }
+
+.profileStats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.profileStats b { color: var(--ink); overflow-wrap: anywhere; }
+.profileStats b[data-tone="up"] { color: var(--up); }
+.profileStats b[data-tone="down"] { color: var(--down); }

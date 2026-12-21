@@ -33,15 +33,17 @@ test("every lifecycle stage has its own state line, and trading is the coin page
   assert.equal(lines.get("cancelled"), "The target was missed. Everyone can claim a full refund.");
 });
 
-test("sale loading reserves the board layout and holdings wait for confirmed lifecycle data", () => {
+test("only confirmed sales reserve the board while holdings wait for lifecycle data", () => {
   const sale = new JSDOM(renderToStaticMarkup(<SaleSkeleton />)).window.document;
   assert.ok(sale.querySelector('[aria-busy="true"][data-shell-aside="wide"]'));
   assert.equal(sale.querySelector(".backbar a"), null, "a cold load has no confirmed destination yet");
   const listed = new JSDOM(renderToStaticMarkup(<SaleSkeleton listed />)).window.document;
   assert.equal(listed.querySelector("[data-page-return]"), null);
   assert.ok(sale.querySelector(".sale-head .sale-cover"));
-  assert.equal(sale.querySelectorAll(".sale-raise .sale-tiles > span").length, 4);
-  assert.ok(sale.querySelector(".sale-notice"));
+  assert.equal(sale.querySelector("[data-sale-content], .sale-notice"), null);
+  const known = new JSDOM(renderToStaticMarkup(<SaleSkeleton listed={false} />)).window.document;
+  assert.equal(known.querySelectorAll(".sale-raise .sale-tiles > span").length, 4);
+  assert.ok(known.querySelector(".sale-notice"));
   const portfolio = new JSDOM(renderToStaticMarkup(<PendingPanel label="Loading your holdings" />)).window.document;
   const pending = portfolio.querySelector('[role="status"][aria-label="Loading your holdings"]');
   assert.equal(pending?.getAttribute("aria-busy"), "true");

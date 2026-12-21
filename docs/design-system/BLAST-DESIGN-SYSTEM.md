@@ -170,12 +170,35 @@ Competitions, Swap, phones and the shared library sheet.
 - **Shell geometry.** Follow `AppShell` and its desktop and phone examples.
   Home defines the shell on every page. Keep the desktop rail fixed at its
   icon width on hover and focus. Give icons accessible names and tooltips.
-  Keep Launch in the trading dock. History lives in the owner's Profile.
+  Keep a quiet Launch shortcut at the left of the desktop dock. Group the
+  SUI rate, available balances and Buy preset on the right, under the wallet.
+  Pair the rate with the SUI mark and reserve its space. Available opens
+  Portfolio. Keep the lightning bolt beside Buy preset. The button opens
+  Quick Buy Settings without placing an order. Press it again to dismiss
+  the panel and discard any unconfirmed amount.
+  Keep notifications by the account. Theme and keyboard shortcuts belong in
+  the account menu or guest settings. More holds Send feedback, Docs,
+  How Blast works, X and Telegram alongside Vesting and Airdrop.
+  Pin the music toggle and the service dot at the foot of the rail.
+  Keep the dot in the phone header. Show Home delays and stale data in the
+  dot’s details only. Keep the dot in place through checks, disruptions and
+  recovery. Keep action blockers and retry controls where the user acts.
+  History lives in the owner's Profile.
   Reuse Home's header, wallet, profile menu, Swap, Search and Theme picker.
   Use the shared phone navigation below the desktop breakpoint.
   Reserve clearance for the dock below sticky actions and the final row.
   Apply the saved palette before first paint on direct visits and navigation.
   A first visit starts in Blast Original. Respect an explicit device setting.
+- **Desktop Home keys.** Q, W and E select the three tabs in order (Launches,
+  Trending and Theses by default). For signed-in traders, P toggles Portfolio,
+  B edits the buy preset and U switches between SUI and USDC. Hide these
+  three actions until the wallet is ready.
+  A opens the account menu or guest settings. N opens Notifications,
+  R opens Leaderboard, O opens More, M toggles music and H opens Service status. L opens Launch,
+  S opens Swap and / opens Search. G switches between list and grid,
+  D opens Display and ? opens Hotkeys. Respect custom bindings and keep
+  shortcuts quiet in menus, dialogs and text fields. Use arrows to move in
+  menus, Enter to select and Escape to close.
 - **Venues.** A trading venue (Cetus, Bluefin, Aftermath) shows as its
   `DexIdentity` icon, with the name as accessible text, not as a word.
   Where the person picks a venue (a pool picker, a Raise-in choice), the

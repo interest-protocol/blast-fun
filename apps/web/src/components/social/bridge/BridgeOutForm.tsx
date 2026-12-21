@@ -3,11 +3,12 @@
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import clsx from "clsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { hexlify, toUtf8Bytes } from "ethers";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEventHandler, type RefObject } from "react";
 
+import { shortAddress } from "@blast/core/web/format.ts";
 import { exactNumber, exactText, unitsAt } from "@blast/core/lib/exact-amount.ts";
 import { mayanBridgeOutput, type MayanBridgeNetwork, type MayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import {
@@ -31,7 +32,6 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
-import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { readBrowserStorage } from "#web/lib/browser-storage.ts";
 import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
@@ -58,7 +58,7 @@ import { BridgeQuoteLoading, BridgeQuoteSummary } from "./BridgeQuoteSummary.tsx
 import { BridgeTransferProgress, type BridgeTransfer, type BridgeTransferTerms } from "./BridgeTransferProgress.tsx";
 import { BridgeFeeSheet } from "./BridgeFeeSheet.tsx";
 import { bridgeBalanceText, CHAINS, DESTINATIONS, parseBridgeAmount, sourceAddressKey } from "./bridge-model.ts";
-import { bridgeOutAbort, prepareBridgeOut, previewBridgeOut, recentBridgeOut, settleBridgeOut, sponsoredBridgeOutBytes } from "./bridge-out-client.ts";
+import { bridgeOutAbort, BridgeMinimumError, prepareBridgeOut, previewBridgeOut, recentBridgeOut, settleBridgeOut, sponsoredBridgeOutBytes } from "./bridge-out-client.ts";
 import { alignEvmChain, explorerLink, mergeRows, type BridgeRow, type SourceWallet } from "./bridge-sdk.ts";
 import { BridgeFooter } from "./RecentBridges.tsx";
 import { dropSendRecord, saveSendRecord, subscribeSendRecords, withSendLock } from "./send-record.ts";
@@ -214,11 +214,23 @@ async function runBridgeOut({ accountKey, getSigner, terms, ...session }: Bridge
   });
 }
 
-function bridgeOutAction(signedIn: boolean, wallet: SourceWallet | null, repriced: boolean, label: string, wrongChain: boolean) {
-  if (!signedIn) return "Sign in";
-  if (!wallet) return `Connect ${label} wallet`;
-  if (wrongChain) return `Switch to ${label}`;
-  return repriced ? "Bridge at new rate" : "Bridge";
+function bridgeOutAction(input: {
+  signedIn: boolean;
+  wallet: SourceWallet | null;
+  repriced: boolean;
+  label: string;
+  wrongChain: boolean;
+  pending: boolean;
+  quoteIssue: ReturnType<typeof bridgeOutQuoteIssue>;
+  ready: boolean;
+}) {
+  const { signedIn, wallet, repriced, label, wrongChain, pending, quoteIssue, ready } = input;
+  if (!pending && quoteIssue?.retry) return { actionLabel: "Retry quote", disableSend: false, retryQuote: true };
+  const disableSend = pending || Boolean(quoteIssue);
+  if (!signedIn) return { actionLabel: "Sign in", disableSend };
+  if (!wallet) return { actionLabel: `Connect ${label} wallet`, disableSend };
+  if (wrongChain) return { actionLabel: `Switch to ${label}`, disableSend };
+  return { actionLabel: repriced ? "Bridge at new rate" : "Bridge", disableSend: !ready || disableSend };
 }
 
 function useBridgeOutRecovery({ sender, signedIn, sheetOpen, setNotice }: {
@@ -271,7 +283,7 @@ function useBridgeOutRecovery({ sender, signedIn, sheetOpen, setNotice }: {
   }, [accountKey, balancesChanged, queryClient, recorded, resolution, sender, sessionIdentity]);
 
   function acknowledge() {
-    if (!accountKey || !recorded || !resolution?.canAcknowledge || resolution.digest !== pending?.digest) return;
+    if (settlement.isError || settlement.isFetching || !accountKey || !recorded || !resolution?.canAcknowledge || resolution.digest !== pending?.digest) return;
     void withSendLock(accountKey, async () => {
       if (readBrowserStorage("local", accountKey) !== recorded) return;
       dropSendRecord(accountKey);
@@ -282,22 +294,21 @@ function useBridgeOutRecovery({ sender, signedIn, sheetOpen, setNotice }: {
   return { accountKey, acknowledge, history, historyKey, pending, resolution, rows, settlement };
 }
 
-function readBridgeOutQuote(currentAmount: string | undefined, settled: string, rates: {
-  preview: OutboundQuote | null | undefined;
-  repriced?: OutboundQuote;
-  decimals: number;
-}) {
-  const quoted = rates.repriced ?? (currentAmount === settled ? rates.preview : null);
+function readBridgeOutQuote(quote: UseQueryResult<OutboundQuote | null>, ready: boolean, repriced: OutboundQuote | undefined, decimals: number) {
+  const quoted = ready ? repriced ?? quote.data : null;
   const approval = quoted?.approval;
   const expected = exactNumber(quoted?.display?.expectedAmountOut ?? Number.NaN);
-  const estimatedAtoms = expected && unitsAt(expected, rates.decimals, "floor");
+  const estimatedAtoms = expected && unitsAt(expected, decimals, "floor");
+  const estimated = approval && estimatedAtoms !== null && estimatedAtoms >= BigInt(approval.minimumOut)
+    ? exactText({ n: estimatedAtoms, scale: decimals }) : null;
+  const quoteIssue = bridgeOutQuoteIssue(quote, { ready, repriced: Boolean(repriced), incomplete: Boolean(approval && !estimated) });
+  // Never authorize a wallet prompt with a floor alone, including after a rate change.
+  if (!approval || !estimated || quoteIssue) return { quoteIssue, approval: null, estimated: null, minimum: null, refund: null, slippageBps: undefined };
   return {
-    approval,
-    estimated: approval && estimatedAtoms !== null && estimatedAtoms >= BigInt(approval.minimumOut)
-      ? exactText({ n: estimatedAtoms, scale: rates.decimals }) : null,
+    quoteIssue, approval, estimated,
     slippageBps: quoted?.display?.slippageBps,
-    minimum: approval ? decimal(approval.minimumOut, rates.decimals) : null,
-    refund: approval?.minimumRefundUsdc == null ? null : decimal(approval.minimumRefundUsdc, 6),
+    minimum: decimal(approval.minimumOut, decimals),
+    refund: approval.minimumRefundUsdc == null ? null : decimal(approval.minimumRefundUsdc, 6),
   };
 }
 
@@ -356,11 +367,25 @@ function useBridgeOutQuote({ chain, from, to, amount, sender, recipient, signedI
     retry: false,
   }, queryClient);
   const repriced = changed?.key === key ? changed.quote : undefined;
-  const { approval, estimated, minimum, refund, slippageBps } = readBridgeOutQuote(atomText, settled, {
-    preview: quote.data, repriced, decimals: output.decimals,
-  });
+  const rate = readBridgeOutQuote(quote, Boolean(ask && !waitingForAmount), repriced, output.decimals);
   const { balanceLabel, short } = sourceBalance(balance, atoms, from);
-  return { amountError, approval, ask, atoms, balance, balanceLabel, estimated, input, key, minimum, output, quote, refund, repriced, short, slippageBps, waitingForAmount };
+  return { ...rate, amountError, ask, atoms, balance, balanceLabel, input, key, output, quote, repriced, short, waitingForAmount };
+}
+
+function bridgeOutQuoteIssue(quote: UseQueryResult<OutboundQuote | null>, { ready, repriced, incomplete }: {
+  ready: boolean;
+  repriced: boolean;
+  incomplete: boolean;
+}) {
+  if (!ready) return null;
+  if (!repriced) {
+    if (quote.isFetching) return null;
+    if (quote.error instanceof BridgeMinimumError) return { text: `Bridge minimum is ${quote.error.minimumUsdc} USDC. Increase the amount.`, retry: false };
+    if (quote.isError) return { text: publicErrorMessage(quote.error, "Couldn’t load the rate.", "bridge_quote_failed"), retry: true };
+    if (quote.data === null) return { text: NO_ROUTE, retry: false };
+  }
+  if (incomplete) return { text: "Incomplete rate. Get a new quote.", retry: true };
+  return null;
 }
 
 export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice }: BridgeOutFormProps) {
@@ -391,7 +416,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
   const recipient = wallet ? sourceAddressKey(chain, wallet.address) : null;
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const { accountKey, acknowledge, history, historyKey, pending, resolution, rows, settlement } = useBridgeOutRecovery({ sender, signedIn, sheetOpen, setNotice });
-  const { amountError, approval, ask, atoms, balance, balanceLabel, estimated, input, key, minimum, output, quote, refund, repriced, short, slippageBps, waitingForAmount } = useBridgeOutQuote({
+  const { amountError, approval, ask, atoms, balance, balanceLabel, estimated, input, key, minimum, output, quote, quoteIssue, refund, repriced, short, slippageBps, waitingForAmount } = useBridgeOutQuote({
     chain, from, to, amount, sender, recipient, signedIn, sheetOpen, paused: Boolean(step), changed,
   });
   const evmProvider = wallet?.kind === "evm" ? wallet.provider : null;
@@ -491,18 +516,26 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
     });
   }
 
+  const { actionLabel, disableSend, retryQuote } = bridgeOutAction({
+    signedIn, wallet, repriced: Boolean(repriced), label: info.label, wrongChain,
+    pending: pending !== null, quoteIssue, ready: Boolean(sendInput),
+  });
   function onPress() {
+    if (retryQuote) {
+      setChanged(null);
+      setNotice(null);
+      void quote.refetch();
+      return;
+    }
     if (!signedIn) return onSignIn();
     if (!wallet) return wallets.connect(info.kind);
     if (wrongChain) return chainChoice.switchNetwork?.();
     send();
   }
 
-  const actionLabel = bridgeOutAction(signedIn, wallet, Boolean(repriced), info.label, wrongChain);
-  const disableSend = signedIn && Boolean(wallet) && !wrongChain && !sendInput;
   return {
     acknowledge, actionLabel, amount, amountError, ask, balance, balanceLabel, busy, chain, feeReview, disableSend, edit,
-    estimated, from, history, info, input, key, locked, feeOpen, minimum, notice: chainChoice.networkError ?? notice, onPress, onPrivy, output, pending, quote,
+    estimated, from, history, info, input, key, locked, feeOpen, minimum, notice: chainChoice.networkError ?? notice, onPress, onPrivy, output, pending, quote, quoteIssue, retryQuote,
     recipient, refreshingRate, refund, resolution, rows: mergeRows(sent, rows), send, sender, setAmount,
     setFeeReview, setFrom, setFeeOpen, setTo, settlement, sheetOpen, short, slippageBps, source, step, to, transfer, waitingForAmount, wallet,
   };
@@ -717,20 +750,13 @@ function BridgeOutMessage({ form, signedIn }: { form: BridgeOutView; signedIn: b
 }
 
 function BridgeOutRate({ form }: { form: BridgeOutView }) {
-  const { ask, minimum, notice, quote, waitingForAmount } = form;
+  const { ask, minimum, notice } = form;
+  if (form.quoteIssue) return <p className={styles.message} role="status"><DiagnosticText message={form.quoteIssue.text} /></p>;
   if (ask && minimum) return (
     <BridgeOutMoney form={form} minimum={minimum} />
   );
   if (notice) return <p className={styles.message} role="status">{notice}</p>;
-  if (!ask) return null;
-  if (waitingForAmount || quote.isFetching) return <BridgeQuoteLoading />;
-  if (quote.isError) return (
-    <div className={styles.message} role="status">
-      <DiagnosticText message={publicErrorMessage(quote.error, "Couldn’t load the rate.", "bridge_quote_failed")} /> <Button onClick={() => { void quote.refetch(); }} size="xs" variant="ghost">Try again</Button>
-    </div>
-  );
-  if (quote.data !== null) return <BridgeQuoteLoading />;
-  return <p className={styles.message} role="status"><DiagnosticText message={NO_ROUTE} /></p>;
+  return ask ? <BridgeQuoteLoading /> : null;
 }
 
 function BridgeOutMoney({ form, minimum }: { form: BridgeOutView; minimum: string }) {
@@ -749,19 +775,21 @@ function BridgeOutMoney({ form, minimum }: { form: BridgeOutView; minimum: strin
   );
 }
 
-function PendingBridgeOut({ form, pending }: { form: BridgeOutView; pending: NonNullable<BridgeOutView["pending"]> }) {
+export function PendingBridgeOut({ form, pending }: { form: BridgeOutView; pending: NonNullable<BridgeOutView["pending"]> }) {
   const { acknowledge, notice, resolution, settlement } = form;
-  const canStartAgain = resolution?.canAcknowledge && resolution.digest === pending.digest;
+  const canStartAgain = !settlement.isError && resolution?.canAcknowledge && resolution.digest === pending.digest;
   const status = canStartAgain ? "Check your last send before starting another." : "Checking your last send.";
   const line = settlement.isError
     ? publicErrorMessage(settlement.error, "Couldn’t check your last send. Try again.", "bridge_settlement_failed")
     : status;
   return (
     <div className={styles.message} role="status">
-      <DiagnosticText message={line} />
-      {" "}<TransactionLink href={explorerLink(pending.digest)} label="View on Mayan" />
+      <div><DiagnosticText message={line} /></div>
+      <a className={styles.receiptLink} href={explorerLink(pending.digest)} rel="noopener noreferrer" target="_blank" title={pending.digest}>
+        Mayan · {shortAddress(pending.digest)}
+      </a>
       <Button disabled={settlement.isFetching} onClick={() => { void settlement.refetch(); }} size="xs" variant="ghost">Check send</Button>
-      {canStartAgain ? <Button onClick={acknowledge} size="xs" variant="ghost">I checked. Start a new bridge.</Button> : null}
+      {canStartAgain ? <Button disabled={settlement.isFetching} onClick={acknowledge} size="xs" variant="ghost">I checked. Start a new bridge.</Button> : null}
       {notice ? <span><DiagnosticText message={notice} /></span> : null}
     </div>
   );

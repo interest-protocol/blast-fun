@@ -81,6 +81,7 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/items/:entry_id/reactions/:reaction", ["PUT", "DELETE"]],
   ["/api/social/wallets/:address/routed-trades", ["GET", "HEAD"]],
   ["/api/social/wallets/:address/trades", ["GET", "HEAD"]],
+  ["/api/social/wallets/:address/map", ["GET", "HEAD"]],
   ["/api/social/coins/:coin/group-activity", ["POST"]],
   ["/api/social/profiles/:callsign/pnl", ["GET", "HEAD"]],
   ["/api/social/profiles/:callsign/portfolio", ["GET", "HEAD"]],

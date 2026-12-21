@@ -47,11 +47,9 @@ function Music({ control }: Readonly<{ control: RefObject<HTMLButtonElement | nu
   </div>;
 }
 
-/** The desktop dock, Profile and Settings share the same music controls. */
-export function AudioMenu({ className, shortcut, dock = false, profile }: Readonly<{
+/** Profile and Settings share the same music controls. */
+export function AudioMenu({ className, profile }: Readonly<{
   className?: string;
-  shortcut?: string;
-  dock?: boolean;
   /** A profile menu item unmounts on selection. Return focus to the persistent profile button. */
   profile?: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void; trigger: RefObject<HTMLButtonElement | null> }>;
 }>) {
@@ -66,9 +64,9 @@ export function AudioMenu({ className, shortcut, dock = false, profile }: Readon
     className={className}
     data-sound-trigger=""
     data-kit=""
-    size={dock ? "md" : phone ? "lg" : "sm"}
-    title={shortcut ? `Sound (${shortcut})` : "Sound"}
-    tone={dock ? "muted" : "plain"}
+    size={phone ? "lg" : "sm"}
+    title="Sound"
+    tone="plain"
   >
     {on ? <SoundIcon /> : <SoundOffIcon />}
   </IconButton>;

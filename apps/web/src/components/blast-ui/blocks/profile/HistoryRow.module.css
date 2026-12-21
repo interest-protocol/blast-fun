@@ -35,11 +35,12 @@
   border-radius: var(--rd-m);
   font-variant-numeric: tabular-nums;
 }
+button.row { width: 100%; text-align: start; }
 .row:focus-within { background: var(--card); }
 @media (hover: hover) {
   .row:hover { background: var(--card); }
 }
-.row > button, .explorer { flex: 0 0 var(--blast-space-8); }
+.coin + button, .explorer { flex: 0 0 var(--blast-space-8); }
 .coin {
   flex: 1 1 0;
   min-width: 0;
@@ -104,7 +105,6 @@
 
 /* Presales share the row rhythm. The value or action uses the trailing edge. */
 .group.presale { grid-template-columns: minmax(0, 1fr) auto; padding-inline-end: .75rem; }
-.row.presale > button { flex: none; }
 .row.presale > .identity { flex: 1; min-height: 4.25rem; color: inherit; text-decoration: none; }
 .presale .name b { display: flex; align-items: center; gap: .25rem; }
 .presale .name b > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -114,8 +114,8 @@
   .row.presale > :is(button, a:not(.identity)) { min-height: 2.75rem; min-width: 2.75rem; }
 }
 
-.tabs[role="tablist"] { gap: clamp(.75rem, 4vw, 2rem); margin-bottom: 1rem; }
+.tabs[role="tablist"] { min-height: 2.75rem; overflow-x: auto; gap: clamp(.75rem, 4vw, 2rem); margin-bottom: 1rem; }
 @media (max-width: 760px) {
   .tabs[role="tablist"] { gap: .25rem; margin-bottom: .75rem; }
-  .tabs[role="tablist"] [role="tab"] { flex: 1 0 auto; }
+  .tabs[role="tablist"] [role="tab"] { flex: 1 0 auto; min-width: 2.75rem; }
 }

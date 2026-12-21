@@ -124,7 +124,7 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
         <LaneFiltersPopover filter={filter} hidden={hidden} lane={lane} onFilterChange={onFilterChange} onOpenChange={onFiltersOpenChange} open={filtersOpen} place="lane" title={title} />
       </div>
       {notice}
-      {empty && !loading ? (typeof emptyLine === "string" ? <HomeEmpty lane title={emptyLine} /> : emptyLine) : null}
+      {empty && !loading ? (typeof emptyLine === "string" ? <HomeEmpty title={emptyLine} /> : emptyLine) : null}
       {children}
       {/* Empty and reading is the first page, so it stands in for a screenful; otherwise it is the
           next page, and two rows are enough to say more is coming. */}

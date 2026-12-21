@@ -211,9 +211,9 @@ export function installNoopCanvas(dom: Pick<TestDom, "window">, measure: (text: 
   dom.window.HTMLCanvasElement.prototype.getContext = (() => context2d) as never;
 }
 
-export function installTestDom(): TestDom {
+export function installTestDom(url = "http://127.0.0.1/"): TestDom {
   const { window } = new JSDOM("<!doctype html><html><head></head><body></body></html>", {
-    url: "http://127.0.0.1/",
+    url,
     pretendToBeVisual: true,
   });
   after(() => window.close());

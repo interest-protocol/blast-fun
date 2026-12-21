@@ -155,7 +155,7 @@
 }
 
 /* Give authored text room without adding space to trade-only entries. */
-:is([data-desktop-home], [data-phone-home]) .body {
+:is([data-desktop-home], [data-phone-home], .profile) .body {
   margin-block-start: .25rem;
   line-height: 1.5rem;
 }
@@ -399,4 +399,21 @@
 /* Small phones: tighter action padding keeps the actions and the buy on one line (targets stay 44px). */
 @media (max-width: 360px) {
   [data-blast-ui] .actions :global(.hp-act) { min-width: 44px; padding-inline: 0.5rem; justify-content: center; }
+}
+
+/* Profile lists sit directly on the canvas. Keep day margins inside each measured row. */
+[data-blast-ui] .profile .list { background: none; overflow: visible; border-radius: 0; }
+.profile .list > li { display: flow-root; }
+[data-blast-ui] .profile :global(.hp) {
+  padding-inline: .75rem;
+  border-radius: var(--rd-m);
+  background: none;
+  box-shadow: none;
+}
+[data-blast-ui] .profile :global(.hp):focus-within { background: var(--card); }
+@media (hover: hover) {
+  [data-blast-ui] .profile .list :global(.hp):hover { background: var(--card); }
+}
+@media (max-width: 760px) {
+  [data-blast-ui] .profile :global(.hp) { padding-inline: 0; }
 }

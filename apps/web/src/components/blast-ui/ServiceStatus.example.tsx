@@ -1,5 +1,5 @@
 import type { KitExample } from "./kit/catalog/example.ts";
-import { ServiceDockExample, ServiceSheetExample } from "./ServiceStatus.example.client.tsx";
+import { ServiceRailExample, ServiceSheetExample } from "./ServiceStatus.example.client.tsx";
 
 const examples: KitExample[] = [
   {
@@ -11,10 +11,10 @@ const examples: KitExample[] = [
   },
   {
     id: "service-status-dock",
-    title: "Service status in the trading dock",
+    title: "Delayed prices on the rail",
     frame: "desktop",
     height: 380,
-    render: () => <ServiceDockExample />,
+    render: () => <ServiceRailExample />,
   },
 ];
 

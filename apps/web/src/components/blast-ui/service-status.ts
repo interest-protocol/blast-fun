@@ -34,8 +34,9 @@ export class HealthReadError extends Error {
  */
 export type HealthRead = ServiceHealth & Readonly<{ readMs: number }>;
 
-export function useHealthRead() {
+export function useHealthRead(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["service-health"],
     async queryFn({ signal }): Promise<HealthRead> {
       const started = performance.now();

@@ -845,16 +845,15 @@ test("the held Top 10 keeps its matching disclosures until release", async (t) =
   const waiting = new Promise<void>(resolve => { release = resolve; });
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     await waiting;
-    return Response.json(String(input).includes("recent=buys") ? { events: [], clock_ms: now } : current);
+    assert.doesNotMatch(String(input), /recent=buys/);
+    return Response.json(current);
   });
   await act(() => root.render(<AppRouterContext value={router}><QueryProvider client={client}>
-    <HomeStrip live trading={false} nowMs={now} trades={[]} />
+    <HomeStrip live trading={false} nowMs={now} />
   </QueryProvider></AppRouterContext>));
   const strip = host.querySelector('nav[aria-label="Top 10 trending coins"]')!;
-  const tapePlaceholder = host.querySelector('nav[aria-label="Recent buys"] [role="status"]')!;
-  assert.equal(tapePlaceholder.getAttribute("aria-label"), "Loading recent buys");
-  assert.equal(tapePlaceholder.textContent, "");
-  assert.equal(tapePlaceholder.querySelectorAll(':scope > [aria-hidden="true"]').length, 5);
+  assert.equal(host.querySelector('nav[aria-label="Recent buys"]'), null);
+  assert.equal(strip.previousElementSibling, null, "the strip starts with cards, without a controls row");
   const loading = strip.querySelector('[role="status"][aria-busy="true"]')!;
   assert.equal(loading.textContent, "");
   assert.equal(loading.getAttribute("aria-label"), "Loading Top 10");
@@ -867,6 +866,24 @@ test("the held Top 10 keeps its matching disclosures until release", async (t) =
     await settleQueries(client);
   });
   assert.equal(strip.contains(loading), false);
+  const link = strip.querySelector("a")!;
+  let captured: number | undefined;
+  Object.defineProperties(strip, {
+    hasPointerCapture: { value: (id: number) => captured === id },
+    setPointerCapture: { value: (id: number) => { captured = id; } },
+  });
+  const drag = (type: string, clientX: number) => link.dispatchEvent(testEvent(type, {
+    pointerType: "mouse", pointerId: 7, isPrimary: true, clientX, button: 0, buttons: 1,
+  }));
+  drag("pointerdown", 100);
+  drag("pointermove", 98);
+  assert.equal(captured, undefined, "a small movement leaves the click with the link");
+  drag("pointermove", 60);
+  assert.equal(captured, 7);
+  assert.equal(strip.scrollLeft, 40);
+  assert.ok(strip.hasAttribute("data-dragging"));
+  drag("pointercancel", 60);
+  assert.equal(strip.hasAttribute("data-dragging"), false);
   const paidLine = () => strip.querySelector('button[aria-label="Paid"]')!.parentElement!.textContent!;
   assert.match(paidLine(), /#2.*BETA/);
   await act(async () => {

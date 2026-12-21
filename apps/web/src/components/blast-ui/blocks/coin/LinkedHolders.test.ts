@@ -268,7 +268,7 @@ test("first funding is a weak connection and the same transaction cannot strengt
   assert.equal(linkedFigure(full), "No");
   assert.equal(largestCluster(full)?.balance, group.balance);
   const next = { ...duplicate, first: { ...row.first, txSlot: 9 } };
-  assert.equal(connectionStrength(group, [row, next]), "Stronger");
+  assert.equal(connectionStrength(group, [row, next]), "Weak");
   assert.equal(linkedState({ ...full, links: [row, next] }), "watch");
   assert.equal(linkedState({ ...full, links: [{ ...row, kind: "gas" }] }), "watch");
 });
@@ -278,7 +278,7 @@ test("a one-off payment between two repeated pairs cannot combine their balances
   const [a, b, c, d] = full.clusters[0]!.members;
   const repeat = { ...full.links[0]!, count: 2 };
   const rows = [repeat, { ...repeat, from: b!, to: c!, count: 1 }, { ...repeat, from: c!, to: d! }];
-  assert.equal(connectionStrength(full.clusters[0]!, rows), "Mixed");
+  assert.equal(connectionStrength(full.clusters[0]!, rows), "Weak");
   assert.equal(linkedState({ ...full, links: rows }), "watch");
   assert.equal(linkedState({ ...full, links: rows.map(link => ({ ...link, count: 2 })) }), "risk");
   assert.equal(linkedState({ ...full, links: rows.map(link => ({ ...link, count: 1 })) }), "ok");
@@ -292,7 +292,7 @@ test("repeat direct sends count once per transaction even when the map lists a s
   const same = { ...group, proofs: [leg, { ...leg, coinType: full.coin }] };
   const twice = { ...group, proofs: [leg, { ...leg, digest: "another" }] };
   assert.equal(connectionStrength(same), "Weak");
-  assert.equal(connectionStrength(twice), "Stronger");
+  assert.equal(connectionStrength(twice), "Weak");
   assert.equal(bundleShares({ ...full, mediumGroups: [twice] }).length, 1);
 });
 

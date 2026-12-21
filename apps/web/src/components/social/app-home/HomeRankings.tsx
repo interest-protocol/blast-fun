@@ -1,25 +1,13 @@
 "use client";
 
 import clsx from "clsx";
-import { useQuery } from "@tanstack/react-query";
-import { queryKeys } from "#web/lib/query/keys.ts";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { SocialAccountContext } from "../use-social-account.ts";
-import { useOwnWallets } from "./use-own-wallets.ts";
-import { BUY_SNAPSHOT_MS, latestBuys, readRecentBuys, RECENT_BUYS_PATH, snapshotBuyer, type RecentBuy } from "./recent-buys.ts";
-import { useContext, useEffect, useState, useRef, type Ref } from "react";
-import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
-import { useTapeNames } from "../buy-alerts/tape-names.ts";
-import { tickerTrade } from "./phone-home-model.ts";
-import type { HomeTickerTrade } from "./use-home-board.ts";
+import { SITE_ORIGIN } from "#web/lib/site.ts";
+import { Suspense, use, useEffect, useState, useRef, type PointerEvent, type Ref } from "react";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 import { ListIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
-import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { tickerAmount } from "#web/lib/market-format.ts";
-import { ago, shortQty } from "@blast/core/lib/format.ts";
+import { shortQty } from "@blast/core/lib/format.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { liveFigures, type LiveInputs } from "./app-home-model.ts";
 import { windowTrades } from "./home-coin-view.ts";
@@ -31,47 +19,98 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
+import type { AppHomeScreenProps } from "./AppHomeScreen.tsx";
+import { useHomeSeeds } from "./use-home-seeds.ts";
 import { useTrendingPage } from "./use-trending-page.ts";
 import styles from "./AppHomeScreen.module.css";
+
+// Chrome records the text paint even before hydration. On Dev, #home-timing
+// exposes the buffered first paint for Top 10 without sending any telemetry.
+const cardTiming = SITE_ORIGIN === "https://dev.blast.fun" ? { elementtiming: "home-card" } : {};
+
+function observeHomePaint() {
+  if (!("elementtiming" in cardTiming) || location.hash !== "#home-timing" ||
+    !window.PerformanceObserver?.supportedEntryTypes.includes("element")) return;
+  const observer = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) {
+      if (!("identifier" in entry) || entry.identifier !== "home-card" ||
+        !("element" in entry) || !(entry.element instanceof Element)) continue;
+      const row = entry.element.closest("nav");
+      if (!row?.isConnected) continue;
+      row.dataset.firstCardMs = String(Math.round(entry.startTime));
+      observer.disconnect();
+      break;
+    }
+  });
+  observer.observe({ type: "element", buffered: true });
+  return () => observer.disconnect();
+}
 
 type Rankings = Readonly<{ nowMs: number; trading: boolean; live: boolean }>;
 type Strip = Readonly<{ strip?: Ref<HTMLElement> }>;
 
-/** Advance by one card. Wrap at either edge without duplicating interactive links. */
-function advance(node: HTMLElement | null, direction: 1 | -1) {
-  if (!node) return;
-  const end = node.scrollWidth - node.clientWidth;
-  const first = node.children[0], second = node.children[1];
-  if (end <= 1 || !first || !second) return;
-  if (direction === 1 && node.scrollLeft >= end - 1) node.scrollTo({ left: 0, behavior: "instant" });
-  else if (direction === -1 && node.scrollLeft <= 1) node.scrollTo({ left: end, behavior: "instant" });
-  else node.scrollBy({ left: direction * (second.getBoundingClientRect().left - first.getBoundingClientRect().left) });
+/** Let the browser animate one card at a time, including the return to #1. */
+function advance(node: HTMLElement | null) {
+  if (!node || document.hidden || node.matches(":hover, :focus-within, [data-dragging]")) return;
+  const [first, second] = node.children;
+  if (!first || !second || node.scrollWidth <= node.clientWidth) return;
+  const last = node.scrollLeft >= node.scrollWidth - node.clientWidth - 1;
+  node.scrollTo({ left: last ? 0 : node.scrollLeft + second.getBoundingClientRect().left - first.getBoundingClientRect().left, behavior: "smooth" });
 }
 
-export function HomeStrip({ trades, ...ranking }: Rankings & Readonly<{ trades: readonly HomeTickerTrade[] }>) {
+/** Native scrolling handles touch and trackpads. Capture a mouse only after
+ * it moves so a click still lands on the link and a drag ends on the strip. */
+function useStripDrag() {
+  const start = useRef<{ id: number; x: number; left: number } | null>(null);
+  function down(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType !== "mouse" || event.button !== 0 || !event.isPrimary) return;
+    if (event.target instanceof Element && event.target.closest("button")) return;
+    event.preventDefault();
+    start.current = { id: event.pointerId, x: event.clientX, left: event.currentTarget.scrollLeft };
+  }
+  function move(event: PointerEvent<HTMLElement>) {
+    const origin = start.current;
+    if (!origin || origin.id !== event.pointerId || !(event.buttons & 1)) return;
+    const node = event.currentTarget;
+    const delta = origin.x - event.clientX;
+    if (!node.hasPointerCapture(origin.id)) {
+      if (Math.abs(delta) < 5) return;
+      node.setPointerCapture(origin.id);
+      node.dataset.dragging = "";
+    }
+    node.scrollLeft = origin.left + delta;
+  }
+  function end(event: PointerEvent<HTMLElement>) {
+    if (start.current?.id !== event.pointerId) return;
+    start.current = null;
+    delete event.currentTarget.dataset.dragging;
+  }
+  return { onPointerDown: down, onPointerMove: move, onPointerUp: end, onPointerCancel: end, onLostPointerCapture: end };
+}
+
+export function HomeStrip({ topSeed, ...ranking }: Rankings & Pick<AppHomeScreenProps, "topSeed">) {
   const strip = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
-  const [paused, setPaused] = useState(false);
+  useEffect(observeHomePaint, []);
   useEffect(() => {
-    if (reduced || paused) return;
-    const timer = window.setInterval(() => {
-      if (!document.hidden && !strip.current?.matches(":hover, :focus-within")) advance(strip.current, 1);
-    }, 4_000);
+    if (reduced) return;
+    const timer = window.setInterval(() => advance(strip.current), 4_000);
     return () => window.clearInterval(timer);
-  }, [paused, reduced]);
+  }, [reduced]);
   return <div className={styles.rankings}>
-    <div className={styles.stripRow}>
-      <HomeRankings strip={strip} {...ranking} />
-      <div className={styles.stripControls}>
-        {!reduced && <IconButton aria-label={paused ? "Play rankings" : "Pause rankings"} onClick={() => setPaused(!paused)}>
-          {paused ? <PlayIcon /> : <PauseIcon />}
-        </IconButton>}
-        <IconButton aria-label="Previous rankings" onClick={() => advance(strip.current, -1)}><PreviousIcon /></IconButton>
-        <IconButton aria-label="Next rankings" onClick={() => advance(strip.current, 1)}><NextIcon /></IconButton>
-      </div>
-    </div>
-    <RecentBuys trades={trades} live={ranking.live} nowMs={ranking.nowMs} />
+    {topSeed ? <Suspense fallback={<div className={styles.rankStrip}>
+      <noscript><meta httpEquiv="refresh" content="0;url=/?nojs=1" /></noscript>
+      <StripSkeleton />
+    </div>}>
+      <SeededRankings topSeed={topSeed} strip={strip} {...ranking} />
+    </Suspense> : <HomeRankings strip={strip} {...ranking} />}
   </div>;
+}
+
+function SeededRankings({ topSeed, ...ranking }: Rankings & Strip & Required<Pick<AppHomeScreenProps, "topSeed">>) {
+  const seed = use(topSeed);
+  const ready = useHomeSeeds(seed, ranking.nowMs, null, ranking.live);
+  return <HomeRankings {...ranking} live={ranking.live && ready} />;
 }
 
 function HomeRankings({ trading, nowMs, strip, live }: Rankings & Strip) {
@@ -85,7 +124,9 @@ function HomeRankings({ trading, nowMs, strip, live }: Rankings & Strip) {
   const shown = held?.leaders.length ? held : latest;
   if (held && !held.leaders.length && leaders.length) setHeld(latest);
   const hold = () => setHeld(shown);
+  const drag = useStripDrag();
   return <nav aria-label="Top 10 trending coins" ref={strip} className={styles.rankStrip}
+    {...drag}
     onPointerEnter={hold}
     onPointerLeave={(event) => {
       if (!event.currentTarget.matches(":focus-within")) setHeld(null);
@@ -104,10 +145,10 @@ function HomeRankings({ trading, nowMs, strip, live }: Rankings & Strip) {
   </nav>;
 }
 
-function StripSkeleton({ buys = false }: { buys?: boolean }) {
-  return <span role="status" aria-busy="true" aria-label={buys ? "Loading recent buys" : "Loading Top 10"} className={clsx("k-sk-list", styles.rankLoading)}>
+function StripSkeleton() {
+  return <span role="status" aria-busy="true" aria-label="Loading Top 10" className={clsx("k-sk-list", styles.rankLoading)}>
     {Array.from({ length: 5 }, (_, i) => <span key={i} aria-hidden="true" className={clsx(styles.rankItem, styles.placeholder)}>
-      {!buys && <span className={clsx("k-sk", styles.place)} />}
+      <span className={clsx("k-sk", styles.place)} />
       <span className={clsx("k-sk", styles.logo)} />
       <span className={styles.lines}>
         <span className="k-sk" />
@@ -124,7 +165,7 @@ function Leader({ coin, rank, metrics }: { coin: AppHomeCoin; rank: number; metr
   const trades = windowTrades(coin, figures, "24h")?.total;
   return <span className={styles.rankItem}>
     <IntentLink href={homeCoinHref(coin) ?? coinPagePath(coin.coin_type)}>
-      <span>#{rank}</span>
+      <span {...cardTiming}>#{rank}</span>
       <Tile size="sm" symbol={coin.symbol} toneKey={coin.coin_type} src={coin.icon_url} face decorative />
       <span className={styles.rankInfo}>
         <b dir="auto"><Ticker bare symbol={coin.symbol} /></b>
@@ -135,83 +176,5 @@ function Leader({ coin, rank, metrics }: { coin: AppHomeCoin; rank: number; metr
       </span>
     </IntentLink>
     {paid && <PaidMark />}
-  </span>;
-}
-
-function tradeKey(trade: RecentBuy) {
-  return `${trade.coin.coin_type}:${trade.position ?? trade.id}`;
-}
-
-async function fetchRecentBuys({ signal }: { signal: AbortSignal }) {
-  const response = await fetch(RECENT_BUYS_PATH, { signal });
-  if (!response.ok) throw new Error("Recent buys unavailable");
-  return readRecentBuys(await response.json());
-}
-
-// When a focused purchase ages out, Tab should continue inside the row.
-function retainBuyFocus(link: HTMLAnchorElement | null) {
-  if (!link) return;
-  return () => {
-    if (link === document.activeElement) link.closest("nav")?.focus({ preventScroll: true });
-  };
-}
-
-function RecentBuys({ trades, live, nowMs }: Readonly<{ trades: readonly HomeTickerTrade[]; live: boolean; nowMs: number }>) {
-  const strip = useRef<HTMLElement>(null);
-  const own = useOwnWallets();
-  const callsign = useContext(SocialAccountContext)?.account?.callsign;
-  const read = useQuery({
-    queryKey: queryKeys.home.recentBuys, queryFn: fetchRecentBuys, enabled: live,
-    staleTime: BUY_SNAPSHOT_MS, retry: false,
-  }, useAppQueryClient());
-  const buys = latestBuys(trades, read.data?.buys ?? [], own, callsign);
-  const { rows, inactive, controls } = useRankHold(buys, tradeKey, "buys");
-  const step = (direction: 1 | -1) => {
-    const node = strip.current;
-    if (!node) return;
-    // The next group of whole cards starts one gap beyond the visible page.
-    const gap = Number.parseFloat(getComputedStyle(node).columnGap);
-    node.scrollBy({ left: direction * (node.clientWidth + gap) });
-  };
-  return <div className={styles.stripRow}>
-    <nav aria-label="Recent buys" tabIndex={-1} ref={strip} className={clsx(styles.rankStrip, styles.buys)} {...controls}>
-      {!rows.length && (read.isError
-        ? <KitButton variant="text" type="button" onClick={() => void read.refetch()}>Retry recent buys</KitButton>
-        : read.isPending ? <StripSkeleton buys />
-          : <span className={styles.rankEmpty} role="status"><ListIcon />No recent buys</span>)}
-      {rows.map((row) => {
-        const key = tradeKey(row);
-        return inactive.has(key) ? <span key={key} className={styles.rankItem} inert />
-          : <BuyCard key={key} row={row} nowMs={nowMs} />;
-      })}
-    </nav>
-    <div className={styles.buyControls}>
-      <span>Recent buys</span>
-      {buys.length > 2 && <div className={styles.stripControls} data-trade-count={buys.length}>
-        <IconButton size="sm" aria-label="Previous buys" onClick={() => step(-1)}><PreviousIcon /></IconButton>
-        <IconButton size="sm" aria-label="Next buys" onClick={() => step(1)}><NextIcon /></IconButton>
-      </div>}
-    </div>
-  </div>;
-}
-
-function BuyCard({ row, nowMs }: Readonly<{ row: RecentBuy; nowMs: number }>) {
-  const names = useTapeNames();
-  const trade = tickerTrade(row, names);
-  if (!trade) return null;
-  const { who, verb, coin, amount, pay, details } = trade;
-  const buyer = (names.naming ? snapshotBuyer(row, nowMs) : undefined) ?? who.name;
-  const full = tickerAmount(amount, pay, "detail");
-  const value = full.length <= 14 ? full : tickerAmount(amount, pay, "compact");
-  const time = new Date(row.atMs).toISOString();
-  const label = `${buyer} ${verb} ${coin.symbol} · ${full} · ${details}`;
-  return <span className={styles.rankItem} data-list-row={tradeKey(row)}>
-    <IntentLink ref={retainBuyFocus} className={styles.trade} href={coin.href} destinationSymbol={coin.symbol} title={label} aria-label={label}>
-      <Tile size="sm" symbol={coin.symbol} toneKey={coin.toneKey} src={coin.logo} face decorative />
-      <span className={styles.tradeDetails}>
-        <span><b dir="auto"><Ticker bare symbol={coin.symbol} /></b><time dateTime={time} title={details}>{ago(row.atMs, nowMs)}</time></span>
-        <span><bdi>{buyer}</bdi><span className={styles.inflow}>{verb} {value}</span></span>
-      </span>
-    </IntentLink>
   </span>;
 }

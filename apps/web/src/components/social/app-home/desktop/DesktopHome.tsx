@@ -1,25 +1,26 @@
 "use client";
 
 import { HomeDisplay } from "#web/components/blast-ui/controls.ts";
+import { useKitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { HomeDock } from "../../HomeDock.tsx";
+import type { AppHomeScreenProps } from "../AppHomeScreen.tsx";
 import { HomeStrip } from "../HomeRankings.tsx";
 import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
 
 /*
  * Home on a desktop (761 px and wider): the board below the shared header, including
  * the tabs row with search, filters and the view switch, the open tab (Launches' three live lanes,
- * Trending with its Following chip, or Posts). The header carries your money (balance and ⚡ Preset) and
+ * Trending with its Following chip, or Posts). The dock carries available balances and the buy preset. The header shows your total and
  * you; the portfolio slides in from the right. Every control runs on what the phone Home and the shell
  * already read; nothing here polls.
  */
 import { initialListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
-import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
-import { FeedbackSheet } from "#web/components/blast-ui/FeedbackSheet.tsx";
-import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
+import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { DesktopHotkeys } from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx";
@@ -31,7 +32,7 @@ import { DESKTOP_TAB_NAME } from "#web/components/blast-ui/blocks/home/desktop/d
 import { DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
-import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
+import { LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, shortcutBlocked } from "#web/components/blast-ui/nav.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
@@ -60,10 +61,6 @@ import styles from "./DesktopHome.module.css";
 
 const PAY_COIN = { sui: "SUI", usdc: "USDC" } as const;
 
-type HeaderPopover = "preset" | "hotkeys";
-/** Blast mode is out of this Home (desktop board only, not built yet): its hotkey row stays hidden. */
-const HIDDEN_ACTIONS: readonly HomeAction[] = ["blast"];
-
 /** The tabs with a list that grows: Launches, and Trending (with a tabs-row Filters). */
 type ListTab = "launches" | FilterTab;
 /** Show more presses per list tab, none at first. */
@@ -71,6 +68,7 @@ const NO_PRESSES: Readonly<Record<ListTab, number>> = { launches: 0, trending: 0
 
 export type DesktopHomeProps = Readonly<{
   home: HomeController;
+  topSeed?: AppHomeScreenProps["topSeed"];
   initial: AppHomeRead | null;
   /** The display clock's start (the server time on first paint). */
   nowMs: number;
@@ -80,18 +78,6 @@ export type DesktopHomeProps = Readonly<{
   /** False until the width is known to be a desktop's: the lane stream waits for it. */
   live: boolean;
 }>;
-
-/**
- * Typing in a field, the search panel open, a dialog over the page, or focus in a popover (Filters,
- * Preset): Home's keys stay quiet. A field in a dialog that is animating out (`data-closed`) keeps
- * focus until the exit ends; a key then is not typing.
- */
-function keysQuiet(target: EventTarget | null): boolean {
-  if (document.querySelector('dialog[open], [aria-modal="true"], [role="dialog"][data-open]')) return true;
-  if (!(target instanceof HTMLElement) || target.closest("[data-closed]")) return false;
-  if (target.closest('[role="dialog"]')) return true;
-  return /^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable;
-}
 
 function useWalletSheet() {
   const accountState = useHeaderAccountState();
@@ -106,7 +92,12 @@ function useWalletSheet() {
   return { guest: accountState === "guest" || accountState === "guest-pending", walletReady, sheetOpen, setSheetOpen };
 }
 
-export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
+function hiddenWalletActions(walletReady: boolean, canOpenPortfolio: boolean): HomeAction[] {
+  if (!walletReady) return ["portfolio", "preset", "pay"];
+  return canOpenPortfolio ? [] : ["portfolio"];
+}
+
+export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
   const { guest, walletReady, sheetOpen, setSheetOpen } = useWalletSheet();
   const { keys, tabs } = useDesktopPrefs();
@@ -115,7 +106,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
 
   const tab: DesktopHomeTab = home.tab;
   const launches = tab === "launches";
-  const tradeHistory = useHomeTradeHistory(undefined, { keepTape: true });
+  const tradeHistory = useHomeTradeHistory();
   useHomeMarketTicker(tradeHistory, streaming);
   // A trade by any public Blast account carries their callsign and face on the pill.
   const tapeNames = useTapeNames();
@@ -130,10 +121,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const [presses, setPresses] = useState(() => initialListContent("home-desktop-pages", NO_PRESSES));
   useListContent("home-desktop-pages", presses, setPresses);
   const [filtersOpen, setFiltersOpen] = useSlotOpen(`${tab}:${home.view}:${home.lane}`);
-  const presetTrigger = useRef<HTMLButtonElement | null>(null);
-  const [fromDock, setFromDock] = useState(false);
-  const [headerOpen, setHeaderOpen] = useState<HeaderPopover | undefined>(undefined);
-  const [feedback, setFeedback] = useState(false);
+  const presetTrigger = useKitPopoverTrigger();
+  const [hotkeysOpen, setHotkeysOpen] = useState(false);
 
   const restartTrending = () => setPresses((now) => ({ ...now, trending: 0 }));
   const { signIn, shown, chips } = useTrendingFilters(home, restartTrending);
@@ -144,21 +133,24 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     filterPositions: switches.onlyHeld,
   });
   const personal = useLaunchFilters(switches, portfolio, signIn);
-  const moneyPending = !walletReady || portfolio.state.status === "loading";
+  const onPortfolio = walletReady && portfolio.state.status !== "loading" && portfolio.desktop ? portfolio.toggle : undefined;
+  const onPreset = () => {
+    presetTrigger.ref.current?.focus({ preventScroll: true });
+    presetTrigger.ref.current?.click();
+  };
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
   const display = useContext(HomeDisplay);
   const openDisplay = () => display?.setOpen(true);
-  const openHotkeys = () => setHeaderOpen("hotkeys");
+  const openHotkeys = () => setHotkeysOpen(true);
   const announce = useHomeKeys({
-    keys, home, moneyPending, sheet: !moneyPending && portfolio.desktop !== null, onPortfolio: portfolio.toggle, onSwap: () => swap.open(),
+    keys, home, walletReady, onPortfolio, onPreset, onSwap: () => swap.open(),
     onDisplay: openDisplay,
-    onHelp: () => setHeaderOpen((open) => open === "hotkeys" ? undefined : "hotkeys"),
+    onHelp: () => setHotkeysOpen((open) => !open),
   });
 
   useShellAction("openHomeSwap", () => swap.open());
   useShellAction("openHomeSearch", openHomeSearch);
-  const popover = (name: HeaderPopover) => ({ open: headerOpen === name, onOpenChange: (open: boolean) => { if (open) setFromDock(false); setHeaderOpen(open ? name : undefined); } });
   /*
    * Home's money, lent to the shell's header. The same component every other page draws
    * (`ShellHeaderMoney`); what is Home's about it is behind it -- the board's prices move the
@@ -169,7 +161,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     <ShellHeaderMoney balances={balances} portfolio={portfolio}
       keys={{ pay: keys.actions.pay, portfolio: keys.actions.portfolio }}
       onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })}
-      preset={{ ...popover("preset"), anchor: fromDock ? presetTrigger : undefined }} />
+      presetTrigger={presetTrigger} />
   );
   usePublishHeaderExtras({
     prices: priceStatus,
@@ -223,7 +215,9 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   return <div className={styles.page} data-desktop-home="" data-launches={launches ? "" : undefined}>
     <div className={styles.kit} data-kit="">
       <KitDefs />
-      <HomeDock onPortfolio={portfolio.toggle} guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} onPreset={(button) => { presetTrigger.current = button; setFromDock(true); setHeaderOpen("preset"); }} launchKey={keys.actions.launch} />
+      <HomeDock guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady}
+        onPortfolio={onPortfolio} presetTrigger={presetTrigger}
+        launchKey={keys.actions.launch} portfolioKey={keys.actions.portfolio} presetKey={keys.actions.preset} />
     </div>
     <div className={styles.column}>
       <div className={clsx("gut", styles.gut)}>
@@ -240,7 +234,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
             />
           </div>
           {launches && <TopCoins>
-            <HomeStrip live={streaming} nowMs={nowMs} trading={trading} trades={tradeHistory.recent} />
+            <HomeStrip topSeed={topSeed} live={streaming} nowMs={nowMs} trading={trading} />
           </TopCoins>}
           <div className={styles.body}>
             <span className="vh" ref={announcement} role="status" />
@@ -263,11 +257,10 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         </section>
       </div>
       <div className={styles.kit} data-kit="">
-        <DesktopHotkeys hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: walletReady ? HIDDEN_ACTIONS : [...HIDDEN_ACTIONS, "pay"], ...popover("hotkeys") }} />
+        <DesktopHotkeys hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: hiddenWalletActions(walletReady, !!onPortfolio), open: hotkeysOpen, onOpenChange: setHotkeysOpen }} />
         <span className="vh" role="status">{announce}</span>
       </div>
     </div>
-    <FeedbackSheet onClose={() => setFeedback(false)} open={feedback} />
     <SwapHost {...swap.host} desktopQuickPicks markets={markets} onTraded={traded} trendingLimit={shownRows("trending", 0)} />
     <WalletHost frame="desktop" />
   </div>;
@@ -276,10 +269,9 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
 type HomeKeysInput = Readonly<{
   keys: HomeHotkeys;
   home: HomeController;
-  /** Signed in with a portfolio: its key opens the sheet. */
-  sheet: boolean;
-  moneyPending: boolean;
-  onPortfolio: () => void;
+  walletReady: boolean;
+  onPortfolio?: () => void;
+  onPreset: () => void;
   onSwap: () => void;
   onDisplay: () => void;
   onHelp: () => void;
@@ -297,42 +289,50 @@ function useSlotOpen(slot: string): readonly [boolean, (open: boolean) => void] 
 
 /**
  * Home's keys anywhere on the page (the board's): the tabs and every action but Search (the field
- * takes its own) and Blast mode (no host yet). Quiet while typing, in a dialog or with a modifier.
+ * takes its own). Quiet while typing, in a dialog or with a modifier.
  * Returns what the last key did, for the page to read out.
  */
-function useHomeKeys({ keys, home, moneyPending, sheet, onPortfolio, onSwap, onDisplay, onHelp }: HomeKeysInput): string {
+function useHomeKeys({ keys, home, walletReady, onPortfolio, onPreset, onSwap, onDisplay, onHelp }: HomeKeysInput): string {
   const pushRoute = useRoutePush();
+  const run = useShellActions();
   const [said, setSaid] = useState("");
+  const togglePay = () => {
+    const next = home.quick.pay === "sui" ? "usdc" : "sui";
+    home.setPay(next);
+    return `Pay with ${PAY_COIN[next]}`;
+  };
+  const openPanel = (panel: "openAccountMenu" | "toggleMusic" | "openMore" | "openServiceStatus", label: string) => run(panel) ? label : null;
   const act = (action: HomeAction): string | null => {
+    if (!walletReady && (action === "preset" || action === "pay")) return null;
     switch (action) {
+      case "account": return openPanel("openAccountMenu", walletReady ? "Account" : "Home settings");
+      case "notifications": pushRoute(NOTIFICATIONS_PATH); return "Notifications";
+      case "leaderboard": pushRoute(LEADERBOARD_PATH); return "Leaderboard";
       case "launch": pushRoute(LAUNCH_PATH); return "Launch";
       case "swap": onSwap(); return "Swap";
       case "portfolio":
-        if (!sheet) return null;
+        if (!onPortfolio) return null;
         onPortfolio();
         return "Portfolio";
-      case "sound": {
-        const speaker = document.querySelector<HTMLButtonElement>("[data-desktop-corner] [data-sound-trigger]");
-        if (!speaker) return null;
-        speaker.click();
-        return "Sound";
+      case "sound": return openPanel("toggleMusic", "Sound");
+      case "service": return openPanel("openServiceStatus", "Service status");
+      case "more": return openPanel("openMore", "More");
+      case "preset":
+        onPreset();
+        return "Buy preset";
+      case "pay": return togglePay();
+      case "view": {
+        const grid = home.view === "list";
+        home.setView(grid ? "grid" : "list");
+        return grid ? "Grid" : "List";
       }
-      case "pay": {
-        if (moneyPending) return null;
-        const next = home.quick.pay === "sui" ? "usdc" : "sui";
-        home.setPay(next);
-        return `Pay with ${PAY_COIN[next]}`;
-      }
-      case "view":
-        home.setView(home.view === "list" ? "grid" : "list");
-        return home.view === "list" ? "Grid" : "List";
       case "display": onDisplay(); return "Display";
       case "help": onHelp(); return "Hotkeys";
       default: return null;
     }
   };
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    const target = hotkeyTarget(event, keys, keysQuiet(event.target));
+    const target = hotkeyTarget(event, keys, shortcutBlocked(event.target));
     if (!target) return;
     if (target.kind === "tab") home.openTab(target.tab);
     const done = target.kind === "tab" ? DESKTOP_TAB_NAME[target.tab] : act(target.action);

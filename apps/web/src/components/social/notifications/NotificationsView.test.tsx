@@ -143,9 +143,10 @@ test("nothing yet and a failed read use the shared empty state; the failure offe
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   await act(async () => root.render(<NotificationsView items={[]} mode="empty" nowMs={0} />));
   assert.match(container.textContent!, /No notifications yet/);
-  // The empty line says what fills the page, and offers no presale anywhere.
-  assert.match(container.textContent!, /Follow traders to hear about their buys and sells/);
-  assert.doesNotMatch(container.textContent!, /presale/i);
+  const empty = container.querySelector("[data-empty-state]")!;
+  assert.ok(empty.querySelector("svg"));
+  assert.equal(empty.textContent, "No notifications yet");
+  assert.equal(empty.querySelector("button"), null);
   await act(async () => root.render(<NotificationsView items={[]} mode="error" nowMs={0} onRetry={() => { retried++; }} />));
   const alert = container.querySelector('[role="alert"]')!;
   assert.match(alert.textContent!, /couldn’t load/);
