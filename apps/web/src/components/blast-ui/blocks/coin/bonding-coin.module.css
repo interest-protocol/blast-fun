@@ -391,7 +391,7 @@
     .pinZone { position: static; max-height: none; overflow: visible; }
   }}
 /* The route skeleton and the first chart frame share one estimate until the plot is measured. */
-@media (width >= 80rem) and (pointer: fine), (width >= 80rem) and (pointer: none) {
+@media (width > 1024px) {
   .page[data-coin-page] .terminalHeader { min-block-size: 9rem; }
   .marketChart {
     /* History, identity and figures (144px) plus the chart toolbar (40px). */
@@ -402,7 +402,12 @@
     --coin-plot-top: calc(var(--shell-header-height, 4rem) + 13rem);
   }
 }
-/* Stack once the terminal cannot keep a readable chart beside the trade column. */
+/* A wide stacked ticket leaves the return strip above the trade buttons. */
+@media (1024px < width < 80rem) {
+  .marketChart {
+    --coin-plot-estimate: clamp(11.5rem, 100svh - var(--coin-plot-top) - 5.25rem - var(--shell-dock-clearance, 0px), 26.75rem);
+  }
+}
 
 
 .heroMark { display: inline-flex; flex: none; padding: .25rem; background: var(--bg); border-radius: var(--rd-f); }
@@ -2028,6 +2033,11 @@
   .chartActions .headerMetadata .coinAddress { max-inline-size: 100%; }
 }
 @media (761px <= width <= 1024px) {
+  /* Identity, returns, disclosures, the trade buttons and their clearance above the shell dock. */
+  .marketChart {
+    --coin-plot-estimate: max(13.75rem, 100svh - var(--shell-header-height, 4rem) - 11.5rem - var(--shell-dock-clearance, 0px));
+  }
+  .chartActions .actionPair { min-block-size: 2.75rem; }
   .page[data-coin-page] .terminalHeader {
     grid-template-columns: 2.5rem minmax(0, 1fr) auto;
     grid-template-areas: "mark name price";

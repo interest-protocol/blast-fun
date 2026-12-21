@@ -180,6 +180,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // Each indicator pane adds its height under the price, so turning one on grows the plot and leaves the candles their
   // height. Full screen fills a fixed box instead (`.fullChart`), where the panes take their share of it.
   const plotHeight = plotHeightFor(floorVolume, mobile) + indicatorRoom(indicators);
+  // Match the loading block at every root font size. Touch plots use a pixel base, desktop uses rem.
+  const plotBase = mobile ? `${plotHeight}px` : `${plotHeight / 16}rem`;
   const [stepping, setStepping] = useState(false);
   // The price pane as drawn: a short phone or a tall window resizes the plot (`--kline-grow`), and the pane takes the change.
   const [pricePane, setPricePane] = useState<number | null>(null);
@@ -562,7 +564,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         {!phone && <Floats hovered={view.hovered} />}
         {showPrint && <CandlePrint interval={interval} anchor={view.print} hovered={view.hovered} away={view.away} />}
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
-          onKeyDown={step} onPointerMove={() => setStepping(false)} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
+          onKeyDown={step} onPointerMove={() => setStepping(false)} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": plotBase } as CSSProperties)} />
         <SignalLayer store={signalStore} />
         {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
         {legendFoot !== null && <ChartLegend signals={signals} hidden={hiddenNote ? { text: hiddenNote, count: hiddenCount } : null} onShowAll={() => minTrade.set(0)}

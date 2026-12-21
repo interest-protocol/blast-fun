@@ -382,9 +382,25 @@
   }
 }
 @media (760px < width < 80rem) {
-  :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
-    --kline-grow: calc(clamp(184px, 100svh - var(--coin-chart-dock-chrome, calc(23.5rem + var(--shell-dock-clearance, 0px))) - .5rem, 428px) - 428px);
+  .chart[data-compact-chart] { --stacked-plot-base: 428px; }
+  @media (pointer: fine), (pointer: none) {
+    :global([data-coin-page]:not([data-sale-page])) .chart[data-compact-chart] { --stacked-plot-base: 26rem; }
   }
+  :global([data-sale-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
+    --kline-grow: calc(clamp(184px, 100svh - var(--coin-chart-dock-chrome, calc(23.5rem + var(--shell-dock-clearance, 0px))) - .5rem, 428px) - var(--stacked-plot-base));
+  }
+  :global([data-coin-page]:not([data-sale-page]):has([data-coin-trade-dock], [data-trade-placeholder])) .chart[data-compact-chart]:not(dialog *) {
+    --kline-grow: calc(var(--coin-plot-estimate) - var(--stacked-plot-base));
+  }
+  @media (width > 1024px) {
+    :global([data-coin-page]:not([data-sale-page]):has([data-coin-trade-dock])) .chart[data-compact-chart][style*="--coin-chart-dock-chrome"]:not(dialog *) {
+      --kline-grow: calc(clamp(11.5rem, 100svh - var(--coin-chart-dock-chrome) - .5rem, 26.75rem) - var(--stacked-plot-base));
+    }
+  }
+}
+@media (max-width: 1024px) {
+  /* The narrow terminal opens its tools over the plot. The server toolbar must take no row either. */
+  :global([data-coin-page]:not([data-sale-page])) .compactHead:has([data-range-tools]):not([data-coin-panel], dialog *) { display: none; }
 }
 @media (max-width: 760px) {
   /* Reserve the header and fixed trade bar until both have been measured.
@@ -399,8 +415,6 @@
     display: block;
     min-block-size: 1.5rem;
   }
-  /* The narrow terminal opens its tools over the plot. The server toolbar must take no row either. */
-  :global([data-coin-page]:not([data-sale-page])) .compactHead:has([data-range-tools]):not([data-coin-panel], dialog *) { display: none; }
   /* The server cannot know it draws for a phone, so it sends the desktop toolbar, which cannot be pressed yet. Hold the
      phone row's 36 px in its place, blank like the loading row. */
   :global([data-coin-page]) .compactHead:has([data-range-tools]:not([data-phone-tools])) {
@@ -673,8 +687,8 @@
 /* In a narrow coin terminal, the plot leads. Its optional controls sit next to their trigger below it. */
 .chart:has(.compactHead[data-coin-panel]) { position: relative; }
 @media (761px <= width <= 1024px) {
-  :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart]:has([data-coin-panel]):not(dialog *) {
-    --kline-grow: calc(max(220px, 100svh - var(--coin-chart-dock-chrome, calc(20rem + var(--shell-dock-clearance, 0px))) - .5rem) - 26rem);
+  :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart][style*="--coin-chart-dock-chrome"]:has([data-coin-panel]):not(dialog *) {
+    --kline-grow: calc(max(220px, 100svh - var(--coin-chart-dock-chrome) - .5rem) - var(--stacked-plot-base));
   }
 }
 .chart .compactHead[data-coin-panel] h2 { display: none; }

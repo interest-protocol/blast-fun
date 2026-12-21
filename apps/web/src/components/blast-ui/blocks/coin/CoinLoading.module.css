@@ -12,7 +12,7 @@
   .price { grid-area: price; block-size: 3rem; margin: 0; }
 }
 .chart, .activity { inline-size: 100%; }
-@media (width >= 80rem) {
+@media (width > 1024px) {
   .chart { margin-block-start: 2.5rem; }
 }
 .chart { block-size: var(--coin-plot-estimate, clamp(18rem, 45dvh, 32rem)); }

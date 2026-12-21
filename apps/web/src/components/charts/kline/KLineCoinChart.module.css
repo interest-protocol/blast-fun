@@ -2,7 +2,7 @@
 .chart { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; min-inline-size: 0; container-type: inline-size; }
 
 /*
- * `--kline-base` is the plot's height in px, set by the chart (price, volume, time axis); `--kline-grow`
+ * `--kline-base` is the plot's height, set by the chart (price, volume, time axis); `--kline-grow`
  * (the coin chart's card, Chart.module.css) is the window's spare height the price pane takes on a
  * large screen. The loading and empty blocks take the same height, so the chart arrives without a jump.
  */

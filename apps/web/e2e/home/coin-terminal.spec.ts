@@ -75,11 +75,12 @@ for (const frame of ["phone", "desktop"] as const) {
   });
 }
 
-for (const frame of ["phone", "desktop"] as const) {
+for (const frame of ["phone", "tablet", "desktop"] as const) {
   test(frame + " hard refresh keeps the plot and both trade targets still through hydration", async t => {
-    const { page } = await openHome(t, { frame, path, reducedMotion: true });
-    const phone = frame === "phone";
-    const trade = phone ? "[data-coin-trade-dock]" : '[aria-label="Trade direction"]';
+    const { page } = await openHome(t, { frame: frame === "tablet" ? "desktop" : frame, path, reducedMotion: true });
+    if (frame === "tablet") await page.setViewportSize({ width: 820, height: 1024 });
+    const docked = frame !== "desktop";
+    const trade = docked ? "[data-coin-trade-dock]" : '[aria-label="Trade direction"]';
     const plot = "[data-chart-skeleton], [data-kline-plot]";
     // Hold the bundle so even a fast runner paints the streamed layout before React takes over.
     const scripts = Promise.withResolvers<void>();
@@ -98,15 +99,15 @@ for (const frame of ["phone", "desktop"] as const) {
     const targets = () => Promise.all([box(trade + " > button:nth-last-of-type(2)"), box(trade + " > button:last-of-type")]);
     await page.reload({ waitUntil: "commit" });
     const before = await box(plot);
-    const preview = phone ? "[data-trade-placeholder]" : '#coin-trade [aria-label="Loading trading"]';
-    const placeholders = phone
+    const preview = docked ? "[data-trade-placeholder]" : '#coin-trade [aria-label="Loading trading"]';
+    const placeholders = docked
       ? [await box(preview + " > span:nth-last-child(2)"), await box(preview + " > span:last-child")]
       : [await box(preview + " > span:first-child"), await box(preview + " > span:nth-child(2)")];
     scripts.resolve();
     await page.locator(trade + " > button").first().waitFor({ timeout: 30_000 });
     const early = await targets();
     await page.locator("[data-kline-plot] canvas").first().waitFor({ state: "attached", timeout: 30_000 });
-    if (phone) await page.locator('[data-check-verdict="pending"]').waitFor({ state: "hidden" });
+    if (docked) await page.locator('[data-check-verdict="pending"]').waitFor({ state: "hidden" });
     assert.deepEqual(early, placeholders, "both trade targets replace their placeholders in place");
     assert.deepEqual(await targets(), early, "risk and wallet reads keep both targets in place");
     const settled = await box(plot);
@@ -114,7 +115,9 @@ for (const frame of ["phone", "desktop"] as const) {
       assert.ok(Math.abs(before[field] - settled[field]) <= 1, `plot ${field} changed from ${before[field]} to ${settled[field]}`);
     }
   });
+}
 
+for (const frame of ["phone", "desktop"] as const) {
   test(frame + " coin chart and bounded activity retain their positions", async t => {
     const { page } = await openHome(t, { frame, path });
     const activity = page.getByRole("region", { name: "Trading activity" });
