@@ -609,7 +609,7 @@ function ShellFrame({
         onAction={runOr("openNotifications")}
       />
     }>
-      <div className={styles.shell} {...shellStateAttributes(Boolean(account), navigated)} {...shellRouteAttributes(home, homeHeader, noAside)}>
+      <div className={styles.shell} data-app-shell="" {...shellStateAttributes(Boolean(account), navigated)} {...shellRouteAttributes(home, homeHeader, noAside)}>
         <nav aria-label="Primary" className={styles.rail} data-shell-rail="">
           <RailPlaces moreRef={moreRef} onFeedback={() => setFeedbackOpen(true)} current={current} onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />
         </nav>

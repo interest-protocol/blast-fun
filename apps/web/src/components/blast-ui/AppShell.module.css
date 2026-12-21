@@ -907,9 +907,6 @@
 @media not all and (max-width: 760px) {
   .shell {
     --home-measure: 160rem;
-    /* Resolve both limits here. The inherited tool limit was computed at the theme root. */
-    --page-max: var(--home-measure);
-    --tool-max: var(--page-max);
     --shell-dock-clearance: 4.75rem;
     --home-gutter-left: clamp(1.25rem, 2.08333vw, 3rem);
     --home-gutter-right: var(--home-gutter-left);

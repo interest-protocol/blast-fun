@@ -275,6 +275,11 @@
   [data-blast-ui][data-blast-ui][data-theme="dark"] { --muted: #b4b3c0; --faint: #8f8e9b; --glass-faint: #8f8e9b; --hair: #3a3944; --hair-2: #5a5967; }
 }
 
+@media not all and (max-width: 760px) {
+  /* Resolve both limits on the shell. Public reading pages keep their narrower measure. */
+  [data-blast-ui] [data-app-shell] { --page-max: var(--home-measure); --tool-max: var(--page-max); }
+}
+
 @media (max-width: 760px) {
   /* Mobile board: 16px gutters; the title sits 4px under the header and 12px above the content. */
   [data-blast-ui] { --stick-top: calc(env(safe-area-inset-top, 0px) + 4rem); --page-gutter: 0.75rem; --page-title-top: 0.25rem; --page-title-gap: 0.75rem; }
