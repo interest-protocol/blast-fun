@@ -37,7 +37,8 @@
   @media (forced-colors: active) {
     .wrap .phoneMenu nav a[aria-current] { outline: .125rem solid Highlight; outline-offset: -.125rem; }
   }
-  .identity .doors, .wrap:has(.phoneMenu):has([aria-label="Profile tools"]) .identity { display: none; }
+  /* Only the phone layout replaces the cover and identity with the active tool. */
+  .identity .doors, .wrap:has(.phoneMenu):has([aria-label="Profile tools"]) > :is(.identity, img) { display: none; }
   .identity { grid-template-columns: auto minmax(0,1fr); column-gap: .75rem; align-items: center; }
   .portrait { align-self: center; }
   .identity .who { grid-area: 1 / 2; margin: 0; }

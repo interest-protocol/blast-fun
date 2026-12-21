@@ -67,13 +67,16 @@ test("a menu page opens at the top and Profile keeps its place; nothing scrolls 
     await act(async () => root.render(
       <AppRouterContext value={router}><PathnameContext value="/@kai"><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
         <QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "token"}>
-          <ProfileScreen data={{ own: true, pnl: { status: "loading" } }} nowMs={0} onEdit={noop} onShare={noop} profile={KAI} sheet={<span key="kai" />} />
+          <ProfileScreen data={{ own: true, pnl: { status: "loading" } }} nowMs={0} onEdit={noop} onShare={noop} profile={{ ...KAI, cover_url: "https://media.blast.fun/social-covers/kai.webp" }} sheet={<span key="kai" />} />
         </SocialViewerProvider></QueryProvider>
       </PresetPrefsProvider></PathnameContext></AppRouterContext>,
     ));
+    const cover = host.querySelector('[data-profile-board] > article > img');
+    assert.ok(cover);
     for (const hash of ["#history", "", "#settings", "#history", ""]) {
       scrolls.length = 0;
       await act(async () => { window.history.replaceState(null, "", "/@kai" + hash); window.dispatchEvent(new window.Event("hashchange")); });
+      assert.equal(host.querySelector('[data-profile-board] > article > img'), cover, "the cover stays mounted across profile tools");
       // A menu page opens at the top; Profile stays where the reader left it (Back restores it natively).
       if (hash) assert.deepEqual(scrolls.at(-1), { top: 0, behavior: "instant" }, `top of the page after ${hash}`);
       else assert.equal(scrolls.length, 0, "returning to Profile does not scroll");
