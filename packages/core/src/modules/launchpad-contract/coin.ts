@@ -41,8 +41,12 @@ export type CoinSummary = Readonly<{
   quoteDecimals: number | null;
   creator: string | null;
   creatorSource: "address" | "claim" | null;
-  /** The public wallet that published the launch ticket. */
+  /** Original launch sender. Use only for launch history. */
   launcher?: string | null;
+  ticketCreator?: string | null;
+  feeCapOwner?: string | null;
+  /** Current fee developer. A known null must never fall back to the launcher. */
+  dev?: string | null;
   currentPool: string;
   pools: readonly string[];
   supply: bigint;
@@ -187,6 +191,9 @@ export function parseCoinSummary(body: unknown, coinType: string, launchId?: str
     creator: coin.creator as string | null,
     creatorSource: coin.creator_source as CoinSummary["creatorSource"],
     launcher: matchesSchema(launcherSchema, coin.launcher) ? coin.launcher : null,
+    ticketCreator: matchesSchema(launcherSchema, coin.ticket_creator) ? coin.ticket_creator : null,
+    feeCapOwner: matchesSchema(launcherSchema, coin.fee_cap_owner) ? coin.fee_cap_owner : null,
+    dev: matchesSchema(launcherSchema, coin.dev) ? coin.dev : null,
     currentPool: poolKey(coin.current_pool, "current_pool"),
     pools: coin.pools.map((key, index) => poolKey(key, `pools[${index}]`)),
     supply: parseAtomic(coin.supply, "supply", 64),
