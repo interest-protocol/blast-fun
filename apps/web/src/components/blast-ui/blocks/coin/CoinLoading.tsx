@@ -49,8 +49,9 @@ export function TradeLoading() {
 }
 
 // The responsive portal takes over on hydration. Show one fallback until its interactive ticket is ready.
-export function TradeBoundary({ children, fallback = <TradeLoading /> }: Readonly<{ children: ReactNode; fallback?: ReactNode }>) {
-  return <ClientOnly fallback={fallback}><Suspense fallback={fallback}>{children}</Suspense></ClientOnly>;
+export function TradeBoundary({ children, fallback }: Readonly<{ children: ReactNode; fallback?: ReactNode }>) {
+  const placeholder = fallback === undefined ? <TradeLoading /> : fallback;
+  return <ClientOnly fallback={placeholder}><Suspense fallback={placeholder}>{children}</Suspense></ClientOnly>;
 }
 
 export function TradeDockLoading({ checks }: Readonly<{ checks: boolean }>) {
