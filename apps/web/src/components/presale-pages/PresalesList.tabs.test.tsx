@@ -67,13 +67,21 @@ test("each section selects immediately, owns its loading panel, then shows its e
     const tab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent?.startsWith(label))!;
     await act(async () => tab.click());
     const panel = assertSelected(label);
-    assert.ok(panel.querySelector('[aria-label="Loading presales"]'), `${label} owns its loading indicator`);
+    const layout = container.querySelector('[aria-label="Result layout"]');
+    assert.ok(layout);
+    const pendingRows = panel.querySelector('[aria-label="Loading presales"]');
+    assert.ok(pendingRows, `${label} owns its loading indicator`);
+    assert.equal(pendingRows.querySelectorAll(':scope > [aria-hidden="true"]').length, 6);
+    assert.equal(panel.querySelector("[data-empty-state]"), null);
+    assert.equal(pendingRows.querySelector(".sr-only")?.textContent, "Loading presales");
     assert.equal(panel.querySelector('[aria-busy="true"]')?.id, "plist");
     await act(async () => {
       pending.resolve(Response.json({ ...fixtureList(status, sort), presales: [], status_counts: { live: 0, upcoming: 0, ended: 0 } }));
       await new Promise(resolve => setTimeout(resolve, 30));
     });
+    assert.equal(container.querySelector('[aria-label="Result layout"]'), layout, "the toolbar stays put after an empty response");
     assert.ok(assertSelected(label).textContent?.includes(message), `${label} owns its empty result`);
+    assert.ok(panel.querySelector('[data-empty-state] [aria-hidden="true"] svg'));
     assert.equal(panel.querySelector('[aria-busy="true"]'), null);
     if (status === "live" || status === "upcoming") {
       assert.doesNotMatch(panel.textContent ?? "", /Browse (live|upcoming) presales/);

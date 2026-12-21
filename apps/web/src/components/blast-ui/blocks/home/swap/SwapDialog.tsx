@@ -19,7 +19,7 @@ import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogBack, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
-import { LoadingIndicator } from "../../../LoadingIndicator.tsx";
+import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { SkeletonText } from "../../../Skeleton.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
@@ -108,7 +108,14 @@ export type SwapDialogView = Readonly<{
   announce: string;
 }>;
 
+export type PickerFeedback = Readonly<{
+  fetching: boolean;
+  message: string | null;
+  retry: () => void;
+}>;
+
 export type SwapDialogProps = Readonly<{
+  pickerFeedback?: PickerFeedback;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   view: SwapDialogView;
@@ -187,7 +194,7 @@ export function SwapDialog({ open, onOpenChange, view, ...on }: SwapDialogProps)
         />
         <div className={styles.step} ref={bindViewport}>
           {view.picker ? (
-            <PickerStep onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} onTrendingRetry={on.onTrendingRetry} picker={view.picker} queryRef={queryRef} />
+            <PickerStep feedback={on.pickerFeedback} onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} onTrendingRetry={on.onTrendingRetry} picker={view.picker} queryRef={queryRef} />
           ) : (
             <FormStep lineId={lineId} on={on} payId={payId} payRef={payRef} view={view} />
           )}
@@ -325,7 +332,8 @@ function browseView(picker: SwapPicker, shownScope: PickerScope, browsing: boole
   };
 }
 
-function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, queryRef }: Readonly<{
+function PickerStep({ picker, feedback, onQuery, onQueryEnter, onTrendingRetry, onChoose, queryRef }: Readonly<{
+  feedback?: PickerFeedback;
   picker: SwapPicker;
   onQuery: (query: string) => void;
   onQueryEnter: () => void;
@@ -339,6 +347,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
   const browsing = !picker.query.trim();
   const shownScope = browsing ? scope : "all";
   const { hot, groups, hotTitle, replacedTrending } = browseView(picker, shownScope, browsing);
+  const noRows = !groups.length && !hot.length;
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0;
   }, [picker.query, shownScope]);
@@ -349,7 +358,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
   };
   return (
     <div className={clsx("sw-pk", styles.picker)}>
-      <FieldBox className={kitSlots.swapSearch} element="div" size="md">
+      <FieldBox className={kitSlots.swapSearch} element="div" size="md" surface="toolbar">
         <FieldBoxIcon htmlFor={queryId}><SearchIcon /></FieldBoxIcon>
         <FieldBoxInput aria-label="Search coins" autoComplete="off" id={queryId} onChange={(event) => onQuery(event.target.value)} onKeyDown={onKeyDown}
           placeholder="Search coins" ref={queryRef} spellCheck={false} value={picker.query} />
@@ -374,7 +383,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
           : null}
         {groups.map((group) => (
           <section aria-label={group.title} className="sw-g" key={group.id}>
-            {browsing ? (
+            {browsing && group.rows.length > 0 ? (
               <h3 className="sw-gh">
                 {group.id === "trending" || group.id === "recent" || group.id === "yours" ? <GroupIcon group={group.id} /> : null}
                 {group.title}
@@ -398,16 +407,37 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
             ))}
           </section>
         ))}
-        {browsing && groups.length === 0 && hot.length === 0 ? <EmptyState compact icon={<WalletIcon />} role="status" title="No eligible coins"
-          action={scope !== "all" && <KitButton onClick={() => setScope("all")} size="lg">Show all coins</KitButton>}>
-          Try a different group or search by ticker.
-        </EmptyState> : null}
-        {picker.empty ? <EmptyState compact icon={<SearchIcon />} role="status" title="No matching coins"
-          action={<KitButton onClick={() => { onQuery(""); queryRef.current?.focus(); }} size="lg">Clear search</KitButton>}>
-          Try a ticker or a name.
-        </EmptyState> : null}
+        {noRows || (!browsing && feedback?.message) ? (
+          <PickerStatus empty={picker.empty} feedback={feedback} scope={browsing ? shownScope : "search"} onReset={() => {
+            if (browsing) setScope("all");
+            else { onQuery(""); queryRef.current?.focus(); }
+          }} />
+        ) : null}
       </div>
     </div>
+  );
+}
+
+function PickerStatus({ empty, feedback, scope, onReset }: Readonly<{
+  empty: boolean;
+  feedback?: PickerFeedback;
+  scope: PickerScope | "search";
+  onReset: () => void;
+}>) {
+  const searching = scope === "search";
+  const waiting = searching ? !empty : scope !== "trending" && !!feedback;
+  if (waiting && feedback?.message) return (
+    <div className="sw-none">
+      <div role="alert"><DiagnosticText message={feedback.message} /></div>
+      <KitButton onClick={feedback.retry} size="sm" status={feedback.fetching ? "busy" : "idle"}>Try again</KitButton>
+    </div>
+  );
+  if (waiting) return <SkeletonRows count={3} label={searching ? "Searching coins" : "Loading markets"} />;
+  return (
+    <EmptyState compact icon={searching ? <SearchIcon /> : <WalletIcon />} role="status" title={searching ? "No matching coins" : "No eligible coins"}
+      action={scope !== "all" && <KitButton onClick={onReset} size="lg">{searching ? "Clear search" : "Show all coins"}</KitButton>}>
+      {searching ? "Try a ticker or a name." : "Try a different group or search by ticker."}
+    </EmptyState>
   );
 }
 
@@ -423,7 +453,9 @@ function TrendingPickerFeedback({ feedback, hasRows, onRetry }: Readonly<{
   if (message !== lastMessage) setLastMessage(message);
 
   if (message === null) return fetching && !hasRows ? (
-    <div className="k-spinrow"><LoadingIndicator label="Loading Trending coins" /></div>
+    <div aria-busy="true" aria-label="Loading Trending" role="status">
+      <HotCoins coins={[]} loading title="Trending" />
+    </div>
   ) : null;
   return (
     <div className="sw-none">

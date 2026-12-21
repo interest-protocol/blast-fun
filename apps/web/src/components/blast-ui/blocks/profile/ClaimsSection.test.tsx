@@ -9,7 +9,7 @@ const { ClaimsSection, ClaimsSummary, ClaimsTallyProvider } = await import("./Cl
 
 afterEach(() => { document.body.innerHTML = ""; });
 
-async function render(ready: Readonly<Record<string, number>>) {
+async function render(ready: Readonly<Record<string, number | undefined>>) {
   const container = document.createElement("div");
   document.body.append(container);
   await act(async () => createRoot(container).render(
@@ -20,6 +20,22 @@ async function render(ready: Readonly<Record<string, number>>) {
   ));
   return container;
 }
+
+test("the claim tally waits for section reports and pending reads before showing a confirmed zero", async () => {
+  for (const ready of [{}, { presale: 0, fees: undefined }]) {
+    const container = await render(ready);
+    const line = container.querySelector('[aria-live="polite"]');
+    assert.match(line!.textContent!, /Checking your claims/);
+    assert.doesNotMatch(line!.textContent!, /Nothing to claim/);
+  }
+  const complete = await render({ presale: 0, fees: 0 });
+  assert.match(complete.querySelector('[aria-live="polite"]')!.textContent!, /Nothing to claim right now/);
+});
+
+test("a known claim remains visible while other sections are pending", async () => {
+  const container = await render({ presale: 1, fees: undefined });
+  assert.match(container.textContent!, /1 ready to claim/);
+});
 
 test("one section ready: the line says how many and the section's header says where, with no chip repeating it", async () => {
   const container = await render({ fees: 2 });

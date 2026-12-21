@@ -220,12 +220,13 @@ function BrowsingHistory({ tab, search }: Readonly<{ tab: Tab; search: string }>
   </>;
 }
 
-export function HistoryScreen({ embedded, exportAction, transactions }: Readonly<{
-  embedded: boolean; exportAction: ReactNode; transactions: ReactNode;
+export function HistoryScreen({ exportAction, transactions, initialTab = "transactions" }: Readonly<{
+  initialTab?: "coins" | "transactions";
+  exportAction: ReactNode; transactions: ReactNode;
 }>) {
-  const [tab, setTab] = useState<HistoryTab>(embedded ? "transactions" : "coins");
+  const [tab, setTab] = useState<HistoryTab>(initialTab);
   const [search, setSearch] = useState("");
-  return <section className={styles.page} data-embedded={embedded || undefined}>
+  return <section className={styles.page}>
     <PageHeader title="History" actions={tab === "transactions" ? exportAction :
       <TextField className={styles.search} type="search" aria-label="Search history" value={search} placeholder="Search history"
         onChange={event => setSearch(event.currentTarget.value)} />} />

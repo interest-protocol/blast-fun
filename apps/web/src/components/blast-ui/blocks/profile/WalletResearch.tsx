@@ -7,9 +7,12 @@ import type { PnlCard } from "./pnl-card.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { IntentLink } from "../../NavigationLink.tsx";
+import { EmptyState } from "../../EmptyState.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
 import { Seg } from "../../kit/Seg.tsx";
+import { SkeletonBox, SkeletonRegion, SkeletonText } from "../../Skeleton.tsx";
+import toolbar from "../../kit/Toolbar.module.css";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { receiptDay, utc } from "./wallet-research.ts";
 import { canCreatePnlCard, pnlFigure, pricedTotals, skipNote } from "./pnl-model.ts";
@@ -26,7 +29,7 @@ function Figure({ value }: Readonly<{ value?: string | null }>) {
 
 export function WalletChart({ daily, start }: Readonly<{ daily: readonly (string | null)[]; start: number }>) {
   const known = daily.flatMap(value => value === null ? [] : [Number(value)]);
-  if (known.length < 2) return <span className={styles.note}>Daily PnL unavailable</span>;
+  if (known.length < 2) return <div className={styles.chart}><span className={styles.chartNote}>Daily PnL unavailable</span></div>;
   const high = Math.max(0, ...known);
   const low = Math.min(0, ...known);
   const x = (index: number) => index * 300 / (daily.length - 1);
@@ -43,7 +46,7 @@ export function WalletChart({ daily, start }: Readonly<{ daily: readonly (string
           <title>{utc(start + i * 86_400_000) + " · " + pnlFigure(value).text}</title>
         </circle>)}
     </svg>
-    {daily.includes(null) && <span className={styles.note}>Gaps in daily PnL</span>}
+    {daily.includes(null) && <span className={styles.chartNote}>Gaps in daily PnL</span>}
   </div>;
 }
 
@@ -59,8 +62,7 @@ type RecordProps = Readonly<{
   retry: () => void;
 }>;
 
-function coverage(pnl: Omit<SocialPnl, "period"> | undefined) {
-  if (!pnl) return "Reading history…";
+function coverage(pnl: Omit<SocialPnl, "period">) {
   if (pnl.wallet_sync.status === "syncing") return "Updating history";
   if (pnl.wallet_sync.status === "stale") return "History delayed";
   if (!pnl.history_complete) return "Partial history";
@@ -73,10 +75,24 @@ function readyTotals(pnl: RecordProps["pnl"]) {
   return pnl.totals;
 }
 
+export function WalletFiguresSkeleton({ label, period = "all" }: Readonly<{ label: string; period?: ResearchPeriod }>) {
+  return <SkeletonRegion label={label} className={styles.summary}>
+    <div className={styles.performance}>
+      <div className={styles.headline}><SkeletonText>000000</SkeletonText></div>
+      {period !== "all" && <div className={styles.chart}><SkeletonBox className={styles.pendingChart} /></div>}
+    </div>
+    <div className={styles.split}>
+      <SkeletonText>0000000 000000</SkeletonText>
+      <SkeletonText>000000000 000000</SkeletonText>
+    </div>
+  </SkeletonRegion>;
+}
+
 function WalletFigures({ period, pnl, start, daily, failed }: RecordProps) {
-  const estimate = period === "all" && pnl && !failed ? pricedTotals(pnl) : null;
+  if (!pnl) return failed ? <span role="status">History unavailable</span> : <WalletFiguresSkeleton period={period} label="Loading wallet PnL" />;
+  const estimate = period === "all" && !failed ? pricedTotals(pnl) : null;
   const totals = estimate?.totals ?? readyTotals(pnl);
-  if (!totals) return <span role="status">{failed ? "History unavailable" : coverage(pnl)}</span>;
+  if (!totals) return <EmptyState className={styles.figureStatus} compact role="status" title={failed ? "History unavailable" : coverage(pnl)} />;
   return <>
     <div className={styles.performance}>
       <div className={styles.headline}>
@@ -94,6 +110,7 @@ function WalletFigures({ period, pnl, start, daily, failed }: RecordProps) {
 }
 
 function RecordDetails({ address, period, pnl, retry, daily, start, hidden }: RecordProps) {
+  if (!pnl && !hidden) return <div className={styles.pendingCutoff}><SkeletonText>Cutoff time · Fees &amp; details</SkeletonText></div>;
   const time = pnl?.wallet_sync.as_of_ms;
   return <details className={styles.facts}>
     <summary>{time ? receiptDay(time) + " " + utc(time).slice(11, 16) + " UTC" : "Cutoff unavailable"} · Fees &amp; details</summary>
@@ -119,10 +136,12 @@ export function WalletSummary(props: RecordProps) {
   return <section className={styles.summary} aria-label="Trading record">
     <div className={props.address ? styles.period : styles.line}>
       {!props.address && <strong>Blast PnL · USD</strong>}
-      <Seg aria-label="PnL period" items={periods} value={period} onValueChange={change} fit />
+      <Seg className={toolbar.control} aria-label="PnL period" items={periods} value={period} onValueChange={change} fit />
     </div>
     {props.address && <strong>Blast PnL · USD</strong>}
-    {hidden ? <ProfileListNote>Amounts hidden</ProfileListNote> : <WalletFigures {...props} />}
+    <div className={styles.figures} data-period={period}>
+      {hidden ? <ProfileListNote>Amounts hidden</ProfileListNote> : <WalletFigures {...props} />}
+    </div>
     {failed ? <KitButton size="sm" onClick={retry}>Try again</KitButton> : <RecordDetails {...props} />}
   </section>;
 }
@@ -147,7 +166,7 @@ function ResultCards({ pnl, period, address, callsign }: Results) {
   const days = period === "all" ? undefined : period === "1w" ? 7 : 30;
   const rows = pnl.assets.filter(asset => asset.basis_usd !== null && canCreatePnlCard(asset));
   if (pnl.wallet_sync.status !== "ready") return <p className={styles.empty}>Cards unavailable</p>;
-  if (!rows.length) return <p className={styles.empty}>No priced cards</p>;
+  if (!rows.length) return <EmptyState compact role="status" title="No priced cards" />;
   return <div className={styles.cards}>
     {rows.map(asset => <KitButton start wrap key={asset.launch_id ?? asset.presale_id} type="button" className={styles.card}
       aria-haspopup="dialog" disabled={!dialog || !name}
@@ -166,7 +185,7 @@ function ResultCards({ pnl, period, address, callsign }: Results) {
 export function WalletResults(props: Results) {
   const { pnl, cards, period } = props;
   if (cards) return <ResultCards {...props} />;
-  if (!pnl.assets.length) return <ProfileListNote>No tracked Blast positions.</ProfileListNote>;
+  if (!pnl.assets.length) return <EmptyState compact role="status" title="No tracked Blast positions" />;
   return <div className={styles.positions}>
     <div className={styles.columns}><span>Coin</span><span>Realized</span><span>{period === "all" ? "Open" : "Open Δ"}</span><span>PnL</span></div>
     {pnl.assets.map(asset => <IntentLink key={asset.launch_id ?? asset.presale_id} href={coinPagePath(asset.coin_type)} className={styles.columns}>

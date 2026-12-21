@@ -54,7 +54,8 @@ function recordHeader() {
         launch,
         balance: box("[data-header-balance]"),
         balanceFormat: visible("[data-header-balance]")?.textContent?.replace(/\d/g, "#") ?? "",
-        wallet: box("[data-header-wallet]"),
+        // Home's phone ticker leaves a single portfolio slot in the account group.
+        wallet: box("[data-shell-topbar][data-tape] [data-header-account] > :last-child") ?? box("[data-header-wallet]"),
         profile: box("[data-header-profile]"),
         photo: visible("[data-header-profile] img")?.getAttribute("src") ?? null,
         signIn,
@@ -194,9 +195,10 @@ function assertSignedInSlots(frame: "desktop" | "phone", settled: Frame) {
     }
     return;
   }
-  // Launch is the rail's pink 48 x 40 tile under the helmet; the header row holds the wallet and the account.
-  assert.equal(launch.height, 40);
-  assert.equal(launch.width, 48);
+  // The trading dock keeps Launch below the workspace on all routes.
+  assert.equal(launch.height, 36);
+  assert.ok(launch.width >= 96);
+  assert.ok(launch.y > wallet.y + wallet.height);
   const { balance } = settled;
   assert.ok(balance);
   for (const control of [balance, wallet]) {
@@ -397,23 +399,45 @@ test("Launch: an account read failure leaves the header aligned and retryable", 
   assertStable(await framesOf(page), settled, { signedInReload: true });
 });
 
+test("Notifications: Retry and the phone portfolio share one slot", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", path: "/notifications", signedIn: true, reducedMotion: true });
+  const portfolio = page.getByRole("button", { name: /^Portfolio/ }).filter({ visible: true }).first();
+  await portfolio.waitFor();
+  const settled = await portfolio.boundingBox();
+  await page.route("**/api/social/me", (route) => route.fulfill({
+    status: 503,
+    json: { error: { code: "service_unavailable" } },
+  }), { times: 1 });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const retry = page.getByRole("button", { name: "Retry loading account" });
+  await retry.waitFor();
+  assertBox(await retry.boundingBox(), settled, "Retry account");
+  await retry.click();
+  await portfolio.waitFor();
+  assertBox(await portfolio.boundingBox(), settled, "Portfolio after retry");
+});
+
 test("Home: keyboard menus restore focus and a long wallet label stays in its slot", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", path: "/", signedIn: true, reducedMotion: true });
   await page.evaluate(recordHeader);
   const settled = await settledFrame(page);
-  // Hover and keyboard focus open the rail, so the Launch tile only widens: it keeps its place and height.
+  const rail = page.locator("[data-shell-rail]:visible");
+  const railBox = await rail.boundingBox();
+  assert.equal(railBox?.width, 64);
   const launch = page.locator("[data-header-launch]:visible");
-  const heldInPlace = (actual: Box | null, description: string) => {
-    assert.ok(actual && settled.launch, description + ": both boxes must exist");
-    for (const key of ["x", "y", "height"] as const) assert.ok(Math.abs(actual[key] - settled.launch[key]) <= 1, `${description} ${key}: ${actual[key]} vs ${settled.launch[key]}`);
-    assert.ok(actual.width >= settled.launch.width - 1, description + " width");
-  };
+  const home = rail.getByRole("link", { name: "Home", exact: true });
+  await home.hover();
+  await nextPaint(page);
+  assertBox(await rail.boundingBox(), railBox, "Rail on hover");
   await launch.hover();
   await nextPaint(page);
-  heldInPlace(await launch.boundingBox(), "Launch on hover");
+  assertBox(await launch.boundingBox(), settled.launch, "Launch on hover");
   await page.keyboard.press("Tab");
+  await home.focus();
+  await nextPaint(page);
+  assertBox(await rail.boundingBox(), railBox, "Rail on keyboard focus");
   await launch.focus();
-  heldInPlace(await launch.boundingBox(), "Launch on keyboard focus");
+  assertBox(await launch.boundingBox(), settled.launch, "Launch on keyboard focus");
 
   const wallet = page.locator("button[data-header-wallet]:visible");
   await wallet.and(page.locator(account)).waitFor();
@@ -451,7 +475,10 @@ test("Launch keeps the selected wallet when switching to the phone header", asyn
   assert.equal(summaries, 0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("[data-header-launch]:visible > span.tab-ln-c").waitFor({ timeout: 30_000 });
-  await page.locator("button[data-header-wallet]:visible").waitFor({ timeout: 30_000 });
+  const bar = page.locator("header[data-tape]:visible");
+  await bar.locator("[data-home-live-trade]").waitFor();
+  await bar.getByRole("button", { name: /^Portfolio/ }).waitFor();
+  assert.equal(await bar.locator("[data-header-wallet]").count(), 0, "wallet switching lives in Profile, as on Home");
   assert.equal(summaries, 0, "the phone frame also reads only the selected wallet");
 });
 
@@ -459,7 +486,7 @@ for (const frame of ["desktop", "phone"] as const) {
   test(frame + ": Home: the account menu opens the verified profile and returns without a reload", async (t) => {
     const home = await openHome(t, { frame, signedIn: true });
     const { page } = home;
-    const link = page.locator(`a[href="/@${VIEWER.callsign}"]:visible`).filter({ hasText: "Profile" });
+    const link = page.locator(`a[href="/@${VIEWER.callsign}"][aria-label^="Your profile,"]:visible`).filter({ hasText: "@" + VIEWER.callsign });
     assert.equal(await link.count(), 0, "the closed menu keeps the profile link off the board");
     await home.row("MOON").waitFor();
     if (frame === "phone") {
@@ -478,11 +505,15 @@ for (const frame of ["desktop", "phone"] as const) {
       if (combinedSummary(new URL(request.url()))) combinedSummaries += 1;
     });
     const pnlReads: string[] = [];
-    const walletPnl = "/api/social/me/pnl?wallet=" + VIEWER.address;
+    const walletPnl = "/api/social/me/pnl?markets=live&wallet=" + VIEWER.address;
+    const portfolioPnl = "/api/social/me/pnl?markets=live&card=portfolio";
+    const multipleWallets = viewerAccount().wallets.length > 1;
+    const warmPnl = multipleWallets ? portfolioPnl : walletPnl;
     await page.route((url) => url.pathname === "/api/social/me/pnl", async (route) => {
       const url = new URL(route.request().url());
       pnlReads.push(url.pathname + url.search);
-      await route.fulfill({ json: { ...PROFILE_PNL, wallet: VIEWER.address } });
+      const scope = url.searchParams.has("card") ? { card: "portfolio" } : { wallet: VIEWER.address };
+      await route.fulfill({ json: { ...PROFILE_PNL, ...scope } });
     });
     // Hold the destination so a request started only on profile mount cannot pass.
     const release = Promise.withResolvers<void>();
@@ -498,7 +529,7 @@ for (const frame of ["desktop", "phone"] as const) {
       const [response] = await Promise.all([positions, page.locator(account).click({ timeout: 30_000 })]);
       assert.equal(response.status(), 200, "the menu starts the owner's profile read before navigation");
       assert.deepEqual(pnlReads, [], "opening a menu alone does not fetch private PnL");
-      await Promise.all([page.waitForRequest((request) => request.url().endsWith(walletPnl)), link.click()]);
+      await Promise.all([page.waitForRequest((request) => request.url().endsWith(warmPnl)), link.click()]);
     } finally {
       release.resolve();
     }
@@ -511,7 +542,7 @@ for (const frame of ["desktop", "phone"] as const) {
     }
     assert.equal(new URL(page.url()).pathname, `/@${VIEWER.callsign}`);
     await page.getByText("Realized −$130.00", { exact: true }).first().waitFor({ timeout: 30_000 });
-    assert.deepEqual(pnlReads, [walletPnl], "the destination reuses the owner's navigation read");
+    assert.deepEqual(pnlReads, multipleWallets ? [portfolioPnl, walletPnl] : [walletPnl], "Profile reuses the warm read and verifies the selected wallet once");
     if (frame === "phone") {
       const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
       const title = await page.getByRole("heading", { level: 1, name: VIEWER.displayName }).boundingBox();

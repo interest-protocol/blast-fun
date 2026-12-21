@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { DEFAULT_NOTIFICATION_PREFERENCES, type SocialSettingsResponse } from "@blast/core/modules/social/contracts/settings.ts";
 
+import { HomeAppearanceMenu, PaletteName } from "#web/components/blast-ui/controls.ts";
 import { LinkWalletSheet } from "./LinkWalletSheet";
 import { SettingsView, type SettingsViewProps } from "./SettingsView";
 
@@ -26,8 +27,8 @@ const WALLETS = [
 ];
 const noop = () => undefined;
 
-function view(props: Partial<SettingsViewProps> = {}): string {
-  return renderToStaticMarkup(
+function view(props: Partial<SettingsViewProps> = {}, palette?: string | null): string {
+  const settings = (
     <SettingsView
       callsign="kaimoreno"
       celebrate
@@ -46,9 +47,21 @@ function view(props: Partial<SettingsViewProps> = {}): string {
       settings={SETTINGS}
       wallets={WALLETS}
       {...props}
-    />,
+    />
   );
+  return renderToStaticMarkup(palette === undefined ? settings : (
+    <HomeAppearanceMenu value={noop}>
+      <PaletteName value={palette}>{settings}</PaletteName>
+    </HomeAppearanceMenu>
+  ));
 }
+
+test("Settings opens the same picker as Home and reflects the selected palette", () => {
+  const html = view({}, "Blast Original");
+  assert.match(html, /aria-haspopup="dialog"[^>]*aria-label="Theme, Blast Original"[^>]*>Blast Original<\/button>/);
+  assert.doesNotMatch(html, /aria-label="Theme"[^>]*role="group"/);
+  assert.match(view({}, null), /aria-label="Theme"[^>]*><span aria-hidden="true" class="text">/);
+});
 
 const headings = (html: string) => [...html.matchAll(/<h2 class="label" id="[^"]+">([^<]+)<\/h2>/g)].map((match) => match[1]);
 const ORDER = ["Wallets", "Appearance", "Notifications", "Transactions", "Account"];
@@ -67,7 +80,7 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
     ["Celebrations", "true"],
     ["Transaction delay", "false"],
   ]);
-  // The board's Theme row: its label, then the shared segmented control.
+  // Without a shell (the standalone preview), keep the device theme control.
   assert.match(html, /<b>Theme<\/b><\/span><div aria-label="Theme" class="seg" role="group">/);
   // Everything is public and Blast mode is gone: no privacy group, no trade confirmation.
   assert.doesNotMatch(html, /Public portfolio|Private account|Confirm Blast mode trades|>Privacy</);
@@ -104,8 +117,9 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
   assert.match(loading, /<section aria-busy="true" aria-labelledby="settings-transactions"/);
   assert.deepEqual(headings(loading), ORDER);
   assert.deepEqual(switches(loading), [["Show trader names", "true"], ["Celebrations", "true"]]);
-  assert.equal((loading.match(/aria-hidden="true" class="text"/g) ?? []).length, 3);
-  assert.match(loading, /skeleton fieldSize/);
+  assert.equal((loading.match(/class="box switchSize"/g) ?? []).length, 4);
+  assert.match(loading, /box fieldSize/);
+  assert.match(loading, /class="k-sw settings"/);
   const error = view({ mode: "error", settings: null });
   assert.match(error, /role="alert"><p class="title">Your settings couldn’t load<\/p><p class="body">Nothing was changed\. Check your connection, then try again\. Code: request_failed\.<\/p><div class="action"><button type="button"[^>]*>Try again<\/button>/);
   assert.deepEqual(headings(error), ORDER);

@@ -13,6 +13,7 @@ import { useTapeNames } from "../buy-alerts/tape-names.ts";
 import { tickerTrade } from "./phone-home-model.ts";
 import type { HomeTickerTrade } from "./use-home-board.ts";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
+import { ListIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -99,7 +100,7 @@ function HomeRankings({ trading, nowMs, strip, live }: Rankings & Strip) {
       </PaidTrending>
       {shown === latest && (page.failed || (pending && page.retry) ? <KitButton variant="text" type="button"
         disabled={page.waiting || page.pending} onClick={() => void page.refetch()}>Retry Top 10</KitButton>
-        : !leaders.length && (page.loading || pending ? <StripSkeleton /> : <span role="status">No trending coins</span>))}
+        : !leaders.length && (page.loading || pending ? <StripSkeleton /> : <span className={styles.rankEmpty} role="status"><ListIcon />No trending coins</span>))}
   </nav>;
 }
 
@@ -176,7 +177,8 @@ function RecentBuys({ trades, live, nowMs }: Readonly<{ trades: readonly HomeTic
     <nav aria-label="Recent buys" tabIndex={-1} ref={strip} className={clsx(styles.rankStrip, styles.buys)} {...controls}>
       {!rows.length && (read.isError
         ? <KitButton variant="text" type="button" onClick={() => void read.refetch()}>Retry recent buys</KitButton>
-        : <StripSkeleton buys />)}
+        : read.isPending ? <StripSkeleton buys />
+          : <span className={styles.rankEmpty} role="status"><ListIcon />No recent buys</span>)}
       {rows.map((row) => {
         const key = tradeKey(row);
         return inactive.has(key) ? <span key={key} className={styles.rankItem} inert />

@@ -15,9 +15,28 @@ import { fixtureDetail, fixtureId } from "../../../../../packages/core/test/fixt
 import { PresalesLoading } from "#web/components/presale-pages/PresalesLoading.tsx";
 import { SaleLoading } from "#web/components/presale-pages/SaleLoading.tsx";
 import { HomeRailLoading } from "#web/components/social/happening/HomeRailLoading.tsx";
+import WalletLoading from "#web/app/(app)/(social)/wallet/[address]/loading.tsx";
 import { ProfileLoading } from "#web/app/(app)/(social)/crew/_profile/ProfileLoading.tsx";
 import { FeedSkeleton } from "#web/components/social/FeedSkeleton.tsx";
 import { PostLoading } from "#web/components/social/post/PostLoading.tsx";
+import { TelegramPanel } from "./TelegramPanel.tsx";
+
+test("Telegram reserves the account details and action without offering a connection during a read", () => {
+  const pending = JSDOM.fragment(renderToStaticMarkup(<TelegramPanel step="loading" />));
+  assert.equal(pending.querySelector("h1")?.textContent, "Blast on Telegram");
+  assert.ok(pending.querySelector('[aria-busy="true"][aria-label="Checking your account"]'));
+  assert.equal(pending.querySelector("button, a"), null);
+});
+
+test("the pending wallet reserves its trading record and trades without account actions or follower counts", () => {
+  const html = renderToStaticMarkup(<WalletLoading />);
+  const selected = JSDOM.fragment(html).querySelector('[aria-label="PnL period"] [aria-checked="true"]');
+  assert.equal(selected?.textContent, "30D");
+  assert.match(html, /Loading wallet PnL/);
+  assert.match(html, /Loading trades/);
+  assert.match(html, /<article inert="" aria-busy="true"/);
+  assert.doesNotMatch(html, /followers|following|retry status|edit profile|0 trades/i);
+});
 
 const renderProfile = (viewer: string, callsign: string) =>
   renderToStaticMarkup(
@@ -62,7 +81,8 @@ test("profile loading preserves the destination's own and other-account headers 
   for (const [page, active] of [[own, "Positions"], [other, "Trades"]] as const) {
     assert.deepEqual(labels(page, '[role="tab"]'), ["Positions", "Trades", "Cards", "Launches", "Calls"]);
     assert.deepEqual(labels(page, '[role="tab"][aria-selected="true"]'), [active]);
-    assert.equal(page.querySelector('[role="tabpanel"]')?.textContent, "Reading " + active.toLowerCase() + "…");
+    const pending = active === "Positions" ? "Loading positions" : "Loading sales";
+    assert.ok(page.querySelector(`[role="tabpanel"] [aria-label="${pending}"]`));
   }
   const menu = 'nav[aria-label="Account"]';
   assert.deepEqual(labels(own, menu + " a"), ["Profile", "History", "Presales", "Theses", "Claims", "Vesting", "Invites", "Settings"]);
@@ -85,7 +105,15 @@ test("presales loading follows the destination's calendar and status query", () 
   const calendar = at("view=calendar");
   assert.doesNotMatch(calendar, /aria-label="Status"/);
   assert.match(calendar, /aria-label="Loading scheduled presales"/);
-  assert.doesNotMatch(calendar, /class="[^"]*cal-item/);
+  const schedule = JSDOM.fragment(calendar);
+  assert.ok(schedule.querySelector('.cal-events[aria-busy="true"] > .cal-item[aria-hidden="true"]'));
+  assert.equal(schedule.querySelector("a.cal-item"), null);
+  const list = JSDOM.fragment(at("layout=list"));
+  assert.ok(list.querySelector('.rows2[aria-busy="true"] > .srow2[aria-hidden="true"] .sr-back'));
+  assert.equal(list.querySelector(".presale-grid, a.srow2"), null);
+  const upcoming = JSDOM.fragment(at("status=upcoming"));
+  assert.ok(upcoming.querySelector('.presale-grid[aria-busy="true"] > .presale-tile[aria-hidden="true"] .tile-cover'));
+  assert.equal(upcoming.querySelector(".tile-progress, a.tile-link"), null);
   const ended = at("status=ended&sort=best");
   assert.match(ended, /role="tab"[^>]*aria-selected="true"[^>]*>Ended</);
   assert.match(ended, /aria-label="Filters, Best since launch"/);

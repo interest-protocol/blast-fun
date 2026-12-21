@@ -242,6 +242,9 @@ test("a fixed-zero holding never requests a quote or erases the priced portfolio
     { ...COIN, coin_type: "empty", balance: "0", value_usd: "0.00" },
   ];
   const portfolio = { ...PORTFOLIO, coins: [COIN, ...fixed] };
+  assert.deepEqual(portfolioPriceCoins(null, key), [], "no subscriptions for a closed portfolio and hidden quote");
+  assert.deepEqual(portfolioPriceCoins(null, key, true), [SUI_COIN_TYPE], "only SUI for the desktop quote");
+  assert.deepEqual(portfolioPriceCoins(portfolio, key, true), portfolioPriceCoins(portfolio, key), "the quote shares the holdings stream");
   assert.deepEqual(portfolioPriceCoins(portfolio, key), [SUI_COIN_TYPE, STONE].sort());
   for (const coin of fixed) {
     for (const price of [null, 100]) {

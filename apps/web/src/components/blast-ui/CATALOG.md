@@ -280,7 +280,7 @@ The one Blast 404, for every route that can miss: the root layout's catch-all, t
 
 [PageHeader.tsx](PageHeader.tsx) · examples [PageHeader.example.tsx](PageHeader.example.tsx) · `/dev/ui#PageHeader`
 
-A page's header (`.phead`): the title on the left and the page's actions on the right.
+Page titles and actions share the same type scale and spacing on every tool.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2045,6 +2045,7 @@ Home's Search launcher and centered results dialog.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `desktop-tab-order` | Reorder Home tabs from another page | desktop |
 | `desktop-tabs` | List row (board) | desktop |
 | `desktop-tabs-held-order` | Positions selected and Display open | desktop |
 | `desktop-tabs-grid-filtered` | List row on Trending, grid view, a range set, Posts has news | desktop |
@@ -2135,7 +2136,7 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 
 [blocks/home/phone/PhoneHeader.tsx](blocks/home/phone/PhoneHeader.tsx) · examples [blocks/home/phone/PhoneHeader.example.tsx](blocks/home/phone/PhoneHeader.example.tsx) · `/dev/ui#blocks/home/phone/PhoneHeader`
 
-The shared mobile 60 px header (`header.bar`): the helmet home and the wallet pill with today's move when signed in, or Sign in for guests.
+The shared mobile 48 px header (`header.bar`): the helmet home and the wallet pill with today's move when signed in, or Sign in for guests.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2143,7 +2144,7 @@ The shared mobile 60 px header (`header.bar`): the helmet home and the wallet pi
 | `phone-header-portfolio` | Portfolio value and 24h change, partial prices, missing change, unavailable and hidden | phone |
 | `phone-header-down` | Header, a red day | phone |
 | `phone-header-worst` | Worst case: a nine-figure wallet, a nine-figure day, no day read yet | phone |
-| `phone-header-switcher` | Header with the wallet switcher: loading, a short total, a long total, a nine-figure total | phone |
+| `phone-header-switcher` | Header with a pending balance, a buy, a sell and a nine-figure total | phone |
 | `phone-header-signed-out` | Header, signed out | phone |
 
 ### PhoneListCard
@@ -2595,6 +2596,7 @@ Launch market caps and required funds.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `leaderboard-trades-loading` | Loading trade history | both |
 | `leaderboard-trades` | Wallet with no realized sales | both |
 | `leaderboard-trades-account` | Account’s closed trades | both |
 
@@ -2718,6 +2720,7 @@ The list itself: the rows this page shows, then its own end.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `positions-loading` | Loading positions | both |
 | `positions-search` | Search, small holdings, verified checks and coin addresses | both |
 | `positions-owner` | Your rows: press one to open the position | both |
 | `positions-long-figures` | Long figures and tickers: Sell and the values hold their columns at 320 px | both |
@@ -2819,6 +2822,17 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | `profile-pnl-error` | Record unavailable | both |
 | `profile-pnl-zero` | Break even | both |
 
+### ReceiptSkeleton
+
+[blocks/profile/ReceiptSkeleton.tsx](blocks/profile/ReceiptSkeleton.tsx) · examples [blocks/profile/ReceiptSkeleton.example.tsx](blocks/profile/ReceiptSkeleton.example.tsx) · `/dev/ui#blocks/profile/ReceiptSkeleton`
+
+Once the cutoff arrives the real source picker stays usable while receipts load.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `receipt-source-loading` | Wallet filters and receipts | both |
+| `receipt-rows-loading` | Receipts with the picker already visible | both |
+
 ### RecordGroup
 
 [blocks/profile/RecordGroup.tsx](blocks/profile/RecordGroup.tsx) · examples [blocks/profile/RecordGroup.example.tsx](blocks/profile/RecordGroup.example.tsx) · `/dev/ui#blocks/profile/RecordGroup`
@@ -2883,6 +2897,7 @@ Each row is an indexed fill.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `wallet-summary-loading` | Loading wallet PnL | both |
 | `wallet-summary` | One week of Blast trades | both |
 | `wallet-chart` | Missing daily price | both |
 | `wallet-results` | Results by coin | both |

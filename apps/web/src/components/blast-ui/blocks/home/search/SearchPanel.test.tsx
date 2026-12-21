@@ -118,3 +118,21 @@ test("only the registered FAITH result shows the community mark", async (t) => {
   assert.equal(other!.querySelector(".coinVerified"), null);
   assert.equal(container.querySelector('[aria-label="Known deployer"]'), null);
 });
+
+test("late Hot cards reserve space without displacing the first selectable result", async t => {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(() => act(() => root.unmount()));
+  const alice: SearchPanelRow = { key: "alice", name: "Alice", sub: "@alice", label: "Alice", href: "/alice", face: { kind: "person", name: "Alice" } };
+  const render = (typed: boolean) => act(() => root.render(
+    <SearchPanel listId="search" topic="all" topicKeys={{ all: "1", coins: "2", people: "3", posts: "4" }}
+      groups={[{ id: "people", title: "People", rows: [alice] }]} active={0} hotPending typed={typed} onTopic={() => {}} onActive={() => {}} onOpen={() => {}} />,
+  ));
+  await render(false);
+  assert.ok(container.querySelector('[role="listbox"][aria-busy="true"] [inert].k-sk-visual'));
+  assert.equal(container.querySelectorAll('[role="option"]').length, 1);
+  assert.equal(container.querySelector("#search-o-0")?.getAttribute("aria-label"), "Alice");
+  await render(true);
+  assert.equal(container.querySelector(".k-sk-visual"), null);
+  assert.equal(container.querySelector('[role="listbox"]')?.getAttribute("aria-busy"), null);
+});

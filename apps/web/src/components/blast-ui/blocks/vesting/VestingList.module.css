@@ -98,26 +98,34 @@
 }
 
 .filters, .options { display: flex; align-items: center; gap: .5rem; }
-.filters { --toolbar-control-height: 2.75rem; margin-bottom: 1rem; flex-wrap: wrap; gap: .75rem; }
+.filters { margin-bottom: 1rem; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
 .search { margin-left: auto; width: min(100%, 20rem); }
-.search > div { padding-inline: 0; gap: 0; }
-.search input { min-width: 0; }
-.options > button { min-height: 2.75rem; }
+.search > div > button:first-child { margin-inline-start: -.75rem; }
+@media (pointer: coarse), (max-width: 760px) {
+  .filters { --toolbar-control-height: 44px; }
+  .search > div { min-height: 44px; }
+}
+.pendingCoin { width: 2rem; height: 2rem; }
+.row[aria-hidden] .asset { min-height: 2.75rem; }
+.row[aria-hidden] .route { min-height: 2rem; }
 .list[data-explore] .row {
-  position: relative; isolation: isolate; border: 0; padding: 1rem 1.5rem;
+  position: relative; isolation: isolate; border: 0; padding: .75rem 1rem;
   transition: background-color var(--t1) var(--ease-std);
 }
 .list[data-explore] .symbol::after { content: ""; position: absolute; inset: 0; }
-.list[data-explore] .symbol:focus-visible::after { box-shadow: inset 0 0 0 .125rem var(--pink-accent); border-radius: var(--rd-l); }
+.list[data-explore] .symbol:focus-visible::after { box-shadow: inset 0 0 0 .125rem var(--focus-color); border-radius: var(--rd-l); }
 .list[data-explore] :is(.asset button, .wallet, .action a) { position: relative; z-index: 1; }
+.list[data-explore] .symbol { font-size: 1rem; gap: .5rem; }
+.list[data-explore] .values dt { justify-content: flex-end; }
+.list[data-explore] .values dd { text-align: end; line-height: 1.25rem; }
 .list[data-explore] .values dt svg { display: none; }
 .list[data-explore] .route { font-size: .875rem; flex-wrap: nowrap; }
 .list[data-explore] .route > svg, .list[data-explore] .wallet > span { flex: none; }
 .list[data-explore] .wallet button > span:last-child { min-width: 0; }
 .list[data-explore] .wallet button > span:last-child > span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .list[data-explore] .next { justify-items: end; text-align: end; gap: .25rem; }
-.list[data-explore] .next b { color: var(--up); font-size: 1.125rem; line-height: 1.5rem; }
-.list[data-explore] .next strong { margin: 0; font-size: 1rem; }
+.list[data-explore] .next b { color: var(--up); font-size: 1rem; line-height: 1.25rem; }
+.list[data-explore] .next strong { margin: 0; font-size: .875rem; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
 .list[data-explore] .action { color: var(--muted); }
 @media (hover: hover) and (pointer: fine) {
   .list[data-explore] .row:hover { background-color: var(--track); }
@@ -125,12 +133,12 @@
 }
 @container (min-width: 58.01rem) {
   .list[data-explore] .values dd { font-size: 1rem; }
-  .list[data-explore] .row { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1.95fr) minmax(8rem, .84fr) auto; }
+  /* The Claim button and a plain chevron occupy the same column. */
+  .list[data-explore] .row { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1.95fr) minmax(8rem, .84fr) 5rem; }
 }
 @container (max-width: 58rem) {
-  .list[data-explore] .row { padding: .75rem 1rem; }
   .list[data-explore] .next { gap: .5rem; padding: 0; text-align: start; }
-  .list[data-explore] .next b { margin-left: auto; font-size: 1rem; }
+  .list[data-explore] .next b { margin-left: auto; }
 }
 /* The coin panel can be tablet-sized even on a desktop. Keep the two
    readings together: who locked it on the left, balances on the right. */
@@ -150,9 +158,12 @@
   .route { font-size: .875rem; gap: .25rem; }
   .route > svg { width: 1.125rem; }
   .time { font-size: .75rem; gap: .5rem; }
-  .list[data-explore] .next { min-height: 1.5rem; color: var(--ink-2); justify-content: flex-end; }
+  .list[data-explore] .row {
+    grid-template-columns: 46% minmax(0, 1fr) 5rem;
+    grid-template-areas: "asset values values" "route time time" "next next action";
+  }
+  .list[data-explore] .next { min-height: 2.5rem; color: var(--ink-2); justify-content: flex-end; }
   .list[data-explore] .next b { margin-inline-start: .5rem; }
-  .list[data-explore] .next strong { font-size: .9375rem; }
 }
 @container (max-width: 23rem) {
   .list[data-explore] .row { padding: .75rem; }

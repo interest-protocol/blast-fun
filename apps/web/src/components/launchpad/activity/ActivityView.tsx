@@ -24,7 +24,7 @@ import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact } from 
 import { readableUsd } from "#web/lib/market-format.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
-import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonLine, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { ChartMarketCapSupply, type MarketCapSupply } from "../chart/chart-market-cap.ts";
 import { memo, useContext, useState, type ReactNode } from "react";
 
@@ -338,7 +338,7 @@ function shownKeys<Row>(state: ListState<Row>, key: RowKey<Row>): readonly strin
 }
 
 function LinkNote({ id, launchId, anchor, shown, unavailable }: Readonly<{ id: string; launchId: string; anchor: string; shown: readonly string[] | null; unavailable: boolean }>) {
-  let note = unavailable ? "Linked activity couldn’t load." : "Loading linked activity.";
+  let note: ReactNode = unavailable ? "Linked activity couldn’t load." : <SkeletonLine label="Loading linked activity." />;
   if (shown !== null) {
     note = shown.includes(anchor)
       ? "Showing the linked event and earlier activity."

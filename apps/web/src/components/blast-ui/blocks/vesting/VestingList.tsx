@@ -8,6 +8,7 @@ import { vestingDate } from "#web/lib/vesting/schedule-display.ts";
 import { CoinMark } from "../../CoinMark.tsx";
 import { CopyControl } from "../../kit/CopyControl.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
+import { SkeletonBox, SkeletonRows, SkeletonText } from "../../Skeleton.tsx";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { IconButtonLink } from "../../kit/IconButton.tsx";
 import { LockIcon, ScheduleIcon } from "../../kit/icons.tsx";
@@ -79,18 +80,34 @@ function NextUnlock({ row, now, hidden, explore, href }: RowProps) {
 function ScheduleAction({ claim, href, symbol, explore }: Readonly<{
   claim: boolean; href: string; symbol: string | undefined; explore: boolean;
 }>) {
-  if (claim) return <KitButtonLink size="lg" variant="primary" href={href}>Claim</KitButtonLink>;
+  if (claim) return <KitButtonLink variant="primary" href={href}>Claim</KitButtonLink>;
   if (explore) return <ScheduleIcon name="open" />;
-  return <IconButtonLink size="lg" square tone="raised" prefetch={false} aria-label={`View ${symbol} schedule`} href={href}>
+  return <IconButtonLink square tone="matte" prefetch={false} aria-label={`View ${symbol} schedule`} href={href}>
     <ScheduleIcon name="open" />
   </IconButtonLink>;
 }
 
 export function VestingList({ rows, now, wallet, hidden = false, onCoin = false, explore = false, observe, name }: Readonly<{
-  rows: readonly DirectoryRow[]; now: bigint; wallet: string | null; hidden?: boolean; onCoin?: boolean; explore?: boolean;
+  rows: readonly DirectoryRow[] | undefined; now: bigint; wallet: string | null; hidden?: boolean; onCoin?: boolean; explore?: boolean;
   observe?: (node: HTMLElement | null) => void | (() => void);
   name?: (row: DirectoryRow, address: string) => string | undefined;
 }>) {
+  if (!rows) return <div className={styles.list} data-explore={explore || undefined}>
+    <SkeletonRows label="Loading vestings" count={3} rowClassName={styles.row}>
+      <div className={styles.asset}>
+        <SkeletonBox className={styles.pendingCoin} />
+        <SkeletonText>Coin schedule</SkeletonText>
+      </div>
+      <div className={styles.route}><SkeletonText>Creator and recipient</SkeletonText></div>
+      <dl className={styles.values}>
+        {["Total", "Locked", "Paid", "Ready"].map(label => <div key={label}>
+          <dt><SkeletonText>{label}</SkeletonText></dt><dd><SkeletonText>Amount</SkeletonText></dd>
+        </div>)}
+      </dl>
+      <div className={styles.time}><SkeletonText>Schedule progress</SkeletonText></div>
+      <div className={styles.next}><SkeletonText>Next unlock</SkeletonText></div>
+    </SkeletonRows>
+  </div>;
   const assets = new Set(rows.map(row => row.coin_type));
   return <div className={styles.list} data-explore={explore || undefined} data-on-coin={onCoin || undefined}>{rows.map(row => {
     const amounts = directoryAmounts(row, now);
@@ -113,7 +130,7 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false,
         <IntentLink className={styles.symbol}
           aria-label={explore ? `View ${symbol} schedule ${shortAddress(row.schedule_id, 5, 4)}` : undefined}
           href={onCoin || explore ? href : "/vesting?coin=" + encodeURIComponent(row.coin_type)}>
-          <CoinMark showInitial coin={{ key: row.coin_type, symbol, iconUrl: row.coin_icon_url }} size={34} />
+          <CoinMark showInitial coin={{ key: row.coin_type, symbol, iconUrl: row.coin_icon_url }} size={32} />
           {onCoin ? shortAddress(row.schedule_id, 5, 3) : symbol}
         </IntentLink>
         {!onCoin && (explore || assets.size === 1) && <CopyControl size="avatar" value={row.coin_type} aria-label={`Copy ${symbol} coin type`} done="Coin type copied" />}

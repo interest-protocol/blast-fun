@@ -8,7 +8,9 @@ import { ConnectionTabs } from "./ConnectionTabs";
 import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
+import type { ConnectionTab } from "@blast/core/web/contracts/connections.ts";
 import styles from "./Connections.module.css";
 
 export function ConnectionRowsLoading({ tab = "connections", count }: Readonly<{ tab?: string; count?: number }>) {
@@ -23,6 +25,17 @@ export function ConnectionRowsLoading({ tab = "connections", count }: Readonly<{
   </div>;
 }
 
+export function ConnectionSearch({ tab, value = "", onChange }: Readonly<{
+  tab: ConnectionTab; value?: string; onChange?: (text: string) => void;
+}>) {
+  const label = `Search ${tab}`;
+  return <FieldBox size="md" className={clsx(styles.search, toolbar.control)}>
+    <SearchIcon />
+    <FieldBoxInput aria-label={label} type="search" placeholder={label} maxLength={80}
+      disabled={!onChange} value={value} onChange={event => onChange?.(event.currentTarget.value)} />
+  </FieldBox>;
+}
+
 export function ConnectionsLoading() {
   const pathname = usePathname();
   const params = useParams<{ callsign: string }>();
@@ -30,7 +43,7 @@ export function ConnectionsLoading() {
   const tab = pathname?.endsWith("/following") ? "following" : "followers";
   return <><BackBar href={`/@${callsign}`} label={`@${callsign}`} pageHead={false} /><PageHeader title={tab === "following" ? "Following" : "Followers"} sub={`@${callsign}`} /><section className={clsx("card", styles.panel)} aria-label={`${callsign} connections`}>
     <ConnectionTabs callsign={callsign} countsLoading tab={tab} />
-    <FieldGroup className={styles.search}><SearchIcon /><TextField aria-label={`Search ${tab}`} placeholder={`Search ${tab}`} disabled type="search" /></FieldGroup>
+    <ConnectionSearch tab={tab} />
     <ConnectionRowsLoading tab={tab} />
   </section></>;
 }

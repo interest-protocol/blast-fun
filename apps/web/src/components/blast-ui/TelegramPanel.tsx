@@ -12,14 +12,14 @@ import { CopyAddress } from "./CopyAddress.tsx";
 import { DiagnosticText } from "./DiagnosticText.tsx";
 import { HelmetMark, TelegramIcon } from "./Icons.tsx";
 import { PageHeader } from "./PageHeader.tsx";
-import { PendingPanel } from "./PendingPanel.tsx";
+import { SkeletonBox, SkeletonRegion } from "./Skeleton.tsx";
 import { KitButton, KitButtonLink } from "./kit/KitButton.tsx";
 import styles from "./TelegramPanel.module.css";
 
 export type TelegramStep = "loading" | "signin" | "consent" | "pending" | "unconfirmed" | "cancel" | "linked" | "retry" | "missing";
 
 const copy = {
-  loading: ["Checking connection", "", ""],
+  loading: ["Blast on Telegram", "", ""],
   signin: ["Blast on Telegram", "Get alerts, check your SUI balance and chat with AI. Sign in with your existing Blast account.", "Sign in to Blast"],
   consent: ["Connect your private chat?", "Allow wallet balance checks and alerts. AI chat uses your Blast account credits. With this link alone, Telegram can’t trade or transfer funds.", "Continue to Telegram"],
   pending: ["Connect Telegram", "Check the bot name and tap Start. Enter the code from your own private chat within five minutes.", ""],
@@ -116,7 +116,10 @@ export function TelegramPanel(props: TelegramPanelProps) {
         </div>
         <div aria-live="polite">
           <PageHeader titleId="telegram-title" title={title} />
-          {step === "loading" ? <PendingPanel label="Checking your account" /> : null}
+          {step === "loading" && <SkeletonRegion label="Checking your account" className={styles.pending}>
+            <SkeletonBox className={styles.line} />
+            <SkeletonBox className={styles.line} />
+          </SkeletonRegion>}
           {description ? <p>{description}</p> : null}
           <MainWallet step={step} address={address} botUsername={botUsername} telegramId={props.telegramId} />
           <ConnectionNote {...props} />
@@ -149,6 +152,7 @@ function ConnectionActions(props: TelegramPanelProps) {
   const action = copy[step][2];
   return (
     <div className={styles.actions}>
+      {step === "loading" && <SkeletonBox className={styles.pendingAction} />}
       {chatHref ? (
         <KitButtonLink href={chatHref} prefetch={false} target="_blank" rel="noopener noreferrer" size="xl" variant={step === "pending" ? "default" : "primary"} block>
           Open Telegram

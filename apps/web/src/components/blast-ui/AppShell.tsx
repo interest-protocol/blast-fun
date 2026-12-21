@@ -33,7 +33,6 @@ import {
   HomeIcon,
   MoonIcon,
   PanelRightIcon,
-  PlusIcon,
   SearchIcon,
   SunIcon,
   SwapIcon,
@@ -42,10 +41,8 @@ import {
 import { MissingPageProvider } from "./shell-missing-page";
 import { LeaderboardIcon } from "./kit/icons.tsx";
 import { isMoreTool, MORE_TOOLS } from "./more-tools.ts";
-import { AIRDROP_PATH, HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, profileSectionNavigate, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
-import { PrimaryLink as Link, RouteLink } from "./NavigationLink";
-import { SettingsIcon } from "./kit/icons-overlay.tsx";
-import { useProfileSection } from "./use-profile-section.ts";
+import { AIRDROP_PATH, HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
+import { PrimaryLink as Link } from "./NavigationLink";
 import { useIdlePreparation, useRoutePush } from "./RouteFeedback.tsx";
 import { CoinPageWalletContext } from "./CoinPageWallet";
 import { AccountBalance, type WalletActions } from "./AccountBalance";
@@ -62,26 +59,14 @@ import { useToastAfterReload } from "./reload-toast";
 import { TooltipGroup } from "./TooltipGroup";
 import { useListRestoration } from "./list-restoration.ts";
 import { useHeaderExtras } from "./header-extras.tsx";
-import { useRailOpen } from "./use-rail-open.ts";
-import { applyTheme, setShellPref, useIsDark, useShellPrefs } from "./use-shell-prefs";
+import { applyTheme, setShellPref, useShellPrefs } from "./use-shell-prefs";
 import { IconButton as DockButton } from "./kit/IconButton.tsx";
-import { BoardAction } from "./kit/BoardAction.tsx";
 import { SITE_DOCS_URL, SITE_MAP_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 import { MapIcon } from "./Icons.tsx";
 import { DocsIcon, KeyboardIcon, TelegramIcon, XIcon } from "./blocks/home/desktop/desktop-icons.tsx";
 import { keyShortcuts } from "./blocks/home/desktop/hotkeys.ts";
 
-/**
- * The canonical UI's app shell (the V2 Home boards, 2026-12-02): a flush rail
- * of icons on the page's own background that opens over the page to show their
- * names (Jose, 2026-12-08), the top bar (the wallet pill, Launch and the
- * account; the helmet on phones), the page column centred beside the
- * rail, the sticky right column (Home's collapses to a 44px button), and on
- * phones a floating glass tab bar. It hosts the account menu, the toasts and the shell actions that
- * later sections fill (`shell-actions.tsx`). Layout and preferences are pure
- * CSS on the page root's attributes (`prefs.ts`), so the first paint is
- * already right; React only keeps the ARIA state in step.
- */
+/** A fixed icon rail and desktop trading dock surround the page. Phones use the shared tab bar. */
 export type AppShellProps = Readonly<{
   /** The session is signed in (the account below may still be loading). */
   signedIn: boolean;
@@ -126,11 +111,7 @@ export type AppShellProps = Readonly<{
   desktopHeader?: ReactNode;
   /** Application pages share Home’s phone controls. */
   phoneChrome?: ReactNode;
-  /**
-   * The right-edge dock (`social/ShellCorner.tsx`): Sound, social links, documentation and service status,
-   * from 761px up. Home was the only page that drew it, so the right gutter every other page keeps
-   * for it stood empty.
-   */
+  /** Sound and service status in the trading dock. */
   desktopDock?: ReactNode;
   /** The current rail and tab item; by default from the path. */
   currentItem?: ShellNavKey | null;
@@ -184,18 +165,6 @@ function pageHidesAside(pathname: string | null, home: boolean, aside: ReactNode
 function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Readonly<{ hidden: boolean }>) {
   if (hidden) return null;
   return <ShellAside {...props} />;
-}
-
-/**
- * The desktop chrome around every page: the one header and the right-edge dock. A component of its
- * own so the frame below stays one readable pass of the grid, rather than growing a branch for
- * each piece of chrome the shell draws.
- */
-function ShellChrome({ header, dock }: Readonly<{ header?: ReactNode; dock?: ReactNode }>) {
-  return <>
-    {header ? <div className={styles.deskHeader} data-shell-desk-header="">{header}</div> : null}
-    {dock ? <div className={styles.deskDock}>{dock}</div> : null}
-  </>;
 }
 
 /** The fallback phone header hands a focused control to the board's matching one. */
@@ -258,7 +227,7 @@ function StreamingHomeHeader({ onSearch, onSwap }: Readonly<{
   return (
     <div className={styles.homeHeaderFallback} ref={fallback}>
       <div className={dockStyles.dock}>
-        <Link href={LAUNCH_PATH} data-header-launch="" className={dockStyles.launch}><span aria-hidden="true">+</span> Launch</Link>
+        <Link href={LAUNCH_PATH} data-header-launch="" aria-label="Launch" className={dockStyles.launch}><span aria-hidden="true">+</span> Launch</Link>
       </div>
       <div className={styles.homeHeaderPhone} data-kit="">
         <PendingPhoneFrame current="home" onSearch={onSearch} onSwap={onSwap} />
@@ -292,7 +261,7 @@ function PhoneHeaderSound({ home, guest, handle, open, onOpenChange, profileRef 
   </>;
 }
 
-/** The top bar's right side: the wallet pill (or the account's state) and the account. Launch heads the rail. */
+/** The top bar's right side: the wallet pill (or the account's state) and the account. */
 function TopbarEnd({ profileRef, account, current, error, handle, headerActions, loading, onRetry, onSignIn, signInHref, signedIn, wallet }: {
   account: ShellViewer | null;
   current: ShellNavKey | null;
@@ -422,35 +391,27 @@ function RailPlaces({ current, onSearch, onSwap }: Readonly<{
 }>) {
   const keys = useHeaderExtras().railKeys;
   return <>
-    <Link aria-current={current === "launch" ? "page" : undefined} aria-keyshortcuts={keys?.launch} aria-label="Launch" className={clsx(styles.navItem, styles.railLaunch)} data-header-launch="" href={LAUNCH_PATH} prefetch>
-      <PlusIcon />
-      <RailLabel>Launch</RailLabel>
-    </Link>
     <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
     <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys?.swap} aria-label="Swap" title="Swap" className={styles.navItem} onClick={onSwap}>
       <SwapIcon />
-      <RailLabel>Swap</RailLabel>
     </Button>
     <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" />
     <RailMore current={current} />
     <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys?.search ?? "/"} aria-label="Search" title="Search" className={styles.navItem} onClick={onSearch}>
       <SearchIcon />
-      <RailLabel>Search</RailLabel>
-      {!keys && <RailLabel end><kbd className={styles.railKey}>/</kbd></RailLabel>}
     </Button>
   </>;
 }
 
 /** The rail's More: Blast's tools (`more-tools.ts`), opening to the right; current on any tool's page. */
 function RailMore({ current }: Readonly<{ current: ShellNavKey | null }>) {
-  const home = useContext(HomeAppearanceMenu);
   return (
     <BlastMenu
       anchored
       className={clsx(styles.menu, styles.moreMenu)}
       label="More"
       placement={moreMenuPlacement}
-      trigger={<BlastMenuTrigger aria-label="More" title="More" className={styles.navItem} data-current={isMoreTool(current) || undefined}><DotsIcon /><RailLabel>More</RailLabel></BlastMenuTrigger>}
+      trigger={<BlastMenuTrigger aria-label="More" title="More" className={styles.navItem} data-current={isMoreTool(current) || undefined}><DotsIcon /></BlastMenuTrigger>}
     >
       {MORE_TOOLS.map(({ href, Icon, item, label }) => (
         <BlastMenuLinkItem aria-current={current === item ? "page" : undefined} className={styles.mitem} key={href} render={<Link href={href} prefetch={false} />}>
@@ -458,7 +419,7 @@ function RailMore({ current }: Readonly<{ current: ShellNavKey | null }>) {
           {label}
         </BlastMenuLinkItem>
       ))}
-      {home && [
+      {[
         { href: SITE_DOCS_URL, label: "Docs", Icon: DocsIcon },
         { href: SITE_MAP_URL, label: "How Blast works", Icon: MapIcon },
         { href: SITE_X_URL, label: "X", Icon: XIcon },
@@ -474,27 +435,6 @@ function RailMore({ current }: Readonly<{ current: ShellNavKey | null }>) {
 
 function moreMenuPlacement(): BlastMenuPlacement {
   return { side: "right", align: "start", sideOffset: 12, alignOffset: -6, avoid: "shift", originX: "0px" };
-}
-
-/**
- * Settings opens the profile's Settings tool, as both account menus do (Jose, 2026-12-17).
- * It reads the URL's fragment, so it is current only while that tool is open.
- */
-function RailSettings({ callsign, current, pathname }: Readonly<{ callsign: string | null; current: ShellNavKey | null; pathname: string | null }>) {
-  const section = useProfileSection();
-  const href = callsign ? profilePath(callsign) + "#settings" : SETTINGS_PATH;
-  const open = pathname === SETTINGS_PATH || (current === "profile" && section === "#settings");
-  return (
-    <RouteLink aria-current={open ? "page" : undefined} aria-label="Settings" className={clsx(styles.navItem, styles.railQuiet)} href={href} onNavigate={profileSectionNavigate(href)}>
-      <SettingsIcon />
-      <RailLabel>Settings</RailLabel>
-    </RouteLink>
-  );
-}
-
-/** A rail control's name, shown beside its icon while the rail is open. The control's own `aria-label` names it. */
-function RailLabel({ children, end = false }: Readonly<{ children: ReactNode; end?: boolean }>) {
-  return <span aria-hidden="true" className={end ? styles.navEnd : styles.navLabel}>{children}</span>;
 }
 
 function DockActions({ onFeedback }: Readonly<{ onFeedback: () => void }>) {
@@ -515,35 +455,6 @@ function DockActions({ onFeedback }: Readonly<{ onFeedback: () => void }>) {
   </>;
 }
 
-function RailTools({ onFeedback }: Readonly<{ onFeedback: () => void }>) {
-  const { onHotkeys, railKeys } = useHeaderExtras();
-  const dark = useIsDark();
-  const className = clsx(styles.navItem, styles.railQuiet);
-  return <>
-    {onHotkeys && (
-      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={railKeys?.help ? keyShortcuts(railKeys.help) : undefined} aria-label="Hotkeys" className={className} onClick={onHotkeys}>
-        <KeyboardIcon />
-        <RailLabel>Hotkeys</RailLabel>
-      </BoardAction>
-    )}
-    <BoardAction surface="navigation" aria-haspopup="dialog" aria-label="Send feedback" className={className} onClick={onFeedback}>
-      <PencilIcon />
-      <RailLabel>Send feedback</RailLabel>
-    </BoardAction>
-    <Button variant="nav" aria-label="Dark theme" aria-pressed={dark} className={className} onClick={(event) => applyTheme(dark ? "light" : "dark", event.currentTarget)}>
-      <MoonIcon className={styles.themeMoon} />
-      <SunIcon className={styles.themeSun} />
-      <RailLabel>Theme</RailLabel>
-      <RailLabel end>
-        <span className={styles.themeSeg}>
-          <span className={styles.segSun}><SunIcon /></span>
-          <span className={styles.segMoon}><MoonIcon /></span>
-        </span>
-      </RailLabel>
-    </Button>
-  </>;
-}
-
 function shellHeaderViewer({
   viewer, signedIn, viewerLoading, headerActions, signInHref,
 }: Pick<AppShellProps, "viewer" | "signedIn" | "viewerLoading" | "headerActions" | "signInHref">) {
@@ -559,7 +470,7 @@ function shellHeaderViewer({
 
 function shellActionHandlers(run: ReturnType<typeof useShellActions>, home: boolean, bridge: boolean) {
   const runOr = (name: ShellActionName) => () => {
-    if (home && name === "openTrade" && run("openHomeSwap")) return;
+    if (name === "openTrade" && run("openHomeSwap")) return;
     if (home && name === "openSearch" && run("openHomeSearch")) return;
     run(name);
   };
@@ -581,7 +492,7 @@ function shellRouteAttributes(pathname: string | null, home: boolean, homeHeader
   return {
     "data-home": home || undefined,
     "data-home-header": homeHeader || undefined,
-    "data-centered-page": pathname === LAUNCH_PATH || pathname === LEADERBOARD_PATH || undefined,
+    "data-centered-page": pathname === LAUNCH_PATH || undefined,
     "data-no-aside": noAside || undefined,
   };
 }
@@ -618,7 +529,6 @@ function ShellFrame({
 }: AppShellProps) {
   const pathname = usePathname();
   const pageRef = useShellPageRestoration(pathname);
-  const railOpen = useRailOpen();
   const topbar = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const header = topbar.current;
@@ -670,31 +580,25 @@ function ShellFrame({
   const wallet = { pathname, hidden: prefs.amountsHidden, portfolio, onRetry: onRetryPortfolio, actions };
 
   return (
-    <HomeAppearance active={home}>
+    <HomeAppearance active>
+    <HomeDockTools value={<>
+      {desktopDock}
+      <DockActions onFeedback={() => setFeedbackOpen(true)} />
+      <NotificationsIconLink
+        count={unreadCount}
+        subscribeArrivals={subscribeNotificationArrivals}
+        current={current === "alerts"}
+        href={notificationsHref}
+        onAction={runOr("openNotifications")}
+      />
+    </>}>
       <div className={styles.shell} {...shellStateAttributes(Boolean(account), navigated)} {...shellRouteAttributes(pathname, home, homeHeader, noAside)}>
-        <nav aria-label="Primary" className={styles.rail} data-shell-rail="" {...(homeHeader ? {} : railOpen)}>
-          {!homeHeader && <Link aria-label="Blast home" className={styles.railBrand} href={HOME_PATH}>
-            <BrandMark />
-            <RailLabel>Blast</RailLabel>
-          </Link>}
+        <nav aria-label="Primary" className={styles.rail} data-shell-rail="">
           <RailPlaces current={current} onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />
-          {!homeHeader && <div className={styles.railFooter}>
-            <ServiceStatus />
-            <RailTools onFeedback={() => setFeedbackOpen(true)} />
-            <NotificationsIconLink
-              count={unreadCount}
-              subscribeArrivals={subscribeNotificationArrivals}
-              current={current === "alerts"}
-              href={notificationsHref}
-              onAction={runOr("openNotifications")}
-              rail
-            />
-            {account ? <RailSettings callsign={account.callsign} current={current} pathname={pathname} /> : null}
-          </div>}
         </nav>
 
         {homeHeader && <StreamingHomeHeader onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />}
-        <ShellChrome dock={homeHeader ? null : desktopDock} header={desktopHeader} />
+        {desktopHeader && <div className={styles.deskHeader} data-shell-desk-header="">{desktopHeader}</div>}
         {phoneChrome !== undefined ? (
           !homeHeader && <div className={styles.phoneChrome} data-kit="">{phoneChrome}</div>
         ) : (
@@ -745,19 +649,7 @@ function ShellFrame({
           {banner}
           <div className={styles.view} id="view" key={pathname} ref={pageRef}>
             <CoinPageWalletContext value={phoneChrome === undefined ? <ShellWallet {...wallet} available={Boolean(account)} pending={viewerLoading} size="sm" /> : null}>
-              <HomeDockTools value={homeHeader ? <>
-                {desktopDock}
-                <DockActions onFeedback={() => setFeedbackOpen(true)} />
-                <NotificationsIconLink
-                  count={unreadCount}
-                  subscribeArrivals={subscribeNotificationArrivals}
-                  current={current === "alerts"}
-                  href={notificationsHref}
-                  onAction={runOr("openNotifications")}
-                />
-              </> : null}>
-                <MissingPageProvider onChange={setMissingPage}>{children}</MissingPageProvider>
-              </HomeDockTools>
+              <MissingPageProvider onChange={setMissingPage}>{children}</MissingPageProvider>
             </CoinPageWalletContext>
           </div>
         </main>
@@ -782,6 +674,7 @@ function ShellFrame({
       >
         {accountMenuItems?.(() => accountMenu.close())}
       </AccountMenu>}
+    </HomeDockTools>
       <FeedbackSheet open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       {overlays}
     </HomeAppearance>
@@ -855,7 +748,6 @@ function RailItem({ item, label, href, icon, current }: Readonly<{ item: ShellNa
   return (
     <Link aria-current={current === item ? "page" : undefined} aria-label={label} title={label} className={styles.navItem} href={href} prefetch={item === "home" && current !== "home" ? true : undefined}>
       {icon}
-      <RailLabel>{label}</RailLabel>
     </Link>
   );
 }
@@ -865,10 +757,9 @@ function NotificationsIconLink({
   count,
   current,
   onAction,
-  rail = false,
   subscribeArrivals,
   visible = true,
-}: Readonly<{ href: string | null; count: number; current: boolean; onAction: () => void; rail?: boolean; subscribeArrivals?: SubscribeNotificationArrivals; visible?: boolean }>) {
+}: Readonly<{ href: string | null; count: number; current: boolean; onAction: () => void; subscribeArrivals?: SubscribeNotificationArrivals; visible?: boolean }>) {
   const halo = useRef<HTMLSpanElement>(null);
   const badgeRef = useRef<HTMLElement>(null);
   useNotificationFeedback(visible ? subscribeArrivals : undefined, halo, badgeRef);
@@ -876,12 +767,6 @@ function NotificationsIconLink({
   const label = count > 0 ? `Notifications, ${count} unread` : "Notifications";
   const dot = <NotificationBadge count={count} ref={badgeRef} />;
   const pulse = <span aria-hidden="true" className={styles.notificationHalo} ref={halo} />;
-  if (rail) {
-    const content = <><BellIcon />{pulse}{dot}<RailLabel>Notifications</RailLabel></>;
-    return href === null
-      ? <Button aria-label={label} className={clsx(styles.navItem, styles.railQuiet, styles.nb)} onClick={onAction} variant="nav">{content}</Button>
-      : <Link aria-current={current ? "page" : undefined} aria-label={label} className={clsx(styles.navItem, styles.railQuiet, styles.nb)} href={href}>{content}</Link>;
-  }
   if (href === null) {
     return (
       <IconButton aria-label={label} className={styles.nb} onClick={onAction} size="chip" title="Notifications">

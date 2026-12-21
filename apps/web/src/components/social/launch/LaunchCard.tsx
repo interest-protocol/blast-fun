@@ -13,13 +13,17 @@ import { Button } from "#web/components/blast-ui/Button.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { LaunchPair } from "#web/components/blast-ui/blocks/launch/LaunchPair.tsx";
-import { FieldGroup, FileField, TextArea, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { FieldBox, FieldBoxIcon, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
+import { FileField, TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { SearchIcon } from "#web/components/blast-ui/kit/icons.tsx";
+import { PasteChip } from "#web/components/blast-ui/kit/PasteChip.tsx";
+import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { launchPostQuantumTermsSchema } from "@blast/core/web/contracts/launch.ts";
 import { keepFocusedFieldVisible, revealControl } from "./launch-reveal";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { AlertCircleIcon, CheckIcon, PlusIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { AlertCircleIcon, CheckIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
 import {
   LAUNCH_DESCRIPTION_MAX,
   LAUNCH_HANDLE_MAX,
@@ -81,6 +85,7 @@ function QuotePicker({ form, open, onClose }: Readonly<{ form: Form; open: boole
 }
 
 function PairSearch({ form, onClose, search }: Readonly<{ form: Form; onClose: () => void; search: RefObject<HTMLInputElement | null> }>) {
+  const searchId = useId();
   const [query, setQuery] = useState("");
   const quotes = form.rules.quotes;
   const matches = useMemo(() => {
@@ -90,10 +95,11 @@ function PairSearch({ form, onClose, search }: Readonly<{ form: Form; onClose: (
   }, [quotes, query]);
   return (
     <div className={styles.picker}>
-      <FieldGroup className={styles.search} size="md">
-        <SearchIcon aria-hidden="true" />
-        <TextField aria-label="Search coins" ref={search} type="search" onChange={(event) => setQuery(event.currentTarget.value)} placeholder="Search coins" value={query} />
-      </FieldGroup>
+      <FieldBox element="div" size="md" surface="toolbar">
+        <FieldBoxIcon htmlFor={searchId}><SearchIcon /></FieldBoxIcon>
+        <FieldBoxInput aria-label="Search coins" autoComplete="off" id={searchId} ref={search} spellCheck={false} type="search" onChange={(event) => setQuery(event.currentTarget.value)} placeholder="Search coins" value={query} />
+        <PasteChip size="xs" target={search} value={query} />
+      </FieldBox>
       {/* Reserve the unfiltered grid height so typing never moves the search field. */}
       {matches.length < quotes.length && (
         <div className={styles.pickerList} aria-hidden="true">
@@ -431,7 +437,8 @@ function paymentMessage(state: LaunchState, payment: LaunchPayment) {
 function LaunchGuidance({ form, locked, message }: Readonly<{ form: Form; locked: boolean; message: string | null }>) {
   const { state, issues } = form;
   const visible = visibleIssues(state, issues);
-  const reason = launchBlockedReason(state, visible) ?? (visible.length < issues.length ? "Loading starting amounts…" : null);
+  const reason = launchBlockedReason(state, visible);
+  if (!reason && visible.length < issues.length) return <SkeletonLine label="Loading starting amounts" status={false} />;
   if (!reason || reason === message) return null;
   if (!visible.length || locked) return <span>{reason}</span>;
   return (

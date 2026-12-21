@@ -8,10 +8,8 @@ import { presaleListQuery } from "#web/components/social/queries.ts";
 import type { SocialPresaleListPage } from "@blast/core/web/contracts/presales.ts";
 import { PresalesList } from "./PresalesList";
 import { PresalesControls } from "./PresalesControls";
-import {
-  PresaleCalendarSkeleton,
-  PresaleRowsSkeleton,
-} from "./PresalesSkeleton";
+import { PresaleCalendar } from "./PresaleCalendar";
+import { PresaleRowsSkeleton } from "./PresalesSkeleton";
 import { discoveryState } from "./discovery-state";
 
 function PendingPresales() {
@@ -51,16 +49,12 @@ function PendingPresales() {
       />
     );
   return (
-    <div
-      aria-busy="true"
-      role="status" aria-label="Loading presales"
-      data-route-loading="presales"
-    >
+    <div data-route-loading="presales">
       <PresalesControls layout={layout} scope={scope} sort={sort} status={status} view={view}>
         {view === "calendar" ? (
-          <PresaleCalendarSkeleton />
+          <PresaleCalendar sales={null} now={nowMs} range={calendarRange} />
         ) : (
-          <PresaleRowsSkeleton />
+          <PresaleRowsSkeleton layout={layout} upcoming={status === "upcoming"} />
         )}
       </PresalesControls>
     </div>

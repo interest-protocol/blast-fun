@@ -5,6 +5,7 @@ import { installTestDom, waitFor } from "../../../../../../test/fixtures/social/
 
 const { document } = installTestDom();
 const { act } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
 const { createRoot } = await import("react-dom/client");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
@@ -17,8 +18,8 @@ const account = { status: "ready", sessionStatus: "authenticated", refresh() {},
   account: { account_id: owner, callsign: "kai", wallets: [{ address: "0x" + "a".repeat(64) }] },
 } as unknown as UseSocialAccount;
 
-for (const embedded of [true, false]) {
-  test((embedded ? "Profile History" : "/history") + " shares all tabs and keeps CSV separate from browsing", async t => {
+for (const empty of [true, false]) {
+  test(`Profile History keeps CSV separate from browsing with ${empty ? "empty" : "populated"} likes`, async t => {
     const client = createTestQueryClient({ queries: { gcTime: Infinity } });
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
@@ -30,7 +31,7 @@ for (const embedded of [true, false]) {
       const url = String(input);
       requests.push(url);
       if (url === "/api/social/me/history") return Response.json({ scope: "blast_activity", events: [], next: null });
-      if (url.endsWith("/likes?artwork=1")) return Response.json({ owner, likes: embedded ? [] : [
+      if (url.endsWith("/likes?artwork=1")) return Response.json({ owner, likes: empty ? [] : [
         { at, id: "m:abc", author: "kai", text: "Breakout", symbol: "QSUI",
           artwork: { presaleId: address, coinType: address + "::coin::QSUI", iconUrl: "https://i.blast.test/qsui.png" } },
         { at, id: "a:xyz", author: null, text: "", symbol: null },
@@ -41,15 +42,17 @@ for (const embedded of [true, false]) {
     });
     await act(async () => root.render(<QueryProvider client={client}>
       <SocialViewerProvider signedIn callsign="kai" accountId={owner}>
-        <SocialAccountContext value={account}>{embedded ? <ProfileHistory embedded /> : <HistoryPage />}</SocialAccountContext>
+        <SocialAccountContext value={account}><ProfileHistory /></SocialAccountContext>
       </SocialViewerProvider>
     </QueryProvider>));
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
     assert.deepEqual(tabs.map(tab => tab.textContent), ["Coins", "Wallets", "Likes", "Transactions"]);
     assert.equal(host.querySelector("h1")?.textContent, "History");
-    assert.equal(host.querySelector('[aria-selected="true"]')?.textContent, embedded ? "Transactions" : "Coins");
-    await waitFor(() => host.textContent?.includes(embedded ? "No activity yet" : "No coins visited yet"), "first list", 4000);
-    assert.deepEqual(requests, [embedded ? "/api/social/me/history" : "/api/social/me/browsing-history"]);
+    assert.equal(host.querySelector('[aria-selected="true"]')?.textContent, "Transactions");
+    await waitFor(() => host.textContent?.includes("No activity yet"), "first list", 4000);
+    assert.deepEqual(requests, ["/api/social/me/history"]);
+    await act(async () => tabs[0]!.click());
+    await waitFor(() => host.textContent?.includes("No coins visited yet"), "coins", 4000);
     await act(async () => tabs[1]!.click());
     await waitFor(() => host.textContent?.includes("@trader"), "profile visit", 4000);
     const wallet = host.querySelector('a[href="/wallet/' + address + '"]')!;
@@ -61,8 +64,8 @@ for (const embedded of [true, false]) {
     assert.ok(host.querySelector('input[type="search"]'));
     assert.doesNotMatch(host.textContent!, /Export CSV/);
     await act(async () => tabs[2]!.click());
-    await waitFor(() => host.textContent?.includes(embedded ? "No likes yet" : "Breakout"), "liked entries", 4000);
-    if (!embedded) {
+    await waitFor(() => host.textContent?.includes(empty ? "No likes yet" : "Breakout"), "liked entries", 4000);
+    if (!empty) {
       const post = host.querySelector('a[href="/p/m-abc"]')!;
       assert.equal(post.querySelector("b")?.textContent, "Breakout");
       assert.equal(post.querySelector("time")?.textContent, "1h");
@@ -80,3 +83,19 @@ for (const embedded of [true, false]) {
     assert.equal(host.querySelector('input[type="search"]'), null);
   });
 }
+
+test("legacy History bookmarks follow the current viewer without rendering a second list", () => {
+  function destination(viewer: UseSocialAccount, expected: string) {
+    assert.throws(() => renderToStaticMarkup(<SocialAccountContext value={viewer}><HistoryPage /></SocialAccountContext>),
+      (error: unknown) => error instanceof Error && "digest" in error && String(error.digest).includes(`;replace;${expected};`));
+  }
+  destination(account, "/@kai#history");
+});
+
+test("guest History keeps device visits accessible on the Coins tab", () => {
+  const guest = { status: "signed_out", account: null, refresh() {} } as const;
+  const html = renderToStaticMarkup(<SocialAccountContext value={guest}><HistoryPage /></SocialAccountContext>);
+  assert.match(html, /aria-label="Search history"/);
+  assert.match(html, /id="history-coins-panel"[^>]*>[^<]*</);
+  assert.doesNotMatch(html, /id="history-coins-panel"[^>]*hidden|Export CSV/);
+});

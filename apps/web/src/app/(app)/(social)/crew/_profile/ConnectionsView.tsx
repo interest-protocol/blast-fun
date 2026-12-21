@@ -1,6 +1,5 @@
 "use client";
 
-import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
@@ -13,7 +12,6 @@ import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx"
 import { useEffect, useState } from "react";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PeopleIcon, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
-import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { PublicError, diagnosticMessage } from "#web/lib/errors.ts";
@@ -27,7 +25,7 @@ import { ProfileFollow } from "./ProfileFollow.tsx";
 import { Avatar } from "#web/components/social/profile/parts.tsx";
 import { useIsOwnProfile } from "#web/components/social/profile/use-profile-data.ts";
 import { useConnectionCounts, useConnections, usePrefetchConnections } from "#web/components/social/profile/use-connections.ts";
-import { ConnectionRowsLoading } from "#web/components/social/profile/ConnectionsLoading.tsx";
+import { ConnectionRowsLoading, ConnectionSearch } from "#web/components/social/profile/ConnectionsLoading.tsx";
 import { ConnectionTabs } from "#web/components/social/profile/ConnectionTabs.tsx";
 import styles from "#web/components/social/profile/Connections.module.css";
 
@@ -59,10 +57,7 @@ export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProf
       }} />
       {!hidden && counts.isError ? <KitButton className={styles.retryCounts} onClick={() => void counts.refetch()} size="sm" variant="text">Retry counts</KitButton> : null}
       {hidden ? <EmptyState icon={<PeopleIcon />} title="This account is gone">Its connections are no longer on Blast.</EmptyState> : <>
-        <FieldBox size="md" className={clsx(styles.search, toolbar.control)}>
-          <SearchIcon />
-          <FieldBoxInput aria-label={`Search ${activeTab}`} type="search" placeholder={`Search ${activeTab}`} maxLength={80} value={search} onChange={(event) => setSearch(event.target.value)} />
-        </FieldBox>
+        <ConnectionSearch tab={activeTab} value={search} onChange={setSearch} />
         <ConnectionList key={`${profile.callsign}:${viewer.signedIn ? viewer.callsign : "visitor"}:${activeTab}:${listVisit}`} clear={() => { setSearch(""); setQuery(""); }} query={query} tab={activeTab} q={q} searching={search.trim() !== q} count={q ? undefined : counts.data?.[activeTab]} ownProfile={own} />
       </>}
     </section>

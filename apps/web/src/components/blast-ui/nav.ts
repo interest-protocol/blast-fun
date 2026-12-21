@@ -9,7 +9,7 @@ import { SOCIAL_CALLSIGN_PATTERN } from "@blast/core/modules/social/contracts/ac
  * HTML and the browser's render agree.
  */
 
-export type ShellNavKey = "home" | "launch" | "leaderboard" | "vesting" | "airdrop" | "history" | "alerts" | "profile";
+export type ShellNavKey = "home" | "launch" | "leaderboard" | "vesting" | "airdrop" | "alerts" | "profile";
 
 /** The tools behind the rail's More and in the phone's Profile menu. */
 export const VESTING_PATH = "/vesting";
@@ -47,7 +47,7 @@ export function shellNavKeyFor(pathname: string | null, ownCallsign: string | nu
   if (!pathname) return null;
   if (isHomePath(pathname)) return "home";
   if (pathname === VESTING_PATH || pathname.startsWith(`${VESTING_PATH}/`)) return "vesting";
-  if (pathname === HISTORY_PATH) return "history";
+  if (pathname === HISTORY_PATH) return "profile";
   if (pathname === AIRDROP_PATH) return "airdrop";
   if (pathname === LAUNCH_PATH) return "launch";
   if (pathname === LEADERBOARD_PATH) return "leaderboard";

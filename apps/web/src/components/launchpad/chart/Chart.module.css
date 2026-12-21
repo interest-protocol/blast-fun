@@ -357,21 +357,13 @@
  */
 @media (min-width: 1024px) and (pointer: fine), (min-width: 1024px) and (pointer: none) {
   .chart[data-compact-chart] { --kline-grow: clamp(0rem, 100dvh - 60rem, 14rem); }
-  /* On a coin page the plot ends at the window's foot: keep a 260px floor for price, volume and time, and fill a tall screen. */
-  .chart[data-compact-chart][style*="--coin-plot-top"] { --kline-grow: calc(max(260px, 100svh - var(--coin-plot-top, 0px) - .5rem) - 26rem); }
+  /* Keep the time axis above the shell dock, with a 260px floor for price, volume and time. */
+  .chart[data-compact-chart][style*="--coin-plot-top"] { --kline-grow: calc(max(16.25rem, 100svh - var(--coin-plot-top, 0px) - var(--shell-dock-clearance, 0px) - .5rem) - 26rem); }
 }
-/*
- * The server's page has not measured where the plot starts, so a coin page estimates it from its header (one line, or
- * two under 52rem) and the plot opens at its own height. The measurement replaces this before the page can be used; the
- * full-screen dialog sizes itself.
- */
+/* Use the opening skeleton's estimate until the terminal measures its own header. */
 @media (min-width: 80rem) and (pointer: fine), (min-width: 80rem) and (pointer: none) {
   :global([data-coin-page]:not([data-sale-page])) .chart[data-compact-chart]:not([style*="--coin-plot-top"], dialog *) {
-    --coin-plot-top: 11rem;
-    --kline-grow: calc(max(260px, 100svh - var(--coin-plot-top) - .5rem) - 26rem);
-  }
-  @container (width < 52rem) {
-    :global([data-coin-page]:not([data-sale-page])) .chart[data-compact-chart]:not([style*="--coin-plot-top"], dialog *) { --coin-plot-top: 15.25rem; }
+    --kline-grow: calc(var(--coin-plot-estimate, 26rem) - 26rem);
   }
 }
 /*
@@ -391,7 +383,7 @@
 }
 @media (760px < width < 80rem) {
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
-    --kline-grow: calc(clamp(184px, 100svh - var(--coin-chart-dock-chrome, 23.5rem) - .5rem, 428px) - 428px);
+    --kline-grow: calc(clamp(184px, 100svh - var(--coin-chart-dock-chrome, calc(23.5rem + var(--shell-dock-clearance, 0px))) - .5rem, 428px) - 428px);
   }
 }
 @media (max-width: 760px) {
@@ -674,7 +666,7 @@
 .chart:has(.compactHead[data-coin-panel]) { position: relative; }
 @media (761px <= width <= 1024px) {
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart]:has([data-coin-panel]):not(dialog *) {
-    --kline-grow: calc(max(220px, 100svh - var(--coin-chart-dock-chrome, 20rem) - .5rem) - 26rem);
+    --kline-grow: calc(max(220px, 100svh - var(--coin-chart-dock-chrome, calc(20rem + var(--shell-dock-clearance, 0px))) - .5rem) - 26rem);
   }
 }
 .chart .compactHead[data-coin-panel] h2 { display: none; }

@@ -18,7 +18,10 @@ for (const tab of ["followers", "following"] as const) {
     await act(async () => root.render(<AppRouterContext value={router}><PathnameContext value={`/@kai/${tab}`}><PathParamsContext value={{ callsign: "kai" }}><ConnectionsLoading /></PathParamsContext></PathnameContext></AppRouterContext>));
     assert.equal(container.querySelector("h1")!.textContent, tab === "followers" ? "Followers" : "Following");
     assert.equal(container.querySelector('nav a[aria-current="page"]')!.getAttribute("href"), `/@kai/${tab}`);
-    assert.equal(container.querySelector("input")!.placeholder, `Search ${tab}`);
+    const input = container.querySelector("input")!;
+    assert.equal(input.placeholder, `Search ${tab}`);
+    assert.equal(input.disabled, true);
+    assert.ok(input.closest(".k-field.md.control"));
     assert.equal(container.querySelectorAll("li").length, 0);
     assert.doesNotMatch(container.textContent!, /Edit profile|Settings|Presale calls/);
     assert.match(container.querySelector('[role="status"]')!.textContent!, new RegExp(`Loading ${tab}`));

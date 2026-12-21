@@ -117,8 +117,11 @@ test("the wallet picker follows Blast's theme while the wallet session stays mou
   try {
     await act(async () => root.render(<Runtime appId="theme-app" />));
     const picker = document.querySelector("section");
-    assert.equal(picker?.getAttribute("data-theme"), "light");
+    assert.equal(picker?.getAttribute("data-theme"), "dark");
     const factories = resources.factories;
+
+    await act(async () => setShellPref("theme", "system"));
+    assert.equal(picker?.getAttribute("data-theme"), "light");
 
     await act(async () => setShellPref("theme", "dark"));
     assert.equal(picker?.getAttribute("data-theme"), "dark");

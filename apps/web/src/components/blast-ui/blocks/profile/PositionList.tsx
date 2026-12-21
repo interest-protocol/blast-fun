@@ -5,6 +5,7 @@ import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useMemo, useState, type ReactNode } from "react";
 import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ProfileListEnd, ProfileListNote, ProfilePositionHead, ProfilePositionRow } from "./ProfileBoard.tsx";
 import type { DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
@@ -27,6 +28,22 @@ function split(coins: readonly Position[]) {
   }
   big.sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1));
   return { big, small };
+}
+
+function PositionSearch({ query = "", onChange }: Readonly<{ query?: string; onChange?: (text: string) => void }>) {
+  return <FieldBox size="md" className={toolbar.control}>
+    <SearchIcon />
+    <FieldBoxInput aria-label="Search positions" type="search" placeholder="Search positions"
+      disabled={!onChange} value={query} onChange={(event) => onChange?.(event.currentTarget.value)} />
+  </FieldBox>;
+}
+
+export function PositionListSkeleton({ action = false }: Readonly<{ action?: boolean }>) {
+  return <>
+    <PositionSearch />
+    <ProfilePositionHead action={action} />
+    <SkeletonRows label="Loading positions" count={3} />
+  </>;
 }
 
 /** The page's rows under their column labels. */
@@ -64,13 +81,10 @@ export function PositionList({ coins, action, onOpen, empty, hideSmallBalances, 
   const page = visible.slice(0, shown);
   return (
     <>
-      <FieldBox size="md" className={toolbar.control}>
-        <SearchIcon />
-        <FieldBoxInput aria-label="Search positions" type="search" placeholder="Search positions" value={query} onChange={(event) => {
-          setQuery(event.target.value);
-          setShown(PAGE);
-        }} />
-      </FieldBox>
+      <PositionSearch query={query} onChange={(text) => {
+        setQuery(text);
+        setShown(PAGE);
+      }} />
       {!page.length && query ? <ProfileListNote>No matching positions.</ProfileListNote> : null}
       <PositionRows action={action} onOpen={onOpen} page={page} />
       {visible.length > shown || showSmall ? (

@@ -20,7 +20,7 @@ import { Pager } from "#web/components/blast-ui/Pager.tsx";
 import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonBox, SkeletonRegion, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { ShellAvatar } from "#web/components/blast-ui/ShellAvatar.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
@@ -72,21 +72,49 @@ function useCompetitionRead<T>(
 
 export function CompetitionReadPending() {
   return (
-    <div
-      role="status"
-      aria-label="Loading competitions"
-      aria-busy="true"
-      className={styles.pending}
-    >
-      {[0, 1, 2, 3, 4].map((key) => (
-        <div key={key} className={styles.skeleton}>
-          <SkeletonText>Member name</SkeletonText>
-          <SkeletonText>$12,340.50</SkeletonText>
-        </div>
-      ))}
+    <div className={styles.screen}>
+      <CompetitionsHeader period={null} />
+      <DirectoryPending />
     </div>
   );
 }
+
+function DirectoryPending() {
+  return (
+    <SkeletonRegion label="Loading competitions" className={styles.directory}>
+      <HeroSkeleton />
+      <HeroSkeleton />
+    </SkeletonRegion>
+  );
+}
+
+function HeroSkeleton() {
+  return (
+    <div aria-hidden="true" className={clsx("card", styles.hero)}>
+      <span className={styles.heroMain}>
+        <span className={styles.chips}><SkeletonText>Starts in 3d</SkeletonText></span>
+        <span className={styles.heroName}><SkeletonText>Competition</SkeletonText></span>
+        <span className={styles.heroSub}><SkeletonText>12 Dec – 19 Dec</SkeletonText></span>
+      </span>
+      <span className={styles.stats}>
+        <span className={styles.stat}><span><SkeletonText>Prize pool</SkeletonText></span><b><SkeletonText>10,000</SkeletonText></b></span>
+      </span>
+    </div>
+  );
+}
+
+function MemberRowsSkeleton() {
+  return (
+    <SkeletonRows count={5} label="Loading leaderboard" rowClassName={styles.row}>
+      <span className={styles.rank}><SkeletonText>12</SkeletonText></span>
+      <SkeletonBox className={styles.avatarSkeleton} round />
+      <span className={styles.name}><SkeletonText>Member name</SkeletonText></span>
+      <span className={styles.volume}><SkeletonText>$12,340</SkeletonText></span>
+      <span className={styles.toggleSkeleton} />
+    </SkeletonRows>
+  );
+}
+
 function ReadError({ retry, pending, title = "Competitions couldn’t load" }: Readonly<{ retry: () => void; pending: boolean; title?: string }>) {
   return (
     <EmptyState
@@ -233,13 +261,13 @@ function DirectoryResults({ onPage, page, period, query }: Readonly<{
   const count = data?.competitions.length ?? 0;
   const retry = () => void query.refetch();
   if (isError && count === 0) return <ReadError retry={retry} pending={query.isFetching} />;
-  if (!data) return <CompetitionReadPending />;
+  if (!data) return <DirectoryPending />;
   const announcement = isPlaceholderData ? "Loading competitions" : count > 0 ? `Page ${page}, ${count} competitions` : "";
   return (
     <>
       {isError ? <EmptyState action={<Button onClick={retry} size="sm">Try again</Button>} compact role="alert" title="Couldn’t refresh competitions" /> : null}
       {isPlaceholderData
-        ? <CompetitionReadPending />
+        ? <DirectoryPending />
         : <DirectoryEvents competitions={data.competitions} nowMs={data.as_of_ms ?? query.dataUpdatedAt} period={period} />}
       <span className="sr" role="status">{announcement}</span>
       <Pager className={styles.pager} hasMore={data.has_more} onPage={onPage} page={page} pending={isPlaceholderData} what="competitions" />
@@ -253,7 +281,7 @@ function MemberResults({
   pending,
   you,
 }: Readonly<{ data: CompetitionBoard; page: number; pending: boolean; you: CompetitionMember | null }>) {
-  if (pending) return <CompetitionReadPending />;
+  if (pending) return <MemberRowsSkeleton />;
   // The viewer's own row closes the board, as the board draws it, unless it is already on this page.
   const own = you !== null && !data.members.some((member) => member.account_id === you.account_id) ? you : null;
   if (data.members.length > 0)
@@ -335,7 +363,10 @@ export function CompetitionScreen({ slug }: Readonly<{ slug: string }>) {
           <ReadError retry={() => void query.refetch()} pending={query.isFetching} title="Couldn’t load the leaderboard" />
         </Leaderboard>
       ) : (
-        <CompetitionReadPending />
+        <>
+          <HeroSkeleton />
+          <Leaderboard heading={heading}><MemberRowsSkeleton /></Leaderboard>
+        </>
       )}
     </div>
   );

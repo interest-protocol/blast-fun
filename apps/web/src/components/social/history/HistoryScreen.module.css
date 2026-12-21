@@ -1,10 +1,8 @@
 .page {
-  width: min(100%, 48rem);
+  width: 100%;
   margin-inline: auto;
-  padding: 0 1.25rem 5.5rem;
   color: var(--ink);
 }
-.page[data-embedded] { width: 100%; padding: 0; }
 .page .search { width: min(16rem, 49vw); min-width: 0; }
 @media (max-width: 760px), (pointer: coarse) {
   .page [data-page-head] > :last-child { display: flex; align-items: center; min-height: 44px; }
@@ -13,7 +11,6 @@
 .clear { display: flex; align-items: center; gap: .75rem; }
 .clear { margin-top: 1rem; justify-content: center; flex-wrap: wrap; font-size: .875rem; }
 @media (max-width: 760px) {
-  .page { padding: 0 0 6rem; }
   .page .search { font-size: 1rem; }
   .clear { gap: .5rem; }
 }

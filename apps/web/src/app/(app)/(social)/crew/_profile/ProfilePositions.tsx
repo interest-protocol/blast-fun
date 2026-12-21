@@ -19,7 +19,7 @@ import type { Portfolio } from "#web/components/social/app-home/portfolio/index.
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { PositionCards } from "#web/components/blast-ui/blocks/profile/PositionCards.tsx";
 import type { Loadable } from "#web/components/social/profile/use-profile-data.ts";
-import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
+import { PositionList, PositionListSkeleton } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { position, useMarkedHoldings, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
 
 export type PositionPortfolio = Pick<Portfolio, "coins" | "positions" | "hidden" | "retryHoldings" | "quickSell" | "holdingsMessage"> & Partial<Pick<Portfolio, "state" | "address">>;
@@ -58,7 +58,7 @@ function WalletPositions({ portfolio, callsign, pnl }: OwnerHoldings) {
   if (portfolio.positions === "unavailable") return <ProfileListNote>
     <DiagnosticText message={portfolio.holdingsMessage ?? diagnosticMessage("Positions unavailable.")} /> <KitButton size="xs" variant="text" onClick={portfolio.retryHoldings}>Try again</KitButton>
   </ProfileListNote>;
-  if (portfolio.positions === "pending" || !portfolio.coins) return <ProfileListNote>Reading your positions…</ProfileListNote>;
+  if (portfolio.positions === "pending" || !portfolio.coins) return <PositionListSkeleton action />;
   const coins = portfolio.coins;
   const rows = coins.map((coin) => position(coin, portfolio.hidden));
   const shown = opened ? rows.find(row => row.key === opened.key) : undefined;
@@ -91,7 +91,7 @@ export function PublicPositions({ name, portfolio, retry, hidden = false }: Read
   if (portfolio.status === "error" || snapshot?.coins === null || (snapshot && sync !== "ready")) return <ProfileListNote>
     <DiagnosticText message={(portfolio.status === "error" && portfolio.message) || diagnosticMessage("Their positions could not load.")} /> {retry ? <KitButton size="xs" variant="text" onClick={retry}>Try again</KitButton> : null}
   </ProfileListNote>;
-  if (!snapshot?.coins) return <ProfileListNote>Reading their positions…</ProfileListNote>;
+  if (!snapshot?.coins) return <PositionListSkeleton />;
   return <>
     {summary ? <PublicBalance summary={summary} snapshot={snapshot} /> : null}
     <PositionList {...preferences} coins={coins} empty={<ProfileListNote>{name} has no other coins.</ProfileListNote>} />

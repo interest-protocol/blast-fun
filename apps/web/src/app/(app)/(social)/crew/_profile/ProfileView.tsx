@@ -141,8 +141,8 @@ export function ProfileView({
 
 function OwnerProfile(props: ComponentProps<typeof ProfileScreen>) {
   const switchingWallet = useAccountSwitchPending();
-  const { portfolio, money, runners } = useShellMoney(props.data.trading === true, true);
-  usePublishHeaderExtras({ buy: null, money });
+  const { portfolio, money, dock, runners } = useShellMoney(props.data.trading === true, true);
+  usePublishHeaderExtras({ buy: null, money, dock });
   const snapshot = useWalletPnl(portfolio.address);
   const pnl = snapshot.status === "ready" ? { ...snapshot, value: markWallet(snapshot.value, portfolio.liveMarks) } : snapshot;
   const record = useAccountRecord(portfolio.address, pnl, !portfolio.address && portfolio.positions === "pending");

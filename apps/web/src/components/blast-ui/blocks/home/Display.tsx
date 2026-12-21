@@ -5,7 +5,7 @@ import { prefersReducedMotion } from "../../use-shell-prefs.ts";
 import { ChevronDownIcon } from "../../kit/icons.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 
-import { HomeDisplay } from "../../controls.ts";
+import { HomeDisplay, type DisplaySettings } from "../../controls.ts";
 import { use, type ReactNode } from "react";
 import { KitDialog, KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup } from "../../kit/KitSheet.tsx";
@@ -30,8 +30,10 @@ export function TopCoins({ children }: Readonly<{ children: ReactNode }>) {
   return display && <Collapse open={display.top} keepMounted={false}>{children}</Collapse>;
 }
 
-export function DisplayMenu({ children, phone = false }: { children?: ReactNode; phone?: boolean }) {
-  const display = use(HomeDisplay);
+export function DisplayMenu({ children, phone = false, settings }: Readonly<{
+  children?: ReactNode; phone?: boolean; settings?: DisplaySettings;
+}>) {
+  const display = settings ?? use(HomeDisplay);
   if (!display) return children;
   const panel = (
     <div className={styles.panel}>

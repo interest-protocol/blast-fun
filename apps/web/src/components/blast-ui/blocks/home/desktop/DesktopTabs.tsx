@@ -105,7 +105,7 @@ const TAB_SENSORS = [PointerSensor.configure({
   activationConstraints: () => [new PointerActivationConstraints.Distance({ value: 4 })],
 })];
 
-function TabOrder({ tabs, onMove, onReset, changed }: DesktopTabOrderProps & Pick<DesktopTabsProps, "tabs">) {
+export function TabOrder({ tabs, onMove, onReset, changed }: DesktopTabOrderProps & Pick<DesktopTabsProps, "tabs">) {
   const [message, setMessage] = useState("");
   const list = useRef<HTMLOListElement>(null);
   const instructions = useId();

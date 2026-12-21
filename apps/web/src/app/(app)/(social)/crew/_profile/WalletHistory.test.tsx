@@ -20,7 +20,7 @@ test("a hidden market takes precedence over an earlier successful wallet respons
   assert.deepEqual(client.getQueryData(queryKey), cached);
   const page = renderToStaticMarkup(withQueryClient(client, <WalletHistory address={address} />));
   assert.match(page, /Trade history unavailable/);
-  assert.doesNotMatch(page, /Older trades|No indexed/);
+  assert.doesNotMatch(page, /Older trades|No indexed|data-empty-state/);
   client.clear();
 });
 
@@ -64,7 +64,9 @@ test("an empty page with a cursor is not a finished history", () => {
     return renderToStaticMarkup(withQueryClient(client, <WalletHistory address={address} />));
   };
   assert.match(render("older"), /No matches yet/);
-  assert.match(render(null), /No Blast trades this period/);
+  const settled = render(null);
+  assert.match(settled, /data-empty-state=.*?<svg.*?No Blast trades this period/s);
+  assert.doesNotMatch(settled, /Older trades/);
   client.clear();
 });
 
@@ -128,10 +130,10 @@ test("the public month opens combined receipts while other histories remain opt-
   const render = (month: boolean) => renderToStaticMarkup(withQueryClient(client,
     <WalletHistory address={payer} month={month} cut="20" start={start} end={start + 20} />));
   const early = render(true);
-  assert.match(early, /role="status" class="sr-only">Reading trades/);
+  assert.match(early, /aria-label="Loading trades" class="sr-only" role="status">Loading trades/);
   assert.match(early, /Start reached/);
   seed([...queryKeys.wallets.read(payer, "trades"), "20"], { trades: [], next: null });
-  assert.doesNotMatch(render(true), /Reading trades/);
+  assert.doesNotMatch(render(true), /Loading trades/);
   assert.match(render(true), /Start reached/);
   assert.doesNotMatch(render(true), /Load 30 days|Older swaps/);
   assert.match(render(false), /No Blast trades this period/);

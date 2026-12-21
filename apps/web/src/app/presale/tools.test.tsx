@@ -15,7 +15,9 @@ test("legacy allowlist creation opens the supported Create workflow", () => {
 test("receipt utility preserves validated sale navigation and semantic landmarks", async () => {
   const id = `0x${"1".repeat(64)}`;
   const html = renderToStaticMarkup(await PresaleReceiptPage({ params: Promise.resolve({ presaleId: id, wallet: "unused" }) }));
-  assert.match(html, /Receipt unavailable/);
+  assert.match(html, /data-empty-state/);
+  assert.match(html, /<h1[^>]*>Receipt unavailable<\/h1>/);
+  assert.match(html, /<svg/);
   assert.match(html, new RegExp(`href="/presale/${id}"`));
   assert.doesNotMatch(html, /<main/);
   await assert.rejects(PresaleReceiptPage({ params: Promise.resolve({ presaleId: "invalid", wallet: "unused" }) }), /not-found/);

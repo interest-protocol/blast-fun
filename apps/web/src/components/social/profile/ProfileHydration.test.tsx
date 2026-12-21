@@ -71,7 +71,8 @@ test("session restoration goes from the shared skeleton directly to owner contro
   // The counts are a read of their own, so the skeleton holds their width until they land.
   assert.match(container.textContent ?? "", /000 followers/);
   await render(false);
-  assert.equal(container.querySelector('[aria-busy="true"]'), null);
+  assert.equal(container.querySelector('[aria-busy="true"][aria-label="Loading profile"]'), null);
+  assert.ok(container.querySelector('[aria-busy="true"][aria-label="Loading positions"]'));
   const actions = [...container.querySelectorAll("button")].map((button) => button.textContent);
   assert.ok(actions.includes("Edit"), `the owner's own actions: ${actions.join(", ")}`);
   assert.ok(actions.includes("Share"));
@@ -90,7 +91,7 @@ test("session restoration goes from the shared skeleton directly to owner contro
     await new Promise((resolve) => setTimeout(resolve, 10));
   });
   assert.match(container.textContent ?? "", /KSTL/);
-  assert.doesNotMatch(container.textContent ?? "", /Reading your positions/);
+  assert.equal(container.querySelector('[aria-label="Loading positions"]'), null);
   assert.match(container.textContent ?? "", /−\$170.00/);
   assert.ok([...container.querySelectorAll("button")].some(button => button.textContent === "PnL by coin"), "PnL by coin opens from the wallet card");
   assert.equal(client.getQueryState(queryKeys.me.presales()), undefined);

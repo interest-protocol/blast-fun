@@ -1,13 +1,14 @@
 "use client";
 
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { useRef, useState, type KeyboardEvent, type MutableRefObject } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type MutableRefObject } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
-import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
+import { FieldBox, FieldBoxIcon, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
+import { PasteChip } from "#web/components/blast-ui/kit/PasteChip.tsx";
 import type { CreateQuote } from "@blast/core/web/contracts/create.ts";
 
-import { SearchIcon } from "../coins/CoinPickerIcons";
+import { SearchIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { CheckIcon } from "./create-icons";
 import { cx, createSlots } from "./cx";
 import { QuoteMark } from "./QuoteMark";
@@ -43,6 +44,7 @@ export function QuoteCoinList({ busy = false, checked, focusRef, label, onPick, 
   const searchable = quoteListSearchable(quotes.length);
   const groups = quoteGroups(quotes, searchable ? query : "");
   const listed = groups.flatMap((group) => group.quotes);
+  const searchId = useId();
   const search = useRef<HTMLInputElement | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
   // The rows as they stand, read from the list itself: a search can drop one
@@ -75,15 +77,16 @@ export function QuoteCoinList({ busy = false, checked, focusRef, label, onPick, 
   return (
     <>
       {searchable ? (
-        <FieldGroup className={cx(createSlots.quoteSearch)}>
-          <span aria-hidden="true"><SearchIcon /></span>
-          <TextField
+        <FieldBox element="div" size="md" surface="toolbar">
+          <FieldBoxIcon htmlFor={searchId}><SearchIcon /></FieldBoxIcon>
+          <FieldBoxInput
             aria-label="Search coins"
             autoComplete="off"
+            id={searchId}
             maxLength={200}
             onChange={(event) => setQuery(event.currentTarget.value)}
             onKeyDown={onSearchKeyDown}
-            placeholder="Search name, ticker or coin type"
+            placeholder="Search coins"
             ref={(field) => {
               search.current = field;
               // The keyboard is where a keyboard is likely; a phone keeps its own down until asked.
@@ -92,7 +95,8 @@ export function QuoteCoinList({ busy = false, checked, focusRef, label, onPick, 
             spellCheck={false}
             value={query}
           />
-        </FieldGroup>
+          <PasteChip size="xs" target={search} value={query} />
+        </FieldBox>
       ) : null}
       {listed.length === 0 ? <div className={cx("qp-list")} data-search={searchable ? "" : undefined}>
         <EmptyState compact icon={<SearchIcon />} role="status" title={quoteNoMatch(query)}

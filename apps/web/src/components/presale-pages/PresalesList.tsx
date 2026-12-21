@@ -467,7 +467,7 @@ function PresaleListContent({ revealFloor, shownCountRef, search, onClearSearch,
   const { gridRef, shown, reveal, canReveal } = useCardRows({ cards: layout === "cards", rows, searching: search !== "", hasNext, more, moreFailed: moreFailure !== null, loading, floor: revealFloor, onMore });
   useLayoutEffect(() => { shownCountRef.current = shown.length; }, [shownCountRef, shown.length]);
   if (loading && loaded.rows.length === 0) {
-    return <PresaleRowsSkeleton />;
+    return <PresaleRowsSkeleton layout={layout} upcoming={status === "upcoming"} />;
   }
   if (loaded.failed) {
     return <PresaleReadError title="Presales couldn’t load" message={publicErrorMessage(loaded.error ?? error, "Nothing changed. Check your connection and try again.", "service_unavailable")} onRetry={onRetry} />;
@@ -749,7 +749,6 @@ export function PresalesList(props: PresalesListProps) {
   }
   const availableRows = catalogRows(rows, selection, now, featuredSales);
   const matchingRows = searchPresales(availableRows, search);
-  const showResultControls = busy || (view === "list" && matchingRows.length > 0);
 
   const content = {
     backed: <BackedPresales now={now} onBrowse={browseStatus ? browse : undefined} />,
@@ -789,7 +788,6 @@ export function PresalesList(props: PresalesListProps) {
       {hydrated && viewer.callsign ? <LegacyPresalesRedirect callsign={viewer.callsign} /> : null}
       <PresalesControls
         search={search}
-        showResultControls={showResultControls}
         onSearch={setSearch}
         featured={status === "live" && scope === "all" && !search.trim() ? <FeaturedPresales now={now} sales={featuredSales.filter(sale => catalogStatus(sale, now) === "live")} viewer={featuredViewer} /> : null}
         layout={layout}

@@ -14,7 +14,7 @@ import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { FieldGroup, FileField, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
@@ -22,7 +22,7 @@ import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { WalletCoinPicker } from "../_tools/WalletCoinPicker.tsx";
-import { SignInLink } from "#web/components/social/SignInGate.tsx";
+import { useSignInGate } from "#web/components/social/SignInGate.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { exactAmount } from "#web/lib/vesting/amount-display.ts";
 
@@ -79,7 +79,7 @@ function CoinSection({ form, locked }: Readonly<{ form: AirdropForm; locked: boo
   const hidden = useShellPrefs().amountsHidden;
   const { coin } = form;
   return (
-    <section className={styles.section} aria-labelledby="airdrop-coin-title">
+    <section className={clsx("card", styles.section)} aria-labelledby="airdrop-coin-title">
       <div className={styles.heading}>
         <span className={styles.number}>1</span>
         <h2 id="airdrop-coin-title">Coin</h2>
@@ -122,7 +122,7 @@ function RecipientsSection({ form, locked, fixRequest, onFix }: Readonly<{ form:
   }
   const count = parsed.recipients.length;
   return (
-    <section aria-labelledby="airdrop-recipients-title" className={styles.section} id={WALLETS_ID} {...drop}>
+    <section aria-labelledby="airdrop-recipients-title" className={clsx("card", styles.section)} id={WALLETS_ID} {...drop}>
       <div className={styles.heading}>
         <span className={styles.number}>2</span>
         <h2 id="airdrop-recipients-title">Wallets</h2>
@@ -189,7 +189,7 @@ function draftFigures(form: AirdropForm) {
     wallets,
     walletsText: wallets ? wallets.toLocaleString("en-US") : null,
     transactions: form.transactions ? form.transactions.toLocaleString("en-US") : null,
-    gas: form.estimate.data ? gasText(form.estimate.data.atoms) : form.estimate.isFetching ? "Estimating" : null,
+    gas: form.estimate.data ? gasText(form.estimate.data.atoms) : form.estimate.isFetching ? <SkeletonLine label="Estimating gas" /> : null,
     shortfall: coin ? shortfallText(form.balanceAtoms, form.total, form.decimals, coin.symbol) : null,
     approvals: form.walletKind === "wallet" && form.transactions > 1 ? form.transactions : null,
   };
@@ -241,9 +241,8 @@ function Dock({ form, goTo }: Readonly<{ form: AirdropForm; goTo: (target: Issue
   const run = form.run;
   const status = run ? runSummary(form.batches) : null;
   const total = run ? progressTexts(form.batches, run.decimals, run.symbol).total : figures.total;
-  const meta = status
-    ? status.note
-    : [figures.wallets ? `${figures.wallets.toLocaleString("en-US")} ${figures.wallets === 1 ? "wallet" : "wallets"}` : null, figures.gas ? `gas ${figures.gas}` : null].filter(Boolean).join(" · ");
+  const wallets = figures.walletsText ? `${figures.walletsText} ${figures.wallets === 1 ? "wallet" : "wallets"}` : null;
+  const meta = status ? status.note : figures.gas ? <>{wallets && `${wallets} · `}gas {figures.gas}</> : wallets;
   return (
     <section className={styles.dock} aria-label="Send airdrop" data-bare={total ? undefined : ""}>
       {total ? <p className={styles.dockTotal}>{total}</p> : null}
@@ -266,8 +265,9 @@ const ISSUE: Readonly<Record<AirdropDraftIssue, Readonly<{ text: (form: AirdropF
 
 /** The line above Send and Send itself; in the dock, the line shows only what no field marks. */
 function Action({ form, goTo, dock = false, block = true }: Readonly<{ form: AirdropForm; goTo: (target: IssueTarget) => void; dock?: boolean; block?: boolean }>) {
-  if (form.walletLoading) return <KitButton block={block} disabled size="lg" variant="primary"><SkeletonLine label="Restoring your session" /></KitButton>;
-  if (!form.viewer.signedIn) return <SignInLink variant="primary" />;
+  const gate = useSignInGate();
+  if (form.walletLoading) return <KitButton block={block} disabled size={dock ? "lg" : "xl"} variant="primary"><SkeletonLine label="Restoring your session" /></KitButton>;
+  if (!form.viewer.signedIn) return <KitButtonLink block={block} size={dock ? "lg" : "xl"} variant="primary" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Sign in</KitButtonLink>;
   if (form.run && form.finished) return <FinishedAction block={block} dock={dock} goTo={goTo} />;
   return form.run ? <RunAction block={block} dock={dock} form={form} /> : <DraftAction block={block} dock={dock} form={form} goTo={goTo} />;
 }
@@ -277,7 +277,7 @@ function FinishedAction({ dock, block, goTo }: Readonly<{ dock: boolean; block: 
   return (
     <>
       {dock ? null : <p className={styles.reason}>Add wallets to send another</p>}
-      <KitButton block={block} size="lg" variant="primary" onClick={() => goTo("rows")} type="button">Send another</KitButton>
+      <KitButton block={block} size={dock ? "lg" : "xl"} variant="primary" onClick={() => goTo("rows")} type="button">Send another</KitButton>
     </>
   );
 }
@@ -289,7 +289,7 @@ function RunAction({ form, dock, block }: Readonly<{ form: AirdropForm; dock: bo
   return (
     <>
       <ReasonLine dock={dock} error={form.error} text={note} />
-      <KitButton block={block} size="lg" variant="primary" disabled={form.running} onClick={() => void form.start()} type="button">
+      <KitButton block={block} size={dock ? "lg" : "xl"} variant="primary" disabled={form.running} onClick={() => void form.start()} type="button">
         <LoadingIndicator label="Sending airdrop" loading={form.running}>{form.running ? "Sending" : "Resume"}</LoadingIndicator>
       </KitButton>
       {!dock && form.canClear ? <KitButton className={styles.secondary} size="sm" variant="text" onClick={form.clear} type="button">Start over</KitButton> : null}
@@ -324,7 +324,7 @@ function DraftAction({ form, goTo, dock, block }: Readonly<{ form: AirdropForm; 
         aria-describedby={shown ? reasonId : undefined}
         block={block}
         disabled={blocked}
-        size="lg"
+        size={dock ? "lg" : "xl"}
         variant="primary"
         onClick={() => (target ? goTo(target) : void form.start())}
         type="button"

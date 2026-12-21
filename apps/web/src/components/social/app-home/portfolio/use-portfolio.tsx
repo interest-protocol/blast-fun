@@ -19,6 +19,7 @@ import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { QuickBuyTip } from "#web/components/blast-ui/kit/QuickBuy.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { PORTFOLIO_LOADING, type HomeWallet, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
+import { mediaStore } from "#web/components/ui-libraries/browser-prefs.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { statKey } from "../app-home-live";
 import type { Positions } from "../LaunchFilters";
@@ -372,6 +373,10 @@ function readyCommitments(portfolio: SocialPortfolio | null) {
   return portfolio?.wallet_sync?.status === "ready" ? portfolio.commitments : null;
 }
 
+// Match HomeDock.module.css. A visible quote needs SUI alone while holdings are closed.
+const wideDock = mediaStore("(min-width: 1160px)");
+const noHoldingsPrices: LivePrices = new Map();
+
 function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions, board, token }: Readonly<{
   portfolio: SocialPortfolio | null;
   shellState: PortfolioSummaryState | null;
@@ -391,14 +396,16 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
   const walletOpen = useWalletView() === "wallet";
   const demand = holdingsDemand(open, walletOpen, rowTrades, filterPositions);
   const { holdings, owned, dataUpdatedAt, holdingsReady, positions, holdingsError } = useHoldings({ token, demand, address, summary: portfolio, summaryUpdatedAt });
-  const streamed = usePortfolioPrices(owned);
-  const prices = useMemo(() => boardPrices(streamed, owned, board), [streamed, owned, board]);
+  const showQuote = useSyncExternalStore(wideDock.subscribe, wideDock.snapshot, () => false);
+  const streamed = usePortfolioPrices(owned, showQuote && !!address);
+  // A standalone dock quote must never change a wallet valuation or its coverage.
+  const prices = useMemo(() => owned ? boardPrices(streamed, owned, board) : noHoldingsPrices, [streamed, owned, board]);
   const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt }),
     [read, portfolio, prices, holdings, dataUpdatedAt, summaryUpdatedAt]);
   const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
   // liveCoin preserves the original reference when this asset has no stream price.
   const liveMarks = useMemo(() => coins?.filter((coin, i) => coin !== holdings?.coins?.[i]) ?? [], [coins, holdings]);
-  const suiPrice = prices.get(coinKey(SUI_COIN_TYPE) ?? SUI_COIN_TYPE);
+  const suiPrice = (owned ? prices : streamed).get(coinKey(SUI_COIN_TYPE) ?? SUI_COIN_TYPE);
   return { state, coins, suiPrice, liveMarks, holdingsReady, holdingsError, snapshot: holdings?.coins, readAt: dataUpdatedAt, positions: state.status === "unavailable" ? "unavailable" as const : positions };
 }
 
@@ -516,8 +523,8 @@ function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | null, bo
 }
 
 /** Live USD prices for SUI and the held coins, on the tab's shared price stream (no polling). */
-export function usePortfolioPrices(portfolio: SocialPortfolio | null): LivePrices {
-  const wanted = portfolioPriceCoins(portfolio, coinKey).filter((type) => displayPriceCoinSchema.safeParse(type).success);
+export function usePortfolioPrices(portfolio: SocialPortfolio | null, dockQuote = false): LivePrices {
+  const wanted = portfolioPriceCoins(portfolio, coinKey, dockQuote).filter((type) => displayPriceCoinSchema.safeParse(type).success);
   const subscriptionKey = wanted.join("|");
   const quotes = useMemo(() => portfolioQuotes(subscriptionKey), [subscriptionKey]);
   return useSyncExternalStore(quotes.subscribe, quotes.read, quotes.read);

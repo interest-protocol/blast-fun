@@ -3,7 +3,7 @@
   flex-direction: column;
   justify-content: center;
   min-width: 0;
-  padding: 1.5rem;
+  padding: 1rem;
   font: 500 .875rem/1.25rem var(--font);
   color: var(--muted);
 }
@@ -59,7 +59,6 @@
   letter-spacing: normal;
 }
 @media (max-width: 600px) {
-  .release { padding: 1rem; }
   .amount { line-height: 2.5rem; }
   .tokens span { font-size: 1.125rem; }
   .release .row h2, .row strong { font-size: .9375rem; }

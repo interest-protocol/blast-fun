@@ -227,6 +227,11 @@ test("desktop: one control shows Top 10 above live fills and remembers hiding bo
   const portfolio = page.locator('button[data-header-balance="ready"]:visible');
   await portfolio.locator(":scope > svg:visible").waitFor({ timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const snapshot = Promise.withResolvers<void>();
+  await page.route("**/api/social/home/activity-stream?recent=buys", async (route) => {
+    await snapshot.promise;
+    await route.continue();
+  });
   const start = await top.boundingBox();
   await top.click();
   await rankings.getByRole("link").nth(9).waitFor();
@@ -241,9 +246,13 @@ test("desktop: one control shows Top 10 above live fills and remembers hiding bo
   assert.equal(placeholder.x, firstRank.x);
   assert.equal(placeholder.width, firstRank.width);
   assert.ok(placeholder.y >= firstRank.y + firstRank.height);
+  snapshot.resolve();
+  await tape.getByText("No recent buys").locator("svg").waitFor();
+  assert.equal(await skeleton.count(), 0);
   await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
   const buy = tape.getByRole("link", { name: /bought MOON · 5 SUI/ });
   await buy.waitFor();
+  assert.equal(await tape.getByText("No recent buys").count(), 0);
   await buy.hover();
   const held = await buy.boundingBox();
   assert.deepEqual(held, placeholder, "the first real trade replaces its placeholder in place");

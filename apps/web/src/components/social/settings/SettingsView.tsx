@@ -9,20 +9,23 @@ import { Switch } from "./SettingsSwitch";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import clsx from "clsx";
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
 import { EXPLORER_NAMES } from "@blast/core/lib/explorer.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Button, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { SelectField } from "#web/components/blast-ui/TextField.tsx";
+import { HomeAppearanceMenu, PaletteName } from "#web/components/blast-ui/controls.ts";
+import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { AnimationControl, ThemeControl } from "#web/components/blast-ui/ThemeControl.tsx";
 import type { SocialAccountWallet } from "@blast/core/web/contracts/me.ts";
 import { SOCIAL_EXPLORERS, type NotificationPreferenceKey, type SocialExplorer, type SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 
 import styles from "./SettingsView.module.css";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
-import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonBox, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
 import { AddIcon, WalletIcon } from "./settings-icons";
 import { useExternalWalletApp } from "../use-external-wallet-app";
@@ -135,12 +138,31 @@ function Text({ title, sub, danger = false }: Readonly<{ title: string; sub?: Re
   );
 }
 
-/** A switch row, 60px, under Appearance and Notifications. */
+function ThemePicker() {
+  const open = useContext(HomeAppearanceMenu);
+  const name = useContext(PaletteName);
+  if (!open) return <ThemeControl />;
+  return (
+    <KitButton
+      aria-haspopup="dialog"
+      aria-label={name ? `Theme, ${name}` : "Theme"}
+      className={toolbar.action}
+      onClick={() => open("theme")}
+    >
+      {name ?? <SkeletonText>Blast Original</SkeletonText>}
+    </KitButton>
+  );
+}
+
 function SwitchRow(props: Readonly<{ title: string; on: boolean | null; onChange(on: boolean): void; busy: boolean }>) {
   return (
     <div aria-busy={props.busy || undefined} className={styles.row}>
       <Text title={props.title} />
-      {props.busy ? <SkeletonText>Loading</SkeletonText> : props.on === null ? <span className={styles.unavailable}>Unavailable</span> : <Switch busy={false} label={props.title} on={props.on} onChange={props.onChange} />}
+      {props.on === null ? (
+        <span className={styles.unavailable}>Unavailable</span>
+      ) : (
+        <Switch busy={props.busy} label={props.title} on={props.on} onChange={props.onChange} />
+      )}
     </div>
   );
 }
@@ -150,6 +172,7 @@ function ExplorerControl({ value, onChange }: Readonly<{ value: SocialExplorer; 
   return (
     <SelectField
       aria-label="Explorer"
+      variant="toolbar"
       className={styles.explorer}
       onChange={(event) => {
         const next = SOCIAL_EXPLORERS.find((explorer) => explorer === event.currentTarget.value);
@@ -228,7 +251,7 @@ export function SettingsView(input: SettingsViewProps) {
       <Group id="settings-appearance" title="Appearance">
         <div className={styles.row}>
           <Text title={COPY.theme.title} />
-          <ThemeControl />
+          <ThemePicker />
         </div>
         <div className={styles.row}>
           <Text title="Animations" />
@@ -299,14 +322,14 @@ function TransactionSettings({ props, busy }: Readonly<{ props: SettingsViewProp
       <div className={clsx(styles.row, styles.tall)}>
         <Text sub={COPY.explorer.sub} title={COPY.explorer.title} />
         {busy ? (
-          <span aria-hidden="true" className={clsx(styles.skeleton, styles.fieldSize)} />
+          <SkeletonBox className={styles.fieldSize} />
         ) : (
           <ExplorerControl onChange={props.onExplorer} value={props.explorer} />
         )}
       </div>
       <div className={clsx(styles.row, styles.tall)}>
         <Text sub={COPY.transactionDelay.sub} title={COPY.transactionDelay.title} />
-        {busy ? <span aria-hidden="true" className={clsx(styles.skeleton, styles.switchSize)} /> : (
+        {busy ? <SkeletonBox className={styles.switchSize} /> : (
           <AccountOnly props={props}>
             {(settings) => <Switch label={COPY.transactionDelay.title} on={transactionDelayEnabled(settings)} onChange={props.onTransactionDelay} busy={false} />}
           </AccountOnly>
@@ -334,7 +357,7 @@ function WalletSettings({ props, busy }: Readonly<{ props: SettingsViewProps; bu
           </span>
           <span className={styles.text}>
             <b>{walletName({ kind: "embedded" })}</b>
-            <span aria-hidden="true" className={clsx(styles.skeleton, styles.line)} />
+            <SkeletonBox className={styles.line} />
           </span>
         </div>
       ) : (

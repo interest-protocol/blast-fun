@@ -24,7 +24,7 @@ export function afterPanelsOpen(field: HTMLElement, reveal: () => void) {
   }), retry);
 }
 
-/** Keep the first field clear of the floating tab bar without centring the entire panel. */
+/** Keep the first field clear of the tab bar or desktop dock without centring the entire panel. */
 export function revealControl(id: string) {
   requestAnimationFrame(() => {
     const panel = document.getElementById(id);
@@ -33,8 +33,9 @@ export function revealControl(id: string) {
     if (first) afterPanelsOpen(first, () => {
       const bounds = first.getBoundingClientRect();
       if (!bounds.height) return;
-      const nav = document.querySelector("[data-shell-tabbar]")?.getBoundingClientRect();
-      const bottom = Math.min(window.innerHeight, nav?.height ? nav.top : window.innerHeight) - 16;
+      const nav = [...document.querySelectorAll("[data-shell-tabbar], [data-shell-dock]")]
+        .map(bar => bar.getBoundingClientRect()).find(rect => rect.height);
+      const bottom = Math.min(window.innerHeight, nav?.top ?? window.innerHeight) - 16;
       // The recipient selector and the address it edits should appear together.
       const group = panel.querySelector("[data-creator-destination]");
       // Leave room for two lines of validation below the wallet or handle.

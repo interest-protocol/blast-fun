@@ -10,7 +10,8 @@
  * Requests: none while closed. Open, the identity read (cached 5 s) and the V1 controller's quotes
  * (the browser's route while typing, one sealed server quote per press); a search asks the coins
  * route once per settled query (250 ms) and shares the V1 picker's one-minute cache. The picker and
- * desktop quick picks share Home's Trending read. A coin with no launch id from its opener asks the
+ * desktop quick picks share Home's Trending read. Away from Home the open picker also reads
+ * the cached board once for New and Graduated, without Home's polling. A coin with no launch id from its opener asks the
  * shared curve-launch read once (cached per coin); a curve coin reads its launch from Sui once per
  * open (see `SwapCurve.tsx`).
  */
@@ -23,7 +24,7 @@ import { DEFAULT_SLIPPAGE_BPS } from "#web/components/launchpad/trade/amount.ts"
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { SwapDialog, type SwapDialogView, type SwapPicker, type SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
+import { SwapDialog, type SwapDialogView, type SwapPicker, type PickerFeedback, type SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
@@ -34,6 +35,9 @@ import { fetchListedTradeCoins } from "../../coins/swap-client.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import { useSwapFormControls } from "../../coins/SwapForm.tsx";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
+import { appHomeQuery } from "../app-home-client.ts";
+import { LAUNCHES_WINDOW, liveFigures } from "../app-home-model.ts";
+import { boardCoins } from "../desktop/desktop-home-model.ts";
 import { useHomeTradingPortfolio } from "../use-trading-portfolio.ts";
 import { trendingPageOptions } from "../use-trending-page.ts";
 import { useTrendingRead } from "../use-trending-read.ts";
@@ -96,7 +100,7 @@ export function useSwap({ guestPreview = false }: Readonly<{ guestPreview?: bool
   return { open, host: { request, onClose } } as const;
 }
 
-export function SwapHost({ request, onClose, markets = [], trendingLimit = HOME_PAGE_DEFAULT, desktopQuickPicks = false, onTraded }: SwapHostProps) {
+export function SwapHost({ request, onClose, markets, trendingLimit = HOME_PAGE_DEFAULT, desktopQuickPicks = false, onTraded }: SwapHostProps) {
   // The last request stays drawn while the dialog closes; a new one starts afresh.
   const [shown, setShown] = useState(request);
   if (request !== null && request !== shown) setShown(request);
@@ -111,7 +115,7 @@ type SessionProps = Readonly<{
   request: SwapRequest;
   active: boolean;
   onClose: () => void;
-  markets: readonly SwapMarket[];
+  markets?: readonly SwapMarket[];
   trendingLimit: number;
   desktopQuickPicks: boolean;
   recent: readonly WalletCoinView[];
@@ -121,6 +125,8 @@ type SessionProps = Readonly<{
 
 /** The dialog's own state (the pair, the amount, the picker), and the controller that trades the pair. */
 type ViewState = SessionProps & Readonly<{
+  markets: readonly SwapMarket[];
+  marketFeedback?: PickerFeedback;
   held: readonly WalletCoinView[];
   trending: readonly SwapMarket[];
   trendingFeedback: NonNullable<SwapPicker["trendingFeedback"]>;
@@ -148,6 +154,7 @@ function SwapSession(props: SessionProps) {
   const [field, setField] = useState<TradeAmount>(() => typedAmount(pair.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", pair.pay.decimals));
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
+  const { markets, marketFeedback } = usePickerMarkets(props.markets, active && picking !== null);
   const choosingReceive = props.desktopQuickPicks && pair.get === null;
   const { trending, trendingFeedback, retryTrending } = useSwapTrending(props.trendingLimit, active && (picking !== null || choosingReceive));
   const { route, retryRoute, attempt } = useCurveRoute(pair, request, active, migrated);
@@ -163,7 +170,7 @@ function SwapSession(props: SessionProps) {
     setPair((current) => current.get === null ? current : { pay: current.get, get: current.pay });
     setField(next);
   };
-  const state: ViewState = { ...props, held, trending, trendingFeedback, retryTrending, pair, setPair, field, setField, picking, setPicking, slippage, slippageBps, setSlippage };
+  const state: ViewState = { ...props, markets, marketFeedback, held, trending, trendingFeedback, retryTrending, pair, setPair, field, setField, picking, setPicking, slippage, slippageBps, setSlippage };
 
   if (route.kind === "curve") {
     // The curve read names its quote coin: the other side becomes it; a coin that left its curve goes to the swap.
@@ -188,6 +195,32 @@ function SwapSession(props: SessionProps) {
   }
   if (route.kind === "pending") return <SwapView controls={waitingControls(pair)} state={state} />;
   return <AggregatorSwap ended={ended} flipTo={flipTo} retryRoute={retryRoute} state={state} />;
+}
+
+/** Home passes its live lanes directly. Other pages need the same rows only while picking. */
+function usePickerMarkets(markets: SwapHostProps["markets"], picking: boolean) {
+  const board = useQuery({
+    ...appHomeQuery(LAUNCHES_WINDOW),
+    enabled: markets === undefined && picking,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  }, useAppQueryClient());
+  const rows = useMemo(() => markets ?? boardCoins(board.data?.columns ?? null, liveFigures, board.dataUpdatedAt).markets,
+    [markets, board.data, board.dataUpdatedAt]);
+  const marketFeedback = markets === undefined && !board.data
+    ? pickerFeedback(board, "Markets didn’t load.")
+    : undefined;
+  return { markets: rows, marketFeedback };
+}
+
+function pickerFeedback(read: Pick<UseQueryResult, "error" | "errorUpdatedAt" | "refetch" | "isFetching">, fallback: string): PickerFeedback {
+  return {
+    // A refetch clears error immediately. Keep its Retry button and focus until the next answer.
+    message: read.error ? publicErrorMessage(read.error, fallback) : read.errorUpdatedAt ? fallback : null,
+    fetching: read.isFetching,
+    retry: () => { void read.refetch({ cancelRefetch: false }); },
+  };
 }
 
 /** Both Swap entry points observe the same Home ranking and its retry state. */
@@ -303,15 +336,22 @@ function AggregatorSwap({ state, ended, flipTo, retryRoute }: Readonly<{
   return <SwapView controls={shown} state={state} />;
 }
 
+function usePickerSearch({ picking, active, marketFeedback }: ViewState) {
+  const query = picking?.query.trim() ?? "";
+  const settled = useSettledQuery(query, active && picking !== null);
+  const search = useSearchResults(settled, active && query === settled);
+  const searchResults = query === settled && (search.isSuccess || search.data?.length) ? search.data ?? null : null;
+  const pickerFeedbackState = query === "" ? marketFeedback
+    : query === settled && !search.isSuccess ? pickerFeedback(search, "Search didn’t load.") : undefined;
+  return { searchResults, pickerFeedbackState };
+}
+
 function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state: ViewState }>) {
   const { active, onClose, markets, trending, recent, onRecent, held, pair, setPair, field, setField, picking, setPicking } = state;
   const { amountsHidden } = useShellPrefs();
   const choosingLocked = controls.locked || controls.waiting;
 
-  const query = picking?.query.trim() ?? "";
-  const settled = useSettledQuery(query, active && picking !== null);
-  const settledResults = useSearchResults(settled, active);
-  const searchResults = query === settled ? settledResults : null;
+  const { searchResults, pickerFeedbackState } = usePickerSearch(state);
 
   const pairFor = (side: SwapSide) => ({
     current: side === "pay" ? pair.pay.coinType : pair.get?.coinType ?? null,
@@ -379,6 +419,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
       }}
       onSlippage={(draft) => { if (!view.slippage.readOnly) state.setSlippage(draft); }}
       onTrendingRetry={state.retryTrending}
+      pickerFeedback={pickerFeedbackState}
       open={active}
       view={view}
     />
@@ -400,9 +441,9 @@ function slippageView(
   };
 }
 
-/** The listed coins matching a settled search: empty with no search or on a failed read, null while it is asked. */
-function useSearchResults(query: string, active: boolean): readonly WalletCoinView[] | null {
-  const results = useQuery({
+/** Keep failed searches distinct from a successful empty answer. */
+function useSearchResults(query: string, active: boolean) {
+  return useQuery({
     queryKey: queryKeys.tradeCoins(query, null),
     queryFn: ({ signal }) => fetchListedTradeCoins({ q: query }, signal),
     staleTime: 60_000,
@@ -410,7 +451,6 @@ function useSearchResults(query: string, active: boolean): readonly WalletCoinVi
     enabled: active && query !== "",
     select: (page) => page.coins.map(tradableCoinView),
   }, useAppQueryClient());
-  return query === "" ? [] : results.data ?? (results.isError ? [] : null);
 }
 
 function amountTyped(text: string): boolean {

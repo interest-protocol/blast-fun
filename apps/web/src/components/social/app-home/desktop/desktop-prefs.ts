@@ -4,6 +4,7 @@
  * The desktop Home's own device choices, kept like the shell's (this device's storage, every reader
  * told at once): the hotkeys ("blast.keys", the board's key) and the tab order ("blast.tabs").
  */
+import { moveTab } from "./desktop-home-model.ts";
 import { useSyncExternalStore } from "react";
 
 import { DESKTOP_TAB_KEYS, DESKTOP_TAB_ORDER, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
@@ -132,4 +133,16 @@ export function saveDesktopPrefs(next: Partial<DesktopPrefs>): void {
     unsavedCount += 1;
   }
   for (const listener of listeners) listener();
+}
+
+/** A shortcut stays with its position when a tab moves. */
+export function tabOrderControls({ keys, tabs }: DesktopPrefs) {
+  const save = (next: readonly DesktopHomeTab[]) => saveDesktopPrefs({
+    tabs: next, keys: { actions: keys.actions, tabs: keysInOrder(tabs, next, keys.tabs) },
+  });
+  return {
+    onMove: (moved: DesktopHomeTab, to: number) => save(moveTab(tabs, moved, to)),
+    onReset: () => save(DEFAULT_DESKTOP_PREFS.tabs),
+    changed: tabs.some((each, index) => each !== DESKTOP_TAB_ORDER[index]),
+  };
 }
