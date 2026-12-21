@@ -379,7 +379,7 @@ test("outbound: a saved receipt blocks sending until a matching check and explic
   const acknowledge = () => button("I checked. Start a new bridge.");
   await panel.type("ws-br-amt", "1");
   await waitFor(() => checks === 1 && panel.q(".ws-dt"), "pending send with a complete quote");
-  assert.ok(panel.q(`a[href*="${digest}"]`));
+  assert.equal(panel.q(`a[href*="${digest}"]`)?.textContent, "Mayan · AAAAAA…AAAA");
   assert.equal(panel.primary()?.getAttribute("aria-disabled"), "true");
   assert.equal(acknowledge(), undefined);
   await panel.click(button("Check send")!);

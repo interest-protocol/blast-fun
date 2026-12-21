@@ -32,7 +32,6 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
-import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { readBrowserStorage } from "#web/lib/browser-storage.ts";
 import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
@@ -785,8 +784,10 @@ export function PendingBridgeOut({ form, pending }: { form: BridgeOutView; pendi
     : status;
   return (
     <div className={styles.message} role="status">
-      <DiagnosticText message={line} />
-      {" "}<span title={pending.digest}>{shortAddress(pending.digest)}</span><TransactionLink href={explorerLink(pending.digest)} label="View on Mayan" />
+      <div><DiagnosticText message={line} /></div>
+      <a className={styles.receiptLink} href={explorerLink(pending.digest)} rel="noopener noreferrer" target="_blank" title={pending.digest}>
+        Mayan · {shortAddress(pending.digest)}
+      </a>
       <Button disabled={settlement.isFetching} onClick={() => { void settlement.refetch(); }} size="xs" variant="ghost">Check send</Button>
       {canStartAgain ? <Button disabled={settlement.isFetching} onClick={acknowledge} size="xs" variant="ghost">I checked. Start a new bridge.</Button> : null}
       {notice ? <span><DiagnosticText message={notice} /></span> : null}
