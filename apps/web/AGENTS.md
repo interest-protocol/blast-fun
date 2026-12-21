@@ -291,4 +291,4 @@ nothing about the gate.
 
 Follow the [repository review policy](../../AGENTS.md#pr-reviews). Check the
 changed flows visually, fix issues and verify again before final review.
-Routine PRs into `dev` never wait for CodeRabbit.
+Classify trading and wallet behavior under the root policy even on `dev`.
