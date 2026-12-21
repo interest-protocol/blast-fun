@@ -47,6 +47,8 @@ try {
       if (coin.verifiedCommunity) await heading.getByLabel("Verified community").first().waitFor();
       if (coin.postQuantum) await heading.locator('a[href$="' + coin.postQuantum + '"]').first().waitFor();
       const recent = page.getByRole("navigation", { name: "Recent coins" });
+      // On phones the current coin is available alongside previous visits in edit mode.
+      if (width === 390) await recent.getByRole("button", { name: "Recent coins, edit" }).click();
       const chip = recent.locator('a[aria-label^="' + symbol + ' ·"][aria-label*="' + coin.period + '"][aria-label*="%"]');
       await chip.first().waitFor({ state: "attached" });
       await chip.first().evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
@@ -55,6 +57,7 @@ try {
         await recent.getByRole("button", { name: "Pin " + symbol + " first", exact: true }).click();
         await recent.locator('a[aria-label^="' + symbol + ' · Pinned first"][aria-label*="%"]').waitFor();
       } else {
+        await recent.getByRole("button", { name: "Done editing recent coins" }).click();
         const buy = page.getByRole("button", { name: "Buy", exact: true }).last();
         await buy.click();
       }
@@ -69,7 +72,7 @@ try {
       console.log(width, label, "Limit, DCA and Hints passed");
     }
     if (width === 1440) {
-      // Mobile only shows recents after two visits. Also check the pinned price away from its chart.
+      // Check the pinned price away from its chart and seed a previous visit for mobile.
       const other = CORE_COINS.find(c => c.symbol === "FAITH");
       await page.goto(origin + "/coin/" + encodeURIComponent(other.coinType), { waitUntil: "domcontentloaded" });
       const pinned = coins.at(-1);
