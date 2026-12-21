@@ -112,6 +112,9 @@ test("only a coherent head can establish the month boundary, including dense con
   assert.throws(() => read({ ...head, next: payer + ".20" }));
   assert.throws(() => read({ ...head, trades: [...head.trades, { ...old, checkpoint: 18 }] }));
   assert.throws(() => read({ ...head, trades: [...head.trades, { ...old, timestamp: new Date(start + 21).toISOString() }] }));
+  for (const bad of [".0.opaque", ".02.opaque", ".20.?", ".20.", ".20." + "a".repeat(321)]) {
+    assert.throws(() => read({ ...head, next: payer + bad }));
+  }
   const next = payer + ".20.opaque";
   assert.equal(read({ ...head, next }).next, next);
 });

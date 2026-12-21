@@ -29,8 +29,10 @@ function validatePage(page: RoutedHistory, address: string, upper: number) {
 function lowerBound(page: RoutedHistory, head: boolean) {
   if (page.next === null) return 0;
   const parts = page.next.split(".");
-  if (head && parts.length === 3 && parts[2]) return 0;
   const lower = Number(parts[1]);
+  if (head && parts.length === 3 && parts[2] && parts[2].length <= 320 &&
+      /^[A-Za-z0-9+/_-]+={0,2}$/.test(parts[2]) && String(lower) === parts[1] &&
+      Number.isSafeInteger(lower) && lower > 0 && lower < Number.MAX_SAFE_INTEGER) return 0;
   if (page.next !== page.address + "." + lower || !(lower > 0 && lower < page.through)) {
     throw new Error("Invalid receipt boundary");
   }
