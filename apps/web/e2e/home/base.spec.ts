@@ -433,6 +433,32 @@ function waitForRowSlide(page: Page, row: ElementHandle<HTMLElement | SVGElement
   }, row);
 }
 
+test("phone: a long trader name leaves the amount, symbol and balance in view", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", path: "about:blank" });
+  await page.goto("/dev/ui/frame/phone-header-switcher", { waitUntil: "load" });
+  await page.locator("header[data-tape] .tk-who").first().waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const accounts = await page.locator("header[data-tape] [data-header-account]").evaluateAll(nodes =>
+      nodes.map(node => {
+        const { x, width } = node.getBoundingClientRect();
+        return [x, width];
+      }));
+    assert.equal(accounts.length, 4);
+    for (const account of accounts) assert.deepEqual(account, accounts[0]);
+    const lines = await page.locator("header[data-tape] a.tk-hit").evaluateAll(links => links.map(link => {
+      const area = link.getBoundingClientRect();
+      const parts = link.querySelectorAll(".tk-in > b");
+      return parts.length === 2 && [...parts].every(part => {
+        const box = part.getBoundingClientRect();
+        return box.width > 0 && box.left >= area.left && box.right <= area.right && box.bottom <= area.bottom;
+      });
+    }));
+    assert.deepEqual(lines, [true, true], width + "px buy and sale");
+  }
+});
+
 test("phone: the ticker pill is one 36px line, and a coin symbol wraps only when it cannot fit, never cut", async (t) => {
   const { page } = await openHome(t, { frame: "phone", path: "about:blank" });
   const measure = async (id: string) => {

@@ -1,3 +1,5 @@
+"use client";
+
 import styles from "./Leaderboard.module.css";
 import { recent } from "./trade-cache";
 import {

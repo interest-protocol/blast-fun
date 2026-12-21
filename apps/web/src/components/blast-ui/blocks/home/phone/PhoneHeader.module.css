@@ -39,10 +39,14 @@
 [data-blast-ui] .tape :global(.tk-in) > :is(:global(.k-av), :global(.k-tile)) { display: none; }
 [data-blast-ui] .tape :global(.tk-in) > :global(.tk-who) { max-inline-size: 9ch; }
 [data-blast-ui] .tape :global(.tk-in) > :is(:global(.tk-who), :global(.tk-who) + span, [data-result]) { grid-row: 1; }
-[data-blast-ui] .tape :global(.tk-in):has(> :global(.tk-who)) > :is(b, :global(.ticker) + span) {
+[data-blast-ui] .tape :global(.tk-in):has(> :global(.tk-who)) > b {
   grid-row: 2;
   white-space: nowrap;
 }
+[data-blast-ui] .tape [data-sale] > :global(.tk-who) { max-inline-size: 5ch; }
+[data-blast-ui] .tape [data-sale] > :global(.ticker) + span { display: none; }
+[data-blast-ui] .tape [data-sale] > :global(.num) { grid-column: 2 / span 2; }
+[data-blast-ui] .tape [data-result] { justify-self: start; }
 [data-blast-ui] .tape :global(.tk-hit):focus-visible > :global(.tk) { outline-offset: -0.125rem; }
 
 [data-blast-ui] .bar.bar :global(.mp.num) {
@@ -85,6 +89,10 @@
   flex-basis: var(--header-money-inline);
   inline-size: var(--header-money-inline);
   max-inline-size: var(--header-money-inline);
+}
+[data-blast-ui] .bar.bar .account > span {
+  display: grid;
+  align-items: center;
 }
 [data-blast-ui] .bar.bar .account > :global(.mp) {
   justify-content: center;

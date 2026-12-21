@@ -272,7 +272,7 @@ function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: str
     <b className={clsx("ticker", styles.symbol)} dir="auto">{buy.coin.symbol}</b>
   </>;
   return (
-    <span aria-hidden="true" className={className} data-long-symbol={buy.coin.symbol.length > 16 || undefined} data-return={sell && buy.sellReturn ? "" : undefined}>
+    <span aria-hidden="true" className={className} data-sale={sell || undefined} data-long-symbol={buy.coin.symbol.length > 16 || undefined} data-return={sell && buy.sellReturn ? "" : undefined}>
       {/* With no picture or tone the ball would only repeat a letter ("0", "A"), so it goes. */}
       {buy.who.avatar || buy.who.tone ? <AvatarBall name={buy.who.name} size="xs" src={buy.who.avatar} tone={buy.who.tone} /> : null}
       {/* Keyed by the name so a wallet named mid-fill fades in rather than snapping (`PhoneTicker.module.css`). */}
