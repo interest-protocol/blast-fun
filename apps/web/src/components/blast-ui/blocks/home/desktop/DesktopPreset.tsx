@@ -12,7 +12,7 @@ import { ChipGroup } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { KitPopover, KitPopoverPopup, KitPopoverTitle } from "../../../kit/KitPopover.tsx";
+import { KitPopover, KitPopoverPopup, KitPopoverTitle, type KitPopoverTriggerProps } from "../../../kit/KitPopover.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
 import { ProfileAnchor } from "./profile-anchor.ts";
 import styles from "./DesktopPreset.module.css";
@@ -40,7 +40,8 @@ export type DesktopPresetProps = Readonly<{
   /** "0.5", "1", "3": shown with a % sign. */
   slippages: readonly string[];
   onSlippage: (slippage: string) => void;
-  anchor?: React.RefObject<HTMLButtonElement | null>;
+  dock?: KitPopoverTriggerProps;
+  fromDock?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }>;
@@ -75,7 +76,7 @@ function usePayKey(shown: boolean, popId: string, key: string | undefined, toggl
  * a preset, not a quick buy: its coin is also what every Sell pays out in, and its slippage covers
  * sells. Neutral on purpose, so pink stays on the ⚡ buttons that spend.
  */
-export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, amountsHidden, onAmount, slippage, slippages, onSlippage, anchor, open, onOpenChange }: DesktopPresetProps) {
+export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, amountsHidden, onAmount, slippage, slippages, onSlippage, dock, fromDock, open, onOpenChange }: DesktopPresetProps) {
   const profile = useContext(ProfileAnchor);
   const [own, setOwn] = useState(false);
   const [draft, setDraft] = useState("");
@@ -118,8 +119,8 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
     setOpen(false);
   };
   return (
-    <KitPopover onOpenChange={setOpen} open={shown}>
-      <KitPopoverPopup anchor={anchor ?? profile} finalFocus={anchor ?? profile} className={clsx(kitSlots.lanePopup, styles.pop)} id={popId} placement={anchor ? "above-end" : "below-end"}>
+    <KitPopover handle={dock?.handle} triggerId={fromDock ? dock?.id : null} onOpenChange={setOpen} open={shown}>
+      <KitPopoverPopup anchor={fromDock ? undefined : profile} finalFocus={fromDock ? undefined : profile} className={clsx(kitSlots.lanePopup, styles.pop)} id={popId} placement={fromDock ? "above-end" : "below-end"}>
         <KitPopoverTitle>Quick Buy Settings</KitPopoverTitle>
         <div className={styles.group}>
           <span className={styles.label} id={payId}>Buy with, sell to</span>

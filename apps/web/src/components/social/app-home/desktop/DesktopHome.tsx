@@ -1,6 +1,7 @@
 "use client";
 
 import { HomeDisplay } from "#web/components/blast-ui/controls.ts";
+import { useKitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { HomeDock } from "../../HomeDock.tsx";
 import { HomeStrip } from "../HomeRankings.tsx";
 import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
@@ -15,7 +16,7 @@ import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
 import { initialListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
-import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -59,7 +60,6 @@ import styles from "./DesktopHome.module.css";
 
 const PAY_COIN = { sui: "SUI", usdc: "USDC" } as const;
 
-type HeaderPopover = "preset" | "hotkeys";
 /** The tabs with a list that grows: Launches, and Trending (with a tabs-row Filters). */
 type ListTab = "launches" | FilterTab;
 /** Show more presses per list tab, none at first. */
@@ -119,9 +119,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const [presses, setPresses] = useState(() => initialListContent("home-desktop-pages", NO_PRESSES));
   useListContent("home-desktop-pages", presses, setPresses);
   const [filtersOpen, setFiltersOpen] = useSlotOpen(`${tab}:${home.view}:${home.lane}`);
-  const presetTrigger = useRef<HTMLButtonElement | null>(null);
-  const [fromDock, setFromDock] = useState(false);
-  const [headerOpen, setHeaderOpen] = useState<HeaderPopover | undefined>(undefined);
+  const presetTrigger = useKitPopoverTrigger();
+  const [hotkeysOpen, setHotkeysOpen] = useState(false);
 
   const restartTrending = () => setPresses((now) => ({ ...now, trending: 0 }));
   const { signIn, shown, chips } = useTrendingFilters(home, restartTrending);
@@ -133,21 +132,23 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   });
   const personal = useLaunchFilters(switches, portfolio, signIn);
   const onPortfolio = walletReady && portfolio.state.status !== "loading" && portfolio.desktop ? portfolio.toggle : undefined;
-  const onPreset = () => { setFromDock(true); setHeaderOpen("preset"); };
+  const onPreset = () => {
+    presetTrigger.ref.current?.focus({ preventScroll: true });
+    presetTrigger.ref.current?.click();
+  };
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
   const display = useContext(HomeDisplay);
   const openDisplay = () => display?.setOpen(true);
-  const openHotkeys = () => setHeaderOpen("hotkeys");
+  const openHotkeys = () => setHotkeysOpen(true);
   const announce = useHomeKeys({
     keys, home, walletReady, onPortfolio, onPreset, onSwap: () => swap.open(),
     onDisplay: openDisplay,
-    onHelp: () => setHeaderOpen((open) => open === "hotkeys" ? undefined : "hotkeys"),
+    onHelp: () => setHotkeysOpen((open) => !open),
   });
 
   useShellAction("openHomeSwap", () => swap.open());
   useShellAction("openHomeSearch", openHomeSearch);
-  const popover = (name: HeaderPopover) => ({ open: headerOpen === name, onOpenChange: (open: boolean) => { if (open) setFromDock(false); setHeaderOpen(open ? name : undefined); } });
   /*
    * Home's money, lent to the shell's header. The same component every other page draws
    * (`ShellHeaderMoney`); what is Home's about it is behind it -- the board's prices move the
@@ -158,7 +159,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     <ShellHeaderMoney balances={balances} portfolio={portfolio}
       keys={{ pay: keys.actions.pay, portfolio: keys.actions.portfolio }}
       onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })}
-      preset={{ ...popover("preset"), anchor: fromDock ? presetTrigger : undefined }} />
+      presetTrigger={presetTrigger} />
   );
   usePublishHeaderExtras({
     prices: priceStatus,
@@ -213,7 +214,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     <div className={styles.kit} data-kit="">
       <KitDefs />
       <HomeDock guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady}
-        onPortfolio={onPortfolio} onPreset={onPreset} presetTrigger={presetTrigger}
+        onPortfolio={onPortfolio} presetTrigger={presetTrigger}
         launchKey={keys.actions.launch} portfolioKey={keys.actions.portfolio} presetKey={keys.actions.preset} />
     </div>
     <div className={styles.column}>
@@ -254,7 +255,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         </section>
       </div>
       <div className={styles.kit} data-kit="">
-        <DesktopHotkeys hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: hiddenWalletActions(walletReady, !!onPortfolio), ...popover("hotkeys") }} />
+        <DesktopHotkeys hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: hiddenWalletActions(walletReady, !!onPortfolio), open: hotkeysOpen, onOpenChange: setHotkeysOpen }} />
         <span className="vh" role="status">{announce}</span>
       </div>
     </div>

@@ -4,7 +4,7 @@ import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import clsx from "clsx";
 import { RouteLink as Link } from "../NavigationLink.tsx";
-import { useId, useRef, type ComponentProps, type HTMLAttributes, type ReactNode } from "react";
+import { useId, useRef, useState, type ComponentProps, type HTMLAttributes, type ReactNode } from "react";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
@@ -67,6 +67,16 @@ export const KitPopover = Popover.Root;
 
 /** Renders a `<button>`; pass `render` to use a kit button as the trigger. */
 export const KitPopoverTrigger = Popover.Trigger;
+
+/** A trigger outside the popover tree, also addressable by a keyboard shortcut. */
+export function useKitPopoverTrigger() {
+  const id = useId();
+  const [handle] = useState(() => Popover.createHandle());
+  const ref = useRef<HTMLButtonElement>(null);
+  return { id, handle, ref };
+}
+
+export type KitPopoverTriggerProps = ReturnType<typeof useKitPopoverTrigger>;
 
 /**
  * Anchor a short note to a value. Rich content needs its own accessible name. `side="bottom"` keeps

@@ -1,6 +1,7 @@
 "use client";
 
-import type { Ref } from "react";
+import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
+import { KitPopoverTrigger, type KitPopoverTriggerProps } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
 import type { usePayBalances } from "./app-home/use-home-rows.ts";
@@ -15,9 +16,9 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { headerToken } from "#web/components/blast-ui/header-figures.ts";
 import { PAY_COIN_ICON } from "#web/components/blast-ui/kit/icons-coin.tsx";
 
-function PayMark({ pay }: { pay: keyof typeof PAY_COIN_ICON }) {
+function PayMark({ pay, alt = "" }: { pay: keyof typeof PAY_COIN_ICON; alt?: string }) {
   // eslint-disable-next-line @next/next/no-img-element -- Local 14px SVG, as in the Quick Buy sheet.
-  return <img alt="" src={PAY_COIN_ICON[pay]} width={14} height={14} />;
+  return <img alt={alt} src={PAY_COIN_ICON[pay]} width={14} height={14} />;
 }
 
 type HomeDockProps = {
@@ -26,8 +27,7 @@ type HomeDockProps = {
   balances?: ReturnType<typeof usePayBalances>;
   ready?: boolean;
   onPortfolio?: () => void;
-  onPreset?: () => void;
-  presetTrigger?: Ref<HTMLButtonElement>;
+  presetTrigger?: KitPopoverTriggerProps;
   launchKey?: string;
   presetKey?: string;
   portfolioKey?: string;
@@ -45,7 +45,7 @@ function AvailableBalances({ balances, onPortfolio, portfolioKey, amountsHidden 
   </KitButton>;
 }
 
-export function HomeDock({ onPortfolio, guest, balances, ready, onPreset, presetTrigger, launchKey, presetKey, portfolioKey, suiPrice }: HomeDockProps) {
+export function HomeDock({ onPortfolio, guest, balances, ready, presetTrigger, launchKey, presetKey, portfolioKey, suiPrice }: HomeDockProps) {
   const [quick] = usePresetPrefs();
   const { amountsHidden } = useShellPrefs();
   const pay = quick.pay === "sui" ? "SUI" : "USDC";
@@ -54,16 +54,16 @@ export function HomeDock({ onPortfolio, guest, balances, ready, onPreset, preset
     <div className={styles.market}>
       {!guest && <span className={styles.quote}>
         {suiPrice != null && Number.isFinite(suiPrice) && suiPrice > 0
-          ? <>SUI <b>${suiPrice.toFixed(4)}</b></>
+          ? <><PayMark pay="SUI" alt="SUI" /> <b>${suiPrice.toFixed(4)}</b></>
           : !ready && suiPrice === undefined ? <SkeletonLine label="Loading SUI price" /> : null}
       </span>}
     </div>
-    {ready && onPreset && <>
+    {ready && presetTrigger && <>
       <AvailableBalances balances={balances} onPortfolio={onPortfolio} portfolioKey={portfolioKey} amountsHidden={amountsHidden} />
-      <DisclosureButton ref={presetTrigger} data-guide-preset="" size="chip" className={styles.preset} aria-haspopup="dialog"
-        aria-keyshortcuts={presetKey && keyShortcuts(presetKey)} onClick={onPreset}>
-        <span className={styles.quickLabel}>Buy preset</span> <b>{amountsHidden ? "•••" : quick.amount} {pay}</b>
-      </DisclosureButton>
+      <KitPopoverTrigger {...presetTrigger} data-guide-preset="" aria-keyshortcuts={presetKey && keyShortcuts(presetKey)}
+        render={<DisclosureButton size="chip" className={styles.preset} leadingIcon={<BoltIcon className={styles.bolt} />}>
+          <span className={styles.quickLabel}>Buy preset</span> <b>{amountsHidden ? "•••" : quick.amount} {pay}</b>
+        </DisclosureButton>} />
     </>}
   </footer></div>;
 }

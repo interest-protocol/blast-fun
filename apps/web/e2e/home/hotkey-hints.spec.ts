@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { openQuickBuySettings } from "../lib/quick-buy-settings.ts";
 import { openHome, waitForDesktopToolbar } from "../lib/home.ts";
 
 test("desktop: Home controls keep their shortcuts in the Hotkeys dialog", async (t) => {
@@ -52,6 +53,46 @@ test("desktop: Home controls keep their shortcuts in the Hotkeys dialog", async 
   await guide.getByRole("button", { name: "Launches hotkey, Q. Change" }).waitFor();
 });
 
+test("desktop: Buy preset toggles Quick Buy Settings without moving or applying an edit", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop", signedIn: true });
+  await row("MOON").waitFor();
+  await page.locator('[data-header-balance="ready"]').waitFor();
+  const dock = page.locator("[data-shell-dock]");
+  const preset = dock.getByRole("button", { name: /Buy preset/ });
+  const settings = page.getByRole("heading", { name: "Quick Buy Settings" });
+  const amount = page.getByRole("textbox", { name: /Custom buy amount/ });
+  const original = await preset.innerText();
+  const bounds = await preset.boundingBox();
+  await preset.click();
+  await settings.waitFor();
+  await amount.fill("0.29");
+  assert.deepEqual(await preset.boundingBox(), bounds);
+  await preset.click();
+  await settings.waitFor({ state: "hidden", timeout: 2000 });
+  assert.equal(await preset.innerText(), original);
+  assert.equal(await preset.getAttribute("aria-expanded"), "false");
+  await preset.press("Enter");
+  await settings.waitFor();
+  assert.equal(await amount.inputValue(), "");
+  assert.equal(await preset.getAttribute("aria-expanded"), "true");
+  await page.keyboard.press("Escape");
+  await preset.and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("b");
+  await settings.waitFor();
+  await preset.click();
+  await settings.waitFor({ state: "hidden" });
+  assert.deepEqual(await preset.boundingBox(), bounds);
+
+  await openQuickBuySettings(page);
+  assert.equal(await preset.getAttribute("aria-expanded"), "false");
+  await page.keyboard.press("Escape");
+  await page.locator("button[data-header-profile]:focus").waitFor();
+  await preset.click();
+  await settings.waitFor();
+  await dock.getByRole("img", { name: "SUI" }).click();
+  await settings.waitFor({ state: "hidden" });
+});
+
 test("desktop: trading dock shortcuts and More keep focus inside the active control", async (t) => {
   const { page, row } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
   await row("MOON").waitFor();
@@ -59,13 +100,14 @@ test("desktop: trading dock shortcuts and More keep focus inside the active cont
   const dock = page.locator("[data-shell-dock]");
   const preset = dock.getByRole("button", { name: /Buy preset/ });
   await preset.waitFor();
-  await dock.getByText("SUI $3.2000", { exact: true }).waitFor();
+  await dock.getByText("$3.2000", { exact: true }).waitFor();
+  await dock.getByRole("img", { name: "SUI" }).waitFor();
   if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: process.env.E2E_ARTIFACTS + "/dock.png" });
   assert.equal(await preset.getAttribute("aria-keyshortcuts"), "B");
   assert.equal(await dock.getByRole("button", { name: /Open portfolio/ }).getAttribute("aria-keyshortcuts"), "P");
   const press = (key: string) => page.keyboard.press(key);
   await page.setViewportSize({ width: 1024, height: 768 });
-  await dock.getByText("SUI $3.2000", { exact: true }).waitFor();
+  await dock.getByText("$3.2000", { exact: true }).waitFor();
   await press("w");
   const trending = page.getByRole("tab", { name: /^Trending/, selected: true });
   await trending.waitFor();
