@@ -8,7 +8,7 @@ import type {
   HomeTraderHolding,
   HomeTradersPage,
 } from "@blast/core/modules/social/contracts/home.ts";
-import type { Player } from "./scores";
+import { accountPlayer, type AccountPlayer, type Player } from "./scores.ts";
 
 export const players: Player[] = [
   "1654321.22",
@@ -232,3 +232,9 @@ export const board: HomeTradersPage = {
   global_total: accounts.length,
   traders: accounts,
 };
+
+export const mira: AccountPlayer = accountPlayer(
+  board.traders[0]!,
+  accountSample("mira").wallets,
+  board.clock_ms,
+)!;

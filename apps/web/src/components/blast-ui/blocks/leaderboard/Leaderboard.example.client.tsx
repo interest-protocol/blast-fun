@@ -4,6 +4,7 @@ import type { HomeTradersPage } from "@blast/core/modules/social/contracts/home.
 import type { SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { TradeOwnerContext } from "./card-session.ts";
 import {
+  mira,
   sample,
   sale,
   loss,
@@ -12,7 +13,6 @@ import {
   accountSale,
   accountSample,
 } from "./example-board.ts";
-import { accountPlayer, type AccountPlayer } from "./scores.ts";
 import type { BoardQuery } from "./feed.ts";
 import { Leaderboard } from "./Leaderboard.tsx";
 import { TradeCard } from "./TradeCard.tsx";
@@ -77,12 +77,6 @@ async function accountTrades(callsign: string): Promise<SmartMoneyPage> {
 export function ExampleBoard({ state }: { state: keyof typeof loaders }) {
   return <Leaderboard load={loaders[state]} loadAccount={accountTrades} />;
 }
-
-export const mira: AccountPlayer = accountPlayer(
-  board.traders[0]!,
-  accountSample("mira").wallets,
-  board.clock_ms,
-)!;
 
 export function ExampleCard({
   state,

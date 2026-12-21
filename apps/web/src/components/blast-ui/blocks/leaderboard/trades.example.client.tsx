@@ -1,7 +1,6 @@
 "use client";
 
-import { accountSample, players } from "./example-board.ts";
-import { mira } from "./Leaderboard.example.client.tsx";
+import { accountSample, mira, players } from "./example-board.ts";
 import { History, HistorySkeleton } from "./trades.tsx";
 import styles from "./Leaderboard.module.css";
 
