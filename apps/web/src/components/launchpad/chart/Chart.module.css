@@ -183,6 +183,13 @@
 .plotNotices { display: grid; gap: inherit; }
 .plotNotices:empty { display: none; }
 .alertSlot:not(:empty) { padding-block-start: .25rem; }
+/* Keep one line for a reconnecting feed as the skeleton gives way to the plot. Longer warnings can still wrap. */
+:global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *) .alertSlot[data-plot-status],
+:global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *):not(:has([data-plot-status]))::after {
+  content: "";
+  display: block;
+  min-block-size: 1.5rem;
+}
 .alertCard {
   display: flex;
   flex-wrap: wrap;
@@ -393,7 +400,7 @@
     --kline-grow: calc(var(--coin-plot-estimate) - var(--stacked-plot-base));
   }
   @media (width > 1024px) {
-    :global([data-coin-page]:not([data-sale-page]):has([data-coin-trade-dock])) .chart[data-compact-chart][style*="--coin-chart-dock-chrome"]:not(dialog *) {
+    :global([data-coin-page]:not([data-sale-page]):has([data-coin-trade-dock])) .chart[data-compact-chart][style*="--coin-chart-dock-chrome"]:has([data-plot-status]):not(dialog *) {
       --kline-grow: calc(clamp(11.5rem, 100svh - var(--coin-chart-dock-chrome) - .5rem, 26.75rem) - var(--stacked-plot-base));
     }
   }
@@ -407,13 +414,6 @@
      Returns, the last trade and chart controls scroll below the plot. */
   :global([data-coin-page]:not([data-sale-page]):has(#coin-trade, [data-coin-trade-dock])) .chart[data-compact-chart]:not(dialog *) {
     --kline-grow: calc(max(220px, 100svh - var(--coin-chart-dock-chrome, var(--coin-plot-estimate)) - 2rem) - 428px);
-  }
-  /* The dock gap includes one line for a reconnecting feed. Longer warnings still grow. */
-  :global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *) .alertSlot[data-plot-status],
-  :global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *):not(:has([data-plot-status]))::after {
-    content: "";
-    display: block;
-    min-block-size: 1.5rem;
   }
   /* The server cannot know it draws for a phone, so it sends the desktop toolbar, which cannot be pressed yet. Hold the
      phone row's 36 px in its place, blank like the loading row. */
@@ -687,7 +687,7 @@
 /* In a narrow coin terminal, the plot leads. Its optional controls sit next to their trigger below it. */
 .chart:has(.compactHead[data-coin-panel]) { position: relative; }
 @media (761px <= width <= 1024px) {
-  :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart][style*="--coin-chart-dock-chrome"]:has([data-coin-panel]):not(dialog *) {
+  :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart][style*="--coin-chart-dock-chrome"]:has([data-coin-panel]):has([data-plot-status]):not(dialog *) {
     --kline-grow: calc(max(220px, 100svh - var(--coin-chart-dock-chrome) - .5rem) - var(--stacked-plot-base));
   }
 }

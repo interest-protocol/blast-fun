@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { HOME_HOLDERS_DEFAULT } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { candleBucketStart } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { holdersCursor } from "@blast/core/modules/launchpad-contract/holders.ts";
 import { encodeCursor, decodeCursor } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
@@ -75,10 +77,28 @@ for (const frame of ["phone", "desktop"] as const) {
   });
 }
 
-for (const frame of ["phone", "tablet", "desktop"] as const) {
-  test(frame + " hard refresh keeps the plot and both trade targets still through hydration", async t => {
-    const { page } = await openHome(t, { frame: frame === "tablet" ? "desktop" : frame, path, reducedMotion: true });
+const poolPath = "/coin/" + encodeURIComponent(INDEXED_POOL_COINS.find(coin => coin.symbol === "QCAT")!.coinType);
+for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", path], ["phone", poolPath]] as const) {
+  const pool = coinPath === poolPath;
+  test((pool ? "pool " : "") + frame + " hard refresh keeps the plot and both trade targets still through hydration", async t => {
+    const { page } = await openHome(t, {
+      frame: frame === "tablet" ? "desktop" : frame, path: coinPath, reducedMotion: true,
+    });
     if (frame === "tablet") await page.setViewportSize({ width: 820, height: 1024 });
+    if (pool) {
+      // The stub serves launch pools only. Give the indexed coin a completed trade.
+      await page.route("**/market/pools/**/candles?*", route => {
+        const now = Date.now();
+        const interval = new URL(route.request().url()).searchParams.get("interval") as Parameters<typeof candleBucketStart>[0];
+        return route.fulfill({ json: {
+          provenance: { ...wireProvenance(now, 0), network: "mainnet" }, interval, migration: null,
+          candles: [{
+            bucket_start: candleBucketStart(interval, now), interval, open: "1", high: "1", low: "1", close: "1",
+            volume_quote: "1000000000", volume_meme: "1000000000", volume_usd: null, buys: 1, sells: 0, trades: 1,
+          }],
+        } });
+      });
+    }
     const docked = frame !== "desktop";
     const trade = docked ? "[data-coin-trade-dock]" : '[aria-label="Trade direction"]';
     const plot = "[data-chart-skeleton], [data-kline-plot]";
@@ -111,6 +131,14 @@ for (const frame of ["phone", "tablet", "desktop"] as const) {
     assert.deepEqual(early, placeholders, "both trade targets replace their placeholders in place");
     assert.deepEqual(await targets(), early, "risk and wallet reads keep both targets in place");
     const settled = await box(plot);
+    if (pool) {
+      assert.equal(Math.round(early[0]!.y - before.y - before.height), 32, "the last trade and daily move fit above the plot");
+    }
+    if (frame === "tablet") {
+      const feed = page.locator("[data-plot-status]").first();
+      const bounds = await feed.boundingBox();
+      assert.ok(bounds && bounds.height >= 24, "reserve a line even when prices are current");
+    }
     for (const field of ["x", "y", "width", "height"] as const) {
       assert.ok(Math.abs(before[field] - settled[field]) <= 1, `plot ${field} changed from ${before[field]} to ${settled[field]}`);
     }
