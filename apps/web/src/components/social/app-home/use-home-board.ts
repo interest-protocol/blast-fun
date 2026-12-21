@@ -160,6 +160,8 @@ function updateHomeTape(
     return latestHomeTickerTrade(current && identify(current), observed);
   };
   setTrade(observe);
+  // Sells can update the header without displacing purchases in Recent buys.
+  if (identity.side !== "buy") return;
   setRecent?.((rows) => recordTapeTrade(
     trader && rows.some((fill) => !fill.actor && sibling(fill)) ? rows.map(identify) : rows, identity, mine, observe,
   ));

@@ -14,7 +14,7 @@ import styles from "./Display.module.css";
 
 export function TopToggle() {
   const display = use(HomeDisplay);
-  return display && <KitButton variant="text" className={styles.toggle} type="button" title="Top 10 and trade tape" aria-expanded={display.top} onClick={() => {
+  return display && <KitButton variant="text" className={styles.toggle} type="button" title="Top 10 and recent buys" aria-expanded={display.top} onClick={() => {
     // The trigger sticks to the viewport while the ranking strip lives at the top of the board.
     if (!display.top && window.scrollY > 0) window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" });
     display.setTop(!display.top);

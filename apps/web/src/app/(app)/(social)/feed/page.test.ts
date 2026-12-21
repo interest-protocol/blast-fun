@@ -7,7 +7,7 @@ import { Suspense } from "react";
 import { socialHomePath, withHomeDiscoverDetails, HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 
 const fixture = "blast.test.appHomeRequest";
-type Mode = "missing" | "legacy" | "fail" | "hang";
+type Mode = "slow-buys" | "missing" | "legacy" | "fail" | "hang";
 const state = { finished: [] as Array<() => void>, headers: {} as Record<string, string>, requests: [] as string[], metrics: [] as unknown[], cookie: undefined as string | undefined, legacyBoard: false, publisher: false, mode: "missing" as Mode };
 
 function localModule(source: string) {
@@ -52,7 +52,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
           ${at}.requests.push(path);
           if (${at}.mode === "legacy" && path.includes("dex_swaps=1")) return new Response(null, { status: 400 });
           if (${at}.mode === "fail") throw new Error("backend down");
-          if (${at}.mode === "hang") return await new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+          if (${at}.mode === "hang" || (${at}.mode === "slow-buys" && path.includes("recent=buys"))) return await new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
           return new Response(null, { status: 404 });
         }`);
       }
@@ -155,6 +155,20 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     // The old Following tab, saved or linked, is Trending with its Following chip on. Trending's page is still
     // read: a signed-out visitor sees every coin, and the followed list is the viewer's own browser read.
     const trendingSeed = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true, communityOnly: true, hideZeroTrades: true, dailyGainers: true }));
+    state.cookie = saved({ top: true, tape: true });
+    await Home({});
+    const topTen = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 10, presales: true, communityOnly: true, hideZeroTrades: true, dailyGainers: true }));
+    assert.deepEqual(state.requests.splice(0).sort(), [newest, topTen, "/api/social/home/activity-stream?recent=buys"].sort());
+    state.headers = { "sec-ch-ua-mobile": "?1" };
+    await Home({});
+    assert.deepEqual(state.requests.splice(0), [newest], "the desktop preference adds no reads on a phone");
+    state.headers = {};
+    state.mode = "slow-buys";
+    const launchStart = Date.now();
+    await Home({});
+    assert.ok(Date.now() - launchStart < 800, "a stalled Recent buys read cannot hold Launches for the full SSR budget");
+    state.requests.splice(0);
+    state.mode = "missing";
     state.cookie = saved({ tab: "following" });
     const following = await Home({});
     assert.equal(opened.size, 2, "the saved tab loads its seed helpers");

@@ -355,6 +355,10 @@ test("the desktop tape keeps ten distinct fills in event order and retracts a la
     assert.equal(home.recent.length, 9);
     assert.ok(!home.recent.some((fill) => fill.id === "58:1:0:0"));
     assert.equal(home.latest?.id, "61:1:0:0");
+    await home.trade(cue({ cursor: "62:1:0:0", side: "sell" }));
+    assert.equal(home.latest?.side, "sell", "the live header still sees sells");
+    assert.equal(home.recent.length, 9);
+    assert.ok(home.recent.every(row => row.side === "buy"));
   } finally {
     await home.close();
   }
