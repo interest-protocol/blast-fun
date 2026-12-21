@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
-import { Suspense, use, useEffect, useState, useRef, type PointerEvent } from "react";
+import { Suspense, use, useEffect, useState } from "react";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 import { ListIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
@@ -49,36 +49,6 @@ function observeHomePaint() {
 
 type Rankings = Readonly<{ nowMs: number; trading: boolean; live: boolean }>;
 
-/** Native scrolling handles touch and trackpads. Capture a mouse only after
- * it moves so a click still lands on the link and a drag ends on the strip. */
-function useStripDrag() {
-  const start = useRef<{ id: number; x: number; left: number } | null>(null);
-  function down(event: PointerEvent<HTMLElement>) {
-    if (event.pointerType !== "mouse" || event.button !== 0 || !event.isPrimary) return;
-    if (event.target instanceof Element && event.target.closest("button")) return;
-    event.preventDefault();
-    start.current = { id: event.pointerId, x: event.clientX, left: event.currentTarget.scrollLeft };
-  }
-  function move(event: PointerEvent<HTMLElement>) {
-    const origin = start.current;
-    if (!origin || origin.id !== event.pointerId || !(event.buttons & 1)) return;
-    const node = event.currentTarget;
-    const delta = origin.x - event.clientX;
-    if (!node.hasPointerCapture(origin.id)) {
-      if (Math.abs(delta) < 5) return;
-      node.setPointerCapture(origin.id);
-      node.dataset.dragging = "";
-    }
-    node.scrollLeft = origin.left + delta;
-  }
-  function end(event: PointerEvent<HTMLElement>) {
-    if (start.current?.id !== event.pointerId) return;
-    start.current = null;
-    delete event.currentTarget.dataset.dragging;
-  }
-  return { onPointerDown: down, onPointerMove: move, onPointerUp: end, onPointerCancel: end, onLostPointerCapture: end };
-}
-
 export function HomeStrip({ topSeed, ...ranking }: Rankings & Pick<AppHomeScreenProps, "topSeed">) {
   useEffect(observeHomePaint, []);
   return <div className={styles.rankings}>
@@ -101,17 +71,16 @@ function HomeRankings({ trading, nowMs, live }: Rankings) {
   // Preserve the daily ranking and paid placements from the API.
   const page = useTrendingPage("24h", "trending", HOME_PAGE_DEFAULT, live, trading);
   const pending = page.compact.length > 0;
-  const leaders = pending ? [] : page.rows.slice(0, 10);
+  // Keep the slide for each rank mounted when live updates reorder coins.
+  const leaders = pending ? [] : page.rows.slice(0, 10).map((coin, i) => ({ coin, rank: i + 1 }));
   const latest = { leaders, promoted: page.promoted, metrics: page.rankMetrics };
   const [held, setHeld] = useState<typeof latest | null>(null);
   // A pointer entering during loading holds the first populated order.
   const shown = held?.leaders.length ? held : latest;
   if (held && !held.leaders.length && leaders.length) setHeld(latest);
   const hold = () => setHeld(shown);
-  const drag = useStripDrag();
-  const { strip, start } = useRankLoop(useReducedMotion());
-  return <nav aria-label="Top 10 trending coins" ref={strip} className={styles.rankStrip}
-    {...drag}
+  const strip = useRankLoop(useReducedMotion() || held !== null);
+  return <nav aria-label="Top 10 trending coins" ref={shown.leaders.length ? strip : undefined} className={styles.rankViewport}
     onPointerEnter={hold}
     onPointerLeave={(event) => {
       if (!event.currentTarget.matches(":focus-within")) setHeld(null);
@@ -120,18 +89,25 @@ function HomeRankings({ trading, nowMs, live }: Rankings) {
     onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(":hover")) setHeld(null);
     }}>
-      <PaidTrending until={shown.promoted} nowMs={Math.max(nowMs, page.promotionClock)}>
-        {shown.leaders.map((_, slot) => {
-          const index = (start + slot) % shown.leaders.length;
-          const coin = shown.leaders[index]!;
-          const key = homeCoinKey(coin);
-          return <Leader key={key} coin={coin} rank={index + 1} metrics={shown.metrics.get(key)} />;
-        })}
-      </PaidTrending>
-      {shown === latest && (page.failed || (pending && page.retry) ? <KitButton variant="text" type="button"
-        disabled={page.waiting || page.pending} onClick={() => void page.refetch()}>Retry Top 10</KitButton>
-        : !leaders.length && (page.loading || pending ? <StripSkeleton /> : <span className={styles.rankEmpty} role="status"><ListIcon />No trending coins</span>))}
+      <div className={styles.rankStrip}>
+        <PaidTrending until={shown.promoted} nowMs={Math.max(nowMs, page.promotionClock)}>
+          {shown.leaders.map(({ coin, rank }) => (
+            <Leader key={rank} coin={coin} rank={rank} metrics={shown.metrics.get(homeCoinKey(coin))} />
+          ))}
+        </PaidTrending>
+        {shown === latest && <RankingStatus page={page} pending={pending} />}
+      </div>
   </nav>;
+}
+
+function RankingStatus({ page, pending }: { page: ReturnType<typeof useTrendingPage>; pending: boolean }) {
+  if (page.failed || (pending && page.retry)) {
+    return <KitButton variant="text" type="button" disabled={page.waiting || page.pending}
+      onClick={() => void page.refetch()}>Retry Top 10</KitButton>;
+  }
+  if (!pending && page.rows.length) return null;
+  if (page.loading || pending) return <StripSkeleton />;
+  return <span className={styles.rankEmpty} role="status"><ListIcon />No trending coins</span>;
 }
 
 function StripSkeleton() {
@@ -152,8 +128,10 @@ function Leader({ coin, rank, metrics }: { coin: AppHomeCoin; rank: number; metr
   const figures = liveFigures(coin, { window: "24h", rank: metrics });
   const volume = figures.volume;
   const trades = windowTrades(coin, figures, "24h")?.total;
-  return <span className={styles.rankItem}>
-    <IntentLink href={homeCoinHref(coin) ?? coinPagePath(coin.coin_type)}>
+  return <span className={styles.rankItem} data-rank={rank}>
+    {/* A drag must not leave the link focused and pause autoplay after the pointer leaves. */}
+    <IntentLink key={homeCoinKey(coin)} onMouseDown={event => event.preventDefault()}
+      href={homeCoinHref(coin) ?? coinPagePath(coin.coin_type)}>
       <span {...cardTiming}>#{rank}</span>
       <Tile size="sm" symbol={coin.symbol} toneKey={coin.coin_type} src={coin.icon_url} face decorative />
       <span className={styles.rankInfo}>

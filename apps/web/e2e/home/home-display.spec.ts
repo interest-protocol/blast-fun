@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 
+import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
 import { openHome, stub, waitForDesktopToolbar } from "../lib/home.ts";
 
 for (const frame of ["desktop", "phone"] as const) {
@@ -265,34 +266,81 @@ test("desktop: daily Top 10 drags and continues forward from #10 to #1", async t
   assert.deepEqual(await links.evaluateAll(items => items.map(item => item.firstElementChild?.textContent)),
     Array.from({ length: 10 }, (_, i) => "#" + (i + 1)));
   assert.doesNotMatch(await rankings.innerText(), /1m| buyers?| net/);
-  // Start without autoplay so even a slow first response leaves us at the first card.
-  const offset = () => rankings.evaluate(node => node.scrollLeft);
-  assert.equal(await offset(), 0);
-  const card = (await links.nth(1).boundingBox())!;
-  const x = card.x + card.width / 2;
-  const y = card.y + card.height / 2;
+  // Check visible motion. Looping keeps the links in DOM order and repositions them.
+  const first = links.first();
+  const origin = (await first.boundingBox())!;
+  const step = (await links.nth(1).boundingBox())!.x - origin.x;
+  const x = origin.x + step * 1.5;
+  const y = origin.y + origin.height / 2;
   const home = page.url();
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x - card.width, y, { steps: 8 });
+  await page.mouse.move(x + step * 0.6, y, { steps: 8 });
+  await page.waitForFunction(({ node, left }) => Math.abs(node.getBoundingClientRect().left - left) < 1,
+    { node: await first.elementHandle(), left: origin.x + step * 0.6 });
+  const tenth = (await links.last().boundingBox())!;
+  assert.ok(Math.abs((await first.boundingBox())!.x - tenth.x - step) < 2, "#10 and #1 are adjacent");
   await page.mouse.up();
-  assert.ok(await offset() > card.width / 2, "mouse drag moves the strip");
   assert.equal(page.url(), home, "releasing a drag never opens a coin");
-  await rankings.evaluate(node => node.scrollTo({ left: node.scrollWidth, behavior: "instant" }));
-  await setReducedMotion(false);
-  await page.mouse.move(1, 1);
-  // Check visible cards, not the scroll offset. A rewind also passes through zero.
-  await page.waitForFunction(node => {
-    const bounds = node.getBoundingClientRect();
-    const ranks = Array.from(node.querySelectorAll("a")).filter(link => {
-      const box = link.getBoundingClientRect();
-      return box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
-    }).map(link => link.firstElementChild?.textContent);
-    return ranks.at(-2) === "#10" && ranks.at(-1) === "#1";
-  }, await rankings.elementHandle(), { timeout: 10_000 });
+  assert.equal(await rankings.evaluate(node => node.matches(":focus-within")), false, "dragging leaves no focus hold");
+
+  // Scroll more than a full lap in each direction without relying on the
+  // exact distance a flick travels after release.
+  for (const direction of [1, -1]) {
+    const seen = new Set<string>();
+    for (let i = 0; i < 24; i++) {
+      await page.mouse.wheel(direction * step / 2, 0);
+      const visible = await rankings.evaluate(node => {
+        const bounds = node.getBoundingClientRect();
+        return Array.from(node.querySelectorAll("a")).filter(link => {
+          const box = link.getBoundingClientRect();
+          return box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
+        }).map(link => link.firstElementChild!.textContent!);
+      });
+      for (const rank of visible) seen.add(rank);
+    }
+    assert.equal(seen.size, 10, "wheel scrolling reaches every rank");
+  }
   assert.equal(await links.count(), 10, "one focus target per coin across the seam");
-  const order = await links.evaluateAll(items => items.map(item => item.firstElementChild?.textContent));
-  assert.equal(new Set(order).size, 10);
-  assert.equal(order[order.indexOf("#10") + 1], "#1");
+  await page.mouse.move(1, 1);
+  // Wait for inertia to settle under reduced motion before testing autoplay.
+  const anchor = await first.elementHandle();
+  await page.waitForFunction(async node => {
+    const left = node.getBoundingClientRect().left;
+    for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
+    return left === node.getBoundingClientRect().left;
+  }, anchor);
+  await setReducedMotion(false);
+  const visibleLink = await rankings.evaluateHandle(node => {
+    const bounds = node.getBoundingClientRect();
+    return Array.from(node.querySelectorAll("a")).find(link => {
+      const box = link.getBoundingClientRect();
+      return box.left >= bounds.left && box.right <= bounds.right;
+    })!;
+  });
+  const start = await visibleLink.evaluate(node => node.getBoundingClientRect().left);
+  for (const advance of [8, 16]) {
+    await page.waitForFunction(({ node, left }) => node.getBoundingClientRect().left < left,
+      { node: visibleLink, left: start - advance }, { timeout: 1_500 });
+  }
   await setReducedMotion(true);
+});
+
+test("desktop: the first Paid click after scrolling opens the disclosure", async t => {
+  const { page } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  await waitForDesktopToolbar(page);
+  const coins = POPULATED.map((coin, i) => i === 1 ? { ...coin, promoted_until_ms: Date.now() + 60_000 } : coin);
+  await page.route(/\/api\/social\/home(\?|$)/, route => route.fulfill({ json: homePage(coins) }));
+  await page.getByRole("button", { name: "Top 10", exact: true }).click();
+  const rankings = page.getByRole("navigation", { name: "Top 10 trending coins" });
+  const paid = rankings.getByRole("button", { name: "Paid", exact: true });
+  const before = (await paid.boundingBox())!;
+  await rankings.hover();
+  await page.mouse.wheel(48, 0);
+  await page.waitForFunction(({ node, left }) => node.getBoundingClientRect().left < left - 10,
+    { node: await paid.elementHandle(), left: before.x });
+  // The wheel plugin still owns mouse presses until the gesture ends.
+  await page.waitForFunction(node => !node.classList.contains("is-wheel-dragging"), await rankings.elementHandle());
+  await paid.click();
+  await page.getByText("Someone paid to promote this coin", { exact: false }).waitFor();
 });

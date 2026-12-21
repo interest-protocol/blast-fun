@@ -1,40 +1,49 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import AutoScroll from "embla-carousel-auto-scroll";
+import useEmblaCarousel, { type UseEmblaCarouselType } from "embla-carousel-react";
+import { WheelGesturesPlugin } from "embla-carousel-wheel-gestures";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
-function stride(node: HTMLElement) {
-  const [first, second] = node.children;
-  return first && second ? second.getBoundingClientRect().left - first.getBoundingClientRect().left : 0;
+import { behindModal, modalFocusChange } from "#web/components/ui-libraries/modal-focus.ts";
+
+export function useRankLoop(paused: boolean) {
+  const [plugins] = useState(() => [
+    AutoScroll({ speed: 0.8, startDelay: 0, playOnInit: false }),
+    WheelGesturesPlugin(),
+  ]);
+  const [viewport, api] = useEmblaCarousel({
+    align: "start", loop: true, dragFree: true, dragThreshold: 5,
+  }, plugins);
+
+  // The same hold that freezes live rank changes pauses autoplay. Let a
+  // manual fling settle before handing the track back to Auto Scroll.
+  const moving = useRef(false);
+  useEffect(() => bindPlayback(api, paused, moving), [api, paused]);
+  return viewport;
 }
 
-function advance(node: HTMLElement | null, recycle: (count: number) => void) {
-  if (!node || document.hidden || node.matches(":hover, :focus-within, [data-dragging]")) return;
-  const remaining = node.scrollWidth - node.clientWidth - node.scrollLeft;
-  const step = stride(node);
-  if (step <= 0 || node.scrollWidth <= node.clientWidth) return;
-  if (remaining > 1) {
-    node.scrollBy({ left: step, behavior: "smooth" });
+function bindPlayback(api: UseEmblaCarouselType[1], paused: boolean, moving: RefObject<boolean>) {
+  if (!api) {
+    moving.current = false;
     return;
   }
-  // Move only the cards already off the left edge behind the visible ones.
-  recycle(Math.round(node.scrollLeft / step));
-}
-
-export function useRankLoop(reduced: boolean) {
-  const strip = useRef<HTMLElement>(null);
-  const [start, setStart] = useState(0);
-  useEffect(() => {
-    if (reduced) return;
-    const recycle = (count: number) => setStart(previous => previous + count);
-    const timer = window.setInterval(() => advance(strip.current, recycle), 4_000);
-    return () => window.clearInterval(timer);
-  }, [reduced]);
-
-  // The same cards now start the row. Preserve their screen positions before
-  // paint, then let the browser take its usual single step past the seam.
-  useLayoutEffect(() => {
-    const node = strip.current;
-    if (!start || !node) return;
-    node.scrollTo({ left: 0, behavior: "instant" });
-    node.scrollBy({ left: stride(node), behavior: "smooth" });
-  }, [start]);
-  return { strip, start };
+  const sync = () => {
+    const auto = api.plugins().autoScroll;
+    if (paused || document.hidden || behindModal(api.rootNode()) || api.scrollSnapList().length < 2) auto.stop();
+    else if (!moving.current) auto.play();
+  };
+  const scroll = () => { moving.current = true; };
+  const settle = () => { moving.current = false; sync(); };
+  sync();
+  api.on("reInit", settle);
+  api.on("scroll", scroll);
+  api.on("settle", settle);
+  document.addEventListener("visibilitychange", sync);
+  document.addEventListener(modalFocusChange, sync);
+  return () => {
+    api.off("reInit", settle);
+    api.off("scroll", scroll);
+    api.off("settle", settle);
+    document.removeEventListener("visibilitychange", sync);
+    document.removeEventListener(modalFocusChange, sync);
+  };
 }

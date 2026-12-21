@@ -69,7 +69,8 @@ function CurveUnavailable({ pair, children }: React.ComponentProps<typeof import
   })}</>;
 }
 
-type SwapRequest = SwapOpen & Readonly<{ id: number }>;
+type SwapOpener = SwapOpen & Readonly<{ fromShortcut?: boolean }>;
+type SwapRequest = SwapOpener & Readonly<{ id: number }>;
 export type SwapHostProps = Readonly<{
   request: SwapRequest | null;
   onClose: () => void;
@@ -89,7 +90,7 @@ export function useSwap({ guestPreview = false }: Readonly<{ guestPreview?: bool
   const viewer = useSocialViewer();
   const signIn = useOpenSignIn();
   const [request, setRequest] = useState<SwapRequest | null>(null);
-  const open = useCallback((what: SwapOpen = {}) => {
+  const open = useCallback((what: SwapOpener = {}) => {
     if (!viewer.signedIn && !guestPreview) {
       signIn();
       return;
@@ -420,6 +421,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
       onSlippage={(draft) => { if (!view.slippage.readOnly) state.setSlippage(draft); }}
       onTrendingRetry={state.retryTrending}
       pickerFeedback={pickerFeedbackState}
+      selectAmountOnOpen={state.request.fromShortcut && pair.get === null}
       open={active}
       view={view}
     />
