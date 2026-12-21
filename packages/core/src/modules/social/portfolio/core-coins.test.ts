@@ -71,7 +71,7 @@ test("POP and QCAT are external communities and only QCAT has a publication proo
     assert.equal(coin.symbol, symbol);
     assert.equal(coin.category, "Sui ecosystem");
     assert.equal(coin.decimals, 6);
-    assert.equal(coin.trackingStartedAtMs, Date.parse("2026-12-21T08:08:14.764Z"));
+    assert.equal(coin.trackingStartedAtMs, symbol === "POP" ? 1_789_976_654_287 : 1_797_133_665_554);
     assert.equal("verifiedTeam" in coin || "raiseIn" in coin, false);
     assert.equal(communityMarks(type)?.verifiedCommunity, true);
     assert.equal(communityMarks(type)?.postQuantum, symbol === "QCAT" ? "ByN9BCxtGcUCd1Gn9a6rVYTN6nzCheUrksNyydQu1gKq" : undefined);
