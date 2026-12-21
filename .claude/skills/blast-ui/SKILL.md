@@ -11,6 +11,10 @@ and [Home hierarchy](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#home-hie
 Name what a trader should see first, second and third. Check a glance at phone
 and desktop widths with full, missing and optional data.
 
+Apply the [component consistency checks](../../../apps/web/AGENTS.md#component-consistency)
+to every component. Identify distinct presentations before editing, record
+the evidence for each in the PR and check it against the diff before approval.
+
 **Immediacy.** Keep the controls stable as real activity arrives. Verify a
 fresh trade, a quiet period and recovery when changing a live surface. The
 [web standard](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#trading-surfaces-and-live-figures)
