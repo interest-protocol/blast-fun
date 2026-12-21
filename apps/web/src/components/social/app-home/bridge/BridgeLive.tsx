@@ -173,7 +173,7 @@ function RowWatch({
   onArrived: OnArrived;
   onWatch: (hash: string, next: Omit<Watched, "arrivedAt">) => void;
 }>) {
-  const { state, toAmount, seenOnSource } = useBridgeRowStatus({
+  const { state, toAmount: reported, seenOnSource } = useBridgeRowStatus({
     row,
     sdk,
     onArrived,
@@ -183,19 +183,19 @@ function RowWatch({
   const receipt = useQuery({
     queryKey: ["bridge", "receipt", row.hash],
     queryFn: () => sdk.status(row.hash),
-    enabled: showing && state === "done" && !toAmount,
+    enabled: showing && state === "done" && !reported,
     retry: false,
     staleTime: 15_000,
     refetchOnWindowFocus: false,
   });
-  const received = state === "done" ? toAmount ?? (receipt.data?.state === "done" ? receipt.data.toAmount : null) : null;
+  const toAmount = state === "done" ? reported ?? (receipt.data?.state === "done" ? receipt.data.toAmount : null) : null;
   useEffect(() => {
     onWatch(row.hash, {
       state,
-      toAmount: received,
+      toAmount: toAmount ?? null,
       seenOnSource: seenOnSource === true,
     });
-  }, [onWatch, row.hash, state, received, seenOnSource]);
+  }, [onWatch, row.hash, state, toAmount, seenOnSource]);
   return null;
 }
 

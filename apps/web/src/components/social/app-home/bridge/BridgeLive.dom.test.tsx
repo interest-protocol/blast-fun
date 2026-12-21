@@ -34,14 +34,17 @@ const { SocialViewerProvider } = await import("../../SignInGate.tsx");
 const { default: BridgeLive } = await import("./BridgeLive.tsx");
 
 // A live Base ETH to SUI answer captured 2026-11-28 with placeholder addresses (V1's tests use the same file).
-const ETH_TO_SUI = (JSON.parse(readFileSync(new URL("../../../../../test/fixtures/social/bridge/all-routes-base-eth-sui.json", import.meta.url), "utf8")) as Quote[])[0]!;
+function captured(pair: "eth-sui" | "usdc-usdc") {
+  return (JSON.parse(readFileSync(new URL(`../../../../../test/fixtures/social/bridge/all-routes-base-${pair}.json`, import.meta.url), "utf8")) as Quote[])[0]!;
+}
+const ETH_TO_SUI = captured("eth-sui");
 const BLAST = `0x${"ab".repeat(32)}`;
 const SOURCE = `0x${"11".repeat(20)}`;
 
 type Asked = { quotes: Array<Record<string, unknown>>; paths: string[]; rpc: string[] };
 type Answer = Readonly<{ status: number; body: unknown }>;
 
-const quoted = (): Answer => ({ status: 200, body: { quotes: [{ ...ETH_TO_SUI, deadline64: String(Math.floor(Date.now() / 1000) + 3600) }], minimumSdkVersion: [1, 0, 0] } });
+const quoted = (route = ETH_TO_SUI): Answer => ({ status: 200, body: { quotes: [{ ...route, deadline64: String(Math.floor(Date.now() / 1000) + 3600) }], minimumSdkVersion: [1, 0, 0] } });
 
 /**
  * Mayan, on loopback: the SDK's price API (it calls through cross-fetch, so `addresses.PRICE_URL` points at a local
@@ -183,6 +186,7 @@ test("signed out, an amount gets Mayan's rate in the board's form: amount, route
     assert.equal(details.getAttribute("aria-controls"), panel.q(".ws-q")?.id);
     // Details keeps what the form does not already show.
     assert.match(panel.q(".ws-q")?.textContent ?? "", /Slippage/);
+    assert.match(panel.q(".ws-q")?.textContent ?? "", /USDC back on Sui/);
     assert.equal(asked.quotes.length, 1, "one quote for the settled amount");
     assert.equal("swapperAddress" in asked.quotes[0]!, false);
     assert.equal("destinationAddress" in asked.quotes[0]!, false);
@@ -192,6 +196,17 @@ test("signed out, an amount gets Mayan's rate in the board's form: amount, route
   } finally {
     await panel.unmount();
   }
+});
+
+test("inbound: direct USDC has no auction refund", async (t) => {
+  await mayan(t, () => quoted(captured("usdc-usdc")));
+  const panel = await mount({ signedIn: false });
+  t.after(panel.unmount);
+  await panel.click(await waitFor(() => panel.coin("Get"), "Sui destination"));
+  await panel.click(panel.rows("Coins on Sui")[1]!);
+  await panel.type("ws-br-amt", "20");
+  await panel.click(await waitFor(() => panel.q(".ws-dt"), "direct USDC details"));
+  assert.doesNotMatch(panel.q(".ws-q")?.textContent ?? "", /If it fails|refund|back on Sui/i);
 });
 
 test("the pickers show all chains, search narrows, and choosing a chain or coin changes the form", async (t) => {
