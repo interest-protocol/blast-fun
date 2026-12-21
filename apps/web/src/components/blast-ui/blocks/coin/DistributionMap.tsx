@@ -6,7 +6,8 @@ import { select } from "d3-selection";
 import { zoomIdentity, type ZoomBehavior } from "d3-zoom";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { atomsValue, countWords, localDay, shortAddress, shortQty } from "@blast/core/web/format.ts";
+import { atomsValue, countWords, localDay, shortQty } from "@blast/core/web/format.ts";
+import { holderAddress } from "./holder-address.ts";
 import type { CoinDistributions } from "@blast/core/modules/launchpad-contract/distributions.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { confirmedNameQuery } from "#web/components/blast-ui/blocks/leaderboard/name-query.ts";
@@ -100,7 +101,7 @@ function BubblePlot({ rows, selected, onChange, supply }: Choice & Readonly<{ ro
           className={styles.bubble} data-active={row.address === selected || undefined}
           data-empty={amount === ZERO || undefined} data-repeat={row.receipts.length > 1 || undefined}
           onClick={() => onChange(row.address)}>
-          <title>{shortAddress(row.address) + " · " + share(amount, supply)}</title>
+          <title>{holderAddress(row.address) + " · " + share(amount, supply)}</title>
           <circle fill="transparent" r={r + 1} />
           <circle className={styles.dot} r={size} />
           {amount > ZERO && <circle r={size} fill={`url(#${markers}-shade)`} />}
@@ -124,7 +125,7 @@ function TransferRow({ entry, supply, showSender }: Readonly<{ entry: Receipt; s
   const { transfer, amount, sender } = entry;
   const href = useExplorerUrl("tx", transfer.digest);
   return <li>
-    <span>{showSender && <span title={sender}>{shortAddress(sender)} · </span>}{localDay(transfer.timestampMs)}
+    <span>{showSender && <span title={sender}>{holderAddress(sender)} · </span>}{localDay(transfer.timestampMs)}
       {href ? <a href={href} target="_blank" rel="noreferrer">View transaction</a> : null}
     </span>
     <b>{share(amount, supply)}</b>
@@ -142,7 +143,7 @@ function Inspect({ snapshot, units, dev, namesActive, rows, selected, onChange }
   return <div className={styles.inspect}>
     <SelectField aria-label="Recipient" value={row.address} onChange={event => onChange(event.target.value)}>
       {rows.map((entry, i) => <option key={entry.address} value={entry.address}>
-        #{i + 1} · {shortAddress(entry.address)} · {share(entry.balance, whole)} held
+        #{i + 1} · {holderAddress(entry.address)} · {share(entry.balance, whole)} held
       </option>)}
     </SelectField>
     <NamedWallet enabled={namesActive} address={row.address} dev={dev} />
@@ -167,7 +168,7 @@ function Services({ rows, supply, dev }: Readonly<{
     <summary>{countWords(rows.length, "listed service", "listed services")} excluded · {share(total, supply)} held</summary>
     {rows.map(row => <div key={row.address} className={styles.service}>
       <WalletName address={row.address} names={new Map([[row.address, row.service.name]])} dev={dev} copy />
-      <p>{shortAddress(row.address)} · {share(row.received, supply)} received · {share(row.balance, supply)} held</p>
+      <p>{holderAddress(row.address)} · {share(row.received, supply)} received · {share(row.balance, supply)} held</p>
       <ul className={styles.proofs}>
         {row.receipts.map(entry => <TransferRow key={`${entry.transfer.checkpoint}.${entry.transfer.txSlot}`}
           entry={entry} supply={supply} showSender />)}
@@ -185,7 +186,7 @@ function DistributionDetails({ view, snapshot, units, dev, namesActive }: Props 
     <div className={styles.split}>
       <BubblePlot rows={view.recipients} selected={selected} onChange={pick} supply={whole} />
       {found ? <Inspect namesActive={namesActive} snapshot={snapshot} rows={view.recipients} selected={selected} onChange={pick} units={units} dev={dev} />
-        : <div role="status">{shortAddress(selected)} is missing from the new sample. <KitButton onClick={() => pick(view.recipients[0]!.address)}>Show first recipient</KitButton></div>}
+        : <div role="status">{holderAddress(selected)} is missing from the new sample. <KitButton onClick={() => pick(view.recipients[0]!.address)}>Show first recipient</KitButton></div>}
     </div>
   );
 }
@@ -210,7 +211,7 @@ export function DistributionMap({ snapshot, units, dev, namesActive = true }: Pr
     </div>
     {snapshot.sources.length > 1 && <SelectField aria-label="Distribution source" value={active} onChange={e => setSource(e.target.value)}>
       <option value="">All {snapshot.sources.length} sources · unique wallets</option>
-      {snapshot.sources.map(s => <option key={s.address} value={s.address}>{shortAddress(s.address)} · {countWords(s.transfers.length, "transfer", "transfers")}</option>)}
+      {snapshot.sources.map(s => <option key={s.address} value={s.address}>{holderAddress(s.address)} · {countWords(s.transfers.length, "transfer", "transfers")}</option>)}
     </SelectField>}
     {sourceRow && <div className={styles.source}>
       <span>From</span><NamedWallet enabled={namesActive} address={sourceRow.address} dev={dev} /><span>Holds {share(sourceRow.balance, whole)}</span>

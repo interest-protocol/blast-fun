@@ -3,7 +3,8 @@ import type { LabelReasons } from "@blast/core/modules/launchpad-contract/label-
 import type { SmartMoneyScore } from "@blast/core/modules/social/contracts/smart-money.ts";
 import type { PublicPost, ThesisStance } from "@blast/core/modules/launchpad-social/post-contract.ts";
 import { atLeastPow10, exactDecimal, fixedExact, shortFloorExact } from "@blast/core/lib/exact-amount.ts";
-import { servedText, shortAddress, shortQty, signPct } from "@blast/core/web/format.ts";
+import { servedText, shortQty, signPct } from "@blast/core/web/format.ts";
+import { holderAddress } from "./holder-address.ts";
 import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
 
 import { readableUsd } from "#web/lib/market-format.ts";
@@ -143,7 +144,7 @@ function holderWho({ actor, holder_wallet }: HomeHolderPosition, names?: Readonl
     };
   }
   // Older reads may abbreviate unrelated vanity wallets as 0x0000…0000.
-  const label = actor.short && !actor.address.startsWith("0x0000") ? actor.short : shortAddress(actor.address);
+  const label = holderAddress(actor.address, actor.short);
   return {
     key: actor.address,
     avatar: null,

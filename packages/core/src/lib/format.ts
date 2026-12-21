@@ -246,13 +246,6 @@ export function ago(ms: number, nowMs: number): string {
 
 /** An address shortened for a row: `0x1a2b…9f0e`, or with more of each end where there is room. */
 export function shortAddress(address: string, head = 6, tail = 4): string {
-  // Some vanity wallets start and end with zeroes. Keep the distinguishing
-  // digits visible without changing the address used for copying or links.
-  if (head === 6 && tail === 4 && /^0x0000[0-9a-f]{60}$/i.test(address)) {
-    const digits = address.slice(2).replace(/^0+/, "");
-    if (digits.length <= 8) return "0x" + (digits || "0");
-    return `0x…${digits.slice(0, 4)}…${address.slice(-tail)}`;
-  }
   return `${address.slice(0, head)}…${address.slice(-tail)}`;
 }
 

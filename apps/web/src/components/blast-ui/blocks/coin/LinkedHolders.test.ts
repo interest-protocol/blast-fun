@@ -1,3 +1,4 @@
+import { holderAddress } from "./holder-address.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { burnAddress, bundleShares, connectionStrength } from "./wallet-connections.ts";
@@ -318,4 +319,12 @@ test("an omitted receipt elsewhere cannot promote a visible weak connection", ()
   const known = { ...partial, links: [{ ...full.links[0]!, count: 2 }] };
   assert.equal(bundleFact({ ...read, links: known })?.state, "watch");
   assert.equal(linkedDetail(known), "limited receipts");
+});
+
+test("short labels distinguish zero-padded wallets and reserve 0x0 for the zero address", () => {
+  for (const id of ["2a18", "4ed6", "8ecd"]) {
+    const address = `0x0000${id}${"a".repeat(52)}0000`;
+    assert.equal(holderAddress(address, "0x0000…0000"), `0x…${id}…0000`);
+  }
+  assert.equal(holderAddress("0x" + "0".repeat(64)), "0x0");
 });

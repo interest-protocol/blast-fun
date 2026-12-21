@@ -15,7 +15,8 @@ import { burnAddress, connectionStrength } from "./wallet-connections.ts";
 import { flushSync } from "react-dom";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { CoinLinks, HolderCluster, HolderLink, LinkedHolder, LinkInflow, LinkLeg, LinkProof, MediumGroup } from "@blast/core/modules/launchpad-contract/links.ts";
-import { atomsValue, countWords, NO_VALUE, localDay, shortAddress, shortQty } from "@blast/core/web/format.ts";
+import { atomsValue, countWords, NO_VALUE, localDay, shortQty } from "@blast/core/web/format.ts";
+import { holderAddress } from "./holder-address.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { CoinMark } from "../../CoinMark.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
@@ -491,7 +492,7 @@ function BubbleMap({ links, placed: overview, series, names, dev, focus, selecte
     </svg>
     {hoveredHolder ? <div ref={tip} className={styles.tip} aria-hidden="true">
       <span className={styles.tipRank}>#{rank.get(hoveredHolder.address)}</span>
-      {hoveredHolder.service?.name ?? names.get(hoveredHolder.address) ?? <span className={styles.mono}>{shortAddress(hoveredHolder.address)}</span>}
+      {hoveredHolder.service?.name ?? names.get(hoveredHolder.address) ?? <span className={styles.mono}>{holderAddress(hoveredHolder.address)}</span>}
       {hoveredHolder.service ? <span className={styles.badge}>{SERVICE_LABELS[hoveredHolder.service.kind]}</span> : null}
       {hoveredHolder.address === dev ? <span className={styles.badge}>DEV</span> : null}
       <b>{supplyShare(hoveredHolder.balance, links.liveSupply)}</b>
@@ -540,9 +541,9 @@ function TransferCaption({ focus, links, names }: Readonly<{
   if (!focus?.link) return null;
   const { link, units, cluster } = focus;
   return <div className={styles.caption} data-pair={cluster.members.length === 2 ? "" : undefined}>
-    <span>{names.get(link.from) ?? shortAddress(link.from)}</span>
+    <span>{names.get(link.from) ?? holderAddress(link.from)}</span>
     {" "}{linkWords(link, units, links)}{" "}
-    <span>{names.get(link.to) ?? shortAddress(link.to)}</span>
+    <span>{names.get(link.to) ?? holderAddress(link.to)}</span>
     {link.count > 1 ? <> · Total across {link.count} transactions</> : null}
   </div>;
 }
@@ -628,7 +629,7 @@ export function WalletName({ address, names, dev, copy = false }: Readonly<{
   address: string; names: ReadonlyMap<string, string>; dev: string | null; copy?: boolean;
 }>) {
   const name = names.get(address);
-  const label = name ?? shortAddress(address);
+  const label = name ?? holderAddress(address);
   return <span className={styles.wallet}>
     <Link className={styles.address} data-name={name ? "" : undefined} href={walletPagePath(address)} title={address}>{label}</Link>
     {address === dev ? <span className={styles.badge}>DEV</span> : null}
@@ -719,7 +720,7 @@ function HolderRows({ liveSupply, ranked, all, onAll, names, dev, returnTo, onOp
     <ol ref={list} className={styles.clusters} aria-label="Top holders">
       {shown.map(({ holder, rank }) => {
         const name = holder.service?.name ?? names.get(holder.address);
-        const label = name ?? shortAddress(holder.address);
+        const label = name ?? holderAddress(holder.address);
         return <li key={holder.address}>
           <BoardAction surface="plain" className={styles.tieRow} data-wallet={holder.address} onClick={() => onOpen(holder)}
             aria-label={`Number ${rank}, ${label}${holder.service ? `, ${SERVICE_LABELS[holder.service.kind]}` : ""}${holder.address === dev ? ", dev" : ""}, holds ${supplyShare(holder.balance, liveSupply)}`}>
@@ -787,7 +788,7 @@ function FirstFunding({ focus, links, names, selected, placed, markers }: Readon
   }
   const { priced, ticker } = coinWords(first.source.amount, first.source.coinType, focus.units, links);
   const source: Node = { x: 50, y: 77, r: 5.5, address: first.from, cluster: null, group: "" };
-  const sender = names.get(first.from) ?? shortAddress(first.from);
+  const sender = names.get(first.from) ?? holderAddress(first.from);
   return <div className={styles.funding}>
     <svg viewBox="0 0 100 100" aria-hidden="true">
       <line {...segment({ source, target })} className={styles.line} strokeDasharray="4 4" data-series="rest" markerEnd={`url(#${markers}-rest)`} />
@@ -831,9 +832,9 @@ function GroupSummary({ focus, links, names, fresh, dev, selected, placed, marke
     </div>
     <FirstFunding focus={focus} links={links} names={names} selected={selected} placed={placed} markers={markers} />
     {cluster.members.length === 2 && link ? <div className={styles.connection}>
-      <span className={styles.endpoint}>{link.from === dev ? <b>DEV</b> : null}<span>{names.get(link.from) ?? shortAddress(link.from)}</span></span>
+      <span className={styles.endpoint}>{link.from === dev ? <b>DEV</b> : null}<span>{names.get(link.from) ?? holderAddress(link.from)}</span></span>
       <span className={styles.via}><PairAction link={link} units={units} links={links} /></span>
-      <span className={styles.endpoint}>{link.to === dev ? <b>DEV</b> : null}<span>{names.get(link.to) ?? shortAddress(link.to)}</span></span>
+      <span className={styles.endpoint}>{link.to === dev ? <b>DEV</b> : null}<span>{names.get(link.to) ?? holderAddress(link.to)}</span></span>
     </div> : null}
   </>;
 }
@@ -858,7 +859,7 @@ function Balances({ links, group, units, names, dev, member, onMember }: GroupPr
     <ul className={styles.members} aria-label="Wallets">
       {group.members.map(address => {
         const holder = holders.get(address);
-        const label = names.get(address) ?? shortAddress(address);
+        const label = names.get(address) ?? holderAddress(address);
         const selected = member === address;
         return <li key={address} data-selected={selected ? "" : undefined}>
           <div className={styles.identity}>
@@ -924,7 +925,7 @@ function ClusterDetail({ links, cluster, series, units, names, dev, member, link
     <p className={styles.relation}>{connectionNote(strength)}</p>
     <Balances links={links} group={cluster} units={units} names={names} dev={dev} member={member} onMember={onMember} />
     {visible.length > 0 ? <section className={styles.part}>
-      <h4 className={styles.partHead}>{member ? "Activity · " + (names.get(member) ?? shortAddress(member)) : "Within group"}</h4>
+      <h4 className={styles.partHead}>{member ? "Activity · " + (names.get(member) ?? holderAddress(member)) : "Within group"}</h4>
       <ul className={styles.evidence} aria-label="Connection evidence">
         {visible.map(row => <EvidenceItem key={linkKey(row)} link={row} units={units} links={links} names={names} dev={dev}
           direction={member ? memberDirection(row, member) : null} on={linkKey(row) === link} />)}
@@ -1130,7 +1131,7 @@ function TieDescription({ links, group, units, address, names }: Readonly<{
   const sent = link.from === address;
   const other = sent ? link.to : link.from;
   const { priced, ticker } = coinWords(link.amount, link.coinType, units, links);
-  return <>{sent ? "Out" : "In"} · {priced ?? ticker ?? "coins"} {sent ? "to" : "from"} <span className={styles.counterparty}>{names.get(other) ?? shortAddress(other)}</span></>;
+  return <>{sent ? "Out" : "In"} · {priced ?? ticker ?? "coins"} {sent ? "to" : "from"} <span className={styles.counterparty}>{names.get(other) ?? holderAddress(other)}</span></>;
 }
 
 function WalletStatus({ links, holder, units, names, onOpenTie }: Readonly<{
@@ -1165,7 +1166,7 @@ function WalletDetail({ links, holder, rank, units, names, dev, onOpenTie }: Rea
 }>) {
   const inflows = links.inflows.filter((inflow) => inflow.to === holder.address);
   const name = holder.service?.name ?? names.get(holder.address);
-  const label = name ?? shortAddress(holder.address);
+  const label = name ?? holderAddress(holder.address);
   const explorer = useWalletExplorer(holder.address);
   const amount = units.decimals === null ? null : atomsValue(holder.balance, units.decimals);
   return <div className={styles.detail}>
