@@ -123,13 +123,9 @@ const COIN_TRADE = `chain_read_v1.activity a
  */
 const LAUNCH_ID = `curve.pool_id ~ '^0x[0-9a-f]{64}$'`;
 
-/**
- * The coin's dev: the wallet that launched it, or the one that claimed its
- * creator caps (`coins.creator`), as Home's Dev figures and chart markers
- * name it. `c` is the coin's `chain_read_v1.coins` row, `wallet` the actor.
- */
+/** Current fee developer at the notification read, independent of the original launch. */
 function isDev(wallet: string): string {
-  return `COALESCE(${wallet} = c.launcher OR ${wallet} = c.creator, false)`;
+  return `COALESCE(${wallet} = roles.dev, false)`;
 }
 
 /** `data.dev` when the actor is the coin's dev, for the row's words. */
@@ -163,7 +159,7 @@ const TRADE_EVENTS = `
       ${devFlag("a.actor")})) AS data,
     'a:' || a.activity_id AS entry_id, ${isDev("a.actor")} AS coin_news
   FROM ${COIN_TRADE}
-  LEFT JOIN chain_read_v1.coins c ON c.coin_type = a.coin_type
+  LEFT JOIN chain_read_v1.launch_roles roles ON roles.coin_type = a.coin_type
   WHERE ${IN_RANGE}
     AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) <= ($7::bigint, $8::bigint, $9::bigint, $10::bigint)`;
 
@@ -278,7 +274,8 @@ const GRADUATED_INSERT = `${INSERT}
 /** A Blast coin's curve and its coin row, for an event that names the coin by type (`coinType`). */
 function coinOf(coinType: string): string {
   return `JOIN chain_read_v1.pools curve ON curve.coin_type = ${coinType} AND curve.venue = 'blast_curve'
-  LEFT JOIN chain_read_v1.coins c ON c.coin_type = curve.coin_type`;
+  LEFT JOIN chain_read_v1.coins c ON c.coin_type = curve.coin_type
+  LEFT JOIN chain_read_v1.launch_roles roles ON roles.coin_type = curve.coin_type`;
 }
 
 /** Curves created inside (`$1`, `$2`]: their launcher launched a coin. Nobody follows the coin yet. */
@@ -333,11 +330,11 @@ const CREATOR_FEE_EVENTS = `
 
 /**
  * The launchpad's `CreatorCapsClaimed<Meme, Quote>`: an account creator
- * claimed the launch's creator caps. Its sender is the dev from here on.
+ * claimed the launch's creator caps. Its sender may transfer the cap in the same transaction.
  */
 const CREATOR_CAPS_EVENTS = `
   SELECT 'creator_caps:' || e.digest || ':' || curve.pool_id, 'follow', curve.pool_id, curve.coin_type, e.sender, e.timestamp_ms,
-    jsonb_build_object('action', 'creator_caps', 'dev', true), NULL::text, true
+    jsonb_strip_nulls(jsonb_build_object('action', 'creator_caps', ${devFlag("e.sender")})), NULL::text, true
   FROM ${launchpadEvents("CreatorCapsClaimed")}`;
 
 /** A launch, and (with a launchpad package) its creator fee and cap claims, inside (`$1`, `$2`]. */

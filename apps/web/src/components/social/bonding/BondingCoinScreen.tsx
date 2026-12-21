@@ -192,18 +192,22 @@ function statusLabel(lifecycle: View["lifecycle"], confirmed: boolean) {
   }
 }
 
+function devWallet(page: CoinPage) {
+  return page.coin.state === "available" || page.coin.state === "stale" ? page.coin.data.dev ?? null : null;
+}
+
 function launchWallet(page: CoinPage) {
-  return page.coin.state === "available" || page.coin.state === "stale" ? page.coin.data.launcher : null;
+  return page.coin.state === "available" || page.coin.state === "stale" ? page.coin.data.launcher ?? null : null;
 }
 
 function CreatorByline({ page, handle, callsign }: Readonly<{ page: CoinPage; handle?: string; callsign?: string | null }>) {
-  const launcher = launchWallet(page);
+  const dev = devWallet(page);
   const creator = coinCreatorAddress(page);
-  const wallet = launcher ?? creator;
+  const wallet = dev ?? launchWallet(page);
   if (!wallet) return null;
   const name = callsign ? `@${callsign}` : handle ? `@${handle}` : (wallet === creator && page.creatorName) || shortId(wallet);
   return <span className={styles.creator}>
-    <CopyAddress inline value={wallet} label={launcher ? "Dev" : "Creator"} copyLabel="Copy creator wallet address" name={name} />
+    <CopyAddress inline value={wallet} label={dev ? "Dev" : "Launcher"} copyLabel={dev ? "Copy dev wallet address" : "Copy launcher wallet address"} name={name} />
   </span>;
 }
 
@@ -971,13 +975,13 @@ function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
 }
 
 function useCreatorCredit(page: CoinPage, view: View, details: LaunchPageDetails | null, expected: ExpectedDeployment | null) {
-  const launcher = launchWallet(page);
-  const callsign = useLaunchAuthor(launcher ?? coinCreatorAddress(page), view.curve?.launch.createdAtMs);
+  const dev = devWallet(page);
+  const callsign = useLaunchAuthor(dev ?? launchWallet(page), view.curve?.launch.createdAtMs);
   // Only an account's first caps claim can establish the X recipient.
   const assigned = details?.creatorFeeAssignment?.handleAtAssignment;
   const claimant = assigned && view.coin?.creatorSource === "claim" && !view.fresh?.creatorRecipient ? view.coin.creator : null;
   const paid = useCreatorWithdrawal(page.launchId, expected, claimant);
-  const separate = launcher && launcher !== claimant;
+  const separate = !dev || dev !== claimant;
   return { callsign, assigned, paid, separate };
 }
 
@@ -1364,16 +1368,16 @@ function curveChecks(view: View, page: CoinPage, quoteUsd?: string | null) {
 }
 
 /**
- * The dev the Checks card leaves out of Largest holder: the launcher's wallet, and its account's
+ * The dev the Checks card leaves out of Largest holder: the current fee developer and their account's
  * callsign, from the byline's own cached profile read, so a dev holding through an account is
- * left out too. No launcher (a sale's coin), no dev.
+ * left out too. Unknown ownership leaves every holder in.
  */
 function useCheckDev(page: CoinPage, view: View): CheckDev | undefined {
-  const launcher = launchWallet(page);
+  const dev = devWallet(page);
   const createdAtMs = view.curve?.launch.createdAtMs;
-  const callsign = useLaunchAuthor(launcher ?? null, createdAtMs);
+  const callsign = useLaunchAuthor(dev, createdAtMs);
   // Without a launch time the profile read never runs: the dev is matched by wallet alone, never waited on.
-  return launcher ? { address: launcher, callsign: createdAtMs == null ? null : callsign } : undefined;
+  return dev ? { address: dev, callsign: createdAtMs == null ? null : callsign } : undefined;
 }
 
 function BondingChecks({ view, page, poolKey, expected }: Readonly<{
@@ -1381,7 +1385,7 @@ function BondingChecks({ view, page, poolKey, expected }: Readonly<{
 }>) {
   const { source, fallback, loading } = useBondingCheckSource(view, page, poolKey, expected);
   const coinType = view.identity.coinType ?? "";
-  const { rowRef, read, open, onOpenChange } = useCheckLinks(coinType, expected, coinCreatorAddress(page));
+  const { rowRef, read, open, onOpenChange } = useCheckLinks(coinType, expected, devWallet(page));
   if (!coinType) return null;
   const stats = source ? checkStatsOf(source) : fallback;
   if (!stats) return loading ? <ChecksLoading /> : null;
@@ -1394,7 +1398,7 @@ function BondingCheckVerdict({ view, page, poolKey, expected }: Readonly<{
   view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
 }>) {
   const { source, fallback, loading } = useBondingCheckSource(view, page, poolKey, expected);
-  const { verdict, ...linked } = useCheckVerdict(source, loading, view.identity.coinType ?? "", expected, coinCreatorAddress(page), fallback);
+  const { verdict, ...linked } = useCheckVerdict(source, loading, view.identity.coinType ?? "", expected, devWallet(page), fallback);
   return <CheckVerdict verdict={verdict} linked={{ ...linked, units: { symbol: view.identity.symbol, decimals: view.memeDecimals, iconUrl: view.identity.iconUrl } }} />;
 }
 
@@ -1647,7 +1651,7 @@ function TradingActivity({ page, coinType, symbol, iconUrl, decimals, expected, 
 }>) {
   return <CoinTradingActivity coin key={page.launchId + ":" + anchored} visit={visit} visitKey={anchored ? null : "coin-activity:" + page.launchId}
     holders={slot("holders")}
-    holderMap={coinType ? { coinType, expected, units: { symbol, decimals, iconUrl }, dev: coinCreatorAddress(page) } : undefined}
+    holderMap={coinType ? { coinType, expected, units: { symbol, decimals, iconUrl }, dev: devWallet(page) } : undefined}
     holderSummary={coinType ? (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} /> : undefined}
     vestings={coinType ? <CoinVesting coinType={coinType} source={{ symbol }} /> : null}
     top={coinType ? <CoinTopTraders coinType={coinType} /> : null}
@@ -1691,7 +1695,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
     <CoinPageHeader page={page} view={view} details={details} verified={verified} marketCatchingUp={marketCatchingUp} compact={charted} />
     <CurveSplitVisit>
     <BondPreview key={page.launchId}>
-    <WalletTradesProvider key={page.launchId} deployer={view.coin?.launcher ?? null}>
+    <WalletTradesProvider key={page.launchId} deployer={view.coin?.dev ?? null}>
     <CoinPositionProvider>
     <CoinPriceCurrencyProvider quoteType={quoteType} quoteSymbol={view.identity.quoteSymbol}>
       <div className={styles.layout} data-graduated={graduated || undefined} data-market-offline={marketOffline || undefined} data-no-market={!showMarket || undefined}>

@@ -6,7 +6,7 @@ import { choose, message } from "./message.ts";
 
 const id = "0x" + "1".repeat(64);
 const row = { id, launch: id, coin: id + "::coin::COIN", digest: "A".repeat(43), total: "10672914546573066",
-  decimals: 9, ms: "1797313383673", logo: null, symbol: "COIN", creator: id, launcher: null, sale_creator: null, cancelable: false, presale: false,
+  decimals: 9, ms: "1797313383673", logo: null, symbol: "COIN", creator: id, dev: null, sale_creator: null, cancelable: false, presale: false,
   terms: { kind: "checkpoints" as const, checkpoints: [{ timestamp_ms: "1827662400000", cumulative_amount: "10672914546573066" }] } };
 
 test("a holder lock stays separate from launches, retains precise atoms and the schedule link", () => {
@@ -22,7 +22,7 @@ test("a holder lock stays separate from launches, retains precise atoms and the 
 });
 
 test("cancelable dev vesting discloses the cliff, end and authority", () => {
-  const post = vestingPost({ ...row, launcher: id, cancelable: true, terms: {
+  const post = vestingPost({ ...row, dev: id, cancelable: true, terms: {
     kind: "linear", start_ms: "1797313383673", cliff_ms: "1000", period_ms: "1000", periods: "3" } })!;
   const body = message([post], post.ms);
   for (const word of ["Dev vested", "Cliff", "Ends", "Cancelable", "3 periods"]) assert.ok(body.text.includes(word));
@@ -40,7 +40,7 @@ test("buyer names are additive and cannot inject Telegram markup", () => {
 
 test("presales use the sale creator even when a different wallet launched the coin", () => {
   const other = "0x" + "2".repeat(64);
-  assert.equal(vestingPost({ ...row, presale: true, launcher: other, sale_creator: id })?.lock?.dev, true);
-  assert.equal(vestingPost({ ...row, presale: true, launcher: id, sale_creator: other })?.lock?.dev, false);
-  assert.equal(vestingPost({ ...row, presale: true, launcher: id })?.lock?.dev, false);
+  assert.equal(vestingPost({ ...row, presale: true, dev: other, sale_creator: id })?.lock?.dev, true);
+  assert.equal(vestingPost({ ...row, presale: true, dev: id, sale_creator: other })?.lock?.dev, false);
+  assert.equal(vestingPost({ ...row, presale: true, dev: id })?.lock?.dev, false);
 });

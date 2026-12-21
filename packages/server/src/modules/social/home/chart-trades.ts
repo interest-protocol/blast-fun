@@ -28,7 +28,7 @@ import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
  * `contracts/coin-market.ts`). "Big trades" are the coin's trades of at
  * least `min_usd` in the chart's span; "My swaps" are the viewer's own trades
  * of the coin from every wallet linked to the account; "Dev trades"
- * (`creator=1`) are the trades of the wallet that made the coin, at any size
+ * (`creator=1`) are the current Dev wallet's trades at any size
  * a trades list shows (`TINY_TRADE_USD` still applies). Each is one range of
  * blast-infra's `activity` indexes, bounded by the span (at most
  * `HOME_CHART_TRADES_SPAN_MS`), the market pipeline's checkpoint and the
@@ -110,15 +110,15 @@ const KNOWN_COIN_SQL = `SELECT 1 FROM ${HOME_MARKET_COIN_SOURCES} c WHERE c.sale
 assertChainReadThroughViews(KNOWN_COIN_SQL);
 
 /**
- * $1 coin type: the wallet that made the coin, by the rule each kind of coin already has. A sale's is its creator, as
- * the sale's page names it; any other Blast coin's is its launcher, the wallet Home's Dev figures count
+ * $1 coin type: the wallet whose trades receive the Dev marker. A sale's is its creator, as
+ * the sale's page names it; a curve coin's is its current Dev, the wallet Home's Dev figures count
  * (`trader-stats.ts`). Null for a coin nobody launched here. Only that wallet is read, never others its owner linked.
  * A curve still filling is known here too (`HOME_LIST_COIN_SOURCES`), looked up by id as the holders read does.
  */
-export const COIN_CREATOR_SQL = `SELECT CASE WHEN c.presale_id IS NULL THEN k.launcher ELSE p.creator END AS creator
+export const COIN_CREATOR_SQL = `SELECT CASE WHEN c.presale_id IS NULL THEN k.dev ELSE p.creator END AS creator
   FROM ${HOME_LIST_COIN_SOURCES} c
   LEFT JOIN ${SHOWN_PRESALES} p ON p.presale_id = c.presale_id
-  LEFT JOIN chain_read_v1.coins k ON k.coin_type = c.sale_token
+  LEFT JOIN chain_read_v1.launch_roles k ON k.coin_type = c.sale_token
   WHERE c.source_id = coalesce((SELECT s.presale_id FROM ${SHOWN_PRESALES} s WHERE s.sale_token = $1 LIMIT 1), $1)
     AND c.sale_token = $1
   LIMIT 1`;

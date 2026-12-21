@@ -125,8 +125,13 @@ function readNetOf(row: ReadTraderStats | undefined, window: HomeTrendingWindow,
 }
 
 /** The dev's share: the frame's when it carries one, else the read's last-known one. */
-function devShare(stat: LiveStat | undefined, read: AppHomeCoin["trader_stats"]): TraderHealth {
-  if (stat?.dev) return { devBps: stat.dev.bps, devSold: stat.dev.sold };
+function devShare(stat: LiveStat | undefined, row: ReadTraderStats | undefined): TraderHealth {
+  const read = row?.trader_stats;
+  if (stat?.dev) {
+    if (stat.dev.bps !== null || stat.dev.sold !== null) return { devBps: stat.dev.bps, devSold: stat.dev.sold };
+    // Never re-use a cached launcher sale after the live feed invalidates the Dev.
+    if (row && (row.traderStatsAsOfMs ?? row.activity.to_ms) < (stat.holdersAtMs ?? stat.atMs)) return {};
+  }
   if (!read) return {};
   if (read.dev === null) return { noDev: true };
   return { devBps: read.dev.bps, devSold: read.dev.sold, fromRead: { dev: true } };
@@ -178,8 +183,8 @@ export function traderHealthOf(stat: LiveStat | undefined, window: HomeTrendingW
   const readNet = read && row.activity.window === window ? usd(read.net_usd) : null;
   // The rule is read from the held row even once its figures lapse: it is the server's policy, not a figure.
   const top10 = top10Share(stat, row, held?.trader_stats?.top10_excludes_services === true);
-  if (!stat) return read ? merged(devShare(undefined, read), top10, readNetOf(row, window, readNet)) : top10;
-  return merged(devShare(stat, read), top10, netOf(stat, window, nowMs, row, readNet), {
+  if (!stat) return read ? merged(devShare(undefined, row), top10, readNetOf(row, window, readNet)) : top10;
+  return merged(devShare(stat, row), top10, netOf(stat, window, nowMs, row, readNet), {
     ...(stat.sniperBps !== undefined && { sniperBps: stat.sniperBps }),
     ...(stat.insiderBps !== undefined && { insiderBps: stat.insiderBps }),
     ...(stat.bundledBps !== undefined && { bundledBps: stat.bundledBps }),
@@ -249,7 +254,7 @@ function share(bps: number | null | undefined, say: (text: string) => string): C
 function devStat(health: TraderHealth): CoinStat | undefined {
   // A sold dev is the riskiest dev: it sorts past any share the dev could still hold.
   if (health.devSold === true) return { text: "Dev sold", value: 10_001, sold: true, say: "The dev has sold" };
-  if (health.noDev) return none("No dev wallet: this coin was not launched on a Blast curve");
+  if (health.noDev) return none("No known Dev wallet");
   // A floored zero is a measured share, not a gap: the coin page shows it as 0% and so does Home's card.
   if (health.devBps === 0) return { text: "0%", value: 0, zero: true, say: "The dev holds less than 0.01%" };
   return share(health.devBps, (text) => `The dev holds ${text}`);

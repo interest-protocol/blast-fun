@@ -602,7 +602,9 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
     w,
     ...lastTrade(current.a, next.a),
     ...(counted.n ? { n: counted.n, nt: counted.nt } : {}),
-    ...(next.dw || current.dw ? { dw: [next.dw?.[0] ?? current.dw?.[0] ?? null, next.dw?.[1] ?? current.dw?.[1] ?? null] } : {}),
+    // An explicitly empty pair invalidates the previous Dev after a fee-cap change.
+    ...(next.dw && next.dw[0] === null && next.dw[1] === null ? { dw: next.dw }
+      : next.dw || current.dw ? { dw: [next.dw?.[0] ?? current.dw?.[0] ?? null, next.dw?.[1] ?? current.dw?.[1] ?? null] } : {}),
     ...latestTraderStats(current, next),
   };
 }
