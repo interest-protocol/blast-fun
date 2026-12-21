@@ -208,6 +208,10 @@ test("trader stats: the read's last-known stats fill a quiet row, and a frame's 
     k: 7, t: NOW, l: "live", m: "20000", c: 120, h: 40, p: 5_000, w: {}, dw: [0, true], t10: 2_200, fl: { "24h": [3, 1, "-20.00"] }, flt: NOW,
   }));
   assert.ok(frame);
+  const changed = { ...frame, holdersAtMs: NOW, dev: { bps: null, sold: null } };
+  assert.equal(traderHealthOf(changed, "24h", NOW, false, { ...curve, traderStatsAsOfMs: NOW - 1 }).devBps, undefined);
+  const successor = { ...curve, traderStatsAsOfMs: NOW };
+  assert.equal(traderHealthOf(changed, "24h", NOW, false, successor).devBps, 450);
   const live = coinStatsOf({}, { window: "24h", health: traderHealthOf(frame, "24h", NOW, false, curve) });
   assert.deepEqual(shown(live), { net: "−$20", top10: "22%", dev: "Dev sold" }, "on its curve, the frame wins every figure");
 
@@ -238,7 +242,7 @@ test("trader stats: a stat that can never have a figure stays empty with its rea
   const ecosystem = coin("external", { venue: "cetus", launch_id: null, trader_stats: { top10_bps: null, dev: null, net_usd: "0.00", net_as_of_ms: NOW } });
   const stats = coinStatsOf({}, { window: "24h", trades: { total: 0 }, health: traderHealthOf(undefined, "24h", NOW, false, ecosystem) });
   assert.deepEqual(shown(stats), {}, "nothing drawn, no dash");
-  assert.equal(stats.dev?.say, "No dev wallet: this coin was not launched on a Blast curve");
+  assert.equal(stats.dev?.say, "No known Dev wallet");
   assert.equal(stats.top10?.say, "No Top 10 share for this coin yet");
   assert.equal(stats.top10?.none, true);
   // A Blast curve coin, a sale's coin or a Blast V1 coin (pool only, no curve row) with no share yet keeps "yet": its share is coming.
@@ -322,7 +326,7 @@ test("trader stats: a row the read sent without trader_stats leaves Top 10, Dev 
   const missing = coin("missing", { venue: "cetus", trader_stats: { top10_bps: null, dev: null, net_usd: "0.00", net_as_of_ms: NOW } });
   const said = coinStatsOf({}, { window: "24h", trades: { total: 3 }, health: traderHealthOf(undefined, "24h", NOW, false, missing) });
   assert.equal(said.top10?.say, "No Top 10 share for this coin yet");
-  assert.equal(said.dev?.say, "No dev wallet: this coin was not launched on a Blast curve");
+  assert.equal(said.dev?.say, "No known Dev wallet");
 });
 
 test("trader stats: a newer read beats an older frame's net, a lapsed frame gives way to it, and read figures are never old", () => {

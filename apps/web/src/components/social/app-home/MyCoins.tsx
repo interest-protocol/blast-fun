@@ -17,19 +17,16 @@ export function MyCoinsChip({ on, onPress, signedOut }: Readonly<{ on: boolean; 
     onClick={onPress} pressed={!signedOut && on}><StarIcon />My coins</Chip>;
 }
 
-export function PersonalListEmpty({ mine, missing, onAll, why, window }: Readonly<{
+export function PersonalListEmpty({ mine, missing, onAll, why }: Readonly<{
   mine: boolean;
   missing: readonly string[];
   onAll: () => void;
   why: "none" | "quiet";
-  window: string;
 }>) {
-  if (!mine) return <FollowingEmpty onAll={onAll} why={why} window={window} />;
+  if (!mine) return <FollowingEmpty onAll={onAll} why={why} />;
   if (missing.length) return null;
   return <HomeEmpty title="No coins followed yet"
-    action={<KitButton onClick={onAll} size="lg" variant="primary">Browse coins</KitButton>}>
-    Tap the star on a coin to follow it here.
-  </HomeEmpty>;
+    action={<KitButton onClick={onAll} size="lg" variant="primary">Browse coins</KitButton>} />;
 }
 
 /** A temporarily missing coin stays saved until its owner chooses to remove it. */

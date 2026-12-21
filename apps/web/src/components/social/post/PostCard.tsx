@@ -30,7 +30,8 @@ import { ago, fullDate } from "./post-format";
 import { canAddWhy, postMenuItems, postView, type PostBody, type PostChip, type PostCta, type PostView } from "./post-model";
 import styles from "./PostCard.module.css";
 import { PostFollow } from "./PostFollow";
-import { OwnProfileActivity } from "./own-profile-activity";
+import { PresaleMark as ProfileMark } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
+import { ProfileActivity } from "./own-profile-activity";
 import { PresaleMark, WalletAvatar } from "./PostMedia";
 import { usePostActions } from "./use-post-actions";
 import { RocketButton } from "./RocketButton";
@@ -164,6 +165,33 @@ function wellOf(post: PostView): ReactNode {
   );
 }
 
+/** The profile already names its author and holds the account Follow action. */
+function thesisIdentity(post: PostView, item: FeedItem, callsign?: string) {
+  const coin = post.header.kind === "account" && post.header.callsign === callsign ? item.presale : null;
+  if (!coin) return {
+    avatar: <Lead post={post} />,
+    author: <Author post={post} />,
+    verified: verifiedOf(post),
+    end: post.followCallsign ? <PostFollow callsign={post.followCallsign} /> : undefined,
+    well: wellOf(post),
+  };
+  const href = presaleHref(coin.presale_id);
+  return {
+    avatar: <Link aria-label={coin.name} className={styles.lead} href={href}><ProfileMark presale={coin} /></Link>,
+    author: <Link href={href}>{coin.name} · {"$"}{coin.symbol}</Link>,
+    verified: coin.verified_team === true,
+    well: profileStats(post),
+  };
+}
+
+function profileStats(post: PostView): ReactNode {
+  const stats = wellStats(post);
+  if (!stats.length) return null;
+  return <div className={styles.profileStats}>
+    {stats.map(({ label, value, tone }) => <span key={label}>{value != null && <>{label} <b data-tone={tone}>{value}</b></>}</span>)}
+  </div>;
+}
+
 function Lead({ post }: Readonly<{ post: PostView }>) {
   const lead = post.lead;
   if (lead.kind === "account") {
@@ -219,7 +247,7 @@ function Author({ post }: Readonly<{ post: PostView }>) {
 
 /** Short words after the name: pinned, why it is worth a look now, a big buy, and "You". */
 function Tags({ item, post }: Readonly<{ item: FeedItem; post: PostView }>) {
-  const ownProfileActivity = useContext(OwnProfileActivity);
+  const ownProfileActivity = useContext(ProfileActivity)?.own;
   const own = post.header.kind === "account" && post.header.own && !ownProfileActivity;
   const big = post.body.kind === "action" && post.body.tag === "big-buy";
   return (
@@ -310,6 +338,7 @@ function ThesisCta({ item, nowMs, post }: Readonly<{ item: FeedItem; nowMs: numb
  * render, so server and browser agree, then the list's 30 s tick.
  */
 export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: FeedItem; nowMs: number; variant?: "feed" | "detail" }>) {
+  const profile = useContext(ProfileActivity);
   const viewer = useSocialViewer();
   const why = useLocalWhy(item);
   const shown = why.why === item.why ? item : { ...item, why: why.why };
@@ -328,6 +357,7 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
     document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(item.entry_id)}"] article`)?.focus({ preventScroll: true });
   });
   if (!post) return null;
+  const identity = thesisIdentity(post, item, profile?.callsign);
   const action = actionOf(post.body);
   const composer = !post.why && canAddWhy(shown, viewer.callsign, nowMs) ? (
     <WhyComposer entryId={post.entryId} kind={item.kind} onPosted={(created) => {
@@ -339,12 +369,9 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
     <div className={clsx(styles.thesis, variant === "detail" && styles.detail)} data-entry-id={post.entryId} data-kind={item.kind}>
       <ThesisPost
         focusable
-        avatar={<Lead post={post} />}
-        author={<Author post={post} />}
-        verified={verifiedOf(post)}
+        {...identity}
         time={<Time nowMs={nowMs} post={post} />}
         tags={<Tags item={item} post={post} />}
-        end={post.followCallsign ? <PostFollow callsign={post.followCallsign} /> : undefined}
         action={action}
         body={post.why}
         extra={(
@@ -354,7 +381,6 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
             {composer}
           </>
         )}
-        well={wellOf(post)}
         lead={<ThesisLead post={post} txHref={thesis.txHref} />}
         actions={(
           <>

@@ -280,6 +280,12 @@ test("legacy lanes use committed pool observations for holders and volume while 
   const pool = mergeStat(undefined, frame(1, {
     timestamp_ms: NOW - 1_000, holders: 7, volume_24h: { usd: "12.34", usd_complete: true },
   }));
+  const previous = { ...pool, holdersAtMs: NOW - 2_000, dev: { bps: 500, sold: true } };
+  const transferred = { ...pool, dev: { bps: null, sold: null } };
+  for (const [lane, fallback] of [[previous, transferred], [transferred, previous]] as const) {
+    const latest = withLegacyPoolMetrics(new Map([[key, lane]]), new Map([[key, fallback]]));
+    assert.deepEqual(latest.get(key)?.dev, transferred.dev, "the newer holder observation clears the prior Dev sale");
+  }
   const merged = withLegacyPoolMetrics(lanes, new Map([[key, pool]]));
   const result = liveFigures(row, { window: "24h", stat: merged.get(key) });
   assert.equal(result.marketCapUsd, "110.00");

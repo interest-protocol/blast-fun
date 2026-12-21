@@ -24,7 +24,7 @@ import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 function coinScreenFixture(...args: Parameters<typeof baseFixture>): CoinPage {
   const page = baseFixture(...args);
   if (page.coin.state !== "available") return page;
-  return { ...page, coin: { ...page.coin, data: { ...page.coin.data, launcher: page.coin.data.creator } } };
+  return { ...page, coin: { ...page.coin, data: { ...page.coin.data, launcher: page.coin.data.creator, dev: page.coin.data.creator } } };
 }
 
 function coinScreen(page: CoinPage, verified = false, charted = true, postQuantum?: string, activityAnchored = false, x = false) {
@@ -112,7 +112,7 @@ test("the creator byline uses the wallet’s SuiNS name when available", () => {
   assert.equal(named?.textContent, "Dev creator.sui");
   assert.equal(unnamed?.textContent, "Dev 0x5e9f…0b17");
   assert.ok(page.coin.state === "available");
-  assert.ok(named?.querySelector('button[aria-label="Dev creator.sui. Copy creator wallet address"]'));
+  assert.ok(named?.querySelector('button[aria-label="Dev creator.sui. Copy dev wallet address"]'));
   assert.ok(!named?.innerHTML.includes(page.coin.data.creator!));
 });
 
@@ -128,25 +128,36 @@ test("the byline shows the public launch wallet for unclaimed Blast creator righ
   const selector = '[data-coin-chart-header] .creator';
   const byline = render(unclaimed).querySelector(selector);
   assert.equal(byline?.textContent, "Dev 0x5e9f…0b17");
-  assert.ok(byline?.querySelector('button[aria-label="Dev 0x5e9f…0b17. Copy creator wallet address"]'));
+  assert.ok(byline?.querySelector('button[aria-label="Dev 0x5e9f…0b17. Copy dev wallet address"]'));
   assert.ok(!byline?.innerHTML.includes(launcher));
 
-  const missing = render({ ...unclaimed, coin: { ...unclaimed.coin, data: { ...unclaimed.coin.data, launcher: null } } }).querySelector(selector);
+  const missing = render({ ...unclaimed, coin: { ...unclaimed.coin, data: { ...unclaimed.coin.data, launcher: null, dev: null } } }).querySelector(selector);
   assert.equal(missing, null);
 });
 
-test("Dev always means the launch wallet, even when a different address receives fees", () => {
+test("Dev starts as the launcher while the named recipient has no cap", () => {
   const page = coinScreenFixture("live");
   assert.ok(page.coin.state === "available" && page.fresh.status === "read");
   const address = page.coin.data.creator!;
   const doc = render({
     ...page,
-    coin: { ...page.coin, data: { ...page.coin.data, creator: null, creatorSource: null, launcher: `0x${"a".repeat(64)}` } },
+    coin: { ...page.coin, data: { ...page.coin.data, creator: null, creatorSource: null, launcher: `0x${"a".repeat(64)}`, dev: `0x${"a".repeat(64)}` } },
     fresh: { ...page.fresh, launch: { ...page.fresh.launch, creatorRecipient: { kind: "address", address } } },
   });
   const creator = doc.querySelector('[data-coin-chart-header] .creator');
   assert.equal(creator?.textContent, "Dev 0xaaaa…aaaa");
   assert.ok(!creator?.innerHTML.includes(address));
+});
+
+test("a transfer moves Dev without carrying over the original name or crediting the ticket worker", () => {
+  const page = coinScreenFixture("live");
+  assert.ok(page.coin.state === "available");
+  const coin = page.coin;
+  const byline = (dev: string | null) => render({ ...page, creatorName: "old.sui", coin: { ...coin,
+    data: { ...coin.data, ticketCreator: "0x" + "b".repeat(64), launcher: "0x" + "a".repeat(64), dev, feeCapOwner: dev },
+  } }).querySelector('[data-coin-chart-header] .creator')?.textContent;
+  assert.equal(byline("0x" + "c".repeat(64)), "Dev 0xcccc…cccc");
+  assert.equal(byline(null), "Launcher 0xaaaa…aaaa");
 });
 
 test("clicking the creator byline copies the full wallet behind a SuiNS name", async (t) => {
@@ -162,7 +173,7 @@ test("clicking the creator byline copies the full wallet behind a SuiNS name", a
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   await act(async () => root.render(coinScreen({ ...page, creatorName: "creator.sui" })));
-  const button = container.querySelector<HTMLButtonElement>('button[aria-label$="Copy creator wallet address"]');
+  const button = container.querySelector<HTMLButtonElement>('button[aria-label$="Copy dev wallet address"]');
   assert.ok(button);
   assert.ok(button.querySelector("svg"));
   const byline = [...button.querySelectorAll("span")].find((span) => span.textContent === "Dev creator.sui");

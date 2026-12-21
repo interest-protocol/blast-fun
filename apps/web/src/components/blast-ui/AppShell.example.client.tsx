@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { online } from "./example-service-health.ts";
+import { DesktopHealth } from "./service-notices.ts";
 import { AppShell } from "./AppShell.tsx";
 import { HeaderExample } from "./blocks/home/desktop/example-bar.tsx";
 import { DesktopHotkeys } from "./blocks/home/desktop/DesktopHotkeys.tsx";
@@ -18,11 +20,11 @@ function BoardShortcuts() {
 
 export function ShellExample({ home = false, guest = false, current }: Readonly<{ home?: boolean; guest?: boolean; current?: ShellNavKey }>) {
   return (
-    <HeaderExtrasProvider>
+    <HeaderExtrasProvider><DesktopHealth value={online}>
       <AppShell
         aside={null}
         currentItem={current}
-        desktopHeader={<HeaderExample corner="home" who={guest ? "guest" : "ready"} />}
+        desktopHeader={<HeaderExample who={guest ? "guest" : "ready"} />}
         home={home}
         notificationsHref="#notifications"
         portfolio={{ status: "unavailable" }}
@@ -32,6 +34,6 @@ export function ShellExample({ home = false, guest = false, current }: Readonly<
       >
         {home ? <BoardShortcuts /> : null}
       </AppShell>
-    </HeaderExtrasProvider>
+    </DesktopHealth></HeaderExtrasProvider>
   );
 }

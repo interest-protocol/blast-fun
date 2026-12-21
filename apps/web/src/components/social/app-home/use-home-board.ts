@@ -39,6 +39,7 @@ import { takeOwnTrade } from "./own-trades.ts";
 import { homeTickerCoin } from "./ticker-coin.ts";
 import { useOwnWallets } from "./use-own-wallets.ts";
 import { useHomeLive, type Arrival } from "./use-home-live";
+import { useHomeFreshness } from "./use-home-freshness.ts";
 import { homePriceStatus, useStreamWord } from "./use-stream-word";
 import { useHomePools } from "./use-home-pools";
 import { holdTapeName, useTapeNames, wantTapeName } from "../buy-alerts/tape-names";
@@ -123,34 +124,13 @@ function sameTradeGroup(a: HomeTradeIdentity, b: HomeTradeIdentity) {
     && a.id.split(":", 2).join(":") === b.id.split(":", 2).join(":");
 }
 
-/** Keep the last ten distinct fills, including multiple fills in one React batch.
- * A late receipt can refine or remove a previous entry without bumping it to the front. */
-export function recordTapeTrade(
-  rows: readonly HomeTickerTrade[], identity: HomeTradeIdentity, mine: HomeOwnTrade,
-  observe: (current: HomeTickerTrade | null) => HomeTickerTrade | null,
-): readonly HomeTickerTrade[] {
-  const index = rows.findIndex((row) => sameHomeTrade(row, identity));
-  const current = rows[index] ?? null;
-  const next = tapeTrade(mine, current, observe(current));
-  if (next === current) return rows;
-  if (!next) return rows.filter((_, i) => i !== index);
-  const others = current ? rows.filter((_, i) => i !== index) : rows;
-  const before = others.findIndex((row) => compareEventCursors(next.position ?? next.id, row.position ?? row.id) > 0);
-  if (before < 0 && others.length >= 10) return rows;
-  const ordered = others.slice();
-  ordered.splice(before < 0 ? ordered.length : before, 0, next);
-  return ordered.slice(0, 10);
-}
-
-/** Apply the same trader correction to the header and every retained fill of the trade. */
 function updateHomeTape(
-  { setTrade, setRecent, mine }: HomeTradeHistory, identity: HomeTradeIdentity,
+  { setTrade, mine }: HomeTradeHistory, identity: HomeTradeIdentity,
   incoming: HomeTickerTrade | null, { trader, venue, own }: ReturnType<typeof noteHomeTrade>,
 ) {
   const sibling = (fill: HomeTickerTrade) => sameTradeGroup(fill, identity);
   if (own || mine({ actor: trader })) {
     setTrade((current) => current && sibling(current) ? null : current);
-    setRecent?.((rows) => rows.some(sibling) ? rows.filter((fill) => !sibling(fill)) : rows);
     return;
   }
   const identify = (fill: HomeTickerTrade) => trader && !fill.actor && sibling(fill) ? { ...fill, actor: trader } : fill;
@@ -160,11 +140,6 @@ function updateHomeTape(
     return latestHomeTickerTrade(current && identify(current), observed);
   };
   setTrade(observe);
-  // Sells can update the header without displacing purchases in Recent buys.
-  if (identity.side !== "buy") return;
-  setRecent?.((rows) => recordTapeTrade(
-    trader && rows.some((fill) => !fill.actor && sibling(fill)) ? rows.map(identify) : rows, identity, mine, observe,
-  ));
 }
 
 type HomeTradePops = Readonly<{ pops: ReadonlyMap<string, TradePop>; seq: number }>;
@@ -193,8 +168,7 @@ export function tapeTrade(mine: HomeOwnTrade, current: HomeTickerTrade | null, v
  * moment it is known to be the viewer's own, and one the feed never names is caught by its receipt
  * (`own-trades.ts`). `own` is for tests: every surface uses the account's wallets.
  */
-export function useHomeTradeHistory(own?: ReadonlySet<string>, { keepTape = false } = {}) {
-  const [recent, setRecent] = useState<readonly HomeTickerTrade[]>([]);
+export function useHomeTradeHistory(own?: ReadonlySet<string>) {
   const account = useOwnWallets();
   const wallets = own ?? account;
   const [latest, setLatest] = useState<HomeTickerTrade | null>(null);
@@ -208,7 +182,6 @@ export function useHomeTradeHistory(own?: ReadonlySet<string>, { keepTape = fals
   if (judged !== mine) {
     setJudged(() => mine);
     if (mine(latest)) setLatest(null);
-    if (recent.some(mine)) setRecent(recent.filter((row) => !mine(row)));
   }
   const setTrade = useCallback((next: SetStateAction<HomeTickerTrade | null>) => {
     setLatest((current) => tapeTrade(mine, current, typeof next === "function" ? next(current) : next));
@@ -245,7 +218,7 @@ export function useHomeTradeHistory(own?: ReadonlySet<string>, { keepTape = fals
     const timer = window.setTimeout(() => setExpired(key), Math.max(0, expiresAt - Date.now()));
     return () => window.clearTimeout(timer);
   }, [key, expiresAt]);
-  return { latestTrade: key === expired ? null : latest, setTrade, mine, seen, groups, recent, setRecent: keepTape ? setRecent : null };
+  return { latestTrade: key === expired ? null : latest, setTrade, mine, seen, groups };
 }
 
 export type HomeBoardInput = Readonly<{
@@ -327,6 +300,7 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
     refetchInterval: (query) => recheckFailed(query) || BOARD_REFRESH_MS,
   }, client);
   const data = read.data;
+  useHomeFreshness("Launches", data?.as_of, read.isRefetchError, followed.length > 0);
   const { lanesLive, laneless, legacyMetrics, hadMarketFallback, usesPools, showLaneBoard, staleLaneBoard, boardRef, pools, live } = useLaneSource(followed, data !== undefined);
   const stats = useMemo(() => {
     // Membership can fall back to HTTP. Keep the last dated observations for

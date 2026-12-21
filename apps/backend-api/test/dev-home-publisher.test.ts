@@ -218,7 +218,7 @@ test("the Trending seed uses holder rows and held supply from the publisher repl
   const row = {
     coin_type: coinType,
     top10: "300",
-    launcher: null,
+    dev: null,
     dev_balance: null,
     dev_sold: false,
   };

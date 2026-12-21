@@ -7,7 +7,7 @@ import { Suspense } from "react";
 import { socialHomePath, withHomeDiscoverDetails, HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 
 const fixture = "blast.test.appHomeRequest";
-type Mode = "slow-buys" | "missing" | "legacy" | "fail" | "hang";
+type Mode = "slow-top" | "slow-lanes" | "missing" | "legacy" | "fail" | "hang";
 const state = { finished: [] as Array<() => void>, headers: {} as Record<string, string>, requests: [] as string[], metrics: [] as unknown[], cookie: undefined as string | undefined, legacyBoard: false, publisher: false, mode: "missing" as Mode };
 
 function localModule(source: string) {
@@ -36,7 +36,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
       }
       if (specifier === "next/server" && context.parentURL?.includes("/(social)/feed/")) {
         return localModule(`export async function connection() {}
-          export function after(run) { ${at}.finished.push(run); }`);
+          export function after(run) { if (run.name === "markHomeServed") ${at}.finished.push(run); else void run(); }`);
       }
       if (specifier === "#web/lib/server-config.ts" && context.parentURL?.endsWith("/launches-read.ts")) {
         return localModule(`export function webConfig() { return { legacyDevHomeBoard: ${at}.legacyBoard, relay: { devHomeBoard: ${at}.publisher } }; }`);
@@ -51,8 +51,9 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
         return localModule(`export async function readPrivateBackendPage(path, _dependencies, signal) {
           ${at}.requests.push(path);
           if (${at}.mode === "legacy" && path.includes("dex_swaps=1")) return new Response(null, { status: 400 });
+          if (${at}.mode === "slow-lanes" && path.startsWith("/api/app/home")) await new Promise(resolve => setTimeout(resolve, 50));
           if (${at}.mode === "fail") throw new Error("backend down");
-          if (${at}.mode === "hang" || (${at}.mode === "slow-buys" && path.includes("recent=buys"))) return await new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+          if (${at}.mode === "hang" || (${at}.mode === "slow-top" && path.includes("sort=trending"))) return await new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
           return new Response(null, { status: 404 });
         }`);
       }
@@ -156,17 +157,28 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     // read: a signed-out visitor sees every coin, and the followed list is the viewer's own browser read.
     const trendingSeed = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true, communityOnly: true, hideZeroTrades: true, dailyGainers: true }));
     state.cookie = saved({ top: true, tape: true });
-    await Home({});
+    const inline = screen(await Home({ searchParams: Promise.resolve({ nojs: "1" }) }));
+    assert.equal(inline.topSeed, undefined);
     const topTen = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 10, presales: true, communityOnly: true, hideZeroTrades: true, dailyGainers: true }));
-    assert.deepEqual(state.requests.splice(0).sort(), [newest, topTen, "/api/social/home/activity-stream?recent=buys"].sort());
+    assert.deepEqual(state.requests.splice(0).sort(), [newest, topTen].sort());
     state.headers = { "sec-ch-ua-mobile": "?1" };
     await Home({});
     assert.deepEqual(state.requests.splice(0), [newest], "the desktop preference adds no reads on a phone");
     state.headers = {};
-    state.mode = "slow-buys";
-    const launchStart = Date.now();
-    await Home({});
-    assert.ok(Date.now() - launchStart < 800, "a stalled Recent buys read cannot hold Launches for the full SSR budget");
+    const linkedTop = screen(await Home({ searchParams: Promise.resolve({ ref: "abc" }) }));
+    assert.equal(linkedTop.topSeed, undefined, "a referral document remains inline without a reveal script");
+    assert.deepEqual(state.requests.splice(0).sort(), [newest, topTen].sort());
+    state.headers = { "x-blast-home-document": "1" };
+    state.mode = "slow-lanes";
+    const settled = screen(await Home({}));
+    assert.equal(settled.topSeed, undefined, "a completed read requires no React reveal");
+    assert.deepEqual(state.requests.splice(0).sort(), [newest, topTen].sort());
+    state.mode = "slow-top";
+    const streamedTop = screen(await Home({}));
+    assert.ok(streamedTop.topSeed instanceof Promise, "the board can render while Top 10 is still pending");
+    state.headers = {};
+    assert.equal(streamedTop.seeds, null);
+    assert.equal(await streamedTop.topSeed, null, "an expired server read falls back to the existing browser query");
     state.requests.splice(0);
     state.mode = "missing";
     state.cookie = saved({ tab: "following" });

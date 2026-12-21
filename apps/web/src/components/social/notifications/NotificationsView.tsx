@@ -1,6 +1,5 @@
 "use client";
 import { BellIcon } from "#web/components/blast-ui/Icons.tsx";
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { SkeletonBox, SkeletonRows } from "#web/components/blast-ui/Skeleton.tsx";
 
 import { useAppendedRowsReveal, type LoadMoreRows } from "#web/components/blast-ui/use-appended-rows-reveal.ts";
@@ -267,7 +266,6 @@ function NotificationList(props: NotificationsViewProps) {
 }
 
 export function NotificationsView(props: NotificationsViewProps) {
-  const run = useShellActions();
   const { mode } = props;
   return (
     <div className={styles.page}>
@@ -282,10 +280,7 @@ export function NotificationsView(props: NotificationsViewProps) {
         </SkeletonRows>
       ) : null}
       {mode === "empty" && !props.creatorCaps && !props.unlocks ? (
-        <EmptyState compact icon={<BellIcon />} title="No notifications yet"
-          action={<KitButton onClick={() => run("openSearch", "people")} size="lg" variant="primary">Find traders</KitButton>}>
-          Follow traders to hear about their buys and sells.
-        </EmptyState>
+        <EmptyState compact icon={<BellIcon />} title="No notifications yet" />
       ) : null}
       {mode === "error" ? (
         <EmptyState action={<KitButton onClick={props.onRetry} size="sm" variant="primary">Try again</KitButton>} compact role="alert" title={<>Your notifications couldn&rsquo;t load</>}>

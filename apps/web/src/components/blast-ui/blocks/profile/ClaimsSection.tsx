@@ -65,10 +65,10 @@ export function useClaimsPartsTotal(prefix: string): number | undefined {
 
 /** The page's sections in their order on the page, with the words the top line uses. */
 const SECTIONS = [
-  { key: "caps", label: "Creator caps" },
   { key: "fees", label: "Launch fees" },
   { key: "presale", label: "Presale" },
   { key: "earnings", label: "Creator earnings" },
+  { key: "caps", label: "Creator caps" },
 ] as const;
 
 function sectionId(key: string) {
@@ -97,7 +97,7 @@ export function ClaimsSummary() {
   return (
     <div aria-live="polite" className={styles.summary} data-ready={total > 0 ? "" : undefined}>
       <p className={styles.summaryLine}>
-        {total > 0 ? <><b className="num">{total}</b> ready to claim</> : pending ? <SkeletonLine label="Checking your claims" status={false} /> : "Nothing to claim right now"}
+        {total > 0 ? <><b className="num">{total}</b> <span>ready<span className={styles.summarySuffix}> to claim</span></span></> : pending ? <SkeletonLine label="Checking your claims" status={false} /> : "Nothing to claim right now"}
       </p>
       {/* One section ready: the line already says how many, and its own header says where. */}
       {ready.length > 1 ? (

@@ -15,6 +15,7 @@ import copyAddress from "#web/components/blast-ui/CopyAddress.example.tsx";
 import copyButton from "#web/components/blast-ui/CopyButton.example.tsx";
 import dateStamp from "#web/components/blast-ui/DateStamp.example.tsx";
 import disclosure from "#web/components/blast-ui/Disclosure.example.tsx";
+import dockSkeleton from "#web/components/blast-ui/DockSkeleton.example.tsx";
 import emptyState from "#web/components/blast-ui/EmptyState.example.tsx";
 import feedbackSheet from "#web/components/blast-ui/FeedbackSheet.example.tsx";
 import headerAccountSlots from "#web/components/blast-ui/HeaderAccountSlots.example.tsx";
@@ -135,6 +136,7 @@ import blocksCoinTradeUnavailableNotice from "#web/components/blast-ui/blocks/co
 import blocksCoinTraderResults from "#web/components/blast-ui/blocks/coin/TraderResults.example.tsx";
 import blocksCoinTraderSignals from "#web/components/blast-ui/blocks/coin/TraderSignals.example.tsx";
 import blocksCoinVaultRewards from "#web/components/blast-ui/blocks/coin/VaultRewards.example.tsx";
+import blocksCoinWalletTiers from "#web/components/blast-ui/blocks/coin/WalletTiers.example.tsx";
 import blocksCoinWalletConcepts from "#web/components/blast-ui/blocks/coin/wallet-concepts.example.tsx";
 import blocksHomeAccountIdentity from "#web/components/blast-ui/blocks/home/AccountIdentity.example.tsx";
 import blocksHomeBuyLifetime from "#web/components/blast-ui/blocks/home/BuyLifetime.example.tsx";
@@ -148,7 +150,6 @@ import blocksHomeTickerHintLine from "#web/components/blast-ui/blocks/home/Ticke
 import blocksHomeBridgeBridgeView from "#web/components/blast-ui/blocks/home/bridge/BridgeView.example.tsx";
 import blocksHomeDesktopDesktopCoinCard from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.example.tsx";
 import blocksHomeDesktopDesktopCoinRow from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.example.tsx";
-import blocksHomeDesktopDesktopCorner from "#web/components/blast-ui/blocks/home/desktop/DesktopCorner.example.tsx";
 import blocksHomeDesktopDesktopHeader from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.example.tsx";
 import blocksHomeDesktopDesktopHotkeys from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.example.tsx";
 import blocksHomeDesktopDesktopLane from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.example.tsx";
@@ -255,6 +256,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(copyButton, { component: "CopyButton", path: "src/components/blast-ui/CopyButton.tsx", layer: 2 }),
   ...withSource(dateStamp, { component: "DateStamp", path: "src/components/blast-ui/DateStamp.tsx", layer: 2 }),
   ...withSource(disclosure, { component: "Disclosure", path: "src/components/blast-ui/Disclosure.tsx", layer: 2 }),
+  ...withSource(dockSkeleton, { component: "DockSkeleton", path: "src/components/blast-ui/DockSkeleton.tsx", layer: 2 }),
   ...withSource(emptyState, { component: "EmptyState", path: "src/components/blast-ui/EmptyState.tsx", layer: 2 }),
   ...withSource(feedbackSheet, { component: "FeedbackSheet", path: "src/components/blast-ui/FeedbackSheet.tsx", layer: 2 }),
   ...withSource(headerAccountSlots, { component: "HeaderAccountSlots", path: "src/components/blast-ui/HeaderAccountSlots.tsx", layer: 2 }),
@@ -375,6 +377,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinTraderResults, { component: "TraderResults", path: "src/components/blast-ui/blocks/coin/TraderResults.tsx", layer: 3 }),
   ...withSource(blocksCoinTraderSignals, { component: "TraderSignals", path: "src/components/blast-ui/blocks/coin/TraderSignals.tsx", layer: 3 }),
   ...withSource(blocksCoinVaultRewards, { component: "VaultRewards", path: "src/components/blast-ui/blocks/coin/VaultRewards.tsx", layer: 3 }),
+  ...withSource(blocksCoinWalletTiers, { component: "WalletTiers", path: "src/components/blast-ui/blocks/coin/WalletTiers.tsx", layer: 3 }),
   ...withSource(blocksCoinWalletConcepts, { component: "wallet-concepts", path: "src/components/blast-ui/blocks/coin/wallet-concepts.tsx", layer: 3 }),
   ...withSource(blocksHomeAccountIdentity, { component: "AccountIdentity", path: "src/components/blast-ui/blocks/home/AccountIdentity.tsx", layer: 3 }),
   ...withSource(blocksHomeBuyLifetime, { component: "BuyLifetime", path: "src/components/blast-ui/blocks/home/BuyLifetime.tsx", layer: 3 }),
@@ -388,7 +391,6 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomeBridgeBridgeView, { component: "BridgeView", path: "src/components/blast-ui/blocks/home/bridge/BridgeView.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopCoinCard, { component: "DesktopCoinCard", path: "src/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopCoinRow, { component: "DesktopCoinRow", path: "src/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx", layer: 3 }),
-  ...withSource(blocksHomeDesktopDesktopCorner, { component: "DesktopCorner", path: "src/components/blast-ui/blocks/home/desktop/DesktopCorner.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopHeader, { component: "DesktopHeader", path: "src/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopHotkeys, { component: "DesktopHotkeys", path: "src/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopLane, { component: "DesktopLane", path: "src/components/blast-ui/blocks/home/desktop/DesktopLane.tsx", layer: 3 }),

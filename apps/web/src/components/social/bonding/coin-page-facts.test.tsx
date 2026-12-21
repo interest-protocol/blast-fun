@@ -72,6 +72,11 @@ function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinSc
   assert.ok(page.curve.state === "available");
   const coinType = page.curve.data.launch.coinType;
   const client = createTestQueryClient();
+  // Largest holder waits for the Dev profile before judging an account holder.
+  assert.ok(page.coin.state === "available" && page.coin.data.dev);
+  client.setQueryData(["coin-launch-author", {
+    address: page.coin.data.dev, timestampMs: page.curve.data.launch.createdAtMs,
+  }], null);
   client.setQueryData(
     coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey,
     { coins: [row(coinType, over)], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} },
@@ -99,7 +104,7 @@ function cell(doc: Document, label: string): string | undefined {
 
 function verdictOf(doc: Document): string | null {
   // The level alone: the reason after it ("High risk · dev holds 43.0%") has tests of its own.
-  return doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.textContent?.split(" · ")[0] ?? null;
+  return doc.querySelector('#coin-checks[data-state]')?.textContent?.split(" · ")[0] ?? null;
 }
 
 function checkRow(doc: Document, label: string): string | undefined {

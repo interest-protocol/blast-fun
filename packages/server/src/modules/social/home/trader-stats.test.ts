@@ -12,18 +12,18 @@ test("a filling curve's net is its priced buys less its sells, and unknown with 
   assert.equal(sidesNetUsd([]), "0.00", "no trades is a known zero");
 });
 
-test("trader stats: shares of the live supply; no launcher is no dev; no holder row is untracked", () => {
-  const row = (over: Partial<HolderHealthRow>): HolderHealthRow => ({ coin_type: "0x1::c::C", top10: "400", launcher: "0xdev", dev_balance: "25", dev_sold: false, ...over });
+test("trader stats: shares of the live supply; no dev is no dev; no holder row is untracked", () => {
+  const row = (over: Partial<HolderHealthRow>): HolderHealthRow => ({ coin_type: "0x1::c::C", top10: "400", dev: "0xdev", dev_balance: "25", dev_sold: false, ...over });
   assert.deepEqual(traderStatsOf(row({}), "1000", "3.00", 7), { top10_bps: 4_000, dev: { bps: 250, sold: false }, net_usd: "3.00", net_as_of_ms: 7 });
   assert.deepEqual(traderStatsOf(row({ dev_balance: null, dev_sold: true }), "1000", null, 7).dev, { bps: 0, sold: true }, "a dev who sold everything holds none");
-  assert.equal(traderStatsOf(row({ launcher: null }), "1000", null, 7).dev, null);
+  assert.equal(traderStatsOf(row({ dev: null }), "1000", null, 7).dev, null);
   assert.equal(traderStatsOf(row({ top10: null }), "1000", null, 7).top10_bps, null);
   assert.equal(traderStatsOf(undefined, "1000", null, 7).top10_bps, null);
   assert.deepEqual(traderStatsOf(row({}), null, null, 7), { top10_bps: null, dev: { bps: null, sold: false }, net_usd: null, net_as_of_ms: null }, "no supply, no shares; no net, no time");
 });
 
 const coin = (coin_type: string) => ({ coin_type, presale_id: null, pool_id: null, launch_id: null });
-const health = (coin_type: string, top10: string | null, launcher: string | null = null): HolderHealthRow => ({ coin_type, top10, launcher, dev_balance: launcher ? "5" : null, dev_sold: false });
+const health = (coin_type: string, top10: string | null, dev: string | null = null): HolderHealthRow => ({ coin_type, top10, dev, dev_balance: dev ? "5" : null, dev_sold: false });
 const rowsOf = (...rows: HolderHealthRow[]) => new Map(rows.map((row) => [row.coin_type, row]));
 const answer = (...rows: HolderHealthRow[]) => async () => rowsOf(...rows);
 /** A read the test lands by hand, after the page's budget has lapsed. */

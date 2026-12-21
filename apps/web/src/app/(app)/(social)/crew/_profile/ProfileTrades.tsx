@@ -5,23 +5,21 @@ import { SaleHourContext } from "#web/components/blast-ui/blocks/leaderboard/car
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
-import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { PresaleHeader, PresaleListSkeleton } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { SkeletonBox, SkeletonRegion, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
+import { ActivityError, EmptyActivity, ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { SaleRow, TradeStats, SaleGraph } from "#web/components/blast-ui/blocks/profile/TradeResults.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/TradeResults.module.css";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { profileSales, walletSales } from "#web/components/social/profile/profile-sales.ts";
 import { saleHour, saleHourEnd } from "#web/components/social/profile/sale-hour.ts";
 
-function SaleHistory({ coin, symbol, at, eager }: Readonly<{ coin: string; symbol: string; at: number; eager: boolean }>) {
+function SaleHistory({ coin, symbol, at }: Readonly<{ coin: string; symbol: string; at: number }>) {
   const end = saleHourEnd(at);
   const history = useQuery({
     queryKey: queryKeys.profiles.saleHour(coin, end),
     queryFn: ({ signal }) => saleHour(coin, end, signal),
-    enabled: eager,
     retry: false,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
@@ -52,34 +50,26 @@ function useSales({ key, read }: SalesRead, enabled: boolean) {
 }
 
 export function SalesSkeleton() {
-  return <SkeletonRows label="Loading sales" count={2} className={styles.feed} rowClassName={styles.ticket}>
-    <SkeletonBox className={styles.pendingSale} />
-    <div className={styles.receipt}>
-      <SkeletonText>Sale date and venue</SkeletonText>
-      <SkeletonText>Purchase cost</SkeletonText>
-      <SkeletonText>Proceeds</SkeletonText>
-    </div>
-  </SkeletonRows>;
+  return <PresaleListSkeleton label="Loading sales" />;
 }
 
 function Sales({ query, nowMs, avatar, first }: Readonly<{ first?: FirstPage; avatar?: string | null; query: ReturnType<typeof useSales>; nowMs: number }>) {
   const now = useNow(nowMs, 30_000);
   if (query.isPending) return <SalesSkeleton />;
-  if (query.isError && !query.data) return <ProfileListEnd>Sales unavailable.
-    <KitButton size="sm" onClick={() => void query.refetch()}>Retry</KitButton>
-  </ProfileListEnd>;
+  if (query.isError && !query.data) return <ActivityError title="Sales unavailable" retry={() => void query.refetch()} />;
   const pages = first ? [first, ...query.data.pages.slice(1)] : query.data.pages;
   const asOf = Math.max(now, pages[0]?.asOfMs ?? now);
   const rows = pages.flatMap(page => page.trades);
-  if (!rows.length && !query.hasNextPage) return <EmptyState icon={<HelmetMark />} title="No public sales yet">Sales appear here when the purchase cost is known.</EmptyState>;
+  if (!rows.length && !query.hasNextPage) return <EmptyActivity title="No public sales yet">Sales appear here when the purchase cost is known.</EmptyActivity>;
   return <section aria-label="Sales">
     <SaleHourContext.Provider value={saleHour}>
     <div className={styles.feed}>
-      {rows.map((sale, index) => <SaleRow key={sale.position} sale={sale} nowMs={asOf}
+      {rows.length > 0 && <PresaleHeader title="Sales" detail="Realized PnL" />}
+      {rows.map(sale => <SaleRow key={sale.position} sale={sale} nowMs={asOf}
         card={sale.wallet === null && sale.callsign ? <TradeCardButton t={sale} p={{
           callsign: sale.callsign, avatarUrl: avatar ?? sale.avatarUrl, wallet: null, rank: 0, pnlUsd: null,
         }} /> : null}
-        chart={<SaleHistory coin={sale.coin} symbol={sale.symbol} at={sale.timestampMs} eager={index < 2} />} />)}
+        chart={<SaleHistory coin={sale.coin} symbol={sale.symbol} at={sale.timestampMs} />} />)}
     </div>
     </SaleHourContext.Provider>
     {query.hasNextPage ? <ProfileListEnd>
@@ -116,7 +106,7 @@ function AccountSales({ callsign, first, avatar, nowMs }: Readonly<{
 export function ProfileSales({ callsign, query, avatar, nowMs }: Readonly<{
   callsign: string; query: ReturnType<typeof useProfileSales>; avatar?: string | null; nowMs: number;
 }>) {
-  if (query.isError) return <KitButton size="sm" onClick={() => void query.refetch()}>Retry sales</KitButton>;
+  if (query.isError) return <ActivityError title="Sales unavailable" retry={() => void query.refetch()} />;
   if (!query.isSuccess || !query.isFetchedAfterMount) return <SalesSkeleton />;
   return <AccountSales callsign={callsign} first={query.data} nowMs={nowMs} avatar={avatar} />;
 }

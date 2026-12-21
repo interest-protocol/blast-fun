@@ -155,14 +155,17 @@ test("thesis loading draws the thesis row itself: presale news in the feed, a tr
   assert.match(renderToStaticMarkup(<PostLoading />), /Bought amount/);
 });
 
-test("cold visits and graduated sales reserve the coin layout without flashing fundraising controls", () => {
+test("cold visits reserve a neutral header and graduated sales reserve the coin layout", () => {
   const client = createTestQueryClient();
   const at = (sale: string) => renderToStaticMarkup(withQueryClient(client,
     <PathParamsContext value={{ presaleId: fixtureId(sale) }}><SaleLoading /></PathParamsContext>,
   ));
   client.setQueryData(queryKeys.presales.detail(fixtureId("kstl")), fixtureDetail("kstl"));
-  for (const html of [at("mrdn"), at("kstl")]) {
-    assert.match(html, /Opening coin/);
+  const cold = at("mrdn");
+  assert.match(cold, /data-route-loading="sale"/);
+  assert.doesNotMatch(cold, /Opening coin|data-sale-content/);
+  assert.match(at("kstl"), /Opening coin/);
+  for (const html of [cold, at("kstl")]) {
     assert.doesNotMatch(html, /Buy allocation|LP locked|Loading presale action/);
   }
   client.setQueryData(queryKeys.presales.detail(fixtureId("mrdn")), fixtureDetail("mrdn"));
@@ -172,5 +175,6 @@ test("cold visits and graduated sales reserve the coin layout without flashing f
 
 test("a sale loader without a route parameter remains a neutral pending view", () => {
   const html = renderToStaticMarkup(<PathParamsContext value={null}><SaleLoading /></PathParamsContext>);
-  assert.match(html, /Opening coin/);
+  assert.match(html, /data-route-loading="sale"/);
+  assert.doesNotMatch(html, /Opening coin|Buy allocation/);
 });

@@ -1,13 +1,12 @@
 "use client";
 
-import { ChartView } from '#web/components/launchpad/chart/ChartView.tsx';
+import { ChartView, KLineCoinChart } from '#web/components/launchpad/chart/ChartView.tsx';
 import { chartRequest, type ChartControls } from '#web/components/launchpad/chart/chart-model.ts';
 import type { ChartUnitChoice } from '#web/components/launchpad/chart/chart-market-cap.ts';
 import { ChartCoin, CoinPageRanges } from '#web/components/charts/kline/chart-coin.ts';
 import { WalletTradesProvider } from '#web/components/launchpad/activity/wallet-trades.tsx';
 import { CurrencyContext, type Currency } from '#web/components/blast-ui/blocks/coin/price-currency.ts';
 import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
-import KLineCoinChart from '#web/components/charts/kline/KLineCoinChart.tsx';
 import { useChartOverview } from '#web/components/launchpad/chart/use-chart-overview.ts';
 
 const start = Date.UTC(2026, 10, 21);

@@ -16,7 +16,7 @@ import { phoneNow } from "./use-home-board";
  * and queries are ready, refresh the list Home opened on and drop the stale hidden Trending key.
  * HydrationBoundary would replace loaded Posts pages and skip Trending's own merge.
  */
-export function useHomeSeeds(state: DehydratedState | null, renderedAt: number, opened: AppHomePrefs, widthKnown: boolean): boolean {
+export function useHomeSeeds(state: DehydratedState | null, renderedAt: number, opened: AppHomePrefs | null, widthKnown: boolean): boolean {
   const client = useAppQueryClient();
   useState(() => {
     if (state) fillSeeds(client, state, "render");
@@ -36,10 +36,10 @@ export function useHomeSeeds(state: DehydratedState | null, renderedAt: number, 
       return;
     }
     const phone = phoneNow();
-    followSeeds(client, state, renderedAt, now, {
+    followSeeds(client, state, renderedAt, now, reopened ? {
       shown: reopenedListKey(reopened, phone ? "phone" : "desktop"),
       hidden: reopenedListKey(reopened, phone ? "desktop" : "phone"),
-    });
+    } : undefined);
   }, [client, state, renderedAt, reopened, widthKnown, ready]);
   return ready;
 }

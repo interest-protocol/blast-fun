@@ -1,14 +1,10 @@
 import clsx from "clsx";
 import { useState } from "react";
 
+import { useServiceNotice } from "#web/components/blast-ui/service-notices.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import retryStyles from "#web/components/blast-ui/blocks/home/HomeRetry.module.css";
-
-export function TrendingDetailsNotice({ visible, stale }: Readonly<{ visible: boolean; stale: boolean }>) {
-  if (!stale && !visible) return null;
-  return <p className="k-row-sub" role="status">{stale ? "Showing last available rankings" : "Live rankings. Market details unavailable."}</p>;
-}
 
 export function canRetryLaunches(failed: boolean, current: boolean, retained: boolean): boolean {
   return failed && (!current || retained);
@@ -22,10 +18,10 @@ export function LaunchesFilterFailure({ failed, fetching, hasRows, lane, onRetry
   stale: boolean;
   onRetry: () => Promise<unknown>;
 }>) {
+  const message = stale ? "Showing older filter results." : hasRows ? "Filters failed. Showing all." : "Filters unavailable.";
+  useServiceNotice(failed ? lane + " · " + message : null);
   if (!failed) return null;
-  const message = stale ? "Showing older filter results." : hasRows ? "Filters failed. Showing all." : null;
   return <div className={retryStyles.filterNotice}>
-    {message ? <p className="k-row-sub" role="status">{message}</p> : null}
     <HomeRetry failed fetching={fetching} name={`${lane} filters`} onRetry={onRetry} />
   </div>;
 }

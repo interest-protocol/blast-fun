@@ -45,6 +45,19 @@ const render = async (data: Partial<ClaimsViewData> = {}, path?: ClaimPath) => {
 };
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
+test("a delayed empty creator read preserves every other section in place", async () => {
+  await render({ creatorAccount: { status: "loading" }, creatorWallet: { status: "ready", address: null } });
+  const caps = document.querySelector("#claims-caps");
+  assert.ok(caps?.querySelector('[aria-label="Loading creator caps"]'));
+  const sections = () => [...document.querySelectorAll("details")];
+  const pending = sections();
+  assert.ok(pending.length > 1);
+  assert.equal(pending.at(-1), caps);
+  await rerender!({ creatorAccount: { status: "ready", commitment: null } });
+  assert.equal(document.querySelector("#claims-caps"), null);
+  assert.deepEqual(sections().map(el => el.id), pending.slice(0, -1).map(el => el.id));
+});
+
 test("Claims leaves vesting schedules to the Vesting page: one place for them, not two (Jose, 2026-12-18)", async () => {
   const html = text(await render({}));
   assert.doesNotMatch(html, /Vesting schedules|Schedules paying you/);

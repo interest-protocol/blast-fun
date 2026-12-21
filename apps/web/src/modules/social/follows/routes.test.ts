@@ -29,8 +29,11 @@ test("T-009-AC-2 (AC-034): the follow routes take a callsign or a presale id, ne
   await assertApiAllow(`/api/social/wallets/0x${"ab".repeat(32)}/trades`, "GET, HEAD, OPTIONS");
   assert.ok(routes.includes("wallets/:address/routed-trades"));
   await assertApiAllow(`/api/social/wallets/0x${"ab".repeat(32)}/routed-trades`, "GET, HEAD, OPTIONS");
+  // The map exposes only public on-chain amounts and transfers. It never resolves the account.
+  assert.ok(routes.includes("wallets/:address/map"));
+  await assertApiAllow(`/api/social/wallets/0x${"ab".repeat(32)}/map`, "GET, HEAD, OPTIONS");
   for (const path of routes) {
-    if (path === "wallets/:address/routed-trades" || path === "wallets/:address/trades") continue;
+    if (path === "wallets/:address/map" || path === "wallets/:address/routed-trades" || path === "wallets/:address/trades") continue;
     if (path === "me/wallets" || path === "me/wallets/challenge" || path === "me/wallets/session" || path === "me/wallet" || path === "me/following/wallets" || path === "wallets/:address") continue;
     assert.doesNotMatch(path, /address|wallet/i, path);
   }

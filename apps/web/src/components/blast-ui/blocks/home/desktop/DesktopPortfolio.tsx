@@ -344,6 +344,7 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
   usePageFocus(root, shown);
   // The key that opened the drawer closes it too; Home's own keys stay quiet while a dialog is open.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.repeat || event.nativeEvent.isComposing || event.defaultPrevented) return;
     if (!hotkey || event.ctrlKey || event.metaKey || event.altKey || event.key.toUpperCase() !== hotkey.toUpperCase()) return;
     if (event.target instanceof HTMLElement && typing(event.target)) return;
     event.preventDefault();
@@ -401,15 +402,17 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
   return (
     <>
       <div className={styles.head}><Hero portfolio={portfolio} /></div>
-      {portfolio.presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{portfolio.presaleFunds}</p> : null}
-      <div className={styles.io}>
-        {PAGES.map((each) => (
-          <KitButton data-pf-io={each.value} icon={IO_ICON[each.value]} key={each.value} onClick={() => onPage(each.value)} size="md" variant="line">{each.label}</KitButton>
-        ))}
+      <div className={styles.overview}>
+        {portfolio.presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{portfolio.presaleFunds}</p> : null}
+        <div className={styles.io}>
+          {PAGES.map((each) => (
+            <KitButton data-pf-io={each.value} icon={IO_ICON[each.value]} key={each.value} onClick={() => onPage(each.value)} size="md" variant="line">{each.label}</KitButton>
+          ))}
+        </div>
+        {/* An empty wallet keeps the heading's box and hides its ink, so the empty note lands where the skeleton stood. */}
+        <div aria-hidden="true" className={clsx("pf-th", styles.th, coins?.length === 0 && styles.thEmpty)}><span>Coin</span><span>Value</span><span>Gain</span><span /></div>
+        <CoinList coins={coins} firstHeld={firstHeld} onSwap={onSwap} portfolio={portfolio} />
       </div>
-      {/* An empty wallet keeps the heading's box and hides its ink, so the empty note lands where the skeleton stood. */}
-      <div aria-hidden="true" className={clsx("pf-th", styles.th, coins?.length === 0 && styles.thEmpty)}><span>Coin</span><span>Value</span><span>Gain</span><span /></div>
-      <CoinList coins={coins} firstHeld={firstHeld} onSwap={onSwap} portfolio={portfolio} />
     </>
   );
 }

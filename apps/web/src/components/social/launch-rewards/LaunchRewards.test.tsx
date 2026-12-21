@@ -454,7 +454,7 @@ test("LP-17: a refusal is said once, by the host's toast; a launch claimed elsew
   assert.equal(subscribe.mock.callCount(), 0, "refusals do one refresh and create no live settlement watch");
 });
 
-test("verified X caps lead in their own section above launch fees, merge once with wallet caps and require the signing wallet", async (t) => {
+test("verified X caps follow launch fees in their own section, merge once with wallet caps and require the signing wallet", async (t) => {
   const { claims } = fakeClaims();
   const noop = () => {};
   const assigned = {
@@ -472,7 +472,7 @@ test("verified X caps lead in their own section above launch fees, merge once wi
   assert.equal(rightsButtons().length, 2);
   assert.ok(rightsButtons().every(button => button.closest("details")?.id === "claims-caps"));
   const sections = [...result.container.querySelectorAll("details")].map(section => section.id);
-  assert.ok(sections.indexOf("claims-caps") < sections.indexOf("claims-fees"), "caps come before the fees they lead to");
+  assert.ok(sections.includes("claims-fees") && sections.indexOf("claims-fees") < sections.indexOf("claims-caps"), "optional caps cannot shift launch fees");
   assert.doesNotMatch(result.container.textContent ?? "", /could not load creator caps/i);
   for (const wallet of [{ status: "loading" }, { status: "failed", retry: noop }] as const) {
     const { container } = await mountRights(t, { wallet: [], account: [], capHeld: false }, { claims, account, wallet });

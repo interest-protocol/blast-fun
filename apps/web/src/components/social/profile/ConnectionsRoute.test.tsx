@@ -19,7 +19,8 @@ for (const tab of ["followers", "following"] as const) {
     assert.equal(container.querySelector("input")!.placeholder, `Search ${tab}`);
     const pending = container.querySelector(`[role="status"][aria-label="Loading ${tab}"]`);
     assert.equal(pending?.getAttribute("aria-busy"), "true");
-    assert.equal(container.querySelector("li"), null);
+    assert.equal(pending!.querySelectorAll('ul[aria-hidden="true"] > li').length, 4);
+    assert.equal(pending!.querySelector("button, a"), null);
     assert.doesNotMatch(container.textContent!, /Edit profile|Settings|Presale calls/);
   });
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { HomeAppearanceMenu } from "#web/components/blast-ui/controls.ts";
+import { DesktopNotifications, HomeAppearanceMenu } from "#web/components/blast-ui/controls.ts";
+import { useShellAction } from "../../../shell-actions.tsx";
 import { KeyboardIcon } from "./desktop-icons.tsx";
 import { keyShortcuts } from "./hotkeys.ts";
 import { useHeaderExtras } from "../../../header-extras.tsx";
@@ -133,6 +134,7 @@ export function DesktopHeader({
   names,
 }: DesktopHeaderProps) {
   const profile = useRef<HTMLButtonElement>(null);
+  const notifications = useContext(DesktopNotifications);
   const menu = accountState === "signed-in" && !switchingWallet && !accountFailure ? account : null;
   const ticker = useFocusedBuy<DesktopBuy | TickerHintView>(hint ?? buy, names);
   const live = useRef<HTMLDivElement>(null);
@@ -151,6 +153,7 @@ export function DesktopHeader({
           {shown ? <LivePill onBlur={ticker.onBlur} onFocus={ticker.onFocus} shown={shown} /> : null}
         </div>
         <div className={clsx("hd-r", styles.actions)} data-header-actions="">
+          {notifications}
           <ProfileAnchor value={profile}>
             <DesktopAccount value={menu}>
               <div className={styles.money} data-header-account={accountState}
@@ -162,9 +165,12 @@ export function DesktopHeader({
                     <KitButton aria-label="Retry loading account" onClick={accountFailure.retry} size="sm" variant="text">Retry</KitButton>
                   </span>
                 </> : accountState === "guest" || accountState === "guest-pending" ? (
-                  <KitButton aria-disabled={accountState === "guest-pending" || undefined} data-header-sign-in="" size="sm" variant="primary" onClick={accountState === "guest" ? onSignIn : undefined}>
-                    Sign in
-                  </KitButton>
+                  <>
+                    <GuestSettings />
+                    <KitButton aria-disabled={accountState === "guest-pending" || undefined} data-header-sign-in="" size="sm" variant="primary" onClick={accountState === "guest" ? onSignIn : undefined}>
+                      Sign in
+                    </KitButton>
+                  </>
                 ) : money ?? <DesktopMoneySkeleton switching={switchingWallet} />}
               </div>
             </DesktopAccount>
@@ -221,11 +227,22 @@ function HomeSettings() {
   </>;
 }
 
+function useAccountMenuTrigger() {
+  const profile = useContext(ProfileAnchor);
+  const keys = useHeaderExtras().railKeys;
+  useShellAction("openAccountMenu", () => {
+    profile?.current?.focus({ preventScroll: true });
+    profile?.current?.click();
+  });
+  return { ref: profile, "aria-keyshortcuts": keys && keyShortcuts(keys.account) };
+}
+
 export function GuestSettings() {
+  const trigger = useAccountMenuTrigger();
   const appearance = useContext(HomeAppearanceMenu);
   if (!appearance) return null;
   return <KitMenu>
-    <KitMenuTrigger render={<KitButton size="sm" variant="text" aria-label="Home settings" title="Home settings" />}>•••</KitMenuTrigger>
+    <KitMenuTrigger {...trigger} render={<KitButton size="sm" variant="text" aria-label="Home settings" title="Home settings" />}>•••</KitMenuTrigger>
     <KitMenuPopup aria-label="Home settings" className={clsx(kitSlots.accountMenu, styles.panel)}>
       <HomeSettings />
     </KitMenuPopup>
@@ -237,7 +254,7 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
   children: (close: () => void) => ReactNode;
 }>) {
   const account = useContext(DesktopAccount);
-  const profile = useContext(ProfileAnchor);
+  const trigger = useAccountMenuTrigger();
   const id = useId();
   const [open, setOpen] = useState(false);
   const shown = account?.menuOpen ?? open;
@@ -250,7 +267,7 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
   }
   return (
     <KitMenu highlightItemOnHover={false} onOpenChange={change} open={shown}>
-      <KitMenuTrigger ref={profile}
+      <KitMenuTrigger {...trigger}
         aria-label={wallet ? `Account, active wallet: ${wallet.label}` : "Account"}
         aria-description={wallet?.description}
         title={wallet?.title}

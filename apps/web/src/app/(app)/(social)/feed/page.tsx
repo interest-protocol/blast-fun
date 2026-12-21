@@ -10,6 +10,7 @@ import { AppHomeScreen } from "#web/components/social/app-home/AppHomeScreen.tsx
 import { type AppHomePrefs, APP_HOME_PREFS_COOKIE, isFollowingLink, LAUNCHES_WINDOW, parseAppHomePrefs, withFollowingLink } from "#web/components/social/app-home/app-home-model.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
+import { homeSnapshot } from "#web/lib/backend-api/home-snapshot.ts";
 import { readAppHomeFromBackend } from "#web/lib/backend-api/launches-read.ts";
 
 // Home's title is the brand alone (FEATURE-MAP §0.3). `/` serves this page, so `/` is its address.
@@ -19,8 +20,9 @@ export async function generateMetadata({ searchParams }: Readonly<{ searchParams
 
 /** Bound the first board read independently of the relay's longer retry budget. */
 const SEED_BUDGET_MS = 1_000;
-// Only wait for warm results. Slow optional reads fall through to the cards' browser queries.
-const TOP_ROWS_BUDGET_MS = 180;
+// Do not hold an available Top 10 behind a slow Launches publisher.
+const EXPANDED_LAUNCHES_BUDGET_MS = 420;
+const launches = homeSnapshot((signal, source) => readAppHomeFromBackend(LAUNCHES_WINDOW, signal, source));
 
 const requestNow = cache((): number => Date.now());
 
@@ -77,7 +79,7 @@ async function HomeBoard({ params, phoneOnly }: Readonly<{ params: Awaited<Refer
   const prefs = isFollowingLink((key) => params?.[key]) ? withFollowingLink(saved) : saved;
   // A personal Launches link must not show public rows before the viewer's filters hydrate.
   const personal = [params?.positions, params?.followBuys].some(value => (Array.isArray(value) ? value[0] : value) === "1");
-  // A collapsed desktop or phone board makes no requests for the optional rows.
+  // A collapsed desktop or phone board makes no requests for Top 10.
   const [{ trading }, board] = await Promise.all([
     requestLaunchFlags(),
     prefs.tab === "launches"
@@ -88,26 +90,30 @@ async function HomeBoard({ params, phoneOnly }: Readonly<{ params: Awaited<Refer
 }
 
 async function launchBoard(personal: boolean, top: boolean) {
-  const [initial, seeds] = await Promise.all([
-    personal ? null : seedRead("app-home", (signal) => readAppHomeFromBackend(LAUNCHES_WINDOW, signal)),
-    top ? topRows() : null,
-  ]);
-  return { initial, nowMs: requestNow(), seeds };
+  const request = await headers();
+  const deadline = AbortSignal.timeout(top ? EXPANDED_LAUNCHES_BUDGET_MS : SEED_BUDGET_MS);
+  const lanes = personal ? null : seedRead("app-home", () => launches(request, after), deadline);
+  // Start both reads together. The strip has its own Suspense boundary, so
+  // a ranking arriving after the lanes can still paint before hydration.
+  const topSeed = top ? topRows(request) : undefined;
+  const initial = await lanes;
+  if (!topSeed) return { initial, nowMs: requestNow(), seeds: null };
+  // A settled ranking belongs in the first HTML. Only a still-pending read
+  // needs React's reveal script. Query links keep the entire board inline.
+  const seeds = request.has("x-blast-home-document")
+    ? await Promise.race([topSeed, Promise.resolve(undefined)])
+    : await topSeed;
+  return seeds === undefined
+    ? { initial, nowMs: requestNow(), seeds: null, topSeed }
+    : { initial, nowMs: requestNow(), seeds };
 }
 
-async function topRows() {
-  const deadline = AbortSignal.timeout(TOP_ROWS_BUDGET_MS);
-  const [{ homeSeedState, topTenQuery }, { readTrendingFromBackend, readRecentBuysFromBackend }] = await Promise.all([
-    import("#web/components/social/app-home/home-seeds.ts"),
-    import("#web/lib/backend-api/social-reads.ts"),
-  ]);
+async function topRows(request: Headers) {
+  const deadline = AbortSignal.timeout(SEED_BUDGET_MS);
+  const { topTen, query, homeSeedState } = await import("./top-rows.ts");
   if (deadline.aborted) return null;
-  const query = topTenQuery();
-  const [trending, recentBuys] = await Promise.all([
-    seedRead("trending", (signal) => readTrendingFromBackend(query, signal), deadline),
-    seedRead("recent-buys", readRecentBuysFromBackend, deadline),
-  ]);
-  return homeSeedState({ trending: trending && { query, page: trending }, recentBuys, posts: null }, requestNow());
+  const trending = await seedRead("trending", () => topTen(request, after), deadline);
+  return homeSeedState({ trending: trending && { query, page: trending }, posts: null }, requestNow());
 }
 
 async function otherBoard(prefs: AppHomePrefs, phoneOnly: boolean) {

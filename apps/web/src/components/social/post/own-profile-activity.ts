@@ -2,5 +2,5 @@
 
 import { createContext } from "react";
 
-export const OwnProfileActivity = createContext(false);
+export const ProfileActivity = createContext<Readonly<{ callsign: string; own: boolean }> | null>(null);
 

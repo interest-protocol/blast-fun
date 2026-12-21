@@ -100,6 +100,7 @@ export type PortfolioInput = Readonly<{
 export type Portfolio = Readonly<{
   activeWallet: HomeWallet | undefined;
   suiPrice?: number | null;
+  balancesLoading: boolean;
   positions: Positions;
   positionOwner: string | null;
   hidden: boolean;
@@ -158,7 +159,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const open = input.open ?? ownOpen;
   const buys = useQuickBuyState(quickBuys, open);
   const rowTrades = input.rowTrades === true && (!portfolio || portfolio.wallet_sync?.status === "ready");
-  const { state, coins, suiPrice, holdingsReady, positions, liveMarks, holdingsError, snapshot, readAt } = usePortfolioFigures({
+  const { state, coins, suiPrice, holdingsReady, holdingsPending, positions, liveMarks, holdingsError, snapshot, readAt } = usePortfolioFigures({
     portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions: input.filterPositions === true, board, token: viewer.getAccessToken,
   });
   useEffect(() => {
@@ -341,10 +342,11 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     onOpenChange: setOpen,
   } : null;
 
-  const phone = signedIn ? phoneView(state, hidden, coins, figures, activeWallet) : null;
+  const phone = signedIn ? phoneView(state, hidden, coins, figures, activeWallet, holdingsPending) : null;
 
   return {
     activeWallet,
+    balancesLoading: balancesLoading(state, portfolio),
     state,
     suiPrice,
     positions,
@@ -369,12 +371,16 @@ function sheetSale(board: PortfolioInput["board"], coin: PortfolioCoin | null, p
   return !board && coin?.presale_id && !pending ? heldTradeCoin(coin) : null;
 }
 
+function balancesLoading(state: PortfolioSummaryState, portfolio: SocialPortfolio | null) {
+  return state.status === "loading" || portfolio?.wallet_sync?.status === "syncing";
+}
+
 function readyCommitments(portfolio: SocialPortfolio | null) {
   return portfolio?.wallet_sync?.status === "ready" ? portfolio.commitments : null;
 }
 
 // Match HomeDock.module.css. A visible quote needs SUI alone while holdings are closed.
-const wideDock = mediaStore("(min-width: 1160px)");
+const wideDock = mediaStore("(min-width: 970px)");
 const noHoldingsPrices: LivePrices = new Map();
 
 function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions, board, token }: Readonly<{
@@ -395,7 +401,7 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
   // The phone's wallet sheet lists the same holdings as desktop Portfolio.
   const walletOpen = useWalletView() === "wallet";
   const demand = holdingsDemand(open, walletOpen, rowTrades, filterPositions);
-  const { holdings, owned, dataUpdatedAt, holdingsReady, positions, holdingsError } = useHoldings({ token, demand, address, summary: portfolio, summaryUpdatedAt });
+  const { holdings, owned, dataUpdatedAt, holdingsReady, holdingsPending, positions, holdingsError } = useHoldings({ token, demand, address, summary: portfolio, summaryUpdatedAt });
   const showQuote = useSyncExternalStore(wideDock.subscribe, wideDock.snapshot, () => false);
   const streamed = usePortfolioPrices(owned, showQuote && !!address);
   // A standalone dock quote must never change a wallet valuation or its coverage.
@@ -406,11 +412,11 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
   // liveCoin preserves the original reference when this asset has no stream price.
   const liveMarks = useMemo(() => coins?.filter((coin, i) => coin !== holdings?.coins?.[i]) ?? [], [coins, holdings]);
   const suiPrice = (owned ? prices : streamed).get(coinKey(SUI_COIN_TYPE) ?? SUI_COIN_TYPE);
-  return { state, coins, suiPrice, liveMarks, holdingsReady, holdingsError, snapshot: holdings?.coins, readAt: dataUpdatedAt, positions: state.status === "unavailable" ? "unavailable" as const : positions };
+  return { state, coins, suiPrice, liveMarks, holdingsReady, holdingsPending, holdingsError, snapshot: holdings?.coins, readAt: dataUpdatedAt, positions: state.status === "unavailable" ? "unavailable" as const : positions };
 }
 
 /** The phone sheet once the read is in. */
-function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof balanceFigures>, activeWallet: HomeWallet | undefined): Portfolio["phone"] {
+function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof balanceFigures>, activeWallet: HomeWallet | undefined, holdingsPending: boolean): Portfolio["phone"] {
   if (state.status === "loading") return null;
   const move = figures?.today;
   const sign = move?.dir === "up" ? "+" : move?.dir === "down" ? "−" : "";
@@ -422,6 +428,7 @@ function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonl
     activeWallet,
     today: move && figures?.total ? { text: `${sign}${move.amount}`, dir: move.dir } : null,
     presaleFunds: presaleFundsNote(state, hidden),
+    holdingsPending,
     balances: walletBalances(state.summary, coins, hidden),
   };
 }
@@ -504,7 +511,7 @@ function useHoldings(input: Readonly<{
     return new Set((holdings.coins ?? []).filter(coin => BigInt(coin.balance) > BigInt(0)).map(coin => statKey(coin.coin_type)));
   }, [holdings, holdingsReady, isError, summary, wanted, demand.read, address, preview]);
   const holdingsError = isError ? publicErrorMessage(error, "Positions unavailable.") : undefined;
-  return { holdingsError, holdings, owned: demand.prices ? holdings ?? summary : null, dataUpdatedAt, holdingsReady, positions };
+  return { holdingsError, holdings, owned: demand.prices ? holdings ?? summary : null, dataUpdatedAt, holdingsReady, holdingsPending: wanted && !holdings, positions };
 }
 
 /** The stream's prices, with each board row's streamed price for the held coins it lists (curve coins too). */

@@ -20,7 +20,7 @@ import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 
 import { useWarmProfile } from "./use-warm-profile";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useKitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { HomeDock } from "./HomeDock.tsx";
 
 import { DesktopHeader, type DesktopHeaderProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
@@ -110,7 +110,7 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
   if (live && ready && !extras.money) return <ShellMoney header={header} trading={trading} />;
   return <>
     <DesktopHeader {...header} money={extras.money} />
-    {ready && extras.dock ? extras.dock : <HomeDock guest={accountState === "guest" || accountState === "guest-pending"} suiPrice={accountFailure ? null : undefined} />}
+    {ready && extras.dock ? extras.dock : <HomeDock guest={accountState === "guest" || accountState === "guest-pending"} loading={!accountFailure} />}
   </>;
 }
 
@@ -126,8 +126,7 @@ export function useShellMoney(trading: boolean, positions = false) {
   const [preset] = usePresetPrefs();
   const quickBuys = useQuickBuys();
   const balances = usePayBalances();
-  const [presetOpen, setPresetOpen] = useState<"account" | "dock" | null>(null);
-  const presetTrigger = useRef<HTMLButtonElement | null>(null);
+  const presetTrigger = useKitPopoverTrigger();
   const { tap, runner } = useQuickBuy(quickBuys);
   // No board off Home, so no clock either: the clock is only read against a board row. The
   // drawer's figures stay live all the same -- it streams prices for the coins the viewer holds
@@ -137,13 +136,10 @@ export function useShellMoney(trading: boolean, positions = false) {
     balances={balances}
     portfolio={portfolio}
     onCashSwap={(key) => run("openHomeSwap", key)}
-    preset={{
-      open: presetOpen !== null,
-      anchor: presetOpen === "dock" ? presetTrigger : undefined,
-      onOpenChange: (open) => setPresetOpen(open ? "account" : null),
-    }}
+    presetTrigger={presetTrigger}
   />;
-  const dock = <HomeDock guest={false} ready balances={balances} suiPrice={portfolio.suiPrice}
-    onPortfolio={portfolio.toggle} onPreset={(button) => { presetTrigger.current = button; setPresetOpen("dock"); }} />;
+  const dock = <HomeDock guest={false} ready loading={portfolio.balancesLoading} balances={balances} suiPrice={portfolio.suiPrice}
+    onPortfolio={portfolio.state.status !== "loading" && portfolio.desktop ? portfolio.toggle : undefined}
+    presetTrigger={presetTrigger} />;
   return { portfolio, money, dock, runners: runner };
 }

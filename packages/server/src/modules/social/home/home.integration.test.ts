@@ -2635,7 +2635,7 @@ test("App Home: New and Bonding rank by fill, and rows carry links and the lates
     const dormant = [99, 95, 90, 85, 80, 75, 70, 65, 60];
     const coinsByPercent = new Map<number, string>();
     for (const percent of dormant) {
-      coinsByPercent.set(percent, await curve(`e${percent}`, `D${percent}`, percent, 2 * DAY, percent === 95 ? { description: 'Ninety-five || {"website":"https://d95.example/","twitter":"https://x.com/d95"}' } : {}));
+      coinsByPercent.set(percent, await curve(`e${percent}`, `D${percent}`, percent, (percent === 95 ? 3 : 2) * DAY, percent === 95 ? { description: 'Ninety-five || {"website":"https://d95.example/","twitter":"https://x.com/d95"}' } : {}));
     }
     await curve("e01", "READY", 1, 3 * DAY, { lifecycle: "migration_ready" });
     const old = await curve("e04", "OLD48", 48, 30 * DAY);
@@ -2649,9 +2649,11 @@ test("App Home: New and Bonding rank by fill, and rows carry links and the lates
     const gone = coinOf(hex("e03"), "GONE");
     await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
       VALUES ($1,'blast_curve',$2,$3,'migrated',41000,$4,'0',$5)`, [`blast_curve:${hex("e030")}`, gone, QUOTE, now - 5 * DAY, { graduation_target: "8000000000" }]);
-    await launched(gone, W.mayaA, `blast_curve:${hex("e030")}`, 5 * DAY);
-    await launched(coinsByPercent.get(95)!, W.mayaA, `blast_curve:${hex("e950")}`, 3 * DAY);
+    await launched(gone, W.mayaA, `cetus:${hex("e031")}`, 5 * DAY);
+    await launched(coinsByPercent.get(95)!, W.mayaA, `blast_curve:${hex("e950")}`, 6 * DAY);
     await launched(coinsByPercent.get(99)!, W.mayaA, `blast_curve:${hex("e990")}`, 2 * DAY);
+    // A worker named on the ticket must never acquire Maya's launch history.
+    await admin.query("UPDATE coins SET creator=$1 WHERE coin_type=$2", [W.priv, coinsByPercent.get(95)]);
     await launched(coinsByPercent.get(80)!, W.priv, `blast_curve:${hex("e800")}`, 2 * DAY);
     await launched(coinsByPercent.get(75)!, W.late, `blast_curve:${hex("e750")}`, 2 * DAY);
     // A curve at 50 % traded a minute ago: fill alone orders the column, so it trails every dormant curve.

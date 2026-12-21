@@ -2,7 +2,8 @@
 
 import { useId, useState, type ReactNode } from "react";
 import { saleTrace, type SalePoint } from "./sale-trace.ts";
-import { recordArt } from "./pnl-art.ts";
+import { DisclosureSummary } from "../../kit/DisclosureButton.tsx";
+import list from "./HistoryRow.module.css";
 import type { SmartMoneyFill, SmartMoneyScore } from "@blast/core/modules/social/contracts/smart-money.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { venueName } from "@blast/core/lib/format.ts";
@@ -11,7 +12,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { useDevicePrefs } from "../../device-prefs.ts";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { Tile } from "../../kit/Tile.tsx";
+import { CoinMark } from "../../CoinMark.tsx";
 import { IntentLink } from "../../NavigationLink.tsx";
 import { activityTime } from "./activity-time.ts";
 import { pnlFigure, canCreatePnlCard } from "./pnl-model.ts";
@@ -69,6 +70,7 @@ export function SaleGraph({ symbol, points, action, request }: Readonly<{
 }
 
 export function SaleRow({ sale, nowMs, chart, card }: Readonly<{ card?: ReactNode; sale: SmartMoneyFill; nowMs: number; chart?: ReactNode }>) {
+  const [chartRequested, setChartRequested] = useState(false);
   const { explorer } = useDevicePrefs();
   const url = explorerTransactionUrl(explorer, sale.digest);
   const at = new Date(sale.timestampMs);
@@ -79,32 +81,29 @@ export function SaleRow({ sale, nowMs, chart, card }: Readonly<{ card?: ReactNod
   const proceeds = usd(sale.usd);
   const exact = at.toISOString().slice(0, 16).replace("T", " ") + " UTC";
   const headline = magnitude && magnitude.length > 8 ? pnlFigure(sale.profitUsd, false, true).text : sign + magnitude;
-  return <div className={styles.ticket}>
-    <div className={styles.sale}>
-      <div className="k-on-art">
-        {/* Local vector artwork shared with the trading record. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img alt="" className={styles.art} src={recordArt} />
-        <span className={styles.mast}>
-          <Tile decorative toneKey={sale.coin} symbol={sale.symbol} src={sale.icon} />
-          <span><b>{sale.symbol}</b><time dateTime={at.toISOString()} title={exact}>Sold · {activityTime(at, nowMs)}</time></span>
-          {card}
-        </span>
-        <span className={styles.amount} data-tone={gain.tone ?? undefined}>
-          {magnitude && <b><span className="sr">Realized </span>{headline}</b>}<small>{percent(sale.returnPct)}</small>
-        </span>
-      </div>
-      <div className={styles.receipt}>
-        <span>{venueName(sale.venue)} · {exact}</span>
-        <span>Cost <b>{cost ?? "—"}</b></span>
-        <span>Proceeds <b>{proceeds ?? "—"}</b></span>
-        {magnitude && magnitude.length > 8 ? <span className={styles.realized}>Realized <b>{sign}{magnitude}</b></span> : null}
-        <IntentLink href={coinPagePath(sale.coin)}>View coin</IntentLink>
-        {url ? <a href={url} target="_blank" rel="noopener noreferrer">Transaction ↗</a> : null}
-      </div>
+  return <details className={styles.ticket} onToggle={event => { if (event.currentTarget.open) setChartRequested(true); }}>
+    <DisclosureSummary className={list.row}>
+      <CoinMark showInitial size={32} coin={{ key: sale.coin, symbol: sale.symbol, iconUrl: sale.icon }} />
+      <span className={list.name}>
+        <b>{sale.symbol}</b>
+        <time dateTime={at.toISOString()} title={exact}>Sold · {activityTime(at, nowMs)}</time>
+      </span>
+      <span className={styles.amount} data-tone={gain.tone ?? undefined}>
+        <b><span className="sr">Realized </span>{magnitude ? headline : "—"}</b>
+        <small>{percent(sale.returnPct)}</small>
+      </span>
+    </DisclosureSummary>
+    <div className={styles.receipt}>
+      <span>{venueName(sale.venue)} · {exact}</span>
+      <span>Cost <b>{cost ?? "—"}</b></span>
+      <span>Proceeds <b>{proceeds ?? "—"}</b></span>
+      {magnitude && magnitude.length > 8 ? <span className={styles.realized}>Realized <b>{sign}{magnitude}</b></span> : null}
+      <IntentLink href={coinPagePath(sale.coin)}>View coin</IntentLink>
+      {url ? <a href={url} target="_blank" rel="noopener noreferrer">Transaction ↗</a> : null}
+      {card}
+      {chartRequested && <div className={styles.chart}>{chart}</div>}
     </div>
-    <div className={styles.chart}>{chart}</div>
-  </div>;
+  </details>;
 }
 
 export function TradeStats({ scores }: Readonly<{ scores: readonly SmartMoneyScore[] }>) {

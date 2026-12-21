@@ -1,15 +1,17 @@
 "use client";
 
-import { useLayoutEffect, useSyncExternalStore, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { HelmetMark, SunIcon } from "./Icons.tsx";
 import { CheckIcon } from "./kit/icons.tsx";
 import { LIGHT_HOME_PALETTES } from "./prefs.ts";
 import { HomeAppearanceMenu, PaletteName, type Panel } from "./controls.ts";
 import { KitButton } from "./kit/KitButton.tsx";
-import { KitDialog, KitDialogHeader, KitDialogPopup } from "./kit/KitDialog.tsx";
+import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "./kit/KitDialog.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup } from "./kit/KitSheet.tsx";
 import { applyTheme, useIsDark, usePhoneLayout, useShellPrefs } from "./use-shell-prefs";
+import { bindSpotlight, steps } from "./home-guide.ts";
+import guide from "./HomeGuide.module.css";
 import styles from "./HomeAppearance.module.css";
 
 const groups = [
@@ -70,13 +72,6 @@ function currentPalette(palette: string | null, dark: boolean) {
   return dark ? "blast" : "daylight";
 }
 
-const steps = [
-  ["Choose your colors", "Choose Theme in the dock or profile menu to try a palette."],
-  ["Choose your density", "Open Display in your profile or Home settings. Standard shows charts and trade counts. Focus fits more coins on screen."],
-  ["Find your coins", "Positions shows coins you hold. Following shows coins from traders you follow. Select both to narrow the list."],
-  ["Set Quick Buy", "Sign in and open Quick Buy Settings in your profile. Check the amount, currency and slippage before trading. Buy can request a signature immediately."],
-  ["Check your portfolio", "Once signed in, select your balance on desktop or open Portfolio in your profile on mobile."],
-] as const;
 const key = "blast.home.palette";
 
 function watchPalette(update: () => void) {
@@ -98,7 +93,6 @@ export function HomeAppearance({ active, children }: { active: boolean; children
   const [override, setPalette] = useState<string | null>(null);
   const palette = override ?? saved;
   const [panel, setPanel] = useState<Panel | null>(null);
-  const [step, setStep] = useState(0);
   const current = currentPalette(palette, dark);
   useLayoutEffect(() => {
     if (!active || current === "boot") return;
@@ -113,35 +107,50 @@ export function HomeAppearance({ active, children }: { active: boolean; children
     applyTheme(LIGHT_HOME_PALETTES.includes(id) ? "light" : "dark");
   };
   const phone = usePhoneLayout();
-  const title = panel === "guide" ? "Home guide" : "Theme";
-  const content = panel === "guide" ? <div className={styles.guide}>
-            <div aria-live="polite">
-              <small>{step + 1} / {steps.length}</small>
-              <h3>{steps[step]![0]}</h3>
-              <p>{steps[step]![1]}</p>
-            </div>
-            <div className={styles.actions}>
-              <KitButton variant="text" onClick={() => setPanel(null)}>Skip</KitButton>
-              {step > 0 && <KitButton onClick={() => setStep(step - 1)}>Back</KitButton>}
-              <KitButton variant="primary" onClick={() => step === steps.length - 1 ? setPanel(null) : setStep(step + 1)}>
-                {step === steps.length - 1 ? "Done" : "Next"}
-              </KitButton>
-            </div>
-          </div> : <PaletteOptions current={current} choose={choose} />;
-  const pickerClass = panel === "theme" ? styles.picker : undefined;
-  const modal = { open: panel !== null, onOpenChange: (open: boolean) => { if (!open) setPanel(null); } };
-  return <HomeAppearanceMenu value={active ? (next) => { setStep(0); setPanel(next); } : null}>
+  const content = <PaletteOptions current={current} choose={choose} />;
+  const modal = { open: panel === "theme", onOpenChange: (open: boolean) => { if (!open) setPanel(null); } };
+  return <HomeAppearanceMenu value={active ? setPanel : null}>
     <PaletteName value={paletteNames.get(current) ?? null}>{children}</PaletteName>
     {active && <>
       <span hidden data-home-palette={current} />
+      {panel === "guide" && <HomeGuide close={() => setPanel(null)} />}
       {phone ? <KitSheet {...modal}>
-        <KitSheetPopup className={pickerClass}><KitSheetHeader title={title} />{content}</KitSheetPopup>
+        <KitSheetPopup className={styles.picker}><KitSheetHeader title="Theme" />{content}</KitSheetPopup>
       </KitSheet> : <KitDialog {...modal}>
-        <KitDialogPopup solid className={pickerClass}>
-          <KitDialogHeader title={title} />
+        <KitDialogPopup solid className={styles.picker}>
+          <KitDialogHeader title="Theme" />
           {content}
         </KitDialogPopup>
       </KitDialog>}
     </>}
   </HomeAppearanceMenu>;
+}
+
+function HomeGuide({ close }: { close: () => void }) {
+  const [index, setIndex] = useState(0);
+  const step = steps[index]!;
+  const last = index === steps.length - 1;
+  const ring = useRef<HTMLDivElement>(null);
+  const backdrop = {
+    className: guide.backdrop,
+    children: <div aria-hidden="true" data-home-spotlight="" ref={ring} className={guide.spotlight} />,
+  };
+  return <KitDialog open onOpenChange={open => { if (!open) close(); }}>
+    <KitDialogPopup solid className={guide.guide} backdrop={backdrop}
+      ref={popup => { if (popup && ring.current) return bindSpotlight(popup, ring.current, step.targets); }}>
+      <KitDialogTitle hidden>Home guide</KitDialogTitle>
+      <div aria-live="polite" aria-atomic="true">
+        <small>{index + 1} / {steps.length}</small>
+        <h3>{step.title}</h3>
+        <p>{step.text}</p>
+      </div>
+      <div className={guide.actions}>
+        {!last && <KitButton variant="text" className={guide.skip} onClick={close}>Skip</KitButton>}
+        {index > 0 && <KitButton onClick={() => setIndex(index - 1)}>Back</KitButton>}
+        <KitButton variant="primary" className={guide.next} onClick={() => last ? close() : setIndex(index + 1)}>
+          {last ? "Done" : "Next"}
+        </KitButton>
+      </div>
+    </KitDialogPopup>
+  </KitDialog>;
 }

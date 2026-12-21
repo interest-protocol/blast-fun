@@ -499,7 +499,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
       signedHash = hash;
       setTransfer({ terms, hash });
       rememberSubmission(ask.blastAddress, hash);
-      setSent((rows) => withRow(rows, { hash, chain, fromAmount, fromSymbol: token.symbol, toAmount: String(fresh.expectedAmountOut), toSymbol: to.symbol, state: "pending", refundOnSui: fresh.type !== "BLINK", at: new Date(now()).toISOString() }));
+      setSent((rows) => withRow(rows, { hash, chain, fromAmount, fromSymbol: token.symbol, toAmount: null, toSymbol: to.symbol, state: "pending", refundOnSui: fresh.type !== "BLINK", at: new Date(now()).toISOString() }));
     };
     try {
       const hash = await sdk.send(fresh, ask, source, record, press, walletStep);

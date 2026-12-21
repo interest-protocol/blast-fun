@@ -185,3 +185,31 @@ test("empty and failed reads: no list at all, the next action, and a retry that 
     await failed.unmount();
   }
 });
+
+test("a signed-in reader can follow a named author, never a coin in place of that author", async (t) => {
+  const { SocialViewerProvider } = await import("./SignInGate.tsx");
+  const { ProfileActivity } = await import("./post/own-profile-activity.ts");
+  const { ViewerStateStore } = await import("./viewer-state-store.ts");
+  t.mock.method(ViewerStateStore.prototype, "following", () => false);
+  t.mock.method(ViewerStateStore.prototype, "want", () => undefined);
+  const container = dom.document.createElement("div");
+  dom.document.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+  const initial = feedPage({ next_cursor: null });
+  const reader = (callsign: string) => withQueryClient(client, <SocialViewerProvider signedIn callsign="kai">
+    <ProfileActivity value={{ callsign, own: false }}>{tree(initial)}</ProfileActivity>
+  </SocialViewerProvider>);
+  client = createTestQueryClient();
+  try {
+    await act(async () => root.render(reader("another")));
+    await settle();
+    const follow = 'button[aria-label="Follow @mirachen"]';
+    assert.ok(container.querySelector(follow));
+    await act(async () => root.render(reader("mirachen")));
+    assert.match(container.textContent, /Meridian/);
+    assert.equal(container.querySelector(follow), null);
+  } finally {
+    await act(async () => root.unmount());
+    container.parentNode?.removeChild(container);
+  }
+});

@@ -301,7 +301,7 @@ test(
     const largeCoin = "0x" + "9".repeat(64) + "::vesting_fixture::NOVA";
     const developer = "0x" + "8".repeat(64);
     await pool.query(
-      `INSERT INTO coins(coin_type,decimals,launcher,creator,created_checkpoint,created_at_ms) VALUES($1,6,$2,'0x'||repeat('6',64),1,1)`,
+      `INSERT INTO coins(coin_type,decimals,launcher,creator,pool_key,created_checkpoint,created_at_ms) VALUES($1,6,$2,'0x'||repeat('6',64),'blast_curve:0x'||repeat('9',64),1,1)`,
       [largeCoin, developer],
     );
     await pool.query(
@@ -326,9 +326,10 @@ test(
     );
     // Worker publications with a pending draft, a confirmed sender and a missing receipt.
     await pool.query(`
-      INSERT INTO coins(coin_type,decimals,launcher,creator,pool_key,created_checkpoint,created_at_ms)
-        SELECT '0x'||repeat(d,64)||'::pq::PQ',9,'0x'||repeat('5',64),'0x'||repeat('6',64),
-          'blast_curve:0x'||repeat(d,64),1,1 FROM unnest(ARRAY['1','c','d']) d;
+      INSERT INTO coins(coin_type,decimals,launcher,creator,pool_key,metadata,created_checkpoint,created_at_ms)
+        SELECT '0x'||repeat(d,64)||'::pq::PQ',9,'0x'||repeat(CASE WHEN d='c' THEN '8' ELSE '5' END,64),'0x'||repeat('6',64),
+          CASE WHEN d!='1' THEN 'blast_curve:0x'||repeat(d,64) END,
+          CASE WHEN d='d' THEN '{"dev":null}' ELSE '{}' END::jsonb,1,1 FROM unnest(ARRAY['1','c','d']) d;
       INSERT INTO blast_infra_fixture.transaction_evidence
         SELECT 'confirmed',checkpoint,1,'0x'||repeat('8',64),true,'[]' FROM checkpoint_journal LIMIT 1;
       INSERT INTO blast_infra_fixture.presales(presale_id,creator,sale_token,quote_type,lifecycle,start_ms,end_ms,

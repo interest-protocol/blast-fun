@@ -11,12 +11,8 @@
 .filterNotice {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
   padding: 0.25rem 0.75rem;
 }
-
-.filterNotice p { margin: 0; }
 
 @media (pointer: coarse) {
   .filterNotice button { min-height: 44px; }

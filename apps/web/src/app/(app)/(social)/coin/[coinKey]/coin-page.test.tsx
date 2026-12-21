@@ -958,7 +958,7 @@ test("the Blast coin page uses quote and venue icons, preserves cover and links,
   const progress = document.querySelector('[role="progressbar"][aria-label="Bonding progress"]');
   assert.equal(progress?.getAttribute("aria-valuenow"), "8.66");
   assert.match(words, /8[.]7% bonded 2,740 SUI left of 3,000 SUI/);
-  assert.match(words, /Creator creator\.sui/);
+  assert.match(words, /Dev creator\.sui/);
   assert.match(words, /A permanent launch/);
   assert.match(html, /https:\/\/example.com\/cover.webp/);
   assert.match(html, /href="https:\/\/example.com\/docs"/);
