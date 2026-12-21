@@ -124,12 +124,14 @@ function CoinRail(props: RailProps) {
   const pinned = history.pin === coin.coinType;
   const toggle = (pinned ? "Unpin " : "Pin ") + coin.symbol + (pinned ? "" : " first");
   return <nav className={styles.row} aria-label="Recent coins" data-browsing={browsing || undefined}>
-    {compact && <KitButton className={styles.manage} variant="text" size="sm"
+    {compact && <KitButton className={styles.manage} variant="text" size="lg"
       aria-label={editing ? "Done editing recent coins" : "Recent coins, edit"} aria-expanded={editing}
+      aria-description={browsing && pinned ? coin.symbol + " is pinned first" : undefined}
+      title={editing ? undefined : "Pin or remove coins"}
       onClick={() => {
         setEditing(!editing);
         if (list.current) list.current.scrollLeft = 0;
-      }}>{editing ? "Done" : "Recent"}</KitButton>}
+      }}>{editing ? "Done" : <Pin filled={pinned} />}</KitButton>}
     {!browsing && <IconButton ref={pin} size="sm" className={styles.pin} aria-label={toggle} title={toggle} aria-pressed={pinned}
       onClick={() => {
         setError(!store.apply({ kind: "pin", coin }));
