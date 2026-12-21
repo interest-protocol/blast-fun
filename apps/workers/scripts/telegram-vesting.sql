@@ -18,7 +18,7 @@ COMMIT;
 
 BEGIN;
 GRANT SELECT(presale_id,sale_token,creator) ON chain_read_v1.presales TO blast_telegram;
-GRANT SELECT(coin_type,launcher) ON chain_read_v1.coins TO blast_telegram;
+GRANT SELECT(coin_type,dev) ON chain_read_v1.launch_roles TO blast_telegram;
 GRANT SELECT(schedule_id,created_timestamp_ms,created_digest,created_checkpoint,coin_type,total,
   coin_decimals,coin_symbol,coin_icon_url,terms,kind,cancel_cap_id,creator,status,released,refunded)
   ON chain_read_v1.utility_vesting_schedules TO blast_telegram;

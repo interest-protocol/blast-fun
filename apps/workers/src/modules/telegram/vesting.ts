@@ -14,7 +14,7 @@ export type Lock = {
 type Creation = {
   id: string; launch: string; symbol: string | null; logo: string | null;
   coin: string; decimals: number | null; total: string; ms: string; digest: string;
-  terms: VestingTerms; creator: string; launcher: string | null; sale_creator: string | null; cancelable: boolean; presale: boolean;
+  terms: VestingTerms; creator: string; dev: string | null; sale_creator: string | null; cancelable: boolean; presale: boolean;
 };
 
 function stamp(ms: bigint) {
@@ -60,7 +60,7 @@ export function vestingPost(row: Creation, host?: string): Post | undefined {
   return { kind: "vesting", source: "vesting:" + row.id, launch: row.launch, coinType: row.coin,
     presale: row.presale, digest: row.digest, logo: logoUrl(row.logo, host), ms: Number(row.ms),
     symbol: row.symbol && /^[A-Za-z0-9_]{1,16}$/.test(row.symbol) ? "$" + row.symbol : row.launch.slice(0, 8),
-    lock: { ...release, amount, display, dev: row.creator === (row.presale ? row.sale_creator : row.launcher), cancelable: row.cancelable } };
+    lock: { ...release, amount, display, dev: row.creator === (row.presale ? row.sale_creator : row.dev), cancelable: row.cancelable } };
 }
 
 // One row per funded schedule. Claims, cancellations and closes never create a second post.
@@ -78,9 +78,9 @@ export async function collectLocks(tx: Tx, config: Config, start: string | null,
     `SELECT s.schedule_id id,s.created_timestamp_ms::text ms,s.created_digest digest,s.coin_type coin,
       s.total::text total,s.coin_decimals decimals,s.coin_symbol symbol,s.coin_icon_url logo,
       s.terms || jsonb_build_object('kind',s.kind) terms,s.cancel_cap_id IS NOT NULL cancelable,
-      s.creator,c.launcher,sale.creator AS sale_creator,m.id launch,m.presale
+      s.creator,c.dev,sale.creator AS sale_creator,m.id launch,m.presale
      FROM chain_read_v1.utility_vesting_schedules s
-     LEFT JOIN chain_read_v1.coins c ON c.coin_type=s.coin_type
+     LEFT JOIN chain_read_v1.launch_roles c ON c.coin_type=s.coin_type
      JOIN LATERAL (
        SELECT min(id) id,bool_or(presale) presale FROM (
          SELECT pool_id id,false presale FROM chain_read_v1.pools
