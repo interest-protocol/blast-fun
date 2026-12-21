@@ -111,6 +111,20 @@ async function settle(): Promise<void> {
   await frames();
 }
 
+test("choosing a tool dismisses More without waiting for the shell to remount", async t => {
+  await mount(t);
+  const trigger = document.querySelector('button[aria-label="More"]') as TestElement;
+  for (const href of ["/vesting", "/airdrop"]) {
+    await press(trigger);
+    await settle();
+    const link = document.querySelector(`[role="menu"] a[href="${href}"]`) as TestElement;
+    await press(link);
+    assert.equal(trigger.getAttribute("aria-expanded"), "false", href);
+    await settle();
+    assert.equal(document.querySelector('[role="menu"][aria-label="More"]'), null, href);
+  }
+});
+
 test("Home More offers Vesting and Airdrop without a duplicate History shortcut", async t => {
   await mount(t);
   await press(document.querySelector('button[aria-label="More"]') as TestElement);

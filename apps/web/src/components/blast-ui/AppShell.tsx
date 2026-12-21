@@ -353,16 +353,16 @@ function PhoneTabs({ account, current, home, headerActions, loading, onSignIn, p
           placement={tabMenuPlacement}
           trigger={<BlastMenuTrigger aria-label="Profile menu" className={styles.tabSwap} data-current={current === "profile" || undefined}>{face}</BlastMenuTrigger>}
         >
-          <BlastMenuLinkItem className={styles.mitem} render={<Link href={profileHref} prefetch={false} />}>
+          <BlastMenuLinkItem closeOnClick className={styles.mitem} render={<Link href={profileHref} prefetch={false} />}>
             <UserIcon />
             Profile
           </BlastMenuLinkItem>
-          <BlastMenuLinkItem className={styles.mitem} render={<Link href={LEADERBOARD_PATH} prefetch={false} />}>
+          <BlastMenuLinkItem closeOnClick className={styles.mitem} render={<Link href={LEADERBOARD_PATH} prefetch={false} />}>
             <LeaderboardIcon />
             Leaderboard
           </BlastMenuLinkItem>
           {MORE_TOOLS.map(({ href, Icon, label }) => (
-            <BlastMenuLinkItem className={styles.mitem} key={href} render={<Link href={href} prefetch={false} />}>
+            <BlastMenuLinkItem closeOnClick className={styles.mitem} key={href} render={<Link href={href} prefetch={false} />}>
               <Icon />
               {label}
             </BlastMenuLinkItem>
@@ -414,7 +414,7 @@ function RailMore({ current }: Readonly<{ current: ShellNavKey | null }>) {
       trigger={<BlastMenuTrigger aria-label="More" title="More" className={styles.navItem} data-current={isMoreTool(current) || undefined}><DotsIcon /></BlastMenuTrigger>}
     >
       {MORE_TOOLS.map(({ href, Icon, item, label }) => (
-        <BlastMenuLinkItem aria-current={current === item ? "page" : undefined} className={styles.mitem} key={href} render={<Link href={href} prefetch={false} />}>
+        <BlastMenuLinkItem closeOnClick aria-current={current === item ? "page" : undefined} className={styles.mitem} key={href} render={<Link href={href} prefetch={false} />}>
           <Icon />
           {label}
         </BlastMenuLinkItem>
@@ -425,7 +425,7 @@ function RailMore({ current }: Readonly<{ current: ShellNavKey | null }>) {
         { href: SITE_X_URL, label: "X", Icon: XIcon },
         { href: SITE_TELEGRAM_URL, label: "Telegram", Icon: TelegramIcon },
       ].map(({ href, label, Icon }) => (
-        <BlastMenuLinkItem className={styles.mitem} key={href} render={<Link href={href} target="_blank" rel="noopener noreferrer" />}>
+        <BlastMenuLinkItem closeOnClick className={styles.mitem} key={href} render={<Link href={href} target="_blank" rel="noopener noreferrer" />}>
           <Icon /> {label}<span className="sr-only">, opens in a new tab</span>
         </BlastMenuLinkItem>
       ))}
