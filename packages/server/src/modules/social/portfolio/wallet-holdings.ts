@@ -79,8 +79,7 @@ const SUMMARY_HOLDINGS_SQL = walletHoldingsSql("");
 function chainHoldingsSql(boundary: string) {
   return `${holdingSelect(DISPLAY_FIELDS)}
     FROM (SELECT DISTINCT unnest((SELECT $1::text[])) AS owner) w
-    CROSS JOIN (SELECT max(through_checkpoint) AS checkpoint FROM chain_read_v1.blast_pnl_receipt_coverage) head
-    ${boundary}
+    CROSS JOIN (SELECT max(through_checkpoint) AS checkpoint FROM chain_read_v1.blast_pnl_receipt_coverage) ${boundary}
     LEFT JOIN chain_read_v1.checkpoint_headers h ON h.checkpoint = r.checkpoint
     CROSS JOIN LATERAL (SELECT CASE
         WHEN h.timestamp_ms IS NULL OR h.timestamp_ms < (extract(epoch FROM now()) * 1000)::bigint - 120000 THEN 'stale'
@@ -91,12 +90,12 @@ function chainHoldingsSql(boundary: string) {
     ${HOLDING_DETAILS}`;
 }
 
-const CHAIN_HOLDINGS_SQL = chainHoldingsSql("CROSS JOIN LATERAL (SELECT head.checkpoint) r");
+const CHAIN_HOLDINGS_SQL = chainHoldingsSql("r");
 
 // Pick a common cut before reading the ledger. A later change, missing header or
 // lag over ten seconds keeps the normal PnL head. The receipt query independently
 // proves the whole range at that exact cut, including a silent live tail.
-const RECENT_HOLDINGS_SQL = chainHoldingsSql(`CROSS JOIN LATERAL (
+const RECENT_HOLDINGS_SQL = chainHoldingsSql(`head CROSS JOIN LATERAL (
     SELECT coalesce((
       SELECT l.through_cp FROM chain_read_v1.wallet_route_live l
       JOIN chain_read_v1.checkpoint_headers live ON live.checkpoint = l.through_cp
