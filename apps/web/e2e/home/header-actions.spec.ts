@@ -150,6 +150,7 @@ for (const frame of ["desktop", "phone"] as const) {
     const boardLaunch = page.locator(boardSelector + " [data-header-launch]");
     await boardLaunch.waitFor();
     const settled = await boardLaunch.boundingBox();
+    const accountBox = await page.locator("[data-header-account]:visible").boundingBox();
     const states = await page.evaluate(async (selector) => {
       const board = document.querySelector(selector);
       const launch = board?.querySelector("[data-header-launch]");
@@ -164,7 +165,7 @@ for (const frame of ["desktop", "phone"] as const) {
             const { x, y, width, height } = element.getBoundingClientRect();
             return { x, y, width, height };
           });
-          return { boxes, accounts: visible("[data-header-account]").length, legacyReady: Boolean(document.querySelector('[data-home-board="ready"]')) };
+          return { boxes, accounts: visible("[data-header-account]").map(el => el.getBoundingClientRect().toJSON()), legacyReady: Boolean(document.querySelector('[data-home-board="ready"]')) };
         } finally {
           placeholder.parentNode?.replaceChild(target, placeholder);
         }
@@ -183,7 +184,8 @@ for (const frame of ["desktop", "phone"] as const) {
     for (const [phase, state] of Object.entries(states)) {
       assert.ok(state);
       assert.equal(state.legacyReady, false, "the older-browser handoff keeps the fallback");
-      assert.equal(state.accounts, 1, "only one account group is visible");
+      assert.equal(state.accounts.length, 1, "only one account group is visible");
+      if (frame === "phone") assertBox(state.accounts[0], accountBox, "Phone portfolio while Home streams");
       assert.equal(state.boxes.length, 1, "only one Launch is visible");
       assertBox(state.boxes[0], settled, "Launch while Home streams (" + phase + ")");
     }
