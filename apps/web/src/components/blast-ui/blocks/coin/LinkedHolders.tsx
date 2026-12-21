@@ -1094,10 +1094,11 @@ function MediumRows({ links, dev, all, onAll, returnTo, onOpen }: Readonly<{
         const trail = groupPreview(links, group.members);
         const held = previewShare(trail, links.liveSupply);
         const wallets = countWords(trail.members.length, "wallet", "wallets");
+        const hasDev = dev && trail.members.includes(dev);
         return <li key={mediumKey(group)}>
         <BoardAction surface="plain" className={styles.tieRow} data-tie={mediumKey(group)} onClick={() => onOpen(group)}
-          aria-label={`${tieLabel(group)}, ${wallets}, holds ${held}`}>
-          <span className={styles.rowName}>{dev && trail.members.includes(dev) && <span className={tones.developer}>DEV </span>}{tieLabel(group)}<span className={styles.strength}>{wallets} · {flowStrength(trail.rows)}</span></span>
+          aria-label={`${hasDev ? "DEV " : ""}${tieLabel(group)}, ${wallets}, holds ${held}`}>
+          <span className={styles.rowName}>{hasDev && <span className={tones.developer}>DEV </span>}{tieLabel(group)}<span className={styles.strength}>{wallets} · {flowStrength(trail.rows)}</span></span>
           <span className={styles.figure}>{held}</span>
         </BoardAction>
       </li>;
@@ -1541,7 +1542,7 @@ function TrailView(props: TrailProps) {
   const shown = { ...view, ...flowOrder({ ...filtered, tiers: view.tiers }) };
   const roles = walletRoles(view, dev);
   const member = picked && view.tiers.has(picked) ? picked : undefined;
-  const parent = previous ? previous === dev ? "DEV" : holderAddress(previous) : groupName(links, group);
+  const parent = previous ? walletLabel(previous, dev) : groupName(links, group);
   return <div className={styles.view}>
     <div className={styles.trailHead}>
       <BackButton key={center ?? "group"} label={step ? parent : "Map"} focus={props.focusBack || Boolean(step)}
@@ -1561,6 +1562,10 @@ function TrailView(props: TrailProps) {
         view={shown} focus={focus} center={center} group={group} /></WalletRoles>
     </div>
   </div>;
+}
+
+function walletLabel(address: string, dev: string | null) {
+  return address === dev ? "DEV" : holderAddress(address);
 }
 
 function groupName(links: CoinLinks, group: TrailProps["group"]) {
@@ -1649,7 +1654,7 @@ function TrailShare({ links, units, view, center, group, dev, color }: Pick<Trai
 }) {
   const primary = primaryHoldings(view, Boolean(group && !center));
   const title = center
-    ? <bdi className={center === dev ? tones.developer : tones.focus}>{center === dev ? "DEV" : holderAddress(center)}</bdi>
+    ? <bdi className={center === dev ? tones.developer : tones.focus}>{walletLabel(center, dev)}</bdi>
     : <span className={styles.groupName}>{color && <span className={styles.swatch} data-series={color} />}
       {primary.strong ? "Strong links" : groupName(links, group)}</span>;
   const combined = view.partial || (primary.count < view.members.length && (Boolean(center) || primary.balance !== view.balance));

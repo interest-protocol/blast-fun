@@ -6,7 +6,7 @@
 
 .view {
   display: grid;
-  gap: .75rem 1.25rem;
+  gap: .75rem 1rem;
   scroll-margin-block-start: 5rem;
   grid-template-columns: minmax(0, 1fr);
 }
@@ -711,7 +711,7 @@
   min-block-size: 2.75rem;
 }
 .mapNav > :first-child { flex: 1 1 9rem; }
-.holdersBody { margin-block-start: .625rem; }
+.holdersBody { margin-block-start: .5rem; }
 
 .mapColumn {
   display: grid;
@@ -852,7 +852,7 @@
 .status svg { inline-size: 1rem; block-size: 1rem; flex: none; color: var(--muted); }
 
 /* Weaker ties: their own two-column grid (tie, Holds), apart from the groups' figures. */
-.lists { display: grid; gap: 1.25rem; }
+.lists { display: grid; gap: 1rem; }
 
 .tieHead,
 .tieRow {
@@ -899,6 +899,9 @@
   background: var(--toolbar-well);
 }
 .lists .clusters :is(.row, .tieRow):hover { background: var(--toolbar-hover); }
+.lists :is(.tieHead, .tieRow) {
+  grid-template-columns: minmax(0, 1fr) 5rem 5rem;
+}
 .lists .figure { font-size: 1rem; }
 .lists .strength { font-size: .9375rem; }
 
@@ -1072,7 +1075,7 @@
 }
 @container (min-width: 47.5rem) {
   .side:not([data-trail]) {
-    max-block-size: min(34rem, calc(100cqi - 23.25rem));
+    max-block-size: min(34rem, calc(100cqi - 23rem));
     overflow: auto;
     scrollbar-width: thin;
     scrollbar-gutter: stable;
