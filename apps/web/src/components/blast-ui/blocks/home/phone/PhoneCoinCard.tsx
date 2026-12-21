@@ -69,7 +69,7 @@ export function PhoneCoinCard({ expanded, coin, quickBuy, onQuickBuy, quickSell,
         {coin.progress === null ? null : <CardBonding progress={coin.progress} />}
         <span className={clsx("lg-nm k-name", styles.identity)}>
           <span>{coin.name}</span>
-          {coin.verified ? <VerifiedMark /> : null}
+          {coin.verified || coin.verifiedCommunity ? <VerifiedMark community={coin.verifiedCommunity} /> : null}
           {/* The pill itself rides the picture, which is hidden whole; this is what speaks it. */}
           {coin.hot ? <span className="vh">, hot</span> : null}
           {coin.age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{coin.age}</span> : null}

@@ -4,6 +4,7 @@ import clsx from "clsx";
 import actionStyles from "../../../kit/BoardAction.module.css";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import Link from "next/link";
+import { CoinPostQuantumMark } from "../../../CoinPostQuantumMark.tsx";
 import type { MouseEvent, ReactNode } from "react";
 
 import { Delta } from "../../../kit/Delta.tsx";
@@ -26,6 +27,7 @@ export type HotCoinCard = Readonly<{
   tone?: TileTone;
   /** The team verified the coin with Blast: the card draws the check a row would. */
   verified?: boolean;
+  postQuantum?: string;
   /** This coin is already on the picker's side, as a row marks it. */
   current?: boolean;
   /** The coin's move over the change's window, oldest first; two or more draw a line. */
@@ -99,6 +101,7 @@ export function HotCoins({ coins, loading, onOpen, onChoose, title = "Hot", opti
               <b className={styles.name}>
                 {coin.name}
                 {coin.verified ? <VerifiedMark labelled={false} size="s" tip /> : null}
+                {coin.postQuantum ? <CoinPostQuantumMark size="sm" decorative /> : null}
               </b>
               <span className={styles.ticker}>${coin.symbol}</span>
             </span>

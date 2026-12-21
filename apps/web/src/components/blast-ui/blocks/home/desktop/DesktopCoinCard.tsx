@@ -90,7 +90,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
             <span className={styles.title}>
               <span aria-hidden="true" className={styles.name}>{coin.name}</span>
               {paid && <PaidMark />}
-              {coin.verified ? <VerifiedMark href={coin.href} size="s" tip /> : null}
+              {coin.verified || coin.verifiedCommunity ? <VerifiedMark community={coin.verifiedCommunity} href={coin.href} size="s" tip /> : null}
               {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
               {coin.age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{coin.age}</span> : null}
             </span>

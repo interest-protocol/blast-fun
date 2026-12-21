@@ -143,18 +143,19 @@ export function HotTag({ form, tip = false, href }: MarkTip & Readonly<{ form: "
  * off where the surrounding text already says so, as on the grid cards. `tip` (desktop) shows the
  * label on hover (see `MarkTip`); an unlabelled mark stays silent and carries none.
  */
-export function VerifiedMark({ size = "default", labelled = true, tip = false, href }: MarkTip & Readonly<{ size?: "default" | "s" | "l"; labelled?: boolean }>) {
+export function VerifiedMark({ community = false, size = "default", labelled = true, tip = false, href }: MarkTip & Readonly<{ community?: boolean; size?: "default" | "s" | "l"; labelled?: boolean }>) {
+  const label = community ? "Verified community" : VERIFIED_MARK_LABEL;
   const className = size === "default" ? "k-vb" : `k-vb ${size}`;
   if (labelled && tip) {
     // The kit draws the check mask. Keyboard focus shows the same SVG without clipping the outline.
     return (
-      <HoverTip say={VERIFIED_MARK_LABEL}>
-        <MarkFace className={clsx(className, hoverTipStyles.trigger)} href={href} label={VERIFIED_MARK_LABEL}><CheckShape /></MarkFace>
+      <HoverTip say={label}>
+        <MarkFace className={clsx(className, hoverTipStyles.trigger)} href={href} label={label}><CheckShape /></MarkFace>
       </HoverTip>
     );
   }
   return labelled ? (
-    <svg aria-label={VERIFIED_MARK_LABEL} className={className} role="img" viewBox="0 0 24 24">
+    <svg aria-label={label} className={className} role="img" viewBox="0 0 24 24">
       <path d={VERIFIED_CHECK_PATH} fillRule="evenodd" />
     </svg>
   ) : (

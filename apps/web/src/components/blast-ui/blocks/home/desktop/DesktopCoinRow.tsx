@@ -139,7 +139,7 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
       <Link destinationSymbol={coin.symbol} aria-description={previewDescription(coin, pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
       <span className={styles.tile} data-coin-tile="">
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
-        {coin.verified ? <span className={styles.verified} data-coin-check=""><VerifiedMark href={coin.href} size="s" tip /></span> : null}
+        {coin.verified || coin.verifiedCommunity ? <span className={styles.verified} data-coin-check=""><VerifiedMark community={coin.verifiedCommunity} href={coin.href} size="s" tip /></span> : null}
       </span>
       <span className={clsx("k-row-main", styles.main)}>
         <span className={clsx("lr2-l1", styles.line)}>

@@ -1,3 +1,4 @@
+import { communityMarks } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { ago, shortAddress } from "@blast/core/web/format.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
@@ -7,7 +8,7 @@ import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from 
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
-import { isVerifiedCommunity, matchesListing, searchedAddress, searchMarketCap, type SearchCoin, type SearchMarket } from "../../search/search-model.ts";
+import { matchesListing, searchedAddress, searchMarketCap, type SearchCoin, type SearchMarket } from "../../search/search-model.ts";
 import { changeView, type HomeCoinView } from "../home-coin-view.ts";
 
 /**
@@ -44,7 +45,7 @@ export function homeCoinRow(coin: HomeCoinView): SearchPanelRow {
   const value = coin.marketCap;
   return {
     key: `c:${coin.address}`,
-    verifiedCommunity: isVerifiedCommunity(coin.address),
+    ...communityMarks(coin.address),
     href: coin.href,
     face: { kind: "coin", symbol: coin.symbol, src: coin.logo, toneKey: coin.address },
     name: coin.name,
@@ -74,7 +75,8 @@ export function hotCoinCards(coins: readonly HomeCoinView[], limit: number = HOT
       symbol: coin.symbol,
       logo: coin.logo,
       toneKey: coin.address,
-      verified: coin.verified,
+      verified: coin.verified || !!coin.verifiedCommunity,
+      ...(coin.postQuantum && { postQuantum: coin.postQuantum }),
       spark: coin.spark,
       sparkTrend: coin.sparkTrend,
       value: coin.marketCap,
@@ -82,6 +84,8 @@ export function hotCoinCards(coins: readonly HomeCoinView[], limit: number = HOT
       label: [
         coin.name,
         coin.symbol,
+        coin.verifiedCommunity ? "Verified community" : null,
+        coin.postQuantum ? "Post-quantum publishing" : null,
         coin.marketCap ? `market cap ${coin.marketCap}` : null,
         // The move is only meaningful with the window it covers, which Home lets the trader choose.
         coin.change ? `${coin.change.text} over ${coin.changePeriod}` : null,
@@ -105,7 +109,7 @@ export function listedCoinRow(coin: SearchCoin, href: string, market?: SearchMar
   const type = coin.coinType ?? coin.key;
   return {
     key: `c:${type}`,
-    verifiedCommunity: isVerifiedCommunity(coin.coinType),
+    ...communityMarks(type),
     href,
     face: { kind: "coin", symbol: coin.symbol, src: coin.iconUrl, toneKey: type },
     name: coin.name,
@@ -273,6 +277,7 @@ export function livePicks(picks: readonly SearchPanelRow[], homeRows: readonly S
   const live = new Map(homeRows.map((row) => [row.key, row]));
   return picks.map((pick) => live.get(pick.key) ?? {
     ...pick,
-    verifiedCommunity: pick.key.startsWith("c:") && isVerifiedCommunity(pick.key.slice(2)),
+    verifiedCommunity: false, postQuantum: undefined,
+    ...(pick.key.startsWith("c:") && communityMarks(pick.key.slice(2))),
   });
 }

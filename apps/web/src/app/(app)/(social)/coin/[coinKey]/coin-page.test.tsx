@@ -517,6 +517,23 @@ test("FAITH shows the community mark and a Cetus chart without a deployer badge"
   assert.equal(marketDexName(dom), "Cetus");
 });
 
+test("POP and QCAT show community checks and QCAT links to its publication", async () => {
+  for (const [symbol, coinType] of [
+    ["POP", "0xf37a4ca45f2e1f14352c24485aa774888ccb6ac969cde3ef3443ba7d9e957bba::pop::POP"],
+    ["QCAT", "0x55b19f3453bfc7f92d3721f80d3cade2679b45a429d964ea7fd87a7d550355f8::qcat::QCAT"],
+  ] as const) {
+    const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
+    const heading = dom.querySelector("h1");
+    assert.equal(heading?.querySelector(".ticker")?.textContent, `$${symbol}`);
+    assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
+    assert.equal(dom.querySelector('[aria-label="Known deployer"]'), null);
+    const publication = heading?.querySelector(".coinPostQuantumLink");
+    if (symbol === "POP") assert.equal(publication, null);
+    else assert.match(publication?.getAttribute("href") ?? "", /ByN9BCxtGcUCd1Gn9a6rVYTN6nzCheUrksNyydQu1gKq$/);
+    assert.equal(marketDexName(dom), "Cetus");
+  }
+});
+
 test("JustOneSui has a Cetus chart and is marked as a verified community", async () => {
   const coinType = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
   const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
