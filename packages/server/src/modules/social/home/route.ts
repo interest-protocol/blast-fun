@@ -58,7 +58,7 @@ import { livePnlMarkets } from "../portfolio/pnl-route.ts";
 import { parseTradersQuery, readHomeTraders, type TraderLedger } from "@blast/server/modules/social/home/traders.ts";
 import { parseHomeQuery } from "@blast/server/modules/social/home/rank.ts";
 import { parseThreadQuery, readHomeThread } from "@blast/server/modules/social/home/thread.ts";
-import { parseActivityStreamQuery, readHomeActivityStream } from "./activity-stream.ts";
+import { parseActivityStreamQuery, readHomeActivityStream, readRecentBuys, type RecentBuys } from "./activity-stream.ts";
 import {
   SOCIAL_HOME_HOLDERS_ROUTE,
   SOCIAL_HOME_MARKET_ROUTE,
@@ -108,6 +108,7 @@ export type SocialHomeRouteDependencies = Readonly<{
     marketRows?: ReadCache<MarketSnapshot>;
     portfolios?: TraderLedger["cache"];
     activity?: ReadCache<HomeActivityStreamPage>;
+    recentBuys?: ReadCache<RecentBuys>;
     thread?: ReadCache<HomeThreadPage>;
     market?: ReadCache<HomeCoinMarket>;
     holders?: ReadCache<HomeHoldersPage>;
@@ -347,8 +348,12 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       return ctx.json(await (dependencies.readTraders ?? readHomeTraders)(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios, shared: dependencies.shared }, candidates: dependencies.traderCandidates, infraRank: dependencies.tradersInfraRank, liveMarkets: livePnlMarkets(params) }, query));
     }),
     ACTIVITY_STREAM: kit.route({ name: SOCIAL_HOME_ACTIVITY_STREAM_ROUTE, ...publicRead }, async (ctx) => {
-      const query = parseActivityStreamQuery(new URL(ctx.request.url).searchParams);
+      const params = new URL(ctx.request.url).searchParams;
       const ctxRead = context(ctx);
+      if (params.size === 1 && params.get("recent") === "buys") {
+        return cachedResponse(ctx, dependencies.caches?.recentBuys, JSON.stringify(ctxRead.hiddenKinds), () => readRecentBuys(database(), ctxRead));
+      }
+      const query = parseActivityStreamQuery(params);
       return cachedResponse(ctx, dependencies.caches?.activity, JSON.stringify([query, ctxRead.hiddenKinds]), () => readHomeActivityStream(database(), query, ctxRead));
     }),
     ACTIVITY: kit.route({ name: SOCIAL_HOME_ACTIVITY_ROUTE, ...publicRead }, async (ctx) => {

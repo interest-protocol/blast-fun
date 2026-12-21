@@ -101,6 +101,18 @@ test(
       assert.deepEqual(validator.validate("error", body).errors, []);
     };
     try {
+      await t.test("Recent buys keeps older fills, excludes sells and respects the market watermark", async () => {
+        const response = await get("?recent=buys");
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get("cache-control"), "public, s-maxage=10, stale-while-revalidate=20");
+        const { events, clock_ms } = await response.json() as Pick<HomeActivityStreamPage, "events" | "clock_ms">;
+        assert.equal(clock_ms, now);
+        assert.equal(events[0].activity_id, "150:2:3:1");
+        assert.ok(events.every(event => event.kind === "trade_buy" && event.quote && event.occurred_at_ms <= now));
+        assert.equal(events.at(-1)?.occurred_at_ms, now - 86_400_001);
+        assert.ok(events.length <= 20);
+        for (const query of ["?recent=buys&limit=1", "?recent=sells", "?recent=buys&recent=buys"]) await invalid(query);
+      });
       await t.test(
         "guests and differently followed authenticated accounts receive identical actions and exact fields",
         async () => {
