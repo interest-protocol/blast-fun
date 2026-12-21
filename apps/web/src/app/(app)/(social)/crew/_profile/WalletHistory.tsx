@@ -83,10 +83,11 @@ function receiptWindow({ direct, routes, combined, directHidden, routeHidden }: 
   // Advance the stream whose unread trades might appear first. Keep
   // older rows buffered so a busy coin cannot push them down mid-scroll.
   const blastEdge = more ? Number(fills.at(-1)?.timestamp_ms ?? Infinity) : -Infinity;
-  const swapEdge = older ? Date.parse(routed.trades.at(-1)?.timestamp ?? "") : -Infinity;
-  const next = older && (!more || !Number.isFinite(swapEdge) || swapEdge > blastEdge) ? routes : direct;
+  const lastSwap = routed.trades.at(-1);
+  const swapEdge = older ? lastSwap ? Date.parse(lastSwap.timestamp) : Infinity : -Infinity;
+  const next = older && (!more || swapEdge > blastEdge) ? routes : direct;
   const edge = Math.max(blastEdge, swapEdge);
-  const visible = Number.isFinite(edge) ? groups.filter(group => group.time >= edge) : groups;
+  const visible = waiting ? [] : groups.filter(group => group.time >= edge);
   return { groups: visible, more: more || older, waiting, routed, next };
 }
 
@@ -111,12 +112,12 @@ function RouteCoverage({ routed, groups }: Pick<ReturnType<typeof receiptWindow>
         {routed.unknown > 0 && <div>{routed.unknown} recipient unknown</div>}
         {routed.extra > 0 && <div>{routed.extra} extra credits</div>}
         {routed.outside > 0 && <div>{routed.outside} outside cutoff</div>}
+        {routed.reachedStart && <div>Start reached</div>}
         <div>{loadedGas(groups)}</div>
       </KitPopoverNote>
     </KitPopover>
     {routed.stalled && <span>History incomplete</span>}
     {routed.skipped > 0 && <span>{routed.skipped} skipped</span>}
-    {routed.reachedStart && <span>Start reached</span>}
   </div>;
 }
 
@@ -174,12 +175,10 @@ export function WalletHistory(props: Props) {
   const listKey = [address, source, props.cut, props.start, props.end, queries.directHidden, queries.routeHidden].join(".");
   const loaded = receiptsLoaded(queries, waiting);
   return <>
-    <ReceiptList scope={listKey} icons={props.icons} groups={groups} address={address} source={picker} more={!loaded || more}>
+    <ReceiptList scope={listKey} icons={props.icons} groups={groups} address={address} source={picker} more={!loaded || more}
+      coverage={combined && !queries.routeHidden && routes.data && <RouteCoverage routed={routed} groups={groups} />}>
       {waiting && <PendingReceipts hasTrades={groups.length > 0} label={direct.isPending ? "Loading trades" : "Checking swap receipts"} />}
       <ReceiptStatus {...queries} />
-      {combined && !queries.routeHidden && routes.data && <div className={research.routeTools}>
-        <RouteCoverage routed={routed} groups={groups} />
-      </div>}
     </ReceiptList>
     {loaded && !groups.length && <EmptyReceipts combined={combined} more={more} routed={routed} />}
     {more && !waiting && <ReceiptEnd key={listKey + (next === direct ? ".blast" : ".swaps")} next={next} pin={props.pin} />}

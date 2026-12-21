@@ -90,11 +90,11 @@ test("the public month opens combined receipts while other histories remain opt-
   const render = (month: boolean) => renderToStaticMarkup(withQueryClient(client,
     <WalletHistory address={payer} month={month} cut="20" start={start} end={start + 20} />));
   const early = render(true);
-  assert.match(early, /aria-label="Loading trades" class="sr-only" role="status">Loading trades/);
-  assert.match(early, /Start reached/);
+  assert.match(early, /Loading trades/);
+  assert.doesNotMatch(early, /Load more/);
   seed([...queryKeys.wallets.read(payer, "trades"), "20"], { trades: [], next: null });
   assert.doesNotMatch(render(true), /Loading trades/);
-  assert.match(render(true), /Start reached/);
+  assert.match(render(true), /Swap coverage/);
   assert.doesNotMatch(render(true), /Load 30 days|Older swaps/);
   assert.match(render(false), /No Blast trades this period/);
   client.clear();
@@ -137,7 +137,7 @@ test("a verified public receipt is present in the server markup behind the devic
   const html = renderToStaticMarkup(withQueryClient(client, <WalletView address={payer} initial={Promise.resolve(null)}
     month={seed.month} receipts={JSON.stringify(seed.receipts)} nowMs={end} />));
   assert.match(html, /hidden="" data-wallet-preview=""/);
-  assert.match(html, /Start reached/);
+  assert.match(html, /Swap coverage/);
   assert.ok(html.includes("suiscan.xyz/mainnet/tx/" + row.digest));
   assert.doesNotMatch(html, /Loading trades/);
   client.clear();
@@ -154,10 +154,15 @@ test("combined scrolling buffers older direct trades until the swap cursor catch
   const head = range(20, row.digest, 18);
   const render = () => renderToStaticMarkup(withQueryClient(client,
     <WalletHistory address={payer} month cut="20" start={start} end={end} />));
-  client.setQueryData(key, { pages: [head], pageParams: [null] });
+  assert.ok(!render().includes(trade.digest));
+  const empty = { ...head, trades: [], skipped: 1, next: payer + ".20.cursor" };
+  client.setQueryData(key, { pages: [empty], pageParams: [null] });
+  assert.match(render(), /Load more/);
+  assert.ok(!render().includes(trade.digest));
+  client.setQueryData(key, { pages: [empty, head], pageParams: [null, empty.next] });
   assert.ok(!render().includes(trade.digest));
   const tail = { ...range(18, "C".repeat(44), 10), next: null };
-  client.setQueryData(key, { pages: [head, tail], pageParams: [null, head.next] });
+  client.setQueryData(key, { pages: [empty, head, tail], pageParams: [null, empty.next, head.next] });
   const html = render();
   assert.ok(html.includes(row.digest));
   assert.ok(html.indexOf(row.digest) < html.indexOf(tail.trades[0]!.digest));

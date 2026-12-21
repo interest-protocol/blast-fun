@@ -40,7 +40,9 @@ function dollars(raw: string | null) {
   return value.n > 0n && text === "0.00" ? "<$0.01" : "$" + text;
 }
 
-function FillRow({ fill, address, iconUrl = null }: Readonly<{ fill: Fill; address?: string; iconUrl?: string | null }>) {
+type Disclosure = { open: boolean; change: (open: boolean) => void };
+
+function FillRow({ fill, address, iconUrl = null, disclosure }: Readonly<{ disclosure?: Disclosure; fill: Fill; address?: string; iconUrl?: string | null }>) {
   const { explorer } = useDevicePrefs();
   const url = explorerTransactionUrl(explorer, fill.digest);
   const date = new Date(Number(fill.timestamp_ms));
@@ -51,7 +53,7 @@ function FillRow({ fill, address, iconUrl = null }: Readonly<{ fill: Fill; addre
   const traded = quantity(fill.coin_atoms, fill.decimals);
   const paid = quantity(fill.quote_atoms, fill.quote_decimals);
   return <li className={styles.row}>
-    <details>
+    <details open={disclosure?.open} onToggle={event => disclosure?.change(event.currentTarget.open)}>
       <summary className={styles.summary}>
         <CoinMark showInitial size={32} coin={{ key: fill.coin_type, symbol: fill.symbol, iconUrl }} />
         <span className={styles.coin}>
@@ -135,7 +137,7 @@ function routedSide({ recipient, input, output }: RoutedReceipt) {
   return output.coin_type === SUI_POOL_QUOTE.coinType ? "Sell" : "Swap";
 }
 
-function RoutedRow({ trade, embedded = false }: Readonly<{ trade: RoutedReceipt; embedded?: boolean }>) {
+function RoutedRow({ trade, embedded = false, disclosure }: Readonly<{ disclosure?: Disclosure; trade: RoutedReceipt; embedded?: boolean }>) {
   const { explorer } = useDevicePrefs();
   const url = explorerTransactionUrl(explorer, trade.digest);
   const { payer, recipient, input, output, timestamp } = trade;
@@ -146,7 +148,7 @@ function RoutedRow({ trade, embedded = false }: Readonly<{ trade: RoutedReceipt;
   const side = routedSide(trade);
   const asset = side === "Sell" ? input : output;
   const name = symbol(asset);
-  const detail = <details>
+  const detail = <details open={disclosure?.open} onToggle={event => disclosure?.change(event.currentTarget.open)}>
       <summary className={styles.summary}>
         <CoinMark showInitial size={32} coin={{ key: asset.coin_type, symbol: name, iconUrl: null }} />
         <span className={styles.coin}>
@@ -201,16 +203,26 @@ type ListProps = Readonly<{ address: string; groups: Groups; icons?: ReadonlyMap
 
 function ReceiptRows({ address, groups, icons }: ListProps) {
   const hydrated = useHydrated();
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   if (!groups.length) return null;
+  function disclosure(key: string) {
+    return { open: expanded.has(key), change: (open: boolean) => setExpanded(current => {
+      if (current.has(key) === open) return current;
+      const next = new Set(current);
+      if (open) next.add(key);
+      else next.delete(key);
+      return next;
+    }) };
+  }
   function receipt(_: number, group: Groups[number]) {
     return <>
         <ul className={styles.list}>
-          {group.fills.map(fill => <FillRow key={fill.id} address={address} fill={fill} iconUrl={icons?.get(fill.coin_type)} />)}
-          {group.route && !group.fills.length && <RoutedRow trade={group.route} />}
+          {group.fills.map(fill => <FillRow key={fill.id} disclosure={disclosure("fill:" + fill.id)} address={address} fill={fill} iconUrl={icons?.get(fill.coin_type)} />)}
+          {group.route && !group.fills.length && <RoutedRow disclosure={disclosure("route:" + group.digest)} trade={group.route} />}
         </ul>
         {group.route && group.fills.length > 0 && <div className={styles.proof}>
           Same receipt · Route details
-          <RoutedRow trade={group.route} embedded />
+          <RoutedRow disclosure={disclosure("route:" + group.digest)} trade={group.route} embedded />
         </div>}
     </>;
   }
@@ -224,11 +236,11 @@ function ReceiptRows({ address, groups, icons }: ListProps) {
     computeItemKey={(_, group) => group.digest} itemContent={receipt} />;
 }
 
-function ReceiptHeading({ count, more }: Readonly<{ count: number; more?: boolean }>) {
-  if (!count) return null;
+function ReceiptHeading({ count, more, coverage }: Readonly<{ count: number; more?: boolean; coverage?: ReactNode }>) {
+  if (!count) return coverage;
   const unit = count === 1 && !more ? "receipt" : "receipts";
   return <div className={styles.head}>
-    <h2 {...{ elementtiming: "wallet-receipts" }}>{count.toLocaleString("en-US")}{more ? "+" : ""} {unit} · UTC</h2>
+    <div className={styles.count}><h2 {...{ elementtiming: "wallet-receipts" }}>{count.toLocaleString("en-US")}{more ? "+" : ""} {unit} · UTC</h2>{coverage}</div>
     <span>Amount</span>
   </div>;
 }
@@ -261,8 +273,8 @@ function CoinFilter({ coins, value, change, icons }: Readonly<{
   </KitMenu>;
 }
 
-export function ReceiptList({ address, groups: all, icons, source, children, scope, more }: ListProps & Readonly<{
-  source?: ReactNode; children?: ReactNode; scope?: string; more?: boolean;
+export function ReceiptList({ address, groups: all, icons, source, coverage, children, scope, more }: ListProps & Readonly<{
+  source?: ReactNode; coverage?: ReactNode; children?: ReactNode; scope?: string; more?: boolean;
 }>) {
   const [previous, setPrevious] = useState(scope);
   const [type, select] = useState("");
@@ -280,7 +292,7 @@ export function ReceiptList({ address, groups: all, icons, source, children, sco
       {filter}
     </div>}
     <div className={styles.controls}>{children}</div>
-    <ReceiptHeading count={groups.length} more={more} />
+    <ReceiptHeading count={groups.length} more={more} coverage={coverage} />
     <ReceiptRows key={[scope, type].join(".")} groups={groups} address={address} icons={icons} />
   </div>;
 }
