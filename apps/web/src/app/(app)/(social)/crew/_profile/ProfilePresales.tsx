@@ -31,13 +31,10 @@ function Backings({ nowMs }: Readonly<{ nowMs: number }>) {
   useListContent("profile:backings", view, setView, { restoreOnMount: true });
   const claims = usePresaleClaims(useShellClaimPath(), { toastRefusals: true });
   const active = claims.wallet;
-  const hidden = useAmountsHidden();
   const others = account?.wallets.map(item => item.address).filter(address => address !== active) ?? [];
   const multiple = others.length > 0;
   // A wallet that is no longer linked falls back to the active one.
   const shown = view === "all" || others.includes(view) ? view : "active";
-  const wallet = shown === "active" ? active ?? undefined : shown === "all" ? undefined : shown;
-  const me = useMePresales(!claims.walletPending, true, wallet);
   return <>
     {multiple ? <div className={styles.toolRow}>
       <SelectField aria-label="Backed presales by wallet" value={shown} onChange={event => setView(event.target.value)}>
@@ -46,11 +43,21 @@ function Backings({ nowMs }: Readonly<{ nowMs: number }>) {
         <option value="all">All wallets · View only</option>
       </SelectField>
     </div> : null}
-    {claims.walletPending || me.status === "loading" || me.status === "none"
-      ? <PresaleListSkeleton label="Loading backed presales" />
-      : me.status === "error" ? <ClaimsLoadError title="Backed presales unavailable" message={me.message} retry={me.retry} />
-      : <PositionsList key={shown} profile claims={shown === "active" ? claims : undefined} hidden={hidden} nowMs={nowMs} positions={me.value.positions} />}
+    <BackedRows key={shown} view={shown} claims={claims} nowMs={nowMs} />
   </>;
+}
+
+function BackedRows({ view, claims, nowMs }: Readonly<{
+  view: string; claims: ReturnType<typeof usePresaleClaims>; nowMs: number;
+}>) {
+  const hidden = useAmountsHidden();
+  const wallet = view === "active" ? claims.wallet ?? undefined : view === "all" ? undefined : view;
+  const me = useMePresales(!claims.walletPending, true, wallet);
+  if (claims.walletPending || me.status === "loading" || me.status === "none") {
+    return <PresaleListSkeleton label="Loading backed presales" />;
+  }
+  if (me.status === "error") return <ClaimsLoadError title="Backed presales unavailable" message={me.message} retry={me.retry} />;
+  return <PositionsList profile claims={view === "active" ? claims : undefined} hidden={hidden} nowMs={nowMs} positions={me.value.positions} />;
 }
 
 export function Created() {
