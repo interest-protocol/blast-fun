@@ -264,7 +264,7 @@
   --trade-accent-28:var(--home-down-32);
 }
 [data-desktop-home] .dock > :global(.lr-qbo) > :global(.k-qbuy)[data-unavailable] { background:var(--track); }
-[data-desktop-home] .dock:is(:hover, :focus-within, :has([aria-expanded=true],[aria-busy=true])) [data-signals] > svg {
+[data-desktop-home] .dock:is(:hover, :focus-within, :has([aria-expanded=true],[aria-busy=true])) [data-signals] {
   visibility:hidden;
 }
 [data-desktop-home] .dock > :global(.lr-qbo) > :global(.k-qbuy) svg { color:inherit; }

@@ -87,7 +87,8 @@ for (const frame of ["desktop", "phone"] as const) {
     await page.evaluate(() => window.scrollTo(0, 340));
     await toggle.click();
     await rankings.getByRole("link").nth(9).waitFor();
-    assert.equal(await rankings.getByRole("link").count(), 10);
+    assert.deepEqual(await rankings.getByRole("link").evaluateAll(links => links.map(link => link.firstElementChild?.textContent)),
+      Array.from({ length: 10 }, (_, i) => `#${i + 1}`));
     const strip = (await rankings.boundingBox())!;
     const button = (await toggle.boundingBox())!;
     assert.ok(strip.y >= button.y + button.height,
@@ -134,17 +135,29 @@ test("desktop: a coin preview stays beside the row over Buy and the tabs hold st
   await row("AUG").first().waitFor();
   await page.locator("button[data-header-profile]:visible").first().waitFor();
   const item = page.locator('.k-qb[data-t="AUG"]:visible').first();
+  const signals = item.locator("[data-signals]");
+  await signals.locator("svg.k-spark").waitFor();
+  await signals.getByRole("img", { name: "21 buys and 7 sells in the last 24 hours" }).waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const slot = await signals.boundingBox();
   const risk = page.getByText("Holder risk");
   await item.locator(".lr2-lnk").hover();
   await risk.waitFor();
+  assert.equal(await signals.isVisible(), false);
   const before = await risk.boundingBox();
   await item.locator(".k-qbuy").hover();
   await page.getByText(/Buy .* in one tap/).first().waitFor();
   assert.deepEqual(await risk.boundingBox(), before);
-  assert.equal(await item.locator("[data-signals] > svg").isVisible(), false);
+  assert.equal(await signals.isVisible(), false);
   const tab = page.getByRole("tab", { name: /Launches/ });
   await tab.hover();
   await risk.waitFor({ state: "hidden" });
+  await signals.waitFor();
+  assert.deepEqual(await signals.boundingBox(), slot);
+  await item.locator(".lr2-lnk").focus();
+  assert.equal(await signals.isVisible(), false);
+  await tab.focus();
+  await signals.waitFor();
   const position = await tab.boundingBox();
   await page.getByRole("button", { name: "Top 10", exact: true }).click();
   await page.getByRole("navigation", { name: "Top 10 trending coins" }).getByRole("link").first().waitFor();

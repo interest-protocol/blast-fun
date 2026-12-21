@@ -184,7 +184,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const money = (
     <ShellHeaderMoney balances={balances} portfolio={portfolio}
       keys={{ pay: keys.actions.pay, portfolio: keys.actions.portfolio }}
-      onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })} preset={{ ...popover("preset"), onSwap: () => swap.open(), anchor: fromDock ? presetTrigger : undefined }} />
+      onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })}
+      preset={{ ...popover("preset"), anchor: fromDock ? presetTrigger : undefined }} />
   );
   usePublishHeaderExtras({
     prices: priceStatus,

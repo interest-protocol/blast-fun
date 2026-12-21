@@ -82,10 +82,10 @@ export function HomeRankings({ trading, nowMs, strip }: Rankings & Strip) {
   const leaders = pending ? [] : page.rows.slice(0, 10);
   const latest = { leaders, promoted: page.promoted, metrics: page.rankMetrics };
   const [held, setHeld] = useState<typeof latest | null>(null);
-  const shown = held ?? latest;
-  const hold = () => {
-    if (leaders.length) setHeld(shown);
-  };
+  // A pointer entering during loading holds the first populated order.
+  const shown = held?.leaders.length ? held : latest;
+  if (held && !held.leaders.length && leaders.length) setHeld(latest);
+  const hold = () => setHeld(shown);
   return <nav aria-label="Top 10 trending coins" ref={strip} className={styles.rankStrip}
     onPointerEnter={hold}
     onPointerLeave={(event) => {
@@ -101,8 +101,21 @@ export function HomeRankings({ trading, nowMs, strip }: Rankings & Strip) {
       </PaidTrending>
       {shown === latest && (page.failed || (pending && page.retry) ? <KitButton variant="text" type="button"
         disabled={page.waiting || page.pending} onClick={() => void page.refetch()}>Retry Top 10</KitButton>
-        : !leaders.length && <span role="status">{page.loading || pending ? "Loading Top 10…" : "No trending coins"}</span>)}
+        : !leaders.length && (page.loading || pending ? <RankingSkeleton /> : <span role="status">No trending coins</span>))}
   </nav>;
+}
+
+function RankingSkeleton() {
+  return <span role="status" aria-busy="true" aria-label="Loading Top 10" className={clsx("k-sk-list", styles.rankLoading)}>
+    {Array.from({ length: 5 }, (_, i) => <span key={i} aria-hidden="true" className={clsx("k-sk-visual", styles.rankItem, styles.placeholder)}>
+      <span className={clsx("k-sk", styles.place)} />
+      <span className={clsx("k-sk", styles.logo)} />
+      <span className={styles.lines}>
+        <span className="k-sk" />
+        <span className="k-sk" />
+      </span>
+    </span>)}
+  </span>;
 }
 
 function Leader({ coin, rank, metrics }: { coin: AppHomeCoin; rank: number; metrics: LiveInputs["rank"] }) {
