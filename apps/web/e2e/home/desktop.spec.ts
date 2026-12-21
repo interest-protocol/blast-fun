@@ -86,12 +86,19 @@ test("desktop: a missing daily change leaves the market cap on its baseline", as
       node.append(change);
       return shift;
     }
+    const root = document.documentElement.style;
+    const fontSize = root.fontSize;
     try {
       const withBuy = measure();
+      root.fontSize = "20px";
+      const enlargedWithBuy = measure();
       // Rows without a buy route have only the base wrapper, with no QuickTrade grid.
       wrapper.className = "k-qb";
-      return { withBuy, withoutBuy: measure() };
+      const enlargedWithoutBuy = measure();
+      root.fontSize = fontSize;
+      return { withBuy, withoutBuy: measure(), enlargedWithBuy, enlargedWithoutBuy };
     } finally {
+      root.fontSize = fontSize;
       wrapper.className = classes;
     }
   });
