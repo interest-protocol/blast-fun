@@ -164,11 +164,13 @@ export function CoinOverview(props: Readonly<{ page: CoinPage; fees?: ReactNode 
             <Fact term="Launch ID"><Id>{launch.launchId}</Id></Fact>
             <Fact term="Coin type"><Id>{launch.coinType}</Id></Fact>
             <Fact term="Quote">{quote} <Id>{launch.quoteType}</Id></Fact>
-            <Fact term="Creator">
+            {coin?.launcher && coin.launcher !== coin.dev && <Fact term="Launcher"><Id>{coin.launcher}</Id></Fact>}
+            {coin?.ticketCreator && <Fact term="Ticket creator"><Id>{coin.ticketCreator}</Id></Fact>}
+            <Fact term="Fee cap owner">{coin?.feeCapOwner ? <Id>{coin.feeCapOwner}</Id> : "No known wallet"}</Fact>
+            <Fact term={coin?.creatorSource === "claim" ? "First claimant" : "Ticket recipient"}>
               {coin?.creator ? (
                 <>
                   <code className={styles.id}>{shortId(coin.creator)}</code>
-                  {coin.creatorSource === "claim" ? " (claimed account)" : ""}
                 </>
               ) : (
                 "Unknown"

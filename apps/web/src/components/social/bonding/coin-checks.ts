@@ -31,6 +31,11 @@ export function frameHealth(stats: LiveCoinStats | null, read: TraderHealth = {}
     delete fallback.top10OutsideCoverage;
   }
   if (health.devBps !== null || health.devSold !== null) delete fallback.noDev;
+  else {
+    // A newer frame can invalidate the launcher's figures on a cap transfer.
+    delete fallback.devBps;
+    delete fallback.devSold;
+  }
   return {
     ...fallback,
     ...(health.devSold !== null && { devSold: health.devSold }),

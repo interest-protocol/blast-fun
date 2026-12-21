@@ -21,7 +21,7 @@ test("restricted vesting queue ignores released locks, preserves receipts and wi
         schedule_id text, created_timestamp_ms bigint, created_digest text, created_checkpoint bigint,
         coin_type text, total numeric, coin_decimals smallint, coin_symbol text, coin_icon_url text,
         terms jsonb, kind text, cancel_cap_id text, creator text, status text, released numeric, refunded numeric);
-      INSERT INTO coins(coin_type,decimals,launcher,created_checkpoint,created_at_ms) VALUES ('TEST', 9,'${wallet}',${cp-2},0);
+      INSERT INTO coins(coin_type,decimals,pool_key,launcher,created_checkpoint,created_at_ms) VALUES ('TEST', 9,'blast_curve:${wallet}','${wallet}',${cp-2},0);
       INSERT INTO pools VALUES ('blast_curve:${wallet}','blast_curve','TEST','SUI','live',${cp-2},0,0,'{}');
       INSERT INTO watermarks SELECT 'vesting',epoch_hi_inclusive,checkpoint_hi_inclusive,tx_hi,
         timestamp_ms_hi_inclusive,${cp-2},pruner_timestamp,pruner_hi,chain_id FROM watermarks WHERE pipeline='market'

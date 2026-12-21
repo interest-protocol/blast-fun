@@ -125,7 +125,7 @@ export type LiveStat = Readonly<{
   /** Per-window volume and change (blast-infra 1a); empty from an older relay. */
   windows: Readonly<Partial<Record<HomeTrendingWindow, LiveWindow>>>;
   tapeTrades?: Readonly<Partial<Record<HomeTrendingWindow, TapeTrades>>>;
-  /** The creator wallet's share of supply (bps) and whether it sold any; null when unknown. */
+  /** The current Dev wallet's share of supply (bps) and whether it sold any; null when unknown. */
   dev?: Readonly<{ bps: number | null; sold: boolean | null }>;
   dayVolume?: LiveVolume;
   recentVolume?: LiveVolume;
@@ -590,7 +590,7 @@ export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOw
       ...(day && { dayVolume: day }),
       ...(recent && { recentVolume: recent }),
       ...(pool.tapeTrades && { tapeTrades: newestTapeTrades(lane.tapeTrades, pool.tapeTrades) }),
-      ...(lane.dev === undefined && pool.dev !== undefined && { dev: pool.dev }),
+      ...((observedPoolHolders || lane.dev === undefined) && pool.dev !== undefined && { dev: pool.dev }),
       ...poolTrader,
     });
   }

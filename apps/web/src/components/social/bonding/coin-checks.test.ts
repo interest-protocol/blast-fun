@@ -48,6 +48,7 @@ test("measured live shares and a creator sale supersede conflicting read flags",
   const read = { noDev: true, top10Missing: true, sniperBps: 0 } as const;
   assert.deepEqual(frameHealth(stats({ devSold: true, devBps: 0, top10Bps: 4_500 }), read),
     { devSold: true, devBps: 0, top10Bps: 4_500, sniperBps: 0 });
+  assert.deepEqual(frameHealth(stats({}), { devSold: true, devBps: 300 }), {});
   assert.deepEqual(frameHealth(stats({ devSold: false }), { devSold: true }), { devSold: false });
 });
 
