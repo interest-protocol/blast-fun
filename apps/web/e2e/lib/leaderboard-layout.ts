@@ -6,6 +6,10 @@ export async function assertLeaderboardLayout(page: Page) {
   const title = page.getByText("PnL, all time", { exact: true }).filter({ visible: true }).last();
   const fourth = page.locator('[data-place="4"]');
   await fourth.waitFor();
+  // React swaps the shell after the media query changes on a resize.
+  if (await page.evaluate(() => window.matchMedia("(min-width: 761px)").matches)) {
+    await page.locator("[data-shell-desk-header] .gut").waitFor();
+  }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const gutters = await fourth.evaluate((node) => {
     const header = document.querySelector("[data-shell-desk-header] .gut");
