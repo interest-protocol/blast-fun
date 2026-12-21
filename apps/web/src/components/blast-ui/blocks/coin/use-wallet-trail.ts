@@ -41,12 +41,13 @@ function useReceipts(start: number, requests: PaymentRequest[], enabled: boolean
   const follow = trails.flatMap(({ request, cursors }) => cursors.map(cursor => ({ ...request, cursor })));
   const older = usePages(follow, start, enabled);
   const reads = [...first, ...older];
+  const next: Continuation[] = [];
   let offset = 0;
-  const next = trails.flatMap(({ id, head, cursors }) => {
+  for (const { id, head, cursors } of trails) {
     offset += cursors.length;
     const cursor = cursors.length ? older[offset - 1]?.data?.next : head;
-    return cursor && !cursors.includes(cursor) ? [{ id, cursor }] : [];
-  });
+    if (cursor && !cursors.includes(cursor)) next.push({ id, cursor });
+  }
   return { rows: reads.flatMap(read => read.data?.rows ?? []), reads, more: next.length > 0,
     loadMore: () => setPages(current => appendPages(current, next)) };
 }
@@ -82,6 +83,7 @@ export function useWalletTrail(links: CoinLinks, roots: readonly string[], layer
   const payments = [...first.reads, ...second.reads];
   const errors = [...payments, ...balances.reads].filter(read => read.isError);
   return { ...trail, ...trailBalances(links, trail.members, balances.amounts),
+    partial: payments.some(read => read.isError || read.isPending),
     loading: mainnet && payments.some(read => read.isPending || (read.isError && read.isFetching)),
     checking: mainnet && balances.reads.some(read => read.isPending || (read.isError && read.isFetching)),
     failed: payments.some(read => read.isError), retry: errors.length ? () => errors.forEach(read => void read.refetch()) : null,

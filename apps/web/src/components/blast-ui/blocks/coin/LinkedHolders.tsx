@@ -1636,9 +1636,10 @@ function TrailShare({ links, units, view, center, group, dev }: Pick<TrailProps,
   const primary = primaryHoldings(view, Boolean(group && !center));
   const title = center ? (dev === center ? "DEV" : holderAddress(center)) : primary.strong ? "Strong links" : group ? "Group" : "Holders";
   const combined = primary.count < view.members.length;
+  const combinedLabel = view.missing || view.partial ? "Known total" : "All wallets";
   return <div className={styles.trailShare}>
     <Holding label={center ? <bdi className={center === dev ? tones.developer : tones.focus}>{title}</bdi> : title} value={primary.balance} links={links} units={units} />
-    {combined && <Holding label={view.missing || view.loading || view.failed ? "Known total" : "All wallets"} value={view.balances.size ? view.balance : undefined} links={links} units={units} />}
+    {combined && <Holding label={combinedLabel} value={view.balances.size ? view.balance : undefined} links={links} units={units} />}
   </div>;
 }
 

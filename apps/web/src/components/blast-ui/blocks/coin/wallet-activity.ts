@@ -1,4 +1,5 @@
-import { walletMapBalance, walletMapPage, type WalletMapPage } from "@blast/core/modules/social/contracts/wallet-map.ts";
+import { gatedFetch } from "#web/lib/api-gate-client.ts";
+import { walletMapBalance, walletMapPage, type WalletMapPage } from "@blast/core/web/contracts/wallet-map.ts";
 import type { Flow } from "./wallet-layers.ts";
 import { walletRead } from "./wallet-reads.ts";
 
@@ -7,7 +8,7 @@ export type PaymentRequest = { address: string; upstream: boolean; before?: numb
 
 function lookup(address: string, params: URLSearchParams, signal: AbortSignal) {
   return walletRead(signal, async deadline => {
-    const response = await fetch("/api/social/wallets/" + address + "/map?" + params, { signal: deadline, credentials: "omit" });
+    const response = await gatedFetch("/api/social/wallets/" + address + "/map?" + params, { signal: deadline });
     if (!response.ok) throw new Error("Wallet read failed");
     return response.json() as Promise<unknown>;
   });

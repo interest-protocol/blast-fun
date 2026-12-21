@@ -1,3 +1,5 @@
+import { walletReadConcurrency } from "#web/lib/site.ts";
+
 type Job = { start: () => void };
 
 /** React Query coalesces identical keys. Pace distinct wallets across both layers and drop closed views. */
@@ -42,5 +44,4 @@ export function createWalletReader(limit: number, spacingMs: number) {
   };
 }
 
-const concurrency = Number(process.env.NEXT_PUBLIC_WALLET_READ_CONCURRENCY);
-export const walletRead = createWalletReader(Number.isInteger(concurrency) && concurrency > 0 ? Math.min(4, concurrency) : 3, 180);
+export const walletRead = createWalletReader(walletReadConcurrency(), 180);

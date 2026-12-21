@@ -18,6 +18,12 @@ export function areCoinNamesEnabled(): boolean {
   return process.env.NEXT_PUBLIC_BLAST_COIN_NAMES === "1";
 }
 
+/** Limit active, distinct wallet lookups per tab while a map is open. */
+export function walletReadConcurrency(): number {
+  const value = Number(process.env.NEXT_PUBLIC_WALLET_READ_CONCURRENCY);
+  return Number.isInteger(value) && value > 0 ? Math.min(4, value) : 3;
+}
+
 export const SITE_NAME = "BLAST.FUN";
 export const SITE_X_URL = "https://x.com/blastdotfun";
 export const SITE_TELEGRAM_URL = "https://t.me/blastdofun";
