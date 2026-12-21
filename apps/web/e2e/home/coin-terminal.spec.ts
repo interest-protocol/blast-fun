@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
+import type { Page } from "playwright-core";
 
 import { HOME_HOLDERS_DEFAULT } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -77,6 +78,57 @@ for (const frame of ["phone", "desktop"] as const) {
   });
 }
 
+async function prepareCoinRefresh(t: TestContext, page: Page, frame: string, pool: boolean, trade: string) {
+  // The stub has no QCAT position. Stand in for the same two cards on both
+  // visits so the fallback for a closed position cannot expire mid-test.
+  const slot = frame === "phone" ? '[aria-label="Price chart"]' : "#coin-trade";
+  const showCards = async () => {
+    const hosts = page.locator(slot + " [data-coin-slot]:not([data-phone-preview])");
+    await hosts.nth(1).waitFor({ state: "attached" });
+    await hosts.evaluateAll(slots => {
+      for (const host of slots) {
+        const card = document.createElement("section");
+        card.style.height = host.getAttribute("data-coin-slot") === "position" ? "87.125px" : "128px";
+        host.append(card);
+      }
+    });
+  };
+  if (pool) {
+    await page.locator(trade + " > button").first().waitFor({ timeout: 30_000 });
+    await showCards();
+  }
+  // Paint the phone risk skeleton even if the market response would arrive in one frame.
+  const market = Promise.withResolvers<void>();
+  t.after(() => market.resolve());
+  if (!pool && frame === "phone") {
+    await page.route("**/social/home/coins?*", async route => {
+      await market.promise;
+      await route.continue();
+    });
+  }
+  // Hold the bundle so even a fast runner paints the streamed layout before React takes over.
+  const scripts = Promise.withResolvers<void>();
+  t.after(() => scripts.resolve());
+  await page.route("**/_next/static/**/*.js*", async route => {
+    await scripts.promise;
+    await route.continue();
+  });
+
+  const resume = async () => {
+    scripts.resolve();
+    if (!pool && frame === "phone") {
+      const loading = page.locator('[aria-label="Loading checks"]:visible').first();
+      await loading.waitFor({ timeout: 30_000 });
+      await loading.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+      market.resolve();
+      await loading.waitFor({ state: "hidden", timeout: 30_000 });
+    }
+    await page.locator(trade + " > button").first().waitFor({ timeout: 30_000 });
+    if (pool) await showCards();
+  };
+  return { slot, resume };
+}
+
 const poolPath = "/coin/" + encodeURIComponent(INDEXED_POOL_COINS.find(coin => coin.symbol === "QCAT")!.coinType);
 for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", path], ["phone", poolPath], ["desktop", poolPath]] as const) {
   const pool = coinPath === poolPath;
@@ -116,40 +168,7 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
       return rect;
     };
     const targets = () => Promise.all([box(trade + " > button:nth-last-of-type(2)"), box(trade + " > button:last-of-type")]);
-    // The stub has no QCAT position. Stand in for the same two cards on both
-    // visits so the fallback for a closed position cannot expire mid-test.
-    const slot = frame === "phone" ? '[aria-label="Price chart"]' : "#coin-trade";
-    const showCards = async () => {
-      const hosts = page.locator(slot + " [data-coin-slot]:not([data-phone-preview])");
-      await hosts.nth(1).waitFor({ state: "attached" });
-      await hosts.evaluateAll(slots => {
-        for (const host of slots) {
-          const card = document.createElement("section");
-          card.style.height = host.getAttribute("data-coin-slot") === "position" ? "87.125px" : "128px";
-          host.append(card);
-        }
-      });
-    };
-    if (pool) {
-      await page.locator(trade + " > button").first().waitFor({ timeout: 30_000 });
-      await showCards();
-    }
-    // Paint the phone risk skeleton even if the market response would arrive in one frame.
-    const market = Promise.withResolvers<void>();
-    t.after(() => market.resolve());
-    if (!pool && frame === "phone") {
-      await page.route("**/social/home/coins?*", async route => {
-        await market.promise;
-        await route.continue();
-      });
-    }
-    // Hold the bundle so even a fast runner paints the streamed layout before React takes over.
-    const scripts = Promise.withResolvers<void>();
-    t.after(() => scripts.resolve());
-    await page.route("**/_next/static/**/*.js*", async route => {
-      await scripts.promise;
-      await route.continue();
-    });
+    const { slot, resume } = await prepareCoinRefresh(t, page, frame, pool, trade);
     await page.reload({ waitUntil: "commit", timeout: 30_000 });
     const before = await box(plot);
     if (pool) {
@@ -184,16 +203,7 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
       sample();
       return () => { cancelAnimationFrame(frame); return movement; };
     }, pool);
-    scripts.resolve();
-    if (!pool && frame === "phone") {
-      const loading = page.locator('[aria-label="Loading checks"]:visible').first();
-      await loading.waitFor({ timeout: 30_000 });
-      await loading.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-      market.resolve();
-      await loading.waitFor({ state: "hidden", timeout: 30_000 });
-    }
-    await page.locator(trade + " > button").first().waitFor({ timeout: 30_000 });
-    if (pool) await showCards();
+    await resume();
     const early = await targets();
     await page.locator("[data-kline-plot] canvas").first().waitFor({ state: "attached", timeout: 30_000 });
     if (docked) await page.locator('[data-check-verdict="pending"]').waitFor({ state: "hidden", timeout: 30_000 });
