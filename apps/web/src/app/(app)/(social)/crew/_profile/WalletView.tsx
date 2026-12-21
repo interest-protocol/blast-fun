@@ -8,6 +8,7 @@ import { shortAddress } from "@blast/core/web/format.ts";
 
 import type { SocialWalletPage } from "@blast/core/web/contracts/wallet-page.ts";
 import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
@@ -62,7 +63,7 @@ function WalletHoldings({ coins, hidden, retry }: Readonly<{ coins: readonly Por
   if (coins === null) return <ProfileListNote>
     <DiagnosticText message={diagnosticMessage("Holdings could not load.")} /> <KitButton size="xs" variant="text" onClick={retry}>Try again</KitButton>
   </ProfileListNote>;
-  return <PositionList {...preferences} coins={coins.map((coin) => holding(coin, hidden))} empty={<ProfileListNote>This wallet holds no coins.</ProfileListNote>} />;
+  return <PositionList {...preferences} coins={coins.map((coin) => holding(coin, hidden))} empty={<EmptyState compact role="status" title="No coins in this wallet" />} />;
 }
 
 const sections = ["trades", "positions", "cards", "launches", "calls"] as const;
@@ -109,7 +110,7 @@ function PublicCalls({ address, nowMs }: Pick<RecordProps, "address" | "nowMs">)
   if (page.isError) return <ProfileListNote>Public account unavailable.</ProfileListNote>;
   if (!page.isFetchedAfterMount || !page.data) return <SkeletonRows label="Checking public account" count={3} />;
   const { callsign } = page.data;
-  if (!callsign) return <ProfileListNote>No public account for this wallet.</ProfileListNote>;
+  if (!callsign) return <EmptyState compact role="status" title="No public account for this wallet" />;
   return <WalletCalls key={callsign} callsign={callsign} nowMs={nowMs} />;
 }
 

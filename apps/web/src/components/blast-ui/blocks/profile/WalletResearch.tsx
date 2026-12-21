@@ -3,6 +3,7 @@
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { IntentLink } from "../../NavigationLink.tsx";
+import { EmptyState } from "../../EmptyState.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
 import { Seg } from "../../kit/Seg.tsx";
@@ -102,6 +103,7 @@ function WalletFigures({ period, pnl, start, daily, failed }: RecordProps) {
 }
 
 function RecordDetails({ address, period, pnl, retry, daily, start, hidden }: RecordProps) {
+  if (!pnl && !hidden) return <div className={styles.pendingCutoff}><SkeletonText>Cutoff time · Fees &amp; details</SkeletonText></div>;
   const time = pnl?.wallet_sync.as_of_ms;
   return <details className={styles.facts}>
     <summary>{time ? receiptDay(time) + " " + utc(time).slice(11, 16) + " UTC" : "Cutoff unavailable"} · Fees &amp; details</summary>
@@ -137,7 +139,7 @@ export function WalletSummary(props: RecordProps) {
 
 export function WalletResults({ pnl, cards, period }: Readonly<{ pnl: Omit<SocialPnl, "period">; cards: boolean; period: ResearchPeriod }>) {
   const rows = cards ? pnl.assets.filter(asset => asset.total_usd !== null) : pnl.assets;
-  if (!rows.length) return <ProfileListNote>{cards ? "No priced results for cards." : "No tracked Blast positions."}</ProfileListNote>;
+  if (!rows.length) return <EmptyState compact role="status" title={cards ? "No priced results for cards" : "No tracked Blast positions"} />;
   return <div className={cards ? styles.cards : styles.positions}>
     {!cards && <div className={styles.columns}><span>Coin</span><span>Realized</span><span>{period === "all" ? "Open" : "Open Δ"}</span><span>PnL</span></div>}
     {rows.map(asset => <IntentLink key={asset.launch_id ?? asset.presale_id} href={coinPagePath(asset.coin_type)}

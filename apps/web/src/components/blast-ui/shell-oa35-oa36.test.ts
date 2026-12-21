@@ -62,7 +62,10 @@ test("Home and the other phone pages share the same header height and navigation
 });
 
 test("tools share the title typography and measure in every palette", () => {
-  has(find(base, "[data-blast-ui]"), "--tool-max: 1056px;");
+  has(find(base, "[data-blast-ui]"), "--tool-max: var(--page-max);");
+  const create = read("../social/create/create.module.css");
+  assert.doesNotMatch(create, /--page-title-top\s*:/);
+  assert.match(create, /\.cr-steps-bar\s*\{[^}]*top: var\(--page-title-top\)/);
   for (const page of ["./blocks/airdrop/Airdrop", "./blocks/leaderboard/Leaderboard", "./blocks/vesting/Creation", "../vesting/VestingHub"]) {
     const css = read(page + ".module.css");
     assert.match(css, /max-width: var\(--tool-max\)/);

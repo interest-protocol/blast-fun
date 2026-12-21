@@ -15,9 +15,18 @@ import { fixtureDetail, fixtureId } from "../../../../../packages/core/test/fixt
 import { PresalesLoading } from "#web/components/presale-pages/PresalesLoading.tsx";
 import { SaleLoading } from "#web/components/presale-pages/SaleLoading.tsx";
 import { HomeRailLoading } from "#web/components/social/happening/HomeRailLoading.tsx";
+import WalletLoading from "#web/app/(app)/(social)/wallet/[address]/loading.tsx";
 import { ProfileLoading } from "#web/app/(app)/(social)/crew/_profile/ProfileLoading.tsx";
 import { FeedSkeleton } from "#web/components/social/FeedSkeleton.tsx";
 import { PostLoading } from "#web/components/social/post/PostLoading.tsx";
+
+test("the pending wallet reserves its trading record and trades without account actions or follower counts", () => {
+  const html = renderToStaticMarkup(<WalletLoading />);
+  assert.match(html, /Loading wallet PnL/);
+  assert.match(html, /Loading trades/);
+  assert.match(html, /<article inert="" aria-busy="true"/);
+  assert.doesNotMatch(html, /followers|following|retry status|edit profile|0 trades/i);
+});
 
 const renderProfile = (viewer: string, callsign: string) =>
   renderToStaticMarkup(

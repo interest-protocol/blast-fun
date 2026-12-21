@@ -6,7 +6,8 @@
 .line, .split { display: flex; gap: .25rem .75rem; align-items: center; flex-wrap: wrap; }
 .line { justify-content: space-between; }
 .headline { font-size: 2rem; line-height: 2.5rem; overflow-wrap: anywhere; }
-.summary summary, .extra summary { cursor: pointer; min-height: 2.75rem; padding-block: .75rem; }
+.summary summary, .extra summary, .pendingCutoff { min-height: 2.75rem; padding-block: .75rem; }
+.summary summary, .extra summary { cursor: pointer; }
 .summary { gap: .25rem; }
 .summary summary:hover, .extra summary:hover { color: var(--ink); }
 .chart svg { display: block; width: 100%; height: 5rem; overflow: visible; }

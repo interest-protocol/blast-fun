@@ -20,7 +20,7 @@ test("a hidden market takes precedence over an earlier successful wallet respons
   assert.deepEqual(client.getQueryData(queryKey), cached);
   const page = renderToStaticMarkup(withQueryClient(client, <WalletHistory address={address} />));
   assert.match(page, /Trade history unavailable/);
-  assert.doesNotMatch(page, /Older trades|No indexed/);
+  assert.doesNotMatch(page, /Older trades|No indexed|data-empty-state/);
   client.clear();
 });
 
@@ -64,6 +64,8 @@ test("an empty page with a cursor is not a finished history", () => {
     return renderToStaticMarkup(withQueryClient(client, <WalletHistory address={address} />));
   };
   assert.match(render("older"), /No matches yet/);
-  assert.match(render(null), /No Blast trades this period/);
+  const settled = render(null);
+  assert.match(settled, /data-empty-state=.*?<svg.*?No Blast trades this period/s);
+  assert.doesNotMatch(settled, /Older trades/);
   client.clear();
 });

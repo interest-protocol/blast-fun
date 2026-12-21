@@ -24,6 +24,7 @@ import { coinSearchQuery, homeCoinMatches, homeCoinRow, hotCards, listedCoinRow,
 const DEBOUNCE_MS = 90;
 
 type Read = Readonly<{ key: string; error: unknown; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] }>;
+const EMPTY_READ: Read = { key: "", error: null, answer: null, coins: [] };
 
 export type HomeSearchInput = Readonly<{
   raw: string;
@@ -40,8 +41,7 @@ export type HomeSearchInput = Readonly<{
  * shared query cache, ten seconds of memory, the fetch aborted when the last reader leaves) and
  * its debounce. Only what the topic shows is read: People and All read `/api/social/search`,
  * Coins and All with a term read `/api/social/trades/coins`; Posts reads nothing new (the Home
- * feed already in the cache). The last answer stays on screen while the next is read; `settled` is
- * false until the answer for the current term is in.
+ * feed already in the cache). Only the current query's remote results can become options.
  */
 /** What each topic reads: People and All ask the search route, Coins and All ask the coins route with a term. */
 function searchWants(term: string, topic: SearchTopic) {
@@ -52,10 +52,7 @@ function searchWants(term: string, topic: SearchTopic) {
   } as const;
 }
 
-/**
- * The answer for the typed text, debounced, with the last one left on screen while the next is
- * read. `settled` is false until the answer for the current term is in.
- */
+/** Local matches can appear immediately while the remote query is debounced. */
 function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
   const queries = useAppQueryClient();
   const client = useMemo(() => createSearchClient(undefined, undefined, queries), [queries]);
@@ -66,7 +63,7 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
   const wantCoins = wants.coins;
   const [attempt, setAttempt] = useState(0);
   const key = `${attempt}|${term}|${coinQuery}|${wantPeople}|${wantCoins}`;
-  const [read, setRead] = useState<Read>({ key: "", error: null, answer: null, coins: [] });
+  const [read, setRead] = useState<Read>(EMPTY_READ);
 
   useEffect(() => {
     if (!open || (!wantPeople && !wantCoins)) return;
@@ -92,7 +89,7 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
 
   const settled = (!wantPeople && !wantCoins) || read.key === key;
   const failed = settled && (wantPeople || wantCoins) && Boolean(read.error);
-  return { term, coinQuery, wants, read, settled, failed, retry: () => setAttempt(n => n + 1) } as const;
+  return { term, coinQuery, wants, read: read.key === key ? read : EMPTY_READ, settled, failed, retry: () => setAttempt(n => n + 1) } as const;
 }
 
 function useCoinResults(coins: readonly HomeCoinView[], coinQuery: string, found: readonly SocialTradeCoin[], wantCoins: boolean, enabled: boolean) {

@@ -10,6 +10,7 @@ test("wallet PnL reserves its total and split during a read and offers a retry o
   assert.match(pending, /aria-busy="true" aria-label="Loading wallet PnL"/);
   assert.match(pending, /class="headline"/);
   assert.match(pending, /class="split"/);
+  assert.doesNotMatch(pending, /Cutoff unavailable|Refresh|Try again/);
   const failed = renderToStaticMarkup(<WalletSummary {...props} failed />);
   assert.doesNotMatch(failed, /Loading wallet PnL/);
   assert.match(failed, /History unavailable.*Try again/);

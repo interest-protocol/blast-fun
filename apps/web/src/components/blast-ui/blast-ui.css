@@ -118,7 +118,7 @@
   --market-emphasis: 700;
   --market-symbol-weight: 635;
   --market-detail: color-mix(in srgb, var(--muted) 64%, var(--ink));
-  --rail: 4rem; --aside: 18.75rem; --gap: 1.5rem; --page-gutter: 2.5rem; --page-max: 73.75rem; --tool-max: 66rem;
+  --rail: 4rem; --aside: 18.75rem; --gap: 1.5rem; --page-gutter: 2.5rem; --page-max: 73.75rem; --tool-max: var(--page-max);
   /* The page title block (PageHeader): space above the title and between it and the first card. */
   --page-title-top: 1.5rem; --page-title-gap: 1rem;
   --stick-top: 0.75rem;
@@ -276,7 +276,7 @@
 }
 
 @media not all and (max-width: 760px) {
-  /* Launch and Leaderboard cap their own widths and center beside the rail. */
+  /* Launch centers its own single-column form beside the rail. */
   [data-blast-ui] [data-centered-page] { --page-max: var(--home-measure); }
 }
 

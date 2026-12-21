@@ -53,15 +53,14 @@
 }
 
 /* ---------- page: back bar, title, step bar ---------- */
-/* The back link occupies the space above the title. */
-.createPage { display: flex; flex-direction: column; min-width: 0; line-height: 1.45; --page-title-top: 0; }
+.createPage { display: flex; flex-direction: column; min-width: 0; line-height: 1.45; }
 
 /* The step bar: the shared segmented links; a finished step's check is ink, 6px before its label. */
 :global([data-blast-ui]) .cr-steps a { gap: 0.375rem; }
 :global([data-blast-ui]) .cr-steps a > svg { color: var(--ink); }
 /* Beside the title (≥1220px): bottom-aligned with it and reaching the right column's edge, taking no height of its own. */
 @media (min-width: 1220px) {
-  :global([data-blast-ui]) .cr-steps-bar { position: relative; z-index: 1; display: flex; justify-content: flex-end; align-items: flex-end; height: 2.3625rem; margin: 0 calc(-1 * (var(--gap) + var(--aside))) -2.3625rem 0; pointer-events: none; }
+  :global([data-blast-ui]) .cr-steps-bar { position: relative; top: var(--page-title-top); z-index: 1; display: flex; justify-content: flex-end; align-items: flex-end; height: 2.3625rem; margin: 0 calc(-1 * (var(--gap) + var(--aside))) -2.3625rem 0; pointer-events: none; }
   :global([data-blast-ui]) .cr-steps-bar > * { pointer-events: auto; }
 }
 /* Under the title, pinned below the top bar while the step scrolls; four equal columns that fit from 360px up, so no step is ever scrolled out of view. */

@@ -314,4 +314,5 @@ test("the public leaderboard has its own rail selection and the full page column
   const page = new JSDOM(shell({}, "/leaderboard")).window.document;
   assert.equal(page.querySelector('nav[aria-label="Primary"] [aria-current="page"]')?.getAttribute("href"), "/leaderboard");
   assert.ok(page.querySelector("[data-no-aside]"));
+  assert.equal(page.querySelector("[data-centered-page]"), null, "Leaderboard uses the same content edges as Presales");
 });

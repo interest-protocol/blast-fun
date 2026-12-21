@@ -237,6 +237,38 @@ test("desktop: Enter before the answer opens the top match when it lands; closin
   await desk.page.waitForURL(/\/coin\//, { timeout: 90_000, waitUntil: "commit" });
 });
 
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: a pending search replaces stale options before showing an empty result`, async (t) => {
+    const home = await openHome(t, { frame, path: SEARCH_PATH });
+    const { page } = home;
+    await answerSearchReads(page);
+    await home.live();
+    const nav = page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" });
+    await nav.getByRole("button", { name: "Search" }).click();
+    const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
+    const field = panel.getByRole("combobox");
+    await field.fill("stonecutter");
+    await panel.getByRole("option").filter({ hasText: "Stonecutter" }).first().waitFor();
+
+    const gate = Promise.withResolvers<void>();
+    await page.route(/\/api\/social\/search\?.*zzzz/, async (route) => {
+      await gate.promise;
+      await route.fallback();
+    });
+    try {
+      const requested = page.waitForRequest(/\/api\/social\/search\?.*zzzz/);
+      await field.fill("zzzz");
+      await requested;
+      await panel.locator('[role="listbox"][aria-busy="true"]').waitFor();
+      assert.equal(await panel.getByRole("option").count(), 0);
+      assert.equal(await panel.getByText("No results found").count(), 0);
+    } finally {
+      gate.resolve();
+    }
+    await panel.getByText("No results found").waitFor();
+  });
+}
+
 test("desktop: the rail's Search focuses the field and opens the panel", async (t) => {
   const home = await openHome(t, { frame: "desktop", path: SEARCH_PATH });
   await answerSearchReads(home.page);

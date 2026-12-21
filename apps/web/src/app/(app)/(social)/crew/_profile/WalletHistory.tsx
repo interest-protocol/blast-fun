@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { HistoryIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { PendingStatus } from "#web/components/blast-ui/Skeleton.tsx";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
@@ -133,9 +135,12 @@ function OlderTrades({ direct, pin }: Readonly<{ direct: Sources["direct"]; pin:
 function EmptyReceipts({ combined, more, routed }: Readonly<{
   combined: boolean; more: boolean; routed: ReturnType<typeof routedWindow>;
 }>) {
-  if (more) return <p className={research.note}>No matches yet</p>;
-  if (combined && (routed.stalled || routed.skipped > 0)) return <p className={research.note}>No matches in verified receipts</p>;
-  return <p className={research.note}>{combined ? "No matching receipts." : "No Blast trades this period."}</p>;
+  const partial = combined && (routed.stalled || routed.skipped > 0);
+  const title = more ? "No matches yet"
+    : partial ? "No matches in verified receipts"
+    : combined ? "No matching receipts"
+    : "No Blast trades this period";
+  return <EmptyState compact icon={<HistoryIcon />} role="status" title={title} />;
 }
 
 export function WalletHistory(props: Props) {
