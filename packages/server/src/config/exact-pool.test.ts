@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { INDEXED_POOL_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { marketPools } from "./exact-pool.ts";
-import { exactPoolRegistration } from "./exact-pool-registration.ts";
+import { exactPoolRegistration, previewMarkets } from "./exact-pool-registration.ts";
 import { activeCetusPool } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 
 const pair = {
@@ -34,16 +33,18 @@ test("a last price alone never qualifies an inactive primary pool", () => {
   }
 });
 
-test("POP and QCAT market data use each primary SUI pool exactly once", () => {
-  const expected = [
-    ["0xf37a4ca45f2e1f14352c24485aa774888ccb6ac969cde3ef3443ba7d9e957bba::pop::POP", "cetus:0xc2dcaf39fd9e34a6f5ec0df8db731b8050282a5622764b11edd7c17e215ee5df"],
-    ["0x55b19f3453bfc7f92d3721f80d3cade2679b45a429d964ea7fd87a7d550355f8::qcat::QCAT", "cetus:0x0c178b8e4ded48117cf910f68ed69d9615d2587389cbb069d17bb2cd9adb10d4"],
-  ] as const;
-  for (const [type, key] of expected) {
-    const matches = marketPools.filter((coin) => coin.coinType === type);
-    assert.equal(matches.length, 1);
-    assert.equal(matches[0]?.poolKey, key);
-    assert.equal(matches[0]?.decimals, 6);
-    assert.deepEqual(matches[0]?.quote, SUI_POOL_QUOTE);
-  }
+test("preview markets use only primary SUI pools and retire when cataloged", () => {
+  const first = { coinType: pair.coinType, poolKey: pair.poolKey, decimals: 6 };
+  const second = { coinType: "0x" + "4".repeat(64) + "::other::OTHER", poolKey: pair.additionalTapePool, decimals: 6 };
+  const listed = INDEXED_POOL_COINS.find((coin) => coin.poolKey.startsWith("cetus:"))!;
+  const markets = (rows: unknown[]) => previewMarkets(JSON.stringify(rows));
+  assert.deepEqual(previewMarkets(undefined), []);
+  assert.deepEqual(markets([first, second]), [first, second].map((row) => ({ ...row, quote: SUI_POOL_QUOTE, preview: true })));
+  assert.deepEqual(markets([first, { ...second, coinType: listed.coinType, poolKey: listed.poolKey }]), markets([first]));
+  for (const patch of [
+    { coinType: first.coinType }, { poolKey: first.poolKey }, { poolKey: listed.poolKey },
+    { decimals: 19 }, { quote: SUI_POOL_QUOTE }, { additionalTapePool: first.poolKey }, { poolKey: "cetus:0x1" },
+  ]) assert.throws(() => markets([first, { ...second, ...patch }]), /Invalid BLAST_PREVIEW_MARKETS_JSON/);
+  assert.throws(() => markets([first, second, { ...first, coinType: listed.coinType, poolKey: listed.poolKey }]));
+  assert.throws(() => previewMarkets("bad input"), /Invalid BLAST_PREVIEW_MARKETS_JSON/);
 });

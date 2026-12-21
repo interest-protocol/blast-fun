@@ -1,4 +1,4 @@
-import { exactPoolRegistration } from "./exact-pool-registration.ts";
+import { exactPoolRegistration, previewMarkets } from "./exact-pool-registration.ts";
 import {
   createRevocationClient,
   type RevocationClient,
@@ -228,6 +228,10 @@ export function promotedSpotsRead(environment: Environment = process.env): boole
 /** Home SQL needs the public pair at initialization, independent of signed-service credentials. */
 export function exactPoolFromEnvironment(environment: Environment = process.env) {
   return exactPoolRegistration(environment.BLAST_EXACT_POOL_JSON);
+}
+
+export function previewMarketsFromEnvironment(environment: Environment = process.env) {
+  return previewMarkets(environment.BLAST_PREVIEW_MARKETS_JSON);
 }
 
 /** The process's runtime config, parsed from `process.env` on first use. */
