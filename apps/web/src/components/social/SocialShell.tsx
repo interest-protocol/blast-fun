@@ -163,6 +163,15 @@ function useBoardPanel(home: boolean) {
   return { settings, panel: home ? null : boardPanel, closePanel: () => setBoardPanel(null) };
 }
 
+function useShellViewer() {
+  const viewer = useSocialViewer();
+  const { account, status, sessionIdentity, message, refresh: refreshAccount } = useSocialAccount();
+  const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
+  const accountId = shellViewer?.accountId ?? null;
+  const watchlistViewerKey = viewerStoreKey(viewer.signedIn, accountId ?? viewer.callsign, viewer.sessionIdentity);
+  return { viewer, shellViewer, accountId, watchlistViewerKey, status, sessionIdentity, message, refreshAccount };
+}
+
 function SocialShellContent({
   banner,
   initialSession = null,
@@ -177,11 +186,7 @@ function SocialShellContent({
   const bridge = useBridge();
   useListTraversal(isHomePath);
   useEffect(() => isHomePath(pathname) ? idleCode(warmCoinChart) : undefined, [pathname]);
-  const viewer = useSocialViewer();
-  const { account, status, sessionIdentity, message, refresh: refreshAccount } = useSocialAccount();
-  const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
-  const accountId = shellViewer?.accountId ?? null;
-  const watchlistViewerKey = viewerStoreKey(viewer.signedIn, accountId ?? viewer.callsign, viewer.sessionIdentity);
+  const { viewer, shellViewer, accountId, watchlistViewerKey, status, sessionIdentity, message, refreshAccount } = useShellViewer();
   const { desktopSession, accountFailure, headerActions, headerSession, previewAvatar } = useSocialHeader({
     pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message, refreshAccount,
   });

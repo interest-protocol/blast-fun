@@ -90,5 +90,12 @@ test("legacy History bookmarks follow the current viewer without rendering a sec
       (error: unknown) => error instanceof Error && "digest" in error && String(error.digest).includes(`;replace;${expected};`));
   }
   destination(account, "/@kai#history");
-  destination({ status: "signed_out", account: null, refresh() {} }, "/sign-in?next=%2Fhistory");
+});
+
+test("guest History keeps device visits accessible on the Coins tab", () => {
+  const guest = { status: "signed_out", account: null, refresh() {} } as const;
+  const html = renderToStaticMarkup(<SocialAccountContext value={guest}><HistoryPage /></SocialAccountContext>);
+  assert.match(html, /aria-label="Search history"/);
+  assert.match(html, /id="history-coins-panel"[^>]*>[^<]*</);
+  assert.doesNotMatch(html, /id="history-coins-panel"[^>]*hidden|Export CSV/);
 });

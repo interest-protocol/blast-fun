@@ -71,8 +71,8 @@ function useCoinIcons(address?: string) {
   return useMemo(() => new Map(pnl.status === "ready" ? pnl.value.assets.map(asset => [asset.coin_type, asset.icon_url] as const) : []), [pnl]);
 }
 
-export function ProfileHistory({ address }: Readonly<{ address?: string }>) {
-  return <HistoryScreen exportAction={<HistoryExport />} transactions={<HistoryBody address={address} />} />;
+export function ProfileHistory({ address, initialTab }: Readonly<{ address?: string; initialTab?: "coins" | "transactions" }>) {
+  return <HistoryScreen initialTab={initialTab} exportAction={<HistoryExport />} transactions={<HistoryBody address={address} />} />;
 }
 
 /** Export waits for a ready account, like the list it saves. */

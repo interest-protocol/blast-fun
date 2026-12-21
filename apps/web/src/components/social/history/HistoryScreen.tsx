@@ -220,10 +220,11 @@ function BrowsingHistory({ tab, search }: Readonly<{ tab: Tab; search: string }>
   </>;
 }
 
-export function HistoryScreen({ exportAction, transactions }: Readonly<{
+export function HistoryScreen({ exportAction, transactions, initialTab = "transactions" }: Readonly<{
+  initialTab?: "coins" | "transactions";
   exportAction: ReactNode; transactions: ReactNode;
 }>) {
-  const [tab, setTab] = useState<HistoryTab>("transactions");
+  const [tab, setTab] = useState<HistoryTab>(initialTab);
   const [search, setSearch] = useState("");
   return <section className={styles.page}>
     <PageHeader title="History" actions={tab === "transactions" ? exportAction :
