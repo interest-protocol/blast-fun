@@ -6,7 +6,7 @@ import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { readableUsdWhole } from "#web/lib/market-format.ts";
 import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import { INDEXED_POOL_COINS, indexedPoolCoin, coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { INDEXED_POOL_COINS, indexedPoolCoin, communityMarks, coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { isSuiAddress, isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
@@ -61,8 +61,7 @@ export type SearchCoinListing = Readonly<{ key: string; name: string; symbol: st
 export type SearchCoin = Readonly<{ coinType?: string; key: string; name: string; symbol: string; iconUrl: string | null; presaleId: string | null; launchId?: string; price: number | null; marketCap?: string; changePct: number | null; verifiedTeam?: boolean; postQuantum?: string }>;
 
 export function isVerifiedCommunity(coinType: string | undefined): boolean {
-  const coin = coinType ? indexedPoolCoin(coinType) : undefined;
-  return !!coin && "verifiedCommunity" in coin && coin.verifiedCommunity;
+  return !!coinType && !!communityMarks(coinType);
 }
 
 /** Coins shown with nothing typed, and with a term (the gate's `slice(0, qq ? 5 : 3)`). */
@@ -92,6 +91,7 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
     usdPrice: coin.usd_price,
     ...(coin.launch_id && { launchId: coin.launch_id }),
     ...(coin.verified_team === true && { verifiedTeam: true }),
+    ...communityMarks(coin.coin_type),
     ...(coin.post_quantum && { postQuantum: coin.post_quantum }),
   }));
   // The web catalog can ship before the search service. Keep exact tracked
@@ -102,6 +102,7 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
   ).map((coin): SearchCoinListing => ({
     key: coin.coinType, coinType: coin.coinType, symbol: coin.symbol, name: coin.name,
     iconUrl: coin.logoUrl, presaleId: null, usdPrice: null,
+    ...communityMarks(coin.coinType),
   }));
   return [...sui, ...local, ...sales].slice(0, term ? SEARCH_COINS_LIMIT : SEARCH_COINS_SUGGESTED);
 }

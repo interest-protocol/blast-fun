@@ -2,6 +2,7 @@
  * The Home read plus its live state, as the Home blocks draw a coin. Phone and desktop share the
  * field names (`PhoneCoin`, `DesktopCoin`); the desktop row also copies the full `address`.
  */
+import { communityMarks } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOW_MS as WINDOW_MS, volumeWindowStartMs, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
@@ -54,6 +55,7 @@ export type HomeCoinView = Readonly<{
   links: Readonly<{ x?: string; web?: string; telegram?: string }>;
   hot: boolean;
   verified: boolean;
+  verifiedCommunity?: boolean;
   postQuantum?: string;
   /** A presale raising now (`saleRaise`): the row is tagged, leads with its fill and shows the raise, and its one action is commit. */
   presale?: SaleRaise;
@@ -570,6 +572,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     age: row.launched_ms === null ? null : ago(row.launched_ms, nowMs),
     links: linksView(row.links),
     hot,
+    ...communityMarks(row.coin_type),
     verified: row.verified_team === true,
     ...(row.post_quantum ? { postQuantum: row.post_quantum } : {}),
     ...(presale ? { presale } : {}),
@@ -633,6 +636,7 @@ export function rankedHomeCoinView(row: RankedTrendingCoin, nowMs: number): Home
     young: false,
     links: {},
     hot: false,
+    ...communityMarks(row.coin_type),
     verified: false,
     activity: {
       volume: rankVolume(row.metrics, window),

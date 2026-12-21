@@ -44,6 +44,7 @@ export type PhoneCoin = Readonly<{
   links: Readonly<{ x?: string; web?: string; telegram?: string }>;
   hot: boolean;
   verified: boolean;
+  verifiedCommunity?: boolean;
   postQuantum?: string;
   /** A presale raising now: tagged, led by its fill, its raise in the market cap's place. */
   presale?: SaleRaise;

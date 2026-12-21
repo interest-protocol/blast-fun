@@ -98,12 +98,13 @@ test("a picker's card is a button that hands over the coin, with no option role"
   assert.deepEqual(taken, ["0xb"]);
 });
 
-test("only the registered FAITH result shows the community mark", async (t) => {
+test("FAITH and QCAT show their own marks and a same-ticker copy has none", async (t) => {
   const { listedCoinRow } = await import("#web/components/social/app-home/search/search-panel-model.ts");
   const { INDEXED_POOL_COINS } = await import("@blast/core/modules/social/portfolio/core-coins.ts");
   const faith = INDEXED_POOL_COINS.find((coin) => coin.symbol === "FAITH")!;
-  const rows = [faith.coinType, "other"].map((coinType) => listedCoinRow({
-    key: coinType, coinType, name: "FAITH", symbol: "FAITH", iconUrl: null, presaleId: null, price: null, changePct: null,
+  const qcat = INDEXED_POOL_COINS.find((coin) => coin.symbol === "QCAT")!;
+  const rows = [faith.coinType, "other", qcat.coinType].map((coinType) => listedCoinRow({
+    key: coinType, coinType, name: coinType === qcat.coinType ? qcat.name : "FAITH", symbol: coinType === qcat.coinType ? qcat.symbol : "FAITH", iconUrl: null, presaleId: null, price: null, changePct: null,
   }, `/coin/${encodeURIComponent(coinType)}`));
   const container = document.createElement("div");
   const root = createRoot(container);
@@ -112,10 +113,14 @@ test("only the registered FAITH result shows the community mark", async (t) => {
     <SearchPanel listId="search" topic="coins" topicKeys={{ all: "1", coins: "2", people: "3", posts: "4" }}
       groups={[{ id: "coins", title: "Coins", rows }]} active={0} typed onTopic={() => {}} onActive={() => {}} onOpen={() => {}} />,
   ));
-  const [registered, other] = container.querySelectorAll('[role="option"]');
+  const [registered, other, quantum] = container.querySelectorAll('[role="option"]');
   assert.match(registered!.getAttribute("aria-label")!, /Verified community/);
   assert.ok(registered!.querySelector('[aria-label="Verified community"]'));
   assert.equal(other!.querySelector(".coinVerified"), null);
+  assert.ok(quantum!.querySelector('[aria-label="Verified community"]'));
+  assert.ok(quantum!.querySelector(".coinPostQuantum"));
+  assert.match(quantum!.getAttribute("aria-label")!, /Post-quantum publishing/);
+  assert.equal(quantum!.querySelector("a"), null);
   assert.equal(container.querySelector('[aria-label="Known deployer"]'), null);
 });
 

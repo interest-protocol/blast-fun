@@ -138,7 +138,7 @@ type LinkProps = Readonly<{ coin: PhoneCoin; paid: boolean; className: string; e
 function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = false, showAge, firstBuy }: LinkProps & Readonly<{ held?: boolean; showAge: boolean; firstBuy?: FirstBuyPress }>) {
   const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
-  const verificationId = coin.verified ? id + "-verification" : undefined;
+  const verificationId = coin.verified || coin.verifiedCommunity ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
       <TradeFlash pop={pop} />
@@ -178,7 +178,7 @@ function RichByline({ coin, firstBuy, held, pop, showAge }: Pick<LinkProps, "coi
 function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = false }: LinkProps & Readonly<{ held?: boolean }>) {
   const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
-  const verificationId = coin.verified ? id + "-verification" : undefined;
+  const verificationId = coin.verified || coin.verifiedCommunity ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
       <TradeFlash pop={pop} />
@@ -219,7 +219,7 @@ function RowTile({ coin, form, verificationId }: Readonly<{ coin: PhoneCoin; for
       {verificationId ? (
         <span className={styles.verified} data-coin-check="">
           <VerifiedMark labelled={false} size="s" />
-          <span className="vh" id={verificationId}>{VERIFIED_MARK_LABEL}</span>
+          <span className="vh" id={verificationId}>{coin.verifiedCommunity ? "Verified community" : VERIFIED_MARK_LABEL}</span>
         </span>
       ) : null}
     </span>

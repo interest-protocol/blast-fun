@@ -16,7 +16,7 @@ import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.t
 import { useCreatorRewards } from "./creator-rewards.ts";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { coreCoin, SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { communityMarks, coreCoin, SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { checkStatsOf, type CheckDev, type CheckSource } from "./coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
@@ -79,7 +79,6 @@ import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { BurnIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { useCurveRecovery } from "./use-curve-recovery.ts";
 import { useCoinTrade } from "./use-coin-trade.ts";
@@ -1562,7 +1561,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
     <PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />
     {promotion.mobile}
   </>;
-  const mark = verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null;
+  const mark = verified || verifiedCommunity ? <CoinIdentityMarks coinName={name} verified={verified} community={verifiedCommunity} postQuantum={communityMarks(coinType)?.postQuantum} /> : null;
   const checkProps = { coinType, live, units: { symbol, decimals, iconUrl: logoUrl, circulating: homeMarket.supply?.atoms } };
   const { holderMap, ...tradeChecks } = legacyCheckSlots(graduated, checkProps, major);
   return <CoinOpenedAtProvider key={coinType}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
