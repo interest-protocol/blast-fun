@@ -1160,6 +1160,7 @@ for (const frame of FRAMES) {
 
   test(`${frame}: one tap buys: the wallet asks at once, the pill waits in place, approve shows the win`, async (t) => {
     const home = await openHome(t, { frame, signedIn: true });
+    if (frame === "desktop") await waitForDesktopToolbar(home.page);
     await showRow(home.page, frame, "AUG");
     await home.row("AUG").waitFor();
     await home.live();
@@ -1182,13 +1183,21 @@ for (const frame of FRAMES) {
     assert.equal(await pill.getAttribute("aria-busy"), "true", "the pill is busy while the wallet asks");
     assert.ok(Math.abs((await pill.boundingBox())!.width - width) < 1, "the busy pill keeps its width");
 
-    const [, fill] = await Promise.all([
-      home.wallet.approve(),
-      expectTradeReceipt(home.page, /Bought AUG/, request),
-      home.row("AUG").locator('[data-side="buy"][data-tier]').waitFor({ timeout: 15_000 }),
-    ]);
     const buySlot = home.page.locator(".k-toast-dock[data-y-position=bottom]");
-    assert.equal(await buySlot.locator(".k-toast", { hasText: /Bought AUG/ }).filter({ visible: true }).count(), 1);
+    const receipt = buySlot.locator(".k-toast", { hasText: /Bought AUG/ });
+    await Promise.all([
+      home.wallet.approve(),
+      home.row("AUG").locator('[data-side="buy"][data-tier]').waitFor({ timeout: 15_000 }),
+      receipt.waitFor({ timeout: 15_000 }),
+    ]);
+    if (frame === "desktop") {
+      // Hover pauses the receipt while we check the link and the live ticker together.
+      const box = await receipt.boundingBox();
+      assert.ok(box);
+      await home.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    }
+    const fill = await expectTradeReceipt(home.page, /Bought AUG/, request);
+    assert.equal(await receipt.filter({ visible: true }).count(), 1);
     assert.equal(await home.page.locator(".k-toast", { hasText: /Bought AUG/ }).filter({ visible: true }).count(), 1);
     const receiptBox = await fill.boundingBox();
     const dock = await (frame === "phone" ? lanePill(home.page) : home.page.locator("[data-shell-dock]")).boundingBox();
