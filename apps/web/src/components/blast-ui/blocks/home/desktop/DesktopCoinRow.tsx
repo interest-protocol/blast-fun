@@ -210,22 +210,26 @@ function CoinDetails({ coin }: { coin: DesktopCoin }) {
   </>;
 }
 
+function tradingFigures(activity: DesktopCoin["activity"]) {
+  return activity && (activity.volume.text || activity.trades || activity.tradeSides || activity.flow) ? activity : null;
+}
+
 function TradingDetails({ coin }: { coin: DesktopCoin }) {
-  const { activity, spark, sparkTrend, sparkPeriod } = coin;
+  const { spark, sparkTrend, sparkPeriod } = coin;
   const chart = hasSpark(spark) ? <Sparkline values={spark} trend={sparkTrend} form="table" /> : null;
-  const figures = activity && (activity.volume.text || activity.trades || activity.tradeSides || activity.flow);
+  const figures = tradingFigures(coin.activity);
   // A short window can fall back to the day chart or a live trail. Keep that line outside the totals.
-  const separate = chart && (!figures || sparkPeriod !== activity?.volume.window);
+  const separate = chart && (!figures || sparkPeriod !== figures.volume.window);
   return <>
     {separate && <section className={styles.details}>
       <h3><ScheduleIcon name="next" />{sparkPeriod && sparkPeriod !== "Live" ? `Chart · ${sparkPeriod}` : "Live chart"}</h3>
       {chart}
     </section>}
     {!chart && !coin.presale && <div>Chart<b>Awaiting history</b></div>}
-    {activity && figures && <section className={styles.details}>
-      <h3><ScheduleIcon name="next" />{periodHeading(activity.volume.window)}</h3>
+    {figures && <section className={styles.details}>
+      <h3><ScheduleIcon name="next" />{periodHeading(figures.volume.window)}</h3>
       {!separate && chart}
-      <FlowDetails activity={activity} />
+      <FlowDetails activity={figures} />
     </section>}
   </>;
 }
