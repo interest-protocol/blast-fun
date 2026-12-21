@@ -3,7 +3,7 @@ import test from "node:test";
 import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-contract/links.ts";
 import { evidenceFixture, linksFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
 import {
-  LINKED_BANDS, countLabel, evidenceNote, groupEvidence, hasTies, historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, serviceStatus,
+  LINKED_BANDS, directReceipt, outsideFunding, memberDirection, countLabel, evidenceNote, groupEvidence, hasTies, historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, serviceStatus,
   sortedMedium, tieLabel, unlinkedLine, unlinkedStatus, withMapSupply, bundleFact,
 } from "./linked-holders.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
@@ -214,4 +214,34 @@ test("group focus uses the newest internal link, preserves direction, and never 
   assert.deepEqual(rows, [last, first]);
   assert.deepEqual(groupEvidence(links, links.clusters[1]!), [unrelated]);
   assert.deepEqual(groupEvidence({ ...links, links: [], linksOmitted: 3 }, links.clusters[0]!), []);
+});
+
+test("first funding is separate from transfers between members", () => {
+  const full = evidenceFixture();
+  const members = full.clusters[0]!.members;
+  const [outside] = outsideFunding(full, members);
+  assert.equal(outside!.service?.name, "Binance");
+  assert.equal(outside!.to, members[0]);
+  assert.equal(outside!.source.amount, 12_500_000_000n);
+  assert.deepEqual(outsideFunding(full, [...members, outside!.from]), []);
+  const row = groupEvidence(full, full.clusters[0]!).find(link => link.kind === "asset_transfer")!;
+  assert.equal(memberDirection(row), "Within group");
+  assert.equal(memberDirection(row, row.from), "Out");
+  assert.equal(memberDirection(row, row.to), "In");
+  assert.equal(memberDirection(row, outside!.from), null);
+});
+
+test("a weaker pair needs a receipt between two known wallets, even for a tiny balance", () => {
+  const full = evidenceFixture();
+  const direct = full.mediumGroups[2]!;
+  const leg = direct.proofs[0]!;
+  const tiny = { ...full, holders: full.holders.map(holder => holder.address === leg.to ? { ...holder, balance: 1n } : holder) };
+  const group = { ...direct, relation: "unvalued_transfer" as const };
+  assert.equal(tieLabel(group), "Direct send");
+  assert.deepEqual(directReceipt(group, tiny), { kind: "transfer", from: leg.from, to: leg.to, coinType: leg.coinType,
+    amount: leg.amount, count: 1, first: leg, last: leg });
+  assert.equal(directReceipt(full.mediumGroups[0]!, full), undefined);
+  assert.equal(directReceipt({ ...direct, proofs: [] }, full), undefined);
+  assert.equal(directReceipt({ ...direct, proofs: [{ ...leg, to: leg.from }] }, full), undefined);
+  assert.equal(directReceipt(direct, { ...full, holders: full.holders.filter(holder => holder.address !== leg.to) }), undefined);
 });

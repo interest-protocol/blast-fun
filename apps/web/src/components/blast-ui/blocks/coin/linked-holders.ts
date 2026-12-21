@@ -1,6 +1,6 @@
 import type { CoinDistributions } from "@blast/core/modules/launchpad-contract/distributions.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
-import type { CoinLinks, HolderCluster, LinkedHolder, MediumGroup, MediumRelation } from "@blast/core/modules/launchpad-contract/links.ts";
+import type { CoinLinks, HolderCluster, HolderLink, LinkedHolder, MediumGroup, MediumRelation } from "@blast/core/modules/launchpad-contract/links.ts";
 import { countWords, NO_VALUE } from "@blast/core/web/format.ts";
 
 import { shareText } from "../home/coin-stats.ts";
@@ -51,6 +51,37 @@ export function groupEvidence(links: CoinLinks, cluster: HolderCluster) {
   const members = new Set(cluster.members);
   return links.links.filter(link => members.has(link.from) && members.has(link.to))
     .sort((a, b) => (b.last.timestampMs ?? -1) - (a.last.timestampMs ?? -1));
+}
+
+/** First funding outside this group is context, never evidence of another member.
+ * isHolder describes the mapped set only. It cannot establish a zero balance. */
+export function outsideFunding(links: CoinLinks, members: readonly string[]) {
+  const inside = new Set(members);
+  return links.holders.flatMap(holder => {
+    const source = holder.funder;
+    if (!source || !inside.has(holder.address) || inside.has(source.address)) return [];
+    const service = source.service ?? links.holders.find(other => other.address === source.address)?.service;
+    return [{ holder, from: source.address, to: holder.address, service, source }];
+  });
+}
+
+/** Only draw a directional pair for a receipt between the two holders themselves. */
+export function directReceipt(group: MediumGroup, links: CoinLinks): HolderLink | undefined {
+  if (!directPair(group)) return;
+  const members = new Set(group.members);
+  const known = new Set(links.holders.map(holder => holder.address));
+  if (!group.members.every(address => known.has(address))) return;
+  const leg = group.proofs.find(item => item.from !== item.to && members.has(item.from) && members.has(item.to));
+  if (!leg) return;
+  return { kind: "transfer", from: leg.from, to: leg.to, coinType: leg.coinType, amount: leg.amount, count: 1, first: leg, last: leg };
+}
+
+/** A transfer within a group is incoming or outgoing only from one wallet's perspective. */
+export function memberDirection(link: HolderLink, address?: string) {
+  if (!address) return "Within group";
+  if (link.from === address) return "Out";
+  if (link.to === address) return "In";
+  return null;
 }
 
 /** The group holding the most, or null with none. */
@@ -206,7 +237,7 @@ export function serviceStatus(holder: LinkedHolder): string | null {
 /** A weaker tie's row label. */
 const RELATION_LABELS: Readonly<Record<MediumRelation, string>> = {
   same_funder: "Same funder", received_from: "Same sender", sent_to: "Same receiver", pass_through: "Through one wallet",
-  one_way_transfer: "Direct send", unvalued_transfer: "Sent another coin", busy_holder: "Busy wallet",
+  one_way_transfer: "Direct send", unvalued_transfer: "Direct send", busy_holder: "Busy wallet",
 };
 
 // Two direct transfer categories can describe the same pair. Keep the
