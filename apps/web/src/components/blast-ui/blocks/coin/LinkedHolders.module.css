@@ -117,7 +117,7 @@
 .bubble[data-series="rest"] { color: var(--ink-2); }
 .bubble[data-series="none"] { color: var(--muted); fill-opacity: .16; stroke-opacity: .6; }
 .bubble[data-service] { fill: var(--track); fill-opacity: 1; stroke: var(--muted); }
-.bubble[data-hover] { stroke: var(--ink); stroke-width: 2px; stroke-opacity: 1; }
+.bubble[data-hover] { stroke: var(--ink); stroke-width: .125rem; stroke-opacity: 1; }
 /* Group colour is independent of the developer role. */
 .bubble[data-dev] { stroke: var(--wallet-dev); stroke-opacity: 1; stroke-width: .125rem; }
 .bubble[data-selected] { stroke-width: .1875rem; }
