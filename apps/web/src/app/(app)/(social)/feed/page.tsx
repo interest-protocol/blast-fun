@@ -9,6 +9,7 @@ import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { AppHomeScreen } from "#web/components/social/app-home/AppHomeScreen.tsx";
 import { type AppHomePrefs, APP_HOME_PREFS_COOKIE, isFollowingLink, LAUNCHES_WINDOW, parseAppHomePrefs, withFollowingLink } from "#web/components/social/app-home/app-home-model.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
+import { phoneDocument } from "#web/lib/phone-document.ts";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { homeSnapshot } from "#web/lib/backend-api/home-snapshot.ts";
 import { readAppHomeFromBackend } from "#web/lib/backend-api/launches-read.ts";
@@ -20,9 +21,8 @@ export async function generateMetadata({ searchParams }: Readonly<{ searchParams
 
 /** Bound the first board read independently of the relay's longer retry budget. */
 const SEED_BUDGET_MS = 1_000;
-// On expanded desktop, give both reads one deadline. Leave time for
-// transfer and paint, even if the separate Launches publisher is slow.
-const TOP_ROWS_BUDGET_MS = 420;
+// Do not hold an available Top 10 behind a slow Launches publisher.
+const EXPANDED_LAUNCHES_BUDGET_MS = 420;
 const launches = homeSnapshot((signal, source) => readAppHomeFromBackend(LAUNCHES_WINDOW, signal, source));
 
 const requestNow = cache((): number => Date.now());
@@ -92,15 +92,19 @@ async function HomeBoard({ params, phoneOnly }: Readonly<{ params: Awaited<Refer
 
 async function launchBoard(personal: boolean, top: boolean) {
   const request = await headers();
-  const deadline = AbortSignal.timeout(top ? TOP_ROWS_BUDGET_MS : SEED_BUDGET_MS);
-  const [initial, seeds] = await Promise.all([
-    personal ? null : seedRead("app-home", () => launches(request, after), deadline),
-    top ? topRows(request, deadline) : null,
-  ]);
+  const deadline = AbortSignal.timeout(top ? EXPANDED_LAUNCHES_BUDGET_MS : SEED_BUDGET_MS);
+  const lanes = personal ? null : seedRead("app-home", () => launches(request, after), deadline);
+  // Start both reads together. The strip has its own Suspense boundary, so
+  // a ranking arriving after the lanes can still paint before hydration.
+  const topSeed = top ? topRows(request) : undefined;
+  const initial = await lanes;
+  if (topSeed && request.has("x-blast-home-document")) return { initial, nowMs: requestNow(), seeds: null, topSeed };
+  const seeds = topSeed ? await topSeed : null;
   return { initial, nowMs: requestNow(), seeds };
 }
 
-async function topRows(request: Headers, deadline: AbortSignal) {
+async function topRows(request: Headers) {
+  const deadline = AbortSignal.timeout(SEED_BUDGET_MS);
   const { topTen, query, homeSeedState } = await import("./top-rows.ts");
   if (deadline.aborted) return null;
   const trending = await seedRead("trending", () => topTen(request, after), deadline);
@@ -126,14 +130,4 @@ async function seedRead<Result>(read: string, run: (signal: AbortSignal) => Prom
   const result = await Promise.race([run(signal).catch(() => null), expired]);
   if (result === null) recordMetric("social.home", { outcome: signal.aborted ? "timeout" : "unavailable", read });
   return result;
-}
-
-// A rendering hint for the first frame only. Keep both layouts for tablets,
-// narrow desktop windows and unknown clients. Never use this for data access.
-function phoneDocument(request: Headers): boolean {
-  const width = Number(request.get("sec-ch-viewport-width"));
-  if (Number.isFinite(width) && width > 0) return width <= 760;
-  const mobile = request.get("sec-ch-ua-mobile");
-  if (mobile === "?1" || mobile === "?0") return mobile === "?1";
-  return /\b(?:iPhone|iPod)\b|\bAndroid\b.*\bMobile\b/i.test(request.get("user-agent") ?? "");
 }

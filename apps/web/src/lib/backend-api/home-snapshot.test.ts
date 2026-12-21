@@ -32,11 +32,17 @@ test("renders share one anonymous load, respect Age and revalidate a stale resul
   assert.equal(page.calls(), 2);
 });
 
+test("repeated compression variants still describe one decoded public response", async () => {
+  const page = fixture({ "cache-control": policy, vary: "Accept-Encoding, accept-encoding" });
+  assert.equal(await page.read(0), 1);
+  assert.equal(await page.read(1), 1);
+});
+
 test("never retain a private response, cookie, unrecognized policy or variant", async () => {
   for (const headers of [
     { "cache-control": "private, no-store" }, { "cache-control": "no-store" },
     { "cache-control": policy, "set-cookie": "x=1" }, { "cache-control": policy, vary: "Cookie" },
-    { "cache-control": policy + ", no-cache" },
+    { "cache-control": policy + ", no-cache" }, { "cache-control": policy, vary: "Accept-Encoding, Cookie" },
   ] as Record<string, string>[]) {
     const page = fixture(headers);
     const visitor = new Headers({ "x-vercel-forwarded-for": "192.0.2.2" });
