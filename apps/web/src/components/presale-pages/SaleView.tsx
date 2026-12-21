@@ -1538,7 +1538,7 @@ function TradingSale(props: TradingProps) {
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
           <SaleMarket sale={sale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS}
             header={{ identity, metadata: <SaleCoinMetadata detail={detail} details={details} />,
-              recentCoins: <RecentCoins coinType={sale.sale_token} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} /> }}
+              recentCoins: <RecentCoins coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} /> }}
             activity={() => <>
               {/* A phone has no side panel: the Checks sit above the activity tabs, as on a bonding coin. */}
               {phone && supported && <SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
@@ -1727,7 +1727,7 @@ export function SaleView({
       <div className={cx("sale-head")}>
         <SaleBackBar listed={false} />
         <SaleHead detail={detail} now={now} watch={isTestQuoteType(sale.quote_type) && !watch?.on && !watch?.pending ? undefined : watch} />
-        <RecentCoins coinType={sale.sale_token} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} />
+        <RecentCoins coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} />
       </div>
       <div className={cx("sale-body")} data-sale-content="">
         {position}

@@ -77,7 +77,7 @@ function Receipt({ p, t, label, resolving, shareUrl }: Props & { label: string; 
       <SkeletonBox className={styles.formatSlot} />
     </SkeletonRegion>}
     {playable && <Seg fit aria-label="Card format" items={formats} value={format} onValueChange={setFormat} />}
-    <div className={styles.artFit}>{video ? <PnlReplayCard replay={replay} /> : <PnlReplayArt replay={replay} progress={1} />}</div>
+    <div className={styles.artFit}>{video ? <PnlReplayCard replay={replay} /> : <PnlReplayArt replay={replay} progress={saleHour && history.isPending ? 0 : 1} />}</div>
     {history.isError && <KitButton size="sm" onClick={() => void history.refetch()}>Retry replay</KitButton>}
     {attributed && <ExportActions owner={!!owner} key={hashKey([owner, t.position, replay, !!resolving || history.isFetching])} initialReplay={replay} url={shareUrl}
       video={video} pending={!!resolving || history.isFetching} />}

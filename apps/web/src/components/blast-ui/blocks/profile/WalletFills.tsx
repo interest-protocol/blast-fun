@@ -1,9 +1,12 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
+import { CoinVerifiedMark } from "../../CoinVerifiedMark.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { SelectField } from "../../kit/FormFields.tsx";
+import { KitMenu, KitMenuItem, KitMenuPopup, KitMenuTrigger } from "../../kit/KitPopover.tsx";
+import { CheckIcon, FilterIcon } from "../../Icons.tsx";
 import { receiptCoins } from "./receipt-coins.ts";
 import { receiptDay, type receiptTimeline } from "./wallet-research.ts";
 import type { RoutedReceipt } from "@blast/core/web/contracts/routed-trades.ts";
@@ -219,6 +222,34 @@ function ReceiptHeading({ count, more }: Readonly<{ count: number; more?: boolea
 }
 
 /** Bound the live DOM by receipt, never split a transaction's fills across ranges. */
+function CoinFilter({ coins, value, change, icons }: Readonly<{
+  coins: ReturnType<typeof receiptCoins>; value: string; change: (type: string) => void; icons: ListProps["icons"];
+}>) {
+  const selected = coins.get(value);
+  function mark(coin: NonNullable<typeof selected>) {
+    return <CoinMark size={22} showInitial coin={{ key: coin.type, symbol: coin.symbol, iconUrl: icons?.get(coin.type) ?? null }} />;
+  }
+  function verified(type: string) {
+    const coin = coreCoin(type);
+    if (coin && "verifiedTeam" in coin && coin.verifiedTeam) return <CoinVerifiedMark size="sm" tip={false} />;
+    if (coin && "verifiedCommunity" in coin && coin.verifiedCommunity) return <CoinVerifiedMark size="sm" community tip={false} />;
+    return null;
+  }
+  return <KitMenu>
+    <KitMenuTrigger className={styles.pick} aria-label={`Filter loaded receipts by coin · ${selected?.label ?? "All coins"}`}>
+      {selected ? mark(selected) : <FilterIcon />}
+      <span>{selected?.label ?? "All coins"}</span>
+    </KitMenuTrigger>
+    <KitMenuPopup className={styles.menu} aria-label="Coins">
+      <KitMenuItem icon={<FilterIcon />} end={!selected && <CheckIcon />} onClick={() => change("")}>All coins</KitMenuItem>
+      {Array.from(coins.values(), coin => <KitMenuItem className={styles.item} key={coin.type}
+        icon={mark(coin)} end={<>{coin.receipts.length}{coin === selected && <CheckIcon />}</>} onClick={() => change(coin.type)}>
+        <span title={coin.type}>{coin.label}</span>{verified(coin.type)}
+      </KitMenuItem>)}
+    </KitMenuPopup>
+  </KitMenu>;
+}
+
 export function ReceiptList({ address, groups: all, icons, source, children, scope, more }: ListProps & Readonly<{
   source?: ReactNode; children?: ReactNode; scope?: string; more?: boolean;
 }>) {
@@ -236,13 +267,8 @@ export function ReceiptList({ address, groups: all, icons, source, children, sco
   } else if (offset > 0 && offset >= groups.length) {
     setOffset(0);
   }
-  const filter = coins.size > 1 && <SelectField aria-label="Filter loaded receipts by coin" variant="toolbar" size="lg" value={selected?.type ?? ""}
-      onChange={event => { select(event.target.value); setOffset(0); }}>
-      <option value="">All coins</option>
-      {Array.from(coins.values(), coin => <option key={coin.type} value={coin.type}>
-        {coin.label} · {coin.receipts.length}
-      </option>)}
-    </SelectField>;
+  const filter = coins.size > 1 && <CoinFilter coins={coins} value={selected?.type ?? ""} icons={icons}
+    change={value => { select(value); setOffset(0); }} />;
   const top = useRef<HTMLDivElement>(null);
   const ranges = groups.length > RANGE;
   return <div className={styles.wrap} ref={top}>

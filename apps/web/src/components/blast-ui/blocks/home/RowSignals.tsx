@@ -4,8 +4,8 @@ import type { PhoneCoin } from "./phone/coin.ts";
 import styles from "./RowSignals.module.css";
 
 export function RowSignals({ coin, phone = false }: { coin: Pick<PhoneCoin, "activity" | "spark" | "sparkTrend">; phone?: boolean }) {
-  const sides = coin.activity?.tradeSides;
   const chart = hasSpark(coin.spark);
+  const sides = chart ? coin.activity?.tradeSides : undefined;
   return <span className={styles.signals} data-signals="">
     {sides && (sides.buys !== "0" || sides.sells !== "0") ? <span className={styles.counts} title={sides.label} aria-label={sides.label} role="img">
       {sides.buys !== "0" && <span>{sides.buys}</span>}

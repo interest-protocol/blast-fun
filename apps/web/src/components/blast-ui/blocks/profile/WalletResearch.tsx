@@ -1,5 +1,9 @@
 "use client";
 
+import { Suspense, use, useState, useTransition } from "react";
+import { shortAddress } from "@blast/core/web/format.ts";
+import { PnlCardDialog } from "./pnl-card-dialog.ts";
+import type { PnlCard } from "./pnl-card.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { IntentLink } from "../../NavigationLink.tsx";
@@ -11,7 +15,7 @@ import { SkeletonRegion, SkeletonText } from "../../Skeleton.tsx";
 import toolbar from "../../kit/Toolbar.module.css";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { receiptDay, utc } from "./wallet-research.ts";
-import { pnlFigure, pricedTotals, skipNote } from "./pnl-model.ts";
+import { canCreatePnlCard, pnlFigure, pricedTotals, skipNote } from "./pnl-model.ts";
 import { ProfileListNote } from "./ProfileBoard.tsx";
 import styles from "./WalletResearch.module.css";
 
@@ -137,21 +141,52 @@ export function WalletSummary(props: RecordProps) {
   </section>;
 }
 
-export function WalletResults({ pnl, cards, period }: Readonly<{ pnl: Omit<SocialPnl, "period">; cards: boolean; period: ResearchPeriod }>) {
-  const rows = cards ? pnl.assets.filter(asset => asset.total_usd !== null) : pnl.assets;
-  if (!rows.length) return <EmptyState compact role="status" title={cards ? "No priced results for cards" : "No tracked Blast positions"} />;
-  return <div className={cards ? styles.cards : styles.positions}>
-    {!cards && <div className={styles.columns}><span>Coin</span><span>Realized</span><span>{period === "all" ? "Open" : "Open Δ"}</span><span>PnL</span></div>}
-    {rows.map(asset => <IntentLink key={asset.launch_id ?? asset.presale_id} href={coinPagePath(asset.coin_type)}
-      className={cards ? styles.card : styles.columns}>
-      <strong className={styles.asset}>
-        <CoinMark size={28} showInitial coin={{ key: asset.coin_type, symbol: asset.symbol, iconUrl: asset.icon_url }} />
-        <span>{asset.symbol}</span>
-      </strong>
-      {cards && <span>{period === "all" ? "Since launch" : period === "1w" ? "7 days" : "30 days"} · USD</span>}
-      {!cards && <><Figure value={asset.realized_usd} /><Figure value={asset.unrealized_usd} /></>}
+type Results = Readonly<{
+  pnl: Omit<SocialPnl, "period">; cards: boolean; period: ResearchPeriod; address?: string; callsign?: string;
+}>;
+
+function AssetName({ asset }: Readonly<{ asset: Results["pnl"]["assets"][number] }>) {
+  return <strong className={styles.asset}>
+    <CoinMark size={28} showInitial coin={{ key: asset.coin_type, symbol: asset.symbol, iconUrl: asset.icon_url }} />
+    <span>{asset.symbol}</span>
+  </strong>;
+}
+
+function ResultCards({ pnl, period, address, callsign }: Results) {
+  const dialog = use(PnlCardDialog);
+  const [card, setCard] = useState<PnlCard | null>(null);
+  const [, start] = useTransition();
+  const wallet = address && shortAddress(address);
+  const name = wallet || callsign;
+  const days = period === "all" ? undefined : period === "1w" ? 7 : 30;
+  const rows = pnl.assets.filter(asset => asset.basis_usd !== null && canCreatePnlCard(asset));
+  if (pnl.wallet_sync.status !== "ready") return <p className={styles.empty}>Cards unavailable</p>;
+  if (!rows.length) return <EmptyState compact role="status" title="No priced cards" />;
+  return <div className={styles.cards}>
+    {rows.map(asset => <KitButton start wrap key={asset.launch_id ?? asset.presale_id} type="button" className={styles.card}
+      aria-haspopup="dialog" disabled={!dialog || !name}
+      onClick={() => name && start(() => setCard({ callsign: name, address: wallet, wallet: !!wallet,
+        asset, figures: asset, days, period: "Since launch" }))}>
+      <AssetName asset={asset} />
       <Figure value={asset.total_usd} />
-      {cards && <span>Realized {pnlFigure(asset.realized_usd).text} · {period === "all" ? "Open" : "Open Δ"} {pnlFigure(asset.unrealized_usd).text}</span>}
+      <span>{days ? days + " days" : "Since launch"} · USD</span>
+    </KitButton>)}
+    <Suspense fallback={null}>
+      {card && dialog ? dialog({ card, onClose: () => setCard(null) }) : null}
+    </Suspense>
+  </div>;
+}
+
+export function WalletResults(props: Results) {
+  const { pnl, cards, period } = props;
+  if (cards) return <ResultCards {...props} />;
+  if (!pnl.assets.length) return <EmptyState compact role="status" title="No tracked Blast positions" />;
+  return <div className={styles.positions}>
+    <div className={styles.columns}><span>Coin</span><span>Realized</span><span>{period === "all" ? "Open" : "Open Δ"}</span><span>PnL</span></div>
+    {pnl.assets.map(asset => <IntentLink key={asset.launch_id ?? asset.presale_id} href={coinPagePath(asset.coin_type)} className={styles.columns}>
+      <AssetName asset={asset} />
+      <Figure value={asset.realized_usd} /><Figure value={asset.unrealized_usd} />
+      <Figure value={asset.total_usd} />
     </IntentLink>)}
   </div>;
 }

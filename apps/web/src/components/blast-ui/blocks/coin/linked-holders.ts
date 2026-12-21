@@ -29,7 +29,29 @@ export type LinksRead = Readonly<{
   dev?: string | null;
 }>;
 
-export type LinkedUnits = Readonly<{ symbol: string; decimals: number | null; iconUrl?: string | null }>;
+export type LinkedUnits = Readonly<{ symbol: string; decimals: number | null; iconUrl?: string | null; circulating?: bigint | string }>;
+
+/** Use the coin page’s existing circulating supply only for display. Never infer it from the top wallets. */
+export function withMapSupply(links: CoinLinks, circulating: LinkedUnits["circulating"]): CoinLinks {
+  if (links.balanceHistory !== "snapshot" || links.liveSupply !== 0n || !circulating || !/^[1-9]\d{0,19}$/.test(String(circulating))) return links;
+  const liveSupply = BigInt(circulating);
+  if (liveSupply > (1n << 64n) - 1n || liveSupply < links.holders.reduce((sum, holder) => sum + holder.balance, 0n)) return links;
+  const portion = <T extends { balance: bigint }>(row: T) => ({ ...row, shareBps: row.balance * 10_000n / liveSupply });
+  const held = links.clusters.reduce((sum, group) => sum + group.balance, 0n);
+  return {
+    ...links, liveSupply, holders: links.holders.map(portion), clusters: links.clusters.map(portion),
+    mediumGroups: links.mediumGroups.map(portion), linkedShareBps: held * 10_000n / liveSupply,
+    // The full set of possible members can be truncated on the wire.
+    possibleShareBps: null, serviceShareBps: null,
+  };
+}
+
+/** Only links inside this group can explain why these wallets appear together. */
+export function groupEvidence(links: CoinLinks, cluster: HolderCluster) {
+  const members = new Set(cluster.members);
+  return links.links.filter(link => members.has(link.from) && members.has(link.to))
+    .sort((a, b) => (b.last.timestampMs ?? -1) - (a.last.timestampMs ?? -1));
+}
 
 /** The group holding the most, or null with none. */
 export function largestCluster(links: CoinLinks): HolderCluster | null {
@@ -59,7 +81,7 @@ export function linkedCheckState(read: LinksRead): LinkedState | "loading" | "fa
 
 /** The Bundle check's answer: "Yes" with the largest group's share once that reaches the first band, else "No". The map lists smaller groups. */
 export function linkedFigure(links: CoinLinks): string {
-  if (links.balanceHistory === "none") return NO_VALUE;
+  if (links.balanceHistory === "none" || links.balanceHistory === "snapshot") return NO_VALUE;
   const top = largestCluster(links);
   return top && linkedState(links) !== "ok" ? `Yes · ${shareText(Number(top.shareBps))}` : "No";
 }
@@ -69,7 +91,7 @@ export function linkedFigure(links: CoinLinks): string {
  * nobody holds has no wallets to link, so "No" would be an answer to a question nobody asked.
  */
 export function bundleAnswered(links: CoinLinks): boolean {
-  return links.balanceHistory !== "none" && links.holders.length > 0;
+  return links.balanceHistory !== "none" && links.balanceHistory !== "snapshot" && links.holders.length > 0;
 }
 
 /**
@@ -84,6 +106,7 @@ export function bundleFact(read: LinksRead): CoinRiskFact | null {
 
 /** Under the figure: what it is ("largest of 3 groups"), the largest group when it is too small for a "Yes", or the coverage when there is none. */
 export function linkedDetail(links: CoinLinks): string {
+  if (links.balanceHistory === "snapshot") return "Wallet evidence only";
   if (links.balanceHistory === "none") return "no history";
   const top = largestCluster(links);
   if (!top) {
@@ -100,9 +123,19 @@ export function allGroupsShare(links: CoinLinks): string {
   return share(balance, links.liveSupply);
 }
 
+function snapshotHeadline(links: CoinLinks, top: HolderCluster | null): string {
+  if (top) return links.liveSupply > 0n
+    ? `Largest linked group holds ${share(top.balance, links.liveSupply)}`
+    : `${countWords(top.members.length, "wallet", "wallets")} in the largest linked group`;
+  if (hasTies(links)) return "Weaker ties found";
+  if (!links.history || links.history.complete + links.history.partial === 0) return "Wallet history unavailable";
+  return "No links found in available receipts";
+}
+
 /** The whole verdict in words, for names and the map's label. */
 export function linkedHeadline(links: CoinLinks): string {
   const top = largestCluster(links);
+  if (links.balanceHistory === "snapshot") return snapshotHeadline(links, top);
   if (!top) {
     if (links.balanceHistory === "none") return "No holder history for this presale";
     if (links.holders.length === 0) return "No holders yet";
@@ -119,7 +152,7 @@ export function linkedHeadline(links: CoinLinks): string {
  * a wallet with none listed may have one.
  */
 export function unlinkedLine(links: CoinLinks): string | null {
-  if (links.mediumGroupsOmitted > 0) return null;
+  if (links.mediumGroupsOmitted > 0 || links.balanceHistory === "snapshot") return null;
   const tied = new Set(links.mediumGroups.flatMap((group) => group.members));
   const loose = links.holders.filter((holder) => holder.cluster === null && holder.service === null && !tied.has(holder.address));
   if (loose.length === 0 || links.balanceHistory === "none") return null;
@@ -151,6 +184,13 @@ const HOUR_MS = 3_600_000;
  */
 export function historyLine(links: CoinLinks): string | null {
   const { history } = links;
+  if (links.balanceHistory === "snapshot") {
+    const read = history ? history.complete + history.partial : 0;
+    const partial = history?.partial ? ` · ${history.partial} partial` : "";
+    const hours = history?.asOfMs == null ? 0 : (links.timestampMs - history.asOfMs) / HOUR_MS;
+    const age = hours < 36 ? "" : ` · Oldest read ${Math.floor(hours / 24)}d ago`;
+    return `Wallets read ${read} of ${links.holders.length}${partial}${age} · No balance history`;
+  }
   if (history === null || history.watched === 0) return null;
   if (history.pending > 0) return `Wallet history: ${history.complete + history.partial} of ${history.watched} read`;
   if (history.asOfMs === null) return null;
@@ -164,14 +204,40 @@ export function serviceStatus(holder: LinkedHolder): string | null {
 }
 
 /** A weaker tie's row label. */
-export const RELATION_LABELS: Readonly<Record<MediumRelation, string>> = {
+const RELATION_LABELS: Readonly<Record<MediumRelation, string>> = {
   same_funder: "Same funder", received_from: "Same sender", sent_to: "Same receiver", pass_through: "Through one wallet",
-  one_way_transfer: "One-way send", unvalued_transfer: "Sent another coin", busy_holder: "Busy wallet",
+  one_way_transfer: "Direct send", unvalued_transfer: "Sent another coin", busy_holder: "Busy wallet",
 };
+
+// Two direct transfer categories can describe the same pair. Keep the
+// receipts together without changing ownership grades or adding shares.
+function directPair(group: MediumGroup): boolean {
+  return group.members.length === 2 && (group.relation === "one_way_transfer" || group.relation === "unvalued_transfer");
+}
+
+export function sentBothWays(group: MediumGroup): boolean {
+  if (!directPair(group)) return false;
+  const [a, b] = group.members;
+  return group.proofs.some((leg) => leg.from === a && leg.to === b)
+    && group.proofs.some((leg) => leg.from === b && leg.to === a);
+}
+
+export function tieLabel(group: MediumGroup): string {
+  return sentBothWays(group) ? "Both sent" : RELATION_LABELS[group.relation];
+}
 
 /** A weaker tie held across refreshes (ids are per answer): its relation, wallet and members. */
 export function mediumKey(group: MediumGroup): string {
-  return [group.relation, group.via ?? "", ...[...group.members].sort()].join("|");
+  const members = [...group.members].sort();
+  return directPair(group) ? ["pair", ...members].join("|") : [group.relation, group.via ?? "", ...members].join("|");
+}
+
+function combinePair(prior: MediumGroup, group: MediumGroup): MediumGroup {
+  const primary = group.relation === "one_way_transfer" ? group : prior;
+  return {
+    ...primary, id: Math.min(group.id, prior.id), coinType: null,
+    proofs: [...prior.proofs, ...group.proofs].sort((a, b) => a.timestampMs - b.timestampMs),
+  };
 }
 
 const PROOF_SHOWN = 10;
@@ -183,9 +249,16 @@ const PROOF_SHOWN = 10;
  */
 export function sortedMedium(links: CoinLinks): MediumGroup[] {
   const balances = new Map(links.holders.map((holder) => [holder.address, holder.balance]));
+  const pairs = new Map<string, MediumGroup>();
   const hubs = new Map<string, MediumGroup>();
   const rest: MediumGroup[] = [];
   for (const group of links.mediumGroups) {
+    if (directPair(group)) {
+      const key = mediumKey(group);
+      const prior = pairs.get(key);
+      pairs.set(key, prior ? combinePair(prior, group) : group);
+      continue;
+    }
     if (group.relation !== "busy_holder" || group.via === null) {
       rest.push(group);
       continue;
@@ -203,7 +276,7 @@ export function sortedMedium(links: CoinLinks): MediumGroup[] {
       proofs: [...seen.proofs, ...group.proofs].slice(0, PROOF_SHOWN),
     });
   }
-  return [...rest, ...hubs.values()].sort((a, b) => (a.shareBps === b.shareBps ? a.id - b.id : a.shareBps > b.shareBps ? -1 : 1));
+  return [...rest, ...pairs.values(), ...hubs.values()].sort((a, b) => (a.shareBps === b.shareBps ? a.id - b.id : a.shareBps > b.shareBps ? -1 : 1));
 }
 
 /** Weaker ties exist, listed or left out of the answer. */
@@ -225,6 +298,10 @@ export function evidenceNote(listed: number, omitted: number): string | null {
 
 /** A wallet with no tie listed. The answer's clusters are always whole, so "no strong link" holds even when ties were left out. */
 export function unlinkedStatus(links: CoinLinks): string {
+  if (links.balanceHistory === "snapshot") {
+    if (!links.history || links.history.complete + links.history.partial === 0) return "Wallet history unavailable";
+    return links.mediumGroupsOmitted > 0 ? "No strong link in the available receipts" : "No link in the available receipts";
+  }
   if (links.balanceHistory === "none") return "No transfer history to read";
   return `${links.mediumGroupsOmitted > 0 ? "No strong link" : "Not linked"} to another top-${links.holders.length} holder`;
 }
@@ -244,5 +321,5 @@ export function soldText(bps: bigint | null): string {
 
 /** The detail's Sold fact: past 100% it says so in words. */
 export function soldFact(bps: bigint | null): string {
-  return bps !== null && bps > 10_000n ? "More than bought" : soldText(bps);
+  return bps !== null && bps > 10_000n ? "more than bought" : soldText(bps);
 }

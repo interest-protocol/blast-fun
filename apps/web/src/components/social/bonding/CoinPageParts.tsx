@@ -526,7 +526,7 @@ function HoldersWithMap({ coinType, expected, units, dev, active, children }: Ho
   const shown = active && view === "map";
   const read = useCoinLinks(coinType, expected, shown, dev, shown);
   return <HoldersMapSwitch view={view} onView={setView} read={read} units={units}
-    activity={shown && expected && read.links?.coin === coinType && !read.failed
+    activity={shown && expected && read.links?.coin === coinType && read.links.balanceHistory !== "snapshot" && !read.failed
       ? <GroupVisits links={read.links} expected={expected} units={units} /> : null}
     balances={shown ? <CurrentMap key={coinType} coinType={coinType} units={units} /> : null}>{children}</HoldersMapSwitch>;
 }

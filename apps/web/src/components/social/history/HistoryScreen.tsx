@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { HIDDEN_AMOUNT, NO_VALUE, px, shortAddress, shortDollars } from "@blast/core/web/format.ts";
 import type { HistoryLike, HistoryRecord } from "@blast/core/web/contracts/history.ts";
@@ -21,15 +21,15 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SocialAccountContext } from "../use-social-account.ts";
 import { SignInLink } from "../SignInGate.tsx";
+import { marketClock, marketPoll, unlistedKeys } from "../coin-home/market-batch.ts";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
 import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices.ts";
 import { recentMarketBatches, recentPath } from "../recent-coins/recent-coins.ts";
 import { historyQuote, sinceVisit } from "./history.ts";
-import { readLikes, readVisits, saveHistory, useHistoryOwner } from "./visits.ts";
+import { pruneGuestVisits, readLikes, readVisits, saveHistory, useHistoryOwner } from "./visits.ts";
 import styles from "./HistoryScreen.module.css";
 
 const tabs = ["coins", "wallets", "likes", "transactions"] as const;
@@ -40,25 +40,31 @@ type Owner = NonNullable<ReturnType<typeof useHistoryOwner>>;
 type Row = HistoryRecord | HistoryLike;
 type Quote = ReturnType<typeof historyQuote>;
 
-function useQuotes(records: HistoryRecord[], enabled: boolean, now: number) {
+function useQuotes(records: HistoryRecord[], enabled: boolean, now: number, masked: boolean) {
   const coins = enabled ? records.flatMap(({ visit }) => visit.kind === "coin"
     ? [{ ...visit, coinType: visit.key, iconUrl: null }] : []) : [];
   const batches = recentMarketBatches(coins, "");
   const reads = useQueries({ queries: batches.map(ids => ({
     ...coinsByIdsQuery(ids, "24h", 1, "market"),
-    refetchInterval: (query: Parameters<typeof pollInterval>[1]) => pollInterval(60_000, query),
+    refetchInterval: masked ? false as const : marketPoll,
   })) }, useAppQueryClient());
   const pages = reads.flatMap(read => read.isSuccess && !read.failureCount ? [read.data] : []);
-  const latest = useHomePrices(pages.flatMap(page => page.coins), enabled);
+  const latest = useHomePrices(pages.flatMap(page => page.coins), enabled && !masked);
   const quotes = new Map<string, Quote>();
   for (const page of pages) {
+    for (const id of unlistedKeys(page)) {
+      const coin = coins.find(item => (item.presaleId ?? item.coinType) === id);
+      if (coin) quotes.set(coin.coinType, null);
+    }
     for (const row of page.coins) {
       const key = coinKey(row.coin_type);
       if (!key || !coins.some(coin => coin.coinType === key && coin.presaleId === row.presale_id)) continue;
-      quotes.set(key, historyQuote(row, newerHomePrice(latest, row, page.as_of.checkpoint), page.as_of.timestamp_ms, now));
+      const { as_of } = marketClock(page, row.presale_id ?? row.coin_type);
+      quotes.set(key, historyQuote(row, newerHomePrice(latest, row, as_of.checkpoint), as_of.timestamp_ms, now));
     }
   }
-  return quotes;
+  return { quotes, excluded: reads.flatMap(read => read.data?.excluded ?? []).join(","),
+    pending: reads.some(read => read.isPending), failed: reads.some(read => read.isError), retry: () => reads.forEach(read => { if (read.isError) void read.refetch(); }) };
 }
 
 function matches(item: Row, tab: Tab, term: string) {
@@ -113,6 +119,18 @@ function CoinEntry({ visit, quote, time, hidden }: Readonly<{
   </RouteLink>;
 }
 
+function useHistoryRows(records: HistoryRecord[], items: Row[], tab: Tab, term: string, guest: boolean, now: number, amountsHidden: boolean) {
+  const guestCoins = tab === "coins" && guest;
+  const { quotes, excluded, pending, failed: quoteError, retry } = useQuotes(records, tab === "coins" && (!amountsHidden || guestCoins), now, amountsHidden);
+  useEffect(() => {
+    if (guestCoins && excluded) void pruneGuestVisits(new Set(excluded.split(",")));
+  }, [guestCoins, excluded]);
+  const rows = items.filter(row => matches(row, tab, term) &&
+    (!guestCoins || ("visit" in row && quotes.has(row.visit.key))));
+  const checking = guestCoins && !rows.length;
+  return { rows, quotes, loadingCoins: checking && pending, failedCoins: checking && quoteError, retry };
+}
+
 function HistoryList({ user, tab, term }: Readonly<{ user: Owner; tab: Tab; term: string }>) {
   const client = useAppQueryClient();
   const now = useChartClock(5_000, true) ?? 0;
@@ -125,8 +143,9 @@ function HistoryList({ user, tab, term }: Readonly<{ user: Owner; tab: Tab; term
   const reactions = useQuery({ queryKey: [...queryKeys.me.history(user.owner), "likes"], queryFn: ({ signal }) => readLikes(user, signal),
     enabled: likes, staleTime: 0, retry: false }, client);
   const result = likes ? reactions : visits;
-  const rows = (result.data ?? []).filter(row => matches(row, tab, term));
-  const quotes = useQuotes(visits.data ?? [], tab === "coins" && !amountsHidden, now);
+  const { rows, quotes, loadingCoins, failedCoins, retry } = useHistoryRows(
+    visits.data ?? [], result.data ?? [], tab, term, user.owner === "guest", now, amountsHidden,
+  );
 
   async function remove(key?: string) {
     setBusy(true);
@@ -143,7 +162,9 @@ function HistoryList({ user, tab, term }: Readonly<{ user: Owner; tab: Tab; term
   if (likes && user.owner === "guest") return <EmptyState title="Sign in to see your likes" action={<SignInLink />} />;
   if (result.isError) return <EmptyState role="alert" title="Couldn’t load history"
     action={<KitButton onClick={() => void result.refetch()}>Retry</KitButton>} />;
-  if (result.isPending || !now) return <HistorySkeleton label="Loading history" count={4} />;
+  if (result.isPending || !now || loadingCoins) return <HistorySkeleton label="Loading history" count={4} />;
+  if (failedCoins) return <EmptyState role="alert" title="Couldn’t load coins"
+    action={<KitButton onClick={retry}>Retry</KitButton>} />;
   if (!rows.length) return <EmptyHistory tab={tab} term={term} />;
   return <HistoryRows rows={rows} tab={tab} now={now} quotes={quotes} amountsHidden={amountsHidden}
     failed={failed} busy={busy} remove={remove} />;

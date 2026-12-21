@@ -21,7 +21,6 @@ import { useLandFocus } from "./land-focus.ts";
 import { customPresetAmount, presetSaid, type QuickPreset } from "../quick-preset.ts";
 
 export type DesktopPresetProps = Readonly<{
-  onSwap?: () => void;
   /** The coin every ⚡ buy pays with, and every Sell pays out in. */
   pay: PayCoin;
   onPay: (coin: PayCoin) => void;
@@ -76,7 +75,7 @@ function usePayKey(shown: boolean, popId: string, key: string | undefined, toggl
  * a preset, not a quick buy: its coin is also what every Sell pays out in, and its slippage covers
  * sells. Neutral on purpose, so pink stays on the ⚡ buttons that spend.
  */
-export function DesktopPreset({ onSwap, pay, onPay, payKey, balances, amount, presets, amountsHidden, onAmount, slippage, slippages, onSlippage, anchor, open, onOpenChange }: DesktopPresetProps) {
+export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, amountsHidden, onAmount, slippage, slippages, onSlippage, anchor, open, onOpenChange }: DesktopPresetProps) {
   const profile = useContext(ProfileAnchor);
   const [own, setOwn] = useState(false);
   const [draft, setDraft] = useState("");
@@ -176,7 +175,6 @@ export function DesktopPreset({ onSwap, pay, onPay, payKey, balances, amount, pr
             options={slippages.map((slip) => ({ value: slip, label: `${slip}%`, "aria-label": `Slippage ${slip}%` }))} />
         </div>
         <div className={clsx("k-actions", styles.actions)}>
-          {onSwap && <KitButton variant="text" onClick={() => { setOpen(false); onSwap(); }}>Swap other coins</KitButton>}
           <KitButton onClick={apply} variant="primary">Done</KitButton>
         </div>
       </KitPopoverPopup>

@@ -889,14 +889,16 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   assert.equal(retained.getAttribute("data-timing-as-of"), String(home.as_of.timestamp_ms));
 });
 
-test("a direct pool link has no return destination and only V1 shows Graduated and a holder map", async (t) => {
+test("tracked listings have a holder map without a V1 graduation badge", async (t) => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
   t.mock.method(globalThis, "fetch", async () => Response.json({}, { status: 404 }));
   const ecosystem = INDEXED_POOL_COINS.find((coin) => coin.category !== "Legacy")!;
+  const faith = INDEXED_POOL_COINS.find((coin) => coin.symbol === "FAITH")!;
   const screens = [
+    ["FAITH", <LegacyCoinScreen key="faith" {...indexedPoolCoin(faith.coinType)!} chart={null} trade={null} legacy={false} />],
     ["V1", <LegacyCoinScreen key="v1" {...BLAST_V1_COINS[2]} chart={null} trade={null} />],
     ["ecosystem", <LegacyCoinScreen key="eco" {...indexedPoolCoin(ecosystem.coinType)!} chart={null} trade={null} legacy={false} />],
   ] as const;
@@ -911,11 +913,12 @@ test("a direct pool link has no return destination and only V1 shows Graduated a
     const holders = container.querySelector<HTMLButtonElement>('[role="tab"][id$="-holders"]')!;
     await act(async () => holders.click());
     const views = container.querySelector('[aria-label="Holders view"]');
-    assert.equal(views?.textContent ?? null, kind === "V1" ? "ListMap" : null);
+    assert.equal(views?.textContent ?? null, kind === "ecosystem" ? null : "ListMap");
     await act(async () => root.unmount());
     client.clear();
   }
   assert.deepEqual(seen, [
+    ["FAITH", false],
     ["V1", true],
     ["ecosystem", false],
   ]);

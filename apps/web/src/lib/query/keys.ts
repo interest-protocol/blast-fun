@@ -104,6 +104,7 @@ export const queryKeys = {
    * window, one coin's thread by sale and window, one coin's discussion.
    */
   /** The app Home's three columns for one window (`/api/app/home`). */
+  appHomeLists: [ROOT, "public", "app-home"] as const,
   appHome: (window: string) => [ROOT, "public", "app-home", window] as const,
   home: {
     all: [ROOT, "public", "home"] as const,

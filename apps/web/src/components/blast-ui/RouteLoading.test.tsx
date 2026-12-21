@@ -69,7 +69,7 @@ test("profile loading preserves the destination's own and other-account headers 
   assert.equal(other.querySelector(phone), null);
   // Keep the five destinations stable as the session resolves, with the right initial panel.
   for (const [page, active] of [[own, "Positions"], [other, "Trades"]] as const) {
-    assert.deepEqual(labels(page, '[role="tab"]'), ["Trades", "Positions", "Cards", "Launches", "Calls"]);
+    assert.deepEqual(labels(page, '[role="tab"]'), ["Positions", "Trades", "Cards", "Launches", "Calls"]);
     assert.deepEqual(labels(page, '[role="tab"][aria-selected="true"]'), [active]);
     const pending = active === "Positions" ? "Loading positions" : "Loading sales";
     assert.ok(page.querySelector(`[role="tabpanel"] [aria-label="${pending}"]`));

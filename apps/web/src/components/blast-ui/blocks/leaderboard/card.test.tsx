@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { renderToStaticMarkup } from "react-dom/server";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import {
@@ -11,6 +12,7 @@ import {
 } from "#web/lib/query/test-client.ts";
 import { onlineManager } from "@tanstack/react-query";
 import {
+  accountLoss,
   accountSale,
   accountSample,
   board,
@@ -84,6 +86,10 @@ function opened(t: test.TestContext) {
 test("an account's card names its callsign, rank and board figure, with no SuiNS lookup", async (t) => {
   const { host, client, render } = await mount(t);
   await render(<TradeCard p={mira} t={accountSale} />);
+  const start = host.querySelector("svg[role=img]")!;
+  assert.doesNotMatch(start.outerHTML, /RANK #|684\.52|884\.52|342\.26/);
+  const png = [...host.querySelectorAll("button")].find(b => b.textContent?.trim() === "PNG")!;
+  await act(async () => png.dispatchEvent(testEvent("click")));
   const art = host.querySelector("svg[role=img]")!;
   assert.match(
     art.getAttribute("aria-label")!,
@@ -157,7 +163,7 @@ test("a wallet's card still posts its transaction", async (t) => {
   });
   assert.match(
     host.querySelector("svg[role=img]")!.getAttribute("aria-label")!,
-    /^@mira, \$SUI realized PnL/,
+    /^@mira \$SUI sale · Cost/,
   );
   await act(async () => {
     button(host, "Post on X")!.dispatchEvent(testEvent("click"));
@@ -172,9 +178,29 @@ test("a sale replays only the available candle closes and keeps realized PnL fix
   assert.equal(replayFrame(replay, .5).value, 2);
   assert.equal(replayFrame(replay, 0).pnl, replayFrame(replay, 1).pnl);
   assert.ok(replay.line.at(-1)!.at <= accountSale.timestampMs);
+  const { PnlReplayArt } = await import("../profile/PnlReplayCard.tsx");
+  const frame = (progress: number) => renderToStaticMarkup(<PnlReplayArt replay={replay} progress={progress} />);
+  assert.doesNotMatch(frame(.5), /884\.52|684\.52|342\.26/);
+  assert.match(frame(1), /Cost \$200\.00.*Sold \$884\.52/);
+  assert.match(frame(1), /\+342\.26%/);
   const thin = saleReplay(props, "@mira", null);
   assert.deepEqual(thin.line, []);
   assert.equal(canPlay(thin), true);
   assert.equal(thin.sale?.cost, 200);
   assert.equal(thin.sale?.proceeds, 884.52);
+});
+
+test("the rank appears with the sale result and disappears on rewind, with or without a chart", async () => {
+  const { PnlReplayArt } = await import("../profile/PnlReplayCard.tsx");
+  const candles = [{ minute: 0, close: "2" }, { minute: 59, close: "1" }];
+  for (const history of [candles, null]) {
+    const replay = saleReplay({ p: { ...mira, rank: 575 }, t: accountLoss }, "@mira", history);
+    const frame = (progress: number) => renderToStaticMarkup(<PnlReplayArt replay={replay} progress={progress} />);
+    assert.match(frame(1), /RANK #575.*-15\.15%/);
+    for (const progress of [0, .5, .999]) {
+      const art = frame(progress);
+      assert.doesNotMatch(art, /RANK #|15\.15%/);
+      assert.match(art, /@mira/);
+    }
+  }
 });

@@ -168,7 +168,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const money = (
     <ShellHeaderMoney balances={balances} portfolio={portfolio}
       keys={{ pay: keys.actions.pay, portfolio: keys.actions.portfolio }}
-      onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })} preset={{ ...popover("preset"), onSwap: () => swap.open(), anchor: fromDock ? presetTrigger : undefined }} />
+      onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })}
+      preset={{ ...popover("preset"), anchor: fromDock ? presetTrigger : undefined }} />
   );
   usePublishHeaderExtras({
     prices: priceStatus,
@@ -239,7 +240,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
             />
           </div>
           {launches && <TopCoins>
-            <HomeStrip nowMs={nowMs} trading={trading} window={timeframe} tape={Boolean(display?.tape)} trades={tradeHistory.recent} />
+            <HomeStrip nowMs={nowMs} trading={trading} tape={Boolean(display?.tape)} trades={tradeHistory.recent} />
           </TopCoins>}
           <div className={styles.body}>
             <span className="vh" ref={announcement} role="status" />

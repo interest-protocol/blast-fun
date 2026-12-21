@@ -1,3 +1,4 @@
+import { TEST_SUI_COIN_TYPES } from "@blast/core/web/contracts/create.ts";
 import { coinPagePath, parseCoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
@@ -5,7 +6,7 @@ import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import type { UseSocialAccount } from "../use-social-account.ts";
 
 const LIMIT = 8;
-export type CoinVisit = Readonly<{ coinType: string | null; presaleId?: string | null; symbol: string | null; iconUrl: string | null }>;
+export type CoinVisit = Readonly<{ quoteType?: string | null; coinType: string | null; presaleId?: string | null; symbol: string | null; iconUrl: string | null }>;
 export type RecentCoin = Readonly<{ coinType: string; presaleId: string | null; symbol: string; iconUrl: string | null }>;
 export type Recents = Readonly<{ pin: string | null; coins: readonly RecentCoin[] }>;
 const EMPTY: Recents = { pin: null, coins: [] };
@@ -24,6 +25,9 @@ export function recentCoin(value: CoinVisit): RecentCoin | null {
   const symbol = value.symbol.trim().replace(/^\$/, "");
   const presaleId = value.presaleId ?? null;
   if (parsed?.kind !== "coin-type" || !symbol || symbol.length > 64) return null;
+  const quote = typeof value.quoteType === "string" ? parseCoinPageKey(value.quoteType) : null;
+  if (TEST_SUI_COIN_TYPES.includes(parsed.coinType) ||
+    (quote?.kind === "coin-type" && TEST_SUI_COIN_TYPES.includes(quote.coinType))) return null;
   if (presaleId !== null && (typeof presaleId !== "string" || !SUI_OBJECT_ID_PATTERN.test(presaleId))) return null;
   const icon = value.iconUrl;
   const iconUrl = typeof icon === "string" && icon.length <= 2048 && /^(https:\/\/|\/(?![\/\\]))/.test(icon) ? icon : null;
@@ -72,9 +76,12 @@ export function parseRecents(raw: string | null): Recents {
   }
 }
 
-type Action = { kind: "visit" | "pin"; coin: RecentCoin } | { kind: "remove"; type: string };
+type Action = { kind: "exclude"; ids: ReadonlySet<string> } | { kind: "visit" | "pin"; coin: RecentCoin } | { kind: "remove"; type: string };
 
 export function updateRecents(state: Recents, action: Action): Recents {
+  if (action.kind === "exclude") {
+    return ordered(state.coins.filter(coin => !action.ids.has(coin.presaleId ?? coin.coinType)), state.pin);
+  }
   const type = action.kind === "remove" ? action.type : action.coin.coinType;
   const rest = state.coins.filter(coin => coin.coinType !== type);
   if (action.kind === "remove") return ordered(rest, state.pin);

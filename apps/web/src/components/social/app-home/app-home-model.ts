@@ -153,7 +153,7 @@ function pick<T>(value: unknown, choices: readonly T[], fallback: T): T {
 /** Trending's sort is a short word (`"gainers"`); anything else reads as the default. */
 const SORT = /^[a-z0-9]{1,12}$/i;
 /** The List headers that sort without a Filters chip; any other word in `headerSort` is ignored. */
-const HEADER_ONLY_SORTS: ReadonlySet<string> = new Set(["holders", "tx", "net", "top10", "dev"]);
+const HEADER_ONLY_SORTS: ReadonlySet<string> = new Set(["volume", "holders", "tx", "net", "top10", "dev"]);
 /**
  * A set lane chip's value: a whole number (`"5"`, `"25000"`; a desktop market cap of `1B` is
  * `"1000000000"`). Any is the chip left out.

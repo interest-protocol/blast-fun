@@ -19,7 +19,7 @@ export function saleReplay({ p, t }: { p: CardOwner; t: SmartMoneyFill }, label:
     sale: { identity: label, result, description, cost: Number(t.costUsd), proceeds: Number(t.usd) },
     coin: { symbol: t.symbol, icon: t.icon }, line, marks: [], endMs: t.timestampMs,
     total: t.profitUsd!, returnText: t.returnPct == null ? null : (Number(t.returnPct) > 0 ? "+" : "") + Number(t.returnPct).toFixed(2) + "%",
-    note: [line.length ? "Price · 1h" : null, board].filter(Boolean).join(" · "),
+    note: board,
     facts: [["Cost", money(t.costUsd, false)], ["Sold", money(t.usd, false)], ["Realized", result]],
   };
 }

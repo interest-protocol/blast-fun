@@ -13,7 +13,7 @@ export type PnlReplay = Readonly<{
   sale?: Readonly<{ identity: string; result: string; description: string; cost: number; proceeds: number }>;
   callsign: string;
   avatar?: string | null;
-  /** "Open", "Closed", "7 days"… the chip under the callsign. */
+  /** "Open", "Closed", "7 days"… the status beside the coin or portfolio. */
   status: string;
   endMs: number;
   coin?: Readonly<{ symbol: string; icon?: string | null }>;
@@ -53,6 +53,13 @@ export function signedPct(value: number) {
   return (rounded > 0 ? "+" : rounded < 0 ? "−" : "") + Math.abs(rounded).toLocaleString("en-US") + "%";
 }
 
+/** A sub-cent move can still have a visible percentage on a small position. */
+function tradePercentageTone(kind: PnlReplay["kind"], text: string | null): ReplayFrame["tone"] {
+  if (kind !== "trade") return null;
+  if (text?.startsWith("+")) return "up";
+  return text && /^[−-]/.test(text) ? "down" : null;
+}
+
 /** Where the head is at `progress` (0…1 of the replay time), and the figures it reads there. */
 export function replayFrame(replay: PnlReplay, progress: number): ReplayFrame {
   const { line } = replay;
@@ -78,13 +85,14 @@ export function replayFrame(replay: PnlReplay, progress: number): ReplayFrame {
   const profit = lerp(a.pnl, b.pnl, k);
   const pct = a.pct === null || b.pct === null ? null : lerp(a.pct, b.pct, k);
   const figure = end ? pnlFigure(replay.total) : pnlFigure(profit.toFixed(2));
+  const displayPct = end ? replay.returnText : pct === null ? null : signedPct(pct);
   const approx = replay.approximate ? "≈\u00a0" : "";
   return {
     x: (at - first.at) / span,
     value,
     pnl: approx + figure.text,
-    tone: figure.tone,
-    pct: end ? replay.returnText : pct === null ? null : signedPct(pct),
+    tone: figure.tone ?? tradePercentageTone(replay.kind, displayPct),
+    pct: displayPct,
     tag: replay.kind === "trade" ? shortDollars(value) : approx + pnlFigure(value.toFixed(2), false, true).text,
     shown: replay.marks.filter(mark => mark.at <= at).length,
   };

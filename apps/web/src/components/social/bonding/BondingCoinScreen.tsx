@@ -15,7 +15,7 @@ import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.t
 import { useCreatorRewards } from "./creator-rewards.ts";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { checkStatsOf, type CheckDev, type CheckSource } from "./coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
@@ -775,7 +775,7 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
     <CoinPageWallet />
     {!compact && <>
       <Identity page={page} view={view} details={details} verified={verified} compact={false} />
-      {page.confirmed && <RecentCoins coinType={view.identity.coinType} symbol={view.identity.symbol}
+      {page.confirmed && <RecentCoins coinType={view.identity.coinType} quoteType={view.identity.quoteType} symbol={view.identity.symbol}
         iconUrl={view.identity.iconUrl || details?.iconUrl || null} />}
     </>}
     {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<ButtonLink href={`/coin/${page.launchId}`}>Reload</ButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
@@ -1035,7 +1035,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
       </section> : pressure;
   if (!chart) return <>{price}{overview}{activity}</>;
   return <CoinTerminal identity={identity} metadata={metadata} price={price} foot={foot}
-    recentCoins={<RecentCoins tabs coinType={view.identity.coinType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} />}
+    recentCoins={<RecentCoins tabs coinType={view.identity.coinType} quoteType={view.identity.quoteType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} />}
     returns={returns} chart={chart} overview={overview} activity={activity} />;
 }
 
@@ -1529,12 +1529,14 @@ function LegacyPhoneChecks({ show, ...props }: LegacyCheckProps & Readonly<{ sho
   return usePhoneLayout() && show ? <LegacyChecks {...props} /> : null;
 }
 
-/** Only graduated Blast coins have the linked-wallet checks and holder map. */
-function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps) {
-  return graduated ? {
-    verdict: <LegacyCheckVerdict {...props} />, checks: <LegacyChecks {...props} />,
-    holderMap: { coinType: props.coinType, expected: null, units: props.units, dev: null },
-  } : {};
+/** A listed coin can have tracked balances without Blast launch checks. */
+function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps, major: boolean) {
+  const coin = coreCoin(props.coinType);
+  const tracked = !major && coin && "poolKey" in coin && !("holderCoverage" in coin && coin.holderCoverage === "untracked");
+  return {
+    ...(graduated ? { verdict: <LegacyCheckVerdict {...props} />, checks: <LegacyChecks {...props} /> } : {}),
+    holderMap: graduated || tracked ? { coinType: props.coinType, expected: null, units: props.units, dev: null } : undefined,
+  };
 }
 
 export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false }: Readonly<{
@@ -1560,8 +1562,8 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
     {promotion.mobile}
   </>;
   const mark = verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null;
-  const checkProps = { coinType, live, units: { symbol, decimals, iconUrl: logoUrl } };
-  const { holderMap, ...tradeChecks } = legacyCheckSlots(graduated, checkProps);
+  const checkProps = { coinType, live, units: { symbol, decimals, iconUrl: logoUrl, circulating: homeMarket.supply?.atoms } };
+  const { holderMap, ...tradeChecks } = legacyCheckSlots(graduated, checkProps, major);
   return <CoinOpenedAtProvider key={coinType}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <PageBack header />
     <CoinPageWallet />
@@ -1572,7 +1574,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
           <div className={styles.market}>
             <ChartMarketCapSupply value={homeMarket.supply}>
               <PoolTerminal venue={venue} streamed={live.stats} streamJoining={live.joining}
-                recentCoins={<RecentCoins tabs coinType={coinType} iconUrl={logoUrl} symbol={symbol} />}
+                recentCoins={<RecentCoins tabs coinType={coinType} quoteType={quote.coinType} iconUrl={logoUrl} symbol={symbol} />}
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
                 price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: livePriceCursor(price),
                   showCurrency: false, activity: <TradeHeadline activity={cue} /> }}

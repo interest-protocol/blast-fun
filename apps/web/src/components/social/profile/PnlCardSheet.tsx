@@ -80,7 +80,7 @@ function PublicCardSheet({ card, onClose }: CardProps) {
   const [attempt, retry] = useState(0);
   const filename = "blast-pnl-" + card.callsign + ".png";
   const { image, failed } = usePnlCardImage(card, null, filename + "#" + attempt, filename);
-  const title = "@" + card.callsign + " · PnL card";
+  const title = (card.address ?? "@" + card.callsign) + " · PnL card";
   return <KitSheet open={open} onOpenChange={setOpen} onOpenChangeComplete={next => { if (!next) onClose(); }}>
     <KitSheetPopup formLayout={phone ? "sheet" : "wideDialog"}>
       {phone ? <KitSheetHeader title={title} /> : <KitDialogHeader title={title} />}

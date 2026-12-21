@@ -139,15 +139,9 @@ export function shownRows(tab: keyof typeof SHOW_MORE, presses: number): number 
   return SHOW_MORE[tab].first + presses * SHOW_MORE[tab].step;
 }
 
-/**
- * The Trending table's headers that pick a sort: the window's change is Gainers, Volume is Trending
- * (Trending ranks by the window's volume), Market cap is Market cap. Newest stays chip-only. A header
- * and its chip are one control: either one picks the sort. Trending and Market cap read that order
- * from the server; Gainers, Holders, Trades and the trader stats read Trending's order and rank it in
- * the browser (the read has no such order). Those have no Filters chip.
- */
+/** The daily default mixes gain and volume, so it has no single sorted column. */
 export const HEADER_SORTS = {
-  c1: "gainers", vol: "trending", mc: "marketCap", hold: "holders", tx: "tx", net: "net", top10: "top10", dev: "dev",
+  c1: "gainers", vol: "volume", mc: "marketCap", hold: "holders", tx: "tx", net: "net", top10: "top10", dev: "dev",
 } as const satisfies Partial<Record<TrendingColumn, string>>;
 export type HeaderSortColumn = keyof typeof HEADER_SORTS;
 
@@ -156,15 +150,15 @@ export function headerOfSort(sort: string): HeaderSortColumn | null {
   return (Object.keys(HEADER_SORTS) as HeaderSortColumn[]).find((key) => HEADER_SORTS[key] === sort) ?? null;
 }
 
-/** A header press: its sort, or back to Trending (the Volume header) when that sort is already on. */
+/** A header press: its sort, or back to Trending when that sort is already on. */
 export function sortOfHeader(sort: string, key: HeaderSortColumn): string {
   return HEADER_SORTS[key] === sort ? "trending" : HEADER_SORTS[key];
 }
 
 /**
- * A List header press, as the two stored choices. A header that is a chip (Gainers, Trending, Market
+ * A List header press, as the two stored choices. A header that is a chip (Gainers, Market
  * cap) picks that chip, as Filters do, and clears a header's own sort; a second press goes back to
- * Trending. A header-only sort (Holders, Trades, Net, Top 10, Dev) sets the List's own sort and leaves
+ * Trending. A header-only sort (Volume, Holders, Trades, Net, Top 10, Dev) sets the List's own sort and leaves
  * the chip as it was; a second press clears it, back to the chip's order.
  */
 export function headerPress(sort: string, headerSort: string | null, key: HeaderSortColumn): Readonly<{ sort?: string; headerSort: string | null }> {

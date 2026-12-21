@@ -1567,6 +1567,7 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   await home.row("MOON").waitFor();
   await page.locator('[data-header-balance="ready"]').waitFor({ timeout: 30_000 });
   await openQuickBuySettings(page);
+  assert.deepEqual(await pop.locator(".k-actions").getByRole("button").allTextContents(), ["Done"]);
   await pop.getByRole("radio", { name: "50% of your SUI, 70.05 SUI", exact: true }).click();
   await pop.waitFor({ state: "hidden" });
   await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 70.05 SUI", "the action shows 70.05 SUI");

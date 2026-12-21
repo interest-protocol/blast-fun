@@ -212,14 +212,15 @@ function ProfileOverview({ profile, data, nowMs, loading, concealed }: Readonly<
 }>) {
   const { own, hidden = false, pnl = { status: "none" } } = data;
   return (
-  <PnlCardDialog value={props => <CardSheet {...props} avatar={profile.avatar_url} publicOnly={!own || !!data.preview} />}>
+  <PnlCardDialog value={props => <CardSheet {...props} avatar={props.card.address ? null : profile.avatar_url} publicOnly={!!props.card.address || !own || !!data.preview} />}>
     <div hidden={concealed} className={styles.overview}>
       <ProfileTabs
         key={profile.callsign}
         callsign={profile.callsign}
         crewCard={!own && !loading ? <ProfileCrewCard callsign={profile.callsign} own={false} /> : null}
         publicTrading={!profile.private && profile.portfolio_public}
-        record={snapshot => <ProfileRecordCard onClaim={openProfileTool} period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={snapshot} retry={data.retryPnl} />}
+        record={(snapshot, pinned) => <ProfileRecordCard onClaim={openProfileTool} period={pinned ?? data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={snapshot} retry={data.retryPnl} />}
+        period={data.period}
         trades={{ pnl, hidden, avatar: profile.avatar_url }}
         preview={data.preview}
         holdings={holdingsFor(profile, data, pnl)}

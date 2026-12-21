@@ -8,7 +8,7 @@ const card = { callsign: "nova", figures: PROFILE_PNL.totals };
 
 test("portfolio artwork uses the actual signed result and the supplied valuation line", () => {
   const svg = pnlCardSvg({ ...card, returnText: "−18.5%", values: [250, 210, 220, 180] });
-  for (const text of ["PORTFOLIO", "−18.5%", "−$170.00", "@nova", "#FF6B7E", 'width="1200" height="675"', 'stroke="#FF4C98"']) assert.ok(svg.includes(text));
+  for (const text of ["PORTFOLIO", "−18.5%", "−$170.00", "@nova", "#FF6B7E", 'width="1200" height="675"', 'stroke="#FF6B7E"']) assert.ok(svg.includes(text));
   assert.doesNotMatch(svg, />BUY<|>SELL</);
   assert.throws(() => pnlCardSvg({ ...card, figures: { ...card.figures, total_usd: null } }), /incomplete/);
   assert.equal(canCreatePnlCard({ ...card.figures, realized_usd: null }), false);
@@ -103,4 +103,14 @@ test("coin identity survives export, including closed positions and unavailable 
   blocked = true;
   assert.equal((await pnlCardPng(remote)).type, "image/png");
   assert.match(exported(), /text-anchor="middle"[^>]*>L<\/text>/, "an unavailable icon does not prevent sharing a closed loss");
+});
+
+test("a wallet coin card names the public address and selected period on both surfaces", () => {
+  const asset = PROFILE_PNL.assets[0]!;
+  const wallet = { ...card, address: "0xaaaa…bbbb", wallet: true, asset, figures: asset, days: 30 as const, period: "Since launch" as const };
+  const svg = pnlCardSvg(wallet);
+  assert.match(svg, />30D</);
+  assert.match(svg, />0xaaaa…bbbb</);
+  assert.doesNotMatch(svg, /@nova|Since launch/);
+  assert.equal(pnlCardDescription(wallet), "0xaaaa…bbbb · $KSTL · 30 days · +$80.00");
 });

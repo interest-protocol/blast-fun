@@ -28,7 +28,7 @@ const ZERO = 0n;
 
 function LinksBody({ read, units }: Readonly<{ read: LinksRead; units: LinkedUnits }>) {
   const sources = read.distributions;
-  if (!sources) return <Ownership read={read} units={units} />;
+  if (!sources || (read.links?.balanceHistory === "snapshot" && !sources.snapshot && !sources.failed)) return <Ownership read={read} units={units} />;
   return <MapViews key={sources.coin} sources={sources} read={read} units={units} />;
 }
 
