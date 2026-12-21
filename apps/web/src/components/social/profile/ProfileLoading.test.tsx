@@ -25,12 +25,13 @@ test("the owner route skeleton reserves the counts and the portfolio without inv
   assert.match(html, /followers/);
   assert.match(html, /following/);
   assert.doesNotMatch(html, /Season Zero.*Crew/);
-  // The owner opens on Positions, with all five sections reserved.
+  // The owner opens on Positions and has a reserved Orders tab.
   assert.match(html, /aria-busy="true" aria-label="Loading positions" class="k-sk-list"/);
   assert.match(html, /aria-label="Search positions"[^>]*disabled/);
   assert.doesNotMatch(html, /Reading positions/);
   assert.match(html, /href="#theses"/);
-  assert.equal(html.match(/role="tab"/g)?.length, 5);
+  assert.equal(html.match(/role="tab"/g)?.length, 6);
+  assert.match(html, />Orders</);
   assert.doesNotMatch(html, /Presale calls|Created|Backed/);
 });
 
@@ -38,5 +39,5 @@ test("the owner route skeleton reserves the counts and the portfolio without inv
 test("unknown ownership never invents owner controls or a private-account denial", () => {
   const html = renderToStaticMarkup(<AppRouterContext value={router}><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><SocialViewerProvider signedIn sessionPending><ProfileView nowMs={0} profile={{ ...profile, private: true }} /></SocialViewerProvider></PresetPrefsProvider></AppRouterContext>);
   assert.match(html, /aria-label="Loading profile"/);
-  assert.doesNotMatch(html, /This account is private|>Edit<|>Invites<|>Settings</);
+  assert.doesNotMatch(html, /This account is private|>Edit<|>Invites<|>Settings<|>Orders</);
 });
