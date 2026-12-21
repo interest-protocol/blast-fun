@@ -1,3 +1,4 @@
+import { assertReadOnlyStatement } from "@blast/core/modules/database/transaction.ts";
 import { indexedMonth, indexedRecent } from "./indexed-month.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import assert from "node:assert/strict";
@@ -354,6 +355,7 @@ test("the indexed month requires a contiguous owner range, correct payer and com
   const ms = Date.parse(tx().effects.timestamp);
   const position = { checkpoint: "42", ordinal: "1", proof: tx(), through_cp: "50", finished: "41", floor_cp: "0" };
   const read = (...rows: object[]) => indexedMonth({ read: async (sql: string, values: readonly unknown[]) => {
+    assertReadOnlyStatement(sql);
     assert.match(sql, /chain_read_v1.wallet_route_live/);
     assert.deepEqual(values, [address, 49, 3601]);
     return { rows };
@@ -391,7 +393,8 @@ test("the indexed month requires a contiguous owner range, correct payer and com
 test("recent reads stop before a split checkpoint, and never certify gaps or dense first blocks", async () => {
   const ms = Date.parse(tx().effects.timestamp);
   const position = { checkpoint: "42", ordinal: "1", proof: tx(), through_cp: "50", finished: "41", floor_cp: "0" };
-  const read = (...rows: object[]) => indexedRecent({ read: async (_sql: string, values: readonly unknown[]) => {
+  const read = (...rows: object[]) => indexedRecent({ read: async (sql: string, values: readonly unknown[]) => {
+    assertReadOnlyStatement(sql);
     assert.deepEqual(values, [address, 49, 51]);
     return { rows };
   } } as unknown as ReadableDatabase, address, 49, ms + 100);
