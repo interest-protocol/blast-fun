@@ -1144,6 +1144,7 @@ test("coin preview groups matching history and trade amounts apart from holder s
 
 test("Home shows the graduation warning even with no Top 10 or linked-wallet response", async t => {
   const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const { PreviewRisk } = await import("../../../social/app-home/desktop/PreviewRisk.tsx");
   const { COIN_FIXTURE, curvePoolBody } = await import("../../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts");
   const { coinType, launchId } = COIN_FIXTURE;
   const body = curvePoolBody("live", Date.now());
@@ -1162,9 +1163,10 @@ test("Home shows the graduation warning even with no Top 10 or linked-wallet res
     return Response.json(body);
   });
   const row = { launch_id: launchId, lifecycle: "live", top_holders: { holders: [], share_bps: null } };
-  const coin = { ...priced, kind: "graduating" as const, address: coinType, preview: { row }, stats: undefined };
+  const coin = { ...priced, kind: "graduating" as const, address: coinType, stats: undefined };
   await act(async () => root.render(withQueryClient(client,
-    <DesktopCoinRow coin={coin} lane="graduating" pop={{ id: 1, side: "sell", usd: "3.08" }} quickBuy={null} onQuickBuy={() => {}} />,
+    <DesktopCoinRow coin={coin} lane="graduating" holderRisk={<PreviewRisk coin={coin} row={row} />}
+      pop={{ id: 1, side: "sell", usd: "3.08" }} quickBuy={null} onQuickBuy={() => {}} />,
   )));
   assert.equal(requests.mock.callCount(), 0);
   const trigger = container.querySelector(".k-qb")!;
@@ -1172,7 +1174,7 @@ test("Home shows the graduation warning even with no Top 10 or linked-wallet res
   await hover();
   assert.ok(container.querySelector('[data-level="Checking…"]'));
   await act(() => trigger.dispatchEvent(testEvent("pointerout", { pointerType: "mouse", relatedTarget: container })));
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
+  await waitFor(() => !container.querySelector("[data-level]"), "closed preview");
   assert.equal(requests.mock.callCount(), 0, "passing over a row does not start a read");
   await hover();
   const risk = () => container.querySelector('[data-level="Extreme"]');
@@ -1187,13 +1189,13 @@ test("Home shows the graduation warning even with no Top 10 or linked-wallet res
 });
 
 test("Home uses the coin page bands and never grades the Dev sold sort value as a share", async () => {
-  const { previewChecks } = await import("../../../social/app-home/desktop/use-preview-risk.ts");
+  const { previewChecks } = await import("../../../social/app-home/desktop/preview-checks.ts");
   const { judgedChecks } = await import("../../../social/bonding/coin-risk.ts");
   const row = { launch_id: null, lifecycle: "migrated", top_holders: { holders: [], share_bps: null } };
   const dev = { text: "Dev sold", sold: true, value: 10_001, say: "The dev has sold" } as const;
   const grade = (value: number, old = false, sales = { devBoughtBps: "500", devSoldBps: "100" }) => judgedChecks(previewChecks({
-    ...priced, stats: { dev, top10: { text: "share", value, old: old || undefined, say: "Top 10" } },
-    preview: { row, health: { devBps: 100, devSold: true, old, ...sales } },
+    coin: { ...priced, stats: { dev, top10: { text: "share", value, old: old || undefined, say: "Top 10" } } },
+    row, health: { devBps: 100, devSold: true, old, ...sales },
   }), "none").level;
   assert.equal(grade(830), "ok");
   assert.equal(grade(2500), "watch");
@@ -1202,8 +1204,8 @@ test("Home uses the coin page bands and never grades the Dev sold sort value as 
   assert.equal(grade(830, false, { devBoughtBps: "500", devSoldBps: "300" }), "risk");
   assert.equal(grade(830, false, { devBoughtBps: "20", devSoldBps: "15" }), null);
   const missingShare = previewChecks({
-    ...priced, stats: { dev, top10: { text: "8.3%", value: 830, say: "Top 10" } },
-    preview: { row, health: { devBps: null, devSold: true } },
+    coin: { ...priced, stats: { dev, top10: { text: "8.3%", value: 830, say: "Top 10" } } },
+    row, health: { devBps: null, devSold: true },
   });
   assert.equal(judgedChecks(missingShare, "none").level, null);
 });

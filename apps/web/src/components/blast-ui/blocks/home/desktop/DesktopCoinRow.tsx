@@ -11,8 +11,7 @@ import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
-import { usePreviewRisk } from "#web/components/social/app-home/desktop/use-preview-risk.ts";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import { SPOKEN_WINDOW } from "#web/lib/home-window.ts";
 import { ScheduleIcon } from "../../../kit/icons.tsx";
@@ -40,6 +39,7 @@ export type DesktopLaneKey = "new" | "graduating" | "graduated";
 
 export type DesktopCoinRowProps = Readonly<{
   coin: DesktopCoin;
+  holderRisk?: ReactNode;
   /** The lane it sits in: New shows the age; Graduated draws the line row with its chart and chevron. */
   lane: DesktopLaneKey;
   /** The footer's quick-buy amount; null hides the bolt (the pay coin's own row). */
@@ -57,7 +57,7 @@ export type DesktopCoinRowProps = Readonly<{
 /**
  * A desktop Home lane row (`CoinRow`). The quick buy floats in on hover or keyboard focus (kit.css).
  */
-export function DesktopCoinRow({ coin, lane, quickBuy, quickSell, busy = false, onQuickBuy, pop, arrival }: DesktopCoinRowProps) {
+export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, busy = false, onQuickBuy, pop, arrival }: DesktopCoinRowProps) {
   const holderId = useId();
   const [preview, setPreview] = useState(false);
   const before = useBefore(coin, coin.tick ?? 0);
@@ -70,7 +70,7 @@ export function DesktopCoinRow({ coin, lane, quickBuy, quickSell, busy = false, 
   return (
     <HoverTip say={coin.name} open={preview} onOpenChange={(open, { reason }) => {
       if (reason === "escape-key") setPreview(open);
-    }} detail={<CoinDetails coin={coin} holderId={holderId} />}>
+    }} detail={<CoinDetails coin={coin} holderId={holderId} holderRisk={holderRisk} />}>
       <div className={clsx("k-qb", quickBuy && tradeStyles.dock, quickSell && tradeStyles.row)} data-t={coin.symbol}
         onPointerEnter={(event) => { if (event.pointerType === "mouse") setPreview(true); }}
         onPointerLeave={() => setPreview(false)}
@@ -136,14 +136,11 @@ function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
  */
 function CoinRow({ holderId, pop, coin, before, tick, arrived, lane, firstBuy }: RowProps & Readonly<{ holderId?: string; pop?: TradePop | null; firstBuy?: FirstBuyPress }>) {
   const graduated = lane === "graduated";
-  const trading = tradingDescription(coin, pop);
-  const describedBy = holderId && trading ? `${holderId}-trading ${holderId}` : holderId;
   const progress = progressLead(lane === "graduating" || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy);
   return (
     <div className={clsx("k-row lr2", styles.row, arrived)} data-first-buy={firstBuy ? true : undefined}>
       <TradeFlash pop={pop} />
-      <Link destinationSymbol={coin.symbol} aria-describedby={describedBy} aria-description={previewDescription(coin, trading)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
-      {holderId && trading && <span hidden id={`${holderId}-trading`}>{trading}</span>}
+      <PreviewLink coin={coin} lane={lane} pop={pop} holderId={holderId} />
       <span className={styles.tile} data-coin-tile="">
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {coin.verified || coin.verifiedCommunity ? <span className={styles.verified} data-coin-check=""><VerifiedMark community={coin.verifiedCommunity} href={coin.href} size="s" tip /></span> : null}
@@ -198,7 +195,7 @@ function periodHeading(period: string) {
   return `Last ${windows[period] ?? period}`;
 }
 
-function CoinDetails({ coin, holderId }: { coin: DesktopCoin; holderId: string }) {
+function CoinDetails({ coin, holderId, holderRisk }: { coin: DesktopCoin; holderId: string; holderRisk?: ReactNode }) {
   const { activity, stats, priceUsd } = coin;
   const dev = stats?.dev && !stats.dev.none ? stats.dev : null;
   const holders = !coin.presale || coin.holders != null || activity?.largest || dev;
@@ -209,7 +206,7 @@ function CoinDetails({ coin, holderId }: { coin: DesktopCoin; holderId: string }
       <h3><PeopleIcon />Holder snapshot</h3>
       {coin.holders != null && <div>Holders<b>{coin.holders.toLocaleString("en-US")}</b></div>}
       {activity?.largest && <div>Largest wallet<b>{activity.largest}</b></div>}
-      {!coin.presale && <Concentration key={coin.address} coin={coin} />}
+      {!coin.presale && (holderRisk ?? <HolderRisk level="Unrated" share={stats?.top10} />)}
       {dev && <div>Dev<b>{dev.sold ? "Sold" : dev.text}{dev.old && " · old"}</b></div>}
     </section>}
   </>;
@@ -252,6 +249,15 @@ function FlowDetails({ activity }: { activity: NonNullable<DesktopCoin["activity
   </>;
 }
 
+function PreviewLink({ coin, lane, pop, holderId }: Pick<DesktopCoinRowProps, "coin" | "lane" | "pop"> & { holderId?: string }) {
+  const trading = tradingDescription(coin, pop);
+  const describedBy = holderId && trading ? `${holderId}-trading ${holderId}` : holderId;
+  return <>
+    <Link destinationSymbol={coin.symbol} aria-describedby={describedBy} aria-description={previewDescription(coin, trading)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
+    {holderId && trading && <span hidden id={`${holderId}-trading`}>{trading}</span>}
+  </>;
+}
+
 function tradingDescription({ activity }: DesktopCoin, pop: DesktopCoinRowProps["pop"]) {
   const flow = activity?.flow;
   return [
@@ -272,8 +278,12 @@ function previewDescription({ activity, stats }: DesktopCoin, trading: string) {
   ].filter(Boolean).join(". ");
 }
 
-function Concentration({ coin }: Pick<DesktopCoinRowProps, "coin">) {
-  const { level, warning, atGraduation, share = coin.stats?.top10 } = usePreviewRisk(coin);
+export function HolderRisk({ level, warning, atGraduation, share }: Readonly<{
+  level: string;
+  warning?: Readonly<{ label: string; value: string }>;
+  atGraduation?: boolean;
+  share?: NonNullable<DesktopCoin["stats"]>["top10"];
+}>) {
   return <>
     <div>Holder risk<b className={styles.risk} data-level={level}>{level}</b></div>
     {warning && <div>

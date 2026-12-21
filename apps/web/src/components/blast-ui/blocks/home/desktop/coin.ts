@@ -1,5 +1,3 @@
-import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import type { TraderHealth } from "#web/components/social/app-home/trader-stats.ts";
 import { saleRaiseWords, type SaleRaise } from "../sale-raise.ts";
 import type { SellReturn } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { sellReturnLabel } from "../../../sell-return.ts";
@@ -27,11 +25,6 @@ export type DesktopCoin = Readonly<{
   name: string;
   /** The full coin type, copied whole by the row's copy control. */
   address: string;
-  /** Only the live list supplies the source for on-demand risk checks. */
-  preview?: Readonly<{
-    row: Pick<AppHomeCoin, "launch_id" | "creator" | "top_holders" | "lifecycle">;
-    health?: TraderHealth;
-  }>;
   logo: string | null;
   kind: "bonding" | "graduating" | "graduated";
   /** The bonding curve's fill, 0 to 100; null once graduated. */
