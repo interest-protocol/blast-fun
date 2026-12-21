@@ -11,7 +11,7 @@ import { EmptyState } from "../../EmptyState.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
 import { Seg } from "../../kit/Seg.tsx";
-import { SkeletonRegion, SkeletonText } from "../../Skeleton.tsx";
+import { SkeletonBox, SkeletonRegion, SkeletonText } from "../../Skeleton.tsx";
 import toolbar from "../../kit/Toolbar.module.css";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { receiptDay, utc } from "./wallet-research.ts";
@@ -75,9 +75,12 @@ function readyTotals(pnl: RecordProps["pnl"]) {
   return pnl.totals;
 }
 
-export function WalletFiguresSkeleton({ label }: Readonly<{ label: string }>) {
+export function WalletFiguresSkeleton({ label, period = "all" }: Readonly<{ label: string; period?: ResearchPeriod }>) {
   return <SkeletonRegion label={label} className={styles.summary}>
-    <div className={styles.headline}><SkeletonText>00000000</SkeletonText></div>
+    <div className={styles.performance}>
+      <div className={styles.headline}><SkeletonText>000000</SkeletonText></div>
+      {period !== "all" && <div className={styles.chart}><SkeletonBox className={styles.pendingChart} /></div>}
+    </div>
     <div className={styles.split}>
       <SkeletonText>0000000 000000</SkeletonText>
       <SkeletonText>000000000 000000</SkeletonText>
@@ -86,7 +89,7 @@ export function WalletFiguresSkeleton({ label }: Readonly<{ label: string }>) {
 }
 
 function WalletFigures({ period, pnl, start, daily, failed }: RecordProps) {
-  if (!pnl) return failed ? <span role="status">History unavailable</span> : <WalletFiguresSkeleton label="Loading wallet PnL" />;
+  if (!pnl) return failed ? <span role="status">History unavailable</span> : <WalletFiguresSkeleton period={period} label="Loading wallet PnL" />;
   const estimate = period === "all" && !failed ? pricedTotals(pnl) : null;
   const totals = estimate?.totals ?? readyTotals(pnl);
   if (!totals) return <span role="status">{failed ? "History unavailable" : coverage(pnl)}</span>;

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { HistoryIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { PendingStatus } from "#web/components/blast-ui/Skeleton.tsx";
-import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
+import { ReceiptSkeleton } from "#web/components/blast-ui/blocks/profile/ReceiptSkeleton.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { InfoIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -169,7 +169,7 @@ function receiptsLoaded({ direct, routes, combined }: ReturnType<typeof useRecei
 }
 
 function PendingReceipts({ label, hasTrades }: { label: string; hasTrades: boolean }) {
-  return hasTrades ? <PendingStatus label={label} /> : <SkeletonRows label={label} count={3} />;
+  return hasTrades ? <PendingStatus label={label} /> : <ReceiptSkeleton label={label} />;
 }
 
 function useSource(props: Props) {

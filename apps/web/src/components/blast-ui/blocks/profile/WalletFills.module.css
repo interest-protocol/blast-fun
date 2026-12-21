@@ -35,6 +35,9 @@
 .value span { overflow-wrap: anywhere; }
 .filters { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
 .filters > span { min-width: 0; max-width: 14rem; }
+.pendingSource { width: 10rem; height: 2.75rem; }
+.pendingCoin { width: 6.5rem; height: 2.75rem; }
+.pendingReceipts { width: 100%; }
 .controls { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .25rem; }
 .controls:not(:empty) { margin-bottom: .5rem; }
 

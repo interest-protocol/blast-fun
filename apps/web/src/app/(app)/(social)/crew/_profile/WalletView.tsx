@@ -15,6 +15,7 @@ import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
+import { ReceiptSkeleton } from "#web/components/blast-ui/blocks/profile/ReceiptSkeleton.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { PositionList, PositionListSkeleton } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
@@ -120,7 +121,7 @@ function PublicCalls({ address, nowMs }: Pick<RecordProps, "address" | "nowMs">)
 }
 
 function TradePanel({ address, nowMs, period, pnl, start, failed, pin }: Pick<PanelProps, "pin" | "address" | "nowMs" | "period" | "pnl" | "start" | "failed">) {
-  if (!pnl && !failed) return <SkeletonRows label="Loading trades" count={3} />;
+  if (!pnl && !failed) return <ReceiptSkeleton pendingSource />;
   if (period !== "all" && start == null) return <ProfileListNote>Trade period unavailable.</ProfileListNote>;
   return <>
     {!pnl?.wallet_sync.checkpoint && <ProfileListNote>Latest activity · PnL cutoff unavailable</ProfileListNote>}

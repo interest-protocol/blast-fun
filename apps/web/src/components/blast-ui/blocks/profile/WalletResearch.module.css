@@ -10,7 +10,8 @@ button.card.card { display: grid; height: auto; gap: .5rem; justify-items: start
 .summary summary, .extra summary { cursor: pointer; }
 .summary { gap: .25rem; }
 .summary summary:hover, .extra summary:hover { color: var(--ink); }
-.chart svg { display: block; width: 100%; height: 5rem; overflow: visible; }
+.chart svg, .pendingChart { display: block; width: 100%; height: 5rem; overflow: visible; }
+.pendingByline { display: flex; align-items: center; min-height: 2.75rem; }
 .tabs.tabs { gap: .5rem; justify-content: space-between; overflow-x: auto; min-height: 2.75rem; }
 .tabs.tabs [role="tab"] { min-width: 2.75rem; font-size: .9375rem; }
 .columns { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: .25rem; text-align: right; align-items: center; overflow-wrap: anywhere; }
@@ -63,7 +64,7 @@ button.card.card:hover, .positions a:hover { background: var(--raised); }
 @container profile (width < 46rem) {
   .performance { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
   .chart { flex: 1 1 7rem; min-width: 0; padding: 0; }
-  .chart svg { height: 2.5rem; }
+  .chart svg, .pendingChart { height: 2.5rem; }
 }
 
 /* Short tabs retain enough page height for the selected tab to stay under the pointer. */

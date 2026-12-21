@@ -10,6 +10,12 @@ test("wallet PnL reserves its total and split during a read and offers a retry o
   assert.match(pending, /aria-busy="true" aria-label="Loading wallet PnL"/);
   assert.match(pending, /class="headline"/);
   assert.match(pending, /class="split"/);
+  assert.doesNotMatch(pending, /pendingChart/);
+  for (const period of ["1w", "1m"] as const) {
+    const interval = renderToStaticMarkup(<WalletSummary {...props} period={period} failed={false} />);
+    assert.match(interval, /pendingChart/);
+    assert.doesNotMatch(interval, /Daily cumulative|<svg role="img"/);
+  }
   assert.doesNotMatch(pending, /Cutoff unavailable|Refresh|Try again/);
   const failed = renderToStaticMarkup(<WalletSummary {...props} failed />);
   assert.doesNotMatch(failed, /Loading wallet PnL/);
