@@ -79,8 +79,8 @@ export function WalletFiguresSkeleton({ label }: Readonly<{ label: string }>) {
   return <SkeletonRegion label={label} className={styles.summary}>
     <div className={styles.headline}><SkeletonText>00000000</SkeletonText></div>
     <div className={styles.split}>
-      <SkeletonText>Realized 000000</SkeletonText>
-      <SkeletonText>Unrealized 000000</SkeletonText>
+      <SkeletonText>0000000 000000</SkeletonText>
+      <SkeletonText>000000000 000000</SkeletonText>
     </div>
   </SkeletonRegion>;
 }

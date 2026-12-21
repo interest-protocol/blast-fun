@@ -142,7 +142,7 @@ test("a server-preloaded month waits for device visibility before showing figure
     return <>{summary}{panel}</>;
   }
   const html = renderToStaticMarkup(<QueryProvider client={client}><Preview /></QueryProvider>);
-  assert.match(html, /Reading trade period/);
+  assert.match(html, /aria-busy="true" aria-label="Loading trades"/);
   assert.doesNotMatch(html, /Realized|Daily PnL|Daily cumulative|Trade source/);
   assert.equal(client.getQueryCache().getAll().length, 1);
   client.clear();
