@@ -265,34 +265,38 @@ test("desktop: daily Top 10 drags and continues forward from #10 to #1", async t
   assert.deepEqual(await links.evaluateAll(items => items.map(item => item.firstElementChild?.textContent)),
     Array.from({ length: 10 }, (_, i) => "#" + (i + 1)));
   assert.doesNotMatch(await rankings.innerText(), /1m| buyers?| net/);
-  // Start without autoplay so even a slow first response leaves us at the first card.
-  const offset = () => rankings.evaluate(node => node.scrollLeft);
-  assert.equal(await offset(), 0);
-  const card = (await links.nth(1).boundingBox())!;
-  const x = card.x + card.width / 2;
-  const y = card.y + card.height / 2;
+  // Start still. Real input should wrap at both ends, including under reduced motion.
+  const cards = rankings.locator("[data-rank]");
+  const first = cards.first();
+  const origin = (await first.boundingBox())!;
+  const step = (await cards.nth(1).boundingBox())!.x - origin.x;
+  const x = origin.x + step * 1.5;
+  const y = origin.y + origin.height / 2;
   const home = page.url();
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x - card.width, y, { steps: 8 });
+  await page.mouse.move(x + step * 0.6, y, { steps: 8 });
   await page.mouse.up();
-  assert.ok(await offset() > card.width / 2, "mouse drag moves the strip");
+  const afterDrag = (await first.boundingBox())!.x;
+  assert.ok(Math.abs(afterDrag - origin.x - step * 0.6) < 2, "drag backwards past #1 without snapping");
   assert.equal(page.url(), home, "releasing a drag never opens a coin");
-  await rankings.evaluate(node => node.scrollTo({ left: node.scrollWidth, behavior: "instant" }));
+  const distance = Math.round(step * 21.6);
+  await page.mouse.wheel(distance, 0);
+  await page.waitForFunction(({ node, left }) => Math.abs(node.getBoundingClientRect().left - left) < 2,
+    { node: await cards.nth(1).elementHandle(), left: origin.x });
+  await page.mouse.wheel(-distance, 0);
+  await page.waitForFunction(({ node, left }) => Math.abs(node.getBoundingClientRect().left - left) < 2,
+    { node: await first.elementHandle(), left: afterDrag });
+  assert.equal(await links.count(), 10, "one focus target per coin across the seam");
+  const tenth = (await cards.last().boundingBox())!;
+  assert.ok(Math.abs(afterDrag - tenth.x - step) < 1, "#10 and #1 are adjacent");
+
   await setReducedMotion(false);
   await page.mouse.move(1, 1);
-  // Check visible cards, not the scroll offset. A rewind also passes through zero.
-  await page.waitForFunction(node => {
-    const bounds = node.getBoundingClientRect();
-    const ranks = Array.from(node.querySelectorAll("a")).filter(link => {
-      const box = link.getBoundingClientRect();
-      return box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
-    }).map(link => link.firstElementChild?.textContent);
-    return ranks.at(-2) === "#10" && ranks.at(-1) === "#1";
-  }, await rankings.elementHandle(), { timeout: 10_000 });
-  assert.equal(await links.count(), 10, "one focus target per coin across the seam");
-  const order = await links.evaluateAll(items => items.map(item => item.firstElementChild?.textContent));
-  assert.equal(new Set(order).size, 10);
-  assert.equal(order[order.indexOf("#10") + 1], "#1");
+  // Two short, consecutive advances must happen well inside the old 4s interval.
+  for (const advance of [8, 16]) {
+    await page.waitForFunction(({ node, left }) => node.getBoundingClientRect().left < left,
+      { node: await first.elementHandle(), left: afterDrag - advance }, { timeout: 1_500 });
+  }
   await setReducedMotion(true);
 });

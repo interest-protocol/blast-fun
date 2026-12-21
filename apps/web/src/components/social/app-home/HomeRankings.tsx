@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
-import { Suspense, use, useEffect, useState, useRef, type PointerEvent } from "react";
+import { Suspense, use, useEffect, useState } from "react";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 import { ListIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
@@ -49,36 +49,6 @@ function observeHomePaint() {
 
 type Rankings = Readonly<{ nowMs: number; trading: boolean; live: boolean }>;
 
-/** Native scrolling handles touch and trackpads. Capture a mouse only after
- * it moves so a click still lands on the link and a drag ends on the strip. */
-function useStripDrag() {
-  const start = useRef<{ id: number; x: number; left: number } | null>(null);
-  function down(event: PointerEvent<HTMLElement>) {
-    if (event.pointerType !== "mouse" || event.button !== 0 || !event.isPrimary) return;
-    if (event.target instanceof Element && event.target.closest("button")) return;
-    event.preventDefault();
-    start.current = { id: event.pointerId, x: event.clientX, left: event.currentTarget.scrollLeft };
-  }
-  function move(event: PointerEvent<HTMLElement>) {
-    const origin = start.current;
-    if (!origin || origin.id !== event.pointerId || !(event.buttons & 1)) return;
-    const node = event.currentTarget;
-    const delta = origin.x - event.clientX;
-    if (!node.hasPointerCapture(origin.id)) {
-      if (Math.abs(delta) < 5) return;
-      node.setPointerCapture(origin.id);
-      node.dataset.dragging = "";
-    }
-    node.scrollLeft = origin.left + delta;
-  }
-  function end(event: PointerEvent<HTMLElement>) {
-    if (start.current?.id !== event.pointerId) return;
-    start.current = null;
-    delete event.currentTarget.dataset.dragging;
-  }
-  return { onPointerDown: down, onPointerMove: move, onPointerUp: end, onPointerCancel: end, onLostPointerCapture: end };
-}
-
 export function HomeStrip({ topSeed, ...ranking }: Rankings & Pick<AppHomeScreenProps, "topSeed">) {
   useEffect(observeHomePaint, []);
   return <div className={styles.rankings}>
@@ -108,10 +78,8 @@ function HomeRankings({ trading, nowMs, live }: Rankings) {
   const shown = held?.leaders.length ? held : latest;
   if (held && !held.leaders.length && leaders.length) setHeld(latest);
   const hold = () => setHeld(shown);
-  const drag = useStripDrag();
-  const { strip, start } = useRankLoop(useReducedMotion());
+  const strip = useRankLoop(useReducedMotion(), shown.leaders.map(homeCoinKey).join("|"));
   return <nav aria-label="Top 10 trending coins" ref={strip} className={styles.rankStrip}
-    {...drag}
     onPointerEnter={hold}
     onPointerLeave={(event) => {
       if (!event.currentTarget.matches(":focus-within")) setHeld(null);
@@ -121,9 +89,7 @@ function HomeRankings({ trading, nowMs, live }: Rankings) {
       if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(":hover")) setHeld(null);
     }}>
       <PaidTrending until={shown.promoted} nowMs={Math.max(nowMs, page.promotionClock)}>
-        {shown.leaders.map((_, slot) => {
-          const index = (start + slot) % shown.leaders.length;
-          const coin = shown.leaders[index]!;
+        {shown.leaders.map((coin, index) => {
           const key = homeCoinKey(coin);
           return <Leader key={key} coin={coin} rank={index + 1} metrics={shown.metrics.get(key)} />;
         })}
@@ -152,7 +118,7 @@ function Leader({ coin, rank, metrics }: { coin: AppHomeCoin; rank: number; metr
   const figures = liveFigures(coin, { window: "24h", rank: metrics });
   const volume = figures.volume;
   const trades = windowTrades(coin, figures, "24h")?.total;
-  return <span className={styles.rankItem}>
+  return <span className={styles.rankItem} data-rank={rank}>
     <IntentLink href={homeCoinHref(coin) ?? coinPagePath(coin.coin_type)}>
       <span {...cardTiming}>#{rank}</span>
       <Tile size="sm" symbol={coin.symbol} toneKey={coin.coin_type} src={coin.icon_url} face decorative />

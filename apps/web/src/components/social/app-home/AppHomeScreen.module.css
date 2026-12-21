@@ -23,10 +23,11 @@
 @container (width < 40rem) { .rankStrip { --cards:2; } }
 .rankStrip {
   display:flex; align-items:center; overflow-x:auto; gap:.5rem; height:3.5rem;
-  scroll-snap-type:x mandatory; scrollbar-width:none; white-space:nowrap; overscroll-behavior-x:contain; user-select:none;
+  scrollbar-width:none; white-space:nowrap; overscroll-behavior-x:contain; user-select:none;
 }
-.rankStrip[data-dragging] { scroll-snap-type:none; }
-.rankItem { position:relative; flex:0 0 calc((100% + .5rem) / var(--cards, 5) - .5rem); scroll-snap-align:start; height:100%; min-width:0; }
+.rankStrip[data-loop] { overflow:clip; touch-action:pan-y pinch-zoom; }
+.rankStrip[data-dragging] { cursor:grabbing; }
+.rankItem { position:relative; flex:0 0 calc((100% + .5rem) / var(--cards, 5) - .5rem); height:100%; min-width:0; }
 [data-blast-ui] .rankItem > button { position:absolute; inset:.25rem .5rem auto auto; }
 .rankEmpty { display:flex; gap:.5rem; align-items:center; }
 .rankEmpty svg { width:1rem; height:1rem; }
