@@ -128,14 +128,20 @@ test("the same wallet keeps its role across incoming, returned and onward paymen
   assert.equal(walletRoles({ tiers, rows }, b).get(b)?.tone, "developer");
 });
 
-test("one-way group payments distinguish sender and recipient without assigning a direction to mutual holders", () => {
+test("only distinct payments back to the same counterparty get a two-way role", () => {
   const tiers = new Map([[a, 0], [b, 0]] as const);
   const roles = walletRoles({ tiers, rows: [send(a, b)] }, null);
   assert.equal(roles.get(a)?.label, "Sender");
   assert.equal(roles.get(b)?.label, "Recipient");
   const mutual = walletRoles({ tiers, rows: [send(a, b), send(b, a)] }, null);
-  assert.equal(mutual.get(a)?.tone, "holder");
-  assert.equal(mutual.get(b)?.tone, "holder");
+  assert.equal(mutual.get(a)?.tone, "both");
+  assert.equal(mutual.get(b)?.tone, "both");
+  const duplicate = [send(a, b), send(b, a, "transfer", a + b)];
+  assert.equal(walletRoles({ tiers, rows: duplicate }, null).get(a)?.tone, "holder");
+  const chain = { tiers: new Map([...tiers, ["third", 0] as const]), rows: [send(a, b), send(b, "third")] };
+  assert.equal(walletRoles(chain, null).get(b)?.tone, "holder");
+  const mixed = { ...chain, rows: [...chain.rows, send(b, a)] };
+  assert.deepEqual([...walletRoles(mixed, a).values()].map(role => role.tone), ["developer", "both", "outgoing"]);
 });
 
 test("key wallets include DEV, funders, reciprocal and holding wallets without changing the direct total", () => {

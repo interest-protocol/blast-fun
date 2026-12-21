@@ -8,16 +8,15 @@
   color: var(--ink-2);
 }
 .controls svg { inline-size: 1rem; block-size: 1rem; }
-.focus { color: var(--wallet-focus); }
+.focus, .both { color: var(--wallet-focus); }
 .developer { color: var(--wallet-dev); }
 .holder { color: var(--ink-2); }
 .incoming { color: var(--wallet-source); }
 .outgoing { color: var(--down); }
-.both { color: var(--ink); }
 .well { display: grid; min-block-size: 0; min-inline-size: 0; place-items: center; }
 .well svg { display: block; inline-size: 100%; block-size: 100%; max-inline-size: 31.5rem; min-block-size: 0; }
 .well text { font-size: 1rem; font-weight: 600; text-anchor: middle; fill: var(--ink); font-variant-numeric: tabular-nums; }
-.well text:is(.role, .incoming, .outgoing) { fill: currentColor; }
+.well text:is(.role, .incoming, .outgoing, .both) { fill: currentColor; }
 .well .label { font-size: .9375rem; }
 .well .percent, .well .role { font-weight: 700; }
 .line { fill: none; stroke: currentColor; stroke-width: .15625rem; stroke-dasharray: 6 4; }
