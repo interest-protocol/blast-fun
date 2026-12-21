@@ -4,13 +4,16 @@ import clsx from "clsx";
 
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
+import { ProfileActivity } from "./post/own-profile-activity.ts";
+import { HistoryHeader } from "#web/components/blast-ui/blocks/profile/HistoryRow.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
 import { hashKey, useInfiniteQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { Virtuoso, type Components, type ItemContent } from "react-virtuoso";
 
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
@@ -47,7 +50,7 @@ const TICK_MS = 30_000;
 const DRAWN_BEYOND_PX = 1000;
 
 /** What each drawn row reads: the clock for relative times and the loaded count for `aria-setsize`. */
-type RowContext = Readonly<{ now: number; total: number }>;
+type RowContext = Readonly<{ now: number; items: readonly FeedItem[] }>;
 
 /**
  * The virtual list's elements are the plain list's: the same `<ol>` (its
@@ -64,7 +67,7 @@ const ROWS: Components<FeedItem, RowContext, HTMLUListElement> = {
   Item: ({ children, item, context, style, "data-index": index, "data-item-index": itemIndex, "data-known-size": knownSize }) => (
     <li
       aria-posinset={index + 1}
-      aria-setsize={context.total}
+      aria-setsize={context.items.length}
       data-index={index}
       data-item-index={itemIndex}
       data-known-size={knownSize}
@@ -76,7 +79,16 @@ const ROWS: Components<FeedItem, RowContext, HTMLUListElement> = {
   ),
 };
 
-const row: ItemContent<FeedItem, RowContext> = (_index, item, context) => <PostCard item={item} nowMs={context.now} />;
+function FeedRow({ item, previous, now }: Readonly<{ item: FeedItem; previous?: FeedItem; now: number }>) {
+  const profile = useContext(ProfileActivity);
+  return <>
+    {profile && <HistoryHeader tab="theses" at={item.occurred_at_ms} previous={previous?.occurred_at_ms} now={now} />}
+    <PostCard item={item} nowMs={now} />
+  </>;
+}
+
+const row: ItemContent<FeedItem, RowContext> = (index, item, context) =>
+  <FeedRow item={item} previous={context.items[index - 1]} now={context.now} />;
 
 const rowKey = (_index: number, item: FeedItem) => item.entry_id;
 
@@ -114,7 +126,7 @@ function VirtualRows({ items, now, firstPageRows }: Readonly<{ items: readonly F
     <Virtuoso
       components={ROWS}
       computeItemKey={rowKey}
-      context={{ now, total: items.length }}
+      context={{ now, items }}
       data={items}
       increaseViewportBy={DRAWN_BEYOND_PX}
       initialItemCount={firstPageRows}
@@ -165,6 +177,7 @@ export function FeedList({
   /** Complete empty state, replacing the default panel and its spacing. */
   empty?: ReactNode;
 }>) {
+  const profile = useContext(ProfileActivity) !== null;
   const client = useAppQueryClient();
   const feed = useInfiniteQuery({ ...feedQuery(endpoint, initial), select: viewOf }, client);
   const { fetchNextPage, refetch } = feed;
@@ -185,7 +198,7 @@ export function FeedList({
   const sentinel = useRef<HTMLDivElement>(null);
 
   /** The next page (or, before any, the first), one request at a time: an ask while one is out joins it. */
-  const loadMore = useCallback(() => void (loaded ? fetchNextPage({ cancelRefetch: false }) : refetch({ cancelRefetch: false })), [loaded, fetchNextPage, refetch]);
+  const loadMore = useCallback(() => void (loaded && more ? fetchNextPage({ cancelRefetch: false }) : refetch({ cancelRefetch: false })), [loaded, more, fetchNextPage, refetch]);
 
   // Relative times count from the moment a page is answered, as from each tick.
   useEffect(() => {
@@ -222,9 +235,9 @@ export function FeedList({
   }, [more, status, loadMore]);
 
   return (
-    <section aria-busy={status === "loading"} aria-label={heading} className={styles.feed}>
+    <section aria-busy={status === "loading"} aria-label={heading} className={clsx(styles.feed, profile && thesis.profile)}>
       <FeedRows asOf={asOf} empty={empty} loaded={loaded} status={status} items={items} now={now} firstPageRows={feed.data?.firstPageRows ?? 0} />
-      <FeedEnd error={feed.failureReason} status={status} loaded={loaded} more={more} count={items.length} loadMore={loadMore} sentinel={sentinel} />
+      <FeedEnd profile={profile} error={feed.failureReason} status={status} loaded={loaded} more={more} count={items.length} loadMore={loadMore} sentinel={sentinel} />
     </section>
   );
 }
@@ -243,7 +256,7 @@ function FeedRows({ asOf, empty, loaded, status, items, now, firstPageRows }: Re
       {!loaded && status === "loading" ? (
         <FeedSkeleton />
       ) : null}
-      {loaded && items.length === 0 ? (
+      {loaded && items.length === 0 && status !== "error" ? (
         empty ?? (
           <EmptyState action={<Link className="btn btn-line" href="/presale">Browse presales</Link>} framed icon={<PeopleIcon />} title="No theses yet">Explore presales to find conversations.</EmptyState>
         )
@@ -252,9 +265,9 @@ function FeedRows({ asOf, empty, loaded, status, items, now, firstPageRows }: Re
         <VirtualRows firstPageRows={firstPageRows} items={items} now={now} />
       ) : (
         <ol className={clsx(styles.list, thesis.list, fadeCard.surface)}>
-          {items.map((item) => (
+          {items.map((item, index) => (
             <li data-post={item.entry_id} key={item.entry_id}>
-              <PostCard item={item} nowMs={now} />
+              <FeedRow item={item} previous={items[index - 1]} now={now} />
             </li>
           ))}
         </ol>
@@ -262,21 +275,15 @@ function FeedRows({ asOf, empty, loaded, status, items, now, firstPageRows }: Re
   </>;
 }
 
-function FeedEnd({ status, loaded, more, count, loadMore, sentinel, error }: Readonly<{
-  status: Status; loaded: boolean; more: boolean; count: number; loadMore: () => void; sentinel: Ref<HTMLDivElement>; error: unknown;
+function FeedEnd({ profile, status, loaded, more, count, loadMore, sentinel, error }: Readonly<{
+  profile: boolean; status: Status; loaded: boolean; more: boolean; count: number; loadMore: () => void; sentinel: Ref<HTMLDivElement>; error: unknown;
 }>) {
+  if (profile && status === "idle" && !more) return null;
   return (
       <div className={styles.more}>
         {status === "loading" && loaded ? <SkeletonRegion className={styles.moreSkeleton} label="Loading more theses"><PostSkeleton named={false} /><PostSkeleton named={false} /></SkeletonRegion> : null}
         {status === "loading" && !loaded ? <p className={styles.srOnly} role="status">Loading theses…</p> : null}
-        {status === "error" ? (
-          <>
-            <p role="alert">
-              {diagnosticMessage(loaded ? "Couldn’t load more theses. What’s shown above is unchanged." : "Couldn’t load theses. Check your connection and try again.", error instanceof PublicError ? error : { code: "request_failed" })}
-            </p>
-            <Button onClick={loadMore}>Try again</Button>
-          </>
-        ) : null}
+        {status === "error" && <FeedFailure profile={profile} hasRows={count > 0} error={error} retry={loadMore} />}
         {status === "idle" && more ? (
           // Scrolling loads the next page; the button is there for the keyboard (shown on focus).
           <Button className={styles.showMore} onClick={loadMore}>Show more</Button>
@@ -285,4 +292,21 @@ function FeedEnd({ status, loaded, more, count, loadMore, sentinel, error }: Rea
         <div aria-hidden="true" ref={sentinel} />
       </div>
   );
+}
+
+function FeedFailure({ profile, hasRows, error, retry }: Readonly<{
+  profile: boolean; hasRows: boolean; error: unknown; retry: () => void;
+}>) {
+  const details = error instanceof PublicError ? error : { code: "request_failed" };
+  if (profile && !hasRows) {
+    return <EmptyState role="alert" title="Theses could not load" action={<KitButton onClick={retry} size="sm">Try again</KitButton>}>
+      {diagnosticMessage("Check your connection and try again.", details)}
+    </EmptyState>;
+  }
+  return <>
+    <p role="alert">
+      {diagnosticMessage(hasRows ? "Couldn’t load more theses. What’s shown above is unchanged." : "Couldn’t load theses. Check your connection and try again.", details)}
+    </p>
+    <Button onClick={retry}>Try again</Button>
+  </>;
 }

@@ -1,3 +1,5 @@
+import { parseWalletSnapshot } from "#web/components/social/profile/wallet-snapshot.ts";
+import { PROFILE_PNL } from "../../../../../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { joinBundle, routedWindow, uniqueReceipts } from "#web/components/social/profile/wallet-trades.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -137,5 +139,47 @@ test("the public month opens combined receipts while other histories remain opt-
   assert.match(render(true), /Start reached/);
   assert.doesNotMatch(render(true), /Load 30 days|Older swaps/);
   assert.match(render(false), /No Blast trades this period/);
+  client.clear();
+});
+
+const end = start + 30 * 86_400_000;
+const month = { address: payer, period: "1m", start_ms: start, daily_usd: [],
+  pnl: { ...PROFILE_PNL, period: "1m", wallet_sync: { ...PROFILE_PNL.wallet_sync, checkpoint: "20", as_of_ms: end } } };
+const direct = { address: payer, scope: "indexed_blast_trades", market_through: "20", receipts_through: "20", trades: [], next: null };
+const row = { ...range(20, "A".repeat(44), 18).trades[0]!, timestamp: new Date(end).toISOString() };
+const routes = { address: payer, through: 20, after_ms: start, trades: [row] };
+const snapshot = { read_at_ms: end, month, direct, routes };
+
+test("server receipt seeds fail independently and never replace a different or expired month", () => {
+  const parse = (patch: object) => parseWalletSnapshot({ ...snapshot, ...patch }, payer, end);
+  assert.equal(parse({ read_at_ms: end - 60_000 }), undefined);
+  assert.equal(parse({ month: { ...month, start_ms: start + 1 } }), undefined);
+  assert.equal(parseWalletSnapshot({ ...snapshot, read_at_ms: end + 119_000 }, payer, end + 120_000), undefined);
+  for (const bad of [{ address: "another" }, { after_ms: start + 1 }, { through: 21 }, { trades: [row, row] },
+    { trades: [{ ...row, timestamp: new Date(end - 1).toISOString() }] },
+    { trades: [{ ...row, payer: row.recipient }] }, { trades: [{ ...row, timestamp: new Date(start).toISOString() }] }]) {
+    const seed = parse({ routes: { ...routes, ...bad } });
+    assert.equal(seed?.receipts.routes, null);
+    assert.deepEqual(seed?.receipts.direct, direct);
+  }
+  for (const token of ["invalid", "0:21:0:0:0", "0:20:4294967296:1:0", "0:20:1:2:3.extra"]) {
+    assert.equal(parse({ direct: { ...direct, next: payer + ".20.20." + token } })?.receipts.direct, null);
+  }
+  assert.ok(parse({ direct: { ...direct, next: payer + ".20.20.1:20:1:2:3" } })?.receipts.direct);
+  const seed = parse({ direct: { ...direct, market_through: "21" } });
+  assert.equal(seed?.receipts.direct, null);
+  assert.deepEqual(seed?.receipts.routes?.trades, routes.trades);
+});
+
+test("a verified public receipt is present in the server markup behind the device visibility guard", async () => {
+  const { WalletView } = await import("./WalletView.tsx");
+  const client = createTestQueryClient();
+  const seed = parseWalletSnapshot(snapshot, payer, end)!;
+  const html = renderToStaticMarkup(withQueryClient(client, <WalletView address={payer} initial={Promise.resolve(null)}
+    month={seed.month} receipts={JSON.stringify(seed.receipts)} nowMs={end} />));
+  assert.match(html, /hidden="" data-wallet-preview=""/);
+  assert.match(html, /Start reached/);
+  assert.ok(html.includes("suiscan.xyz/mainnet/tx/" + row.digest));
+  assert.doesNotMatch(html, /Loading trades/);
   client.clear();
 });

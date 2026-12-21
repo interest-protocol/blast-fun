@@ -60,7 +60,7 @@ export function HomeDock({ onPortfolio, guest, balances, ready, onPreset, preset
     </div>
     {ready && onPreset && <>
       <AvailableBalances balances={balances} onPortfolio={onPortfolio} portfolioKey={portfolioKey} amountsHidden={amountsHidden} />
-      <DisclosureButton ref={presetTrigger} size="chip" className={styles.preset} aria-haspopup="dialog"
+      <DisclosureButton ref={presetTrigger} data-guide-preset="" size="chip" className={styles.preset} aria-haspopup="dialog"
         aria-keyshortcuts={presetKey && keyShortcuts(presetKey)} onClick={onPreset}>
         <span className={styles.quickLabel}>Buy preset</span> <b>{amountsHidden ? "•••" : quick.amount} {pay}</b>
       </DisclosureButton>

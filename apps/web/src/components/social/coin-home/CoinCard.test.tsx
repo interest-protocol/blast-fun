@@ -845,16 +845,15 @@ test("the held Top 10 keeps its matching disclosures until release", async (t) =
   const waiting = new Promise<void>(resolve => { release = resolve; });
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     await waiting;
-    return Response.json(String(input).includes("recent=buys") ? { events: [], clock_ms: now } : current);
+    assert.doesNotMatch(String(input), /recent=buys/);
+    return Response.json(current);
   });
   await act(() => root.render(<AppRouterContext value={router}><QueryProvider client={client}>
-    <HomeStrip live trading={false} nowMs={now} trades={[]} />
+    <HomeStrip live trading={false} nowMs={now} />
   </QueryProvider></AppRouterContext>));
   const strip = host.querySelector('nav[aria-label="Top 10 trending coins"]')!;
-  const tapePlaceholder = host.querySelector('nav[aria-label="Recent buys"] [role="status"]')!;
-  assert.equal(tapePlaceholder.getAttribute("aria-label"), "Loading recent buys");
-  assert.equal(tapePlaceholder.textContent, "");
-  assert.equal(tapePlaceholder.querySelectorAll(':scope > [aria-hidden="true"]').length, 5);
+  assert.equal(host.querySelector('nav[aria-label="Recent buys"]'), null);
+  assert.equal(strip.previousElementSibling?.querySelectorAll("button").length, 3);
   const loading = strip.querySelector('[role="status"][aria-busy="true"]')!;
   assert.equal(loading.textContent, "");
   assert.equal(loading.getAttribute("aria-label"), "Loading Top 10");

@@ -25,12 +25,12 @@ function dayLabel(at: number, now: number) {
 
 /** Compare adjacent timestamps across pagination, using the same local calendar as visits. */
 export function HistoryHeader({ at, previous, now, tab }: Readonly<{
-  at: number; previous?: number; now: number; tab: "coins" | "wallets" | "likes" | "transactions";
+  at: number; previous?: number; now: number; tab: "coins" | "wallets" | "likes" | "transactions" | "theses";
 }>) {
   const day = dayLabel(at, now);
   if (previous !== undefined && dayLabel(previous, now) === day) return null;
   return <div className={styles.group}>
-    <h2 className={tab === "wallets" || tab === "likes" ? styles.wide : undefined}>{day}</h2>
+    <h2 className={tab === "wallets" || tab === "likes" || tab === "theses" ? styles.wide : undefined}>{day}</h2>
     {tab === "wallets" && <span>Type</span>}
     {tab === "likes" && <span>Coin</span>}
     {tab === "coins" && <><span className={styles.cap}>Market cap</span><span>Since visit</span></>}
