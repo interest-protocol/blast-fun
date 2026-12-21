@@ -23,15 +23,15 @@ export function evidence(row: WalletMapPage["rows"][number], upstream: boolean):
   const { from, to, coinType, amount, digest, timestampMs, checkpoint } = row;
   const proof = { digest, timestampMs, checkpoint, txSlot: null };
   return { from, to, coinType, amount: BigInt(amount), count: 1, first: proof, last: proof,
-    ...(upstream ? { kind: "funded", observed: true } : { kind: "transfer" }) };
+    ...(upstream ? { kind: "funded" } : { kind: "transfer" }) };
 }
 
 export async function recentPayments(request: PaymentRequest, start: number, signal: AbortSignal) {
   const { address, upstream, before, cursor } = request;
-  if (before !== undefined && before <= start) return { rows: [], next: null };
-  const params = new URLSearchParams({ direction: upstream ? "received" : "sent", start: String(start) });
-  if (before !== undefined) params.set("before", String(before));
+  const params = upstream ? new URLSearchParams({ direction: "first" })
+    : new URLSearchParams({ direction: "sent", start: String(start) });
   if (cursor) params.set("cursor", cursor);
   const page = walletMapPage.parse(await lookup(address, params, signal));
-  return { rows: page.rows.map(row => evidence(row, upstream)), next: page.next };
+  const rows = page.rows.filter(row => before === undefined || row.checkpoint < before);
+  return { rows: rows.map(row => evidence(row, upstream)), next: page.next };
 }

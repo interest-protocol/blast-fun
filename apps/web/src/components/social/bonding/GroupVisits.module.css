@@ -1,15 +1,25 @@
-.visit { min-inline-size: 0; margin-block-end: .75rem; color: var(--ink); }
-.visit small { display: block; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
-.evidence { display: grid; min-inline-size: 0; gap: .75rem; padding-block: .75rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.evidence :is(p, dl, dd, ul) { margin: 0; }
-.evidence p { font-size: .9375rem; }
-.evidence p strong { font-size: 1.125rem; }
-.evidence dl { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(min(9rem,100%),1fr)); }
-.evidence dt { color: var(--muted); font-size: .8125rem; }
-.evidence dd { font-size: 1rem; font-weight: 600; }
-.evidence ul { list-style: none; padding: 0; }
-.evidence li { padding-block: .75rem; border-block-start: 1px solid var(--hair); }
-.evidence li > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }
-.evidence li strong { font-weight: 600; }
-.evidence a { display: inline-flex; align-items: center; min-block-size: 2.75rem; font-size: .875rem; padding-block: .5rem; color: var(--pink-text); text-decoration: underline; text-underline-offset: .1875rem; }
-.wallet { display: inline-flex; align-items: center; gap: .5rem; }
+.visit { min-inline-size: 0; margin-block-end: .75rem; }
+.evidence {
+  display: grid;
+  align-content: start;
+  min-inline-size: 0;
+  max-block-size: 62svh;
+  overflow: auto;
+  padding: .5rem 1.25rem 1.25rem;
+  gap: .75rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.evidence :is(p, ul) { margin: 0; }
+.headline { font-size: 1.25rem; line-height: 1.5; font-weight: 600; }
+.note, .wallet span, .trade time { color: var(--ink-2); font-size: .9375rem; }
+.evidence :is([data-kind="trade_buy"], [data-kind="transfer_in"]) { color: var(--up); }
+.evidence :is([data-kind="trade_sell"], [data-kind="transfer_out"]) { color: var(--down); }
+.evidence ul { list-style: none; padding: 0; display: grid; gap: 1rem; }
+.trade, .route, .wallet { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
+.trade time { margin-inline-start: auto; }
+.wallet { color: var(--ink-2); }
+.wallet a { display: inline-flex; align-items: center; min-block-size: 2.75rem; color: var(--pink-text); font-size: 1rem; }
+.wallet a:hover { text-decoration: underline; }
+.end { block-size: .25rem; }

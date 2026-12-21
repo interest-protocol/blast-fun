@@ -112,3 +112,15 @@ test("an empty first map, blocked storage and a newer visit in another tab canno
   assert.deepEqual(store.snapshot(), { baseline: previous, saved: false });
   unsubscribe();
 });
+
+test("the summary counts distinct participants per action, not everyone watched", () => {
+  const events: GroupEvent[] = [buy, { ...buy, id: "another" }, internal,
+    { ...leg, kind: "transfer_in", id: "in", from: c, to: b },
+    { ...leg, kind: "transfer_out", id: "out", from: a, to: c }];
+  const report = reportVisit([{ ...page, events }], previous, target);
+  assert.deepEqual(report.participants.get("trade_buy"), new Set([a]));
+  assert.deepEqual(report.participants.get("transfer_in"), new Set([b]));
+  assert.deepEqual(report.participants.get("transfer_out"), new Set([a]));
+  assert.deepEqual(report.participants.get("transfer_internal"), new Set([a]));
+  assert.equal(report.totals.trade_buy, BigInt(leg.coin_atoms) * 2n);
+});

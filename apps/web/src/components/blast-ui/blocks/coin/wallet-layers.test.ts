@@ -59,10 +59,11 @@ test("burn and service wallets cannot bridge layers", () => {
   }
 });
 
-test("API evidence preserves large payments and labels the earliest observed SUI sender", () => {
+test("API evidence preserves large payments and identifies verified initial funding", () => {
   const payment = { digest: "tx", from: a, to: b, timestampMs: 1, checkpoint: 24, amount: "9007199254740993", coinType: SUI };
   const flow = evidence(payment, true);
-  assert.equal(flow.observed, true);
+  assert.equal(flow.kind, "funded");
+  assert.equal(flow.observed, undefined);
   assert.equal(flow.amount, 9007199254740993n);
   assert.equal(flow.first.digest, "tx");
   assert.equal(evidence(payment, false).kind, "transfer");

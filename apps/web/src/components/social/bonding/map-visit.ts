@@ -139,7 +139,14 @@ export function reportVisit(pages: readonly GroupActivity[], previous: Visit, ta
   const complete = consistent && gaps.length === 0 && last?.status === "covered" &&
     last.next === null && last.through_checkpoint === target.checkpoint && !last.gaps.includes("window_limit");
   const totals = { trade_buy: 0n, trade_sell: 0n, transfer_in: 0n, transfer_out: 0n, transfer_internal: 0n };
-  for (const e of events.values()) totals[e.kind] += BigInt(e.coin_atoms);
+  const participants = new Map<GroupEvent["kind"], Set<string>>();
+  for (const event of events.values()) {
+    totals[event.kind] += BigInt(event.coin_atoms);
+    const actors = participants.get(event.kind) ?? new Set<string>();
+    if ("wallet" in event) actors.add(event.wallet);
+    else actors.add(event.kind === "transfer_in" ? event.to : event.from);
+    participants.set(event.kind, actors);
+  }
   const gross = [...events.values()].some(e => "settlement" in e && e.settlement === "gross");
-  return { gross, events: [...events.values()].reverse(), count: receipts.size, gaps, complete, consistent, totals, groups };
+  return { gross, participants, events: [...events.values()].sort((a, b) => Number(b.timestamp_ms) - Number(a.timestamp_ms)), count: receipts.size, gaps, complete, consistent, totals, groups };
 }

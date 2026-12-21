@@ -979,17 +979,54 @@
   font-size: 1.5rem;
   line-height: 2rem;
 }
+/* The diagram sets the desktop height. Neither list can extend the page. */
+.side[data-trail] { min-block-size: 0; }
+.side[data-trail] .detail {
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  min-inline-size: 0;
+  min-block-size: 0;
+  gap: .5rem;
+}
+.trailScroll {
+  min-block-size: 0;
+  max-block-size: 55svh;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  font-variant-numeric: tabular-nums;
+}
+@container (min-width: 47.5rem) {
+  .side[data-trail] {
+    align-self: stretch;
+    contain: size;
+    min-block-size: 21rem;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .mapColumn:has(+ .side[data-trail]) { align-self: stretch; }
+  .trailScroll { max-block-size: none; }
+}
+.trailScroll .columns {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--toolbar-well);
+  padding-block: .5rem;
+}
+.trailScroll .balances { align-content: start; }
+.trailScroll .columns, .trailScroll .members li { padding-inline: .5rem; }
+.trailScroll .members li[data-selected] { margin-inline: 0; }
+.trailScroll .part { padding-inline: .25rem; }
+.trailScroll .proof { font-size: .875rem; }
+.listEnd { block-size: .25rem; }
 .trailStatus {
   display: flex;
   align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
+  justify-content: space-between;
   gap: .5rem;
-  min-block-size: 2.75rem;
-  margin-block-start: .5rem;
+  min-block-size: 2.25rem;
   color: var(--ink-2);
-  font-size: 1rem;
+  font-size: .9375rem;
   font-variant-numeric: tabular-nums;
 }
-.trailStatus span:empty { display: none; }
-.detail:has(.trailShare) :is(.grade, .columns, .members, .roleLabel, .evidence) { font-size: .9375rem; }
+.trailStatus[data-busy] span { color: var(--wallet-focus); }
+.detail:has(.trailShare) :is(.columns, .members, .roleLabel, .evidence) { font-size: .9375rem; }

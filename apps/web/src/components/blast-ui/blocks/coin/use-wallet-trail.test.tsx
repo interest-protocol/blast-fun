@@ -8,7 +8,7 @@ installTestDom();
 const wallet = (n: number) => "0x" + n.toString(16).padStart(64, "0");
 const links = linksFixture([], 0);
 
-test("two hops automatically resolve every history and balance, then extend the correct wallet once", async t => {
+test("two hops automatically resolve every history and balance, including older pages without a click", async t => {
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
@@ -38,17 +38,14 @@ test("two hops automatically resolve every history and balance, then extend the 
   t.after(async () => { await act(async () => root.unmount()); host.remove(); client.clear(); });
   function Screen({ checkpoint = links.checkpoint }: { checkpoint?: number }) {
     const view = useWalletTrail({ ...links, checkpoint }, [owner], { funding: "0", sent: "2" }, true);
-    return <button data-partial={String(view.partial)} disabled={view.loading || view.checking} onClick={view.loadMore ?? undefined}>
+    return <button data-partial={String(view.partial)} disabled={view.loading || view.checking} >
       {view.members.length}/{view.missing}/{String(view.balance)}
     </button>;
   }
   await act(async () => root.render(withQueryClient(client, <Screen />)));
-  await waitFor(() => host.textContent === "12/0/11", "all initial payments and balances", 10_000);
+  await waitFor(() => host.textContent === "13/0/12", "automatic continuation", 12_000);
   assert.deepEqual(transfers, new Set([owner, ...first]));
-  assert.equal(balances.size, 12);
-  assert.equal(host.querySelector("button")!.dataset.partial, "true");
-  await act(async () => host.querySelector("button")!.click());
-  await waitFor(() => host.textContent === "13/0/12", "continuation", 5_000);
+  assert.equal(balances.size, 13);
   assert.equal(host.querySelector("button")!.dataset.partial, "false");
   await act(async () => root.render(withQueryClient(client, <Screen checkpoint={links.checkpoint + 1_000} />)));
   assert.equal(host.textContent, "13/0/12");

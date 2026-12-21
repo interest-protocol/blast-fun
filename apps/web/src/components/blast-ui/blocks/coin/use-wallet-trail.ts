@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -13,7 +13,7 @@ function usePages(requests: PaymentRequest[], start: number, enabled: boolean) {
     enabled,
     queryKey: ["blast", "public", "recent-payments", "mainnet", start, request],
     queryFn: ({ signal }: { signal: AbortSignal }) => recentPayments(request, start, signal),
-    staleTime: 60_000, retry: 1, refetchOnWindowFocus: false,
+    staleTime: request.cursor || request.upstream ? Infinity : 60_000, retry: 1, refetchOnWindowFocus: false,
   })) }, useAppQueryClient());
 }
 
@@ -42,14 +42,24 @@ function useReceipts(start: number, requests: PaymentRequest[], enabled: boolean
   const older = usePages(follow, start, enabled);
   const reads = [...first, ...older];
   const next: Continuation[] = [];
+  let stalled = false;
   let offset = 0;
   for (const { id, head, cursors } of trails) {
     offset += cursors.length;
     const cursor = cursors.length ? older[offset - 1]?.data?.next : head;
-    if (cursor && !cursors.includes(cursor)) next.push({ id, cursor });
+    if (cursor && cursors.includes(cursor)) stalled = true;
+    else if (cursor) next.push({ id, cursor });
   }
-  return { rows: reads.flatMap(read => read.data?.rows ?? []), reads, more: next.length > 0,
-    loadMore: () => setPages(current => appendPages(current, next)) };
+  // Advance each stream independently. The existing shared reader paces these
+  // requests, pauses hidden tabs and cancels work when a layer closes.
+  const continuation = enabled && next.length ? JSON.stringify(next) : null;
+  useEffect(() => {
+    if (!continuation) return;
+    const pending: Continuation[] = JSON.parse(continuation);
+    const timer = setTimeout(() => setPages(current => appendPages(current, pending)), 0);
+    return () => clearTimeout(timer);
+  }, [continuation]);
+  return { rows: reads.flatMap(read => read.data?.rows ?? []), reads, more: Boolean(continuation), stalled };
 }
 
 function useBalances(links: CoinLinks, owners: string[], enabled: boolean) {
@@ -70,23 +80,24 @@ function useBalances(links: CoinLinks, owners: string[], enabled: boolean) {
 export function useWalletTrail(links: CoinLinks, roots: readonly string[], layers: Layers, mainnet: boolean) {
   const known = new Set(links.holders.map(holder => holder.address));
   const base = walletTrail(links, roots, layers);
+  const indexed = new Set(links.holders.filter(holder => holder.funder).map(holder => holder.address));
   const requests = base.members.filter(address => base.tiers.get(address) === 0).flatMap(address => [
-    ...(!known.has(address) && layers.funding !== "0" ? [{ address, upstream: true }] : []),
+    ...(!indexed.has(address) && layers.funding !== "0" ? [{ address, upstream: true }] : []),
     ...(layers.sent !== "0" ? [{ address, upstream: false }] : []),
   ]);
   // A map refresh must not invalidate cursors while someone is tracing older payments.
   const [start] = useState(() => Math.max(0, Math.floor(links.checkpoint / 1000) * 1000 - 4_000_000));
   const first = useReceipts(start, requests, mainnet);
   const one = first.rows.length ? walletTrail(links, roots, layers, first.rows) : base;
-  const second = useReceipts(start, secondHop(one, layers, known), mainnet);
+  const second = useReceipts(start, secondHop(one, layers, indexed), mainnet);
   const trail = second.rows.length ? walletTrail(links, roots, layers, [...first.rows, ...second.rows]) : one;
   const balances = useBalances(links, trail.members.filter(address => !known.has(address)), mainnet);
   const payments = [...first.reads, ...second.reads];
   const errors = [...payments, ...balances.reads].filter(read => read.isError);
-  return { ...trail, ...trailBalances(links, trail.members, balances.amounts),
-    partial: first.more || second.more || payments.some(read => read.isError || (mainnet && read.isPending)),
-    loading: mainnet && payments.some(read => read.isPending || (read.isError && read.isFetching)),
-    checking: mainnet && balances.reads.some(read => read.isPending || (read.isError && read.isFetching)),
-    failed: payments.some(read => read.isError), retry: errors.length ? () => errors.forEach(read => void read.refetch()) : null,
-    loadMore: first.more || second.more ? () => { first.loadMore(); second.loadMore(); } : null };
+  const failed = first.stalled || second.stalled || payments.some(read => read.isError);
+  const loading = first.more || second.more || (mainnet && payments.some(read => read.isPending || (read.isError && read.isFetching)));
+  const checking = mainnet && balances.reads.some(read => read.isPending || (read.isError && read.isFetching));
+  const totals = trailBalances(links, trail.members, balances.amounts);
+  return { ...trail, ...totals, partial: failed || loading || Boolean(totals.missing), loading, checking, failed,
+    retry: errors.length ? () => errors.forEach(read => void read.refetch()) : null };
 }
