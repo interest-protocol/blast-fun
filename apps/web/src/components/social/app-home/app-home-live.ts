@@ -126,7 +126,7 @@ export type LiveStat = Readonly<{
   windows: Readonly<Partial<Record<HomeTrendingWindow, LiveWindow>>>;
   tapeTrades?: Readonly<Partial<Record<HomeTrendingWindow, TapeTrades>>>;
   /** The current Dev wallet's share of supply (bps) and whether it sold any; null when unknown. */
-  dev?: Readonly<{ bps: number | null; sold: boolean | null }>;
+  dev?: Readonly<{ bps: number | null; sold: boolean | null; boughtBps?: string; soldBps?: string }>;
   dayVolume?: LiveVolume;
   recentVolume?: LiveVolume;
 } & LiveTrader>;
@@ -251,8 +251,12 @@ function newerRecentVolume(current: LiveStat["recentVolume"], frame: CoinStatsFr
 
 function frameDev(frame: CoinStatsFrame): LiveStat["dev"] {
   const health = frame.health;
-  return health && (health.dev_bps !== undefined || health.dev_sold !== undefined)
-    ? { bps: health.dev_bps ?? null, sold: health.dev_sold ?? null } : undefined;
+  if (!health || (health.dev_bps === undefined && health.dev_sold === undefined)) return;
+  return {
+    bps: health.dev_bps ?? null, sold: health.dev_sold ?? null,
+    ...(health.dev_bought_bps != null && health.dev_sold_meme_bps != null &&
+      { boughtBps: health.dev_bought_bps, soldBps: health.dev_sold_meme_bps }),
+  };
 }
 
 function poolFrameProgress(current: LiveStat | undefined, frame: CoinStatsFrame): Pick<LiveStat, "progressBps" | "progressAtMs"> {

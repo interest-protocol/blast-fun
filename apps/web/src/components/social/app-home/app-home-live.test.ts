@@ -80,6 +80,20 @@ function frame(n: number, over: Partial<CoinStatsFrame> = {}): CoinStatsFrame {
   } as CoinStatsFrame;
 }
 
+test("the Home preview receives both dev trade totals from the same holder update", async () => {
+  const { traderHealthOf } = await import("./trader-stats.ts");
+  const first = mergeStat(undefined, frame(1, {
+    health: { dev_bps: 100, dev_sold: true, dev_bought_bps: "500", dev_sold_meme_bps: "300" },
+  }));
+  const health = traderHealthOf(first, "24h", NOW);
+  assert.equal(health.devBoughtBps, "500");
+  assert.equal(health.devSoldBps, "300");
+  const next = mergeStat(first, frame(1, {
+    timestamp_ms: NOW + 100, checkpoint: 101, health: { dev_bps: 90, dev_sold: true, dev_bought_bps: "500" },
+  }));
+  assert.equal(traderHealthOf(next, "24h", NOW + 100).devSoldBps, undefined);
+});
+
 function stat(over: Partial<HomeLaneStat> = {}): HomeLaneStat {
   return { k: 100, t: NOW, l: "live", m: "9000.00", c: 350, h: 12, p: 2_500, w: { "1h": ["40.00", 120] }, ...over };
 }

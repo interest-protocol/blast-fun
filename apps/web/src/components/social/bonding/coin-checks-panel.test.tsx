@@ -253,3 +253,21 @@ test("a wallet payout that sets Medium is visible before expanding the price est
   assert.match(summary.textContent!, /Funds to wallets.*5%.*Est. price change.*−28.99%/);
   assert.equal(summary.querySelector("[data-decrease] strong")?.textContent, "−28.99%");
 });
+
+test("the market cap estimate is separate from the extreme payout and a graded price drop", () => {
+  const warning = { label: "Supply to one wallet", value: "69%", state: "extreme" } as const;
+  const change = { label: "Est. market cap change", value: "−1.72%", decrease: true };
+  const curve = {
+    warning, caps: { end: "$20K", open: "$19.7K", change }, burns: [], facts: [warning], virtual: "600",
+    raised: "144", target: "1,700", quote: "SUI", incomplete: false, allocations: [],
+  };
+  const summary = (stats: CheckStats) => new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />))
+    .window.document.querySelector("details > summary")!;
+  const split = summary({ curve });
+  assert.equal(split.querySelector('[data-state="extreme"] strong')?.textContent, "69%");
+  assert.equal(split.querySelector("[data-cap-estimate][data-decrease] strong")?.textContent, "−1.72%");
+  const gap = { label: "Est. price change", value: "−60%", state: "risk", decrease: true } as const;
+  const severe = summary({ curve: { ...curve, gap } });
+  assert.equal(severe.querySelector("[data-cap-estimate]"), null);
+  assert.equal(severe.querySelector('[data-state="risk"] strong')?.textContent, "−60%");
+});

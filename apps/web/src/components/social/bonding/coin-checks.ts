@@ -134,7 +134,6 @@ function devTradesOf(latest: LiveCoinStats | null, snapshot: LiveCoin["devHealth
   if (health.devBps === null || health.devBps !== displayed.devBps) return {};
   if (health.devSold != null && displayed.devSold != null && health.devSold !== displayed.devSold) return {};
   // A floored zero can include a buy under one basis point. Only the sale flag is exact.
-  if (BigInt(health.devBoughtBps) < DEV_BOUGHT_MIN_BPS) return {};
   return { devBoughtBps: health.devBoughtBps, devSoldBps: health.devSoldBps };
 }
 
@@ -157,7 +156,8 @@ export function devSoldPercent(boughtBps: string, soldBps: string): NonNullable<
 
 /** What the dev did with its buy, as the row's second part. */
 function devSelling(health: TraderHealth): Readonly<{ text: string; say: string; percent?: NonNullable<CoinStat["sellPercent"]>; sold: boolean }> | null {
-  const percent = health.devBoughtBps != null && health.devSoldBps != null ? devSoldPercent(health.devBoughtBps, health.devSoldBps) : undefined;
+  const percent = health.devBoughtBps != null && health.devSoldBps != null && BigInt(health.devBoughtBps) >= DEV_BOUGHT_MIN_BPS
+    ? devSoldPercent(health.devBoughtBps, health.devSoldBps) : undefined;
   if (percent) {
     const spoken = percent === ">50" ? "more than 50" : percent;
     return { text: `sold ${percent}% of buy`, say: ` and has sold ${spoken}% of what it bought`, percent, sold: true };
@@ -177,7 +177,7 @@ function devSelling(health: TraderHealth): Readonly<{ text: string; say: string;
  * the worse of the two. Before either source gives what the dev bought, it reads "sold" with no
  * band, never a guess. No launcher, no row: a sale's coin or an ecosystem coin says nothing here.
  */
-function devCheck(health: TraderHealth): CoinStat | undefined {
+export function devCheck(health: TraderHealth): CoinStat | undefined {
   if (health.noDev) return undefined;
   const selling = devSelling(health);
   // A sale with no share to place (the supply is unknown) is still a fact; it has no band to set.

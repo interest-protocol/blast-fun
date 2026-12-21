@@ -107,7 +107,7 @@ function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickS
   return view === "grid"
     ? <DesktopCoinCard arrival={arrival} inactive={inactive} pinned={pinned} key={coin.key} pop={pop} variant={inLane && column === "graduating" ? "graduating" : "trending"}
       watch={(inLane || observe) && !inactive ? { key: statKey(row.coin_type), ref: observe, lane: inLane ? column : undefined } : undefined} {...shared} />
-    : <DesktopCoinRow arrival={arrival} key={coin.key} lane={column} pop={pop} {...shared} />;
+    : <DesktopCoinRow arrival={arrival} key={coin.key} lane={column} pop={pop} {...shared} coin={{ ...coin, preview: { row, health: figures.health } }} />;
 }
 
 type Board = ReturnType<typeof useHomeBoard>;

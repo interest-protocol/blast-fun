@@ -71,7 +71,7 @@ test("desktop and both phone rows describe a fill without unsolicited announceme
   </>));
   const links = [...container.querySelectorAll("a[aria-description]")];
   assert.deepEqual(links.map(link => link.getAttribute("aria-description")), [
-    "Sell −$3.08. Holder risk Unrated",
+    "Sell −$3.08",
     "Sell −$3.08",
     "Sell −$3.08",
   ]);
@@ -1140,4 +1140,70 @@ test("coin preview groups matching history and trade amounts apart from holder s
   assert.match(sections()[1]!.textContent!, /Priced volume\$10Buy volume\$10$/);
   await render({ ...coin, activity: undefined, spark: undefined });
   assert.deepEqual(headings(), ["Holder snapshot"]);
+});
+
+test("Home shows the graduation warning even with no Top 10 or linked-wallet response", async t => {
+  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const { COIN_FIXTURE, curvePoolBody } = await import("../../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts");
+  const { coinType, launchId } = COIN_FIXTURE;
+  const body = curvePoolBody("live", Date.now());
+  const pool = body.pool as { launch: { allocation_plan: Record<string, unknown> } };
+  const plan = pool.launch.allocation_plan;
+  plan.curve_meme_bps = "1100";
+  plan.recipients = [{ recipient: { destination: "0x" + "4".repeat(64), vesting_terms: null }, meme_bps: "6900", quote_bps: "0" }];
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  const requests = t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
+    assert.equal(String(url), `/api/launchpad/market/pools/blast_curve/${launchId}`);
+    return Response.json(body);
+  });
+  const row = { launch_id: launchId, lifecycle: "live", top_holders: { holders: [], share_bps: null } };
+  const coin = { ...priced, kind: "graduating" as const, address: coinType, preview: { row }, stats: undefined };
+  await act(async () => root.render(withQueryClient(client,
+    <DesktopCoinRow coin={coin} lane="graduating" pop={{ id: 1, side: "sell", usd: "3.08" }} quickBuy={null} onQuickBuy={() => {}} />,
+  )));
+  assert.equal(requests.mock.callCount(), 0);
+  const trigger = container.querySelector(".k-qb")!;
+  const hover = () => act(() => trigger.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" })));
+  await hover();
+  assert.ok(container.querySelector('[data-level="Checking…"]'));
+  await act(() => trigger.dispatchEvent(testEvent("pointerout", { pointerType: "mouse", relatedTarget: container })));
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
+  assert.equal(requests.mock.callCount(), 0, "passing over a row does not start a read");
+  await hover();
+  const risk = () => container.querySelector('[data-level="Extreme"]');
+  await waitFor(risk, "Extreme graduation risk", 2000);
+  assert.equal(requests.mock.callCount(), 1);
+  assert.equal(risk()?.textContent, "Extreme");
+  assert.match(container.querySelector("[data-base-ui-portal]")!.textContent!, /Supply to one wallet at graduation.*69%/);
+  const link = container.querySelector("a[aria-label]")!;
+  assert.doesNotMatch(link.getAttribute("aria-description") ?? "", /Unrated/);
+  const description = link.getAttribute("aria-describedby")!.split(" ").map(id => document.getElementById(id)!.textContent).join(" ");
+  assert.match(description, /Sell −\$3.08.*Holder riskExtreme.*69%/);
+});
+
+test("Home uses the coin page bands and never grades the Dev sold sort value as a share", async () => {
+  const { previewChecks } = await import("../../../social/app-home/desktop/use-preview-risk.ts");
+  const { judgedChecks } = await import("../../../social/bonding/coin-risk.ts");
+  const row = { launch_id: null, lifecycle: "migrated", top_holders: { holders: [], share_bps: null } };
+  const dev = { text: "Dev sold", sold: true, value: 10_001, say: "The dev has sold" } as const;
+  const grade = (value: number, old = false, sales = { devBoughtBps: "500", devSoldBps: "100" }) => judgedChecks(previewChecks({
+    ...priced, stats: { dev, top10: { text: "share", value, old: old || undefined, say: "Top 10" } },
+    preview: { row, health: { devBps: 100, devSold: true, old, ...sales } },
+  }), "none").level;
+  assert.equal(grade(830), "ok");
+  assert.equal(grade(2500), "watch");
+  assert.equal(grade(4000), "risk");
+  assert.equal(grade(4000, true), null);
+  assert.equal(grade(830, false, { devBoughtBps: "500", devSoldBps: "300" }), "risk");
+  assert.equal(grade(830, false, { devBoughtBps: "20", devSoldBps: "15" }), null);
+  const missingShare = previewChecks({
+    ...priced, stats: { dev, top10: { text: "8.3%", value: 830, say: "Top 10" } },
+    preview: { row, health: { devBps: null, devSold: true } },
+  });
+  assert.equal(judgedChecks(missingShare, "none").level, null);
 });
