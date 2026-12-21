@@ -788,8 +788,8 @@
   line-height: 1.5rem;
 }
 
-.walletTitle[data-focus] { color: var(--wallet-focus); }
-.walletTitle[data-dev] { color: var(--wallet-dev); }
+.walletTitle[data-focus="true"] { color: var(--wallet-focus); }
+.walletTitle[data-dev="true"] { color: var(--wallet-dev); }
 .walletTitle[data-name] { font-family: inherit; }
 
 .walletTools {

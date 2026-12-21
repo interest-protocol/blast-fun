@@ -1130,12 +1130,15 @@ function FunderLine({ holder, units, links, names, dev, member = false }: Readon
 function TieDescription({ links, group, units, address, names }: Readonly<{
   links: CoinLinks; group: MediumGroup; units: LinkedUnits; address: string; names: ReadonlyMap<string, string>;
 }>) {
+  const roles = useContext(WalletRoles);
   const link = directReceipt(group, links);
   if (!link || group.proofs.length > 1) return <>{tieLabel(group)} · {countWords(group.members.length, "wallet", "wallets")}</>;
   const sent = link.from === address;
   const other = sent ? link.to : link.from;
   const { priced, ticker } = coinWords(link.amount, link.coinType, units, links);
-  return <>{sent ? "Out" : "In"} · {priced ?? ticker ?? "coins"} {sent ? "to" : "from"} <span className={styles.counterparty}>{names.get(other) ?? holderAddress(other)}</span></>;
+  const direction = sent ? "Out" : "In";
+  return <><span className={paymentTone(direction)}>{direction}</span> · {priced ?? ticker ?? "coins"} {sent ? "to" : "from"}{" "}
+    <span className={[styles.counterparty, tones[roles.get(other)?.tone ?? "holder"]].join(" ")}>{names.get(other) ?? holderAddress(other)}</span></>;
 }
 
 function WalletStatus({ links, holder, units, names, onOpenTie }: Readonly<{
@@ -1177,7 +1180,7 @@ function WalletDetail({ links, holder, rank, units, names, dev, onOpenTie }: Rea
   return <div className={styles.detail}>
     <div className={styles.walletHead}>
       <span className={styles.rank}>#{rank}</span>
-      <span className={styles.walletTitle} data-focus={!holder.service || undefined} data-dev={holder.address === dev || undefined} data-name={name ? "" : undefined} title={holder.address}>{label}</span>
+      <span className={styles.walletTitle} data-focus={!holder.service} data-dev={holder.address === dev} data-name={name ? "" : undefined} title={holder.address}>{label}</span>
       {holder.service ? <span className={styles.badge}>{SERVICE_LABELS[holder.service.kind]}</span> : null}
       {holder.address === dev ? <span className={styles.devBadge}>DEV</span> : null}
       {holder.bundled ? <FromSniper /> : null}
