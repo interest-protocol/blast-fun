@@ -34,7 +34,7 @@
 
 .hit { inline-size: 100%; block-size: 100%; cursor: pointer; }
 .disc { fill: var(--track); stroke: var(--muted); stroke-width: .125rem; }
-.disc[data-core] { fill: color-mix(in srgb, var(--series-1) 30%, var(--toolbar-well)); stroke: var(--series-1); stroke-width: .1875rem; }
+.disc[data-core] { fill: var(--series-1); fill-opacity: .3; stroke: var(--series-1); stroke-width: .1875rem; }
 .node:is(:focus-within, [data-active]) .disc { stroke: var(--ink); stroke-width: .1875rem; }
 @media (hover: hover) {
   .node:hover .disc { stroke: var(--ink); stroke-width: .125rem; }

@@ -5,7 +5,7 @@ export type Depth = "0" | "1" | "2";
 export type Layers = Readonly<{ funding: Depth; sent: Depth }>;
 export const DEFAULT_LAYERS: Layers = { funding: "1", sent: "0" };
 export const WALLET_LAYERS: Layers = { funding: "1", sent: "1" };
-export type Flow = HolderLink & { observed?: boolean };
+export type Flow = HolderLink & { observed?: boolean; firstFunding?: bigint };
 export type Tier = -2 | -1 | 0 | 1 | 2;
 export type Trail = ReturnType<typeof walletTrail>;
 
@@ -50,9 +50,17 @@ function payments(rows: readonly Flow[], excluded: Set<string>) {
     if (row.from === row.to || excluded.has(row.from) || excluded.has(row.to) || burnAddress(row.from) || burnAddress(row.to)) continue;
     const key = flowKey(row);
     const previous = seen.get(key);
-    if (!previous || (row.kind === "funded" && !row.observed && previous.count === 1)) seen.set(key, row);
+    const aggregate = previous && previous.count > row.count ? previous : row;
+    const funding = [previous, row].find(item => item?.kind === "funded");
+    if (funding && aggregate.count > 1) seen.set(key, { ...aggregate, firstFunding: funding.amount });
+    else if (funding) seen.set(key, funding);
+    else seen.set(key, previous?.firstFunding !== undefined ? previous : aggregate);
   }
   return [...seen.values()];
+}
+
+function funded(row: Flow) {
+  return row.kind === "funded" || row.firstFunding !== undefined;
 }
 
 export function sends(row: Flow) {
@@ -61,7 +69,7 @@ export function sends(row: Flow) {
 
 /** Walk separately in each direction. A funder's other payees are not the selected wallet's recipients. */
 function walk(tiers: Map<string, Tier>, roots: string[], rows: Flow[], upstream: boolean, depth: Depth) {
-  const eligible = rows.filter(row => upstream ? row.kind === "funded" : sends(row));
+  const eligible = rows.filter(row => upstream ? funded(row) : sends(row));
   let frontier = new Set(roots);
   const direct = new Set<string>();
   for (let hop = 1; hop <= Number(depth); hop++) {
@@ -106,7 +114,7 @@ export function secondHop(trail: Trail, layers: Layers, mapped: ReadonlySet<stri
   const after = layers.sent === "2" ? [...trail.recipients] : [];
   return [
     ...prior.map(address => {
-      const payments = trail.rows.filter(row => row.kind === "funded" && row.from === address && trail.tiers.get(row.to) === 0);
+      const payments = trail.rows.filter(row => funded(row) && row.from === address && trail.tiers.get(row.to) === 0);
       return { address, upstream: true, before: Math.min(...payments.map(row => row.first.checkpoint)) };
     }),
     ...after.map(address => ({ address, upstream: false })),

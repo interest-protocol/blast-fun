@@ -10,7 +10,7 @@ export function simpleSend(commands: readonly SuiClientTypes.TransactionCommand[
   return commands.length > 0 && commands.every(command => {
     if (command.$kind !== "MoveCall") return ["SplitCoins", "MergeCoins", "TransferObjects"].includes(command.$kind);
     const call = command.MoveCall;
-    return /^0x0*2$/.test(call.package) && ["coin::send_funds", "balance::send_funds", "coin::redeem_funds",
+    return /^0x0*2$/.test(call.package) && ["transfer::public_transfer", "coin::send_funds", "balance::send_funds", "coin::redeem_funds",
       "balance::redeem_funds", "funds_accumulator::withdrawal_split"].includes(call.module + "::" + call.function);
   });
 }

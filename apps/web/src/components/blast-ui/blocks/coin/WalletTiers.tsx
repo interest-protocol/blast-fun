@@ -129,7 +129,7 @@ export function WalletTiers({ view, links, dev, selected, select, amount, previo
       </g>)}
       {[...points.values()].map(point => <TierBubble key={point.more ? "more" + point.tier : point.address}
         point={point} showMore={more} view={view} links={links} dev={dev} selected={selected} select={select} light={id + "light"}
-        payment={paymentLabel(view, point, amount)} />)}
+        payment={paymentLabel(view, point, amount, points)} />)}
     </svg>
     {edges.length > 0 && <div className={styles.legend}>
       {edges.some(edge => !edge.strong) && <span>One way → Weak link</span>}
@@ -138,38 +138,67 @@ export function WalletTiers({ view, links, dev, selected, select, amount, previo
   </div>;
 }
 
-function paymentLabel(view: View, point: Point, amount: Props["amount"]) {
+function paymentLabel(view: View, point: Point, amount: Props["amount"], points: Map<string, Point>) {
   const { address, tier } = point;
   if (!tier) return null;
   const rows = view.rows.filter(row => sends(row) && (tier < 0
     ? row.from === address && view.tiers.get(row.to) === tier + 1
-    : row.to === address && view.tiers.get(row.from) === tier - 1));
-  if (rows.length === 1) return amount(rows[0]!);
-  return rows.length ? rows.length + " payments" : null;
+    : row.to === address && (view.tiers.get(row.from) === tier - 1 || (tier === 2 && view.recipients.has(row.from)))));
+  const first = rows[0];
+  if (!first) return null;
+  const parent = tier < 0 ? first.to : first.from;
+  const connected = points.has(parent) && Math.abs(tier - view.tiers.get(parent)!) === 1;
+  const label = rows.length > 1 ? rows.length + " payments" : amount(first);
+  return { label, via: connected ? null : (tier < 0 ? "To " : "From ") + holderAddress(parent).slice(0, 6) };
 }
 
-function TierBubble({ point, view, links, dev, selected, select, light, showMore, payment }: Omit<Props, "amount"> & { point: Point; payment: string | null; light: string; showMore: (tier: Tier) => void }) {
+function bubbleRole(point: Point, view: View, dev: string | null) {
+  if (point.address === dev) return "DEV";
+  if (point.tier === 0 && point.single) return "This wallet";
+  return tierLabel(point.tier, view.rows.some(row => row.from === point.address && row.observed));
+}
+
+function hitBox(point: Point) {
+  const { x, y, r, single } = point;
+  return { x: single ? 4 : x - 56, y: y - r, width: single ? 352 : 112, height: bottom(point) - y + r };
+}
+
+type BubbleProps = Omit<Props, "amount"> & {
+  point: Point; payment: ReturnType<typeof paymentLabel>; light: string; showMore: (tier: Tier) => void;
+};
+
+function BubbleLabels({ point, payment, role }: Pick<BubbleProps, "point" | "payment"> & { role: string }) {
+  const { x, y, r, tier, single } = point;
+  const color = tier < 0 ? styles.incoming : tier > 0 ? styles.outgoing : styles.both;
+  const label = holderAddress(point.address);
+  if (single) return <>
+    <text x={66} y={y + 5}>{payment?.via ?? role}</text>
+    <text className={styles.label} x={296} y={y + (payment ? -5 : 5)}>{label}</text>
+    {payment && <text x={296} y={y + 17} className={color}>{payment.label}</text>}
+  </>;
+  return <>
+    <text className={styles.label} x={x} y={y + r + 21}>{label}</text>
+    <text x={x} y={y + r + 43} className={color}>{payment?.via ?? payment?.label ?? role}</text>
+  </>;
+}
+
+function TierBubble({ point, view, links, dev, selected, select, light, showMore, payment }: BubbleProps) {
   const { address, x, y, r, tier, more } = point;
   const value = view.balances.get(address);
-  const label = holderAddress(address);
-  const role = address === dev ? "DEV" : tier === 0 && point.single ? "This wallet" : tierLabel(tier, view.rows.some(row => row.from === address && row.observed));
-  const activate = () => select(address);
+  const role = bubbleRole(point, view, dev);
   if (more) return <g><circle cx={x} cy={y} r={r} className={styles.more} /><text x={x} y={y + 5}>+{more}</text>
     <text className={styles.label} x={x} y={y + r + 18}>See more</text>
-    <foreignObject x={point.single ? 4 : x - 56} y={y - r} width={point.single ? 352 : 112} height={bottom(point) - y + r}>
+    <foreignObject {...hitBox(point)}>
       <BoardAction surface="plain" className={styles.hit} aria-label={"Show more " + tierLabel(tier, false) + " wallets"} onClick={() => showMore(tier)} />
     </foreignObject></g>;
   return <g className={styles.node} data-active={selected === address || undefined}>
     <circle cx={x} cy={y} r={r} className={styles.disc} data-core={tier === 0 || undefined} />
     <circle cx={x} cy={y} r={r} fill={`url(#${light})`} />
-    {point.single && <text x={66} y={y + 5}>{role}</text>}
+    <BubbleLabels point={point} payment={payment} role={role} />
     <text className={styles.percent} x={x} y={y + 5}>{value === undefined ? "—" : share(value, links.liveSupply)}</text>
-    <text className={styles.label} x={point.single ? 296 : x} y={point.single ? y + (payment ? -5 : 5) : y + r + 21}>{label}</text>
-    {(!point.single || payment) && <text x={point.single ? 296 : x} y={point.single ? y + 17 : y + r + 43}
-      className={tier < 0 ? styles.incoming : tier > 0 ? styles.outgoing : styles.both}>{payment ?? role}</text>}
-    <foreignObject x={point.single ? 4 : x - 56} y={y - r} width={point.single ? 352 : 112} height={bottom(point) - y + r}>
-      <BoardAction surface="plain" className={styles.hit} aria-label={role + " " + label}
-        aria-pressed={selected === address} onClick={activate} />
+    <foreignObject {...hitBox(point)}>
+      <BoardAction surface="plain" className={styles.hit} aria-label={role + " " + holderAddress(address)}
+        aria-pressed={selected === address} onClick={() => select(address)} />
     </foreignObject>
   </g>;
 }

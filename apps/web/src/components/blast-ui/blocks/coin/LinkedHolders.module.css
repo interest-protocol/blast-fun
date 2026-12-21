@@ -959,7 +959,7 @@
 .trailShare b {
   color: var(--ink);
   font-size: 1.5rem;
-  line-height: 1.25;
+  line-height: 2rem;
 }
 .trailStatus { margin: .5rem 0 0; color: var(--ink-2); font-size: .9375rem; }
 .detail:has(.trailShare) :is(.grade, .columns, .members, .devLabel, .evidence) { font-size: .9375rem; }

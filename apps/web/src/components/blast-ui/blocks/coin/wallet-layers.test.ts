@@ -99,3 +99,17 @@ test("wallet focus shows direct money in and out while group focus keeps recipro
   assert.equal(trailBalances(links, group.members, balances).balance, 17n);
   assert.equal(primaryHoldings({ ...local, balances: new Map() }, false).balance, undefined);
 });
+
+test("an aggregate sharing the first funding receipt keeps the funder in either order", () => {
+  const links = linksFixture([]);
+  const funding = send("p", "a", "funded");
+  const total = { ...send("p", "a", "asset_transfer"), count: 2, amount: 40n };
+  for (const extra of [[funding, total], [total, funding]]) {
+    const view = walletTrail(links, ["a"], deep, extra);
+    assert.deepEqual(view.members, ["a", "p"]);
+    assert.equal(view.rows.length, 1);
+    assert.equal(view.rows[0]!.firstFunding, 20n);
+    assert.equal(view.rows[0]!.amount, 40n);
+    assert.equal(secondHop(view, deep, new Set())[0]!.before, 12);
+  }
+});

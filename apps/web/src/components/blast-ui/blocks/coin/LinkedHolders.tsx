@@ -558,7 +558,10 @@ function linkWords(link: HolderLink, units: LinkedUnits, links: CoinLinks): Reac
 function assetInfo(coinType: string, units: LinkedUnits, links: CoinLinks) {
   if (coinType === links.coin) return units;
   if (coinType === SUI) return { symbol: "SUI", decimals: 9 };
-  return links.coins.get(coinType);
+  const known = links.coins.get(coinType);
+  if (known?.symbol) return known;
+  const name = coinType.split("<")[0]?.split("::").at(2);
+  return { symbol: name?.slice(0, 12) ?? "Token", decimals: known?.decimals ?? null };
 }
 
 function coinWords(amount: bigint, coinType: string, units: LinkedUnits, links: CoinLinks): Readonly<{ ticker: ReactNode; priced: ReactNode }> {
@@ -1133,6 +1136,7 @@ function WalletStatus({ links, holder, units, names, onOpenTie }: Readonly<{
   if (service) return <p className={styles.status}><LinkIcon aria-hidden="true" />{service}</p>;
   const ties = sortedMedium(links).filter((group) => group.members.includes(holder.address));
   if (ties.length === 0) {
+    if (holder.cluster !== null) return null;
     if (holder.funder && !holder.funder.service && !burnAddress(holder.funder.address)) return null;
     return <p className={styles.status}><LinkIcon aria-hidden="true" />{unlinkedStatus(links)}</p>;
   }
@@ -1452,15 +1456,20 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
   </div></div>;
 }
 
+function layerScope(group: HolderCluster | MediumGroup | null, wallet: LinkedHolder | null) {
+  return group ? "group/" + group.members.slice().sort().join("/") : wallet?.address ?? "global";
+}
+
 function useLayers(shown: CoinLinks, group: HolderCluster | MediumGroup | null, openWallet: LinkedHolder | null) {
-  const scope = group ? "group/" + group.members.slice().sort().join("/") : openWallet?.address ?? "global";
+  const scope = layerScope(group, openWallet);
   const key = shown.coin + ":" + scope;
   const [modes, setModes] = useState<Record<string, boolean>>({});
   const [depths, setDepths] = useState<Record<string, Layers>>({});
   const expanded = modes[key] ?? Boolean(group || openWallet);
   const canTrace = !openWallet?.service && shown.holders.length > 0;
+  const label = group ? "Holders only" : openWallet ? "Wallet details" : "Bubble map";
   const trigger = canTrace && <KitButton size="sm" variant="line" onClick={() => setModes({ ...modes, [key]: !expanded })}>
-    {expanded ? (group ? "Holders only" : openWallet ? "Wallet details" : "Bubble map") : "Map layers"}
+    {expanded ? label : "Map layers"}
   </KitButton>;
   const roots = group?.members ?? (openWallet ? [openWallet.address] : globalRoots(shown));
   const layers = depths[key] ?? (openWallet ? WALLET_LAYERS : DEFAULT_LAYERS);
@@ -1527,15 +1536,21 @@ function TrailView({ links, units, names, dev, group, wallet, roots, layers, cha
 type ActiveTrail = ReturnType<typeof useWalletTrail>;
 
 function TrailStatus({ view, layers }: Readonly<{ view: ActiveTrail; layers: Layers }>) {
+  const summary = trailSummary(view, layers);
+  if (!summary && !view.missing) return null;
+  return <p className={styles.trailStatus} role="status">{summary} {view.missing ? countWords(view.missing, "balance unavailable", "balances unavailable") : null}</p>;
+}
+
+function trailSummary(view: ActiveTrail, layers: Layers) {
+  if (view.loading) return "Checking payments…";
+  if (view.failed) return "Some payments couldn’t load.";
+  if (view.capped) return "Partial history. Tap a wallet to see its payments.";
   const tiers = new Set(view.tiers.values());
   const empty = [
     layers.funding === "2" && !tiers.has(-2) && "No earlier funder found.",
     layers.sent === "2" && !tiers.has(2) && "No further recipients found.",
   ].filter(Boolean).join(" ");
-  const summary = view.loading ? "Checking payments…" : view.failed ? "Some payments couldn’t load." :
-    view.capped ? "Partial history. Tap a wallet to see its payments." : empty || (layers.sent !== "0" ? "Recent payments and indexed transfers" : null);
-  if (!summary && !view.missing) return null;
-  return <p className={styles.trailStatus} role="status">{summary} {view.missing ? countWords(view.missing, "balance unavailable", "balances unavailable") : null}</p>;
+  return empty || (layers.sent !== "0" ? "Recent payments and indexed transfers." : null);
 }
 
 function TrailDetail({ links, units, names, dev, member, onMember, view, focus, center, group }: GroupProps & Readonly<{
