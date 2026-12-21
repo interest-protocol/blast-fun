@@ -1630,26 +1630,33 @@ function missingProofs(group: TrailProps["group"], view: ActiveTrail, member?: s
     && (!view.tiers.has(leg.from) || !view.tiers.has(leg.to)));
 }
 
+function groupTitle(strong: boolean, grouped: boolean) {
+  if (strong) return "Strong links";
+  return grouped ? "Group" : "Holders";
+}
+
 function TrailShare({ links, units, view, center, group, dev }: Pick<TrailProps, "links" | "units" | "group" | "dev"> & {
   view: ActiveTrail; center?: string;
 }) {
   const primary = primaryHoldings(view, Boolean(group && !center));
-  const title = center ? (dev === center ? "DEV" : holderAddress(center)) : primary.strong ? "Strong links" : group ? "Group" : "Holders";
+  const title = center
+    ? <bdi className={center === dev ? tones.developer : tones.focus}>{center === dev ? "DEV" : holderAddress(center)}</bdi>
+    : groupTitle(primary.strong, Boolean(group));
   const combined = primary.count < view.members.length;
   const combinedLabel = view.missing || view.partial ? "Known total" : "All wallets";
   return <div className={styles.trailShare}>
-    <Holding label={center ? <bdi className={center === dev ? tones.developer : tones.focus}>{title}</bdi> : title} value={primary.balance} links={links} units={units} />
-    {combined && <Holding label={combinedLabel} value={view.balances.size ? view.balance : undefined} links={links} units={units} />}
+    <Holding label={title} pending={view.checking} value={primary.balance} links={links} units={units} />
+    {combined && <Holding label={combinedLabel} pending={view.checking} value={view.balances.size ? view.balance : undefined} links={links} units={units} />}
   </div>;
 }
 
-function Holding({ label, value, links, units }: Pick<TrailProps, "links" | "units"> & { label: ReactNode; value?: bigint }) {
+function Holding({ label, value, links, units, pending }: Pick<TrailProps, "links" | "units"> & { label: ReactNode; value?: bigint; pending: boolean }) {
   const number = value === undefined || units.decimals === null ? null : atomsValue(value, units.decimals);
   const tokens = number !== null && number >= 1 && number < 1_000_000
     ? number.toLocaleString("en-US", { maximumFractionDigits: 2 }) : value === undefined ? null : balanceText(value, units);
   return <div>
     <span>{label}</span>
     <b>{value === undefined ? NO_VALUE : supplyShare(value, links.liveSupply)}</b>
-    <span>{tokens === null ? "Unavailable" : tokens + " " + (units.symbol ?? "tokens")}</span>
+    <span>{tokens === null ? (pending ? "Checking…" : "Unavailable") : tokens + " " + (units.symbol ?? "tokens")}</span>
   </div>;
 }
