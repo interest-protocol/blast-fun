@@ -1,3 +1,4 @@
+import type { RecentBuys } from "./activity-stream.ts";
 import type { MarketSnapshot } from "./market-batch.ts";
 import type { SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { optionalSource } from "../optional-source.ts";
@@ -95,7 +96,7 @@ export function socialHomeRoutes(): ReturnType<typeof createSocialHomeRoutes> {
  * burst of page views shares one read per distinct view instead of each
  * scanning the window's activity rows again on the replica. In-flight reads
  * are shared too. A failed read is not kept. Bounded; the oldest entries go.
- * Discover alone also serves its last good page while it refreshes
+ * Discover and Recent buys also serve their last good page while it refreshes
  * (`HOME_DISCOVER_STALE_MS`).
  */
 export const HOME_PAGE_READ_TTL_MS = 10_000;
@@ -107,6 +108,7 @@ export const HOME_PAGE_READ_TTL_MS = 10_000;
 export const HOME_DISCOVER_STALE_MS = 20_000;
 function homeReadCaches() {
   return processSingleton("social.home-read-caches", () => ({
+    recentBuys: createReadCache<RecentBuys>(HOME_PAGE_READ_TTL_MS, 8, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "social.home.recent-buys" }),
     activity: createReadCache<HomeActivityStreamPage>(HOME_PAGE_READ_TTL_MS, 64),
     thread: createReadCache<HomeThreadPage>(HOME_PAGE_READ_TTL_MS, 64),
     // Every Home tab reads this. Past ten seconds the last good page goes out
