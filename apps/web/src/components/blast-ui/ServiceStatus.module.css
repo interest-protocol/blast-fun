@@ -106,8 +106,8 @@
 @media (max-width: 760px) {
   .desktop { display: none; }
   .mobile { display: block; }
-  /* Profile owns routine status on Home. Keep an open warning available through recovery. */
-  :global([data-phone-home]) .mobile:not(:has(.icon:not([data-tone="healthy"]), .trigger[aria-expanded="true"])) {
+  /* Profile owns routine status on Home. Keep open or focused warnings available through recovery. */
+  :global([data-phone-home]) .mobile:not(:has(.icon:not([data-tone="healthy"]), .trigger[aria-expanded="true"], .trigger:focus)) {
     display: none;
   }
   .mobile .trigger { justify-content: center; width: max(44px, 2.75rem); padding: 0; }

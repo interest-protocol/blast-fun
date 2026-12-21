@@ -51,6 +51,7 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
   const viewer = useSocialViewer();
   const warmProfile = useWarmProfile();
   const profile = useRef<PhoneProfileActions>(null);
+  const homeLink = useRef<HTMLAnchorElement>(null);
   const avatar = useViewerAvatar();
   const { wallet: activeWallet, pending: walletPending } = useHomeHeaderWallet();
   const accountState = useHeaderAccountState(walletPending || (viewer.signedIn && portfolio.status === "loading"));
@@ -68,7 +69,9 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
     <PhoneHeader
       lead={lead} ticker={ticker} tickerBelow={current === "home"}
       onRetryAccount={retry}
-      status={<ServiceStatusButton mobile status={service} />}
+      homeRef={homeLink}
+      status={<ServiceStatusButton mobile status={service}
+        finalFocus={current === "home" && !lead && (service.pending || service.tone === "healthy") ? homeLink : undefined} />}
       homeHref={HOME_PATH} onSignIn={signIn} onWallet={showWallet}
       accountState={accountState} switchingWallet={switchingWallet}
       wallet={wallet} walletOpen={walletOpen}

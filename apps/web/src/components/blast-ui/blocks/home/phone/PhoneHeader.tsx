@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 
-import { useRef, type ReactNode } from "react";
+import { useRef, type ReactNode, type Ref } from "react";
 import { useFeedbackReveal } from "../../../feedback-motion.ts";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { walletLabel } from "./wallet-label.ts";
@@ -28,6 +28,7 @@ export type PhoneWallet = Readonly<{
 
 export type PhoneHeaderProps = Readonly<{
   homeHref: string;
+  homeRef?: Ref<HTMLAnchorElement>;
   lead?: ReactNode;
   ticker?: ReactNode;
   /** Home gives the market its own scrolling row below the sticky account bar. */
@@ -49,11 +50,11 @@ export type PhoneHeaderProps = Readonly<{
  * with today's move when signed in, or Sign in for guests. Notifications sit in the tab
  * bar's profile menu (`PhoneProfileMenu`), not here (Jose, 2026-12-11).
  */
-export function PhoneHeader({ homeHref, lead, ticker, tickerBelow = false, wallet, status, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn, onRetryAccount }: PhoneHeaderProps) {
+export function PhoneHeader({ homeHref, homeRef, lead, ticker, tickerBelow = false, wallet, status, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn, onRetryAccount }: PhoneHeaderProps) {
   const market = <div className={styles.tape}>{ticker}</div>;
   return <>
     <header data-shell-topbar="" data-tape={tickerBelow ? "below" : ""} className={clsx("bar", styles.bar)}>
-      {lead ?? <Link aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
+      {lead ?? <Link ref={homeRef} aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
         <HelmetLogo />
       </Link>}
       {status}
