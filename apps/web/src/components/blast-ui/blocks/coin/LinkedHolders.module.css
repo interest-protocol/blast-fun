@@ -122,7 +122,8 @@
 .bubble[data-hover] { stroke: var(--ink); stroke-width: 1.5px; }
 /* Group colour is independent of the developer role. */
 .bubble[data-dev] { stroke: var(--wallet-dev); stroke-width: .125rem; }
-.bubble[data-selected] { stroke: var(--series-1); stroke-width: .1875rem; }
+.bubble[data-selected] { stroke-width: .1875rem; }
+.bubble[data-selected]:not([data-dev]) { stroke: var(--series-1); }
 .chips .chip[data-dev] { font-size: .875rem; padding: 0 .25rem; transform: translate(-50%, -50%); background: var(--wallet-dev); color: var(--bg); }
 
 .bubble[data-dim] { opacity: .35; }
@@ -788,6 +789,7 @@
 }
 
 .walletTitle[data-focus] { color: var(--wallet-focus); }
+.walletTitle[data-dev] { color: var(--wallet-dev); }
 .walletTitle[data-name] { font-family: inherit; }
 
 .walletTools {

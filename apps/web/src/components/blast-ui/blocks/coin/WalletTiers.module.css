@@ -38,7 +38,7 @@
 .hit { inline-size: 100%; block-size: 100%; cursor: pointer; }
 .disc { fill: currentColor; fill-opacity: .18; stroke: currentColor; stroke-width: .15625rem; }
 .node[data-distant] .disc { fill-opacity: .06; stroke-opacity: .72; stroke-width: .125rem; }
-.node[data-focus] .disc { fill: var(--series-1); fill-opacity: .32; stroke: var(--series-1); stroke-width: .21875rem; }
+.node[data-focus] .disc { fill-opacity: .26; stroke: var(--series-1); stroke-width: .21875rem; }
 .node:is(:focus-within, [data-active]) .disc { stroke-opacity: 1; stroke-width: .25rem; }
 .node:is(:focus-within, [data-active]) .label { text-decoration: underline; }
 @media (hover: hover) {

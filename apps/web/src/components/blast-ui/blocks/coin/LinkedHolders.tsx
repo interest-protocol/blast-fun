@@ -856,14 +856,15 @@ function Balances({ links, group, units, names, dev, member, onMember, trail }: 
         const holder = holders.get(address);
         const balance = trail ? trail.balances.get(address) : holder?.balance;
         const role = roles.get(address) ?? (address === dev ? devRole : undefined);
+        const roleLabel = role?.tone === "holder" ? undefined : role?.label;
         const label = names.get(address) ?? holderAddress(address);
         const selected = member === address;
         return <li key={address} data-selected={selected ? "" : undefined}>
           <div className={styles.identity}>
             <BoardAction surface="plain" className={styles.pick} title={address} aria-pressed={selected}
-              aria-label={"Show activity for " + label + (address === dev ? " (developer)" : "")} onClick={() => onMember(selected ? undefined : address)}>
+              aria-label={"Show activity for " + label + (roleLabel ? " (" + roleLabel + ")" : "")} onClick={() => onMember(selected ? undefined : address)}>
               <span className={styles.address} data-name={names.has(address) ? "" : undefined}>{label}</span>
-              {role && role.tone !== "holder" ? <span className={[styles.roleLabel, tones[role.tone]].join(" ")}>{role.label}</span> : null}
+              {role && roleLabel ? <span className={[styles.roleLabel, tones[role.tone]].join(" ")}>{roleLabel}</span> : null}
             </BoardAction>
             <CopyButton className={styles.copy} label={"Copy wallet address for " + label} title="Copy wallet address"
               onCopy={async () => { await navigator.clipboard.writeText(address); return true; }} />
@@ -1176,7 +1177,7 @@ function WalletDetail({ links, holder, rank, units, names, dev, onOpenTie }: Rea
   return <div className={styles.detail}>
     <div className={styles.walletHead}>
       <span className={styles.rank}>#{rank}</span>
-      <span className={styles.walletTitle} data-focus={!holder.service || undefined} data-name={name ? "" : undefined} title={holder.address}>{label}</span>
+      <span className={styles.walletTitle} data-focus={!holder.service || undefined} data-dev={holder.address === dev || undefined} data-name={name ? "" : undefined} title={holder.address}>{label}</span>
       {holder.service ? <span className={styles.badge}>{SERVICE_LABELS[holder.service.kind]}</span> : null}
       {holder.address === dev ? <span className={styles.devBadge}>DEV</span> : null}
       {holder.bundled ? <FromSniper /> : null}
@@ -1465,7 +1466,7 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
 }
 
 function detailRoles(links: CoinLinks, settings: ReturnType<typeof useLayers>, dev: string | null) {
-  if (settings.scope === "global") return NO_ROLES;
+  if (settings.overview) return NO_ROLES;
   return walletRoles(walletTrail(links, settings.roots, WALLET_LAYERS), dev);
 }
 
@@ -1488,7 +1489,7 @@ function useLayers(shown: CoinLinks, group: HolderCluster | MediumGroup | null, 
   const layers = depths[key] ?? (openWallet ? WALLET_LAYERS : DEFAULT_LAYERS);
 
   const change = (next: Layers) => setDepths({ ...depths, [key]: next });
-  return { wallet: openWallet?.address, scope: key, expanded: expanded && canTrace, layers, trigger, roots, change };
+  return { wallet: openWallet?.address, scope: key, overview: scope === "global", expanded: expanded && canTrace, layers, trigger, roots, change };
 }
 
 function globalRoots(links: CoinLinks) {
