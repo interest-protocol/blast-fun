@@ -836,8 +836,7 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
-  // Any tracked ecosystem coin: the first one that is not a Blast V1 coin.
-  const coin = indexedPoolCoin(INDEXED_POOL_COINS.find((item) => item.category !== "Legacy")!.coinType)!;
+  const coin = indexedPoolCoin(INDEXED_POOL_COINS.find(item => item.symbol === "QCAT")!.coinType)!;
   const volume = { usd: "316000.00", usd_complete: false };
   const home = {
     coins: [{
@@ -863,6 +862,8 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
   await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} legacy={false} />)));
   const overview = () => container.querySelector('[aria-label="Market overview"]')?.textContent ?? "";
+  const labels = [...container.querySelectorAll('[aria-label="Market overview"] dt')].map(cell => cell.textContent);
+  assert.deepEqual(labels, ["24h volume", "FDV", "DEX"], "no temporary second row for untracked pools");
   // Pending: the volume keeps its place with a skeleton, never a made-up zero.
   assert.doesNotMatch(overview(), /\$0/);
   await act(async () => { homeRead.resolve(); await settleQueries(client); });

@@ -78,7 +78,7 @@ for (const frame of ["phone", "desktop"] as const) {
 }
 
 const poolPath = "/coin/" + encodeURIComponent(INDEXED_POOL_COINS.find(coin => coin.symbol === "QCAT")!.coinType);
-for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", path], ["phone", poolPath]] as const) {
+for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", path], ["phone", poolPath], ["desktop", poolPath]] as const) {
   const pool = coinPath === poolPath;
   test((pool ? "pool " : "") + frame + " hard refresh keeps the plot and both trade targets still through hydration", async t => {
     const { page } = await openHome(t, {
@@ -111,10 +111,10 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     });
     const box = async (selector: string) => {
       const target = page.locator(selector).filter({ visible: true }).first();
-      await target.waitFor({ timeout: 30_000 });
-      const rect = await target.boundingBox();
-      assert.ok(rect, selector);
-      return rect;
+      return target.evaluate(element => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return { x, y, width, height };
+      }, undefined, { timeout: 30_000 });
     };
     const targets = () => Promise.all([box(trade + " > button:nth-last-of-type(2)"), box(trade + " > button:last-of-type")]);
     await page.reload({ waitUntil: "commit" });
@@ -123,6 +123,19 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     const placeholders = docked
       ? [await box(preview + " > span:nth-last-child(2)"), await box(preview + " > span:last-child")]
       : [await box(preview + " > span:first-child"), await box(preview + " > span:nth-child(2)")];
+    // A missing returns row can move the overview for one frame and then put it right back.
+    const overview = pool ? await page.getByRole("region", { name: "Market overview" }).evaluateHandle(element => {
+      const start = element.getBoundingClientRect();
+      let movement = 0;
+      let frame: number;
+      const sample = () => {
+        const rect = document.querySelector('[aria-label="Market overview"]')?.getBoundingClientRect();
+        movement = rect ? Math.max(movement, Math.abs(rect.y - start.y), Math.abs(rect.height - start.height)) : Infinity;
+        frame = requestAnimationFrame(sample);
+      };
+      sample();
+      return () => { cancelAnimationFrame(frame); return movement; };
+    }) : null;
     scripts.resolve();
     await page.locator(trade + " > button").first().waitFor({ timeout: 30_000 });
     const early = await targets();
@@ -131,7 +144,11 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     assert.deepEqual(early, placeholders, "both trade targets replace their placeholders in place");
     assert.deepEqual(await targets(), early, "risk and wallet reads keep both targets in place");
     const settled = await box(plot);
-    if (pool) {
+    if (overview) {
+      const movement = await overview.evaluate(stop => stop());
+      assert.ok(movement <= 1, `market overview moved by ${movement}px during refresh`);
+    }
+    if (pool && frame === "phone") {
       assert.equal(Math.round(early[0]!.y - before.y - before.height), 32, "the last trade and daily move fit above the plot");
     }
     if (frame === "tablet") {

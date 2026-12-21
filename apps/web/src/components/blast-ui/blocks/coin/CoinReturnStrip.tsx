@@ -17,7 +17,7 @@ function shortMove(bps: number, full: string) {
 export function CoinReturnStrip({ active, onRange, external = false }: Readonly<{
   active: string;
   external?: boolean;
-  onRange: (next: ReturnWindow) => void;
+  onRange?: (next: ReturnWindow) => void;
 }>) {
   const returns = useContext(CoinPageRanges);
   const { amountsHidden } = useShellPrefs();
@@ -29,10 +29,10 @@ export function CoinReturnStrip({ active, onRange, external = false }: Readonly<
       const selected = active === range;
       const name = range === "all" && external ? "All" : labels[range];
       const label = bps == null ? (amountsHidden ? "hidden" : "unavailable") : full;
-      return <MetricButton key={range} size="compact" label={name} data-return-window={range}
+      return <MetricButton key={range} size="compact" disabled={!onRange} label={name} data-return-window={range}
         aria-label={`Show ${name} · price change ${label}`} aria-pressed={selected}
         title={`${name} · ${label}`} onClick={() => {
-          if (!selected) onRange(range);
+          if (!selected) onRange?.(range);
         }}>
         {returns[range] !== undefined && <span data-direction={bps == null ? undefined : priceDirection(bps)}>{bps == null ? full : shortMove(bps, full)}</span>}
       </MetricButton>;

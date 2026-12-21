@@ -265,7 +265,7 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
   return (
     <LegacyCoinScreen
       coinType={coinType} name={name} symbol={symbol} logoUrl={logoUrl} decimals={decimals} poolKey={poolKey} poolKeys={poolKeys} quote={quote} major={major}
-      chart={<Suspense fallback={<CompactChartLoading controls={controls} />}><PoolChart poolKey={poolKey} symbol={symbol} decimals={decimals} quote={quote} initialControls={controls} /></Suspense>}
+      chart={<Suspense fallback={<CompactChartLoading external controls={controls} />}><PoolChart poolKey={poolKey} symbol={symbol} decimals={decimals} quote={quote} initialControls={controls} /></Suspense>}
       trade={trading ? <TradeBoundary>
         <GraduatedCoinTrade coinType={coinType} name={name} symbol={symbol} decimals={decimals} iconUrl={logoUrl} signing={signing} />
       </TradeBoundary> : null}
