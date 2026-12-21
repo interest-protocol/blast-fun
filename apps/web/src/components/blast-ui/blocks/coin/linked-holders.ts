@@ -1,16 +1,17 @@
 import type { CoinDistributions } from "@blast/core/modules/launchpad-contract/distributions.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
-import type { CoinLinks, HolderCluster, LinkedHolder, MediumGroup, MediumRelation } from "@blast/core/modules/launchpad-contract/links.ts";
+import type { CoinLinks, HolderCluster, HolderLink, LinkedHolder, MediumGroup, MediumRelation } from "@blast/core/modules/launchpad-contract/links.ts";
 import { countWords, NO_VALUE } from "@blast/core/web/format.ts";
 
 import { shareText } from "../home/coin-stats.ts";
 import type { CoinRiskFact } from "./coin-risk-card.ts";
 import { share } from "./distribution-model.ts";
+import { burnAddress, bundleShares } from "./wallet-connections.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
 
 /**
  * The verdict on a coin's possibly linked holders, in words and bands. The largest group's share
- * leads: one owner holding 18% is the risk, not three unrelated groups summed.
+ * leads: the map includes one-off transfers. Bundle separates those from repeated or coordinated activity.
  */
 
 /** Bands on the largest group's share of supply, in basis points: low under 5%, medium under 15%, high at or above. */
@@ -19,6 +20,7 @@ export type LinkedState = "ok" | "watch" | "risk";
 
 /** The links read as a screen hands it to the blocks: the answer, or where it stands. */
 export type LinksRead = Readonly<{
+  mainnet?: boolean;
   distributions?: Readonly<{ coin: string; active?: boolean; snapshot: CoinDistributions | null; failed: boolean; pending: boolean; retry: () => void }>;
   links: CoinLinks | null; updatedAt: number | null; pending: boolean; failed: boolean; retry: () => void;
   /** The engine does not cover this coin (a presale coin with no Blast launch): nothing to retry. */
@@ -29,7 +31,7 @@ export type LinksRead = Readonly<{
   dev?: string | null;
 }>;
 
-export type LinkedUnits = Readonly<{ symbol: string; decimals: number | null; iconUrl?: string | null; circulating?: bigint | string }>;
+export type LinkedUnits = Readonly<{ mainnet?: boolean; symbol: string; decimals: number | null; iconUrl?: string | null; circulating?: bigint | string }>;
 
 /** Use the coin page’s existing circulating supply only for display. Never infer it from the top wallets. */
 export function withMapSupply(links: CoinLinks, circulating: LinkedUnits["circulating"]): CoinLinks {
@@ -53,13 +55,44 @@ export function groupEvidence(links: CoinLinks, cluster: HolderCluster) {
     .sort((a, b) => (b.last.timestampMs ?? -1) - (a.last.timestampMs ?? -1));
 }
 
+/** First funding outside this group is context, never evidence of another member.
+ * isHolder describes the mapped set only. It cannot establish a zero balance. */
+export function outsideFunding(links: CoinLinks, members: readonly string[]) {
+  const inside = new Set(members);
+  return links.holders.flatMap(holder => {
+    const source = holder.funder;
+    if (!source || holder.service || burnAddress(source.address) || !inside.has(holder.address) || inside.has(source.address)) return [];
+    const service = source.service ?? links.holders.find(other => other.address === source.address)?.service;
+    return [{ holder, from: source.address, to: holder.address, service, source }];
+  });
+}
+
+/** Only draw a directional pair for a receipt between the two holders themselves. */
+export function directReceipt(group: MediumGroup, links: CoinLinks): HolderLink | undefined {
+  if (!directPair(group)) return;
+  const members = new Set(group.members);
+  const known = new Set(links.holders.filter(holder => !holder.service && !burnAddress(holder.address)).map(holder => holder.address));
+  if (!group.members.every(address => known.has(address))) return;
+  const leg = group.proofs.find(item => item.from !== item.to && members.has(item.from) && members.has(item.to));
+  if (!leg) return;
+  return { kind: "transfer", from: leg.from, to: leg.to, coinType: leg.coinType, amount: leg.amount, count: 1, first: leg, last: leg };
+}
+
+/** A transfer within a group is incoming or outgoing only from one wallet's perspective. */
+export function memberDirection(link: HolderLink, address?: string) {
+  if (!address) return "Within group";
+  if (link.from === address) return "Out";
+  if (link.to === address) return "In";
+  return null;
+}
+
 /** The group holding the most, or null with none. */
 export function largestCluster(links: CoinLinks): HolderCluster | null {
   return links.clusters.reduce<HolderCluster | null>((top, cluster) => (top === null || cluster.balance > top.balance ? cluster : top), null);
 }
 
 export function linkedState(links: CoinLinks): LinkedState {
-  const share = largestCluster(links)?.shareBps ?? 0n;
+  const share = bundleShares(links)[0] ?? 0n;
   return share < LINKED_BANDS[0] ? "ok" : share < LINKED_BANDS[1] ? "watch" : "risk";
 }
 
@@ -82,8 +115,8 @@ export function linkedCheckState(read: LinksRead): LinkedState | "loading" | "fa
 /** The Bundle check's answer: "Yes" with the largest group's share once that reaches the first band, else "No". The map lists smaller groups. */
 export function linkedFigure(links: CoinLinks): string {
   if (links.balanceHistory === "none" || links.balanceHistory === "snapshot") return NO_VALUE;
-  const top = largestCluster(links);
-  return top && linkedState(links) !== "ok" ? `Yes · ${shareText(Number(top.shareBps))}` : "No";
+  const top = bundleShares(links)[0] ?? 0n;
+  return top >= LINKED_BANDS[0] ? `Yes · ${shareText(Number(top))}` : "No";
 }
 
 /**
@@ -91,7 +124,10 @@ export function linkedFigure(links: CoinLinks): string {
  * nobody holds has no wallets to link, so "No" would be an answer to a question nobody asked.
  */
 export function bundleAnswered(links: CoinLinks): boolean {
-  return links.balanceHistory !== "none" && links.balanceHistory !== "snapshot" && links.holders.length > 0;
+  if (links.balanceHistory === "none" || links.balanceHistory === "snapshot" || !links.holders.length) return false;
+  // Partial evidence can establish a positive finding but cannot rule one out.
+  if (links.linksOmitted || links.mediumGroupsOmitted) return linkedState(links) !== "ok";
+  return true;
 }
 
 /**
@@ -108,14 +144,16 @@ export function bundleFact(read: LinksRead): CoinRiskFact | null {
 export function linkedDetail(links: CoinLinks): string {
   if (links.balanceHistory === "snapshot") return "Wallet evidence only";
   if (links.balanceHistory === "none") return "no history";
-  const top = largestCluster(links);
-  if (!top) {
+  const shares = bundleShares(links);
+  const top = shares[0];
+  if (top === undefined) {
     if (reading(links)) return "reading history";
+    if (links.clusters.length || hasTies(links)) return "weak connections only";
     return links.holders.length === 1 ? "the only holder" : `top ${links.holders.length} holders`;
   }
-  // A group holding under a basis point still exists, so it never reads 0%.
-  if (linkedState(links) === "ok") return `largest group ${shareText(Math.max(1, Number(top.shareBps)))}`;
-  return links.clusters.length === 1 ? "1 possible owner" : `largest of ${countWords(links.clusters.length, "group", "groups")}`;
+  if (links.linksOmitted || links.mediumGroupsOmitted) return "limited receipts";
+  if (top < LINKED_BANDS[0]) return `largest group ${shareText(Math.max(1, Number(top)))}`;
+  return shares.length === 1 ? "connected wallets" : `largest of ${countWords(shares.length, "group", "groups")}`;
 }
 
 export function allGroupsShare(links: CoinLinks): string {
@@ -127,7 +165,7 @@ function snapshotHeadline(links: CoinLinks, top: HolderCluster | null): string {
   if (top) return links.liveSupply > 0n
     ? `Largest linked group holds ${share(top.balance, links.liveSupply)}`
     : `${countWords(top.members.length, "wallet", "wallets")} in the largest linked group`;
-  if (hasTies(links)) return "Weaker ties found";
+  if (hasTies(links)) return "Connections found";
   if (!links.history || links.history.complete + links.history.partial === 0) return "Wallet history unavailable";
   return "No links found in available receipts";
 }
@@ -139,11 +177,12 @@ export function linkedHeadline(links: CoinLinks): string {
   if (!top) {
     if (links.balanceHistory === "none") return "No holder history for this presale";
     if (links.holders.length === 0) return "No holders yet";
+    if (bundleShares(links).length) return "Repeated transfers found";
     const kind = hasTies(links) ? "strong " : "";
     return `No ${kind}links found${reading(links) ? " yet" : ""} among the top ${links.holders.length} holders`;
   }
   const all = links.clusters.length > 1 ? `; ${links.clusters.length} groups hold ${allGroupsShare(links)} in all` : "";
-  return `Possibly one owner holds ${share(top.balance, links.liveSupply)} of supply${all}`;
+  return `Largest group holds ${share(top.balance, links.liveSupply)} of supply${all}`;
 }
 
 /**
@@ -206,7 +245,7 @@ export function serviceStatus(holder: LinkedHolder): string | null {
 /** A weaker tie's row label. */
 const RELATION_LABELS: Readonly<Record<MediumRelation, string>> = {
   same_funder: "Same funder", received_from: "Same sender", sent_to: "Same receiver", pass_through: "Through one wallet",
-  one_way_transfer: "Direct send", unvalued_transfer: "Sent another coin", busy_holder: "Busy wallet",
+  one_way_transfer: "Direct send", unvalued_transfer: "Direct send", busy_holder: "Busy wallet",
 };
 
 // Two direct transfer categories can describe the same pair. Keep the
@@ -306,11 +345,11 @@ export function unlinkedStatus(links: CoinLinks): string {
   return `${links.mediumGroupsOmitted > 0 ? "No strong link" : "Not linked"} to another top-${links.holders.length} holder`;
 }
 
-/** The head of the weaker ties list: "With weaker ties: up to 6.05% across 14 wallets". */
+/** The head of the weaker ties list: "Including other ties, up to 6.05% across 14 wallets". */
 export function possibleLine(links: CoinLinks): string | null {
   if (links.possibleShareBps === null || links.possibleShareBps <= links.linkedShareBps) return null;
   const wallets = links.possibleWallets === null ? "" : ` across ${countWords(links.possibleWallets, "wallet", "wallets")}`;
-  return `With weaker ties: up to ${bpsPercent(links.possibleShareBps)}${wallets}`;
+  return `Including other ties, up to ${bpsPercent(links.possibleShareBps)}${wallets}`;
 }
 
 /** Sold share of what was bought, for the aligned column; past 100% (coins that arrived by transfer, then sold) it reads "100%+". */

@@ -3,7 +3,8 @@ import type { LabelReasons } from "@blast/core/modules/launchpad-contract/label-
 import type { SmartMoneyScore } from "@blast/core/modules/social/contracts/smart-money.ts";
 import type { PublicPost, ThesisStance } from "@blast/core/modules/launchpad-social/post-contract.ts";
 import { atLeastPow10, exactDecimal, fixedExact, shortFloorExact } from "@blast/core/lib/exact-amount.ts";
-import { servedText, shortAddress, shortQty, signPct } from "@blast/core/web/format.ts";
+import { servedText, shortQty, signPct } from "@blast/core/web/format.ts";
+import { holderAddress } from "./holder-address.ts";
 import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
 
 import { readableUsd } from "#web/lib/market-format.ts";
@@ -142,11 +143,12 @@ function holderWho({ actor, holder_wallet }: HomeHolderPosition, names?: Readonl
       verified: actor.verified,
     };
   }
-  // `short` is the read's own shortening; `shortAddress` only covers a row that arrives without one.
+  // Older reads may abbreviate unrelated vanity wallets as 0x0000…0000.
+  const label = holderAddress(actor.address, actor.short);
   return {
     key: actor.address,
     avatar: null,
-    name: names?.get(actor.address) ?? (actor.short || shortAddress(actor.address)),
+    name: names?.get(actor.address) ?? label,
     address: actor.address,
     path: null,
     verified: false,
