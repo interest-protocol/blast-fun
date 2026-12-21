@@ -33,13 +33,13 @@
 }
 .token img { width: 1rem; height: 1rem; object-fit: contain; }
 
-/* The drawer: full height on the right, sliding in over the faded page. */
+/* Leave the header and dock under the modal backdrop. Pressing either opener again dismisses the drawer. */
 .drawer.drawer {
   position: fixed;
   z-index: 60;
-  top: 0;
+  top: 4rem;
   right: 0;
-  bottom: 0;
+  bottom: 4.5rem;
   /* Sell, the gap, and Buy with up to five characters plus the currency. */
   --t-portfolio-actions: 12.25rem;
   width: min(calc(24.5rem + var(--t-portfolio-actions)), 100vw);
@@ -150,6 +150,13 @@
 .thEmpty { visibility: hidden; }
 .th > :first-child { padding-inline-start: 0.5rem; }
 .list.list { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0 0.5rem 1rem; }
+/* Keep Close clear of trade buttons even when the drawer is only a few rows tall. */
+.overview { display: contents; }
+@media (height < 30rem) {
+  .overview { overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 0.25rem; }
+  .overview > * { flex-shrink: 0; }
+  .overview .list { flex: none; overflow: visible; }
+}
 /* Space, not a line, between cash and your coins. */
 .gap { margin-top: 0.75rem; }
 

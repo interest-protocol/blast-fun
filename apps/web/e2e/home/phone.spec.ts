@@ -704,6 +704,10 @@ test("phone: Sound offers music alone and restores focus on a small screen", asy
   const close = sheet.getByRole("button", { name: "Close", exact: true });
   const music = sheet.getByRole("switch", { name: "Background music" });
   await music.waitFor();
+  for (const checked of ["true", "false"]) {
+    await music.tap();
+    await music.and(page.locator(`[aria-checked="${checked}"]`)).waitFor();
+  }
   assert.equal(await sheet.getByRole("switch").count(), 1);
   assert.equal(await sheet.getByRole("button", { name: /^Preview / }).count(), 0);
   assert.equal(await sheet.getByRole("group", { name: "Sound set" }).count(), 0);
