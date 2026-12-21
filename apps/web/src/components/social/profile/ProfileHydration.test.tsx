@@ -117,7 +117,13 @@ test("session restoration goes from the shared skeleton directly to owner contro
   await waitFor(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Created"), "Presales page");
   const created = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Created");
   assert.ok(created, "the owner can reach created presales from Profile");
+  const tabs = container.querySelector('[role="tablist"][aria-label="Your presales"]');
+  assert.deepEqual(Array.from(tabs?.querySelectorAll('[role="tab"]') ?? [], tab => tab.textContent),
+    ["Backed", "Created", "Record", "Following"]);
+  assert.equal(tabs?.querySelector('[aria-selected="true"]')?.textContent, "Backed");
   await act(async () => created.click());
+  assert.equal(created.getAttribute("aria-selected"), "true");
+  assert.equal(container.querySelector("#presales-created-panel")?.hasAttribute("hidden"), false);
   assert.equal(client.getQueryState(queryKeys.me.presales())?.fetchStatus, "fetching");
   assert.equal(client.getQueryState(queryKeys.me.accountHistory(address)), undefined);
   const history = container.querySelector<HTMLAnchorElement>("#profile-link-history");

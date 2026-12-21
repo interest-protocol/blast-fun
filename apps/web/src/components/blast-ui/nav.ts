@@ -171,16 +171,33 @@ export function profileSectionNavigate(href: string) {
   };
 }
 
+// Selecting Profile closes the tool with the same history step as Back, but opens
+// the overview at its start. Browser Back still restores the original list anchor.
+const overviewReturns = new WeakSet<Event>();
+export function isOverviewReturn(event: Event) {
+  return overviewReturns.has(event);
+}
+
 // Keep one history entry when switching tools, including from the phone menu.
 export function showProfileSection(hash: string, profileReturn = "profile-link-settings") {
   const { history, location } = window;
   if (location.hash === hash) return;
   if (!hash) {
     if (history.state?.profileReturn) {
+      const path = location.pathname;
+      window.addEventListener("popstate", event => {
+        if (location.pathname !== path || location.hash) return;
+        overviewReturns.add(event);
+        // Native history restores scroll after popstate, before the next paint.
+        window.requestAnimationFrame(() => {
+          if (location.pathname === path && !location.hash) window.scrollTo({ top: 0, behavior: "instant" });
+        });
+      }, { capture: true, once: true });
       history.back();
       return;
     }
     history.replaceState(history.state, "", location.pathname + location.search);
+    window.scrollTo({ top: 0, behavior: "instant" });
   } else if (currentProfileTool()) {
     history.replaceState(history.state, "", hash);
   } else {

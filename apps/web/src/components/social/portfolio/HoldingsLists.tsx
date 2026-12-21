@@ -22,7 +22,7 @@ import { NO_CLAIMS } from "../claim/claim-runner";
 import type { Claims } from "../claim/use-claims";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import vestingStyles from "./VestingRow.module.css";
-import { PresaleMark } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
+import { EmptyPresales, PresaleHeader, PresaleMark, PresaleRow } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
 import { CompactStepper } from "../profile/parts";
 import { positionView, vestingView, type HoldingRight } from "../profile/profile-model";
 
@@ -108,8 +108,27 @@ export function PositionsList({
   classes = {},
   claims = NO_CLAIMS,
   compact = false,
-}: Readonly<{ positions: readonly MePresalePosition[]; hidden: boolean; compact?: boolean; nowMs: number; classes?: ListClasses; claims?: Claims }>) {
+  profile = false,
+}: Readonly<{ profile?: boolean; positions: readonly MePresalePosition[]; hidden: boolean; compact?: boolean; nowMs: number; classes?: ListClasses; claims?: Claims }>) {
   const list = useHoldingSearch(positions, position => `${position.presale.name} ${position.presale.symbol} ${position.presale.presale_id}`, compact ? "claimable-presales" : "presales");
+  if (profile) {
+    if (!positions.length) return <EmptyPresales title="No backed presales yet" />;
+    return <>
+      {list.search}
+      {list.rows.length > 0 && <PresaleHeader detail="Value · Status" />}
+      {list.rows.map(position => {
+        const view = positionView(projectClaimPosition(position, claims), hidden, nowMs);
+        const { presale, right } = view;
+        return <PresaleRow key={presale.presale_id} presale={presale} sub={view.sub}
+          action={right.kind === "claim" && <Right claims={claims} presaleId={presale.presale_id} right={right} />}
+          value={right.kind === "figures" && <>
+            <b>{right.top}</b>
+            <span className={right.tone ? styles[right.tone] : undefined}>{position.status === "delivered" && presale.status === "cancelled" ? "Cancelled" : right.bottom}</span>
+          </>} />;
+      })}
+      {list.pager}
+    </>;
+  }
   if (positions.length === 0) return <EmptyState icon={<PieIcon />} title="Presales you back appear here" action={<ButtonLink href="/presale">Browse presales</ButtonLink>} />;
   return (
     <div className={join(styles.pfList, classes.list)}>

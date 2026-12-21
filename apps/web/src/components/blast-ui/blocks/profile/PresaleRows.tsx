@@ -14,15 +14,47 @@ import type { ProfilePresale, ProfilePresaleStatus, SocialProfileCalls } from "@
 import clsx from "clsx";
 import { SkeletonBox, SkeletonRegion, SkeletonText as Text } from "../../Skeleton.tsx";
 import styles from "./Profile.module.css";
+import list from "./HistoryRow.module.css";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { CoinArtwork } from "#web/components/blast-ui/CoinArtwork.tsx";
-import { STATUS_LABELS } from "./presale-row-model.ts";
-import { callRow } from "./presale-row-model.ts";
+import { STATUS_LABELS, callRow } from "./presale-row-model.ts";
 import type { Loadable } from "#web/lib/query/seed.ts";
+
+type Sale = Pick<ProfilePresale, "presale_id" | "symbol" | "name" | "icon_url" | "coin_type" | "verified_team">;
+
+export function PresaleHeader({ title = "Coin", detail }: Readonly<{ title?: string; detail: string }>) {
+  return <div className={clsx(list.group, list.presale)}>
+    <h2>{title}</h2><span>{detail}</span>
+  </div>;
+}
+
+/** The row links to the sale. Claim and notification controls stay outside the link. */
+export function PresaleRow({ presale, lane, sub, why, spark, value, action }: Readonly<{
+  presale: Sale; lane?: string; sub?: ReactNode; why?: string | null; spark?: ReactNode; value?: ReactNode; action?: ReactNode;
+}>) {
+  return <div className={clsx(list.row, list.presale)} data-list-row={presale.presale_id} data-list-lane={lane}>
+    <Link className={list.identity} href={presalePath(presale.presale_id)}>
+      <PresaleMark presale={presale} />
+      <span className={list.name}>
+        <b title={presale.name}><span>{presale.name}</span>{presale.verified_team && <CoinVerifiedMark />}</b>
+        {sub && <span className={list.description} title={typeof sub === "string" ? sub : undefined}>{sub}</span>}
+        {why && <span className={styles.why} title={hoverExcerpt(why)}>{why}</span>}
+      </span>
+      {spark}
+      {value && <span className={styles.outcome}>{value}</span>}
+    </Link>
+    {action}
+  </div>;
+}
+
+export function EmptyPresales({ title, create = false }: Readonly<{ title: string; create?: boolean }>) {
+  return <EmptyState icon={<HelmetMark />} title={title}
+    action={<KitButtonLink href={create ? "/create" : "/presale"} size="sm">{create ? "Create a presale" : "Browse presales"}</KitButtonLink>} />;
+}
 
 export function CallsList({ calls, hidden, onRetry, spark }: Readonly<{ hidden: boolean; calls: Loadable<Pick<SocialProfileCalls, "calls">>; spark?: (presaleId: string, up: boolean) => ReactNode; onRetry?: () => void }>) {
   if (calls.status === "loading" || calls.status === "none") {
-    return <CallsSkeleton />;
+    return <PresaleListSkeleton label="Loading presale calls" />;
   }
   if (calls.status === "error") {
     return (
@@ -31,41 +63,23 @@ export function CallsList({ calls, hidden, onRetry, spark }: Readonly<{ hidden: 
       </EmptyState>
     );
   }
-  if (calls.value.calls.length === 0) return <EmptyState action={<KitButtonLink href="/presale" size="sm">Browse presales</KitButtonLink>} icon={<HelmetMark />} title="No public presale activity yet" />;
-  return (
-    <div className={styles.rows}>
-      {calls.value.calls.map((call) => {
-        const row = callRow(call);
-        return (
-          <Link className={styles.prow} href={presalePath(row.presale.presale_id)} key={row.presale.presale_id}>
-            <PresaleMark presale={row.presale} />
-            <span className={styles.t}>
-              {row.presale.verified_team ? <span className={styles.named}><b>{row.presale.name}</b><CoinVerifiedMark /></span> : <b>{row.presale.name}</b>}
-              {!hidden ? <span>{row.sub}</span> : null}
-              {row.why ? <span className={styles.why} title={hoverExcerpt(row.why)}>{row.why}</span> : null}
-            </span>
-            {row.result ? spark?.(row.presale.presale_id, row.result.tone === "up") : null}
-            <span className={styles.v}>
-              {row.result ? (
-                <>
-                  <b className={styles[row.result.tone]}>{row.result.text}</b>
-                  <span>since presale</span>
-                </>
-              ) : (
-                <StatusChip status={row.status.tone} />
-              )}
-            </span>
-          </Link>
-        );
-      })}
-    </div>
-  );
+  if (!calls.value.calls.length) return <EmptyPresales title="No public presale activity yet" />;
+  return <>
+    <PresaleHeader title="Public activity" detail="Result" />
+    {calls.value.calls.map(call => {
+      const row = callRow(call);
+      return <PresaleRow lane="public-activity" key={row.presale.presale_id} presale={row.presale} sub={hidden ? null : row.sub} why={row.why}
+        spark={row.result && spark?.(row.presale.presale_id, row.result.tone === "up")}
+        value={row.result ? <><b className={styles[row.result.tone]}>{row.result.text}</b><span>since presale</span></>
+          : <StatusChip status={row.status.tone} />} />;
+    })}
+  </>;
 }
 
 /** Presales created by this account; only the owner receives this list. */
 export function CreatedPresalesList({ presales, onRetry }: Readonly<{ presales: Loadable<readonly ProfilePresale[]>; onRetry?: () => void }>) {
   if (presales.status === "loading" || presales.status === "none") {
-    return <CallsSkeleton created />;
+    return <PresaleListSkeleton label="Loading created presales" />;
   }
   if (presales.status === "error") {
     return (
@@ -74,30 +88,14 @@ export function CreatedPresalesList({ presales, onRetry }: Readonly<{ presales: 
       </EmptyState>
     );
   }
-  if (presales.value.length === 0) {
-    return <EmptyState action={<KitButtonLink href="/create" size="sm">Create a presale</KitButtonLink>} icon={<HelmetMark />} title="No created presales yet" />;
-  }
-  return (
-    <div className={styles.rows}>
-      {presales.value.map((presale) => (
-        <Link className={styles.prow} href={presalePath(presale.presale_id)} key={presale.presale_id}>
-          <PresaleMark presale={presale} />
-          <span className={styles.t}>
-            {presale.verified_team ? <span className={styles.named}><b>{presale.name}</b><CoinVerifiedMark /></span> : <b>{presale.name}</b>}
-            <span>{presale.symbol} · {presale.fill_pct}% filled</span>
-          </span>
-          <span className={styles.v}><StatusChip status={presale.status} /></span>
-        </Link>
-      ))}
-    </div>
-  );
+  if (!presales.value.length) return <EmptyPresales title="No created presales yet" create />;
+  return <>
+    <PresaleHeader detail="Status" />
+    {presales.value.map(presale => <PresaleRow key={presale.presale_id} presale={presale}
+      sub={presale.symbol + " · " + presale.fill_pct + "% filled"} value={<StatusChip status={presale.status} />} />)}
+  </>;
 }
 
-/**
- * A presale's logo (`.mk`, 34): its https (or inline raster/SVG) icon, else a
- * tile in the presale's first letter. R3-07: the mark carries its own key as
- * `mk-<key>`, so one coin's mark can be styled on its own.
- */
 export function PresaleMark({ presale }: Readonly<{ presale: Pick<ProfilePresale, "icon_url" | "symbol"> & Readonly<{ presale_id?: string; coin_type?: string }> }>) {
   const brand = coinBrand(presale.coin_type);
   return <span aria-hidden="true" className={styles.mk} data-brand-shape={brand?.shape}><CoinArtwork src={presale.icon_url} coinType={presale.coin_type} fallbackId={presale.presale_id ?? "unknown"} size={34} /></span>;
@@ -116,24 +114,15 @@ export function StatusChip({ status }: Readonly<{ status: ProfilePresaleStatus }
   );
 }
 
-/** The sections card's rows while they load: the board's 68px rows, mark, two lines and the figure. */
-function CallsSkeleton({ created = false }: Readonly<{ created?: boolean }>) {
-  return (
-    <div aria-busy="true" aria-label={created ? "Loading created presales" : "Loading presale calls"} className={styles.rows} role="status">
-      {[0, 1, 2].map((row) => (
-        <div aria-hidden="true" className={styles.prow} key={row}>
-          <span className={clsx(styles.mk, styles.skeleton)} />
-          <span className={styles.t}>
-            <b><Text>Presale name</Text></b>
-            <span><Text>{created ? "COIN · 00% filled" : "$000 at $0.0000 · now $0.0000"}</Text></span>
-          </span>
-          <span className={styles.v}>
-            {created ? <span className="status"><Text>Trading</Text></span> : <><b><Text>0.0×</Text></b><span><Text>since presale</Text></span></>}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
+export function PresaleListSkeleton({ label }: Readonly<{ label: string }>) {
+  return <SkeletonRegion label={label} listPending>
+    <div className={clsx(list.group, list.presale)} aria-hidden="true"><Text>Coin</Text><Text>Status</Text></div>
+    {[0, 1, 2].map(row => <div className={list.row} aria-hidden="true" key={row}>
+      <SkeletonBox className={list.tileSkeleton} />
+      <span className={list.name}><b><Text>Presale name</Text></b><span><Text>COIN · 00% filled</Text></span></span>
+      <Text>Trading</Text>
+    </div>)}
+  </SkeletonRegion>;
 }
 
 /**

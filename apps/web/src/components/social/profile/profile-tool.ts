@@ -20,7 +20,7 @@ export function useProfileTool(own: boolean) {
         .map(key => document.getElementById(key))
         .find(node => node?.getClientRects().length);
       // Focus returns without scrolling the page, so Profile stays where the reader left it.
-      visible?.focus({ preventScroll: true });
+      if (!document.activeElement?.matches("#profile-link-profile, #phone-profile")) visible?.focus({ preventScroll: true });
       opener.current = null;
     }
   }, [own, section]);
