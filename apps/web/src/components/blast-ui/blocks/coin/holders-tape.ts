@@ -142,11 +142,12 @@ function holderWho({ actor, holder_wallet }: HomeHolderPosition, names?: Readonl
       verified: actor.verified,
     };
   }
-  // `short` is the read's own shortening; `shortAddress` only covers a row that arrives without one.
+  // Older reads may abbreviate unrelated vanity wallets as 0x0000…0000.
+  const label = actor.short && !actor.address.startsWith("0x0000") ? actor.short : shortAddress(actor.address);
   return {
     key: actor.address,
     avatar: null,
-    name: names?.get(actor.address) ?? (actor.short || shortAddress(actor.address)),
+    name: names?.get(actor.address) ?? label,
     address: actor.address,
     path: null,
     verified: false,

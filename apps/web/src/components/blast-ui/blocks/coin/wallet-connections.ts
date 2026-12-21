@@ -25,7 +25,8 @@ function coordinated(link: Receipt) {
 
 function directLegs(group: MediumGroup): Receipt[] {
   if (group.relation !== "one_way_transfer" && group.relation !== "unvalued_transfer") return [];
-  return group.proofs.filter(leg => group.members.includes(leg.from) && group.members.includes(leg.to))
+  const members = new Set(group.members);
+  return group.proofs.filter(leg => members.has(leg.from) && members.has(leg.to))
     .map(first => ({ from: first.from, to: first.to, first, kind: "transfer", count: 1 }));
 }
 
@@ -70,7 +71,5 @@ export function bundleShares(links: CoinLinks): bigint[] {
   const balances = new Map(links.holders.filter(h => !h.service && !burnAddress(h.address)).map(h => [h.address, h.balance]));
   const rows = [...links.links, ...links.mediumGroups.flatMap(directLegs)];
   const shares = components(rows, balances).map(value => links.liveSupply ? value * 10_000n / links.liveSupply : 0n);
-  // Preserve the published risk band when receipts were withheld.
-  if (links.linksOmitted || !links.links.length) shares.push(...links.clusters.map(group => group.shareBps));
   return shares.sort((a, b) => Number(b - a));
 }

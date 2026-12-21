@@ -16,8 +16,18 @@ const cluster = (id: number, balance: bigint): HolderCluster => ({
   boughtMeme: balance, boughtQuote: 1n, soldMeme: 0n, soldBps: 0n,
 });
 const links = (clusters: HolderCluster[]): CoinLinks => ({
-  coin: "0x9::c::C", liveSupply: SUPPLY, holders: Array.from({ length: 200 }, () => ({ address: "0x1", balance: 1n, shareBps: 0n, cluster: null, bundled: false, funder: null, service: null })),
-  clusters, links: [], checkpoint: 1, timestampMs: 1,
+  coin: "0x9::c::C", liveSupply: SUPPLY,
+  holders: [
+    ...Array.from({ length: 200 }, () => ({ address: "0x1", balance: 1n, shareBps: 0n, cluster: null, bundled: false, funder: null, service: null })),
+    ...clusters.flatMap(group => group.members.map((address, index) => ({
+      address, balance: index ? group.balance : 0n, shareBps: index ? group.shareBps : 0n, cluster: group.id, bundled: false, funder: null, service: null,
+    }))),
+  ],
+  clusters, links: clusters.map(group => ({
+    kind: "transfer", from: group.members[0]!, to: group.members[1]!, count: 2, coinType: "0x9::c::C", amount: 1n,
+    first: { digest: null, checkpoint: 1, txSlot: 0, timestampMs: null },
+    last: { digest: null, checkpoint: 1, txSlot: 1, timestampMs: null },
+  })), checkpoint: 1, timestampMs: 1,
   possibleShareBps: null, possibleWallets: null, serviceShareBps: null, mediumGroups: [], inflows: [], inflowsTruncated: false, linksOmitted: 0, mediumGroupsOmitted: 0, coins: new Map(), history: null, balanceHistory: null,
   linkedShareBps: (clusters.reduce((sum, row) => sum + row.balance, 0n) * 10_000n) / SUPPLY,
 });
@@ -297,4 +307,15 @@ test("burn and service wallets cannot join repeated payments or become ordinary 
     assert.deepEqual(outsideFunding({ ...full, holders }, full.clusters[0]!.members), []);
   }
   assert.equal(burnAddress("0x00008ecd" + "0".repeat(56)), false);
+});
+
+test("an omitted receipt elsewhere cannot promote a visible weak connection", () => {
+  const full = linksFixture([[0, 1], [2, 3]]);
+  const partial = { ...full, linksOmitted: 1, links: [full.links[0]!] };
+  assert.deepEqual(bundleShares(partial), []);
+  const read = { links: partial, pending: false, failed: false, updatedAt: null, retry: () => undefined };
+  assert.equal(bundleFact(read), null);
+  const known = { ...partial, links: [{ ...full.links[0]!, count: 2 }] };
+  assert.equal(bundleFact({ ...read, links: known })?.state, "watch");
+  assert.equal(linkedDetail(known), "limited receipts");
 });

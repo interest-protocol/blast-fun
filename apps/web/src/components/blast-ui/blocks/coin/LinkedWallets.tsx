@@ -15,7 +15,7 @@ import { DistributionMap } from "./DistributionMap.tsx";
 import sourceStyles from "./DistributionMap.module.css";
 import { share } from "./distribution-model.ts";
 import { LinkedHolders } from "./LinkedHolders.tsx";
-import { bundleAnswered, linkedDetail, linkedFigure, linkedHeadline, linkedState, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
+import { bundleAnswered, linkedDetail, linkedFigure, linkedState, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
 import styles from "./LinkedHolders.module.css";
 
 const ZERO = 0n;
@@ -129,7 +129,7 @@ export function LinkedCheckRow({ read, units, rowRef, open, onOpenChange }: Read
   return <div ref={rowRef} data-state={links ? linkedState(links) : "none"}>
     <dt>Bundle</dt>
     <dd>{links
-      ? <LinkedWalletsOverlay read={read} units={units} open={open} onOpenChange={onOpenChange} trigger={<KitSheetTrigger render={<BoardAction surface="plain" className={styles.trigger} aria-label={`${linkedFigure(links)}. ${linkedHeadline(links)}. Open the map`} />}><CheckValue links={links} /></KitSheetTrigger>} />
+      ? <LinkedWalletsOverlay read={read} units={units} open={open} onOpenChange={onOpenChange} trigger={<KitSheetTrigger render={<BoardAction surface="plain" className={styles.trigger} aria-label={`${linkedFigure(links)}. ${linkedDetail(links)}. Open the map`} />}><CheckValue links={links} /></KitSheetTrigger>} />
         : <><span aria-hidden="true">—</span><span className="sr">Loading</span></>}</dd>
   </div>;
 }

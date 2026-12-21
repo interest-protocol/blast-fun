@@ -37,9 +37,6 @@
   letter-spacing: -.02em;
 }
 
-.headline b[data-state="watch"] { color: var(--warn); }
-.headline b[data-state="risk"] { color: var(--down); }
-
 .subline {
   grid-column: 1;
   margin: 0;

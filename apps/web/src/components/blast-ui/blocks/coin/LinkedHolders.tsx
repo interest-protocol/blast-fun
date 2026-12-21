@@ -30,7 +30,7 @@ import { TagButton } from "#web/components/blast-ui/kit/Tag.tsx";
 import { T3 } from "#web/components/blast-ui/motion-tokens.ts";
 import { useExplorerUrl, useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import {
-  allGroupsShare, countLabel, directReceipt, evidenceNote, memberDirection, outsideFunding, groupEvidence, hasTies, historyLine, largestCluster, linkedHeadline, linkedState, mediumKey, possibleLine, sentBothWays, tieLabel,
+  allGroupsShare, countLabel, directReceipt, evidenceNote, memberDirection, outsideFunding, groupEvidence, hasTies, historyLine, largestCluster, linkedHeadline, mediumKey, possibleLine, sentBothWays, tieLabel,
   serviceStatus, soldFact, soldText, sortedMedium, unlinkedLine, unlinkedStatus, withMapSupply, type LinkedUnits,
 } from "./linked-holders.ts";
 import { share as supplyShare } from "./distribution-model.ts";
@@ -754,18 +754,20 @@ function PairAction({ link, units, links, direction }: Readonly<{ link: HolderLi
 
 const FULL_PURCHASE_BPS = 10_000n;
 
+async function readFunderBalance(owner: string, coinType: string, signal: AbortSignal) {
+  const { SuiGrpcClient } = await import("@mysten/sui/grpc");
+  const client = new SuiGrpcClient({ network: "mainnet", baseUrl: SUI_MAINNET_GRPC_URL, format: "text" });
+  const { balance } = await client.core.getBalance({ owner, coinType, signal });
+  return balance.balance;
+}
+
 /** Only look up the external sender in the open view. A missing holder row
  * alone tells us nothing about its current balance. */
 function FunderBalance({ owner, coin, units }: Readonly<{ owner: string; coin: string; units: LinkedUnits }>) {
   const read = useQuery({
     queryKey: ["blast", "public", "funder-balance", "mainnet", coin, owner],
     enabled: units.mainnet === true,
-    queryFn: async ({ signal }) => {
-      const { SuiGrpcClient } = await import("@mysten/sui/grpc");
-      const client = new SuiGrpcClient({ network: "mainnet", baseUrl: SUI_MAINNET_GRPC_URL, format: "text" });
-      const { balance } = await client.core.getBalance({ owner, coinType: coin, signal });
-      return balance.balance;
-    },
+    queryFn: ({ signal }) => readFunderBalance(owner, coin, signal),
     staleTime: 30_000, retry: false, refetchInterval: query => pollInterval(60_000, query),
   }, useAppQueryClient());
   if (read.isError || read.data === undefined || units.decimals === null) return <>Outside group</>;
@@ -781,7 +783,7 @@ function FirstFunding({ focus, links, names, selected, placed, markers }: Readon
   if (!first) return null;
   const target = placed.nodes.find(node => node.address === first.to);
   if (!target || placed.nodes.length !== 2 || (sources.length > 1 && first.to !== selected)) {
-    return <div className={styles.incoming}>{countWords(sources.length, "outside funder", "outside funders")}</div>;
+    return <div className={styles.incoming}>{countWords(new Set(sources.map(row => row.from)).size, "outside funder", "outside funders")}</div>;
   }
   const { priced, ticker } = coinWords(first.source.amount, first.source.coinType, focus.units, links);
   const source: Node = { x: 50, y: 77, r: 5.5, address: first.from, cluster: null, group: "" };
@@ -1261,7 +1263,7 @@ function Headline({ links, updatedAt, children }: Readonly<{ links: CoinLinks; u
   return <div className={styles.head} data-open={children ? "" : undefined}>
     {children ?? <>
       {top && links.balanceHistory !== "snapshot"
-        ? <p className={styles.headline}>Largest group holds <b data-state={linkedState(links)}>{supplyShare(top.balance, links.liveSupply)}</b> of supply</p>
+        ? <p className={styles.headline}>Largest group holds <b>{supplyShare(top.balance, links.liveSupply)}</b> of supply</p>
         : <p className={styles.headline}>{linkedHeadline(links)}</p>}
       {subline ? <p className={styles.subline}>{subline}</p> : null}
     </>}

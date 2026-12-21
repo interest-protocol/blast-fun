@@ -124,7 +124,10 @@ export function linkedFigure(links: CoinLinks): string {
  * nobody holds has no wallets to link, so "No" would be an answer to a question nobody asked.
  */
 export function bundleAnswered(links: CoinLinks): boolean {
-  return links.balanceHistory !== "none" && links.balanceHistory !== "snapshot" && links.holders.length > 0;
+  if (links.balanceHistory === "none" || links.balanceHistory === "snapshot" || !links.holders.length) return false;
+  // Partial evidence can establish a positive finding but cannot rule one out.
+  if (links.linksOmitted || links.mediumGroupsOmitted) return linkedState(links) !== "ok";
+  return true;
 }
 
 /**
@@ -148,7 +151,7 @@ export function linkedDetail(links: CoinLinks): string {
     if (links.clusters.length || hasTies(links)) return "weak connections only";
     return links.holders.length === 1 ? "the only holder" : `top ${links.holders.length} holders`;
   }
-  if (links.linksOmitted) return "limited receipts";
+  if (links.linksOmitted || links.mediumGroupsOmitted) return "limited receipts";
   if (top < LINKED_BANDS[0]) return `largest group ${shareText(Math.max(1, Number(top)))}`;
   return shares.length === 1 ? "connected wallets" : `largest of ${countWords(shares.length, "group", "groups")}`;
 }
@@ -174,6 +177,7 @@ export function linkedHeadline(links: CoinLinks): string {
   if (!top) {
     if (links.balanceHistory === "none") return "No holder history for this presale";
     if (links.holders.length === 0) return "No holders yet";
+    if (bundleShares(links).length) return "Repeated transfers found";
     const kind = hasTies(links) ? "strong " : "";
     return `No ${kind}links found${reading(links) ? " yet" : ""} among the top ${links.holders.length} holders`;
   }
