@@ -646,7 +646,8 @@ export function WalletName({ address, names, dev, copy = false }: Readonly<{
 
 function previewShare(trail: ReturnType<typeof groupPreview>, supply: bigint) {
   const held = supplyShare(trail.balance, supply);
-  return trail.missing && held !== NO_VALUE && !held.startsWith("<") ? "≥" + held : held;
+  if (!trail.missing || held === NO_VALUE) return held;
+  return held.startsWith("<") ? NO_VALUE : "≥" + held;
 }
 
 /** The group rows: one grid so every Holds and Sold figure lines up, a dash where one is missing. */
