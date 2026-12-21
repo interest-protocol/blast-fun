@@ -9,11 +9,22 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, listStandouts, saleRaise, rankedHomeCoinView, rankedHomeColumn, rowStats, SPOKEN_WINDOW, standoutValues, trackedTrades, tradeSidesLabel, windowHasTrades } from "./home-coin-view.ts";
+import { changeView, hasBondingCurve, homeCoinView, listStandouts, saleRaise, rankedHomeCoinView, rankedHomeColumn, rowStats, SPOKEN_WINDOW, standoutValues, trackedTrades, tradeSidesLabel, windowHasTrades } from "./home-coin-view.ts";
 import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { homeCoinKey } from "#web/components/social/coin-home/home-model.ts";
 
 const NOW = 1_800_000_000_000;
+
+test("Only a bonding coin needs a graduation payout read, even when its launch ID is missing", () => {
+  const pool = { venue: "cetus", lifecycle: "live", launch_id: null, presale_id: null };
+  assert.equal(hasBondingCurve(pool), false);
+  const bonding = { ...pool, venue: "blast_curve", lifecycle: "migrated" };
+  assert.equal(hasBondingCurve(bonding), true);
+  const curve = { lifecycle: "migration_ready" as const, progress_bps: 10_000, quote_remaining: "0" };
+  assert.equal(hasBondingCurve({ ...bonding, curve }), true);
+  assert.equal(hasBondingCurve({ ...pool, curve }), false);
+  assert.equal(hasBondingCurve({ ...bonding, curve: { ...curve, lifecycle: "migrated" } }), false);
+});
 
 function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {}): AppHomeCoin {
   return {

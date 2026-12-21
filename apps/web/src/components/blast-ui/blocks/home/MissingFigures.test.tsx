@@ -1142,7 +1142,7 @@ test("coin preview groups matching history and trade amounts apart from holder s
   assert.deepEqual(headings(), ["Holder snapshot"]);
 });
 
-test("Home shows the graduation warning even with no Top 10 or linked-wallet response", async t => {
+test("Home grades a live bonding curve even if the Home row says migrated, with or without Top 10", async t => {
   const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
   const { PreviewRisk } = await import("../../../social/app-home/desktop/PreviewRisk.tsx");
   const { COIN_FIXTURE, curvePoolBody } = await import("../../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts");
@@ -1162,7 +1162,9 @@ test("Home shows the graduation warning even with no Top 10 or linked-wallet res
     assert.equal(String(url), `/api/launchpad/market/pools/blast_curve/${launchId}`);
     return Response.json(body);
   });
-  const row = { launch_id: launchId, lifecycle: "live", top_holders: { holders: [], share_bps: null } };
+  // X69's Home read reports migrated on the row while its actual curve is still 65% full.
+  const row = { launch_id: launchId, lifecycle: "migrated", venue: "blast_curve", presale_id: null, top_holders: { holders: [], share_bps: null },
+    curve: { lifecycle: "live" as const, progress_bps: 6548, quote_remaining: "2381594386106010" } };
   const coin = { ...priced, kind: "graduating" as const, address: coinType, stats: undefined };
   await act(async () => root.render(withQueryClient(client,
     <DesktopCoinRow coin={coin} lane="graduating" holderRisk={<PreviewRisk coin={coin} row={row} />}
@@ -1186,12 +1188,19 @@ test("Home shows the graduation warning even with no Top 10 or linked-wallet res
   assert.doesNotMatch(link.getAttribute("aria-description") ?? "", /Unrated/);
   const description = link.getAttribute("aria-describedby")!.split(" ").map(id => document.getElementById(id)!.textContent).join(" ");
   assert.match(description, /Sell −\$3.08.*Holder riskExtreme.*69%/);
+  const updated = { ...coin, stats: { top10: { value: 830, text: "8.3%", say: "Top 10 hold 8.3%" } } };
+  await act(async () => root.render(withQueryClient(client,
+    <DesktopCoinRow coin={updated} lane="graduating" holderRisk={<PreviewRisk coin={updated} row={row} />}
+      quickBuy={null} onQuickBuy={() => {}} />,
+  )));
+  assert.match(container.querySelector("[data-base-ui-portal]")!.textContent!, /Holder riskExtreme.*69%.*Top 108.3%/);
+  assert.equal(requests.mock.callCount(), 1);
 });
 
 test("Home uses the coin page bands and never grades the Dev sold sort value as a share", async () => {
   const { previewChecks } = await import("../../../social/app-home/desktop/preview-checks.ts");
   const { judgedChecks } = await import("../../../social/bonding/coin-risk.ts");
-  const row = { launch_id: null, lifecycle: "migrated", top_holders: { holders: [], share_bps: null } };
+  const row = { launch_id: null, lifecycle: "live", venue: "cetus", presale_id: null, top_holders: { holders: [], share_bps: null } };
   const dev = { text: "Dev sold", sold: true, value: 10_001, say: "The dev has sold" } as const;
   const grade = (value: number, old = false, sales = { devBoughtBps: "500", devSoldBps: "100" }) => judgedChecks(previewChecks({
     coin: { ...priced, stats: { dev, top10: { text: "share", value, old: old || undefined, say: "Top 10" } } },
