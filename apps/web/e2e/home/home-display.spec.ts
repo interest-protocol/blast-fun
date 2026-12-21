@@ -265,38 +265,62 @@ test("desktop: daily Top 10 drags and continues forward from #10 to #1", async t
   assert.deepEqual(await links.evaluateAll(items => items.map(item => item.firstElementChild?.textContent)),
     Array.from({ length: 10 }, (_, i) => "#" + (i + 1)));
   assert.doesNotMatch(await rankings.innerText(), /1m| buyers?| net/);
-  // Start still. Real input should wrap at both ends, including under reduced motion.
-  const cards = rankings.locator("[data-rank]");
-  const first = cards.first();
+  // Check visible motion. Looping keeps the links in DOM order and repositions them.
+  const first = links.first();
   const origin = (await first.boundingBox())!;
-  const step = (await cards.nth(1).boundingBox())!.x - origin.x;
+  const step = (await links.nth(1).boundingBox())!.x - origin.x;
   const x = origin.x + step * 1.5;
   const y = origin.y + origin.height / 2;
   const home = page.url();
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + step * 0.6, y, { steps: 8 });
+  await page.waitForFunction(({ node, left }) => Math.abs(node.getBoundingClientRect().left - left) < 1,
+    { node: await first.elementHandle(), left: origin.x + step * 0.6 });
+  const tenth = (await links.last().boundingBox())!;
+  assert.ok(Math.abs((await first.boundingBox())!.x - tenth.x - step) < 2, "#10 and #1 are adjacent");
   await page.mouse.up();
-  const afterDrag = (await first.boundingBox())!.x;
-  assert.ok(Math.abs(afterDrag - origin.x - step * 0.6) < 2, "drag backwards past #1 without snapping");
   assert.equal(page.url(), home, "releasing a drag never opens a coin");
-  const distance = Math.round(step * 21.6);
-  await page.mouse.wheel(distance, 0);
-  await page.waitForFunction(({ node, left }) => Math.abs(node.getBoundingClientRect().left - left) < 2,
-    { node: await cards.nth(1).elementHandle(), left: origin.x });
-  await page.mouse.wheel(-distance, 0);
-  await page.waitForFunction(({ node, left }) => Math.abs(node.getBoundingClientRect().left - left) < 2,
-    { node: await first.elementHandle(), left: afterDrag });
-  assert.equal(await links.count(), 10, "one focus target per coin across the seam");
-  const tenth = (await cards.last().boundingBox())!;
-  assert.ok(Math.abs(afterDrag - tenth.x - step) < 1, "#10 and #1 are adjacent");
+  assert.equal(await rankings.evaluate(node => node.matches(":focus-within")), false, "dragging leaves no focus hold");
 
-  await setReducedMotion(false);
+  // Scroll more than a full lap in each direction without relying on the
+  // exact distance a flick travels after release.
+  for (const direction of [1, -1]) {
+    const seen = new Set<string>();
+    for (let i = 0; i < 24; i++) {
+      await page.mouse.wheel(direction * step / 2, 0);
+      const visible = await rankings.evaluate(node => {
+        const bounds = node.getBoundingClientRect();
+        return Array.from(node.querySelectorAll("a")).filter(link => {
+          const box = link.getBoundingClientRect();
+          return box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
+        }).map(link => link.firstElementChild!.textContent!);
+      });
+      for (const rank of visible) seen.add(rank);
+    }
+    assert.equal(seen.size, 10, "wheel scrolling reaches every rank");
+  }
+  assert.equal(await links.count(), 10, "one focus target per coin across the seam");
   await page.mouse.move(1, 1);
-  // Two short, consecutive advances must happen well inside the old 4s interval.
+  // Wait for inertia to settle under reduced motion before testing autoplay.
+  const anchor = await first.elementHandle();
+  await page.waitForFunction(async node => {
+    const left = node.getBoundingClientRect().left;
+    for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
+    return left === node.getBoundingClientRect().left;
+  }, anchor);
+  await setReducedMotion(false);
+  const visibleLink = await rankings.evaluateHandle(node => {
+    const bounds = node.getBoundingClientRect();
+    return Array.from(node.querySelectorAll("a")).find(link => {
+      const box = link.getBoundingClientRect();
+      return box.left >= bounds.left && box.right <= bounds.right;
+    })!;
+  });
+  const start = await visibleLink.evaluate(node => node.getBoundingClientRect().left);
   for (const advance of [8, 16]) {
     await page.waitForFunction(({ node, left }) => node.getBoundingClientRect().left < left,
-      { node: await first.elementHandle(), left: afterDrag - advance }, { timeout: 1_500 });
+      { node: visibleLink, left: start - advance }, { timeout: 1_500 });
   }
   await setReducedMotion(true);
 });

@@ -78,8 +78,8 @@ function HomeRankings({ trading, nowMs, live }: Rankings) {
   const shown = held?.leaders.length ? held : latest;
   if (held && !held.leaders.length && leaders.length) setHeld(latest);
   const hold = () => setHeld(shown);
-  const strip = useRankLoop(useReducedMotion(), shown.leaders.map(homeCoinKey).join("|"));
-  return <nav aria-label="Top 10 trending coins" ref={strip} className={styles.rankStrip}
+  const strip = useRankLoop(useReducedMotion() || held !== null);
+  return <nav aria-label="Top 10 trending coins" ref={shown.leaders.length ? strip : undefined} className={styles.rankViewport}
     onPointerEnter={hold}
     onPointerLeave={(event) => {
       if (!event.currentTarget.matches(":focus-within")) setHeld(null);
@@ -88,15 +88,17 @@ function HomeRankings({ trading, nowMs, live }: Rankings) {
     onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(":hover")) setHeld(null);
     }}>
-      <PaidTrending until={shown.promoted} nowMs={Math.max(nowMs, page.promotionClock)}>
-        {shown.leaders.map((coin, index) => {
-          const key = homeCoinKey(coin);
-          return <Leader key={key} coin={coin} rank={index + 1} metrics={shown.metrics.get(key)} />;
-        })}
-      </PaidTrending>
-      {shown === latest && (page.failed || (pending && page.retry) ? <KitButton variant="text" type="button"
-        disabled={page.waiting || page.pending} onClick={() => void page.refetch()}>Retry Top 10</KitButton>
-        : !leaders.length && (page.loading || pending ? <StripSkeleton /> : <span className={styles.rankEmpty} role="status"><ListIcon />No trending coins</span>))}
+      <div className={styles.rankStrip}>
+        <PaidTrending until={shown.promoted} nowMs={Math.max(nowMs, page.promotionClock)}>
+          {shown.leaders.map((coin, index) => {
+            const rank = index + 1;
+            return <Leader key={rank} coin={coin} rank={rank} metrics={shown.metrics.get(homeCoinKey(coin))} />;
+          })}
+        </PaidTrending>
+        {shown === latest && (page.failed || (pending && page.retry) ? <KitButton variant="text" type="button"
+          disabled={page.waiting || page.pending} onClick={() => void page.refetch()}>Retry Top 10</KitButton>
+          : !leaders.length && (page.loading || pending ? <StripSkeleton /> : <span className={styles.rankEmpty} role="status"><ListIcon />No trending coins</span>))}
+      </div>
   </nav>;
 }
 
@@ -119,7 +121,9 @@ function Leader({ coin, rank, metrics }: { coin: AppHomeCoin; rank: number; metr
   const volume = figures.volume;
   const trades = windowTrades(coin, figures, "24h")?.total;
   return <span className={styles.rankItem} data-rank={rank}>
-    <IntentLink href={homeCoinHref(coin) ?? coinPagePath(coin.coin_type)}>
+    {/* A drag must not leave the link focused and pause autoplay after the pointer leaves. */}
+    <IntentLink key={homeCoinKey(coin)} onMouseDown={event => event.preventDefault()}
+      href={homeCoinHref(coin) ?? coinPagePath(coin.coin_type)}>
       <span {...cardTiming}>#{rank}</span>
       <Tile size="sm" symbol={coin.symbol} toneKey={coin.coin_type} src={coin.icon_url} face decorative />
       <span className={styles.rankInfo}>
