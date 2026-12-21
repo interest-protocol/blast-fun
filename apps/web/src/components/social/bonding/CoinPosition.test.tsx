@@ -8,7 +8,32 @@ import { holderLine } from "#web/components/blast-ui/blocks/coin/holder-line.ts"
 const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { CoinPositionProvider, CoinPositionSlot, CoinPosition } = await import("#web/components/blast-ui/blocks/coin/CoinPosition.tsx");
+const { CoinOrdersPlacement, CoinPositionProvider, CoinPositionSlot, CoinPosition } = await import("#web/components/blast-ui/blocks/coin/CoinPosition.tsx");
+
+test("the position and order history follow the new slot even if the old rail detaches last", async t => {
+  const mount = dom.document.createElement("div");
+  dom.document.body.append(mount);
+  const root = createRoot(mount);
+  t.after(async () => { await act(async () => root.unmount()); mount.remove(); });
+  const line = holderLine({ tracked_balance: "10", basis_usd: "10" }, "100", "150");
+  assert.ok(line);
+  const render = (phone: boolean, rail: boolean) => act(async () => root.render(<CoinPositionProvider>
+    <CoinPosition line={line} balance="10 MOON" label="Your position">Inline</CoinPosition>
+    <CoinOrdersPlacement><button>History</button></CoinOrdersPlacement>
+    <main>{phone && <CoinPositionSlot />}</main>
+    <aside>{rail && <CoinPositionSlot />}</aside>
+  </CoinPositionProvider>));
+  await render(false, true);
+  assert.ok(mount.querySelector("aside button"));
+  await render(true, true);
+  await render(true, false);
+  assert.equal(mount.querySelector("main button")?.textContent, "History");
+  assert.equal(mount.querySelector("main strong")?.textContent, "$15");
+  await render(true, true);
+  await render(false, true);
+  assert.ok(mount.querySelector("aside button"));
+  assert.equal(mount.querySelectorAll("button").length, 1);
+});
 
 for (const phone of [false, true]) {
   test(`a live position moves outside the chart and leaves no numbers after exit on ${phone ? "phone" : "desktop"}`, async t => {
