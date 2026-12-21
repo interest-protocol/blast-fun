@@ -62,3 +62,15 @@ test("the coin summary reads null holders as unknown, never zero, and still refu
   assert.equal(parseCoinSummary({ ...body, holders: 0 }, COIN_FIXTURE.coinType).stats.holders, 0);
   assert.throws(() => parseCoinSummary({ ...body, holders: -1 }, COIN_FIXTURE.coinType), /coin\.holders/);
 });
+
+test("ticket sender, launcher and transferable fee authority are independent", () => {
+  const ticket = "0x" + "1".repeat(64);
+  const owner = "0x" + "2".repeat(64);
+  const read = (dev: unknown) => parseCoinSummary({ ...coinBody("live", 1_800_000_000_000),
+    ticket_creator: ticket, launcher: COIN_FIXTURE.creator, dev, fee_cap_owner: dev }, COIN_FIXTURE.coinType);
+  assert.equal(read(owner).ticketCreator, ticket);
+  assert.equal(read(owner).launcher, COIN_FIXTURE.creator);
+  assert.equal(read(owner).feeCapOwner, owner);
+  assert.equal(read(owner).dev, owner);
+  for (const invalid of [null, undefined, "bad", "0x" + "0".repeat(64)]) assert.equal(read(invalid).dev, null);
+});
