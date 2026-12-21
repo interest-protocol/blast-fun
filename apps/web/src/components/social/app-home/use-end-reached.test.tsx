@@ -131,7 +131,7 @@ test("the list retries the failed page and keeps its button focused while waitin
   assert.equal(retried, 1, "the pending request is not repeated");
 });
 
-test("filtered history stops at its read budget until the panel scrolls again", async t => {
+for (const panelScroll of [true, false]) test("one new scroll per cursor in " + (panelScroll ? "panel" : "window"), async t => {
   const panel = document.createElement("div");
   panel.setAttribute("data-activity-panel", "trades");
   document.body.append(panel);
@@ -147,13 +147,13 @@ test("filtered history stops at its read budget until the panel scrolls again", 
   let asks = 0;
   const grow = () => { asks++; };
   function Filtered({ cursor }: Readonly<{ cursor: number }>) {
-    const marker = useEndReached(grow, cursor, 160, "[data-activity-panel]", true);
+    const marker = useEndReached(grow, cursor, 160, panelScroll ? "[data-activity-panel]" : undefined, true);
     return <div ref={marker} />;
   }
   for (const cursor of [200, 250]) {
     await act(async () => root.render(<Filtered cursor={cursor} />));
     assert.equal(watching().length, 0);
-    panel.dispatchEvent(new document.defaultView!.Event("scroll"));
+    (panelScroll ? panel : window).dispatchEvent(new document.defaultView!.Event("scroll"));
     assert.equal(watching().length, 1);
     watching()[0]!.reach();
     watching()[0]!.reach();

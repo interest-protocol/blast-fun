@@ -1,11 +1,11 @@
 "use client";
 
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { CoinVerifiedMark } from "../../CoinVerifiedMark.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
-import { SelectField } from "../../kit/FormFields.tsx";
+import { Virtuoso, type Components } from "react-virtuoso";
 import { KitMenu, KitMenuItem, KitMenuPopup, KitMenuTrigger } from "../../kit/KitPopover.tsx";
 import { CheckIcon, FilterIcon } from "../../Icons.tsx";
 import { receiptCoins } from "./receipt-coins.ts";
@@ -184,28 +184,26 @@ export function RoutedFills({ trades }: Readonly<{ trades: readonly RoutedReceip
 }
 
 type Groups = ReturnType<typeof receiptTimeline>;
-const RANGE = 100;
-
-function RangePicker({ groups, offset, change }: Readonly<{ groups: Groups; offset: number; change: (offset: number) => void }>) {
-  return <SelectField aria-label="Loaded receipt range in UTC" size="lg" value={offset} onChange={event => change(Number(event.target.value))}>
-    {Array.from({ length: Math.ceil(groups.length / RANGE) }, (_, index) => {
-      const first = index * RANGE;
-      const last = Math.min(first + RANGE, groups.length);
-      const date = new Date(groups[first]!.time).toJSON()?.slice(0, 10);
-      return <option key={first} value={first} title={date && date + " UTC"}>{first + 1}–{last}{date && " · " + receiptDay(groups[first]!.time)}</option>;
-    })}
-  </SelectField>;
-}
+const PREVIEW_ROWS = 12;
+const rows: Components<Groups[number], number, HTMLUListElement> = {
+  List: function List({ children, style, ref }) {
+    const hydrated = useHydrated();
+    return <ul className={styles.list} style={hydrated ? style : undefined} ref={ref}>{children}</ul>;
+  },
+  Item: function Item({ children, style, context, "data-index": index, "data-item-index": itemIndex, "data-known-size": size }) {
+    const hydrated = useHydrated();
+    return <li style={hydrated ? style : undefined} aria-posinset={index + 1} aria-setsize={context}
+      data-index={index} data-item-index={itemIndex} data-known-size={size}>{children}</li>;
+  },
+};
 
 type ListProps = Readonly<{ address: string; groups: Groups; icons?: ReadonlyMap<string, string | null> }>;
 
-function ReceiptRows({ address, groups, icons, offset, preview }: ListProps & Readonly<{ offset: number; preview?: boolean }>) {
-  // Serialize just the first screen of markup. Keep the whole month in the
-  // seed, including all fills and the exact count behind the range picker.
+function ReceiptRows({ address, groups, icons }: ListProps) {
   const hydrated = useHydrated();
-  const length = preview && !hydrated ? 12 : RANGE;
-  return <ul className={styles.list}>{groups.slice(offset, offset + length).map(group =>
-      <li key={group.digest} className={styles.receipt}>
+  if (!groups.length) return null;
+  function receipt(_: number, group: Groups[number]) {
+    return <>
         <ul className={styles.list}>
           {group.fills.map(fill => <FillRow key={fill.id} address={address} fill={fill} iconUrl={icons?.get(fill.coin_type)} />)}
           {group.route && !group.fills.length && <RoutedRow trade={group.route} />}
@@ -214,7 +212,16 @@ function ReceiptRows({ address, groups, icons, offset, preview }: ListProps & Re
           Same receipt · Route details
           <RoutedRow trade={group.route} embedded />
         </div>}
-      </li>)}</ul>;
+    </>;
+  }
+  if (!hydrated || typeof ResizeObserver === "undefined") {
+    const visible = hydrated ? groups : groups.slice(0, PREVIEW_ROWS);
+    return <ul className={styles.list}>{visible.map((group, i) =>
+      <li key={group.digest}>{receipt(i, group)}</li>)}</ul>;
+  }
+  return <Virtuoso data={groups} useWindowScroll components={rows} context={groups.length}
+    initialItemCount={Math.min(groups.length, PREVIEW_ROWS)} increaseViewportBy={480}
+    computeItemKey={(_, group) => group.digest} itemContent={receipt} />;
 }
 
 function ReceiptHeading({ count, more }: Readonly<{ count: number; more?: boolean }>) {
@@ -226,7 +233,6 @@ function ReceiptHeading({ count, more }: Readonly<{ count: number; more?: boolea
   </div>;
 }
 
-/** Bound the live DOM by receipt, never split a transaction's fills across ranges. */
 function CoinFilter({ coins, value, change, icons }: Readonly<{
   coins: ReturnType<typeof receiptCoins>; value: string; change: (type: string) => void; icons: ListProps["icons"];
 }>) {
@@ -255,41 +261,26 @@ function CoinFilter({ coins, value, change, icons }: Readonly<{
   </KitMenu>;
 }
 
-export function ReceiptList({ preview, address, groups: all, icons, source, children, scope, more }: ListProps & Readonly<{
-  preview?: boolean; source?: ReactNode; children?: ReactNode; scope?: string; more?: boolean;
+export function ReceiptList({ address, groups: all, icons, source, children, scope, more }: ListProps & Readonly<{
+  source?: ReactNode; children?: ReactNode; scope?: string; more?: boolean;
 }>) {
   const [previous, setPrevious] = useState(scope);
   const [type, select] = useState("");
   const coins = receiptCoins(all);
   const selected = coins.size > 1 ? coins.get(type) : undefined;
-  const [offset, setOffset] = useState(0);
   const groups = selected?.receipts ?? all;
-  // A refreshed or restricted result can lose the selected coin or range.
   if (scope !== previous || (type && !selected)) {
     setPrevious(scope);
     select("");
-    setOffset(0);
-  } else if (offset > 0 && offset >= groups.length) {
-    setOffset(0);
   }
-  const filter = coins.size > 1 && <CoinFilter coins={coins} value={selected?.type ?? ""} icons={icons}
-    change={value => { select(value); setOffset(0); }} />;
-  const top = useRef<HTMLDivElement>(null);
-  const ranges = groups.length > RANGE;
-  return <div className={styles.wrap} ref={top}>
+  const filter = coins.size > 1 && <CoinFilter coins={coins} value={selected?.type ?? ""} icons={icons} change={select} />;
+  return <div className={styles.wrap}>
     {(source || filter) && <div className={styles.filters}>
       {source}
       {filter}
     </div>}
-    <div className={styles.controls}>
-      {children}
-      {ranges && <RangePicker groups={groups} offset={offset} change={setOffset} />}
-    </div>
+    <div className={styles.controls}>{children}</div>
     <ReceiptHeading count={groups.length} more={more} />
-    <ReceiptRows groups={groups} preview={preview} offset={offset} address={address} icons={icons} />
-    {ranges && <RangePicker groups={groups} offset={offset} change={next => {
-      setOffset(next);
-      top.current?.scrollIntoView({ block: "start" });
-    }} />}
+    <ReceiptRows key={[scope, type].join(".")} groups={groups} address={address} icons={icons} />
   </div>;
 }

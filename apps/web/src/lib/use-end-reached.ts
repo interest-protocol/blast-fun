@@ -42,11 +42,12 @@ export function useEndReached(grow: (() => void) | null, position: number | stri
       latest.current?.();
     }, { root, rootMargin: `${marginPx}px 0px` });
     const observe = () => observer.observe(end);
-    if (waitForScroll && root) root.addEventListener("scroll", observe, { once: true, passive: true });
+    const scroller = root ?? window;
+    if (waitForScroll) scroller.addEventListener("scroll", observe, { once: true, passive: true });
     else observe();
     return () => {
       active = false;
-      root?.removeEventListener("scroll", observe);
+      scroller.removeEventListener("scroll", observe);
       observer.disconnect();
     };
   }, [end, asking, position, marginPx, rootSelector, waitForScroll]);

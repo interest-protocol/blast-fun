@@ -1,6 +1,6 @@
 import { parseWalletSnapshot } from "#web/components/social/profile/wallet-snapshot.ts";
 import { PROFILE_PNL } from "../../../../../../test/fixtures/social/profile/pnl-fixtures.ts";
-import { joinBundle, routedWindow, uniqueReceipts } from "#web/components/social/profile/wallet-trades.ts";
+import { routedWindow, uniqueReceipts } from "#web/components/social/profile/wallet-trades.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -81,52 +81,10 @@ function range(through: number, digest: string, next: number) {
       payer, recipient: "0x" + "0".repeat(64), input: asset, output: asset, net_gas_mist: "7" }] };
 }
 
-test("a fresh 30D view combines proven ranges and keeps the exclusive boundary out of the list", () => {
-  const head = range(20, "head", 18);
-  const indexed = [range(18, "older", 10), { ...range(10, "last", 3), skipped: 1 }];
-  const page = joinBundle({ head, indexed, before_ms: start }, payer, 20);
-  assert.deepEqual(page.trades, [head, ...indexed].flatMap(p => p.trades));
-  const result = routedWindow([page], start, start + 20, "20");
-  assert.equal(result.external, 3);
-  assert.equal(result.skipped, 1);
-  assert.equal(result.more, false);
-  assert.equal(result.reachedStart, true);
-  assert.equal(routedWindow([page], start - 1).more, true);
-  assert.equal(routedWindow([page], null).more, true);
-  assert.equal(routedWindow([joinBundle({ head, indexed: [], before_ms: start }, payer, 20)], start).more, true);
-});
-
-test("contradictory bundle ranges fail closed and cannot displace manual paging", () => {
-  const head = range(20, "head", 18);
-  const older = range(18, "older", 12);
-  for (const bad of [range(17, "gap", 10), range(18, "head", 10), range(18, "cycle", 18),
-    { ...older, next: payer + ".12.bad" }, { ...older, trades: range(12, "boundary", 8).trades }, { ...older, address: "another" },
-    { ...older, trades: range(19, "future", 12).trades }]) {
-    assert.throws(() => joinBundle({ head, indexed: [bad], before_ms: null }, payer, 20));
-  }
-  const page = joinBundle({ head, indexed: [older], before_ms: start + 30 }, payer, 20);
-  assert.equal(page.beforeMs, null);
-  assert.equal(page.next, older.next);
-});
-
-test("only a coherent head can establish the month boundary, including dense continuations", () => {
-  const head = range(20, "head", 18);
-  const old = range(19, "old", 18).trades[0]!;
-  const read = (page: typeof head) => joinBundle({ head: page, indexed: [], before_ms: null }, payer, 20);
-  assert.throws(() => read({ ...head, next: payer + ".20" }));
-  assert.throws(() => read({ ...head, trades: [...head.trades, { ...old, checkpoint: 18 }] }));
-  assert.throws(() => read({ ...head, trades: [...head.trades, { ...old, timestamp: new Date(start + 21).toISOString() }] }));
-  for (const bad of [".0.opaque", ".02.opaque", ".20.?", ".20.", ".20." + "a".repeat(321)]) {
-    assert.throws(() => read({ ...head, next: payer + bad }));
-  }
-  const next = payer + ".20.opaque";
-  assert.equal(read({ ...head, next }).next, next);
-});
-
 test("the public month opens combined receipts while other histories remain opt-in", () => {
   const client = createTestQueryClient();
   const head = range(20, "example", 18);
-  const route = joinBundle({ head, indexed: [range(18, "older", 10)], before_ms: start }, payer, 20);
+  const route = { ...head, next: null };
   const seed = (key: readonly unknown[], page: unknown) => client.setQueryData(key, { pages: [page], pageParams: [null] });
   seed([...queryKeys.wallets.read(payer, "routed-trades"), "20", "month"], route);
   const render = (month: boolean) => renderToStaticMarkup(withQueryClient(client,
@@ -147,7 +105,7 @@ const month = { address: payer, period: "1m", start_ms: start, daily_usd: [],
   pnl: { ...PROFILE_PNL, period: "1m", wallet_sync: { ...PROFILE_PNL.wallet_sync, checkpoint: "20", as_of_ms: end } } };
 const direct = { address: payer, scope: "indexed_blast_trades", market_through: "20", receipts_through: "20", trades: [], next: null };
 const row = { ...range(20, "A".repeat(44), 18).trades[0]!, timestamp: new Date(end).toISOString() };
-const routes = { address: payer, through: 20, after_ms: start, trades: [row] };
+const routes = { address: payer, scope: "single_router_history", through: 20, skipped: 0, next: null, trades: [row] };
 const snapshot = { read_at_ms: end, month, direct, routes };
 
 test("server receipt seeds fail independently and never replace a different or expired month", () => {
@@ -155,7 +113,7 @@ test("server receipt seeds fail independently and never replace a different or e
   assert.equal(parse({ read_at_ms: end - 60_000 }), undefined);
   assert.equal(parse({ month: { ...month, start_ms: start + 1 } }), undefined);
   assert.equal(parseWalletSnapshot({ ...snapshot, read_at_ms: end + 119_000 }, payer, end + 120_000), undefined);
-  for (const bad of [{ address: "another" }, { after_ms: start + 1 }, { through: 21 }, { trades: [row, row] },
+  for (const bad of [{ address: "another" }, { next: payer + ".20" }, { next: payer + ".18.opaque" }, { skipped: 1 }, { through: 21 }, { trades: [row, row] },
     { trades: [{ ...row, timestamp: new Date(end - 1).toISOString() }] },
     { trades: [{ ...row, payer: row.recipient }] }, { trades: [{ ...row, timestamp: new Date(start).toISOString() }] }]) {
     const seed = parse({ routes: { ...routes, ...bad } });
@@ -166,6 +124,7 @@ test("server receipt seeds fail independently and never replace a different or e
     assert.equal(parse({ direct: { ...direct, next: payer + ".20.20." + token } })?.receipts.direct, null);
   }
   assert.ok(parse({ direct: { ...direct, next: payer + ".20.20.1:20:1:2:3" } })?.receipts.direct);
+  assert.equal(parse({ routes: { ...routes, next: payer + ".18" } })?.receipts.routes?.next, payer + ".18");
   const seed = parse({ direct: { ...direct, market_through: "21" } });
   assert.equal(seed?.receipts.direct, null);
   assert.deepEqual(seed?.receipts.routes?.trades, routes.trades);
@@ -181,5 +140,28 @@ test("a verified public receipt is present in the server markup behind the devic
   assert.match(html, /Start reached/);
   assert.ok(html.includes("suiscan.xyz/mainnet/tx/" + row.digest));
   assert.doesNotMatch(html, /Loading trades/);
+  client.clear();
+});
+
+test("combined scrolling buffers older direct trades until the swap cursor catches up", () => {
+  const client = createTestQueryClient();
+  const trade = { id: "1", kind: "trade_buy", digest: "B".repeat(44), timestamp_ms: String(start + 12),
+    coin_type: asset.coin_type, symbol: "COIN", coin_atoms: "10", decimals: 0, quote_type: "0x2::sui::SUI",
+    quote_symbol: "SUI", quote_decimals: 9, quote_atoms: "10", usd_value: null, venue: null, settlement: "wallet" };
+  client.setQueryData([...queryKeys.wallets.read(payer, "trades"), "20"],
+    { pages: [{ ...direct, trades: [trade] }], pageParams: [null] });
+  const key = [...queryKeys.wallets.read(payer, "routed-trades"), "20", "month"];
+  const head = range(20, row.digest, 18);
+  const render = () => renderToStaticMarkup(withQueryClient(client,
+    <WalletHistory address={payer} month cut="20" start={start} end={end} />));
+  client.setQueryData(key, { pages: [head], pageParams: [null] });
+  assert.ok(!render().includes(trade.digest));
+  const tail = { ...range(18, "C".repeat(44), 10), next: null };
+  client.setQueryData(key, { pages: [head, tail], pageParams: [null, head.next] });
+  const html = render();
+  assert.ok(html.includes(row.digest));
+  assert.ok(html.indexOf(row.digest) < html.indexOf(tail.trades[0]!.digest));
+  assert.ok(html.indexOf(tail.trades[0]!.digest) < html.indexOf(trade.digest));
+  assert.doesNotMatch(html, /Load more/);
   client.clear();
 });

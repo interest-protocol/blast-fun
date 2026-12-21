@@ -35,7 +35,7 @@ export async function readWalletPageFromBackend(address: string, signal?: AbortS
 }
 
 export async function readWalletSnapshotFromBackend(address: string, signal: AbortSignal) {
-  const raw = await socialRead<unknown>(socialWalletPagePath(address) + "?research=snapshot", signal);
+  const raw = await socialRead<unknown>(socialWalletPagePath(address) + "?research=recent", signal);
   const snapshot = parseWalletSnapshot(raw, address, Date.now());
   if (!snapshot) return;
   // Flight transports one JSON string instead of thousands of nested references.
