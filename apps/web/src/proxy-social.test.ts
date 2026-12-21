@@ -38,6 +38,7 @@ type Answer = Readonly<{
   next: boolean;
   rewrite: string | null;
   location: string | null;
+  homeDocument: string | null;
   forwardedProfileRewrite: string | null;
   forwardedNonce: string | null;
   forwardedCsp: string | null;
@@ -61,6 +62,7 @@ const answers = {};
 for (const path of ${JSON.stringify(PATHS)}) {
   const [target, mark] = path.split("|");
   const headers = mark === "marked" ? { "x-blast-profile-rewrite": "1" } : {};
+  headers["x-blast-home-document"] = "1";
   const response = await proxy(new NextRequest(${JSON.stringify(ORIGIN)} + target, { headers: gate(target, headers) }));
   answers[path] = {
     status: response.status,
@@ -71,6 +73,7 @@ for (const path of ${JSON.stringify(PATHS)}) {
     next: response.headers.get("x-middleware-next") === "1",
     rewrite: response.headers.get("x-middleware-rewrite"),
     location: response.headers.get("location"),
+    homeDocument: response.headers.get("x-middleware-request-x-blast-home-document"),
     forwardedProfileRewrite: response.headers.get("x-middleware-request-x-blast-profile-rewrite"),
     forwardedNonce: response.headers.get("x-middleware-request-x-nonce"),
     forwardedCsp: response.headers.get("x-middleware-request-content-security-policy"),
@@ -156,6 +159,9 @@ test("T-006-AC-1: with the social feed and the presale on, / is rewritten to the
     const root = answers["/"]!;
     assert.equal(root.status, 200, message);
     // An internal rewrite: the browser keeps `/` in its address bar.
+    assert.equal(root.homeDocument, "1");
+    assert.equal(answers[ROOT_WITH_QUERY]!.homeDocument, null);
+    assert.equal(answers["/feed"]!.homeDocument, null);
     assert.equal(root.rewrite, `${ORIGIN}/feed`, message);
     assert.equal(root.next, false, message);
     const nonce = nonceOf(root.csp);

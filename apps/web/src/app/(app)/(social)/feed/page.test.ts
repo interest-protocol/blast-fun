@@ -156,7 +156,8 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     // read: a signed-out visitor sees every coin, and the followed list is the viewer's own browser read.
     const trendingSeed = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true, communityOnly: true, hideZeroTrades: true, dailyGainers: true }));
     state.cookie = saved({ top: true, tape: true });
-    await Home({});
+    const inline = screen(await Home({ searchParams: Promise.resolve({ nojs: "1" }) }));
+    assert.equal(inline.topSeed, undefined);
     const topTen = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 10, presales: true, communityOnly: true, hideZeroTrades: true, dailyGainers: true }));
     assert.deepEqual(state.requests.splice(0).sort(), [newest, topTen].sort());
     state.headers = { "sec-ch-ua-mobile": "?1" };
@@ -164,9 +165,10 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     assert.deepEqual(state.requests.splice(0), [newest], "the desktop preference adds no reads on a phone");
     state.headers = {};
     state.mode = "slow-top";
-    const launchStart = Date.now();
-    await Home({});
-    assert.ok(Date.now() - launchStart < 800, "a stalled Top 10 read cannot hold Launches for the full SSR budget");
+    const streamedTop = screen(await Home({}));
+    assert.ok(streamedTop.topSeed instanceof Promise, "the board can render while Top 10 is still pending");
+    assert.equal(streamedTop.seeds, null);
+    assert.equal(await streamedTop.topSeed, null, "an expired server read falls back to the existing browser query");
     state.requests.splice(0);
     state.mode = "missing";
     state.cookie = saved({ tab: "following" });

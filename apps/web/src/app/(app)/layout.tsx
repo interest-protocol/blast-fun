@@ -1,8 +1,10 @@
 import { mainnetIdentity } from "@blast/core/modules/presale/deployment/mainnet-identity.ts";
 import { backendPrivateServerRead } from "@blast/server/private/relay.ts";
 import { cookies, headers } from "next/headers";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
+import { phoneDocument } from "#web/lib/phone-document.ts";
 import { FeelProvider } from "#web/components/blast-feel/index.ts";
 import { BlastUiRoot } from "#web/components/blast-ui/BlastUiRoot.tsx";
 import { LEGACY_PRESET_COOKIE, parsePresetPrefs, PRESET_PREFS_COOKIE } from "#web/components/blast-ui/preset-prefs.ts";
@@ -17,12 +19,25 @@ import { webConfig } from "#web/lib/server-config.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { hasPrivySessionCookie, readHeaderSession } from "#web/modules/social/accounts/header-session.ts";
 
+type ShellProps = Readonly<{ children: ReactNode; rail: ReactNode; banner: ReactNode }>;
+
+/** Send stylesheet links while the private account and public board reads run.
+ * Keep the same shell mounted across navigations and the no-script path inline. */
+export default async function AppLayout(props: ShellProps) {
+  const request = await headers();
+  const shell = <AppShell {...props} />;
+  if (!request.has("x-blast-home-document") || phoneDocument(request)) return shell;
+  const { parseAppHomePrefs, APP_HOME_PREFS_COOKIE } = await import("#web/components/social/app-home/app-home-model.ts");
+  const prefs = parseAppHomePrefs((await cookies()).get(APP_HOME_PREFS_COOKIE)?.value);
+  if (!prefs.top || prefs.tab !== "launches") return shell;
+  return <Suspense fallback={<>
+    <noscript><meta httpEquiv="refresh" content="0;url=/?nojs=1" /></noscript>
+    <SkeletonRows label="Home" />
+  </>}>{shell}</Suspense>;
+}
+
 /** Shared shell and session survive navigation between social, presale, settings and sign-in pages. */
-export default async function AppLayout({
-  children,
-  rail,
-  banner,
-}: Readonly<{ children: ReactNode; rail: ReactNode; banner: ReactNode }>) {
+async function AppShell({ children, rail, banner }: ShellProps) {
   const { social, trading } = await requestLaunchFlags();
   if (!social) {
     return children;

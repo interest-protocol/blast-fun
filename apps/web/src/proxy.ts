@@ -236,6 +236,7 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
   const requestHeaders = new Headers(request.headers);
   // Only the proxy's own profile rewrite sets the marker; a client-sent one is never forwarded.
   requestHeaders.delete(PROFILE_REWRITE_HEADER);
+  requestHeaders.delete("x-blast-home-document");
   const plainHeaders = new Headers(requestHeaders);
   // The dev component catalog sits in the retired `/dev` namespace, which
   // stays not-found wherever the catalog is off (production).
@@ -295,6 +296,8 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
   }
   const target = request.nextUrl.clone();
   target.pathname = SOCIAL_ENTRY;
+  // Only a plain Home document can use the layout's fixed no-script URL.
+  if (!target.search && !requestHeaders.has("rsc")) requestHeaders.set("x-blast-home-document", "1");
   return applyBrowserSecurity(
     NextResponse.rewrite(target, { request: { headers: requestHeaders } }),
     nonce,
