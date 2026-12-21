@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 
+import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
 import { openHome, stub, waitForDesktopToolbar } from "../lib/home.ts";
 
 for (const frame of ["desktop", "phone"] as const) {
@@ -323,4 +324,21 @@ test("desktop: daily Top 10 drags and continues forward from #10 to #1", async t
       { node: visibleLink, left: start - advance }, { timeout: 1_500 });
   }
   await setReducedMotion(true);
+});
+
+test("desktop: the first Paid click after scrolling opens the disclosure", async t => {
+  const { page } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  await waitForDesktopToolbar(page);
+  const coins = POPULATED.map((coin, i) => i === 1 ? { ...coin, promoted_until_ms: Date.now() + 60_000 } : coin);
+  await page.route(/\/api\/social\/home(\?|$)/, route => route.fulfill({ json: homePage(coins) }));
+  await page.getByRole("button", { name: "Top 10", exact: true }).click();
+  const rankings = page.getByRole("navigation", { name: "Top 10 trending coins" });
+  const paid = rankings.getByRole("button", { name: "Paid", exact: true });
+  const before = (await paid.boundingBox())!;
+  await rankings.hover();
+  await page.mouse.wheel(48, 0);
+  await page.waitForFunction(({ node, left }) => node.getBoundingClientRect().left < left - 10,
+    { node: await paid.elementHandle(), left: before.x });
+  await paid.click();
+  await page.getByText("Someone paid to promote this coin", { exact: false }).waitFor();
 });
