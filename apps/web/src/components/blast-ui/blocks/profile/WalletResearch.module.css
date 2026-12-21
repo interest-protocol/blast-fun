@@ -10,7 +10,14 @@ button.card.card { display: grid; height: auto; gap: .5rem; justify-items: start
 .summary summary, .extra summary { cursor: pointer; }
 .summary { gap: .25rem; }
 .summary summary:hover, .extra summary:hover { color: var(--ink); }
-.chart svg, .pendingChart { display: block; width: 100%; height: 5rem; overflow: visible; }
+/* The headline and split remain in place with a sparse series or an empty wallet. */
+.figures { display: grid; min-width: 0; gap: .25rem; align-content: center; min-height: 4rem; }
+.figures:not([data-period="all"]) { min-height: 9.5rem; }
+.figures .figureStatus { padding-block: 0; flex-direction: row; }
+.chart svg, .pendingChart { display: block; width: 100%; height: var(--plot-height, 5rem); overflow: visible; }
+.chart svg:has(+ .chartNote) { height: calc(var(--plot-height, 5rem) - 1.25rem); }
+.chartNote { display: block; line-height: 1.25rem; color: var(--muted); }
+.chartNote:only-child { min-height: var(--plot-height, 5rem); display: grid; align-items: center; }
 .pendingByline { display: flex; align-items: center; min-height: 2.75rem; }
 .tabs.tabs { gap: .5rem; justify-content: space-between; overflow-x: auto; min-height: 2.75rem; }
 .tabs.tabs [role="tab"] { min-width: 2.75rem; font-size: .9375rem; }
@@ -63,8 +70,8 @@ button.card.card:hover, .positions a:hover { background: var(--raised); }
 .account > section > button { grid-column: 2; grid-row: 2; }
 @container profile (width < 46rem) {
   .performance { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
-  .chart { flex: 1 1 7rem; min-width: 0; padding: 0; }
-  .chart svg, .pendingChart { height: 2.5rem; }
+  .chart { --plot-height: 2.5rem; flex: 1 1 7rem; min-width: 0; padding: 0; }
+  .figures:not([data-period="all"]) { min-height: 4rem; }
 }
 
 /* Short tabs retain enough page height for the selected tab to stay under the pointer. */

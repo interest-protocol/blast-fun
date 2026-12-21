@@ -29,7 +29,7 @@ function Figure({ value }: Readonly<{ value?: string | null }>) {
 
 export function WalletChart({ daily, start }: Readonly<{ daily: readonly (string | null)[]; start: number }>) {
   const known = daily.flatMap(value => value === null ? [] : [Number(value)]);
-  if (known.length < 2) return <span className={styles.note}>Daily PnL unavailable</span>;
+  if (known.length < 2) return <div className={styles.chart}><span className={styles.chartNote}>Daily PnL unavailable</span></div>;
   const high = Math.max(0, ...known);
   const low = Math.min(0, ...known);
   const x = (index: number) => index * 300 / (daily.length - 1);
@@ -46,7 +46,7 @@ export function WalletChart({ daily, start }: Readonly<{ daily: readonly (string
           <title>{utc(start + i * 86_400_000) + " · " + pnlFigure(value).text}</title>
         </circle>)}
     </svg>
-    {daily.includes(null) && <span className={styles.note}>Gaps in daily PnL</span>}
+    {daily.includes(null) && <span className={styles.chartNote}>Gaps in daily PnL</span>}
   </div>;
 }
 
@@ -92,7 +92,7 @@ function WalletFigures({ period, pnl, start, daily, failed }: RecordProps) {
   if (!pnl) return failed ? <span role="status">History unavailable</span> : <WalletFiguresSkeleton period={period} label="Loading wallet PnL" />;
   const estimate = period === "all" && !failed ? pricedTotals(pnl) : null;
   const totals = estimate?.totals ?? readyTotals(pnl);
-  if (!totals) return <span role="status">{failed ? "History unavailable" : coverage(pnl)}</span>;
+  if (!totals) return <EmptyState className={styles.figureStatus} compact role="status" title={failed ? "History unavailable" : coverage(pnl)} />;
   return <>
     <div className={styles.performance}>
       <div className={styles.headline}>
@@ -139,7 +139,9 @@ export function WalletSummary(props: RecordProps) {
       <Seg className={toolbar.control} aria-label="PnL period" items={periods} value={period} onValueChange={change} fit />
     </div>
     {props.address && <strong>Blast PnL · USD</strong>}
-    {hidden ? <ProfileListNote>Amounts hidden</ProfileListNote> : <WalletFigures {...props} />}
+    <div className={styles.figures} data-period={period}>
+      {hidden ? <ProfileListNote>Amounts hidden</ProfileListNote> : <WalletFigures {...props} />}
+    </div>
     {failed ? <KitButton size="sm" onClick={retry}>Try again</KitButton> : <RecordDetails {...props} />}
   </section>;
 }
