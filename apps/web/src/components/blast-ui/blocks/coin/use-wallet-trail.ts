@@ -74,7 +74,8 @@ export function useWalletTrail(links: CoinLinks, roots: readonly string[], layer
     ...(!known.has(address) && layers.funding !== "0" ? [{ address, upstream: true }] : []),
     ...(layers.sent !== "0" ? [{ address, upstream: false }] : []),
   ]);
-  const start = Math.max(0, Math.floor(links.checkpoint / 1000) * 1000 - 4_000_000);
+  // A map refresh must not invalidate cursors while someone is tracing older payments.
+  const [start] = useState(() => Math.max(0, Math.floor(links.checkpoint / 1000) * 1000 - 4_000_000));
   const first = useReceipts(start, requests, mainnet);
   const one = first.rows.length ? walletTrail(links, roots, layers, first.rows) : base;
   const second = useReceipts(start, secondHop(one, layers, known), mainnet);
@@ -83,7 +84,7 @@ export function useWalletTrail(links: CoinLinks, roots: readonly string[], layer
   const payments = [...first.reads, ...second.reads];
   const errors = [...payments, ...balances.reads].filter(read => read.isError);
   return { ...trail, ...trailBalances(links, trail.members, balances.amounts),
-    partial: payments.some(read => read.isError || read.isPending),
+    partial: first.more || second.more || payments.some(read => read.isError || (mainnet && read.isPending)),
     loading: mainnet && payments.some(read => read.isPending || (read.isError && read.isFetching)),
     checking: mainnet && balances.reads.some(read => read.isPending || (read.isError && read.isFetching)),
     failed: payments.some(read => read.isError), retry: errors.length ? () => errors.forEach(read => void read.refetch()) : null,

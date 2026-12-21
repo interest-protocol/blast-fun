@@ -146,12 +146,13 @@ export function primaryHoldings(view: Trail & { balances: ReadonlyMap<string, bi
 export function orderRecipients(trail: Trail, members: string[], parents: string[]) {
   const available = new Set(members);
   const preferred = new Set<string>();
+  const visible = new Set(parents);
   for (const address of parents) {
     const child = trail.rows.find(row => row.from === address && sends(row) && available.has(row.to) && !preferred.has(row.to));
     if (child) preferred.add(child.to);
   }
   for (const row of trail.rows) {
-    if (parents.includes(row.from) && sends(row) && available.has(row.to)) preferred.add(row.to);
+    if (visible.has(row.from) && sends(row) && available.has(row.to)) preferred.add(row.to);
   }
   return [...preferred, ...members.filter(address => !preferred.has(address))];
 }

@@ -36,9 +36,9 @@ test("two hops automatically resolve every history and balance, then extend the 
   document.body.append(host);
   const root = createRoot(host);
   t.after(async () => { await act(async () => root.unmount()); host.remove(); client.clear(); });
-  function Screen() {
-    const view = useWalletTrail(links, [owner], { funding: "0", sent: "2" }, true);
-    return <button disabled={view.loading || view.checking} onClick={view.loadMore ?? undefined}>
+  function Screen({ checkpoint = links.checkpoint }: { checkpoint?: number }) {
+    const view = useWalletTrail({ ...links, checkpoint }, [owner], { funding: "0", sent: "2" }, true);
+    return <button data-partial={String(view.partial)} disabled={view.loading || view.checking} onClick={view.loadMore ?? undefined}>
       {view.members.length}/{view.missing}/{String(view.balance)}
     </button>;
   }
@@ -46,8 +46,12 @@ test("two hops automatically resolve every history and balance, then extend the 
   await waitFor(() => host.textContent === "12/0/11", "all initial payments and balances", 10_000);
   assert.deepEqual(transfers, new Set([owner, ...first]));
   assert.equal(balances.size, 12);
+  assert.equal(host.querySelector("button")!.dataset.partial, "true");
   await act(async () => host.querySelector("button")!.click());
   await waitFor(() => host.textContent === "13/0/12", "continuation", 5_000);
+  assert.equal(host.querySelector("button")!.dataset.partial, "false");
+  await act(async () => root.render(withQueryClient(client, <Screen checkpoint={links.checkpoint + 1_000} />)));
+  assert.equal(host.textContent, "13/0/12");
   assert.equal(calls.length, 25);
   assert.equal(calls.filter(url => url.includes("cursor=AA%2BB%2F")).length, 1);
 });

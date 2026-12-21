@@ -1561,12 +1561,10 @@ type ActiveTrail = ReturnType<typeof useWalletTrail>;
 function TrailStatus({ view, layers }: Readonly<{ view: ActiveTrail; layers: Layers }>) {
   const summary = trailSummary(view, layers);
   const busy = view.loading || view.checking;
-  const action = view.retry ?? view.loadMore;
   return <div className={styles.trailStatus}>
     <span role="status">{summary}</span>
-    {action && <KitButton size="sm" variant="line" disabled={busy} onClick={action}>
-      {view.retry ? "Retry" : "Load older payments"}
-    </KitButton>}
+    {view.retry && <KitButton size="sm" variant="line" disabled={busy} onClick={view.retry}>Retry</KitButton>}
+    {view.loadMore && <KitButton size="sm" variant="line" disabled={busy} onClick={view.loadMore}>Load more payments</KitButton>}
   </div>;
 }
 
@@ -1602,7 +1600,7 @@ function TrailDetail({ links, units, names, dev, member, onMember, view, focus, 
     {!center && group && <TrailContext group={group} names={names} dev={dev} units={units} />}
     <section className={styles.part}>
       <h4 className={styles.partHead}>{member ? "Activity · " + (names.get(member) ?? holderAddress(member)) : "Recorded transfers"}</h4>
-      {!visible.length && !via.length && !view.loading && !view.failed && <p className={styles.note}>No transfers found in these layers.</p>}
+      {!visible.length && !via.length && !view.partial && <p className={styles.note}>No transfers found in these layers.</p>}
       <ul className={styles.evidence} aria-label="Connection evidence">
         {legKeys(via).map(({ leg, key }) => <LegItem key={key} member={member} leg={leg} units={units} links={links} names={names} dev={dev} />)}
         {visible.slice(0, limit).map(row => <EvidenceItem key={flowKey(row)} link={row} units={units} links={links} names={names} dev={dev}
@@ -1630,6 +1628,11 @@ function missingProofs(group: TrailProps["group"], view: ActiveTrail, member?: s
     && (!view.tiers.has(leg.from) || !view.tiers.has(leg.to)));
 }
 
+function totalLabel(view: ActiveTrail) {
+  if (view.missing || view.loading || view.failed) return "Known total";
+  return view.loadMore ? "On map" : "All wallets";
+}
+
 function groupTitle(strong: boolean, grouped: boolean) {
   if (strong) return "Strong links";
   return grouped ? "Group" : "Holders";
@@ -1643,7 +1646,7 @@ function TrailShare({ links, units, view, center, group, dev }: Pick<TrailProps,
     ? <bdi className={center === dev ? tones.developer : tones.focus}>{center === dev ? "DEV" : holderAddress(center)}</bdi>
     : groupTitle(primary.strong, Boolean(group));
   const combined = primary.count < view.members.length;
-  const combinedLabel = view.missing || view.partial ? "Known total" : "All wallets";
+  const combinedLabel = totalLabel(view);
   return <div className={styles.trailShare}>
     <Holding label={title} pending={view.checking} value={primary.balance} links={links} units={units} />
     {combined && <Holding label={combinedLabel} pending={view.checking} value={view.balances.size ? view.balance : undefined} links={links} units={units} />}
