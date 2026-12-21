@@ -1,5 +1,8 @@
 "use client";
 
+import { shortcutBlocked } from "../../../nav.ts";
+import { keyShortcuts } from "./hotkeys.ts";
+
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -56,7 +59,7 @@ export function DesktopSearch({ opener, query, onQueryChange, open, onOpenChange
   };
   const jump = useEffectEvent((event: globalThis.KeyboardEvent) => {
     if (!hotkey || open || event.key.toUpperCase() !== hotkey.toUpperCase() || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (event.repeat || event.isComposing || typing(event.target) || overlaid(event.target)) return;
+    if (event.repeat || event.isComposing || event.defaultPrevented || shortcutBlocked(event.target)) return;
     if (!trigger.current?.getClientRects().length) return;
     event.preventDefault();
     changeOpen(true);
@@ -79,7 +82,7 @@ export function DesktopSearch({ opener, query, onQueryChange, open, onOpenChange
       onOpenChangeComplete?.(next);
     }}>
       {opener === undefined && <KitSheetTrigger
-        aria-keyshortcuts={hotkey}
+        aria-keyshortcuts={hotkey && keyShortcuts(hotkey)}
         className={clsx(kitSlots.searchTrigger, controls.control, styles.searchTrigger)}
         data-home-search-trigger={listId}
         ref={trigger}
@@ -119,19 +122,6 @@ export function DesktopSearch({ opener, query, onQueryChange, open, onOpenChange
       </KitSheetPopup>
     </KitSheet>
   );
-}
-
-function typing(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-}
-
-/**
- * A dialog, popover or menu is open over the page, or the key landed in one. A popup fading out
- * (Base UI's `data-closed`) still holds focus for its exit, but it no longer takes keys.
- */
-function overlaid(target: EventTarget | null): boolean {
-  if (document.querySelector('dialog[open], [aria-modal="true"], [role="dialog"][data-open]')) return true;
-  return target instanceof Element && target.closest(':is([role="dialog"], [role="menu"], [role="listbox"]):not([data-closed])') !== null;
 }
 
 export type DesktopSortProps<V extends string> = Readonly<{

@@ -156,7 +156,7 @@ test("phone: price warnings stay tappable in the header without moving the five 
   await nav.getByRole("link", { name: "Home" }).focus();
   await stub.laneMode("full");
   await dot.waitFor({ state: "hidden" });
-  assert.equal(await page.getByRole("button", { name: /^Service status:/ }).count(), 0);
+  await page.getByRole("button", { name: "Service status: Services online" }).waitFor();
   assert.deepEqual(await targets(), before);
 });
 
@@ -620,7 +620,10 @@ for (const frame of FRAMES) {
     const home = await openHome(t, { frame, laneMode: "stale", autoTicker: false });
     const row = home.row("MOON");
     await row.waitFor();
+    if (frame === "desktop") await waitForDesktopToolbar(home.page);
+    await row.waitFor();
     const before = await row.boundingBox();
+    assert.ok(before);
     const warning = delayedPrices(home.page);
     await warning.waitFor();
     assert.equal((await row.boundingBox())?.y, before?.y);
@@ -636,8 +639,7 @@ for (const frame of FRAMES) {
     await home.page.keyboard.press("Escape");
     await panel.waitFor({ state: "hidden" });
     const online = home.page.getByRole("button", { name: "Service status: Services online" });
-    if (frame === "phone") await online.waitFor({ state: "hidden" });
-    else await online.locator('[data-tone="healthy"]').waitFor();
+    await online.waitFor();
     await warning.waitFor({ state: "hidden" });
     await stub.tick({ symbol: "MOON", holders: 322, volume: 724 });
     await expectHolders(row, frame, 322);
@@ -803,84 +805,46 @@ for (const frame of FRAMES) {
     assert.ok(existing && incoming && incoming.y < existing.y, "the incoming coin settles above the existing row");
   });
 
-  test(`${frame}: Trending uses live rank rows while its HTTP read is down`, async (t) => {
-    const home = await openHome(t, { frame, autoTicker: false, reducedMotion: false });
+  test(`${frame}: Trending requires a confirmed list, then reports worker lag only in Service status`, async (t) => {
+    const home = await openHome(t, { frame, autoTicker: false, reducedMotion: true });
+    const { page } = home;
     const matchesTrending = (url: URL) => url.pathname === "/api/social/home";
     let recover = false;
-    await home.page.route(matchesTrending, async (route) => {
+    await page.route(matchesTrending, async (route) => {
       if (!recover) return route.fulfill({ status: 503, json: { error: { code: "service_unavailable" } } });
-      recover = false;
       const url = new URL(route.request().url());
       const answer = await fetch(new URL(url.pathname + url.search, STUB_URL));
       const payload = await answer.json();
-      const coins = payload.coins as { symbol: string }[];
-      return route.fulfill({ json: { ...payload, coins: coins.filter((coin) => coin.symbol !== "AUG") } });
+      payload.as_of.lag_ms = 180_000;
+      return route.fulfill({ json: payload });
     });
+    if (frame === "desktop") await waitForDesktopToolbar(page);
     await home.live();
-    await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
-    await home.page.mouse.move(0, 0);
-    const tab = home.page.getByRole("tabpanel", { name: "Trending", exact: true });
+    await page.getByRole("tab", { name: "Trending", exact: true }).click();
+    const tab = page.getByRole("tabpanel", { name: "Trending", exact: true });
     const list = tab.locator("[data-list-row]");
-    await stub.rank([]);
-    await home.page.getByText("Nothing trending yet", { exact: true }).waitFor();
-    // Every revision changes a visible figure on each layout. The phone pins volume on a graduated
-    // row while the desktop table has a separate Trades column.
-    const rank = (symbols: string[], trades: number) => stub.rank(symbols, {
-      AUG: { buys: trades - 6, sells: 6, dexVolumeUsd: `${trades * 10}.00` },
-    });
-    const hasFigure = async (row: Locator, trades: number) => {
-      const prefix = frame === "phone" ? `24h volume: $${trades * 10}` : `${trades} trades in the last`;
-      return await row.locator(`[title^="${prefix}"]`).count() > 0;
-    };
-    await rank(["AUG", "MOON"], 24);
-    const august = tab.getByRole("link", { name: /August/ }).first();
-    await august.waitFor();
-    const notice = home.page.getByText("Live rankings. Market details unavailable.");
-    await notice.waitFor();
-    assert.ok(await hasFigure(list.first(), 24));
-    assert.match(await list.first().innerText(), /\$[\d.]/, "rank volume is visible");
-    assert.equal(await list.getByRole("button", { name: /buy/i }).count(), 0, "the rank alone gives no trade route");
-    const original = await august.elementHandle();
-    assert.ok(original);
-    const moving = waitForRowSlide(home.page, original);
-    await rank(["MOON", "AUG"], 25);
-    await moving;
-    await eventually(async () => /August/.test(await list.nth(1).innerText()), "the next rank moves August down");
-    assert.ok(await hasFigure(list.nth(1), 25));
-    await home.context.setOffline(true);
-    await home.page.waitForFunction(() => !navigator.onLine);
-    const stale = home.page.getByText("Showing last available rankings", { exact: true });
-    await stale.waitFor();
-    assert.ok(await hasFigure(list.nth(1), 25), "disconnect holds the last confirmed figures");
-    assert.equal(await august.evaluate((element, previous) => element === previous, original), true);
-    await notice.waitFor({ state: "hidden" });
-    await rank(["MOON", "AUG"], 26);
-    const reconnected = home.page.waitForEvent("websocket", (socket) => new URL(socket.url()).host === new URL(STUB_URL).host);
-    await home.context.setOffline(false);
-    await reconnected;
-    await stale.waitFor({ state: "hidden" });
-    await notice.waitFor();
-    await eventually(() => hasFigure(list.nth(1), 26), "the new socket confirms its current snapshot");
-    assert.equal(await august.evaluate((element, previous) => element === previous, original), true);
+    await stub.rank(["AUG", "MOON"]);
+    // Daily rankings use server eligibility. A socket alone cannot confirm a filtered row.
+    await page.getByRole("button", { name: "Service status: Trending unavailable" }).waitFor();
+    assert.equal(await list.count(), 0);
     recover = true;
-    const retry = home.page.getByRole("button", { name: frame === "phone" ? /Retry Trending/ : "Try again" });
-    await retry.click();
-    await notice.waitFor({ state: "detached" });
-    assert.ok(await hasFigure(list.nth(1), 26), "a successful but older HTTP page keeps the live August row");
-    const moon = list.first().getByRole("button", { name: /buy/i });
-    assert.equal(await moon.count(), 1, "the coin present in the recovered HTTP page has its trade route");
-    await home.page.unroute(matchesTrending);
-    // The full desktop table reveals its liquidity column above 1300px of table width.
-    if (frame === "desktop") await home.page.setViewportSize({ width: 1920, height: 900 });
-    await tab.locator('[title="Cetus pool liquidity: $90K"]').waitFor();
-    assert.equal(await august.evaluate((element, previous) => element === previous, original), true, "the same row receives the full market details");
-    await rank(["MOON", "AUG"], 27);
-    const hydrated = list.nth(1);
-    await eventually(() => hasFigure(hydrated, 27), "the hydrated row uses the newer ranked figure");
-    await home.context.setOffline(true);
-    await stale.waitFor();
-    assert.ok(await hasFigure(hydrated, 27), "disconnect holds the hydrated row's newer figure");
-    assert.equal(await august.evaluate((element, previous) => element === previous, original), true, "a hydrated row keeps its last ranked figures too");
+    await page.getByRole("button", { name: frame === "phone" ? /Retry Trending/ : "Try again" }).click();
+    await list.first().waitFor();
+    const lag = "Live data is 3 min behind.";
+    const dot = page.getByRole("button", { name: /Service status: Trending .*3 min behind/ });
+    await dot.locator('[data-tone="degraded"]').waitFor();
+    assert.equal(await page.getByText(lag, { exact: false }).count(), 0);
+    const before = await dot.boundingBox();
+    await dot.click();
+    const panel = page.getByRole("dialog", { name: "Service status" });
+    await panel.getByText(lag, { exact: false }).waitFor();
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    await page.unroute(matchesTrending);
+    await page.getByRole("tab", { name: "Launches", exact: true }).click();
+    const online = page.getByRole("button", { name: "Service status: Services online" });
+    await online.waitFor();
+    assert.deepEqual(await online.boundingBox(), before);
   });
 
   test(`${frame}: 24-hour Trending rows slide to their new ranks on the socket`, async (t) => {
@@ -1548,9 +1512,9 @@ for (const frame of FRAMES) {
       await page.keyboard.press("Escape");
     }
     await rejected;
-    const notice = page.getByText("Filters failed. Showing all.", { exact: true });
+    const notice = page.locator('button[aria-description*="Filters failed. Showing all."]');
     await notice.waitFor({ timeout: 5000 });
-    assert.ok(await notice.evaluate((element) => element.scrollWidth <= element.clientWidth), "the status fits its width");
+    assert.equal(await page.getByText("Filters failed. Showing all.", { exact: true }).count(), 0);
     await home.row("PICO").waitFor();
     if (frame === "desktop") {
       await page.getByRole("radiogroup", { name: "View" }).getByRole("radio", { name: "Grid" }).click();
@@ -1573,7 +1537,7 @@ for (const frame of FRAMES) {
     const rejectedRefresh = page.waitForResponse((response) => response.status() === 400 && isFiltered(new URL(response.url())));
     await page.clock.fastForward(30_001);
     await rejectedRefresh;
-    const stale = page.getByText("Showing older filter results.", { exact: true });
+    const stale = page.locator('button[aria-description*="Showing older filter results"]');
     await stale.waitFor();
     await home.row("MOON").waitFor();
     assert.equal(await home.row("PICO").count(), 0, "a refresh failure keeps the last filtered result");
@@ -1646,6 +1610,8 @@ test("desktop: the keys Q W E, G, /, ?, L, S, P, U and M work", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const page = home.page;
   await home.row("MOON").waitFor();
+  await waitForDesktopToolbar(page);
+  await page.locator('[data-header-balance="ready"]').waitFor();
   const press = (key: string) => page.locator("body").press(key);
 
   for (const [key, name] of [["w", "Trending"], ["e", "Theses"], ["q", "Launches"]] as const) {
@@ -1669,11 +1635,11 @@ test("desktop: the keys Q W E, G, /, ?, L, S, P, U and M work", async (t) => {
   await page.keyboard.press("Escape");
   await keys.waitFor({ state: "hidden" });
 
+  const sound = page.getByRole("button", { name: "Sound", exact: true });
   await press("m");
-  const sound = page.getByRole("dialog", { name: "Sound", exact: true });
-  await sound.getByRole("switch", { name: "Background music" }).waitFor();
-  await page.keyboard.press("Escape");
-  await page.locator('[role="dialog"]:has([aria-label="Background music"])').waitFor({ state: "detached" });
+  await sound.and(page.locator('[aria-pressed="true"]')).waitFor();
+  await press("m");
+  await sound.and(page.locator('[aria-pressed="false"]')).waitFor();
 
   await press("s");
   const swap = page.getByRole("dialog").filter({ hasText: /swap/i }).first();

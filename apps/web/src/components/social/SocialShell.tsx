@@ -24,7 +24,10 @@ import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-tr
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
 import { ShellSwap } from "./app-home/swap/ShellSwap.tsx";
-import { ShellCorner } from "./ShellCorner.tsx";
+import { DesktopHealth } from "#web/components/blast-ui/service-notices.ts";
+import { ServiceNotices, useServiceHealth } from "#web/components/blast-ui/ServiceStatus.tsx";
+import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { shellHeaderSession } from "./use-header-account-state.ts";
 import { ShellPhone } from "./ShellPhone";
 import { ShellDesktopHeader } from "./ShellDesktopHeader.tsx";
@@ -227,6 +230,8 @@ function SocialShellContent({
     <HeldBalanceProvider>
     <HeaderProfilePreview value={previewAvatar}>
     <HeaderExtrasProvider settings={settings}>
+    <ServiceNotices>
+    <DesktopHealthProvider>
     <AppShell
       phoneChrome={<ShellPhone trading={trading} />}
       desktopHeader={
@@ -240,7 +245,6 @@ function SocialShellContent({
           trading={trading}
         />
       }
-      desktopDock={<ShellCorner />}
       homeHeader={home}
       headerActions={headerActions}
       accountMenuItems={(closeMenu) => <AccountSwitchItems closeMenu={closeMenu} />}
@@ -279,6 +283,8 @@ function SocialShellContent({
     >
       <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>
     </AppShell>
+    </DesktopHealthProvider>
+    </ServiceNotices>
     </HeaderExtrasProvider>
     </HeaderProfilePreview>
     </HeldBalanceProvider>
@@ -295,4 +301,12 @@ function WalletLinkHost() {
   if (!link) return null;
   const { session, ...props } = link;
   return <LinkWalletSheet key={session} {...props} />;
+}
+
+/** The rail combines the service check with Home data freshness. Phone chrome owns its own subscription. */
+function DesktopHealthProvider({ children }: { children: React.ReactNode }) {
+  const { prices } = useHeaderExtras();
+  const phone = usePhoneLayout();
+  const health = useServiceHealth(prices, !phone);
+  return <DesktopHealth value={phone ? null : health}>{children}</DesktopHealth>;
 }

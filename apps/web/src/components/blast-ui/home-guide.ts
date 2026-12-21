@@ -6,8 +6,8 @@ const signIn = "[data-header-sign-in]";
 export const steps = [
   {
     title: "Choose your colors",
-    text: "Open Theme in the dock or profile menu to try a palette.",
-    targets: ['button[aria-label="Theme"]', profile],
+    text: "Open Theme in your account menu or Home settings to try a palette.",
+    targets: [profile],
   },
   {
     title: "Choose your layout",

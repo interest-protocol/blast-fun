@@ -6,3 +6,4 @@
   column-gap: 1.5rem;
 }
 .hotkeysList .hotkeyError.hotkeyError { grid-column: 1 / -1; justify-self: end; max-width: 100%; }
+.menuKeys { color:var(--muted); font-size:.8125rem; }

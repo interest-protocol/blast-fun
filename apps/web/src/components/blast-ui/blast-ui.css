@@ -1643,7 +1643,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   & [data-phone-home] [role="tablist"] {
     box-shadow: inset 0 -1px var(--ink-tint-6);
   }
-  & [data-desktop-home] .hm-tabs {
+  & [data-desktop-home] :is(.hm-tabs, .hm-view.k-seg) {
     background: var(--card);
     box-shadow: var(--home-glass-edge);
   }
@@ -1743,7 +1743,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
     --pink-text: var(--pink);
   }
   & footer button { color: var(--muted); }
-  & :is([data-header-sign-in], footer [data-header-launch], .tab-ln-c) {
+  & :is([data-header-sign-in], .tab-ln-c) {
     box-shadow: inset 0 0 0 1px var(--picker-accent);
   }
 

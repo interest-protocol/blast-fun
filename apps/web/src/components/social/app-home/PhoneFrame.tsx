@@ -68,10 +68,7 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
     <PhoneHeader
       lead={lead} ticker={ticker}
       onRetryAccount={retry}
-      status={<>
-        <span className="sr-only" role="status">{priceStatus === "Recovered" ? "Prices live" : service.warning}</span>
-        <ServiceStatusButton mobile status={service} />
-      </>}
+      status={<ServiceStatusButton mobile status={service} />}
       homeHref={HOME_PATH} onSignIn={signIn} onWallet={showWallet}
       accountState={accountState} switchingWallet={switchingWallet}
       wallet={wallet} walletOpen={walletOpen}
