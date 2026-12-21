@@ -124,8 +124,8 @@ make the card taller.
 2. **To**: "You get on Sui", the amount, SUI or USDC, and "Your Blast wallet"
    with the shortened address through `CopyAddress`. Never an input.
 3. **Fee and Arrives**: both rows are always laid out, with "—" until there is a
-   quote. Arrives is Mayan's `etaSeconds` ("About 35 s"). Slippage is Mayan's
-   auto value, folded into the receive amount.
+   quote. Arrives is Mayan's `etaSeconds` ("About 35 s"). The receive amount includes the
+   quoted slippage.
 4. **One message line**, in a space kept for it. It shows one thing at a time,
    in this order: an error, the wallet step, a send that may have gone out, a
    note, then the receive amount ("At least 19.98 USDC." or "About 19.98 USDC."). Errors and
@@ -417,8 +417,11 @@ SUI). Large USDC amounts reach Circle CCTP V2 through Mayan's FAST_MCTP.
 Jose, 2026-11-28: "Yes, follow the Mayan way, please." The card works the same
 wherever Bridge is on.
 
-- **One request.** `fetchQuote` with `blink`, `fastMctp`, `mctp` and
-  `fullList`; every other route is `false`.
+- **Quote requests.** Ask for automatic slippage with `blink`, `fastMctp`,
+  `mctp` and `fullList`. All other routes stay off. If no quote passes and
+  an otherwise matching Blink quote exceeds 500 bps, ask once at 500 bps
+  with the same amount, coins and addresses. Check the new quote from
+  scratch. The same limit applies before any wallet call.
 - **Three routes (our limit, not Mayan's).** Mayan's SDK asks every route unless
   told not to. We ask Fast MCTP, MCTP and Blink. Reason: these are the routes
   whose quote fields the card checks. For MCTP and Fast MCTP the spender, the

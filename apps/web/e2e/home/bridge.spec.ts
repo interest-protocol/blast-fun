@@ -186,6 +186,19 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal("destinationAddress" in asked.quotes[0]!, false, "no Blast address goes to the quote");
   });
 
+  test(`${frame}: an over-limit Blink preview only displays the replacement quote`, async (t) => {
+    const { baseUsdcToSui } = JSON.parse(readFileSync(new URL("../../test/fixtures/social/bridge/blink-quotes.json", import.meta.url), "utf8"));
+    let calls = 0;
+    const { sheet, asked } = await catalogFrame(t, frame, LIVE[frame], () => ({
+      status: 200, body: { quotes: [{ ...baseUsdcToSui, slippageBps: ++calls === 1 ? 599 : 500 }], minimumSdkVersion: [1, 0, 0] },
+    }));
+    await sheet.locator("#ws-br-amt").fill("20");
+    await sheet.locator("output").filter({ hasText: /^\d+\.\d+$/ }).waitFor({ timeout: 15_000 });
+    assert.deepEqual(asked.quotes.map((body) => body.slippageBps), ["auto", 500]);
+    assert.deepEqual(asked.quotes[1], { ...asked.quotes[0], slippageBps: 500 });
+    assert.deepEqual(asked.swaps, []);
+  });
+
   test(`${frame}: Mayan's refusal reads as one plain line`, async (t) => {
     const { sheet } = await catalogFrame(t, frame, LIVE[frame], () => ({ status: 400, body: { code: "AMOUNT_TOO_SMALL", message: "Amount too small" } }));
     await sheet.locator("#ws-br-amt").fill("0.0001");

@@ -87,10 +87,17 @@ test("quote errors read as plain sentences with Mayan's limits, each saying what
   assert.equal(read({ code: "ROUTE_NOT_FOUND" }, USDC), "No route for USDC. Try another chain. Code: bridge_no_route.");
   assert.equal(read(new TypeError("Failed to fetch")), "Couldn’t get a price. Code: bridge_quote_failed.");
   assert.equal(read(null), "Couldn’t get a price. Code: bridge_quote_failed.");
-  // A limit is named only when Mayan's code says so and gives the number.
-  for (const error of [{ code: "AMOUNT_TOO_SMALL" }, { code: "AMOUNT_TOO_LARGE" }, { code: "UNKNOWN", data: { minAmountIn: 1, maxAmountIn: 2 } }]) {
-    assert.equal(read(error), "Couldn’t get a price. Code: bridge_quote_failed.", JSON.stringify(error));
+  assert.match(read({ code: "TOKEN_NOT_FOUND" }), /Mayan doesn’t support ETH on Base/);
+  assert.match(read({ code: "BRIDGE_SLIPPAGE_LIMIT" }), /within 5% slippage/);
+  assert.match(read({ code: "ROUTE_NOT_FOUND", message: "aggregator error: no route: liquidity unavailable" }), /No liquidity at this amount/);
+  assert.equal(read({ code: "ROUTE_NOT_FOUND", message: "aggregator error: http error: routes status 400 Bad Request" }), read(null));
+  assert.equal(read({ code: "UNKNOWN", data: { minAmountIn: 1 } }), read(null));
+  assert.match(read({ code: "AMOUNT_TOO_SMALL" }), /Try a larger amount/);
+  assert.match(read({ code: "AMOUNT_TOO_LARGE" }), /Try a smaller amount/);
+  for (const minAmountIn of [52, 100, -1, 0, NaN, Infinity, null]) {
+    assert.match(quoteErrorText({ code: "AMOUNT_TOO_SMALL", data: { minAmountIn } }, base, USDC, "100000000"), /Try a larger amount/);
   }
+  assert.match(quoteErrorText({ code: "AMOUNT_TOO_LARGE", data: { maxAmountIn: 120 } }, base, USDC, "100000000"), /Try a smaller amount/);
 });
 
 const READY: ActionInput = {

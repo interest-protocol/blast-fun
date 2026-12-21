@@ -14,7 +14,7 @@ import { BrowserProvider, Contract, JsonRpcProvider, type TransactionRequest } f
 
 import { fetchSourceTokens } from "./bridge-catalog.ts";
 import { mayanRpc, type BridgeChain } from "./bridge-config.ts";
-import { assertSendTarget, guardQuote, pickRoute, type BridgeRequest } from "./bridge-guard.ts";
+import { assertSendTarget, checkQuote, guardQuote, MAX_SLIPPAGE_BPS, pickRoute, type BridgeRequest } from "./bridge-guard.ts";
 import { CHAINS, transferState, type SourceToken } from "./bridge-model.ts";
 import { abortableProvider, alignEvmChain, explorerDuration, explorerRows, MAYAN_EXPLORER, readEvmChain, wrongEvmChain, type BridgeSdk, type Eip1193, type EvmWallet, type SolanaWallet, type WalletStep } from "./bridge-sdk.ts";
 import { readEvmSubmission, recordingProvider } from "./evm-submission.ts";
@@ -23,7 +23,7 @@ import { readSolanaSubmission, rememberSolanaSubmission, settleSolanaSubmission,
 
 /**
  * Our limit, not Mayan's: the routes whose quote fields `bridge-guard.ts`
- * checks, asked in one request. Mayan's SDK asks every route unless told not to.
+ * checks. Mayan's SDK asks every route unless told not to.
  */
 const ROUTES: QuoteOptions = { fastMctp: true, mctp: true, blink: true, swift: false, wormhole: false, shuttle: false, monoChain: false, gasless: false, fullList: true };
 const ERC20 = ["function balanceOf(address) view returns (uint256)"];
@@ -94,13 +94,25 @@ export function mayanSdk(): BridgeSdk {
     tokens: fetchSourceTokens,
     async quote(input) {
       const { chain, token, to, amountIn64, swapper, destination } = input;
-      const quotes = await fetchQuote(
-        { amountIn64, fromToken: token.mayan, fromChain: chain, toToken: to.coinType, toChain: "sui", slippageBps: "auto", swapperAddress: swapper, destinationAddress: destination },
-        ROUTES,
-      );
-      const quote = pickRoute(quotes, input, Date.now());
+      const request = { amountIn64, fromToken: token.mayan, fromChain: chain, toToken: to.coinType, toChain: "sui", swapperAddress: swapper, destinationAddress: destination } as const;
+      const quotes = await fetchQuote({ ...request, slippageBps: "auto" }, ROUTES);
+      const now = Date.now();
+      const quote = pickRoute(quotes, input, now);
       if (quote) return quote;
-      if (quotes.length > 0) console.warn("Mayan sent no usable route", quotes.map(({ type }) => type));
+
+      // Auto can exceed our ceiling. Ask Mayan to price a new order once, keeping the original amount and wallets.
+      const overLimit = quotes.some((candidate) => {
+        if (candidate.type !== "BLINK" || !Number.isInteger(candidate.slippageBps) || candidate.slippageBps <= MAX_SLIPPAGE_BPS) return false;
+        const checked = checkQuote(candidate, input, now);
+        return !checked.ok && checked.reason === "wrong slippage";
+      });
+      if (overLimit) {
+        const capped = await fetchQuote({ ...request, slippageBps: MAX_SLIPPAGE_BPS }, ROUTES);
+        const replacement = pickRoute(capped, input, Date.now());
+        if (replacement) return replacement;
+        throw Object.assign(new Error("No usable quote within the slippage limit"), { code: "BRIDGE_SLIPPAGE_LIMIT" });
+      }
+      if (quotes.length) throw new Error("Mayan sent no usable route");
       throw Object.assign(new Error("No supported bridge route"), { code: "ROUTE_NOT_FOUND" });
     },
     async balance(chain, token, owner) {

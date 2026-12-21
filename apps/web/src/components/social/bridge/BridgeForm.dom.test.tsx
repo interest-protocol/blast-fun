@@ -403,7 +403,7 @@ test("a checked quote bridges on one press, lists the row and reports the arriva
     assert.equal(details.open, false);
     await act(async () => details.querySelector("summary")?.click());
     assert.equal(details.open, true);
-    assert.match(details.textContent ?? "", /Mayan slippageAuto \(1\.41%\)/);
+    assert.match(details.textContent ?? "", /Mayan slippage1\.41%/);
     assert.deepEqual([...form.summary()!.querySelectorAll("img")].map((img) => img.getAttribute("src")), [
       "/blast-ui/coins/sui.svg", "/blast-ui/chains/base.svg",
     ]);
@@ -938,9 +938,20 @@ test("the guard refuses a quote for another recipient before any wallet call", a
   }
 });
 
+/** Lower both SUI amounts and the embedded minimum by 0.1 SUI, to the atom. */
+function lowerBlinkQuote(): Quote {
+  const lower = structuredClone(QUOTE) as Quote & { blinkQuote: { crossChain: { orderParams: Record<string, unknown> } } };
+  lower.minReceivedBaseUnits = "29296894949";
+  lower.minReceived = 29.296894949;
+  lower.expectedAmountOutBaseUnits = "29714295081";
+  lower.expectedAmountOut = 29.714295081;
+  lower.blinkQuote.crossChain.orderParams.minAmountOut = lower.minReceivedBaseUnits;
+  return lower;
+}
+
 test("a lower fresh quote waits for a new press at the new rate", async () => {
   const calls = newCalls();
-  const lower = { ...QUOTE, minReceived: QUOTE.minReceived - 0.1, expectedAmountOut: QUOTE.expectedAmountOut - 0.1 };
+  const lower = lowerBlinkQuote();
   const form = await mount(fakeSdk(calls, [QUOTE, lower]), calls);
   try {
     await form.pickUsdc();
@@ -958,7 +969,7 @@ test("a lower fresh quote waits for a new press at the new rate", async () => {
 
 test("an accepted new rate drops its note even when the wallet then says no", async () => {
   const calls = newCalls();
-  const lower = { ...QUOTE, minReceived: QUOTE.minReceived - 0.1, expectedAmountOut: QUOTE.expectedAmountOut - 0.1 };
+  const lower = lowerBlinkQuote();
   const form = await mount(fakeSdk(calls, [QUOTE, lower], { send: async () => { calls.sends += 1; throw coded(4001); } }), calls);
   try {
     await form.pickUsdc();
