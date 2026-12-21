@@ -154,11 +154,11 @@
   letter-spacing: -.035em;
 }
 
-/* Match the 20px delta line in both the plain flex column and the Quick Buy grid. */
+/* Match the delta line in both the plain flex column and the Quick Buy grid. */
 [data-desktop-home] .row :global(.lr-end)[data-cap][data-change="false"]::after {
   content: "";
   grid-row: 2;
-  block-size: 20px;
+  block-size: 1.25rem;
 }
 
 [data-desktop-home] .row:global(.lr2) {
