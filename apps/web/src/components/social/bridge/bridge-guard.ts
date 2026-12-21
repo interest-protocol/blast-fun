@@ -237,7 +237,8 @@ export function guardQuote(quote: Quote, request: BridgeRequest, now: number): G
  * wrong quote from ever reaching a signing prompt.
  */
 function guardBlinkQuote(quote: Quote, request: BridgeRequest, now: number): GuardResult {
-  if (quote.type !== "BLINK") return { ok: false, reason: "not a Blink quote" };
+  // checkQuote already validated the outer fields used for ERC-20 approvals and SPL transfers.
+  // Verify that the embedded order also matches the original request.
   if (!hasBlinkQuoteHash(quote)) return { ok: false, reason: "no Blink order" };
   let order: BlinkQuote;
   try {
@@ -246,25 +247,13 @@ function guardBlinkQuote(quote: Quote, request: BridgeRequest, now: number): Gua
     return { ok: false, reason: "unreadable Blink order" };
   }
   // Gasless orders take another SDK path (Permit2 or a sponsored Solana deposit) that this card never builds.
-  if (quote.gasless || order.gasless) return { ok: false, reason: "gasless order" };
+  if (order.gasless) return { ok: false, reason: "gasless order" };
   if (order.slippageBps !== quote.slippageBps) return refused("wrong slippage");
   const params = order.orderParams;
   const { chain, token, amountIn64 } = request;
-  if (params.srcChain !== chain || params.dstChain !== "sui" || quote.fromChain !== chain || quote.toChain !== "sui") {
-    return { ok: false, reason: "wrong chains" };
-  }
-  // The SDK uses the outer fields for ERC-20 approvals and SPL transfer instructions.
-  const from = quote.fromToken;
-  if (from?.chainId !== (CHAINS[chain].chainId ?? 0) || from.wChainId !== getWormholeChainIdByName(chain)) {
-    return { ok: false, reason: "wrong chains" };
-  }
-  if (typeof from.contract !== "string" || !sameSourceToken(chain, token, from.contract) || !sameSourceToken(chain, token, params.srcToken)
-    || from.decimals !== token.decimals || (token.standard !== undefined && from.standard !== token.standard)) {
-    return { ok: false, reason: "wrong source token" };
-  }
-  if (quote.effectiveAmountIn64 !== amountIn64 || order.amountIn !== amountIn64 || String(params.expectedAmountIn) !== amountIn64) {
-    return { ok: false, reason: "wrong amount" };
-  }
+  if (params.srcChain !== chain || params.dstChain !== "sui") return refused("wrong chains");
+  if (!sameSourceToken(chain, token, params.srcToken)) return refused("wrong source token");
+  if (order.amountIn !== amountIn64 || String(params.expectedAmountIn) !== amountIn64) return refused("wrong amount");
   if (!sameCoinType(params.dstToken, request.to.coinType)) return { ok: false, reason: "wrong destination coin" };
   if (!coversQuotedMinimum(quote, request.to.decimals, params.minAmountOut)) {
     return { ok: false, reason: "wrong minimum output" };
