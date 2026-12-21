@@ -1025,7 +1025,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
 }>) {
   const phone = usePhoneLayout();
   const pressure = <>
-    {phone && <CoinPositionSlot />}
+    <CoinPositionSlot preview={!phone} />
     {chart && <CoinPressure view={view} streamed={streamed} compact={phone} />}
   </>;
   // A desktop chart's header carries liquidity, volume and holders (`CoinHeaderFacts`); the row under the chart keeps the rest.
@@ -1501,7 +1501,7 @@ function LegacyOverview({ homeMarket, major, venue, untracked }: Readonly<{ untr
   if (venue) facts.push({ label: "DEX", value: <DexIdentity venue={venue} iconOnly size={18} /> });
   return <>
     <MarketOverview facts={facts} timing={homeMarket} />
-    {phone && <CoinPositionSlot />}
+    <CoinPositionSlot preview={!phone} />
     {homeMarket.pressure && <PressureBar pressure={homeMarket.pressure} />}
   </>;
 }

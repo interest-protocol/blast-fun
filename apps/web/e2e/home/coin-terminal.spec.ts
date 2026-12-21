@@ -102,13 +102,6 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     const docked = frame !== "desktop";
     const trade = docked ? "[data-coin-trade-dock]" : '[aria-label="Trade direction"]';
     const plot = "[data-chart-skeleton], [data-kline-plot]";
-    // Hold the bundle so even a fast runner paints the streamed layout before React takes over.
-    const scripts = Promise.withResolvers<void>();
-    t.after(() => scripts.resolve());
-    await page.route("**/_next/static/**/*.js*", async route => {
-      await scripts.promise;
-      await route.continue();
-    });
     const box = async (selector: string) => {
       // The server can replace the fallback between a visibility check and a separate measurement.
       const bounds = await page.waitForFunction(query => {
@@ -123,8 +116,32 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
       return rect;
     };
     const targets = () => Promise.all([box(trade + " > button:nth-last-of-type(2)"), box(trade + " > button:last-of-type")]);
+    // The stub has no QCAT position. Stand in for the two loaded cards on the
+    // departing page so the real pagehide and pre-paint scripts run together.
+    const slot = frame === "phone" ? '[aria-label="Price chart"]' : "#coin-trade";
+    if (pool) {
+      await page.locator(trade + " > button").first().waitFor({ timeout: 30_000 });
+      await page.locator(slot + " [data-coin-slot]").evaluateAll(slots => {
+        for (const host of slots) {
+          const card = document.createElement("section");
+          card.style.height = host.getAttribute("data-coin-slot") === "position" ? "87.125px" : "128px";
+          host.append(card);
+        }
+      });
+    }
+    // Hold the bundle so even a fast runner paints the streamed layout before React takes over.
+    const scripts = Promise.withResolvers<void>();
+    t.after(() => scripts.resolve());
+    await page.route("**/_next/static/**/*.js*", async route => {
+      await scripts.promise;
+      await route.continue();
+    });
     await page.reload({ waitUntil: "commit", timeout: 30_000 });
     const before = await box(plot);
+    if (pool) {
+      assert.equal((await box(slot + ' [data-coin-slot="position"] > span')).height, 87.125);
+      assert.equal((await box(slot + ' [data-coin-slot="orders"] > span')).height, 128);
+    }
     const preview = docked ? "[data-trade-placeholder]" : '#coin-trade [aria-label="Loading trading"]';
     const placeholders = docked
       ? [await box(preview + " > span:nth-last-child(2)"), await box(preview + " > span:last-child")]

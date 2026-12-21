@@ -9,6 +9,8 @@
   font-variant-numeric: tabular-nums;
 }
 .card h2 {
+  /* The history button mounts separately from the heading. */
+  min-block-size: 2.25rem;
   display: flex;
   align-items: baseline;
   gap: .5rem;
