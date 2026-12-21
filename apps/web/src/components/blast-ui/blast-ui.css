@@ -1319,6 +1319,25 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   visibility: hidden !important;
 }
 
+/* Wallet roles carry through the map, balances and transfer receipts. */
+[data-blast-ui] {
+  --wallet-focus: color-mix(in srgb, var(--series-1) 65%, var(--ink));
+  --wallet-dev: var(--warn);
+  --wallet-source: color-mix(in srgb, var(--up) 88%, var(--ink));
+}
+[data-blast-ui][data-theme="dark"] {
+  --wallet-focus: var(--series-1);
+  --wallet-dev: var(--series-4);
+  --wallet-source: var(--up);
+}
+@media (prefers-color-scheme: dark) {
+  [data-blast-ui]:not([data-theme]) {
+    --wallet-focus: var(--series-1);
+    --wallet-dev: var(--series-4);
+    --wallet-source: var(--up);
+  }
+}
+
 /* The stage stays dark in both themes. Its steps share the page surface. */
 [data-blast-ui] {
   --podium-first: var(--warn);

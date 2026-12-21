@@ -8,7 +8,10 @@
   color: var(--ink-2);
 }
 .controls { gap: .75rem 1.5rem; }
-.incoming { color: var(--up); }
+.focus { color: var(--wallet-focus); }
+.developer { color: var(--wallet-dev); }
+.holder { color: var(--ink-2); }
+.incoming { color: var(--wallet-source); }
 .outgoing { color: var(--down); }
 .both { color: var(--ink); }
 @container (max-width: 46rem) {
@@ -26,18 +29,20 @@
 }
 .well svg { display: block; inline-size: 100%; max-inline-size: 24rem; margin-inline: auto; }
 .well text { font-size: 1rem; font-weight: 600; text-anchor: middle; fill: var(--ink); font-variant-numeric: tabular-nums; }
-.well text:is(.incoming, .outgoing) { fill: currentColor; }
+.well text:is(.role, .incoming, .outgoing) { fill: currentColor; }
 .well .label { font-size: .9375rem; }
-.well .percent { fill: var(--ink); }
+.well .percent, .well .role { font-weight: 700; }
 .line { fill: none; stroke: currentColor; stroke-width: .15625rem; stroke-dasharray: 6 4; }
 .line[data-strong] { stroke-dasharray: none; stroke-width: .15625rem; }
 
 .hit { inline-size: 100%; block-size: 100%; cursor: pointer; }
-.disc { fill: var(--track); stroke: var(--muted); stroke-width: .125rem; }
-.disc[data-core] { fill: var(--series-1); fill-opacity: .3; stroke: var(--series-1); stroke-width: .1875rem; }
-.node:is(:focus-within, [data-active]) .disc { stroke: var(--ink); stroke-width: .1875rem; }
+.disc { fill: currentColor; fill-opacity: .18; stroke: currentColor; stroke-width: .15625rem; }
+.node[data-distant] .disc { fill-opacity: .06; stroke-opacity: .72; stroke-width: .125rem; }
+.node[data-focus] .disc { fill: var(--series-1); fill-opacity: .32; stroke: var(--series-1); stroke-width: .21875rem; }
+.node:is(:focus-within, [data-active]) .disc { stroke-opacity: 1; stroke-width: .25rem; }
+.node:is(:focus-within, [data-active]) .label { text-decoration: underline; }
 @media (hover: hover) {
-  .node:hover .disc { stroke: var(--ink); stroke-width: .125rem; }
+  .node:hover .disc { stroke-opacity: 1; fill-opacity: .26; }
 }
 .more { fill: var(--track); stroke: var(--muted); }
 .legend { flex-wrap: wrap; justify-content: center; gap: .25rem 1rem; font-size: .9375rem; padding: .5rem; }
