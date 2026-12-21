@@ -62,9 +62,30 @@ test("desktop: reaching the end of Launches loads more coins", async (t) => {
   await home.live({ scope: "home_lanes" });
   const rows = laneRows(home.page, "New");
   const before = await rows.count();
-  // The pending marker can be replaced while more rows stream in. Scroll the page itself.
+  assert.equal(await home.page.getByText("Loading more coins", { exact: true }).count(), 0, "local rows need no loading ring");
   await home.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await assertEventually(async () => (await rows.count()) >= before + 4, "four more coins in New");
+});
+
+test("desktop: a missing daily change leaves the market cap on its baseline", async t => {
+  const { page } = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
+  const quote = page.locator('.lr2 [data-cap][data-change="true"]').first();
+  await quote.waitFor();
+  // Compare identical figures in the same lane without waiting for a particular live tick.
+  const shift = await quote.evaluate(node => {
+    const cap = node.querySelector(".lr-mc")!;
+    const change = node.querySelector(".k-delta")!;
+    const top = cap.getBoundingClientRect().top;
+    try {
+      change.remove();
+      node.setAttribute("data-change", "false");
+      return cap.getBoundingClientRect().top - top;
+    } finally {
+      node.setAttribute("data-change", "true");
+      node.append(change);
+    }
+  });
+  assert.ok(Math.abs(shift) <= 1, `market cap moved by ${shift}px`);
 });
 
 test("desktop: Launches reserves three columns from the first visible frame on reload", async (t) => {

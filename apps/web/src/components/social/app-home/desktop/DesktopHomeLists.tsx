@@ -32,7 +32,8 @@ import { followedOrder, followingColumn } from "../app-home-following";
 import { statKey, type Trail } from "../app-home-live";
 import { useTrendingFreshness } from "../use-home-freshness.ts";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure } from "../HomeRetry.tsx";
-import { ListEnd } from "../ListEnd.tsx";
+import { useEndReached } from "#web/lib/use-end-reached.ts";
+import { ListEnd, type ListEndProps } from "../ListEnd.tsx";
 import { FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, SPOKEN_WINDOW } from "../home-coin-view";
 import { rowBuy, shownTrendingSort, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
@@ -157,6 +158,12 @@ function revealBelowPinnedBar(panel: HTMLElement, target: EventTarget) {
 const LANE_LOOKAHEAD_PX = 144;
 const LANE_ITEMS = APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }));
 
+// Launches reveals rows already in memory. A loading ring would jump down the page on each reveal.
+function LaunchesEnd({ className, more, onMore, shown, marginPx }: Pick<ListEndProps, "more" | "onMore" | "shown" | "marginPx"> & { className?: string }) {
+  const end = useEndReached(more ? onMore : null, shown, marginPx);
+  return more ? <div aria-hidden="true" className={clsx(styles.launchesEnd, className)} ref={end} /> : null;
+}
+
 /** Show a wallet or Following result once, keeping the filters for each stage accessible. */
 function showSharedEmpty(personal: LaunchSelection, filtered: ReturnType<typeof useFilteredLaunches>, visible: (column: AppHomeColumn) => readonly AppHomeCoin[]) {
   if (!personal.reason || personal.waiting) return false;
@@ -244,7 +251,7 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
         hasRows={state === "rows"} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
       {state === "rows" ? <DesktopCoinGrid label={LANE_WORD[lane]} ranking={{ ...rank(lane, rows), controls: ranks[lane].controls }}>{cards}</DesktopCoinGrid> : null}
       {state === "empty" || state === "failed" ? <LaneEmpty column={lane} home={home} personal={personal} status={status} /> : null}
-      <ListEnd key={lane} label="Loading more coins" more={hasMore(lane)} onMore={onMore} shown={limit} />
+      <LaunchesEnd key={lane} more={hasMore(lane)} onMore={onMore} shown={limit} />
       {state === "loading" ? <SkeletonRows label={`Loading ${LANE_WORD[lane]}`} /> : null}
       <Retry key={`retry:${lane}`} failed={!status.active && canRetryLaunches(read.isError, state !== "failed", staleLaneBoard)}
         fetching={status.fetching} name="Launches" onRetry={status.retry} />
@@ -294,12 +301,8 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
       })}
     </div>
     {boardEmpty ? <LaunchEmpty column={lane} filtered={false} home={home} personal={personal} /> : null}
-    <div className={styles.wideEnd}>
-      <ListEnd label="Loading more coins" marginPx={LANE_LOOKAHEAD_PX} more={APP_HOME_COLUMNS.some(hasMore)} onMore={onMore} shown={limit} />
-    </div>
-    <div className={styles.compactEnd}>
-      <ListEnd key={lane} label="Loading more coins" marginPx={LANE_LOOKAHEAD_PX} more={hasMore(lane)} onMore={onMore} shown={limit} />
-    </div>
+    <LaunchesEnd className={styles.wideEnd} marginPx={LANE_LOOKAHEAD_PX} more={APP_HOME_COLUMNS.some(hasMore)} onMore={onMore} shown={limit} />
+    <LaunchesEnd className={styles.compactEnd} key={lane} marginPx={LANE_LOOKAHEAD_PX} more={hasMore(lane)} onMore={onMore} shown={limit} />
     <Retry failed={canRetryLaunches(read.isError, APP_HOME_COLUMNS.every(hasLane), staleLaneBoard)} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
   </div>;
 }

@@ -138,6 +138,24 @@ test("phone: publication links, Sell and long presets keep the same two-line lau
   await assertLaunchRowLayout(page);
 });
 
+test("phone: loading a holding keeps the coin details and Buy in place", async t => {
+  const identity = Promise.withResolvers<void>();
+  t.after(() => identity.resolve());
+  const { page, row, live } = await openHome(t, { frame: "phone", signedIn: true, holdWalletIdentity: identity.promise, autoTicker: false });
+  await live({ scope: "home_lanes" });
+  const moon = row("MOON");
+  const sell = page.getByRole("button", { name: "Sell Paper Moon", exact: true });
+  const geometry = () => moon.locator('[data-part="age"], [data-part="age"] + [data-part], .m-qb')
+    .evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
+  await moon.locator('[data-part="age"]').waitFor();
+  assert.equal(await sell.isVisible(), false);
+  const pending = await geometry();
+  assert.equal(pending.length, 3);
+  identity.resolve();
+  await sell.waitFor();
+  assert.deepEqual(await geometry(), pending);
+});
+
 test("phone: the holder count fits a narrow row and updates without resizing", async (t) => {
   const { page, row, live } = await openHome(t, { frame: "phone", autoTicker: false, reducedMotion: true });
   await page.setViewportSize({ width: 320, height: 844 });

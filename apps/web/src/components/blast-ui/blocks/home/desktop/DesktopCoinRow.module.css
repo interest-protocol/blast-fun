@@ -154,6 +154,9 @@
   letter-spacing: -.035em;
 }
 
+/* Keep the cap on its first baseline while the 24h change is unavailable. */
+[data-desktop-home] .row :global(.lr-end)[data-cap][data-change="false"] { padding-block-end: 1.25rem; }
+
 [data-desktop-home] .row:global(.lr2) {
   block-size:var(--launch-height); padding-inline:.5rem; gap:.25rem;
   border-radius: var(--rd-toolbar);

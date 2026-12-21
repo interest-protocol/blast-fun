@@ -28,6 +28,7 @@
   z-index: 16;
 }
 .laneList :global([data-list-row]) :is(a, button) { scroll-margin-top: calc(var(--lane-header-top) + 3.5rem); }
+.launchesEnd { block-size: 1px; visibility: hidden; }
 .laneList .compactSwitch, .compactEnd { display: none; }
 
 /* Preserve three lanes down to the compact laptop layout. */

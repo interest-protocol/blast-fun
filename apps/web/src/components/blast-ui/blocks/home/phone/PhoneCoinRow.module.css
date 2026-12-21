@@ -173,6 +173,13 @@
   height: 2rem;
 }
 
+/* Base the age on available room, independent of wallet readiness. */
+.row [data-one-line]:not([data-press]) { container: coin-details / inline-size; }
+@container coin-details (width < 6.5rem) {
+  [data-blast-ui] .row [data-part="age"],
+  [data-blast-ui] .row [data-part="age"] + [data-part]::before { display:none; }
+}
+
 /* An age without its unit is ambiguous. If space is tight, give the
    shortcut the whole line and keep the age in the coin link's name. */
 @container phone-coin (width < 24rem) {
@@ -276,7 +283,7 @@
 [data-phone-home] .wrap .actions,
 [data-phone-home] .wrap .row { --trade-width:min(54cqi, 9.75rem); }
 [data-phone-home] .wrap .actions.actions { max-inline-size:var(--trade-width); }
-[data-phone-home] .wrap[data-sell] .row :global(.k-row-main):has(.copy) { margin-inline-end:var(--trade-width); }
+[data-phone-home] .wrap .row :global(.k-row-main):has(.copy):not(:has([data-press])) { margin-inline-end:var(--trade-width); }
 @container phone-coin (width < 21rem) {
   [data-phone-home] .wrap .actions,
   [data-phone-home] .wrap .row { --trade-width:7.5rem; }
