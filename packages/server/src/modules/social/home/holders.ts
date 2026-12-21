@@ -29,7 +29,7 @@ import { optionalSource } from "@blast/server/modules/social/optional-source.ts"
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 
 import { actorOf, shareBps } from "@blast/server/modules/social/home/aggregate.ts";
-import { exactPool } from "@blast/server/config/exact-pool.ts";
+import { isExactPoolCoin } from "@blast/server/config/exact-pool.ts";
 import { readPeople, readTopHolders, serviceOf, trackedPoolPrice, type BoundedRead, type HolderRow } from "@blast/server/modules/social/home/coins.ts";
 import { HOME_EXACT_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { readCoinInsights } from "./coin-insights.ts";
@@ -551,7 +551,7 @@ export async function chainSupplyOf(coin: CoinRow, context: Pick<HoldersReadCont
 
 /** Match the exact-coin page even when the indexed tape has a different or stale price. */
 async function holderMarket(coin: CoinRow, context: HoldersReadContext) {
-  if (!coin.tracked_pool_only || coin.coin_type !== exactPool?.coinType) {
+  if (!coin.tracked_pool_only || !isExactPoolCoin(coin.coin_type)) {
     return { supply: await chainSupplyOf(coin, context), price: coin.price_usd, time: coin.price_as_of_ms };
   }
   const markets = context.trackedPoolMarket

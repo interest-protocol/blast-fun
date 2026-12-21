@@ -1,5 +1,5 @@
 import type { MarketSnapshot } from "./market-batch.ts";
-import { exactPool } from "@blast/server/config/exact-pool.ts";
+import { exactPool, marketPools } from "@blast/server/config/exact-pool.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
@@ -3795,4 +3795,36 @@ test("exact pool reads isolate a configured prerelease pair from discovery and l
     [type]: { price: { priceUsd: "0.001", asOfMs: now - MINUTE },
       ...(supplyAvailable && { totalSupplyAtoms: atoms(20), circulatingSupplyAtoms: atoms(15) }) },
   }) : {} });
+});
+
+test("preview markets use the cached primary mark against historical USD only on exact reads", { skip }, () => {
+  const previews = marketPools.filter(coin => "preview" in coin && "symbol" in coin);
+  const types = previews.length ? previews.map(coin => coin.coinType) : [hex("ee52") + "::preview::PREVIEW"];
+  return withFixture(async ({ admin, coins, discover, now }) => {
+    const at = now - DAY - MINUTE;
+    await seedChainRead(admin, {
+      price_history: types.map(coin_type => ({
+        coin_type, resolution: "5m" as const, bucket_ms: Math.floor(at / (5 * MINUTE)) * 5 * MINUTE,
+        usd_price: "0.002", as_of_ms: at, source: "pyth" as const,
+      })),
+    });
+    const page = await ok<HomeCoinsPage>(await discover("?limit=50"), "home-coins-page");
+    assert.ok(!page.coins.some(coin => types.includes(coin.coin_type)));
+    for (const type of types) {
+      const path = `?presale=${encodeURIComponent(type)}&mobile_market=1&live_inputs=1&rolling_change=1&holder_limit=1&by_coin=1&visibility=1`;
+      const single = await ok<HomeCoinsByIds>(await coins(path), "home-coins-page");
+      if (previews.length) {
+        const row = single.coins[0]!;
+        assert.equal(row.coin_type, type);
+        assert.equal(row.price_usd, "0.001");
+        assert.equal(row.change_24h_bps, -5000);
+        assert.equal(row.change_24h_from_ms, undefined);
+      } else {
+        assert.deepEqual(single.missing, [type]);
+      }
+      const mixed = await ok<HomeCoinsByIds>(await coins(path + "&presale=" + P.orbit), "home-coins-page");
+      assert.deepEqual(mixed.missing, [type]);
+    }
+  }, { cached: true, trackedPoolMarket: async now => Object.fromEntries(types.map(type =>
+    [type, { price: { priceUsd: "0.001", asOfMs: now - MINUTE } }])) });
 });

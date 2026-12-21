@@ -1,7 +1,7 @@
 import { liveCoinSql, liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import pg from "pg";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { exactPool, poolDetails } from "@blast/server/config/exact-pool.ts";
+import { exactPools, poolDetails } from "@blast/server/config/exact-pool.ts";
 import { PUBLIC_PRESALES, SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { HOME_NEW_LIMIT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
@@ -93,7 +93,7 @@ export const homeTrendingCoinSources = (tradedIn: string) =>
 export const HOME_LIST_COIN_SOURCES = homeCoinSources(`UNION ALL ${liveCurves()}\n    ${TRACKED_POOL_SOURCE}`);
 
 /** A single market or holder page. Preserve the same hidden-presale and vault precedence as lists. */
-export const HOME_EXACT_COIN_SOURCES = exactPool
+export const HOME_EXACT_COIN_SOURCES = exactPools.length
   ? homeCoinSources(`UNION ALL ${liveCurves()}\n    ${trackedPoolSource(poolDetails)}`)
   : HOME_LIST_COIN_SOURCES;
 

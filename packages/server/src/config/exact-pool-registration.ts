@@ -31,17 +31,23 @@ export function exactPoolRegistration(raw: string | undefined) {
   throw new Error("Invalid BLAST_EXACT_POOL_JSON");
 }
 
-const marketPairs = z.array(registration.pick({ coinType: true, poolKey: true, decimals: true })).max(2);
+// Keep the initial three-field format valid during rollout. It can supply caps only.
+const primary = registration.pick({ coinType: true, poolKey: true, decimals: true });
+const marketPairs = z.array(z.union([registration, primary])).max(2);
 
-/** Market data only. No listing, search result, or secondary trade pool. */
-export function previewMarkets(raw: string | undefined) {
+/** Full metadata also permits an exact market read, never discovery or ranking. */
+export function previewMarkets(raw: string | undefined, exact?: ReturnType<typeof exactPoolRegistration>) {
   if (!raw?.trim()) return [];
   try {
     const pairs = marketPairs.parse(JSON.parse(raw));
-    const unique = new Set(pairs.map((pair) => pair.coinType)).size === pairs.length
-      && new Set(pairs.map((pair) => pair.poolKey)).size === pairs.length;
     const pending = pairs.filter((pair) => !coreCoin(pair.coinType));
-    if (unique && pending.every((pair) => !isStandalonePool(pair.poolKey))) {
+    const registrations = exact ? [...pairs, exact] : pairs;
+    const keys = registrations.flatMap(pair => "additionalTapePool" in pair && pair.additionalTapePool
+      ? [pair.poolKey, pair.additionalTapePool] : [pair.poolKey]);
+    const unique = new Set(registrations.map(pair => pair.coinType)).size === registrations.length
+      && new Set(keys).size === keys.length;
+    if (unique && pending.every(pair => !isStandalonePool(pair.poolKey) &&
+      (!("additionalTapePool" in pair) || !pair.additionalTapePool || !isStandalonePool(pair.additionalTapePool)))) {
       return pending.map((pair) => ({ ...pair, quote: SUI_POOL_QUOTE, preview: true as const }));
     }
   } catch {

@@ -48,3 +48,23 @@ test("preview markets use only primary SUI pools and retire when cataloged", () 
   assert.throws(() => markets([first, second, { ...first, coinType: listed.coinType, poolKey: listed.poolKey }]));
   assert.throws(() => previewMarkets("bad input"), /Invalid BLAST_PREVIEW_MARKETS_JSON/);
 });
+
+test("one preview registration supplies the primary market and exact history, without pool aliases", () => {
+  const other = { ...pair, coinType: "0x" + "4".repeat(64) + "::other::OTHER",
+    poolKey: "cetus:0x" + "5".repeat(64), additionalTapePool: "cetus:0x" + "6".repeat(64) };
+  const previews = (...rows: unknown[]) => previewMarkets(JSON.stringify(rows));
+  assert.deepEqual(previews(pair, other), [pair, other].map(row => ({ ...row, quote: SUI_POOL_QUOTE, preview: true })));
+  for (const patch of [
+    { additionalTapePool: pair.poolKey }, { poolKey: pair.additionalTapePool }, { additionalTapePool: pair.additionalTapePool },
+    { additionalTapePool: other.poolKey }, { additionalTapePool: INDEXED_POOL_COINS[0]!.poolKey },
+    { trackingStartedAtMs: 0 }, { verifiedTeam: true }, { name: undefined },
+  ]) assert.throws(() => previews(pair, { ...other, ...patch }), /Invalid BLAST_PREVIEW_MARKETS_JSON/);
+});
+
+test("previews cannot shadow the separate exact pair or either of its pools", () => {
+  const exact = exactPoolRegistration(JSON.stringify(pair));
+  for (const patch of [{ coinType: pair.coinType }, { poolKey: pair.poolKey }, { poolKey: pair.additionalTapePool }]) {
+    const row = { coinType: "0x" + "4".repeat(64) + "::other::OTHER", poolKey: "cetus:0x" + "5".repeat(64), decimals: 6, ...patch };
+    assert.throws(() => previewMarkets(JSON.stringify([row]), exact), /Invalid BLAST_PREVIEW_MARKETS_JSON/);
+  }
+});

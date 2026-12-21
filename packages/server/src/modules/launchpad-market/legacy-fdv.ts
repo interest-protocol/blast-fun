@@ -51,7 +51,8 @@ const pools = marketPools.map(poolDescriptor);
 const POOL_QUOTE_TYPES = [...new Set(pools.map(({ coin }) => coin.quote.coinType))];
 const BURN_ADDRESS = `0x${"0".repeat(64)}`;
 const CACHE_MS = 10_000;
-const CACHE_KEY = "legacy-market-v2";
+// A service running an older catalog must not overwrite this batch with fewer markets.
+const CACHE_KEY = JSON.stringify(["legacy-market-v3", pools.map(({ coin }) => [coin.coinType, coin.poolKey, coin.decimals])]);
 
 /** Pool price is quote atoms per coin atom, stored as a Q64.64 square root.
  * Dividing its square by 2^128 is exactly multiplying by 5^128 / 10^128.

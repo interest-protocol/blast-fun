@@ -1,4 +1,4 @@
-import { exactPool } from "@blast/server/config/exact-pool.ts";
+import { isExactPoolCoin } from "@blast/server/config/exact-pool.ts";
 import { classifyMissing, readMarketBatch, type MarketSnapshot } from "./market-batch.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { SMART_MONEY_PATH, type SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
@@ -321,7 +321,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const key = [ids, window, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ...(holderLimit === HOME_TOP_HOLDERS ? [] : [holderLimit]), ...details.key, ...(includePoolLiquidity ? ["pool_liquidity"] : []), ...(includeRecordedHigh ? ["recorded_high"] : [])];
       const cache = dependencies.caches?.marketRows;
       // A partial miss must never turn a list into a single, exact prerelease lookup.
-      const mixedExact = ids.length > 1 && exactPool && ids.includes(exactPool.coinType);
+      const mixedExact = ids.length > 1 && ids.some(isExactPoolCoin);
       if (cache && params.get("by_coin") === "1" && !mixedExact && !includeRecordedHigh && holderLimit <= HOME_TOP_HOLDERS) {
         // Keep every visibility, window and detail dimension of the existing page key.
         const scope = JSON.stringify(key.slice(1));
