@@ -50,7 +50,7 @@ export type PhoneHeaderProps = Readonly<{
  * with today's move when signed in, or Sign in for guests. Notifications sit in the tab
  * bar's profile menu (`PhoneProfileMenu`), not here (Jose, 2026-12-11).
  */
-export function PhoneHeader({ homeHref, homeRef, lead, ticker, tickerBelow = false, wallet, status, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn, onRetryAccount }: PhoneHeaderProps) {
+export function PhoneHeader({ homeHref, homeRef, lead, ticker, tickerBelow = false, status, ...account }: PhoneHeaderProps) {
   const market = <div className={styles.tape}>{ticker}</div>;
   return <>
     <header data-shell-topbar="" data-tape={tickerBelow ? "below" : ""} className={clsx("bar", styles.bar)}>
@@ -59,27 +59,32 @@ export function PhoneHeader({ homeHref, homeRef, lead, ticker, tickerBelow = fal
       </Link>}
       {status}
       {!tickerBelow && market}
-      <div className={accountState ? styles.account : undefined} data-header-account={accountState}>
-        {onRetryAccount && !switchingWallet ? (
-          <BoardAction surface="account" {...touchPress} aria-label="Retry loading account" onClick={onRetryAccount}>
-            <span className="mp-v">Retry account</span>
-          </BoardAction>
-        ) : accountState === "loading" || switchingWallet ? (
-          <span>
-            <HeaderWalletSkeleton />
-            <PendingStatus label={switchingWallet ? "Switching wallets" : "Loading portfolio"} />
-          </span>
-        ) : wallet ? (
-          <WalletButton compact={tickerBelow} onWallet={onWallet} wallet={wallet} walletOpen={walletOpen} />
-        ) : (
-          <BoardAction surface="account" {...touchPress} data-header-sign-in="" disabled={accountState === "guest-pending"} focusableDisabled onClick={onSignIn}>
-            <span className="mp-v">Sign in</span>
-          </BoardAction>
-        )}
+      <div className={account.accountState ? styles.account : undefined} data-header-account={account.accountState}>
+        <HeaderAccount {...account} compact={tickerBelow} />
       </div>
     </header>
     {tickerBelow && market}
   </>;
+}
+
+type HeaderAccountProps = Pick<PhoneHeaderProps, "accountState" | "wallet" | "switchingWallet" | "walletOpen" | "onWallet" | "onSignIn" | "onRetryAccount"> & { compact: boolean };
+
+function HeaderAccount({ compact, wallet, accountState, switchingWallet, walletOpen = false, onWallet, onSignIn, onRetryAccount }: HeaderAccountProps) {
+  if (onRetryAccount && !switchingWallet) {
+    return <BoardAction surface="account" {...touchPress} aria-label="Retry loading account" onClick={onRetryAccount}>
+      <span className="mp-v">Retry account</span>
+    </BoardAction>;
+  }
+  if (accountState === "loading" || switchingWallet) {
+    return <span>
+      <HeaderWalletSkeleton />
+      <PendingStatus label={switchingWallet ? "Switching wallets" : "Loading portfolio"} />
+    </span>;
+  }
+  if (wallet) return <WalletButton compact={compact} onWallet={onWallet} wallet={wallet} walletOpen={walletOpen} />;
+  return <BoardAction surface="account" {...touchPress} data-header-sign-in="" disabled={accountState === "guest-pending"} focusableDisabled onClick={onSignIn}>
+    <span className="mp-v">Sign in</span>
+  </BoardAction>;
 }
 
 function WalletButton({ compact, wallet, walletOpen, onWallet }: Readonly<{
