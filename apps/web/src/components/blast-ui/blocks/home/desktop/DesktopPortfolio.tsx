@@ -96,6 +96,7 @@ export type DesktopPortfolioProps = Readonly<{
   empty?: boolean;
   /** Presale funds counted in the total but not in the coin rows. */
   presaleFunds?: string;
+  orders?: ReactNode;
   /** The key that opens and closes the drawer ("P"). */
   /** The letter Home's board teaches for this pill; absent on every other page, which teaches none. */
   hotkey?: string;
@@ -409,6 +410,7 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
             <KitButton data-pf-io={each.value} icon={IO_ICON[each.value]} key={each.value} onClick={() => onPage(each.value)} size="md" variant="line">{each.label}</KitButton>
           ))}
         </div>
+        {portfolio.orders && <div className={styles.orderInset}>{portfolio.orders}</div>}
         {/* An empty wallet keeps the heading's box and hides its ink, so the empty note lands where the skeleton stood. */}
         <div aria-hidden="true" className={clsx("pf-th", styles.th, coins?.length === 0 && styles.thEmpty)}><span>Coin</span><span>Value</span><span>Gain</span><span /></div>
         <CoinList coins={coins} firstHeld={firstHeld} onSwap={onSwap} portfolio={portfolio} />

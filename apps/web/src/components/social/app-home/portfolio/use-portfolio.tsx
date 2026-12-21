@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
@@ -135,6 +135,8 @@ async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: Por
   if (!launchId) return { route: "swap" };
   return { route: "curve", launchId };
 }
+
+const PortfolioOrders = lazy(() => import("#web/components/launchpad/trade/orders/OrderBook.tsx"));
 
 /**
  * Home's portfolio: the shell's read moved by live prices (the price stream for every held coin the
@@ -330,8 +332,11 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   const figures = signedIn ? balanceFigures(state, hidden) : null;
   const todayMark = ticks.marks.today;
+  const orders = owner && address && !hidden
+    ? <Suspense fallback={null}><PortfolioOrders key={address} address={address} drawer /></Suspense> : null;
   const desktop: Portfolio["desktop"] = figures ? {
     ...figures,
+    orders,
     sellSlippagePct,
     today: figures.today && todayMark ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
     presaleFunds: presaleFundsNote(state, hidden),
@@ -359,7 +364,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     retryHoldings,
     holdingsMessage: holdingsMessage ?? holdingsError,
     desktop,
-    phone,
+    phone: phone && { ...phone, orders },
     quickSell,
     open,
     setOpen,

@@ -1,4 +1,5 @@
-import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
+import type { Transaction } from "@mysten/sui/transactions";
+import { normalizeStructTag, normalizeSuiAddress, fromBase64, toHex } from "@mysten/sui/utils";
 
 import { AFTERMATH_ORIGIN } from "./aftermath-origin.ts";
 
@@ -31,6 +32,7 @@ export type OrderFee = Readonly<{ feeBps: number; feeRecipient: string }>;
 export type CoinAmount = Readonly<{ coin: string; amount: bigint }>;
 
 export type LimitOrder = Readonly<{
+  recipient?: string;
   objectId: string;
   allocatedCoin: CoinAmount;
   /** The least the order accepts in return: allocated × its rate. */
@@ -44,9 +46,15 @@ export type LimitOrder = Readonly<{
   outputToInputStopLossExchangeRate?: number | null;
 }>;
 
+// The service sends plain decimal strings inside trades, even when totals use the SDK bigint suffix.
+type TradeAmount = Readonly<{ coin: string; amount: string | bigint }>;
 export type DcaOrder = Readonly<{
   objectId: string;
+  trades: readonly Readonly<{ allocatedCoin: TradeAmount; buyCoin: TradeAmount; txnDigest: string; txnTimestamp: number }>[];
+  failed: readonly Readonly<{ timestamp: number; reason?: string }>[];
   overview: Readonly<{
+    recipient?: string;
+    created: Readonly<{ timestamp: number; txnDigest: string }>;
     allocatedCoin: CoinAmount;
     buyCoin: CoinAmount;
     totalSpent: bigint;
@@ -100,6 +108,7 @@ export type LimitOrderRequest = Readonly<{
 }>;
 
 export type DcaOrderRequest = Readonly<{
+  customRecipient?: string;
   walletAddress: string;
   allocateCoinType: string;
   allocateCoinAmount: bigint;
@@ -130,6 +139,10 @@ export function activeLimitOrders(walletAddress: string, credential: Credential,
 
 export function pastLimitOrders(walletAddress: string, signal?: AbortSignal): Promise<LimitOrder[]> {
   return aftermathPost("limit-orders/past", { walletAddress }, signal);
+}
+
+export function pastDcaOrders(walletAddress: string, signal?: AbortSignal): Promise<DcaOrder[]> {
+  return aftermathPost("dca/past", { walletAddress }, signal);
 }
 
 export function activeDcaOrders(walletAddress: string, signal?: AbortSignal): Promise<DcaOrder[]> {
@@ -165,6 +178,16 @@ export function unexpectedCommand(kind: "limit" | "dca", commands: readonly Orde
     if (command.$kind !== "MoveCall" || target === null || !allowed.has(target)) return target ?? command.$kind;
   }
   return null;
+}
+
+/** The pinned DCA package takes its output address as argument seven. */
+export function matchesDcaRecipient(tx: Transaction, recipient: string) {
+  const { commands, inputs } = tx.getData();
+  const calls = commands.filter(command => command.MoveCall?.module === "order");
+  const arg = calls[0]?.MoveCall?.arguments[6];
+  const index = arg?.$kind === "Input" ? arg.Input : undefined;
+  const bytes = index === undefined ? undefined : inputs[index]?.Pure?.bytes;
+  return calls.length === 1 && !!bytes && "0x" + toHex(fromBase64(bytes)) === normalizeSuiAddress(recipient);
 }
 
 function normalizeTarget(target: string): string {

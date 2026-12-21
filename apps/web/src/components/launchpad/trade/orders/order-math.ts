@@ -240,6 +240,7 @@ export function limitReceive(market: OrderMarket, draft: LimitDraft): bigint | n
 }
 
 export type DcaDraft = Readonly<{
+  customRecipient?: string;
   side: OrderSide;
   amount: bigint;
   trades: number;
@@ -250,8 +251,13 @@ export type DcaDraft = Readonly<{
   limitOn?: boolean;
 }>;
 
+export function validRecipient(value: string) {
+  return /^0x[0-9a-f]{64}$/i.test(value) && !/^0x0+$/i.test(value);
+}
+
 export function dcaProblem(market: OrderMarket, draft: DcaDraft, balance: bigint | null, sui: bigint | null): string | null {
   if (draft.amount <= 0n) return "Enter an amount.";
+  if (draft.customRecipient !== undefined && !validRecipient(draft.customRecipient)) return "Enter a full Sui wallet address.";
   if (draft.amount / BigInt(draft.trades) === 0n) return `Each ${draft.side} would be too small.`;
   if (draft.limitOn && draft.limit === null) return "Set a market cap limit.";
   if (draft.limit !== null && draft.side === "buy" && draft.limit <= market.cap) return "Set the limit above the market cap now, or buys skip from the start.";
@@ -267,6 +273,7 @@ export function dcaRequest(market: OrderMarket, draft: DcaDraft, walletAddress: 
   return {
     walletAddress,
     allocateCoinType: pay.type,
+    ...(draft.customRecipient ? { customRecipient: draft.customRecipient } : {}),
     allocateCoinAmount: perTrade * BigInt(draft.trades),
     buyCoinType: get.type,
     frequencyMs: draft.everyMs,

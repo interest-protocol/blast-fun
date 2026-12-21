@@ -74,14 +74,15 @@ function WalletHoldings({ coins, hidden, retry }: Readonly<{ coins: readonly Por
 }
 
 const sections = ["positions", "trades", "cards", "launches", "calls"] as const;
-export type Section = (typeof sections)[number];
-const names = { trades: "Trades", positions: "Positions", cards: "Cards", launches: "Launches", calls: "Calls" };
+const ownerSections = ["positions", "trades", "orders", "cards", "launches", "calls"] as const;
+export type Section = (typeof ownerSections)[number];
+const names = { orders: "Orders", trades: "Trades", positions: "Positions", cards: "Cards", launches: "Launches", calls: "Calls" };
 
 export type Activity = Readonly<{ section: Section; select: (next: Section) => void }>;
 
-export function ActivityTabs({ section, select, children }: Activity & Readonly<{ children: ReactNode }>) {
+export function ActivityTabs({ section, select, children, orders }: Activity & Readonly<{ children: ReactNode; orders?: boolean }>) {
   return <>
-    <UnderlineTabs className={list.tabs} label="Profile sections" tabs={sections} tab={section} names={names} onTab={select} panelGroup="wallet" />
+    <UnderlineTabs className={list.tabs} label="Profile sections" tabs={orders ? ownerSections : sections} tab={section} names={names} onTab={select} panelGroup="wallet" />
     <section className={research.panel} id={`wallet-${section}-panel`} role="tabpanel" aria-labelledby={`wallet-${section}`} tabIndex={0}>
       {children}
     </section>

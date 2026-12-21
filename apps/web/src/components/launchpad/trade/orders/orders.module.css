@@ -1,0 +1,114 @@
+.body, .book, .detail {
+  min-width: 0;
+  color: var(--ink);
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+  font-size: .875rem;
+  line-height: 1.4;
+}
+.body { overflow-y: auto; overscroll-behavior: contain; }
+.book { flex-shrink: 0; container-type: inline-size; padding-block: .375rem; }
+.filters, .note, .axis, .headline, .totals, .selected, .extra > div:not(.execution), .identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.filters { margin: 1.25rem 0 .625rem; }
+.filters input { width: 7rem; min-width: 0; background: var(--raised); border: none; border-radius: var(--rd-s); padding: .5rem .625rem; font-size: 1rem; color: var(--ink); }
+.axis, .book small, .detail small, .extra, .note, .empty, .ticks, .selected {
+  font-size: .8125rem;
+  color: var(--muted);
+  font-weight: 450;
+}
+.note { flex-wrap: wrap; min-height: 2rem; }
+.note strong { color: var(--ink); font-size: .9375rem; }
+.empty { padding-block: 2rem; text-align: center; }
+.row, .execution button {
+  display: grid;
+  align-items: center;
+  text-align: start;
+  width: 100%;
+  gap: .625rem;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: var(--rd-s);
+  color: inherit;
+  font: inherit;
+  padding: .75rem 0;
+}
+.row { grid-template-columns: 2rem minmax(0, 1.4fr) 5rem repeat(2, minmax(0, 1fr)) .75rem; }
+.row[data-compact] { grid-template-columns: 2rem minmax(0, 1.5fr) minmax(0, 1fr) .75rem; gap: .375rem; padding-block: .5rem; }
+.row[data-compact] .money { display: flex; flex-direction: column-reverse; }
+.money, .totals > :last-child, .execution button > :last-child { text-align: end; }
+.row strong, .book small, .identity strong {
+  display: block;
+  line-height: 1.375rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tag, .status { display: inline-block; vertical-align: middle; font-size: .6875rem; font-weight: 600; line-height: 1.2rem; padding-inline: .375rem; background: var(--raised); color: var(--ink-2); border-radius: var(--rd-xs); }
+.tag { margin-inline-end: .375rem; }
+.status { justify-self: end; white-space: nowrap; }
+.status:is([data-status="Completed"],[data-status="Filled"],[data-status="Active"]) { color: var(--up); background: var(--up-soft); }
+.status[data-status="Waiting"] { color: var(--warn); background: var(--warn-soft); }
+.arrow { color: var(--muted); font-size: 1.375rem; }
+.row strong, .detail b { font-weight: 550; }
+.detail [data-side="buy"] { color: var(--up); }
+.status[data-status="Failed"], .detail [data-side="sell"] { color: var(--down); }
+.row:focus-visible, .execution button:focus-visible, .extra summary:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
+@media (hover: hover) {
+  .row:hover, .execution button:hover { background: var(--raised); }
+}
+@container (max-width: 590px) {
+  .row:not([data-compact]) { grid-template-columns: 2rem minmax(0,1fr) auto .75rem; gap: .5rem; background: var(--card); padding: .75rem; margin-bottom: .5rem; }
+  .money { grid-column: 1 / -1; grid-row: 2; justify-self: start; max-width: 50%; text-align: start; }
+  .money + .money { justify-self: end; text-align: end; }
+  .money strong { font-size: 1rem; }
+  .row[data-compact] .money { grid-column: auto; grid-row: auto; max-width: 100%; justify-self: end; text-align: end; }
+  .row[data-compact] .money strong { font-size: .875rem; }
+}
+@container (max-width: 345px) {
+  .row strong, .row[data-compact] .money strong { font-size: .8125rem; }
+  .row:not([data-compact]) { padding: .5rem; gap: .375rem; }
+  .row .arrow { display: none; }
+  .row[data-compact] { grid-template-columns: 2rem minmax(0, 1fr) minmax(0, 6rem); }
+  .row[data-compact] small { font-size: .75rem; }
+  .row:not([data-compact]) .status { grid-column: 3 / -1; }
+  .book small { font-size: .75rem; }
+}
+.detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: .625rem; padding-bottom: .5rem; }
+.identity > div { min-width: 0; flex: 1; }
+.identity strong { font-size: 1.0625rem; }
+.progress {
+  display: block; width: 100%; flex: 1; min-width: 0; height: .3125rem; border: 0; border-radius: var(--rd-s);
+  background: var(--raised); overflow: hidden; appearance: none;
+}
+.row .progress { grid-column: 1 / -1; }
+.progress::-webkit-progress-bar { background: var(--raised); }
+.progress::-webkit-progress-value { background: var(--pink-accent); }
+.progress::-moz-progress-bar { background: var(--pink-accent); }
+.headline, .totals { align-items: baseline; overflow-wrap: anywhere; }
+.totals strong { display: block; font-size: clamp(.9375rem,4.6vw,1.25rem); letter-spacing: -.025em; }
+.totals > span { color: var(--pink-text); }
+.headline { padding-top: .5rem; align-items: center; }
+.headline strong { display: block; font-size: clamp(1.25rem, 5vw, 1.5rem); letter-spacing: -.035em; }
+.headline b { font-size: .8125rem; }
+.graph { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; height: clamp(10rem, 26dvh, 15rem); }
+.graph svg { width: 100%; height: 100%; overflow: visible; cursor: crosshair; }
+.ticks { position: relative; min-width: 4.5rem; display: flex; flex-direction: column; justify-content: space-between; text-align: end; padding-block: 10%; }
+.ticks, .axis { font-size: .75rem; }
+.graph .labels { width: 5rem; font-size: .75rem; cursor: default; }
+.labels tspan { font-size: .8125rem; font-weight: 600; }
+.selected b, .axis b { color: var(--ink); }
+.execution { display: grid; grid-template-columns: minmax(0, 1fr) 2.75rem; align-items: center; }
+.execution button { grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1fr); padding: .375rem; font-size: .8125rem; }
+.execution button span { overflow-wrap: anywhere; }
+.execution small { display: block; }
+.execution button > :first-child { color: var(--muted); text-align: center; }
+.execution[data-selected="true"] button { background: var(--raised); }
+.extra summary { cursor: pointer; min-height: 2.75rem; line-height: 2.75rem; color: var(--ink); }
+.extra > div { min-height: 2rem; overflow-wrap: anywhere; }
+.extra b { color: var(--ink); text-align: end; }

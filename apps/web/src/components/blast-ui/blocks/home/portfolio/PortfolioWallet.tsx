@@ -43,12 +43,13 @@ export type PortfolioWalletProps = Readonly<{
   balances: readonly PortfolioWalletBalance[];
   /** The wallet sheet's funding actions (Deposit, Withdraw, Bridge). */
   children?: ReactNode;
+  orders?: ReactNode;
 }>;
 
 /**
  * The phone wallet sheet's total, 24-hour move, and balances.
  */
-export function PortfolioWallet({ total, hasUnpricedAssets, activeWallet, today, presaleFunds, balances, holdingsPending, children }: PortfolioWalletProps) {
+export function PortfolioWallet({ total, hasUnpricedAssets, activeWallet, today, presaleFunds, balances, holdingsPending, orders, children }: PortfolioWalletProps) {
   // Reserve the pending rows for this opening only. A known small wallet still opens compact.
   const [reserveRows] = useState(Boolean(holdingsPending));
   const [whole, cents] = splitCents(total ?? UNAVAILABLE_USD);
@@ -70,6 +71,7 @@ export function PortfolioWallet({ total, hasUnpricedAssets, activeWallet, today,
       ) : null}
       {presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{presaleFunds}</p> : null}
       <div className={clsx("wl-bals", styles.balances, reserveRows && styles.reserved)}>
+        {orders}
         {balances.map((balance) => (
           <div className="wl-bal" key={balance.key}>
             {balance.pay ? (
