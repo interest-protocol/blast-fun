@@ -542,13 +542,18 @@ function setFilterParams(params: URLSearchParams, query: Partial<HomeQuery>) {
     params.set("age", query.age);
   if (query.tradable) params.set("tradable", "1");
   if (query.knownDeployer) params.set("known_deployer", "1");
+  setTrendingParams(params, query);
+}
+
+function setTrendingParams(params: URLSearchParams, query: Partial<HomeQuery>) {
   if (query.presales && isTrendingSort(query.sort ?? HOME_DEFAULT_SORT))
     params.set(HOME_PRESALES_PARAM, "1");
   if (query.communityOnly) params.set("community_only", "1");
-  if (query.dailyGainers && query.window === "24h" && query.stage === "all" && query.sort === "trending") params.set("daily_gainers", "1");
   if (query.minuteChange && query.window === "1m") params.set("minute_change", "1");
-  if (query.hideZeroTrades && query.window === "24h" && query.stage === "all" && query.sort === "trending")
-    params.set("hide_zero_trades", "1");
+  if (query.window === "24h" && query.stage === "all" && query.sort === "trending") {
+    if (query.dailyGainers) params.set("daily_gainers", "1");
+    if (query.hideZeroTrades) params.set("hide_zero_trades", "1");
+  }
 }
 
 /** The page, cursor and `ranked` flag, last in `socialHomePath`'s order. */

@@ -56,6 +56,11 @@ export function projectHomeRank(page: HomeCoinsPage | undefined, snapshot: HomeR
   };
 }
 
+function rankMode(query: HomeQuery) {
+  if (query.dailyGainers) return "daily";
+  return query.communityOnly || query.hideZeroTrades ? "filtered" : "live";
+}
+
 export function useHomeRank(query: HomeQuery, trading: boolean, page: HomeCoinsPage | undefined) {
   const kind = isHomeRankQuery(query) ? homeRankKind(query.window) : null;
   const enabled = isHomeRankStreamEnabled() && trading && kind !== null;
@@ -86,7 +91,7 @@ export function useHomeRank(query: HomeQuery, trading: boolean, page: HomeCoinsP
     return () => stream?.stop();
   }, [enabled, kind]);
   const snapshot = enabled && latest?.snapshot.kind === kind ? latest.snapshot : null;
-  const mode = query.dailyGainers ? "daily" : query.communityOnly || query.hideZeroTrades ? "filtered" : "live";
+  const mode = rankMode(query);
   const available = useMemo(() => projectHomeRank(page, snapshot, mode), [page, snapshot, mode]);
   const projection = latest?.confirmed ? available : null;
   const retainedProjection = latest?.confirmed ? null : available;
