@@ -1,5 +1,6 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import type { DesktopCoin } from "./coin.ts";
+import { HolderRisk } from "./DesktopCoinRow.tsx";
 import { EDGE_COINS, GRADUATED_LANE, GRADUATING_LANE, NEW_LANE } from "./example-coins.ts";
 import { LiveRowExample, RowsExample } from "./example-lanes.tsx";
 
@@ -122,7 +123,8 @@ const examples: KitExample[] = [
     title: "Graduating at 99%, gold ring, no age (Snowball, board)",
     frame: "desktop",
     height: 90,
-    render: () => <RowsExample coins={GRADUATING_LANE.slice(0, 1)} lane="graduating" />,
+    render: () => <RowsExample coins={GRADUATING_LANE.slice(0, 1)} lane="graduating"
+      holderRisk={<HolderRisk level="Extreme" warning={{ label: "Supply to one wallet", value: "69%" }} atGraduation />} />,
   },
   {
     // A presale is a normal lane row: the Presale pill, its fill as the lead and ring, backers, and its raise in the market cap's place.

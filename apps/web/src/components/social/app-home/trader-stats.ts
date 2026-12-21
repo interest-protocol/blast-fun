@@ -128,7 +128,10 @@ function readNetOf(row: ReadTraderStats | undefined, window: HomeTrendingWindow,
 function devShare(stat: LiveStat | undefined, row: ReadTraderStats | undefined): TraderHealth {
   const read = row?.trader_stats;
   if (stat?.dev) {
-    if (stat.dev.bps !== null || stat.dev.sold !== null) return { devBps: stat.dev.bps, devSold: stat.dev.sold };
+    if (stat.dev.bps !== null || stat.dev.sold !== null) return {
+      devBps: stat.dev.bps, devSold: stat.dev.sold,
+      ...(stat.dev.boughtBps !== undefined && { devBoughtBps: stat.dev.boughtBps, devSoldBps: stat.dev.soldBps }),
+    };
     // Never re-use a cached launcher sale after the live feed invalidates the Dev.
     if (row && (row.traderStatsAsOfMs ?? row.activity.to_ms) < (stat.holdersAtMs ?? stat.atMs)) return {};
   }

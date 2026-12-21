@@ -19,6 +19,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { FollowingChip } from "#web/components/blast-ui/blocks/home/FollowingChip.tsx";
 import type { DesktopCoin, Standouts, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { DesktopCoinCard, DesktopCoinGrid } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
+import { PreviewRisk } from "./PreviewRisk.tsx";
 import { DesktopCoinRow } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
 import { DesktopLane } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import { DesktopTrending, type DesktopTrendingRow, type TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
@@ -107,7 +108,8 @@ function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickS
   return view === "grid"
     ? <DesktopCoinCard arrival={arrival} inactive={inactive} pinned={pinned} key={coin.key} pop={pop} variant={inLane && column === "graduating" ? "graduating" : "trending"}
       watch={(inLane || observe) && !inactive ? { key: statKey(row.coin_type), ref: observe, lane: inLane ? column : undefined } : undefined} {...shared} />
-    : <DesktopCoinRow arrival={arrival} key={coin.key} lane={column} pop={pop} {...shared} />;
+    : <DesktopCoinRow arrival={arrival} key={coin.key} lane={column} pop={pop} {...shared}
+      holderRisk={<PreviewRisk key={coin.address} coin={coin} row={row} health={figures.health} />} />;
 }
 
 type Board = ReturnType<typeof useHomeBoard>;

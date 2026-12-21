@@ -25,9 +25,10 @@ export function LaneFrame({ children }: Readonly<{ children: ReactNode }>) {
 }
 
 /** Rows in a lane, each buying on press (busy for a moment, as a real buy would be). */
-export function RowsExample({ coins, lane, quickBuy = QUICK_BUY_2_SUI, busy, selling }: Readonly<{
+export function RowsExample({ coins, lane, quickBuy = QUICK_BUY_2_SUI, busy, selling, holderRisk }: Readonly<{
   coins: readonly DesktopCoin[];
   lane: DesktopLaneKey;
+  holderRisk?: ReactNode;
   quickBuy?: QuickBuySetting | null;
   busy?: string;
   /** A held coin whose Sell is on its way: the row shows Sell, busy. */
@@ -38,6 +39,7 @@ export function RowsExample({ coins, lane, quickBuy = QUICK_BUY_2_SUI, busy, sel
     <LaneFrame>
       {coins.map((coin) => (
         <DesktopCoinRow busy={buying === coin.key} coin={coin} key={coin.key} lane={lane} quickBuy={coin.presale && quickBuy ? { ...quickBuy, signs: false } : quickBuy}
+          holderRisk={holderRisk}
           quickSell={selling === coin.key ? { held: true, busy: true, onSell: () => undefined, slippagePct: 1, out: "SUI" } : undefined}
           onQuickBuy={(picked) => {
             setBuying(picked.key);

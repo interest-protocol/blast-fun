@@ -34,7 +34,7 @@ export function CurveSplit({ coinType, curve, children }: Readonly<{ coinType?: 
       {warning && warning !== gap && <span className={styles.curveGap} data-state={warning.state}>
         {warning.label} <strong>{warning.value}</strong>
       </span>}
-      {change && <span className={styles.curveGap} data-state={change.state} data-decrease={change.decrease || undefined}>
+      {change && <span className={styles.curveGap} data-cap-estimate={change === caps?.change || undefined} data-state={change.state} data-decrease={change.decrease || undefined}>
         {change.label} <strong>{change.value}</strong>
       </span>}
     </DisclosureSummary>
