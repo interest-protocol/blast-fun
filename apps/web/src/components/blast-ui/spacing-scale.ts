@@ -22,7 +22,7 @@ type Kind = "spacing" | "offset" | "layout" | "size" | "line-height" | "radius" 
 
 /** Custom properties by kind. A custom property with a length that is not listed fails: give it a kind. */
 const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
-  [/^--coin-chart-heading-inset$/, "spacing"],
+  [/^--(coin-chart-heading-inset|phone-plot-gap)$/, "spacing"],
   [/^--coin-banner$/, "layout"],
   [/^--blast-(space-\d+|gutter)$/, "spacing"],
   [/^--(pad|px|py|gap|sheet-px|page-gutter|phone-gutter|shell-page-inline|control-pad(-start|-end|-block)?|control-gap|field-pad-(start|end)|card-pad|header-gap|header-slot-gap|page-title-top|page-title-gap|stick-top|lead|rail-footer-(padding|control-gap|glyph-inset))$/, "spacing"],
@@ -32,7 +32,7 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--(card-pin|fade-start|fade-end|home-board-fill|tabs-min|search-min)$/, "layout"],
   // The height every coin tab shares, a share of the screen.
   [/^--activity-block$/, "layout"],
-  [/^--(card-heading-height|coin-heading-height|coin-history-height|launch-height|plot-height)$/, "size"],
+  [/^--(card-heading-height|coin-heading-height|coin-history-height|phone-(history|status)-height|launch-height|plot-height)$/, "size"],
   // Control, icon and column sizes; grid tracks (`--tr*`, `--t-*`) are column widths.
   [/^--(h|s|k-s|ic|btn|blast-control-height|control-height|control-icon|control-chevron|header-action-height|header-actions|header-balance-width|header-address-inline|header-money-inline|rail-row|shell-header-height|shell-phone-nav-height|toolbar-control-height|lane-switch-height|quick-trade-height|trade-width|coin-post-quantum-(link|glyph)-size|tr|tr-main-columns|t-[\w-]+)$/, "size"],
   [/^--(rd-[a-z]+|k-r|r|control-radius|lp-radius)$/, "radius"],
