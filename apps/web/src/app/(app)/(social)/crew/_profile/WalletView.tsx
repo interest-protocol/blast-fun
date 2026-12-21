@@ -158,6 +158,16 @@ function useWalletInterval({ address, nowMs, month }: Pick<RecordProps, "address
   }, useAppQueryClient());
 }
 
+// Only the matching interval can use the server's receipt seed. Other
+// periods and inline profile reads wait for device visibility as before.
+function useReceiptInterval({ address, nowMs, month, readAt, receipts }: Pick<RecordProps, "address" | "nowMs" | "month" | "readAt" | "receipts">,
+  period: ResearchPeriod, ready: boolean) {
+  const hydrated = useHydrated();
+  const interval = useWalletInterval({ address, nowMs: readAt ?? nowMs, month }, period, hydrated && ready);
+  const slice = (hydrated || receipts) && period !== "all" && interval.isSuccess ? interval.data : undefined;
+  return { interval, slice, seed: slice && slice === month ? receipts : undefined };
+}
+
 export const publicWalletPeriod = "1m";
 
 /** Both entry points keep filters, receipts and the header on one snapshot. */
@@ -173,18 +183,15 @@ export function useWalletContent({ address, nowMs, page, retry, month, receipts,
     setPinned(undefined);
     setPeriod(initialPeriod);
   }
-  // A validated public snapshot can paint behind the shell's device privacy guard.
-  const hydrated = useHydrated();
-  const interval = useWalletInterval({ address, nowMs: readAt ?? nowMs, month }, period, hydrated && !hidden && previous === address);
+  const { interval, slice, seed } = useReceiptInterval({ address, nowMs, month, readAt, receipts }, period, !hidden && previous === address);
   const wallet = page.status === "ready" ? page.value : undefined;
-  const slice = (hydrated || receipts) && period !== "all" && interval.isSuccess ? interval.data : undefined;
   const pnl = period === "all" ? pinned ?? wallet?.pnl : slice?.pnl;
   const failed = period === "all" ? !pinned && page.status === "error" : interval.isError;
   return {
     summary: <WalletSummary period={period} change={setPeriod} hidden={hidden} failed={failed} pnl={pnl}
       address={inline ? address : undefined} start={slice?.start_ms} daily={slice?.daily_usd}
       retry={() => { setPinned(undefined); retry(); if (period !== "all") void interval.refetch(); }} />,
-    panel: <WalletPanel key={address} receipts={slice === month ? receipts : undefined} address={address} page={page} nowMs={nowMs} section={section} period={period}
+    panel: <WalletPanel key={address} receipts={seed} address={address} page={page} nowMs={nowMs} section={section} period={period}
       pin={() => { if (period === "all") setPinned(pinned ?? wallet?.pnl); }} start={slice?.start_ms} hidden={hidden} retry={retry} failed={failed} pnl={pnl} />,
   };
 }

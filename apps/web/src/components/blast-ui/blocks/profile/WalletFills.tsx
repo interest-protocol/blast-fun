@@ -199,8 +199,12 @@ function RangePicker({ groups, offset, change }: Readonly<{ groups: Groups; offs
 
 type ListProps = Readonly<{ address: string; groups: Groups; icons?: ReadonlyMap<string, string | null> }>;
 
-function ReceiptRows({ address, groups, icons }: ListProps) {
-  return <ul className={styles.list}>{groups.map(group =>
+function ReceiptRows({ address, groups, icons, offset, preview }: ListProps & Readonly<{ offset: number; preview?: boolean }>) {
+  // Serialize just the first screen of markup. Keep the whole month in the
+  // seed, including all fills and the exact count behind the range picker.
+  const hydrated = useHydrated();
+  const length = preview && !hydrated ? 12 : RANGE;
+  return <ul className={styles.list}>{groups.slice(offset, offset + length).map(group =>
       <li key={group.digest} className={styles.receipt}>
         <ul className={styles.list}>
           {group.fills.map(fill => <FillRow key={fill.id} address={address} fill={fill} iconUrl={icons?.get(fill.coin_type)} />)}
@@ -272,10 +276,6 @@ export function ReceiptList({ preview, address, groups: all, icons, source, chil
     change={value => { select(value); setOffset(0); }} />;
   const top = useRef<HTMLDivElement>(null);
   const ranges = groups.length > RANGE;
-  // Serialize just the first screen of markup. Keep the whole month in the
-  // seed, including all fills and the exact count behind the range picker.
-  const hydrated = useHydrated();
-  const length = preview && !hydrated ? 12 : RANGE;
   return <div className={styles.wrap} ref={top}>
     {(source || filter) && <div className={styles.filters}>
       {source}
@@ -286,7 +286,7 @@ export function ReceiptList({ preview, address, groups: all, icons, source, chil
       {ranges && <RangePicker groups={groups} offset={offset} change={setOffset} />}
     </div>
     <ReceiptHeading count={groups.length} more={more} />
-    <ReceiptRows groups={groups.slice(offset, offset + length)} address={address} icons={icons} />
+    <ReceiptRows groups={groups} preview={preview} offset={offset} address={address} icons={icons} />
     {ranges && <RangePicker groups={groups} offset={offset} change={next => {
       setOffset(next);
       top.current?.scrollIntoView({ block: "start" });
