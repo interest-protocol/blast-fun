@@ -27,7 +27,8 @@ export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: strin
       </div>
     );
   }
-  return <CoinLoading />;
+  // A cold link may open either a sale or a traded coin. Wait for the phase before showing a body.
+  return <SaleSkeleton listed={cached?.presale?.presale_id === presaleId && cached?.presale?.phase ? false : undefined} />;
 }
 
 /** The Sale board's frame while the sale reads: the head (cover, name, pills, meta, actions), the main card, the state line and the terms. */
@@ -56,7 +57,7 @@ export function SaleSkeleton({ listed }: Readonly<{ listed?: boolean }>) {
           </div>
         </div>
       </div>
-      <div className={cx("sale-body")} data-sale-content="">
+      {listed === false ? <div className={cx("sale-body")} data-sale-content="">
         <section aria-hidden="true" className={cx("card sale-raise")}>
           <span className={cx("sale-raised")}><b><Text>00,000 SUI</Text></b><span><Text>of 000,000 SUI</Text></span></span>
           <div className={cx("sale-raise-progress")}>
@@ -82,7 +83,7 @@ export function SaleSkeleton({ listed }: Readonly<{ listed?: boolean }>) {
           <span className={cx("t")}><b><Text>Presale action</Text></b><span><Text>Presale status</Text></span></span>
           <Button aria-label="Loading presale action" disabled><Text>Buy allocation</Text></Button>
         </div>
-      </div>
+      </div> : null}
     </div>
   );
 }

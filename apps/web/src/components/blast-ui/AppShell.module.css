@@ -118,9 +118,9 @@
   .shell:has(:global([data-sale-page])) .asideFull :global(.sale-transition-content) > :global(.card):first-child { margin-top: 0; }
 }
 
-/* Center each page beside the rail once it reaches its own width limit. */
+/* Keep the leading edge aligned with Home even on pages with a narrower reading measure. */
 @media not all and (max-width: 760px) {
-  .shell { --lead: max(0px, (100% - var(--rail-track) - var(--page-max)) / 2); }
+  .shell { --lead: max(0px, (100% - var(--rail-track) - var(--home-measure)) / 2); }
   .topbar { margin-left: calc(-1 * var(--lead)); }
 }
 

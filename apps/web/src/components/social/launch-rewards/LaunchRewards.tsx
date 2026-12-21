@@ -518,7 +518,6 @@ export function LaunchRewards({
   const tallied = useHasClaimsTally();
   const body = (
     <>
-      {rights}
       {pending || wallets.length > 0 ? (
         <FeesSection pending={pending}>
           {wallets.map((address) => (
@@ -537,6 +536,8 @@ export function LaunchRewards({
         </FeesSection>
       ) : null}
       {children}
+      {/* Empty creator caps disappear after the read. Keep every persistent action above them. */}
+      {rights}
     </>
   );
   // Alone (outside the Claims page), the sections still sum their wallets for one empty state.

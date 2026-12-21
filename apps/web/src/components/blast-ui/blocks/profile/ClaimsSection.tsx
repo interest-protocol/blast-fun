@@ -65,10 +65,10 @@ export function useClaimsPartsTotal(prefix: string): number | undefined {
 
 /** The page's sections in their order on the page, with the words the top line uses. */
 const SECTIONS = [
-  { key: "caps", label: "Creator caps" },
   { key: "fees", label: "Launch fees" },
   { key: "presale", label: "Presale" },
   { key: "earnings", label: "Creator earnings" },
+  { key: "caps", label: "Creator caps" },
 ] as const;
 
 function sectionId(key: string) {

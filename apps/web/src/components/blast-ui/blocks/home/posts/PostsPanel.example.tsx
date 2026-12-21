@@ -36,7 +36,7 @@ const examples: KitExample[] = [
     height: 1200,
     render: () => desk({ newPosts: DESKTOP_POSTS.slice(6, 8).map((post) => ({ ...post, id: `n-${post.id}`, ago: "now" })) }),
   },
-  { id: "posts-panel-desktop-loading", title: "First page loading", frame: "desktop", height: 300, render: () => desk({ loading: true }) },
+  { id: "posts-panel-desktop-loading", title: "First page loading", frame: "desktop", height: 1100, render: () => desk({ posts: [], more: false, loading: true }) },
   {
     id: "posts-panel-desktop-empty",
     title: "No theses, no most traded",
@@ -58,7 +58,7 @@ const examples: KitExample[] = [
     render: () => phone({ newPosts: PHONE_POSTS.slice(3, 6).map((post) => ({ ...post, id: `n-${post.id}`, ago: "now" })) }),
   },
   { id: "posts-panel-phone-open", title: "A thesis open with its replies", frame: "phone", height: 844, render: () => phone({ open: "p1", draft: "Same" }) },
-  { id: "posts-panel-phone-loading", title: "First page loading", frame: "phone", height: 844, render: () => phone({ loading: true }) },
+  { id: "posts-panel-phone-loading", title: "First page loading", frame: "phone", height: 844, render: () => phone({ posts: [], more: false, loading: true }) },
   { id: "posts-panel-phone-empty", title: "Theses did not load", frame: "phone", height: 844,
     render: () => phone({ posts: [], more: false, empty: "Theses did not load" }) },
   { id: "posts-panel-phone-live", title: "Live: the first coin trades every two seconds", frame: "phone", height: 844,

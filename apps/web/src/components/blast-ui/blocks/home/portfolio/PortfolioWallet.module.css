@@ -24,3 +24,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Two cash balances plus three coin rows, bounded by the sheet on short phones. */
+.balances.reserved { flex-basis: 17.5rem; }
+.mark { inline-size: 2rem; block-size: 2rem; }

@@ -97,10 +97,10 @@ test("the desktop track reserves the 64px rail and 12px inset beside the page", 
   assert.doesNotMatch(read("./AppShell.module.css"), /data-shell-aside="settings"/);
 });
 
-test("pages center beside the rail track and share the Home gutter", () => {
+test("pages share the Home left edge and gutter beside the rail", () => {
   const centered = find(shell, ".shell", "not all and (max-width: 760px)");
-  has(centered, "--lead: max(0px, (100% - var(--rail-track) - var(--page-max)) / 2);");
-  // The rail's column grows by `--lead`, half the free space, so the page sits centred beside the rail.
+  has(centered, "--lead: max(0px, (100% - var(--rail-track) - var(--home-measure)) / 2);");
+  // The rail follows Home even when the page itself has a narrower maximum width.
   has(find(shell, ".shell"), "grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, calc(var(--page-max) - var(--page-gutter) - var(--aside))) var(--aside) minmax(var(--page-gutter), 1fr);");
   has(find(shell, ".main"), "padding: 0 var(--gap) 64px var(--page-gutter);");
   has(find(shell, ".view"), "min-width: 0; margin: 0;");

@@ -129,9 +129,9 @@ export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
 export const LANE_WORD: Readonly<Record<AppHomeColumn, string>> = Object.freeze({ new: "New", graduating: "Bonding", graduated: "Graduated" });
 
 export const LANE_EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
-  new: "New launches land here live",
-  graduating: "Coins at 50% or more appear here",
-  graduated: "Graduations land here live",
+  new: "No new launches",
+  graduating: "No bonding coins",
+  graduated: "No graduated coins",
 };
 
 /**

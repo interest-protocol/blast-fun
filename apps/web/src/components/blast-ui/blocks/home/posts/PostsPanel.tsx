@@ -8,7 +8,8 @@ import type { ReactNode, Ref } from "react";
 import { EmptyState } from "../../../EmptyState.tsx";
 import { HomeEmpty } from "../BlastGirlDance.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
+import { SkeletonBox, SkeletonText } from "../../../Skeleton.tsx";
+import { ThesisPost } from "../../coin/ThesisPost.tsx";
 import { DesktopPost } from "./DesktopPost.tsx";
 import { PhonePost } from "./PhonePost.tsx";
 import type { PostHandlers, PostView, RailCoin } from "./post.ts";
@@ -33,7 +34,6 @@ export type PostsPanelProps = Readonly<{
   loading?: boolean;
   /** Said in place of the list when it has no theses ("No theses yet", "Theses did not load"). */
   empty?: string | null;
-  onBrowse?: () => void;
   onRetry?: (() => void) | null;
   /** Desktop rail: the most traded coins on Launches. */
   traded?: readonly RailCoin[];
@@ -56,7 +56,7 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   const list = <PostList {...props} grid={grid} />;
   const more = props.more ? (
     props.onLoadOlder ? <KitButton block onClick={props.onLoadOlder} variant="text">Load older theses</KitButton>
-      : <SkeletonRows count={2} label="Loading more theses" ref={moreRef} />
+      : <PostPlaceholders grid={grid} count={2} label="Loading more theses" ref={moreRef} />
   ) : null;
 
   if (frame === "phone") {
@@ -78,7 +78,7 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
 }
 
 /** Once theses exist, reserve the rail so new highlights never reflow the feed mid-scroll. */
-function DesktopPanel({ posts, empty, traded, grid, dock, list, moreRows }:
+function DesktopPanel({ posts, loading, empty, traded, grid, dock, list, moreRows }:
   PostsPanelProps & Readonly<{ grid: boolean; dock: ReactNode; list: ReactNode; moreRows: ReactNode }>) {
   const standalone = empty && !posts.length && !traded?.length;
   return (
@@ -88,7 +88,7 @@ function DesktopPanel({ posts, empty, traded, grid, dock, list, moreRows }:
           {/* The list's rows share one matte surface, as Home's lanes do; the grid's cards keep their own. */}
           <div className="hp-feed">
             {dock}
-            {grid || !posts.length ? list : <div className={clsx("hp-list", styles.feedList, thesis.flat, fadeCard.surface)}>{list}</div>}
+            {grid || (!posts.length && !loading) ? list : <div className={clsx("hp-list", styles.feedList, thesis.flat, fadeCard.surface)}>{list}</div>}
             {moreRows}
           </div>
           {standalone ? null : <PostsRail traded={traded ?? []} />}
@@ -98,7 +98,7 @@ function DesktopPanel({ posts, empty, traded, grid, dock, list, moreRows }:
   );
 }
 
-function PostList({ frame, grid, posts, handlers, loading, empty, onRetry, onBrowse }: PostsPanelProps & Readonly<{ grid: boolean }>) {
+function PostList({ frame, grid, posts, handlers, loading, empty, onRetry }: PostsPanelProps & Readonly<{ grid: boolean }>) {
   if (posts.length) {
     return (
       <div className={clsx("hp-grid", grid && styles.grid)}>
@@ -107,12 +107,33 @@ function PostList({ frame, grid, posts, handlers, loading, empty, onRetry, onBro
       </div>
     );
   }
-  if (loading) return <SkeletonRows count={4} label="Loading theses" />;
+  if (loading) return <PostPlaceholders grid={grid} count={4} label="Loading theses" />;
   if (!empty) return null;
   if (onRetry) return <EmptyState action={<KitButton onClick={onRetry} size="lg">Retry</KitButton>} role="alert" title={empty} />;
-  return <HomeEmpty title={empty} action={onBrowse && <KitButton onClick={onBrowse} size="lg" variant="primary">Browse launches</KitButton>}>
-    Open a coin to see what traders are saying.
-  </HomeEmpty>;
+  return <HomeEmpty title={empty} />;
+}
+
+function PostPlaceholders({ grid, count, label, ref }: Readonly<{
+  grid: boolean; count: number; label: string; ref?: Ref<HTMLDivElement>;
+}>) {
+  return (
+    <div aria-busy="true" aria-label={label} ref={ref} role="status">
+      <div aria-hidden="true" className={clsx("hp-grid", grid && styles.grid)}>
+        {Array.from({ length: count }, (_, index) => (
+          <ThesisPost key={index}
+            avatar={<SkeletonBox className={styles.avatar} round />}
+            author={<SkeletonText>Trader name</SkeletonText>}
+            time={<SkeletonText>5m</SkeletonText>}
+            action={{ text: <SkeletonText>Bought a position</SkeletonText> }}
+            extra={<SkeletonText>Words about this coin and its market</SkeletonText>}
+            well={<SkeletonBox className={styles.well} />}
+            lead={<SkeletonText>Trade activity</SkeletonText>}
+            buy={<SkeletonBox className={styles.buy} />}
+          />
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function postCards(frame: PostsPanelProps["frame"], posts: readonly PostView[], handlers: PostHandlers) {
