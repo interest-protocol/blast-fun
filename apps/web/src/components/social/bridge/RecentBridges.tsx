@@ -20,17 +20,21 @@ import { BridgeTransferProgress, type BridgeTransfer } from "./BridgeTransferPro
 const STATUS_POLL_MS = 2_000;
 const STATUS_GIVE_UP_MS = 30 * 60_000;
 
-const Submissions = createContext<ReturnType<typeof useState<readonly BridgeRow[]>> | null>(null);
+function useSubmissionRows() {
+  return useState<readonly BridgeRow[]>([]);
+}
+
+const Submissions = createContext<ReturnType<typeof useSubmissionRows> | null>(null);
 
 /** Both directions share the same local sends until the wallet panel closes or the account changes. */
 export function BridgeSubmissions({ children }: Readonly<{ children: ReactNode }>) {
-  const rows = useState<readonly BridgeRow[]>([]);
+  const rows = useSubmissionRows();
   return <Submissions value={rows}>{children}</Submissions>;
 }
 
 export function useBridgeSubmissions() {
   const shared = useContext(Submissions);
-  const standalone = useState<readonly BridgeRow[]>([]);
+  const standalone = useSubmissionRows();
   return shared ?? standalone;
 }
 
