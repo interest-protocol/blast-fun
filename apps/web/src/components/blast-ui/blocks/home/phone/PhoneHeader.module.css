@@ -144,7 +144,7 @@
 [data-blast-ui] .bar.bar[data-tape="below"] .account > :global(.mp.num) {
   justify-content: flex-end;
   padding-inline: .5rem 0;
-  gap: .375rem;
+  gap: .25rem;
   background-color: transparent;
   box-shadow: none;
 }
