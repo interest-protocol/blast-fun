@@ -7,7 +7,7 @@ import { shortAddress } from "@blast/core/web/format.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { requestNow } from "#web/app/(app)/(social)/crew/[callsign]/profile-reads.ts";
 import { WalletView } from "#web/app/(app)/(social)/crew/_profile/WalletView.tsx";
-import { readWalletPageFromBackend } from "#web/lib/backend-api/social-reads.ts";
+import { readWalletMonthFromBackend, readWalletPageFromBackend } from "#web/lib/backend-api/social-reads.ts";
 
 type Params = Promise<{ address: string }>;
 
@@ -36,6 +36,11 @@ export default async function WalletPage({ params }: Readonly<{ params: Params }
   if (!address || !isSuiAddress(address)) notFound();
   if (address !== raw) redirect(walletPagePath(address));
   await connection();
-  const initial = await readWalletPageFromBackend(address, AbortSignal.timeout(SERVER_READ_MS)).catch(() => null);
-  return <WalletView address={address} initial={initial} nowMs={requestNow()} />;
+  const nowMs = requestNow();
+  const signal = AbortSignal.timeout(SERVER_READ_MS);
+  const [initial, month] = await Promise.all([
+    readWalletPageFromBackend(address, signal).catch(() => null),
+    readWalletMonthFromBackend(address, signal).catch(() => undefined),
+  ]);
+  return <WalletView address={address} initial={initial} month={month} nowMs={nowMs} />;
 }

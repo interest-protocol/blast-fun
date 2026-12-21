@@ -276,8 +276,10 @@ export function ReceiptList({ address, groups: all, icons, source, children, sco
       {source}
       {filter}
     </div>}
-    {children}
-    {ranges && <RangePicker groups={groups} offset={offset} change={setOffset} />}
+    <div className={styles.controls}>
+      {children}
+      {ranges && <RangePicker groups={groups} offset={offset} change={setOffset} />}
+    </div>
     <ReceiptHeading count={groups.length} more={more} />
     <ReceiptRows groups={groups.slice(offset, offset + RANGE)} address={address} icons={icons} />
     {ranges && <RangePicker groups={groups} offset={offset} change={next => {

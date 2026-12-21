@@ -1,4 +1,4 @@
-import { routedWindow, uniqueReceipts } from "#web/components/social/profile/wallet-trades.ts";
+import { joinBundle, routedWindow, uniqueReceipts } from "#web/components/social/profile/wallet-trades.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -67,5 +67,71 @@ test("an empty page with a cursor is not a finished history", () => {
   const settled = render(null);
   assert.match(settled, /data-empty-state=.*?<svg.*?No Blast trades this period/s);
   assert.doesNotMatch(settled, /Older trades/);
+  client.clear();
+});
+
+const payer = "0x" + "1".repeat(64);
+const start = Date.UTC(2026, 1, 1);
+const asset = { coin_type: payer + "::abc::COIN", atoms: "9007199254740993" };
+function range(through: number, digest: string, next: number) {
+  return { scope: "single_router_history" as const, address: payer, through, skipped: 0, next: payer + "." + next,
+    trades: [{ checkpoint: through, timestamp: new Date(start + through).toISOString(), digest,
+      payer, recipient: "0x" + "0".repeat(64), input: asset, output: asset, net_gas_mist: "7" }] };
+}
+
+test("a fresh 30D view combines proven ranges and keeps the exclusive boundary out of the list", () => {
+  const head = range(20, "head", 18);
+  const indexed = [range(18, "older", 10), { ...range(10, "last", 3), skipped: 1 }];
+  const page = joinBundle({ head, indexed, before_ms: start }, payer, 20);
+  assert.deepEqual(page.trades, [head, ...indexed].flatMap(p => p.trades));
+  const result = routedWindow([page], start, start + 20, "20");
+  assert.equal(result.external, 3);
+  assert.equal(result.skipped, 1);
+  assert.equal(result.more, false);
+  assert.equal(result.reachedStart, true);
+  assert.equal(routedWindow([page], start - 1).more, true);
+  assert.equal(routedWindow([page], null).more, true);
+  assert.equal(routedWindow([joinBundle({ head, indexed: [], before_ms: start }, payer, 20)], start).more, true);
+});
+
+test("contradictory bundle ranges fail closed and cannot displace manual paging", () => {
+  const head = range(20, "head", 18);
+  const older = range(18, "older", 12);
+  for (const bad of [range(17, "gap", 10), range(18, "head", 10), range(18, "cycle", 18),
+    { ...older, next: payer + ".12.bad" }, { ...older, trades: range(12, "boundary", 8).trades }, { ...older, address: "another" },
+    { ...older, trades: range(19, "future", 12).trades }]) {
+    assert.throws(() => joinBundle({ head, indexed: [bad], before_ms: null }, payer, 20));
+  }
+  const page = joinBundle({ head, indexed: [older], before_ms: start + 30 }, payer, 20);
+  assert.equal(page.beforeMs, null);
+  assert.equal(page.next, older.next);
+});
+
+test("only a coherent head can establish the month boundary, including dense continuations", () => {
+  const head = range(20, "head", 18);
+  const old = range(19, "old", 18).trades[0]!;
+  const read = (page: typeof head) => joinBundle({ head: page, indexed: [], before_ms: null }, payer, 20);
+  assert.throws(() => read({ ...head, next: payer + ".20" }));
+  assert.throws(() => read({ ...head, trades: [...head.trades, { ...old, checkpoint: 18 }] }));
+  assert.throws(() => read({ ...head, trades: [...head.trades, { ...old, timestamp: new Date(start + 21).toISOString() }] }));
+  for (const bad of [".0.opaque", ".02.opaque", ".20.?", ".20.", ".20." + "a".repeat(321)]) {
+    assert.throws(() => read({ ...head, next: payer + bad }));
+  }
+  const next = payer + ".20.opaque";
+  assert.equal(read({ ...head, next }).next, next);
+});
+
+test("the public month opens combined receipts while other histories remain opt-in", () => {
+  const client = createTestQueryClient();
+  const head = range(20, "example", 18);
+  const route = joinBundle({ head, indexed: [range(18, "older", 10)], before_ms: start }, payer, 20);
+  const seed = (key: readonly unknown[], page: unknown) => client.setQueryData(key, { pages: [page], pageParams: [null] });
+  seed([...queryKeys.wallets.read(payer, "trades"), "20"], { trades: [], next: null });
+  seed([...queryKeys.wallets.read(payer, "routed-trades"), "20", "month"], route);
+  const render = (month: boolean) => renderToStaticMarkup(withQueryClient(client,
+    <WalletHistory address={payer} month={month} cut="20" start={start} end={start + 20} />));
+  assert.match(render(true), /Start reached/);
+  assert.doesNotMatch(render(true), /Load 30 days|Older swaps/);
+  assert.match(render(false), /No Blast trades this period/);
   client.clear();
 });
