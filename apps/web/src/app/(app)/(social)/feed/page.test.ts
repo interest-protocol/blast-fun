@@ -7,7 +7,7 @@ import { Suspense } from "react";
 import { socialHomePath, withHomeDiscoverDetails, HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 
 const fixture = "blast.test.appHomeRequest";
-type Mode = "slow-top" | "missing" | "legacy" | "fail" | "hang";
+type Mode = "slow-top" | "slow-lanes" | "missing" | "legacy" | "fail" | "hang";
 const state = { finished: [] as Array<() => void>, headers: {} as Record<string, string>, requests: [] as string[], metrics: [] as unknown[], cookie: undefined as string | undefined, legacyBoard: false, publisher: false, mode: "missing" as Mode };
 
 function localModule(source: string) {
@@ -51,6 +51,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
         return localModule(`export async function readPrivateBackendPage(path, _dependencies, signal) {
           ${at}.requests.push(path);
           if (${at}.mode === "legacy" && path.includes("dex_swaps=1")) return new Response(null, { status: 400 });
+          if (${at}.mode === "slow-lanes" && path.startsWith("/api/app/home")) await new Promise(resolve => setTimeout(resolve, 50));
           if (${at}.mode === "fail") throw new Error("backend down");
           if (${at}.mode === "hang" || (${at}.mode === "slow-top" && path.includes("sort=trending"))) return await new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
           return new Response(null, { status: 404 });
@@ -168,6 +169,10 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     assert.equal(linkedTop.topSeed, undefined, "a referral document remains inline without a reveal script");
     assert.deepEqual(state.requests.splice(0).sort(), [newest, topTen].sort());
     state.headers = { "x-blast-home-document": "1" };
+    state.mode = "slow-lanes";
+    const settled = screen(await Home({}));
+    assert.equal(settled.topSeed, undefined, "a completed read requires no React reveal");
+    assert.deepEqual(state.requests.splice(0).sort(), [newest, topTen].sort());
     state.mode = "slow-top";
     const streamedTop = screen(await Home({}));
     assert.ok(streamedTop.topSeed instanceof Promise, "the board can render while Top 10 is still pending");

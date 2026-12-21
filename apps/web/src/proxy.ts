@@ -300,7 +300,7 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
 function rewriteHome(request: NextRequest, requestHeaders: Headers, nonce: string): NextResponse {
   const target = request.nextUrl.clone();
   target.pathname = SOCIAL_ENTRY;
-  // Only a plain Home document can use the layout's fixed no-script URL.
+  // Only a plain Home document can use the strip's fixed no-script URL.
   if (!target.search && !requestHeaders.has("rsc")) requestHeaders.set("x-blast-home-document", "1");
   return applyBrowserSecurity(
     NextResponse.rewrite(target, { request: { headers: requestHeaders } }),

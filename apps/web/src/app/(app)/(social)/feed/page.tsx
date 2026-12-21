@@ -9,7 +9,6 @@ import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { AppHomeScreen } from "#web/components/social/app-home/AppHomeScreen.tsx";
 import { type AppHomePrefs, APP_HOME_PREFS_COOKIE, isFollowingLink, LAUNCHES_WINDOW, parseAppHomePrefs, withFollowingLink } from "#web/components/social/app-home/app-home-model.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
-import { phoneDocument } from "#web/lib/phone-document.ts";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { homeSnapshot } from "#web/lib/backend-api/home-snapshot.ts";
 import { readAppHomeFromBackend } from "#web/lib/backend-api/launches-read.ts";
@@ -98,9 +97,15 @@ async function launchBoard(personal: boolean, top: boolean) {
   // a ranking arriving after the lanes can still paint before hydration.
   const topSeed = top ? topRows(request) : undefined;
   const initial = await lanes;
-  if (topSeed && request.has("x-blast-home-document")) return { initial, nowMs: requestNow(), seeds: null, topSeed };
-  const seeds = topSeed ? await topSeed : null;
-  return { initial, nowMs: requestNow(), seeds };
+  if (!topSeed) return { initial, nowMs: requestNow(), seeds: null };
+  // A settled ranking belongs in the first HTML. Only a still-pending read
+  // needs React's reveal script. Query links keep the entire board inline.
+  const seeds = request.has("x-blast-home-document")
+    ? await Promise.race([topSeed, Promise.resolve(undefined)])
+    : await topSeed;
+  return seeds === undefined
+    ? { initial, nowMs: requestNow(), seeds: null, topSeed }
+    : { initial, nowMs: requestNow(), seeds };
 }
 
 async function topRows(request: Headers) {
@@ -130,4 +135,14 @@ async function seedRead<Result>(read: string, run: (signal: AbortSignal) => Prom
   const result = await Promise.race([run(signal).catch(() => null), expired]);
   if (result === null) recordMetric("social.home", { outcome: signal.aborted ? "timeout" : "unavailable", read });
   return result;
+}
+
+// A rendering hint for the first frame only. Keep both layouts for tablets,
+// narrow desktop windows and unknown clients. Never use this for data access.
+function phoneDocument(request: Headers): boolean {
+  const width = Number(request.get("sec-ch-viewport-width"));
+  if (Number.isFinite(width) && width > 0) return width <= 760;
+  const mobile = request.get("sec-ch-ua-mobile");
+  if (mobile === "?1" || mobile === "?0") return mobile === "?1";
+  return /\b(?:iPhone|iPod)\b|\bAndroid\b.*\bMobile\b/i.test(request.get("user-agent") ?? "");
 }

@@ -27,7 +27,7 @@ export function TopToggle() {
 
 export function TopCoins({ children }: Readonly<{ children: ReactNode }>) {
   const display = use(HomeDisplay);
-  return display && <Collapse open={display.top} keepMounted={false}>{children}</Collapse>;
+  return display && <Collapse className={styles.topPanel} open={display.top} keepMounted={false}>{children}</Collapse>;
 }
 
 export function DisplayMenu({ children, phone = false, settings }: Readonly<{

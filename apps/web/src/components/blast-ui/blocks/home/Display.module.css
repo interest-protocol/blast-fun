@@ -7,7 +7,9 @@
 [data-blast-ui] .toggle:is(:hover,[aria-expanded=true]) { color:var(--ink); background:var(--ink-tint-10); }
 .toggle svg:last-child { width:.75rem; height:.75rem; }
 @media (prefers-reduced-motion:no-preference) {
-  .toggle svg:last-child { transition:transform var(--t2) var(--ease-std); }
+  .toggle svg:last-child { transition:transform 160ms ease-out; }
+  [data-blast-ui] .topPanel { transition:height 160ms ease-out, opacity 120ms ease-out; }
+  [data-blast-ui] .topPanel[data-ending-style] { transition-duration:120ms, 90ms; }
 }
 .toggle[aria-expanded=true] svg:last-child { transform:rotate(180deg); }
 [data-blast-ui] .panel { display:grid; gap:.75rem; padding:1rem; }
