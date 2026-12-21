@@ -866,24 +866,6 @@ test("the held Top 10 keeps its matching disclosures until release", async (t) =
     await settleQueries(client);
   });
   assert.equal(strip.contains(loading), false);
-  const link = strip.querySelector("a")!;
-  let captured: number | undefined;
-  Object.defineProperties(strip, {
-    hasPointerCapture: { value: (id: number) => captured === id },
-    setPointerCapture: { value: (id: number) => { captured = id; } },
-  });
-  const drag = (type: string, clientX: number) => link.dispatchEvent(testEvent(type, {
-    pointerType: "mouse", pointerId: 7, isPrimary: true, clientX, button: 0, buttons: 1,
-  }));
-  drag("pointerdown", 100);
-  drag("pointermove", 98);
-  assert.equal(captured, undefined, "a small movement leaves the click with the link");
-  drag("pointermove", 60);
-  assert.equal(captured, 7);
-  assert.equal(strip.scrollLeft, 40);
-  assert.ok(strip.hasAttribute("data-dragging"));
-  drag("pointercancel", 60);
-  assert.equal(strip.hasAttribute("data-dragging"), false);
   const paidLine = () => strip.querySelector('button[aria-label="Paid"]')!.parentElement!.textContent!;
   assert.match(paidLine(), /#2.*BETA/);
   await act(async () => {

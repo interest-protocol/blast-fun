@@ -84,7 +84,7 @@ function track(node: HTMLElement, reduced: boolean, initial: number) {
 }
 
 function bindScroll(node: HTMLElement, move: (px: number) => void, playback: () => void, signal: AbortSignal) {
-  let pointer: { id: number; x: number } | null = null;
+  let pointer: { id: number; x: number; y: number } | null = null;
   node.addEventListener("wheel", event => {
     if (!node.hasAttribute("data-loop") || event.ctrlKey) return;
     const dx = event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX;
@@ -100,13 +100,13 @@ function bindScroll(node: HTMLElement, move: (px: number) => void, playback: () 
     // Keep fast drags even when the pointer leaves the row in one frame.
     // The link owns a tap until the movement crosses the drag threshold.
     if (event.target instanceof Element) event.target.closest("a")?.setPointerCapture(event.pointerId);
-    pointer = { id: event.pointerId, x: event.clientX };
+    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
   }, { signal });
   node.addEventListener("pointermove", event => {
     if (!pointer || pointer.id !== event.pointerId || !(event.buttons & 1)) return;
     const dx = pointer.x - event.clientX;
     if (!node.hasPointerCapture(pointer.id)) {
-      if (Math.abs(dx) < 5) return;
+      if (Math.hypot(dx, pointer.y - event.clientY) < 5) return;
       node.setPointerCapture(pointer.id);
       node.dataset.dragging = "";
       playback();
