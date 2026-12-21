@@ -20,8 +20,8 @@ export type HolderHealthRow = Readonly<{
   coin_type: string;
   /** The ten largest wallets' balances summed, atoms: 0 for a Blast coin no wallet holds, null for another coin without a holder row. */
   top10: string | null;
-  /** The coin's launcher (`chain_read_v1.coins.launcher`); null for a coin not launched on Blast. */
-  launcher: string | null;
+  /** The coin's dev (`chain_read_v1.launch_roles.dev`); null for a coin not launched on Blast. */
+  dev: string | null;
   dev_balance: string | null;
   dev_sold: boolean;
 }>;
@@ -33,21 +33,20 @@ export type HolderHealthRow = Readonly<{
  * - **Top 10**: the ten largest balances in `chain_read_v1.coin_balances`, one wallet each, as the
  *   indexer's holders read sums them. `0x0`, the sale's own object and any pool address are left
  *   out, as Home's holder list leaves them (they hold the supply, not a position).
- * - **Dev**: the coin's launcher (not its metadata creator) and that wallet's balance; a coin with
- *   no launcher (a sale's, an ecosystem coin) has no dev.
- * - **Dev sold**: the launcher ever signed a sell of the coin, on the curve or a venue
- *   (`chain_read_v1.activity`, by its `(actor, timestamp_ms)` index, so only the launcher's rows are read).
+ * - **Dev**: the current fee developer's balance. No wallet is named without a launch role.
+ * - **Dev sold**: the dev ever signed a sell of the coin, on the curve or a venue
+ *   (`chain_read_v1.activity`, by its `(actor, timestamp_ms)` index, so only the dev's rows are read).
  *
  * $1 coin types, $2 the addresses left out, $3 the market checkpoint. Each step reads by index, bounded per coin.
  */
 const HOLDER_HEALTH_SQL = `SELECT health.* FROM (
-  SELECT c.coin_type, CASE WHEN k.coin_type IS NULL THEN top.balance ELSE coalesce(top.balance, 0) END::text AS top10, k.launcher, dev.balance::text AS dev_balance,
-    k.launcher IS NOT NULL AND EXISTS (
+  SELECT c.coin_type, CASE WHEN k.coin_type IS NULL THEN top.balance ELSE coalesce(top.balance, 0) END::text AS top10, k.dev, dev.balance::text AS dev_balance,
+    k.dev IS NOT NULL AND EXISTS (
       SELECT 1 FROM chain_read_v1.activity a
-      WHERE a.actor = k.launcher AND a.coin_type = c.coin_type AND a.kind = 'trade_sell' AND a.checkpoint <= $3::bigint
+      WHERE a.actor = k.dev AND a.coin_type = c.coin_type AND a.kind = 'trade_sell' AND a.checkpoint <= $3::bigint
     ) AS dev_sold
   FROM (SELECT DISTINCT unnest($1::text[]) AS coin_type) c
-  LEFT JOIN chain_read_v1.coins k ON k.coin_type = c.coin_type
+  LEFT JOIN chain_read_v1.launch_roles k ON k.coin_type = c.coin_type
   CROSS JOIN LATERAL (
     SELECT sum(t.balance) AS balance FROM (
       SELECT cb.balance FROM chain_read_v1.coin_balances cb
@@ -57,8 +56,8 @@ const HOLDER_HEALTH_SQL = `SELECT health.* FROM (
   ) top
   LEFT JOIN LATERAL (
     SELECT sum(cb.balance) AS balance FROM chain_read_v1.coin_balances cb
-    WHERE cb.coin_type = c.coin_type AND cb.owner = k.launcher
-  ) dev ON k.launcher IS NOT NULL
+    WHERE cb.coin_type = c.coin_type AND cb.owner = k.dev
+  ) dev ON k.dev IS NOT NULL
 ) AS health`;
 assertChainReadThroughViews(HOLDER_HEALTH_SQL);
 
@@ -278,7 +277,7 @@ export function traderStatsOf(health: HolderHealthRow | undefined, supply: strin
   const top10 = health?.top10 ?? null;
   return {
     top10_bps: top10 === null ? null : shareBps(top10, supply),
-    dev: health?.launcher ? { bps: shareBps(health.dev_balance ?? "0", supply), sold: health.dev_sold } : null,
+    dev: health?.dev ? { bps: shareBps(health.dev_balance ?? "0", supply), sold: health.dev_sold } : null,
     net_usd: netUsd,
     net_as_of_ms: netUsd === null ? null : netAsOfMs,
   };

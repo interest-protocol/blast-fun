@@ -27,33 +27,31 @@ const X_IDS_SQL = `SELECT a.account_id::text AS account_id,
   FROM social_accounts a LEFT JOIN mission_control_profiles p ON p.profile_id = a.profile_id
   WHERE a.account_id = ANY($1::uuid[]) AND a.privacy = 'public' AND a.sharing_since IS NOT NULL`;
 
+// coins.created_at_ms dates the ticket. Its active pool can be a DEX after graduation.
+const ORIGINAL_CURVE_SQL = `JOIN LATERAL (
+  SELECT curve.pool_key, curve.created_at_ms, curve.lifecycle
+  FROM chain_read_v1.pools curve
+  WHERE curve.coin_type = c.coin_type AND curve.venue = 'blast_curve'
+  ORDER BY curve.created_checkpoint, curve.pool_key LIMIT 1
+) p ON true`;
+
 /**
- * Each requested coin's creator wallet, that wallet's launches before this
- * coin (graduated = its curve pool `migrated`), and the public member the
- * wallet names. One round for the page:
- * - creators from `coins` by key; each distinct creator's coins read once
- *   from the `coins_creator` index, and one window pass gives every coin the
- *   count of that wallet's launches with a pool before it (no per-coin scan);
- * - the name follows the naming rule (`read-model/naming.ts`): the wallet is
- *   named only if its member was public and sharing, and the wallet linked,
- *   by the coin's launch (`named_from_ms <= created_at_ms`), as feeds name it.
- *
- * `coins.creator` is the wallet the indexer credits with the launch (the
- * deployer, or the claimer once a launch's creator rights are claimed), and
- * the count includes every Blast launch of that wallet, listed on Home or not.
+ * Launch counts belong to the wallet that actually launched each coin.
+ * Only count launched curves. A worker can publish many tickets without launching any.
+ * Keep account assignments in the separate made-for read below.
  */
 const CREATORS_SQL = `SELECT creators.* FROM (
   WITH requested AS MATERIALIZED (
-    SELECT c.coin_type, c.creator, c.created_at_ms FROM chain_read_v1.coins c
-    WHERE c.coin_type = ANY($1::text[]) AND c.creator IS NOT NULL
+    SELECT c.coin_type, c.launcher AS creator, p.created_at_ms FROM chain_read_v1.coins c ${ORIGINAL_CURVE_SQL}
+    WHERE c.coin_type = ANY($1::text[]) AND c.pool_key IS NOT NULL AND c.launcher IS NOT NULL
   ),
   launched AS MATERIALIZED (
-    SELECT o.coin_type,
+    SELECT c.coin_type,
            count(p.pool_key) OVER earlier AS launches,
            count(p.pool_key) FILTER (WHERE p.lifecycle = 'migrated') OVER earlier AS graduated
-    FROM chain_read_v1.coins o LEFT JOIN chain_read_v1.pools p ON p.pool_key = o.pool_key
-    WHERE o.creator = ANY(ARRAY(SELECT DISTINCT r.creator FROM requested r))
-    WINDOW earlier AS (PARTITION BY o.creator ORDER BY o.created_at_ms RANGE BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
+    FROM chain_read_v1.coins c ${ORIGINAL_CURVE_SQL}
+    WHERE c.pool_key IS NOT NULL AND c.launcher = ANY(ARRAY(SELECT DISTINCT r.creator FROM requested r))
+    WINDOW earlier AS (PARTITION BY c.launcher ORDER BY p.created_at_ms RANGE BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
   ),
   named AS MATERIALIZED (
     SELECT n.address, n.account_id, n.named_from_ms

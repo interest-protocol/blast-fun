@@ -689,6 +689,10 @@ test("creator=1: a curve coin answers its launcher's trades, filling or graduate
     assert.deepEqual(await sides(CURVE), launched, "the launcher's, not the wallet that claimed the creator's rights");
     await graduateCurve(admin);
     assert.deepEqual(await sides(CURVE), launched);
+    await admin.query("UPDATE coins SET metadata=jsonb_build_object('dev',$1::text) WHERE coin_type=$2", [claimer, CURVE]);
+    assert.deepEqual(await sides(CURVE), [["buy", "9.00"]], "fee cap transfer changes the Dev markers");
+    await admin.query("UPDATE coins SET metadata=jsonb_build_object('dev',NULL) WHERE coin_type=$1", [CURVE]);
+    assert.deepEqual(await sides(CURVE), [], "no address owner means no Dev");
     assert.deepEqual(await sides(INDEXED_POOL_COINS[0]!.coinType), []);
     assert.equal((await trades(`?coin=${encodeURIComponent(`${hex("dead")}::coin::NOPE`)}${span}`)).status, 404);
   }));
