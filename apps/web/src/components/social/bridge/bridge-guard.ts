@@ -206,8 +206,14 @@ export function assertSendTarget(quote: Quote, to: unknown): void {
 }
 
 /** Preserve Mayan’s ranking, skipping offers the wallet flow cannot accept. */
-export function pickRoute(quotes: readonly Quote[], ask: QuoteAsk, now: number): Quote | undefined {
-  return quotes.find((quote) => checkQuote(quote, ask, now).ok);
+export function pickRoute(quotes: readonly Quote[], ask: QuoteInput, now: number): Quote | undefined {
+  const { swapper, destination } = ask;
+  if (swapper === undefined && destination === undefined) {
+    return quotes.find((quote) => checkQuote(quote, ask, now).ok);
+  }
+  if (!swapper || !destination) return undefined;
+  const request = { ...ask, sourceAddress: swapper, blastAddress: destination };
+  return quotes.find((quote) => guardQuote(quote, request, now).ok);
 }
 
 /**

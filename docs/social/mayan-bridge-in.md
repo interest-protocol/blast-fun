@@ -432,7 +432,8 @@ wherever Bridge is on.
 - **Route selection.** Use the first eligible offer in Mayan’s response for
   previews, wallet-bound quotes and capped retries. Preserve the order even
   when a later offer has a higher minimum or a different protocol. Skip
-  unsupported or invalid offers and keep the 5% slippage ceiling. If only
+  unsupported or invalid offers and keep the 5% slippage ceiling. Bound
+  quotes must also pass the order checks below before selection. If only
   excessive Blink slippage prevents a usable quote, retry once at 5%.
   The wallet shows Mayan and the selected protocol. Outbound transfers
   from Sui still use Fast MCTP only.

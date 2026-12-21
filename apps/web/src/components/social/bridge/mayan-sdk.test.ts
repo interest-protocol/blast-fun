@@ -150,7 +150,25 @@ test("a wallet-bound request keeps Mayan’s order and skips only ineligible off
   assert.equal(bodies.length, 1);
 });
 
+test("a wallet skips an expired Blink order for the next eligible route", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-26T08:42:00Z") });
+  assert.deepEqual(guardQuote(BLINK, REQUEST, Date.now()), { ok: false, reason: "expired" });
+  const bodies = await fakeMayan(t, [BLINK, fresh(FAST)]);
+  const result = await mayanSdk().quote({ ...SIGNED_OUT, swapper: SOURCE, destination: BLAST });
+  assert.equal(result.type, "FAST_MCTP");
+  assert.equal(bodies.length, 1);
+});
+
+test("a capped wallet retry skips a Blink order bound to another recipient", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-26T08:40:00Z") });
+  const bodies = await fakeMayan(t, [highAuto], [BLINK, fresh(MCTP)]);
+  const result = await mayanSdk().quote({ ...SIGNED_OUT, swapper: SOURCE, destination: `0x${"cd".repeat(32)}` });
+  assert.equal(result.type, "MCTP");
+  assert.deepEqual(bodies.map((body) => body.slippageBps), ["auto", 500]);
+});
+
 test("a high automatic Blink quote gets one fresh quote at the cap for the same wallets and amount", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-26T08:40:00Z") });
   const capped = structuredClone({ ...BLINK, slippageBps: 500 });
   const order = capped.blinkQuote as { crossChain: { slippageBps: number } };
   order.crossChain.slippageBps = 500;
@@ -158,7 +176,7 @@ test("a high automatic Blink quote gets one fresh quote at the cap for the same 
   const result = await mayanSdk().quote({ ...SIGNED_OUT, swapper: SOURCE, destination: BLAST });
   assert.equal(result.type, "BLINK");
   assert.equal(result.slippageBps, 500);
-  assert.deepEqual(guardQuote(result, REQUEST, Date.parse("2026-11-26T08:40:00Z")), { ok: true });
+  assert.deepEqual(guardQuote(result, REQUEST, Date.now()), { ok: true });
   assert.equal(bodies[0]!.swapperAddress, SOURCE);
   assert.equal(bodies[0]!.destinationAddress, BLAST);
   assert.deepEqual(bodies.map((body) => body.slippageBps), ["auto", 500]);
