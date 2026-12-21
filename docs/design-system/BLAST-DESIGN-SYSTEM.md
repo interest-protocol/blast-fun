@@ -183,9 +183,11 @@ Competitions, Swap, phones and the shared library sheet.
   the account menu or guest settings. More holds Send feedback, Docs,
   How Blast works, X and Telegram alongside Vesting and Airdrop.
   Pin the music toggle and the service dot at the foot of the rail.
-  Keep the dot in the phone header. Show Home delays and stale data in the
-  dot’s details only. Keep the dot in place through checks, disruptions and
-  recovery. Keep action blockers and retry controls where the user acts.
+  On phone Home, keep normal service status in Profile. Show active warnings
+  beside the logo and keep their details open through recovery. Keep action
+  blockers and retry controls where the user acts. The portfolio value and
+  daily change open the wallet. Give the market a full-width horizontal row
+  below the header that scrolls away as the Home tabs pin.
   History lives in the owner's Profile.
   Reuse Home's header, wallet, profile menu, Swap, Search and Theme picker.
   Use the shared phone navigation below the desktop breakpoint.

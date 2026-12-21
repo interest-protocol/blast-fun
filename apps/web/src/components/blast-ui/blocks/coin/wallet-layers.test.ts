@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { evidenceFixture, linksFixture } from "./linked-holders.example-data.ts";
 import { flowStrength } from "./wallet-connections.ts";
-import { orderRecipients, DEFAULT_LAYERS, WALLET_LAYERS, primaryHoldings, groupPreview, secondHop, trailBalances, walletTrail, type Flow } from "./wallet-layers.ts";
+import { keyWallets, DEFAULT_LAYERS, WALLET_LAYERS, primaryHoldings, groupPreview, trailBalances, walletTrail, type Flow } from "./wallet-layers.ts";
 import { evidence, SUI } from "./wallet-activity.ts";
 import { walletRoles } from "./wallet-roles.ts";
 
@@ -10,7 +10,7 @@ const full = evidenceFixture();
 const source = full.holders[5]!.funder!;
 const a = full.holders[5]!.address;
 const b = full.holders[8]!.address;
-const deep = { funding: "2", sent: "2" } as const;
+
 
 function send(from: string, to: string, kind: Flow["kind"] = "transfer", digest = from + to): Flow {
   const at = { digest, timestampMs: 1, checkpoint: 12, txSlot: null };
@@ -32,12 +32,12 @@ test("a shared first funder counts once even with zero coins and two receipts", 
   assert.deepEqual(walletTrail(full, [a, b], { ...DEFAULT_LAYERS, funding: "0" }).members, [a, b]);
 });
 
-test("tiers walk two hops independently, without collecting siblings or inflating cycles", () => {
+test("only direct funders and recipients appear, without siblings, onward payments or cycles", () => {
   const links = linksFixture([]);
   const rows = [send("p", "a", "funded"), send("q", "p", "funded"), send("r", "q", "funded"),
     send("p", "sibling"), send("a", "b"), send("b", "c"), send("c", "d"), send("b", "a")];
-  const view = walletTrail(links, ["a", "a"], deep, rows);
-  assert.deepEqual([...view.tiers], [["a", 0], ["p", -1], ["q", -2], ["b", 1], ["c", 2]]);
+  const view = walletTrail(links, ["a", "a"], WALLET_LAYERS, rows);
+  assert.deepEqual([...view.tiers], [["a", 0], ["p", -1], ["b", 1]]);
   assert.equal(flowStrength(view.rows), "Mixed");
   assert.deepEqual(walletTrail(links, ["a"], { funding: "0", sent: "1" }, rows).members, ["a", "b"]);
   assert.deepEqual(walletTrail(links, ["a"], DEFAULT_LAYERS, rows).members, ["a", "p"]);
@@ -54,28 +54,27 @@ test("only reciprocal payments with distinct evidence are strong", () => {
 test("burn and service wallets cannot bridge layers", () => {
   const h = full.holders[0]!;
   for (const blocked of [h.funder!.address, full.holders[2]!.address, "0x0", "0x000dead"]) {
-    const view = walletTrail(full, [a], deep, [send(a, blocked), send(blocked, "other")]);
+    const view = walletTrail(full, [a], WALLET_LAYERS, [send(a, blocked), send(blocked, "other")]);
     assert.ok(!view.members.includes(blocked) && !view.members.includes("other"));
   }
 });
 
-test("API evidence preserves large payments and labels the earliest observed SUI sender", () => {
+test("API evidence preserves large payments and identifies verified initial funding", () => {
   const payment = { digest: "tx", from: a, to: b, timestampMs: 1, checkpoint: 24, amount: "9007199254740993", coinType: SUI };
   const flow = evidence(payment, true);
-  assert.equal(flow.observed, true);
+  assert.equal(flow.kind, "funded");
+  assert.equal(flow.observed, undefined);
   assert.equal(flow.amount, 9007199254740993n);
   assert.equal(flow.first.digest, "tx");
   assert.equal(evidence(payment, false).kind, "transfer");
 });
 
-test("the first funder can also be a recipient with their own second hop", () => {
+test("a first funder who also receives money is counted once", () => {
   const links = linksFixture([]);
   const rows = [send("p", "a", "funded"), send("a", "p")];
-  const view = walletTrail(links, ["a"], deep, rows);
+  const view = walletTrail(links, ["a"], WALLET_LAYERS, rows);
   assert.deepEqual(view.members, ["a", "p"]);
-  assert.deepEqual(secondHop(view, deep, new Set()), [
-    { address: "p", upstream: true, before: 12 }, { address: "p", upstream: false },
-  ]);
+  assert.ok(view.funders.has("p") && view.recipients.has("p"));
 });
 
 test("the closed row includes a mapped funder's coins and excludes unavailable balances", () => {
@@ -107,27 +106,24 @@ test("an aggregate sharing the first funding receipt keeps the funder in either 
   const funding = send("p", "a", "funded");
   const total = { ...send("p", "a", "asset_transfer"), count: 2, amount: 40n };
   for (const extra of [[funding, total], [total, funding]]) {
-    const view = walletTrail(links, ["a"], deep, extra);
+    const view = walletTrail(links, ["a"], WALLET_LAYERS, extra);
     assert.deepEqual(view.members, ["a", "p"]);
     assert.equal(view.rows.length, 1);
     assert.equal(view.rows[0]!.firstFunding, 20n);
     assert.equal(view.rows[0]!.amount, 40n);
-    assert.deepEqual(secondHop(view, deep, new Set()), [{ address: "p", upstream: true, before: 12 }]);
   }
 });
 
 test("the same wallet keeps its role across incoming, returned and onward payments", () => {
-  const tiers = new Map([["source", -2], [a, -1], [b, 0], ["dev", 1], ["other", 1], ["end", 2]] as const);
+  const tiers = new Map([[a, -1], [b, 0], ["dev", 1], ["other", 1]] as const);
   const rows = [send("source", a, "funded"), { ...send(a, b, "funded"), observed: true },
     send(b, a), send(b, "dev"), send(b, "other"), send("dev", "end")];
   const roles = walletRoles({ tiers, rows }, "dev");
   assert.deepEqual([...roles.values()], [
-    { label: "Funder · 2", tone: "incoming" },
     { label: "Earlier sender", tone: "incoming" },
     { label: "This wallet", tone: "focus" },
     { label: "DEV", tone: "developer" },
     { label: "Recipient", tone: "outgoing" },
-    { label: "Recipient · 2", tone: "outgoing" },
   ]);
   assert.equal(walletRoles({ tiers, rows }, b).get(b)?.tone, "developer");
 });
@@ -142,10 +138,17 @@ test("one-way group payments distinguish sender and recipient without assigning 
   assert.equal(mutual.get(b)?.tone, "holder");
 });
 
-test("the visible parents get a second-hop arrow first without dropping hidden branches", () => {
-  const view = walletTrail(linksFixture([]), ["root"], deep, [
-    send("root", "off"), send("root", "dev"), send("root", "b"),
-    send("off", "z"), send("dev", "one"), send("dev", "two"), send("b", "three"),
+test("key wallets include DEV, funders, reciprocal and holding wallets without changing the direct total", () => {
+  const view = walletTrail(linksFixture([]), ["root"], WALLET_LAYERS, [
+    send("parent", "root", "funded"), send("root", "dev"), send("root", "zero"),
+    send("root", "both"), send("both", "root"), send("root", "holder"), send("root", "pending"),
   ]);
-  assert.deepEqual(orderRecipients(view, ["z", "one", "two", "three"], ["dev", "b"]), ["one", "three", "two", "z"]);
+  const balances = new Map([["zero", 0n], ["holder", 9n]]);
+  const key = keyWallets({ ...view, balances }, "dev");
+  assert.deepEqual(key.members, ["root", "parent", "dev", "both", "holder"]);
+  assert.equal(key.rows.length, 5);
+  assert.equal(view.members.length, 7);
+  assert.equal(view.rows.length, 7);
+  balances.set("pending", 1n);
+  assert.equal(keyWallets({ ...view, balances }, "dev").members.at(-1), "pending");
 });

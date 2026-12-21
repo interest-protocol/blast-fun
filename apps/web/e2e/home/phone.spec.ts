@@ -677,6 +677,36 @@ test("phone: the shared header offers guest Sound on narrow screens with a mouse
   await speaker.waitFor();
 });
 
+test("phone: the 24h movers scroll between the wallet and tabs, then scroll away", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone", signedIn: true, autoTicker: false, reducedMotion: true });
+  const home = page.locator("[data-phone-home]");
+  const movers = home.getByRole("list", { name: "Coins moving, last 24h" });
+  await row("MOON").first().waitFor();
+  await movers.waitFor();
+  const bar = home.locator("header.bar");
+  const tabs = home.getByRole("tablist", { name: "Home lists" });
+  for (const width of [320, 393, 430]) {
+    await page.setViewportSize({ width, height: 852 });
+    const header = await bar.boundingBox();
+    const wallet = await bar.getByRole("button", { name: /^Portfolio/ }).boundingBox();
+    const market = await home.locator("[data-home-live-trade]").boundingBox();
+    const lists = await tabs.boundingBox();
+    assert.ok(header && wallet && market && lists && wallet.height >= 44);
+    assert.ok(market.y >= header.y + header.height + 3 && market.width > width * 0.9);
+    assert.ok(lists.y >= market.y + market.height + 3);
+    const first = movers.getByRole("link").first();
+    assert.ok(await first.locator(".ticker").evaluate(symbol => symbol.scrollWidth <= symbol.clientWidth + 1));
+    assert.ok(await movers.evaluate(strip => strip.scrollWidth > strip.clientWidth));
+  }
+  await movers.evaluate(strip => { strip.scrollLeft = strip.scrollWidth; });
+  assert.ok(await movers.evaluate(strip => strip.scrollLeft > 0));
+  await page.evaluate(() => window.scrollBy(0, 160));
+  await page.waitForFunction(() => window.scrollY > 120);
+  const pinned = await tabs.boundingBox();
+  const header = await bar.boundingBox();
+  assert.ok(header && pinned && pinned.y >= header.height + 3 && pinned.y < header.height + 12);
+});
+
 test("phone: Profile opens live service details, refreshes and restores focus without a dock slot", async (t) => {
   const { page, row, live } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
   await page.setViewportSize({ width: 320, height: 568 });
@@ -698,7 +728,7 @@ test("phone: Profile opens live service details, refreshes and restores focus wi
   await sheet.getByRole("button", { name: "Close", exact: true }).tap();
   await profile.and(page.locator(":focus")).waitFor();
   assert.equal(await nav.getByRole("link").or(nav.getByRole("button")).count(), 5);
-  await page.getByRole("button", { name: "Service status: Services online" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: /^Service status:/ }).count(), 0);
 });
 
 test("phone: guests can check a price delay in Profile and see it recover in the same sheet", async (t) => {

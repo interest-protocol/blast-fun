@@ -74,6 +74,7 @@ export function ServiceNotices({ children }: { children: ReactNode }) {
 
 type StatusProps = Readonly<{
   trigger?: Ref<HTMLButtonElement>;
+  finalFocus?: Popover.Popup.Props["finalFocus"];
   hotkey?: string;
   mobile?: boolean;
   navigation?: boolean;
@@ -86,7 +87,7 @@ export function ServiceStatus({ prices, ...props }: StatusProps & { prices?: Pri
 }
 
 /** The phone header and Profile share a single health subscription. */
-export function ServiceStatusButton({ trigger, hotkey, mobile = false, navigation = false, status, popupId }: StatusProps & { status: ServiceHealthView }) {
+export function ServiceStatusButton({ trigger, finalFocus, hotkey, mobile = false, navigation = false, status, popupId }: StatusProps & { status: ServiceHealthView }) {
   const container = usePortalContainer();
   const { pending, label, tone, notices } = status;
   return (
@@ -99,7 +100,7 @@ export function ServiceStatusButton({ trigger, hotkey, mobile = false, navigatio
         </Popover.Trigger>
         <Popover.Portal container={container}>
           <Popover.Positioner sideOffset={8} collisionPadding={16} className={styles.layer}>
-            <Popover.Popup id={popupId} className={clsx("k-glass-thick", styles.popup)} onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}>
+            <Popover.Popup finalFocus={finalFocus} id={popupId} className={clsx("k-glass-thick", styles.popup)} onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}>
               <Popover.Title className={styles.title}>Service status</Popover.Title>
               <StatusDetails status={status}>
                 <Popover.Close render={<Button size="sm" variant="ghost" />}>Close</Popover.Close>

@@ -132,3 +132,30 @@
 @media (width <= 21rem) {
   [data-blast-ui] .bar[data-tape] .account { --header-money-inline: 7rem; }
 }
+
+/* Only the account bar sticks. The market scrolls away before the tabs pin. */
+[data-blast-ui] .bar[data-tape="below"]::before { content: none; }
+[data-blast-ui] .bar[data-tape="below"] + .tape {
+  padding: .25rem .75rem 0;
+  font-size: .8125rem;
+}
+[data-blast-ui] .bar[data-tape="below"] .account {
+  margin-inline-start: auto;
+  --header-money-inline: 9.5rem;
+}
+[data-blast-ui] .bar.bar[data-tape="below"] .account > :global(.mp.num) {
+  justify-content: flex-end;
+  padding-inline: .5rem 0;
+  gap: .25rem;
+  background-color: transparent;
+  box-shadow: none;
+}
+[data-blast-ui] .bar.bar[data-tape="below"] .account > :global(.mp.num):is(:active, [data-touch-pressed], [aria-expanded="true"]) {
+  background-color: var(--chip);
+}
+.chevron {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted);
+}

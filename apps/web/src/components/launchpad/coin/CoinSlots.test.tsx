@@ -152,7 +152,8 @@ test("the overview shows every lifecycle, economic, configuration fact", async (
     "Quote SUI",
     COIN_FIXTURE.coinType,
     "Partner 0x0000…00bb Admitted",
-    "Creator 0x5e9f…0b17",
+    "Fee cap owner No known wallet",
+    "Ticket recipient 0x5e9f…0b17",
     "Launch object",
   ]) {
     assert.ok(facts.includes(fact), `overview shows "${fact}"`);

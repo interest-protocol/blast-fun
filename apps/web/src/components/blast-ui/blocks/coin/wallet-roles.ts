@@ -9,11 +9,9 @@ export const developer: WalletRole = { label: "DEV", tone: "developer" };
 
 export function tierLabel(tier: Tier) {
   switch (tier) {
-    case -2: return "Funder · 2";
     case -1: return "First funder";
     case 0: return "Holder";
     case 1: return "Recipient";
-    case 2: return "Recipient · 2";
   }
 }
 

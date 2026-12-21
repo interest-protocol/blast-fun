@@ -27,7 +27,7 @@
 }
 
 [data-phone-home] .tabs:global(.mn-st)[data-stuck] {
-  top:var(--shell-header-height); background:var(--bg); padding:0 var(--phone-gutter) .75rem;
+  top:var(--shell-header-height); background:var(--bg); padding:.25rem var(--phone-gutter) .75rem;
   margin-inline:calc(-1 * var(--phone-gutter)); height:auto;
 }
 [data-phone-home] .heading[data-stuck]::before { display:none; }

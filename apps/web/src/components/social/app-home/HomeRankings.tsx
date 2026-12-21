@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
-import { Suspense, use, useEffect, useState, useRef, type PointerEvent, type Ref } from "react";
+import { Suspense, use, useEffect, useState, useRef, type PointerEvent } from "react";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 import { ListIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
@@ -20,6 +20,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
 import type { AppHomeScreenProps } from "./AppHomeScreen.tsx";
+import { useRankLoop } from "./use-rank-loop.ts";
 import { useHomeSeeds } from "./use-home-seeds.ts";
 import { useTrendingPage } from "./use-trending-page.ts";
 import styles from "./AppHomeScreen.module.css";
@@ -47,16 +48,6 @@ function observeHomePaint() {
 }
 
 type Rankings = Readonly<{ nowMs: number; trading: boolean; live: boolean }>;
-type Strip = Readonly<{ strip?: Ref<HTMLElement> }>;
-
-/** Let the browser animate one card at a time, including the return to #1. */
-function advance(node: HTMLElement | null) {
-  if (!node || document.hidden || node.matches(":hover, :focus-within, [data-dragging]")) return;
-  const [first, second] = node.children;
-  if (!first || !second || node.scrollWidth <= node.clientWidth) return;
-  const last = node.scrollLeft >= node.scrollWidth - node.clientWidth - 1;
-  node.scrollTo({ left: last ? 0 : node.scrollLeft + second.getBoundingClientRect().left - first.getBoundingClientRect().left, behavior: "smooth" });
-}
 
 /** Native scrolling handles touch and trackpads. Capture a mouse only after
  * it moves so a click still lands on the link and a drag ends on the strip. */
@@ -89,31 +80,24 @@ function useStripDrag() {
 }
 
 export function HomeStrip({ topSeed, ...ranking }: Rankings & Pick<AppHomeScreenProps, "topSeed">) {
-  const strip = useRef<HTMLElement>(null);
-  const reduced = useReducedMotion();
   useEffect(observeHomePaint, []);
-  useEffect(() => {
-    if (reduced) return;
-    const timer = window.setInterval(() => advance(strip.current), 4_000);
-    return () => window.clearInterval(timer);
-  }, [reduced]);
   return <div className={styles.rankings}>
     {topSeed ? <Suspense fallback={<div className={styles.rankStrip}>
       <noscript><meta httpEquiv="refresh" content="0;url=/?nojs=1" /></noscript>
       <StripSkeleton />
     </div>}>
-      <SeededRankings topSeed={topSeed} strip={strip} {...ranking} />
-    </Suspense> : <HomeRankings strip={strip} {...ranking} />}
+      <SeededRankings topSeed={topSeed} {...ranking} />
+    </Suspense> : <HomeRankings {...ranking} />}
   </div>;
 }
 
-function SeededRankings({ topSeed, ...ranking }: Rankings & Strip & Required<Pick<AppHomeScreenProps, "topSeed">>) {
+function SeededRankings({ topSeed, ...ranking }: Rankings & Required<Pick<AppHomeScreenProps, "topSeed">>) {
   const seed = use(topSeed);
   const ready = useHomeSeeds(seed, ranking.nowMs, null, ranking.live);
   return <HomeRankings {...ranking} live={ranking.live && ready} />;
 }
 
-function HomeRankings({ trading, nowMs, strip, live }: Rankings & Strip) {
+function HomeRankings({ trading, nowMs, live }: Rankings) {
   // Preserve the daily ranking and paid placements from the API.
   const page = useTrendingPage("24h", "trending", HOME_PAGE_DEFAULT, live, trading);
   const pending = page.compact.length > 0;
@@ -125,6 +109,7 @@ function HomeRankings({ trading, nowMs, strip, live }: Rankings & Strip) {
   if (held && !held.leaders.length && leaders.length) setHeld(latest);
   const hold = () => setHeld(shown);
   const drag = useStripDrag();
+  const { strip, start } = useRankLoop(useReducedMotion());
   return <nav aria-label="Top 10 trending coins" ref={strip} className={styles.rankStrip}
     {...drag}
     onPointerEnter={hold}
@@ -136,8 +121,12 @@ function HomeRankings({ trading, nowMs, strip, live }: Rankings & Strip) {
       if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(":hover")) setHeld(null);
     }}>
       <PaidTrending until={shown.promoted} nowMs={Math.max(nowMs, page.promotionClock)}>
-        {shown.leaders.map((coin, i) => <Leader key={homeCoinKey(coin)} coin={coin}
-          rank={i + 1} metrics={shown.metrics.get(homeCoinKey(coin))} />)}
+        {shown.leaders.map((_, slot) => {
+          const index = (start + slot) % shown.leaders.length;
+          const coin = shown.leaders[index]!;
+          const key = homeCoinKey(coin);
+          return <Leader key={key} coin={coin} rank={index + 1} metrics={shown.metrics.get(key)} />;
+        })}
       </PaidTrending>
       {shown === latest && (page.failed || (pending && page.retry) ? <KitButton variant="text" type="button"
         disabled={page.waiting || page.pending} onClick={() => void page.refetch()}>Retry Top 10</KitButton>
