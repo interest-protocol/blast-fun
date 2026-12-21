@@ -211,14 +211,7 @@
 .rail .navItem:has([data-pending]) > svg { color: var(--ink); }
 .navItem:active svg { transform: scale(.94); transition-duration: 0s; }
 
-/* The theme button shows the theme in use: the sun in light, the moon in dark. */
-.themeMoon { display: none; }
-@media (prefers-color-scheme: dark) {
-  :global([data-blast-ui]:not([data-theme="light"])) .themeMoon { display: block; }
-  :global([data-blast-ui]:not([data-theme="light"])) .themeSun { display: none; }
-}
-:global([data-blast-ui][data-theme="dark"]) .themeMoon { display: block; }
-:global([data-blast-ui][data-theme="dark"]) .themeSun { display: none; }
+.rail .pause { margin-top:auto; }
 
 /* ---------- account menu (§1.4): the box base-ui's positioner places (`BlastMenu`) ---------- */
 .menu {

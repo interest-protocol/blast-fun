@@ -374,7 +374,7 @@ function readyCommitments(portfolio: SocialPortfolio | null) {
 }
 
 // Match HomeDock.module.css. A visible quote needs SUI alone while holdings are closed.
-const wideDock = mediaStore("(min-width: 1160px)");
+const wideDock = mediaStore("(min-width: 970px)");
 const noHoldingsPrices: LivePrices = new Map();
 
 function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions, board, token }: Readonly<{

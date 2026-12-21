@@ -1,7 +1,7 @@
 # Blast web audio
 
-Open Sound from the desktop dock, the phone Profile menu or Feel in touch Settings.
-On desktop Home, the Sound shortcut (M by default) opens the same controls.
+Open Sound from More in the desktop rail, the phone Profile menu or Feel in touch Settings.
+On desktop Home, the Sound shortcut (M by default) opens the same controls. While music plays, Pause is available at the bottom of the rail.
 
 Sound effects and previews are unavailable. Saved effect preferences are preserved
 and do not start playback.

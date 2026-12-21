@@ -78,11 +78,6 @@
   .icon[data-tone="healthy"]::after { transition: none; }
 }
 .icon[data-tone="degraded"] { color: var(--warn); background: var(--warn-soft); }
-.corner .icon[data-tone="degraded"] {
-  background: var(--blast-color-accent);
-  color: var(--blast-color-ink);
-  border-color: var(--blast-color-border-subtle);
-}
 .layer { z-index: 1100; max-width: calc(100vw - 2rem); }
 .popup {
   box-sizing: border-box;
@@ -151,21 +146,4 @@
 /* A wrapped Try again lines its label up with the text (the ghost button's 12px inset). */
 .late > button { margin-inline-start: -0.75rem; }
 .lateText { margin: 0; color: var(--ink-2); font-size: 1rem; line-height: 1.5rem; }
-/* Home's corner: the dot alone, the size of the icons beside it. */
-.corner .trigger {
-  justify-content: center;
-  width: 1.75rem;
-  min-height: 1.75rem;
-  height: 1.75rem;
-  padding: 0;
-  border-radius: 50%;
-}
-@media (pointer: coarse) {
-  /* The 44 px tap area the kit buttons beside it get on touch screens. */
-  .corner .trigger { position: relative; }
-  .corner .trigger::after { content: ""; position: absolute; inset: -.5rem; }
-}
-@media (max-width: 760px) {
-  .corner .trigger { width: 44px; height: 44px; }
-  .corner .trigger::after { content: none; }
-}
+.dock .trigger { justify-content:center; padding-inline:.25rem; color:var(--warn); font-weight:600; white-space:nowrap; }

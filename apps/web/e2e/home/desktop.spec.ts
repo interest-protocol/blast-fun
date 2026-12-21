@@ -21,8 +21,7 @@ const SUI_TYPE = "0x000000000000000000000000000000000000000000000000000000000000
 const short = (type: string) => type.replace(/^0x0+/, "0x");
 
 const laneRows = (page: Page, lane: string) => page.locator(".lane-hd", { has: page.getByRole("heading", { name: lane, exact: true }) }).locator("xpath=..").locator(".lr2");
-const corner = (page: Page) => page.getByRole("group", { name: "Sound and links" });
-const cornerSound = (page: Page) => corner(page).getByRole("button", { name: /^Sound, / });
+const moreButton = (page: Page) => page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "More" });
 
 /** Opens a header or toolbar popover; its controls are then found on the page (one popover is open at a time). */
 async function openPopover(page: Page, trigger: Locator, title: string): Promise<Page> {
@@ -121,7 +120,7 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
     const rail = document.querySelector("[data-shell-rail]")!.getBoundingClientRect();
     const toolbar = document.querySelector(".hm-lhd")!.getBoundingClientRect();
     const board = element.closest(".k-card.list")!.getBoundingClientRect();
-    const dock = document.querySelector("[data-desktop-corner]")!.getBoundingClientRect();
+    const dock = document.querySelector("[data-shell-dock]")!.getBoundingClientRect();
     const columns = [...element.querySelectorAll(".lane-col")].map((column) => Math.round(column.getBoundingClientRect().width));
     // The tabs, not the toolbar box: the box spans the board whatever happens inside it, so it
     // stayed at the board's edge while the tabs themselves sat 46px in.
@@ -140,7 +139,7 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
       headerEdges: (() => { const r = document.querySelector("header.bar > .gut")!.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; })(),
       bodyEdges: (() => { const r = element.closest(".gut")!.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; })(),
       leftOfBoard: Math.round(board.x - rail.right),
-      dockClear: dock.left >= board.right,
+      dockClear: dock.left >= rail.right && dock.right <= document.documentElement.clientWidth,
       columns,
     };
   });
@@ -158,7 +157,7 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
     assert.equal(geometry.tabsX, geometry.x, `tabs start with the board at ${width}`);
     assert.equal(geometry.toolbarWidth, geometry.width, `toolbar spans the board at ${width}`);
     assert.equal(geometry.gap, 24, `toolbar keeps its gap at ${width}`);
-    assert.equal(geometry.dockClear, true, `dock clears the board at ${width}`);
+    assert.equal(geometry.dockClear, true, `dock fits beside the rail at ${width}`);
     assert.equal(geometry.columns.length, 3, `three lanes at ${width}`);
     const [first, ...rest] = geometry.columns;
     assert.ok(rest.every((column) => Math.abs(column - first) <= 1), `lanes stay equal at ${width}`);
@@ -179,7 +178,7 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
     assert.equal(geometry.toolbarX, geometry.x, `toolbar starts with the board at ${width}`);
     assert.equal(geometry.tabsX, geometry.x, `tabs start with the board at ${width}`);
     assert.equal(geometry.gap, 24, `toolbar keeps its gap at ${width}`);
-    assert.equal(geometry.dockClear, true, `dock clears the board at ${width}`);
+    assert.equal(geometry.dockClear, true, `dock fits beside the rail at ${width}`);
   }
 
   await page.setViewportSize({ width: 1024, height: 560 });
@@ -251,6 +250,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();
   const page = home.page;
+  await page.locator('[data-header-balance="ready"]').waitFor();
   const pop = page.getByRole("dialog", { name: "Hotkeys", exact: true });
   await page.locator("body").press("?");
   await pop.waitFor();
@@ -273,7 +273,9 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   await page.keyboard.press("Escape");
   await page.getByRole("heading", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
 
-  assert.equal(await cornerSound(page).getAttribute("title"), "Sound (K)");
+  await moreButton(page).click();
+  assert.equal(await page.getByRole("menuitem", { name: "Sound" }).getAttribute("aria-keyshortcuts"), "K");
+  await page.keyboard.press("Escape");
 
   // Every key fires.
   await page.locator("body").press("k");
@@ -297,7 +299,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
 
   // Saved: a reload keeps them.
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.locator('footer[aria-label="Trading dock"]').getByRole("button", { name: "Hotkeys" }).waitFor();
+  await page.locator("[data-shell-dock]").waitFor();
   await openPopover(page, page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Search", exact: true }), "Search");
   const search = page.getByRole("dialog", { name: "Search", exact: true });
   await search.getByRole("button", { name: /Hotkeys/ }).click();
@@ -307,13 +309,14 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   // Blast mode stays hidden.
   assert.equal(await pop.getByRole("button", { name: /^Blast mode hotkey/ }).count(), 0);
 
-  await pop.getByRole("button", { name: "Reset" }).click();
+  await pop.getByRole("button", { name: "Reset", exact: true }).click();
   await pop.getByRole("button", { name: "Sound hotkey, M. Change" }).waitFor();
   await pop.getByRole("button", { name: "List / Grid hotkey, G. Change" }).waitFor();
 });
 
 test("desktop: a rebound Search shortcut opens the modal and Escape restores the Home shortcuts", async (t) => {
-  const home = await openHome(t, { frame: "desktop", reducedMotion: true });
+  const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  await home.page.locator('[data-header-balance="ready"]').waitFor();
   await waitForDesktopToolbar(home.page);
   await home.row("MOON").waitFor();
   const page = home.page;
@@ -338,6 +341,12 @@ test("desktop: a rebound Search shortcut opens the modal and Escape restores the
 
   await page.keyboard.press("Escape");
   await search.waitFor({ state: "hidden" });
+  await page.keyboard.press("/");
+  const swap = page.getByRole("dialog", { name: "Swap", exact: true });
+  await swap.waitFor();
+  assert.equal(await search.count(), 0);
+  await page.keyboard.press("Escape");
+  await swap.waitFor({ state: "hidden" });
   await page.keyboard.press("w");
   await page.getByRole("tab", { name: "Trending" }).and(page.locator('[aria-selected="true"]')).waitFor();
   await page.keyboard.press("s");
@@ -381,18 +390,14 @@ test("desktop: the header's money fits at every desktop width, and the Preset's 
     await page.getByRole("heading", { name: "Quick Buy Settings", exact: true }).waitFor({ state: "hidden" });
     await page.locator("button[data-header-profile]:focus").waitFor();
     assert.ok(await balance.locator(":scope > svg").isVisible(), `portfolio drawer icon at ${width}px`);
-    // Home keeps the external links in More and the sound controls in the trading dock.
+    // Home keeps the external links in More and the sound controls together.
     await page.getByRole("button", { name: "More", exact: true }).click();
     const docs = page.getByRole("menuitem", { name: /^Docs\s*, opens in a new tab$/ });
     await docs.focus();
     assert.ok(await docs.evaluate((link) => document.activeElement === link), `Docs stays reachable at ${width}px`);
     await page.keyboard.press("Escape");
     await docs.waitFor({ state: "hidden" });
-    assert.ok(await corner(page).evaluate((box) => {
-      const mine = box.getBoundingClientRect();
-      const dock = box.closest("footer")?.getBoundingClientRect();
-      return dock && mine.left >= dock.left && mine.right <= dock.right;
-    }), `sound controls fit in the dock at ${width}px`);
+    assert.ok(await page.locator("[data-shell-dock]").evaluate(box => box.scrollWidth <= box.clientWidth), "dock fits at " + width);
   }
 });
 
@@ -490,8 +495,9 @@ for (const [pay, currency, amount, balance] of [
 test("desktop: a saved effects opt-in stays silent and Sound only offers music", async (t) => {
   const home = await openHome(t, { frame: "desktop", storage: { [FEEL_SOUND_KEY]: "true" } });
   await home.row("MOON").waitFor();
-  const speaker = corner(home.page).getByRole("button", { name: "Sound, music off" });
+  const speaker = moreButton(home.page);
   await speaker.click();
+  await home.page.getByRole("menuitem", { name: "Sound" }).click();
   const dialog = home.page.getByRole("dialog", { name: "Sound", exact: true });
   await dialog.getByRole("switch", { name: "Background music" }).waitFor();
   assert.equal(await dialog.getByRole("switch").count(), 1);
@@ -502,11 +508,10 @@ test("desktop: a saved effects opt-in stays silent and Sound only offers music",
   assert.equal(await home.page.evaluate(key => localStorage.getItem(key), FEEL_SOUND_KEY), "true");
 });
 
-test("desktop: the dock keeps Sound and status, More keeps external links", async (t) => {
+test("desktop: More keeps Sound, service status, feedback and external links", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
-  const corner = page.getByRole("group", { name: "Sound and links" });
   await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "More" }).click();
   const more = page.getByRole("menu", { name: "More" });
   for (const [name, href] of [
@@ -519,26 +524,24 @@ test("desktop: the dock keeps Sound and status, More keeps external links", asyn
     assert.equal(await link.getAttribute("target"), "_blank", `${name} opens in a new tab`);
     assert.equal(await link.getAttribute("href"), href);
   }
-  await page.keyboard.press("Escape");
-  assert.equal(await corner.getByRole("button", { name: "Hotkeys", exact: true }).count(), 0);
-
-  // Sound and the services dot live in the corner too, and the dot opens its status.
-  await corner.getByRole("button", { name: /^Sound, music off$/ }).waitFor();
-  const status = corner.getByRole("button", { name: /^Service status: / });
-  await status.click();
+  await more.getByRole("menuitem", { name: "Sound" }).waitFor();
+  await more.getByRole("menuitem", { name: "Send feedback" }).waitFor();
+  await more.getByRole("menuitem", { name: /^Service status: / }).click();
   await page.getByRole("heading", { name: "Service status", exact: true }).waitFor();
   await page.keyboard.press("Escape");
-  await assertEventually(() => status.evaluate((button) => document.activeElement === button), "focus returns to the services dot");
+  await moreButton(page).and(page.locator(":focus")).waitFor();
+  assert.equal(await page.locator("[data-shell-dock] button").count(), 0);
 });
 
-test("desktop: guests can use Hotkeys, Feedback and Theme directly from the dock", async (t) => {
+test("desktop: guests can use Hotkeys and Theme from settings and Feedback from More", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
   const rail = page.getByRole("navigation", { name: "Primary" });
   const dock = page.locator('footer[aria-label="Trading dock"]');
-  const hotkeys = dock.getByRole("button", { name: "Hotkeys" });
-  await hotkeys.waitFor();
+  const settings = page.getByRole("button", { name: "Home settings" });
+  const hotkeys = page.getByRole("menuitem", { name: "Keyboard shortcuts" });
+  await settings.waitFor();
   const swap = rail.getByRole("button", { name: "Swap" });
   const initial = await rail.boundingBox();
   await swap.hover();
@@ -551,7 +554,7 @@ test("desktop: guests can use Hotkeys, Feedback and Theme directly from the dock
     "Home", "Swap", "Leaderboard", "More", "Search",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
-  assert.equal(await dock.getByRole("link", { name: "Notifications" }).getAttribute("href"), "/notifications");
+  assert.equal(await page.locator("[data-header-actions]").getByRole("link", { name: "Notifications" }).getAttribute("href"), "/notifications");
 
   assert.equal(await page.getByRole("link", { name: "Launch", exact: true }).getAttribute("href"), "/launch");
   // A guest ends on Sign in in the header, never on the account skeleton.
@@ -561,7 +564,8 @@ test("desktop: guests can use Hotkeys, Feedback and Theme directly from the dock
   assert.equal(await account.locator("[data-header-wallet], [data-header-profile]").count(), 0, "no account skeleton is left beside Sign in");
 
   assert.equal(await account.getByRole("button", { name: "Preferences" }).count(), 0);
-  await dock.getByRole("button", { name: "Theme", exact: true }).click();
+  await settings.click();
+  await page.getByRole("menuitem", { name: "Theme", exact: true }).click();
   await page.getByRole("button", { name: "Night Owl", exact: true }).click();
   await page.keyboard.press("Escape");
   const signIn = account.getByRole("button", { name: "Sign in", exact: true });
@@ -571,7 +575,8 @@ test("desktop: guests can use Hotkeys, Feedback and Theme directly from the dock
     return [css.backgroundColor, css.color, css.backgroundImage];
   });
   await assertEventually(async () => (await paint(signIn))[0] === "rgb(130, 217, 250)", "Sign in uses Night Owl");
-  assert.deepEqual(await paint(signIn), await paint(launch));
+  assert.notDeepEqual(await paint(signIn), await paint(launch));
+  await settings.click();
   assert.equal(await hotkeys.getAttribute("aria-keyshortcuts"), "Shift+?");
   await hotkeys.click();
   const guide = page.getByRole("dialog", { name: "Hotkeys", exact: true });
@@ -581,16 +586,20 @@ test("desktop: guests can use Hotkeys, Feedback and Theme directly from the dock
   await page.keyboard.press("h");
   await guide.getByRole("button", { name: "Shortcuts hotkey, H. Change" }).waitFor();
   await page.keyboard.press("Escape");
-  await assertEventually(() => hotkeys.evaluate((button) => document.activeElement === button), "focus returns to Hotkeys");
+  await guide.waitFor({ state: "hidden" });
+  await settings.click();
   assert.equal(await hotkeys.getAttribute("aria-keyshortcuts"), "H");
-  await dock.getByRole("button", { name: "Send feedback" }).click();
+  await page.keyboard.press("Escape");
+  await moreButton(page).click();
+  await page.getByRole("menuitem", { name: "Send feedback" }).click();
   await page.getByRole("dialog", { name: "Send feedback" }).waitFor();
 });
 
-test("desktop: signed-in traders can open Hotkeys from the dock by keyboard", async (t) => {
+test("desktop: signed-in traders can open Hotkeys from the account menu by keyboard", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", signedIn: true });
   await page.locator('[data-shell-desk-header] [data-header-account="signed-in"]').waitFor({ timeout: 30_000 });
-  await page.locator('footer[aria-label="Trading dock"]').getByRole("button", { name: "Hotkeys" }).press("Enter");
+  await page.locator("button[data-header-profile]:visible").press("Enter");
+  await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "Hotkeys", exact: true });
   await dialog.getByRole("button", { name: "Launches hotkey, Q. Change" }).waitFor();
   await page.keyboard.press("Escape");
@@ -619,7 +628,7 @@ test("desktop: tab order moves by keys and is saved", async (t) => {
 
   await page.locator("body").press("?");
   const shortcuts = page.getByRole("dialog", { name: "Hotkeys", exact: true });
-  const reset = shortcuts.getByRole("button", { name: "Reset" });
+  const reset = shortcuts.getByRole("button", { name: "Reset", exact: true });
   const trending = shortcuts.getByRole("button", { name: "Trending hotkey, Q. Change" });
   await trending.waitFor();
   assert.equal(await reset.getAttribute("aria-disabled"), "true");
@@ -647,10 +656,8 @@ test("desktop: matte toolbar, aligned utilities and a single theme toggle", asyn
   const { page } = await openHome(t, { frame: "desktop", reducedMotion: true });
   await waitForDesktopToolbar(page);
   const dock = page.locator('footer[aria-label="Trading dock"]');
-  const theme = dock.getByRole("button", { name: "Theme", exact: true });
   const toolbar = page.locator(".hm-lhd");
-  await theme.hover();
-  assert.equal(await theme.locator("svg:visible").count(), 1);
+  assert.equal(await dock.getByRole("button", { name: "Theme" }).count(), 0);
   assert.equal(await page.locator('nav[aria-label="Primary"][data-open]').count(), 0);
   const items = toolbar.locator('[aria-label="Filter launches"] button, .hm-srch, [aria-label="View"], [aria-label="Home lists"]');
   const faces = await items.evaluateAll(nodes => nodes.map(node => {
@@ -665,13 +672,10 @@ test("desktop: matte toolbar, aligned utilities and a single theme toggle", asyn
   assert.equal(search.backgroundImage, "none");
   assert.notEqual(search.backgroundColor, positions.backgroundColor);
 
-  const center = (target: Locator) => target.evaluate(node => {
-    const rect = node.getBoundingClientRect();
-    return rect.y + rect.height / 2;
-  });
-  const guide = dock.getByRole("button", { name: "Hotkeys" });
-  assert.equal(await center(guide), await center(theme));
-  assert.equal(await guide.locator("svg").evaluate(icon => getComputedStyle(icon).width), await theme.locator("svg:visible").evaluate(icon => getComputedStyle(icon).width));
+  await page.keyboard.press("a");
+  await page.getByRole("menu", { name: "Home settings" }).waitFor();
+  assert.equal(await page.getByRole("menuitem", { name: "Theme", exact: true }).count(), 1);
+  await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).waitFor();
 });
 
 test("desktop: List and Grid match the Home toolbar control height and corners", async (t) => {
@@ -1129,7 +1133,7 @@ test("desktop: Trending's Following chip lists the coins the people you follow t
   await assertEventually(async () => await pico.count() === 0, "Pico leaves the followed list");
 });
 
-test("desktop: the account menu includes display preferences and feedback opens from the dock", async (t) => {
+test("desktop: the account menu includes display preferences and feedback opens from More", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();
   await home.page.locator('[data-shell-desk-header] [data-header-account="signed-in"]').waitFor({ timeout: 30_000 });
@@ -1144,6 +1148,7 @@ test("desktop: the account menu includes display preferences and feedback opens 
   assert.equal(await menu.getByRole("menuitem", { name: "Vesting" }).count(), 0);
   assert.equal(await home.page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Your profile" }).count(), 0);
   await home.page.keyboard.press("Escape");
-  await home.page.locator('footer[aria-label="Trading dock"]').getByRole("button", { name: "Send feedback" }).click();
+  await moreButton(home.page).click();
+  await home.page.getByRole("menuitem", { name: "Send feedback" }).click();
   await home.page.getByRole("dialog", { name: "Send feedback" }).waitFor();
 });

@@ -636,8 +636,7 @@ for (const frame of FRAMES) {
     await home.page.keyboard.press("Escape");
     await panel.waitFor({ state: "hidden" });
     const online = home.page.getByRole("button", { name: "Service status: Services online" });
-    if (frame === "phone") await online.waitFor({ state: "hidden" });
-    else await online.locator('[data-tone="healthy"]').waitFor();
+    await online.waitFor({ state: "hidden" });
     await warning.waitFor({ state: "hidden" });
     await stub.tick({ symbol: "MOON", holders: 322, volume: 724 });
     await expectHolders(row, frame, 322);
@@ -1646,6 +1645,8 @@ test("desktop: the keys Q W E, G, /, ?, L, S, P, U and M work", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const page = home.page;
   await home.row("MOON").waitFor();
+  await waitForDesktopToolbar(page);
+  await page.locator('[data-header-balance="ready"]').waitFor();
   const press = (key: string) => page.locator("body").press(key);
 
   for (const [key, name] of [["w", "Trending"], ["e", "Theses"], ["q", "Launches"]] as const) {

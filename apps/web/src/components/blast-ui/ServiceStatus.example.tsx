@@ -11,7 +11,7 @@ const examples: KitExample[] = [
   },
   {
     id: "service-status-dock",
-    title: "Service status in the trading dock",
+    title: "Delayed prices in the trading dock",
     frame: "desktop",
     height: 380,
     render: () => <ServiceDockExample />,

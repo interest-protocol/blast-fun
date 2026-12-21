@@ -22,7 +22,7 @@ export function ShellExample({ home = false, guest = false, current }: Readonly<
       <AppShell
         aside={null}
         currentItem={current}
-        desktopHeader={<HeaderExample corner="home" who={guest ? "guest" : "ready"} />}
+        desktopHeader={<HeaderExample who={guest ? "guest" : "ready"} />}
         home={home}
         notificationsHref="#notifications"
         portfolio={{ status: "unavailable" }}

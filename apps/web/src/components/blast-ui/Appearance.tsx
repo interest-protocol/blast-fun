@@ -71,7 +71,7 @@ function currentPalette(palette: string | null, dark: boolean) {
 }
 
 const steps = [
-  ["Choose your colors", "Choose Theme in the dock or profile menu to try a palette."],
+  ["Choose your colors", "Choose Theme in Home settings or your profile menu to try a palette."],
   ["Choose your density", "Open Display in your profile or Home settings. Standard shows charts and trade counts. Focus fits more coins on screen."],
   ["Find your coins", "Positions shows coins you hold. Following shows coins from traders you follow. Select both to narrow the list."],
   ["Set Quick Buy", "Sign in and open Quick Buy Settings in your profile. Check the amount, currency and slippage before trading. Buy can request a signature immediately."],

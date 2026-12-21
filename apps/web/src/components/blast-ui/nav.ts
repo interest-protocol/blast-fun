@@ -120,7 +120,9 @@ export type ShellActionName =
   | "openAllCoins"
   // Coins (R3-33/R3-34): the trade screen for a sale's coin, Buy or Sell (a sale page's phone bar); with no argument the plain swap.
   | "openTrade"
-  // Home (V2): the quick-buy amount, from the phone's Profile tab.
+  | "openAccountMenu"
+  | "openMore"
+  | "openSound"
   | "openQuickBuy";
 
 type SearchKey = Readonly<{
@@ -132,6 +134,13 @@ type SearchKey = Readonly<{
   repeat?: boolean;
   defaultPrevented?: boolean;
 }>;
+
+/** An open menu owns letters for typeahead and arrows for navigation. */
+export function shortcutBlocked(target: EventTarget | null): boolean {
+  if (document.querySelector('dialog[open], [aria-modal="true"], [role="dialog"][data-open], [role="menu"][data-open], [role="listbox"][data-open]')) return true;
+  if (!(target instanceof HTMLElement) || target.closest("[data-closed]")) return false;
+  return !!target.closest('[role="dialog"], [role="menu"], [role="listbox"]') || target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName);
+}
 
 export function isSearchShortcut(event: SearchKey): boolean {
   // On some layouts Shift is needed to type the slash.

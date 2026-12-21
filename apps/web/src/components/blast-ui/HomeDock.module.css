@@ -3,18 +3,15 @@
   position:fixed; z-index:25; inset:auto var(--home-gutter-right) .75rem calc(var(--rail-track) + var(--home-gutter-left));
   display:flex; align-items:center; min-height:3.25rem; gap:1rem; padding-inline:.5rem;
   border-radius: var(--rd-toolbar);
-  background: var(--home-glass-fill);
-  box-shadow: var(--home-glass-edge);
-  -webkit-backdrop-filter: var(--home-glass-filter);
-  backdrop-filter: var(--home-glass-filter);
+  background: var(--raised);
   color:var(--ink-2); font-size:.8125rem; font-weight:500;
 }
 [data-blast-ui] .dock .launch, .dock .launch span {
   display:flex; align-items:center; gap:.25rem; white-space:nowrap;
 }
 [data-blast-ui] .dock .launch {
-  height:2.25rem; padding:0 .75rem; min-width:6rem; border-radius: var(--rd-toolbar); color:var(--home-on-accent);
-  background:var(--home-accent); font-weight:650; gap:.5rem;
+  height:2.25rem; padding:0 .75rem; min-width:6rem; border-radius: var(--rd-toolbar); color:var(--pink-text);
+  background:var(--ink-tint-6); font-weight:650; gap:.5rem;
 }
 .launch span { font-size:1.125rem; }
 
@@ -22,60 +19,35 @@
   .dock { display:none; }
 }
 
-.dock .preset, .cash, .cash span, .preset b {
-  display:flex; align-items:center; gap:.25rem; white-space:nowrap;
-}
-.dock .preset.preset { padding:0 0 0 .75rem; height:2.25rem; margin-inline-start:auto; gap:.5rem; }
-.preset b { padding:0 .75rem; height:2.25rem; border-radius: var(--rd-toolbar); background: var(--ink-tint-10); font-weight:550; }
-.preset b, .cash span { color:var(--ink); }
-.dock .cash.cash { gap:.75rem; padding:0 .5rem; height:2.25rem; font:inherit; }
-.quickLabel { display:inline-flex; align-items:center; gap:.5rem; }
-.quickLabel svg { color:var(--pink); }
-
-.quote { display:inline-flex; align-items:center; flex:0 0 6.5rem; gap:.25rem; font-variant-numeric:tabular-nums; color:var(--muted); }
-.quote b { font-weight:550; color:var(--ink); }
-
+[data-blast-ui] .dock .launch:hover { background:var(--ink-tint-10); }
+.dock:not(:has(.cash, .market button)) { right:auto; }
+.market { margin-inline-start:auto; }
+.market:not(:has(.quote, button)) { display:contents; }
+.market:has(button) .quote { display:none; }
+.quote, .cash span { display:inline-flex; align-items:center; gap:.25rem; white-space:nowrap; }
+.quote { color:var(--muted); justify-content:center; min-width:6.5rem; }
+.quote b, .cash span, .preset b { color:var(--ink); font-weight:550; }
+.dock .cash.cash, .quote, .preset { font-variant-numeric:tabular-nums; }
+.dock .cash.cash { display:flex; gap:.75rem; padding:0 .75rem; height:2.25rem; font-size:inherit; }
+.dock .cash .available, .quickLabel { color:var(--ink-2); font-weight:500; }
+.dock .preset.preset { min-width:12.75rem; font-size:inherit; white-space:nowrap; background:var(--ink-tint-10); }
+.preset b { margin-inline-start:.25rem; }
+.preset [data-ui-chevron] { transform:rotate(180deg); }
 @media (width > 760px) { :global(html):has(.dock) { scroll-padding-bottom:5rem; } }
-
-.dockTools, .dockTools [data-desktop-corner] {
-  display:flex;
-  align-items:center;
-  gap:.125rem;
-  position:static;
-  color:var(--ink-2);
-}
-.dockTools { flex-shrink:0; }
-@media (width < 1280px) {
+@media (width < 1080px) {
   .dock { gap:.5rem; }
-  .dockTools, .dockTools [data-desktop-corner] { gap:0; }
-  .dock .cash.cash { gap:.5rem; }
+  .dock .cash.cash { gap:.5rem; padding:0 .25rem; }
 }
-@media (width < 1160px) {
-  .dock .quote { display:none; }
+@media (width < 970px) {
+  .dock .quote, .dock .cash .available { display:none; }
 }
-
-/* The same four links stay in More at every width. */
-.dockTools [data-desktop-corner] a { display:none; }
-.dock .preset.preset { flex-shrink:0; }
-@media (width < 940px) {
-  .dock .cash > .available, .quickLabel {
-    position:absolute;
-    width:1px;
-    height:1px;
-    overflow:hidden;
-    clip-path:inset(50%);
-  }
+@media (width < 880px) {
+  .dock:has(.market button) .cash.cash { flex-direction:column; align-items:start; justify-content:center; gap:0; line-height:1rem; }
+  .dock .preset.preset { min-width:0; }
 }
-@media (width < 860px) {
-  .dock { gap:.25rem; }
-  .dock .cash.cash { padding:0; flex-direction:column; align-items:start; gap:0; line-height:1rem; }
-  .dock .preset.preset { padding:0; }
-  .dock .preset b { padding:0 .25rem; }
+@media (width < 820px) {
+  .dock:has(.market button) .quickLabel { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 }
-
 @media (pointer: coarse) {
-  [data-blast-ui] .dock .launch, .dock .preset.preset, .dock .cash.cash, .dockTools :is(button, a) {
-    min-height: 44px;
-    min-width: 44px;
-  }
+  [data-blast-ui] .dock .launch, .dock .preset.preset, .dock .cash.cash { min-height:44px; min-width:44px; }
 }

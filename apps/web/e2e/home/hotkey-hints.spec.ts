@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { openHome } from "../lib/home.ts";
+import { openHome, waitForDesktopToolbar } from "../lib/home.ts";
 
 test("desktop: Home controls keep their shortcuts in the Hotkeys dialog", async (t) => {
   const { page, row, live } = await openHome(t, { frame: "desktop" });
   await row("MOON").waitFor();
   await live({ scope: "home_lanes" });
+  await waitForDesktopToolbar(page);
   const body = page.locator("body");
   const tabs = page.getByRole("tablist", { name: "Home lists" });
   const guide = page.getByRole("dialog", { name: "Hotkeys", exact: true });
@@ -39,7 +40,7 @@ test("desktop: Home controls keep their shortcuts in the Hotkeys dialog", async 
     assert.equal(await tab.getAttribute("aria-keyshortcuts"), key);
   }
 
-  const homeControls = page.locator('.hm-lhd, [data-header-money], [data-shell-rail], [data-desktop-corner]');
+  const homeControls = page.locator('.hm-lhd, [data-header-money], [data-shell-rail], [data-shell-dock]');
   assert.equal(await homeControls.locator(".k-key, kbd").count(), 0);
 
   await body.press("/");
@@ -50,3 +51,85 @@ test("desktop: Home controls keep their shortcuts in the Hotkeys dialog", async 
   await hotkeysButton.click();
   await guide.getByRole("button", { name: "Launches hotkey, Q. Change" }).waitFor();
 });
+
+test("desktop: trading dock shortcuts and More keep focus inside the active control", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  await row("MOON").waitFor();
+  await page.locator('[data-header-balance="ready"]').waitFor();
+  const dock = page.locator("[data-shell-dock]");
+  const preset = dock.getByRole("button", { name: /Buy preset/ });
+  await preset.waitFor();
+  if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: process.env.E2E_ARTIFACTS + "/dock.png" });
+  assert.equal(await preset.getAttribute("aria-keyshortcuts"), "B");
+  assert.equal(await dock.getByRole("button", { name: /Open portfolio/ }).getAttribute("aria-keyshortcuts"), "P");
+  const press = (key: string) => page.keyboard.press(key);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await dock.getByText("SUI $3.2000", { exact: true }).waitFor();
+  await press("w");
+  const trending = page.getByRole("tab", { name: /^Trending/, selected: true });
+  await trending.waitFor();
+  await page.keyboard.down("p");
+  await page.locator("#pf-sheet").waitFor();
+  await page.keyboard.down("p");
+  await page.keyboard.up("p");
+  assert.ok(await page.locator("#pf-sheet").isVisible());
+  await press("Escape");
+  await page.locator("#pf-sheet").waitFor({ state: "hidden" });
+  await press("b");
+  const settings = page.getByRole("heading", { name: "Quick Buy Settings" });
+  await settings.waitFor();
+  await press("Escape");
+  await settings.waitFor({ state: "hidden" });
+  await preset.and(page.locator(":focus")).waitFor();
+  await press("a");
+  const account = page.getByRole("menu", { name: "Account" });
+  await account.waitFor();
+  await press("q");
+  await trending.waitFor();
+  await press("ArrowDown");
+  await account.locator(":focus").waitFor();
+  await press("Escape");
+  await page.locator("button[data-header-profile]:focus").waitFor();
+  await press("o");
+  const more = page.getByRole("menu", { name: "More" });
+  await more.waitFor();
+  if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: process.env.E2E_ARTIFACTS + "/more.png" });
+  await press("q");
+  await press("/");
+  await press("p");
+  await trending.waitFor();
+  assert.equal(await page.locator("#pf-sheet:visible").count(), 0);
+  assert.equal(await page.getByRole("dialog", { name: "Search" }).count(), 0);
+  await press("Home");
+  await press("ArrowDown");
+  await press("ArrowDown");
+  await more.getByRole("menuitem", { name: "Sound" }).and(page.locator(":focus")).waitFor();
+  await press("Enter");
+  const sound = page.getByRole("dialog", { name: "Sound" });
+  await sound.waitFor();
+  await press("Escape");
+  await page.locator("[data-more-navigation]:focus").waitFor();
+  await press("m");
+  await sound.waitFor();
+  await press("Escape");
+  await sound.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await press("?");
+  const guide = page.getByRole("dialog", { name: "Hotkeys" });
+  await guide.waitFor();
+  if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: process.env.E2E_ARTIFACTS + "/guide.png" });
+  for (const binding of ["Account menu hotkey, A", "Leaderboard hotkey, R", "Notifications hotkey, N", "More menu hotkey, O", "Buy preset hotkey, B", "Portfolio hotkey, P", "Trending hotkey, W"]) {
+    await guide.getByRole("button", { name: binding }).waitFor();
+  }
+});
+
+for (const [key, path] of [["N", "/notifications"], ["R", "/leaderboard"]] as const) {
+  test("desktop: " + key + " opens " + path + " from Home", async (t) => {
+    const { page } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+    await waitForDesktopToolbar(page);
+    const link = page.locator('a[aria-keyshortcuts="' + key + '"]:visible');
+    assert.equal(await link.getAttribute("href"), path);
+    await page.keyboard.press(key.toLowerCase());
+    await page.waitForURL(url => url.pathname === path);
+  });
+}

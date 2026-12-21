@@ -1,6 +1,7 @@
 "use client";
 
-import { HomeAppearanceMenu, HomeDockTools } from "#web/components/blast-ui/controls.ts";
+import { BoardAction } from "./kit/BoardAction.tsx";
+import { DesktopNotifications } from "#web/components/blast-ui/controls.ts";
 import dockStyles from "./HomeDock.module.css";
 import { HomeAppearance } from "./Appearance.tsx";
 import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
@@ -8,7 +9,7 @@ import { AudioMenu } from "./AudioMenu.tsx";
 import clsx from "clsx";
 import { Button, IconButton, IconButtonLink, type ControlSize } from "./Button";
 import { usePathname } from "next/navigation";
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
 
 import { publicErrorMessage } from "#web/lib/errors.ts";
@@ -18,7 +19,7 @@ import { AccountMenu } from "./AccountMenu";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
 import { PhoneProfileMenu } from "./blocks/home/phone/PhoneProfileMenu";
 import { PhoneTabBar } from "./blocks/home/phone/PhoneTabBar";
-import { ServiceStatus } from "./ServiceStatus";
+import { DesktopHealth, ServiceStatus, StatusDetails, StatusIcon } from "./ServiceStatus";
 import styles from "./AppShell.module.css";
 import type { BlastMenuPlacement } from "./menu-placement.ts";
 import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger, useMenuHandle, type MenuHandle } from "./BlastMenu";
@@ -31,24 +32,23 @@ import {
   PencilIcon,
   HelmetMark,
   HomeIcon,
-  MoonIcon,
+  PauseIcon,
   PanelRightIcon,
   SearchIcon,
-  SunIcon,
   SwapIcon,
   UserIcon,
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { LeaderboardIcon } from "./kit/icons.tsx";
+import { LeaderboardIcon, SoundIcon } from "./kit/icons.tsx";
 import { isMoreTool, MORE_TOOLS } from "./more-tools.ts";
-import { AIRDROP_PATH, HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
+import { AIRDROP_PATH, HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutBlocked, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { useIdlePreparation, useRoutePush } from "./RouteFeedback.tsx";
 import { CoinPageWalletContext } from "./CoinPageWallet";
 import { AccountBalance, type WalletActions } from "./AccountBalance";
 import type { PortfolioSummaryState } from "./portfolio";
 import { nextTheme } from "./prefs";
-import { ShellActionsProvider, useShellActions } from "./shell-actions";
+import { ShellActionsProvider, useShellAction, useShellActions } from "./shell-actions";
 import type { ShellViewer } from "./shell-viewer";
 import { LaunchPlus, PersonGlyph, TabGlyph } from "./blocks/home/phone/phone-icons.tsx";
 import { kitSlots } from "./kit/board-slots.ts";
@@ -60,10 +60,11 @@ import { TooltipGroup } from "./TooltipGroup";
 import { useListRestoration } from "./list-restoration.ts";
 import { useHeaderExtras } from "./header-extras.tsx";
 import { applyTheme, setShellPref, useShellPrefs } from "./use-shell-prefs";
-import { IconButton as DockButton } from "./kit/IconButton.tsx";
+import { KitDialog, KitDialogHeader, KitDialogPopup } from "./kit/KitDialog.tsx";
+import { backgroundMusic, pauseBackgroundMusic } from "./background-music.ts";
 import { SITE_DOCS_URL, SITE_MAP_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 import { MapIcon } from "./Icons.tsx";
-import { DocsIcon, KeyboardIcon, TelegramIcon, XIcon } from "./blocks/home/desktop/desktop-icons.tsx";
+import { DocsIcon, TelegramIcon, XIcon } from "./blocks/home/desktop/desktop-icons.tsx";
 import { keyShortcuts } from "./blocks/home/desktop/hotkeys.ts";
 
 /** A fixed icon rail and desktop trading dock surround the page. Phones use the shared tab bar. */
@@ -111,8 +112,6 @@ export type AppShellProps = Readonly<{
   desktopHeader?: ReactNode;
   /** Application pages share Home’s phone controls. */
   phoneChrome?: ReactNode;
-  /** Sound and service status in the trading dock. */
-  desktopDock?: ReactNode;
   /** The current rail and tab item; by default from the path. */
   currentItem?: ShellNavKey | null;
   /**
@@ -136,11 +135,6 @@ const SURFACE = "[data-surface], .card, .sbox, .seg";
 
 function isEditable(target: EventTarget | null): target is HTMLElement {
   return target instanceof HTMLElement;
-}
-
-/** Whether a modal layer (a later section's sheet) is open; shortcuts then stay quiet. */
-function dialogOpen(): boolean {
-  return document.querySelector('dialog[open], [aria-modal="true"], [role="dialog"][data-open]') !== null;
 }
 
 export function AppShell({ renderAvatar, ...props }: AppShellProps) {
@@ -386,32 +380,55 @@ function tabMenuPlacement(): BlastMenuPlacement {
   return { side: "top", align: "end", sideOffset: 14, alignOffset: -6, avoid: "shift", originX: "calc(100% - 1.5rem)" };
 }
 
-function RailPlaces({ current, onSearch, onSwap }: Readonly<{
+function RailPlaces({ current, onSearch, onSwap, onFeedback, moreRef }: Readonly<{
+  onFeedback: () => void;
+  moreRef: RefObject<HTMLButtonElement | null>;
   current: ShellNavKey | null; onSearch: () => void; onSwap: () => void;
 }>) {
   const keys = useHeaderExtras().railKeys;
   return <>
     <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
-    <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys?.swap} aria-label="Swap" title="Swap" className={styles.navItem} onClick={onSwap}>
+    <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys && keyShortcuts(keys.swap)} aria-label="Swap" title="Swap" className={styles.navItem} onClick={onSwap}>
       <SwapIcon />
     </Button>
-    <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" />
-    <RailMore current={current} />
-    <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys?.search ?? "/"} aria-label="Search" title="Search" className={styles.navItem} onClick={onSearch}>
+    <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" hotkey={keys?.leaderboard} />
+    <RailMore current={current} trigger={moreRef} onFeedback={onFeedback} />
+    <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(keys?.search ?? "/")} aria-label="Search" title={"Search (" + (keys?.search ?? "/") + ")"} className={styles.navItem} onClick={onSearch}>
       <SearchIcon />
     </Button>
+    <PauseMusic trigger={moreRef} />
   </>;
 }
 
-/** The rail's More: Blast's tools (`more-tools.ts`), opening to the right; current on any tool's page. */
-function RailMore({ current }: Readonly<{ current: ShellNavKey | null }>) {
-  return (
+function PauseMusic({ trigger }: { trigger: RefObject<HTMLButtonElement | null> }) {
+  const music = useSyncExternalStore(backgroundMusic.subscribe, backgroundMusic.getState, backgroundMusic.getInitialState);
+  if (music !== "playing") return null;
+  return <BoardAction surface="navigation" className={clsx(styles.navItem, styles.pause)} aria-label="Pause music" title="Pause music"
+    onClick={() => { trigger.current?.focus({ preventScroll: true }); pauseBackgroundMusic(); }}>
+    <PauseIcon />
+  </BoardAction>;
+}
+
+function RailMore({ current, trigger, onFeedback }: Readonly<{
+  current: ShellNavKey | null;
+  trigger: RefObject<HTMLButtonElement | null>;
+  onFeedback: () => void;
+}>) {
+  const status = useContext(DesktopHealth);
+  const { soundKey, railKeys } = useHeaderExtras();
+  const [panel, setPanel] = useState<"sound" | "service" | null>(null);
+  useShellAction("openSound", () => setPanel("sound"));
+  useShellAction("openMore", () => {
+    trigger.current?.focus({ preventScroll: true });
+    trigger.current?.click();
+  });
+  return <>
     <BlastMenu
       anchored
       className={clsx(styles.menu, styles.moreMenu)}
       label="More"
       placement={moreMenuPlacement}
-      trigger={<BlastMenuTrigger aria-label="More" title="More" className={styles.navItem} data-current={isMoreTool(current) || undefined}><DotsIcon /></BlastMenuTrigger>}
+      trigger={<BlastMenuTrigger render={<BoardAction ref={trigger} surface="navigation" />} data-more-navigation="" aria-keyshortcuts={railKeys && keyShortcuts(railKeys.more)} aria-label="More" title="More" className={styles.navItem} data-current={isMoreTool(current) || undefined}><DotsIcon /></BlastMenuTrigger>}
     >
       {MORE_TOOLS.map(({ href, Icon, item, label }) => (
         <BlastMenuLinkItem closeOnClick aria-current={current === item ? "page" : undefined} className={styles.mitem} key={href} render={<Link href={href} prefetch={false} />}>
@@ -419,6 +436,15 @@ function RailMore({ current }: Readonly<{ current: ShellNavKey | null }>) {
           {label}
         </BlastMenuLinkItem>
       ))}
+      <BlastMenuItem className={styles.mitem} aria-haspopup="dialog" aria-keyshortcuts={soundKey && keyShortcuts(soundKey)} onClick={() => setPanel("sound")}>
+        <SoundIcon />Sound
+      </BlastMenuItem>
+      {status && <BlastMenuItem className={styles.mitem} aria-haspopup="dialog" aria-label={"Service status: " + status.label} onClick={() => setPanel("service")}>
+        <StatusIcon pending={status.pending} tone={status.tone} />Service status
+      </BlastMenuItem>}
+      <BlastMenuItem className={styles.mitem} aria-haspopup="dialog" onClick={onFeedback}>
+        <PencilIcon />Send feedback
+      </BlastMenuItem>
       {[
         { href: SITE_DOCS_URL, label: "Docs", Icon: DocsIcon },
         { href: SITE_MAP_URL, label: "How Blast works", Icon: MapIcon },
@@ -430,29 +456,18 @@ function RailMore({ current }: Readonly<{ current: ShellNavKey | null }>) {
         </BlastMenuLinkItem>
       ))}
     </BlastMenu>
-  );
+    <AudioMenu profile={{ open: panel === "sound", onOpenChange: next => setPanel(next ? "sound" : null), trigger }} />
+    {status && <KitDialog open={panel === "service"} onOpenChange={next => setPanel(next ? "service" : null)}>
+      <KitDialogPopup finalFocus={trigger}>
+        <KitDialogHeader title="Service status" />
+        <StatusDetails status={status} />
+      </KitDialogPopup>
+    </KitDialog>}
+  </>;
 }
 
 function moreMenuPlacement(): BlastMenuPlacement {
   return { side: "right", align: "start", sideOffset: 12, alignOffset: -6, avoid: "shift", originX: "0px" };
-}
-
-function DockActions({ onFeedback }: Readonly<{ onFeedback: () => void }>) {
-  const appearance = useContext(HomeAppearanceMenu);
-  const { onHotkeys, railKeys } = useHeaderExtras();
-  return <>
-    {onHotkeys && <DockButton aria-label="Hotkeys" title="Keyboard shortcuts" aria-haspopup="dialog"
-      aria-keyshortcuts={railKeys?.help ? keyShortcuts(railKeys.help) : undefined} size="sm" tone="muted" onClick={onHotkeys}>
-      <KeyboardIcon />
-    </DockButton>}
-    <DockButton aria-label="Send feedback" title="Send feedback" aria-haspopup="dialog" size="sm" tone="muted" onClick={onFeedback}>
-      <PencilIcon />
-    </DockButton>
-    {appearance && <DockButton aria-label="Theme" title="Theme" aria-haspopup="dialog" size="sm" tone="muted" onClick={() => appearance("theme")}>
-      <MoonIcon className={styles.themeMoon} />
-      <SunIcon className={styles.themeSun} />
-    </DockButton>}
-  </>;
 }
 
 function shellHeaderViewer({
@@ -522,7 +537,6 @@ function ShellFrame({
   homeHeader = false,
   phoneChrome,
   desktopHeader,
-  desktopDock,
   currentItem,
   overlays,
   children,
@@ -552,21 +566,24 @@ function ShellFrame({
   const home = homeOverride ?? isHomePath(pathname);
   const noAside = pageHidesAside(pathname, home, aside);
   const [missingPage, setMissingPage] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const current = activeNavItem(missingPage, currentItem, pathname, viewer);
   const { account, ownProfile, phoneLoading, guest } = shellHeaderViewer({ viewer, signedIn, viewerLoading, headerActions, signInHref });
 
-  // Search shortcut: `/`.
+  // Desktop Home handles its own remappable search shortcut.
+  const homeKeys = useHeaderExtras().railKeys;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const action = shortcutFor(event, isEditable(event.target) ? event.target : null, dialogOpen());
+      if (homeKeys) return;
+      const action = shortcutFor(event, isEditable(event.target) ? event.target : null, shortcutBlocked(event.target));
       if (!action) return;
       event.preventDefault();
       run(action);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [run]);
+  }, [homeKeys, run]);
 
   const logOut = () => {
     if (!onSignOut) return;
@@ -581,20 +598,19 @@ function ShellFrame({
 
   return (
     <HomeAppearance active>
-    <HomeDockTools value={<>
-      {desktopDock}
-      <DockActions onFeedback={() => setFeedbackOpen(true)} />
+    <DesktopNotifications value={
       <NotificationsIconLink
+        hotkey={homeKeys?.notifications}
         count={unreadCount}
         subscribeArrivals={subscribeNotificationArrivals}
         current={current === "alerts"}
         href={notificationsHref}
         onAction={runOr("openNotifications")}
       />
-    </>}>
+    }>
       <div className={styles.shell} {...shellStateAttributes(Boolean(account), navigated)} {...shellRouteAttributes(pathname, home, homeHeader, noAside)}>
         <nav aria-label="Primary" className={styles.rail} data-shell-rail="">
-          <RailPlaces current={current} onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />
+          <RailPlaces moreRef={moreRef} onFeedback={() => setFeedbackOpen(true)} current={current} onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />
         </nav>
 
         {homeHeader && <StreamingHomeHeader onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />}
@@ -674,8 +690,8 @@ function ShellFrame({
       >
         {accountMenuItems?.(() => accountMenu.close())}
       </AccountMenu>}
-    </HomeDockTools>
-      <FeedbackSheet open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+    </DesktopNotifications>
+      <FeedbackSheet finalFocus={moreRef} open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       {overlays}
     </HomeAppearance>
   );
@@ -744,22 +760,23 @@ function TopbarAccount({ profileRef, handle, loading, signedIn, stable, signingI
   );
 }
 
-function RailItem({ item, label, href, icon, current }: Readonly<{ item: ShellNavKey; label: string; href: string; icon: ReactNode; current: ShellNavKey | null }>) {
+function RailItem({ item, label, href, icon, current, hotkey }: Readonly<{ hotkey?: string; item: ShellNavKey; label: string; href: string; icon: ReactNode; current: ShellNavKey | null }>) {
   return (
-    <Link aria-current={current === item ? "page" : undefined} aria-label={label} title={label} className={styles.navItem} href={href} prefetch={item === "home" && current !== "home" ? true : undefined}>
+    <Link aria-current={current === item ? "page" : undefined} aria-keyshortcuts={hotkey && keyShortcuts(hotkey)} aria-label={label} title={label} className={styles.navItem} href={href} prefetch={item === "home" && current !== "home" ? true : undefined}>
       {icon}
     </Link>
   );
 }
 
 function NotificationsIconLink({
+  hotkey,
   href,
   count,
   current,
   onAction,
   subscribeArrivals,
   visible = true,
-}: Readonly<{ href: string | null; count: number; current: boolean; onAction: () => void; subscribeArrivals?: SubscribeNotificationArrivals; visible?: boolean }>) {
+}: Readonly<{ hotkey?: string; href: string | null; count: number; current: boolean; onAction: () => void; subscribeArrivals?: SubscribeNotificationArrivals; visible?: boolean }>) {
   const halo = useRef<HTMLSpanElement>(null);
   const badgeRef = useRef<HTMLElement>(null);
   useNotificationFeedback(visible ? subscribeArrivals : undefined, halo, badgeRef);
@@ -780,6 +797,7 @@ function NotificationsIconLink({
     <IconButtonLink
       aria-current={current ? "page" : undefined}
       aria-label={label}
+      aria-keyshortcuts={hotkey && keyShortcuts(hotkey)}
       className={styles.nb}
       href={href}
       size="chip"

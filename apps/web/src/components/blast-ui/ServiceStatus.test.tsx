@@ -51,7 +51,7 @@ test("More entries share a probe with warnings that appear only for a confirmed 
   }
 });
 
-test("the corner dot always shows, names itself without a label and draws no ? when unknown", async (t) => {
+test("the dock stays quiet while healthy and names an unavailable status", async (t) => {
   const client = createTestQueryClient();
   let ok = true;
   t.mock.method(globalThis, "fetch", async () => ok
@@ -66,15 +66,14 @@ test("the corner dot always shows, names itself without a label and draws no ? w
     client.clear();
     container.remove();
   });
-  await act(async () => root.render(withQueryClient(client, <ServiceStatus corner />)));
+  await act(async () => root.render(withQueryClient(client, <ServiceStatus dock />)));
   await act(async () => settleQueries(client));
   const trigger = () => container.querySelector("button");
-  assert.equal(trigger()?.getAttribute("aria-label"), "Service status: Services online", "healthy, the corner still shows its dot");
-  assert.equal(trigger()?.textContent, "", "no visible label beside the dot");
+  assert.equal(trigger(), null);
   ok = false;
   await act(async () => { await client.refetchQueries({ queryKey: ["service-health"] }); await settleQueries(client); });
   assert.equal(trigger()?.getAttribute("aria-label"), "Service status: Status unavailable");
-  assert.equal(trigger()?.textContent, "", "unknown is a hollow ring, not a second ?");
+  assert.equal(trigger()?.textContent, "Status unavailable");
 });
 
 test("a disruption says what the user will notice, not a raw state", () => {
@@ -142,7 +141,7 @@ test("a poll's answer becomes the three values a row shows", async (t) => {
   assert.match(rows.you, /^\d+ ms$/, "the reader's own trip is measured here, not sent by the server");
 });
 
-test("the Home dot reflects delayed prices independently of the services check", async (t) => {
+test("the trading dock announces delayed prices independently of the services check", async (t) => {
   const client = createTestQueryClient();
   let ok = true;
   t.mock.method(globalThis, "fetch", async () => ok
@@ -157,7 +156,7 @@ test("the Home dot reflects delayed prices independently of the services check",
     container.remove();
   });
   async function show(prices: PriceStatus) {
-    await act(async () => root.render(withQueryClient(client, <ServiceStatus corner prices={prices} />)));
+    await act(async () => root.render(withQueryClient(client, <ServiceStatus dock prices={prices} />)));
     await act(async () => settleQueries(client));
     return container.querySelector("button")!;
   }
@@ -168,11 +167,12 @@ test("the Home dot reflects delayed prices independently of the services check",
     const trigger = await show(prices);
     assert.ok(trigger.querySelector('[data-tone="degraded"]'), prices);
     assert.match(trigger.getAttribute("aria-label")!, /prices may be delayed|last available launches/i);
-    assert.equal(trigger.textContent, "!", "no warning text next to the dot");
+    assert.equal(trigger.textContent, prices === "Last available" ? "Stale launches" : "Prices delayed");
+    assert.equal(announcement.textContent, trigger.getAttribute("aria-label")?.slice("Service status: ".length));
   }
-  assert.ok((await show("Recovered")).querySelector('[data-tone="healthy"]'));
+  assert.equal(await show("Recovered"), null);
   assert.equal(announcement.textContent, "Prices live");
-  assert.ok((await show("Live")).querySelector('[data-tone="healthy"]'));
+  assert.equal(await show("Live"), null);
   ok = false;
   await act(async () => { await client.refetchQueries({ queryKey: ["service-health"] }); await settleQueries(client); });
   assert.ok((await show("Reconnecting")).querySelector('[data-tone="degraded"]'));

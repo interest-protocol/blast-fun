@@ -261,8 +261,7 @@ for (const theme of ["dark", "light"] as const) {
 
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });
-    const dock = page.locator('footer[aria-label="Trading dock"]');
-    await dock.getByRole("button", { name: "Hotkeys" }).click();
+    await page.keyboard.press("?");
     const hotkeys = page.getByRole("dialog", { name: "Hotkeys" });
     await settled(hotkeys);
     const reference = await glassOf(hotkeys);
@@ -271,7 +270,8 @@ for (const theme of ["dark", "light"] as const) {
     await page.keyboard.press("Escape");
     await hotkeys.waitFor({ state: "hidden" });
 
-    await dock.getByRole("button", { name: "Send feedback" }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Send feedback" }).click();
     const feedback = page.getByRole("dialog", { name: "Send feedback" });
     await settled(feedback);
     assert.deepEqual(await glassOf(feedback), reference);
@@ -334,7 +334,8 @@ for (const frame of ["desktop", "phone"] as const) {
       await page.locator("[data-header-profile]:visible").click();
       await page.getByText("Theme", { exact: true }).click();
     } else {
-      await page.getByRole("button", { name: "Theme", exact: true }).click();
+      await page.getByRole("button", { name: "Home settings" }).click();
+      await page.getByRole("menuitem", { name: "Theme", exact: true }).click();
     }
     const options = page.locator("[data-swatch]");
     await options.first().waitFor();

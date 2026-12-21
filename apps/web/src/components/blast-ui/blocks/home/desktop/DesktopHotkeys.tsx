@@ -12,7 +12,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "../../../kit/KitDialog.tsx";
 import styles from "./DesktopHotkeys.module.css";
 import { DESKTOP_TAB_ORDER, type DesktopHomeTab } from "./desktop-tabs.ts";
-import { DEFAULT_HOTKEYS, HOME_ACTIONS, hotkeyName, hotkeyOf, hotkeysChanged, keysInOrder, setHotkey, type HomeAction, type HomeHotkeys, type HotkeyId } from "./hotkeys.ts";
+import { DEFAULT_HOTKEYS, HOME_CONTROLS, HOME_NAVIGATION, hotkeyName, hotkeyOf, hotkeysChanged, keysInOrder, setHotkey, type HomeAction, type HomeHotkeys, type HotkeyId } from "./hotkeys.ts";
 import keyStyles from "./key-capture.module.css";
 
 export type DesktopHotkeysProps = Readonly<{
@@ -21,7 +21,7 @@ export type DesktopHotkeysProps = Readonly<{
   tabOrder: readonly DesktopHomeTab[];
   /** The keys after a change or Reset; the screen keeps them (the board saves "blast.keys"). */
   onChange: (keys: HomeHotkeys) => void;
-  /** Actions the screen does not offer yet (Blast mode): their rows stay out; their keys still clash. */
+  /** Actions unavailable in this session: their rows stay out; their keys still clash. */
   hidden?: readonly HomeAction[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -29,7 +29,7 @@ export type DesktopHotkeysProps = Readonly<{
 
 /**
  * Desktop Home's Hotkeys: every key Home answers to, each one changeable in place (press its chip,
- * then a key; Escape cancels), and Reset. Opened from the rail, Search or `?`.
+ * then a key; Escape cancels), and Reset. Opened from settings, Search or `?`.
  */
 export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysProps }>) {
   const { keys, tabOrder, onChange, hidden = [] } = hotkeys;
@@ -79,9 +79,11 @@ export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysPr
   const resetKeys = { ...DEFAULT_HOTKEYS, tabs: keysInOrder(DESKTOP_TAB_ORDER, tabOrder, DEFAULT_HOTKEYS.tabs) };
   const canReset = hotkeysChanged(keys, resetKeys);
   const off = new Set(hidden);
+  const actionRows = (actions: readonly HomeAction[]) => actions.filter(action => !off.has(action)).map((action): HotkeyId => `a:${action}`);
   const groups: readonly Readonly<{ title: string; rows: readonly HotkeyId[] }>[] = [
-    { title: "Home", rows: HOME_ACTIONS.filter((action) => !off.has(action)).map((action): HotkeyId => `a:${action}`) },
     { title: "Tabs", rows: tabOrder.map((tab): HotkeyId => `t:${tab}`) },
+    { title: "Navigation", rows: actionRows(HOME_NAVIGATION) },
+    { title: "Actions", rows: actionRows(HOME_CONTROLS) },
   ];
 
   return (
@@ -106,7 +108,7 @@ export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysPr
               <span className="ky-gh" id={`${uid}-g${index}`}>{group.title}</span>
               <ul aria-labelledby={`${uid}-g${index}`} className={clsx("tb-list", styles.hotkeysList)}>
                 {group.rows.map((id) => {
-                  const name = hotkeyName(id);
+                  const name = id === "a:account" && off.has("pay") ? "Home settings" : hotkeyName(id);
                   const key = hotkeyOf(keys, id);
                   const edit = editing === id;
                   const errId = `${uid}-e-${id.replace(":", "-")}`;
@@ -129,6 +131,7 @@ export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysPr
             </ul>
           </div>
         ))}
+        <span className={styles.menuKeys}>Menus · ↑ ↓ Move · Enter Select · Esc Close</span>
         <span className="vh" role="status">{message}</span>
       </KitDialogPopup>
     </KitDialog>
