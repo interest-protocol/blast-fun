@@ -1720,6 +1720,16 @@ A presale vault's fee rewards.
 | `coin-shared-rewards` | Creator and holders | both |
 | `coin-creator-rewards` | Creator only | both |
 
+### WalletTiers
+
+[blocks/coin/WalletTiers.tsx](blocks/coin/WalletTiers.tsx) · examples [blocks/coin/WalletTiers.example.tsx](blocks/coin/WalletTiers.example.tsx) · `/dev/ui#blocks/coin/WalletTiers`
+
+Keep the diagram legible at phone width.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `wallet-tiers` | Wallet layers · shared first funder and unavailable balance | both |
+
 ### wallet-concepts
 
 [blocks/coin/wallet-concepts.tsx](blocks/coin/wallet-concepts.tsx) · examples [blocks/coin/wallet-concepts.example.tsx](blocks/coin/wallet-concepts.example.tsx) · `/dev/ui#blocks/coin/wallet-concepts`

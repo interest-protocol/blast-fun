@@ -1429,27 +1429,17 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
     return { cluster: openCluster, link, units };
   }, [openCluster, openMedium, openWallet, selection, shown, units]);
 
-  const group = openCluster ?? openMedium;
-  const scope = group ? group.members.slice().sort().join("/") : openWallet?.address ?? "global";
-  const [modes, setModes] = useState<Record<string, boolean>>({});
-  const [depths, setDepths] = useState<Record<string, Layers>>({});
-  const expanded = modes[scope] ?? Boolean(group);
-  const canTrace = !openWallet?.service && shown.holders.length > 0;
-  const trigger = canTrace && <KitButton size="sm" variant="line" onClick={() => setModes({ ...modes, [scope]: !expanded })}>
-    {expanded ? (group ? "Holders only" : "Bubble map") : "Map layers"}
-  </KitButton>;
-  const key = shown.coin + ":" + scope;
-  const roots = group?.members ?? (openWallet ? [openWallet.address] : globalRoots(shown));
-  const layers = depths[key] ?? DEFAULT_LAYERS;
+  const group = openCluster ?? openMedium ?? focus?.cluster ?? null;
+  const settings = useLayers(shown, group, openWallet);
 
   return <div className={styles.frame}><div className={styles.view}>
     <Headline links={shown} updatedAt={updatedAt}>
       {openCluster || openMedium || openWallet ? <BackButton label={backLabel(shown, openMedium, listTab)} focus={focusBack} onBack={back} /> : null}
     </Headline>
-    {expanded && canTrace ? <TrailView key={key} links={shown} units={units} names={names} dev={dev} roots={roots} group={group}
-      layers={layers} change={next => setDepths({ ...depths, [key]: next })} trigger={trigger} mapColumn={mapColumn} side={side} /> : <>
+    {settings.expanded ? <TrailView key={settings.scope} links={shown} units={units} names={names} dev={dev} group={group}
+      {...settings} mapColumn={mapColumn} side={side} /> : <>
     <div ref={mapColumn} className={styles.mapColumn}>
-      {trigger ? <div className={styles.layerButton}>{trigger}</div> : null}
+      {settings.trigger && <div className={styles.layerButton}>{settings.trigger}</div>}
       <BubbleMap key={focus ? focus.cluster.members[0] : "overview"} links={shown} placed={placed} series={series} names={names} dev={dev} fresh={fresh} onBusy={onBusy}
         focus={focus} selectedWallet={openWallet?.address ?? selectedMember(selection, openCluster ?? openMedium) ?? null}
         selectedMembers={openMedium ? new Set(openMedium.members) : null} onSelect={choose} />
@@ -1463,6 +1453,23 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
     </div>
     </>}
   </div></div>;
+}
+
+function useLayers(shown: CoinLinks, group: HolderCluster | MediumGroup | null, openWallet: LinkedHolder | null) {
+  const scope = group ? group.members.slice().sort().join("/") : openWallet?.address ?? "global";
+  const key = shown.coin + ":" + scope;
+  const [modes, setModes] = useState<Record<string, boolean>>({});
+  const [depths, setDepths] = useState<Record<string, Layers>>({});
+  const expanded = modes[key] ?? Boolean(group);
+  const canTrace = !openWallet?.service && shown.holders.length > 0;
+  const trigger = canTrace && <KitButton size="sm" variant="line" onClick={() => setModes({ ...modes, [key]: !expanded })}>
+    {expanded ? (group ? "Holders only" : "Bubble map") : "Map layers"}
+  </KitButton>;
+  const roots = group?.members ?? (openWallet ? [openWallet.address] : globalRoots(shown));
+  const layers = depths[key] ?? DEFAULT_LAYERS;
+
+  const change = (next: Layers) => setDepths({ ...depths, [key]: next });
+  return { scope: key, expanded: expanded && canTrace, layers, trigger, roots, change };
 }
 
 function globalRoots(links: CoinLinks) {
@@ -1537,9 +1544,7 @@ function TrailDetail({ links, units, names, dev, member, onMember, view, focus, 
       {member && member !== center && <KitButton size="sm" variant="line" onClick={() => focus(member)}>Trace wallet</KitButton>}
     </div>
     <Balances links={links} group={view} trail={view} units={units} names={names} dev={dev} member={member} onMember={onMember} />
-    {group && !center && "grade" in group ? <p className={styles.note}>Original holders sold {soldFact(group.soldBps)} of purchases</p> : null}
-    {group && !center && "relation" in group && !directReceipt(group, links)
-      ? <p className={styles.relation}>{relationSentence(group, names, dev, null)}</p> : null}
+    {!center && group && <TrailContext group={group} names={names} dev={dev} units={units} />}
     <section className={styles.part}>
       <h4 className={styles.partHead}>{member ? "Activity · " + (names.get(member) ?? holderAddress(member)) : "Transfers"}</h4>
       {!visible.length && !view.loading && <p className={styles.note}>No transfers found in these layers.</p>}
@@ -1548,6 +1553,16 @@ function TrailDetail({ links, units, names, dev, member, onMember, view, focus, 
           direction={member && row.kind !== "funded" ? memberDirection(row, member) : null} on={false} />)}
       </ul>
     </section>
-    {group && !center ? <Incoming links={links} group={group} units={units} names={names} dev={dev} member={member} /> : null}
+    {group && !center ? <Incoming links={links} group={{ ...group, members: view.members }} units={units} names={names} dev={dev} member={member} /> : null}
   </div>;
+}
+
+function TrailContext({ group, names, dev, units }: Pick<GroupProps, "names" | "dev" | "units"> & { group: HolderCluster | MediumGroup }) {
+  if ("relation" in group) {
+    if (group.relation === "one_way_transfer" || group.relation === "unvalued_transfer") return null;
+    return <p className={styles.relation}>{relationSentence(group, names, dev, null)}</p>;
+  }
+  const bought = units.decimals === null ? null : atomsValue(group.boughtMeme, units.decimals);
+  if (!bought) return null;
+  return <p className={styles.note}>Original holders bought {smallQty(bought)} {units.symbol} · Sold {soldFact(group.soldBps)}</p>;
 }

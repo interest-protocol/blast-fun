@@ -22,10 +22,10 @@
 .line { stroke: var(--ink-2); stroke-width: .09375rem; stroke-dasharray: 4 4; }
 .line[data-strong] { stroke-dasharray: none; stroke-width: .15625rem; }
 .arrow { fill: var(--ink-2); }
-.node { cursor: pointer; }
+.hit { inline-size: 100%; block-size: 100%; cursor: pointer; }
 .disc { fill: var(--muted); }
 .disc[data-core] { fill: var(--series-1); }
-.node:is(:focus-visible, [aria-pressed=true]) .disc { stroke: var(--ink); stroke-width: .1875rem; }
+.node:is(:focus-within, [data-active]) .disc { stroke: var(--ink); stroke-width: .1875rem; }
 @media (hover: hover) {
   .node:hover .disc { stroke: var(--ink); stroke-width: .125rem; }
 }

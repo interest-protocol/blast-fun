@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { holderAddress } from "./holder-address.ts";
 import { share } from "./distribution-model.ts";
@@ -31,17 +32,22 @@ function diagram(view: View, selected?: string) {
     .filter(band => band.members.length);
   const points = new Map<string, Point>();
   for (const [index, { tier, members }] of bands.entries()) {
-    const visible = members.slice(0, 3);
-    if (selected && members.indexOf(selected) >= 2 && members.length > 3) visible[1] = selected;
-    const spread = visible.length === 2 ? 214 : 114;
-    for (const [slot, address] of visible.entries()) {
-      const x = 180 + (slot - (visible.length - 1) / 2) * spread;
-      const more = slot === 2 && members.length > 3 ? members.length - 2 : 0;
-      const r = tier === 0 ? 34 : 27;
-      points.set(more ? "more" + tier : address, { x, y: index * ROW + 66, r, address, tier, more });
+    for (const point of bandPoints(tier, members, index, selected)) {
+      points.set(point.more ? "more" + tier : point.address, point);
     }
   }
   return { points, height: bands.length * ROW };
+}
+
+function bandPoints(tier: Tier, members: string[], index: number, selected?: string) {
+  const visible = members.slice(0, 3);
+  if (selected && members.indexOf(selected) >= 2 && members.length > 3) visible[1] = selected;
+  const spread = visible.length === 2 ? 214 : 114;
+  return visible.map((address, slot) => ({
+    x: 180 + (slot - (visible.length - 1) / 2) * spread,
+    y: index * ROW + 66, r: tier === 0 ? 34 : 27, address, tier,
+    more: slot === 2 && members.length > 3 ? members.length - 2 : 0,
+  }));
 }
 
 function arrow(a: Point, b: Point) {
@@ -82,7 +88,7 @@ export function WalletTiers({ view, links, dev, selected, select, amount }: Prop
   const id = useId().replace(/[^a-z0-9]/gi, "");
   const { points, height } = diagram(view, selected);
   const edges = connections(view, points);
-  const labels = new Set<number>();
+
   return <div className={styles.well}>
     <svg viewBox={`0 0 360 ${height}`} role="group" aria-label="Wallet connections by layer">
       <defs>
@@ -98,9 +104,8 @@ export function WalletTiers({ view, links, dev, selected, select, amount }: Prop
         markerStart={strong ? `url(#${id})` : undefined} markerEnd={`url(#${id})`} />)}
       {edges.map(({ a, b, row, strong, key }) => {
         const y = (a.y + b.y) / 2;
-        if (labels.has(y) || Math.abs(a.y - b.y) > ROW || (a.y === b.y && Math.abs(a.x - b.x) !== 214)) return null;
+        if (Math.abs(a.y - b.y) > ROW || (a.y === b.y && Math.abs(a.x - b.x) !== 214)) return null;
         if (edges.filter(edge => edge.a.y + edge.b.y === y * 2).length > 1) return null;
-        labels.add(y);
         return <text key={key} className={styles.amount} x={180} y={a.y === b.y ? y - 10 : y + 9}>{strong ? "Both ways" : amount(row)}</text>;
       })}
       {[...points.values()].map(point => <TierBubble key={point.more ? "more" + point.tier : point.address}
@@ -117,14 +122,15 @@ function TierBubble({ point, view, links, dev, selected, select, light }: Omit<P
   const role = address === dev ? "DEV" : tierLabel(tier, view.rows.some(row => row.from === address && row.observed));
   const activate = () => select(selected === address ? undefined : address);
   if (more) return <g><circle cx={x} cy={y} r={r} className={styles.more} /><text x={x} y={y + 5}>+{more}</text></g>;
-  return <g role="button" className={styles.node} tabIndex={0} aria-label={role + " " + label}
-    aria-pressed={selected === address} onClick={activate} onKeyDown={event => {
-      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); activate(); }
-    }}>
+  return <g className={styles.node} data-active={selected === address || undefined}>
     <circle cx={x} cy={y} r={r} className={styles.disc} data-core={tier === 0 || undefined} />
     <circle cx={x} cy={y} r={r} fill={`url(#${light})`} />
     <text className={styles.label} x={x} y={y - r - 10}>{role}</text>
     <text className={styles.percent} x={x} y={y + 5}>{value === undefined ? "—" : share(value, links.liveSupply)}</text>
     <text className={styles.label} x={x} y={y + r + 18}>{label}</text>
+    <foreignObject x={x - 54} y={y - 56} width={108} height={112}>
+      <BoardAction surface="plain" className={styles.hit} aria-label={role + " " + label}
+        aria-pressed={selected === address} onClick={activate} />
+    </foreignObject>
   </g>;
 }

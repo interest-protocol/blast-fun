@@ -60,16 +60,12 @@ export function sends(row: Flow) {
 
 /** Walk separately in each direction. A funder's other payees are not the selected wallet's recipients. */
 function walk(tiers: Map<string, Tier>, roots: string[], rows: Flow[], upstream: boolean, depth: Depth) {
+  const eligible = rows.filter(row => upstream ? row.kind === "funded" : sends(row));
   let frontier = new Set(roots);
   for (let hop = 1; hop <= Number(depth); hop++) {
-    const next = new Set<string>();
-    for (const row of rows) {
-      if (upstream ? row.kind !== "funded" : !sends(row)) continue;
-      const start = upstream ? row.to : row.from;
-      const end = upstream ? row.from : row.to;
-      if (!frontier.has(start)) continue;
-      next.add(end);
-      if (!tiers.has(end) || Math.abs(tiers.get(end)!) > hop) tiers.set(end, (upstream ? -hop : hop) as Tier);
+    const next = new Set(eligible.filter(row => frontier.has(upstream ? row.to : row.from)).map(row => upstream ? row.from : row.to));
+    for (const end of next) {
+      if (Math.abs(tiers.get(end) ?? Infinity) > hop) tiers.set(end, (upstream ? -hop : hop) as Tier);
     }
     frontier = next;
   }
