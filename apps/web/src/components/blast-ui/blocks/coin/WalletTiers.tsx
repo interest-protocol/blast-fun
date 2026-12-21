@@ -94,7 +94,7 @@ function connections(view: View, points: Map<string, Point>) {
 }
 
 function tierLabel(tier: Tier, observed: boolean) {
-  if (tier === 0) return "Group";
+  if (tier === 0) return "Holder";
   if (tier < 0) return observed ? "Earlier sender" : tier === -1 ? "First funder" : "Funder · 2";
   return tier === 1 ? "Recipient" : "Recipient · 2";
 }
@@ -140,6 +140,10 @@ export function WalletTiers({ view, links, dev, selected, select, amount, previo
   </div>;
 }
 
+function countPayments(rows: Flow[]) {
+  return rows.reduce((sum, row) => sum + row.count, 0) + " payments";
+}
+
 function paymentLabel(view: View, point: Point, amount: Props["amount"], points: Map<string, Point>) {
   const { address, tier } = point;
   if (!tier) return null;
@@ -150,13 +154,24 @@ function paymentLabel(view: View, point: Point, amount: Props["amount"], points:
   if (!first) return null;
   const parent = tier < 0 ? first.to : first.from;
   const connected = points.has(parent) && Math.abs(tier - view.tiers.get(parent)!) === 1;
-  const label = rows.length > 1 ? rows.length + " payments" : amount(first);
+  const funding = tier < 0 && first.firstFunding !== undefined ? { ...first, amount: first.firstFunding } : first;
+  const label = rows.length > 1 ? countPayments(rows) : amount(funding);
   return { label, native: first.coinType === SUI, via: connected ? null : (tier < 0 ? "To " : "From ") + holderAddress(parent).slice(0, 6) };
+}
+
+function holderRole(address: string, view: View) {
+  const within = view.rows.filter(row => sends(row) && view.tiers.get(row.from) === 0 && view.tiers.get(row.to) === 0);
+  const sent = within.some(row => row.from === address);
+  const received = within.some(row => row.to === address);
+  if (received && !sent) return "Recipient";
+  if (sent && !received) return "Sender";
+  return "Holder";
 }
 
 function bubbleRole(point: Point, view: View, dev: string | null) {
   if (point.address === dev) return "DEV";
   if (point.tier === 0 && point.single) return "This wallet";
+  if (point.tier === 0) return holderRole(point.address, view);
   return tierLabel(point.tier, view.rows.some(row => row.from === point.address && row.observed));
 }
 

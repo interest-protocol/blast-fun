@@ -1549,7 +1549,7 @@ function trailSummary(view: ActiveTrail, layers: Layers) {
     layers.funding === "2" && !tiers.has(-2) && "No earlier funder found.",
     layers.sent === "2" && !tiers.has(2) && "No further recipients found.",
   ].filter(Boolean).join(" ");
-  return empty || (layers.sent !== "0" ? "Recent payments and indexed transfers." : null);
+  return empty;
 }
 
 function TrailDetail({ links, units, names, dev, member, onMember, view, focus, center, group }: GroupProps & Readonly<{
@@ -1568,7 +1568,7 @@ function TrailDetail({ links, units, names, dev, member, onMember, view, focus, 
     <Balances links={links} group={view} trail={view} units={units} names={names} dev={dev} member={member} onMember={onMember} />
     {!center && group && <TrailContext group={group} names={names} dev={dev} units={units} />}
     <section className={styles.part}>
-      <h4 className={styles.partHead}>{member ? "Activity · " + (names.get(member) ?? holderAddress(member)) : "Transfers"}</h4>
+      <h4 className={styles.partHead}>{member ? "Activity · " + (names.get(member) ?? holderAddress(member)) : "Recorded transfers"}</h4>
       {!visible.length && !via.length && !view.loading && <p className={styles.note}>No transfers found in these layers.</p>}
       <ul className={styles.evidence} aria-label="Connection evidence">
         {legKeys(via).map(({ leg, key }) => <LegItem key={key} member={member} leg={leg} units={units} links={links} names={names} dev={dev} />)}
