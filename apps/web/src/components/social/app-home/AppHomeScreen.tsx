@@ -38,7 +38,7 @@ export type AppHomeScreenProps = Readonly<{
   trading: boolean;
 }>;
 
-function HomeReceiptDock() {
+function HomeReceiptDock({ launches }: Readonly<{ launches: boolean }>) {
   const dock = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const outlet = dock.current;
@@ -56,7 +56,7 @@ function HomeReceiptDock() {
       shell.removeAttribute("data-top-receipt");
     };
   }, []);
-  return <div className={styles.receiptDock} ref={dock}><KitToaster /></div>;
+  return <div className={styles.receiptDock} ref={dock}><KitToaster offset={76} phoneOffset={launches ? 144 : 84} /></div>;
 }
 
 /**
@@ -94,7 +94,7 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
     </Activity>
   );
   return <HomeQuickBuy ref={buy} store={home.quickBuys}>
-    <HomeReceiptDock />
+    <HomeReceiptDock launches={home.tab === "launches"} />
     <HomeDisplay value={{
       open: displayOpen, setOpen: setDisplayOpen,
       focus: Boolean(prefs.focus), top: Boolean(prefs.top),

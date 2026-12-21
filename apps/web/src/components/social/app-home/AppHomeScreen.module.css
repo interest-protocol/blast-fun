@@ -3,6 +3,13 @@
 @media (width > 760px) { .phoneTree { display: none; } }
 @media (max-width: 760px) { .wideTree { display: none; } }
 
+/* The floating stage switch and tab bar both sit above the phone's safe area. */
+@media (max-width: 760px) {
+  .receiptDock :global(.k-toast-dock[data-sonner-toaster][data-y-position="bottom"]) {
+    margin-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
 /* The desktop ticker lives in the shared header, outside the page's wide tree.
    Keep the same space reserved on both layouts while the top receipt is visible. */
 :global([data-blast-ui]):has(.receiptDock :global(.k-toast-dock[data-y-position="top"] [data-sonner-toast]))

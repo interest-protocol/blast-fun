@@ -295,13 +295,15 @@ test("the collapsed expand button precedes the coin stack in DOM order", () => {
   assert.ok(html.indexOf('aria-label="Expand trending coins"') < html.indexOf('aria-label="Your coins"'));
 });
 
-test("the presale catalog and competitions use full width while presale details retain their aside", () => {
-  for (const path of ["/presale", "/competitions", "/competitions/sui-week"]) {
+test("only pages with a populated right rail reserve a desktop column", () => {
+  for (const path of ["/presale", "/competitions", "/competitions/sui-week", "/claims", "/wallet/0x1", "/@kai/followers", "/crew/kai/following", "/p/123", "/sign-in"]) {
     const catalog = shell({ aside: <p>Presale rail</p> }, path);
     assert.match(catalog, /data-no-aside="true"/);
     assert.doesNotMatch(catalog, /Presale rail/);
   }
-  assert.match(shell({ aside: <p>Presale rail</p> }, "/presale/project"), /Presale rail/);
+  for (const path of ["/presale/project", "/create", "/invites"]) {
+    assert.match(shell({ aside: <p>Page rail</p> }, path), /Page rail/);
+  }
 });
 
 test("the avatar is a 36px chip (44px on touch and phones)", async () => {
@@ -315,5 +317,4 @@ test("the public leaderboard has its own rail selection and the full page column
   const page = new JSDOM(shell({}, "/leaderboard")).window.document;
   assert.equal(page.querySelector('nav[aria-label="Primary"] [aria-current="page"]')?.getAttribute("href"), "/leaderboard");
   assert.ok(page.querySelector("[data-no-aside]"));
-  assert.equal(page.querySelector("[data-centered-page]"), null, "Leaderboard uses the same content edges as Presales");
 });

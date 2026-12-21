@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import { filterLaunches, launchEmptyReason, launchFilterUrl } from "./LaunchFilters.tsx";
+import { filterLaunches, launchEmptyReason, launchFilterUrl, launchMembership } from "./LaunchFilters.tsx";
 import { statKey } from "./app-home-live.ts";
 import { largeBuyAccent } from "./use-home-board.ts";
 
@@ -47,4 +47,20 @@ test("only settled, complete personal results explain an empty board", () => {
   assert.equal(launchEmptyReason(held, following, 3, null), null);
   assert.equal(launchEmptyReason(new Set(), undefined, undefined, null), "wallet");
   assert.equal(launchEmptyReason("pending", undefined, undefined, null), null);
+});
+
+test("Positions keeps only the current wallet's visible membership through a refresh", () => {
+  const snapshot = launchMembership(null, "owner", held);
+  assert.ok(snapshot);
+  const refreshing = launchMembership(snapshot, "owner", "pending");
+  assert.equal(refreshing, snapshot);
+  assert.deepEqual(filterLaunches(board, refreshing.keys, following).new, [a]);
+  assert.equal(launchMembership(snapshot, "owner", new Set(held)), snapshot);
+  assert.equal(launchMembership(snapshot, "owner", following)?.keys, following);
+  assert.equal(launchMembership(snapshot, "owner", new Set())?.keys.size, 0);
+  assert.equal(launchMembership(snapshot, "other", "pending"), null);
+  assert.equal(launchMembership(snapshot, null, "pending"), null);
+  assert.equal(launchMembership(snapshot, "owner", "unavailable"), null);
+  assert.equal(launchMembership(snapshot, "owner", undefined), null);
+  assert.equal(launchMembership(null, "owner", "pending"), null);
 });

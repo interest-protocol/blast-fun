@@ -276,8 +276,8 @@
 }
 
 @media not all and (max-width: 760px) {
-  /* Launch centers its own single-column form beside the rail. */
-  [data-blast-ui] [data-centered-page] { --page-max: var(--home-measure); }
+  /* Resolve both limits on the shell. Public reading pages keep their narrower measure. */
+  [data-blast-ui] [data-app-shell] { --page-max: var(--home-measure); --tool-max: var(--page-max); }
 }
 
 @media (max-width: 760px) {

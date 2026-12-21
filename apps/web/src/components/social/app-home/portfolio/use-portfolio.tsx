@@ -274,7 +274,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const coin = held(key);
     if (!coin) return;
     const href = coinPagePath(coin.coin_type);
-    const go = (buy: RowBuy | null) => buy ? tap(buy, { key, href, symbol: coin.symbol, walletAddress: address }, "portfolio") : kitToast({ text: "Quick Buy unavailable. Use Swap." });
+    const go = (buy: RowBuy | null) => buy ? tap(buy, { key, href, symbol: coin.symbol, walletAddress: address }) : kitToast({ text: "Quick Buy unavailable. Use Swap." });
     if (!trading) return;
     const known = planNow(coin);
     if (known) return go(heldBuy(coin, known, quick, balances));

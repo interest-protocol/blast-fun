@@ -12,7 +12,7 @@ import { after, before, type TestContext } from "node:test";
 
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
-import type { SocialExplorer } from "@blast/core/modules/social/contracts/settings.ts";
+import { SOCIAL_EXPLORERS, type SocialExplorer } from "@blast/core/modules/social/contracts/settings.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_LANE_EVENT, homeLaneFrameSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Route } from "playwright-core";
@@ -483,8 +483,8 @@ export async function waitForToast(page: Page, text: RegExp, timeout = 10_000): 
   return { text: (await toast.innerText()).trim(), type: await toast.getAttribute("data-type") };
 }
 
-/** Check the centered toast against the same bytes the wallet was asked to sign. */
-export async function expectTradeReceipt(page: Page, text: RegExp, signed: SignRequest, explorer: SocialExplorer = "suiscan") {
+/** Check the signed bytes against the explorer selected by the stub profile. */
+export async function expectTradeReceipt(page: Page, text: RegExp, signed: SignRequest, explorer: SocialExplorer = SOCIAL_EXPLORERS[0]) {
   const toast = page.locator(".k-toast").filter({ hasText: text }).filter({ visible: true }).last();
   await toast.waitFor({ timeout: 15_000 });
   await toast.locator("[data-coin-mark]").waitFor();

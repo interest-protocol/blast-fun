@@ -1,4 +1,4 @@
-.page { max-inline-size: 54rem; }
+.page { min-inline-size: 0; }
 .groupLabel {
   margin: 0;
   padding: 0.75rem 1rem 0.25rem;

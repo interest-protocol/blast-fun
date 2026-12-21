@@ -31,7 +31,7 @@
 
 /* Home with its right column folded fills the width beside the rail. */
 :global([data-aside="collapsed"]) .shell[data-home] { --lead: 0px; grid-template-columns: var(--rail-track) minmax(0, 1fr) 2.75rem var(--page-gutter); }
-/* Home and the presale catalog use two columns without the right rail: the page takes the whole 1180px. */
+/* Without a sidebar the content spans the workspace between the header gutters. */
 .shell[data-no-aside], :global([data-aside="collapsed"]) .shell[data-no-aside] { grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
 
 .main {

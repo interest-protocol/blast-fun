@@ -42,7 +42,7 @@ import {
 import { MissingPageProvider } from "./shell-missing-page";
 import { LeaderboardIcon, SoundIcon } from "./kit/icons.tsx";
 import { isMoreTool, MORE_TOOLS } from "./more-tools.ts";
-import { AIRDROP_PATH, HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutBlocked, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
+import { HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutBlocked, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { useIdlePreparation, useRoutePush } from "./RouteFeedback.tsx";
 import { CoinPageWalletContext } from "./CoinPageWallet";
@@ -151,9 +151,11 @@ export function AppShell({ renderAvatar, ...props }: AppShellProps) {
   );
 }
 
-/** A profile fills the column itself (the 2026-12-11 board), as do these pages. */
+/** Only routes with content in the parallel @rail slot reserve a desktop column. */
 function pageHidesAside(pathname: string | null, home: boolean, aside: ReactNode): boolean {
-  return pathname === "/launch" || pathname === "/settings" || pathname === "/presale" || pathname === LEADERBOARD_PATH || pathname === "/competitions" || pathname?.startsWith("/competitions/") === true || pathname?.startsWith("/vesting") === true || pathname === AIRDROP_PATH || pathname?.startsWith("/coin/") === true || pathname?.startsWith(NOTIFICATIONS_PATH) === true || profileCallsignOf(pathname ?? "") !== null || (home && aside === null);
+  if (home) return aside === null;
+  if (!pathname || pathname.startsWith("/dev/")) return aside == null;
+  return pathname !== "/create" && pathname !== "/invites" && !pathname.startsWith("/presale/");
 }
 
 function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Readonly<{ hidden: boolean }>) {
@@ -503,11 +505,10 @@ function activeNavItem(missing: boolean, override: AppShellProps["currentItem"],
   return override !== undefined ? override : shellNavKeyFor(pathname, viewer?.callsign ?? null);
 }
 
-function shellRouteAttributes(pathname: string | null, home: boolean, homeHeader: boolean, noAside: boolean) {
+function shellRouteAttributes(home: boolean, homeHeader: boolean, noAside: boolean) {
   return {
     "data-home": home || undefined,
     "data-home-header": homeHeader || undefined,
-    "data-centered-page": pathname === LAUNCH_PATH || undefined,
     "data-no-aside": noAside || undefined,
   };
 }
@@ -608,7 +609,7 @@ function ShellFrame({
         onAction={runOr("openNotifications")}
       />
     }>
-      <div className={styles.shell} {...shellStateAttributes(Boolean(account), navigated)} {...shellRouteAttributes(pathname, home, homeHeader, noAside)}>
+      <div className={styles.shell} data-app-shell="" {...shellStateAttributes(Boolean(account), navigated)} {...shellRouteAttributes(home, homeHeader, noAside)}>
         <nav aria-label="Primary" className={styles.rail} data-shell-rail="">
           <RailPlaces moreRef={moreRef} onFeedback={() => setFeedbackOpen(true)} current={current} onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />
         </nav>

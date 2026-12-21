@@ -97,8 +97,12 @@ test("the shell: a visitor gets the top bar's Sign in, the page in <main>, the s
   const profile = shellAt("/crew/kai", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
   assert.match(profile, /<p>Notice<\/p><div[^>]*id="view"/);
   assert.ok(!profile.includes("<p>Rail</p>"));
-  // Every other route keeps its right column, and what the page lends it.
-  const filled = shellAt("/claims", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
+  // Claims has no rail of its own. A previous page's rail must not take up space.
+  const claims = shellAt("/claims", <SocialShell rail={<p>Rail</p>}>main</SocialShell>);
+  assert.match(claims, /data-no-aside="true"/);
+  assert.doesNotMatch(claims, /<p>Rail<\/p>/);
+  // Invites still uses its right column for the watchlist.
+  const filled = shellAt("/invites", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
   assert.match(filled, /<p>Notice<\/p><div[^>]*id="view"/);
   assert.match(filled, /<aside aria-label="What&#x27;s happening".*<p>Rail<\/p>/s);
 });
