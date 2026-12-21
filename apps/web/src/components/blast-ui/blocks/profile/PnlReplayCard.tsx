@@ -46,10 +46,11 @@ function Footer({ replay }: Readonly<{ replay: PnlReplay }>) {
   </g>;
 }
 
-function Header({ replay }: Readonly<{ replay: PnlReplay }>) {
+function Header({ replay, frame }: FrameProps) {
   const clip = useId();
   const label = replay.coin ? "$" + replay.coin.symbol.replace(/^\$/, "") : "Portfolio";
   const status = replay.kind === "trade" ? replay.status + " position" : replay.status;
+  const showStatus = !replay.sale || frame.x === 1;
   return <g>
     {replay.coin && <>
       <circle cx="39" cy="39" r="17" fill={pnlPaint.tile} />
@@ -59,7 +60,7 @@ function Header({ replay }: Readonly<{ replay: PnlReplay }>) {
       </> : <text x="39" y="45" fontSize="16" fontWeight="800" textAnchor="middle">{[...label.slice(1)][0]?.toUpperCase()}</text>}
     </>}
     <text x={replay.coin ? 65 : 22} y="46" fontSize={fitText(label, 150, 21)} fontWeight="800" letterSpacing="-.035em">{label}</text>
-    <text x="338" y="44" fontSize="13" fontWeight="700" fill={pnlPaint.subtle} textAnchor="end">{status}</text>
+    {showStatus && <text x="338" y="44" fontSize="13" fontWeight="700" fill={pnlPaint.subtle} textAnchor="end">{status}</text>}
   </g>;
 }
 
@@ -214,7 +215,7 @@ export function PnlReplayArt({ replay, progress, fontData }: Readonly<{ replay: 
     fontFamily="Inter, 'Helvetica Neue', Arial, sans-serif" fill={pnlPaint.ink} role="img" aria-label={label}>
     {fontData ? <style>{fontCss(fontData) + "text{font-variant-numeric:tabular-nums}"}</style> : null}
     <rect width={REPLAY_W} height={REPLAY_H} fill={pnlPaint.canvas} />
-    <Header replay={replay} />
+    <Header replay={replay} frame={frame} />
     <Figures replay={replay} frame={frame} />
     {replay.line.length > 1 ? <Chart replay={replay} frame={frame} /> : <ReceiptBars replay={replay} frame={frame} />}
     <Footer replay={replay} />
