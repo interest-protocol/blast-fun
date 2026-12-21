@@ -72,20 +72,32 @@ test("desktop: a missing daily change leaves the market cap on its baseline", as
   const quote = page.locator('.lr2 [data-cap][data-change="true"]').first();
   await quote.waitFor();
   // Compare identical figures in the same lane without waiting for a particular live tick.
-  const shift = await quote.evaluate(node => {
+  const shifts = await quote.evaluate(node => {
     const cap = node.querySelector(".lr-mc")!;
     const change = node.querySelector(".k-delta")!;
-    const top = cap.getBoundingClientRect().top;
-    try {
+    const wrapper = node.closest(".k-qb")!;
+    const classes = wrapper.className;
+    function measure() {
+      const top = cap.getBoundingClientRect().top;
       change.remove();
       node.setAttribute("data-change", "false");
-      return cap.getBoundingClientRect().top - top;
-    } finally {
+      const shift = cap.getBoundingClientRect().top - top;
       node.setAttribute("data-change", "true");
       node.append(change);
+      return shift;
+    }
+    try {
+      const withBuy = measure();
+      // Rows without a buy route have only the base wrapper, with no QuickTrade grid.
+      wrapper.className = "k-qb";
+      return { withBuy, withoutBuy: measure() };
+    } finally {
+      wrapper.className = classes;
     }
   });
-  assert.ok(Math.abs(shift) <= 1, `market cap moved by ${shift}px`);
+  for (const [mode, shift] of Object.entries(shifts)) {
+    assert.ok(Math.abs(shift) <= 1, `market cap moved by ${shift}px (${mode})`);
+  }
 });
 
 test("desktop: Launches reserves three columns from the first visible frame on reload", async (t) => {
