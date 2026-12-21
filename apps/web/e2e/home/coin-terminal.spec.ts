@@ -30,7 +30,10 @@ test("phone coin history replaces the ticker and stays above the identity while 
     await route.fallback();
   });
   await page.reload({ waitUntil: "commit", timeout: 30_000 });
-  await recent.getByRole("button", { name: "Recent coins, edit" }).waitFor({ timeout: 30_000 });
+  const manage = recent.getByRole("button", { name: "Recent coins, edit" });
+  await manage.waitFor({ timeout: 30_000 });
+  assert.equal(await manage.innerText(), "");
+  assert.equal(await manage.locator("svg").getAttribute("fill"), "none");
   assert.equal(await links.count(), 0, "avoid a temporary link while saved coins are checked");
   const waiting = await recent.locator("ul").boundingBox();
   saved.resolve();
@@ -44,10 +47,14 @@ test("phone coin history replaces the ticker and stays above the identity while 
   const third = await links.nth(2).boundingBox();
   assert.ok(box && heading && third && box.y + box.height <= heading.y + 1);
   assert.ok(third.x + third.width <= box.x + box.width && third.height >= 44);
-  await recent.getByRole("button", { name: "Recent coins, edit" }).click();
+  const pin = await manage.boundingBox();
+  assert.ok(pin && pin.width >= 44 && pin.height >= 44);
+  await manage.click();
   await recent.getByRole("button", { name: "Pin AUG first" }).click();
   await recent.getByRole("button", { name: "Remove MOON from recent coins" }).click();
   await recent.getByRole("button", { name: "Done editing recent coins" }).click();
+  assert.equal(await manage.locator("svg").getAttribute("fill"), "currentColor");
+  assert.deepEqual(await manage.boundingBox(), pin);
   assert.deepEqual(await recent.boundingBox(), box);
   assert.equal(await links.count(), 3);
   await links.first().click();

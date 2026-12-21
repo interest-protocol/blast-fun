@@ -147,8 +147,7 @@
   }
   .tabs .coins { align-self: stretch; align-items: center; padding-block: 0; }
   .tabs .row .manage {
-    --px: .5rem;
-    min-inline-size: 4rem;
+    --px: .25rem;
     color: var(--ink-2);
     font-size: .75rem;
   }
