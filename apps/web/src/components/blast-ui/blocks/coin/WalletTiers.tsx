@@ -149,7 +149,7 @@ export function WalletTiers({ view, links, roles, selected, select, amount, prev
         return <g key={key}>
           <path d={route(a, b)} className={[styles.line, styles[color]].join(" ")} data-strong={strong || undefined}
             markerStart={strong ? `url(#${id + color})` : undefined} markerEnd={`url(#${id + color})`} />
-          {edgeLabel(edge, chain, view, amount)}
+          {edgeLabel(edge, chain, view, amount, roles)}
         </g>;
       })}
       {[...points.values()].map(point => <TierBubble key={point.more ? "more" + point.tier : point.address}
@@ -159,8 +159,9 @@ export function WalletTiers({ view, links, roles, selected, select, amount, prev
   </div>;
 }
 
-function edgeLabel(edge: ReturnType<typeof connections>[number], chain: boolean, view: View, amount: Props["amount"]) {
+function edgeLabel(edge: ReturnType<typeof connections>[number], chain: boolean, view: View, amount: Props["amount"], roles: Props["roles"]) {
   const { a, b, strong, color, row } = edge;
+  if (strong && roles.get(a.address)?.tone === "both" && roles.get(b.address)?.tone === "both") return null;
   const arc = crossesMiddle(a, b);
   // Only the top row has a free area for the amount above an arc.
   if (!chain && (a.y !== b.y || (arc ? a.y >= 100 : Math.abs(a.x - b.x) !== 220))) return null;
