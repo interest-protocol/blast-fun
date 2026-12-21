@@ -6,7 +6,7 @@ import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts"
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { recentPayments, readFunderBalance, type PaymentRequest } from "./wallet-activity.ts";
-import { secondHop, trailBalances, walletTrail, type Layers } from "./wallet-layers.ts";
+import { trailBalances, walletTrail, type Layers } from "./wallet-layers.ts";
 
 function usePages(requests: PaymentRequest[], start: number, enabled: boolean) {
   return useQueries({ queries: requests.map(request => ({
@@ -87,15 +87,13 @@ export function useWalletTrail(links: CoinLinks, roots: readonly string[], layer
   ]);
   // A map refresh must not invalidate cursors while someone is tracing older payments.
   const [start] = useState(() => Math.max(0, Math.floor(links.checkpoint / 1000) * 1000 - 4_000_000));
-  const first = useReceipts(start, requests, mainnet);
-  const one = first.rows.length ? walletTrail(links, roots, layers, first.rows) : base;
-  const second = useReceipts(start, secondHop(one, layers, indexed), mainnet);
-  const trail = second.rows.length ? walletTrail(links, roots, layers, [...first.rows, ...second.rows]) : one;
+  const history = useReceipts(start, requests, mainnet);
+  const trail = history.rows.length ? walletTrail(links, roots, layers, history.rows) : base;
   const balances = useBalances(links, trail.members.filter(address => !known.has(address)), mainnet);
-  const payments = [...first.reads, ...second.reads];
+  const payments = history.reads;
   const errors = [...payments, ...balances.reads].filter(read => read.isError);
-  const failed = first.stalled || second.stalled || payments.some(read => read.isError);
-  const loading = first.more || second.more || (mainnet && payments.some(read => read.isPending || (read.isError && read.isFetching)));
+  const failed = history.stalled || payments.some(read => read.isError);
+  const loading = history.more || (mainnet && payments.some(read => read.isPending || (read.isError && read.isFetching)));
   const checking = mainnet && balances.reads.some(read => read.isPending || (read.isError && read.isFetching));
   const totals = trailBalances(links, trail.members, balances.amounts);
   return { ...trail, ...totals, partial: failed || loading || Boolean(totals.missing), loading, checking, failed,

@@ -1,12 +1,12 @@
 import type { CoinLinks, HolderLink, LinkLeg, LinkProof } from "@blast/core/modules/launchpad-contract/links.ts";
 import { burnAddress, reciprocalPairs } from "./wallet-connections.ts";
 
-export type Depth = "0" | "1" | "2";
+export type Depth = "0" | "1";
 export type Layers = Readonly<{ funding: Depth; sent: Depth }>;
 export const DEFAULT_LAYERS: Layers = { funding: "1", sent: "0" };
 export const WALLET_LAYERS: Layers = { funding: "1", sent: "1" };
 export type Flow = HolderLink & { observed?: boolean; firstFunding?: bigint };
-export type Tier = -2 | -1 | 0 | 1 | 2;
+export type Tier = -1 | 0 | 1;
 export type Trail = ReturnType<typeof walletTrail>;
 
 export function transfer(leg: LinkLeg): Flow {
@@ -67,18 +67,16 @@ export function sends(row: Flow) {
   return row.kind === "transfer" || row.kind === "asset_transfer" || row.kind === "funded";
 }
 
-/** Walk separately in each direction. A funder's other payees are not the selected wallet's recipients. */
-function walk(tiers: Map<string, Tier>, roots: string[], rows: Flow[], upstream: boolean, depth: Depth) {
-  const eligible = rows.filter(row => upstream ? funded(row) : sends(row));
-  let frontier = new Set(roots);
+/** Expand only the selected roots. Opening another wallet starts a new direct view. */
+function directLinks(tiers: Map<string, Tier>, roots: Set<string>, rows: Flow[], upstream: boolean, depth: Depth) {
   const direct = new Set<string>();
-  for (let hop = 1; hop <= Number(depth); hop++) {
-    const next = new Set(eligible.filter(row => frontier.has(upstream ? row.to : row.from)).map(row => upstream ? row.from : row.to));
-    for (const end of next) {
-      if (hop === 1 && tiers.get(end) !== 0) direct.add(end);
-      if (Math.abs(tiers.get(end) ?? Infinity) > hop) tiers.set(end, (upstream ? -hop : hop) as Tier);
-    }
-    frontier = next;
+  if (depth === "0") return direct;
+  for (const row of rows) {
+    if (upstream ? !funded(row) || !roots.has(row.to) : !sends(row) || !roots.has(row.from)) continue;
+    const address = upstream ? row.from : row.to;
+    if (roots.has(address)) continue;
+    direct.add(address);
+    if (!tiers.has(address)) tiers.set(address, upstream ? -1 : 1);
   }
   return direct;
 }
@@ -89,8 +87,9 @@ export function walletTrail(links: CoinLinks, base: readonly string[], layers: L
   const roots = [...new Set(base)].filter(address => !excluded.has(address) && !burnAddress(address));
   const rows = payments([...mapTransfers(links), ...extra], excluded);
   const tiers = new Map<string, Tier>(roots.map(address => [address, 0]));
-  const funders = walk(tiers, roots, rows, true, layers.funding);
-  const recipients = walk(tiers, roots, rows, false, layers.sent);
+  const selected = new Set(roots);
+  const funders = directLinks(tiers, selected, rows, true, layers.funding);
+  const recipients = directLinks(tiers, selected, rows, false, layers.sent);
   const visible = rows.filter(row => tiers.has(row.from) && tiers.has(row.to));
   return { tiers, funders, recipients, members: [...tiers.keys()], rows: visible };
 }
@@ -106,19 +105,6 @@ export function trailBalances(links: CoinLinks, members: readonly string[], read
     balance += value;
   }
   return { balances, balance, missing: members.length - balances.size };
-}
-
-/** A displayed wallet may be on both paths. Follow both without duplicating its balance. */
-export function secondHop(trail: Trail, layers: Layers, mapped: ReadonlySet<string>) {
-  const prior = layers.funding === "2" ? [...trail.funders].filter(address => !mapped.has(address)) : [];
-  const after = layers.sent === "2" ? [...trail.recipients] : [];
-  return [
-    ...prior.map(address => {
-      const payments = trail.rows.filter(row => funded(row) && row.from === address && trail.tiers.get(row.to) === 0);
-      return { address, upstream: true, before: Math.min(...payments.map(row => row.first.checkpoint)) };
-    }),
-    ...after.map(address => ({ address, upstream: false })),
-  ];
 }
 
 /** Counts and figures on the closed row refer to the same set. Never request every group's missing balances. */
@@ -142,17 +128,18 @@ export function primaryHoldings(view: Trail & { balances: ReadonlyMap<string, bi
   return { count: members.length, strong: reciprocal.size > 0, balance: members.length ? balance : undefined };
 }
 
-/** Show a continuous payment path first. Paging still reaches children of off-screen senders. */
-export function orderRecipients(trail: Trail, members: string[], parents: string[]) {
-  const available = new Set(members);
-  const preferred = new Set<string>();
-  const visible = new Set(parents);
-  for (const address of parents) {
-    const child = trail.rows.find(row => row.from === address && sends(row) && available.has(row.to) && !preferred.has(row.to));
-    if (child) preferred.add(child.to);
+/** This filter changes presentation only. The full direct set still owns the balance total. */
+export function keyWallets(view: Trail & { balances: ReadonlyMap<string, bigint> }, dev: string | null) {
+  const both = reciprocalPairs(view.rows);
+  const mutual = new Set<string>();
+  for (const row of view.rows) {
+    if (!both(row)) continue;
+    if (view.tiers.get(row.from) === 0) mutual.add(row.to);
+    if (view.tiers.get(row.to) === 0) mutual.add(row.from);
   }
-  for (const row of trail.rows) {
-    if (visible.has(row.from) && sends(row) && available.has(row.to)) preferred.add(row.to);
-  }
-  return [...preferred, ...members.filter(address => !preferred.has(address))];
+  const members = view.members.filter(address => view.tiers.get(address) !== 1 || address === dev ||
+    mutual.has(address) || (view.balances.get(address) ?? 0n) > 0n);
+  const visible = new Set(members);
+  const rows = view.rows.filter(row => visible.has(row.from) && visible.has(row.to));
+  return { members, rows };
 }

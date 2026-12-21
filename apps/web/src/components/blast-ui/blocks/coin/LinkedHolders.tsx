@@ -9,7 +9,7 @@ import { zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { readFunderBalance, SUI } from "./wallet-activity.ts";
-import { DEFAULT_LAYERS, WALLET_LAYERS, flowKey, groupPreview, primaryHoldings, walletTrail, type Layers, type Flow } from "./wallet-layers.ts";
+import { DEFAULT_LAYERS, WALLET_LAYERS, keyWallets, flowKey, groupPreview, primaryHoldings, walletTrail, type Layers, type Flow } from "./wallet-layers.ts";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { activityTime } from "../profile/activity-time.ts";
 import { useWalletTrail } from "./use-wallet-trail.ts";
@@ -31,7 +31,7 @@ import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton
 import { IconButton, IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { ExternalIcon, LinkIcon, MapIcon, MinusIcon, PlusIcon, PreviousIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
-import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
+import { Seg, SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
 import { TagButton } from "#web/components/blast-ui/kit/Tag.tsx";
 import { T3 } from "#web/components/blast-ui/motion-tokens.ts";
 import { useExplorerUrl, useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -867,7 +867,7 @@ function Balances({ links, group, units, names, dev, member, onMember, trail }: 
         return <li key={address} data-selected={selected ? "" : undefined}>
           <div className={styles.identity}>
             <BoardAction surface="plain" className={styles.pick} title={address} aria-pressed={selected}
-              aria-label={"Show activity for " + label + (roleLabel ? " (" + roleLabel + ")" : "")} onClick={() => onMember(selected ? undefined : address)}>
+              aria-label={(trail ? "Trace wallet " : "Show activity for ") + label + (roleLabel ? " (" + roleLabel + ")" : "")} onClick={() => onMember(selected ? undefined : address)}>
               <span className={styles.address} data-name={names.has(address) ? "" : undefined}>{label}</span>
               {role && roleLabel ? <span className={[styles.roleLabel, tones[role.tone]].join(" ")}>{roleLabel}</span> : null}
             </BoardAction>
@@ -1524,37 +1524,38 @@ type TrailProps = Omit<GroupProps, "member" | "onMember"> & Readonly<{
 
 function TrailView({ links, units, names, dev, group, wallet, roots, layers, change, trigger, mapColumn, side }: TrailProps) {
   const [picked, pick] = useState<string>();
-  const [path, setPath] = useState<{ address: string; layers: Layers }[]>([]);
+  const [path, setPath] = useState<string[]>([]);
+  const [all, setAll] = useState(false);
   const step = path.at(-1);
-  const center = step?.address ?? wallet;
-  const active = step?.layers ?? layers;
+  const center = step ?? wallet;
+  const active = center ? WALLET_LAYERS : layers;
   const view = useWalletTrail(links, center ? [center] : roots, active, units.mainnet === true);
+  const shown = center && !all ? { ...view, ...keyWallets(view, dev) } : view;
   const roles = walletRoles(view, dev);
   const member = picked && view.tiers.has(picked) ? picked : undefined;
   const focus = (address?: string) => {
     if (address && address === center) return pick(address === member ? undefined : address);
     flushSync(() => {
       pick(undefined);
-      setPath(address ? [...path, { address, layers: WALLET_LAYERS }] : path.slice(0, -1));
+      setAll(false);
+      setPath(address ? [...path, address] : path.slice(0, -1));
     });
     mapColumn.current?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
   };
-  const setLayers = (next: Layers) => {
-    pick(undefined);
-    if (step) setPath([...path.slice(0, -1), { ...step, layers: next }]);
-    else change(next);
-  };
   return <>
     <div className={styles.layerTools}>
-      <LayerControls layers={active} change={setLayers} group={Boolean(!center && group)} />
+      {center ? <Seg size="lg" tight aria-label="Wallet filter" value={all ? "all" : "key"}
+        onValueChange={value => { pick(undefined); setAll(value === "all"); }}
+        items={[{ value: "key", label: "Key wallets" }, { value: "all", label: "All wallets · " + view.members.length }]} />
+        : <LayerControls layers={active} change={next => { pick(undefined); change(next); }} group={Boolean(group)} />}
       {step ? <KitButton size="sm" variant="line" onClick={() => focus()}><PreviousIcon />Back one step</KitButton> : trigger}
     </div>
     <div ref={mapColumn} className={styles.mapColumn}>
-      <WalletTiers key={center} previous={step ? path.at(-2)?.address ?? wallet : undefined} view={view} links={links} roles={roles} selected={member} select={focus} amount={row => arrowAmount(row, units, links)} />
+      <WalletTiers key={String(center) + all} previous={step ? path.at(-2) ?? wallet : undefined} view={shown} links={links} roles={roles} selected={member} select={focus} amount={row => arrowAmount(row, units, links)} />
     </div>
     <div ref={side} className={styles.side} data-trail="">
-      <WalletRoles value={roles}><TrailDetail key={center} layers={active} links={links} units={units} names={names} dev={dev} member={member} onMember={pick}
-        view={view} focus={focus} center={center} group={group} /></WalletRoles>
+      <WalletRoles value={roles}><TrailDetail key={String(center) + all} totals={view} layers={active} links={links} units={units} names={names} dev={dev} member={member} onMember={pick}
+        view={shown} focus={focus} center={center} group={group} /></WalletRoles>
     </div>
   </>;
 }
@@ -1571,10 +1572,10 @@ function TrailStatus({ view, layers }: Readonly<{ view: ActiveTrail; layers: Lay
 
 function trailSummary(view: ActiveTrail, layers: Layers) {
   if (view.failed) return "Some payments unavailable";
+  if (view.loading && !view.checking) return "Finding direct payments…";
   if (view.loading || view.checking) return `Balances · ${view.balances.size} of ${view.members.length}`;
   if (view.missing) return countWords(view.missing, "balance unavailable", "balances unavailable");
   if (layers.funding !== "0" && !view.funders.size) return "First funder unverified";
-  if (layers.funding === "2" && ![...view.tiers.values()].includes(-2)) return "Second funder unverified";
   return view.rows.length ? "Ownership unconfirmed" : "No links found";
 }
 
@@ -1582,19 +1583,19 @@ type DetailProps = GroupProps & Readonly<{
   view: ActiveTrail; focus: (address?: string) => void; center?: string; group: TrailProps["group"]; layers: Layers;
 }>;
 
-function TrailDetail(props: DetailProps) {
+function TrailDetail(props: DetailProps & { totals: ActiveTrail }) {
   const { links, units, names, dev, member, onMember, view, center, group, layers } = props;
   const [tab, setTab] = useState<"wallets" | "transfers">("wallets");
   const transfers = member !== undefined || tab === "transfers";
   return <div className={styles.detail}>
-    <TrailShare view={view} links={links} units={units} center={center} group={group} dev={dev} />
-    <TrailStatus view={view} layers={layers} />
+    <TrailShare view={props.totals} links={links} units={units} center={center} group={group} dev={dev} />
+    <TrailStatus view={props.totals} layers={layers} />
     <SegTabs size="lg" aria-label="Map details" value={transfers ? "transfers" : "wallets"}
       onValueChange={value => { onMember(undefined); setTab(value); }}
       items={[{ value: "wallets", label: "Wallets · " + view.members.length },
         { value: "transfers", label: member ? "Wallet activity" : "Transfers · " + view.rows.length }]} />
     <div data-trail-scroll="" className={styles.trailScroll} hidden={transfers} role="region" aria-label="Wallet balances" tabIndex={0}>
-      <Balances links={links} group={view} trail={view} units={units} names={names} dev={dev} member={member} onMember={onMember} />
+      <Balances links={links} group={view} trail={view} units={units} names={names} dev={dev} member={member} onMember={address => address ? props.focus(address) : onMember(undefined)} />
     </div>
     {transfers && <TrailTransfers key={member ?? "all"} {...props} />}
   </div>;
@@ -1642,7 +1643,7 @@ function missingProofs(group: TrailProps["group"], view: ActiveTrail, member?: s
 }
 
 function totalLabel(view: ActiveTrail) {
-  return view.partial ? "Total so far" : "On map";
+  return view.partial ? "Total so far" : "All wallets";
 }
 
 function groupTitle(strong: boolean, grouped: boolean) {

@@ -4,7 +4,7 @@ import type { Flow } from "./wallet-layers.ts";
 import { walletRead } from "./wallet-reads.ts";
 
 export const SUI = "0x" + "2".padStart(64, "0") + "::sui::SUI";
-export type PaymentRequest = { address: string; upstream: boolean; before?: number; cursor?: string };
+export type PaymentRequest = { address: string; upstream: boolean; cursor?: string };
 
 function lookup(address: string, params: URLSearchParams, signal: AbortSignal) {
   return walletRead(signal, async deadline => {
@@ -27,11 +27,10 @@ export function evidence(row: WalletMapPage["rows"][number], upstream: boolean):
 }
 
 export async function recentPayments(request: PaymentRequest, start: number, signal: AbortSignal) {
-  const { address, upstream, before, cursor } = request;
+  const { address, upstream, cursor } = request;
   const params = upstream ? new URLSearchParams({ direction: "first" })
     : new URLSearchParams({ direction: "sent", start: String(start) });
   if (cursor) params.set("cursor", cursor);
   const page = walletMapPage.parse(await lookup(address, params, signal));
-  const rows = page.rows.filter(row => before === undefined || row.checkpoint < before);
-  return { rows: rows.map(row => evidence(row, upstream)), next: page.next };
+  return { rows: page.rows.map(row => evidence(row, upstream)), next: page.next };
 }
