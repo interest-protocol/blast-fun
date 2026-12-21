@@ -48,3 +48,34 @@ test("Trending skips newly ineligible rows, including after a numbered page, and
   assert.equal(next.nextCursor, null);
   assert.equal(trendingPosition("old-keyset"), null);
 });
+
+test("daily gain sorts strictly above $1K by signed change and the rest by volume across pages", async () => {
+  const daily = parseHomeQuery(new URLSearchParams("sort=trending&window=24h&daily_gainers=1&limit=3"));
+  assert.equal(daily.dailyGainers, true);
+  assert.throws(() => parseHomeQuery(new URLSearchParams("sort=trending&daily_gainers=1&cursor=legacy")), { code: "invalid_parameter" });
+  assert.throws(() => parseHomeQuery(new URLSearchParams("daily_gainers=oops")), { code: "invalid_parameter" });
+  for (const other of ["window=1h&sort=trending", "sort=newest"]) {
+    assert.equal(parseHomeQuery(new URLSearchParams(other + "&daily_gainers=1")).dailyGainers, undefined);
+  }
+  const row = (id: string, volume: number, gain: number | null) => {
+    const base = coin(id, 50);
+    return { ...base, inputs: { ...base.inputs, volume }, gain };
+  };
+  const rows = [
+    row("tiny", 30, 80_000), row("loss", 5000, -180), row("unpriced", 9000, null), row("exact", 1000, 60_000),
+    row("flat", 4000, 0), row("leader", 1000.01, 910), row("tie", 3000, 600), row("larger", 3200, 600),
+  ];
+  const read = createTrendingPages();
+  const first = await read(rows, daily, "scope", null, r => r.gain);
+  assert.deepEqual(ids(first.page), ["leader", "larger", "tie"]);
+  const cursor = trendingPosition(first.nextCursor);
+  assert.ok(cursor);
+  const legacy = { ...daily, dailyGainers: undefined };
+  await assert.rejects(read(rows, legacy, "scope", cursor), { code: "invalid_parameter" });
+  assert.deepEqual(ids((await read(rows, legacy, "scope", null)).page), ["unpriced", "loss", "flat"]);
+  const second = await read(rows, daily, "scope", cursor, () => assert.fail("continuation must reuse the snapshot"));
+  assert.deepEqual(ids(second.page), ["flat", "loss", "unpriced"]);
+  const last = await read(rows, daily, "scope", trendingPosition(second.nextCursor));
+  assert.deepEqual(ids(last.page), ["exact", "tiny"]);
+  assert.equal(last.nextCursor, null);
+});
