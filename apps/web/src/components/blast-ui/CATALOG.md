@@ -2822,6 +2822,17 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | `profile-pnl-error` | Record unavailable | both |
 | `profile-pnl-zero` | Break even | both |
 
+### ReceiptSkeleton
+
+[blocks/profile/ReceiptSkeleton.tsx](blocks/profile/ReceiptSkeleton.tsx) · examples [blocks/profile/ReceiptSkeleton.example.tsx](blocks/profile/ReceiptSkeleton.example.tsx) · `/dev/ui#blocks/profile/ReceiptSkeleton`
+
+Once the cutoff arrives the real source picker stays usable while receipts load.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `receipt-source-loading` | Wallet filters and receipts | both |
+| `receipt-rows-loading` | Receipts with the picker already visible | both |
+
 ### RecordGroup
 
 [blocks/profile/RecordGroup.tsx](blocks/profile/RecordGroup.tsx) · examples [blocks/profile/RecordGroup.example.tsx](blocks/profile/RecordGroup.example.tsx) · `/dev/ui#blocks/profile/RecordGroup`

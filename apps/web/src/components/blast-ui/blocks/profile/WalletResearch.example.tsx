@@ -13,7 +13,7 @@ const pnl = {
 } as const;
 
 const examples: KitExample[] = [
-  { id: "wallet-summary-loading", title: "Loading wallet PnL", frame: "both", render: () => <WalletFiguresSkeleton label="Loading wallet PnL" /> },
+  { id: "wallet-summary-loading", title: "Loading wallet PnL", frame: "both", height: 180, render: () => <WalletFiguresSkeleton period="1m" label="Loading wallet PnL" /> },
   { id: "wallet-summary", title: "One week of Blast trades", frame: "both", height: 460,
     render: () => <ExampleWalletSummary period="1w" pnl={{ ...pnl, assets: [...pnl.assets] }} start={start} daily={daily} failed={false} hidden={false} /> },
   { id: "wallet-chart", title: "Missing daily price", frame: "both", height: 200,

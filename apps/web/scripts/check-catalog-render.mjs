@@ -195,7 +195,7 @@ async function checkPortfolioHeader(page, id) {
   const desktop = id === 'desktop-header-portfolio-down';
   if (!phone && !desktop) return;
   await page.evaluate(() => document.fonts.ready);
-  const controls = phone ? 'header [data-header-wallet], header .mp'
+  const controls = phone ? 'header .tk-hit a, header .mp'
     : 'header [data-header-balance], header [data-header-preset], header [data-header-wallet], header [data-header-profile]';
   const row = await page.locator(controls).evaluateAll(buttons => buttons.map(button => {
     const { top, height } = button.getBoundingClientRect();
@@ -210,12 +210,12 @@ async function checkPortfolioHeader(page, id) {
     const box = await portfolio.boundingBox();
     if (!box || Math.abs(box.width - 240) > 3) throw new Error('Unexpected portfolio dimensions ' + JSON.stringify(box));
   } else {
-    await checkPhoneWallet(page);
+    await checkPhonePortfolio(page);
   }
 }
 
-async function checkPhoneWallet(page) {
-  const wallet = page.locator('header [data-header-wallet]');
+async function checkPhonePortfolio(page) {
+  if (await page.locator('header [data-header-wallet]').count()) throw new Error('Duplicate wallet picker in phone header');
   for (const width of [320, 360, 361, 373, 375, 390]) {
     await page.setViewportSize({ width, height: 844 });
     const fits = await page.locator('header .mp').evaluate(button => {
@@ -229,14 +229,16 @@ async function checkPhoneWallet(page) {
       });
     });
     if (!fits) throw new Error('Clipped phone portfolio value or 24h change at ' + width + 'px');
-    const legible = await wallet.evaluate(button => {
-      const label = button.querySelector('[data-ui-label] > span');
-      const chevron = button.querySelector('[data-ui-chevron]');
-      return label.clientWidth > 0 && label.scrollWidth <= label.clientWidth && chevron.clientWidth > 0
-        && button.clientHeight === 44 && button.scrollWidth <= button.clientWidth
+    const legible = await page.locator('header .tk-hit a').evaluate(link => {
+      const ticker = link.getBoundingClientRect();
+      const balance = link.closest('header').querySelector('.mp').getBoundingClientRect();
+      const change = link.querySelector('[data-dir]').getBoundingClientRect();
+      return ticker.height === 44 && balance.height === 44 && ticker.top === balance.top
+        && ticker.width >= 44 && ticker.right <= balance.left && change.width > 0
+        && change.left >= ticker.left && change.right <= ticker.right
         && document.documentElement.scrollWidth <= window.innerWidth;
     });
-    if (!legible) throw new Error('Clipped phone wallet or dropdown chevron at ' + width + 'px');
+    if (!legible) throw new Error('Clipped ticker or misaligned portfolio control at ' + width + 'px');
   }
 }
 
