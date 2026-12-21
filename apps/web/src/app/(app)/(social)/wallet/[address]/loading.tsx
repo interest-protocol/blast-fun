@@ -1,6 +1,6 @@
 "use client";
 
-import { ActivityTabs } from "#web/app/(app)/(social)/crew/_profile/WalletView.tsx";
+import { ActivityTabs, publicWalletPeriod } from "#web/app/(app)/(social)/crew/_profile/WalletView.tsx";
 import { ProfileBoard, ProfileIdentity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { WalletSummary } from "#web/components/blast-ui/blocks/profile/WalletResearch.tsx";
@@ -19,7 +19,7 @@ export default function WalletLoading() {
       byline={<SkeletonText>Copy address</SkeletonText>}
     />}>
       <div className={styles.overview}>
-        <WalletSummary period="all" change={() => {}} hidden={false} failed={false} retry={() => {}} />
+        <WalletSummary period={publicWalletPeriod} change={() => {}} hidden={false} failed={false} retry={() => {}} />
         <ActivityTabs section="trades" select={() => {}}>
           <SkeletonRows label="Loading trades" count={5} />
         </ActivityTabs>

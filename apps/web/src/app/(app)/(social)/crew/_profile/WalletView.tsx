@@ -149,10 +149,12 @@ function useWalletInterval({ address, nowMs, month }: Pick<RecordProps, "address
   }, useAppQueryClient());
 }
 
+export const publicWalletPeriod = "1m";
+
 /** Both entry points keep filters, receipts and the header on one snapshot. */
 export function useWalletContent({ address, nowMs, page, retry, month }: RecordProps, section: Section, inline = false) {
   const hidden = useAmountsHidden();
-  const initialPeriod = inline ? "all" : "1m";
+  const initialPeriod = inline ? "all" : publicWalletPeriod;
   const [period, setPeriod] = useState<ResearchPeriod>(initialPeriod);
   // A later public identity check must never restart an older receipt cursor.
   const [pinned, setPinned] = useState<SocialWalletPage["pnl"]>();
