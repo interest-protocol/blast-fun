@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReceiptSeed } from "#web/components/social/profile/wallet-snapshot.ts";
 import { useRef, useState } from "react";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { HistoryIcon } from "#web/components/blast-ui/kit/icons.tsx";
@@ -34,13 +35,14 @@ const paging = {
   refetchOnReconnect: false,
 };
 
-type Props = Readonly<{ month?: boolean; icons?: ReadonlyMap<string, string | null>; pin?: () => void; address: string; cut?: string; start?: number | null; end?: number | null }>;
+type Props = Readonly<{ seed?: ReceiptSeed; month?: boolean; icons?: ReadonlyMap<string, string | null>; pin?: () => void; address: string; cut?: string; start?: number | null; end?: number | null }>;
 
-function useReceipts({ address, cut, month }: Props, combined: boolean) {
+function useReceipts({ address, cut, month, seed }: Props, combined: boolean) {
   const client = useAppQueryClient();
   const key = queryKeys.wallets.read(address, "trades");
   const direct = useInfiniteQuery({
     ...paging,
+    initialData: seed?.direct ? { pages: [seed.direct], pageParams: [null] } : undefined,
     queryKey: cut ? [...key, cut] : key,
     queryFn: ({ pageParam, signal }) => fetchWalletTrades(address, pageParam, signal, cut),
     getNextPageParam: (page, _pages, _param, params) => page.next && !params.includes(page.next) ? page.next : null,
@@ -51,6 +53,7 @@ function useReceipts({ address, cut, month }: Props, combined: boolean) {
   const routes = useInfiniteQuery({
     ...paging,
     enabled: combined,
+    initialData: seed?.routes ? { pages: [seed.routes], pageParams: [null] } : undefined,
     queryKey: routeKey,
     refetchOnMount: false,
     networkMode: "always",
@@ -189,7 +192,7 @@ export function WalletHistory(props: Props) {
   const listKey = [address, source, props.cut, props.start, props.end, queries.directHidden, queries.routeHidden].join(".");
   const loaded = receiptsLoaded(queries, waiting);
   return <>
-    <ReceiptList scope={listKey} icons={props.icons} groups={groups} address={address} source={picker} more={!loaded || more || older}>
+    <ReceiptList preview={!!props.seed} scope={listKey} icons={props.icons} groups={groups} address={address} source={picker} more={!loaded || more || older}>
       {waiting && <PendingReceipts hasTrades={groups.length > 0} label={direct.isPending ? "Loading trades" : "Checking swap receipts"} />}
       <ReceiptStatus {...queries} />
       {combined && !queries.routeHidden && routes.data && <div className={research.routeTools}>
