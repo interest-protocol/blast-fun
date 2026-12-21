@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode, type RefCallback } from "react";
 import { createPortal } from "react-dom";
 
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
@@ -11,14 +11,25 @@ import styles from "./bonding-coin.module.css";
 // Keep the calculation inside the chart's live supply and currency providers. Only
 // its placement changes between the phone market and the desktop execution rail.
 const PositionHost = createContext<HTMLElement | null | undefined>(undefined);
-const PlacePosition = createContext<((node: HTMLDivElement | null) => void) | null>(null);
+const PlacePosition = createContext<RefCallback<HTMLDivElement> | null>(null);
 // Open limit and DCA orders sit right under the position, wherever the position is placed.
 const OrdersHost = createContext<HTMLElement | null | undefined>(undefined);
-const PlaceOrders = createContext<((node: HTMLDivElement | null) => void) | null>(null);
+const PlaceOrders = createContext<RefCallback<HTMLDivElement> | null>(null);
+
+function useSlotHost() {
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const place = useCallback<RefCallback<HTMLDivElement>>(node => {
+    if (!node) return;
+    setHost(node);
+    // The phone slot can mount before the desktop rail detaches. Only clear our own slot.
+    return () => setHost(current => current === node ? null : current);
+  }, []);
+  return [host, place] as const;
+}
 
 export function CoinPositionProvider({ children }: Readonly<{ children: ReactNode }>) {
-  const [host, place] = useState<HTMLDivElement | null>(null);
-  const [ordersHost, placeOrders] = useState<HTMLDivElement | null>(null);
+  const [host, place] = useSlotHost();
+  const [ordersHost, placeOrders] = useSlotHost();
   // Measure only on departure. Neither account data nor the coin goes into storage.
   useEffect(() => {
     if (!host || !ordersHost) return;

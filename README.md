@@ -3,6 +3,8 @@
 Blast is a launchpad on Sui. This repository contains the Next.js web app, the
 Bun and Effect backend, TypeScript workers, and shared protocol and server code.
 
+To list a SUI-quoted Cetus coin, follow the [external coin registration and dev checks](scripts/external-coins/README.md).
+
 ## Start locally
 
 Use Node 24.18 or newer within Node 24 and npm 12.0.2 or newer within npm 12.
