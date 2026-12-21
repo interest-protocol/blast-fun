@@ -10,6 +10,7 @@ import type {
 import { splitDiagnostic } from "#web/lib/errors.ts";
 
 import { BRIDGE_CHAINS, type BridgeChain } from "../../bridge/bridge-config.ts";
+import type { BridgeRow } from "../../bridge/bridge-sdk.ts";
 import { CHAINS, sourceAddressKey, type TransferState } from "../../bridge/bridge-model.ts";
 
 /** Ours: a chain's token list can run to thousands; the picker draws the first 50 matches (search finds the rest). */
@@ -122,6 +123,18 @@ export function pickStep({ title, chain, chains, query, tokens, current, held, h
   };
 }
 
+/** Most recent first, independent of the direction selected for the next transfer. */
+export function bridgeTimeline(current: readonly BridgeRow[], other: readonly BridgeRow[], local: readonly BridgeRow[], openHash?: string): BridgeRow[] {
+  const known = new Map<string, BridgeRow>();
+  for (const row of [...current, ...other, ...local]) {
+    if (!known.has(row.hash)) known.set(row.hash, row);
+  }
+  const recent = [...known.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 5);
+  const open = openHash && known.get(openHash);
+  if (open && !recent.includes(open)) recent.push(open);
+  return recent;
+}
+
 export type RecentInput = Readonly<{
   hash: string;
   chain: BridgeChain | null;
@@ -145,7 +158,7 @@ export function recentRow(row: RecentInput): BridgeRecentRow {
   return {
     key: row.hash,
     unverifiedSymbols: !row.outbound,
-    tile: chainTile(row.chain ?? "sui"),
+    logo: row.chain ? BRIDGE_LOGO[row.chain] : null,
     route: `${from} → ${to}`,
     state,
     text,
@@ -154,6 +167,7 @@ export function recentRow(row: RecentInput): BridgeRecentRow {
 }
 
 export type StatusInputs = RecentInput & Readonly<{
+  wallets?: BridgeStatusStep["route"]["wallets"];
   seenOnSource: boolean;
   /** When the bridge started, ms. */
   startedAt: number;
@@ -176,65 +190,39 @@ function bridging(input: StatusInputs): Readonly<{ left: number | null; progress
   return { left: Math.max(0, input.etaSeconds - elapsed), progress: Math.min(0.95, Math.max(0.06, elapsed / input.etaSeconds)) };
 }
 
-function doneStatus(input: StatusInputs, from: string, to: string, got: string | null): Omit<BridgeStatusStep, "announce"> {
-  const took = input.durationSeconds === undefined ? "" : mmss(input.durationSeconds);
-  return {
-    step: "status", state: "done", title: "Arrived",
-    sub: `${got ? `+${got} in` : "In"} your ${to === "Sui" ? "Blast wallet" : `${to} wallet`}`,
-    progress: 1,
-    steps: [
-      { key: "sent", label: `Sent on ${from}`, value: input.sent, state: "done" },
-      { key: "bridging", label: "Bridging", value: "", state: "done" },
-      { key: "arrived", label: `Arrived on ${to}`, value: got ? `+${got}` : "", state: "done" },
-    ],
-    href: input.href,
-    receipt: { sent: `${input.sent} on ${from}`, got: got ? `${got} on ${to}` : "Amount pending", fee: input.fee ?? "", took },
-    button: "Done",
-  };
-}
-
-function stoppedStatus(input: StatusInputs, from: string): Omit<BridgeStatusStep, "announce"> {
-  const refunded = input.state === "refunded";
-  return {
-    step: "status", state: "refund", title: RECENT_TEXT[input.state],
-    sub: refunded ? `Back ${input.refundedTo}` : "Nothing left your wallet",
-    progress: 1,
-    steps: [
-      { key: "sent", label: `Sent on ${from}`, value: input.sent, state: refunded ? "done" : "off" },
-      { key: "bridging", label: "Bridging", value: "", state: "off" },
-      { key: "arrived", label: RECENT_TEXT[input.state], value: "", state: "done" },
-    ],
-    href: input.href,
-    receipt: null,
-    button: "Bridge more",
-  };
-}
-
-function movingStatus(input: StatusInputs, from: string, to: string, got: string | null): Omit<BridgeStatusStep, "announce"> {
-  const { left, progress } = bridging(input);
-  const leftText = left === null ? "" : mmss(left);
-  const parts = [got ? `≈ ${got}` : "", leftText ? `${leftText} left` : ""].filter(Boolean);
-  return {
-    step: "status", state: "move", title: "On the way",
-    sub: parts.length ? parts.join(" · ") : `To ${to}`,
-    progress,
-    steps: [
-      { key: "sent", label: `Sent on ${from}`, value: input.sent, state: input.seenOnSource ? "done" : "now" },
-      { key: "bridging", label: "Bridging", value: leftText, state: input.seenOnSource ? "now" : "next" },
-      { key: "arrived", label: `Arrived on ${to}`, value: "", state: "next" },
-    ],
-    href: input.href,
-    receipt: null,
-    button: "Bridge more",
-  };
-}
-
-/** One bridge as the board's status card: on the way with its three steps, arrived with a receipt, or refunded. */
+/** Show confirmed output only after settlement. Estimates belong to pending transfers. */
 export function statusStep(input: StatusInputs): Omit<BridgeStatusStep, "announce"> {
   const { from, to } = routeOf(input);
-  if (input.state === "done") return doneStatus(input, from, to, input.got);
-  if (input.state !== "pending") return stoppedStatus(input, from);
-  return movingStatus(input, from, to, input.got ?? input.estimate);
+  const external = input.chain ? BRIDGE_LOGO[input.chain] : null;
+  const route = {
+    from, to, sent: input.sent, wallets: input.wallets,
+    fromLogo: input.outbound ? BRIDGE_LOGO.sui : external,
+    toLogo: input.outbound ? external : BRIDGE_LOGO.sui,
+  };
+  const shared = { step: "status", title: RECENT_TEXT[input.state], href: input.href, button: "Bridge more" } as const;
+  if (input.state === "done") {
+    return {
+      ...shared, state: "done", button: "Done", progress: 1,
+      sub: to === "Sui" ? "In your Blast wallet" : `In your ${to} wallet`,
+      route: { ...route, got: input.got ?? "Amount pending" },
+      receipt: { fee: input.fee ?? "", took: input.durationSeconds === undefined ? "" : mmss(input.durationSeconds) },
+    };
+  }
+  if (input.state !== "pending") {
+    return {
+      ...shared, state: "refund", progress: 1,
+      sub: input.state === "refunded" ? `Back ${input.refundedTo}` : "Nothing left your wallet",
+      route: { ...route, got: "—" }, receipt: null,
+    };
+  }
+  const { left, progress } = bridging(input);
+  const stage = input.seenOnSource ? "Bridging" : `Confirming on ${from}`;
+  return {
+    ...shared, state: "move", progress,
+    sub: left && left > 0 ? `${stage} · ~${mmss(left)} left` : stage,
+    route: { ...route, got: input.estimate ? `≈ ${input.estimate}` : "Pending" },
+    receipt: null,
+  };
 }
 
 export type FormInputs = Readonly<{

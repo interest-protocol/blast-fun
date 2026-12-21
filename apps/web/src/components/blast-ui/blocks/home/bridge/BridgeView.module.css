@@ -79,3 +79,29 @@
      so honouring the floor moves nothing. */
   .step.step :global(.k-amt-sub) { min-block-size: 2.75rem; }
 }
+
+/* Begin at zero before the first status is painted. The bar is keyed to the transfer. */
+.step.step :global(.ws-bar) > span { transform: scaleX(0); }
+.network.network { inline-size: 1.25rem; block-size: 1.25rem; flex: none; object-fit: contain; }
+.transfer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+  color: var(--ink-2);
+}
+.transfer > div { display: grid; grid-template-rows: auto 1fr; align-self: stretch; place-items: center; gap: 0.5rem; text-align: center; min-inline-size: 0; }
+.transfer > div > span { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.8125rem; }
+.transfer > span { font-size: 1.25rem; }
+.transfer strong { color: var(--ink); font-size: 1.125rem; line-height: 1.5rem; font-weight: 600; overflow-wrap: anywhere; max-inline-size: 100%; }
+.transfer strong[data-arrived="true"] { color: var(--c-up); }
+
+/* Give the two address suffixes their full width on compact phones. */
+.transfer > div > button { --row-inset: 0.125rem; }
+@media (max-width: 22.5rem) {
+  .transfer { column-gap: 0.25rem; }
+  .transfer > div { font-size: 0.75rem; }
+  .transfer strong { font-size: 1rem; }
+}
+.step.step :global(.ws-q dd) { min-inline-size: 0; overflow-wrap: anywhere; }

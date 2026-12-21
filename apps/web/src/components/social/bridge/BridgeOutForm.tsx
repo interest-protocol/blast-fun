@@ -233,6 +233,31 @@ function bridgeOutAction(input: {
   return { actionLabel: repriced ? "Bridge at new rate" : "Bridge", disableSend: !ready || disableSend };
 }
 
+/** The wallet lists both directions. Reading past transfers never starts recovery or signing. */
+export function useBridgeOutHistory(address: string | null, signedIn: boolean) {
+  const sender = address ? normalizeSuiAddress(address) : null;
+  const viewer = useSocialViewer();
+  const { sessionIdentity } = viewer;
+  const getAccessToken = viewer.getAccessToken ?? noToken;
+  const queryClient = useAppQueryClient();
+  const sheetOpen = useSheetOpen();
+  const historyKey = ["bridge", "out", "recent", sessionIdentity, sender] as const;
+  const history = useQuery({
+    queryKey: historyKey,
+    queryFn: ({ signal }) => recentBridgeOut({ getAccessToken, signal }).then(unwrapApiResult),
+    enabled: Boolean(sheetOpen && signedIn && sender),
+    staleTime: 15_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+  }, queryClient);
+  const rows: BridgeRow[] = (signedIn && sender ? history.data ?? [] : []).map((row) => ({
+    at: row.at, hash: row.digest, chain: row.chain, fromAmount: decimal(row.amountIn64, MAYAN_BRIDGE_OUT_INPUTS[row.from].decimals),
+    fromSymbol: row.from, toSymbol: mayanBridgeOutput(row.chain, row.to).symbol, toAmount: null, outbound: true,
+    state: row.state === "failed_execution" ? "failed" : "pending",
+  }));
+  return { history, historyKey, rows };
+}
+
 function useBridgeOutRecovery({ sender, signedIn, sheetOpen, setNotice }: {
   sender: string | null;
   signedIn: boolean;
@@ -247,13 +272,7 @@ function useBridgeOutRecovery({ sender, signedIn, sheetOpen, setNotice }: {
   const accountKey = sender ? `blast:mayan-send:${sender}` : null;
   const recorded = useSyncExternalStore(subscribeSendRecords, () => accountKey ? readBrowserStorage("local", accountKey) : null, () => null);
   const pending = parseReceipt(recorded);
-  const historyKey = ["bridge", "out", "recent", sessionIdentity, sender] as const;
-  const history = useQuery({
-    queryKey: historyKey,
-    queryFn: ({ signal }) => recentBridgeOut({ getAccessToken, signal }).then(unwrapApiResult),
-    enabled: Boolean(sheetOpen && signedIn && sender),
-    retry: false,
-  }, queryClient);
+  const { history, historyKey, rows } = useBridgeOutHistory(sender, signedIn);
   const settlement = useQuery({
     queryKey: ["bridge", "out", "settlement", sessionIdentity, sender, pending?.reservationId],
     queryFn: ({ signal }) => settleBridgeOut({ getAccessToken, signal }, pending!.reservationId).then(unwrapApiResult),
@@ -261,11 +280,6 @@ function useBridgeOutRecovery({ sender, signedIn, sheetOpen, setNotice }: {
     refetchInterval: () => shouldPollReceipt(pending) ? 10_000 : false,
     retry: false,
   }, queryClient);
-  const rows: BridgeRow[] = (history.data ?? []).map((row) => ({
-    at: row.at, hash: row.digest, chain: row.chain, fromAmount: decimal(row.amountIn64, MAYAN_BRIDGE_OUT_INPUTS[row.from].decimals),
-    fromSymbol: row.from, toSymbol: mayanBridgeOutput(row.chain, row.to).symbol, toAmount: null, outbound: true,
-    state: row.state === "failed_execution" ? "failed" : "pending",
-  }));
   const resolution = settlement.data;
   useLayoutEffect(() => {
     if (!accountKey || !recorded || !resolution || resolution.digest !== parseReceipt(recorded)?.digest ||
@@ -466,6 +480,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
         asset: info.tokens[to === "native" ? 0 : 1], chain: info.label, estimated,
         floor: decimal(agreed.minimumOut, output.decimals), mayChange: estimatesBridgeOutReceipt(ask),
       },
+      sender,
       recipient,
     };
     setTransfer({ terms });
@@ -536,7 +551,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
   return {
     acknowledge, actionLabel, amount, amountError, ask, balance, balanceLabel, busy, chain, feeReview, disableSend, edit,
     estimated, from, history, info, input, key, locked, feeOpen, minimum, notice: chainChoice.networkError ?? notice, onPress, onPrivy, output, pending, quote, quoteIssue, retryQuote,
-    recipient, refreshingRate, refund, resolution, rows: mergeRows(sent, rows), send, sender, setAmount,
+    recipient, refreshingRate, refund, resolution, rows: mergeRows(sent, rows), sent, send, sender, setAmount,
     setFeeReview, setFrom, setFeeOpen, setTo, settlement, sheetOpen, short, slippageBps, source, step, to, transfer, waitingForAmount, wallet,
   };
 }

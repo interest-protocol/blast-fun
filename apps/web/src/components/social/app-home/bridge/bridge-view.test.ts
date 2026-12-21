@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { shortBridgeAmount } from "#web/components/blast-ui/blocks/home/bridge/bridge-amount.ts";
 import { BRIDGE_CHAINS } from "../../bridge/bridge-config.ts";
-import { chainTiles, etaShort, formStep, matchTokens, pickStep, PICK_ROWS, plainLine, recentRow, routeName, statusStep, type FormInputs, type StatusInputs } from "./bridge-view.ts";
+import { bridgeTimeline, chainTiles, etaShort, formStep, matchTokens, pickStep, PICK_ROWS, plainLine, recentRow, routeName, statusStep, type FormInputs, type StatusInputs } from "./bridge-view.ts";
 
 test("chain tiles show every supported chain with its logo and current selection", () => {
   const tiles = chainTiles("hyperevm");
@@ -53,15 +54,20 @@ test("status moves with the clock, then lands with a receipt or a refund", () =>
   const moving = statusStep(input);
   assert.equal(moving.state, "move");
   assert.equal(moving.progress, 0.25);
-  assert.equal(moving.sub, "≈ 99.8 USDC · 0:30 left");
+  assert.equal(moving.sub, "Bridging · ~0:30 left");
+  assert.equal(moving.route?.got, "≈ 99.8 USDC");
   assert.equal(statusStep({ ...input, now: 120_000 }).progress, 0.95);
 
   const done = statusStep({ ...input, state: "done", got: "99.81 USDC", durationSeconds: 125 });
   assert.equal(done.title, "Arrived");
-  assert.deepEqual(done.receipt, { sent: "100 USDC on Base", got: "99.81 USDC on Sui", fee: "0.20 USDC", took: "2:05" });
+  assert.equal(done.route?.sent, "100 USDC");
+  assert.equal(done.route?.got, "99.81 USDC");
+  assert.equal(done.route?.fromLogo, "/blast-ui/chains/base.svg");
+  assert.equal(statusStep({ ...input, outbound: true }).route?.toLogo, done.route?.fromLogo);
+  assert.deepEqual(done.receipt, { fee: "0.20 USDC", took: "2:05" });
 
   const missing = statusStep({ ...input, state: "done" });
-  assert.equal(missing.receipt?.got, "Amount pending");
+  assert.equal(missing.route?.got, "Amount pending");
   assert.doesNotMatch(JSON.stringify(missing), /99\.8/);
 
   const refunded = statusStep({ ...input, state: "refunded" });
@@ -96,4 +102,22 @@ test("small words: eta, route kind and plain error lines", () => {
   assert.equal(routeName("BLINK"), "Mayan · Blink");
   assert.equal(routeName(null), "Mayan");
   assert.equal(plainLine("Mayan is busy. Code: 503."), "Mayan is busy.");
+});
+
+test("history merges both directions by time and keeps a local send until indexed", () => {
+  const sent = { hash: "a", chain: "base", fromAmount: "1", fromSymbol: "ETH", toAmount: null, toSymbol: "SUI", state: "pending", at: "2026-12-21T18:29:06Z" } as const;
+  const arrived = { ...sent, state: "done", toAmount: "1.8663518" } as const;
+  const older = { ...sent, hash: "b", outbound: true, at: "2026-12-20T12:00:00Z" };
+  assert.deepEqual(bridgeTimeline([older], [], [sent]), [sent, older]);
+  assert.deepEqual(bridgeTimeline([older], [arrived], [sent]), [arrived, older]);
+  assert.deepEqual(bridgeTimeline([arrived], [older], []), [arrived, older]);
+});
+
+test("compact values preserve whole digits and never round a spend up or a small value to zero", () => {
+  assert.equal(shortBridgeAmount("2.416609529"), "2.4166");
+  assert.equal(shortBridgeAmount("0.000903577524803643"), "0.00090357");
+  assert.equal(shortBridgeAmount("0.000000000000000001"), "0.000000000000000001");
+  assert.equal(shortBridgeAmount("12,345.9999"), "12,345");
+  assert.equal(shortBridgeAmount("1.86702"), "1.867");
+  assert.equal(shortBridgeAmount(""), "");
 });

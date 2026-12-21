@@ -22,6 +22,7 @@ import { EASE_DRAWER, EASE_IN_OUT, T3 } from "../../../motion-tokens.ts";
 import { reducedMotion, useSlideIn } from "../../../use-slide-in.ts";
 import { ArrivedCheck, OutArrow, RefundArrow, RouteBolt, RouteClock } from "./bridge-icons.tsx";
 import { BRIDGE_ASSETS } from "./bridge-brands.ts";
+import { shortBridgeAmount } from "./bridge-amount.ts";
 import styles from "./BridgeView.module.css";
 
 /** The fields' ids, as the board names them: the host focuses them after a pick or an unready press. */
@@ -89,7 +90,7 @@ export type BridgeRecentRow = Readonly<{
   /** Explorer tickers alone do not identify a token contract. */
   unverifiedSymbols?: boolean;
   key: string;
-  tile: BridgeTile;
+  logo: string | null;
   /** "Solana → Sui". */
   route: string;
   /** `done` reads green; anything else pink. */
@@ -162,10 +163,12 @@ export type BridgeStatusStep = Readonly<{
   sub: string;
   /** 0–1. */
   progress: number;
-  steps: readonly Readonly<{ key: string; label: string; value: string; state: "done" | "now" | "next" | "off" }>[];
+  route: Readonly<{
+    wallets?: Readonly<Record<"from" | "to", Readonly<{ text: string; address: string }>>>;
+    from: string; to: string; fromLogo: string | null; toLogo: string | null; sent: string; got: string;
+  }>;
   href: string;
-  /** Sent, Got, Fee and Took once arrived. */
-  receipt: Readonly<{ sent: string; got: string; fee: string; took: string }> | null;
+  receipt: Readonly<{ fee: string; took: string }> | null;
   button: string;
 }>;
 
@@ -213,7 +216,7 @@ export function BridgeView({ view, on, flippedRef }: Readonly<{ view: BridgePane
         {view.step === "pick" ? <PickStep on={on} view={view} /> : null}
         {view.step === "wallets" ? <WalletsStep on={on} view={view} /> : null}
         {view.step === "form" ? <FormStep on={acts} view={view} /> : null}
-        {view.step === "status" ? <StatusStep on={on} view={view} /> : null}
+        {view.step === "status" ? <StatusStep key={view.href} on={on} view={view} /> : null}
       </div>
       <span className="vh" role="status">{view.announce}</span>
     </>
@@ -359,13 +362,21 @@ function WalletsStep({ view, on }: Readonly<{ view: BridgeWalletsStep; on: Bridg
 
 function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewActions }>) {
   const { pay, get, flip, action, details } = view;
+  const [editing, setEditing] = useState(false);
+  const compact = shortBridgeAmount(pay.amount);
+  const display = editing || pay.invalid ? pay.amount : compact;
+  const output = shortBridgeAmount(get.amount);
+  const shortened = display !== pay.amount;
   return (
     <>
       <AmountField
-        aria-describedby={BRIDGE_FIELD.line}
+        aria-describedby={view.line.text ? BRIDGE_FIELD.line : undefined}
+        onFocus={() => setEditing(true)}
+        onBlur={() => setEditing(false)}
+        title={shortened ? pay.amount : undefined}
         aria-invalid={pay.invalid}
         id={BRIDGE_FIELD.amount}
-        label="From"
+        label={shortened ? "From ≈" : "From"}
         {...decimalFieldProps(on.onAmount, { locked: pay.locked })}
         readOnly={pay.locked}
         sub={<><span>{pay.usd}</span><WalletLine address={pay.walletAddress} text={pay.wallet} /></>}
@@ -376,7 +387,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
           </span>
         )}
         trailing={<CoinButton coin={pay.coin} label={pay.label} opens="pay" onClick={on.onPickPay} />}
-        value={pay.amount}
+        value={display}
       />
       <div className={clsx("sw-flipw", styles.flipRow)}>
         <FlipButton label={flip.label} className={styles.flip} off={flip.off} onFlip={on.onFlip} />
@@ -389,7 +400,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         sub={<><span>{get.usd}</span><WalletLine address={get.walletAddress} text={get.wallet} /></>}
         top={<span className="num" />}
         trailing={<CoinButton coin={get.coin} label={get.label} opens="get" onClick={on.onPickGet} />}
-        value={get.amount}
+        value={output}
         zero={get.zero}
       />
       <QuoteFacts view={view} />
@@ -415,6 +426,8 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
       {/* Opening the details is the trader's own press, so this is the one thing under here that grows. */}
       {details?.open ? (
         <dl className="ws-rows ws-q" id={BRIDGE_FIELD.details}>
+          {compact !== pay.amount ? <div><dt>Exact input</dt><dd className="num">{pay.amount} {pay.coin.symbol}</dd></div> : null}
+          {output !== get.amount ? <div><dt>Quoted output</dt><dd className="num">{get.amount} {get.coin.symbol}</dd></div> : null}
           <div><dt>Slippage</dt><dd>{details.slippage}</dd></div>
           {details.refund ? <div><dt>If it fails</dt><dd>{amountIcons(details.refund)}</dd></div> : null}
         </dl>
@@ -426,7 +439,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
             {view.recent.map((row) => (
               <li key={row.key}>
                 <BoardAction surface="walletRecent" aria-label={row.label} onClick={() => on.onRecent(row.key)}>
-                  <span className="ws-rcp"><BrandTile hidden tile={row.tile} /><span>{row.route}</span></span>
+                  <span className="ws-rcp"><ChainLogo src={row.logo} /><span>{row.route}</span></span>
                   <span className="num ws-rcs" data-s={row.state}>{row.unverifiedSymbols ? row.text : amountIcons(row.text)}</span>
                 </BoardAction>
               </li>
@@ -438,11 +451,21 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
   );
 }
 
+function ChainLogo({ src }: Readonly<{ src: string | null }>) {
+  if (!src) return null;
+  // eslint-disable-next-line @next/next/no-img-element -- bundled chain artwork
+  return <img alt="" className={styles.network} height={20} src={src} width={20} />;
+}
+
 function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeViewActions }>) {
-  const amount = (text: string) => view.unverifiedSymbols ? text : amountIcons(text);
+  const { route, receipt } = view;
+  const amount = (text: string) => view.unverifiedSymbols ? text.replaceAll("\u00a0", " ") : amountIcons(text);
   const bar = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    bar.current?.style.setProperty("transform", `scaleX(${view.progress})`);
+  const furthest = useRef(0);
+  useLayoutEffect(() => {
+    // A re-indexed start time or stale poll must not rewind the same transfer.
+    furthest.current = Math.max(furthest.current, view.progress);
+    bar.current?.style.setProperty("transform", `scaleX(${furthest.current})`);
   }, [view.progress]);
   return (
     <>
@@ -457,25 +480,27 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
           </div>
         </div>
         <div aria-hidden="true" className="ws-bar"><span ref={bar} /></div>
-        <ol className="ws-steps">
-          {view.steps.map((item) => (
-            <li data-s={item.state} key={item.key}>
-              <span aria-hidden="true" className="ws-dot" />
-              <span className="ws-sl">{item.label}</span>
-              <span className="num ws-sv">{amount(item.value)}</span>
-            </li>
-          ))}
-        </ol>
+        <div className={styles.transfer}>
+          <div>
+            <span><ChainLogo src={route.fromLogo} />{route.from}</span>
+            <strong className="num">{amount(route.sent)}</strong>
+            {route.wallets ? <WalletLine {...route.wallets.from} /> : null}
+          </div>
+          <span aria-hidden="true">→</span>
+          <div>
+            <span><ChainLogo src={route.toLogo} />{route.to}</span>
+            <strong className="num" data-arrived={view.state === "done"}>{amount(route.got)}</strong>
+            {route.wallets ? <WalletLine {...route.wallets.to} /> : null}
+          </div>
+        </div>
+        {receipt?.fee || receipt?.took ? (
+          <dl className="ws-rows">
+            {receipt.fee ? <div><dt>Estimated fee</dt><dd className="num">{amount(receipt.fee)}</dd></div> : null}
+            {receipt.took ? <div><dt>Took</dt><dd className="num">{receipt.took}</dd></div> : null}
+          </dl>
+        ) : null}
         <a className="ws-lk ws-ex" href={view.href} rel="noopener noreferrer" target="_blank">View on Mayan<OutArrow /></a>
       </div>
-      {view.receipt ? (
-        <dl className="ws-rows ws-q">
-          <div><dt>Sent</dt><dd className="num">{amount(view.receipt.sent)}</dd></div>
-          <div><dt>Got</dt><dd className="num" data-g="true">{amount(view.receipt.got)}</dd></div>
-          {view.receipt.fee ? <div><dt>Fee</dt><dd className="num">{amount(view.receipt.fee)}</dd></div> : null}
-          {view.receipt.took ? <div><dt>Took</dt><dd className="num">{view.receipt.took}</dd></div> : null}
-        </dl>
-      ) : null}
       <div className="ws-go">
         <KitButton onClick={on.onStatusButton} size="xl" variant="primary"><span>{view.button}</span></KitButton>
       </div>
@@ -509,9 +534,7 @@ function WalletLine({ text, address }: Readonly<{ text: string; address?: string
  * so the button sits at one height in every state of either direction — nothing typed, a rate on its
  * way, a quote landed, a flip, an amount larger than the balance, a moved rate, a wallet that said no.
  *
- * It is reserved unconditionally because every cheaper rule leaked. Holding it only once a rate was
- * asked for moved the button when a signed-in trader opened the form, since "Enter an amount." already
- * fills the message line inbound while outbound renders nothing. Holding it only when a quote existed
+ * Reserve the message line even when it is empty. Conditional space
  * moved the button on a flip, which lands on an empty amount because each direction is its own
  * component. Holding the message line only after a press moved it when a balance read finished. The
  * brief asks that flipping move neither field nor the button, so the cost is paid once, here.

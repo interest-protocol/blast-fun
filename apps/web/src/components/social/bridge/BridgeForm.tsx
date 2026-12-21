@@ -259,7 +259,7 @@ function forgetSubmission(blastAddress: string, hash: string) {
 }
 
 /** Bridges Mayan lists for the Blast address. */
-function useBridgeHistory(sdk: BridgeSdk, blastAddress: string | null, unconfirmedAt: number | null) {
+export function useBridgeHistory(sdk: BridgeSdk, blastAddress: string | null, unconfirmedAt: number | null) {
   return useQuery({
     queryKey: ["bridge", "history", blastAddress],
     queryFn: () => sdk.history(blastAddress!),
@@ -491,7 +491,10 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
         asset: to, chain: "Sui", estimated: amountText(fresh.expectedAmountOut, to.decimals),
         floor: bridgeInReceiptText(fresh, to.decimals), mayChange: estimatesBridgeInReceipt(fresh),
       },
+      sender: ask.sourceAddress,
       recipient: ask.blastAddress,
+      etaSeconds: fresh.etaSeconds,
+      fee: quoteRows(quoteFacts(fresh, token), token, to).fee,
     };
     setTransfer({ terms });
     let signedHash: string | undefined;
