@@ -19,20 +19,20 @@ test("the position and order history follow the new slot even if the old rail de
   assert.ok(line);
   const render = (phone: boolean, rail: boolean) => act(async () => root.render(<CoinPositionProvider>
     <CoinPosition line={line} balance="10 MOON" label="Your position">Inline</CoinPosition>
-    <CoinOrdersPlacement><button>History</button></CoinOrdersPlacement>
+    <CoinOrdersPlacement><span data-orders="">History</span></CoinOrdersPlacement>
     <main>{phone && <CoinPositionSlot />}</main>
     <aside>{rail && <CoinPositionSlot />}</aside>
   </CoinPositionProvider>));
   await render(false, true);
-  assert.ok(mount.querySelector("aside button"));
+  assert.ok(mount.querySelector("aside [data-orders]"));
   await render(true, true);
   await render(true, false);
-  assert.equal(mount.querySelector("main button")?.textContent, "History");
+  assert.equal(mount.querySelector("main [data-orders]")?.textContent, "History");
   assert.equal(mount.querySelector("main strong")?.textContent, "$15");
   await render(true, true);
   await render(false, true);
-  assert.ok(mount.querySelector("aside button"));
-  assert.equal(mount.querySelectorAll("button").length, 1);
+  assert.ok(mount.querySelector("aside [data-orders]"));
+  assert.equal(mount.querySelectorAll("[data-orders]").length, 1);
 });
 
 for (const phone of [false, true]) {
