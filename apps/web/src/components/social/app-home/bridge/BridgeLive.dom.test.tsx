@@ -449,6 +449,9 @@ test("a completed Mayan status without an amount never reuses a pending history 
   payout.resolve("33.75");
   await waitFor(() => panel.text().includes("33.75"), "the actual payout replaces the placeholder");
   assert.equal(checks, 2);
-  assert.equal(panel.q(".ws-q dd[data-g=true] img")?.getAttribute("title"), "SUI");
+  // An explorer ticker can belong to a different contract with the same symbol.
+  assert.match(panel.q(".ws-q")?.textContent ?? "", /20\sUSDC.*33.75\sSUI/);
+  assert.equal(panel.q(".ws-q img"), null);
+  assert.equal(panel.q(".ws-st img"), null);
   assert.doesNotMatch(panel.q(".ws-q")?.textContent ?? "", /Fee/);
 });

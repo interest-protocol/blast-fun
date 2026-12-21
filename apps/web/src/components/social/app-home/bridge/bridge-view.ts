@@ -141,6 +141,7 @@ export function recentRow(row: RecentInput): BridgeRecentRow {
   const text = row.state === "done" && row.got ? `+${row.got}` : RECENT_TEXT[row.state];
   return {
     key: row.hash,
+    unverifiedSymbols: !row.outbound,
     tile: chainTile(row.chain ?? "sui"),
     route: `${from} → ${to}`,
     state,

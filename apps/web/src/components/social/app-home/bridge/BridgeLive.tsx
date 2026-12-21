@@ -248,6 +248,7 @@ function statusView(row: BridgeRow, panel: Panel, now: number): BridgePanelView 
   });
   return {
     ...view,
+    unverifiedSymbols: !row.outbound,
     announce: state === "done" && got ? `Arrived: ${got}.` : "",
   };
 }

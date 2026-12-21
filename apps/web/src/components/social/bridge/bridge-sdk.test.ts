@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { MAYAN_BRIDGE_NETWORK_IDS, MAYAN_BRIDGE_NETWORKS } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
+
 import { abortableProvider, explorerRows, mergeRows, refundPlace, type BridgeRow } from "./bridge-sdk.ts";
 
 const BLAST = `0x${"ab".repeat(32)}`;
 const swap = (hash: string, at: string, extra: Record<string, unknown> = {}) => ({
   sourceTxHash: hash, sourceChain: "30", destChain: "21", destAddress: BLAST.toUpperCase().replace("0X", "0x"),
   fromAmount: "20", fromTokenSymbol: "USDC", toAmount: "29.8", toTokenSymbol: "SUI", clientStatus: "COMPLETED", initiatedAt: at, ...extra,
+});
+
+test("history recognizes every chain offered in the picker", () => {
+  for (const chain of MAYAN_BRIDGE_NETWORK_IDS) {
+    const sourceChain = String(MAYAN_BRIDGE_NETWORKS[chain].wormhole);
+    const [row] = explorerRows({ data: [swap(chain, "2026-12-21T00:00:00Z", { sourceChain })] }, BLAST);
+    assert.equal(row?.chain, chain);
+  }
 });
 
 test("explorer rows keep bridges paid to this Blast address on Sui, newest first", () => {

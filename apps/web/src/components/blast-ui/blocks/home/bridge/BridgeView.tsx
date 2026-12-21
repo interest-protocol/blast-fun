@@ -86,6 +86,8 @@ export type BridgeWalletsStep = Readonly<{
 }>;
 
 export type BridgeRecentRow = Readonly<{
+  /** Explorer tickers alone do not identify a token contract. */
+  unverifiedSymbols?: boolean;
   key: string;
   tile: BridgeTile;
   /** "Solana → Sui". */
@@ -151,6 +153,8 @@ export type BridgeFormStep = Readonly<{
 }>;
 
 export type BridgeStatusStep = Readonly<{
+  /** Explorer tickers alone do not identify a token contract. */
+  unverifiedSymbols?: boolean;
   step: "status";
   /** `move` spins, `done` checks, `refund` shows the refund ring. */
   state: "move" | "done" | "refund";
@@ -423,7 +427,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
               <li key={row.key}>
                 <BoardAction surface="walletRecent" aria-label={row.label} onClick={() => on.onRecent(row.key)}>
                   <span className="ws-rcp"><BrandTile hidden tile={row.tile} /><span>{row.route}</span></span>
-                  <span className="num ws-rcs" data-s={row.state}>{amountIcons(row.text)}</span>
+                  <span className="num ws-rcs" data-s={row.state}>{row.unverifiedSymbols ? row.text : amountIcons(row.text)}</span>
                 </BoardAction>
               </li>
             ))}
@@ -435,6 +439,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
 }
 
 function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeViewActions }>) {
+  const amount = (text: string) => view.unverifiedSymbols ? text : amountIcons(text);
   const bar = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     bar.current?.style.setProperty("transform", `scaleX(${view.progress})`);
@@ -448,7 +453,7 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
           {view.state === "refund" ? <span aria-hidden="true" className="ws-ring ref"><RefundArrow /></span> : null}
           <div>
             <p className="ws-stt">{view.title}</p>
-            <p className="ws-sts num" data-up={view.state === "done"}>{amountIcons(view.sub)}</p>
+            <p className="ws-sts num" data-up={view.state === "done"}>{amount(view.sub)}</p>
           </div>
         </div>
         <div aria-hidden="true" className="ws-bar"><span ref={bar} /></div>
@@ -457,7 +462,7 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
             <li data-s={item.state} key={item.key}>
               <span aria-hidden="true" className="ws-dot" />
               <span className="ws-sl">{item.label}</span>
-              <span className="num ws-sv">{amountIcons(item.value)}</span>
+              <span className="num ws-sv">{amount(item.value)}</span>
             </li>
           ))}
         </ol>
@@ -465,9 +470,9 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
       </div>
       {view.receipt ? (
         <dl className="ws-rows ws-q">
-          <div><dt>Sent</dt><dd className="num">{amountIcons(view.receipt.sent)}</dd></div>
-          <div><dt>Got</dt><dd className="num" data-g="true">{amountIcons(view.receipt.got)}</dd></div>
-          {view.receipt.fee ? <div><dt>Fee</dt><dd className="num">{amountIcons(view.receipt.fee)}</dd></div> : null}
+          <div><dt>Sent</dt><dd className="num">{amount(view.receipt.sent)}</dd></div>
+          <div><dt>Got</dt><dd className="num" data-g="true">{amount(view.receipt.got)}</dd></div>
+          {view.receipt.fee ? <div><dt>Fee</dt><dd className="num">{amount(view.receipt.fee)}</dd></div> : null}
           {view.receipt.took ? <div><dt>Took</dt><dd className="num">{view.receipt.took}</dd></div> : null}
         </dl>
       ) : null}
@@ -536,7 +541,7 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
         ) : null}
       </div>
       <div aria-live="polite" className={clsx(styles.line, view.bare && styles.bare)}>
-        {terms ? <FactRows details={details} fees={view.fees} quoting={view.quoting} /> : null}
+        {terms ? <FactRows details={details} fees={view.fees} pay={view.pay.coin} quoting={view.quoting} /> : null}
         {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}>{line.text}</p> : null}
       </div>
     </>
@@ -544,7 +549,7 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
 }
 
 /** The two figures, or their places while the rate is still coming. */
-function FactRows({ details, fees, quoting }: Readonly<{ details: BridgeFormStep["details"]; fees: boolean; quoting: boolean }>) {
+function FactRows({ details, fees, pay, quoting }: Readonly<{ pay: BridgeCoin; details: BridgeFormStep["details"]; fees: boolean; quoting: boolean }>) {
   /* A rate in flight makes the figures on screen the previous amount's, so they wait rather than lie. */
   const shown = quoting ? null : details;
   return (
@@ -563,7 +568,7 @@ function FactRows({ details, fees, quoting }: Readonly<{ details: BridgeFormStep
       {fees ? (
         <div>
           <dt>Fee</dt>
-          <dd className="num">{shown ? amountIcons(shown.fee) : <SkeletonText>$0.00</SkeletonText>}</dd>
+          <dd className="num">{shown ? amountIcons(shown.fee, pay) : <SkeletonText>$0.00</SkeletonText>}</dd>
         </div>
       ) : null}
     </dl>
