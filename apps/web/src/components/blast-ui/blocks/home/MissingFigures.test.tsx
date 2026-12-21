@@ -1104,3 +1104,40 @@ test("filtering out the leader or holding a slot keeps the paid coin's source ra
   assert.equal(container.querySelector("[data-list-row]"), held);
   assert.deepEqual(ranks(), ["2Paid", "1"], "a stationary click target is not a stationary rank");
 });
+
+test("coin preview groups matching history and trade amounts apart from holder snapshots", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const render = (coin: typeof priced) => act(async () => root.render(
+    <DesktopCoinRow coin={coin} lane="new" quickBuy={null} onQuickBuy={() => {}} />,
+  ));
+  const activity = {
+    volume: { window: "24h", text: "$4.3K", label: "24h volume $4.3K" },
+    flow: { bought: "$2,093", sold: "$2,234" },
+    trades: { text: "82", label: "82 trades in the last 24 hours" },
+    largest: "6.29%",
+  };
+  const coin = { ...priced, spark: [1, 2, 1], sparkPeriod: "24h" as const, holders: 35, activity };
+  await render(coin);
+  await act(() => container.querySelector(".k-qb")!.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" })));
+  const sections = () => [...container.querySelectorAll("[data-base-ui-portal] section")];
+  const headings = () => sections().map(section => section.querySelector("h3")?.textContent);
+  assert.deepEqual(headings(), ["Last 24 hours", "Holder snapshot"]);
+  assert.ok(sections()[0]!.querySelector(".k-spark"));
+  assert.match(sections()[0]!.textContent!, /Total volume\$4.3KBuy volume\$2,093Sell volume\$2,234Trades82/);
+  assert.match(sections()[1]!.textContent!, /Holders35Largest wallet6.29%Holder risk/);
+  assert.match(container.querySelector("[aria-description]")!.getAttribute("aria-description")!, /Last 24 hours. Buy volume \$2,093. Sell volume \$2,234/);
+
+  await render({ ...coin, activity: {
+    volume: { window: "1h", text: "$10", label: "1h priced volume", partial: true },
+    flow: { bought: "$10", sold: null },
+  } });
+  assert.deepEqual(headings(), ["Chart · 24h", "Last 1 hour", "Holder snapshot"]);
+  assert.ok(!sections()[1]!.querySelector(".k-spark"));
+  assert.match(sections()[1]!.textContent!, /Priced volume\$10Buy volume\$10$/);
+  await render({ ...coin, activity: undefined, spark: undefined });
+  assert.deepEqual(headings(), ["Holder snapshot"]);
+});
