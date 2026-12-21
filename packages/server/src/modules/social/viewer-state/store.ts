@@ -1,3 +1,4 @@
+import { visibleSaleSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { FeedItemBacker } from "@blast/core/modules/social/contracts/items.ts";
@@ -40,7 +41,8 @@ export const FOLLOWERS_OF_CALLER = `
 const FOLLOWED_PRESALES = `
   SELECT target_id
   FROM social_follows
-  WHERE follower_account_id = $1 AND target_kind = 'presale' AND target_id = ANY($2::text[])`;
+  WHERE follower_account_id = $1 AND target_kind = 'presale' AND target_id = ANY($2::text[])
+    AND ${visibleSaleSql("social_follows.target_id")}`;
 
 /**
  * The named backers of each presale that the caller follows: the same rule

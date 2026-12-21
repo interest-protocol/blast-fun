@@ -1,4 +1,4 @@
-import { liveCoinSql, liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
+import { liveCoinSql, liveOriginSql, visibleSaleSql as visibleSale } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { exactPool } from "@blast/server/config/exact-pool.ts";
 import { lockSocialAccount } from "../accounts/lookup.ts";
 import type {
@@ -42,10 +42,6 @@ export function encodeWatchlistCursor(cursor: WatchlistCursor): string {
   return Buffer.from(JSON.stringify(parts)).toString("base64url");
 }
 
-// Keep saved entries for markets whose metadata is temporarily unavailable.
-const visibleSale = (id: string) => `NOT EXISTS (
-  SELECT 1 FROM chain_read_v1.presales s WHERE s.presale_id = ${id}
-    AND NOT ${liveOriginSql("s.sale_token", "s.quote_type")})`;
 const visibleKey = `${visibleSale("w.presale_id")} AND ${liveCoinSql("w.presale_id")}`;
 
 /**

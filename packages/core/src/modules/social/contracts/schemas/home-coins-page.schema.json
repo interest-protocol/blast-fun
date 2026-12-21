@@ -110,6 +110,23 @@
         ],
         "additionalProperties": false
       }
+    },
+    "excluded": {
+      "description": "Only with by_coin=1 and visibility=1. Requested missing keys confirmed as test markets.",
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}$"
+          },
+          {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}::[A-Za-z_][A-Za-z0-9_]{0,127}::[A-Za-z_][A-Za-z0-9_]{0,127}$"
+          }
+        ]
+      }
     }
   },
   "required": [

@@ -637,6 +637,8 @@ export const homeCoinsPageContractSchema = z
     next_cursor: z.xor([z.null(), z.string().min(1).max(600)]).optional(),
     window: z.enum(HOME_TRENDING_WINDOWS),
     clock_ms: feedItemDefinitions.millis,
+    excluded: z.array(z.union([z.string().regex(SUI_OBJECT_ID_PATTERN), z.string().regex(COIN_TYPE)])).max(50).optional()
+      .describe("Only with by_coin=1 and visibility=1. Requested missing keys confirmed as test markets."),
     row_clocks: z.record(z.string(), z.strictObject({
       as_of: socialAsOfSchema,
       clock_ms: feedItemDefinitions.millis,

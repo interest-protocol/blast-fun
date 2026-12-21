@@ -30,3 +30,8 @@ export function liveCoinSql(coin: string): string {
   return `(${coin} NOT IN (${TEST_SUI_COIN_TYPES_SQL}) AND ${coin} NOT IN
     (SELECT blocked.coin_type FROM ${TEST_SUI_LAUNCH_TYPES} blocked WHERE blocked.coin_type IS NOT NULL))`;
 }
+
+// Keep saved entries for markets whose metadata is temporarily unavailable.
+export const visibleSaleSql = (id: string) => `NOT EXISTS (
+  SELECT 1 FROM chain_read_v1.presales s WHERE s.presale_id = ${id}
+    AND NOT ${liveOriginSql("s.sale_token", "s.quote_type")})`;

@@ -1576,6 +1576,29 @@ test("Coins by id (the Watchlist): the order asked, presales included with commi
     for (const bad of ["", "?presale=abc", `?presale=${P.orbit}&window=2h`]) assert.equal((await coins(bad)).status, 400, bad);
   }));
 
+test("uncached market reads also mark exclusions only for opted-in clients", { skip }, () =>
+  withFixture(async ({ coins }) => {
+    const path = "?by_coin=1&presale=" + encodeURIComponent(CREATE_TEST_SUI_QUOTE_TYPE);
+    const page = await ok<HomeCoinsByIds>(await coins(path + "&visibility=1"), "home-coins-page");
+    assert.deepEqual(page.excluded, [CREATE_TEST_SUI_QUOTE_TYPE]);
+    assert.equal((await ok<HomeCoinsByIds>(await coins(path), "home-coins-page")).excluded, undefined);
+  }));
+
+test("by_coin distinguishes test markets from unknown keys only on request, including cache hits", { skip }, () =>
+  withFixture(async ({ admin, coins }) => {
+    const { rows } = await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1 WHERE presale_id=$2 RETURNING sale_token", [TEST_SUI_COIN_TYPES[1], P.orbit]);
+    const excluded = [P.orbit, rows[0].sale_token, CREATE_TEST_SUI_QUOTE_TYPE];
+    const unknown = "0x" + "e".repeat(64);
+    const path = "?by_coin=1&presale=" + [...excluded, unknown, P.halo].map(encodeURIComponent).join("&presale=");
+    const plain = await ok<HomeCoinsByIds>(await coins(path), "home-coins-page");
+    assert.equal(plain.excluded, undefined);
+    const page = await ok<HomeCoinsByIds>(await coins(path + "&visibility=1"), "home-coins-page");
+    assert.deepEqual(symbols(page.coins), ["HALO"]);
+    assert.deepEqual(new Set(page.missing), new Set([...excluded, unknown]));
+    assert.deepEqual(new Set(page.excluded), new Set(excluded));
+    assert.deepEqual(await ok<HomeCoinsByIds>(await coins(path), "home-coins-page"), plain);
+  }, { cached: true }));
+
 test("by_coin opts into independent clocks without changing legacy, hidden or other window reads", { skip }, async () => {
   let elapsed = 0;
   await withFixture(async ({ coins }) => {

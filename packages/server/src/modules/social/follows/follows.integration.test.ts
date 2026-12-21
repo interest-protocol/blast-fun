@@ -1,3 +1,4 @@
+import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
@@ -282,6 +283,11 @@ test("T-009-AC-3 (AC-035): with 5,000 follows the next new PUT is follow_limit, 
     assert.deepEqual(statuses, [204, 422, 422, 422, 422]);
     for (const response of responses.filter((r) => r.status === 422)) await refusal(response, 422, "follow_limit");
     assert.equal(await count(), SOCIAL_FOLLOW_LIMIT);
+    await noContent(await send("DELETE", presalePath(hex("2")), kai.did), "make room for a sale");
+    await noContent(await send("PUT", presalePath(FIXTURE_PRESALE_ID), kai.did), "follow the sale");
+    await admin.query("UPDATE blast_infra_fixture.presales SET quote_type = $1 WHERE presale_id = $2",
+      [TEST_SUI_COIN_TYPES[0], FIXTURE_PRESALE_ID]);
+    await noContent(await send("PUT", accountPath("busy"), kai.did), "a hidden follow no longer takes a slot");
   }));
 
 test("T-009-AC-4 (AC-125, AC-124, AC-165): viewer-state is bounded, private, no-store and shows own follows at once", { skip }, () =>
