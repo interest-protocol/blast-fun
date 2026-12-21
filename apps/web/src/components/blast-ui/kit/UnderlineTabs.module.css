@@ -61,6 +61,8 @@
 }
 
 @media (max-width: 760px) {
+  .fullName { display: none; }
+  .label[data-short-name]::before { content: attr(data-short-name); }
   .list { flex: 1; min-width: 0; gap: 0; min-height: 44px; font-size: medium; }
   .list .tab { flex: 1; min-width: 0; font-size: .9375em; }
   .list .tab:focus-visible { outline-offset: -.125rem; }

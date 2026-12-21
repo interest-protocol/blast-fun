@@ -582,7 +582,7 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
     {coin ? <UnderlineTabs<ActivityTab> label="Trading activity" className={vestings ? styles.vestingTabs : undefined} instant panelGroup={id}
       tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES}
-      shortNames={phone ? { top: "Traders" } : undefined} tab={tab} onTab={select} />
+      shortNames={{ top: "Traders" }} tab={tab} onTab={select} />
       : <Segmented label="Trading activity" size="md" options={tabs} value={tab} onChange={select}
         stretch={phone} wrap={top != null} tabs tabId={(key) => `${id}-${key}`} panelId={(key) => `${id}-${key}-panel`} />}
     {tabs.map(([key]) => <div className={styles.activityPanel} tabIndex={0} data-activity-panel={key} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>

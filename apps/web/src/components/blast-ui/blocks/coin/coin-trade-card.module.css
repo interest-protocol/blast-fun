@@ -41,6 +41,8 @@
 
 /* What you get is a read-out, not a field: a quiet fill, no edge, a smaller figure, inset as the pay box so both figures start on one line. */
 .amt.amtOut {
+  /* Keep the receive panel on the same pixel boundary as the ticket placeholder. */
+  min-block-size: 5.75rem;
   gap: 0.125rem;
   padding: 0.25rem 1rem;
   border-radius: var(--rd-l);

@@ -150,7 +150,9 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     const overview = await page.getByRole("region", { name: "Market overview" }).evaluateHandle((element, watchCells) => {
       const bounds = (region: Element) => {
         const cells = watchCells ? region.querySelectorAll("[data-market-fact]") : [];
-        return [region, ...cells].map(node => node.getBoundingClientRect());
+        // Hydrating a shorter phone label must not push the other tabs sideways.
+        const tabs = document.querySelectorAll('[role="tablist"][aria-label="Trading activity"] [role="tab"]');
+        return [region, ...cells, ...tabs].map(node => node.getBoundingClientRect());
       };
       const start = bounds(element);
       let movement = 0;
@@ -177,7 +179,7 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     assert.deepEqual(await targets(), early, "risk and wallet reads keep both targets in place");
     const settled = await box(plot);
     const movement = await overview.evaluate(stop => stop());
-    assert.ok(movement <= 1, `market overview moved by ${movement}px during refresh`);
+    assert.ok(movement <= 1, `market overview or activity tabs moved by ${movement}px during refresh`);
     if (pool && frame === "phone") {
       assert.equal(Math.round(early[0]!.y - before.y - before.height), 32, "the last trade and daily move fit above the plot");
     }

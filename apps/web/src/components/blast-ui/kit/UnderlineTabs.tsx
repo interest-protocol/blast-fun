@@ -35,6 +35,7 @@ type Props<T extends string> = Readonly<{
   instant?: boolean;
   /** Link to panels kept mounted by the page, including live data providers. */
   panelGroup?: string;
+  /** Phone labels chosen by CSS before hydration. Accessible names stay the same. */
   shortNames?: Readonly<Partial<Record<T, string>>>;
 }>;
 
@@ -84,8 +85,8 @@ export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys,
               aria-controls={panelGroup ? `${panelGroup}-${id}-panel` : undefined}
               aria-keyshortcuts={keys?.[id]} aria-label={names[id] + (dot ? ", new" : "")}
               className={styles.tab} key={id} value={id}>
-              <span className={styles.label}>
-                {shortNames?.[id] ?? names[id]}
+              <span className={styles.label} data-short-name={shortNames?.[id]}>
+                {shortNames?.[id] ? <span className={styles.fullName}>{names[id]}</span> : names[id]}
                 {dot && <span aria-hidden="true" className={styles.dot} />}
                 {id === tab && <span aria-hidden="true" className={styles.line} ref={underline} />}
               </span>

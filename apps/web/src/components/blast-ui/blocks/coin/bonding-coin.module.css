@@ -1419,6 +1419,10 @@
     grid-row: 3;
     line-height: 1.25rem;
   }
+  /* A smaller 24h suffix on the same baseline must fit inside the 20px row. */
+  .page[data-coin-page] .marketPrice:has(> [data-chart-last-trade="headline"]) .quote .priceChange > span {
+    line-height: 1rem;
+  }
   .page[data-coin-page] .marketPrice:has(.quote .priceChange) > [data-chart-last-trade="headline"] { grid-column: 1; }
   .page[data-coin-page] .headerPrice [data-chart-last-trade] time { margin-inline-start: .25rem; }
 
