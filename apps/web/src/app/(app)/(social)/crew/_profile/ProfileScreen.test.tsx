@@ -150,3 +150,40 @@ test("a server-preloaded month waits for device visibility before showing figure
   assert.equal(client.getQueryCache().getAll().length, 1);
   client.clear();
 });
+
+test("failed account verification in Calls stays stopped until explicit retry", async t => {
+  const { useWalletContent } = await import("./WalletView.tsx");
+  const { settleQueries } = await import("#web/lib/query/test-client.ts");
+  const { useQuery } = await import("@tanstack/react-query");
+  const { walletPageQuery } = await import("#web/components/social/profile/wallet-page-client.ts");
+  const { loadableOf } = await import("#web/lib/query/seed.ts");
+  const { PROFILE_PNL } = await import("../../../../../../test/fixtures/social/profile/pnl-fixtures.ts");
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const address = "0x" + "1".repeat(64);
+  const query = walletPageQuery(address);
+  client.setQueryData(query.queryKey, { address, callsign: "kai", coins: [], pnl: { ...PROFILE_PNL, assets: [] } });
+  const request = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
+  function Calls() {
+    const wallet = useQuery(query, client);
+    return useWalletContent({
+      address, nowMs: 1, page: loadableOf(wallet, true), retry: () => void wallet.refetch(),
+    }, "calls", true).panel;
+  }
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<QueryProvider client={client}><Calls /></QueryProvider>));
+    for (const reads of [1, 2]) {
+      await act(async () => settleQueries(client));
+      assert.equal(request.mock.callCount(), reads);
+      assert.match(host.textContent ?? "", /Public account unavailable/);
+      const retry = host.querySelector("button");
+      assert.equal(retry?.textContent, "Retry");
+      if (reads === 1) await act(async () => retry!.click());
+    }
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    client.clear();
+  }
+});

@@ -97,10 +97,9 @@ function receiptWindow({ direct, routes, combined, directHidden, routeHidden }: 
   return { groups, more, older, waiting, routed, indexed };
 }
 
-function ReceiptStatus({ direct, routes, combined, retrySwaps, directHidden, routeHidden }: Sources) {
-  const waiting = direct.isPending || (combined && routes.isPending);
+function ReceiptStatus({ direct, routes, combined, retrySwaps, directHidden, routeHidden, hasRows, waiting }: Sources & { hasRows: boolean; waiting: boolean }) {
   return <>
-    {waiting && <p className={research.note}>{direct.isPending ? "Reading trades…" : "Checking swap receipts…"}</p>}
+    {waiting && <p role="status" className={hasRows ? "sr-only" : research.note}>{direct.isPending ? "Reading trades…" : "Checking swap receipts…"}</p>}
     {directHidden && <p className={research.note}>Trade history unavailable.</p>}
     {combined && routeHidden && <p className={research.note}>Swap history unavailable.</p>}
     {!directHidden && direct.isError && !direct.data && <ProfileListEnd>Blast trades unavailable. <KitButton size="sm" onClick={() => void direct.refetch()}>Retry trades</KitButton></ProfileListEnd>}
@@ -176,7 +175,7 @@ export function WalletHistory(props: Props) {
   const loaded = !waiting && direct.isSuccess && (!combined || routes.isSuccess);
   return <>
     <ReceiptList scope={listKey} icons={props.icons} groups={groups} address={address} source={picker} more={!loaded || more || older}>
-      <ReceiptStatus {...queries} />
+      <ReceiptStatus {...queries} waiting={waiting} hasRows={groups.length > 0} />
       {combined && !queries.routeHidden && routes.data && <div className={research.routeTools}>
         {older && <RoutePages queries={queries} scope={props} />}
         <RouteCoverage indexed={indexed} routed={routed} groups={groups} />
