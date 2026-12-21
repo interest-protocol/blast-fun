@@ -16,7 +16,7 @@ import { fetchSourceTokens } from "./bridge-catalog.ts";
 import { mayanRpc, type BridgeChain } from "./bridge-config.ts";
 import { assertSendTarget, guardQuote, pickRoute, type BridgeRequest } from "./bridge-guard.ts";
 import { CHAINS, transferState, type SourceToken } from "./bridge-model.ts";
-import { abortableProvider, alignEvmChain, explorerRows, MAYAN_EXPLORER, readEvmChain, wrongEvmChain, type BridgeSdk, type Eip1193, type EvmWallet, type SolanaWallet, type WalletStep } from "./bridge-sdk.ts";
+import { abortableProvider, alignEvmChain, explorerDuration, explorerRows, MAYAN_EXPLORER, readEvmChain, wrongEvmChain, type BridgeSdk, type Eip1193, type EvmWallet, type SolanaWallet, type WalletStep } from "./bridge-sdk.ts";
 import { readEvmSubmission, recordingProvider } from "./evm-submission.ts";
 import { verifySolanaExpiry, type SolanaExpiry } from "./solana-expiry.ts";
 import { readSolanaSubmission, rememberSolanaSubmission, settleSolanaSubmission, withSolanaSubmissionLock } from "./solana-submission.ts";
@@ -181,13 +181,15 @@ export function mayanSdk(): BridgeSdk {
       // The explorer may not know a transaction for a few seconds after it is sent.
       if (response.status === 404) return { state: "pending", toAmount: null };
       if (!response.ok) throw new Error(`Mayan explorer ${response.status}`);
-      const swap = (await response.json()) as { clientStatus?: string; toAmount?: string; sourceTxHash?: string | null };
+      const swap = (await response.json()) as { clientStatus?: string; toAmount?: string; sourceTxHash?: string | null; initiatedAt?: string; completedAt?: string };
+      const seenOnSource = hash.startsWith("0x")
+        ? swap.sourceTxHash?.toLowerCase() === hash.toLowerCase()
+        : swap.sourceTxHash === hash;
       return {
         state: transferState(swap.clientStatus),
         toAmount: swap.toAmount ?? null,
-        seenOnSource: hash.startsWith("0x")
-          ? swap.sourceTxHash?.toLowerCase() === hash.toLowerCase()
-          : swap.sourceTxHash === hash,
+        seenOnSource,
+        durationSeconds: seenOnSource ? explorerDuration(swap) : undefined,
       };
     },
   };

@@ -70,3 +70,17 @@ test("a refund names where the money went: USDC for MCTP routes, the sent coin b
   assert.equal(refundPlace({ chain: "base", refundOnSui: false }), "to your wallet");
   assert.equal(refundPlace({ chain: "base", outbound: true }), "as USDC on Base");
 });
+
+test("history needs ordered start and completion times on a completed swap to show a duration", () => {
+  const started = "2026-12-21T12:00:00Z";
+  const completedAt = "2026-12-21T12:00:35Z";
+  const duration = (at: string, extra: Record<string, unknown>) =>
+    explorerRows({ data: [swap("transfer", at, extra)] }, BLAST)[0]?.durationSeconds;
+  assert.equal(duration(started, { completedAt }), 35);
+  assert.equal(duration(started, { completedAt, clientStatus: "INPROGRESS" }), undefined);
+  assert.equal(duration(started, {}), undefined);
+  assert.equal(duration("invalid", { completedAt }), undefined);
+  assert.equal(duration(started, { completedAt: "invalid" }), undefined);
+  assert.equal(duration("1", { completedAt }), undefined);
+  assert.equal(duration(completedAt, { completedAt: started }), undefined);
+});

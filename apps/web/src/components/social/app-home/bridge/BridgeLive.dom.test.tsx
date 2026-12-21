@@ -455,5 +455,20 @@ test("a completed Mayan status without an amount never reuses a pending history 
   assert.match(panel.q(".ws-q")?.textContent ?? "", /20\sUSDC.*33.75\sSUI/);
   assert.equal(panel.q(".ws-q img"), null);
   assert.equal(panel.q(".ws-st img"), null);
-  assert.doesNotMatch(panel.q(".ws-q")?.textContent ?? "", /Fee/);
+  assert.doesNotMatch(panel.q(".ws-q")?.textContent ?? "", /Fee|Took/);
+});
+
+test("reopening a pending history row measures the completed transfer using Mayan's two timestamps", async (t) => {
+  await mayan(t, quoted, async (url) => url.pathname.includes("/swap/trx/")
+    ? { sourceTxHash: "0xABC", clientStatus: "COMPLETED", toAmount: "33.75",
+        initiatedAt: "2026-12-21T12:05:33.947Z", completedAt: "2026-12-21T12:05:43.000Z" }
+    : { data: [{
+      sourceTxHash: "0xabc", initiatedAt: "2026-12-21T12:05:30.000Z", sourceChain: "30", destChain: "21", destAddress: BLAST,
+      fromAmount: "20", fromTokenSymbol: "USDC", toTokenSymbol: "SUI", clientStatus: "INPROGRESS",
+    }] });
+  const panel = await mount({ signedIn: true });
+  t.after(panel.unmount);
+  const recent = await waitFor(() => panel.rows("Recent bridges").find((row) => row.textContent?.includes("33.75")), "arrival");
+  await panel.click(recent);
+  assert.match(panel.q(".ws-q")?.textContent ?? "", /Took0:09/);
 });

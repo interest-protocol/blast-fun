@@ -154,8 +154,8 @@ export type StatusInputs = RecentInput & Readonly<{
   seenOnSource: boolean;
   /** When the bridge started, ms. */
   startedAt: number;
-  /** When it arrived, ms; null while on the way. */
-  arrivedAt: number | null;
+  /** Time between Mayan's initiation and completion timestamps. */
+  durationSeconds?: number;
   etaSeconds: number | null;
   /** The quote's fee line, when this tab sent it. */
   fee: string | null;
@@ -174,7 +174,7 @@ function bridging(input: StatusInputs): Readonly<{ left: number | null; progress
 }
 
 function doneStatus(input: StatusInputs, from: string, to: string, got: string | null): Omit<BridgeStatusStep, "announce"> {
-  const took = input.arrivedAt === null ? "" : mmss((input.arrivedAt - input.startedAt) / 1000);
+  const took = input.durationSeconds === undefined ? "" : mmss(input.durationSeconds);
   return {
     step: "status", state: "done", title: "Arrived",
     sub: `${got ? `+${got} in` : "In"} your ${to === "Sui" ? "Blast wallet" : `${to} wallet`}`,

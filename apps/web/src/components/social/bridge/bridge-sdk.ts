@@ -111,6 +111,7 @@ export type BridgeRow = Readonly<{
   /** MCTP and Fast MCTP pay any refund to the Blast wallet on Sui. */
   refundOnSui?: boolean;
   outbound?: boolean;
+  durationSeconds?: number;
   /** ISO time the bridge started. */
   at: string;
 }>;
@@ -150,7 +151,7 @@ export type BridgeSdk = Readonly<{
   status(hash: string): Promise<TransferStatus>;
 }>;
 
-export type TransferStatus = Readonly<{ state: TransferState; toAmount: string | null; seenOnSource?: boolean }>;
+export type TransferStatus = Readonly<{ state: TransferState; toAmount: string | null; seenOnSource?: boolean; durationSeconds?: number }>;
 
 export const MAYAN_EXPLORER = "https://explorer-api.mayan.finance";
 
@@ -172,9 +173,25 @@ type ExplorerSwap = Readonly<{
   toTokenSymbol?: unknown;
   clientStatus?: unknown;
   initiatedAt?: unknown;
+  completedAt?: unknown;
 }>;
 
 const text = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
+
+function explorerTime(value: unknown): number {
+  if (typeof value !== "string") return NaN;
+  const time = Date.parse(value);
+  // Mayan returns UTC in ISO format. Date.parse alone also accepts partial dates and normalizes overflows.
+  return Number.isFinite(time) && new Date(time).toISOString() === value.replace(/(T\d{2}:\d{2}:\d{2})Z$/, "$1.000Z") ? time : NaN;
+}
+
+/** Use both explorer timestamps. A browser can first observe completion hours after settlement. */
+export function explorerDuration(swap: ExplorerSwap): number | undefined {
+  if (swap.clientStatus !== "COMPLETED") return;
+  const start = explorerTime(swap.initiatedAt);
+  const end = explorerTime(swap.completedAt);
+  if (end > start) return (end - start) / 1000;
+}
 
 /**
  * The explorer's `trader` filter includes the recipient of an inbound swap.
@@ -197,6 +214,7 @@ export function explorerRows(json: unknown, blastAddress: string, limit = 5): Br
       toAmount: text(swap.toAmount),
       toSymbol: text(swap.toTokenSymbol) ?? "",
       state: transferState(text(swap.clientStatus)),
+      durationSeconds: explorerDuration(swap),
       ...(MCTP_SERVICE.test(String(swap.service)) ? { refundOnSui: true } : {}),
       at,
     });
