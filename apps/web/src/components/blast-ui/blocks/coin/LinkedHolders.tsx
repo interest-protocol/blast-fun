@@ -1138,7 +1138,7 @@ function TieDescription({ links, group, units, address, names }: Readonly<{
   const { priced, ticker } = coinWords(link.amount, link.coinType, units, links);
   const direction = sent ? "Out" : "In";
   return <><span className={paymentTone(direction)}>{direction}</span> · {priced ?? ticker ?? "coins"} {sent ? "to" : "from"}{" "}
-    <span className={[styles.counterparty, tones[roles.get(other)?.tone ?? "holder"]].join(" ")}>{names.get(other) ?? holderAddress(other)}</span></>;
+    <span className={[styles.counterparty, tones[roles.get(other)?.tone ?? (sent ? "outgoing" : "incoming")]].join(" ")}>{names.get(other) ?? holderAddress(other)}</span></>;
 }
 
 function WalletStatus({ links, holder, units, names, onOpenTie }: Readonly<{
@@ -1470,7 +1470,10 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
 
 function detailRoles(links: CoinLinks, settings: ReturnType<typeof useLayers>, dev: string | null) {
   if (settings.overview) return NO_ROLES;
-  return walletRoles(walletTrail(links, settings.roots, WALLET_LAYERS), dev);
+  const roles = walletRoles(walletTrail(links, settings.roots, WALLET_LAYERS), dev);
+  // A receipt can name the developer even when they are outside the visible layers.
+  if (dev) roles.set(dev, devRole);
+  return roles;
 }
 
 function layerScope(group: HolderCluster | MediumGroup | null, wallet: LinkedHolder | null) {
