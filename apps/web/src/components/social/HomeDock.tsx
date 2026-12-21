@@ -42,7 +42,7 @@ export function HomeDock({ onPortfolio, guest, balances, ready, onPreset, launch
     </span>}
     <div className={styles.dockTools}>{tools}{guest && <GuestSettings />}</div>
     {ready && onPreset && onPortfolio && <>
-      <KitButton variant="text" type="button" className={styles.preset} onClick={(event) => onPreset(event.currentTarget)}>
+      <KitButton variant="text" type="button" data-guide-preset="" className={styles.preset} onClick={(event) => onPreset(event.currentTarget)}>
         <span className={styles.quickLabel}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d={BOLT_PATH} /></svg>Quick Buy</span> <b>{amountsHidden ? "•••" : quick.amount} <PayMark pay={pay} /> {pay} ⌃</b>
       </KitButton>
       {balances && !amountsHidden && <KitButton type="button" variant="text" className={styles.cash} onClick={onPortfolio} aria-label="Available balances, open portfolio">
