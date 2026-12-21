@@ -838,15 +838,27 @@ test("the held Top 10 keeps its matching disclosures until release", async (t) =
   });
   const key = trendingPageOptions("24h", "trending", HOME_PAGE_DEFAULT).queryKey;
   let current = page(alpha, beta);
-  t.mock.method(globalThis, "fetch", async () => Response.json(current));
-  client.setQueryData(key, current);
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  t.mock.method(globalThis, "fetch", async () => { await waiting; return Response.json(current); });
   await act(() => root.render(<AppRouterContext value={router}><QueryProvider client={client}>
     <HomeRankings trading={false} nowMs={now} />
   </QueryProvider></AppRouterContext>));
   const strip = host.querySelector("nav")!;
+  const loading = strip.querySelector('[role="status"][aria-busy="true"]')!;
+  assert.equal(loading.textContent, "");
+  assert.equal(loading.getAttribute("aria-label"), "Loading Top 10");
+  assert.equal(loading.querySelectorAll(".k-sk-visual").length, 5);
+  await act(() => strip.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" })));
+  await act(async () => {
+    await client.cancelQueries({ queryKey: key });
+    client.setQueryData(key, current);
+    release();
+    await settleQueries(client);
+  });
+  assert.equal(strip.contains(loading), false);
   const paidLine = () => strip.querySelector('button[aria-label="Paid"]')!.parentElement!.textContent!;
   assert.match(paidLine(), /#2.*BETA/);
-  await act(() => strip.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" })));
   await act(async () => {
     current = page(beta, alpha);
     client.setQueryData(key, current);

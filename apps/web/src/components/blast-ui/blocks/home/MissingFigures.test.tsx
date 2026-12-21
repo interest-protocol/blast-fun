@@ -78,6 +78,29 @@ test("desktop and both phone rows describe a fill without unsolicited announceme
   assert.equal(links.some(link => link.closest("[aria-live]")), false);
 });
 
+test("Home rows only draw trade counts alongside a usable chart", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const props = { lane: "new" as const, quickBuy: null, onQuickBuy: () => {} };
+  const tradeSides = { buys: "0", sells: "1", label: "0 buys and 1 sell" };
+  const activity = { ...BUSY_ACTIVITY, tradeSides };
+  for (const spark of [undefined, [1], [1, 2], []]) {
+    await act(async () => root.render(<>
+      <DesktopCoinRow coin={{ ...priced, spark, activity }} {...props} />
+      <PhoneCoinRow coin={{ ...BOARD_NEW[0]!, spark, activity }} {...props} />
+    </>));
+    const groups = container.querySelectorAll("[data-signals]");
+    assert.equal(groups.length, 2);
+    for (const group of groups) {
+      const charted = spark?.length === 2;
+      assert.equal(!!group.querySelector(".k-spark"), charted);
+      assert.equal(group.querySelector('[aria-label="0 buys and 1 sell"]')?.textContent, charted ? "1" : undefined);
+    }
+  }
+});
+
 test("phone rows omit an empty buys and sells pair but announce one-sided activity", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);

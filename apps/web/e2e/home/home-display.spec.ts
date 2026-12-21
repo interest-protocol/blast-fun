@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 
-import { openHome, stub } from "../lib/home.ts";
+import { openHome, stub, waitForDesktopToolbar } from "../lib/home.ts";
 
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: Home keeps one row height per mode, remembers Focus and loads Top 10 on demand`, async (t) => {
@@ -24,7 +24,14 @@ for (const frame of ["desktop", "phone"] as const) {
         assert.ok(heights);
         assert.ok(heights.length >= 3, `missing rows at ${width}px`);
         assert.deepEqual([...new Set(heights)], [expected], `row heights at ${width}px`);
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        // Desktop reserves a scrollbar gutter even when the OS draws no scrollbar.
+        const layout = await page.evaluate(() => ({
+          viewport: window.innerWidth, content: document.body.clientWidth,
+          scroll: document.documentElement.scrollWidth,
+        }));
+        assert.equal(layout.viewport, width);
+        assert.ok(layout.content <= width);
+        assert.equal(layout.scroll, layout.content, `horizontal overflow at ${width}px`);
         // Measure the rendered paths, including CSS scaling and the actual stroke on each form.
         const tiles = await page.locator("[data-coin-tile]:visible").evaluateAll((items) => items.map((item) => {
           const logo = item.querySelector(".k-tile")!.getBoundingClientRect();
@@ -84,10 +91,12 @@ for (const frame of ["desktop", "phone"] as const) {
       assert.equal(await rankings.count(), 0);
       return;
     }
+    await waitForDesktopToolbar(page);
     await page.evaluate(() => window.scrollTo(0, 340));
     await toggle.click();
     await rankings.getByRole("link").nth(9).waitFor();
-    assert.equal(await rankings.getByRole("link").count(), 10);
+    assert.deepEqual(await rankings.getByRole("link").evaluateAll(links => links.map(link => link.firstElementChild?.textContent)),
+      Array.from({ length: 10 }, (_, i) => `#${i + 1}`));
     const strip = (await rankings.boundingBox())!;
     const button = (await toggle.boundingBox())!;
     assert.ok(strip.y >= button.y + button.height,
@@ -134,17 +143,29 @@ test("desktop: a coin preview stays beside the row over Buy and the tabs hold st
   await row("AUG").first().waitFor();
   await page.locator("button[data-header-profile]:visible").first().waitFor();
   const item = page.locator('.k-qb[data-t="AUG"]:visible').first();
+  const signals = item.locator("[data-signals]");
+  await signals.locator("svg.k-spark").waitFor();
+  await signals.getByRole("img", { name: "21 buys and 7 sells in the last 24 hours" }).waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const slot = await signals.boundingBox();
   const risk = page.getByText("Holder risk");
   await item.locator(".lr2-lnk").hover();
   await risk.waitFor();
+  assert.equal(await signals.isVisible(), false);
   const before = await risk.boundingBox();
   await item.locator(".k-qbuy").hover();
   await page.getByText(/Buy .* in one tap/).first().waitFor();
   assert.deepEqual(await risk.boundingBox(), before);
-  assert.equal(await item.locator("[data-signals] > svg").isVisible(), false);
+  assert.equal(await signals.isVisible(), false);
   const tab = page.getByRole("tab", { name: /Launches/ });
   await tab.hover();
   await risk.waitFor({ state: "hidden" });
+  await signals.waitFor();
+  assert.deepEqual(await signals.boundingBox(), slot);
+  await item.locator(".lr2-lnk").focus();
+  assert.equal(await signals.isVisible(), false);
+  await tab.focus();
+  await signals.waitFor();
   const position = await tab.boundingBox();
   await page.getByRole("button", { name: "Top 10", exact: true }).click();
   await page.getByRole("navigation", { name: "Top 10 trending coins" }).getByRole("link").first().waitFor();
@@ -236,6 +257,7 @@ test("desktop: the strip opens smoothly, shows real fills and remembers the hidd
   await toggle.click();
   await tape.waitFor({ state: "detached" });
   await page.reload();
+  await waitForDesktopToolbar(page);
   await toggle.waitFor();
   assert.equal(await toggle.getAttribute("aria-expanded"), "false");
   assert.equal(await tape.count(), 0);
