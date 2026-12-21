@@ -294,6 +294,10 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
       nonce,
     );
   }
+  return rewriteHome(request, requestHeaders, nonce);
+}
+
+function rewriteHome(request: NextRequest, requestHeaders: Headers, nonce: string): NextResponse {
   const target = request.nextUrl.clone();
   target.pathname = SOCIAL_ENTRY;
   // Only a plain Home document can use the layout's fixed no-script URL.
