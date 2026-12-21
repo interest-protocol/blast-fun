@@ -17,10 +17,21 @@ export function fetchWalletPage(address: string, signal?: AbortSignal) {
 export type WalletPageAnswer = z.infer<typeof socialWalletPageSchema>;
 
 /** The wallet page's one read, refreshed each minute; a failed read waits for Try again. */
-export function walletPageQuery(address: string) {
+export function walletPageQuery(address: string, seed?: { answer: Promise<WalletPageAnswer | null>; nowMs: number }) {
   return queryOptions({
     queryKey: queryKeys.wallets.read(address, "page"),
-    queryFn: async ({ signal }) => unwrapApiResult(await fetchWalletPage(address, signal)),
+    queryFn: async ({ signal, client, queryKey }) => {
+      // Only a cold mount can consume the streamed page. A refresh, retry or
+      // return to a stale account must ask the server for current attribution.
+      const state = client.getQueryState(queryKey);
+      if (seed && !state?.dataUpdatedAt && !state?.errorUpdatedAt) {
+        const page = await seed.answer;
+        signal.throwIfAborted();
+        const age = Date.now() - seed.nowMs;
+        if (page?.address === address && age >= 0 && age < PUBLIC_STALE_MS) return page;
+      }
+      return unwrapApiResult(await fetchWalletPage(address, signal));
+    },
     staleTime: PUBLIC_STALE_MS,
     refetchInterval: (query) => query.state.status === "error" ? false : 60_000,
     retry: false,

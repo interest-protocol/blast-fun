@@ -38,9 +38,9 @@ export default async function WalletPage({ params }: Readonly<{ params: Params }
   await connection();
   const nowMs = requestNow();
   const signal = AbortSignal.timeout(SERVER_READ_MS);
-  const [initial, month] = await Promise.all([
-    readWalletPageFromBackend(address, signal).catch(() => null),
-    readWalletMonthFromBackend(address, signal).catch(() => undefined),
-  ]);
+  // Holdings need a fullnode. Stream that answer independently so only the
+  // month sets the earliest point at which the browser can read receipts.
+  const initial = readWalletPageFromBackend(address, signal).catch(() => null);
+  const month = await readWalletMonthFromBackend(address, signal).catch(() => undefined);
   return <WalletView address={address} initial={initial} month={month} nowMs={nowMs} />;
 }

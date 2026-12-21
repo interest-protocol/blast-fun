@@ -49,9 +49,9 @@ const CardSheet = lazy(() => import("#web/components/social/profile/PnlCardSheet
 function WalletByline({ address, callsign }: Readonly<{ address: string; callsign: string | null }>) {
   const explorer = useWalletExplorer(address);
   return <>
-    <CopyAddress value={address} name="Copy address" copyLabel={shortAddress(address)} inline />
+    <CopyAddress className={research.walletCopy} value={address} name="Copy address" copyLabel={shortAddress(address)} inline />
     {explorer ? <TransactionLink href={explorer.url} label={explorer.label} /> : null}
-    {callsign ? <KitButtonLink href={`/@${callsign}`} size="xs" variant="text">@{callsign}</KitButtonLink> : null}
+    {callsign ? <KitButtonLink className={research.walletAccount} href={`/@${callsign}`} size="xs" variant="text"><span>@{callsign}</span></KitButtonLink> : null}
   </>;
 }
 
@@ -96,7 +96,13 @@ function WalletPanel({ section, address, hidden, nowMs, page, retry, pnl, start,
   if (section === "launches") return <WalletLaunches address={address} />;
   if (hidden) return <ProfileListNote>Amounts hidden</ProfileListNote>;
   const wallet = page.status === "ready" ? page.value : undefined;
-  if (section === "calls") return <PublicCalls address={address} nowMs={nowMs} />;
+  if (section === "calls") {
+    if (page.status === "error") return <ProfileListNote>
+      Public account unavailable. <KitButton size="xs" variant="text" onClick={retry}>Retry</KitButton>
+    </ProfileListNote>;
+    if (!wallet) return <SkeletonRows label="Checking public account" count={3} />;
+    return <PublicCalls address={address} nowMs={nowMs} />;
+  }
   if (section === "trades") return <TradePanel pin={pin} address={address} nowMs={nowMs} period={period} pnl={pnl} start={start} failed={failed} />;
   const coins = page.status === "error" ? null : wallet?.coins;
   return <>
@@ -194,15 +200,13 @@ function SaleHistory({ address, nowMs }: Readonly<{ address: string; nowMs: numb
  * address: its PnL in Blast coins, what it holds now, and its indexed trades. Only a public, sharing account's
  * wallet names that account, as Holders does.
  */
-export function WalletView({ address, initial, month, nowMs }: Readonly<{ month?: WalletInterval; address: string; initial: WalletPageAnswer | null; nowMs: number }>) {
+export function WalletView({ address, initial, month, nowMs }: Readonly<{ month?: WalletInterval; address: string; initial: Promise<WalletPageAnswer | null>; nowMs: number }>) {
   const enabled = useHydrated();
   useRecordVisit({ kind: "wallet", key: address });
   const query = useQuery({
-    ...walletPageQuery(address),
+    ...walletPageQuery(address, { answer: initial, nowMs }),
     enabled,
     refetchOnWindowFocus: "always",
-    // The server's read, so the browser does not ask again on arrival.
-    ...(initial ? { initialData: initial, initialDataUpdatedAt: nowMs } : {}),
   }, useAppQueryClient());
   const short = shortAddress(address);
   return <>
