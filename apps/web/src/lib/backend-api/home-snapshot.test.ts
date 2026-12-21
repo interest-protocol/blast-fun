@@ -64,3 +64,49 @@ test("the public response expires even if the previous refresh failed", async ()
   now = 26000;
   await assert.rejects(load(), /offline/);
 });
+
+test("cold Home instances can reuse the same public cut without restarting its clock", async () => {
+  let now = 0;
+  let loads = 0;
+  let stored: { value: string; fresh: number; expires: number } | undefined;
+  const shared = {
+    read: async () => stored,
+    write: async (result: NonNullable<typeof stored>, ttl: number) => {
+      assert.equal(ttl, 24);
+      stored = result;
+    },
+  };
+  const instance = () => homeSnapshot(async (signal, source) =>
+    (await readPrivateBackendPage("/api/social/home", source, signal)).text(),
+    () => now, async () => {
+      loads++;
+      if (loads > 1) throw new Error("offline");
+      return new Response("leaders", { headers: { "cache-control": policy, age: "2" } });
+    }, shared);
+  const tasks: Array<() => Promise<void>> = [];
+  const save = (task: () => Promise<void>) => tasks.push(task);
+  assert.equal(await instance()(request, save), "leaders");
+  await Promise.all(tasks.splice(0).map(task => task()));
+  now = 3999;
+  assert.equal(await instance()(request, save), "leaders");
+  assert.equal(loads, 1);
+  now = 4000;
+  const cold = instance();
+  assert.deepEqual(await Promise.all([cold(request, save), cold(request, save)]), ["leaders", "leaders"]);
+  await Promise.all(tasks.splice(0).map(task => task()));
+  assert.equal(loads, 2);
+  now = 24000;
+  await assert.rejects(instance()(request, save), /offline/);
+});
+
+test("a failed or stalled regional cache cannot block an origin read or retain no-store data", async () => {
+  for (const read of [async () => { throw new Error("unavailable"); }, () => new Promise<undefined>(() => {})]) {
+    let writes = 0;
+    const load = homeSnapshot(async (signal, source) =>
+      (await readPrivateBackendPage("/api/social/home", source, signal)).text(),
+      Date.now, async () => new Response("request only", { headers: { "cache-control": "no-store" } }),
+      { read, write: async () => { writes++; } });
+    assert.deepEqual(await Promise.all([load(request, finish), load(request, finish)]), ["request only", null]);
+    assert.equal(writes, 0);
+  }
+});

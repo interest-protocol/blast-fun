@@ -304,11 +304,6 @@ export function readRoutes(): Route[] {
         return json(checked(portfolioCoinPageSchema, { coins: rows.slice((page - 1) * PORTFOLIO_COINS_PAGE_SIZE, page * PORTFOLIO_COINS_PAGE_SIZE), total: rows.length, page, page_size: PORTFOLIO_COINS_PAGE_SIZE, wallet_has_coins: rows.length > 0 }));
       }),
     },
-    {
-      method: "GET", path: "/api/social/home/activity-stream", handle(r) {
-        return r.url.searchParams.get("recent") === "buys" ? json({ clock_ms: Date.now(), events: [] }) : bad("recent");
-      },
-    },
     // The phone Home read: the desktop Board's rows (same cap, change, progress), every lane interleaved, paged by `limit` and `page`.
     {
       method: "GET", path: "/api/social/home", handle(r) {

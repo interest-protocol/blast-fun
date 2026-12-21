@@ -20,9 +20,9 @@ export async function generateMetadata({ searchParams }: Readonly<{ searchParams
 
 /** Bound the first board read independently of the relay's longer retry budget. */
 const SEED_BUDGET_MS = 1_000;
-// On expanded desktop, give all three reads one deadline. Leave time for
+// On expanded desktop, give both reads one deadline. Leave time for
 // transfer and paint, even if the separate Launches publisher is slow.
-const TOP_ROWS_BUDGET_MS = 420;
+const TOP_TEN_BUDGET_MS = 420;
 const launches = homeSnapshot((signal, source) => readAppHomeFromBackend(LAUNCHES_WINDOW, signal, source));
 
 const requestNow = cache((): number => Date.now());
@@ -80,7 +80,7 @@ async function HomeBoard({ params, phoneOnly }: Readonly<{ params: Awaited<Refer
   const prefs = isFollowingLink((key) => params?.[key]) ? withFollowingLink(saved) : saved;
   // A personal Launches link must not show public rows before the viewer's filters hydrate.
   const personal = [params?.positions, params?.followBuys].some(value => (Array.isArray(value) ? value[0] : value) === "1");
-  // A collapsed desktop or phone board makes no requests for the optional rows.
+  // A collapsed desktop or phone board makes no requests for the optional ranking.
   const [{ trading }, board] = await Promise.all([
     requestLaunchFlags(),
     prefs.tab === "launches"
@@ -92,22 +92,19 @@ async function HomeBoard({ params, phoneOnly }: Readonly<{ params: Awaited<Refer
 
 async function launchBoard(personal: boolean, top: boolean) {
   const request = await headers();
-  const deadline = AbortSignal.timeout(top ? TOP_ROWS_BUDGET_MS : SEED_BUDGET_MS);
+  const deadline = AbortSignal.timeout(top ? TOP_TEN_BUDGET_MS : SEED_BUDGET_MS);
   const [initial, seeds] = await Promise.all([
     personal ? null : seedRead("app-home", () => launches(request, after), deadline),
-    top ? topRows(request, deadline) : null,
+    top ? topTenSeed(request, deadline) : null,
   ]);
   return { initial, nowMs: requestNow(), seeds };
 }
 
-async function topRows(request: Headers, deadline: AbortSignal) {
-  const { topTen, recent, query, homeSeedState } = await import("./top-rows.ts");
+async function topTenSeed(request: Headers, deadline: AbortSignal) {
+  const { topTen, query, homeSeedState } = await import("./top-ten.ts");
   if (deadline.aborted) return null;
-  const [trending, recentBuys] = await Promise.all([
-    seedRead("trending", () => topTen(request, after), deadline),
-    seedRead("recent-buys", () => recent(request, after), deadline),
-  ]);
-  return homeSeedState({ trending: trending && { query, page: trending }, recentBuys, posts: null }, requestNow());
+  const trending = await seedRead("trending", () => topTen(request, after), deadline);
+  return homeSeedState({ trending: trending && { query, page: trending }, posts: null }, requestNow());
 }
 
 async function otherBoard(prefs: AppHomePrefs, phoneOnly: boolean) {

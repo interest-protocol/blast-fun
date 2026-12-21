@@ -129,7 +129,7 @@ async function mountLive(own?: ReadonlySet<string>) {
   let live!: ReturnType<typeof useHomeTrades>;
   let history!: History;
   function Board() {
-    history = useHomeTradeHistory(own, { keepTape: true });
+    history = useHomeTradeHistory(own);
     live = useHomeTrades([coin], true, history);
     return null;
   }
@@ -138,7 +138,6 @@ async function mountLive(own?: ReadonlySet<string>) {
   const root = createRoot(container);
   await act(async () => root.render(<Board />));
   return {
-    get recent() { return history.recent; },
     get latest() { return live.state.latestTrade; },
     get pops() { return live.state.pops.size; },
     get pop() { return live.state.pops.values().next().value; },
@@ -340,7 +339,7 @@ test("a big coin everybody knows never takes the ticker, though its row still po
   }
 });
 
-test("the desktop tape keeps ten distinct fills in event order and retracts a late own fill", async () => {
+test("a late correction to an older fill leaves the latest header trade in place", async () => {
   forgetOwnTrades();
   const home = await mountLive(MINE);
   try {
@@ -348,32 +347,23 @@ test("the desktop tape keeps ten distinct fills in event order and retracts a la
       await home.trade(cue({ cursor: `${n}:1:0:0` }));
     }
     await home.trade(cue({ cursor: "60:1:0:0", actor: OTHER_ADDRESS }));
-    assert.equal(home.recent.length, 10);
-    assert.deepEqual(home.recent.map((fill) => fill.id.split(":")[0]), ["61","60","59","58","57","56","55","54","53","52"]);
-    assert.equal(home.recent[1]?.actor, OTHER_ADDRESS);
     await home.trade(cue({ cursor: "58:1:0:0", actor: MINE_ADDRESS }));
-    assert.equal(home.recent.length, 9);
-    assert.ok(!home.recent.some((fill) => fill.id === "58:1:0:0"));
     assert.equal(home.latest?.id, "61:1:0:0");
     await home.trade(cue({ cursor: "62:1:0:0", side: "sell" }));
     assert.equal(home.latest?.side, "sell", "the live header still sees sells");
-    assert.equal(home.recent.length, 9);
-    assert.ok(home.recent.every(row => row.side === "buy"));
   } finally {
     await home.close();
   }
 });
 
-test("a late wallet retracts sibling fills together and leaves other transactions alone", async () => {
+test("a late wallet retracts a sibling fill in the header", async () => {
   forgetOwnTrades();
   const home = await mountLive(MINE);
   try {
     await home.trade(cue({ cursor: "50:2:0:0" }));
     await home.trade(cue({ cursor: "51:1:0:0" }));
     await home.trade(cue({ cursor: "51:1:1:0" }));
-    assert.equal(home.recent.length, 3);
     await home.trade(cue({ cursor: "51:1:0:0", actor: MINE_ADDRESS }));
-    assert.deepEqual(home.recent.map((fill) => fill.id), ["50:2:0:0"]);
     assert.equal(home.latest, null);
   } finally {
     await home.close();

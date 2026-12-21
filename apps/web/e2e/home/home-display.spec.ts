@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 
-import { openHome, stub, waitForDesktopToolbar } from "../lib/home.ts";
+import { openHome, waitForDesktopToolbar } from "../lib/home.ts";
 
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: Home keeps one row height per mode, remembers Focus and loads Top 10 on demand`, async (t) => {
@@ -215,9 +215,8 @@ test("phone: Trending follows Launches density, exposes held Sell and offers onl
   assert.deepEqual(await times.getByRole("radio").allTextContents(), ["1h", "24h"]);
 });
 
-test("desktop: one control shows Top 10 above live fills and remembers hiding both", async (t) => {
+test("desktop: rankings controls sit above Top 10 and hiding it persists", async (t) => {
   const { page, row, live } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: false });
-  // Five whole cards on each of the two trade pages.
   await page.setViewportSize({ width: 1600, height: 900 });
   await row("MOON").first().waitFor();
   await live();
@@ -227,59 +226,23 @@ test("desktop: one control shows Top 10 above live fills and remembers hiding bo
   const portfolio = page.locator('button[data-header-balance="ready"]:visible');
   await portfolio.locator(":scope > svg:visible").waitFor({ timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  const snapshot = Promise.withResolvers<void>();
-  await page.route("**/api/social/home/activity-stream?recent=buys", async (route) => {
-    await snapshot.promise;
-    await route.continue();
+  const buys: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("activity-stream?recent=buys")) buys.push(request.url());
   });
   const start = await top.boundingBox();
   await top.click();
   await rankings.getByRole("link").nth(9).waitFor();
-  const skeleton = tape.getByRole("status", { name: "Loading recent buys" });
-  await skeleton.waitFor();
-  assert.equal(await skeleton.innerText(), "");
-  assert.equal(await page.getByRole("radio", { name: "Trade tape" }).count(), 0);
   assert.deepEqual(await top.boundingBox(), start);
-  const placeholder = await skeleton.locator(":scope > span").first().boundingBox();
   const firstRank = await rankings.getByRole("link").first().boundingBox();
-  assert.ok(placeholder && firstRank);
-  assert.equal(placeholder.x, firstRank.x);
-  assert.equal(placeholder.width, firstRank.width);
-  assert.ok(placeholder.y >= firstRank.y + firstRank.height);
-  snapshot.resolve();
-  await tape.getByText("No recent buys").locator("svg").waitFor();
-  assert.equal(await skeleton.count(), 0);
-  await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
-  const buy = tape.getByRole("link", { name: /bought MOON · 5 SUI/ });
-  await buy.waitFor();
-  assert.equal(await tape.getByText("No recent buys").count(), 0);
-  await buy.hover();
-  const held = await buy.boundingBox();
-  assert.deepEqual(held, placeholder, "the first real trade replaces its placeholder in place");
-  await stub.emitTrade({ symbol: "PICO", side: "sell", sui: 7 });
-  await stub.emitTrade({ symbol: "PICO", side: "buy", sui: 7 });
-  await tape.getByRole("link", { name: /bought PICO · 7 SUI/ }).waitFor();
-  assert.equal(await tape.getByRole("link", { name: /sold/ }).count(), 0);
-  assert.deepEqual(await buy.boundingBox(), held, "a fill cannot move the hovered trade");
-  await top.hover();
-  await tape.getByRole("link").first().filter({ hasText: "PICO" }).waitFor();
-  for (const sui of [8, 9, 10, 11, 12, 13, 14, 15]) await stub.emitTrade({ symbol: "MOON", side: "buy", sui });
-  const newest = tape.getByRole("link", { name: /bought MOON · 15 SUI/ });
-  await newest.waitFor();
-  assert.equal(await tape.evaluate((node) => node.scrollLeft), 0, "new fills stay visible as the tape overflows");
-  await tape.getByRole("link").nth(9).waitFor();
-  await page.getByRole("button", { name: "Next buys" }).click();
-  await page.waitForFunction(node => node.scrollWidth - node.clientWidth - node.scrollLeft <= 1, await tape.elementHandle());
-  await page.getByRole("button", { name: "Previous buys" }).click();
-  await page.waitForFunction(node => node.scrollLeft === 0, await tape.elementHandle());
-  await newest.focus();
-  for (let sui = 16; sui <= 25; sui++) await stub.emitTrade({ symbol: "PICO", side: "buy", sui });
-  await newest.waitFor({ state: "detached" });
-  assert.equal(await tape.evaluate((node) => document.activeElement === node), true, "focus survives eviction");
-  await page.keyboard.press("Tab");
-  assert.equal(await tape.getByRole("link").first().evaluate((node) => document.activeElement === node), true);
+  for (const name of ["Pause rankings", "Previous rankings", "Next rankings"]) {
+    const control = await page.getByRole("button", { name }).boundingBox();
+    assert.ok(control && firstRank && control.y + control.height <= firstRank.y);
+  }
+  assert.equal(await tape.count(), 0);
+  assert.deepEqual(buys, []);
   await top.click();
-  await tape.waitFor({ state: "detached" });
+  await rankings.waitFor({ state: "detached" });
   await page.reload();
   await waitForDesktopToolbar(page);
   await top.waitFor();
@@ -287,7 +250,6 @@ test("desktop: one control shows Top 10 above live fills and remembers hiding bo
   assert.equal(await tape.count(), 0);
   assert.equal(await rankings.count(), 0);
   await top.click();
-  await tape.waitFor();
   await rankings.getByRole("link").nth(9).waitFor();
   await top.click();
   await rankings.waitFor({ state: "detached" });

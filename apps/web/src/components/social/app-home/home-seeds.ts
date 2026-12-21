@@ -10,7 +10,6 @@ import { marketReadCoolingDown } from "../coin-home/market-refresh";
 import { feedFirstPage, HOME_FEED_ENDPOINT } from "../feed-client";
 import { SHOW_MORE } from "./desktop/desktop-home-model";
 import type { AppHomePrefs, TrendingWindow } from "./app-home-model";
-import type { RecentBuysPage } from "./recent-buys.ts";
 import { chipSort, trendingQuery, viewSort } from "./phone-home-model";
 
 /**
@@ -41,8 +40,6 @@ export function trendingReadOptions(query: HomeQuery, visible: boolean) {
 }
 
 const POSTS_HASH = hashKey(queryKeys.feed.list(HOME_FEED_ENDPOINT));
-const BUYS_HASH = hashKey(queryKeys.home.recentBuys);
-const buyCut = homeCoinsPageReadSchema.pick({ clock_ms: true }).loose();
 const trendingCut = homeCoinsPageReadSchema.pick({ clock_ms: true, as_of: true }).loose();
 
 /**
@@ -107,13 +104,7 @@ export function followSeeds(client: QueryClient, state: DehydratedState | null, 
 const sameKey = (a: QueryKey, b: QueryKey | null): boolean => b !== null && hashKey(a) === hashKey(b);
 const isOld = (at: number, nowMs: number): boolean => nowMs - at > SEED_REPLAY_MS;
 
-function canAdoptSeed(hash: string, held: unknown, seed: unknown): boolean {
-  // A later document may have reused an older public snapshot on another server.
-  if (hash === BUYS_HASH) {
-    const current = buyCut.safeParse(held);
-    const next = buyCut.safeParse(seed);
-    return next.success && (!current.success || next.data.clock_ms >= current.data.clock_ms);
-  }
+function canAdoptSeed(held: unknown, seed: unknown): boolean {
   const current = trendingCut.safeParse(held);
   if (!current.success) return true;
   const next = trendingCut.safeParse(seed);
@@ -129,7 +120,7 @@ export function prepareSeedPages(client: QueryClient, state: DehydratedState, re
   for (const seed of state.queries) {
     const held = client.getQueryState(seed.queryKey);
     if (seed.queryHash !== POSTS_HASH && held && held.dataUpdatedAt < seed.state.dataUpdatedAt &&
-      canAdoptSeed(seed.queryHash, held.data, seed.state.data)) {
+      canAdoptSeed(held.data, seed.state.data)) {
       client.setQueryData(seed.queryKey, seed.state.data, { updatedAt: seed.state.dataUpdatedAt });
     }
   }
@@ -243,7 +234,6 @@ function discoverKey(query: HomeQuery) {
 export const topTenQuery = () => trendingQuery("24h", "trending", HOME_PAGE_DEFAULT);
 
 export type HomeSeeds = Readonly<{
-  recentBuys?: RecentBuysPage | null;
   trending: Readonly<{ query: HomeQuery; page: HomeCoinsPage }> | null;
   posts: SocialFeedPage | null;
 }>;
@@ -257,9 +247,8 @@ export type HomeSeeds = Readonly<{
  * keeps the total and no cursor (Trending grows by rows, never by cursor). Null when nothing was read.
  */
 export function homeSeedState(seeds: HomeSeeds, updatedAt: number): DehydratedState | null {
-  if (!seeds.trending && !seeds.posts && !seeds.recentBuys) return null;
+  if (!seeds.trending && !seeds.posts) return null;
   const client = new QueryClient();
-  if (seeds.recentBuys) client.setQueryData(queryKeys.home.recentBuys, seeds.recentBuys, { updatedAt });
   if (seeds.trending) {
     const { query, page } = seeds.trending;
     for (const limit of TRENDING_FIRST_ROWS) {
