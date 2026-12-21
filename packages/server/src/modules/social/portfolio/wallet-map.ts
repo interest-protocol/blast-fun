@@ -1,4 +1,5 @@
 import type { SuiClientTypes } from "@mysten/sui/client";
+import { SuiGraphQLClient } from "@mysten/sui/graphql";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import { z } from "zod";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -12,6 +13,7 @@ import type { SocialRouteKit } from "../route-kit/route.ts";
 
 const checkpoint = z.string().regex(/^(0|[1-9]\d{0,14})$/).transform(Number);
 const parameters = z.union([
+  z.strictObject({ direction: z.literal("first") }),
   z.strictObject({ coin: z.string().regex(COIN_TYPE) }),
   z.strictObject({
     direction: z.enum(["sent", "received"]), start: checkpoint, before: checkpoint.optional(), cursor: walletMapCursor.optional(),
@@ -42,7 +44,42 @@ export function paymentRows(tx: Payment): WalletMapPage["rows"] {
   });
 }
 
-async function load(node: Node, address: string, q: Query, signal: AbortSignal) {
+type Archive = Pick<SuiGraphQLClient, "query"> & { core: Pick<Node, "listTransactions"> };
+const coverage = z.object({
+  errors: z.array(z.unknown()).max(0).optional(),
+  data: z.object({
+    chainIdentifier: z.literal("4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S"),
+    serviceConfig: z.object({ availableRange: z.object({ first: z.object({ sequenceNumber: z.literal(0) }) }) }),
+  }),
+});
+
+// The full node prunes checkpoints. Only the very first affected transaction
+// on a genesis-covered index can establish an initial direct SUI payment.
+function initialFunding(archive: Archive) {
+  const ranges = createReadCache<boolean>(60_000, 1);
+  return async (address: string, signal: AbortSignal) => {
+    await ranges.read("affectedAddress", async () => {
+      coverage.parse(await archive.query({ query: `query WalletCoverage {
+        chainIdentifier
+        serviceConfig { availableRange(type: "Query", field: "transactions", filters: ["affectedAddress"]) {
+          first { sequenceNumber }
+        } }
+      }`, signal }));
+      return true;
+    });
+    const page = await archive.core.listTransactions({
+      filter: { affectedAddress: address }, order: "ascending", limit: 1,
+      include: { transaction: true, balanceChanges: true }, signal,
+    });
+    const tx = page.transactions[0]?.Transaction;
+    if (!tx && (page.hasNextPage || page.transactions.length)) throw new SocialRouteError("service_unavailable");
+    const rows = tx && tx.status.success && tx.transaction.gasData.owner === tx.sender && simpleSend(tx.transaction.commands)
+      ? paymentRows(tx).filter(row => row.to === address && row.coinType === SUI_COIN_TYPE) : [];
+    return walletMapPage.parse({ rows, next: null });
+  };
+}
+
+async function load(node: Node, address: string, q: Exclude<Query, { direction: "first" }>, signal: AbortSignal) {
   if ("coin" in q) {
     const { balance } = await node.getBalance({ owner: address, coinType: q.coin, signal });
     return walletMapBalance.parse({ balance: balance.balance });
@@ -69,7 +106,9 @@ async function load(node: Node, address: string, q: Query, signal: AbortSignal) 
 }
 
 /** Bound distinct misses even without Redis. A shared lookup outlives any one caller. */
-export function walletMapReader(node: Node, limit: number, now = Date.now): Read {
+export function walletMapReader(node: Node, limit: number, now = Date.now,
+  archive: Archive = new SuiGraphQLClient({ network: "mainnet", url: "https://graphql.mainnet.sui.io/graphql" })): Read {
+  const first = initialFunding(archive);
   let starts: number[] = [];
   let active = 0;
   return async (address, query) => {
@@ -79,7 +118,9 @@ export function walletMapReader(node: Node, limit: number, now = Date.now): Read
     starts.push(time);
     active++;
     try {
-      return await load(node, address, query, AbortSignal.timeout(6000));
+      const signal = AbortSignal.timeout(6000);
+      if ("direction" in query && query.direction === "first") return await first(address, signal);
+      return await load(node, address, query, signal);
     } catch {
       throw new SocialRouteError("service_unavailable");
     } finally {
