@@ -172,7 +172,7 @@ test("signed out, an amount gets Mayan's rate in the board's form: amount, route
     await panel.type("ws-br-amt", "0.01");
     const out = await waitFor(() => /^24\.7\d+$/.test(panel.q("output")?.textContent ?? "") && panel.q("output"), "the quoted SUI");
     assert.equal(out.hasAttribute("data-zero"), false);
-    assert.match(panel.q(".ws-rt")?.textContent ?? "", /Fast~35s/);
+    assert.match(panel.q(".ws-rt")?.textContent ?? "", /Mayan · Fast MCTP~35s/);
     assert.equal(panel.q(".ws-rte")?.textContent, "~35s");
     // The worst case sits on the form, above the button, with no press needed to see it.
     const unit = panel.q(".ws-rows dd img");
@@ -383,6 +383,7 @@ for (const expectedAmountOut of [undefined, -1, 0.1]) {
     });
     await panel.type("ws-br-amt", "1");
     await panel.click(await waitFor(() => panel.q(".ws-dt"), "auction details"));
+    assert.equal(panel.q(".ws-rtn")?.textContent, "Mayan · Fast MCTP");
     assert.match(panel.q(".ws-q")?.textContent ?? "", /At least 1611\.342662 USDC on Base after fees/);
     await panel.click(panel.primary());
     await waitFor(() => panel.primary()?.textContent === "Retry quote", "incomplete repricing");

@@ -50,9 +50,12 @@ export function etaShort(seconds: number | null | undefined): string {
   return seconds < 60 ? `~${Math.max(1, Math.round(seconds))}s` : `~${Math.round(seconds / 60)}m`;
 }
 
-/** Mayan's route kinds as one word: the auction and Blink routes are the fast ones. */
+/** Name the provider even while the route is being priced. */
 export function routeName(type: string | null | undefined): string {
-  return type === "MCTP" || type === "WH" ? "Standard" : "Fast";
+  if (type === "BLINK") return "Mayan · Blink";
+  if (type === "FAST_MCTP") return "Mayan · Fast MCTP";
+  if (type === "MCTP") return "Mayan · MCTP";
+  return "Mayan";
 }
 
 /** The bridge lists every external chain with its own brand mark. */

@@ -429,19 +429,13 @@ wherever Bridge is on.
   full. SWIFT, Wormhole, Shuttle and mono-chain are off. In
   the 2026-11-28 checks of why pairs had no route, none of 8 inputs was offered
   SWIFT, Wormhole or Shuttle.
-- **Our order, not Mayan's.** The card takes the first quote that passes its
-  check: Fast MCTP, then MCTP, then Blink. Mayan's docs say its default answer
-  lists the quickest first and then the best return, and the README quickstart
-  takes the first. Our choice can differ from that. In the four recorded answers,
-  our pick was the first quote. Why this order:
-  - Fast MCTP before MCTP: in live quotes on 2026-11-28 ($1 and $5 of Base USDC,
-    0.01 Base ETH) it gave more, and said about 35 s against 20 minutes from
-    Base. MCTP said 15 minutes from Ethereum and 60 s from Solana. At $100,000
-    of USDC, MCTP gave about 0.01% more, which we judge not worth the wait.
-  - Blink last: it quoted on 2026-11-26 but gave no quote in the 2026-11-28
-    runs (172 coins, then 72 quotes), so this card's Blink send has no live
-    test. On an EVM swap the card also cannot check what the deposit locks (see
-    below).
+- **Route selection.** Use the first eligible offer in Mayan’s response for
+  previews, wallet-bound quotes and capped retries. Preserve the order even
+  when a later offer has a higher minimum or a different protocol. Skip
+  unsupported or invalid offers and keep the 5% slippage ceiling. If only
+  excessive Blink slippage prevents a usable quote, retry once at 5%.
+  The wallet shows Mayan and the selected protocol. Outbound transfers
+  from Sui still use Fast MCTP only.
 - **What we check (ours).** The quote that comes back matches what we asked:
   chains, source coin and amount, coin on Sui, no referrer, no gas drop, not
   gasless, a minimum no higher than the estimate, and slippage of at most 500 bps

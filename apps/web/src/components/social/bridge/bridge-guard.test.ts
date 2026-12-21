@@ -115,12 +115,14 @@ test("quote facts feed the rows: amount out, floor, fee, time", () => {
 const live = (pair: string) => JSON.parse(readFileSync(new URL(`../../../../test/fixtures/social/bridge/all-routes-${pair}.json`, import.meta.url), "utf8")) as [Quote, Quote];
 const LIVE_NOW = Date.parse("2026-11-28T11:10:00Z");
 
-test("Fast MCTP is picked first, then MCTP, then Blink, and each works alone", () => {
+test("Mayan’s order decides between valid routes, including when a later route has a higher minimum", () => {
   const [fast, mctp] = live("base-usdc-sui");
   const blink = QUOTES.baseUsdcToSui;
-  assert.equal(pickRoute([blink, mctp, fast], BASE_USDC, LIVE_NOW)?.type, "FAST_MCTP");
-  assert.equal(pickRoute([blink, mctp], BASE_USDC, LIVE_NOW)?.type, "MCTP");
-  assert.equal(pickRoute([blink], BASE_USDC, LIVE_NOW)?.type, "BLINK");
+  for (const offers of [[blink, mctp, fast], [mctp, fast, blink], [fast, blink, mctp], [blink]]) {
+    assert.equal(pickRoute(offers, BASE_USDC, LIVE_NOW), offers[0]);
+  }
+  assert.equal(pickRoute([{ ...blink, slippageBps: 501 }, mctp, fast], BASE_USDC, LIVE_NOW), mctp);
+  assert.equal(pickRoute([{ ...fast, type: "SWIFT" }, blink, fast], BASE_USDC, LIVE_NOW), blink);
   assert.equal(pickRoute([{ ...fast, type: "SWIFT" }], BASE_USDC, LIVE_NOW), undefined);
   // A route that fails a check gives way to the next one.
   assert.equal(pickRoute([{ ...fast, effectiveAmountIn64: "1" }, mctp], BASE_USDC, LIVE_NOW)?.type, "MCTP");
