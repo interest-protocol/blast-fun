@@ -70,7 +70,7 @@ type Watched = Readonly<{
   state: TransferState;
   toAmount: string | null;
   seenOnSource: boolean;
-  arrivedAt: number | null;
+  durationSeconds?: number;
 }>;
 /** What this tab knew of a bridge's quote when it sent it. */
 type SentQuote = Readonly<{
@@ -126,12 +126,12 @@ function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
   // What each sent bridge's quote said; filled once per hash, read while drawing its status.
   const [sentQuotes] = useState(() => new Map<string, SentQuote>());
   const watch = useCallback(
-    (hash: string, next: Omit<Watched, "arrivedAt">) =>
+    (hash: string, next: Watched) =>
       setWatched((all) => {
         const before = all[hash];
-        if (before && before.state === next.state && before.toAmount === next.toAmount && before.seenOnSource === next.seenOnSource) return all;
-        const arrivedAt = before?.arrivedAt ?? (next.state === "done" && before?.state === "pending" ? Date.now() : null);
-        return { ...all, [hash]: { ...next, arrivedAt } };
+        if (before && before.state === next.state && before.toAmount === next.toAmount &&
+            before.seenOnSource === next.seenOnSource && before.durationSeconds === next.durationSeconds) return all;
+        return { ...all, [hash]: next };
       }),
     [],
   );
@@ -167,9 +167,9 @@ function RowWatch({
   row: BridgeRow;
   sdk: BridgeSdk;
   onArrived: OnArrived;
-  onWatch: (hash: string, next: Omit<Watched, "arrivedAt">) => void;
+  onWatch: (hash: string, next: Watched) => void;
 }>) {
-  const { state, toAmount: reported, seenOnSource } = useBridgeRowStatus({
+  const { state, toAmount: reported, durationSeconds, seenOnSource } = useBridgeRowStatus({
     row,
     sdk,
     onArrived,
@@ -185,13 +185,15 @@ function RowWatch({
     refetchOnWindowFocus: false,
   });
   const toAmount = state === "done" ? reported ?? (receipt.data?.state === "done" ? receipt.data.toAmount : null) : null;
+  const duration = durationSeconds ?? receipt.data?.durationSeconds;
   useEffect(() => {
     onWatch(row.hash, {
+      durationSeconds: duration,
       state,
       toAmount: toAmount ?? null,
       seenOnSource: seenOnSource === true,
     });
-  }, [onWatch, row.hash, state, toAmount, seenOnSource]);
+  }, [duration, onWatch, row.hash, state, toAmount, seenOnSource]);
   return null;
 }
 
@@ -238,7 +240,7 @@ function statusView(row: BridgeRow, panel: Panel, now: number): BridgePanelView 
     got,
     seenOnSource: watched?.seenOnSource === true,
     startedAt: Date.parse(row.at),
-    arrivedAt: watched?.arrivedAt ?? null,
+    durationSeconds: row.durationSeconds ?? watched?.durationSeconds,
     etaSeconds: sent?.eta ?? null,
     fee: sent?.fee ?? null,
     estimate: sent?.estimate ?? null,

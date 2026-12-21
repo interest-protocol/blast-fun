@@ -47,7 +47,7 @@ test("recent rows read as the board's states", () => {
 test("status moves with the clock, then lands with a receipt or a refund", () => {
   const input: StatusInputs = {
     hash: "h", chain: "base", outbound: false, sent: "100 USDC", state: "pending", got: null, seenOnSource: true,
-    startedAt: 0, arrivedAt: null, etaSeconds: 40, fee: "0.20 USDC", estimate: "99.8 USDC", href: "https://explorer.mayan.finance/tx/h", now: 10_000,
+    startedAt: 0, etaSeconds: 40, fee: "0.20 USDC", estimate: "99.8 USDC", href: "https://explorer.mayan.finance/tx/h", now: 10_000,
     refundedTo: "as USDC to Blast",
   };
   const moving = statusStep(input);
@@ -56,7 +56,7 @@ test("status moves with the clock, then lands with a receipt or a refund", () =>
   assert.equal(moving.sub, "≈ 99.8 USDC · 0:30 left");
   assert.equal(statusStep({ ...input, now: 120_000 }).progress, 0.95);
 
-  const done = statusStep({ ...input, state: "done", got: "99.81 USDC", arrivedAt: 125_000 });
+  const done = statusStep({ ...input, state: "done", got: "99.81 USDC", durationSeconds: 125 });
   assert.equal(done.title, "Arrived");
   assert.deepEqual(done.receipt, { sent: "100 USDC on Base", got: "99.81 USDC on Sui", fee: "0.20 USDC", took: "2:05" });
 

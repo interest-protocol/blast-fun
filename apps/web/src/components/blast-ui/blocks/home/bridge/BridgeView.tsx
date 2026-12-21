@@ -592,7 +592,7 @@ function AmountIcon({ src, symbol }: Readonly<{ src: string; symbol: string }>) 
   return (
     <>
       {/* eslint-disable-next-line @next/next/no-img-element -- bundled token artwork */}
-      <img alt="" className={styles.rowCoin} height={16} onError={() => setFailed(true)} src={src} title={symbol} width={16} />
+      <img alt="" aria-hidden="true" className={styles.rowCoin} height={16} onError={() => setFailed(true)} src={src} title={symbol} width={16} />
       <span className="vh">{symbol}</span>
     </>
   );

@@ -179,6 +179,8 @@ for (const frame of ["desktop", "phone"] as const) {
     await sheet.locator("#ws-br-amt").fill("0.01");
     await sheet.locator("output").filter({ hasText: /^24\.7\d+$/ }).waitFor({ timeout: 15_000 });
     assert.match(await sheet.locator(".ws-rt").innerText(), /Fast\s*~35s/);
+    assert.equal(await sheet.getByRole("button", { name: /SUI SUI|ETH ETH/ }).count(), 0, "announce each rate unit once");
+    assert.equal(await sheet.getByRole("button", { name: /SUI.*ETH.*Details|ETH.*SUI.*Details/ }).count(), 1);
     assert.equal(asked.quotes.length, 1, "one quote for the settled amount");
     assert.equal("swapperAddress" in asked.quotes[0]!, false, "no wallet address goes to the quote");
     assert.equal("destinationAddress" in asked.quotes[0]!, false, "no Blast address goes to the quote");
