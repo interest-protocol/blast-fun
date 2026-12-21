@@ -8,7 +8,6 @@ import {
   sale,
   loss,
   winner,
-  players,
   board,
   accountSale,
   accountSample,
@@ -18,7 +17,6 @@ import type { BoardQuery } from "./feed.ts";
 import { Leaderboard } from "./Leaderboard.tsx";
 import { TradeCard } from "./TradeCard.tsx";
 import { Effects, Fireworks } from "./effects.tsx";
-import { History, HistorySkeleton } from "./trades.tsx";
 import { StageLights } from "./art.tsx";
 import styles from "./Leaderboard.module.css";
 
@@ -80,7 +78,7 @@ export function ExampleBoard({ state }: { state: keyof typeof loaders }) {
   return <Leaderboard load={loaders[state]} loadAccount={accountTrades} />;
 }
 
-const mira: AccountPlayer = accountPlayer(
+export const mira: AccountPlayer = accountPlayer(
   board.traders[0]!,
   accountSample("mira").wallets,
   board.clock_ms,
@@ -105,31 +103,6 @@ export function ExampleCard({
         <TradeCard p={winner} t={state === "loss" ? loss : sale} />
       )}
     </TradeOwnerContext.Provider>
-  );
-}
-
-// Both of the account's tabs are passed in, so the frame makes no request.
-export function ExampleHistory({ state }: { state: "wallet" | "account" | "loading" }) {
-  if (state === "loading") return <div className={styles.page}><HistorySkeleton /></div>;
-  return (
-    <div className={styles.page}>
-      {state === "account" ? (
-        <History
-          p={mira}
-          checkpoint="1"
-          initial={{
-            wins: accountSample("mira"),
-            losses: accountSample("mira", "losses"),
-          }}
-        />
-      ) : (
-        <History
-          suiName="long-leaderboard-name.sui"
-          p={{ ...players[1]!, wins: 0, losses: 0 }}
-          checkpoint="1"
-        />
-      )}
-    </div>
   );
 }
 
