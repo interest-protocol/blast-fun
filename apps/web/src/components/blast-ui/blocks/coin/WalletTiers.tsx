@@ -5,7 +5,8 @@ import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts"
 import { SUI } from "./wallet-activity.ts";
 import { PAY_COIN_ICON } from "../../coin-brand.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
-import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { CheckIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
 import { holderAddress } from "./holder-address.ts";
 import { share } from "./distribution-model.ts";
 import { reciprocalPairs } from "./wallet-connections.ts";
@@ -15,14 +16,18 @@ import type { useWalletTrail } from "./use-wallet-trail.ts";
 import styles from "./WalletTiers.module.css";
 
 type View = ReturnType<typeof useWalletTrail>;
-const DEPTHS = [{ value: "0", label: "Off" }, { value: "1", label: "Direct" }] as const;
-
-export function LayerControls({ layers, change, group }: Readonly<{ group?: boolean; layers: Layers; change: (layers: Layers) => void }>) {
+export function LayerControls({ layers, change }: Readonly<{ layers: Layers; change: (layers: Layers) => void }>) {
   return <div className={styles.controls}>
-    <div><span className={styles.incoming}>Funders</span><Seg size="lg" tight aria-label="Funder layers" items={DEPTHS} value={layers.funding}
-      onValueChange={funding => change({ ...layers, funding })} /></div>
-    <div><span className={styles.outgoing}>{group ? "Add recipients" : "Sent to"}</span><Seg size="lg" tight aria-label="Recipient layers" items={DEPTHS} value={layers.sent}
-      onValueChange={sent => change({ ...layers, sent })} /></div>
+    {(["funding", "sent"] as const).map(key => {
+      const active = layers[key] === "1";
+      return <KitButton key={key} size="lg" variant={active ? "default" : "line"} aria-pressed={active}
+        onClick={() => change({ ...layers, [key]: active ? "0" : "1" })}>
+        {active ? <CheckIcon /> : <PlusIcon />}
+        <span className={active ? key === "funding" ? styles.incoming : styles.outgoing : undefined}>
+          {key === "funding" ? "Funders" : "More recipients"}
+        </span>
+      </KitButton>;
+    })}
   </div>;
 }
 
@@ -32,6 +37,13 @@ type Point = { x: number; y: number; r: number; address: string; tier: Tier; mor
 /** A single wallet has labels on its sides. A row of siblings reserves two lines below
  * each circle. The next row always starts after a clear channel for the arrows. */
 function diagram(view: View, offsets: Partial<Record<Tier, number>>, selected?: string, previous?: string) {
+  if (isChain(view)) {
+    const points = new Map<string, Point>();
+    for (const [i, address] of view.members.entries()) {
+      points.set(address, { address, x: 180, y: 48 + 123 * i, r: 39, tier: view.tiers.get(address)!, single: true, more: 0 });
+    }
+    return { points, height: 96 + 123 * (points.size - 1), chain: true };
+  }
   const points = new Map<string, Point>();
   let top = 8;
   for (const tier of BANDS) {
@@ -44,7 +56,15 @@ function diagram(view: View, offsets: Partial<Record<Tier, number>>, selected?: 
     for (const point of nodes) points.set(point.more ? "more" + tier : point.address, point);
     top = bottom(nodes[0]!) + 56;
   }
-  return { points, height: Math.max(100, top - 48) };
+  return { points, height: Math.max(100, top - 48), chain: false };
+}
+
+// Use one vertical path only if every payment can be drawn without skipping a wallet.
+function isChain({ members, rows }: View) {
+  if (members.length < 2 || members.length > 3) return false;
+  const payments = rows.filter(sends);
+  return members.slice(1).every((address, i) => payments.some(row => row.from === members[i] && row.to === address))
+    && payments.every(row => Math.abs(members.indexOf(row.from) - members.indexOf(row.to)) === 1);
 }
 
 function bottom(point: Point) {
@@ -103,7 +123,7 @@ type Props = Readonly<{
 export function WalletTiers({ view, links, roles, selected, select, amount, previous }: Props) {
   const id = useId().replace(/[^a-z0-9]/gi, "");
   const [offsets, setOffsets] = useState<Partial<Record<Tier, number>>>({});
-  const { points, height } = diagram(view, offsets, selected, previous);
+  const { points, height, chain } = diagram(view, offsets, selected, previous);
   const more = (tier: Tier) => setOffsets({ ...offsets, [tier]: (offsets[tier] ?? 0) + 2 });
   const edges = connections(view, points);
 
@@ -117,17 +137,15 @@ export function WalletTiers({ view, links, roles, selected, select, amount, prev
       {edges.map(({ a, b, strong, key, color, row }) => <g key={key}>
         <path d={route(a, b)} className={[styles.line, styles[color]].join(" ")} data-strong={strong || undefined}
           markerStart={strong ? `url(#${id + color})` : undefined} markerEnd={`url(#${id + color})`} />
+        {chain && <PaymentText x={253} y={(a.y + b.y) / 2 + 5} className={styles[color]}
+          native={row.coinType === SUI} label={strong ? "Both ways" : amount(row)} />}
         {a.y === b.y && Math.abs(a.x - b.x) === 220 &&
           <PaymentText x={180} y={a.y - 12} native={row.coinType === SUI} label={strong ? "Both ways" : amount(row)} />}
       </g>)}
       {[...points.values()].map(point => <TierBubble key={point.more ? "more" + point.tier : point.address}
         point={point} showMore={more} view={view} links={links} roles={roles} selected={selected} select={select}
-        payment={paymentLabel(view, point, amount, points)} />)}
+        payment={chain ? null : paymentLabel(view, point, amount, points)} />)}
     </svg>
-    {edges.length > 0 && <div className={styles.legend}>
-      {edges.some(edge => !edge.strong) && <span>One way → Weak link</span>}
-      {edges.some(edge => edge.strong) && <span>Both ways ↔ Strong link</span>}
-    </div>}
   </div>;
 }
 
@@ -192,7 +210,7 @@ function TierBubble({ point, view, links, roles, selected, select, showMore, pay
     </foreignObject></g>;
   const showDev = role.tone === "developer" && payment && (!point.single || payment.via);
   return <g className={[styles.node, styles[role.tone]].join(" ")} data-active={selected === address || undefined}
-    data-focus={tier === 0 && point.single || undefined}>
+    data-focus={role.tone === "focus" || undefined}>
     <circle cx={x} cy={y} r={r} className={styles.disc} />
     {showDev && <text className={styles.role} x={x} y={y - 5}>DEV</text>}
     <BubbleLabels point={point} payment={payment} role={role.label} />

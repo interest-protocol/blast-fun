@@ -166,7 +166,7 @@ function VisitStart({ storageKey, links, units }: Readonly<{ storageKey: string;
   if (BigInt(target.checkpoint) <= BigInt(baseline.checkpoint)) return null;
   return <section className={styles.visit} aria-label="Group activity">
     <KitDialog>
-      <KitDialogTrigger render={<KitButton variant="line" size="sm" />}>Since your last visit</KitDialogTrigger>
+      <KitDialogTrigger render={<KitButton variant="line" size="lg" aria-label="Since your last visit" />}>Since last visit</KitDialogTrigger>
       <KitDialogPopup wide solid>
         <KitDialogHeader title="Since your last visit" />
         <SinceVisit coin={links.coin} storageKey={storageKey} previous={baseline} store={store} units={units} saved={saved} />
