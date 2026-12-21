@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
 
-import { CoinScreenBoundary } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
+import { CoinScreenBoundary, TradeBoundary } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import {
   getAccessFallbackHTTPStatus,
   isHTTPAccessFallbackError,
@@ -424,7 +424,16 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
   process.env.BLAST_TRADING_ENABLED = "true";
   try {
     const input = params(encodeURIComponent(coinType));
-    const dom = await settledMarkup(await CoinPage(input));
+    const page = await CoinPage(input);
+    const pending = await settledMarkup(page);
+    const placeholder = pending.querySelector('#coin-trade [aria-label="Loading trading"][aria-busy="true"]');
+    assert.ok(placeholder);
+    assert.equal(pending.querySelector('#coin-trade :is(button, input), [role="dialog"]'), null);
+    // Inspect the same page with the ticket passed through its client boundary, before any quote.
+    assert.ok(isValidElement<{ trade: ReactNode }>(page));
+    const { trade } = page.props;
+    assert.ok(isValidElement<ComponentProps<typeof TradeBoundary>>(trade) && trade.type === TradeBoundary);
+    const dom = await settledMarkup(cloneElement(page, { trade: trade.props.children }));
     assert.equal(dom.querySelector("h1 button")?.getAttribute("aria-label"), "$BLAST. OurBlastBot. Copy the full name");
     assert.equal(dom.querySelector("h1 .ticker")?.textContent, "$BLAST");
     // How Blast built the coin is not something a trader decides on: no version badge.
