@@ -51,6 +51,10 @@ test("the wallet guard enforces the Blink slippage cap independently of route se
   const blink = QUOTES.baseUsdcToSui;
   assert.equal(reason(withOrder(blink, (_, cross) => (cross.slippageBps = 599)), BASE_USDC), "wrong slippage");
   assert.equal(reason({ ...blink, minReceivedBaseUnits: "1" }, BASE_USDC), "wrong minimum output");
+  assert.equal(reason({ ...blink, expectedAmountOut: 40 }, BASE_USDC), "wrong minimum output");
+  assert.equal(reason({ ...blink, minReceived: 20 }, BASE_USDC), "wrong minimum output");
+  assert.equal(reason({ ...blink, minReceivedBaseUnits: "30000000000" }, BASE_USDC), "wrong minimum output");
+  assert.equal(reason({ ...blink, minReceived: 28, minReceivedBaseUnits: "28000000000" }, BASE_USDC), "wrong minimum output");
   for (const slippageBps of [501, -1, 0.1, NaN, Infinity]) {
     assert.equal(reason({ ...QUOTES.baseUsdcToSui, slippageBps }, BASE_USDC), "wrong slippage");
   }

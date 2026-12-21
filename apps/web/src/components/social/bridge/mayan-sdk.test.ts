@@ -7,7 +7,7 @@ import test, { after, beforeEach, type TestContext } from "node:test";
 import { addresses, type Quote } from "@mayanfinance/swap-sdk";
 import { FetchRequest, Interface, toUtf8Bytes, toUtf8String } from "ethers";
 
-import type { BridgeRequest } from "./bridge-guard.ts";
+import { guardQuote, type BridgeRequest } from "./bridge-guard.ts";
 import { previewBridgeOut } from "./bridge-out-client.ts";
 import { CHAINS, DESTINATIONS, type SourceToken } from "./bridge-model.ts";
 import type { EvmWallet, QuoteInput } from "./bridge-sdk.ts";
@@ -144,9 +144,13 @@ test("one request asks the routes we check, and Fast MCTP wins over MCTP and Bli
 const highAuto = { ...BLINK, slippageBps: 599 };
 
 test("a high automatic Blink quote gets one fresh quote at the cap for the same wallets and amount", async (t) => {
-  const bodies = await fakeMayan(t, [highAuto], [{ ...BLINK, slippageBps: 500 }]);
+  const capped = structuredClone({ ...BLINK, slippageBps: 500 });
+  const order = capped.blinkQuote as { crossChain: { slippageBps: number } };
+  order.crossChain.slippageBps = 500;
+  const bodies = await fakeMayan(t, [highAuto], [capped]);
   const result = await mayanSdk().quote({ ...SIGNED_OUT, swapper: SOURCE, destination: BLAST });
   assert.equal(result.slippageBps, 500);
+  assert.deepEqual(guardQuote(result, REQUEST, Date.parse("2026-11-26T08:40:00Z")), { ok: true });
   assert.equal(bodies[0]!.swapperAddress, SOURCE);
   assert.equal(bodies[0]!.destinationAddress, BLAST);
   assert.deepEqual(bodies.map((body) => body.slippageBps), ["auto", 500]);

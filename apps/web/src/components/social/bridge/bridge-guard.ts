@@ -165,7 +165,10 @@ function mctpRefusal(quote: Quote, to: DestinationToken, now: number): string | 
 function withinBlinkLimit(quote: Quote, decimals: number): boolean {
   const minimum = exactAtoms(quote.minReceivedBaseUnits, decimals);
   const expected = exactAtoms(quote.expectedAmountOutBaseUnits, decimals);
-  if (!minimum || !expected || expected.n <= 0n || minimum.n <= 0n) return false;
+  const shownExpected = exactNumber(quote.expectedAmountOut);
+  const shownMinimum = exactNumber(quote.minReceived);
+  if (!minimum || !expected || minimum.n <= 0n || minimum.n > expected.n) return false;
+  if (!shownExpected || !shownMinimum || compareExact(expected, shownExpected) !== 0 || compareExact(minimum, shownMinimum) !== 0) return false;
   return minimum.n >= expected.n * BigInt(10_000 - MAX_SLIPPAGE_BPS) / 10_000n;
 }
 
