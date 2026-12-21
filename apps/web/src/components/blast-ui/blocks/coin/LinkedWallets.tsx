@@ -160,6 +160,6 @@ export function HoldersMapSwitch({ view, onView, read, units, children, balances
       {view === "map" && activity}
     </div>
     {view === "map" ? <div className={styles.holdersBody} data-holders-map="">{balancesOnly ? balances : <LinksBody read={read} units={units} />}</div> : null}
-    <div className={styles.holdersBody} hidden={view === "map"}>{children}</div>
+    <div className={styles.holdersBody} data-holders-list="" hidden={view === "map"}>{children}</div>
   </>;
 }
