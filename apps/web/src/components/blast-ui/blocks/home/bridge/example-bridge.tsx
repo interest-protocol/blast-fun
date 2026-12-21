@@ -14,7 +14,6 @@ import {
   type BridgePickStep,
   type BridgeRecentRow,
   type BridgeStatusStep,
-  type BridgeTile,
   type BridgeViewActions,
   type BridgeWalletsStep,
 } from "./BridgeView.tsx";
@@ -64,7 +63,7 @@ export type BridgeDemo = Readonly<{
   show: boolean;
 }>;
 
-type BridgeDemoJob = Readonly<{ fromCh: string; toCh: string; tile: BridgeTile; sent: string; got: string; fee: string; secs: number; left: number; done: boolean }>;
+type BridgeDemoJob = Readonly<{ fromCh: string; toCh: string; logo: string; sent: string; got: string; fee: string; secs: number; left: number; done: boolean }>;
 
 const BRIDGE_DEMO: BridgeDemo = {
   chain: "base", dir: "in", ext: "USDC", sui: "SUI", wallet: null, amount: "", quoting: false, repriced: false, msg: "", stage: "",
@@ -141,17 +140,22 @@ function bridgeDemoView(s: BridgeDemo): BridgePanelView {
 
 function statusView(job: BridgeDemoJob): Omit<BridgeStatusStep, "announce"> {
   const done = job.done;
+  const wallet = (chain: string) => {
+    const address = chain === "Sui" ? "0x" + "ab".repeat(32) : WALLET_ADDRESS[chain === "Solana" ? "sol" : "evm"];
+    return { address, text: short(address) };
+  };
   return {
     step: "status", state: done ? "done" : "move", title: done ? "Arrived" : "On the way",
-    sub: done ? "+" + job.got + " in your " + (job.toCh === "Sui" ? "Blast wallet" : job.toCh + " wallet") : "≈ " + job.got + " · " + mmss(job.left) + " left",
+    sub: done ? "In your " + (job.toCh === "Sui" ? "Blast wallet" : job.toCh + " wallet") : "Bridging · ~" + mmss(job.left) + " left",
     progress: done ? 1 : Math.max(0.06, 1 - job.left / job.secs),
-    steps: [
-      { key: "sent", label: "Sent on " + job.fromCh, value: job.sent, state: "done" },
-      { key: "bridging", label: "Bridging", value: done ? "" : mmss(job.left), state: done ? "done" : "now" },
-      { key: "arrived", label: "Arrived on " + job.toCh, value: done ? "+" + job.got : "", state: done ? "done" : "next" },
-    ],
+    route: {
+      wallets: { from: wallet(job.fromCh), to: wallet(job.toCh) },
+      from: job.fromCh, to: job.toCh, sent: job.sent, got: done ? job.got : "≈ " + job.got,
+      fromLogo: job.fromCh === "Sui" ? BRIDGE_LOGO.sui : job.logo,
+      toLogo: job.toCh === "Sui" ? BRIDGE_LOGO.sui : job.logo,
+    },
     href: "https://explorer.mayan.finance/",
-    receipt: done ? { sent: job.sent + " on " + job.fromCh, got: job.got + " on " + job.toCh, fee: job.fee, took: mmss(job.secs) } : null,
+    receipt: done ? { fee: job.fee, took: mmss(job.secs) } : null,
     button: done ? "Done" : "Bridge more",
   };
 }
@@ -214,7 +218,7 @@ function formLabel(s: BridgeDemo, f: DemoFacts): string {
     [f.quoting, "Getting rate"],
     [s.repriced, "Bridge at new rate"],
   ];
-  return steps.find(([when]) => when)?.[1] ?? "Bridge " + kfmt(f.amount) + " " + f.payT;
+  return steps.find(([when]) => when)?.[1] ?? "Bridge";
 }
 
 function formError(f: DemoFacts): string {
@@ -223,10 +227,10 @@ function formError(f: DemoFacts): string {
 }
 
 function recentRows(job: BridgeDemoJob | null): BridgeRecentRow[] {
-  const past: BridgeRecentRow = { key: "past", tile: chainTile("solana"), route: "Solana → Sui", state: "done", text: "+74.2 SUI", label: "Solana to Sui, 50 USDC, arrived 74.2 SUI, 2 days ago" };
+  const past: BridgeRecentRow = { key: "past", logo: BRIDGE_LOGO.solana, route: "Solana → Sui", state: "done", text: "+74.2 SUI", label: "Solana to Sui, 50 USDC, arrived 74.2 SUI, 2 days ago" };
   if (!job) return [past];
   const tail = job.done ? ", arrived " + job.got : ", on the way";
-  return [{ key: "job", tile: job.tile, route: job.fromCh + " → " + job.toCh, state: job.done ? "done" : "move", text: job.done ? "+" + job.got : "On the way · " + mmss(job.left),
+  return [{ key: "job", logo: job.logo, route: job.fromCh + " → " + job.toCh, state: job.done ? "done" : "move", text: job.done ? "+" + job.got : "On the way · " + mmss(job.left),
     label: job.fromCh + " to " + job.toCh + ", " + job.sent + tail }, past];
 }
 
@@ -293,9 +297,9 @@ function formView(s: BridgeDemo, f: DemoFacts): Omit<BridgeFormStep, "announce">
 /** A bridge the demo started, as `brStart` records it. */
 function bridgeDemoJob(s: BridgeDemo, left: number, done: boolean): BridgeDemoJob {
   const f = demoFacts(s);
-  const [fromCh, toCh, fromKey] = f.into ? [f.chainName, "Sui", f.ck] : ["Sui", f.chainName, "sui"];
+  const [fromCh, toCh] = f.into ? [f.chainName, "Sui"] : ["Sui", f.chainName];
   return {
-    fromCh, toCh, tile: chainTile(fromKey), sent: kfmt(f.amount) + " " + f.payT,
+    fromCh, toCh, logo: BRIDGE_LOGO[f.ck], sent: kfmt(f.amount) + " " + f.payT,
     got: kfmt(Math.max(0, (f.usdIn - f.feeUsd) / PX[f.getT])) + " " + f.getT, fee: usd(f.feeUsd), secs: Math.min(f.eta, 12), left, done,
   };
 }

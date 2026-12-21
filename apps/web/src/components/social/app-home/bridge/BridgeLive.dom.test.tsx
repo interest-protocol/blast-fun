@@ -453,10 +453,10 @@ test("a completed Mayan status without an amount never reuses a pending history 
   await waitFor(() => panel.text().includes("33.75"), "the actual payout replaces the placeholder");
   assert.equal(checks, 2);
   // An explorer ticker can belong to a different contract with the same symbol.
-  assert.match(panel.q(".ws-q")?.textContent ?? "", /20\sUSDC.*33.75\sSUI/);
-  assert.equal(panel.q(".ws-q img"), null);
-  assert.equal(panel.q(".ws-st img"), null);
-  assert.doesNotMatch(panel.q(".ws-q")?.textContent ?? "", /Fee|Took/);
+  assert.match(panel.q(".ws-st")?.textContent ?? "", /20\sUSDC.*33.75\sSUI/);
+  assert.equal(panel.q(".ws-st strong img"), null);
+  assert.equal(panel.q(".ws-st img")?.getAttribute("src"), "/blast-ui/chains/base.svg");
+  assert.doesNotMatch(panel.q(".ws-st")?.textContent ?? "", /Fee|Took/);
 });
 
 test("reopening a pending history row measures the completed transfer using Mayan's two timestamps", async (t) => {
@@ -471,5 +471,63 @@ test("reopening a pending history row measures the completed transfer using Maya
   t.after(panel.unmount);
   const recent = await waitFor(() => panel.rows("Recent bridges").find((row) => row.textContent?.includes("33.75")), "arrival");
   await panel.click(recent);
-  assert.match(panel.q(".ws-q")?.textContent ?? "", /Took0:09/);
+  assert.match(panel.q(".ws-st")?.textContent ?? "", /Took0:09/);
+});
+
+test("the amount prompt appears once and leaving the field shortens only the display", async (t) => {
+  await mayan(t);
+  const panel = await mount({ signedIn: true, evm: [evmWallet("Nightly", SOURCE)] });
+  t.after(panel.unmount);
+  await waitFor(() => panel.primary()?.textContent === "Enter an amount", "amount prompt");
+  assert.equal(panel.text().match(/Enter an amount/g)?.length, 1);
+  await panel.click(panel.coin("From"));
+  await panel.click(await waitFor(() => panel.rows("Coins on Base").find((row) => row.getAttribute("aria-label") === "ETH on Base"), "ETH"));
+  const field = await waitFor(() => panel.q<HTMLInputElement>("#ws-br-amt"), "amount");
+  const exact = "0.000728956854971612";
+  await act(async () => field.focus());
+  await panel.type("ws-br-amt", exact);
+  assert.equal(field.value, exact);
+  await act(async () => field.blur());
+  assert.equal(field.value, "0.00072895");
+  await act(async () => field.focus());
+  assert.equal(field.value, exact);
+});
+
+test("Recent keeps a Base arrival and its receipt when the next quote goes out of Sui", async (t) => {
+  await mayan(t, quoted, () => ({ data: [{
+    sourceTxHash: "0xabc", initiatedAt: "2026-12-21T18:29:06Z", sourceChain: "30", destChain: "21", destAddress: BLAST,
+    fromAmount: "0.000728956854971612", fromTokenSymbol: "ETH", toAmount: "1.8663518", toTokenSymbol: "SUI", clientStatus: "COMPLETED",
+  }] }));
+  const panel = await mount({ signedIn: true, reverse: true });
+  t.after(panel.unmount);
+  await waitFor(() => panel.rows("Recent bridges")[0], "Base arrival");
+  await panel.click(panel.q(".sw-flip"));
+  await waitFor(() => panel.q("button[aria-label^='Send ']"), "outbound");
+  const row = panel.rows("Recent bridges")[0];
+  assert.ok(row);
+  assert.match(row.textContent ?? "", /Base → Sui/);
+  assert.equal(row.querySelector("img")?.getAttribute("src"), "/blast-ui/chains/base.svg");
+  await panel.click(row);
+  assert.equal(panel.q(".ws-st")?.textContent?.match(/1\.8663/g)?.length, 1);
+  assert.equal(panel.q(".ws-st")?.textContent?.match(/0\.00072895/g)?.length, 1);
+  assert.match(panel.q(".ws-ex")?.getAttribute("href") ?? "", /tx\/0xabc$/);
+});
+
+test("progress never rewinds within a receipt and resets for another transfer", async (t) => {
+  const { BridgeView } = await import("#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx");
+  const { BRIDGE_IDLE } = await import("./bridge-starting.ts");
+  const container = dom.document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); });
+  const render = async (hash: string, progress: number) => {
+    await act(async () => root.render(<BridgeView on={BRIDGE_IDLE} view={{
+      step: "status", href: "https://explorer.mayan.finance/tx/" + hash,
+      state: "move", title: "On the way", sub: "Bridging", progress, announce: "", button: "Bridge more", receipt: null,
+      route: { from: "Base", to: "Sui", sent: "20 USDC", got: "Pending", fromLogo: null, toLogo: null },
+    }} />));
+    return container.querySelector<HTMLElement>(".ws-bar span")?.style.transform;
+  };
+  assert.equal(await render("a", 0.5), "scaleX(0.5)");
+  assert.equal(await render("a", 0.2), "scaleX(0.5)");
+  assert.equal(await render("b", 0.2), "scaleX(0.2)");
 });

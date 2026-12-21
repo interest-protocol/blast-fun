@@ -12,6 +12,9 @@ export type BridgeTransferTerms = Readonly<{
   send: QuoteAmount & { chain: string };
   receive: Omit<QuoteAmount, "amount"> & { chain: string; estimated: string | null; floor: string; mayChange: boolean };
   recipient: string;
+  sender?: string;
+  etaSeconds?: number;
+  fee?: string;
 }>;
 
 export type BridgeTransfer = Readonly<{ terms: BridgeTransferTerms; hash?: string; seenOnSource?: boolean }>;

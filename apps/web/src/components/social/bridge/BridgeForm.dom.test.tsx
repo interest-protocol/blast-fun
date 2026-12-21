@@ -24,6 +24,7 @@ const { focusManager } = await import("@tanstack/react-query");
 const { createRoot } = await import("react-dom/client");
 const { GC_MS } = await import("#web/lib/query/client.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { BridgeSubmissions } = await import("./RecentBridges.tsx");
 const { BridgeForm } = await import("./BridgeForm.tsx");
 const { Sheet } = await import("#web/components/blast-ui/Sheet.tsx");
 const { mayanSdk } = await import("./mayan-sdk.ts");
@@ -95,9 +96,9 @@ function walletsFor(wallet: SourceWallet | null): BridgeWallets {
   };
 }
 
-type MountOptions = Readonly<{ signedIn?: boolean; at?: number; clock?: () => number; inSheet?: boolean }>;
+type MountOptions = Readonly<{ signedIn?: boolean; at?: number; clock?: () => number; inSheet?: boolean; shareSends?: boolean }>;
 
-async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null = evm(), queries: Record<string, unknown> = {}, { signedIn = true, at = BEFORE_EXPIRY, clock = () => at, inSheet = false }: MountOptions = {}) {
+async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null = evm(), queries: Record<string, unknown> = {}, { signedIn = true, at = BEFORE_EXPIRY, clock = () => at, inSheet = false, shareSends = false }: MountOptions = {}) {
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.appendChild(container);
@@ -120,7 +121,7 @@ async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null =
     );
     return act(async () => root.render(withQueryClient(client, inSheet
       ? <Sheet labelledBy="bridge-title" onRequestClose={() => undefined} open={sheetOpen}>{form}</Sheet>
-      : form)));
+      : shareSends ? <BridgeSubmissions>{form}</BridgeSubmissions> : form)));
   };
   await render(wallet);
   const button = () => container.querySelector<HTMLButtonElement>("button[data-ui-variant=primary]")!;
@@ -223,7 +224,10 @@ test("a wallet that reports another chain mid-send keeps the busy Bridge button"
   }
 });
 
-test("a lost Solana send response stays blocked after reopening until expiry is verified", async () => {
+test("a lost Solana send response stays blocked after reopening until expiry is verified", () => lostSolanaSend(false));
+test("returning from outbound keeps the Solana send only until a failed status is verified", () => lostSolanaSend(true));
+
+async function lostSolanaSend(shareSends: boolean) {
   const calls = newCalls();
   const address = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
   let expiryProven = false;
@@ -247,7 +251,7 @@ test("a lost Solana send response stays blocked after reopening until expiry is 
     })),
     status: async () => ({ state: "pending", toAmount: null }),
   });
-  const form = await mount(sdk, calls, { kind: "solana", address, signTransaction: async (bytes) => bytes });
+  const form = await mount(sdk, calls, { kind: "solana", address, signTransaction: async (bytes) => bytes }, {}, { shareSends });
   const pickSolana = async () => {
     await act(async () => form.container.querySelector<HTMLButtonElement>("[aria-label='From Base. Change chain']")!.click());
     const item = await waitFor(() => [...dom.document.querySelectorAll<HTMLElement>("[role='menuitemradio']")].find((option) => option.textContent === "Solana"), "Solana in the source chain menu");
@@ -280,9 +284,12 @@ test("a lost Solana send response stays blocked after reopening until expiry is 
     await check(/Couldn’t check Solana/);
     rpcFails = false;
     await check(/hasn’t confirmed/);
+    const recent = () => form.container.querySelector('[aria-label="Recent bridges"]');
+    assert.equal(Boolean(recent()), shareSends, "only direction changes keep local sends in this panel");
     assert.ok(form.container.querySelector("a[href='https://explorer.solana.com/tx/sol-hash']"), "the saved signature remains available after reopening");
     expiryProven = true;
     await check(/Solana send failed/);
+    assert.equal(recent(), null, "failed Solana sends disappear from Recent");
     assert.equal(form.button().textContent, "Bridge");
     assert.equal(form.blocked(), true, "a new send requires re-entering the amount");
     await receiveUsdc();
@@ -295,7 +302,7 @@ test("a lost Solana send response stays blocked after reopening until expiry is 
     dom.window.localStorage.removeItem(`blast:solana-bridge-submission:${address}`);
     dom.window.sessionStorage.removeItem(`blast:bridge-submissions:${BLAST}`);
   }
-});
+}
 
 test("a search picks a catalog token by its contract and quotes its own decimals", async () => {
   const motion = recordAnimations();

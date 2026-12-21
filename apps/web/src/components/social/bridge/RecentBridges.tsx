@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -19,6 +19,24 @@ import { BridgeTransferProgress, type BridgeTransfer } from "./BridgeTransferPro
 /** Mayan's docs: poll a pending swap every 2 seconds. */
 const STATUS_POLL_MS = 2_000;
 const STATUS_GIVE_UP_MS = 30 * 60_000;
+
+function useSubmissionRows() {
+  return useState<readonly BridgeRow[]>([]);
+}
+
+const Submissions = createContext<ReturnType<typeof useSubmissionRows> | null>(null);
+
+/** Both directions share the same local sends until the wallet panel closes or the account changes. */
+export function BridgeSubmissions({ children }: Readonly<{ children: ReactNode }>) {
+  const rows = useSubmissionRows();
+  return <Submissions value={rows}>{children}</Submissions>;
+}
+
+export function useBridgeSubmissions() {
+  const shared = useContext(Submissions);
+  const standalone = useSubmissionRows();
+  return shared ?? standalone;
+}
 
 export type OnArrived = (row: BridgeRow, toAmount: string | null) => void;
 
