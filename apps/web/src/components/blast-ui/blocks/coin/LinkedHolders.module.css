@@ -112,8 +112,8 @@
 .bubble[data-service] { fill: var(--track); fill-opacity: 1; stroke: var(--muted); stroke-width: 1px; }
 .bubble[data-hover] { stroke: var(--ink); stroke-width: 1.5px; }
 /* Group colour is independent of the developer role. */
-.bubble[data-dev] { stroke: var(--ink); stroke-width: 2px; }
-.bubble[data-selected] { stroke: var(--ink); stroke-width: 3px; }
+.bubble[data-dev] { stroke: var(--ink); stroke-width: .125rem; }
+.bubble[data-selected] { stroke: var(--ink); stroke-width: .1875rem; }
 .chips .chip[data-dev] { font-size: .75rem; font-weight: 650; padding: 0 .25rem; transform: translate(-50%, -50%); background: var(--ink); color: var(--raised); }
 
 .bubble[data-dim] { opacity: .35; }
@@ -407,7 +407,7 @@
   color: var(--ink-2);
 }
 .funding svg { inline-size: 100%; block-size: 100%; }
-.outerNode { fill: none; stroke: var(--ink-2); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.outerNode { fill: none; stroke: var(--ink-2); stroke-width: .125rem; vector-effect: non-scaling-stroke; }
 .fundingAmount {
   display: grid;
   justify-items: center;
