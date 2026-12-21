@@ -119,6 +119,18 @@ function CoinEntry({ visit, quote, time, hidden }: Readonly<{
   </RouteLink>;
 }
 
+function useHistoryRows(records: HistoryRecord[], items: Row[], tab: Tab, term: string, guest: boolean, now: number, amountsHidden: boolean) {
+  const guestCoins = tab === "coins" && guest;
+  const { quotes, excluded, pending, failed: quoteError, retry } = useQuotes(records, tab === "coins" && (!amountsHidden || guestCoins), now, amountsHidden);
+  useEffect(() => {
+    if (guestCoins && excluded) void pruneGuestVisits(new Set(excluded.split(",")));
+  }, [guestCoins, excluded]);
+  const rows = items.filter(row => matches(row, tab, term) &&
+    (!guestCoins || ("visit" in row && quotes.has(row.visit.key))));
+  const checking = guestCoins && !rows.length;
+  return { rows, quotes, loadingCoins: checking && pending, failedCoins: checking && quoteError, retry };
+}
+
 function HistoryList({ user, tab, term }: Readonly<{ user: Owner; tab: Tab; term: string }>) {
   const client = useAppQueryClient();
   const now = useChartClock(5_000, true) ?? 0;
@@ -131,13 +143,9 @@ function HistoryList({ user, tab, term }: Readonly<{ user: Owner; tab: Tab; term
   const reactions = useQuery({ queryKey: [...queryKeys.me.history(user.owner), "likes"], queryFn: ({ signal }) => readLikes(user, signal),
     enabled: likes, staleTime: 0, retry: false }, client);
   const result = likes ? reactions : visits;
-  const guestCoins = tab === "coins" && user.owner === "guest";
-  const { quotes, excluded, pending, failed: quoteError, retry } = useQuotes(visits.data ?? [], tab === "coins" && (!amountsHidden || guestCoins), now, amountsHidden);
-  useEffect(() => {
-    if (guestCoins && excluded) void pruneGuestVisits(new Set(excluded.split(",")));
-  }, [guestCoins, excluded]);
-  const rows = (result.data ?? []).filter(row => matches(row, tab, term) &&
-    (!guestCoins || ("visit" in row && quotes.has(row.visit.key))));
+  const { rows, quotes, loadingCoins, failedCoins, retry } = useHistoryRows(
+    visits.data ?? [], result.data ?? [], tab, term, user.owner === "guest", now, amountsHidden,
+  );
 
   async function remove(key?: string) {
     setBusy(true);
@@ -154,8 +162,8 @@ function HistoryList({ user, tab, term }: Readonly<{ user: Owner; tab: Tab; term
   if (likes && user.owner === "guest") return <EmptyState title="Sign in to see your likes" action={<SignInLink />} />;
   if (result.isError) return <EmptyState role="alert" title="Couldn’t load history"
     action={<KitButton onClick={() => void result.refetch()}>Retry</KitButton>} />;
-  if (result.isPending || !now || (guestCoins && pending && !rows.length)) return <HistorySkeleton label="Loading history" count={4} />;
-  if (guestCoins && quoteError && !rows.length) return <EmptyState role="alert" title="Couldn’t load coins"
+  if (result.isPending || !now || loadingCoins) return <HistorySkeleton label="Loading history" count={4} />;
+  if (failedCoins) return <EmptyState role="alert" title="Couldn’t load coins"
     action={<KitButton onClick={retry}>Retry</KitButton>} />;
   if (!rows.length) return <EmptyHistory tab={tab} term={term} />;
   return <HistoryRows rows={rows} tab={tab} now={now} quotes={quotes} amountsHidden={amountsHidden}

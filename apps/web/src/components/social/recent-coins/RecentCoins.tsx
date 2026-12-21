@@ -62,9 +62,9 @@ function CoinChip({ coin, current, pinned, move, hidden, remove }: ChipProps) {
   </li>;
 }
 
-type RailProps = Readonly<{ coin: RecentCoin; history: Recents; apply: ReturnType<typeof recentStore>["apply"] }>;
+type RailProps = Readonly<{ coin: RecentCoin; history: Recents; store: ReturnType<typeof recentStore> }>;
 
-function CoinRail({ coin, history, apply }: RailProps) {
+function CoinRail({ coin, history, store }: RailProps) {
   const list = useRef<HTMLUListElement>(null);
   const pin = useRef<HTMLButtonElement>(null);
   const [edge, setEdge] = useState<"next" | "start" | null>(null);
@@ -75,9 +75,9 @@ function CoinRail({ coin, history, apply }: RailProps) {
   const visible = history.coins.filter(item => moves.has(item.coinType));
   useEffect(() => {
     if (history.coins.some(item => excluded.has(item.presaleId ?? item.coinType))) {
-      apply({ kind: "exclude", ids: excluded });
+      store.apply({ kind: "exclude", ids: excluded });
     }
-  }, [apply, history, excluded]);
+  }, [store, history, excluded]);
   const pinned = history.pin === coin.coinType;
   const toggle = (pinned ? "Unpin " : "Pin ") + coin.symbol + (pinned ? "" : " first");
   useEffect(() => {
@@ -102,7 +102,7 @@ function CoinRail({ coin, history, apply }: RailProps) {
   return <nav className={styles.row} aria-label="Recent coins">
     <IconButton ref={pin} size="sm" className={styles.pin} aria-label={toggle} title={toggle} aria-pressed={pinned}
       onClick={() => {
-        setError(!apply({ kind: "pin", coin }));
+        setError(!store.apply({ kind: "pin", coin }));
         if (list.current) list.current.scrollLeft = 0;
       }}><Pin filled={pinned} /></IconButton>
     <ul className={styles.coins} ref={list}>
@@ -110,7 +110,7 @@ function CoinRail({ coin, history, apply }: RailProps) {
         hidden={amountsHidden} pinned={item.coinType === history.pin} move={moves.get(item.coinType)}
         remove={() => {
           pin.current?.focus({ preventScroll: true });
-          setError(!apply({ kind: "remove", type: item.coinType }));
+          setError(!store.apply({ kind: "remove", type: item.coinType }));
         }} />)}
     </ul>
     {edge && <IconButton size="xs" aria-label={edge === "next" ? "More recent coins" : "First recent coins"}
@@ -135,7 +135,7 @@ function SavedCoins({ scope, coin, tabs }: Readonly<{ scope: string; coin: Recen
   const history = useSyncExternalStore(store.subscribe, store.snapshot, () => null);
   if (!history) return tabs ? <CurrentCoin coin={coin} /> : null;
   if (history.coins.length < (tabs ? 1 : 2)) return null;
-  return <CoinRail coin={coin} history={history} apply={store.apply} />;
+  return <CoinRail coin={coin} history={history} store={store} />;
 }
 
 export function RecentCoins({ tabs = false, ...props }: CoinVisit & { tabs?: boolean }) {

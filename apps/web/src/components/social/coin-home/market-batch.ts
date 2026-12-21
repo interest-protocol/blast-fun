@@ -41,7 +41,9 @@ type MarketSnapshot = Clock & {
 // A market can be legitimate without a price row (majors, opening rounds).
 // A negative header read alone cannot establish that it is safe to show.
 export function unlistedKeys(page: MarketPage) {
-  return page.excluded ? page.missing.filter(id => !page.excluded?.includes(id)) : [];
+  if (!page.excluded) return [];
+  const excluded = new Set(page.excluded);
+  return page.missing.filter(id => !excluded.has(id));
 }
 
 export function marketClock(page: Clock & Pick<MarketPage, "row_clocks">, id: string): Clock {
@@ -65,7 +67,10 @@ function marketSnapshots(page: MarketPage | AppHome) {
     const id = coin.presale_id ?? coin.coin_type;
     rows.set(id, { ...marketClock(page, id), coin, volume: "pool_volumes" in page ? page.pool_volumes?.[coin.coin_type] : undefined });
   }
-  if ("missing" in page) for (const id of page.missing ?? []) rows.set(id, { ...marketClock(page, id), coin: null, excluded: page.excluded?.includes(id) });
+  if ("missing" in page) {
+    const excluded = page.excluded && new Set(page.excluded);
+    for (const id of page.missing ?? []) rows.set(id, { ...marketClock(page, id), coin: null, excluded: excluded?.has(id) });
+  }
   // A mixed legacy read cannot confirm or rule out an exact-only registration.
   if (rows.size > 1) for (const id of rows.keys()) if (exactOnly(id)) rows.delete(id);
   indexes.set(page, rows);
