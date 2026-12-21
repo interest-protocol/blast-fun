@@ -48,6 +48,11 @@ template to copy:
 Before the PR, show desktop and 390px phone with realistic data, empty and
 full, beside Create vesting, and confirm alignment and that nothing shifts.
 
+For shared UI, list the data states that change the presentation and verify
+each one. Two coins can exercise the same state. For wallet groups, compare
+one-way, two-way and mixed payments in the diagram, header and wallet list.
+Cover the distinction in a regression test when fixing an inconsistency.
+
 ## Check visual changes in the dev catalog
 
 There is no Storybook. The live site is the reference for how a screen looks;

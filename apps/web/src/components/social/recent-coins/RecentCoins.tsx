@@ -136,19 +136,16 @@ function CoinRail({ coin, history, store, compact }: RailProps) {
   </nav>;
 }
 
-// Show the current coin while the browser resolves the viewer and their saved visits.
-function CurrentCoin({ coin }: Readonly<{ coin: RecentCoin }>) {
-  return <div className={styles.pending} aria-hidden="true">
-    <CoinMark coin={{ ...coin, key: coin.coinType }} size={18} showInitial />
-    <b dir="auto">{coin.symbol}</b>
-  </div>;
+// A pinned coin can precede this one. Wait for the saved order before placing a label.
+function PendingTabs() {
+  return <div className={styles.pending} aria-hidden="true"><SkeletonBox className={styles.loading} /></div>;
 }
 
 function SavedCoins({ scope, coin, tabs }: Readonly<{ scope: string; coin: RecentCoin; tabs: boolean }>) {
   const phone = usePhoneLayout();
   const [store] = useState(() => recentStore(scope, coin));
   const history = useSyncExternalStore(store.subscribe, store.snapshot, () => null);
-  if (!history) return tabs ? <CurrentCoin coin={coin} /> : null;
+  if (!history) return tabs ? <PendingTabs /> : null;
   if (history.coins.length < (tabs ? 1 : 2)) return null;
   return <CoinRail coin={coin} history={history} store={store} compact={tabs && phone} />;
 }
@@ -161,6 +158,6 @@ export function RecentCoins({ tabs = false, ...props }: CoinVisit & { tabs?: boo
   useRecordVisit(coin);
   return <div className={tabs ? styles.tabs : styles.slot} data-recent-coins={tabs ? "tabs" : ""}>
     {scope && coin ? <SavedCoins key={scope + "/" + coin.coinType} scope={scope} coin={coin} tabs={tabs} />
-      : tabs && coin && <CurrentCoin coin={coin} />}
+      : tabs && coin && <PendingTabs />}
   </div>;
 }

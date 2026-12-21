@@ -1539,11 +1539,11 @@ function TrailView(props: TrailProps) {
       <TrailShare view={view} links={links} units={units} center={center} group={group} dev={dev} color={props.color} />
     </div>
     <div ref={mapColumn} className={styles.mapColumn}>
-      <div className={styles.diagram}>
-        <WalletTiers key={String(center) + all} previous={previous} view={shown} links={links} roles={roles} selected={member} select={focus} amount={row => arrowAmount(row, units, links)} />
+      <div className={styles.diagram} data-group={!center || undefined}>
         {center ? <Seg size="lg" tight aria-label="Wallet filter" value={all ? "all" : "key"} onValueChange={filter}
           items={[{ value: "key", label: "Key wallets" }, { value: "all", label: "All wallets · " + view.members.length }]} />
           : <LayerControls layers={active} change={next => { pick(undefined); change(next); }} />}
+        <WalletTiers key={String(center) + all} previous={previous} view={shown} links={links} roles={roles} selected={member} select={focus} amount={row => arrowAmount(row, units, links)} />
       </div>
     </div>
     <div ref={side} className={styles.side} data-trail="">
@@ -1658,10 +1658,11 @@ function TrailShare({ links, units, view, center, group, dev, color }: Pick<Trai
   view: ActiveTrail; center?: string;
 }) {
   const primary = primaryHoldings(view, Boolean(group && !center));
+  const subset = primary.strong && primary.count < view.members.filter(address => view.tiers.get(address) === 0).length;
   const title = center
     ? <bdi className={center === dev ? tones.developer : tones.focus}>{walletLabel(center, dev)}</bdi>
     : <span className={styles.groupName}>{color && <span className={styles.swatch} data-series={color} />}
-      {primary.strong ? "Strong links" : groupName(links, group)}</span>;
+      {groupName(links, group)}{subset && <span className={tones.both}>Strong only</span>}</span>;
   const combinedLabel = totalLabel(view);
   return <div className={styles.trailShare}>
     <Holding label={title} pending={view.checking} value={primary.balance} links={links} units={units} />

@@ -55,7 +55,6 @@
   min-block-size: 3rem;
   font-size: .8125rem;
 }
-.pending b { max-inline-size: 8ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tabs .chip { background: var(--board-tint-4); }
 .tabs .chip[data-current] { background: var(--toolbar-selected); }
 @media (min-width: 761px) and (pointer: fine) {

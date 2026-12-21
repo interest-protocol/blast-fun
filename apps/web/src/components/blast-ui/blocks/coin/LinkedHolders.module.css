@@ -982,7 +982,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-inline-size: 0;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: .5rem;
   inline-size: 100%;
   aspect-ratio: 1;
@@ -992,8 +992,11 @@
   border-radius: var(--rd-l);
   margin-inline: auto;
 }
+/* A group fits its visible layers. Keep the scrollable side panel usable on desktop. */
+.diagram[data-group] { aspect-ratio: auto; }
+.diagram[data-group] svg[role="group"] { block-size: auto; max-block-size: 32rem; }
 @media (prefers-reduced-motion: no-preference) {
-  .diagram > :first-child, .well { animation: enter-map var(--t2) var(--ease-std); }
+  .diagram > :last-child, .well { animation: enter-map var(--t2) var(--ease-std); }
 }
 @keyframes enter-map {
   from { opacity: .55; transform: scale(.97); }
@@ -1014,13 +1017,14 @@
 }
 .trailShare > div:last-child { justify-self: end; }
 .trailShare > div > span:last-child { grid-column: 2; }
-.groupName { display: inline-flex; gap: .5rem; align-items: center; font-weight: 600; color: var(--ink); }
+.groupName { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 0 .5rem; align-items: center; font-weight: 600; color: var(--ink); }
 @container (width < 47.5rem) {
+  .diagram[data-group] { min-block-size: 0; }
   .trailHead { gap: .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .trailHead .back span { max-inline-size: 4.25rem; overflow: hidden; text-overflow: ellipsis; }
   .trailHead .back { font-size: .9375rem; gap: .25rem; }
   .trailShare { font-size: .9375rem; }
-  .trailShare > div { grid-template-columns: minmax(0, 1fr); }
+  .trailShare > div { grid-template-columns: minmax(0, 1fr); align-self: end; }
   .trailShare > div:last-child { justify-self: stretch; justify-items: end; }
   .trailShare > div > span:last-child { grid-column: 1; }
   .trailShare > div > :is(span, bdi) { max-inline-size: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1028,7 +1032,7 @@
 @container (max-width: 42rem) {
   .head, .trailHead { min-block-size: 5.75rem; }
 }
-@container (max-width: 21rem) {
+@container (max-width: 23rem) {
   .diagram button[aria-pressed] { padding-inline: .5rem; gap: .25rem; }
   .trailHead { grid-template-columns: 2.75rem repeat(2, minmax(0, 1fr)); }
   .trailHead .back { min-inline-size: 2.75rem; justify-content: center; }
