@@ -14,7 +14,7 @@
 .card [data-ui-variant="primary"] { --control-radius: 62.4375rem; }
 
 /* Market · Limit · DCA keeps its row on every coin, so the pay box starts at one height everywhere. */
-.modes { min-block-size: 2.25rem; }
+.modes { min-block-size: 2.5rem; }
 
 /* What you pay over what you get, close together, as one pair. */
 .swapPair { display: flex; flex-direction: column; gap: 0.5rem; }
@@ -54,12 +54,14 @@
 .amtTop { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 [data-trade-panel="pay"] > .amtTop { min-height: 1.5rem; }
 .amtTop > label, .amtTop > .lbl { flex-shrink: 0; }
-.amtTop > span:last-child { min-width: 0; text-align: right; }
+.amtTop > span:last-child { flex: 1; min-width: 0; text-align: right; }
 /* An inspectable balance keeps the line's height, so a coin with one lines up with a coin without. */
 .amtTop [data-copy-value] { padding-block: 0; }
 
 /* The amount and its coin on one row, at the coin picker's 44px. */
 .amtRow { display: flex; flex-wrap: nowrap; align-items: center; gap: 0.5rem; min-block-size: 2.75rem; }
+/* The curve's payment picker arrives with the wallet. Leave its field space while the unit is unknown. */
+[data-trade-panel="pay"] .amtRow > [data-amount-fit]:only-child { max-inline-size: calc(100% - 6.75rem); }
 [data-blast-ui] .amt .amtRow input {
   flex: 1;
   min-width: 0;

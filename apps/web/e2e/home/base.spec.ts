@@ -182,6 +182,8 @@ test("phone: fenced pools need actual prices before the recovery notice", async 
 test("tablet: opening the side ticket preserves the price plot and a single trade entry", async t => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const { page } = home;
+  // The signed-in ticket also reads open orders. Keep the fixture entirely on loopback.
+  await page.route("https://aftermath.finance/api/dca/active", route => route.fulfill({ json: [] }));
   await home.row("MOON").locator('a[href^="/coin/"]').first().click();
   const plot = page.locator("[data-kline-plot][data-timing-state=settled]").first();
   const dock = page.locator("[data-coin-trade-dock]");

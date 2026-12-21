@@ -11,7 +11,7 @@ test("the coin skeleton carries the coin page marker, so the shell keeps one lay
 });
 
 test("the trade ticket and Checks hold their own space while they load, named for assistive technology", () => {
-  assert.match(renderToStaticMarkup(<TradeLoading />), /^<div aria-busy="true" aria-label="Loading trading"[^>]*><span aria-hidden="true" class="[^"]*ticket/);
+  assert.match(renderToStaticMarkup(<TradeLoading />), /^<div aria-busy="true" aria-label="Loading trading"[^>]*ticket[^>]*><span aria-hidden="true" class="[^"]*direction/);
   const checks = renderToStaticMarkup(<ChecksLoading />);
   assert.match(checks, /^<section class="[^"]*checks[^"]*" data-coin-surface="" aria-labelledby="coin-checks">/);
   assert.match(checks, /<h2 class="riskTitle" id="coin-checks">Risk<\/h2>.*aria-label="Loading checks"/);

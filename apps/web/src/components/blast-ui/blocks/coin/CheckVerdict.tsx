@@ -35,7 +35,8 @@ export function CheckVerdict({ verdict, linked }: Readonly<{
 }>) {
   const [open, setOpen] = useState(false);
   const chip = useRef<HTMLButtonElement>(null);
-  if (!verdict) return null;
+  // An empty result must leave Buy and Sell under the same fingers as the pending read.
+  if (!verdict) return <span aria-hidden="true" className={styles.dockVerdict} />;
   // The read is under way: hold the chip's room, empty and unboxed, so nothing reads as a button.
   if (verdict === "pending") return (
     <span className={styles.dockVerdict} data-check-verdict="pending" aria-hidden="true">

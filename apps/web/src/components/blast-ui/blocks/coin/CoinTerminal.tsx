@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentT
 import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
+import { TradeDockLoading } from "./CoinLoading.tsx";
 import { CoinMetadataRow } from "./CoinMetadataRow.tsx";
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
 import { CoinChartToolsOpen, CoinPageRanges, type CoinReturns } from "./coin-returns.ts";
@@ -158,6 +159,7 @@ export function CoinTradePlacement({ execution, checks, verdict, symbol, resumeW
     {side === "buy" ? "Buy" : "Sell"}
   </KitButton>;
   return <>
+    {!hydrated && <TradeDockLoading checks={Boolean(verdict)} />}
     {docked && (
       <>
         <div ref={prepareTicket} className={styles.tradeDock} data-coin-trade-dock="">

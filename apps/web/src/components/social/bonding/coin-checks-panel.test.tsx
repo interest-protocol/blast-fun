@@ -150,7 +150,7 @@ test("the level beside Buy waits for the linked read as the card does", () => {
 });
 
 // The bar starts the linked read itself. Until it answers, a level short of High could still be
-// overturned, so the bar waits, and with no level it draws no chip: Buy and Sell take the row.
+// overturned, so the bar waits, and with no level it keeps the space without drawing a chip.
 test("before the linked read the bar says only High, and with no level it draws no chip", () => {
   const medium = coinChecks({ top10: { text: "38%", value: 3_893, say: "" } });
   const high = coinChecks({ top10: { text: "41%", value: 4_100, say: "" } });
@@ -160,7 +160,9 @@ test("before the linked read the bar says only High, and with no level it draws 
   }
   assert.equal(dockVerdict(medium, "ok"), "watch");
   assert.equal(dockVerdict(medium, "none"), "watch", "a sale with no wallet history has answered, so nothing waits on it");
-  assert.equal(renderToStaticMarkup(<CheckVerdict verdict={null} />), "");
+  const empty = new JSDOM(renderToStaticMarkup(<CheckVerdict verdict={null} />)).window.document.body;
+  assert.ok(empty.querySelector(".dockVerdict[aria-hidden=true]:empty"), "no chip, same grid column");
+  assert.equal(empty.querySelector("button"), null);
   const pending = new JSDOM(renderToStaticMarkup(<CheckVerdict verdict="pending" />)).window.document.querySelector("[data-check-verdict]");
   assert.equal(pending?.textContent, "", "the room is held empty, with no dash");
   assert.equal(pending?.getAttribute("aria-hidden"), "true");
