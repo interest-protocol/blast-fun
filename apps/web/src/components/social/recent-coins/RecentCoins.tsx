@@ -73,11 +73,12 @@ function CoinRail({ coin, history, store, compact }: RailProps) {
   const [edge, setEdge] = useState<"next" | "start" | null>(null);
   const [error, setError] = useState(false);
   const { amountsHidden } = useShellPrefs();
-  const { moves, excluded } = useRecentMoves(history.coins, coin.coinType, amountsHidden);
+  const { moves, excluded, loading } = useRecentMoves(history.coins, coin.coinType, amountsHidden);
   // Only public results can restore links from an older browser session.
   const visible = history.coins.filter(item => moves.has(item.coinType));
   const others = visible.filter(item => item.coinType !== coin.coinType);
-  const destinations = browsing && others.length ? others : visible;
+  // Avoid putting a temporary current-coin link under a tap intended for a prior visit.
+  const destinations = browsing && (loading || others.length) ? others : visible;
   useEffect(() => {
     if (history.coins.some(item => excluded.has(item.presaleId ?? item.coinType))) {
       store.apply({ kind: "exclude", ids: excluded });
@@ -117,6 +118,7 @@ function CoinRail({ coin, history, store, compact }: RailProps) {
         if (list.current) list.current.scrollLeft = 0;
       }}><Pin filled={pinned} /></IconButton>}
     <ul className={styles.coins} ref={list}>
+      {browsing && loading && !destinations.length && <li aria-hidden="true"><SkeletonBox className={styles.loading} /></li>}
       {destinations.map(item => <CoinChip key={item.coinType} coin={item} current={item.coinType === coin.coinType}
         hidden={amountsHidden} pinned={item.coinType === history.pin} move={moves.get(item.coinType)}
         remove={browsing ? undefined : () => {

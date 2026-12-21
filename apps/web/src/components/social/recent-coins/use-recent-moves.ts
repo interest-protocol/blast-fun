@@ -109,5 +109,5 @@ export function useRecentMoves(coins: readonly RecentCoin[], current: string, hi
     if (!page) continue;
     addPageMoves(moves, page, coins, current, latest, !hidden && read.isSuccess && !read.failureCount ? now : null);
   }
-  return { moves, excluded };
+  return { moves, excluded, loading: reads.some(read => read.isPending) };
 }

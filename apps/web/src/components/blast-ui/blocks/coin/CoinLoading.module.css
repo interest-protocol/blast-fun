@@ -19,7 +19,7 @@
 }
 .chart { block-size: var(--coin-plot-estimate, clamp(18rem, 45dvh, 32rem)); }
 @media (max-width: 760px) {
-  .chart { block-size: max(13.75rem, 100svh - var(--coin-plot-estimate) - var(--phone-plot-gap, 2rem)); }
+  .chart { block-size: max(13.75rem, 100svh - var(--coin-plot-estimate) - var(--phone-status-height, 2rem)); }
 }
 .activity { block-size: 10rem; }
 .ticket {
