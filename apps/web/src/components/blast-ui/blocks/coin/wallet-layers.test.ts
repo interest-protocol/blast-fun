@@ -110,6 +110,6 @@ test("an aggregate sharing the first funding receipt keeps the funder in either 
     assert.equal(view.rows.length, 1);
     assert.equal(view.rows[0]!.firstFunding, 20n);
     assert.equal(view.rows[0]!.amount, 40n);
-    assert.equal(secondHop(view, deep, new Set())[0]!.before, 12);
+    assert.deepEqual(secondHop(view, deep, new Set()), [{ address: "p", upstream: true, before: 12 }]);
   }
 });

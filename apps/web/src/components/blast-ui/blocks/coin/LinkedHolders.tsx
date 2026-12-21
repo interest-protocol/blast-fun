@@ -569,7 +569,7 @@ function coinWords(amount: bigint, coinType: string, units: LinkedUnits, links: 
   const value = coin?.decimals == null ? null : atomsValue(amount, coin.decimals);
   const ticker = coin?.symbol ? <span className={styles.asset}>
     <CoinMark coin={{ key: coinType, coinType, iconUrl: coinType === links.coin ? units.iconUrl ?? null : null, symbol: coin.symbol }} size={16} showInitial />
-    <span className="ticker">{coin.symbol}</span>
+    {coinType === SUI ? <span className="sr-only">SUI</span> : <span className="ticker">{coin.symbol}</span>}
   </span> : null;
   return { ticker, priced: value !== null && value > 0 && ticker ? <strong className={styles.amount}>{smallQty(value)} {ticker}</strong> : null };
 }
@@ -646,7 +646,7 @@ export function WalletName({ address, names, dev, copy = false }: Readonly<{
 
 function previewShare(trail: ReturnType<typeof groupPreview>, supply: bigint) {
   const held = supplyShare(trail.balance, supply);
-  return trail.missing && held !== NO_VALUE ? held + "*" : held;
+  return trail.missing && held !== NO_VALUE && !held.startsWith("<") ? "≥" + held : held;
 }
 
 /** The group rows: one grid so every Holds and Sold figure lines up, a dash where one is missing. */
@@ -681,7 +681,6 @@ function ClusterRows({ links, series, fresh, returnTo, onOpen }: Readonly<{
         </li>;
       })}
     </ol>
-    {links.clusters.some(group => groupPreview(links, group.members).missing) && <p className={styles.note}>* Known balances. Open a group to check funders.</p>}
   </div>;
 }
 
@@ -980,7 +979,7 @@ function relationSentence(group: MediumGroup, names: ReadonlyMap<string, string>
   const via = group.via === null ? null : <WalletName address={group.via} names={names} dev={dev} />;
   const others = group.members.filter((member) => member !== group.via);
   switch (group.relation) {
-    case "same_funder": return <>Each first got SUI from {via} within 3 days.</>;
+    case "same_funder": return <>First funded by {via} within 3 days.</>;
     case "received_from": return <>Each got coins from {via} within 3 days.</>;
     case "sent_to": return <>Each sent coins to {via} within 3 days.</>;
     case "pass_through": return <>Coins moved between them through {via}.</>;
@@ -1089,7 +1088,6 @@ function MediumRows({ links, all, onAll, returnTo, onOpen }: Readonly<{
       </li>;
       })}
     </ol> : null}
-    {shown.some(group => groupPreview(links, group.members).missing) && <p className={styles.note}>* Known balances. Open a tie to check funders.</p>}
     {groups.length > shown.length ? <BoardAction surface="plain" className={styles.more} onClick={more}>Show {groups.length - shown.length} more</BoardAction> : null}
     <Omitted count={links.mediumGroupsOmitted} one={groups.length > 0 ? "more" : "other tie"} many={groups.length > 0 ? "more" : "other ties"} />
   </div>;
@@ -1253,16 +1251,16 @@ function useLinkedView(links: CoinLinks): Readonly<{ view: View; onBusy: (busy: 
 function Headline({ links, updatedAt, children }: Readonly<{ links: CoinLinks; updatedAt: number | null; children?: ReactNode }>) {
   const top = largestCluster(links);
   const history = historyLine(links);
-  const subline = [
-    links.liveSupply === NO_AMOUNT ? "Supply unavailable" : links.clusters.length > 1 ? `${links.clusters.length} groups hold ${allGroupsShare(links)} in all` : null,
-    unlinkedLine(links),
-  ].filter(Boolean).join(" · ");
+  const untied = unlinkedLine(links);
   return <div className={styles.head} data-open={children ? "" : undefined}>
     {children ?? <>
       {top && links.balanceHistory !== "snapshot"
         ? <p className={styles.headline}>Largest group holds <b>{supplyShare(top.balance, links.liveSupply)}</b> of supply</p>
         : <p className={styles.headline}>{linkedHeadline(links)}</p>}
-      {subline ? <p className={styles.subline}>{subline}</p> : null}
+      {links.liveSupply === NO_AMOUNT ? <p className={styles.subline}>Supply unavailable</p> :
+        links.clusters.length > 1 && <p className={styles.subline}>{links.clusters.length} groups hold <b>{allGroupsShare(links)}</b></p>}
+      {untied && <p className={styles.subline}>{untied.split(/(<?[0-9.,]+%)/).map((part, i) => part.endsWith("%")
+        ? <b key={part + i}>{part}</b> : part)}</p>}
     </>}
     {history ? <p className={styles.history}>{history}</p> : null}
     {updatedAt !== null ? <Updated at={updatedAt} /> : null}

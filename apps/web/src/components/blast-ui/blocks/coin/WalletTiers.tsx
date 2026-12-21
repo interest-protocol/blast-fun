@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
+import { PAY_COIN_ICON } from "../../coin-brand.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { holderAddress } from "./holder-address.ts";
@@ -125,7 +126,7 @@ export function WalletTiers({ view, links, dev, selected, select, amount, previo
         <path d={route(a, b)} className={[styles.line, styles[color]].join(" ")} data-strong={strong || undefined}
           markerStart={strong ? `url(#${id + color})` : undefined} markerEnd={`url(#${id + color})`} />
         {a.y === b.y && Math.abs(a.x - b.x) === 220 &&
-          <text x={180} y={a.y - 12}>{strong ? "Both ways" : amount(row)}</text>}
+          <PaymentText x={180} y={a.y - 12} label={strong ? "Both ways" : amount(row)} />}
       </g>)}
       {[...points.values()].map(point => <TierBubble key={point.more ? "more" + point.tier : point.address}
         point={point} showMore={more} view={view} links={links} dev={dev} selected={selected} select={select} light={id + "light"}
@@ -167,6 +168,15 @@ type BubbleProps = Omit<Props, "amount"> & {
   point: Point; payment: ReturnType<typeof paymentLabel>; light: string; showMore: (tier: Tier) => void;
 };
 
+function PaymentText({ label, x, y, className }: Readonly<{ label: string; x: number; y: number; className?: string }>) {
+  if (!label.endsWith(" SUI")) return <text x={x} y={y} className={className}>{label}</text>;
+  const number = label.slice(0, -4);
+  return <g aria-label={label}>
+    <text x={x - 10} y={y} className={className}>{number}</text>
+    <image href={PAY_COIN_ICON.SUI} x={x - 6 + number.length * 5} y={y - 14} width={16} height={18} />
+  </g>;
+}
+
 function BubbleLabels({ point, payment, role }: Pick<BubbleProps, "point" | "payment"> & { role: string }) {
   const { x, y, r, tier, single } = point;
   const color = tier < 0 ? styles.incoming : tier > 0 ? styles.outgoing : styles.both;
@@ -174,11 +184,11 @@ function BubbleLabels({ point, payment, role }: Pick<BubbleProps, "point" | "pay
   if (single) return <>
     <text x={66} y={y + 5}>{payment?.via ?? role}</text>
     <text className={styles.label} x={296} y={y + (payment ? -5 : 5)}>{label}</text>
-    {payment && <text x={296} y={y + 17} className={color}>{payment.label}</text>}
+    {payment && <PaymentText x={296} y={y + 17} className={color} label={payment.label} />}
   </>;
   return <>
     <text className={styles.label} x={x} y={y + r + 21}>{label}</text>
-    <text x={x} y={y + r + 43} className={color}>{payment?.via ?? payment?.label ?? role}</text>
+    <PaymentText x={x} y={y + r + 43} className={color} label={payment?.via ?? payment?.label ?? role} />
   </>;
 }
 
