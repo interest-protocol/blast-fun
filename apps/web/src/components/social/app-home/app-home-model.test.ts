@@ -42,7 +42,7 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
   } as unknown as AppHomeCoin;
 }
 
-test("prefs: a saved tape view opens Top 10 without retaining the old switch", () => {
+test("prefs: a saved tape view keeps only the Top 10 preference", () => {
   const legacy = { ...APP_HOME_DEFAULT_PREFS, top: true, tape: true };
   assert.deepEqual(parseAppHomePrefs(JSON.stringify(legacy)), { ...APP_HOME_DEFAULT_PREFS, top: true });
   assert.doesNotMatch(decodeURIComponent(appHomePrefsCookieLine(legacy, false)), /"tape"/);

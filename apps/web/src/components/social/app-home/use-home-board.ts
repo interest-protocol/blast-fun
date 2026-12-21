@@ -123,7 +123,6 @@ function sameTradeGroup(a: HomeTradeIdentity, b: HomeTradeIdentity) {
     && a.id.split(":", 2).join(":") === b.id.split(":", 2).join(":");
 }
 
-/** A later wallet correction can also identify the trade in the header. */
 function updateHomeTape(
   { setTrade, mine }: HomeTradeHistory, identity: HomeTradeIdentity,
   incoming: HomeTickerTrade | null, { trader, venue, own }: ReturnType<typeof noteHomeTrade>,

@@ -7,7 +7,7 @@ import { shortAddress } from "@blast/core/web/format.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { requestNow } from "#web/app/(app)/(social)/crew/[callsign]/profile-reads.ts";
 import { WalletView } from "#web/app/(app)/(social)/crew/_profile/WalletView.tsx";
-import { readWalletMonthFromBackend, readWalletPageFromBackend } from "#web/lib/backend-api/social-reads.ts";
+import { readWalletSnapshotFromBackend, readWalletPageFromBackend } from "#web/lib/backend-api/social-reads.ts";
 
 type Params = Promise<{ address: string }>;
 
@@ -41,6 +41,6 @@ export default async function WalletPage({ params }: Readonly<{ params: Params }
   // Holdings need a fullnode. Stream that answer independently so only the
   // month sets the earliest point at which the browser can read receipts.
   const initial = readWalletPageFromBackend(address, signal).catch(() => null);
-  const month = await readWalletMonthFromBackend(address, signal).catch(() => undefined);
-  return <WalletView address={address} initial={initial} month={month} nowMs={nowMs} />;
+  const snapshot = await readWalletSnapshotFromBackend(address, signal).catch(() => undefined);
+  return <WalletView address={address} initial={initial} {...snapshot} nowMs={nowMs} />;
 }

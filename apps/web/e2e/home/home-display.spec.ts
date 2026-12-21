@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 
-import { openHome, waitForDesktopToolbar } from "../lib/home.ts";
+import { openHome, stub, waitForDesktopToolbar } from "../lib/home.ts";
 
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: Home keeps one row height per mode, remembers Focus and loads Top 10 on demand`, async (t) => {
@@ -215,7 +215,7 @@ test("phone: Trending follows Launches density, exposes held Sell and offers onl
   assert.deepEqual(await times.getByRole("radio").allTextContents(), ["1h", "24h"]);
 });
 
-test("desktop: rankings controls sit above Top 10 and hiding it persists", async (t) => {
+test("desktop: Top 10 opens on its own and remembers being hidden", async (t) => {
   const { page, row, live } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: false });
   await page.setViewportSize({ width: 1600, height: 900 });
   await row("MOON").first().waitFor();
@@ -226,10 +226,8 @@ test("desktop: rankings controls sit above Top 10 and hiding it persists", async
   const portfolio = page.locator('button[data-header-balance="ready"]:visible');
   await portfolio.locator(":scope > svg:visible").waitFor({ timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  const buys: string[] = [];
-  page.on("request", (request) => {
-    if (request.url().includes("activity-stream?recent=buys")) buys.push(request.url());
-  });
+  const reads: string[] = [];
+  page.on("request", (request) => { if (request.url().includes("recent=buys")) reads.push(request.url()); });
   const start = await top.boundingBox();
   await top.click();
   await rankings.getByRole("link").nth(9).waitFor();
@@ -240,7 +238,7 @@ test("desktop: rankings controls sit above Top 10 and hiding it persists", async
     assert.ok(control && firstRank && control.y + control.height <= firstRank.y);
   }
   assert.equal(await tape.count(), 0);
-  assert.deepEqual(buys, []);
+  await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
   await top.click();
   await rankings.waitFor({ state: "detached" });
   await page.reload();
@@ -251,6 +249,8 @@ test("desktop: rankings controls sit above Top 10 and hiding it persists", async
   assert.equal(await rankings.count(), 0);
   await top.click();
   await rankings.getByRole("link").nth(9).waitFor();
+  assert.equal(await tape.count(), 0);
+  assert.deepEqual(reads, []);
   await top.click();
   await rankings.waitFor({ state: "detached" });
 });

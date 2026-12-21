@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { useRef, useState, type ReactNode } from "react";
 import { CoinVerifiedMark } from "../../CoinVerifiedMark.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
@@ -198,8 +199,12 @@ function RangePicker({ groups, offset, change }: Readonly<{ groups: Groups; offs
 
 type ListProps = Readonly<{ address: string; groups: Groups; icons?: ReadonlyMap<string, string | null> }>;
 
-function ReceiptRows({ address, groups, icons }: ListProps) {
-  return <ul className={styles.list}>{groups.map(group =>
+function ReceiptRows({ address, groups, icons, offset, preview }: ListProps & Readonly<{ offset: number; preview?: boolean }>) {
+  // Serialize just the first screen of markup. Keep the whole month in the
+  // seed, including all fills and the exact count behind the range picker.
+  const hydrated = useHydrated();
+  const length = preview && !hydrated ? 12 : RANGE;
+  return <ul className={styles.list}>{groups.slice(offset, offset + length).map(group =>
       <li key={group.digest} className={styles.receipt}>
         <ul className={styles.list}>
           {group.fills.map(fill => <FillRow key={fill.id} address={address} fill={fill} iconUrl={icons?.get(fill.coin_type)} />)}
@@ -216,7 +221,7 @@ function ReceiptHeading({ count, more }: Readonly<{ count: number; more?: boolea
   if (!count) return null;
   const unit = count === 1 && !more ? "receipt" : "receipts";
   return <div className={styles.head}>
-    <span>{count.toLocaleString("en-US")}{more ? "+" : ""} {unit} · UTC</span>
+    <span {...{ elementtiming: "wallet-receipts" }}>{count.toLocaleString("en-US")}{more ? "+" : ""} {unit} · UTC</span>
     <span>Amount</span>
   </div>;
 }
@@ -250,8 +255,8 @@ function CoinFilter({ coins, value, change, icons }: Readonly<{
   </KitMenu>;
 }
 
-export function ReceiptList({ address, groups: all, icons, source, children, scope, more }: ListProps & Readonly<{
-  source?: ReactNode; children?: ReactNode; scope?: string; more?: boolean;
+export function ReceiptList({ preview, address, groups: all, icons, source, children, scope, more }: ListProps & Readonly<{
+  preview?: boolean; source?: ReactNode; children?: ReactNode; scope?: string; more?: boolean;
 }>) {
   const [previous, setPrevious] = useState(scope);
   const [type, select] = useState("");
@@ -281,7 +286,7 @@ export function ReceiptList({ address, groups: all, icons, source, children, sco
       {ranges && <RangePicker groups={groups} offset={offset} change={setOffset} />}
     </div>
     <ReceiptHeading count={groups.length} more={more} />
-    <ReceiptRows groups={groups.slice(offset, offset + RANGE)} address={address} icons={icons} />
+    <ReceiptRows groups={groups} preview={preview} offset={offset} address={address} icons={icons} />
     {ranges && <RangePicker groups={groups} offset={offset} change={next => {
       setOffset(next);
       top.current?.scrollIntoView({ block: "start" });

@@ -52,7 +52,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
           ${at}.requests.push(path);
           if (${at}.mode === "legacy" && path.includes("dex_swaps=1")) return new Response(null, { status: 400 });
           if (${at}.mode === "fail") throw new Error("backend down");
-          if (${at}.mode === "hang" || (${at}.mode === "slow-top" && path.includes("daily_gainers=1"))) return await new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+          if (${at}.mode === "hang" || (${at}.mode === "slow-top" && path.includes("sort=trending"))) return await new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
           return new Response(null, { status: 404 });
         }`);
       }

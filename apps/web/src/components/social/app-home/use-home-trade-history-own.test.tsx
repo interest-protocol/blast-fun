@@ -339,7 +339,7 @@ test("a big coin everybody knows never takes the ticker, though its row still po
   }
 });
 
-test("a late correction to an older fill leaves the latest header trade in place", async () => {
+test("a late wallet update leaves newer trades in the live header", async () => {
   forgetOwnTrades();
   const home = await mountLive(MINE);
   try {
@@ -356,13 +356,14 @@ test("a late correction to an older fill leaves the latest header trade in place
   }
 });
 
-test("a late wallet retracts a sibling fill in the header", async () => {
+test("a late wallet retracts a sibling fill in the live header", async () => {
   forgetOwnTrades();
   const home = await mountLive(MINE);
   try {
     await home.trade(cue({ cursor: "50:2:0:0" }));
     await home.trade(cue({ cursor: "51:1:0:0" }));
     await home.trade(cue({ cursor: "51:1:1:0" }));
+    assert.equal(home.latest?.id, "51:1:1:0");
     await home.trade(cue({ cursor: "51:1:0:0", actor: MINE_ADDRESS }));
     assert.equal(home.latest, null);
   } finally {

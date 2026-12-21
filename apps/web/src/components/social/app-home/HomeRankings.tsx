@@ -25,7 +25,7 @@ import { useTrendingPage } from "./use-trending-page.ts";
 import styles from "./AppHomeScreen.module.css";
 
 // Chrome records the text paint even before hydration. On Dev, #home-timing
-// exposes the buffered first paint on the row without sending any telemetry.
+// exposes the buffered first paint for Top 10 without sending any telemetry.
 const cardTiming = SITE_ORIGIN === "https://dev.blast.fun" ? { elementtiming: "home-card" } : {};
 
 function observeHomePaint() {
@@ -36,10 +36,10 @@ function observeHomePaint() {
       if (!("identifier" in entry) || entry.identifier !== "home-card" ||
         !("element" in entry) || !(entry.element instanceof Element)) continue;
       const row = entry.element.closest("nav");
-      if (!row) continue;
+      if (!row?.isConnected) continue;
       row.dataset.firstCardMs = String(Math.round(entry.startTime));
       observer.disconnect();
-      return;
+      break;
     }
   });
   observer.observe({ type: "element", buffered: true });

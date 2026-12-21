@@ -104,7 +104,7 @@ export function followSeeds(client: QueryClient, state: DehydratedState | null, 
 const sameKey = (a: QueryKey, b: QueryKey | null): boolean => b !== null && hashKey(a) === hashKey(b);
 const isOld = (at: number, nowMs: number): boolean => nowMs - at > SEED_REPLAY_MS;
 
-function canAdoptSeed(held: unknown, seed: unknown): boolean {
+function canAdoptTrendingSeed(held: unknown, seed: unknown): boolean {
   const current = trendingCut.safeParse(held);
   if (!current.success) return true;
   const next = trendingCut.safeParse(seed);
@@ -120,7 +120,7 @@ export function prepareSeedPages(client: QueryClient, state: DehydratedState, re
   for (const seed of state.queries) {
     const held = client.getQueryState(seed.queryKey);
     if (seed.queryHash !== POSTS_HASH && held && held.dataUpdatedAt < seed.state.dataUpdatedAt &&
-      canAdoptSeed(held.data, seed.state.data)) {
+      canAdoptTrendingSeed(held.data, seed.state.data)) {
       client.setQueryData(seed.queryKey, seed.state.data, { updatedAt: seed.state.dataUpdatedAt });
     }
   }
