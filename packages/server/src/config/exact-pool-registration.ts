@@ -30,3 +30,22 @@ export function exactPoolRegistration(raw: string | undefined) {
   }
   throw new Error("Invalid BLAST_EXACT_POOL_JSON");
 }
+
+const marketPairs = z.array(registration.pick({ coinType: true, poolKey: true, decimals: true })).max(2);
+
+/** Market data only. No listing, search result, or secondary trade pool. */
+export function previewMarkets(raw: string | undefined) {
+  if (!raw?.trim()) return [];
+  try {
+    const pairs = marketPairs.parse(JSON.parse(raw));
+    const unique = new Set(pairs.map((pair) => pair.coinType)).size === pairs.length
+      && new Set(pairs.map((pair) => pair.poolKey)).size === pairs.length;
+    const pending = pairs.filter((pair) => !coreCoin(pair.coinType));
+    if (unique && pending.every((pair) => !isStandalonePool(pair.poolKey))) {
+      return pending.map((pair) => ({ ...pair, quote: SUI_POOL_QUOTE, preview: true as const }));
+    }
+  } catch {
+    // Do not echo server configuration.
+  }
+  throw new Error("Invalid BLAST_PREVIEW_MARKETS_JSON");
+}

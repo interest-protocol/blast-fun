@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { INDEXED_POOL_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { exactPoolRegistration } from "./exact-pool-registration.ts";
+import { exactPoolRegistration, previewMarkets } from "./exact-pool-registration.ts";
 import { activeCetusPool } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 
 const pair = {
@@ -31,4 +31,20 @@ test("a last price alone never qualifies an inactive primary pool", () => {
   for (const fields of [null, {}, { is_pause: true, liquidity: "1" }, { is_pause: false, liquidity: "0", current_sqrt_price: "1" }]) {
     assert.equal(activeCetusPool(fields), false);
   }
+});
+
+test("preview markets use only primary SUI pools and retire when cataloged", () => {
+  const first = { coinType: pair.coinType, poolKey: pair.poolKey, decimals: 6 };
+  const second = { coinType: "0x" + "4".repeat(64) + "::other::OTHER", poolKey: pair.additionalTapePool, decimals: 6 };
+  const listed = INDEXED_POOL_COINS.find((coin) => coin.poolKey.startsWith("cetus:"))!;
+  const markets = (rows: unknown[]) => previewMarkets(JSON.stringify(rows));
+  assert.deepEqual(previewMarkets(undefined), []);
+  assert.deepEqual(markets([first, second]), [first, second].map((row) => ({ ...row, quote: SUI_POOL_QUOTE, preview: true })));
+  assert.deepEqual(markets([first, { ...second, coinType: listed.coinType, poolKey: listed.poolKey }]), markets([first]));
+  for (const patch of [
+    { coinType: first.coinType }, { poolKey: first.poolKey }, { poolKey: listed.poolKey },
+    { decimals: 19 }, { quote: SUI_POOL_QUOTE }, { additionalTapePool: first.poolKey }, { poolKey: "cetus:0x1" },
+  ]) assert.throws(() => markets([first, { ...second, ...patch }]), /Invalid BLAST_PREVIEW_MARKETS_JSON/);
+  assert.throws(() => markets([first, second, { ...first, coinType: listed.coinType, poolKey: listed.poolKey }]));
+  assert.throws(() => previewMarkets("bad input"), /Invalid BLAST_PREVIEW_MARKETS_JSON/);
 });
