@@ -105,6 +105,17 @@ test("contradictory bundle ranges fail closed and cannot displace manual paging"
   assert.equal(page.next, older.next);
 });
 
+test("only a coherent head can establish the month boundary, including dense continuations", () => {
+  const head = range(20, "head", 18);
+  const old = range(19, "old", 18).trades[0]!;
+  const read = (page: typeof head) => joinBundle({ head: page, indexed: [], before_ms: null }, payer, 20);
+  assert.throws(() => read({ ...head, next: payer + ".20" }));
+  assert.throws(() => read({ ...head, trades: [...head.trades, { ...old, checkpoint: 18 }] }));
+  assert.throws(() => read({ ...head, trades: [...head.trades, { ...old, timestamp: new Date(start + 21).toISOString() }] }));
+  const next = payer + ".20.opaque";
+  assert.equal(read({ ...head, next }).next, next);
+});
+
 test("the public month opens combined receipts while other histories remain opt-in", () => {
   const client = createTestQueryClient();
   const head = range(20, "example", 18);

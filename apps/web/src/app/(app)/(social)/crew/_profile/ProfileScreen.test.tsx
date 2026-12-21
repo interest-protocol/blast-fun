@@ -126,3 +126,24 @@ test("Share copies the link where there is no share sheet and says so in place, 
     window.history.replaceState(null, "", "/");
   }
 });
+
+test("a server-preloaded month waits for device visibility before showing figures or mounting receipt reads", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { PROFILE_PNL } = await import("../../../../../../test/fixtures/social/profile/pnl-fixtures.ts");
+  const { useWalletContent } = await import("./WalletView.tsx");
+  const client = createTestQueryClient();
+  const address = "0x" + "1".repeat(64);
+  function Preview() {
+    const { summary, panel } = useWalletContent({
+      address, nowMs: 1, page: { status: "loading" }, retry: noop,
+      month: { address, period: "1m", start_ms: 1, daily_usd: ["0", "123"],
+        pnl: { ...PROFILE_PNL, period: "1m" } },
+    }, "trades");
+    return <>{summary}{panel}</>;
+  }
+  const html = renderToStaticMarkup(<QueryProvider client={client}><Preview /></QueryProvider>);
+  assert.match(html, /Reading trade period/);
+  assert.doesNotMatch(html, /Realized|Daily PnL|Daily cumulative|Trade source/);
+  assert.equal(client.getQueryCache().getAll().length, 1);
+  client.clear();
+});

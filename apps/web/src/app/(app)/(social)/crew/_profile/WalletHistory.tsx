@@ -92,7 +92,9 @@ function receiptWindow({ direct, routes, combined, directHidden, routeHidden }: 
   const more = !directHidden && direct.hasNextPage && (start == null || Number(fills.at(-1)?.timestamp_ms) > start);
   const older = routed.more && routes.hasNextPage;
   const waiting = direct.isPending || (combined && routes.isPending);
-  return { groups, more, older, waiting, routed };
+  const head = routes.data?.pages[0];
+  const indexed = head && "indexedPages" in head && typeof head.indexedPages === "number" ? head.indexedPages : undefined;
+  return { groups, more, older, waiting, routed, indexed };
 }
 
 function ReceiptStatus({ direct, routes, combined, retrySwaps, directHidden, routeHidden }: Sources) {
@@ -125,7 +127,7 @@ function RouteCoverage({ routed, groups, indexed }: Pick<ReturnType<typeof recei
       <KitPopoverTrigger render={<IconButton size="sm" hit aria-label="Swap coverage"><InfoIcon /></IconButton>} />
       <KitPopoverNote label="Swap coverage" align="start">
         <div>One router · Outside PnL and holdings</div>
-        {indexed !== undefined && <div>{indexed ? "Archive + indexed receipts" : "Archive receipts"}</div>}
+        {!!indexed && <div>Includes saved receipts</div>}
         <div>{routed.trades.length} swaps · {routed.checked} checked</div>
         {routed.external > 0 && <div>{routed.external} delivered elsewhere</div>}
         {routed.unknown > 0 && <div>{routed.unknown} recipient unknown</div>}
@@ -156,21 +158,24 @@ function EmptyReceipts({ combined, more, routed }: Readonly<{
   return <p className={research.note}>{combined ? "No matching receipts." : "No Blast trades this period."}</p>;
 }
 
-export function WalletHistory(props: Props) {
-  const { address } = props;
+function useSource(props: Props) {
   const [choice, setChoice] = useState<{ month?: boolean; value: (typeof sources)[number]["value"] }>();
   const source = choice && choice.month === props.month ? choice.value : props.month && props.cut ? "combined" : "blast";
+  const picker = <Seg aria-label="Trade source" className={toolbar.control} items={sources} fit value={source}
+    onValueChange={value => { props.pin?.(); setChoice({ month: props.month, value }); }} />;
+  return { source, picker };
+}
+
+export function WalletHistory(props: Props) {
+  const { address } = props;
+  const { source, picker } = useSource(props);
   const queries = useReceipts(props, source === "combined");
   const { direct, routes, combined } = queries;
-  const { groups, more, older, waiting, routed } = receiptWindow(queries, props);
-  const head = routes.data?.pages[0];
-  const indexed = head && "indexedPages" in head && typeof head.indexedPages === "number" ? head.indexedPages : undefined;
+  const { groups, more, older, waiting, routed, indexed } = receiptWindow(queries, props);
   const listKey = [address, source, props.cut, props.start, props.end, queries.directHidden, queries.routeHidden].join(".");
   const loaded = !waiting && direct.isSuccess && (!combined || routes.isSuccess);
-  const sourcePicker = <Seg aria-label="Trade source" className={toolbar.control} items={sources} fit value={source}
-    onValueChange={value => { props.pin?.(); setChoice({ month: props.month, value }); }} />;
   return <>
-    <ReceiptList scope={listKey} icons={props.icons} groups={groups} address={address} source={sourcePicker} more={!loaded || more || older}>
+    <ReceiptList scope={listKey} icons={props.icons} groups={groups} address={address} source={picker} more={!loaded || more || older}>
       <ReceiptStatus {...queries} />
       {combined && !queries.routeHidden && routes.data && <div className={research.routeTools}>
         {older && <RoutePages queries={queries} scope={props} />}

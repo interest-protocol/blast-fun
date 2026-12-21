@@ -24,27 +24,45 @@ function validatePage(page: RoutedHistory, address: string, upper: number) {
     (!page.next || (page.next.startsWith(address + ".") && Number(page.next.split(".")[1]) <= upper));
 }
 
+// A dense event cursor can resume inside a checkpoint. Only a plain cursor
+// establishes an exclusive checkpoint boundary.
+function lowerBound(page: RoutedHistory, head: boolean) {
+  if (page.next === null) return 0;
+  const parts = page.next.split(".");
+  if (head && parts.length === 3 && parts[2]) return 0;
+  const lower = Number(parts[1]);
+  if (page.next !== page.address + "." + lower || !(lower > 0 && lower < page.through)) {
+    throw new Error("Invalid receipt boundary");
+  }
+  return lower;
+}
+
 // A boundary is useful only at the end of one verified, unbroken chain.
 export function joinBundle({ head, indexed, before_ms }: RoutedBundle, address: string, upper: number): BundlePage {
-  if (!validatePage(head, address, upper)) throw new Error("Wrong history head");
-  const joined = { ...head, trades: [...head.trades], indexedPages: indexed.length, beforeMs: before_ms };
-  const seen = new Set(head.trades.map(t => t.digest));
-  let oldest = Date.parse(head.trades.at(-1)?.timestamp ?? "") || Infinity;
-  for (const page of indexed) {
-    const lower = page.next ? Number(page.next.split(".")[1]) : 0;
-    if (joined.next !== address + "." + page.through || !validatePage(page, address, page.through) ||
-        (page.next !== null && (page.next !== address + "." + lower || !(lower > 0 && lower < page.through)))) {
+  const joined: BundlePage = { ...head, trades: [], skipped: 0, indexedPages: indexed.length, beforeMs: before_ms };
+  const seen = new Set<string>();
+  let oldest = Infinity;
+  let checkpoint = upper;
+  let expected: string | null = address + "." + upper;
+  for (const page of [head, ...indexed]) {
+    if (expected !== address + "." + page.through || !validatePage(page, address, page.through)) {
       throw new Error("Unmatched receipt range");
     }
+    const lower = lowerBound(page, page === head);
     for (const trade of page.trades) {
-      if (trade.checkpoint <= lower || seen.has(trade.digest) || Date.parse(trade.timestamp) > oldest) throw new Error("Overlapping receipt");
+      const time = Date.parse(trade.timestamp);
+      if (trade.checkpoint <= lower || trade.checkpoint > checkpoint || seen.has(trade.digest) || !(time <= oldest)) {
+        throw new Error("Overlapping receipt");
+      }
       seen.add(trade.digest);
-      oldest = Date.parse(trade.timestamp);
+      checkpoint = trade.checkpoint;
+      oldest = time;
     }
     joined.trades.push(...page.trades);
     joined.skipped += page.skipped;
-    joined.next = page.next;
+    expected = page.next;
   }
+  joined.next = expected;
   if (!indexed.length || !joined.next || (before_ms !== null && before_ms > oldest)) joined.beforeMs = null;
   return joined;
 }

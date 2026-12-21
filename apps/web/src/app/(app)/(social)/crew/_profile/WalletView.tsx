@@ -136,6 +136,16 @@ function WalletRecord(props: RecordProps) {
   </div>;
 }
 
+function useWalletInterval({ address, nowMs, month }: Pick<RecordProps, "address" | "nowMs" | "month">, period: ResearchPeriod, ready: boolean) {
+  return useQuery({
+    queryKey: queryKeys.wallets.read(address, period === "all" ? "1m" : period),
+    queryFn: ({ signal }) => fetchWalletInterval(address, period === "1w" ? "1w" : "1m", signal),
+    ...(month && period === "1m" && month.address === address ? { initialData: month, initialDataUpdatedAt: nowMs } : {}),
+    enabled: ready && !!address && period !== "all",
+    retry: false, staleTime: 60_000, refetchOnWindowFocus: false, refetchOnReconnect: false,
+  }, useAppQueryClient());
+}
+
 /** Both entry points keep filters, receipts and the header on one snapshot. */
 export function useWalletContent({ address, nowMs, page, retry, month }: RecordProps, section: Section, inline = false) {
   const hidden = useAmountsHidden();
@@ -149,15 +159,11 @@ export function useWalletContent({ address, nowMs, page, retry, month }: RecordP
     setPinned(undefined);
     setPeriod(initialPeriod);
   }
-  const interval = useQuery({
-    queryKey: queryKeys.wallets.read(address, period === "all" ? "1m" : period),
-    queryFn: ({ signal }) => fetchWalletInterval(address, period === "1w" ? "1w" : "1m", signal),
-    ...(month && period === "1m" && month.address === address ? { initialData: month, initialDataUpdatedAt: nowMs } : {}),
-    enabled: !!address && previous === address && period !== "all" && !hidden,
-    retry: false, staleTime: 60_000, refetchOnWindowFocus: false, refetchOnReconnect: false,
-  }, useAppQueryClient());
+  // The server can preload the month, but only the device knows whether to show it.
+  const hydrated = useHydrated();
+  const interval = useWalletInterval({ address, nowMs, month }, period, hydrated && !hidden && previous === address);
   const wallet = page.status === "ready" ? page.value : undefined;
-  const slice = period !== "all" && interval.isSuccess ? interval.data : undefined;
+  const slice = hydrated && period !== "all" && interval.isSuccess ? interval.data : undefined;
   const pnl = period === "all" ? pinned ?? wallet?.pnl : slice?.pnl;
   const failed = period === "all" ? !pinned && page.status === "error" : interval.isError;
   return {
