@@ -3,7 +3,7 @@ import { SOCIAL_WALLET_TRADES_PATH } from "@blast/core/modules/backend-api/priva
 import { routeParams } from "@blast/core/modules/backend-api/route-path.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { WALLET_TRADE_LIMIT, walletTradesSchema, type WalletTrades } from "@blast/core/modules/social/contracts/wallet-trades.ts";
-import { TEST_SUI_COIN_TYPES_SQL } from "../read-model/blast-launch-coins.ts";
+import { liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { PUBLIC_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { decodeActivityCursor } from "../activity/read.ts";
@@ -73,10 +73,11 @@ async function trades(db: ReadableDatabase, address: string, page: ReturnType<ty
       SELECT a.coin_type, NULL::text, NULL WHERE a.presale_id IS NULL
         AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token = a.coin_type)
         AND EXISTS (SELECT 1 FROM chain_read_v1.pools pool WHERE pool.venue = 'blast_curve'
-          AND pool.coin_type = a.coin_type AND pool.quote_type NOT IN (${TEST_SUI_COIN_TYPES_SQL}))
+          AND pool.coin_type = a.coin_type AND pool.quote_type IS NOT NULL
+          AND ${liveOriginSql("pool.coin_type", "pool.quote_type")})
       LIMIT 1
     ) c
-    WHERE c.coin_type NOT IN (${TEST_SUI_COIN_TYPES_SQL}) AND a.actor = $1 AND a.product = 'market' AND a.kind IN ('trade_buy','trade_sell')
+    WHERE a.actor = $1 AND a.product = 'market' AND a.kind IN ('trade_buy','trade_sell')
       AND a.checkpoint <= least($2::bigint, $3::bigint) AND ${WALLET_ACTIVITY}
       ${before ? `AND a.timestamp_ms <= $5::bigint AND (a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part)
         < ($5::bigint, $6::bigint, $7::bigint, $8::bigint, $9::bigint)` : ""}

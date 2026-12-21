@@ -1,4 +1,4 @@
-import { TEST_SUI_COIN_TYPES_SQL } from "@blast/core/modules/social/read-model/test-markets.ts";
+import { canonicalQuoteSql, TEST_SUI_COIN_TYPES_SQL } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { socialParameter } from "@blast/server/modules/social/route-kit/validation.ts";
 import { z } from "zod";
 
@@ -94,7 +94,7 @@ export function draftDetailColumns(draft: CreateDraft): readonly (string | null)
 }
 
 // Filter before pagination and inside writes so a stale tab cannot replace a newer catalog draft.
-const visible = (param: number) => `COALESCE(quote_type, '') <> ALL($${param}::text[])`;
+const visible = (param: number) => `COALESCE(${canonicalQuoteSql("quote_type")}, '') <> ALL($${param}::text[])`;
 
 const READ_SQL = `SELECT ${COLUMNS} FROM social_presale_drafts WHERE draft_id = $1 AND account_id = $2 AND ${visible(3)}`;
 
@@ -107,7 +107,7 @@ export async function readDraft(db: ReadableDatabase, accountId: string, draftId
 /** One writer at a time per account: creates count the account's drafts under it. */
 const LOCK_ACCOUNT = "SELECT pg_advisory_xact_lock(hashtext('social_presale_drafts'), hashtext($1))";
 const COUNT_SQL = `SELECT count(*)::int AS drafts FROM social_presale_drafts WHERE account_id = $1
-  AND published_presale_id IS NULL AND coalesce(quote_type,'') NOT IN (${TEST_SUI_COIN_TYPES_SQL})`;
+  AND published_presale_id IS NULL AND coalesce(${canonicalQuoteSql("quote_type")},'') NOT IN (${TEST_SUI_COIN_TYPES_SQL})`;
 /**
  * A draft id is one draft's across both draft tables: Launch drafts share the
  * `draft-covers/<draft_id>` cover folder (`sales/cover.ts`), so an id a launch draft holds is not found here.

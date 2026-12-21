@@ -632,7 +632,7 @@ test("prior launches use the Launch New sender, exclude later coins and reuse hi
   const db = {
     read: async (sql: string, values: unknown[]) => {
       assert.deepEqual(values.at(-1), TEST_SUI_COIN_TYPES);
-      assert.match(sql, /quote_type <> ALL/);
+      assert.match(sql, /lower\(left\(p\.quote_type, 66\)\).* <> ALL/);
       if (values.length > 1)
         return {
           rows: [

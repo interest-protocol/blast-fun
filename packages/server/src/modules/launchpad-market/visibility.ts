@@ -1,13 +1,16 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
-import { TEST_SUI_LAUNCH_TYPES } from "@blast/core/modules/social/read-model/test-markets.ts";
+import { canonicalQuoteSql, TEST_SUI_LAUNCH_TYPES } from "@blast/core/modules/social/read-model/test-markets.ts";
 
 // Include secondary pool IDs so a direct chart URL cannot bypass the original quote.
 const HIDDEN_MARKETS = `SELECT hidden.coin_type, p.pool_id
   FROM (SELECT coin_type FROM ${TEST_SUI_LAUNCH_TYPES} launches
         UNION SELECT unnest($1::text[])) hidden
   LEFT JOIN chain_read_v1.pools p ON p.coin_type = hidden.coin_type OR p.quote_type = hidden.coin_type
-  WHERE hidden.coin_type IS NOT NULL`;
+  WHERE hidden.coin_type IS NOT NULL
+  UNION ALL
+  SELECT ${canonicalQuoteSql("quote_type")}, pool_id FROM chain_read_v1.pools
+  WHERE ${canonicalQuoteSql("quote_type")} = ANY($1::text[]) AND quote_type <> ALL($1::text[])`;
 
 /** Share a single short-lived lookup across coin, chart and holder requests.
  * Never serve an unfiltered response when the directory cannot be read. */

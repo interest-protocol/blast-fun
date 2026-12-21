@@ -1,6 +1,6 @@
 import { COIN_TYPE, isSuiAddress } from "@blast/core/lib/sui/ids.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
+import { isTestMarket } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { PUBLIC_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { readDexVolumes } from "../../home/dex-volume.ts";
 import { curveOf, isFillingCurve, readCoinFacts } from "../../home/coins.ts";
@@ -48,7 +48,7 @@ export async function scannerMarket(
     !market ||
     market.coin_type !== type ||
     market.as_of.lag_ms > 60_000 ||
-    TEST_SUI_COIN_TYPES.includes(market.quote.type)
+    isTestMarket(type, market.quote.type)
   )
     return null;
   const id = market.presale_id ?? type;

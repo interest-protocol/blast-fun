@@ -1,3 +1,4 @@
+import { canonicalQuoteSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { LRUCache } from "lru-cache";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
@@ -35,7 +36,7 @@ const sql = `SELECT * FROM (WITH quantum AS (
  JOIN chain_read_v1.pools p ON p.coin_type=c.coin_type AND p.venue='blast_curve'
  JOIN social_launch_draft_links l ON l.published_launch_id=p.pool_id
  WHERE p.coin_type<>$1 AND p.created_at_ms<$5::bigint
-   AND p.quote_type <> ALL($6::text[])
+   AND ${canonicalQuoteSql("p.quote_type")} <> ALL($6::text[])
    AND NOT EXISTS (SELECT FROM social_post_quantum_launches q WHERE q.coin_type=c.coin_type)
 )
 SELECT quantum,dev,supply,
@@ -82,7 +83,7 @@ const priorQuantum = new LRUCache<ReadableDatabase, PriorIndex, number>({
      JOIN chain_read_v1.pools p ON p.pool_key='blast_curve:' || q.published_launch_id
        AND p.coin_type=q.coin_type AND p.venue='blast_curve'
      LEFT JOIN chain_read_v1.transaction_evidence tx ON tx.digest=q.launch_digest AND tx.success
-     WHERE p.quote_type <> ALL($1::text[])
+     WHERE ${canonicalQuoteSql("p.quote_type")} <> ALL($1::text[])
      GROUP BY q.coin_type,p.created_at_ms,p.lifecycle`,
         [TEST_SUI_COIN_TYPES],
       )
