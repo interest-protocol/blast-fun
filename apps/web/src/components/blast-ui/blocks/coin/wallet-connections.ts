@@ -9,7 +9,7 @@ function pair(a: string, b: string) {
 }
 
 type Receipt = Pick<HolderLink, "from" | "to" | "first" | "count" | "kind">;
-type Strength = "Weak" | "Stronger" | "Mixed" | "Limited history";
+type Strength = "Weak" | "Strong" | "Mixed" | "Limited history";
 
 // A first funding can appear again as an asset transfer. Require two
 // distinguishable transactions before calling that pair a repeat.
@@ -44,12 +44,31 @@ function strongerPairs(rows: readonly Receipt[]) {
   return strong;
 }
 
+/** The map describes direction. Repeated one-way sends alone never draw a return arrow. */
+export function reciprocalPairs(rows: readonly Receipt[]) {
+  const seen = new Map<string, Receipt[]>();
+  const both = new Set<string>();
+  for (const row of rows) {
+    if (row.from === row.to || !["transfer", "asset_transfer", "funded"].includes(row.kind)) continue;
+    const key = pair(row.from, row.to);
+    const prior = seen.get(key) ?? [];
+    if (prior.some(other => other.from === row.to && distinct(other.first, row.first))) both.add(key);
+    prior.push(row);
+    seen.set(key, prior);
+  }
+  return (row: Pick<Receipt, "from" | "to">) => both.has(pair(row.from, row.to));
+}
+
+export function flowStrength(rows: readonly Receipt[]): Strength {
+  const both = reciprocalPairs(rows);
+  if (!rows.some(both)) return "Weak";
+  return rows.every(both) ? "Strong" : "Mixed";
+}
+
 export function connectionStrength(group: HolderCluster | MediumGroup, evidence: readonly HolderLink[] = []): Strength {
   const rows = "grade" in group ? evidence : directLegs(group);
   if (!rows.length) return "grade" in group ? "Limited history" : "Weak";
-  const strong = strongerPairs(rows);
-  if (!strong.size) return "Weak";
-  return rows.every(row => strong.has(pair(row.from, row.to))) ? "Stronger" : "Mixed";
+  return flowStrength(rows);
 }
 
 // Keep the map's full connected balances. For Bundle, walk only repeated
