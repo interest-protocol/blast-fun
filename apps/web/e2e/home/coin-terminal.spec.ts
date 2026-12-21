@@ -33,6 +33,7 @@ test("phone coin history replaces the ticker and stays above the identity while 
   const manage = recent.getByRole("button", { name: "Recent coins, edit" });
   await manage.waitFor({ timeout: 30_000 });
   assert.equal(await manage.innerText(), "");
+  assert.equal(await manage.getAttribute("aria-description"), null);
   assert.equal(await manage.locator("svg").getAttribute("fill"), "none");
   assert.equal(await links.count(), 0, "avoid a temporary link while saved coins are checked");
   const waiting = await recent.locator("ul").boundingBox();
@@ -54,6 +55,7 @@ test("phone coin history replaces the ticker and stays above the identity while 
   await recent.getByRole("button", { name: "Remove MOON from recent coins" }).click();
   await recent.getByRole("button", { name: "Done editing recent coins" }).click();
   assert.equal(await manage.locator("svg").getAttribute("fill"), "currentColor");
+  assert.equal(await manage.getAttribute("aria-description"), "AUG is pinned first");
   assert.deepEqual(await manage.boundingBox(), pin);
   assert.deepEqual(await recent.boundingBox(), box);
   assert.equal(await links.count(), 3);

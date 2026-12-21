@@ -126,6 +126,7 @@ function CoinRail(props: RailProps) {
   return <nav className={styles.row} aria-label="Recent coins" data-browsing={browsing || undefined}>
     {compact && <KitButton className={styles.manage} variant="text" size="lg"
       aria-label={editing ? "Done editing recent coins" : "Recent coins, edit"} aria-expanded={editing}
+      aria-description={browsing && pinned ? coin.symbol + " is pinned first" : undefined}
       title={editing ? undefined : "Pin or remove coins"}
       onClick={() => {
         setEditing(!editing);
