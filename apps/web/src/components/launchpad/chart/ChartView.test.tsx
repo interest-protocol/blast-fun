@@ -9,7 +9,7 @@ import type { Section } from "@blast/core/modules/launchpad-contract/section.ts"
 import { CoinPageRanges } from "../../charts/kline/chart-coin.ts";
 import type { ChartSource } from "./chart-client";
 import { chartKey, chartRequest, type ChartControls, type ChartState } from "./chart-model";
-import { ChartView, type ChartSourceName } from "./ChartView";
+import { ChartView, CompactChartLoading, type ChartSourceName } from "./ChartView";
 
 const T0 = 1_790_337_600_000;
 const MINUTE = 60_000;
@@ -79,6 +79,15 @@ function text(html: string) {
 }
 
 const count = (html: string, pattern: RegExp) => html.match(pattern)?.length ?? 0;
+
+test("the pending coin chart reserves the status and all six return buttons", () => {
+  const loading = <CompactChartLoading external controls={CONTROLS} />;
+  const page = renderToStaticMarkup(<CoinPageRanges value={{}}>{loading}</CoinPageRanges>);
+  assert.match(page, /data-plot-status/);
+  assert.equal(page.match(/<button[^>]*data-return-window[^>]*>/g)?.filter(button => button.includes("disabled")).length, 6);
+  assert.match(page, /Show All/);
+  assert.doesNotMatch(renderToStaticMarkup(loading), /data-coin-returns/);
+});
 
 test("the curve and the venue are separate, labeled series around the committed migration", () => {
   const html = render(MIGRATED);

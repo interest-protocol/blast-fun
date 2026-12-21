@@ -1092,7 +1092,7 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
 }
 
 /** Hold the compact plot's space before its pool is known. */
-export function CompactChartLoading({ controls }: Readonly<{ controls: ChartControls }>) {
+export function CompactChartLoading({ controls, external }: Readonly<{ controls: ChartControls; external?: boolean }>) {
   // A coin page on desktop holds its thin row's height, so the toolbar never grows or shrinks when the pool answers.
   const coinPage = useContext(CoinPageRanges) !== null;
   const phone = usePhoneLayout();
@@ -1100,7 +1100,11 @@ export function CompactChartLoading({ controls }: Readonly<{ controls: ChartCont
   const head = <div className={styles.compactTools} aria-hidden="true" data-range-tools={thin || undefined} data-phone-tools={(coinPage && phone) || undefined}>
     <IntervalButtons controls={controls} every={thin} />
   </div>;
-  return <CompactChartFrame head={head} timing={{ "data-timing-state": "pending" }}><CompactPlotLoading /></CompactChartFrame>;
+  return <CompactChartFrame head={head} timing={{ "data-timing-state": "pending" }}
+    footer={coinPage && <CoinReturnStrip active={controls.range} external={external} />}>
+    <CompactPlotLoading />
+    {coinPage && <ChartPriceStatus className={styles.alertSlot} state="ready" />}
+  </CompactChartFrame>;
 }
 
 /** Preserve the price grid and axes without implying trades before the range answers. */

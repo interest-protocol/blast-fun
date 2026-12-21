@@ -1236,7 +1236,7 @@ function rowFigures(coin: HomeCoin | null, stats: LiveCoinStats | null) {
 function marketFacts(
   market: ReturnType<typeof useHomeCoinMarket>,
   holders: number | null,
-  pool: Readonly<{ exists: boolean; dayVolumeUsd: string | null }>,
+  pool: Readonly<{ exists: boolean; dayVolumeUsd: string | null; untracked?: boolean }>,
   fdvUsd: string | null,
   holdersFirst = false,
 ): readonly MarketFact[] {
@@ -1249,7 +1249,8 @@ function marketFacts(
   // Top is answered by the frame as well now, which shortens its wait on a live coin but does not
   // remove it: the first frame arrives after the first paint like the read does, and until one of
   // the two lands the cell still holds its place.
-  const waiting = market.launchPending ? market.figurePending : undefined;
+  // Untracked pools have no launch metrics to wait for. Speculative cells add a whole row on phones.
+  const waiting = market.launchPending && !pool.untracked ? market.figurePending : undefined;
   const liquidity = market.liquidityUsd === null ? (pool.exists ? waiting : null) : readableUsd(market.liquidityUsd);
   // The page's own read answers the day's volume, so the cell is never a skeleton when the page can
   // fill it: Home's figure when Home has one, the page's when it does not.
@@ -1489,12 +1490,14 @@ function useLegacyCoinActivity(coinType: string, poolKey: VenuePoolKey, poolKeys
   return { live, discovery, trades, cue };
 }
 
-function LegacyOverview({ homeMarket, major, venue }: Readonly<{ homeMarket: ReturnType<typeof useHomeCoinMarket>; major: boolean; venue?: string }>) {
+function LegacyOverview({ homeMarket, major, venue, untracked }: Readonly<{ untracked: boolean; homeMarket: ReturnType<typeof useHomeCoinMarket>; major: boolean; venue?: string }>) {
   const phone = usePhoneLayout();
-  const facts = marketFacts(homeMarket, homeMarket.holders ?? null, { exists: true, dayVolumeUsd: null },
+  const facts = marketFacts(homeMarket, homeMarket.holders ?? null, { exists: true, dayVolumeUsd: null, untracked },
     major ? null : homeMarket.fdvUsd ?? null, phone)
     .map(fact => fact.label === "FDV" && fact.value == null ? { ...fact, value: homeMarket.fdvPending } : fact)
-    .filter(fact => fact.value != null && (!venue || fact.label !== "Buyers"));
+    // Keep the venue in its column if the pool read finishes without one of the primary figures.
+    .filter(fact => (untracked && venue && (fact.label === "24h volume" || fact.label === "FDV"))
+      || (fact.value != null && (!venue || fact.label !== "Buyers")));
   if (venue) facts.push({ label: "DEX", value: <DexIdentity venue={venue} iconOnly size={18} /> });
   return <>
     <MarketOverview facts={facts} timing={homeMarket} />
@@ -1587,7 +1590,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 chart={<SectionBoundary subject="chart">
                   <ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider>
                 </SectionBoundary>}
-                overview={<LegacyOverview homeMarket={homeMarket} major={major} venue={venue} />}
+                overview={<LegacyOverview untracked={!holderMap} homeMarket={homeMarket} major={major} venue={venue} />}
                 activity={<>
                   <LegacyPhoneChecks show={graduated} {...checkProps} />
                   <CoinTradingActivity key={coinType} {...activity} holderMap={holderMap}
