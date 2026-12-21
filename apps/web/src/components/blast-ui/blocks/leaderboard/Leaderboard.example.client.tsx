@@ -18,7 +18,7 @@ import type { BoardQuery } from "./feed.ts";
 import { Leaderboard } from "./Leaderboard.tsx";
 import { TradeCard } from "./TradeCard.tsx";
 import { Effects, Fireworks } from "./effects.tsx";
-import { History } from "./trades.tsx";
+import { History, HistorySkeleton } from "./trades.tsx";
 import { StageLights } from "./art.tsx";
 import styles from "./Leaderboard.module.css";
 
@@ -109,7 +109,8 @@ export function ExampleCard({
 }
 
 // Both of the account's tabs are passed in, so the frame makes no request.
-export function ExampleHistory({ state }: { state: "wallet" | "account" }) {
+export function ExampleHistory({ state }: { state: "wallet" | "account" | "loading" }) {
+  if (state === "loading") return <div className={styles.page}><HistorySkeleton /></div>;
   return (
     <div className={styles.page}>
       {state === "account" ? (

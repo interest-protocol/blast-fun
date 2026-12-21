@@ -486,7 +486,7 @@ for (const frame of ["desktop", "phone"] as const) {
   test(frame + ": Home: the account menu opens the verified profile and returns without a reload", async (t) => {
     const home = await openHome(t, { frame, signedIn: true });
     const { page } = home;
-    const link = page.locator(`a[href="/@${VIEWER.callsign}"]:visible`).filter({ hasText: "Profile" });
+    const link = page.locator(`a[href="/@${VIEWER.callsign}"][aria-label^="Your profile,"]:visible`).filter({ hasText: "@" + VIEWER.callsign });
     assert.equal(await link.count(), 0, "the closed menu keeps the profile link off the board");
     await home.row("MOON").waitFor();
     if (frame === "phone") {
@@ -505,11 +505,15 @@ for (const frame of ["desktop", "phone"] as const) {
       if (combinedSummary(new URL(request.url()))) combinedSummaries += 1;
     });
     const pnlReads: string[] = [];
-    const walletPnl = "/api/social/me/pnl?wallet=" + VIEWER.address;
+    const walletPnl = "/api/social/me/pnl?markets=live&wallet=" + VIEWER.address;
+    const portfolioPnl = "/api/social/me/pnl?markets=live&card=portfolio";
+    const multipleWallets = viewerAccount().wallets.length > 1;
+    const warmPnl = multipleWallets ? portfolioPnl : walletPnl;
     await page.route((url) => url.pathname === "/api/social/me/pnl", async (route) => {
       const url = new URL(route.request().url());
       pnlReads.push(url.pathname + url.search);
-      await route.fulfill({ json: { ...PROFILE_PNL, wallet: VIEWER.address } });
+      const scope = url.searchParams.has("card") ? { card: "portfolio" } : { wallet: VIEWER.address };
+      await route.fulfill({ json: { ...PROFILE_PNL, ...scope } });
     });
     // Hold the destination so a request started only on profile mount cannot pass.
     const release = Promise.withResolvers<void>();
@@ -525,7 +529,7 @@ for (const frame of ["desktop", "phone"] as const) {
       const [response] = await Promise.all([positions, page.locator(account).click({ timeout: 30_000 })]);
       assert.equal(response.status(), 200, "the menu starts the owner's profile read before navigation");
       assert.deepEqual(pnlReads, [], "opening a menu alone does not fetch private PnL");
-      await Promise.all([page.waitForRequest((request) => request.url().endsWith(walletPnl)), link.click()]);
+      await Promise.all([page.waitForRequest((request) => request.url().endsWith(warmPnl)), link.click()]);
     } finally {
       release.resolve();
     }
@@ -538,7 +542,7 @@ for (const frame of ["desktop", "phone"] as const) {
     }
     assert.equal(new URL(page.url()).pathname, `/@${VIEWER.callsign}`);
     await page.getByText("Realized −$130.00", { exact: true }).first().waitFor({ timeout: 30_000 });
-    assert.deepEqual(pnlReads, [walletPnl], "the destination reuses the owner's navigation read");
+    assert.deepEqual(pnlReads, multipleWallets ? [portfolioPnl, walletPnl] : [walletPnl], "Profile reuses the warm read and verifies the selected wallet once");
     if (frame === "phone") {
       const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
       const title = await page.getByRole("heading", { level: 1, name: VIEWER.displayName }).boundingBox();
