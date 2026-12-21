@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 
 import {
@@ -32,7 +32,7 @@ import {
   presetField,
   type TransferState,
 } from "../../bridge/bridge-model.ts";
-import { explorerLink, refundPlace, type BridgeRow, type BridgeSdk } from "../../bridge/bridge-sdk.ts";
+import { explorerLink, refundPlace, type BridgeRow, type BridgeSdk, type TransferStatus } from "../../bridge/bridge-sdk.ts";
 import type { BridgeChain } from "../../bridge/bridge-config.ts";
 import { useBridgeRowStatus, type OnArrived } from "../../bridge/RecentBridges.tsx";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
@@ -70,7 +70,6 @@ type Watched = Readonly<{
   state: TransferState;
   toAmount: string | null;
   seenOnSource: boolean;
-  durationSeconds?: number;
 }>;
 /** What this tab knew of a bridge's quote when it sent it. */
 type SentQuote = Readonly<{
@@ -120,6 +119,10 @@ function BridgeReady(props: BridgeLiveProps & Readonly<{ source: PrivySourceWall
 /** The panel's own screen, the search, the open details and every bridge it watches. */
 function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
   const [screen, setScreen] = useState<Screen>(FORM);
+  // Only the open receipt needs timing. Observe the existing reads without starting another request.
+  const hash = screen.kind === "status" ? screen.hash : null;
+  const status = useQuery<TransferStatus>({ queryKey: ["bridge", "status", hash], queryFn: skipToken });
+  const receipt = useQuery<TransferStatus>({ queryKey: ["bridge", "receipt", hash], queryFn: skipToken });
   const [query, setQuery] = useState("");
   const [details, setDetails] = useState(false);
   const [watched, setWatched] = useState<Readonly<Record<string, Watched>>>({});
@@ -129,8 +132,7 @@ function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
     (hash: string, next: Watched) =>
       setWatched((all) => {
         const before = all[hash];
-        if (before && before.state === next.state && before.toAmount === next.toAmount &&
-            before.seenOnSource === next.seenOnSource && before.durationSeconds === next.durationSeconds) return all;
+        if (before && before.state === next.state && before.toAmount === next.toAmount && before.seenOnSource === next.seenOnSource) return all;
         return { ...all, [hash]: next };
       }),
     [],
@@ -142,6 +144,7 @@ function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
   const watchers = (rows: readonly BridgeRow[]) => rows.map((row) => <RowWatch key={row.hash} showing={screen.kind === "status" && screen.hash === row.hash} onArrived={onArrived} onWatch={watch} row={row} sdk={sdk} />);
   return {
     screen,
+    durationSeconds: status.data?.durationSeconds ?? receipt.data?.durationSeconds,
     go,
     query,
     setQuery,
@@ -169,7 +172,7 @@ function RowWatch({
   onArrived: OnArrived;
   onWatch: (hash: string, next: Watched) => void;
 }>) {
-  const { state, toAmount: reported, durationSeconds, seenOnSource } = useBridgeRowStatus({
+  const { state, toAmount: reported, seenOnSource } = useBridgeRowStatus({
     row,
     sdk,
     onArrived,
@@ -185,15 +188,13 @@ function RowWatch({
     refetchOnWindowFocus: false,
   });
   const toAmount = state === "done" ? reported ?? (receipt.data?.state === "done" ? receipt.data.toAmount : null) : null;
-  const duration = durationSeconds ?? receipt.data?.durationSeconds;
   useEffect(() => {
     onWatch(row.hash, {
-      durationSeconds: duration,
       state,
       toAmount: toAmount ?? null,
       seenOnSource: seenOnSource === true,
     });
-  }, [duration, onWatch, row.hash, state, toAmount, seenOnSource]);
+  }, [onWatch, row.hash, state, toAmount, seenOnSource]);
   return null;
 }
 
@@ -240,7 +241,7 @@ function statusView(row: BridgeRow, panel: Panel, now: number): BridgePanelView 
     got,
     seenOnSource: watched?.seenOnSource === true,
     startedAt: Date.parse(row.at),
-    durationSeconds: row.durationSeconds ?? watched?.durationSeconds,
+    durationSeconds: row.durationSeconds ?? panel.durationSeconds,
     etaSeconds: sent?.eta ?? null,
     fee: sent?.fee ?? null,
     estimate: sent?.estimate ?? null,

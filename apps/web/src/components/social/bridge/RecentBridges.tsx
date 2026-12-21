@@ -147,7 +147,7 @@ export function useBridgeRowStatus({ row, sdk, onArrived, now }: Readonly<{ row:
   }, [age, onArrived, queryClient, row, state, toAmount]);
   // Each status is short enough for one line on a phone; the title above already names the chain.
   const refundedTo = refundPlace(row);
-  return { age, durationSeconds: settled?.durationSeconds, gaveUp: age >= STATUS_GIVE_UP_MS, refundedTo, seenOnSource: status.data?.seenOnSource, state, toAmount };
+  return { age, gaveUp: age >= STATUS_GIVE_UP_MS, refundedTo, seenOnSource: status.data?.seenOnSource, state, toAmount };
 }
 
 function TrackedTransferRow({ focusFallback, hash, hidden, received, seenOnSource, state, transfer }: Readonly<{
