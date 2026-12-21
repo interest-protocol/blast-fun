@@ -32,9 +32,11 @@ test("phone coin history replaces the ticker and stays above the identity while 
   await page.reload({ waitUntil: "commit", timeout: 30_000 });
   await recent.getByRole("button", { name: "Recent coins, edit" }).waitFor({ timeout: 30_000 });
   assert.equal(await links.count(), 0, "avoid a temporary link while saved coins are checked");
+  const waiting = await recent.locator("ul").boundingBox();
   saved.resolve();
   await links.nth(3).waitFor({ state: "attached", timeout: 30_000 });
   assert.equal(await links.count(), 4);
+  assert.deepEqual(await recent.locator("ul").boundingBox(), waiting, "the coin list stays in place when its icons arrive");
   assert.equal(await page.locator("[data-home-live-trade]").count(), 0);
   assert.equal(await page.locator("[data-coin-chart-actions] [data-recent-coins]").count(), 0);
   const box = await recent.boundingBox();
@@ -167,7 +169,31 @@ async function prepareCoinRefresh(t: TestContext, page: Page, frame: string, poo
   return { slot, resume };
 }
 
-const poolPath = "/coin/" + encodeURIComponent(INDEXED_POOL_COINS.find(coin => coin.symbol === "QCAT")!.coinType);
+const poolType = INDEXED_POOL_COINS.find(coin => coin.symbol === "QCAT")!.coinType;
+const poolPath = "/coin/" + encodeURIComponent(poolType);
+
+test("phone coin history clears both the market cap and the daily move", async t => {
+  const { page } = await openHome(t, { frame: "phone", path: poolPath, reducedMotion: true });
+  // Supply and a daily move select the three-row quote seen on live QCAT.
+  await page.route("**/social/home/coins?*", async route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("presale") !== poolType) return route.fallback();
+    url.searchParams.set("presale", COINS.AUG!.coinType);
+    const response = await route.fetch({ url: url.href });
+    const data = await response.json();
+    await route.fulfill({ json: { ...data, coins: [{ ...data.coins[0], coin_type: poolType, change_24h_bps: 500 }] } });
+  });
+  await page.reload({ waitUntil: "commit", timeout: 30_000 });
+  const quote = page.locator("[data-no-price]:has([data-cap-label]):has([data-direction])");
+  await quote.waitFor({ timeout: 30_000 });
+  const history = await page.locator("[data-recent-coins]").first().boundingBox();
+  const figure = await quote.boundingBox();
+  const unit = await page.locator("[data-cap-price]").boundingBox();
+  const change = await quote.locator("[data-direction]").boundingBox();
+  assert.ok(history && figure && history.y + history.height <= figure.y, "recent coins clear the market cap");
+  assert.ok(unit && change && unit.y + unit.height <= change.y, "the price clears the daily move");
+});
+
 for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", path], ["phone", poolPath], ["desktop", poolPath]] as const) {
   const pool = coinPath === poolPath;
   test((pool ? "pool " : "") + frame + " hard refresh keeps the plot and both trade targets still through hydration", async t => {
