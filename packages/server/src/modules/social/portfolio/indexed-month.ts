@@ -10,13 +10,12 @@ type Row = {
 
 // A single statement sees both sides of the archive handover together. The
 // live view also emits bounds for a covered wallet with no new positions.
-const MONTH = `WITH bounds AS (
+const MONTH = `SELECT b.through_cp::text, b.finished::text, b.floor_cp::text,
+  r.checkpoint::text, r.ordinal::text, r.proof
+FROM (
   SELECT owner, through_cp, finished, floor_cp FROM chain_read_v1.wallet_route_live
   WHERE owner = decode(substr($1, 3), 'hex') AND through_cp >= $2::bigint AND floor_cp < $2 LIMIT 1
-)
-SELECT b.through_cp::text, b.finished::text, b.floor_cp::text,
-  r.checkpoint::text, r.ordinal::text, r.proof
-FROM bounds b
+) b
 LEFT JOIN LATERAL (
   SELECT checkpoint, ordinal, proof FROM chain_read_v1.wallet_route_history
     WHERE owner = b.owner AND finished = b.finished AND floor_cp = b.floor_cp AND checkpoint <= $2
