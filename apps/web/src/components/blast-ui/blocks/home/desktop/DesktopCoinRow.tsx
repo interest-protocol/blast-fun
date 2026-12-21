@@ -13,7 +13,9 @@ import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useState } from "react";
 
-import { DotsIcon } from "../../../Icons.tsx";
+import { SPOKEN_WINDOW } from "#web/lib/home-window.ts";
+import { ScheduleIcon } from "../../../kit/icons.tsx";
+import { DotsIcon, PeopleIcon } from "../../../Icons.tsx";
 import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
@@ -186,46 +188,78 @@ function useBefore(coin: DesktopCoin, tick: number): Before {
   return seen.before;
 }
 
+function periodHeading(period: string) {
+  const windows: Readonly<Record<string, string>> = SPOKEN_WINDOW;
+  return `Last ${windows[period] ?? period}`;
+}
+
 function CoinDetails({ coin }: { coin: DesktopCoin }) {
   const { activity, stats, priceUsd } = coin;
+  const dev = stats?.dev && !stats.dev.none ? stats.dev : null;
+  const holders = !coin.presale || coin.holders != null || activity?.largest || dev;
   return <>
     <div><strong>{coin.symbol}</strong> {priceUsd && <span>{readableUsdPrice(priceUsd)}</span>}</div>
-    {!coin.presale && <Concentration stats={stats} />}
-    {hasSpark(coin.spark) ? <>
-      <Sparkline values={coin.spark} trend={coin.sparkTrend} form="table" />
-      <div>Chart<b>{coin.sparkPeriod ?? "Live"}</b></div>
-    </> : !coin.presale && <div>Chart<b>Awaiting history</b></div>}
-    <FlowDetails activity={activity} />
-    {coin.holders != null && <div>Holders<b>{coin.holders.toLocaleString("en-US")}</b></div>}
-    {activity?.largest && <div>Largest wallet · snapshot<b>{activity.largest}</b></div>}
-    {stats?.dev && !stats.dev.none && <div>Dev<b>{stats.dev.sold ? "Sold" : stats.dev.text}{stats.dev.old && " · old"}</b></div>}
+    <TradingDetails coin={coin} />
+    {holders && <section className={styles.details}>
+      <h3><PeopleIcon />Holder snapshot</h3>
+      {coin.holders != null && <div>Holders<b>{coin.holders.toLocaleString("en-US")}</b></div>}
+      {activity?.largest && <div>Largest wallet<b>{activity.largest}</b></div>}
+      {!coin.presale && <Concentration stats={stats} />}
+      {dev && <div>Dev<b>{dev.sold ? "Sold" : dev.text}{dev.old && " · old"}</b></div>}
+    </section>}
   </>;
 }
 
-function FlowDetails({ activity }: Pick<DesktopCoin, "activity">) {
+function tradingFigures(activity: DesktopCoin["activity"]) {
+  return activity && (activity.volume.text || activity.trades || activity.tradeSides || activity.flow) ? activity : null;
+}
+
+function TradingDetails({ coin }: { coin: DesktopCoin }) {
+  const { spark, sparkTrend, sparkPeriod } = coin;
+  const chart = hasSpark(spark) ? <Sparkline values={spark} trend={sparkTrend} form="table" /> : null;
+  const figures = tradingFigures(coin.activity);
+  // A short window can fall back to the day chart or a live trail. Keep that line outside the totals.
+  const separate = chart && (!figures || sparkPeriod !== figures.volume.window);
   return <>
-    {activity?.volume.text && <div>Volume · {activity.volume.window}<b>{activity.volume.text}</b></div>}
-    {activity?.tradeSides ? <div>
-      <span>Buys <b className={styles.buys}>{activity.tradeSides.buys}</b></span>
-      <span>Sells <b className={styles.sells}>{activity.tradeSides.sells}</b></span>
-    </div> : activity?.trades && <div>Trades<b>{activity.trades.text}</b></div>}
-    {activity?.flow && <div>
-      {activity.flow.bought && <span>Bought <b className={styles.buys}>{activity.flow.bought}</b></span>}
-      {activity.flow.sold && <span>Sold <b className={styles.sells}>{activity.flow.sold}</b></span>}
-    </div>}
+    {separate && <section className={styles.details}>
+      <h3><ScheduleIcon name="next" />{sparkPeriod && sparkPeriod !== "Live" ? `Chart · ${sparkPeriod}` : "Live chart"}</h3>
+      {chart}
+    </section>}
+    {!chart && !coin.presale && <div>Chart<b>Awaiting history</b></div>}
+    {figures && <section className={styles.details}>
+      <h3><ScheduleIcon name="next" />{periodHeading(figures.volume.window)}</h3>
+      {!separate && chart}
+      <FlowDetails activity={figures} />
+    </section>}
+  </>;
+}
+
+function FlowDetails({ activity }: { activity: NonNullable<DesktopCoin["activity"]> }) {
+  const { volume, flow, trades, tradeSides } = activity;
+  return <>
+    {volume.text && <div>{volume.partial ? "Priced volume" : "Total volume"}<b>{volume.text}</b></div>}
+    {flow?.bought && <div>Buy volume<b className={styles.buys}>{flow.bought}</b></div>}
+    {flow?.sold && <div>Sell volume<b className={styles.sells}>{flow.sold}</b></div>}
+    {tradeSides ? <div>
+      <span>Buys <b className={styles.buys}>{tradeSides.buys}</b></span>
+      <span>Sells <b className={styles.sells}>{tradeSides.sells}</b></span>
+    </div> : trades && <div>Trades<b>{trades.text}</b></div>}
   </>;
 }
 
 function previewDescription(coin: DesktopCoin, pop: DesktopCoinRowProps["pop"]) {
   const { activity, stats } = coin;
+  const flow = activity?.flow;
   return [
     tradeDescription(pop),
+    activity && flow && periodHeading(activity.volume.window),
+    flow?.bought && `Buy volume ${flow.bought}`,
+    flow?.sold && `Sell volume ${flow.sold}`,
+    !activity?.tradeSides && activity?.trades?.label,
     !coin.presale && `Holder risk ${concentration(stats).level}`,
     stats?.top10?.say,
     stats?.dev?.say,
     activity?.largest && `Largest wallet at snapshot ${activity.largest}`,
-    activity?.flow?.bought && `Bought ${activity.flow.bought}`,
-    activity?.flow?.sold && `Sold ${activity.flow.sold}`,
   ].filter(Boolean).join(". ");
 }
 

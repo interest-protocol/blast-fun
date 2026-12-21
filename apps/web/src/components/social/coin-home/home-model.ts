@@ -1,3 +1,4 @@
+import { SPOKEN_WINDOW } from "#web/lib/home-window.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { tinyTargetFigures, ago, bxSigned, dollarsText, fillPercent, flooredDollars, qs, qsRaised, personName, qm, raisedShort, servedUsd, short, shortAddress, shortDollars, signPct, timeUntil } from "@blast/core/web/format.ts";
 import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, exactNumber, exactText, groupedExact, numShortExact, shortFloorExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
@@ -375,8 +376,7 @@ export function volumeFigure(window: HomeTrendingWindow, amount: Readonly<{ usd:
   return { window, usd: text === null ? null : amount?.usd ?? null, text, label, partial };
 }
 
-/** Each window as said aloud: "Trending coins, 5 minutes", "No trades in the last 1 minute". */
-export const SPOKEN_WINDOW: Readonly<Record<HomeTrendingWindow, string>> = { "1m": "1 minute", "5m": "5 minutes", "1h": "1 hour", "6h": "6 hours", "24h": "24 hours" };
+export { SPOKEN_WINDOW };
 
 /**
  * A window the stream counted no trade in (its exact roll emptied it): a known zero, so no figure and no

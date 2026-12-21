@@ -12,7 +12,7 @@ import { hasVolume } from "./card-figures.ts";
 import { countNoun } from "./desktop/coin.ts";
 
 export type CoinActivityView = Readonly<{
-  volume: Readonly<{ window: string; text: string | null; label: string }>;
+  volume: Readonly<{ window: string; text: string | null; label: string; partial?: boolean }>;
   /** `zero`: a complete count of nothing. The card's own Vol 5m cell draws it; the inline chip skips it. */
   recentVolume?: Readonly<{ text: string; label: string; zero?: true }>;
   liquidity?: Readonly<{ text: string; label: string }>;
