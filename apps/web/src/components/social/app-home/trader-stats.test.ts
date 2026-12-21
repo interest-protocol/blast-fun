@@ -290,7 +290,9 @@ test("Top 10 explains explicit holder coverage while preserving any measured sha
   const top10Of = (row: AppHomeCoin, live?: typeof frame) =>
     coinStatsOf({}, { window: "24h", health: traderHealthOf(live, "24h", NOW, false, row) }).top10;
   const excluded = CORE_COINS.filter((entry) => "holderCoverage" in entry && entry.holderCoverage === "untracked");
-  assert.deepEqual(excluded.map(({ symbol }) => symbol).sort(), ["BLUB", "BRAT", "CETUS", "DEEP", "LOFI", "NAVX", "POP", "QCAT", "WAL", "hashiBTC"]);
+  assert.deepEqual(excluded.filter(coin => !("indexFromCheckpoint" in coin)).map(({ symbol }) => symbol).sort(),
+    ["BLUB", "BRAT", "CETUS", "DEEP", "LOFI", "NAVX", "WAL", "hashiBTC"]);
+  for (const coin of CORE_COINS) if ("indexFromCheckpoint" in coin) assert.ok(excluded.includes(coin));
   for (const { coinType, symbol } of excluded) {
     const row = coin("outside", { coin_type: coinType, venue: "cetus", launch_id: null });
     assert.equal(top10Of(row)?.say, "Top 10 shows for coins launched on Blast", symbol);
