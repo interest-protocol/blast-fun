@@ -1,21 +1,21 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { walletIntervalSchema, type WalletInterval } from "@blast/core/modules/social/contracts/wallet-research.ts";
 import type { WalletTrades } from "@blast/core/modules/social/contracts/wallet-trades.ts";
-import type { RoutedReceipt } from "@blast/core/modules/social/contracts/routed-trades.ts";
+import type { RoutedReceipt, RoutedHistory } from "@blast/core/modules/social/contracts/routed-trades.ts";
 import { createReadCache } from "../read-cache.ts";
 import { walletInterval } from "./pnl-period.ts";
 import { pinnedTrades } from "./wallet-trades.ts";
-import { indexedMonth } from "./indexed-month.ts";
+import { indexedMonth, indexedRecent } from "./indexed-month.ts";
 
 type Snapshot = Readonly<{
   read_at_ms: number;
   month: WalletInterval;
   direct: WalletTrades | null;
-  routes: { address: string; through: number; after_ms: number; trades: RoutedReceipt[] } | null;
+  routes: RoutedHistory | { address: string; through: number; after_ms: number; trades: RoutedReceipt[] } | null;
 }>;
 
 /** Public chain data only. Attribution, viewer state and present balances never share this cache. */
-export function walletSnapshotReader(chain: () => ReadableDatabase, now: () => number) {
+export function walletSnapshotReader(chain: () => ReadableDatabase, now: () => number, recent = false) {
   const cache = createReadCache<Snapshot>(60_000, 8, now);
   return (address: string) => cache.read(address, async (ageFrom) => {
     const read_at_ms = now();
@@ -30,7 +30,8 @@ export function walletSnapshotReader(chain: () => ReadableDatabase, now: () => n
     // No archive call on speculative page loads, even when the index is behind.
     const [direct, routes] = await Promise.all([
       pinnedTrades(db, address, checkpoint).catch(() => null),
-      indexedMonth(db, address, Number(checkpoint), month.start_ms, as_of_ms).catch(() => null),
+      (recent ? indexedRecent(db, address, Number(checkpoint), as_of_ms)
+        : indexedMonth(db, address, Number(checkpoint), month.start_ms, as_of_ms)).catch(() => null),
     ]);
     return { read_at_ms, month, direct, routes };
   });

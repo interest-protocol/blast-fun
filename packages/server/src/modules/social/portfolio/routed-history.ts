@@ -28,7 +28,7 @@ const response = z.object({
   }).passthrough(),
 });
 
-type RequestPage = { upper: number; before: string | null; continuation?: boolean };
+type RequestPage = { upper: number; before: string | null; continuation?: boolean; small?: boolean };
 type Window = { upper: number; lower: number };
 export type FetchPage = (wallet: string, before: string | null, document?: string) => Promise<unknown>;
 
@@ -43,17 +43,18 @@ function parsePage(address: string, params: URLSearchParams): RequestPage {
   const top = Number(raw);
   const upper = token ? Number(parts[1]) : top;
   const before = parts[2] ?? null;
-  if (params.size !== (token ? 2 : 1) || !height.safeParse(top).success || String(top) !== raw ||
+  const small = params.get("page") === "1";
+  if (params.size !== (token ? 2 : 1) + Number(small) || !height.safeParse(top).success || String(top) !== raw ||
       (token && (parts[0] !== address || parts.length > 3 || !height.safeParse(upper).success ||
         String(upper) !== parts[1] || upper > top || (before !== null && !cursor.safeParse(before).success)))) {
     throw new SocialRouteError("invalid_parameter", { extra: { parameter: "history" } });
   }
-  return { upper, before, continuation: token !== null };
+  return { upper, before, continuation: token !== null, small };
 }
 
-export function historyWindows(upper: number) {
+export function historyWindows(upper: number, small = false) {
   const spans: Window[] = [];
-  while (upper > 0 && spans.length < HISTORY_WINDOWS) {
+  while (upper > 0 && spans.length < (small ? 1 : HISTORY_WINDOWS)) {
     const lower = Math.floor((upper - 1) / WIDTH) * WIDTH;
     spans.push({ upper, lower });
     upper = lower;
@@ -97,17 +98,17 @@ function validateContinuation(request: RequestPage, nodes: z.infer<typeof node>[
   }
 }
 
-function verifiedRanges(raw: unknown, upper: number) {
+function verifiedRanges(raw: unknown, { upper, small }: RequestPage) {
   const data = response.safeParse(raw).data?.data;
   if (!data || data.checkpoint.sequenceNumber < upper) unavailable();
-  const spans = historyWindows(upper);
+  const spans = historyWindows(upper, small);
   const prior = data.tail.nodes[0]?.transaction.effects.checkpoint.sequenceNumber;
   if (prior && prior > spans.at(-1)!.lower) unavailable();
   return { data, spans, prior };
 }
 
 export function historyPage(raw: unknown, address: string, request: RequestPage): RoutedHistory {
-  const { data, spans, prior } = verifiedRanges(raw, request.upper);
+  const { data, spans, prior } = verifiedRanges(raw, request);
   let next = prior ? address + "." + prior : null;
   const trades: RoutedHistory["trades"] = [];
   const seen = new Set<string>();
@@ -166,16 +167,16 @@ export function historyReader(fetch: FetchPage, fields: string, shared?: SharedP
   }
   return async (address: string, params: URLSearchParams) => {
     const request = parsePage(address, params);
-    const key = (request.continuation ? "routed:mainnet:v2:" : "routed:mainnet:v2:head:") + address + "." + request.upper + (request.before ? "." + request.before : "");
+    const key = (request.small ? "page:" : "") + (request.continuation ? "routed:mainnet:v2:" : "routed:mainnet:v2:head:") + address + "." + request.upper + (request.before ? "." + request.before : "");
     const load = async () => {
       // The first page always verifies the head. Opaque event cursors are
       // provider-specific and cannot be translated to checkpoint offsets.
       if (database && request.continuation && !request.before) {
-        const indexed = await indexedContinuation(database, address, request.upper);
+        const indexed = await indexedContinuation(database, address, request.upper, request.small ? WINDOW_EVENTS : HISTORY_RESPONSE);
         if (indexed) return indexed;
       }
       return historyPage(await fetch(address, request.before,
-        documentFor(historyWindows(request.upper), fields)), address, request);
+        documentFor(historyWindows(request.upper, request.small), fields)), address, request);
     };
     let first = peek(key);
     if (!first) {
@@ -184,6 +185,6 @@ export function historyReader(fetch: FetchPage, fields: string, shared?: SharedP
       if (saved.size >= CAPACITY) saved.delete(saved.keys().next().value!);
       saved.set(key, { page: first, expires: readAt + CACHE_MS });
     }
-    return pack(key, first);
+    return request.small ? first : pack(key, first);
   };
 }

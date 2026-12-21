@@ -323,6 +323,11 @@ test("one wallet interval ties the chart, assets and paged fills to the receipt 
       assert.equal(record.pnl.wallet_sync.checkpoint, String(RECEIPTS));
     }
     const response = await read(TRADER + "?research=snapshot");
+    const recent = await read(TRADER + "?research=recent");
+    assert.equal(recent.headers.get("Cache-Control"), "no-store");
+    const first = await recent.json();
+    assert.equal(first.routes, null);
+    assert.deepEqual(first.direct, (await response.clone().json()).direct);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "no-store");
     const snapshot = await response.json();
