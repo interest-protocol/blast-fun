@@ -9,13 +9,15 @@ import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-d
 // unless the test lists the holding wallets itself (\`wallets\`), as the route does: positive balances only.
 const viewer = "export const useSocialViewer = () => globalThis.viewer;";
 const queries = `export { walletIdentityQuery, walletIdentityScope } from ${JSON.stringify(new URL("../queries.ts", import.meta.url).href)};
+import { readPastOwnChange } from ${JSON.stringify(new URL("../../../lib/query/invalidate.ts", import.meta.url).href)};
 export function portfolioPositionQuery(token, wallet, coin) {
-  return { queryKey: ["blast", "me", "portfolio", "position", wallet, coin], queryFn: async () => {
+  return { queryKey: ["blast", "me", "portfolio", "position", wallet, coin], queryFn: ({ client }) => readPastOwnChange(client, async () => {
     globalThis.reads += 1;
-    if (globalThis.pnl instanceof Error) throw globalThis.pnl;
-    const { indexed, owner, others = [], wallets, ...position } = globalThis.pnl;
+    const answer = globalThis.pnl instanceof Promise ? await globalThis.pnl : globalThis.pnl;
+    if (answer instanceof Error) throw answer;
+    const { indexed, owner, others = [], wallets, ...position } = answer;
     return { coin_type: coin, wallets: wallets ?? [{ address: owner ?? wallet, balance: indexed ?? position.balance }, ...others], ...position };
-  } };
+  }) };
 }`;
 registerHooks({ resolve(specifier, context, next) {
   if (specifier === "#web/components/social/SignInGate.tsx" && /\/(bonding\/HolderLine|trade\/held-balance)\.tsx$/.test(context.parentURL ?? "")) {
@@ -66,10 +68,10 @@ async function mount(signedIn: boolean, atoms: bigint | null, callsign: string |
   const root = createRoot(container);
   test.after(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); });
   // With units the line renders as the page's position card, which names the balance.
-  const line = <ChartMarketCapSupply value={{ atoms: "1000", decimals: 0 }}><HolderLine coinType={COIN} capUsd="1000" units={units} /></ChartMarketCapSupply>;
-  const placed = units ? <CoinPositionProvider><CoinPositionSlot />{line}</CoinPositionProvider> : line;
-  const render = (next: bigint | null, wallet = WALLET, coin: string | null = RAIL_COIN) => act(async () => root.render(<QueryProvider client={client}><HeldBalanceProvider>
-    {placed}
+  const line = (capUsd: string | null) => <ChartMarketCapSupply value={{ atoms: "1000", decimals: 0 }}><HolderLine coinType={COIN} capUsd={capUsd} units={units} /></ChartMarketCapSupply>;
+  const placed = (capUsd: string | null) => units ? <CoinPositionProvider><CoinPositionSlot />{line(capUsd)}</CoinPositionProvider> : line(capUsd);
+  const render = (next: bigint | null, wallet = WALLET, coin: string | null = RAIL_COIN, capUsd: string | null = "1000") => act(async () => root.render(<QueryProvider client={client}><HeldBalanceProvider>
+    {placed(capUsd)}
     <Rail atoms={next} wallet={wallet} coin={coin} />
   </HeldBalanceProvider></QueryProvider>));
   await render(atoms);
@@ -183,9 +185,12 @@ test("tokens held only in another linked wallet still show the account's positio
   world.pnl = new QueryTransientError();
   await act(async () => { await client.refetchQueries({ queryKey: ["blast", "me", "portfolio", "position"] }); await settleQueries(client); });
   assert.match(container.textContent ?? "", /20 JOEY · in another wallet/);
-  // After the trader's own trade the old position is wrong, so a failed read ends it.
+  // After the trader's own trade the old position is wrong, so a failed read ends it, and the read is asked again.
   await act(async () => { await invalidateAfter(client, { kind: "trade" }); await settleQueries(client); });
-  assert.equal(container.textContent, "");
+  assert.doesNotMatch(container.textContent ?? "", /20 JOEY/);
+  const failed = client.getQueryCache().find({ queryKey: ["blast", "me", "portfolio", "position", `0x${"0".repeat(63)}a`, RAIL_COIN] })!;
+  const again = failed.observers[0]!.options.refetchInterval;
+  assert.ok(Number(typeof again === "function" ? again(failed) : again) > 0, "a failed read is not the last one");
   // The index still counts tokens in the active wallet that the rail says are gone: hidden.
   world.pnl = held("2", { balance: "20", indexed: "5", others: [{ address: other, balance: "15" }] });
   const lagging = await mount(true, 0n);
@@ -425,6 +430,136 @@ test("the card keeps the cost's place while it is read, and calls it unavailable
   world.pnl = held(null);
   const unknown = await mount(true, 10n, "me", units);
   await waitFor(() => /Cost unavailable/.test(unknown.container.textContent ?? ""), "a read with no cost", 5_000);
+});
+
+test("the trader's own trade takes the old balance off the card but keeps its place, until the rail reads the new one", async (t) => {
+  const before = world.pnl;
+  t.after(() => { world.pnl = before; });
+  const { client, container, render } = await mount(true, 10n, "me", { symbol: "JOEY", memeDecimals: 0 });
+  const card = () => container.querySelector("[data-coin-position]");
+  const facts = () => card()?.querySelectorAll("dd").length;
+  await waitFor(() => /10 JOEY.*\$100/.test(container.textContent ?? ""), "the card before the trade", 5_000);
+  const open = card();
+  // The sell of 6 settles: the rail blanks its number while it reads again.
+  world.pnl = held("2", { balance: "4", basis_usd_exact: "2" });
+  await render(null);
+  await act(async () => { await invalidateAfter(client, { kind: "trade" }); await settleQueries(client); });
+  assert.doesNotMatch(container.textContent ?? "", /10 JOEY/, "the balance from before the trade");
+  assert.equal(facts(), 3, "every figure keeps its place");
+  assert.ok(container.querySelector('[aria-busy="true"]'));
+  await render(4n);
+  await waitFor(() => /4 JOEY\$4\+100\.0%/.test(container.textContent ?? ""), "the balance and cost after the trade", 5_000);
+  // Compared before asserting: a failed `equal` on two DOM nodes diffs the whole page and runs out of memory.
+  assert.ok(open && card() === open, "it is one card throughout");
+});
+
+test("a card whose new balance never arrives gives up its place", async (t) => {
+  const { client, container, render } = await mount(true, 10n, "me", { symbol: "JOEY", memeDecimals: 0 });
+  await waitFor(() => /10 JOEY.*\$100/.test(container.textContent ?? ""), "the card before the trade", 5_000);
+  await render(null);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await act(async () => { void invalidateAfter(client, { kind: "trade" }); t.mock.timers.tick(1); });
+  await act(async () => { t.mock.timers.tick(7_000); });
+  assert.ok(container.querySelector("[data-coin-position]"), "still waiting");
+  await act(async () => { t.mock.timers.tick(1_500); });
+  // Not `equal` with null: on a failure that prints the whole page.
+  assert.ok(!container.querySelector("[data-coin-position]"), "the card still waits");
+});
+
+test("when the trade panel does not read again, the card reads the balance itself", async (t) => {
+  const before = world.pnl;
+  t.after(() => { world.pnl = before; });
+  const asked: (string | null)[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    asked.push(new URL(String(input), dom.window.location.origin).searchParams.get("balance_coin"));
+    return Response.json({ address: `0x${"0".repeat(63)}a`, coin_type: RAIL_COIN, atoms: "4", as_of_ms: 1 });
+  });
+  const { client, container, render } = await mount(true, 10n, "me", { symbol: "JOEY", memeDecimals: 0 });
+  await waitFor(() => /10 JOEY.*\$100/.test(container.textContent ?? ""), "the card before the trade", 5_000);
+  // The ticket is closed when the deposit or the trade lands, so its panel says nothing new.
+  world.pnl = held("2", { balance: "4", basis_usd_exact: "2" });
+  await render(null);
+  await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
+  await waitFor(() => /4 JOEY\$4\+100\.0%/.test(container.textContent ?? ""), "the card's own read", 6_000);
+  assert.deepEqual(asked, [RAIL_COIN], "one balance, for the wallet the panel named");
+});
+
+test("a position kept in the cache from before the trade is read again when the page opens", async (t) => {
+  const before = world.pnl;
+  t.after(() => { world.pnl = before; });
+  const { client, container, render } = await mount(true, null, "me", { symbol: "JOEY", memeDecimals: 0 });
+  world.pnl = held("1", { basis_usd_exact: "1" });
+  const kept = { ...held("9"), revision: 0, coin_type: RAIL_COIN, wallets: [{ address: `0x${"0".repeat(63)}a`, balance: "10" }] };
+  client.getQueryCache().build(client, { queryKey: ["blast", "me", "portfolio", "position", `0x${"0".repeat(63)}a`, RAIL_COIN], gcTime: 60_000 });
+  await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
+  // Leaving the page cut the read off and put the old answer back, not marked as old.
+  client.setQueryData(["blast", "me", "portfolio", "position", `0x${"0".repeat(63)}a`, RAIL_COIN], kept, { updatedAt: Date.now() - 1_000 });
+  await render(10n);
+  await waitFor(() => /10 JOEY\$10\+900\.0%/.test(container.textContent ?? ""), "the position read after the trade", 5_000);
+  assert.equal(world.reads, 1);
+});
+
+const OTHER = { address: `0x${"0".repeat(63)}c`, balance: "20" };
+for (const { name, atoms, shown, first } of [
+  { name: "tokens only in another wallet", atoms: 0n, shown: /20 JOEY · in another wallet/, first: { balance: "20", wallets: [OTHER] } },
+  { name: "tokens in two wallets, sold in this one", atoms: 10n, shown: /30 JOEY/, first: { balance: "30", indexed: "10", others: [OTHER] } },
+]) test(`a card keeps its place until the position says what the other wallet holds: ${name}`, async (t) => {
+  const before = world.pnl;
+  t.after(() => { world.pnl = before; });
+  world.pnl = held("2", first);
+  const { client, container, render } = await mount(true, atoms, "me", { symbol: "JOEY", memeDecimals: 0 });
+  await waitFor(() => shown.test(container.textContent ?? ""), "the card before", 5_000);
+  const open = container.querySelector("[data-coin-position]");
+  const same = () => open !== null && container.querySelector("[data-coin-position]") === open;
+  const position = Promise.withResolvers<unknown>();
+  world.pnl = position.promise;
+  await render(null);
+  await act(async () => { void invalidateAfter(client, { kind: "trade" }); });
+  assert.ok(same(), "waiting for the balance");
+  // For a moment the wallet speaks alone, with nothing to say of the other one.
+  await render(4n);
+  assert.match(container.textContent ?? "", /4 JOEY/);
+  await render(0n, WALLET, RAIL_COIN, null);
+  assert.ok(same(), "waiting for the position");
+  await act(async () => { position.resolve(held("2", { balance: "20", wallets: [OTHER] })); await settleQueries(client); });
+  assert.ok(same(), "waiting for the price");
+  await render(0n);
+  await waitFor(() => /20 JOEY · in another wallet/.test(container.textContent ?? ""), "it speaks again", 5_000);
+  assert.ok(same(), "one card throughout");
+});
+
+test("a position read that fails once after a sale is asked again while the card keeps its place", async (t) => {
+  const before = world.pnl;
+  t.after(() => { world.pnl = before; });
+  world.pnl = held("2", { balance: "30", indexed: "10", others: [OTHER] });
+  const { client, container, render } = await mount(true, 10n, "me", { symbol: "JOEY", memeDecimals: 0 });
+  await waitFor(() => /30 JOEY/.test(container.textContent ?? ""), "the card before", 5_000);
+  const open = container.querySelector("[data-coin-position]");
+  const first = Promise.withResolvers<unknown>();
+  world.pnl = first.promise;
+  await act(async () => { void invalidateAfter(client, { kind: "trade" }); });
+  await render(0n);
+  world.pnl = held("2", { balance: "20", wallets: [OTHER] });
+  await act(async () => first.reject(new QueryTransientError("The network is down.")));
+  await waitFor(() => /20 JOEY · in another wallet/.test(container.textContent ?? ""), "the second read", 5_000);
+  assert.ok(open !== null && container.querySelector("[data-coin-position]") === open);
+});
+
+test("a card keeps its place while the price after the trade is on its way, and goes at once when every token is sold", async (t) => {
+  const before = world.pnl;
+  t.after(() => { world.pnl = before; });
+  const { client, container, render } = await mount(true, 10n, "me", { symbol: "JOEY", memeDecimals: 0 });
+  await waitFor(() => /10 JOEY.*\$100/.test(container.textContent ?? ""), "the card before the trade", 5_000);
+  const open = container.querySelector("[data-coin-position]");
+  world.pnl = held("2", { balance: "4", basis_usd_exact: "2" });
+  await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
+  await render(4n, WALLET, RAIL_COIN, null);
+  assert.ok(open && container.querySelector("[data-coin-position]") === open, "waiting for the price");
+  await render(4n);
+  await waitFor(() => /4 JOEY\$4\+100\.0%/.test(container.textContent ?? ""), "the card after the trade", 5_000);
+  await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
+  await render(0n);
+  assert.ok(!container.querySelector("[data-coin-position]"), "nothing is left to wait for");
 });
 
 test("a balance the index has not caught up with waits for its one retry before the cost is called unavailable", async (t) => {

@@ -18,7 +18,8 @@ import type { SocialApiOptions } from "../social-api";
 const BALANCE_STALE_MS = 5_000;
 const NETWORK = "mainnet";
 
-type Read = Readonly<{ atoms: bigint; asOfMs: number }>;
+/** `revision`: the trader's own changes the read knew of. */
+type Read = Readonly<{ atoms: bigint; asOfMs: number; revision: number }>;
 
 export type WalletCoinBalance =
   /** `lastAtoms`: the number being read again, which a screen may keep up but never spend from. */
@@ -32,23 +33,23 @@ export function walletCoinBalanceQuery(address: string, coinType: string, getAcc
   return queryOptions({
     queryKey: queryKeys.me.walletBalance(NETWORK, address, canonicalType),
     queryFn: async ({ signal, queryKey, client }): Promise<Read> => {
-      const once = async (): Promise<Read> => {
+      const once = async (revision: number): Promise<Read> => {
         const body = await keptThroughOutage(client, queryKey, async () => unwrapApiResult(await fetchWalletBalance({ getAccessToken, signal }, canonicalType)));
         if (body.address !== address || body.coin_type !== canonicalType) {
           forgetAnswer(client, queryKey);
           throw new QueryTransientError("The wallet or payment coin changed while its balance was read.");
         }
-        return { atoms: BigInt(body.atoms), asOfMs: body.as_of_ms };
+        return { atoms: BigInt(body.atoms), asOfMs: body.as_of_ms, revision };
       };
       const invalidated = () => client.getQueryState(queryKey)?.isInvalidated === true;
       while (true) {
         const revision = walletBalanceRevision(client);
         const beganInvalidated = invalidated();
-        const read = await once();
+        const read = await once(revision);
         // If a confirm overtook this read, its results may predate the confirm.
         if (revision !== walletBalanceRevision(client) || (!beganInvalidated && invalidated())) continue;
         const kept = client.getQueryData<Read>(queryKey);
-        return kept && kept.asOfMs > read.asOfMs ? kept : read;
+        return kept && kept.revision === revision && kept.asOfMs > read.asOfMs ? kept : read;
       }
     },
     staleTime: BALANCE_STALE_MS,

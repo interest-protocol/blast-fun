@@ -65,12 +65,12 @@ test("first buy follows the selected signer’s gas check and top-up without sta
   t.after(source.subscribe(() => { shown = source.snapshot(); }));
   assert.equal(shown, null);
   const key = walletCoinBalanceQuery(address, SUI_COIN_TYPE, token).queryKey;
-  client.setQueryData(key, { atoms: 0n, asOfMs: 120 });
+  client.setQueryData(key, { atoms: 0n, asOfMs: 120, revision: 0 });
   assert.equal(shown, 0n);
   assert.equal(balanceSource(client, { ...input, quote: USDC_COIN_TYPE }).snapshot(), 0n);
   await client.invalidateQueries({ queryKey: key, exact: true });
   assert.equal(shown, null);
-  client.setQueryData(key, { atoms: 3_000_000_000n, asOfMs: 130 });
+  client.setQueryData(key, { atoms: 3_000_000_000n, asOfMs: 130, revision: 0 });
   assert.equal(shown, 3_000_000_000n);
   const postQuantum = balanceSource(client, input);
   const updated = { ...portfolio, balances: { ...portfolio.balances, sui: { atoms: "5000000000", usd: null } } };
