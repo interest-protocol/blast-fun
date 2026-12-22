@@ -285,7 +285,7 @@ export function HolderRisk({ level, warning, atGraduation, share }: Readonly<{
   share?: NonNullable<DesktopCoin["stats"]>["top10"];
 }>) {
   return <>
-    <div>Holder risk<b className={styles.risk} data-level={level}>{level}</b></div>
+    <div>Risk<b className={styles.risk} data-level={level}>{level}</b></div>
     {warning && <div>
       <span>{warning.label}{atGraduation && " at graduation"}</span>
       <b className={styles.risk} data-level={level}>{warning.value}</b>

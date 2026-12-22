@@ -36,7 +36,7 @@ import { canRetryLaunches, HomeRetry, LaunchesFilterFailure } from "../HomeRetry
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { ListEnd, type ListEndProps } from "../ListEnd.tsx";
 import { FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
-import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, SPOKEN_WINDOW } from "../home-coin-view";
+import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, SPOKEN_WINDOW, windowHasTrades } from "../home-coin-view";
 import { rowBuy, shownTrendingSort, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import { useCoinBuy, useQuickBuyState, type HomeController } from "../use-home-controller";
@@ -109,7 +109,8 @@ function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickS
     ? <DesktopCoinCard arrival={arrival} inactive={inactive} pinned={pinned} key={coin.key} pop={pop} variant={inLane && column === "graduating" ? "graduating" : "trending"}
       watch={(inLane || observe) && !inactive ? { key: statKey(row.coin_type), ref: observe, lane: inLane ? column : undefined } : undefined} {...shared} />
     : <DesktopCoinRow arrival={arrival} key={coin.key} lane={column} pop={pop} {...shared}
-      holderRisk={<PreviewRisk key={coin.address} coin={coin} row={row} health={figures.health} />} />;
+      holderRisk={<PreviewRisk key={coin.address} coin={coin} row={row} health={figures.health} holdersAtMs={figures.holdersAtMs}
+        traded={windowHasTrades(row, figures, "24h", nowMs) === true} />} />;
 }
 
 type Board = ReturnType<typeof useHomeBoard>;

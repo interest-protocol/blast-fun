@@ -1,10 +1,13 @@
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+import { quietForDay } from "@blast/core/modules/social/contracts/app-home.ts";
+import { MIGRATOR_VENUES } from "@blast/core/modules/launchpad-contract/venues.ts";
+import { FEW_HOLDERS } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import type { CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { LiveCoin, LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { coinStatsOf, top25Stat, traderHealthOf, type TraderHealth } from "#web/components/social/app-home/trader-stats.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 
-import type { CheckStats } from "./coin-risk.ts";
+import { THIN_POOL_USD, type CheckStats } from "./coin-risk.ts";
 
 /**
  * The shares the coin's live frame answers, as `TraderHealth` keys, and only the ones it answered.
@@ -86,6 +89,8 @@ export type CheckSource = Readonly<{
   streamed: LiveCoinStats | null;
   latest: LiveCoinStats | null;
   devHealth?: LiveCoin["devHealth"];
+  /** The holder count the page shows, when it has a read of its own: the warning is about that count, never another. */
+  holders?: number | null;
   liquidityUsd: string | null;
 }>;
 
@@ -230,6 +235,57 @@ function devAccountPending(holders: HomeCoin["top_holders"], dev: CheckDev | und
   return dev !== undefined && dev.callsign === undefined && holders.holders.find((holder) => !holder.service)?.actor.type === "account";
 }
 
+/** The Holders warning: only when almost nobody holds the coin. An unknown count warns of nothing. */
+export function fewHoldersStat(holders: number | null | undefined): CoinStat | undefined {
+  if (holders == null || holders >= FEW_HOLDERS) return undefined;
+  const text = holders === 0 ? "None" : `Only ${holders}`;
+  return { text, value: holders, say: holders === 0 ? "Nobody holds this coin" : `${text} ${holders === 1 ? "wallet holds" : "wallets hold"} this coin` };
+}
+
+const DAY_MS = 86_400_000;
+/** The venues whose every swap the read counts (`dex_swaps`), and the curve. A pool elsewhere may trade unseen. */
+const COUNTED_VENUES: readonly string[] = ["blast_curve", ...MIGRATOR_VENUES];
+
+export type TradedRead = Parameters<typeof quietForDay>[0] & Pick<HomeCoin, "launched_ms" | "opened_ms">;
+
+/** A coin read with the time of its last trade. `activity.latest_ms` alone also moves when a presale backer claims. */
+export function withLastTrade(coin: HomeCoin): TradedRead {
+  const { buyers, sellers, latest_ms } = coin.activity;
+  return { ...coin, last_trade_ms: buyers + sellers > 0 ? latest_ms : null };
+}
+
+function tradedInDay(read: TradedRead, at: number): boolean {
+  if (read.last_trade_ms !== null && read.last_trade_ms > at - DAY_MS) return true;
+  return read.activity.window === "24h" && (read.dex_swaps?.count ?? 0) > 0;
+}
+
+/** A read that counted a whole day of a coin at least that old and found no trade. An unknown age proves nothing. */
+function provesQuietDay(read: TradedRead, at: number): boolean {
+  const born = read.launched_ms ?? read.opened_ms ?? read.last_trade_ms;
+  return COUNTED_VENUES.includes(read.venue) && born !== null && born <= at - DAY_MS && quietForDay(read, at);
+}
+
+/**
+ * The 24h trades warning, from every read the screen has of one coin: only when one proves nobody
+ * traded for a day and none saw a trade. A coin younger than that has not had its day yet, and a
+ * venue whose swaps are not all counted proves nothing.
+ */
+export function noTradesStat(...reads: readonly TradedRead[]): CoinStat | undefined {
+  const at = Math.max(...reads.map((read) => read.activity.to_ms));
+  if (reads.some((read) => tradedInDay(read, at)) || !reads.some((read) => provesQuietDay(read, at))) return undefined;
+  return { text: "None", value: 0, say: "No trades in the last 24 hours" };
+}
+
+/** The pool's liquidity in dollars. A pool drained to $0 is a figure too, and the worst one. */
+export function poolStat(liquidityUsd: string | null | undefined): CoinStat | undefined {
+  const usd = Number(liquidityUsd);
+  if (liquidityUsd == null || !Number.isFinite(usd)) return undefined;
+  // $4,999 is a warning and $5,000 is not, so it never rounds up to read "$5K".
+  const rounded = readableUsd(liquidityUsd);
+  const text = usd < THIN_POOL_USD.medium && rounded === readableUsd(`${THIN_POOL_USD.medium}`) ? readableUsd(`${THIN_POOL_USD.medium - 100}`) : rounded;
+  return { text, value: usd, say: "Pool liquidity" };
+}
+
 /** Top 10 or Dev has neither a figure nor a reason for none: the row came without its trader stats. */
 function unread(health: TraderHealth): boolean {
   if (health.inSale) return false;
@@ -243,18 +299,21 @@ function unread(health: TraderHealth): boolean {
  * the row's trader stats with the frame laid over (`frameHealth`), the pool's liquidity, and the
  * largest holder. With no holder rows, Top 10 is unavailable rather than a measured 0%.
  */
-export function checkStatsOf({ curve, coin, streamed, latest, devHealth, liquidityUsd, dev, statsRetry }: CheckSource): CheckStats {
+export function checkStatsOf({ curve, coin, streamed, latest, devHealth, holders, liquidityUsd, dev, statsRetry }: CheckSource): CheckStats {
   const merged = frameHealth(streamed, { ...traderHealthOf(undefined, "24h", undefined, false, coin), ...frameOnlyShares(latest) });
   const read = { ...merged, ...devTradesOf(latest, devHealth, merged) };
   // A frame that measured a share has holder data even when the row's list came back empty.
   const unheld = coin.top_holders.holders.length === 0 && !read.top10OutsideCoverage && !((read.top10Bps ?? 0) > 0);
   const health = unheld ? { ...read, top10Bps: null, top10Missing: true as const } : read;
-  const usd = Number(liquidityUsd);
-  const liquidity = liquidityUsd !== null && Number.isFinite(usd) ? { text: readableUsd(liquidityUsd), label: "Pool liquidity", usd } : undefined;
   // No `pro_traders`: that count rides on Home's lane row, not on a coin read, so Pros draws nothing.
-  const stats = coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity });
+  const stats = coinStatsOf({ pro_traders: undefined }, { window: "24h", health });
+  // The live frame counts a trade before the next read does.
+  const tradedLive = (streamed?.windows["24h"].trades ?? 0) > 0;
   return {
     ...stats,
+    liq: poolStat(liquidityUsd),
+    holders: fewHoldersStat(holders ?? streamed?.holders ?? coin.holders),
+    trades: tradedLive ? undefined : noTradesStat(withLastTrade(coin)),
     ...(curve && { curve }),
     dev: devCheck(health),
     largest: largestStat(coin.top_holders, coin.trader_stats?.top10_excludes_services === true, dev),

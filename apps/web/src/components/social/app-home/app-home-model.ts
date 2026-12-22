@@ -309,6 +309,8 @@ export type LiveFigures = Readonly<{
   /** Positive trade volume observed in the stream’s exact window, separate from ranking volume. */
   liveTradeWindow: HomeTrendingWindow | null;
   holders: number | null;
+  /** When `holders` was counted, so a screen with a second read of the coin can keep the newer count. */
+  holdersAtMs?: number;
   holderChange?: RecentHolderChange;
   recentVolume?: LiveStat["recentVolume"];
   progressBps: number | null;
@@ -434,35 +436,43 @@ function hasNewerHolders(stat: LiveStat | undefined, read: { as_of_ms: number; m
 }
 
 /** Compare holder observations independently of prices. */
-function holdersOf(row: AppHomeCoin, { metric, stat }: LiveInputs): number | null {
+function holdersOf(row: AppHomeCoin, { metric, stat }: LiveInputs): Pick<LiveFigures, "holders" | "holdersAtMs"> {
   const observation = row.holder_observation;
-  if (observation) return hasNewerHolders(stat, observation) ? stat.holders : observation.holders;
+  if (observation) {
+    return hasNewerHolders(stat, observation) ? datedHolders(stat.holders, stat.holdersAtMs) : datedHolders(observation.holders, observation.as_of_ms);
+  }
   const readAt = row.holders_as_of_ms ?? 0;
   const metricAt = metric?.market?.interval_end_ms ?? 0;
   const hasMetric = metric?.holders != null && metricAt >= readAt;
   const newestAt = hasMetric ? metricAt : readAt;
   // Only an individually dated observation can replace a dated count.
-  if (stat && (stat.holdersAtMs ?? 0) > newestAt) return stat.holders;
-  if (stat?.holders != null && newestAt === 0) return stat.holders;
-  return hasMetric ? metric.holders : row.holders;
+  if (stat && (stat.holdersAtMs ?? 0) > newestAt) return datedHolders(stat.holders, stat.holdersAtMs);
+  if (stat?.holders != null && newestAt === 0) return datedHolders(stat.holders, null);
+  return datedHolders(hasMetric ? metric.holders ?? null : row.holders, newestAt);
 }
 
-function holderFigures(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "holders" | "holderChange"> {
+/** A holder count and when it was counted; an undated one says only the count. */
+function datedHolders(holders: number | null, atMs: number | null): Pick<LiveFigures, "holders" | "holdersAtMs"> {
+  return atMs ? { holders, holdersAtMs: atMs } : { holders };
+}
+
+function holderFigures(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "holders" | "holdersAtMs" | "holderChange"> {
   const stat = live.stat;
   const indexed = row.holder_baseline_5m;
   const streamed = stat?.holderBaseline5m;
   const snapshot = streamed && (!indexed || streamed.market_checkpoint > indexed.market_checkpoint ||
     (streamed.market_checkpoint === indexed.market_checkpoint && streamed.as_of_ms >= indexed.as_of_ms)) ? streamed : indexed;
   if (!snapshot || (row.holder_observation && row.holder_observation.market_checkpoint >= snapshot.market_checkpoint)) {
-    return { holders: holdersOf(row, live) };
+    return holdersOf(row, live);
   }
   const newer = hasNewerHolders(stat, snapshot);
   const holders = newer ? stat.holders : snapshot.holders;
-  if (holders === null || (newer && (stat.holdersSinceCheckpoint ?? 0) > snapshot.market_checkpoint)) return { holders };
   const observedAt = newer ? stat.holdersAtMs : snapshot.as_of_ms;
+  const counted = datedHolders(holders, observedAt);
+  if (holders === null || (newer && (stat.holdersSinceCheckpoint ?? 0) > snapshot.market_checkpoint)) return counted;
   const count = holders - snapshot.holders_at_start;
   return {
-    holders,
+    ...counted,
     ...(count !== 0 && observedAt < snapshot.valid_until_ms && {
       holderChange: { count, expiresAtMs: snapshot.valid_until_ms },
     }),

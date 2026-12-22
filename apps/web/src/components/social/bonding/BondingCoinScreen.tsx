@@ -125,7 +125,7 @@ import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement, CoinTerminal, useNarrowCoin } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { coinMarketFacts, windowPressure, withoutHeaderFacts } from "./coin-market-facts.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
-import { bundleFact, linkedCheckState, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
+import { bundleFact, linkedCheckState, withFewHolders, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { ChecksLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import { ABSENT, type ActivityTab, ChecksPanel, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
@@ -1348,7 +1348,8 @@ function useBondingCheckSource(snapshot: View, page: CoinPage, poolKey: string |
   const dev = useCheckDev(page, view);
   const curve = curveChecks(view, page, useCoinPriceCurrency()?.rate);
   const fallback: CheckStats | undefined = curve?.warning ? { curve, unread: true } : undefined;
-  const source = coin ? { coin, curve, streamed: stats, latest: live.stats, devHealth: live.devHealth, liquidityUsd: rowFigures(coin, stats).liquidityUsd, dev, statsRetry } : null;
+  const holders = shownHolders(statsAfterRead(live.stats, coinPageMarket(page, snapshot).checkpoint), view.coin?.stats.holders);
+  const source = coin ? { coin, curve, streamed: stats, latest: live.stats, devHealth: live.devHealth, holders, liquidityUsd: rowFigures(coin, stats).liquidityUsd, dev, statsRetry } : null;
   return { source, fallback, loading: isLoading };
 }
 
@@ -1410,17 +1411,20 @@ function BondingCheckVerdict({ view, page, poolKey, expected }: Readonly<{
 function useCoinRisk(share: CoinShareModel | null, page: CoinPage, view: View, stats: LiveCoinStats | null, { stats: streamed, devHealth }: LiveCoin, graduated: boolean, expected: ExpectedDeployment | null): CoinRiskModel | null {
   const { coin, stats: checked, statsRetry } = useHomeCoin(view.identity.coinType, streamed);
   const dev = useCheckDev(page, view);
-  const links = useCoinLinks(view.identity.coinType ?? "", expected, Boolean(view.identity.coinType), null, false, false);
+  const read = useCoinLinks(view.identity.coinType ?? "", expected, Boolean(view.identity.coinType), null, false, false);
   if (!share) return null;
   const curve = curveChecks(view, page);
   if (!coin && !curve?.warning) return null;
   const liquidity = coin ? rowFigures(coin, checked).liquidityUsd : null;
+  // One count for the figure on the card and the warning about it.
+  const holders = shownHolders(stats, view.coin?.stats.holders);
   const figures: CheckStats = coin
-    ? checkStatsOf({ coin, curve, streamed: checked, latest: streamed, devHealth, liquidityUsd: liquidity, dev, statsRetry })
+    ? checkStatsOf({ coin, curve, streamed: checked, latest: streamed, devHealth, holders, liquidityUsd: liquidity, dev, statsRetry })
     : { curve, unread: true };
+  const links = withFewHolders(read, !!figures.holders);
   return coinRiskModel({
-    share, ...judgedChecks(figures, linkedCheckState(links)), bundle: bundleFact(links), holders: shownHolders(stats, view.coin?.stats.holders),
-    liquidity: liquidity === null ? null : readableUsd(liquidity), burned: burnedText(view, graduated),
+    share, ...judgedChecks(figures, linkedCheckState(links)), bundle: bundleFact(links), holders,
+    liquidity: figures.liq?.text ?? null, burned: burnedText(view, graduated),
   });
 }
 

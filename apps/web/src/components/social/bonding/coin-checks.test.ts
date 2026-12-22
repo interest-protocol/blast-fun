@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkStatsOf, devSoldPercent, frameHealth, largestStat } from "./coin-checks.ts";
+import { checkStatsOf, devSoldPercent, fewHoldersStat, frameHealth, largestStat, noTradesStat } from "./coin-checks.ts";
 import { coinChecks, levelReason } from "./coin-risk.ts";
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 
 const stats = (health: Partial<LiveCoinStats["health"]> | null): LiveCoinStats =>
-  ({ health: health === null ? null : { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, top25Bps: null, curveBps: null, devBoughtBps: null, devSoldBps: null, ...health } } as LiveCoinStats);
+  ({ windows: { "24h": { trades: null } }, health: health === null ? null : { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, top25Bps: null, curveBps: null, devBoughtBps: null, devSoldBps: null, ...health } } as LiveCoinStats);
 
 test("no frame and an empty health block both lay nothing over the read", () => {
   assert.deepEqual(frameHealth(null), {});
@@ -106,7 +106,44 @@ test("the largest holder's share floors like every share, and its zero is a read
   assert.equal(largestStat({ holders: [{ ...holder, share_bps: null }], share_bps: null }).none, true);
 });
 
+test("almost no holders is a warning, and an unknown count is not", () => {
+  assert.deepEqual([0, 1, 9].map((count) => fewHoldersStat(count)?.text), ["None", "Only 1", "Only 9"]);
+  assert.equal(fewHoldersStat(1)?.say, "Only 1 wallet holds this coin");
+  assert.deepEqual([10, null, undefined].map(fewHoldersStat), [undefined, undefined, undefined]);
+  const live = { ...stats({}), holders: 25 } as LiveCoinStats;
+  assert.equal(checkStatsOf({ coin: saleCoin({ holders: 3 }), streamed: null, latest: null, liquidityUsd: null }).holders?.text, "Only 3");
+  assert.equal(checkStatsOf({ coin: saleCoin({ holders: 3 }), streamed: live, latest: live, liquidityUsd: null }).holders, undefined, "the live count is newer");
+  assert.equal(checkStatsOf({ coin: saleCoin({ holders: 1 }), holders: 40, streamed: null, latest: null, liquidityUsd: null }).holders, undefined, "the page's own count is the one it warns about");
+});
+
+test("no trades is said only when the read counted a whole day and found none", () => {
+  const base = saleCoin();
+  const day = 86_400_000;
+  const swaps = (count: number | null) => ({ scope: "cetus_bluefin" as const, count, market_checkpoint: 1, to_ms: base.activity.to_ms });
+  const idle = { ...base, last_trade_ms: null, launched_ms: base.activity.to_ms - 2 * day, activity: { ...base.activity, window: "24h" as const, latest_ms: null } };
+  const curve = { ...idle, venue: "blast_curve" };
+  assert.equal(noTradesStat(curve)?.text, "None");
+  assert.equal(noTradesStat({ ...curve, last_trade_ms: base.activity.to_ms - 60_000 }), undefined, "traded a minute ago");
+  assert.equal(noTradesStat({ ...curve, launched_ms: base.activity.to_ms - 60_000 }), undefined, "its first day is not over");
+  const pool = { ...idle, venue: "bluefin" };
+  assert.equal(noTradesStat({ ...pool, dex_swaps: swaps(0) })?.text, "None");
+  for (const dex_swaps of [undefined, swaps(null), swaps(1)]) assert.equal(noTradesStat({ ...pool, dex_swaps }), undefined);
+  assert.equal(noTradesStat({ ...pool, venue: "momentum", dex_swaps: swaps(0) }), undefined, "its pool's swaps are not counted");
+  assert.equal(noTradesStat({ ...curve, launched_ms: null, opened_ms: null }), undefined, "an unknown age proves nothing");
+  assert.equal(noTradesStat({ ...curve, launched_ms: null, opened_ms: null, last_trade_ms: base.activity.to_ms - 2 * day })?.text, "None", "it traded before the day began");
+  // A presale backer's claim moves the read's latest time without a trade.
+  const read = (activity: Partial<typeof base.activity>) => checkStatsOf({ coin: { ...idle, venue: "bluefin", dex_swaps: swaps(0), activity: { ...idle.activity, latest_ms: base.activity.to_ms, ...activity } }, streamed: null, latest: null, liquidityUsd: null }).trades;
+  assert.equal(read({ claimers: 1 })?.text, "None");
+  assert.equal(read({ claimers: 1, buyers: 1 }), undefined);
+  const traded = { ...stats({}), windows: { "24h": { trades: 1 } } } as LiveCoinStats;
+  assert.equal(checkStatsOf({ coin: curve, streamed: null, latest: null, liquidityUsd: null }).trades?.text, "None");
+  assert.equal(checkStatsOf({ coin: curve, streamed: traded, latest: traded, liquidityUsd: null }).trades, undefined, "a live trade clears it before the next read");
+});
+
 test("pool liquidity is drawn only when the read has a number for it", () => {
+  assert.equal(checkStatsOf({ coin: saleCoin(), streamed: null, latest: null, liquidityUsd: "0" }).liq?.text, "$0", "a drained pool is a figure");
+  const pool = (liquidityUsd: string) => checkStatsOf({ coin: saleCoin(), streamed: null, latest: null, liquidityUsd }).liq?.text;
+  assert.deepEqual(["3496", "4999", "5000"].map(pool), ["$3.5K", "$4.9K", "$5K"], "a warning never reads as the figure that clears it");
   assert.equal(checkStatsOf({ coin: saleCoin(), streamed: null, latest: null, liquidityUsd: "11000.00" }).liq?.text, "$11K");
   assert.equal(checkStatsOf({ coin: saleCoin(), streamed: null, latest: null, liquidityUsd: null }).liq, undefined);
 });

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { CheckVerdictLinked, CheckVerdictView } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
-import { linkedCheckState } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
+import { linkedCheckState, withFewHolders } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 
 import { checkStatsOf, type CheckSource } from "./coin-checks.ts";
 import { useCoinLinks, useInView } from "./coin-linked-holders.ts";
@@ -38,9 +38,10 @@ export function useCheckVerdict(
   fallback?: CheckStats,
 ): Readonly<{ verdict: CheckVerdictView | "pending" | null }> & Omit<CheckVerdictLinked, "units"> {
   const [open, onOpenChange] = useState(false);
-  const read = useCoinLinks(coinType, expected, Boolean(coinType), dev, open, open);
-  const linked = linkedCheckState(read);
+  const links = useCoinLinks(coinType, expected, Boolean(coinType), dev, open, open);
   const stats = source ? checkStatsOf(source) : fallback;
+  const read = withFewHolders(links, !!stats?.holders);
+  const linked = linkedCheckState(read);
   const checks = stats ? judgedChecks(stats, linked).checks : null;
   // A card still waiting on Top 10 and Dev holds the chip's room, so Buy and Sell do not move when they land.
   const figures = checks?.unread || (!source && sourceLoading) ? "loading" : source ? "ready" : "missing";

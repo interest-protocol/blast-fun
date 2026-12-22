@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { parseCurveBody } from "@blast/core/modules/launchpad-coin/market-sections.ts";
+import { HOME_MAX_HOLDERS } from "@blast/core/modules/social/contracts/home.ts";
 import type { CurveRead } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { readV1 } from "@blast/core/modules/launchpad-contract/v1.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -11,13 +12,13 @@ import { browserMarketDependencies } from "#web/components/launchpad/blast-infra
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { burnFigures } from "#web/components/launchpad/coin/sell-burn.ts";
 import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
-import { linkedCheckState } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
+import { linkedCheckState, withFewHolders } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { RISK_WORD } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import { HolderRisk } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
 import { coinsByIdsQuery } from "../../coin-home/home-client.ts";
 import { hasBondingCurve } from "../home-coin-view.ts";
 import { useCoinLinks } from "../../bonding/coin-linked-holders.ts";
-import { currentShare, previewChecks, type Preview } from "./preview-checks.ts";
+import { currentShare, missesPool, previewChecks, type Preview } from "./preview-checks.ts";
 import { judgedChecks } from "../../bonding/coin-risk.ts";
 import { curveRisk } from "../../bonding/curve-risk.ts";
 
@@ -55,10 +56,18 @@ function usePreviewCurve({ coin, row }: Preview, enabled: boolean) {
   };
 }
 
-function usePreviewDetail({ coin, row }: Preview, enabled: boolean) {
-  const needed = !currentShare(coin.stats?.top10) || !row.top_holders.holders.length;
+/** The coin page's own read, by its key: a sale's page asks by presale id, and by coin type nobody would answer. */
+function detailQuery({ coin, row }: Preview) {
+  return row.presale_id === null
+    ? coinsByIdsQuery([coin.address], "24h", undefined, "row")
+    : coinsByIdsQuery([row.presale_id], "24h", HOME_MAX_HOLDERS, "row");
+}
+
+function usePreviewDetail(preview: Preview, enabled: boolean) {
+  const { coin, row } = preview;
+  const needed = !currentShare(coin.stats?.top10) || !row.top_holders.holders.length || missesPool(row);
   const detail = useQuery({
-    ...coinsByIdsQuery([coin.address], "24h", undefined, "row"),
+    ...detailQuery(preview),
     enabled: enabled && needed, retry: false, refetchOnWindowFocus: false,
   }, useAppQueryClient());
   const match = needed && !detail.isError
@@ -77,7 +86,7 @@ function usePreviewEvidence(props: Preview) {
   const detail = usePreviewDetail(props, checkHolders);
   const links = useCoinLinks(coin.address, null, checkHolders, null, false, false);
   const stats = previewChecks(props, detail.match);
-  const linked = linkedCheckState(links);
+  const linked = linkedCheckState(withFewHolders(links, !!stats.holders));
   const unread = failed || detail.missing;
   return { stats, plan, linked, settled, pending, detailPending: detail.pending, unread };
 }

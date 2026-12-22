@@ -4,7 +4,7 @@ import type { CoinLinks, HolderCluster, HolderLink, LinkedHolder, MediumGroup, M
 import { countWords, NO_VALUE } from "@blast/core/web/format.ts";
 
 import { shareText } from "../home/coin-stats.ts";
-import type { CoinRiskFact } from "./coin-risk-card.ts";
+import { FEW_HOLDERS, type CoinRiskFact } from "./coin-risk-card.ts";
 import { share } from "./distribution-model.ts";
 import { burnAddress, bundleShares } from "./wallet-connections.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
@@ -25,6 +25,8 @@ export type LinksRead = Readonly<{
   links: CoinLinks | null; updatedAt: number | null; pending: boolean; failed: boolean; retry: () => void;
   /** The engine does not cover this coin (a presale coin with no Blast launch): nothing to retry. */
   uncovered?: boolean;
+  /** Fewer than `FEW_HOLDERS` hold the coin now (`withFewHolders`), whatever this read listed a minute ago. */
+  fewHolders?: true;
   /** SuiNS names of the linked wallets and the dev the screen resolved (on-chain only), by address. */
   names?: ReadonlyMap<string, string>;
   /** The coin's creator, tagged DEV on the map; null when unknown. */
@@ -104,7 +106,7 @@ export function linkedState(links: CoinLinks): LinkedState {
  */
 export function linkedCheckState(read: LinksRead): LinkedState | "loading" | "failed" | "none" | undefined {
   // No holder history or no holders: nothing to band, so no row and the verdict ignores it.
-  if (read.links) return bundleAnswered(read.links) ? linkedState(read.links) : "none";
+  if (read.links) return bundleAnswered(read) ? linkedState(read.links) : "none";
   // A coin the read does not cover never gets this check: the level stands on the rest. A failed
   // read might still answer, so the level waits for it unless another check is already High.
   if (read.uncovered) return "none";
@@ -120,14 +122,19 @@ export function linkedFigure(links: CoinLinks): string {
 }
 
 /**
- * Whether the Bundle check has anything to judge: holder history, and at least one holder. A coin
- * nobody holds has no wallets to link, so "No" would be an answer to a question nobody asked.
+ * Whether the Bundle check has anything to judge: holder history, and enough holders. With almost
+ * nobody holding a coin there are no wallets to link, so "No" would answer a question nobody asked.
  */
-export function bundleAnswered(links: CoinLinks): boolean {
-  if (links.balanceHistory === "none" || links.balanceHistory === "snapshot" || !links.holders.length) return false;
-  // Partial evidence can establish a positive finding but cannot rule one out.
-  if (links.linksOmitted || links.mediumGroupsOmitted) return linkedState(links) !== "ok";
+export function bundleAnswered({ links, fewHolders }: Pick<LinksRead, "links" | "fewHolders">): boolean {
+  if (!links || links.balanceHistory === "none" || links.balanceHistory === "snapshot" || !links.holders.length) return false;
+  // Partial evidence, or a handful of holders, can establish a positive finding but cannot rule one out.
+  if (links.linksOmitted || links.mediumGroupsOmitted || fewHolders || links.holders.length < FEW_HOLDERS) return linkedState(links) !== "ok";
   return true;
+}
+
+/** The read beside the coin's own holder count, which is newer: this one is kept for a minute. */
+export function withFewHolders(read: LinksRead, few: boolean): LinksRead {
+  return few ? { ...read, fewHolders: true } : read;
 }
 
 /**
@@ -136,7 +143,7 @@ export function bundleAnswered(links: CoinLinks): boolean {
  */
 export function bundleFact(read: LinksRead): CoinRiskFact | null {
   const { links } = read;
-  if (!links || !bundleAnswered(links)) return null;
+  if (!links || !bundleAnswered(read)) return null;
   return { label: "Bundle", value: linkedFigure(links), state: linkedState(links) };
 }
 
