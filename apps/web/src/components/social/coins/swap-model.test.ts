@@ -477,6 +477,16 @@ test("the SUI page's Buy opens USDC to SUI with SUI in focus, so it reads Buy SU
   assert.equal(tradeTitle(USDC, SUI, "sui"), "Buy SUI");
 });
 
+test("the USDC page's Buy and Sell trade against SUI, under the key the wallet uses", () => {
+  const coin = { coin_type: USDC_COIN_TYPE, symbol: "USDC", name: "USD Coin", decimals: 6, icon_url: null, usd_price: null, presale_id: null };
+  assert.deepEqual(tradeOpening(encodeTradeAction({ side: "buy", coin }))!.screen, { kind: "trade", key: "sui", out: "usdc", focus: "usdc" });
+  assert.deepEqual(salePair({ side: "sell", coin }), { in: "usdc", out: "sui" });
+  // Paying with USDC turns the pair around instead of buying USDC with USDC.
+  const pair = salePair({ side: "buy", coin });
+  const picked = ECOSYSTEM_COIN_VIEWS.find((view) => view.coinType === USDC_COIN_TYPE)!;
+  assert.deepEqual(pickedPair(pair, "in", picked.key).pair, { in: "usdc", out: "sui" });
+});
+
 test("OA-48 (the gate's `tradeTitle`): Buy {SYM} for USDC → the focus coin, Sell {SYM} for the reverse, the Swap board's Swap for no focus or any other pair", () => {
   assert.equal(tradeTitle(USDC, KSTL, "kstl"), "Buy KSTL");
   assert.equal(tradeTitle(KSTL, USDC, "kstl"), "Sell KSTL");

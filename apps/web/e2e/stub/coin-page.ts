@@ -9,6 +9,7 @@
  * Home opens its own page rather than a fixture that contradicts the row the reader just clicked.
  */
 import { encodeCoinWire } from "@blast/core/modules/launchpad-coin/wire.ts";
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { coinScreenFixture } from "../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
 import { launchIdOf, PRESALE, type BoardCoin } from "./board.ts";
 import { coinRewrites, FIXTURE_DEPLOYMENT, rewrite } from "./coin-fixtures.ts";
@@ -79,6 +80,11 @@ export function coinPageRoutes(): Route[] {
         return new Response(encodeCoinWire(result), { headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
       }
       const coin = coinOf(request);
+      const known = coin ? undefined : coreCoin(id ?? "");
+      if (known) {
+        const generic = { kind: "generic", coinType: known.coinType, name: known.name, symbol: known.symbol };
+        return new Response(encodeCoinWire(generic), { headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
+      }
       if (!coin) return json({ error: { code: "not_found", message: "No such coin." } }, 404);
       const launchId = launchIdOf(coin.n);
       const page = rewrite(coinScreenFixture(lifecycleOf(coin)), coinRewrites(coin));
