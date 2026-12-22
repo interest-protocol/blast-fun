@@ -1425,4 +1425,20 @@ test("Home reads a graduated sale's pool once, by the sale page's key, and only 
   await settle();
   assert.equal(shown(), "High");
   assert.equal(coinReads(), asOf + 1);
+
+  // The same when it graduates under an open preview.
+  const curve = { lifecycle: "live" as const, progress_bps: 9_000, quote_remaining: "1" };
+  await show(false);
+  cached({ lifecycle: "live", venue: "blast_curve" });
+  answer = Promise.withResolvers<Response>();
+  await show(true, undefined, { ...row, lifecycle: "live", venue: "blast_curve", curve });
+  await pass(200);
+  await settle();
+  assert.equal(coinReads(), asOf + 1, "a curve asks for no pool");
+  await show(true);
+  await pass(200);
+  answer.resolve(read({ pool_liquidity: thin }));
+  await settle();
+  assert.equal(shown(), "High");
+  assert.equal(coinReads(), asOf + 2);
 });

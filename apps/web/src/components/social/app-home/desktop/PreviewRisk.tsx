@@ -6,6 +6,7 @@ import { parseCurveBody } from "@blast/core/modules/launchpad-coin/market-sectio
 import { HOME_MAX_HOLDERS } from "@blast/core/modules/social/contracts/home.ts";
 import type { CurveRead } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { readV1 } from "@blast/core/modules/launchpad-contract/v1.ts";
+import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
@@ -16,7 +17,8 @@ import { linkedCheckState, withFewHolders } from "#web/components/blast-ui/block
 import { RISK_WORD } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import { HolderRisk } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
 import { coinsByIdsQuery } from "../../coin-home/home-client.ts";
-import { hasBondingCurve } from "../home-coin-view.ts";
+import type { MarketPage } from "../../coin-home/market-batch.ts";
+import { hasBondingCurve, isDexMarket } from "../home-coin-view.ts";
 import { useCoinLinks } from "../../bonding/coin-linked-holders.ts";
 import { beforeGraduation, currentShare, missesPool, previewChecks, previewHolders, type Preview } from "./preview-checks.ts";
 import { judgedChecks } from "../../bonding/coin-risk.ts";
@@ -63,24 +65,24 @@ function detailQuery({ coin, row }: Preview) {
     : coinsByIdsQuery([row.presale_id], "24h", HOME_MAX_HOLDERS, "row");
 }
 
+/** The answer's read of the previewed coin, unless it is from before the coin graduated. */
+function detailOf({ coin, row }: Preview, answer: MarketPage | undefined) {
+  const found = answer?.coins.find(item => coinKey(item.coin_type) === coinKey(coin.address));
+  return found && !beforeGraduation(row, found) ? found : undefined;
+}
+
 /** Asks only when the row lacks a figure, but grades with any read the coin page left in the cache: each figure has its own date. */
 function usePreviewDetail(preview: Preview, enabled: boolean) {
   const { coin, row } = preview;
   const needed = !currentShare(coin.stats?.top10) || !row.top_holders.holders.length || missesPool(row);
-  const asking = enabled && needed;
-  const { data, isFetching, refetch } = useQuery({
+  const detail = useQuery({
     ...detailQuery(preview),
-    enabled: asking, retry: false, refetchOnWindowFocus: false,
+    enabled: enabled && needed, retry: false, refetchOnWindowFocus: false,
+    // A cached read with no word on this coin is asked again, however fresh.
+    staleTime: query => detailOf(preview, query.state.data) ? PUBLIC_STALE_MS : 0,
   }, useAppQueryClient());
-  const found = data?.coins.find(item => coinKey(item.coin_type) === coinKey(coin.address));
-  const outdated = !!found && beforeGraduation(row, found);
-  // The coin graduated while a cached read still counts as fresh: ask once more, on any request already on its way.
-  const [askedAgain, setAskedAgain] = useState(false);
-  useEffect(() => {
-    if (asking && outdated) void refetch({ cancelRefetch: false }).then(() => setAskedAgain(true));
-  }, [asking, outdated, refetch]);
-  const match = outdated ? undefined : found;
-  return { match, pending: needed && (isFetching || (outdated && !askedAgain)), missing: needed && !match };
+  const match = detailOf(preview, detail.data);
+  return { match, pending: needed && detail.isFetching, missing: needed && !match };
 }
 
 /** Mount only in the open preview. Skip pointer flyovers and share the coin page's cached reads without polling. */
@@ -99,7 +101,12 @@ function usePreviewEvidence(props: Preview) {
   return { stats, holders: previewHolders(props, detail.match), plan, linked, settled, pending, detailPending: detail.pending, unread };
 }
 
+/** A coin that graduates under an open preview starts its checks again, for the pool it now trades in. */
 export function PreviewRisk(props: Preview) {
+  return <PreviewLevel key={isDexMarket(props.row) ? "pool" : "curve"} {...props} />;
+}
+
+function PreviewLevel(props: Preview) {
   const { stats, holders, plan, linked, settled, pending, detailPending, unread } = usePreviewEvidence(props);
   const { level } = judgedChecks({ ...stats, curve: plan, ...(unread && { unread: true }) }, linked);
   const waiting = !settled || pending || detailPending || linked === "loading";
