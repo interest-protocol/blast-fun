@@ -38,8 +38,8 @@ function harness() {
   }, { network: "mainnet", deployment: fingerprint });
   const join = (query: string, options?: Parameters<MarketStreamRelay["subscribe"]>[2]) => {
     const events: { event: string; data: Record<string, unknown>; id?: string }[] = [];
-    const client = { events, closed: false };
-    relay.subscribe(new Request(`https://frontend.test/api/launchpad/market/stream?${query}`), {
+    const client = { events, closed: false, stop: () => {} };
+    const subscription = relay.subscribe(new Request(`https://frontend.test/api/launchpad/market/stream?${query}`), {
       send: (chunk) => {
         const text = new TextDecoder().decode(chunk);
         events.push({ event: text.match(/^event: (.+)$/m)![1]!, data: JSON.parse(text.match(/^data: (.+)$/m)![1]!), id: text.match(/^id: (.+)$/m)?.[1] });
@@ -47,6 +47,7 @@ function harness() {
       },
       close: () => { client.closed = true; },
     }, options);
+    if (!(subscription instanceof Response)) client.stop = subscription.stop;
     return client;
   };
   const hello = (socket: Socket) => {
@@ -145,8 +146,13 @@ test("an upstream drop keeps browsers connected and resumes each fenced pool fro
   sockets[1]!.receive({ type: "resume_complete", cursor: "20:0:0:0" });
   sockets[1]!.receive(snapshot(POOL, 20));
   assert.deepEqual(browser.events.slice(before), [], "an unchanged pool keeps its fence: no refetch");
-  t.mock.timers.tick(10_000);
-  assert.equal(browser.closed, false, "a finished resume clears its deadline");
+  const sent = sockets[1]!.sent.length;
+  sockets[1]!.receive({ type: "pong" });
+  t.mock.timers.tick(7_000);
+  sockets[1]!.receive({ type: "pong" });
+  t.mock.timers.tick(4_000);
+  assert.equal(browser.events.some(({ data }) => data.state === "recovering" && data.pool_key === POOL), false, "a finished resume clears its deadline");
+  assert.equal(sockets[1]!.sent.slice(sent).some(({ topics }) => (topics as string[] | undefined)?.includes(`pool:${POOL}`)), false);
 });
 
 test("a pool that changed while upstream was away gets one new fence after its resume", (t) => {
@@ -169,7 +175,7 @@ test("a pool that changed while upstream was away gets one new fence after its r
   ], "replayed frames lack state: the snapshot's fence replaces them");
 });
 
-test("a resume the reader cannot fill re-fences only that pool, and its browsers stay", (t) => {
+test("a resume the reader cannot fill starts its pools over from snapshots, and their browsers stay", (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
   const { sockets, join, hello } = harness();
   const onPool = join(`pool=${POOL}`);
@@ -183,17 +189,249 @@ test("a resume the reader cannot fill re-fences only that pool, and its browsers
   const sent = sockets[1]!.sent.length;
   sockets[1]!.receive({ type: "resync_required", reason: "too_old" });
   t.mock.timers.tick(0);
-  assert.equal(onPool.closed, false);
   assert.deepEqual(onPool.events.at(-1)?.data, { state: "recovering", pool_key: POOL });
+  assert.deepEqual(onOther.events.at(-1)?.data, { state: "recovering", pool_key: OTHER });
   assert.deepEqual(sockets[1]!.sent.slice(sent).filter(({ op }) => op !== "ping"), [
-    { op: "unsubscribe", topics: [`pool:${POOL}`] },
-    { op: "subscribe", topics: [`pool:${POOL}`] },
-  ], "a fresh subscribe, with no cursor");
+    { op: "subscribe", topics: [`pool:${POOL}`, `pool:${OTHER}`] },
+  ], "one fresh subscribe, with no cursor");
   sockets[1]!.receive(snapshot(POOL, 20));
   assert.deepEqual(onPool.events.at(-1)?.data.cursor, "20:0:0:0", "a new fence; the browser refetches history");
-  assert.equal(onOther.closed, false);
-  assert.equal(onOther.events.some(({ data }) => data.pool_key === POOL), false);
+  assert.equal(onPool.closed || onOther.closed, false);
   assert.equal(sockets[1]!.closed, 0, "too_old answers one resume; the upstream stays open");
+  sockets[1]!.receive(snapshot(OTHER, 20));
+  sockets[1]!.receive(lifecycle(POOL, 21));
+  sockets[1]!.receive(lifecycle(POOL, 22));
+  sockets[1]!.drop();
+  while (sockets.length < 3) t.mock.timers.tick(100);
+  hello(sockets[2]!);
+  assert.equal(sockets[2]!.sent.find(({ topics }) => (topics as string[] | undefined)?.includes(`pool:${OTHER}`))?.cursor, "21:0:0:0", "the refused resume owes nothing");
+});
+
+test("a quiet pool resumes from the last position before the newest, where its own frame may be missing", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello } = harness();
+  const onPool = join(`pool=${POOL}`);
+  const onOther = join(`pool=${OTHER}`);
+  hello(sockets[0]!);
+  sockets[0]!.drop(); // before it answered anything
+  t.mock.timers.tick(400);
+  hello(sockets[1]!);
+  sockets[1]!.receive(snapshot(POOL, 10));
+  sockets[1]!.receive(snapshot(OTHER, 10));
+  sockets[1]!.receive(lifecycle(POOL, 11));
+  sockets[1]!.receive(lifecycle(POOL, 12));
+  // The other pool also has a frame at 12, which never arrives.
+  sockets[1]!.drop();
+  t.mock.timers.tick(800);
+  hello(sockets[2]!);
+  assert.deepEqual(sockets[2]!.sent.filter(({ cursor }) => cursor), [
+    { op: "subscribe", topics: [`pool:${POOL}`], cursor: "12:0:0:0" },
+    { op: "subscribe", topics: [`pool:${OTHER}`], cursor: "11:0:0:0" },
+  ]);
+  const fences = (browser: typeof onPool, from: number) => browser.events.slice(from).filter(({ data }) => data.state === "live").map(({ data }) => data.cursor);
+  const from = [onPool.events.length, onOther.events.length] as const;
+  sockets[2]!.receive({ type: "resume_complete", cursor: null });
+  sockets[2]!.receive(snapshot(POOL, 12));
+  sockets[2]!.receive({ ...lifecycle(OTHER, 12), replayed: true });
+  sockets[2]!.receive({ type: "resume_complete", cursor: "12:0:0:0" });
+  sockets[2]!.receive(snapshot(OTHER, 12));
+  assert.deepEqual(fences(onPool, from[0]), [], "it had its frame at 12 already");
+  assert.deepEqual(fences(onOther, from[1]), ["12:0:0:0"], "it missed its frame at 12");
+});
+
+test("an error that names a resume's pools answers that resume, and the next refusal the next one", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello } = harness();
+  join(`pool=${POOL}`);
+  const onOther = join(`pool=${OTHER}`);
+  hello(sockets[0]!);
+  sockets[0]!.receive(snapshot(OTHER, 10));
+  sockets[0]!.receive(snapshot(POOL, 11));
+  sockets[0]!.receive(lifecycle(POOL, 12));
+  sockets[0]!.drop();
+  t.mock.timers.tick(400);
+  hello(sockets[1]!);
+  const sent = sockets[1]!.sent.length;
+  sockets[1]!.receive({ type: "error", topics: [`pool:${POOL}`], error: { code: "not_ready", message: "busy" } });
+  assert.equal(onOther.events.at(-1)?.data.state, "fresh", "its resume is still pending");
+  sockets[1]!.receive({ type: "resync_required", reason: "too_old" });
+  assert.deepEqual(onOther.events.at(-1)?.data, { state: "recovering", pool_key: OTHER });
+  assert.deepEqual(sockets[1]!.sent.slice(sent).map(({ topics }) => topics), [[`pool:${POOL}`], [`pool:${OTHER}`]]);
+});
+
+test("a pool whose resume never ended resumes from the same position after the next drop", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello } = harness();
+  join(`pool=${POOL}`);
+  join(`pool=${OTHER}`);
+  hello(sockets[0]!);
+  sockets[0]!.receive(snapshot(POOL, 10));
+  sockets[0]!.receive(snapshot(OTHER, 10));
+  sockets[0]!.receive(lifecycle(POOL, 11));
+  sockets[0]!.receive(lifecycle(POOL, 12));
+  sockets[0]!.drop();
+  t.mock.timers.tick(400);
+  hello(sockets[1]!);
+  // The second answer breaks off before its end.
+  sockets[1]!.receive({ type: "resume_complete", cursor: null });
+  sockets[1]!.receive(snapshot(POOL, 14));
+  sockets[1]!.receive(lifecycle(POOL, 15));
+  sockets[1]!.receive({ ...lifecycle(OTHER, 13), replayed: true });
+  sockets[1]!.drop();
+  while (sockets.length < 3) t.mock.timers.tick(100);
+  hello(sockets[2]!);
+  assert.deepEqual(sockets[2]!.sent.filter(({ cursor }) => cursor).map(({ topics, cursor }) => [topics, cursor]), [
+    [[`pool:${POOL}`], "15:0:0:0"],
+    [[`pool:${OTHER}`], "11:0:0:0"],
+  ]);
+});
+
+test("a gateway full of pools resumes them all in a few operations, and gives each its time in the queue", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello } = harness();
+  const pools = Array.from({ length: 121 }, (_, index) => `cetus:0x${index.toString(16).padStart(64, "0")}`);
+  const fresh = pools.pop()!;
+  const browsers = Array.from({ length: 5 }, (_, tab) => join(pools.slice(24 * tab, 24 * tab + 24).map((pool) => `pool=${pool}`).join("&")));
+  hello(sockets[0]!);
+  for (const pool of pools) sockets[0]!.receive(snapshot(pool, 10));
+  sockets[0]!.drop();
+  browsers.push(join(`pool=${fresh}`));
+  t.mock.timers.tick(400);
+  sockets[1]!.receive({ type: "hello", protocol: 1, provenance: provenance(1) });
+  const subscribes = sockets[1]!.sent.filter(({ op }) => op === "subscribe").map(({ topics }) => topics as string[]);
+  assert.equal(subscribes.length, 4);
+  assert.deepEqual(subscribes.slice(0, 3).flat(), pools.map((pool) => `pool:${pool}`));
+  assert.deepEqual(subscribes[3], ["activity", `pool:${fresh}`]);
+  assert.ok(sockets[1]!.sent.every((operation) => JSON.stringify(operation).length <= 4_096), "the reader's operation limit");
+  // The reader answers in order, 9 s each, and the pong last. No pool is late, and no browser hears 9 s of silence.
+  for (const [index, topics] of subscribes.entries()) {
+    const from = browsers.map(({ events }) => events.length);
+    for (let second = 0; second < 9; second++) {
+      t.mock.timers.tick(1_000);
+      sockets[1]!.receive({ ...lifecycle(topics.at(-1)!.slice(5), 9), replayed: true });
+    }
+    assert.ok(browsers.every(({ events }, tab) => events.slice(from[tab]).some(({ event }) => event === "heartbeat")), `answer ${index + 1}`);
+    if (index < 3) sockets[1]!.receive({ type: "resume_complete", cursor: null });
+    for (const topic of topics) if (topic !== "activity") sockets[1]!.receive(snapshot(topic.slice(5), 10));
+  }
+  assert.equal(browsers.some(({ events }) => events.some(({ data }) => data.state === "recovering" && data.pool_key)), false);
+  assert.equal(browsers.at(-1)!.events.at(-1)?.data.cursor, "10:0:0:0");
+});
+
+test("pools that join together each get their operation's own time in the reader's queue", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join } = harness();
+  const pools = Array.from({ length: 120 }, (_, index) => `cetus:0x${index.toString(16).padStart(64, "0")}`);
+  const browsers = Array.from({ length: 5 }, (_, tab) => join(pools.slice(24 * tab, 24 * tab + 24).map((pool) => `pool=${pool}`).join("&")));
+  sockets[0]!.receive({ type: "hello", protocol: 1, provenance: provenance(1) });
+  const subscribes = sockets[0]!.sent.filter(({ op }) => op === "subscribe").map(({ topics }) => topics as string[]);
+  assert.equal(subscribes.length, 3);
+  for (const topics of subscribes) {
+    for (let half = 0; half < 2; half++) {
+      t.mock.timers.tick(4_000);
+      sockets[0]!.receive({ type: "snapshot_unavailable" }); // about no topic: only a sign of life
+    }
+    for (const topic of topics) if (topic !== "activity") sockets[0]!.receive(snapshot(topic.slice(5), 10));
+  }
+  assert.equal(browsers.some(({ events }) => events.some(({ data }) => data.state === "recovering")), false);
+});
+
+test("a pool left and joined again before its answer resumes from its own position", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello } = harness();
+  join(`pool=${POOL}`);
+  const left = join(`pool=${OTHER}`);
+  hello(sockets[0]!);
+  sockets[0]!.receive(snapshot(POOL, 10));
+  sockets[0]!.receive(snapshot(OTHER, 10));
+  sockets[0]!.drop();
+  t.mock.timers.tick(400);
+  sockets[1]!.receive({ type: "hello", protocol: 1, provenance: provenance(1) });
+  left.stop();
+  join(`pool=${OTHER}`);
+  sockets[1]!.receive({ type: "resume_complete", cursor: null });
+  sockets[1]!.receive(snapshot(POOL, 10));
+  sockets[1]!.receive(snapshot(OTHER, 10));
+  // The reader takes the leave here, and the other pool's frame at 11 goes to nobody.
+  sockets[1]!.receive(lifecycle(POOL, 12));
+  sockets[1]!.receive(lifecycle(POOL, 13));
+  sockets[1]!.drop();
+  while (sockets.length < 3) t.mock.timers.tick(100);
+  hello(sockets[2]!);
+  assert.deepEqual(sockets[2]!.sent.filter(({ cursor }) => cursor).map(({ topics, cursor }) => [topics, cursor]), [
+    [[`pool:${POOL}`], "13:0:0:0"],
+    [[`pool:${OTHER}`], "10:0:0:0"],
+  ]);
+});
+
+test("a position from an earlier upstream is not taken for one a slower reader has sent", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello } = harness();
+  const first = join(`pool=${POOL}`);
+  hello(sockets[0]!);
+  sockets[0]!.receive(snapshot(POOL, 10));
+  sockets[0]!.receive(lifecycle(POOL, 11));
+  sockets[0]!.receive(lifecycle(POOL, 12));
+  first.stop();
+  join(`pool=${OTHER}`);
+  hello(sockets[1]!);
+  sockets[1]!.receive(snapshot(OTHER, 9));
+  sockets[1]!.drop();
+  t.mock.timers.tick(400);
+  hello(sockets[2]!);
+  assert.deepEqual(sockets[2]!.sent.find(({ cursor }) => cursor), { op: "subscribe", topics: [`pool:${OTHER}`], cursor: "9:0:0:0" });
+});
+
+test("an opening bid placed while upstream was away reaches the pool's browsers", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello } = harness();
+  const browser = join(`pool=${POOL}`);
+  hello(sockets[0]!);
+  const round = (bidder_count: number) => ({ duration_ms: "60000", starts_at_ms: "1000", ends_at_ms: "61000", total_committed_quote: "5", bidder_count, settlement: null, delivered_count: 0, undelivered_count: bidder_count, state: "open" });
+  const back = (socket: Socket, checkpoint: number, bids: number) => {
+    const from = browser.events.length;
+    hello(socket);
+    socket.receive({ type: "resume_complete", cursor: null });
+    socket.receive({ ...snapshot(POOL, 11), checkpoint, timestamp_ms: checkpoint * 1_000, provenance: provenance(checkpoint), summary: { pool_key: POOL, opening_round: round(bids) } });
+    return browser.events.slice(from).filter(({ data }) => data.pool_key).map(({ data }) => data.opening_round);
+  };
+  sockets[0]!.receive(snapshot(POOL, 10));
+  sockets[0]!.receive({ type: "opening_round", pool_key: POOL, ...envelope(11, "11:0:0:0"), opening_round: round(1) });
+  assert.deepEqual(join(`pool=${POOL}`).events.at(-1)?.data.opening_round, round(1));
+  sockets[0]!.drop();
+  t.mock.timers.tick(400);
+  assert.deepEqual(back(sockets[1]!, 12, 1), [], "no new bid, no refetch");
+  sockets[1]!.drop();
+  while (sockets.length < 3) t.mock.timers.tick(100);
+  assert.deepEqual(back(sockets[2]!, 13, 2), [round(2)]);
+});
+
+test("an upstream that is still answering is not taken for silent, and each word from it is worth one heartbeat", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join } = harness();
+  const browser = join(`pool=${POOL}`);
+  const beats = () => browser.events.filter(({ event }) => event === "heartbeat").length;
+  sockets[0]!.receive({ type: "hello", protocol: 1, provenance: provenance(1) }); // a ping goes out; the pong waits behind a long answer
+  for (let second = 1; second <= 12; second++) {
+    t.mock.timers.tick(1_000);
+    sockets[0]!.receive(lifecycle(POOL, 10 + second));
+  }
+  assert.equal(sockets[0]!.closed, 0);
+  const last = beats();
+  t.mock.timers.tick(4_000);
+  const from = beats();
+  assert.equal(from, last + 1, "for the word since the last one");
+  t.mock.timers.tick(3_900);
+  sockets[0]!.receive(lifecycle(POOL, 23));
+  t.mock.timers.tick(100);
+  assert.equal(beats(), from + 1);
+  t.mock.timers.tick(7_800);
+  assert.equal(beats(), from + 1, "no word, no heartbeat");
+  sockets[0]!.receive(lifecycle(POOL, 24));
+  assert.equal(beats(), from + 2, "at once: browsers give up after 9 s");
+  t.mock.timers.tick(200);
+  t.mock.timers.tick(7_800);
+  assert.equal(sockets[0]!.closed, 1, "8 s without a word is silence");
 });
 
 test("a browser that reconnects inside the ring gets a resumed fence and only the frames it missed", (t) => {

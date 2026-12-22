@@ -8,7 +8,8 @@ import { POOL_KEY } from "./venues.ts";
 /**
  * Keep upgrade URLs small. A verified browser can expand to the full 50-row Home page
  * and two quote currencies on the same socket after the relay advertises wide_sets.
- * `maxTopics` stays under the reader's 200 topics per connection, leaving room for `feed` and `activity`.
+ * `maxTopics` is the relay's limit until its reader's hello names a higher one (`max_topics`): an older
+ * reader takes 200 topics per connection, `feed` and `activity` included.
  */
 export const MARKET_STREAM_BUDGET = Object.freeze({
   maxPoolsPerClient: 24,
