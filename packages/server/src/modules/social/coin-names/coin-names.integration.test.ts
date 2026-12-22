@@ -267,7 +267,7 @@ test("coin names: a banned name is gone for everyone until an operator allows it
     // The ban is still being saved when the payment is asked for: the payment waits, then is not handed out.
     let extending: Promise<boolean> | undefined;
     await run(async (orders) => {
-      await banCoinName(orders, { name: "x69moon", reason: "Impersonates", now });
+      await banCoinName(orders, { name: "x69moon", reason: "Impersonates", now: new Date() });
       extending = extend();
       await setTimeout(200);
     });
