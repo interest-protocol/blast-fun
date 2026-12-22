@@ -1,7 +1,8 @@
 .page {
   display: grid;
   place-items: center;
-  min-block-size: 100svh;
+  /* The rest of the screen under `PublicPage`'s 4rem bar. */
+  min-block-size: calc(100svh - 4rem);
   padding: var(--blast-space-4);
   background: var(--bg);
 }

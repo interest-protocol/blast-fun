@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 
-import { BlastUiRoot } from "#web/components/blast-ui/BlastUiRoot.tsx";
 import { PrivySessionProvider } from "#web/components/presale/providers/PrivySessionProvider.tsx";
+import { PublicPage } from "#web/components/PublicPage.tsx";
 import { TelegramConnect } from "./TelegramConnect.tsx";
 import { webConfig } from "#web/lib/server-config.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
@@ -34,10 +34,10 @@ export default async function TelegramPage() {
 
   const nonce = request.get("x-nonce");
   return (
-    <BlastUiRoot nonce={nonce}>
+    <PublicPage nonce={nonce}>
       <PrivySessionProvider appId={privyAppId} nonce={nonce} sessionCookie>
         <TelegramConnect existingSessionOnly offlineAutoAllowed={canonicalDev} depositsEnabled={telegramDepositsEnabled} />
       </PrivySessionProvider>
-    </BlastUiRoot>
+    </PublicPage>
   );
 }

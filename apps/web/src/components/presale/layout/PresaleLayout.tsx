@@ -15,7 +15,7 @@ import { PresaleShell } from "./PresaleShell";
  * `socialShell` (the presales list and sale pages, `/settings`, `/sign-in`)
  * sits in the app shell of `src/app/(app)/layout.tsx` instead, which already
  * holds the providers, the session and the shell's overlays (UI-08), so it
- * adds nothing here. With the feed off nothing changes.
+ * adds nothing here. With the feed off, that layout supplies the plain page around it.
  */
 export async function PresaleLayout({
   children,

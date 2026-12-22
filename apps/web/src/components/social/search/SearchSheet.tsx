@@ -145,7 +145,7 @@ function useCoinPrices(coins: ReturnType<typeof listedCoins>, active: boolean, t
     queries: coins.map((coin, index) => ({
       ...priceQuery({ ...coinPriceAsk(coin), window: "24h" }),
       select: historyQuote,
-      enabled: active && settled && !markets[index],
+      enabled: active && settled && !markets[index] && !coin.catalogOnly,
     })),
   }, useAppQueryClient());
   return pricedCoins(coins, prices.map((price, index) => markets[index] ?? (price.isSuccess ? price.data : null)));

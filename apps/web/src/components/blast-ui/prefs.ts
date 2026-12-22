@@ -10,7 +10,17 @@ import { SHELL_STATUS_DARK, SHELL_STATUS_LIGHT } from "../../lib/site-theme-colo
  * collapsed rail never flashes the default first.
  */
 
-export const LIGHT_HOME_PALETTES: readonly string[] = ["daylight", "ethereum", "bitcoin"];
+/** Every palette by the theme it belongs to; the first of each is what a new visitor gets. */
+export const HOME_PALETTES: Readonly<Record<"dark" | "light", readonly string[]>> = {
+  dark: ["blast", "sui", "solana", "dracula", "night-owl", "cobalt2", "tokyo-night", "one-dark", "monokai", "solarized-dark", "ember"],
+  light: ["daylight", "ethereum", "bitcoin"],
+};
+
+/** The saved palette when it belongs to the theme on screen, else that theme's first. `bootShellPrefs` applies the same rule. */
+export function homePalette(saved: string | null, dark: boolean): string {
+  const own = dark ? HOME_PALETTES.dark : HOME_PALETTES.light;
+  return saved !== null && own.includes(saved) ? saved : own[0]!;
+}
 
 export type ThemeSetting = "system" | "light" | "dark";
 
@@ -179,7 +189,7 @@ function bootShellPrefs(
   root: HTMLElement,
   storage: PrefStorage | null,
   width: number,
-  lightPalettes: readonly string[],
+  palettes: Readonly<Record<"light" | "dark", readonly string[]>>,
   statusColors: Readonly<Record<"light" | "dark", string>>,
 ): void {
   const read = (key: string): unknown => {
@@ -200,12 +210,13 @@ function bootShellPrefs(
     // The status bar follows the theme from the first paint too (`syncThemeColor`).
     const scheme = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
     const dark = setting === "dark" || (setting === "system" && scheme?.matches === true);
-    // Direct visits and in-app navigation start with the same palette.
+    // As `homePalette` decides after hydration, so the first paint is the last one.
+    const own = dark ? palettes.dark : palettes.light;
+    let palette: string | null = null;
     try {
-      const palette = storage?.getItem("blast.home.palette");
-      if (palette && lightPalettes.includes(palette) !== dark) root.setAttribute("data-initial-palette", palette);
-      else if (!dark) root.setAttribute("data-initial-palette", "daylight");
+      palette = storage?.getItem("blast.home.palette") ?? null;
     } catch { /* Optional storage. */ }
+    root.setAttribute("data-applied-palette", palette !== null && own.includes(palette) ? palette : own[0]!);
     const metas = root.ownerDocument?.querySelectorAll?.('meta[name="theme-color"]') ?? [];
     for (const meta of Array.from(metas) as HTMLMetaElement[]) {
       if (meta.dataset.blastThemeColor === undefined) meta.dataset.blastThemeColor = meta.content;
@@ -243,4 +254,4 @@ function bootShellPrefs(
 }
 
 /** The inline boot script (needs the request's CSP nonce). */
-export const SHELL_PREFS_BOOT_SCRIPT = `(${bootShellPrefs.toString()})(document.currentScript.parentElement,(function(){try{return window.localStorage}catch(e){return null}})(),window.innerWidth,${JSON.stringify(LIGHT_HOME_PALETTES)},${JSON.stringify(THEME_COLOR)});`;
+export const SHELL_PREFS_BOOT_SCRIPT = `(${bootShellPrefs.toString()})(document.currentScript.parentElement,(function(){try{return window.localStorage}catch(e){return null}})(),window.innerWidth,${JSON.stringify(HOME_PALETTES)},${JSON.stringify(THEME_COLOR)});`;

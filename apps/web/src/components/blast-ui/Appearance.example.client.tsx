@@ -14,5 +14,5 @@ function Controls() {
 }
 
 export function Example() {
-  return <HomeAppearance active><Controls /></HomeAppearance>;
+  return <HomeAppearance><Controls /></HomeAppearance>;
 }

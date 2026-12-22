@@ -2,11 +2,13 @@ import type { CatalogExample, KitExample } from "#web/components/blast-ui/kit/ca
 
 import * as Chart from "./Chart.dev.tsx";
 import { CoinActivityTabs } from "./CoinActivityTabs.dev.tsx";
+import { CoinPriceRow } from "./CoinPriceRow.dev.tsx";
 import { FoundationsHome } from "./Foundations.dev.tsx";
 import { CoinHolderServices, SaleHolderServices, SaleHolderTableServices } from "./HolderServices.dev.tsx";
 import * as Launch from "./Launch.dev.tsx";
 import * as Markets from "./Markets.dev.tsx";
 import { NotificationsRetry, NotificationsScreen } from "./Notifications.dev.tsx";
+import { PageError } from "./PageError.dev.tsx";
 import * as Presale from "./Presale.dev.tsx";
 import styles from "./screens.module.css";
 
@@ -22,6 +24,9 @@ function screen(component: string, file: string, examples: readonly KitExample[]
 export const screenExamples: readonly CatalogExample[] = [
   ...screen("Foundations", "Foundations.dev.tsx", [
     { id: "foundations-home", title: "Home theme and type", frame: "desktop", height: 900, render: () => <FoundationsHome /> },
+  ]),
+  ...screen("CoinPriceRow", "CoinPriceRow.dev.tsx", [
+    { id: "coin-price-row", title: "Coin page: the price arrives, then a trade", frame: "both", height: 900, render: () => <CoinPriceRow /> },
   ]),
   ...screen("Markets", "Markets.dev.tsx", [
     { id: "markets-home", title: "Home lanes", frame: "desktop", height: 900, render: () => <Markets.MarketsHome /> },
@@ -81,6 +86,10 @@ export const screenExamples: readonly CatalogExample[] = [
   ...screen("Presale", "Presale.dev.tsx", [
     { id: "presale-raise-catalog", title: "Presale raise, every quote coin", frame: "desktop", height: 900, render: () => <Presale.Catalog /> },
     { id: "presale-raise-short-list", title: "Presale raise, six quote coins", frame: "desktop", height: 900, render: () => <Presale.ShortList /> },
+  ]),
+  ...screen("PageError", "PageError.dev.tsx", [
+    { id: "page-error", title: "A page that failed in the browser", frame: "both", height: 760, render: () => <PageError /> },
+    { id: "page-error-reference", title: "A page that failed on the server", frame: "both", height: 760, render: () => <PageError reference /> },
   ]),
   ...screen("Notifications", "Notifications.dev.tsx", [
     { id: "notifications-new-this-visit", title: "Notifications, new this visit", frame: "phone", height: 844, render: () => <NotificationsScreen state="new-this-visit" /> },

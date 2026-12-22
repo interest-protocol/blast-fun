@@ -8,7 +8,7 @@ import { amtExact, exactText, divideExact, exactDecimal, fixedExact, groupDigits
 import { atomsValue, dollarsText, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
-import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
 import { atomsUsd, type RouteQuoteCoin } from "@blast/core/modules/social/trades/route-quote.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/web/contracts/create.ts";
 import { normalizeTradeCoinQuery, SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, type SocialTradeCoin, type SocialTradeQuote, type SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
@@ -44,7 +44,7 @@ export function fullName(coin: Pick<WalletCoinView, "key" | "name">): string {
 export function tradableCoinView(coin: SocialTradeCoin): WalletCoinView {
   const listed = blastV1Coin(coin.coin_type) ?? coinDisplayAlias(coin.coin_type);
   return {
-    key: coin.presale_id ?? coin.coin_type,
+    key: coin.presale_id ?? walletCoinKey(coin.coin_type),
     coinType: coin.coin_type,
     symbol: listed?.symbol ?? coin.symbol,
     name: listed?.name ?? coin.name,
@@ -636,10 +636,11 @@ export function curveBuyOf(action: TradeAction | null): Readonly<{ launchId: str
   return action && launchId ? { launchId, coin: action.coin, ...(action.amount ? { amount: action.amount } : {}), ...(action.slippageBps ? { slippageBps: action.slippageBps } : {}), ...(action.payKey ? { payKey: action.payKey } : {}) } : null;
 }
 
-/** The pair a coin page's Buy or Sell opens (a sale, or SUI against USDC): Buy spends USDC on the coin, Sell turns the coin into USDC (the gate's `openSaleTrade`). */
+/** The pair a coin page's Buy or Sell opens (a sale, or SUI against USDC): Buy spends USDC on the coin, Sell turns the coin into USDC (the gate's `openSaleTrade`). USDC itself trades against SUI. */
 export function salePair(action: TradeAction): SwapPair {
   const key = saleKey(action);
-  return action.side === "sell" ? { in: key, out: "usdc" } : { in: action.payKey ?? action.pay ?? "usdc", out: key };
+  const cash = key === "usdc" ? "sui" : "usdc";
+  return action.side === "sell" ? { in: key, out: cash } : { in: action.payKey ?? action.pay ?? cash, out: key };
 }
 
 /**
@@ -649,9 +650,9 @@ export function salePair(action: TradeAction): SwapPair {
  */
 export const PLAIN_SWAP_PAIR: SwapPair = Object.freeze({ in: "usdc", out: "sui" });
 
-/** The sale coin's wallet key; SUI's is "sui", like its balance row, so the SUI page swaps against USDC. */
-function saleKey(action: TradeAction): string {
-  return action.coin.presale_id ?? (action.coin.coin_type === SUI_COIN_TYPE ? "sui" : action.coin.coin_type);
+/** The sale coin's wallet key; SUI's is "sui" and USDC's "usdc", like their balance rows, so each swaps against the other. */
+function saleKey({ coin }: TradeAction): string {
+  return coin.presale_id ?? walletCoinKey(coin.coin_type);
 }
 
 /**

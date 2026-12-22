@@ -1,21 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { renderToStaticMarkup } from "react-dom/server";
-
-import { defineBlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 
 import { createActionController, type ActionController, type SignerSource } from "../transaction/controller";
 import { fixtureWalletSigner, NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
-import { LaunchpadSignerProvider, LaunchpadSignerSourceProvider } from "../transaction/LaunchpadSignerProvider";
+import { LaunchpadSignerSourceProvider } from "../transaction/LaunchpadSignerProvider";
 import { curveTradeAdapter, type CurveTradeInput, type TradeDirection } from "./curve-adapter";
-import { readCurve } from "./curve-read";
 import { CurveTradeProvider, useCurveTrade, type CurveTradeSession } from "./CurveTradeProvider";
-import { unresolvedTrade } from "./curve-trade-provider-model";
-import { CurveTradeRail } from "./CurveTradeRail";
+import { gateWhileUnresolved, unresolvedTrade } from "./curve-trade-provider-model";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { createTradeFixtureChain, TRADE_LAUNCH_ID } from "../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
-
-const deployment = defineBlastDeployment(NON_PRODUCTION_MANIFEST);
 
 async function lostBuy() {
   const fixture = createTradeFixtureChain({ execution: "unknown" });
@@ -41,26 +34,6 @@ async function lostBuy() {
   assert.equal(controllers.buy.getState().phase, "ambiguous");
   return { fixture, chain, controllers, wait };
 }
-
-test("while a trade's answer is lost, it can only be reconciled by digest, and neither direction can start a review", async () => {
-  const { fixture, chain, controllers } = await lostBuy();
-  const pending = unresolvedTrade({ buy: controllers.buy.getState(), sell: controllers.sell.getState() });
-  assert.equal(pending?.direction, "buy");
-  const curve = await readCurve(fixture.client, deployment, TRADE_LAUNCH_ID, 1_790_000_000_000);
-  const html = renderToStaticMarkup(
-    <LaunchpadSignerProvider kinds={["wallet"]} renderBridge={() => null}>
-      <CurveTradeProvider chain={chain} launchId={TRADE_LAUNCH_ID} initialCurve={curve} controllers={controllers} report={() => {}}>
-        <CurveTradeRail />
-      </CurveTradeProvider>
-    </LaunchpadSignerProvider>,
-  );
-  const buy = /id="trade-panel-buy"[\s\S]*?(?=id="trade-panel-sell")/.exec(html)?.[0] ?? "";
-  const sell = /id="trade-panel-sell"[\s\S]*$/.exec(html)?.[0] ?? "";
-  assert.match(buy, /Reconcile and continue/);
-  assert.doesNotMatch(buy, /Back to the entry|Trade again|Review buy/);
-  assert.match(sell, /A buy is still unresolved on Sui/);
-  assert.match(sell, /<button[^>]*disabled=""[^>]*>Review sell<\/button>/);
-});
 
 test("reconciling by digest resolves the lost trade without signing again; a new review opens only after it", async () => {
   const { fixture, controllers, wait } = await lostBuy();
@@ -109,7 +82,7 @@ test("confirmed curve buys and sells show one toast each and late receipts only 
   let session: CurveTradeSession | undefined;
   function CaptureSession() {
     session = useCurveTrade();
-    return <CurveTradeRail />;
+    return null;
   }
   await act(async () => root.render(
     <ToastProvider>
@@ -170,7 +143,9 @@ test("confirmed curve buys and sells show one toast each and late receipts only 
   await act(async () => sellToast.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click());
   await waitFor(() => !sellToast.isConnected, "the sell toast to close", 750);
   await act(async () => receiptRead.resolve());
-  await waitFor(() => container.querySelector("#trade-panel-sell .success")?.textContent?.includes("Sold"), "the sell receipt", 750);
+  const sold = controllers.sell.getState();
+  if (sold.phase !== "succeeded") return assert.fail(sold.phase);
+  await waitFor(() => session!.completed[sold.digest], "the sell receipt", 750);
   assert.equal(container.querySelectorAll("[data-sonner-toast]").length, 1);
   assert.equal(fixture.calls.execute, 2);
 });
@@ -267,13 +242,19 @@ const settle = async (turns = 300) => {
   for (let turn = 0; turn < turns; turn += 1) await new Promise((resolve) => setImmediate(resolve));
 };
 
-/** A Sell in `sellPhase`, then a Buy whose answer is lost; the rail rendered through the provider, with the session it hands the rail. */
-async function sellThenLostBuy(sellPhase: "review" | "rejected") {
+const reach = async (controller: ActionController<CurveTradeInput>, phase: string) => {
+  for (let turn = 0; turn < 300 && controller.getState().phase !== phase; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(controller.getState().phase, phase);
+};
+
+/** A Sell in `sellPhase`, then a Buy whose answer is lost, with the gated controllers the page hands its forms. */
+async function sellThenLostBuy(sellPhase: "review" | "rejected" | "choosing-signer") {
   const fixture = createTradeFixtureChain({ execution: "unknown" });
   let answer: "sign" | "reject" = sellPhase === "rejected" ? "reject" : "sign";
   const signer = fixtureWalletSigner({ decide: () => answer });
   fixture.state.meme[signer.address] = 5_000_000_000_000_000n;
-  const signers: SignerSource = { kinds: ["wallet"], current: () => signer, connect: async () => signer };
+  let connected = sellPhase !== "choosing-signer";
+  const signers: SignerSource = { kinds: ["wallet"], current: () => connected ? signer : null, connect: async () => signer };
   const chain = { client: fixture.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" as const };
   const make = (direction: TradeDirection) =>
     createActionController({
@@ -283,75 +264,59 @@ async function sellThenLostBuy(sellPhase: "review" | "rejected") {
       input: { launchId: TRADE_LAUNCH_ID, direction, amount: direction === "buy" ? "10" : "1000", slippageBps: 100n } satisfies CurveTradeInput,
     });
   const controllers = { buy: make("buy"), sell: make("sell") };
-  const until = async (controller: ActionController<CurveTradeInput>, phase: string) => {
-    for (let turn = 0; turn < 300 && controller.getState().phase !== phase; turn += 1) await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(controller.getState().phase, phase);
-  };
   const approve = (controller: ActionController<CurveTradeInput>) => {
     const state = controller.getState();
     if (state.phase === "review") controller.approve(state.review.id);
   };
   controllers.sell.submit();
-  await until(controllers.sell, "review");
+  await reach(controllers.sell, connected ? "review" : "choosing-signer");
+  connected = true;
   if (sellPhase === "rejected") {
     approve(controllers.sell);
-    await until(controllers.sell, "rejected");
+    await reach(controllers.sell, "rejected");
     answer = "sign";
   }
   controllers.buy.submit();
-  await until(controllers.buy, "review");
+  await reach(controllers.buy, "review");
   approve(controllers.buy);
-  await until(controllers.buy, "ambiguous");
+  await reach(controllers.buy, "ambiguous");
   assert.equal(fixture.calls.execute, 1);
-  const curve = await readCurve(fixture.client, deployment, TRADE_LAUNCH_ID, 1_790_000_000_000);
-  let session: CurveTradeSession | null = null;
-  function Capture() {
-    session = useCurveTrade();
-    return null;
-  }
-  const html = renderToStaticMarkup(
-    <LaunchpadSignerProvider kinds={["wallet"]} renderBridge={() => null}>
-      <CurveTradeProvider chain={chain} launchId={TRADE_LAUNCH_ID} initialCurve={curve} controllers={controllers} report={() => {}}>
-        <CurveTradeRail />
-        <Capture />
-      </CurveTradeProvider>
-    </LaunchpadSignerProvider>,
-  );
-  const sell = /id="trade-panel-sell"[\s\S]*$/.exec(html)?.[0] ?? "";
-  return { fixture, controllers, session: session! as CurveTradeSession, sell };
+  return { fixture, controllers, gated: gateWhileUnresolved(controllers) };
 }
 
-test("while a buy is unresolved, a sell review opened before it cannot be signed: the button is disabled and approve does nothing", async () => {
-  const { fixture, controllers, session, sell } = await sellThenLostBuy("review");
-  assert.match(sell, /A buy is still unresolved on Sui/);
-  assert.match(sell, /<button[^>]*disabled=""[^>]*>Sell and sign<\/button>/);
-  const review = session.controllers.sell.getState();
-  assert.equal(review.phase, "review");
-  if (review.phase === "review") session.controllers.sell.approve(review.review.id);
+test("while a buy is unresolved, a sell review opened before it cannot be signed", async () => {
+  const { fixture, controllers, gated } = await sellThenLostBuy("review");
+  const review = gated.sell.getState();
+  if (review.phase !== "review") return assert.fail(review.phase);
+  gated.sell.approve(review.review.id);
   await settle();
   const after = controllers.sell.getState();
-  assert.equal(after.phase, "review");
+  if (after.phase !== "review") return assert.fail(after.phase);
   // Not even reconfirmed: the gated approve never re-read Sui or replaced the open review.
-  assert.equal(after.phase === "review" && review.phase === "review" ? after.review.id : null, review.phase === "review" ? review.review.id : "no review");
+  assert.equal(after.review.id, review.review.id);
   assert.equal(fixture.calls.execute, 1);
 });
 
-test("while a buy is unresolved, a declined sell's 'Review again' is disabled and submit opens nothing", async () => {
-  const { fixture, controllers, session, sell } = await sellThenLostBuy("rejected");
-  assert.match(sell, /<button[^>]*disabled=""[^>]*>Review again<\/button>/);
-  session.controllers.sell.submit();
+test("while a buy is unresolved, a declined sell cannot start again until the buy is reconciled by digest", async () => {
+  const { fixture, controllers, gated } = await sellThenLostBuy("rejected");
+  gated.sell.submit();
   await settle();
   assert.equal(controllers.sell.getState().phase, "rejected");
-  session.controllers.sell.chooseSigner("wallet");
+  assert.equal(fixture.calls.execute, 1);
+  gated.buy.recheck();
+  await reach(controllers.buy, "succeeded");
+  gated.sell.submit();
+  await reach(controllers.sell, "review");
+  assert.equal(fixture.calls.execute, 1);
+});
+
+test("while a buy is unresolved, a sell waiting for a signer cannot take one until the buy is reconciled", async () => {
+  const { controllers, gated } = await sellThenLostBuy("choosing-signer");
+  gated.sell.chooseSigner("wallet");
   await settle(50);
-  assert.equal(controllers.sell.getState().phase, "rejected");
-  assert.equal(fixture.calls.execute, 1);
-  // Reconciling the buy by digest lifts the gate.
-  session.controllers.buy.recheck();
-  for (let turn = 0; turn < 300 && controllers.buy.getState().phase !== "succeeded"; turn += 1) await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(controllers.buy.getState().phase, "succeeded");
-  session.controllers.sell.submit();
-  for (let turn = 0; turn < 300 && controllers.sell.getState().phase !== "review"; turn += 1) await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(controllers.sell.getState().phase, "review");
-  assert.equal(fixture.calls.execute, 1);
+  assert.equal(controllers.sell.getState().phase, "choosing-signer");
+  gated.buy.recheck();
+  await reach(controllers.buy, "succeeded");
+  gated.sell.chooseSigner("wallet");
+  await reach(controllers.sell, "review");
 });

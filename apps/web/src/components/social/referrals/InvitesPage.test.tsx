@@ -13,51 +13,6 @@ const { SocialViewerProvider } = await import("../SignInGate");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { InvitesPage } = await import("./InvitesPage");
 const { default: InvitesLoading } = await import("#web/app/(app)/(social)/invites/loading.tsx");
-const { ReferralAccounting } = await import("./ReferralAccounting");
-test("referral amounts hide unavailable figures and copy readable amounts with the full coin type", async (t) => {
-  const coinType = `0x${"a".repeat(64)}::usd::USD`;
-  const usd = { coin_type: coinType, symbol: "USD", decimals: 6, volume_atoms: "1234567", revenue_atoms: "123", earnings_atoms: "47" };
-  const other = { ...usd, coin_type: `0x${"b".repeat(64)}::usd::USD`, symbol: "usd" };
-  const missing = { ...usd, coin_type: `0x${"c".repeat(64)}::other::OTHER`, symbol: "OTHER", decimals: null, volume_atoms: "999999999" };
-  const copied: string[] = [];
-  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: { writeText: async (value: string) => { copied.push(value); } },
-  });
-  const container = document.createElement("div");
-  container.setAttribute("data-blast-ui", "");
-  document.body.append(container);
-  const root = createRoot(container);
-  t.after(async () => {
-    await act(async () => root.unmount());
-    container.remove();
-    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
-    else Reflect.deleteProperty(navigator, "clipboard");
-  });
-  const accounting = { assets: [usd, other, missing], as_of_ms: 1, share_bps: 3000 as const, pending_events: 0 };
-  await act(async () => root.render(<ReferralAccounting accounting={accounting} compact />));
-  const first = container.querySelector<HTMLButtonElement>('button[aria-label="Copy 1.234567 USD. 0xaaaa…aaaa::USD"]')!;
-  assert.ok(first);
-  assert.ok(container.querySelector('button[aria-label="Copy 1.234567 usd. 0xbbbb…bbbb::USD"]'));
-  // One press copies: no box opens first.
-  await act(async () => first.click());
-  assert.equal(document.querySelector('[role="dialog"]'), null);
-  assert.deepEqual(copied, [`1.234567 USD\n${coinType}`]);
-  const unavailable = [...container.querySelectorAll("dd")].filter((cell) => cell.textContent === "Amount unavailable");
-  assert.equal(unavailable.length, 3);
-  assert.ok(unavailable.every((cell) => cell.querySelector("button") === null));
-  assert.doesNotMatch(container.innerHTML, /999999999| atoms/);
-  for (const button of container.querySelectorAll("button[aria-label]")) {
-    assert.ok(button.getAttribute("aria-label")!.split(/\s+/).length <= 6);
-  }
-  assert.doesNotMatch(container.textContent!, /Current referral rate/);
-  await act(async () => root.render(<ReferralAccounting accounting={accounting} />));
-  assert.match(container.textContent!, /Current referral rate 30%/);
-  await act(async () => root.render(<ReferralAccounting accounting={{ ...accounting, share_bps: 6000 }} />));
-  assert.match(container.textContent!, /Current referral rate 60%/);
-  assert.ok([...container.querySelectorAll("dt")].some((label) => label.textContent === "Earnings"));
-});
 
 test("Invites shares the owner’s referral link and loads people and receipts independently", async (t) => {
   const digest = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";

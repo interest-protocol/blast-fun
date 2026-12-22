@@ -6,6 +6,7 @@ import type { MarketDataDependencies } from "@blast/core/modules/read-routing/ma
 import { CursorError } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { ContractViolation } from "@blast/core/modules/launchpad-contract/decimal.ts";
 import {
+  parseCoinCandlePage,
   parsePoolCandlePage,
   parsePoolTradesPage,
   poolCandlesPath,
@@ -14,6 +15,7 @@ import {
   readPoolCandles,
   readPoolTrades,
 } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { candleFixtureBody } from "../../../test/fixtures/modules/launchpad-coin/chart-fixtures.ts";
 
 const ORIGIN = "https://api.blast.test";
 const captured = (name: string) =>
@@ -291,4 +293,22 @@ test("a chart route names a curve and a venue pool, or it is refused before any 
   await assert.rejects(readMigratedChart({ curvePoolKey: CETUS_KEY, venuePoolKey: CETUS_KEY }, { interval: "1m" }, reply), CursorError);
   await assert.rejects(readMigratedChart({ curvePoolKey: CURVE_KEY, venuePoolKey: CURVE_KEY }, { interval: "1m" }, reply), CursorError);
   assert.deepEqual(seen, []);
+});
+
+test("a coin's candle page keeps true OHLC and integer volume, and refuses a malformed candle, interval or order", () => {
+  const coinType = `0x${"2".repeat(64)}::coin::A`;
+  const page = candleFixtureBody("curve", "live", { interval: "1m" }, Date.now());
+  const wire = { ...page, provenance: { ...(page.provenance as object), network: "mainnet" } };
+  const rows = page.candles as object[];
+  const [first] = parseCoinCandlePage(coinType, "1m", wire).candles;
+  assert.deepEqual([first!.open, first!.high, first!.volumeQuote], ["0.0025", "0.0026", 5_000_000_000n]);
+  for (const change of [{ high: "0.0001" }, { trades: 0 }, { volume_quote: "2.5" }, { interval: "1s" }]) {
+    assert.throws(() => parseCoinCandlePage(coinType, "1m", { ...wire, candles: [{ ...rows[0], ...change }] }), JSON.stringify(change));
+  }
+  // Each candle still opens where the last one closed, so only the times are wrong; then only the prices are.
+  const [one, two] = rows as Record<string, unknown>[];
+  assert.doesNotThrow(() => parseCoinCandlePage(coinType, "1m", { ...wire, candles: [one, two] }));
+  for (const second of [{ ...two, bucket_start: one!.bucket_start }, { ...two, open: one!.low }]) {
+    assert.throws(() => parseCoinCandlePage(coinType, "1m", { ...wire, candles: [one, second] }), JSON.stringify(second));
+  }
 });

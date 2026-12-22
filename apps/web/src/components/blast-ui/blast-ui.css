@@ -758,25 +758,18 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 
 /*
  * Shared controls consume semantic app tokens; features may scope their approved accent.
- * The action is the same Blast pink in both themes with white text: the light fill runs
- * #dc2275 → #d61b70 (4.6:1 → 4.9:1); the dark fill is the System board's #e3307f → #d1196b,
- * at least 4.6:1 behind the label's middle band (4.2:1 only at the very top edge). Dark
- * mode presses to a deeper pink (#bf1463, 6.0:1) rather than the brighter `--pink-press`,
- * which would drop white text below 4.5:1. The action's shadow is its lit top edge
- * (`--control-action-inset`) plus a glow (`--control-action-glow`) that the Button sizes
- * scale; `--control-action-shadow` is the 40px control's (System board: 0 10px 24px -12px).
+ * The primary action is one flat fill, the palette's accent (Jose, 2026-11-14: no gradient). `--action-fill` and the
+ * other `--action-*` tokens are stated once, with the palettes below, so a control cannot have a second look on a
+ * page that skipped them. The action's shadow is its lit top edge (`--control-action-inset`) plus a glow
+ * (`--control-action-glow`) that the Button sizes scale; `--control-action-shadow` is the 40px control's.
  */
 [data-blast-ui] {
-  --action:var(--pink-ink);
-  --action-fill:linear-gradient(180deg,#dc2275,var(--pink-ink));
-  --action-press:var(--pink-press);
   /* The rail's Launch pill: a quiet tint whose plus carries the pink; hover adds a faint pink ring. */
   --rail-action-bg:rgba(var(--tint-rgb),.06);
   --rail-action-bg-hover:rgba(var(--tint-rgb),.11);
   --rail-action-bg-press:rgba(var(--tint-rgb),.05);
   --rail-action-edge:inset 0 0 0 1px rgba(var(--tint-rgb),.08);
   --rail-action-ring:inset 0 0 0 1px color-mix(in srgb,var(--pink-accent) 35%,transparent);
-  --on-action:var(--on-pink);
   --focus-color:var(--ink);
   --control-surface:var(--card);
   --control-hover:var(--raised);
@@ -784,7 +777,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --control-highlight:rgba(255,255,255,.7);
   --control-shadow:inset 0 0 0 1px var(--control-edge),inset 0 1px 0 var(--control-highlight),0 1px 0.125rem rgba(15,14,19,.05);
   --control-action-inset:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(15,14,19,.06);
-  --control-action-glow:rgba(214,27,112,.55);
   --control-action-shadow:var(--control-action-inset),0 0.625rem 1.5rem -0.75rem var(--control-action-glow);
   --control-field:var(--raised);
   --control-field-boundary:#8e8e93;
@@ -792,9 +784,9 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 }
 
 @media (prefers-color-scheme:dark) {
- [data-blast-ui]:not([data-theme="light"]) { --action:var(--pink-ink); --action-fill:linear-gradient(180deg,#e3307f,#d1196b); --control-action-inset:inset 0 1px 0 rgba(255,255,255,.22); --control-action-glow:rgba(230,40,120,.8); --action-press:#bf1463; --on-action:#ffffff; --control-surface:rgba(255,255,255,.06); --control-hover:rgba(255,255,255,.1); --control-edge:rgba(255,255,255,.07); --control-highlight:rgba(255,255,255,.045); --control-field:rgba(255,255,255,.035); --control-field-boundary:#6e6e76; }
+ [data-blast-ui]:not([data-theme="light"]) { --control-action-inset:inset 0 1px 0 rgba(255,255,255,.22); --control-surface:rgba(255,255,255,.06); --control-hover:rgba(255,255,255,.1); --control-edge:rgba(255,255,255,.07); --control-highlight:rgba(255,255,255,.045); --control-field:rgba(255,255,255,.035); --control-field-boundary:#6e6e76; }
 }
-[data-blast-ui][data-theme="dark"] { --action:var(--pink-ink); --action-fill:linear-gradient(180deg,#e3307f,#d1196b); --control-action-inset:inset 0 1px 0 rgba(255,255,255,.22); --control-action-glow:rgba(230,40,120,.8); --action-press:#bf1463; --on-action:#ffffff; --control-surface:rgba(255,255,255,.06); --control-hover:rgba(255,255,255,.1); --control-edge:rgba(255,255,255,.07); --control-highlight:rgba(255,255,255,.045); --control-field:rgba(255,255,255,.035); --control-field-boundary:#6e6e76; }
+[data-blast-ui][data-theme="dark"] { --control-action-inset:inset 0 1px 0 rgba(255,255,255,.22); --control-surface:rgba(255,255,255,.06); --control-hover:rgba(255,255,255,.1); --control-edge:rgba(255,255,255,.07); --control-highlight:rgba(255,255,255,.045); --control-field:rgba(255,255,255,.035); --control-field-boundary:#6e6e76; }
 @media (prefers-contrast:more) {
  [data-blast-ui][data-blast-ui] { --control-edge:var(--muted); --control-field-edge:inset 0 0 0 1px var(--muted); }
 }
@@ -1394,16 +1386,17 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --c-selection: #29292f;
 }
 
-/* Home palette tokens from the approved Home artifact. Scoped to the active route, including portals. */
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="dracula"], :has([data-home-palette="dracula"])),
-[data-blast-ui][data-initial-palette="dracula"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+/*
+ * The palettes, from the approved Home artifact. Every page root names one in `data-applied-palette`: Blast by default,
+ * then the stored choice before the first paint (`bootShellPrefs`). The base tokens above are only what palettes share,
+ * so a root without the attribute is not a Blast screen (theme-roots.test.ts).
+ */
+[data-blast-ui][data-blast-ui][data-applied-palette="dracula"] {
   --pink: #bd93f9;
   --on-pink: #1e1f29;
   --pink-ink: #bd93f9;
   --pink-text: color-mix(in srgb,var(--pink) 78%,white);
   --pink-line: rgba(189,147,249,.33);
-  --up: #67e2a8;
-  --down: #ff8795;
   --bg: #1e1f29;
   --bg-rgb: 30,31,41;
   --glass-rgb: 48,50,64;
@@ -1417,15 +1410,12 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair: #393b4e;
   --hair-2: #494d65;
 }
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="night-owl"], :has([data-home-palette="night-owl"])),
-[data-blast-ui][data-initial-palette="night-owl"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+[data-blast-ui][data-blast-ui][data-applied-palette="night-owl"] {
   --pink: #82d9fa;
   --on-pink: #011627;
   --pink-ink: #82d9fa;
   --pink-text: color-mix(in srgb,var(--pink) 78%,white);
   --pink-line: rgba(130,217,250,.33);
-  --up: #67e2a8;
-  --down: #ff8795;
   --bg: #011627;
   --bg-rgb: 1,22,39;
   --glass-rgb: 12,41,67;
@@ -1439,15 +1429,12 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair: #12334f;
   --hair-2: #224969;
 }
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="cobalt2"], :has([data-home-palette="cobalt2"])),
-[data-blast-ui][data-initial-palette="cobalt2"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+[data-blast-ui][data-blast-ui][data-applied-palette="cobalt2"] {
   --pink: #ffc600;
   --on-pink: #122738;
   --pink-ink: #ffc600;
   --pink-text: color-mix(in srgb,var(--pink) 78%,white);
   --pink-line: rgba(255,198,0,.33);
-  --up: #67e2a8;
-  --down: #ff8795;
   --bg: #122738;
   --bg-rgb: 18,39,56;
   --glass-rgb: 27,61,86;
@@ -1461,15 +1448,12 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair: #1f4662;
   --hair-2: #2b5877;
 }
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="tokyo-night"], :has([data-home-palette="tokyo-night"])),
-[data-blast-ui][data-initial-palette="tokyo-night"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+[data-blast-ui][data-blast-ui][data-applied-palette="tokyo-night"] {
   --pink: #829fff;
   --on-pink: #16161e;
   --pink-ink: #829fff;
   --pink-text: color-mix(in srgb,var(--pink) 78%,white);
   --pink-line: rgba(130,159,255,.33);
-  --up: #67e2a8;
-  --down: #ff8795;
   --bg: #16161e;
   --bg-rgb: 22,22,30;
   --glass-rgb: 34,36,54;
@@ -1483,15 +1467,12 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair: #292d43;
   --hair-2: #394263;
 }
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="one-dark"], :has([data-home-palette="one-dark"])),
-[data-blast-ui][data-initial-palette="one-dark"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+[data-blast-ui][data-blast-ui][data-applied-palette="one-dark"] {
   --pink: #e5c07b;
   --on-pink: #21252b;
   --pink-ink: #e5c07b;
   --pink-text: color-mix(in srgb,var(--pink) 78%,white);
   --pink-line: rgba(229,192,123,.33);
-  --up: #67e2a8;
-  --down: #ff8795;
   --bg: #21252b;
   --bg-rgb: 33,37,43;
   --glass-rgb: 44,49,60;
@@ -1505,15 +1486,12 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair: #343a46;
   --hair-2: #464e5f;
 }
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="monokai"], :has([data-home-palette="monokai"])),
-[data-blast-ui][data-initial-palette="monokai"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+[data-blast-ui][data-blast-ui][data-applied-palette="monokai"] {
   --pink: #a6e22e;
   --on-pink: #1e1f1b;
   --pink-ink: #a6e22e;
   --pink-text: color-mix(in srgb,var(--pink) 78%,white);
   --pink-line: rgba(166,226,46,.33);
-  --up: #67e2a8;
-  --down: #ff8795;
   --bg: #1e1f1b;
   --bg-rgb: 30,31,27;
   --glass-rgb: 48,49,43;
@@ -1527,15 +1505,12 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair: #383a32;
   --hair-2: #4b4d43;
 }
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="solarized-dark"], :has([data-home-palette="solarized-dark"])),
-[data-blast-ui][data-initial-palette="solarized-dark"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+[data-blast-ui][data-blast-ui][data-applied-palette="solarized-dark"] {
   --pink: #40c2b9;
   --on-pink: #002b36;
   --pink-ink: #40c2b9;
   --pink-text: color-mix(in srgb,var(--pink) 78%,white);
   --pink-line: rgba(64,194,185,.33);
-  --up: #67e2a8;
-  --down: #ff8795;
   --bg: #002b36;
   --bg-rgb: 0,43,54;
   --glass-rgb: 11,62,75;
@@ -1549,15 +1524,12 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair: #104654;
   --hair-2: #205866;
 }
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="ember"], :has([data-home-palette="ember"])),
-[data-blast-ui][data-initial-palette="ember"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+[data-blast-ui][data-blast-ui][data-applied-palette="ember"] {
   --pink: #ffab73;
   --on-pink: #151210;
   --pink-ink: #ffab73;
   --pink-text: color-mix(in srgb,var(--pink) 78%,white);
   --pink-line: rgba(255,171,115,.33);
-  --up: #67e2a8;
-  --down: #ff8795;
   --bg: #151210;
   --bg-rgb: 21,18,16;
   --glass-rgb: 41,35,32;
@@ -1571,8 +1543,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair: #332c29;
   --hair-2: #463b35;
 }
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="daylight"], :has([data-home-palette="daylight"])),
-[data-blast-ui][data-initial-palette="daylight"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+[data-blast-ui][data-blast-ui][data-applied-palette="daylight"] {
   --pink: #3b55c6;
   --on-pink: #ffffff;
   --pink-ink: #3b55c6;
@@ -1609,8 +1580,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 [data-swatch="solarized-dark"] { --scale-1: #153a37; --scale-2: #29706b; --scale-3: #3baca4; --scale-4: #96ded7; }
 [data-swatch="ember"] { --scale-1: #432d1e; --scale-2: #82583c; --scale-3: #c8875c; --scale-4: #ffab73; }
 
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="blast"], :has([data-home-palette="blast"])),
-[data-blast-ui]:is([data-initial-palette="blast"], [data-theme="dark"]:not([data-initial-palette])):is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+[data-blast-ui][data-blast-ui][data-applied-palette="blast"] {
   --picker-accent: #ff4c98;
   --picker-on-accent: #08090c;
   --home-accent: #c11665;
@@ -1668,8 +1638,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   }
 }
 
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="sui"], :has([data-home-palette="sui"])),
-[data-blast-ui][data-initial-palette="sui"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+[data-blast-ui][data-blast-ui][data-applied-palette="sui"] {
   --picker-accent: #52aaff;
   --picker-on-accent: #08090c;
   --picker-panel: #131518;
@@ -1694,8 +1663,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
 }
 
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="solana"], :has([data-home-palette="solana"])),
-[data-blast-ui][data-initial-palette="solana"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+[data-blast-ui][data-blast-ui][data-applied-palette="solana"] {
   --picker-accent: #b380ff;
   --picker-on-accent: #08090c;
   --picker-panel: #15131b;
@@ -1722,8 +1690,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   & nav [aria-current="page"] svg { color: #14f195; }
 }
 
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="bitcoin"], :has([data-home-palette="bitcoin"])),
-[data-blast-ui][data-initial-palette="bitcoin"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+[data-blast-ui][data-blast-ui][data-applied-palette="bitcoin"] {
   --picker-accent: #a74b00;
   --picker-on-accent: #ffffff;
   --picker-panel: #ffffff;
@@ -1826,7 +1793,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 [data-blast-ui][data-applied-palette] :is(.am, .m-pm).k-glass-thick .k-av span { color: var(--ink); }
 
 /* All accent controls, including ported kit controls, inherit the active palette. */
-[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) {
+[data-blast-ui][data-applied-palette] {
   --home-accent: var(--pink-ink);
   --control-action-glow: color-mix(in srgb, var(--home-accent) 35%, transparent);
   --action: var(--home-accent);
@@ -1840,42 +1807,36 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --pink-press: color-mix(in srgb, var(--home-accent) 90%, var(--ink));
   --pink-glow-22: color-mix(in srgb, var(--home-accent) 22%, transparent);
   --pink-glow-35: color-mix(in srgb, var(--home-accent) 35%, transparent);
-  --c-bg-rgb: var(--bg-rgb);
-  --c-pink-ink: var(--home-accent);
-  --c-pink-text: var(--pink-text);
-  --c-pink-line: var(--pink-line);
 }
-/* An action that cannot be pressed takes the kit's grey. A busy or finished one keeps the accent, as does Sign in while the session is read. */
-[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) .k-btn.pri:not(:where(:is(:disabled, [aria-disabled="true"]):not([aria-busy="true"], .is-ok, [data-header-sign-in]))),
-[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) [data-header-sign-in] {
-  background: var(--home-accent);
-  color: var(--home-on-accent);
+/* Working, done, and Sign in while the session is read are not refusals: they keep the accent, not the kit's disabled grey. */
+[data-blast-ui][data-applied-palette] :is(.k-btn.pri:is([aria-busy="true"], .is-ok), [data-header-sign-in]) {
+  background: var(--action-fill);
+  color: var(--on-action);
 }
-[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) .k-btn.pri .k-key { color:inherit; }
 
-[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) :is([data-header-sign-in], [data-header-launch], .k-btn.pri):focus-visible {
+[data-blast-ui][data-applied-palette] :is([data-header-sign-in], [data-header-launch], .k-btn.pri):focus-visible {
   outline: 0.125rem solid var(--focus-color);
   outline-offset: 0.125rem;
 }
-[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) :is([data-header-sign-in], .k-btn.pri, [data-header-launch]):active {
+[data-blast-ui][data-applied-palette] :is([data-header-sign-in], .k-btn.pri, [data-header-launch]):active {
   filter: brightness(.94);
 }
-[data-blast-ui]:is([data-applied-palette]:not([data-applied-palette="blast"]), :has([data-home-palette]:not([data-home-palette="blast"]))) .lr-rsvg:not([data-t="4"]) .fl {
+[data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) .lr-rsvg:not([data-t="4"]) .fl {
   stroke: var(--home-accent);
   animation-name: none;
   filter: none;
 }
-[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) header a[aria-label="Blast home"] svg path {
+[data-blast-ui][data-applied-palette] header a[aria-label="Blast home"] svg path {
   fill: var(--pink);
 }
-[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) .k-vb {
+[data-blast-ui][data-applied-palette] .k-vb {
   background-color: var(--picker-accent);
 }
 
-[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) .tab-ln-c {
+[data-blast-ui][data-applied-palette] .tab-ln-c {
   box-shadow: var(--control-action-inset), 0 0 0 0.25rem var(--bg), 0 0.625rem 1.375rem -0.5rem var(--control-action-glow);
 }
-[data-blast-ui]:is([data-applied-palette]:not([data-applied-palette="blast"]), :has([data-home-palette]:not([data-home-palette="blast"]))) {
+[data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) {
   --thumb: color-mix(in srgb, var(--ink) 12%, var(--card));
   --c-selection: var(--thumb);
   --card-ground: var(--card);
@@ -1900,27 +1861,30 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --home-up-26: color-mix(in srgb,var(--up) 26%,var(--card));
   --home-up-32: color-mix(in srgb,var(--up) 32%,var(--card));
 }
-[data-blast-ui]:is([data-applied-palette]:not([data-applied-palette="blast"]), :has([data-home-palette]:not([data-home-palette="blast"]))) {
+[data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) {
   --toolbar-well: var(--raised);
   --seg-edge: var(--hair);
   --toolbar-field-edge: var(--hair-2);
 }
 
 /* Keep signed market moves legible in both the kit and Home rows. */
-[data-blast-ui][data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) {
+[data-blast-ui][data-blast-ui][data-applied-palette] {
   --up: #58e5aa;
   --down: #ff899b;
   --c-up: var(--up);
   --c-down: var(--down);
+  /* The kit's own names for these. They sit at this weight so the palette wins whichever sheet loads last. */
+  --c-bg-rgb: var(--bg-rgb);
+  --c-pink-ink: var(--home-accent);
+  --c-pink-text: var(--pink-text);
+  --c-pink-line: var(--pink-line);
 }
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="daylight"], [data-applied-palette="bitcoin"]),
-[data-blast-ui]:is([data-initial-palette="daylight"], [data-initial-palette="bitcoin"]):has([data-home-palette="boot"]) {
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="daylight"], [data-applied-palette="bitcoin"]) {
   --up: #046a43;
   --down: #b81d3e;
 }
 
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="ethereum"], :has([data-home-palette="ethereum"])),
-[data-blast-ui][data-initial-palette="ethereum"]:is([data-applied-palette="boot"], :has([data-home-palette="boot"])) {
+[data-blast-ui][data-blast-ui][data-applied-palette="ethereum"] {
   --picker-accent: #233fbe;
   --picker-on-accent: #ffffff;
   --picker-panel: #f3f4ff;
@@ -1955,8 +1919,4 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   & span[data-ring]:not([data-gold]) { --ring: var(--pink-text); }
 }
 
-[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) .tab-ln-c {
-  background: var(--home-accent);
-  color: var(--home-on-accent);
-}
-[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) .tab-ln-c svg { color: inherit; }
+[data-blast-ui][data-applied-palette] .tab-ln-c svg { color: inherit; }

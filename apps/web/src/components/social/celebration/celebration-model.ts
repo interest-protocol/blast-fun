@@ -5,20 +5,11 @@ import type { FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import { PRESALES_PATH } from "#web/components/blast-ui/nav.ts";
 
 import { presaleHref } from "../feed-ui/shell-bridge-model";
-import { blastModeCovering } from "../blast-mode/live/mode-cover";
 
 /**
  * Live presale notices: lifecycle changes, concise copy, and device memory.
  * Pure, so every rule is tested once.
  */
-
-/**
- * Whether the page's own celebration may play now. Not while Blast mode
- * covers the page: the mode already announces its own moves.
- */
-export function pageCelebrates(): boolean {
-  return !blastModeCovering();
-}
 
 /** Lifecycles that mean "closed funded" (a funded sale may already have migrated by the next read). */
 const FUNDED = new Set(["funded", "migrated"]);

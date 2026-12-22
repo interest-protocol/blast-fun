@@ -11,6 +11,9 @@ UI pass recorded the gaps; a separate backend worker builds the reads, the
 contracts and the infrastructure, and wires each field into the redesigned
 components once the redesign PR has merged.
 
+The Blast mode screens named here were removed on 2026-12-22. Their backend
+reads remain.
+
 Status values:
 - **gap**: confirmed missing; the UI omits the element.
 - **building**: the read is being built; the UI still omits the element.
