@@ -77,7 +77,7 @@ import { useSwapCompetitions } from "../competitions/swap-competitions.ts";
 import { SwapCompetitionNotice } from "../competitions/SwapCompetitionNotice.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
-import { FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
+import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { useWalletCoinBalance, type WalletCoinBalance } from "./use-wallet-coin-balance";
 import { useOtherWalletFunds, WalletFundingSwitch } from "./WalletFundingSwitch";
 import type { WalletActionDraft } from "./wallet-action-draft";
@@ -1087,8 +1087,8 @@ function WithdrawDestination({ id, to, locked, bad, message, onChange, onResolve
   return (
     <div className={styles.field}>
       <label htmlFor={`${id}-to`}>To</label>
-      <div className={styles.input}>
-        <input
+      <FieldBox element="div">
+        <FieldBoxInput
           aria-describedby={`${id}-msg`}
           aria-invalid={badAddress || undefined}
           autoCapitalize="off"
@@ -1105,7 +1105,7 @@ function WithdrawDestination({ id, to, locked, bad, message, onChange, onResolve
           spellCheck={false}
           value={to}
         />
-      </div>
+      </FieldBox>
       <span aria-live="polite" className={clsx(styles.msg, badAddress && styles.bad)} id={`${id}-msg`}>
         <WithdrawAddressMessage destination={destination} fallback={message} />
       </span>

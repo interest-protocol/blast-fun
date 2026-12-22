@@ -18,10 +18,10 @@
   gap: 0.8125rem;
 }
 
-.readNotice { display: grid; gap: 0.875rem; padding: 1.25rem; border: 1px solid var(--hair); border-radius: var(--r-sm); background: var(--field); }
+.readNotice { display: grid; gap: 0.875rem; padding: 1.25rem; border: 1px solid var(--hair); border-radius: var(--r-sm); background: var(--raised); }
 .readNotice p { margin: 0; color: var(--muted); font-size: 0.875rem; line-height: 1.5; }
 .readNotice button { justify-self: start; }
-.paymentNotice { display: grid; gap: 0.5rem; padding: 0.75rem; border-radius: var(--r-sm); background: var(--field); }
+.paymentNotice { display: grid; gap: 0.5rem; padding: 0.75rem; border-radius: var(--r-sm); background: var(--raised); }
 .paymentNotice p { margin: 0; font-size: 0.8125rem; color: var(--muted); line-height: 1.5; }
 .paymentNotice button { justify-self: start; }
 
@@ -127,26 +127,7 @@
 }
 .counter { font-variant-numeric: tabular-nums; } /* the label's ink, as the gate's `.counter` */
 .near { color: var(--warn); }
-.whybox textarea {
-  min-height: 3.4375rem;
-  padding: 0.75rem 0.875rem;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--hair);
-  font: inherit;
-  font-size: 0.9375rem;
-  line-height: 1.45;
-  color: var(--ink);
-  resize: none;
-}
-.whybox textarea::placeholder { color: var(--faint); }
-.whybox textarea:focus-visible {
-  outline: none;
-  box-shadow: var(--field-focus);
-}
-.whyErr textarea { box-shadow: inset 0 0 0 1px var(--down); }
-.whyErr textarea:focus-visible { box-shadow: inset 0 0 0 0.125rem var(--down); }
+.whybox textarea { min-height: 3.5rem; }
 /* Empty, it still takes the box's 6 px gap, as the gate's `.whybox .hint` does. */
 .hint {
   font-size: 0.75rem;
