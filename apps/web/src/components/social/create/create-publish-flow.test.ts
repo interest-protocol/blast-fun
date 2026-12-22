@@ -232,7 +232,7 @@ function fixture(context: TestContext) {
     lose: (step: number) => { lostAt = step; },
     move: (coins: readonly string[], version = "9") => { for (const coin of coins) versions[coin] = version; },
     confirmed,
-    saved: () => JSON.parse([...stored.values()][0]!) as { transactions: Record<string, { bytes: string; digest: string } | undefined>; replaced?: Record<string, string[]> },
+    saved: () => JSON.parse([...stored.values()][0]!) as { transactions: Record<string, { bytes: string; digest: string } | undefined>; replaced?: Record<string, { digest: string }[]> },
     buildFail: (error: Error | undefined) => { buildError = error; },
     omitSponsor: () => { omitSponsorship = true; },
     changeBytes: () => {
@@ -527,8 +527,8 @@ test("a signed step whose fee coin was spent elsewhere asks for a new plan", asy
   assert.equal(flow.requested.length, 4, "the spent coin needs a plan of its own");
   const { transactions: { create_presale: fresh }, replaced } = flow.saved();
   assert.notEqual(fresh!.digest, dead.digest);
-  assert.ok(TransactionDataBuilder.fromBytes(fromBase64(fresh!.bytes)).inputs.some((held) => held.Object?.ImmOrOwnedObject?.version === "9"));
-  assert.deepEqual(replaced, { create_presale: [dead.digest] });
+  assert.ok(TransactionDataBuilder.fromBytes(fromBase64(fresh!.bytes)).inputs.some((held) => held.Object?.ImmOrOwnedObject?.objectId === FEE_COIN && held.Object.ImmOrOwnedObject.version === "9"), "the fee's coin is used at its new version");
+  assert.deepEqual(replaced, { create_presale: [dead] });
   assert.equal(await publishPresale(flow.input), address("5a1e"));
   assert.equal(flow.requested.length, 4);
   assert.deepEqual(flow.executed, [1, 2, 3]);

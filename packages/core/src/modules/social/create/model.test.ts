@@ -476,6 +476,7 @@ test("an allowlist that cannot reach the target is refused, unless limits lift n
   assert.deepEqual(messages({ ...draft, target: 50_001, lift: true }, list).filter((message) => message.startsWith("join:allowlist")), []);
   // 333.4 × 3 is 1,000.1999… as a float, and exactly 1,000.20.
   assert.deepEqual(messages({ ...draft, target: 1_000.2 }, { ...list, max_cap: 333.4, leaf_count: 3 }), []);
+  assert.equal(messages({ ...draft, target: 1_000.02 }, { ...list, max_cap: 333.339999999, leaf_count: 3 }).length, 1, "a cap just under the cent falls short");
 });
 
 test("a USDC list carries over to USDsui and back: the same dollars in the same six decimals", () => {

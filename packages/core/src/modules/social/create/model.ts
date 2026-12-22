@@ -159,8 +159,6 @@ export function pctText(bps: number): string {
 
 const count = (value: number) => value.toLocaleString("en-US");
 
-/** Whether `wallets` at `each` reach `target`, in whole cents: 333.4 × 3 is 1,000.20, not 1,000.1999…. */
-const reaches = (each: number, wallets: number, target: number) => Math.floor(each * 100 + 1e-6) * wallets >= Math.round(target * 100);
 
 const ZERO_ADDRESS = /^0x0{64}$/i;
 
@@ -192,6 +190,12 @@ function ratioOf(text: string): Ratio | null {
   if (!match) return null;
   const fraction = match[2] ?? "";
   return { n: BigInt(match[1] + fraction), d: 10n ** BigInt(fraction.length) };
+}
+
+/** Whether `wallets` at `each` reach `target`, exactly: 333.4 × 3 is 1,000.2, not the float's 1,000.1999…. */
+function reaches(each: number, wallets: number, target: number): boolean {
+  const [cap, goal] = [ratioOf(String(each)), ratioOf(String(target))];
+  return cap !== null && goal !== null && cap.n * BigInt(Math.trunc(wallets)) * goal.d >= goal.n * cap.d;
 }
 
 /** `ratio` rounded half up to a whole number. */

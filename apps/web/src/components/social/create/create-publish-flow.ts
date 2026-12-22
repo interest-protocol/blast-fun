@@ -30,8 +30,8 @@ const checkpointSchema = z.strictObject({
     register_currency: savedTransactionSchema.optional(),
     create_presale: savedTransactionSchema.optional(),
   }),
-  /** Digests of signed steps a new plan replaced. One may still turn out to have run. */
-  replaced: z.partialRecord(z.enum(["publish_coin", "register_currency", "create_presale"]), z.array(z.string())).optional(),
+  /** Signed steps a new plan replaced. One may still turn out to have run. */
+  replaced: z.partialRecord(z.enum(["publish_coin", "register_currency", "create_presale"]), z.array(savedTransactionSchema)).optional(),
 });
 type SavedTransaction = z.infer<typeof savedTransactionSchema>;
 type PublishCheckpoint = z.infer<typeof checkpointSchema>;
@@ -100,8 +100,8 @@ async function createPresale(input: PublishInput): Promise<string> {
     sealed_treasury_cap: { object_id: objectId, version, digest },
     currency,
   });
-  const identity = checkpoint.transactions.create_presale?.presale_package ?? checkpoint.transactions.publish_coin?.presale_package;
-  const presaleType = `${identity?.original_package_id}::blast_presale::Presale<${coin.saleTokenType},`;
+  const originalPackageId = checkpoint.transactions.create_presale?.presale_package?.original_package_id;
+  const presaleType = `${originalPackageId}::blast_presale::Presale<${coin.saleTokenType},`;
   return requireCreatedObject(presale, (type) => normalizeStructTag(type).startsWith(presaleType));
 }
 
@@ -143,7 +143,7 @@ async function confirmPublishStep(
   input.api.signal?.throwIfAborted();
   input.progress(stepLabel(step));
 
-  const existing = await findStep(input.client, checkpoint, step);
+  const existing = await findStep(input, checkpoint, step);
   const saved = checkpoint.transactions[step];
   // The fee's coin was spent elsewhere before this step reached Sui: ask for a fresh plan instead of sending dead bytes again.
   if (saved && !existing && await cannotRun(input.client, saved)) replaceStep(input, checkpoint, step);
@@ -165,23 +165,26 @@ async function confirmPublishStep(
     .exhaustive();
 }
 
-/** The step's transaction on Sui: the saved one, or one a new plan replaced that ran after all. */
-async function findStep(client: ClientWithCoreApi, checkpoint: PublishCheckpoint, step: PublishStep): Promise<TransactionResult | null> {
+/** The step's transaction on Sui: the saved one, or one a new plan replaced that ran after all, which becomes the saved one again. */
+async function findStep(input: PublishInput, checkpoint: PublishCheckpoint, step: PublishStep): Promise<TransactionResult | null> {
   const saved = checkpoint.transactions[step];
-  const found = saved ? await findTransaction(client, saved.digest) : null;
+  const found = saved ? await findTransaction(input.client, saved.digest) : null;
   if (found) return found;
-  for (const digest of checkpoint.replaced?.[step] ?? []) {
-    const earlier = await findTransaction(client, digest);
-    if (earlier?.$kind === "Transaction") return earlier;
+  for (const earlier of checkpoint.replaced?.[step] ?? []) {
+    const ran = await findTransaction(input.client, earlier.digest);
+    if (ran?.$kind !== "Transaction") continue;
+    checkpoint.transactions[step] = earlier;
+    savePublishProgress(input, checkpoint);
+    return ran;
   }
   return null;
 }
 
-/** Sets a signed step aside for a new plan. Its digest stays until the presale is recorded. */
+/** Sets a signed step aside for a new plan. It is kept until the presale is recorded. */
 function replaceStep(input: PublishInput, checkpoint: PublishCheckpoint, step: PublishStep): void {
   const saved = checkpoint.transactions[step];
   if (!saved) return;
-  checkpoint.replaced = { ...checkpoint.replaced, [step]: [...(checkpoint.replaced?.[step] ?? []), saved.digest] };
+  checkpoint.replaced = { ...checkpoint.replaced, [step]: [...(checkpoint.replaced?.[step] ?? []), saved] };
   delete checkpoint.transactions[step];
   savePublishProgress(input, checkpoint);
 }
