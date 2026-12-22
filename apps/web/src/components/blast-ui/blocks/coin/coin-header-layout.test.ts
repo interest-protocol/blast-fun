@@ -13,3 +13,14 @@ test("no width forces the last trade and the position onto the figures' line", (
   });
   assert.deepEqual(forced, []);
 });
+
+/** A card that hides its overflow is a scroller, so the action inside it stops sticking above the bottom bar. */
+test("the trade card clips, so Buy sticks above the bottom bar on a short window", () => {
+  const values = (selector: string, prop: string): string[] => {
+    const found: string[] = [];
+    css.walkRules(selector, (rule) => rule.walkDecls(prop, ({ value }) => { found.push(value); }));
+    return found;
+  };
+  assert.deepEqual(values(".pinZone > .card", "overflow"), ["clip"]);
+  assert.match(values(".pinZone [data-trade-action]", "bottom").join(), /--shell-dock-clearance/);
+});

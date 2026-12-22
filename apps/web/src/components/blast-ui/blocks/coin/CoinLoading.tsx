@@ -45,7 +45,7 @@ export function TradeLoading() {
     <SkeletonBox className={pending.orderType} />
     <SkeletonBox className={pending.pay} />
     <SkeletonBox className={pending.receive} />
-    <SkeletonBox className={pending.submit} />
+    <div className={pending.submit} data-trade-action=""><SkeletonBox className={pending.button} /></div>
   </SkeletonRegion>;
 }
 

@@ -33,7 +33,8 @@
 .direction:nth-child(2) { margin-inline-end: .25rem; }
 .orderType { grid-column: 1 / -1; inline-size: 65%; }
 .pay, .receive, .submit { grid-column: 1 / -1; }
-.submit { grid-row: -2; border-radius: var(--rd-m); }
+.submit { composes: action from "./coin-trade-card.module.css"; grid-row: -2; }
+.button { block-size: 48px; border-radius: var(--rd-m); }
 .action { block-size: 2.75rem; }
 @media (width >= 80rem) {
   .phoneDock { display: none; }

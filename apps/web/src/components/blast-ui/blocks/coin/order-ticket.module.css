@@ -72,8 +72,8 @@
 .close { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-3); }
 /* Free space in the sheet goes above that pair, so its button sits where Market's does. */
 .ticket:has(> * > .close) > .note { margin-block-end: auto; }
-/* While a field is typed in, the dock could cover it above the keyboard, so it scrolls with the form. */
-.ticket:has(input:focus) > :has(> .close) { position: static; }
+/* While a field is typed in, the phone's dock could cover it above the keyboard, so it scrolls with the form. */
+@media (max-width: 760px) { .ticket:has(input:focus) > :has(> .close) { position: static; } }
 .action { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .note, .failure { overflow-wrap: anywhere; margin: 0; font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
 .failure { color: var(--down); }

@@ -348,8 +348,9 @@ export function TradeRail<Input extends TradeInput>({
   const amountAsset = direction === "buy" ? payAsset ?? asset : asset;
   const amount = amountView(session, state, amountAsset, payBalance);
   const phone = usePhoneLayout();
+  const pinned = dockTradePhase(state.phase);
   // On a phone both sides dock the action on the sheet's bottom edge, so switching sides never moves it.
-  const docked = phone && dockTradePhase(state.phase);
+  const docked = phone && pinned;
   const preview = estimate?.(state.input, direction);
   const shownEstimate = reviewedEstimate(state, venue) ?? preview;
   const received = receiveAmount(shownEstimate, asset, direction);
@@ -405,7 +406,7 @@ export function TradeRail<Input extends TradeInput>({
         <HeldNotice hold={!phone}>{paymentHeld}</HeldNotice>
         <CurveCosts id={id} estimate={shownEstimate} asset={asset} direction={direction} rate={rate ?? price ?? null} state={state}
           controller={controller} editable={amount.editable} venue={venue} bonded={bonded} note={payment.details}>
-          <TradeFooter blockedDirection={blockedByOther ? unresolved.direction : undefined} docked={docked}>
+          <TradeFooter blockedDirection={blockedByOther ? unresolved.direction : undefined} docked={docked} pinned={pinned}>
             {action}
           </TradeFooter>
         </CurveCosts>
@@ -459,14 +460,14 @@ function canReviewTrade(ready: boolean, paymentReady: boolean, validAmount: bool
   return ready && paymentReady && validAmount && tradeSettled && hasQuote;
 }
 
-function TradeFooter({ blockedDirection, docked, children }: Readonly<{
-  blockedDirection?: TradeDirection; docked: boolean; children: ReactNode;
+function TradeFooter({ blockedDirection, docked, pinned, children }: Readonly<{
+  blockedDirection?: TradeDirection; docked: boolean; pinned?: boolean; children: ReactNode;
 }>) {
   return <>
     {blockedDirection ? <p role="status" className={styles.note}>
       A {blockedDirection} is unresolved. Open that tab and check its transaction before trading again.
     </p> : null}
-    <TradeDock docked={docked}>{children}</TradeDock>
+    <TradeDock docked={docked} pinned={pinned}>{children}</TradeDock>
   </>;
 }
 

@@ -391,7 +391,23 @@
    */
   @media (max-height: 47.999rem) {
     .pinZone { position: static; max-height: none; overflow: visible; }
-  }}
+  }
+
+  /*
+   * The ticket's action sticks above the bottom bar (`.action` in coin-trade-card.module.css). A clip is not a scroller,
+   * so it sticks to the page on a short screen and to this column on a tall one. The card has faded to the canvas there.
+   */
+  .pinZone > .card { overflow: clip; }
+  .pinZone [data-trade-action] { background: linear-gradient(transparent, var(--bg) .5rem); }
+  /* Tabbing to a field behind the action scrolls it clear, Limit's sentence included. */
+  .pinZone [role="tabpanel"] :is(a, button, input, select, [tabindex]):not([data-trade-action] *) { scroll-margin-block-end: calc(12rem + var(--shell-dock-clearance, 0px)); }
+  @media (max-height: 47.999rem) {
+    .pinZone [data-trade-action] { bottom: calc(var(--shell-dock-clearance, 0px) - .75rem); }
+  }
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+    .pinZone [data-trade-action] { background: var(--card); }
+  }
+}
 /* The route skeleton and the first chart frame share one estimate until the plot is measured. */
 @media (width > 1024px) {
   .page[data-coin-page] .terminalHeader { min-block-size: 9rem; }
