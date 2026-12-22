@@ -33,7 +33,30 @@ test("an unknown address and an unknown coin draw the same 404 inside the app sh
   assert.equal(decideMissionControlRoute("/swap", true, true), "render-not-found");
   assert.equal(decideMissionControlRoute(MISSING_PAGE, true, true), "allow");
   assert.match(source(`./(app)/(social)${MISSING_PAGE}/page.tsx`), /notFound\(\)/);
-  for (const boundary of ["./(app)/(social)/not-found.tsx", "./(app)/presale/(sales)/not-found.tsx", "./presale/(tools)/not-found.tsx"]) {
-    assert.match(source(boundary), /<SocialNotFound \/>/, boundary);
+  assert.match(source("./(app)/(social)/not-found.tsx"), /<SocialNotFound \/>/);
+});
+
+test("a presale 404 has a page around it whether the app shell is on or off", async () => {
+  const social = process.env.BLAST_SOCIAL_ENABLED;
+  const [{ default: Sales }, { default: Tools }, { PublicPage }] = await Promise.all([
+    import("./(app)/presale/(sales)/not-found.tsx"), import("./presale/(tools)/not-found.tsx"), import("#web/components/PublicPage.tsx"),
+  ]);
+  // The layout itself is read, not run: importing it loads the whole app.
+  assert.match(source("./(app)/layout.tsx"), /if \(!social\) \{\s*return <PublicPage nonce=\{nonce\}>\{children\}<\/PublicPage>;/);
+  try {
+    for (const NotFoundPage of [Sales, Tools]) {
+      process.env.BLAST_SOCIAL_ENABLED = "false";
+      const off = renderToStaticMarkup(<PublicPage nonce={null}>{await NotFoundPage()}</PublicPage>);
+      assert.match(off, /data-applied-palette="blast"/);
+      assert.match(off, /<main>[\s\S]*Off the board/);
+      assert.doesNotMatch(off, /href="\/launch"/, "Launch does not exist while the shell is off");
+      process.env.BLAST_SOCIAL_ENABLED = "true";
+      const on = renderToStaticMarkup(await NotFoundPage());
+      assert.doesNotMatch(on, /<main/, "the shell owns the landmark");
+      assert.match(on, /href="\/launch"/);
+    }
+  } finally {
+    if (social === undefined) delete process.env.BLAST_SOCIAL_ENABLED;
+    else process.env.BLAST_SOCIAL_ENABLED = social;
   }
 });

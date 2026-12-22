@@ -370,7 +370,17 @@ for (const frame of ["desktop", "phone"] as const) {
     }
     await page.keyboard.press("Escape");
     await options.first().waitFor({ state: "hidden" });
+    // The first paint after a reload is already the saved theme, and hydration leaves it alone.
+    await page.addInitScript(() => {
+      const seen = new Set<string>();
+      Object.assign(window, { seenPalettes: seen });
+      new MutationObserver(() => {
+        const root = document.querySelector<HTMLElement>("[data-blast-ui]");
+        if (root?.querySelector("header")) seen.add(`${root.dataset.theme} ${root.dataset.appliedPalette}`);
+      }).observe(document, { attributes: true, childList: true, subtree: true });
+    });
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.locator('[data-initial-palette="bitcoin"][data-applied-palette="bitcoin"]').waitFor();
+    await page.locator("html[data-blast-motion]").waitFor({ state: "attached" });
+    assert.deepEqual(await page.evaluate(() => [...(window as unknown as { seenPalettes: Set<string> }).seenPalettes]), ["light bitcoin"]);
   });
 }

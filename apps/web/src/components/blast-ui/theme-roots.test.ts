@@ -4,6 +4,7 @@ import test from "node:test";
 import postcss from "postcss";
 
 import { defaultTheme } from "./default-theme.ts";
+import { HOME_PALETTES } from "./prefs.ts";
 
 const WEB = new URL("../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, WEB), "utf8");
@@ -37,4 +38,38 @@ test("the primary action has one flat fill, stated once", () => {
     });
   }
   assert.deepEqual(fills, ["[data-blast-ui][data-applied-palette]: var(--home-accent)"]);
+});
+
+/** WCAG contrast between two `#rrggbb` colours. */
+function contrast(a: string, b: string): number {
+  const [high, low] = [a, b].map((hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
+    .map((channel) => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
+    .reduce((sum, channel, i) => sum + channel * [.2126, .7152, .0722][i]!, 0)).sort((x, y) => y - x);
+  return (high! + .05) / (low! + .05);
+}
+
+test("in every palette a switch that is on, and the words on a primary button, stand out from the accent", () => {
+  const own = new Map<string, Map<string, string>>();
+  postcss.parse(read("src/components/blast-ui/blast-ui.css")).walkRules((rule) => {
+    for (const selector of rule.selectors) {
+      const palette = /^(?:\[data-blast-ui\])+\[data-applied-palette="([\w-]+)"\]$/.exec(selector)?.[1];
+      if (!palette) continue;
+      const values = own.get(palette) ?? new Map<string, string>();
+      own.set(palette, values);
+      rule.each((node) => { if (node.type === "decl") values.set(node.prop, node.value); });
+    }
+  });
+  const all = [...HOME_PALETTES.dark, ...HOME_PALETTES.light];
+  assert.deepEqual([...own.keys()].sort(), [...all].sort(), "the stylesheet and the picker name the same palettes");
+  for (const palette of all) {
+    const values = own.get(palette)!;
+    const accent = values.get("--home-accent") ?? values.get("--pink-ink");
+    const on = values.get("--home-on-accent") ?? values.get("--on-pink");
+    assert.ok(accent && on, `${palette} names its accent and what sits on it`);
+    assert.ok(contrast(accent, on) >= 4.5, `${palette}: ${on} on ${accent} is ${contrast(accent, on).toFixed(2)}:1`);
+  }
+  const kit = read("src/components/blast-ui/kit/kit.css");
+  const knobs = [...kit.matchAll(/\[aria-checked="true"\]>\.k-sw \.k-th\{([^}]*)translateX\(16px\)/g)].map(([, body]) => body!);
+  assert.equal(knobs.length, 2, "the phone and desktop boards");
+  for (const body of knobs) assert.match(body, /--c-knob:var\(--on-action[,)]/);
 });

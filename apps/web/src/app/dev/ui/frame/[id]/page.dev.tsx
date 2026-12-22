@@ -49,6 +49,8 @@ export default async function CatalogFrame({ params, searchParams }: Props) {
       data-blast-ui=""
       data-applied-palette={theme === "light" ? "daylight" : "blast"}
       data-theme={theme}
+      data-theme-setting={theme}
+      data-catalog-frame=""
     >
       <MotionModeBoot />
       <LibraryProviders nonce={nonce}>

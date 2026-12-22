@@ -4,18 +4,20 @@ import { runInNewContext } from "node:vm";
 
 import {
   DEFAULT_SHELL_PREFS,
+  HOME_PALETTES,
+  homePalette,
   nextTheme,
+  type PrefStorage,
   readShellPrefs,
+  restoreThemeColor,
   SHELL_PREF_KEYS,
   SHELL_PREFS_BOOT_SCRIPT,
   shellPrefAttributes,
-  restoreThemeColor,
   shellPrefsFromAttributes,
   syncThemeColor,
   THEME_COLOR,
   themeLabel,
   writeShellPref,
-  type PrefStorage,
 } from "./prefs.ts";
 
 function memory(entries: Record<string, string> = {}): PrefStorage & { data: Map<string, string> } {
@@ -24,7 +26,7 @@ function memory(entries: Record<string, string> = {}): PrefStorage & { data: Map
 }
 
 /** Runs the serialised boot script against a fake root, as the browser does before the first paint. */
-function boot(storage: PrefStorage | null, width: number, pathname = ""): Map<string, string> {
+function boot(storage: PrefStorage | null, width: number, pathname = "", prefersDark = false): Map<string, string> {
   const attributes = new Map<string, string>([["data-theme", "stale"]]);
   const root = {
     ownerDocument: { location: { pathname } },
@@ -38,7 +40,7 @@ function boot(storage: PrefStorage | null, width: number, pathname = ""): Map<st
       return storage;
     },
   };
-  runInNewContext(SHELL_PREFS_BOOT_SCRIPT, { window, document: { currentScript: { parentElement: root } } });
+  runInNewContext(SHELL_PREFS_BOOT_SCRIPT, { window, document: { currentScript: { parentElement: root } }, matchMedia: () => ({ matches: prefersDark }) });
   return attributes;
 }
 
@@ -65,6 +67,17 @@ test("Home has the saved palette before hydration and chooses dark on a fresh vi
   assert.equal(boot(memory(), 390, "/").get("data-applied-palette"), "blast");
   assert.equal(boot(memory({ "blast.theme": '"light"' }), 390, "/").get("data-applied-palette"), "daylight");
   assert.equal(boot(memory({ "blast.home.palette": "night-owl" }), 1280, "/").get("data-applied-palette"), "night-owl");
+});
+
+test("the first paint and the hydrated page agree on the palette: any saved name, any theme, either system scheme", () => {
+  const saved = [null, "", "retired-palette", "Blast", ...HOME_PALETTES.dark, ...HOME_PALETTES.light];
+  for (const palette of saved) for (const theme of ["dark", "light", "system"]) for (const prefersDark of [true, false]) {
+    const stored = memory({ "blast.theme": JSON.stringify(theme), ...(palette === null ? {} : { "blast.home.palette": palette }) });
+    const dark = theme === "dark" || (theme === "system" && prefersDark);
+    const first = boot(stored, 1440, "/", prefersDark).get("data-applied-palette");
+    assert.equal(first, homePalette(palette, dark), `${palette} ${theme} ${prefersDark}`);
+    assert.ok(HOME_PALETTES[dark ? "dark" : "light"].includes(first!), `${first} suits the theme`);
+  }
 });
 
 test("every app route starts with Home’s palette before hydration", () => {

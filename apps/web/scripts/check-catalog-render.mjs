@@ -288,6 +288,25 @@ async function checkAccountMenu(page, width) {
   await menu.waitFor({ state: 'visible', timeout: 3000 });
 }
 
+/** A frame shows the theme its address names, whatever this browser saved in the app. */
+async function checkFrameTheme(page, id) {
+  if (id !== 'appearance' && id !== 'shell-account') return;
+  try {
+    for (const [theme, palette, other] of [['light', 'daylight', 'dracula'], ['dark', 'blast', 'bitcoin']]) {
+      await page.evaluate(([setting, name]) => {
+        localStorage.setItem('blast.theme', JSON.stringify(setting));
+        localStorage.setItem('blast.home.palette', name);
+      }, [theme === 'light' ? 'dark' : 'light', other]);
+      await page.goto(frameUrl(id, { theme }), { waitUntil: 'domcontentloaded' });
+      await hydrated(page);
+      const root = await page.locator('[data-blast-ui]').first().evaluate(node => [node.dataset.theme, node.dataset.appliedPalette]);
+      if (root.join() !== [theme, palette].join()) throw new Error('The ' + theme + ' frame turned ' + root.join(' '));
+    }
+  } finally {
+    await page.evaluate(() => ['blast.theme', 'blast.home.palette'].forEach(key => localStorage.removeItem(key)));
+  }
+}
+
 async function worker() {
   const page = await browser.newPage({ serviceWorkers: 'block' });
   page.setDefaultTimeout(10000);
@@ -320,6 +339,7 @@ async function worker() {
       await checkPortfolioHeader(page, id);
       await checkToolbarFeedback(page, id);
       await checkModalFocus(page, id);
+      await checkFrameTheme(page, id);
       if (launchStates.has(id)) {
         await checkLaunchStory(page, id);
         await page.goto(frameUrl(id, { theme: 'light' }), { waitUntil: 'domcontentloaded' });

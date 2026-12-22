@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useSyncExternalStore, useState, type ReactNode
 import Image from "next/image";
 import { HelmetMark, SunIcon } from "./Icons.tsx";
 import { CheckIcon } from "./kit/icons.tsx";
-import { LIGHT_HOME_PALETTES } from "./prefs.ts";
+import { HOME_PALETTES, homePalette } from "./prefs.ts";
 import { HomeAppearanceMenu, PaletteName, type Panel } from "./controls.ts";
 import { KitButton } from "./kit/KitButton.tsx";
 import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "./kit/KitDialog.tsx";
@@ -66,12 +66,6 @@ function PaletteOptions({ current, choose }: { current: string; choose: (id: str
   </div>;
 }
 
-function currentPalette(palette: string | null, dark: boolean) {
-  if (palette === null) return "boot";
-  if (LIGHT_HOME_PALETTES.includes(palette) === !dark) return palette;
-  return dark ? "blast" : "daylight";
-}
-
 const key = "blast.home.palette";
 
 function watchPalette(update: () => void) {
@@ -80,11 +74,11 @@ function watchPalette(update: () => void) {
 }
 
 function savedPalette() {
+  // A catalog frame shows the theme its address names, never the reader's own.
+  if (document.querySelector("[data-blast-ui][data-catalog-frame]")) return "blast";
   try {
-    const saved = localStorage.getItem(key);
-    if (saved && paletteNames.has(saved)) return saved;
-  } catch { /* Storage is optional. */ }
-  return "blast";
+    return localStorage.getItem(key) ?? "blast";
+  } catch { return "blast"; /* Storage is optional. */ }
 }
 
 /** The theme picker, and the palette on the page root after hydration (`bootShellPrefs` sets the first one). */
@@ -94,7 +88,7 @@ export function HomeAppearance({ children }: { children: ReactNode }) {
   const [override, setPalette] = useState<string | null>(null);
   const palette = override ?? saved;
   const [panel, setPanel] = useState<Panel | null>(null);
-  const current = currentPalette(palette, dark);
+  const current = palette === null ? "boot" : homePalette(palette, dark);
   useLayoutEffect(() => {
     if (current === "boot") return;
     const root = document.querySelector<HTMLElement>("[data-blast-ui]");
@@ -103,7 +97,7 @@ export function HomeAppearance({ children }: { children: ReactNode }) {
   const choose = (id: string) => {
     setPalette(id);
     try { localStorage.setItem(key, id); } catch { /* Keep the session choice. */ }
-    applyTheme(LIGHT_HOME_PALETTES.includes(id) ? "light" : "dark");
+    applyTheme(HOME_PALETTES.light.includes(id) ? "light" : "dark");
   };
   const phone = usePhoneLayout();
   const content = <PaletteOptions current={current} choose={choose} />;

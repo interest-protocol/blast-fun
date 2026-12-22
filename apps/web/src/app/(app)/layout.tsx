@@ -8,6 +8,7 @@ import { BlastUiRoot } from "#web/components/blast-ui/BlastUiRoot.tsx";
 import { LEGACY_PRESET_COOKIE, parsePresetPrefs, PRESET_PREFS_COOKIE } from "#web/components/blast-ui/preset-prefs.ts";
 import { serverTradeAvailability, type CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { PresaleProviders } from "#web/components/presale/providers/PresaleProviders.tsx";
+import { PublicPage } from "#web/components/PublicPage.tsx";
 import { selectedAccountSession } from "#web/components/social/account-selection.ts";
 import { BridgeProvider } from "#web/components/social/bridge/bridge-context.tsx";
 import { WalletStart } from "#web/components/social/profile/WalletStart.tsx";
@@ -24,17 +25,17 @@ export default async function AppLayout({
   rail,
   banner,
 }: Readonly<{ children: ReactNode; rail: ReactNode; banner: ReactNode }>) {
+  const requestHeaders = await headers();
+  const nonce = requestHeaders.get("x-nonce");
   const { social, trading } = await requestLaunchFlags();
   if (!social) {
-    return children;
+    return <PublicPage nonce={nonce}>{children}</PublicPage>;
   }
 
   const { presale: config, presaleDeployment, bridge, bridgeOut } = webConfig();
   const jar = await cookies();
   // The ⚡ preset rides every page, so the shell reads it; Home's older cookie seeds a reader who has not set it since.
   const preset = parsePresetPrefs(jar.get(PRESET_PREFS_COOKIE)?.value, jar.get(LEGACY_PRESET_COOKIE)?.value);
-  const requestHeaders = await headers();
-  const nonce = requestHeaders.get("x-nonce");
   const initialAccount = await readHeaderSession(
     new Request(`${SITE_ORIGIN}/api/social/me`, { headers: requestHeaders }),
     backendPrivateServerRead,
