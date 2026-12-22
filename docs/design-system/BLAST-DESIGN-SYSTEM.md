@@ -205,6 +205,9 @@ where it stands now.
     `theme-roots.test.ts` fails. `/dev/ui` draws Blast Original for dark and
     Daylight for light.
   - Selection is a neutral thumb or fill.
+  - Never write a palette's accent as a number, see-through ones included: mix
+    it from the token. On a coin's picture or dark glass use the `--on-art-*`
+    colours, because a light theme's own are too deep there.
   - The desktop rail uses the accent for its active icon. The helmet, Launch plus
     and Home’s active tab underline carry the brand accent. Account verification
     uses the ink check. The deployer badge uses a mini pink Blast helmet beside

@@ -106,3 +106,20 @@ test("in every palette the chosen option stands out from its track", () => {
   }
   assert.ok(checked >= 10, `${checked} palettes name both colours`);
 });
+
+// In light themes the bolt on a card's dark Buy was deep blue on black, and a phone card's "17%" was pale pink on white.
+test("what sits on a coin's picture is light in every light theme, and progress takes the theme's colour", () => {
+  const { own } = palettes();
+  const css = read("src/components/blast-ui/blast-ui.css");
+  const light = HOME_PALETTES.light.map((palette) => `[data-applied-palette="${palette}"]`).join(", ");
+  const block = css.slice(css.indexOf(`[data-blast-ui]:is(${light}) {\n  & :is(.gc-img, .lg-qb)`)).split("\n}")[0]!;
+  const lift = /--c-pink-text: color-mix\(in srgb, var\(--home-accent\) (\d+)%, white\)/.exec(block);
+  assert.ok(lift, "every light theme lifts the bolt");
+  assert.match(block, /& \.gc-img \{ --c-up: var\(--on-art-up\); --c-down: var\(--on-art-down\); \}/);
+  for (const palette of HOME_PALETTES.light) {
+    const values = own.get(palette)!;
+    const bolt = mix((values.get("--home-accent") ?? values.get("--pink-ink"))!, Number(lift[1]) / 100, "#ffffff");
+    assert.ok(contrast(bolt, "#0a0a0d") >= 4.5, `${palette}: ${bolt}`);
+  }
+  assert.deepEqual(css.match(/.*data-ring.*--ring.*/g), ['[data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) span[data-ring]:not([data-gold]) { --ring: var(--pink-text); }']);
+});

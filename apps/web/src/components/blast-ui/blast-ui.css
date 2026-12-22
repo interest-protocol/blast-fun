@@ -1749,6 +1749,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   animation-name: none;
   filter: none;
 }
+/* The phone card writes the same progress as a figure and a bar. Its grey to pink steps are Blast's own, and too pale to read on a light card. */
+[data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) span[data-ring]:not([data-gold]) { --ring: var(--pink-text); }
 [data-blast-ui][data-applied-palette] header a[aria-label="Blast home"] svg path {
   fill: var(--pink);
 }
@@ -1807,6 +1809,12 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --down: #b81d3e;
 }
 
+/* The Buy on a coin's picture is dark glass in every theme, and so is the desktop picture under its price line.
+   A light palette's own colours are too deep for either. */
+[data-blast-ui]:is([data-applied-palette="daylight"], [data-applied-palette="ethereum"], [data-applied-palette="bitcoin"]) {
+  & :is(.gc-img, .lg-qb) { --c-pink-text: color-mix(in srgb, var(--home-accent) 45%, white); }
+  & .gc-img { --c-up: var(--on-art-up); --c-down: var(--on-art-down); }
+}
 [data-blast-ui][data-blast-ui][data-applied-palette="ethereum"] {
   --picker-accent: #233fbe;
   --picker-on-accent: #ffffff;
@@ -1839,7 +1847,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --down: #a01138;
 
   & .lane-col h3 { color: #21399d; }
-  & span[data-ring]:not([data-gold]) { --ring: var(--pink-text); }
 }
 
 [data-blast-ui][data-applied-palette] .tab-ln-c svg { color: inherit; }
