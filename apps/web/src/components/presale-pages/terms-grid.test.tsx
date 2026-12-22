@@ -137,7 +137,7 @@ test("buyers paid in full at claim get a Terms row; a schedule, or terms that co
     const html = render(detail);
     return { card: cards(html).some(({ title }) => title === "Buyer vesting"), row: termsRows(html).find((row) => row.startsWith("Buyer vesting")) ?? null };
   };
-  const vesting = (buyer_vesting: { cliff_ms: string; duration_ms: string } | null): SocialPresaleDetail => ({ ...mrdn, terms: { ...mrdn.terms!, buyer_vesting }, buyer_vesting: null });
+  const vesting = (buyer_vesting: { cliff_ms: string; duration_ms: string } | null): SocialPresaleDetail => ({ ...mrdn, terms: { ...mrdn.terms!, buyer_vesting }, buyer_vesting: undefined });
   assert.deepEqual(read(vesting(null)), { card: false, row: "Buyer vesting: None, paid in full at claim" });
   assert.deepEqual(read(vesting({ cliff_ms: "0", duration_ms: "604800000" })), { card: true, row: null });
   assert.deepEqual(read({ ...mrdn, terms: null }), { card: true, row: null });

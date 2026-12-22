@@ -22,8 +22,8 @@ test("a sale with no whitelist is open to everyone at the per-wallet range, with
 test("an open sale with one fixed amount per wallet names it once, in the raise coin and in tokens", () => {
   const detail = fixtureDetail("sabl");
   const sale = { ...detail.presale, wallet_cap_atoms: detail.presale.min_commitment_atoms, wallet_cap_usd: detail.presale.min_commitment_usd };
-  assert.deepEqual(saleAccess({ ...detail, presale: sale }, { viewer: "signed_out", wallet: null, leaf: undefined }), { kind: "open", range: "25\u00a0USDC", tokens: "≈\u00a025,000\u00a0SABL" });
-  const close = saleAccess({ ...detail, presale: { ...sale, wallet_cap_atoms: "25400000", wallet_cap_usd: "25.40" } }, { viewer: "signed_out", wallet: null, leaf: undefined });
+  assert.deepEqual(saleAccess({ ...detail, presale: sale }, { viewer: "signed_out", wallet: undefined, leaf: undefined }), { kind: "open", range: "25\u00a0USDC", tokens: "≈\u00a025,000\u00a0SABL" });
+  const close = saleAccess({ ...detail, presale: { ...sale, wallet_cap_atoms: "25400000", wallet_cap_usd: "25.40" } }, { viewer: "signed_out", wallet: undefined, leaf: undefined });
   assert.deepEqual(close, { kind: "open", range: "25\u00a0USDC to 25.40\u00a0USDC", tokens: "≈\u00a025,000 to 25,400\u00a0SABL" }, "limits that round alike stay apart");
 });
 
