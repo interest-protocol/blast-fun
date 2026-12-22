@@ -1,3 +1,4 @@
+import { errorLabel, recordMetric } from "@blast/core/lib/metrics.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
@@ -8,6 +9,8 @@ import { coinTypeName, wireIconUrl, wireText } from "@blast/core/modules/social/
 import { CORE_COINS, coinNameMatches, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { readTradeCoins, TRADE_PRICES_SQL } from "./coins.ts";
 import { BLAST_LAUNCH_COINS, TEST_SUI_COIN_TYPES_SQL, TEST_SUI_LAUNCH_TYPES } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
+import { readDexVolumes } from "@blast/server/modules/social/home/dex-volume.ts";
+import { readHomeBounds } from "@blast/server/modules/social/home/sql.ts";
 import { postQuantumCoinSql, verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
@@ -36,7 +39,8 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  * view; about two thousand rows at launch scale) joined to `prices` by its
  * key, ordered by `(sale_symbol's first 32 code points, presale_id)` in the C collation and paged by
  * keyset. A search's first page adds one price read for the ecosystem coins it
- * names. Global Search also looks up curve launches by name and ticker. Exact canonical
+ * names. Global Search also looks up curve launches by name and ticker, and orders what it
+ * found by 24-hour volume (`searchOrder`), which adds the watermark and one volume read. Exact canonical
  * lookups also accept the quote reader's indexed wallet coins.
  * Nothing personal: the answer is the same for every caller.
  */
@@ -101,23 +105,30 @@ type CoinRow = Readonly<{
   verified_team: boolean;
 }>;
 
-/** Public curve matches, ordered by exact match, team verification and prefix. */
-const TRADE_LAUNCH_SEARCH_SQL = `
-  SELECT c.coin_type, c.launch_id, c.name, c.symbol, c.icon_url, c.decimals, trust.coin_type IS NOT NULL AS verified_team,
-    ${postQuantumCoinSql("c.coin_type")} AS post_quantum
+/**
+ * Ours: the most launches one search ranks by volume, so a one-letter search stays one bounded read. Past it the
+ * best text matches stay, then the newest.
+ */
+const LAUNCH_MATCHES_MAX = 300;
+
+/** Public curve matches, ordered by exact match, team verification and prefix. Equal matches read oldest first, so an original leads its copies. */
+export const TRADE_LAUNCH_SEARCH_SQL = `
+  SELECT * FROM (SELECT c.coin_type, c.launch_id, c.name, c.symbol, c.icon_url, c.decimals, trust.coin_type IS NOT NULL AS verified_team,
+    ${postQuantumCoinSql("c.coin_type")} AS post_quantum, origin.created_checkpoint,
+    (lower(c.symbol) = $1 OR lower(coalesce(c.name, '')) = $1) AS exact,
+    (c.symbol ILIKE $3 ESCAPE '\\' OR coalesce(c.name, '') ILIKE $3 ESCAPE '\\') AS prefix
   FROM ${BLAST_LAUNCH_COINS} c
   LEFT JOIN social_coin_trust trust ON trust.coin_type = c.coin_type
+  LEFT JOIN chain_read_v1.pools origin ON origin.pool_key = 'blast_curve:' || c.launch_id
   WHERE c.launch_id IS NOT NULL
     AND c.coin_type NOT IN (${TEST_SUI_COIN_TYPES_SQL})
     AND coalesce(c.quote_type NOT IN (${TEST_SUI_COIN_TYPES_SQL}), true)
     AND (c.symbol ILIKE $2 ESCAPE '\\' OR c.name ILIKE $2 ESCAPE '\\'
       OR ($5::boolean AND (c.coin_type ILIKE $2 ESCAPE '\\'
         OR regexp_replace(c.coin_type, '0x0+([0-9a-f])', '0x\\1', 'gi') ILIKE $2 ESCAPE '\\')))
-  ORDER BY (lower(c.symbol) = $1 OR lower(coalesce(c.name, '')) = $1) DESC,
-    verified_team DESC,
-    (c.symbol ILIKE $3 ESCAPE '\\' OR coalesce(c.name, '') ILIKE $3 ESCAPE '\\') DESC,
-    c.launch_id
-  LIMIT $4`;
+  ORDER BY exact DESC, verified_team DESC, prefix DESC, origin.created_checkpoint DESC NULLS LAST, c.launch_id
+  LIMIT $4) found
+  ORDER BY exact DESC, verified_team DESC, prefix DESC, created_checkpoint, launch_id`;
 
 type LaunchCoinRow = Readonly<{
   coin_type: string;
@@ -208,40 +219,26 @@ export function wireTradeCoin(coin: SocialTradeCoin): SocialTradeCoin | null {
 export async function readTradeCoinPage(db: ReadableDatabase, query: TradeCoinListQuery, nowMs: number): Promise<SocialTradeCoinPage> {
   const exactType = exactCoinType(query);
   if (exactType !== null && TEST_SUI_COIN_TYPES.includes(exactType)) return { coins: [], next_cursor: null };
-  const text = !query.cursor && !exactType ? query.q : null;
+  if (exactType !== null) return readExactPage(db, query, exactType, nowMs);
+  const text = query.cursor ? null : query.q;
+  const search = query.includeLaunch ? text : null;
   // A search's first page leads with the ecosystem coins it names, at most half the page, so sales still show and the keyset cursor keeps an anchor.
   const ecosystem = text ? ecosystemSearchCoins(text).slice(0, Math.floor(query.limit / 2)) : [];
   const launchLimit = Math.max(1, Math.floor(query.limit / 2));
-  const [{ rows }, prices, launches] = await Promise.all([
-    db.read<CoinRow>(TRADE_COIN_LIST_SQL, [
-      query.q === null ? null : likePattern(query.q),
-      query.cursor?.symbol ?? null,
-      query.cursor?.presaleId ?? null,
-      query.limit + 1, nowMs, query.q?.startsWith("0x") ?? false, query.includeLaunch ? exactType : null,
-    ]),
+  const [rows, prices, launches] = await Promise.all([
+    readSaleRows(db, query, null, nowMs),
     ecosystem.length ? readEcosystemPrices(db, ecosystem.map((coin) => coin.coinType), nowMs) : new Map<string, string>(),
-    text && query.includeLaunch ? readLaunchMatches(db, text, launchLimit) : [],
+    search ? readLaunchMatches(db, search) : [],
   ]);
+  const order = search
+    ? searchOrder(search, await readDayVolumes(db, [...launches.map((row) => row.coin_type), ...rows.map((row) => row.sale_token)], nowMs)) : () => 0;
   // A matching sale keeps a slot so the cursor can resume after it.
   const saleReserve = Math.min(rows.length, 1);
-  const visibleLaunches = launches.slice(0, query.limit - ecosystem.length - saleReserve);
+  const visibleLaunches = launches.toSorted(order)
+    .slice(0, Math.min(launchLimit, query.limit - ecosystem.length - saleReserve)).flatMap((row) => wireLaunchCoin(row) ?? []);
   const saleLimit = query.limit - ecosystem.length - visibleLaunches.length;
   const page = rows.slice(0, saleLimit);
-  const coins = page.flatMap((row) => wireTradeCoin({
-    coin_type: row.sale_token,
-    symbol: row.sale_symbol ?? "",
-    name: row.sale_name ?? "",
-    decimals: Number(row.sale_decimals),
-    icon_url: row.sale_icon_url,
-    usd_price: row.as_of_ms !== null && nowMs - Number(row.as_of_ms) <= PORTFOLIO_PRICE_MAX_AGE_MS ? row.usd_price : null,
-    presale_id: row.presale_id,
-    ...(row.verified_team ? { verified_team: true } : {}),
-    ...(row.in_presale ? { in_presale: true, quote_symbol: row.quote_symbol, quote_type: row.quote_type } : {}),
-  }) ?? []);
-  if (exactType) {
-    const exact = coins.find(coin => coin.coin_type === exactType);
-    return { coins: exact ? [exact] : await readExactTradeCoin(db, exactType, nowMs, query.includeLaunch === true), next_cursor: null };
-  }
+  const coins = page.flatMap((row) => wireSaleCoin(row, nowMs) ?? []);
   const listed = new Set(coins.map((coin) => coin.coin_type));
   const leading = ecosystem.filter((coin) => !listed.has(coin.coinType)).map((coin): SocialTradeCoin => ({
     coin_type: coin.coinType,
@@ -254,21 +251,85 @@ export async function readTradeCoinPage(db: ReadableDatabase, query: TradeCoinLi
   }));
   const last = page[page.length - 1];
   return {
-    coins: [...leading, ...visibleLaunches, ...coins],
+    coins: [...leading, ...[...visibleLaunches, ...coins].sort(order)],
     next_cursor: rows.length > saleLimit && last ? encodeTradeCoinCursor({ symbol: cursorSymbol(last.sale_symbol), presaleId: last.presale_id }) : null,
   };
+}
+
+/** One page of sales and the first of the next, or with `exactType` that coin's own sale. */
+async function readSaleRows(db: ReadableDatabase, query: TradeCoinListQuery, exactType: string | null, nowMs: number): Promise<CoinRow[]> {
+  const { rows } = await db.read<CoinRow>(TRADE_COIN_LIST_SQL, [
+    query.q === null ? null : likePattern(query.q),
+    query.cursor?.symbol ?? null,
+    query.cursor?.presaleId ?? null,
+    query.limit + 1, nowMs, query.q?.startsWith("0x") ?? false, exactType,
+  ]);
+  return rows;
+}
+
+async function readExactPage(db: ReadableDatabase, query: TradeCoinListQuery, exactType: string, nowMs: number): Promise<SocialTradeCoinPage> {
+  const includeLaunch = query.includeLaunch === true;
+  const rows = await readSaleRows(db, query, includeLaunch ? exactType : null, nowMs);
+  const sale = rows.slice(0, query.limit).flatMap((row) => wireSaleCoin(row, nowMs) ?? []).find((coin) => coin.coin_type === exactType);
+  return { coins: sale ? [sale] : await readExactTradeCoin(db, exactType, nowMs, includeLaunch), next_cursor: null };
 }
 
 function exactCoinType({ q, cursor }: TradeCoinListQuery): string | null {
   return q && !cursor && isValidStructTag(q) ? q : null;
 }
 
-async function readLaunchMatches(db: ReadableDatabase, text: string, limit: number): Promise<SocialTradeCoin[]> {
+async function readLaunchMatches(db: ReadableDatabase, text: string): Promise<LaunchCoinRow[]> {
   const contains = likePattern(text);
   const { rows } = await db.read<LaunchCoinRow>(TRADE_LAUNCH_SEARCH_SQL, [
-    text, contains, contains.slice(1), limit, text.startsWith("0x"),
+    text, contains, contains.slice(1), LAUNCH_MATCHES_MAX, text.startsWith("0x"),
   ]);
-  return rows.flatMap((row) => wireTradeCoin({
+  return rows;
+}
+
+type FoundCoin = Readonly<{ coin_type: string; symbol: string; name: string | null; verified_team?: boolean }>;
+
+/**
+ * How Global Search orders the coins Blast launched (Jose, 2026-12-22): a checked team first, then a ticker or
+ * name typed in full, then the most traded in 24 hours. Volume never lifts a copy above the checked coin.
+ */
+function searchOrder(text: string, volumes: ReadonlyMap<string, number>): (a: FoundCoin, b: FoundCoin) => number {
+  const term = text.toLowerCase();
+  const exact = (coin: FoundCoin) => coin.symbol.toLowerCase() === term || coin.name?.toLowerCase() === term;
+  const volume = (coin: FoundCoin) => volumes.get(coin.coin_type) ?? 0;
+  return (a, b) => Number(b.verified_team === true) - Number(a.verified_team === true)
+    || Number(exact(b)) - Number(exact(a))
+    || volume(b) - volume(a);
+}
+
+/** Each coin's 24-hour dollars, the figure Home shows. It only orders a search, so a failed read leaves the text order. */
+async function readDayVolumes(db: ReadableDatabase, coinTypes: readonly string[], nowMs: number): Promise<ReadonlyMap<string, number>> {
+  if (coinTypes.length < 2) return new Map();
+  try {
+    const coins = coinTypes.map((coin_type) => ({ coin_type, tracked_pool_only: false }));
+    const read = await readDexVolumes(db, coins, "24h", await readHomeBounds(db, nowMs), ["trade_buy", "trade_sell"]);
+    return new Map([...read].map(([coinType, { volume }]) => [coinType, Number(volume.usd ?? 0)]));
+  } catch (error) {
+    recordMetric("social.trade_coins.volume_failed", { error: errorLabel(error) });
+    return new Map();
+  }
+}
+
+function wireSaleCoin(row: CoinRow, nowMs: number): SocialTradeCoin | null {
+  return wireTradeCoin({
+    coin_type: row.sale_token,
+    symbol: row.sale_symbol ?? "",
+    name: row.sale_name ?? "",
+    decimals: Number(row.sale_decimals),
+    icon_url: row.sale_icon_url,
+    usd_price: row.as_of_ms !== null && nowMs - Number(row.as_of_ms) <= PORTFOLIO_PRICE_MAX_AGE_MS ? row.usd_price : null,
+    presale_id: row.presale_id,
+    ...(row.verified_team ? { verified_team: true } : {}),
+    ...(row.in_presale ? { in_presale: true, quote_symbol: row.quote_symbol, quote_type: row.quote_type } : {}),
+  });
+}
+
+function wireLaunchCoin(row: LaunchCoinRow): SocialTradeCoin | null {
+  return wireTradeCoin({
     coin_type: row.coin_type,
     launch_id: row.launch_id,
     symbol: row.symbol,
@@ -279,7 +340,7 @@ async function readLaunchMatches(db: ReadableDatabase, text: string, limit: numb
     presale_id: null,
     ...(row.verified_team ? { verified_team: true } : {}),
     ...(row.post_quantum ? { post_quantum: row.post_quantum } : {}),
-  }) ?? []);
+  });
 }
 
 /** Fresh R3-20 prices of the named ecosystem coins, by type: one read, no eligibility probes (each is tradable by curation). */
