@@ -417,7 +417,8 @@ test("an older coin we started to record today never calls its short move 24 hou
   const day = ["+1.8% in 24 hours", "up 1.8% over 24 hours", undefined, undefined, undefined];
   assert.deepEqual(say(coin("old", { ...today, launched_ms: NOW - 400 * 86_400_000 })), partial);
   const minutes = (count: number) => say(coin("old", { ...today, launched_ms: null, change_24h_from_ms: NOW - count * 60_000 }))[2];
-  assert.deepEqual([25, 60, 115, 120, 380, 445].map(minutes), ["25m", "1h", "1h 55m", "2h", "6h 20m", "7h"], "never the 1h or 6h window's name for a longer time");
+  assert.deepEqual([25, 115, 120, 380, 445].map(minutes), ["25m", "1h 55m", "2h", "6h 20m", "7h"], "never the 1h or 6h window's name for a longer time");
+  assert.deepEqual([0.25, 5, 10, 60, 60.75, 360.75].map(minutes), ["<10m", "<10m", "10m", "1h 1m", "1h 1m", "6h 1m"], "nor for the same time and some seconds");
   assert.deepEqual(say(coin("undated", { ...today, launched_ms: null })), partial);
   assert.deepEqual(say(coin("launched", { ...today, launched_ms: NOW - 4 * 3_600_000 })), day, "a new coin's day is its whole life");
   assert.deepEqual(say(coin("tracked", { launched_ms: NOW - 400 * 86_400_000 })), day);

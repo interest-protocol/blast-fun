@@ -179,6 +179,9 @@ function otherMarkets(markets: readonly SwapMarket[], held: readonly WalletCoinV
   return markets.filter(({ coin }) => !isBaseCoin(coin.coin_type) && !owned.has(coin.coin_type));
 }
 
+/** A move with what it covers when that is less than a day: "+1.2% 3h". */
+const moveText = (change: Move | null | undefined): string => [change?.text, change?.period].filter(Boolean).join(" ");
+
 /** One picker row: what you hold (worth over amount), else the market cap or price over the day's move. */
 export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | "markets" | "hidden" | "current">): SwapPickRow {
   const own = input.held.find((each) => each.coinType === coin.coinType && each.atoms > 0n);
@@ -193,7 +196,9 @@ export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | 
   }
   const top = market?.marketCap ?? market?.price ?? (coin.price === null ? null : priceText(coin.price));
   const what = market?.marketCap ? "market cap" : "price";
-  return { coin: swapCoin, top, sub: market?.change?.text ?? "", dir: market?.change?.dir ?? "flat", label: `${coin.name}, ${coin.symbol}${top === null ? "" : `, ${what} ${top}`}${check}`, current };
+  const sub = moveText(market?.change);
+  const label = [coin.name, coin.symbol, top && `${what} ${top}`, sub].filter(Boolean).join(", ") + check;
+  return { coin: swapCoin, top, sub, dir: market?.change?.dir ?? "flat", label, current };
 }
 
 const marketCoin = (market: SwapMarket) => tradableCoinView(market.coin);
@@ -219,7 +224,7 @@ export function hotPickCard(market: SwapMarket, verified: boolean, current: stri
     sparkTrend: market.sparkTrend,
     value,
     change: market.change,
-    label: [coin.name, coin.symbol, value ? `${market.marketCap ? "market cap" : "price"} ${value}` : null, market.change?.text].filter(Boolean).join(", ")
+    label: [coin.name, coin.symbol, value ? `${market.marketCap ? "market cap" : "price"} ${value}` : null, moveText(market.change)].filter(Boolean).join(", ")
       + checkWords({ verified, verifiedCommunity }),
   };
 }

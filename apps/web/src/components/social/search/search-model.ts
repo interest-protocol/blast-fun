@@ -163,7 +163,7 @@ export function listedMarketBatches(listed: readonly SearchCoinListing[]): strin
   return [...(ordinary.size ? [[...ordinary].sort()] : []), ...[...exact].map(id => [id])];
 }
 
-export type SearchMarket = Partial<Pick<HomeCoin, "price_usd">> & Pick<HomeCoin, "coin_type" | "presale_id" | "mobile_market" | "change_24h_bps" | "change_24h_from_ms">;
+export type SearchMarket = Partial<Pick<HomeCoin, "price_usd">> & Pick<HomeCoin, "coin_type" | "presale_id" | "mobile_market" | "change_24h_bps" | "change_24h_from_ms" | "launched_ms">;
 
 /** Search can show only a current, exact match. Shared Home reads can keep an
  * earlier price on a partial response, even when its timestamp is unknown. */

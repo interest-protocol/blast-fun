@@ -39,7 +39,7 @@ export const EXTERNAL_COINS = [
     logoUrl: "https://statics.noodles.fi/logo/12367217475693369235.png",
     poolKey: "cetus:0xb785e6eed355c1f8367c06d2b0cb9303ab167f8359a129bb003891ee54c6fce0",
     // An old coin listed without its past: tracking starts at the checkpoint below.
-    trackingStartedAtMs: 1_797_965_160_000,
+    trackingStartedAtMs: 1_797_965_982_837,
     holderCoverage: "untracked",
     verifiedCommunity: true,
     indexFromCheckpoint: 358_830_000,

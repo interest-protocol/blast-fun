@@ -69,7 +69,7 @@ test("HIPPO tracks its one deep SUI pool from its listing, as a verified communi
   assert.deepEqual(coin.poolKeys, ["cetus:0xb785e6eed355c1f8367c06d2b0cb9303ab167f8359a129bb003891ee54c6fce0"]);
   assert.ok(isStandalonePool(coin.poolKey));
   assert.equal(coin.indexFromCheckpoint, 358_830_000);
-  assert.equal(coin.trackingStartedAtMs, 1_797_965_160_000);
+  assert.equal(coin.trackingStartedAtMs, 1_797_965_982_837);
   assert.equal(communityMarks(coin.coinType)?.verifiedCommunity, true);
   assert.equal("verifiedTeam" in coin || "raiseIn" in coin, false);
 });

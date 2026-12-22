@@ -121,7 +121,7 @@ test("FAITH and QCAT show their own marks and a same-ticker copy has none", asyn
   const qcat = INDEXED_POOL_COINS.find((coin) => coin.symbol === "QCAT")!;
   const rows = [faith.coinType, "other", qcat.coinType].map((coinType) => listedCoinRow({
     key: coinType, coinType, name: coinType === qcat.coinType ? qcat.name : "FAITH", symbol: coinType === qcat.coinType ? qcat.symbol : "FAITH", iconUrl: null, presaleId: null, price: null, changePct: null,
-  }, `/coin/${encodeURIComponent(coinType)}`));
+  }, `/coin/${encodeURIComponent(coinType)}`, undefined, 0));
   const container = document.createElement("div");
   const root = createRoot(container);
   t.after(() => act(() => root.unmount()));

@@ -105,15 +105,15 @@ test("a checked team's mark comes from Home or the search service, never from a 
   assert.equal(homeCoinRow({ ...SNOW, verified: true }).verified, true);
   assert.equal(homeCoinRow(SNOW).verified, false);
   const listed = { key: "joey", coinType: "joey", symbol: "JOEY", name: "Joey", price: null, iconUrl: null, presaleId: null, changePct: null };
-  assert.equal(listedCoinRow({ ...listed, verifiedTeam: true }, "/coin/joey").verified, true);
-  assert.equal(listedCoinRow(listed, "/coin/joey").verified, false);
+  assert.equal(listedCoinRow({ ...listed, verifiedTeam: true }, "/coin/joey", undefined, 0).verified, true);
+  assert.equal(listedCoinRow(listed, "/coin/joey", undefined, 0).verified, false);
   assert.equal(livePicks([homeCoinRow({ ...SNOW, verified: true })], [])[0]!.verified, false);
 });
 
 test("a coin row carries its live market cap and move; without figures it has no right column", () => {
   const row = homeCoinRow(SNOW);
   assert.equal(row.key, `c:${SNOW.address}`);
-  assert.equal(row.label, "Snowball, SNOW, market cap $52.1K, +8.1%");
+  assert.equal(row.label, "Snowball, SNOW, market cap $52.1K, +8.1% over 24 hours");
   assert.deepEqual(row.figures, { value: "$52.1K", change: { text: "+8.1%", dir: "up", bps: 810 } });
   assert.equal(homeCoinRow(MOON).figures, undefined);
 });
@@ -261,16 +261,19 @@ test("two JOEYs use their own market cap or no figure, never the other coin or t
   const coinType = "0x" + "ab".repeat(32) + "::joey::JOEY";
   const second = "0x" + "cd".repeat(32) + "::joey::JOEY";
   const joey = { coinType, key: coinType, symbol: "JOEY", name: "Joey", price: 0.00000152, iconUrl: null, presaleId: null, changePct: null };
-  const market = { coin_type: coinType, presale_id: null, mobile_market: { market_cap_usd: "16700.00", change_1h_bps: null }, change_24h_bps: 150 };
-  const row = listedCoinRow(joey, "/coin/one", market);
-  assert.match(row.label, /market cap.*16.*7.*over 24h/);
+  const market = { coin_type: coinType, presale_id: null, mobile_market: { market_cap_usd: "16700.00", change_1h_bps: null }, change_24h_bps: 150, launched_ms: null };
+  const row = listedCoinRow(joey, "/coin/one", market, 0);
+  assert.match(row.label, /market cap.*16.*7.*over 24 hours/);
+  const threeHours = listedCoinRow(joey, "/coin/one", { ...market, change_24h_from_ms: 1 }, 3 * 3_600_000 + 1);
+  assert.equal(threeHours.figures?.change?.period, "3h", "a coin recorded for three hours has no day behind its move");
+  assert.match(threeHours.label, /over 3 hours$/);
   assert.doesNotMatch(row.label, /0\.00000152/);
-  assert.equal(listedCoinRow({ ...joey, coinType: second }, "/coin/two", market).figures, undefined);
-  assert.equal(listedCoinRow({ ...joey, presaleId: second }, "/coin/two", market).figures, undefined);
-  assert.equal(listedCoinRow(joey, "/coin/one").figures, undefined);
+  assert.equal(listedCoinRow({ ...joey, coinType: second }, "/coin/two", market, 0).figures, undefined);
+  assert.equal(listedCoinRow({ ...joey, presaleId: second }, "/coin/two", market, 0).figures, undefined);
+  assert.equal(listedCoinRow(joey, "/coin/one", undefined, 0).figures, undefined);
   for (const retainedMarketAsOf of [null, 1000]) {
     const held = { ...market, retainedMarketAsOf };
-    assert.equal(listedCoinRow(joey, "/coin/one", held).figures, undefined);
+    assert.equal(listedCoinRow(joey, "/coin/one", held, 0).figures, undefined);
   }
   const listed = { ...joey, usdPrice: "0.00000152" };
   const sale = "0x" + "de".repeat(32);

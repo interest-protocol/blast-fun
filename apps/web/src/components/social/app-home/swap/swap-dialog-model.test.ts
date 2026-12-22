@@ -65,17 +65,20 @@ test("picker groups eligible markets by category and keeps base shortcuts separa
   assert.ok(view.groups.find(({ id }) => id === "ecosystem")?.rows.some(({ coin }) => coin.symbol === "WAL"));
   assert.deepEqual(view.chips.map((c) => [c.coin.symbol, c.current]), [["SUI", true], ["USDC", false]]);
   assert.equal(view.groups.find(({ id }) => id === "yours")?.rows[0]?.label, "AUG, AUG, you hold $4,298");
-  assert.equal(view.groups[0]!.rows[0]!.label, "MOON, MOON, market cap $40.6K");
+  assert.equal(view.groups[0]!.rows[0]!.label, "MOON, MOON, market cap $40.6K, +15.2%");
 });
 
 test("the picker checks the original community coin, not a copy of its ticker", () => {
   const type = "0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG";
-  const real = { ...market("HIPPO", "+3%"), coin: { ...tradeCoin("HIPPO"), coin_type: type } };
+  const recorded = market("HIPPO", "+3%");
+  const real = { ...recorded, change: { ...recorded.change!, period: "3h" }, coin: { ...tradeCoin("HIPPO"), coin_type: type } };
   const copy = { ...market("HIPPO", "+9%"), coin: { ...tradeCoin("HIPPO"), coin_type: type.replace(/^0x[^:]+/, "0x1") } };
   const view = pickerView({ side: "get", query: "", current: null, opposite: null, recent: [], held: [], markets: [real, copy], trending: [real, copy], results: null, hidden: false });
   const label = "HIPPO, HIPPO, market cap $40.6K";
-  assert.deepEqual(view.groups[0]!.rows.map((row) => [!!row.coin.verifiedCommunity, row.label]), [[true, `${label}, Verified community`], [false, label]]);
-  assert.deepEqual(view.hot?.map((card) => [!!card.verified, card.label]), [[true, `${label}, +3%, Verified community`], [false, `${label}, +9%`]]);
+  const said = [[true, `${label}, +3% 3h, Verified community`], [false, `${label}, +9%`]];
+  assert.deepEqual(view.groups[0]!.rows.map((row) => [!!row.coin.verifiedCommunity, row.label]), said);
+  assert.deepEqual(view.hot?.map((card) => [!!card.verified, card.label]), said);
+  assert.deepEqual(view.groups[0]!.rows.map((row) => row.sub), ["+3% 3h", "+9%"], "a move that covers less than a day says so");
 });
 
 test("picker search: results, else the no-match state once the route answered", () => {

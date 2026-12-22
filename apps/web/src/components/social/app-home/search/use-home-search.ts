@@ -107,14 +107,14 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
  * coin on Home has live ones and needs no request. A pasted coin type matches in its canonical form (zero-padded,
  * `0x2` → `0x…02`), as Home's addresses are.
  */
-function useCoinResults(coins: readonly HomeCoinView[], coinQuery: string, found: readonly SocialTradeCoin[], topic: SearchTopic, wantCoins: boolean, enabled: boolean) {
+function useCoinResults(coins: readonly HomeCoinView[], coinQuery: string, found: readonly SocialTradeCoin[], topic: SearchTopic, wantCoins: boolean, enabled: boolean, nowMs: number) {
   const shown = useMemo(
     () => coinMatches(coins, wantCoins ? listedCoins(coinQuery, found, SEARCH_COINS_ASKED) : [], coinQuery).slice(0, coinRowLimit(topic)),
     [coins, wantCoins, coinQuery, found, topic],
   );
   const listed = useMemo(() => shown.flatMap((match) => ("found" in match ? [match.found] : [])), [shown]);
   const { marketFor } = useListedMarkets(listed, enabled);
-  return shown.map((match) => ("home" in match ? homeCoinRow(match.home) : listedCoinRow(match.found, match.href, marketFor(match.found))));
+  return shown.map((match) => ("home" in match ? homeCoinRow(match.home) : listedCoinRow(match.found, match.href, marketFor(match.found), nowMs)));
 }
 
 /**
@@ -161,7 +161,7 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
   const { term, coinQuery, wants, read, settled, failed, retry } = useSearchReads(raw, open, topic);
   const { people: wantPeople, coins: wantCoins, posts: wantPosts } = wants;
 
-  const coinRows = useCoinResults(coins, coinQuery, read.coins, topic, wantCoins, open && settled);
+  const coinRows = useCoinResults(coins, coinQuery, read.coins, topic, wantCoins, open && settled, nowMs);
 
   const posts = usePostResults(open, wantPosts, term, nowMs);
   const people = read.answer ? peopleForViewer(read.answer.people, viewer.callsign).map(personRow) : [];
