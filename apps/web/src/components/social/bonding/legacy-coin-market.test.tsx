@@ -893,12 +893,16 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   assert.equal(retained.getAttribute("data-timing-as-of"), String(home.as_of.timestamp_ms));
 });
 
-test("tracked listings have a holder map without a V1 graduation badge", async (t) => {
+test("coins with counted holders have a list and a map, and the others no Holders tab", async (t) => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
-  t.mock.method(globalThis, "fetch", async () => Response.json({}, { status: 404 }));
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    asked.push(String(input));
+    return Response.json({}, { status: 404 });
+  });
   const ecosystem = INDEXED_POOL_COINS.find((coin) => coin.category !== "Legacy")!;
   const faith = INDEXED_POOL_COINS.find((coin) => coin.symbol === "FAITH")!;
   const screens = [
@@ -908,16 +912,22 @@ test("tracked listings have a holder map without a V1 graduation badge", async (
   ] as const;
   const seen = [];
   for (const [kind, screen] of screens) {
+    asked.length = 0;
     const client = createTestQueryClient();
     const container = document.createElement("div");
     const root = createRoot(container);
     await act(async () => root.render(withQueryClient(client, screen)));
     assert.equal(container.querySelector("[data-page-return]"), null);
     seen.push([kind, /Graduated/.test(container.textContent ?? "")]);
-    const holders = container.querySelector<HTMLButtonElement>('[role="tab"][id$="-holders"]')!;
-    await act(async () => holders.click());
-    const views = container.querySelector('[aria-label="Holders view"]');
-    assert.equal(views?.textContent ?? null, kind === "ecosystem" ? null : "ListMap");
+    const holders = container.querySelector<HTMLButtonElement>('[role="tab"][id$="-holders"]');
+    if (kind === "ecosystem") {
+      assert.equal(holders, null, "an uncounted coin never says it has no holders");
+      assert.equal(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Trades");
+      assert.deepEqual(asked.filter((url) => url.includes("/vesting")), [], "vestings wait for their own tab");
+    } else {
+      await act(async () => holders!.click());
+      assert.equal(container.querySelector('[aria-label="Holders view"]')?.textContent, "ListMap");
+    }
     await act(async () => root.unmount());
     client.clear();
   }

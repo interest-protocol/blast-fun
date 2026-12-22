@@ -2,8 +2,9 @@
 
 import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { Dialog } from "@base-ui/react/dialog";
+import { Menu } from "@base-ui/react/menu";
 import clsx from "clsx";
-import { createContext, use, useEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { createContext, use, useEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode, type RefObject } from "react";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
@@ -24,8 +25,41 @@ function isPhone() {
   return window.matchMedia(PHONE).matches;
 }
 
+/** Pull a phone sheet down to close it. */
+function useSheetPull({ sheet, scrim, actions, disabled = false }: Readonly<{
+  sheet: HTMLElement | null;
+  scrim: HTMLElement | null;
+  actions: RefObject<Readonly<{ close: () => void }> | null> | null;
+  disabled?: boolean;
+}>) {
+  useEffect(() => {
+    if (disabled || sheet === null || scrim === null) return;
+    return bindSheetGesture({
+      sheet,
+      scrim,
+      enabled: isPhone,
+      closing: () => sheet.getAttribute("aria-hidden") === "true",
+      reduce: instantFeedback,
+      close: () => {
+        actions?.current?.close();
+        requestAnimationFrame(() => {
+          if (!sheet.isConnected) return;
+          if (sheet.getAttribute("aria-hidden") === "true") {
+            // Hand the drawn position back to kit.css, which transitions out from it.
+            sheet.style.transform = "";
+            scrim.style.opacity = "";
+            return;
+          }
+          // An owner that keeps the sheet open: spring back from where the finger left it.
+          springSheetHome(sheet, scrim, springHome(liveTranslateY(sheet), 0), instantFeedback());
+        });
+      },
+    });
+  }, [disabled, sheet, scrim, actions]);
+}
+
 /** The root's actions, so the pull-down closes through Base UI and `onOpenChange` hears it like any dismissal. */
-const SheetActions = createContext<RefObject<Dialog.Root.Actions | null> | null>(null);
+const SheetActions = createContext<RefObject<Readonly<{ close: () => void }> | null> | null>(null);
 
 /** A phone bottom sheet: modal, focus-trapped, closes on the scrim, Escape or a pull down. Takes Base UI `Dialog.Root` props. */
 export function KitSheet({ actionsRef, ...props }: ComponentProps<typeof Dialog.Root>) {
@@ -83,30 +117,7 @@ export function KitSheetPopup({ variant, formLayout, className, children, contai
     }
   }, [formLayout, sheet]);
 
-  useEffect(() => {
-    if (desktop || sheet === null || scrim === null) return;
-    return bindSheetGesture({
-      sheet,
-      scrim,
-      enabled: isPhone,
-      closing: () => sheet.getAttribute("aria-hidden") === "true",
-      reduce: instantFeedback,
-      close: () => {
-        actions?.current?.close();
-        requestAnimationFrame(() => {
-          if (!sheet.isConnected) return;
-          if (sheet.getAttribute("aria-hidden") === "true") {
-            // Hand the drawn position back to kit.css, which transitions out from it.
-            sheet.style.transform = "";
-            scrim.style.opacity = "";
-            return;
-          }
-          // An owner that keeps the sheet open: spring back from where the finger left it.
-          springSheetHome(sheet, scrim, springHome(liveTranslateY(sheet), 0), instantFeedback());
-        });
-      },
-    });
-  }, [desktop, sheet, scrim, actions]);
+  useSheetPull({ sheet, scrim, actions, disabled: desktop });
 
   return (
     <Dialog.Portal container={container} ref={focusModal}>
@@ -135,6 +146,70 @@ export function KitSheetPopup({ variant, formLayout, className, children, contai
 
 function followVisualViewport(node: HTMLDivElement | null) {
   if (node && window.visualViewport) return bindSheetViewport(node, window.visualViewport);
+}
+
+/**
+ * A phone menu drawn as the bottom sheet, for a list of places and settings: the scrim, handle and
+ * pull-down of {@link KitSheet} with a menu's roles and arrow keys. Takes Base UI `Menu.Root` props; open
+ * it with a `BlastMenuTrigger` and fill {@link KitMenuSheetPopup} with menu rows.
+ */
+export function KitMenuSheet({ actionsRef, ...props }: ComponentProps<typeof Menu.Root>) {
+  const own = useRef<Menu.Root.Actions | null>(null);
+  const actions = actionsRef ?? own;
+  return (
+    <SheetActions value={actions}>
+      <Menu.Root actionsRef={actions} {...props} />
+    </SheetActions>
+  );
+}
+
+export function KitMenuSheetPopup({ className, children, ...popup }: Readonly<{
+  className?: string;
+  children: ReactNode;
+}> & Pick<ComponentProps<typeof Menu.Popup>, "aria-label" | "aria-describedby">) {
+  const [sheet, setSheet] = useState<HTMLElement | null>(null);
+  const [scrim, setScrim] = useState<HTMLElement | null>(null);
+  useSheetPull({ sheet, scrim, actions: use(SheetActions) });
+  return (
+    <Menu.Portal container={usePortalContainer()} ref={focusModal}>
+      <Menu.Backdrop
+        className={clsx("k-scrim fixed", scrimStyles.scrim)}
+        data-kit=""
+        ref={setScrim}
+        render={(attrs, state) => <div {...attrs} aria-hidden={hiddenWhile(state)} />}
+      />
+      <Menu.Positioner className={styles.menuPlace}>
+        <Menu.Popup
+          {...popup}
+          className={clsx("k-glass-thick k-sheet menu", styles.menuSheet, className)}
+          data-kit=""
+          onClickCapture={holdHeight}
+          ref={setSheet}
+          // A menu takes focus on its first frame, which a hidden sheet cannot: only the way out hides it,
+          // and `inert` keeps a quick Enter from choosing a row that is leaving.
+          render={(attrs, state) => {
+            const leaving = !state.open && state.transitionStatus === "ending";
+            return <div {...attrs} inert={leaving} aria-hidden={leaving || undefined} />;
+          }}
+        >
+          <span aria-hidden="true" className="k-grab" />
+          {children}
+        </Menu.Popup>
+      </Menu.Positioner>
+    </Menu.Portal>
+  );
+}
+
+/**
+ * The sheet stands on the bottom edge, so a row that unfolds would push itself up the screen as it is
+ * tapped. Hold the sheet's height instead: the row stays, its content opens below and the rest scrolls.
+ */
+function holdHeight({ currentTarget: sheet, target }: MouseEvent<HTMLElement>) {
+  const row = target instanceof Element ? target.closest("[aria-expanded]") : null;
+  if (row === null) return;
+  // A sheet that already scrolls is as tall as the screen lets it be: there is nothing to hold.
+  const hold = row.getAttribute("aria-expanded") === "false" && sheet.scrollHeight <= sheet.clientHeight;
+  sheet.style.setProperty("--sheet-hold", hold ? sheet.offsetHeight + "px" : "");
 }
 
 type KitSheetHeaderProps = Readonly<{

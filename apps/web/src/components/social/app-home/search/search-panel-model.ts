@@ -1,3 +1,4 @@
+import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import { communityMarks } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { realCoinsFirst } from "@blast/core/modules/social/trades/search-order.ts";
 import { ago, shortAddress } from "@blast/core/web/format.ts";
@@ -241,16 +242,20 @@ export function coinRowLimit(topic: SearchTopic): number {
   return topic === "all" ? 4 : 8;
 }
 
+/** The picked rows a topic shows. */
+export function recentRows(picks: readonly SearchPanelRow[], topic: SearchTopic): SearchPanelRow[] {
+  return picks
+    .filter((row) => topic === "all" || (topic === "coins" && row.key.startsWith("c:")) || (topic === "people" && row.key.startsWith("p:")))
+    .slice(0, 3);
+}
+
 /** The groups in the board's order and sizes. Coins answer a term; with none typed the Hot strip shows them. */
 export function panelGroups({ raw, topic, recents, coins, people, posts }: PanelInput): SearchPanelGroup[] {
   const term = searchTerm(raw);
   const all = topic === "all";
   const limit = coinRowLimit(topic);
   const groups: SearchPanelGroup[] = [];
-  if (!term) {
-    const recent = recents.filter((row) => all || (topic === "coins" && row.key.startsWith("c:")) || (topic === "people" && row.key.startsWith("p:")));
-    groups.push({ id: "recent", title: "Recent", rows: recent.slice(0, 3) });
-  }
+  if (!term) groups.push({ id: "recent", title: "Recent", rows: recentRows(recents, topic) });
   if (term && (all || topic === "coins")) groups.push({ id: "coins", title: "Coins", rows: coins.slice(0, limit) });
   if (all || topic === "people") groups.push({ id: "people", title: "People", rows: withWallet(raw, people).slice(0, all ? 3 : limit) });
   if (all || topic === "posts") groups.push({ id: "posts", title: "Theses", rows: posts.slice(0, all ? 3 : limit) });
@@ -304,7 +309,7 @@ export function readPicks(storage: PickStorage | null): SearchPanelRow[] {
   }
 }
 
-/** Puts `row` first (once) and keeps five. Figures are not kept: they are drawn live when the coin is on Home. */
+/** Puts `row` first (once) and keeps five. Figures are not kept: they are read live. */
 export function rememberPick(storage: PickStorage | null, picks: readonly SearchPanelRow[], row: SearchPanelRow): SearchPanelRow[] {
   if (!/^[cp]:/.test(row.key)) return [...picks];
   const label = row.key.startsWith("c:") ? `${row.name}, ${row.sub}` : row.label;
@@ -318,12 +323,34 @@ export function rememberPick(storage: PickStorage | null, picks: readonly Search
   return next;
 }
 
-/** Recent rows with a coin's live figures when Home shows it. */
-export function livePicks(picks: readonly SearchPanelRow[], homeRows: readonly SearchPanelRow[]): SearchPanelRow[] {
+const SALE_PAGE = presalePath("");
+
+/**
+ * A picked coin as the coins route lists one, so its figures are read and matched the same way. A pick does not say
+ * whether only our catalog knew the coin, so its market is always asked for.
+ */
+export function pickedListing(pick: SearchPanelRow): SearchCoinListing | null {
+  if (pick.face.kind !== "coin") return null;
+  const coinType = pick.key.slice(2);
+  return {
+    key: coinType, coinType, name: pick.name, symbol: pick.sub, iconUrl: pick.face.src ?? null, usdPrice: null,
+    // A sale coin's page is its sale's, and its market is read by that id.
+    presaleId: pick.href.startsWith(SALE_PAGE) ? pick.href.slice(SALE_PAGE.length) : null,
+  };
+}
+
+/** Recent rows with a coin's live figures: Home's when it shows the coin, else from the market read. */
+export function livePicks(
+  picks: readonly SearchPanelRow[],
+  homeRows: readonly SearchPanelRow[],
+  marketFor: (coin: SearchCoinListing) => DatedMarket | undefined,
+): SearchPanelRow[] {
   const live = new Map(homeRows.map((row) => [row.key, row]));
-  return picks.map((pick) => live.get(pick.key) ?? {
-    ...pick,
-    verified: false, verifiedCommunity: false, postQuantum: undefined,
-    ...(pick.key.startsWith("c:") && communityMarks(pick.key.slice(2))),
+  return picks.map((pick) => {
+    const onHome = live.get(pick.key);
+    if (onHome) return onHome;
+    const listing = pickedListing(pick);
+    if (listing) return listedCoinRow(listing, pick.href, marketFor(listing));
+    return { ...pick, verified: false, verifiedCommunity: false, postQuantum: undefined };
   });
 }

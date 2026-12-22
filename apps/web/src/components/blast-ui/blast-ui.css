@@ -1752,7 +1752,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   width: .875rem;
   height: .875rem;
 }
-[data-blast-ui][data-applied-palette] :is(.am, .m-pm).k-glass-thick {
+[data-blast-ui][data-applied-palette] .am.k-glass-thick {
   --muted: var(--ink-2);
   --glass-solid: rgb(var(--glass-rgb, var(--c-glass-rgb, 22,22,28)));
   background: var(--home-menu-fill, var(--glass-solid));

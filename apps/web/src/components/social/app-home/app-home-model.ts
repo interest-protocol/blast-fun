@@ -3,6 +3,7 @@ import { HOME_DEFAULT_WINDOW, HOME_TRENDING_WINDOWS, HOME_WINDOW_MS, type HomeTr
 import { HOME_ROLLING_WINDOWS, rolledHomeLaneVolume } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
@@ -413,10 +414,24 @@ function minuteMove(row: AppHomeCoin, figures: Figures, live: LiveInputs) {
   return row.mobile_market?.change_1m_bps;
 }
 
-/** The hour's open rolls every five minutes. The read that brings the new one was seen to land 87 seconds later. */
-const HOUR_OPEN_GRACE_MS = 120_000;
+/** A window's open is replaced by the next read. The one that brings a new hour's open was seen to land 87 seconds late. */
+const OPEN_GRACE_MS = 120_000;
+/** In a 5m window two late minutes could turn a fall into a rise. Trending reads every 30 seconds, so one minute is enough. */
+const SHORT_OPEN_GRACE_MS = 60_000;
 
-/** The move over the picked window: the stream's, else the read's minute or hour comparison, else the 24 h move labelled 24h. */
+/**
+ * The move over a 5m or 6h window from the price it opened at. Only a price from inside the window counts, and only
+ * while the read that measured the open is recent enough to call it that window's.
+ */
+function moveSinceOpen(row: AppHomeCoin, figures: Figures, window: HomeTrendingWindow, nowMs: number): number | null {
+  const { activity } = row;
+  const pricedAt = figures.asOfMs ?? 0;
+  const until = activity.to_ms + (window === "5m" ? SHORT_OPEN_GRACE_MS : OPEN_GRACE_MS);
+  const current = activity.window === window && pricedAt > activity.from_ms && Math.max(pricedAt, nowMs) < until;
+  return current ? changeBps(figures.priceUsd, row.live_inputs?.open_window_usd ?? null) : null;
+}
+
+/** The move over the picked window: the stream's, else the read's comparison for it, else the 24 h move labelled 24h. */
 function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Readonly<{ changeBps: number | null; changeWindow: HomeTrendingWindow }> {
   const window = live.window ?? "24h";
   const withoutDayComparison = window === "24h" && figures.changeBps === null;
@@ -428,13 +443,13 @@ function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Rea
   if (minute != null) return { changeBps: minute, changeWindow: "1m" };
   const until = row.live_inputs?.baselines_until_ms;
   const hourIsCurrent = until === undefined ? figures.asOfMs === row.price_as_of_ms
-    : figures.asOfMs !== null && Math.max(figures.asOfMs, live.nowMs ?? 0) < until + HOUR_OPEN_GRACE_MS;
+    : figures.asOfMs !== null && Math.max(figures.asOfMs, live.nowMs ?? 0) < until + OPEN_GRACE_MS;
   if (window === "1h" && hourIsCurrent) {
-    const open = Number(row.live_inputs?.open_1h_usd ?? 0);
-    const price = Number(figures.priceUsd ?? 0);
-    if (open > 0 && price > 0) return { changeBps: Math.round((price / open - 1) * 10_000), changeWindow: "1h" };
-    if (row.mobile_market?.change_1h_bps != null) return { changeBps: row.mobile_market.change_1h_bps, changeWindow: "1h" };
+    const hour = changeBps(figures.priceUsd, row.live_inputs?.open_1h_usd ?? null) ?? row.mobile_market?.change_1h_bps;
+    if (hour != null) return { changeBps: hour, changeWindow: "1h" };
   }
+  const opened = moveSinceOpen(row, figures, window, live.nowMs ?? 0);
+  if (opened !== null) return { changeBps: opened, changeWindow: window };
   return { changeBps: figures.changeBps, changeWindow: "24h" };
 }
 

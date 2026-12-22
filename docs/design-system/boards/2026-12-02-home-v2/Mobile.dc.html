@@ -728,7 +728,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-scrim.fixed{position:fixed}
 .k-scrim[aria-hidden="true"]{opacity:0;visibility:hidden;transition:opacity .16s cubic-bezier(.23,1,.32,1),visibility 0s linear .16s}
 .k-sheet{position:absolute;z-index:60;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));max-height:calc(100% - 64px);padding:8px 16px 16px;border-radius:var(--rd-f);display:flex;flex-direction:column;gap:16px;overscroll-behavior:contain;overflow:auto;transform:none;visibility:visible;transition:transform .34s cubic-bezier(.32,.72,0,1),visibility 0s}
-.k-sheet[aria-hidden="true"]{transform:translateY(calc(100% + 16px));visibility:hidden;transition:transform .26s cubic-bezier(.32,.72,0,1),visibility 0s linear .26s}
+.k-sheet[aria-hidden="true"]{transform:translateY(calc(100% + 8px + max(8px,env(safe-area-inset-bottom))));visibility:hidden;transition:transform .26s cubic-bezier(.32,.72,0,1),visibility 0s linear .26s}
 .k-grab{flex:0 0 auto;align-self:center;width:36px;height:5px;border-radius:999px;background:rgba(var(--c-fg-rgb,255,255,255),.28)}
 .k-sheet.menu{padding:8px 8px 8px;gap:0}
 .k-sheet.menu .k-grab{margin-bottom:8px}
@@ -1068,9 +1068,6 @@ button.mp{margin:0;border:0;font:inherit;cursor:pointer}
 .mn-lanes>.k-chip[aria-checked]:not(:disabled,[aria-disabled="true"]):is(:active,[data-touch-pressed]){background-color:rgba(var(--c-fg-rgb,255,255,255),.14);transform:none;opacity:1;transition:none}
 /* At 320px "Graduated" and its dot are wider than the chip's centred columns allow, so there the pair centres as one, edge to edge, and the dot stays on the thumb. */
 @media (max-width:359px){.m-sub>.mn-lanes>.k-chip{grid-template-columns:auto auto;justify-content:center;column-gap:4px;padding:0}}
-.m-pm-scrim{position:absolute;z-index:44;inset:0;border:0;padding:0;background:rgba(0,0,0,calc(.3*var(--c-scrim,1)));cursor:default;animation:k-fade-in .18s cubic-bezier(.23,1,.32,1) both}
-@media (prefers-reduced-motion:reduce){.m-pm-scrim{animation-duration:.12s}}
-.m-pm{position:absolute;z-index:45;right:12px;bottom:80px;width:236px;padding:4px;border-radius:var(--rd-f);display:flex;flex-direction:column;gap:2px;transform-origin:100% 100%;animation:m-pm-in .18s cubic-bezier(.23,1,.32,1)}
 .m-pm-i{display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;border:0;border-radius:calc(var(--rd-f) - 4px);background:transparent;font:inherit;font-size:16px;font-weight:600;color:var(--c-ink,#F5F5F7);text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .m-pm-i>svg{flex:0 0 auto;color:var(--c-ink-3,#B4B4BB)}
 .m-pm-i>.t{flex:1 1 auto;text-align:left}
@@ -1094,8 +1091,6 @@ button.mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-
    theirs will not load. */
 .acc-face{width:100%;height:100%;border-radius:inherit;display:block;object-fit:cover}
 .m-pf[aria-expanded="true"]{color:var(--c-ink,#F5F5F7)!important}
-@keyframes m-pm-in{from{opacity:0;transform:scale(.94) translateY(6px)}}
-@media (prefers-reduced-motion:reduce){.m-pm{animation:none}}
 
 /* fx: HOT flame flickers (transform-only loop, no flashes); still under reduced motion. */
 .hf{overflow:visible}
@@ -1424,8 +1419,9 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 </div>
 </div>
 </sc-if>
-<sc-if value="{{pmOpen}}" hint-placeholder-val="{{ false }}"><button type="button" class="m-pm-scrim" tabindex="-1" aria-label="Close menu" onClick="{{closePm}}"></button>
-<div class="k-glass-thick m-pm" id="pm-menu" role="menu" aria-label="Profile menu">
+<sc-if value="{{pmOpen}}" hint-placeholder-val="{{ false }}"><button type="button" class="k-scrim" tabindex="-1" aria-label="Close menu" onClick="{{closePm}}"></button>
+<div class="k-glass-thick k-sheet menu" id="pm-menu" role="menu" aria-label="Profile menu">
+<span class="k-grab" aria-hidden="true"></span>
 <a href="ProfileMobile.dc.html" role="menuitem" class="m-pm-i press"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="3.5"></circle><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"></path></svg><span class="t">Profile</span></a>
 <a href="NotificationsMobile.dc.html" role="menuitem" class="m-pm-i press" aria-label="Notifications, unread"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"></path></svg><span class="t">Notifications</span><span class="tdot" aria-hidden="true"></span></a>
 <button type="button" role="menuitem" class="m-pm-i press" aria-haspopup="dialog" aria-label="{{qbSetLabel}}" data-low="{{qbLow}}" onClick="{{pmQb}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"></path></svg><span class="t">Quick buy</span><span class="v"><span class="n num">{{qbAmtShow}}</span><img src="{{qbIcon}}" alt=""><span>{{qbCoin}}</span></span></button>

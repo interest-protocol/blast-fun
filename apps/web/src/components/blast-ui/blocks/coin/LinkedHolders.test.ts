@@ -29,7 +29,7 @@ const links = (clusters: HolderCluster[]): CoinLinks => ({
     first: { digest: null, checkpoint: 1, txSlot: 0, timestampMs: null },
     last: { digest: null, checkpoint: 1, txSlot: 1, timestampMs: null },
   })), checkpoint: 1, timestampMs: 1,
-  possibleShareBps: null, possibleWallets: null, serviceShareBps: null, mediumGroups: [], inflows: [], inflowsTruncated: false, linksOmitted: 0, mediumGroupsOmitted: 0, coins: new Map(), history: null, balanceHistory: null,
+  possibleShareBps: null, possibleWallets: null, serviceShareBps: null, mediumGroups: [], inflows: [], inflowsTruncated: false, linksOmitted: 0, mediumGroupsOmitted: 0, coins: new Map(), history: null, balanceHistory: null, pastFromMs: null,
   linkedShareBps: (clusters.reduce((sum, row) => sum + row.balance, 0n) * 10_000n) / SUPPLY,
 });
 

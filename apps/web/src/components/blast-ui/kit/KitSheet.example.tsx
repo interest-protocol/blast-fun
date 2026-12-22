@@ -1,5 +1,5 @@
 import type { KitExample } from "./catalog/example.ts";
-import { DepositSheetExample } from "./KitSheet.example.client.tsx";
+import { DepositSheetExample, MenuSheetExample } from "./KitSheet.example.client.tsx";
 
 const examples: KitExample[] = [
   {
@@ -10,6 +10,7 @@ const examples: KitExample[] = [
     height: 844,
     render: () => <DepositSheetExample />,
   },
+  { id: "sheet-menu", title: "Menu as a bottom sheet", frame: "phone", height: 844, render: () => <MenuSheetExample /> },
 ];
 
 export default examples;

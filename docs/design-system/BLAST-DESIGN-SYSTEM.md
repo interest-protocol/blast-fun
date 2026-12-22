@@ -689,6 +689,11 @@ cannot flash on dismissal. CSS loops resume in place. Mark finite playback
 clocks with `data-playback-clock` to pause them too. Apply this rule to menus that dim the page,
 including the phone Profile menu. Leave popovers without a scrim active.
 
+On a phone, a menu longer than a few rows is a bottom sheet (`KitMenuSheet`),
+never a box in a corner: full width, in thumb reach, pulled down to close. Put
+short names two to a row so the list fits without scrolling. A row that unfolds
+stays where it was tapped.
+
 ## Mandatory interface acceptance rules
 
 Inspect the current Home and the affected components. Preserve the matte lanes,

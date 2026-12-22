@@ -167,7 +167,7 @@ test("OA-31: released short of half it springs home on the compositor: the gate'
   touch(handle, "touchend", 0);
   assert.equal(closes.length, 0);
   assert.equal(translate(sheet), "", "rest is the inline state; the spring plays over it");
-  assert.equal(scrim.style.opacity, "1");
+  assert.equal(scrim.style.opacity, "", "the scrim fades by its own style again");
   const [spring] = running(sheet) as TestAnimation[];
   const frames = springFrames(80, 125);
   assert.deepEqual(
@@ -281,7 +281,7 @@ test("OA-31: phones only, one finger only; unbinding mid-pull hands the sheet ba
   assert.equal(offsetOf(sheet), 60);
   unbind();
   assert.equal(translate(sheet), "");
-  assert.equal(scrim.style.opacity, "1");
+  assert.equal(scrim.style.opacity, "", "the scrim fades by its own style again");
   assert.equal(sheet.getAttribute("data-dragging"), null);
   clock += 16;
   touch(handle, "touchmove", TOP + 200);

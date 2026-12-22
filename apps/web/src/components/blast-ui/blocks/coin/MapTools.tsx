@@ -38,6 +38,8 @@ type ToolsProps = Readonly<{
   wallet?: boolean;
   /** What a shared link opens. */
   target: MapTarget;
+  /** A past day shows. A link opens the map as it is now, so none is offered. */
+  past?: boolean;
   onFind: (address: string) => void;
 }>;
 
@@ -170,7 +172,7 @@ function FilterFields({ filter, onFilter, wallet, ...props }: ToolsProps) {
   </div>;
 }
 
-function MapMenu({ links, units, names, dev, filter, target }: ToolsProps) {
+function MapMenu({ links, units, names, dev, filter, target, past }: ToolsProps) {
   const save = (rows: string, what: string) =>
     downloadBlob(new Blob(["\uFEFF" + rows], { type: "text/csv;charset=utf-8" }), [units.symbol.replace(/[^\w-]/g, "") || "coin", what, new Date(links.timestampMs).toISOString().slice(0, 10)].join("-") + ".csv");
   const copy = async () => {
@@ -184,7 +186,7 @@ function MapMenu({ links, units, names, dev, filter, target }: ToolsProps) {
   return <KitMenu>
     <KitMenuTrigger render={<IconButton tone="matte" aria-label="Share or export" title="Share or export"><DotsIcon /></IconButton>} />
     <KitMenuPopup aria-label="Share or export">
-      <KitMenuItem onClick={() => void copy()}>Copy link to this map</KitMenuItem>
+      {!past && <KitMenuItem onClick={() => void copy()}>Copy link to this map</KitMenuItem>}
       <KitMenuItem onClick={() => save(walletsCsv(links, names, dev, units), "wallets")}>Download wallets</KitMenuItem>
       <KitMenuItem onClick={() => save(linksCsv(links), "links")}>Download links</KitMenuItem>
     </KitMenuPopup>
