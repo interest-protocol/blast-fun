@@ -47,10 +47,10 @@ const KEEPS_ITS_GESTURES = "input, textarea, select, [contenteditable], .no-drag
 /** A control a mouse press must reach. */
 const CONTROL = 'button, a, [role="button"]';
 
-/** Draws the sheet `offset` px below rest and fades the scrim with it; 0 hands the sheet back to its resting style. */
+/** Draws the sheet `offset` px below rest and fades the scrim with it; 0 hands both back to their resting style. */
 export function drawSheetAt(sheet: HTMLElement, scrim: HTMLElement, offset: number): void {
   sheet.style.transform = offset ? `translateY(${offset}px)` : "";
-  scrim.style.opacity = String(scrimOpacity(offset, sheet.offsetHeight || window.innerHeight));
+  scrim.style.opacity = offset ? String(scrimOpacity(offset, sheet.offsetHeight || window.innerHeight)) : "";
 }
 
 /** The spring home from `release.offset`, at the release's speed: rest is the inline state, and the spring plays over it. */

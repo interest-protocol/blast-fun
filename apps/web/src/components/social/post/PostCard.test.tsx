@@ -39,9 +39,9 @@ function assertActionIcons(html: string, labels: readonly string[], label?: stri
   assert.deepEqual(names, labels, label);
 }
 
-/** A footer call to action: the neutral shared Button once its dialog is mounted, a `.btn-line` link before. */
-const ctaButton = (label: string) => new RegExp(`<button aria-haspopup="dialog" type="button" class="button cta" data-ui-button="" data-ui-size="md" data-ui-variant="secondary">${label}</button>`);
-const ctaLink = (label: string, href: string) => new RegExp(`<a class="btn btn-line cta" href="${href}">${label}</a>`);
+/** A footer call to action: the neutral shared button once its dialog is mounted, the same button as a link before. */
+const ctaButton = (label: string) => new RegExp(`<button(?=[^>]*aria-haspopup="dialog")(?=[^>]*class="k-btn cta")[^>]*>${label}</button>`);
+const ctaLink = (label: string, href: string) => new RegExp(`<a class="k-btn cta" href="${href}">${label}</a>`);
 
 test("§3.1 a named commit is a thesis: avatar link, name with the check, 6m linked to Suiscan, Blasted $2,000 in green, the words, the MRDN well", () => {
   const html = card(feedItem());
@@ -173,7 +173,7 @@ test("unknown kinds render nothing; the permalink page shows the one card with a
 test("T-021: the author's own item without words offers Add thesis (collapsed to the one button); nobody else sees it", () => {
   const item = feedItem({ why: null });
   const own = card(item, "mirachen");
-  assert.match(own, /<button class="btn btn-quiet btn-sm add" type="button">Add thesis<\/button>/);
+  assert.match(own, /<button class="k-btn xs add" type="button">Add thesis<\/button>/);
   assert.doesNotMatch(own, /textarea/);
   assert.doesNotMatch(card(item, "kaimoreno"), /Add thesis/);
   assert.doesNotMatch(card(item), /Add thesis/);

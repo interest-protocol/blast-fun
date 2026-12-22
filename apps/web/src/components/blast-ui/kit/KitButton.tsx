@@ -3,7 +3,7 @@
 import { LoadingIndicator } from "../LoadingIndicator.tsx";
 import { ActionButton } from "./ActionButton.tsx";
 import clsx from "clsx";
-import { RouteLink as Link } from "../NavigationLink.tsx";
+import { IntentLink, RouteLink } from "../NavigationLink.tsx";
 import type { ComponentPropsWithRef, ReactNode } from "react";
 
 import { CheckIcon } from "./icons.tsx";
@@ -14,9 +14,10 @@ import styles from "./KitButton.module.css";
 type KitButtonLook = {
   /**
    * `default`: the raised grey pill. `primary`: pink (`.pri`). `line`:
-   * outlined (`.line`). `text`: no fill (`.txt`).
+   * outlined (`.line`). `text`: no fill (`.txt`). `ink`: a strong choice that is
+   * not the page's pink action (Continue with X, Follow).
    */
-  variant?: "default" | "primary" | "line" | "text";
+  variant?: "default" | "primary" | "line" | "text" | "ink";
   /** Red text (`.danger`) for a destructive action. */
   danger?: boolean;
   /** `xs` 32, `sm` 36, `md` 40 (the default), `lg` 44, `xl` 48 px tall. */
@@ -51,6 +52,7 @@ function classes(
     variant === "primary" && "pri",
     variant === "line" && "line",
     variant === "text" && "txt",
+    variant === "ink" && styles.ink,
     danger && "danger",
     size !== "md" && size,
     block && "block",
@@ -78,7 +80,8 @@ export type KitButtonProps = Omit<
 /**
  * The board's labelled action (`.k-btn`). A native button; an unavailable
  * action that must stay focusable takes `aria-disabled`, which the kit
- * greys and this component keeps from firing.
+ * greys and this component keeps from firing. Passed as true or false, it also
+ * keeps the focus while the button loads.
  */
 export function KitButton({
   variant,
@@ -102,8 +105,8 @@ export function KitButton({
     <ActionButton
       {...props}
       onUnavailablePress={onUnavailablePress}
-      focusableDisabled={!props.disabled && !loading}
-      aria-busy={loading || (status === undefined ? props["aria-busy"] : status === "busy")}
+      focusableDisabled={!props.disabled && (!loading || props["aria-disabled"] !== undefined)}
+      aria-busy={loading || status === "busy" || props["aria-busy"] || undefined}
       aria-disabled={status === "done" || props["aria-disabled"] || undefined}
       className={classes(
         { variant, danger, size, block, wrap, start },
@@ -122,14 +125,19 @@ export function KitButton({
 }
 
 export type KitButtonLinkProps = Omit<
-  ComponentPropsWithRef<typeof Link>,
+  ComponentPropsWithRef<typeof RouteLink>,
   "style" | "children"
 > &
-  KitButtonLook & { compactOnPhone?: boolean };
+  KitButtonLook & {
+    compactOnPhone?: boolean;
+    /** Load the page ahead only once the trader points at the link or focuses it, for a link in a long list. */
+    intent?: boolean;
+  };
 
 /** A place that looks like an action (Launch, Portfolio): the same look, link semantics. */
 export function KitButtonLink({
   compactOnPhone,
+  intent = false,
   variant,
   danger,
   size,
@@ -142,6 +150,7 @@ export function KitButtonLink({
   children,
   ...props
 }: KitButtonLinkProps) {
+  const Link = intent ? IntentLink : RouteLink;
   return (
     <Link
       {...props}
@@ -156,4 +165,9 @@ export function KitButtonLink({
       {hotkey ? <KeyChip>{hotkey}</KeyChip> : null}
     </Link>
   );
+}
+
+/** "Try again" on a page the server could not read. It loads the whole page again, so it works before any script does. */
+export function KitReloadLink({ children, href, size }: Readonly<{ children: string; href: string; size?: KitButtonLook["size"] }>) {
+  return <a className={classes({ size }, false)} href={href}>{children}</a>;
 }

@@ -435,7 +435,7 @@ function ChartControlsPanel({ view }: Readonly<{ view: ReturnType<typeof useChar
   return (
     <div className={styles.controls}>
       <ChartRangeFields view={view} />
-      <KitButton size="xs" className={styles.refresh} onClick={onRefresh} disabled={pending} loading={pending} loadingLabel="Refreshing chart">Refresh chart</KitButton>
+      <KitButton size="xs" onClick={onRefresh} disabled={pending} loading={pending} loadingLabel="Refreshing chart">Refresh chart</KitButton>
     </div>
   );
 }
@@ -508,7 +508,7 @@ function ChartFilters({ view, ranges }: Readonly<{ view: ChartViewControls; rang
         <Popover.Title className={primitives.srOnly}>Chart filters</Popover.Title>
         <ChartRangeFields view={view} compact />
         <ChartLegend view={view} inFilters />
-        <Popover.Close render={<KitButton size="sm" variant="text" className={styles.filterClose}>Close</KitButton>} />
+        <Popover.Close render={<KitButton size="lg" variant="text" className={styles.filterClose}>Close</KitButton>} />
       </PopoverSurface>
     </Popover.Root>
   );
@@ -1239,7 +1239,7 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
   if (delayed) return <EmptyState className={state} role="status" title="Reconnecting…" />;
   if (visible.some(({ section }) => section?.state === "unavailable" || section === null)) return (
     <EmptyState className={state} role="alert" title={PRICE_HISTORY_UNAVAILABLE} action={
-      <KitButton className={styles.chartRetry} onClick={view.onRefresh} loading={view.pending} loadingLabel="Refreshing price history">Try again</KitButton>
+      <KitButton size="lg" onClick={view.onRefresh} loading={view.pending} loadingLabel="Refreshing price history">Try again</KitButton>
     }>
       {view.diagnostic && <DiagnosticCode message={view.diagnostic} generic={PRICE_HISTORY_UNAVAILABLE} />}
     </EmptyState>
@@ -1247,12 +1247,12 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
   if (view.emptyMessage) return <EmptyState className={state} title={view.emptyMessage} />;
   if ((view.migration || view.olderTrades) && view.controls.range !== "all") return (
     <EmptyState className={state} title={view.migration ? "Graduated" : "Earlier trades"} action={
-      <KitButton className={styles.chartRetry} onClick={() => view.onControls(fitControls({ ...view.controls, range: "all" }))}>View launch history</KitButton>
+      <KitButton size="lg" onClick={() => view.onControls(fitControls({ ...view.controls, range: "all" }))}>View launch history</KitButton>
     } />
   );
   if (view.controls.range !== "all") return (
     <EmptyState className={state} title="No trades in this range" action={
-      <KitButton className={styles.chartRetry} onClick={() => view.onControls(fitControls({ ...view.controls, range: "all" }))}>Show all trades</KitButton>
+      <KitButton size="lg" onClick={() => view.onControls(fitControls({ ...view.controls, range: "all" }))}>Show all trades</KitButton>
     } />
   );
   return <EmptyState className={state} title="No chart history yet" />;

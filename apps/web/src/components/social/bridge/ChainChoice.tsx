@@ -1,5 +1,5 @@
 import { BlastMenu, BlastMenuRadioGroup, BlastMenuRadioItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
-import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 
 import { BridgeLogo } from "./BridgeLogo.tsx";

@@ -4,13 +4,25 @@
   block-size: var(--ic, 1rem);
   color: var(--up);
 }
+/* On the accent fill the mark takes the words' ink. */
+:global([data-blast-ui] .k-btn.pri.is-ok) > .success:global(.k-ok) { color: inherit; }
 
 :global([data-blast-ui] .k-btn).wrap {
   height: auto;
   min-height: var(--h);
-  padding-block: 0.5rem;
+  /* One line keeps the button's height; a second line adds to it. */
+  padding-block: calc((var(--h) - 1lh) / 2);
+  line-height: 1.25rem;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* Ink fill. The hover and press tint is the paper's colour, since ink on ink would not show. */
+:global([data-blast-ui] .k-btn).ink:not(:disabled, [aria-disabled="true"]) { color: var(--card); background: var(--ink); box-shadow: none; }
+:global([data-blast-ui] .k-btn).ink::before { background: var(--card); }
+:global([data-blast-ui] .k-btn).ink:not(:disabled, [aria-disabled="true"]):active::before { opacity: .14; }
+@media (hover: hover) and (pointer: fine) {
+  :global([data-blast-ui] .k-btn).ink:not(:disabled, [aria-disabled="true"]):hover::before { opacity: .14; }
 }
 
 /* Closely spaced text links keep a full-height touch target. */

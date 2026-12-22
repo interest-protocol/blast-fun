@@ -8,7 +8,7 @@ import { compareEventCursors } from "@blast/core/modules/launchpad-contract/curs
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { readPoolTrades } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { TradeListRequested } from "#web/components/launchpad/activity/trade-list-requested.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -300,7 +300,7 @@ export function IndexedPoolTrades({ trades, units, entering }: Readonly<{
   const view = held ?? live;
   const { rows, quotes } = view;
   const failure = trades.unavailable && <EmptyState title={rows.length ? "Trade history couldn’t load" : UNAVAILABLE} role="alert"
-    action={<Button size="sm" onClick={trades.retry}>Try again</Button>}>
+    action={<KitButton size="xs" onClick={trades.retry}>Try again</KitButton>}>
     <DiagnosticCode message={publicErrorMessage(trades.error, UNAVAILABLE)} generic={UNAVAILABLE} />
   </EmptyState>;
   if (!rows.length && !history.hasNextPage && !history.isError) {

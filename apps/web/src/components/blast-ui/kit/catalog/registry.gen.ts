@@ -115,6 +115,7 @@ import blocksCoinHoldersSkeleton from "#web/components/blast-ui/blocks/coin/Hold
 import blocksCoinHoldersTape from "#web/components/blast-ui/blocks/coin/HoldersTape.example.tsx";
 import blocksCoinLinkedHolders from "#web/components/blast-ui/blocks/coin/LinkedHolders.example.tsx";
 import blocksCoinLinkedWallets from "#web/components/blast-ui/blocks/coin/LinkedWallets.example.tsx";
+import blocksCoinMapDay from "#web/components/blast-ui/blocks/coin/MapDay.example.tsx";
 import blocksCoinMapRing from "#web/components/blast-ui/blocks/coin/MapRing.example.tsx";
 import blocksCoinMapTools from "#web/components/blast-ui/blocks/coin/MapTools.example.tsx";
 import blocksCoinOrderTicket from "#web/components/blast-ui/blocks/coin/OrderTicket.example.tsx";
@@ -355,6 +356,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinHoldersTape, { component: "HoldersTape", path: "src/components/blast-ui/blocks/coin/HoldersTape.tsx", layer: 3 }),
   ...withSource(blocksCoinLinkedHolders, { component: "LinkedHolders", path: "src/components/blast-ui/blocks/coin/LinkedHolders.tsx", layer: 3 }),
   ...withSource(blocksCoinLinkedWallets, { component: "LinkedWallets", path: "src/components/blast-ui/blocks/coin/LinkedWallets.tsx", layer: 3 }),
+  ...withSource(blocksCoinMapDay, { component: "MapDay", path: "src/components/blast-ui/blocks/coin/MapDay.tsx", layer: 3 }),
   ...withSource(blocksCoinMapRing, { component: "MapRing", path: "src/components/blast-ui/blocks/coin/MapRing.tsx", layer: 3 }),
   ...withSource(blocksCoinMapTools, { component: "MapTools", path: "src/components/blast-ui/blocks/coin/MapTools.tsx", layer: 3 }),
   ...withSource(blocksCoinOrderTicket, { component: "OrderTicket", path: "src/components/blast-ui/blocks/coin/OrderTicket.tsx", layer: 3 }),

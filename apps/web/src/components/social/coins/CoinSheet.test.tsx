@@ -97,7 +97,7 @@ test("Deposit shows the full Sui address and the desktop QR code", () => {
   assert.ok(text(deposit).includes(FIXTURE_WALLET_ADDRESS));
   assert.match(text(deposit), /Sui network/);
   assert.match(deposit, /viewBox="0 0 37 37"/);
-  assert.match(deposit, /<button [^>]*aria-label="Copy address"[^>]*data-ui-icon=""/);
+  assert.match(deposit, /<button(?=[^>]*aria-label="Copy address")[^>]*class="k-ib/);
   assert.doesNotMatch(deposit, /aria-label="Search your coins"/);
 });
 

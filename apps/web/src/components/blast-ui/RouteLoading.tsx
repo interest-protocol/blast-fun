@@ -1,3 +1,4 @@
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText as Text } from "./Skeleton";
 
 type SaleRailClasses = Readonly<{ panel: string; heading: string; terms: string }>;
@@ -27,14 +28,9 @@ export function SaleRailLoading({ classes }: Readonly<{ classes: SaleRailClasses
           </div>
         ))}
       </dl>
-      <button
-        aria-label="Loading presale action"
-        className="btn btn-primary btn-lg btn-block"
-        disabled
-        type="button"
-      >
+      <KitButton aria-label="Loading presale action" block disabled size="xl" variant="primary">
         <Text>Action</Text>
-      </button>
+      </KitButton>
     </div>
   );
 }

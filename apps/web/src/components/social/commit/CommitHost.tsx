@@ -1,8 +1,8 @@
 "use client";
 
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { accountSwitchSignal } from "../account-selection.ts";
 import dynamic from "next/dynamic";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
@@ -66,7 +66,7 @@ function DialogUnavailable({ open, onRequestClose, onClosed }: Pick<SaleDialogPr
     <Sheet labelledBy={title} onClosed={onClosed} onRequestClose={onRequestClose} open={open}>
       <SheetClose onClick={onRequestClose} />
       <SheetHeading id={title} title="Couldn’t load the presale" />
-      <ButtonBase look="widePrimary" onClick={() => window.location.reload()}>Reload page</ButtonBase>
+      <KitButton block onClick={() => window.location.reload()} size="xl" variant="primary">Reload page</KitButton>
     </Sheet>
   );
 }

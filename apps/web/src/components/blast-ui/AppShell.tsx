@@ -1,14 +1,14 @@
 "use client";
 
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { BoardAction } from "./kit/BoardAction.tsx";
 import { DesktopNotifications } from "#web/components/blast-ui/controls.ts";
 import { DockSkeleton } from "./DockSkeleton.tsx";
 import dockStyles from "./HomeDock.module.css";
 import { HomeAppearance } from "./Appearance.tsx";
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import { AudioMenu } from "./AudioMenu.tsx";
 import clsx from "clsx";
-import { Button, IconButton, IconButtonLink, type ControlSize } from "./Button";
+import { IconButton, IconButtonLink } from "./kit/IconButton.tsx";
 import { usePathname } from "next/navigation";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
@@ -251,10 +251,8 @@ function PhoneHeaderSound({ home, guest, handle, open, onOpenChange, profileRef 
         aria-label="Profile menu"
         className={styles.topbarAvatar}
         handle={handle}
-        render={<IconButton ref={profileRef} aria-label="Profile menu" size="touch" />}
-      >
-        <UserIcon />
-      </BlastMenuTrigger>
+        render={<IconButton ref={profileRef} aria-label="Profile menu" size="lg"><UserIcon /></IconButton>}
+      />
     ) : null}
   </>;
 }
@@ -393,14 +391,14 @@ function RailPlaces({ current, onSearch, onSwap, onFeedback, moreRef }: Readonly
   return <>
     <div className={styles.places}>
       <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
-      <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys && keyShortcuts(keys.swap)} aria-label="Swap" title="Swap" className={styles.navItem} onClick={onSwap}>
+      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={keys && keyShortcuts(keys.swap)} aria-label="Swap" title="Swap" className={styles.navItem} onClick={onSwap}>
         <SwapIcon />
-      </Button>
+      </BoardAction>
       <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" hotkey={keys?.leaderboard} />
       <RailMore current={current} trigger={moreRef} onFeedback={onFeedback} />
-      <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(keys?.search ?? "/")} aria-label="Search" title={"Search (" + (keys?.search ?? "/") + ")"} className={styles.navItem} onClick={onSearch}>
+      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(keys?.search ?? "/")} aria-label="Search" title={"Search (" + (keys?.search ?? "/") + ")"} className={styles.navItem} onClick={onSearch}>
         <SearchIcon />
-      </Button>
+      </BoardAction>
     </div>
     <RailUtilities />
   </>;
@@ -615,7 +613,7 @@ function ShellFrame({
             </Link>
             <span className={styles.topbarTools}>
               <ServiceStatus mobile />
-              <IconButton aria-keyshortcuts="/" aria-label="Search" className={clsx(styles.topbarTool, styles.searchTool)} onClick={runOr("openSearch")} size="chip" title="Search (/)">
+              <IconButton aria-keyshortcuts="/" aria-label="Search" className={clsx(styles.topbarTool, styles.searchTool)} onClick={runOr("openSearch")} size="sm" title="Search (/)">
                 <SearchIcon />
               </IconButton>
               <PhoneHeaderSound
@@ -688,7 +686,7 @@ function ShellFrame({
   );
 }
 
-type WalletSize = Extract<ControlSize, "chip" | "sm">;
+type WalletSize = "chip" | "sm";
 
 function ShellWallet({ pathname, hidden, portfolio, onRetry, actions, size, available = true, pending = false, stable = false, switchingWallet = false }: Readonly<{
   available?: boolean; pending?: boolean; stable?: boolean; switchingWallet?: boolean; pathname: string | null; hidden: boolean; portfolio: PortfolioSummaryState; onRetry?: () => void; actions: WalletActions; size: WalletSize;
@@ -728,12 +726,12 @@ function TopbarAccount({ profileRef, handle, loading, signedIn, stable, signingI
     if (error || signedIn) {
       return stable ? (
         <button aria-label="Retry loading account" className={clsx(styles.topbarAvatar, styles.headerRetry)} data-header-profile="" onClick={onRetry} type="button">Retry</button>
-      ) : <button className={clsx("btn btn-quiet", styles.topbarSignin)} onClick={onRetry} type="button">Try again</button>;
+      ) : <KitButton className={styles.topbarSignin} onClick={onRetry} size="sm">Try again</KitButton>;
     }
     return (
-      <Link aria-disabled={signingIn || undefined} className={clsx(actionClasses.ink, styles.topbarSignin)} data-header-sign-in={stable ? "" : undefined} href={signInHref} onClick={signingIn ? (event) => event.preventDefault() : onSignIn} prefetch={false}>
+      <KitButtonLink aria-disabled={signingIn || undefined} className={styles.topbarSignin} data-header-sign-in={stable ? "" : undefined} href={signInHref} onClick={signingIn ? (event) => event.preventDefault() : onSignIn} prefetch={false} size="sm" variant="ink">
         Sign in
-      </Link>
+      </KitButtonLink>
     );
   }
   return (
@@ -777,7 +775,7 @@ function NotificationsIconLink({
   const pulse = <span aria-hidden="true" className={styles.notificationHalo} ref={halo} />;
   if (href === null) {
     return (
-      <IconButton aria-label={label} className={styles.nb} onClick={onAction} size="chip" title="Notifications">
+      <IconButton aria-label={label} className={styles.nb} onClick={onAction} size="sm" title="Notifications">
         <BellIcon />
         {pulse}
         {dot}
@@ -791,7 +789,7 @@ function NotificationsIconLink({
       aria-keyshortcuts={hotkey && keyShortcuts(hotkey)}
       className={styles.nb}
       href={href}
-      size="chip"
+      size="sm"
       title="Notifications"
     >
       <BellIcon />
@@ -908,18 +906,18 @@ function ShellAside({
             <h2>Trending coins</h2>
             <span className={styles.asideActs}>
               {actions}
-              <button
+              <IconButton
                 aria-controls="aside"
                 aria-expanded={!collapsed}
                 aria-label="Collapse trending coins"
-                className="icon-btn"
                 onClick={() => toggle("full")}
                 ref={fullButton}
+                size="sm"
                 title="Collapse"
-                type="button"
+                tone="muted"
               >
                 <PanelRightIcon />
-              </button>
+              </IconButton>
             </span>
           </div>
         ) : null}
@@ -927,18 +925,19 @@ function ShellAside({
       </div>
       {home ? (
         <div className={clsx(styles.asideLayer, styles.asideMini)}>
-          <button
+          <IconButton
             aria-controls="aside"
             aria-expanded={!collapsed}
             aria-label="Expand trending coins"
-            className={clsx("icon-btn", styles.asideExpand)}
+            className={styles.asideExpand}
             onClick={() => toggle("mini")}
             ref={miniButton}
+            size="lg"
             title="Expand"
-            type="button"
+            tone="muted"
           >
             <PanelRightIcon />
-          </button>
+          </IconButton>
           {mini}
         </div>
       ) : null}

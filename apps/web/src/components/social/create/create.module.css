@@ -289,7 +289,7 @@
 :global([data-blast-ui]) .cr-fee-total { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .cr-vest-t { display: flex; align-items: center; gap: 0.5rem; width: 100%; }
 :global([data-blast-ui]) .cr-vest-name { display: none; font-size: 0.875rem; font-weight: 600; }
-:global([data-blast-ui]) .cr-x { justify-self: center; color: var(--muted); }
+:global([data-blast-ui]) .cr-x { justify-self: center; }
 :global([data-blast-ui]) .cr-errs { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 0.25rem; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .cr-errs:not(:has(.cr-err:not(:empty))) { display: none; }
 /* A recipient's schedule, inset under its row by space alone (no filled box, MA-6). */
@@ -391,7 +391,7 @@
 :global([data-blast-ui]) .cr-rows.compact { gap: 0.5rem; padding: 0 0.625rem; }
 :global([data-blast-ui]) .cr-rows.compact > div { font-size: 0.8125rem; }
 /* 2 px in from each side: the shell's aside clips at its edge, and the focus ring draws outside the button. */
-:global([data-blast-ui]) .cr-aside-cta { width: calc(100% - 0.25rem); margin-inline: 0.125rem; }
+:global([data-blast-ui]) .cr-aside-cta.cr-aside-cta { width: calc(100% - 0.25rem); margin-inline: 0.125rem; }
 /* The folded column's action (Raise's Continue, Review's Publish) follows it full width; Publish's reason line sits on its own row above the button. */
 :global([data-blast-ui]) .cr-aside-action { flex-direction: column; align-items: stretch; }
 :global([data-blast-ui]) .cr-preview { padding: 0.5rem 0.5rem 0.75rem; display: flex; flex-direction: column; gap: 0.875rem; }
@@ -434,7 +434,6 @@
 :global([data-blast-ui]) .cr-fee-row b { font-weight: 600; }
 /* The money sentence: right above the money action, once (amount, direction, worst case, and what locks). */
 :global([data-blast-ui]) .cr-cost { min-width: 0; overflow-wrap: anywhere; margin: 0; font-size: 0.875rem; line-height: 1.45; font-weight: 550; color: var(--ink); text-wrap: pretty; }
-:global([data-blast-ui]) .cr-publish-btn { width: 100%; }
 /* OA-13: publishing is not open yet. The card says so above a disabled Publish, in the info tone. */
 :global([data-blast-ui]) .cr-soon { margin: 0; display: flex; gap: 0.625rem; padding: 0.8125rem 0.9375rem; border-radius: var(--r-sm); background: var(--info-soft); font-size: 0.8125rem; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
 
@@ -593,7 +592,6 @@
 /* Paused: the error banner joins the column, so its gaps tighten from 1.25rem to 1rem and the sheet still fits without scrolling. */
 :global([data-blast-ui]) .cr-launch:has(> .cr-launch-error) { gap: 0.75rem; padding-bottom: 1rem; }
 :global([data-blast-ui]) .cr-launch-cta .snote { margin: 0; text-align: center; }
-:global([data-blast-ui]) .cr-launch-spinner { display: inline-block; width: 1rem; height: 1rem; margin-right: 0.625rem; border: 0.125rem solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 800ms linear infinite; }
 /* Keep the sprite crisp above the scrim's blur and in front of the creation sheet. */
 :global([data-blast-ui]) .cr-sheet { z-index: 1; }
 :global([data-blast-ui]) .cr-launch-flight { position: fixed; inset: 0; overflow: clip; pointer-events: none; z-index: 2; }
@@ -637,7 +635,7 @@
   :global([data-blast-ui]) .cr-launch-spark-two { right: 4%; top: 0; font-size: 1.625rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :global([data-blast-ui]) .cr-launch *, :global([data-blast-ui]) .cr-launch-spinner,
+  :global([data-blast-ui]) .cr-launch *,
   :global([data-blast-ui]) .cr-launch :is(.cr-launch-coin-face, .cr-launch-quote-volume)::before { animation: none !important; transition: none !important; }
   :global([data-blast-ui]) .cr-launch-flight { display: none; }
 }

@@ -3,6 +3,7 @@
 import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
 
 import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
+import { shortPeriod } from "#web/lib/home-window.ts";
 
 import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
@@ -141,11 +142,6 @@ export function cardLabel(coin: DesktopCoin): string {
   if (coin.activity?.volume.text) parts.push(coin.activity.volume.label);
   if (coin.activity?.trades) parts.push(coin.activity.trades.label);
   return parts.join(", ");
-}
-
-/** "24 hours" → "24h", "5 minutes" → "5m": the change's window inside its pill. */
-function shortPeriod(period: string | undefined): string {
-  return (period ?? "24 hours").replace(/ minutes?$/, "m").replace(/ hours?$/, "h").replace(/ days?$/, "d");
 }
 
 function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{

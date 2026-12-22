@@ -17,7 +17,7 @@ import type { DevEvents } from "#web/components/blast-ui/blocks/coin/DevSignals.
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { SellReturn } from "#web/components/blast-ui/SellReturn.tsx";
 import { Avatar } from "#web/components/blast-ui/Avatar.tsx";
-import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { UserIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
@@ -509,10 +509,10 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
           const spent = person.side === "buy" ? person.bought : person.sold;
           return <li key={personKey(person)}>
             <div className={styles.groupIdentity}>
-              {!who.anonymous && <ButtonLink href={profilePagePath(who.callsign)} prefetch={false} size="xs" variant="ghost">
+              {!who.anonymous && <KitButtonLink href={profilePagePath(who.callsign)} prefetch={false} size="xs" variant="text">
                 <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={18} />
                 <span className={styles.groupProfileName}>{who.name}</span>
-              </ButtonLink>}
+              </KitButtonLink>}
               {person.address !== null && <TraderWallet address={person.address} />}
               <time dateTime={new Date(person.lastMs).toISOString()}>{tradeTime(person.lastMs)}</time>
               {person.labels.length > 0 && <span className={styles.cardLabels}>

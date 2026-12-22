@@ -57,6 +57,26 @@ test("Home buy and sell cues preserve cents and use native amounts when USD is u
   assert.equal(popView({ id: 4, side: "buy", usd: null, quote: null }).text, "Buy");
 });
 
+test("every row shows what a move covers when that is less than the window", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const props = { quickBuy: null, onQuickBuy: () => {} };
+  const change = { text: "+10.0%", dir: "up" } as const;
+  const draw = async (period?: string) => {
+    const move = { change: { ...change, period } };
+    await act(async () => root.render(<>
+      <DesktopCoinRow coin={{ ...priced, ...move }} lane="new" {...props} />
+      <PhoneCoinRow coin={{ ...BOARD_NEW[0]!, ...move }} lane="new" {...props} />
+      <PhoneCoinRow coin={{ ...BOARD_GRADUATED[0]!, ...move }} lane="graduated" {...props} />
+    </>));
+    return [...container.querySelectorAll(".lr-end > .k-delta")].map((node) => node.textContent);
+  };
+  assert.deepEqual(await draw("1h 55m"), Array(3).fill("+10.0%1h 55m"));
+  assert.deepEqual(await draw(), Array(3).fill("+10.0%"));
+});
+
 test("desktop and both phone rows describe a fill without unsolicited announcements", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);

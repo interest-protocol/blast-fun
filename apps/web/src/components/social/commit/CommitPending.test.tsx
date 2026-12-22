@@ -85,7 +85,7 @@ test("R3-41-AC-7: a dialog sends exact USDC atoms once, retains an unknown outco
     setInputValue(input, value);
     input.dispatchEvent(testEvent("input"));
   });
-  const submit = () => container.querySelector<HTMLButtonElement>('[data-kind="commit"] [data-ui-variant="primary"]')!;
+  const submit = () => container.querySelector<HTMLButtonElement>('[data-kind="commit"] .k-btn.pri')!;
   await typeAmount("12.345678");
   await waitFor(() => submit() && !submit().disabled, "dialog ready");
   await act(async () => submit().click());
@@ -155,7 +155,7 @@ test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms 
   </AppRouterContext>));
   t.after(async () => { provider.finish(); await act(async () => root.unmount()); client.clear(); container.remove(); });
   await act(render);
-  const submit = () => container.querySelector<HTMLButtonElement>('[data-inline-commit] [data-ui-variant="primary"]')!;
+  const submit = () => container.querySelector<HTMLButtonElement>('[data-inline-commit] .k-btn.pri')!;
   await waitFor(() => container.querySelector('input[inputmode="decimal"]'), "inline loaded");
   await act(async () => {
     const input = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;

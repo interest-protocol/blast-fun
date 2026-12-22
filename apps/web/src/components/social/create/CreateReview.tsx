@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 
 import { Sheet, SheetClose } from "#web/components/blast-ui/Sheet.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import type { CreateIssue } from "@blast/core/web/contracts/create.ts";
 
 import { createStore, usePublishAction, type CreateState } from "./create-store";
@@ -62,18 +62,18 @@ export function PublishAction({ control }: Readonly<{ control: PublishControl }>
   return (
     <>
       {cost ? <p className={cx("cr-cost")} id={`${ids}-cost`}>{cost}</p> : null}
-      <Button
+      <KitButton
         aria-describedby={off ? `${ids}-off` : blocked ? `${ids}-checks` : cost ? `${ids}-cost` : undefined}
-        className={cx(createSlots.publishBtn)}
+        block
         disabled={action.disabled}
         loading={viewer.sessionPending === true}
         loadingLabel="Restoring session…"
         onClick={onClick}
-        size="lg"
+        size="xl"
         variant="primary"
       >
         {viewer.sessionPending ? "Publish presale" : action.label}
-      </Button>
+      </KitButton>
       {reason !== null ? <p className={cx("cr-note")} id={`${ids}-checks`} role="status">{reason}</p> : null}
     </>
   );

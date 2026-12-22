@@ -53,6 +53,9 @@ test("a rejected withdrawal clears Sending and lets the same request be checked 
   await act(async () => send.click());
   assert.equal(attempts, 2);
   assert.equal(document.querySelector('[role="alert"]'), null);
+  assert.equal(send.textContent, "Sending", "the phase stays in words");
+  assert.ok(send.querySelector(".k-spin"));
+  assert.equal(send.querySelector('[role="status"]'), null, "not the label the ring hides");
   assert.equal(send.hasAttribute("disabled"), true, "a completed send stays blocked until the host closes");
 });
 
@@ -297,7 +300,7 @@ test("a presale Buy replaces its form with a receipt that survives failed quote 
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(amount, "10.000000001");
     amount.dispatchEvent(new window.Event("input", { bubbles: true }));
   });
-  await act(async () => container.querySelector<HTMLButtonElement>('[data-kind="commit"] [data-ui-variant="primary"]')!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-kind="commit"] .k-btn.pri')!.click());
   assert.equal(dismissed, 0, "confirmed Buy stays open");
   await act(async () => root.render(render({ status: "error" })));
   assert.match(container.textContent!, /You’re in!.*10.000000001 TSUI.*ALON.*confirmed/s);

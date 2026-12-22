@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { Sheet, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
@@ -118,9 +118,9 @@ export function WalletFundingSwitch({ funding, qualifies, surface, draft, fallba
 
   return (
     <>
-      {offer || open ? <Button aria-haspopup="dialog" aria-expanded={open} disabled={!offer} onClick={() => { setFailed(false); setOpen(true); }} size="lg" variant="primary">
+      {offer || open ? <KitButton aria-haspopup="dialog" aria-expanded={open} disabled={!offer} onClick={() => { setFailed(false); setOpen(true); }} size="xl" variant="primary">
         Switch account
-      </Button> : fallback}
+      </KitButton> : fallback}
       <Sheet describedBy={`${id}-lead`} hasCta initialFocus={() => cancelButton.current} labelledBy={id} onRequestClose={cancel} open={open}>
         <SheetHeading id={id} leadId={`${id}-lead`} title={`Switch to ${funding.name}?`}
           lead="Your draft stays open for review after switching." />
@@ -129,8 +129,8 @@ export function WalletFundingSwitch({ funding, qualifies, surface, draft, fallba
           <div className={styles.walletSwitchStatus} aria-live="polite">
             {failed ? <DiagnosticText message={diagnosticMessage("Couldn’t switch accounts. Check the balance and try again.", { code: "account_switch_failed" })} /> : null}
           </div>
-          <Button ref={cancelButton} onClick={cancel} size="lg">Cancel</Button>
-          <Button disabled={!offer || pending} loading={pending} loadingLabel="Switching accounts" onClick={() => void confirm()} size="lg" variant="primary">Switch account</Button>
+          <KitButton ref={cancelButton} onClick={cancel} size="xl">Cancel</KitButton>
+          <KitButton disabled={!offer || pending} loading={pending} loadingLabel="Switching accounts" onClick={() => void confirm()} size="xl" variant="primary">Switch account</KitButton>
         </SheetCta>
       </Sheet>
     </>

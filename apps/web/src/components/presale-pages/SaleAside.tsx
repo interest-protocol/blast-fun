@@ -1,8 +1,7 @@
 "use client";
 
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
-import Link from "next/link";
 import { useCallback, useState, type MouseEvent } from "react";
 
 import { dollarsText, opensAt, qty, quoteOf, readsInCoin } from "@blast/core/web/format.ts";
@@ -25,7 +24,7 @@ import type { SocialPresaleDetail, SocialPresaleViewerEntry } from "@blast/core/
 
 import { ClaimButton, usePresaleClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { CspStyles } from "./csp-style";
-import { cx, presaleSlots } from "./cx";
+import { cx } from "./cx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { presaleDetailQuery } from "#web/components/social/queries.ts";
 import { TokenAmount } from "#web/components/vesting/DetailValues.tsx";
@@ -87,9 +86,12 @@ function NotifyMe({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const target = { kind: "presale", presale_id: sale.presale_id } as const;
   const on = useViewerFollow(target) === true;
   return (
-    <ButtonBase
+    <KitButton
       aria-pressed={on}
-      className={cx(presaleSlots.largeNotify, on && presaleSlots.on)}
+      block
+      icon={<BellIcon />}
+      size="xl"
+      variant={on ? "default" : "primary"}
       disabled={gate.sessionPending}
       onClick={async (event: MouseEvent) => {
         if (!gate.signedIn) {
@@ -103,9 +105,8 @@ function NotifyMe({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
         if (result.status !== "ok") toast("That didn't save", { sub: "Nothing changed. Try again in a moment." });
       }}
     >
-      <BellIcon />
       {on ? "You’ll be notified" : "Notify me"}
-    </ButtonBase>
+    </KitButton>
   );
 }
 
@@ -311,7 +312,7 @@ function BuyerVestingClaim({ sale, mine, claims, refundToastText }: SideBoxConte
       <div><dt>Unclaimed</dt><dd>{amount(vesting.remaining, "Your remaining buyer vesting tokens")}</dd></div>
     </dl>
 
-    <Link className={cx("btn btn-primary btn-lg btn-block")} data-sale-claim={vesting.remaining === "0" ? undefined : ""} href={vestingPath(vesting.schedule_id)}>{vesting.remaining === "0" ? "View completed schedule" : "View schedule and claim"}</Link>
+    <KitButtonLink block data-sale-claim={vesting.remaining === "0" ? undefined : ""} href={vestingPath(vesting.schedule_id)} size="xl" variant="primary">{vesting.remaining === "0" ? "View completed schedule" : "View schedule and claim"}</KitButtonLink>
   </>;
   if (mine.claim_wallet_participated === false) return <p className={cx("plain side-note")}>This presale was backed by another linked wallet. Use that wallet to view and claim its vesting.</p>;
   if ((mine.claim_wallet_claimed ?? mine.claimed) || claimDone(claims, sale.presale_id, "claim_tokens")) return <p className={cx("plain side-note")} role="status">Your initial presale claim is confirmed. Your vesting balances are updating.</p>;

@@ -8,7 +8,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import type { FeedItem, FeedItemPresale } from "@blast/core/web/contracts/items.ts";
-import type { DeltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
+import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
 import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { PostAuthor, PostCoin, PostHeadKind, PostView } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 
@@ -22,7 +22,7 @@ import { postView as canonicalPost, rocketCount, type PostView as CanonicalPost 
 export type LiveCoin = Readonly<{
   marketCap: string | null;
   price: string | null;
-  change: Readonly<{ text: string; dir: DeltaDir }> | null;
+  change: Move | null;
   spark: readonly number[] | null;
   /** The curve's fill, 0–100, while it fills. */
   curve: number | null;

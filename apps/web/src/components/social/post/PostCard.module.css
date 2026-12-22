@@ -76,7 +76,7 @@ a.lead:active { opacity: .6; }
 
 /*
  * The footer's call to action ("Blast", "View presale", "Buy too", "View coin"): one neutral shared
- * Button (a `.btn-line` link before its dialog is mounted); pink stays for a context's one primary action.
+ * Button (a link before its dialog is mounted); pink stays for a context's one primary action.
  * `.charge` carries the hold-to-blast level to the button's glow and draws no box of its own.
  */
 .cta { white-space: nowrap; }

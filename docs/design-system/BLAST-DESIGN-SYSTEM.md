@@ -60,7 +60,8 @@ Jose decided these. Change one only with a new word from Jose, and replace the r
 | A coin page looks the same for everyone. The creator's tools are one panel at the bottom | 2026-11-28 |
 | Quick amounts are 25%, 50%, 75% and Max of what you pay with | 2026-12-11 |
 | On a phone, a screen's only list sits straight on the page with no card behind it | 2026-12-22 |
-| Home's phone controls match in every theme: filters, switches, lane pill and tab bar share one fill, `--home-control`, and one chosen fill, `--home-control-on` | 2026-12-22 |
+| Phone controls match on every page and theme: filters, switches, quiet buttons, Swap's fields, the lane pill and the tab bar share one fill, `--home-control`, and one chosen fill, `--home-control-on` | 2026-12-22 |
+| A phone page has one left edge, `--page-gutter`: the coin page's cards, tabs and Buy start on it and only the chart bleeds past it. A sheet's words start where its title and button start | 2026-12-22 |
 | A trade form is open: no box around what you pay or what you get ([below](#trade-ticket-composition)) | 2026-12-22 |
 | The pink helmet means launched on Blast, the check means verified, the bolt means buy | 2026-12-09 |
 | The coin chart shows people, not wallet types | 2026-11-25 |
@@ -85,13 +86,13 @@ to find existing patterns. Import the specific kit module directly.
 
 | Need | Use |
 | --- | --- |
-| Action or navigation | `KitButton`, `KitButtonLink` from `kit/KitButton.tsx` |
+| Action or navigation | `KitButton`, `KitButtonLink` from `kit/KitButton.tsx`. `KitReloadLink` loads a page the server could not read again |
 | Icon action or direction change | `IconButton`, `IconButtonLink`, `FlipButton` from `kit/IconButton.tsx` |
 | On/off or inclusion | `kit/Switch.tsx` (use `variant="settings"` for adjacent rows) or `kit/Checkbox.tsx` |
 | Text, search or amount | `FieldInput`, `FieldBox` with `FieldBoxInput`, or `AmountField` from `kit/Field.tsx` |
 | Multiline, file, select or native radio | `TextArea`, `FileField`, `SelectField`, `RadioField` from `kit/FormFields.tsx` |
 | Single choice or tabs | `Seg` or `SegTabs` from `kit/Seg.tsx`, or `kit/UnderlineTabs.tsx` for text tabs like Home |
-| Expandable controls | `kit/DisclosureButton.tsx` owns the chevron, including the `rate` variant for quotes |
+| Expandable controls | `DisclosureButton`, `DisclosureSummary` from `kit/DisclosureButton.tsx`. They own the chevron, a quote's rate line included |
 | Overlays | `KitSheet`, `KitDialog`, `KitPopover`, `KitMenu`, `HoverTip` |
 | Quick buys | `QuickBuy` with the matching `form` for desktop, phone rows, cards or posts |
 
@@ -128,8 +129,6 @@ when you change a screen that uses it, move that screen to the kit.
 
 | Older | Use |
 | --- | --- |
-| `Button`, `ButtonLink` from `blast-ui/Button.tsx` | `KitButton`, `KitButtonLink`. `sm` becomes `xs` (32px), `chip` `sm` (36px), `md` stays `md` (40px), `lg` `xl` (48px) |
-| `IconButton` from `blast-ui/Button.tsx` | `kit/IconButton.tsx` |
 | `TextField`, `FieldGroup` from `blast-ui/TextField.tsx` | `FieldInput`, `FieldBox` |
 | `blast-ui/Sheet.tsx` | `KitSheet` or `KitDialog` |
 | `blast-ui/Popover.tsx` | `KitPopover` |
@@ -138,9 +137,9 @@ when you change a screen that uses it, move that screen to the kit.
 A control keeps these behaviours in both generations: a native button that defaults to
 `type="button"`; a name on every icon-only action; a busy button that keeps its label
 width, says what it waits for and blocks a second press; native `disabled`, or, when the
-reason has to be reachable by keyboard, `aria-disabled` on the kit's (`onUnavailablePress`
-answers the press) and `focusableDisabled` on the older. A disabled look guards nothing:
-the feature's own code refuses a trade, claim or signature that is not allowed. Controls import no
+reason has to be reachable by keyboard, `aria-disabled` (`onUnavailablePress` answers the
+press). A disabled look guards nothing: the feature's own code refuses a trade, claim or
+signature that is not allowed. Controls import no
 query, wallet or transaction code. Compose Base UI parts with `render={<KitButton … />}`,
 with the label inside the rendered control. ESLint refuses a hand-made control in
 `apps/web/src`; the counts in `scripts/eslint/shared-controls-legacy.json` may only shrink.
@@ -215,8 +214,9 @@ where it stands now.
     uses the ink check. The deployer badge uses a mini pink Blast helmet beside
     the coin name or ticker with “Known Deployer” on hover. Write "PnL".
   - Green and red (`--up`, `--down`) mark price moves, PnL, and labeled swap directions in Launch activity. A to-do
-    or a missing value is the attention ink (`--warn`); a done action
-    ("Successful") is neutral ink, with no glow.
+    or a missing value is the attention ink (`--warn`); a done message
+    is neutral ink, with no glow. A button that says "Successful" keeps its
+    own fill (#1347).
     Stage colours come from `.status` with `data-tone`.
   - Use ink and grey for neutral comparisons. A split's shades go by
     place, not by category (`splitShades`): each visible segment takes the
@@ -687,6 +687,11 @@ Keep financial updates and expiry times live. Skip background feedback with
 cannot flash on dismissal. CSS loops resume in place. Mark finite playback
 clocks with `data-playback-clock` to pause them too. Apply this rule to menus that dim the page,
 including the phone Profile menu. Leave popovers without a scrim active.
+
+On a phone, a menu longer than a few rows is a bottom sheet (`KitMenuSheet`),
+never a box in a corner: full width, in thumb reach, pulled down to close. Put
+short names two to a row so the list fits without scrolling. A row that unfolds
+stays where it was tapped.
 
 ## Mandatory interface acceptance rules
 

@@ -74,8 +74,6 @@
 .wait .t b { font-size: 0.8125rem; font-weight: 600; letter-spacing: 0; color: var(--ink-2); }
 .wait .t b :global(.num) { font-weight: 500; color: var(--muted); }
 .wait .t > span { font-size: 0.75rem; white-space: normal; overflow: visible; }
-.more { width: 100%; margin-top: 0.5rem; }
-.panel .more { width: calc(100% - 0.6875rem); margin: 0.375rem 0 0 0.6875rem; }
 .panelNote { margin: 0.375rem 0.6875rem 0.125rem; font-size: 0.75rem; color: var(--muted); }
 
 /* Loading placeholders use the same grid and type metrics as loaded rows. */
@@ -156,7 +154,6 @@
 .section .panelNote { margin: 0; }
 /* Matte: what is waiting is a line in the panel, not a second box inside the card. */
 .section .panel .wait { margin: 0 0 0.375rem; padding: 0.375rem 0; background: transparent; }
-.section .panel .more { width: 100%; margin: 0.375rem 0 0; }
 @media (prefers-contrast: more) {
   .section .fig { outline: 1px solid var(--hair-2); outline-offset: -1px; }
 }
@@ -182,7 +179,6 @@
 .section .t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .section .v { max-width: 15rem; text-align: right; font-variant-numeric: tabular-nums; }
 .section .panel { margin-left: 3.25rem; padding: 0.5rem 0.75rem; }
-.section .panel :global(.btn) { min-height: max(44px, 2.75rem); }
 @media (max-width: 760px) {
   .section .figs { gap: 0.75rem; }
   .section .fig { padding: 0.5rem 0 0.75rem; }

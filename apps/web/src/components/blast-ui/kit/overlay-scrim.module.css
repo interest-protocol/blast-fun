@@ -24,10 +24,10 @@
 
 /* Keep the kit's theme-specific dimming and opacity fade. Filtering the
    backdrop leaves the foreground and its live financial colours intact. */
-[data-blast-ui] :is(.scrim:global(.k-scrim), .menuScrim) {
+[data-blast-ui] .scrim:global(.k-scrim) {
   -webkit-backdrop-filter: saturate(25%);
   backdrop-filter: saturate(25%);
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  [data-blast-ui] :is(.scrim:global(.k-scrim), .menuScrim) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  [data-blast-ui] .scrim:global(.k-scrim) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }

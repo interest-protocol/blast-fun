@@ -65,6 +65,7 @@ export function retainMarketValues<T extends Readonly<{ coins: readonly HomeCoin
           total_supply: coin.live_inputs.total_supply,
           circulating_supply: coin.live_inputs.circulating_supply,
           open_1h_usd: coin.live_inputs.open_1h_usd,
+          ...(coin.live_inputs.open_window_usd !== undefined && { open_window_usd: coin.live_inputs.open_window_usd }),
           ...(retainedCheckpoint !== undefined && { price_checkpoint: retainedCheckpoint }),
           open_24h_usd: before.live_inputs?.open_24h_usd ?? null,
           ...(retainedUntil !== undefined && { open_24h_until_ms: retainedUntil }),

@@ -1,5 +1,4 @@
-/* The board's inline look of the profile ball in the tab bar, and a positioner that steps out
-   of the way: kit.css places the menu from the phone frame's corner, not from the ball. */
+/* The board's inline look of the profile ball in the tab bar, and the menu it opens as a sheet. */
 [data-blast-ui] .ball.ball {
   position: relative;
   width: 100%;
@@ -16,16 +15,6 @@
   color: var(--board-ink-soft);
 }
 
-[data-blast-ui] .ball.ball[aria-expanded="true"] {
-  background: var(--home-control-on);
-  pointer-events: auto;
-}
-
-[data-blast-ui] .ball[aria-expanded="true"] .face {
-  outline: 0.125rem solid var(--pink-accent);
-  outline-offset: 0.125rem;
-}
-
 /* Match the size of the other navigation icons. */
 [data-blast-ui] .face {
   --header-action-height: 1.5rem;
@@ -40,24 +29,25 @@
   box-shadow: inset 0 1px 0 var(--white-14), inset 0 -1px 1px var(--board-shadow-45), 0 0 0 1px var(--board-tint-5), 0 8px 16px -8px var(--board-shadow-80);
 }
 
-[data-blast-ui] .place {
-  display: contents;
-}
-
-/* Leave room for the bottom bar on short landscape screens. */
-[data-blast-ui] .place :global(.m-pm) {
-  width: min(20rem, calc(100% - 1.5rem));
-  max-height: calc(100% - 5.5rem - env(safe-area-inset-top, 0px));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-[data-blast-ui] .place :global(.m-pm-i) {
-  flex-shrink: 0;
-}
-
-[data-blast-ui] .place :global(.m-pm-i) > svg {
+/* Rows come from two kit parts; one weight and one icon size make them a single list. */
+[data-blast-ui] .sheet :global(.m-pm-i) { font-weight: 500; }
+[data-blast-ui] .sheet :global(.m-pm-i) > svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
   color: var(--pink-accent);
+}
+
+/* Short names sit two to a row, so the whole menu fits a phone. */
+[data-blast-ui] .pairs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .125rem;
+}
+[data-blast-ui] .pairs + .pairs { margin-top: .5rem; }
+[data-blast-ui] .pairs :global(.m-pm-i) { min-width: 0; }
+@media (max-width: 22.4375rem) {
+  [data-blast-ui] .pairs :global(.m-pm-i) { font-size: .875rem; }
 }
 
 /* Unread notifications, with the menu shut: the board's dot, over the ball's top right. */

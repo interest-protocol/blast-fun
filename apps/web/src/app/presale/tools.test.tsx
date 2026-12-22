@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
-  if (specifier === "next/navigation") return { url: 'data:text/javascript,export function redirect(path){throw new Error(`redirect:${path}`)};export function notFound(){throw new Error("not-found")}', shortCircuit: true };
+  if (specifier === "next/navigation") return { url: 'data:text/javascript,export function redirect(path){throw new Error(`redirect:${path}`)};export function notFound(){throw new Error("not-found")};export function usePathname(){return "/presale"};export function useRouter(){return {}}', shortCircuit: true };
   return nextResolve(specifier, context);
 } });
 const { default: NewAllowlistPage } = await import("./(tools)/allowlists/new/page");

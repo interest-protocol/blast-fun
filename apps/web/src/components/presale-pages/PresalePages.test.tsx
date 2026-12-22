@@ -44,14 +44,14 @@ test("a newly migrated Bluefin sale shows its claimable amount before any price 
   assert.doesNotMatch(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={atTarget} entry={empty} now={FIXTURE_NOW} />)), /data-claim="claim_tokens"/);
   const oversubscribed = { ...detail, presale: { ...detail.presale, raised_atoms: (BigInt(detail.presale.target_atoms) + 1n).toString() } };
   const refund = renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={oversubscribed} entry={empty} now={FIXTURE_NOW} />));
-  assert.match(refund, /data-claim="claim_tokens" type="button">Claim<\/button>/);
+  assert.match(refund, /data-claim="claim_tokens" class="k-btn pri[^"]*" type="button">Claim<\/button>/);
   const alreadyClaimed = { ...empty, mine: { ...empty.mine, claim_wallet_claimed: true } };
   assert.doesNotMatch(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={oversubscribed} entry={alreadyClaimed} now={FIXTURE_NOW} />)), /data-claim="claim_tokens"/);
   const otherWallet = { ...empty, mine: { ...empty.mine, claim_wallet_participated: false } };
   assert.doesNotMatch(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={oversubscribed} entry={otherWallet} now={FIXTURE_NOW} />)), /data-claim="claim_tokens"/);
   const vesting = { ...oversubscribed, terms: { ...detail.terms!, buyer_vesting: { cliff_ms: "86400000", duration_ms: "604800000" } } };
   const vestingRefund = renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={vesting} entry={empty} now={FIXTURE_NOW} />));
-  assert.match(vestingRefund, /data-claim="claim_tokens" type="button">Claim<\/button>/);
+  assert.match(vestingRefund, /data-claim="claim_tokens" class="k-btn pri[^"]*" type="button">Claim<\/button>/);
   assert.doesNotMatch(text(vestingRefund), /starts vesting|Start your vesting/);
 });
 
@@ -274,7 +274,7 @@ test("R3-63: with the shell's claim path the side box claims: the refund and a l
   const hlcn = fixtureId("hlcn");
   const refund = box("hlcn");
   assert.match(refund, /class="coin-amount" title="USDC">250/);
-  assert.match(refund, /<button class="[^"]*btn-primary[^"]*" data-claim="claim_refund" type="button">Claim refund<\/button>/);
+  assert.match(refund, /<button data-claim="claim_refund" class="k-btn pri[^"]*" type="button">Claim refund<\/button>/);
   const usdSui = PREFERRED_COINS[2];
   const detail = fixtureDetail("hlcn");
   const usdSuiDetail = { ...detail, presale: { ...detail.presale, quote_symbol: usdSui.symbol, quote_type: usdSui.coinType } };

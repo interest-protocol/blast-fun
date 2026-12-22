@@ -3,7 +3,7 @@
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { coinPromotionSlot } from "#web/components/social/coin-promotion-slot.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
@@ -18,7 +18,7 @@ import { CheckIcon, COIN_VERIFIED_LABEL, DotsIcon, PencilIcon } from "#web/compo
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
-import { Button, ButtonLink, DisclosureButton, DisclosureSummary, IconButton, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { coinNameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
@@ -57,7 +57,7 @@ import { short } from "@blast/core/lib/format.ts";
 import { NO_VALUE, NOT_OPEN_YET, ago, atomsGrouped, atomsValue, bpsShare, dollarsText, opensAt, personName, ppmPct, qm, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, shortQty, usdc } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
-import { IconButton as KitIconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { IconButton, IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
 import { CoinFollow, CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
@@ -133,7 +133,7 @@ export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
   </div>;
 }
 
-function FollowSale({ detail, compact, coinPage }: Readonly<{ detail: SocialPresaleDetail; compact: boolean; coinPage?: boolean }>) {
+function FollowSale({ detail, coinPage = false }: Readonly<{ detail: SocialPresaleDetail; coinPage?: boolean }>) {
   const gate = useSignInGate();
   const store = useViewerStateStore();
   const sale = detail.presale;
@@ -149,39 +149,10 @@ function FollowSale({ detail, compact, coinPage }: Readonly<{ detail: SocialPres
       })
       .catch(() => toast("That didn't save", { sub: "Nothing changed. Try again in a moment." }));
   }
-  if (coinPage) return gate.signedIn
-    ? <CoinFollow following={on} onToggle={toggle} />
-    : <KitButtonLink className={toolbar.filter} data-feel-follow="" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Follow</KitButtonLink>;
-  const className = cx("follow", on && "on");
-  const content = (
-    <>
-      <span className={cx("follow-label")}>
-        <span className={cx("l-off")}>Follow</span>
-        <span className={cx("l-on")}>Following</span>
-        <span className={cx("l-hover")}>Unfollow</span>
-      </span>
-    </>
-  );
-  if (!gate.signedIn) {
-    return (
-      <ButtonLink data-feel-follow={compact ? "" : undefined} aria-label="Follow" className={className} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} variant="secondary">
-        {content}
-      </ButtonLink>
-    );
-  }
-  return (
-    <Button
-      aria-label="Follow"
-      aria-pressed={on}
-      data-feel-follow={compact ? "" : undefined}
-      className={className}
-      onClick={toggle}
-      title={on ? "Unfollow" : "Follow"}
-      variant="secondary"
-    >
-      {content}
-    </Button>
-  );
+  const size = coinPage ? "md" : "lg";
+  return gate.signedIn
+    ? <CoinFollow following={on} onToggle={toggle} size={size} />
+    : <KitButtonLink className={toolbar.filter} data-feel-follow="" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size={size}>Follow</KitButtonLink>;
 }
 
 /**
@@ -270,7 +241,7 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
         className={cx(presaleSlots.discoveryMenu)}
         label="Presale links"
         placement={() => ({ side: "bottom", align: "end", sideOffset: 6, avoid: "flip", originX: "calc(100% - 18px)" })}
-        trigger={<BlastMenuTrigger aria-label="Presale links" render={<IconButton aria-label="Presale links" size="touch" variant="secondary"><DotsIcon /></IconButton>} />}
+        trigger={<BlastMenuTrigger aria-label="Presale links" render={<IconButton aria-label="Presale links" size="lg" tone="raised"><DotsIcon /></IconButton>} />}
       >
         <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => copy(sale.sale_token, "Coin address copied")}>Copy address</BlastMenuItem>
         {folded && watch ? <BlastMenuItem
@@ -303,18 +274,17 @@ function SaleWatchButton({ watch, folds = false }: Readonly<{ watch?: SaleWatch;
   const pendingLabel = saleWatchPendingLabel(watch);
   return <IconButton
     aria-label={watch.pending ? pendingLabel : label}
+    busy={watch.pending}
     aria-pressed={watch.on}
     data-blast-star=""
     className={cx(presaleSlots.watchlist, folds && presaleSlots.notPhone)}
     disabled={watch.waiting}
-    loading={watch.pending === true}
-    loadingLabel={pendingLabel}
     onClick={watch.toggle}
-    size="touch"
+    size="lg"
     title={label}
-    variant="secondary"
+    tone="raised"
   >
-    <StarIcon />
+    <StarIcon className="k-ico" />
   </IconButton>;
 }
 
@@ -332,10 +302,10 @@ function SaleActions({ detail, watch, details, onEdit, compact = false }: Readon
       {editable ? (
         <>
           <CoverButton details={details} sale={sale} />
-          <IconButton aria-haspopup="dialog" aria-label="Edit details" onClick={onEdit} size="touch" title="Edit details" variant="secondary"><PencilIcon /></IconButton>
+          <IconButton aria-haspopup="dialog" aria-label="Edit details" onClick={onEdit} size="lg" title="Edit details" tone="raised"><PencilIcon /></IconButton>
         </>
       ) : null}
-      {sale.phase === "pending" || editable ? null : <FollowSale compact={compact} detail={detail} />}
+      {sale.phase === "pending" || editable ? null : <FollowSale detail={detail} />}
     </span>
   );
 }
@@ -398,9 +368,9 @@ function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleD
       {coinPromotionSlot({ coinKey: sale.presale_id, quoteType: sale.quote_type, quoteSymbol: sale.quote_symbol })}
       {editable ? <>
         <CoverButton details={details} sale={sale} />
-        <KitIconButton aria-haspopup="dialog" aria-label="Edit details" onClick={() => setEditing(true)} size="sm" title="Edit details" hit><PencilIcon /></KitIconButton>
+        <IconButton aria-haspopup="dialog" aria-label="Edit details" onClick={() => setEditing(true)} size="sm" title="Edit details" hit><PencilIcon /></IconButton>
         <EditDetailsSheet details={details} onClose={() => setEditing(false)} open={editing} sale={sale} />
-      </> : <FollowSale compact coinPage detail={detail} />}
+      </> : <FollowSale coinPage detail={detail} />}
     </CoinProjectLinks>
   </>;
 }
@@ -567,9 +537,9 @@ export function FriendsCard({
         ))}
       </div>
       {list.length > 5 ? (
-        <Button className={cx(presaleSlots.moreFollowers)} onClick={onSeeAll} size="sm" variant="ghost">
+        <KitButton className={cx(presaleSlots.moreFollowers)} onClick={onSeeAll} size="xs" variant="text">
           See all {list.length}
-        </Button>
+        </KitButton>
       ) : null}
     </section>
   );
@@ -691,7 +661,7 @@ function BackersEmpty({ followingOnly, overOneK, onFilter }: Readonly<{
     if (overOneK) onFilter("big");
   };
   return <EmptyState compact icon={<PeopleIcon />} role="status" title={filtered ? "No backers fit these filters" : "No backers to show"}
-    action={filtered && <Button onClick={reset}>Show all backers</Button>} />;
+    action={filtered && <KitButton onClick={reset}>Show all backers</KitButton>} />;
 }
 
 function BackersTable({
@@ -761,9 +731,9 @@ function BackersTable({
         </table>
       </div>
       {clipped ? (
-        <ButtonBase className={cx(presaleSlots.moreBacked)} onClick={() => setOpened(filterKey)}>
+        <KitButton className={cx(presaleSlots.moreBacked)} onClick={() => setOpened(filterKey)} size="xs">
           Show {rows.length - BACKERS_FIRST} more
-        </ButtonBase>
+        </KitButton>
       ) : null}
       {!followingOnly && !overOneK && detail.presale.participants > BACKERS_MAX && rows.length >= BACKERS_MAX ? (
         <p className={cx("tbl-note")}>The 25 largest of {detail.presale.participants.toLocaleString("en-US")} backers</p>
@@ -990,7 +960,7 @@ export function TeamVestingRow({ detail }: Readonly<{ detail: SocialPresaleDetai
         <span aria-busy={state.kind === "loading" || undefined} aria-label={state.kind === "loading" ? "Loading team schedule" : undefined} role={state.kind === "configured" ? undefined : state.kind === "error" ? "alert" : "status"}>
           {state.kind === "loading" ? <SkeletonText>Vests 12 mo, 3-mo cliff</SkeletonText> : value}
         </span>
-        {state.kind === "error" || state.kind === "unavailable" ? <Button className={cx("row-retry")} onClick={() => void query.refetch()} size="xs" variant="ghost">Try again</Button> : null}
+        {state.kind === "error" || state.kind === "unavailable" ? <KitButton className={cx("row-retry")} onClick={() => void query.refetch()} size="xs" variant="text">Try again</KitButton> : null}
       </dd>
     </div>
   );
@@ -1243,9 +1213,12 @@ function LifecycleBar({ detail, now, commit }: Readonly<{ detail: SocialPresaleD
           </>
         )}
       </span>
-      <ButtonBase
+      <KitButton
         aria-pressed={on}
-        className={cx(presaleSlots.notify, on && presaleSlots.on)}
+        icon={<BellIcon />}
+        size="xl"
+        variant={on ? "default" : "primary"}
+        wrap
         onClick={async (event: MouseEvent) => {
           if (!gate.signedIn) {
             gate.openSignIn(event);
@@ -1255,9 +1228,8 @@ function LifecycleBar({ detail, now, commit }: Readonly<{ detail: SocialPresaleD
           await store?.setFollowing(target, !on);
         }}
       >
-        <BellIcon />
         {on ? "Notifying" : "Notify me"}
-      </ButtonBase>
+      </KitButton>
     </div>
   );
 }
@@ -1293,24 +1265,28 @@ export function BlastButton({
   const held = useHeldBlast(gate.signedIn && !gate.sessionPending && commit && heldTarget ? heldTarget : null);
   if (!gate.signedIn && !commit && !gate.sessionPending) {
     return (
-      <Link className={cx(presaleSlots.primary, large && presaleSlots.largeBlock)} href={gate.signInHref} onClick={gate.openSignIn}>
+      <KitButtonLink block={large} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="xl" variant="primary" wrap>
         {large ? "Sign in to commit" : label}
-      </Link>
+      </KitButtonLink>
     );
   }
   return (
-    <ButtonBase
+    <KitButton
       aria-busy={held.blasting || undefined}
       aria-describedby={commit ? undefined : describedBy}
       aria-label={held.ariaLabel}
-      className={clsx(cx(presaleSlots.primary, large && presaleSlots.largeBlock), held.className)}
+      block={large}
+      className={held.className}
       disabled={!commit}
       onClick={() => commit?.open(presaleId)}
       data-charge-level={held.chargeLevel}
+      size="xl"
+      variant="primary"
+      wrap
       {...held.holdProps}
     >
       {held.label(label)}
-    </ButtonBase>
+    </KitButton>
   );
 }
 
@@ -1323,7 +1299,7 @@ function CoinPosts({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; no
   // The tab is Theses on both boards, so every state of it says theses: a tab and its empty state
   // that disagree is the same screen calling one thing two names (`CoinFocusContext` says the same).
   if (query.isPending) return <p aria-busy="true" aria-label="Loading theses" className={cx("plain")} role="status"><SkeletonText>Reading the latest theses</SkeletonText></p>;
-  if (query.isError) return <EmptyState action={<Button onClick={() => void query.refetch()} size="sm">Try again</Button>} role="alert" title="Theses couldn’t load" />;
+  if (query.isError) return <EmptyState action={<KitButton onClick={() => void query.refetch()} size="xs">Try again</KitButton>} role="alert" title="Theses couldn’t load" />;
   return <ActivityRows detail={detail} empty="No theses yet" items={query.data.pages.flatMap((page) => page.items)} now={nowMs} />;
 }
 

@@ -124,7 +124,7 @@ async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null =
       : shareSends ? <BridgeSubmissions>{form}</BridgeSubmissions> : form)));
   };
   await render(wallet);
-  const button = () => container.querySelector<HTMLButtonElement>("button[data-ui-variant=primary]")!;
+  const button = () => container.querySelector<HTMLButtonElement>("button.k-btn.pri")!;
   const text = () => container.textContent ?? "";
   const summary = () => container.querySelector<HTMLElement>("[aria-label='Quote terms']") ?? undefined;
   /** Muted diagnostics rendered beside the public error messages. */
@@ -149,7 +149,7 @@ async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null =
     async pickUsdc(receive: "SUI" | "USDC" = "SUI") {
       const option = (group: string, symbol: string) => [...container.querySelectorAll<HTMLButtonElement>(`[aria-label='${group}'] button`)].find((button) => button.textContent === symbol)!;
       await act(async () => container.querySelector<HTMLButtonElement>("[aria-label^='Coin to send:']")!.click());
-      const source = await waitFor(() => [...dom.document.querySelectorAll<HTMLButtonElement>("[role='dialog'] button[data-ui-variant=ghost]")].find((button) => button.textContent?.startsWith("USDC")), "the source token options");
+      const source = await waitFor(() => [...dom.document.querySelectorAll<HTMLButtonElement>("[role='dialog'] button.k-btn")].find((button) => button.textContent?.startsWith("USDC")), "the source token options");
       await act(async () => source.click());
       assert.equal(option("Coin to receive", "USDC").getAttribute("aria-pressed"), "true", "USDC sends to USDC by default");
       if (receive === "SUI") await act(async () => option("Coin to receive", "SUI").click());
