@@ -244,7 +244,7 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   const theses = useHolderTheses(source?.launchId, inView);
   const { tags, smartRule } = useHolderTags(source, inView);
   const launcher = launcherPage(ranking.pages, ranking.data?.holders ?? [], source?.dev?.address);
-  const dev = useDevHolding(source, coinType, inView, snapshot, launcher);
+  const dev = useDevHolding(source, coinType, inView, snapshot, launcher, snapshot.isError || ranking.isError);
   const common = { symbol: options?.symbol, dev, tags, smartRule, mode, supply, suiNames, observe, theses };
   if (!showWallets) return { ...common, ...ranking };
   const page = native?.at(-1);

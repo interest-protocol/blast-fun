@@ -59,18 +59,23 @@ export function coinMatches(coins: readonly HomeCoinView[], found: readonly Sear
   for (const listing of found) {
     const home = onHome.get(listing.coinType);
     const href = searchCoinHref(listing);
-    if (home) matches.set(listing.coinType, { home: withTeam(home, listing.verifiedTeam) });
+    if (home) matches.set(listing.coinType, { home: withMarks(home, listing) });
     else if (href) matches.set(listing.coinType, { found: listing, href });
   }
   for (const coin of homeMatches) {
-    if (!matches.has(coin.address)) matches.set(coin.address, { home: withTeam(coin) });
+    if (!matches.has(coin.address)) matches.set(coin.address, { home: withMarks(coin) });
   }
   return realCoinsFirst([...matches.values()], term, (match) => rankedListing("found" in match ? match.found : homeListing(match.home)));
 }
 
-/** Some Home rows do not know the coin's team was checked: the search service or our catalog does. */
-function withTeam(coin: HomeCoinView, checked = false): HomeCoinView {
-  return { ...coin, verified: coin.verified || checked || teamInCatalog(coin.address) };
+/** Some Home rows do not know the coin's marks: the search service or our catalog does. */
+function withMarks(coin: HomeCoinView, listing?: SearchCoinListing): HomeCoinView {
+  const postQuantum = listing?.postQuantum ?? coin.postQuantum;
+  return {
+    ...coin,
+    verified: coin.verified || listing?.verifiedTeam === true || teamInCatalog(coin.address),
+    ...(postQuantum && { postQuantum }),
+  };
 }
 
 const homeListing = (coin: HomeCoinView) => ({ symbol: coin.symbol, name: coin.name, coinType: coin.address, verifiedTeam: coin.verified });
@@ -81,6 +86,7 @@ export function homeCoinRow(coin: HomeCoinView): SearchPanelRow {
     key: `c:${coin.address}`,
     verified: coin.verified,
     ...communityMarks(coin.address),
+    ...(coin.postQuantum && { postQuantum: coin.postQuantum }),
     href: coin.href,
     face: { kind: "coin", symbol: coin.symbol, src: coin.logo, toneKey: coin.address },
     name: coin.name,
@@ -147,6 +153,7 @@ export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string
     key: `c:${type}`,
     verified: coin.verifiedTeam === true,
     ...communityMarks(type),
+    ...(coin.postQuantum && { postQuantum: coin.postQuantum }),
     href,
     face: { kind: "coin", symbol: coin.symbol, src: coin.iconUrl, toneKey: type },
     name: coin.name,
