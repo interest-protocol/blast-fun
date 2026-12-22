@@ -976,7 +976,8 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   const dom = installTestDom();
   installNoopCanvas(dom);
   const { document, window } = dom;
-  const { act } = await import("react");
+  const { act, useContext } = await import("react");
+  const { CoinPageRanges } = await import("#web/components/blast-ui/blocks/coin/coin-returns.ts");
   const { createRoot } = await import("react-dom/client");
   const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
   const { PoolChart } = await import("../coins/PoolChart.tsx");
@@ -1020,6 +1021,9 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
     presale_id: null, coin_type: SUI_COIN_TYPE, tier: "5m", from_ms: 0, points: [],
     price_usd: "2", price_as_of_ms: now, price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
   }));
+  function Returns() {
+    return <i data-day-return={useContext(CoinPageRanges)?.["24h"]} />;
+  }
   const container = document.createElement("div");
   const root = createRoot(container);
   t.after(async () => {
@@ -1029,7 +1033,7 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
     client.clear();
   });
   await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} trade={null} chart={
-    <PoolChart poolKey={coin.poolKey} symbol={coin.symbol} decimals={coin.decimals} initialControls={DEFAULT_CHART_CONTROLS} />
+    <><PoolChart poolKey={coin.poolKey} symbol={coin.symbol} decimals={coin.decimals} initialControls={DEFAULT_CHART_CONTROLS} /><Returns /></>
   } />)));
   // While Home's read is on its way, the launch date's place is held at its size: the type beside it stays put.
   const held = () => [...container.querySelectorAll('[aria-hidden="true"]')].find((node) => /Created/.test(node.textContent ?? ""));
@@ -1057,6 +1061,7 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   // An older coin we started to record today: the move stays, without a day it does not cover.
   const { queryKey } = coinsByIdsQuery([coin.coinType], "24h", undefined, "row");
   await act(async () => { client.setQueryData(queryKey, (read) => read && { ...read, coins: read.coins.map((row) => ({ ...row, change_24h_from_ms: now - 3_600_000 })) }); });
-  await waitFor(() => /% since first price$/.test(change()?.textContent ?? ""), "the move since the first price");
+  await waitFor(() => /% 1h price$/.test(change()?.textContent ?? ""), "the hour the move covers");
   assert.equal(daily?.textContent, "1D");
+  assert.ok(container.querySelector("[data-day-return]"), "the coin's own tab among the recent coins keeps the move");
 });

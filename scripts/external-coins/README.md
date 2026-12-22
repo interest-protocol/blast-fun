@@ -74,10 +74,11 @@ cannot confirm a future fill.
 
 ```sh
 node --test scripts/external-coins.test.mjs
-npm run external-coins -- --infra "$INFRA" --snapshot "$REPLAY" --until 358390020
+npm run external-coins -- --infra "$INFRA" --snapshot "$REPLAY" --until 358390020 --coin "$POP" --coin "$QCAT"
 ```
 
-The second command is the POP and QCAT rehearsal with an operator-held JSON array of
+The second command is the POP and QCAT rehearsal, with their coin types in `$POP` and `$QCAT` and
+an operator-held JSON array of
 `[registration, normalizedTrades]` pairs at the original exclusive checkpoint.
 Keep archives and browser data out of Git. The snapshot is never accepted for publication.
 Without a snapshot the command uses the public archive. Only read-only runs reuse cached

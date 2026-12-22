@@ -49,7 +49,8 @@ export type TrendingColumn = "price" | "c1" | "c2" | "vol" | "mc" | "liq" | "hol
 const LIST_STAT_SPOKEN: Readonly<Record<ListStat, string>> = { net: "Net buy", top10: "Top 10 holders' share", dev: "Dev share" };
 
 /** A move over one window. `note` is set only when there is no move to show, and says why. */
-export type TrendingChange = Readonly<{ text: string; dir: "up" | "down" | "flat"; say: string; note?: string }>;
+/** `period`: what the move covers when that is less than its column's window ("3h"), drawn under it. */
+export type TrendingChange = Readonly<{ text: string; dir: "up" | "down" | "flat"; say: string; note?: string; period?: string }>;
 
 export type DesktopTrendingRow = Readonly<{
   watch?: Readonly<{ key: string; ref: (node: HTMLElement | null) => (() => void) | undefined }>;
@@ -242,10 +243,10 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
 }
 
 function SparkCell({ row }: Readonly<{ row: DesktopTrendingRow }>) {
-  const { spark, sparkPeriod } = row.coin;
+  const { spark, sparkPeriod, sparkSpan = sparkPeriod } = row.coin;
   return (
     <span className="tr-sp" role="cell">
-      {hasSpark(spark) ? <>{sparkPeriod ? <span aria-hidden="true" className={styles.period}>{sparkPeriod}</span> : null}
+      {hasSpark(spark) ? <>{sparkSpan ? <span aria-hidden="true" className={styles.period}>{sparkSpan}</span> : null}
         <Sparkline form="table" trend={row.chartTrend} values={spark} /><span className="vh">{row.chartSay}</span></> : null}
     </span>
   );
@@ -382,6 +383,7 @@ function ChangeCell({ change, className, window, pending, other, notable }: Read
       {change === null ? <NoFigure note={`No ${window} move read yet`} pending={pending} />
         : change.note ? <NoFigure note={change.note} text={change.text || undefined} />
           : <Delta className={notable && change.dir === "up" ? standout.emphasis : undefined} dir={change.dir} label={change.say} text={change.text} />}
+      {change?.period ? <span aria-hidden="true" className={clsx(styles.period, styles.moved)}>{change.period}</span> : null}
       {other ? <span className={clsx("vh", styles.otherMove)}>{`, ${other}`}</span> : null}
     </span>
   );

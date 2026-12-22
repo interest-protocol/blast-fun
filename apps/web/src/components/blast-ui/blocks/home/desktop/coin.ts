@@ -2,7 +2,6 @@ import { saleRaiseWords, type SaleRaise } from "../sale-raise.ts";
 import type { SellReturn } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { sellReturnLabel } from "../../../sell-return.ts";
 import { atLeastPow10, exactDecimal, exactNumber } from "@blast/core/lib/exact-amount.ts";
-import { overPeriod } from "../../../../../lib/home-window.ts";
 import { readableUsd, readableUsdPrice } from "../../../../../lib/market-format.ts";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { QuickBuyTip } from "../../../kit/QuickBuy.tsx";
@@ -56,6 +55,8 @@ export type DesktopCoin = Readonly<{
   spark?: readonly number[];
   /** The line's window, the same as the change beside it; "Live" for the screen's observed trail. */
   sparkPeriod?: "1m" | "5m" | "1h" | "6h" | "24h" | "Live";
+  /** What a day's line covers when we have recorded the coin for less: "3h". */
+  sparkSpan?: string;
   /** The line's colour: the change's when both cover one window, neutral over another window. */
   sparkTrend?: "up" | "down" | "flat";
   /** Who launched it: the card's creator line and the List row's byline. */
@@ -223,7 +224,7 @@ export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
   }
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
   if (coin.holders) parts.push(holdersLabel(coin.holders));
-  if (coin.change) parts.push(`${coin.change.text} ${overPeriod(coin.changePeriod, "in")}`);
+  if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
   parts.push(...missingFigureWords(coin));
   if (showAge && coin.age) parts.push(`${coin.age} old`);
   if (coin.presale) parts.push(...saleRaiseWords(coin.presale, coin.progress));

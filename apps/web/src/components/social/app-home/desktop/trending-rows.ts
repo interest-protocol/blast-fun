@@ -7,7 +7,7 @@ import type { DesktopCoin, QuickBuySetting, TradePop } from "#web/components/bla
 import type { DesktopTrendingRow, TrendingChange } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
-import { movePeriod, overPeriod } from "#web/lib/home-window.ts";
+import { movePeriod, shortPeriod } from "#web/lib/home-window.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
 import { changeView, comparableMove, isNewInWindow, marketCapOf, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, tradeCountLabel, tradeSidesLabel, windowHasTrades, windowTrades } from "../home-coin-view";
@@ -59,7 +59,8 @@ export function trendingChange(row: AppHomeCoin, figures: LiveFigures, window: T
   if (view) {
     const figure = view.text.replace(/^[+−-]/, "");
     const move = view.dir === "flat" ? figure : `${view.dir} ${figure}`;
-    return { ...view, say: `${move} ${overPeriod(movePeriod(row, window))}` };
+    const covered = movePeriod(row, window, nowMs);
+    return { ...view, say: `${move} over ${covered}`, ...(covered === period ? {} : { period: shortPeriod(covered) }) };
   }
   if (isNewInWindow(row.launched_ms, nowMs, window)) {
     return { text: "New", dir: "flat", say: `New: less than ${period} old`, note: `Launched less than ${period} ago` };
@@ -92,14 +93,13 @@ function tradesView(row: AppHomeCoin, figures: LiveFigures, timeframe: TrendingW
  * line spans the timeframe; drawn neutral when it is the day line beside a shorter timeframe, as
  * on Home's rows, since the 24h column it matches can be hidden at narrow widths; its own shape when live.
  */
-function chartOf(coin: DesktopCoin, timeframe: TrendingWindow, c1: TrendingChange, dayChange: ReturnType<typeof changeView>): Pick<DesktopTrendingRow, "chartSay" | "chartTrend"> {
+function chartOf({ row, coin, timeframe, nowMs }: TrendingRowInput, c1: TrendingChange, dayChange: ReturnType<typeof changeView>): Pick<DesktopTrendingRow, "chartSay" | "chartTrend"> {
   if (coin.sparkPeriod === "Live") return { chartSay: "Live price", chartTrend: undefined };
   const period = coin.sparkPeriod ?? "24h";
   const change = period === timeframe ? (c1.note ? null : c1) : period === "24h" ? dayChange : null;
-  const spoken = SPOKEN_WINDOW[period];
   return {
     // The moves are spoken once, by the change cells (the hidden 24h one through the first cell), never by the chart.
-    chartSay: `Price over ${spoken}`,
+    chartSay: `Price over ${movePeriod(row, period, nowMs)}`,
     chartTrend: period !== timeframe ? "flat" : change?.dir === "up" || change?.dir === "down" ? change.dir : undefined,
   };
 }
@@ -119,7 +119,8 @@ export type TrendingRowInput = Readonly<{
   nowMs: number;
 }>;
 
-export function trendingRow({ row, coin, rank, timeframe, figures, other, quickBuy, busy, pop, nowMs }: TrendingRowInput): DesktopTrendingRow {
+export function trendingRow(input: TrendingRowInput): DesktopTrendingRow {
+  const { row, coin, rank, timeframe, figures, other, quickBuy, busy, pop, nowMs } = input;
   const day = timeframe === "24h" ? figures : other;
   const dayChange = changeView(windowMove(row, day, "24h", nowMs));
   const c1 = trendingChange(row, figures, timeframe, nowMs);
@@ -132,7 +133,7 @@ export function trendingRow({ row, coin, rank, timeframe, figures, other, quickB
     price: price ? { text: price, say: priceParts(price).plain } : null,
     c1,
     c2: trendingChange(row, other, OTHER_WINDOW[timeframe], nowMs),
-    ...chartOf(coin, timeframe, c1, dayChange),
+    ...chartOf(input, c1, dayChange),
     volume: figures.volume.text,
     volumeLabel: figures.volume.label,
     liquidity: coin.activity?.liquidity?.text ?? null,

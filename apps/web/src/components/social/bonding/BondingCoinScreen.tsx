@@ -42,7 +42,7 @@ import { indexedHistoryCue, useIndexedPoolSolid } from "#web/components/social/c
 import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coins/use-shared-coin-tape.ts";
 import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/social/coins/IndexedPoolTrades.tsx";
 
-import { isPartialDay, SINCE_FIRST_PRICE } from "#web/lib/home-window.ts";
+import { movePeriod, shortPeriod } from "#web/lib/home-window.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useCoinTabTitle } from "#web/modules/launchpad-coin/use-coin-tab-title.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
@@ -277,12 +277,11 @@ function circulatingSupply(view: View): MarketCapSupply | null {
 
 /**
  * The 24h price change, from the coin's live stats: undefined while it is still read, null when there is none.
- * A move that covers less than the day never reads "24h".
+ * `period` is what it covers: less than the day for an older coin we began to record today.
  */
-function dayPriceChange(changeBps: number | null | undefined, partialDay: boolean): PriceMoveLabel | null | undefined {
+function dayPriceChange(changeBps: number | null | undefined, period: string): PriceMoveLabel | null | undefined {
   if (changeBps == null) return changeBps;
-  const period = partialDay ? <span className="sr">{SINCE_FIRST_PRICE}</span> : <span>24h<span className="sr"> price</span></span>;
-  return { value: <>{formatChange(changeBps)} {period}</>, direction: priceDirection(changeBps) };
+  return { value: <>{formatChange(changeBps)} <span>{period}<span className="sr"> price</span></span></>, direction: priceDirection(changeBps) };
 }
 
 /**
@@ -356,9 +355,9 @@ function CoinOrdersLink({ currency, price, ...props }: Omit<Parameters<typeof us
   return useCoinOrdersLink({ ...props, quoteUsd: currency?.rate ?? null, quotePerToken });
 }
 
-function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, partialDay = false, coinType = null, quoteType, facts }: Readonly<{
+function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, dayPeriod = "24h", coinType = null, quoteType, facts }: Readonly<{
   units: PriceUnits | null; read: ChartPriceRead | null; tradeId?: string | null; activity?: ReactNode; showCurrency?: boolean;
-  changeBps?: number | null; partialDay?: boolean; coinType?: string | null; quoteType?: string | null; facts?: ReactNode;
+  changeBps?: number | null; dayPeriod?: string; coinType?: string | null; quoteType?: string | null; facts?: ReactNode;
 }>) {
   const price = read?.price;
   const last = useLastPrice(price);
@@ -371,7 +370,7 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
   return <MarketPriceRow coinHeader delayed={delayed} priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : NO_VALUE}
     reserve={price == null && last != null && units ? <PriceValue units={units} price={last} tradeId={null} /> : null}
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
-    cap={cap} change={cap ? dayPriceChange(changeBps, partialDay) : null} facts={facts} holder={<>
+    cap={cap} change={cap ? dayPriceChange(changeBps, dayPeriod) : null} facts={facts} holder={<>
       <HolderLine coinType={coinType} capUsd={capUsd} units={units} />
       <CoinOrdersLink coinType={coinType} quoteType={quoteType} capUsd={capUsd} units={units} currency={currency} price={price} />
     </>}
@@ -386,12 +385,12 @@ function PoolTerminal({ price, venue, streamed, streamJoining, returns, ...panel
 }> & Omit<Parameters<typeof CoinTerminal>[0], "price">) {
   const read = price.read?.price != null ? price.read : null;
   const changeBps = useHomeDayChange(price.coinType, streamed, price.units, read, streamJoining);
-  const partialDay = usePartialDay(price.coinType, streamed);
+  const dayPeriod = useDayPeriod(price.coinType, streamed);
   return <CoinTerminal {...panel} price={<>
       {venue && !read && <span className={styles.emptyVenue}><DexIdentity venue={venue} size={18} /></span>}
-      <MarketPrice {...price} changeBps={changeBps} partialDay={partialDay} />
+      <MarketPrice {...price} changeBps={changeBps} dayPeriod={dayPeriod} />
     </>}
-    returns={{ ...returns, "24h": partialDay ? undefined : changeBps ?? undefined }} />;
+    returns={{ ...returns, "24h": changeBps ?? undefined, partialDay: dayPeriod !== "24h" }} />;
 }
 
 /** Liquidity, the day's volume, holders and the all-time high, under the cap on a desktop coin page, from reads the page already makes. */
@@ -1177,10 +1176,10 @@ function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | nul
   return repriced.change_24h_bps ?? coin.change_24h_bps;
 }
 
-/** Whether that move starts at our first price of an older coin. The stream only sends full days. */
-function usePartialDay(coinType: string | null, streamed: LiveCoinStats | null): boolean {
-  const { coin, stats } = useHomeCoin(coinType, streamed);
-  return stats?.changeBps == null && coin !== null && isPartialDay(coin);
+/** What that move covers, "24h" or less. The stream only sends full days. */
+function useDayPeriod(coinType: string | null, streamed: LiveCoinStats | null): string {
+  const { coin, stats, asOf } = useHomeCoin(coinType, streamed);
+  return shortPeriod(coin && asOf !== undefined && stats?.changeBps == null ? movePeriod(coin, "24h", asOf) : undefined);
 }
 
 /**

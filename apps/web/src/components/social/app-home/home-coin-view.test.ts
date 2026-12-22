@@ -409,14 +409,15 @@ test("an older coin we started to record today never calls its short move 24 hou
   const say = (row: AppHomeCoin) => {
     const figures = liveFigures(row);
     const view = homeCoinView(row, figures, { column: "graduated", hot: false, nowMs: NOW });
-    return [view.changePeriod, rowLabel(view, false).match(/\+1\.8% [^,]+/)?.[0], trendingChange(row, figures, "24h", NOW).say];
+    const { say, period } = trendingChange(row, figures, "24h", NOW);
+    return [rowLabel(view, false).match(/\+1\.8% [^,]+/)?.[0], say, period, view.sparkSpan];
   };
-  const today = { change_24h_from_ms: NOW - 3_600_000 };
-  const partial = ["since first price", "+1.8% since first price", "up 1.8% since first price"];
-  const day = ["24 hours", "+1.8% in 24 hours", "up 1.8% over 24 hours"];
+  const today: Partial<AppHomeCoin> = { change_24h_from_ms: NOW - 3.5 * 3_600_000, spark: [[NOW - 7_200_000, "0.000019"], [NOW, "0.00002"]] };
+  const partial = ["+1.8% in 3 hours", "up 1.8% over 3 hours", "3h", "3h"];
+  const day = ["+1.8% in 24 hours", "up 1.8% over 24 hours", undefined, undefined];
   assert.deepEqual(say(coin("old", { ...today, launched_ms: NOW - 400 * 86_400_000 })), partial);
   assert.deepEqual(say(coin("undated", { ...today, launched_ms: null })), partial);
-  assert.deepEqual(say(coin("launched", { ...today, launched_ms: NOW - 3_700_000 })), day, "a new coin's day is its whole life");
+  assert.deepEqual(say(coin("launched", { ...today, launched_ms: NOW - 4 * 3_600_000 })), day, "a new coin's day is its whole life");
   assert.deepEqual(say(coin("tracked", { launched_ms: NOW - 400 * 86_400_000 })), day);
 });
 

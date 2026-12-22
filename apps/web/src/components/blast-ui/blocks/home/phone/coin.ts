@@ -51,6 +51,7 @@ export type PhoneCoin = Readonly<{
   /** Market caps over the card's window, oldest first, the last one now. */
   spark?: readonly number[];
   sparkPeriod?: DesktopCoin["sparkPeriod"];
+  sparkSpan?: DesktopCoin["sparkSpan"];
   /** The line's colour: the change's when both cover one window, neutral over another window. */
   sparkTrend?: "up" | "down" | "flat";
   /** Who launched it, as a handle, callsign, or short wallet address. */

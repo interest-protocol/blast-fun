@@ -3,7 +3,6 @@
 import { useConfirmedBuy } from "../use-confirmed-buy.ts";
 
 import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
-import { overPeriod } from "#web/lib/home-window.ts";
 
 import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
@@ -150,7 +149,7 @@ function spokenCard(coin: PhoneCoin): string {
   const parts = [coin.symbol];
   if (coin.age) parts.push(`${coin.age} old`);
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
-  if (coin.change) parts.push(`${spokenChange(coin.change)} ${overPeriod(coin.changePeriod, "in")}`);
+  if (coin.change) parts.push(`${spokenChange(coin.change)} in ${coin.changePeriod ?? "24 hours"}`);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   return `, ${parts.join(", ")}`;
 }

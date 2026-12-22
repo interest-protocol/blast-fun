@@ -23,7 +23,6 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
 import { readableUsdPrice } from "../../../../../lib/market-format.ts";
-import { overPeriod } from "../../../../../lib/home-window.ts";
 import { missingFigureWords, shownCount, tradeDescription, type TradePop } from "../desktop/coin.ts";
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { phoneCoinLink, quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
@@ -72,7 +71,7 @@ function rowClass(lane: PhoneLane, enter?: number, arrival?: number) {
 function TrendingFacts({ coin, blast, id }: Readonly<{ coin: PhoneCoin; blast: boolean; id: string }>) {
   return <span className="vh" id={id}>
     {coin.holders ? holdersLabel(coin.holders) : null} {launchStage(coin, blast)}
-    {coin.sparkPeriod && hasSpark(coin.spark) ? ` Trend ${coin.sparkPeriod}` : null}
+    {coin.sparkPeriod && hasSpark(coin.spark) ? ` Trend ${coin.sparkSpan ?? coin.sparkPeriod}` : null}
   </span>;
 }
 
@@ -259,7 +258,7 @@ function Links({ links }: Readonly<{ links: PhoneCoin["links"] }>) {
 
 /** What the rich row says after the ticker and name: ", market cap $9.4K, up 1.8%, 2m old, on X, hot". */
 function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string; showAge: boolean }>) {
-  const change = coin.change ? `${spokenChange(coin.change)} ${overPeriod(coin.changePeriod)}` : null;
+  const change = coin.change ? `${spokenChange(coin.change)} over ${coin.changePeriod ?? "24 hours"}` : null;
   const tail = [...missingFigureWords(coin), showAge && coin.age ? `${coin.age} old` : null, spokenLinks(coin.links), coin.hot ? "hot" : null].filter(Boolean);
   return (
     <span className="vh" id={id}>

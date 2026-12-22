@@ -243,6 +243,7 @@
   color: var(--muted);
 }
 .stage { grid-row: 2; }
+.moved { display: block; }
 :global([data-blast-ui]) .withStats :global(.tr-sp) {
   align-items: center;
   justify-content: center;
