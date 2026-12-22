@@ -198,15 +198,45 @@ test("initial funding requires complete archive coverage and a direct first tran
   assert.equal(checks, 2);
 });
 
-test("every further page of a first funder read spends the node budget", async () => {
+test("every page of a first funder read spends the node budget when it is asked for", async () => {
   let requests = 0;
+  let time = 0;
+  let found = false;
+  let checks = 0;
+  let down = true;
+  const asked = Promise.withResolvers<void>();
+  const covered = Promise.withResolvers<void>();
   const archive = {
-    query: async () => ({ data: { chainIdentifier: "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S",
-      serviceConfig: { availableRange: { first: { sequenceNumber: 0 } } } } }),
-    core: { listTransactions: async () => ({ hasNextPage: true, endCursor: String(++requests), transactions: [] }) },
+    query: async () => {
+      checks++;
+      if (down) throw new Error("down");
+      asked.resolve();
+      await covered.promise;
+      return { data: { chainIdentifier: "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S",
+        serviceConfig: { availableRange: { first: { sequenceNumber: 0 } } } } };
+    },
+    core: { listTransactions: async () => {
+      requests++;
+      time += 450;
+      return { hasNextPage: !found, endCursor: String(requests), transactions: [] };
+    } },
   } as unknown as Parameters<typeof walletMapReader>[3];
-  const read = walletMapReader(node({ getBalance: async () => ({ balance: { balance: "1" } }) }), 2, () => 0, archive);
-  await assert.rejects(read(address, { direction: "first" }));
+  const read = walletMapReader(node({ getBalance: async () => ({ balance: { balance: "1" } }) }), 2, () => time, archive);
+  // An index that is down is asked no faster than the budget allows, though a failed answer is not kept.
+  for (let reads = 0; reads < 4; reads++) await assert.rejects(read(address, { direction: "first" }));
+  assert.equal(checks, 2);
+  time = 1000;
+  down = false;
+  const slow = read(address, { direction: "first" });
+  await asked.promise;
+  // The range took most of a second. What counts is when each page was asked for: 600 and 1050 ms after it.
+  time = 1600;
+  covered.resolve();
+  await assert.rejects(slow);
   assert.equal(requests, 2, "the third page is refused");
+  time = 2599;
   await assert.rejects(read(peer, { coin }), "and nothing is left for another wallet");
+  time = 3050;
+  found = true;
+  assert.deepEqual(await read(address, { direction: "first" }), { rows: [], next: null }, "a refused read can be asked again");
 });

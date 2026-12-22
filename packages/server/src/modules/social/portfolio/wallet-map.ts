@@ -129,11 +129,12 @@ function firstFunding(address: string, transactions: readonly { Transaction?: Tr
   return undefined;
 }
 
-/** `start` counts one more call against the node budget, and refuses it when the budget is spent. */
+/** `start` counts a call against the node budget as it is made, and refuses it when the budget is spent. */
 function initialFunding(archive: Archive, start: () => void) {
   const ranges = createReadCache<boolean>(60_000, 1);
   return async (address: string, signal: AbortSignal) => {
     await ranges.read("affectedAddress", async () => {
+      start();
       coverage.parse(await archive.query({ query: `query WalletCoverage {
         chainIdentifier
         serviceConfig { availableRange(type: "Query", field: "transactions", filters: ["affectedAddress"]) {
@@ -145,7 +146,7 @@ function initialFunding(archive: Archive, start: () => void) {
     let after: string | undefined;
     let left = PAGE;
     for (let reads = 0; reads < READS; reads++) {
-      if (reads) start();
+      start();
       const page = await archive.core.listTransactions({
         filter: { affectedAddress: address }, order: "ascending", limit: left, after, include: INCLUDE, signal,
       });
@@ -199,11 +200,13 @@ export function walletMapReader(node: Node, limit: number, now = Date.now,
   const first = initialFunding(archive, start);
   return async (address, query) => {
     if (active >= limit) throw new SocialRouteError("service_unavailable");
-    start();
+    const oldest = "direction" in query && query.direction === "first";
+    // A first funder read waits for the index's range, so it counts each call when it makes it.
+    if (!oldest) start();
     active++;
     try {
       const signal = AbortSignal.timeout(6000);
-      if ("direction" in query && query.direction === "first") return await first(address, signal);
+      if (oldest) return await first(address, signal);
       return await load(node, address, query, signal);
     } catch {
       throw new SocialRouteError("service_unavailable");
