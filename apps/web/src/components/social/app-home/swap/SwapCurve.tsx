@@ -74,7 +74,7 @@ function CurveSwapMount({ config, connection, ...props }: CurveSwapProps & Reado
   return (
     <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
       <ToastRoute show={showCurveReceipt}>
-        <CurveTradeProvider chain={chain} coinIconUrl={props.coin.iconUrl} launchId={props.launchId} onInvalidate={keepLive} showPendingReceipt>
+        <CurveTradeProvider chain={chain} coinIconUrl={props.coin.iconUrl} displayBalances={props.active} launchId={props.launchId} onInvalidate={keepLive} showPendingReceipt>
           <CurveSwapControls {...props} />
         </CurveTradeProvider>
       </ToastRoute>
