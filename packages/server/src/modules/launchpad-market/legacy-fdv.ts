@@ -11,6 +11,7 @@ import type { LegacyCoinMarket, LegacyDiscoveryMarket } from "@blast/core/module
 import { SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
+import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
 import { socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 
@@ -51,6 +52,8 @@ const pools = marketPools.map(poolDescriptor);
 const POOL_QUOTE_TYPES = [...new Set(pools.map(({ coin }) => coin.quote.coinType))];
 const BURN_ADDRESS = `0x${"0".repeat(64)}`;
 const CACHE_MS = 10_000;
+const COIN_READ_TIMEOUT_MS = 2_000;
+const SUPPLY_KEEP_MS = 600_000;
 // A service running an older catalog must not overwrite this batch with fewer markets.
 const CACHE_KEY = JSON.stringify(["legacy-market-v3", pools.map(({ coin }) => [coin.coinType, coin.poolKey, coin.decimals])]);
 
@@ -130,9 +133,9 @@ async function readQuoteUsd(): Promise<ReadonlyMap<string, UsdObservation>> {
   return quotes;
 }
 
-async function readCoinInfo(coin: IndexedPoolCoin, signal: AbortSignal) {
+async function readCoinInfo(coin: IndexedPoolCoin) {
   const node = socialMainnetClient("legacy-fdv");
-  const { response } = await node.stateService.getCoinInfo({ coinType: coin.coinType }, { abort: signal });
+  const { response } = await node.stateService.getCoinInfo({ coinType: coin.coinType }, { abort: AbortSignal.timeout(COIN_READ_TIMEOUT_MS) });
   if (!response.coinType || normalizeStructTag(response.coinType) !== coin.coinType) return null;
   if ((coin === exactPool || "preview" in coin) && response.metadata?.decimals !== coin.decimals) return null;
   const description = response.metadata?.description?.trim();
@@ -141,6 +144,30 @@ async function readCoinInfo(coin: IndexedPoolCoin, signal: AbortSignal) {
     description: description && description.length <= 1024 ? description : undefined,
   };
 }
+
+async function readBurnBalance({ coinType }: IndexedPoolCoin) {
+  const node = socialMainnetClient("legacy-fdv");
+  const { response } = await node.stateService.getBalance(
+    { owner: BURN_ADDRESS, coinType }, { abort: AbortSignal.timeout(COIN_READ_TIMEOUT_MS) },
+  );
+  const balance = response.balance;
+  if (!balance?.coinType || normalizeStructTag(balance.coinType) !== coinType) throw new Error("The burn balance is for another coin.");
+  return balance.balance?.toString();
+}
+
+/**
+ * A coin's supply hardly moves, but without one its market cap and every holder's share are gone. So the last
+ * answer stands for ten minutes while Sui is late or down, and each read past ten seconds asks again behind it.
+ */
+export function keptCoinRead<Coin extends Readonly<{ coinType: string }>, T>(source: string, read: (coin: Coin) => Promise<T>, now = Date.now) {
+  const cache = createReadCache<T>(CACHE_MS, 256, now, { ms: SUPPLY_KEEP_MS, label: source });
+  return (coin: Coin) => optionalSource<T | undefined>(source, () => cache.read(coin.coinType, () => read(coin)), undefined);
+}
+
+const coinReads = () => processSingleton("launchpad.legacy-coin-reads", () => ({
+  info: keptCoinRead("legacy_coin_info", readCoinInfo),
+  burned: keptCoinRead("legacy_burn_balance", readBurnBalance),
+}));
 
 export function legacyCoinMarket(
   fields: Readonly<Record<string, unknown>> | null | undefined,
@@ -173,23 +200,16 @@ export function activeCetusPool(fields: Readonly<Record<string, unknown>> | null
 }
 
 async function loadLegacyMarket(batch = pools): Promise<PoolMarketSnapshot> {
-  const signal = AbortSignal.timeout(2_000);
   const node = socialMainnetClient("legacy-fdv");
+  const { info, burned } = coinReads();
   const [quotes, poolsRead, infos, zeroBalances] = await Promise.all([
     optionalSource("legacy_quote_usd", readQuoteUsd, null),
     optionalSource("legacy_pools", async () => {
-      const { objects } = await node.core.getObjects({ objectIds: batch.map(({ objectId }) => objectId), include: { json: true }, signal });
+      const { objects } = await node.core.getObjects({ objectIds: batch.map(({ objectId }) => objectId), include: { json: true }, signal: AbortSignal.timeout(COIN_READ_TIMEOUT_MS) });
       return { objects, asOfMs: Date.now() };
     }, null),
-    Promise.all(batch.map(({ coin }) => optionalSource("legacy_coin_info", () => readCoinInfo(coin, signal), null))),
-    Promise.all(batch.map(({ coin }) => optionalSource("legacy_burn_balance", async () => {
-      const { response } = await node.stateService.getBalance(
-        { owner: BURN_ADDRESS, coinType: coin.coinType }, { abort: signal },
-      );
-      const balance = response.balance;
-      if (!balance?.coinType || normalizeStructTag(balance.coinType) !== coin.coinType) return undefined;
-      return balance.balance?.toString();
-    }, undefined))),
+    Promise.all(batch.map(({ coin }) => info(coin))),
+    Promise.all(batch.map(({ coin }) => burned(coin))),
   ]);
   const legacyFdvUsd: Record<string, string> = {};
   const legacyMarket: Record<string, LegacyCoinMarket> = {};

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { legacyCoinMarket, legacyFdvUsd, publishTimes, trackedPoolMarketOf, trackedPoolPriceUsd } from "./legacy-fdv.ts";
+import { keptCoinRead, legacyCoinMarket, legacyFdvUsd, publishTimes, trackedPoolMarketOf, trackedPoolPriceUsd } from "./legacy-fdv.ts";
 
 test("values Wheels at the on-chain Bluefin close and rounds once after converting to USD", () => {
   const wheelsSupply = 981840660133807896n;
@@ -93,4 +93,32 @@ test("reads each coin's publish time once, shares a read in flight and retries a
   clock = 600_000;
   assert.deepEqual([...await times(["A", "B"])], [["A", 1_700_000_000_000], ["B", 1_600_000_000_000]]);
   assert.deepEqual(reads, ["A", "B", "C", "B"]);
+});
+
+test("a coin keeps its last supply while Sui answers late, and loses it only after ten minutes", async () => {
+  let clock = 0;
+  let answer: bigint | Error = new Error("late");
+  const supply = keptCoinRead("legacy_coin_info", async () => {
+    if (answer instanceof Error) throw answer;
+    return answer;
+  }, () => clock);
+  // A read past ten seconds answers with the last value at once and asks again behind it.
+  const readAt = async (ms: number) => {
+    clock = ms;
+    await supply({ coinType: "0x1::a::A" });
+    await new Promise(setImmediate);
+    return supply({ coinType: "0x1::a::A" });
+  };
+
+  assert.equal(await readAt(0), undefined);
+  answer = 4n;
+  assert.equal(await readAt(1_000), 4n);
+  answer = new Error("late");
+  assert.equal(await readAt(12_000), 4n);
+  assert.equal(await readAt(600_000), 4n);
+  assert.equal(await readAt(611_000), undefined);
+  answer = 3n;
+  assert.equal(await readAt(612_000), 3n);
+  answer = 2n;
+  assert.equal(await readAt(623_000), 2n);
 });
