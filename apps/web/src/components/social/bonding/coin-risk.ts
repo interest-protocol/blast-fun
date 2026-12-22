@@ -117,8 +117,12 @@ function shareBand(key: ShareKey, stat: CoinStat): RiskState | undefined {
   return key === "dev" ? devBand(stat) : holdingBand(key, stat);
 }
 
-/** Of two readings of one share, the one that warns more. A sale nobody measured hides Low, so it warns more than Low does. */
+/**
+ * Of two readings of one share, the one that warns more. A sale nobody measured hides Low, so it warns more
+ * than Low does, unless the first reading measured that sale.
+ */
 export function worseShare(key: ShareKey, first: CoinStat, second: CoinStat): CoinStat {
+  if (first.sold && first.sellPercent !== undefined && second.sold && shareBand(key, second) === undefined) return first;
   const rank = (stat: CoinStat): number => {
     const state = stat.unbanded ? undefined : shareBand(key, stat);
     return state ? RISK_RANK[state] : 0.5;

@@ -1283,6 +1283,10 @@ test("Home uses the coin page bands and never grades the Dev sold sort value as 
     assert.equal(level(idle, topped(4_100, to_ms)), "risk");
     assert.equal(level(idle, topped(1_100, to_ms), { coin: high }), "risk");
   }
+  // Nor does a frame hide the row's own read under it.
+  assert.equal(level({ ...idle, trader_stats: stats(4_100) }), "risk");
+  assert.equal(level({ ...idle, trader_stats: stats(4_100) }, topped(1_100, at - 60_000)), "risk");
+  assert.equal(level({ ...idle, trader_stats: stats(4_100) }, topped(1_100, later)), "ok", "a later read settles it");
 
   // Only a frame measures how much the dev sold: a read that saw less of the sale never clears it.
   const sold = { health: { devBps: 200, devSold: true, devBoughtBps: "500", devSoldBps: "300" } };
@@ -1293,6 +1297,10 @@ test("Home uses the coin page bands and never grades the Dev sold sort value as 
   const unsold = { health: { devBps: 200, devSold: false } };
   assert.equal(level(idle, devRead(200, false), unsold), "ok");
   assert.equal(level(idle, devRead(100), unsold), null, "the dev sold since, and nobody measured how much");
+  const soldSome = { health: { devBps: 200, devSold: true, devBoughtBps: "500", devSoldBps: "100" } };
+  assert.equal(level({ ...idle, trader_stats: stats(830, { bps: 210, sold: true }) }, undefined, soldSome), "ok", "the frame measured the sale the read only knows of");
+  assert.equal(level({ ...idle, trader_stats: stats(830, { bps: 1_300, sold: true }) }, undefined, soldSome), "risk");
+  assert.equal(level({ ...idle, trader_stats: stats(830, { bps: 1_300, sold: true }) }, undefined, { health: { devBps: null, devSold: null } }), "ok", "a frame that no longer knows the dev brings no old one back");
   const sale = { health: { devBps: 0, devSold: true } };
   assert.equal(level({ ...idle, holders: 4 }, undefined, sale), "watch", "an unmeasured sale hides Low, never a warning");
   assert.equal(level(idle, undefined, sale), null);
