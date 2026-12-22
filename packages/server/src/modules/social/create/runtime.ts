@@ -121,6 +121,11 @@ export function socialCreateRoutes(): SocialCreateRoutes {
         return prepareWalletCoinPublication(client, transaction, signal);
       },
       authorize: (venue, signal) => presaleSigningIdentity(gate, { venue, signal, presalePauseBit: PRESALE_PAUSE_BITS.Create }),
+      presaleFee() {
+        const { presaleFeeTreasury: treasury } = config.social;
+        const client = createNode();
+        return treasury && client ? { treasury, client } : null;
+      },
       creationPolicy,
       cetusTiers: createCetusTiers,
       bluefinOptions: createBluefinOptions,
