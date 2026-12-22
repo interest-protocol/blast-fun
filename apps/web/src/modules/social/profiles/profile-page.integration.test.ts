@@ -23,7 +23,7 @@ import {
   type SocialProfileEdit,
   type SocialProfileMutuals,
 } from "@blast/core/modules/social/contracts/profile-page.ts";
-import { withProfileBio, type SocialProfile, type SocialProfileItemsPage } from "@blast/core/modules/social/contracts/profiles.ts";
+import { withProfileBio, withProfileLinks, type SocialProfile, type SocialProfileItemsPage } from "@blast/core/modules/social/contracts/profiles.ts";
 import { createSocialValidator, type SocialSchemaName } from "@blast/core/modules/social/contracts/validate.ts";
 import { VESTING_MAX_MS } from "@blast/core/modules/social/contracts/vesting.ts";
 import {
@@ -720,6 +720,35 @@ test("covers are account-scoped, public by opt-in and independent of the avatar"
     await ok(await editPut({ cover: "none" }, owner, "kai"), "profile-edit-response", "private, no-store");
     assert.equal((await profile("kai")).cover_url, null);
     assert.equal((await state()).cover_url, null);
+  });
+});
+
+test("profile links are saved as handles, one at a time, and read only when asked for", { skip }, async () => {
+  await withFixture(async ({ admin, get, editGet, editPut }) => {
+    await admin.query("INSERT INTO social_blocked_terms (term, added_by) VALUES ('scam', 'test'), ('kai_moreno @kaitrades', 'test')");
+    const owner = { authorization: KAI };
+    const save = async (links: unknown) => ok<SocialProfileEdit>(await editPut({ links }, owner), "profile-edit-response", "private, no-store");
+    const shown = async (path = withProfileLinks("/api/social/profiles/kai")) => (await ok<SocialProfile>(await get(path), "profile-response")).links;
+    assert.equal(await shown(), undefined);
+    const first = { telegram: "kai_moreno", youtube: "@kaitrades", pump: "9mfofNX81kqDdyXrXrnBf1g3a7yDoygi7ordYqaggN8K" };
+    await save(first);
+    assert.deepEqual(await shown(), first);
+    const unasked = await save({ fomo: "kai", youtube: "" });
+    const links = { telegram: "kai_moreno", pump: first.pump, fomo: "kai" };
+    assert.deepEqual(await shown(), links, "a service left out keeps its link, and an empty one loses it");
+    assert.deepEqual((await ok<SocialProfileEdit>(await editGet(withProfileLinks("/api/social/me/profile"), owner), "profile-edit-response", "private, no-store")).links, links);
+    // Older pages refuse a field they do not know.
+    assert.equal(unasked.links, undefined);
+    assert.equal((await ok<SocialProfileEdit>(await editGet("/api/social/me/profile", owner), "profile-edit-response", "private, no-store")).links, undefined);
+    assert.equal(await shown(withProfileBio("/api/social/profiles/kai")), undefined);
+    for (const bad of [{ telegram: "https://t.me/kai_moreno" }, { telegram: "kai/../x" }, { pump: "a b" }, { discord: "kai" }, { telegram: null }, "kai_moreno"]) {
+      await refused(await editPut({ links: bad }, owner), 400, "invalid_request");
+    }
+    assert.equal((await refused(await editPut({ links: { telegram: "SCAM_kai" } }, owner), 422, "blocked_term")).field, "links");
+    assert.deepEqual(await shown(), links);
+    await save({ telegram: "", pump: "", fomo: "" });
+    assert.equal(await shown(), undefined);
+    assert.equal((await admin.query("SELECT links IS NULL AS cleared FROM social_accounts WHERE callsign = 'kai'")).rows[0]!.cleared, true);
   });
 });
 

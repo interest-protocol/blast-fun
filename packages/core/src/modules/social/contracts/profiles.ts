@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { socialCallsignSchema } from "@blast/core/modules/social/contracts/primitives.ts";
 import { socialAsOfSchema, socialFeedItemSchema, type FeedItem } from "@blast/core/modules/social/contracts/items.ts";
+import { profileLinksSchema } from "@blast/core/modules/social/contracts/profile-links.ts";
 
 /**
  * Public profiles: `/crew/<callsign>` and its two routes. No authentication
@@ -31,6 +32,7 @@ export const SOCIAL_PROFILE_ROUTE = "GET /api/social/profiles/{callsign}";
 export const SOCIAL_PROFILE_ITEMS_ROUTE = "GET /api/social/profiles/{callsign}/items";
 const SOCIAL_PROFILES_PREFIX = "/api/social/profiles/";
 const PROFILE_BIO_QUERY = "include_bio";
+const PROFILE_LINKS_QUERY = "include_links";
 
 const nullableProfileText = z.xor([z.null(), z.string().min(1)]);
 
@@ -39,6 +41,10 @@ export const PROFILE_BIO_MAX = 160;
 // Older clients reject unknown fields in the profile response.
 export function withProfileBio(path: string): string {
   return path + `?${PROFILE_BIO_QUERY}=1`;
+}
+
+export function withProfileLinks(path: string): string {
+  return withProfileBio(path) + `&${PROFILE_LINKS_QUERY}=1`;
 }
 
 export function withProfileDetails(path: string): string {
@@ -51,6 +57,10 @@ export function profileCoverRequested(request: Request): boolean {
 
 export function profileBioRequested(request: Request): boolean {
   return new URL(request.url).searchParams.get(PROFILE_BIO_QUERY) === "1";
+}
+
+export function profileLinksRequested(request: Request): boolean {
+  return new URL(request.url).searchParams.get(PROFILE_LINKS_QUERY) === "1";
 }
 
 export const profileBioSchema = z.string().min(1)
@@ -66,6 +76,7 @@ export const socialProfileSchema = z.strictObject({
   display_name: nullableProfileText,
   cover_url: nullableProfileText.optional().meta({ description: "Public cover when requested with ?include_cover=1. Null means no cover." }),
   bio: profileBioSchema.optional().meta({ description: "Present when set and requested with ?include_bio=1." }),
+  links: profileLinksSchema.optional().meta({ description: "Handles by service, as the owner typed them. Present when any is set and requested with ?include_links=1." }),
   avatar_url: nullableProfileText,
   x_handle: nullableProfileText,
   verified: z.boolean().meta({ description: "OA-8: the account has a linked X account (a Mission Control member always has)." }),
