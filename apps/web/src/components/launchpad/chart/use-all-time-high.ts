@@ -117,7 +117,9 @@ export function useRaiseDollarHigh(coinType: string | null, drawn: readonly Draw
   useEffect(() => {
     if (!coinType || !known) return;
     const usd = dollarHigh(readAtoms(drawn), opensAtTrade(drawn));
-    if (usd && usd > known) client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (high) => high && { ...high, usd });
+    if (!usd) return;
+    // Held against the saved high as it is now, which can be newer than the one drawn. An undefined answer saves nothing.
+    client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (high) => high?.usd && usd > high.usd ? { ...high, usd } : undefined);
   }, [client, coinType, drawn, known]);
 }
 
