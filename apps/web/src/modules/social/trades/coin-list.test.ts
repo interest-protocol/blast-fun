@@ -20,6 +20,8 @@ import {
   readTradeCoinPage,
   TRADE_COIN_LIST_SQL,
   TRADE_COIN_TRUST_SQL,
+  TRADE_LAUNCH_RANK_SQL,
+  TRADE_SALE_RANK_SQL,
 } from "@blast/server/modules/social/trades/coin-list.ts";
 
 /**
@@ -110,6 +112,69 @@ test("one statement per page through SHOWN_PRESALES; a row is a coin; a price ol
   assert.doesNotMatch(TRADE_COIN_LIST_SQL, /OFFSET/);
 });
 
+
+test("a ranked search puts real coins above copies, then the most traded in 24 hours, and cuts the page last", async (t) => {
+  const launch = (n: number, symbol: string, more: object = {}) => ({ coin_type: `${id(n)}::coin::C${n}`, launch_id: id(n), symbol, name: symbol, icon_url: null, decimals: 9, verified_team: false, ...more });
+  const sale = (n: number, symbol: string, more: object = {}) => ({ presale_id: id(n), sale_token: `${id(n)}::coin::S${n}`, sale_symbol: symbol, sale_name: symbol, sale_icon_url: null, sale_decimals: 9, usd_price: null, as_of_ms: null, verified_team: false, ...more });
+  const launches = [launch(1, "CAT"), launch(2, "CATI"), launch(3, "BCAT"), launch(4, "BCAT")];
+  const sales = [sale(5, "ZCAT", { verified_team: true }), sale(6, "ACAT"), sale(7, "MCAT")];
+  const traded: Record<string, string> = { [launches[3]!.coin_type]: "812.5", [sales[2]!.sale_token]: "240" };
+  let volumeReads = 0;
+  let watermark = Promise.resolve();
+  const dbWith = (volumes: "read" | "fails", found = { launches, sales }): ReadableDatabase => ({
+    async read<Row extends QueryResultRow>(text: string, values: readonly unknown[] = []): Promise<QueryResult<Row>> {
+      let rows: readonly object[] = [];
+      if (text === TRADE_LAUNCH_RANK_SQL) rows = found.launches;
+      else if (text === TRADE_SALE_RANK_SQL) rows = found.sales;
+      else if (text.includes("FROM chain_read_v1.watermark")) {
+        await watermark;
+        rows = [{ market_checkpoint: "5", market_timestamp_ms: String(NOW), presale_checkpoint: "5", presale_timestamp_ms: String(NOW), has_dex_volume: true }];
+      }
+      else if (text.includes("chain_read_v1.dex_swap_volume s")) {
+        volumeReads += 1;
+        if (volumes === "fails") throw new Error("statement timeout");
+        rows = (values[0] as string[]).filter((type) => traded[type]).map((coin_type) => ({ coin_type, usd: traded[coin_type], complete: true, swaps: "1" }));
+      }
+      return { rows: rows as Row[], rowCount: rows.length, command: "SELECT", oid: 0, fields: [] };
+    },
+  });
+  const search = async (db: ReadableDatabase, query: string) => {
+    const page = await readTradeCoinPage(db, parseTradeCoinListQuery(url(query)), NOW);
+    assert.equal(page.next_cursor, null);
+    return page.coins.map((coin) => `${coin.symbol} ${Number(coin.launch_id ?? coin.presale_id)}`);
+  };
+  const ranked = ["CAT 1", "ZCAT 5", "BCAT 4", "MCAT 7", "CATI 2", "BCAT 3", "ACAT 6"];
+  assert.deepEqual(await search(dbWith("read"), "?q=cat&include_launch=1&sort=volume"), ranked);
+  assert.deepEqual(await search(dbWith("read"), "?q=cat&include_launch=1&sort=volume&limit=3"), ranked.slice(0, 3), "a small page is the top of the full one");
+  const unranked = ["CAT 1", "ZCAT 5", "CATI 2", "BCAT 3", "BCAT 4", "ACAT 6", "MCAT 7"];
+  assert.deepEqual(await search(dbWith("fails"), "?q=cat&include_launch=1&sort=volume"), unranked, "no volume, no failed search");
+  volumeReads = 0;
+  assert.deepEqual(await search(dbWith("read", { launches: [launches[0]!], sales: [] }), "?q=cat&include_launch=1&sort=volume"), ["CAT 1"]);
+  assert.equal(volumeReads, 0, "one coin has no order to settle");
+  // An ecosystem coin the search names is ranked with the rest, so every page size starts the same way.
+  const suix = launch(8, "SUIX", { verified_team: true });
+  const su = launch(9, "SU");
+  traded[su.coin_type] = "99999";
+  const symbols = async (query: string) => (await readTradeCoinPage(dbWith("read", { launches: [suix, su], sales: [] }), parseTradeCoinListQuery(url(`${query}&include_launch=1&sort=volume`)), NOW)).coins.map((coin) => coin.symbol);
+  const full = await symbols("?q=su");
+  assert.deepEqual(full.slice(0, 2), ["SUI", "SU"]);
+  assert.ok(full.indexOf("SUIX") < full.indexOf("suiUSDT"), "a checked team stands above an unmarked catalog coin");
+  for (const limit of [1, 5]) assert.deepEqual(await symbols(`?q=su&limit=${limit}`), full.slice(0, limit));
+  assert.deepEqual(parseTradeCoinListQuery(url("?q=cat&sort=price")), parseTradeCoinListQuery(url("?q=cat")), "an order it does not know changes nothing");
+
+  // Past its budget the page answers without volumes, and the volume query never starts.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let release = () => {};
+  watermark = new Promise<void>((resolve) => { release = resolve; });
+  volumeReads = 0;
+  const late = search(dbWith("read"), "?q=cat&include_launch=1&sort=volume");
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(1_000);
+  assert.deepEqual(await late, unranked);
+  release();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(volumeReads, 0);
+});
 
 test("a search's first page leads with the ecosystem coins it names, even with no Blast coin trading", async () => {
   const sale = { lifecycle: "migrated", presale_id: id(5), sale_token: `${id(5)}::coin::SUIMEME`, sale_symbol: "SUIMEME", sale_name: "Sui meme", sale_icon_url: null, sale_decimals: 9, quote_symbol: "SUI", quote_type: SOCIAL_TRADE_BASE_COINS.sui, usd_price: null, as_of_ms: null };
