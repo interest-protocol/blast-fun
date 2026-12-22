@@ -23,7 +23,7 @@ const wallet = (digit: string) => "0x" + digit.repeat(64);
 const total = (total_usd: string) => ({ ...PROFILE_PNL, assets: [], totals: { total_usd, realized_usd: total_usd, unrealized_usd: "0.00" } });
 
 /** Mounts `/@kai` for a visitor; each wallet made what `made` says. */
-async function visit(t: TestContext, made: Record<string, string>, { shares = true } = {}) {
+async function visit(t: TestContext, made: Record<string, string>, { shares = true, before }: { shares?: boolean; before?: readonly string[] } = {}) {
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   const reads: URL[] = [];
   const linked = new Set(Object.keys(made));
@@ -43,8 +43,9 @@ async function visit(t: TestContext, made: Record<string, string>, { shares = tr
     if (url.pathname.endsWith("/profiles/kai/portfolio")) return Response.json(portfolio);
     return new Response(null, { status: 404 });
   });
-  client.setQueryData(queryKeys.profiles.read("kai", "portfolio"), portfolio);
-  client.setQueryData(queryKeys.profiles.read("kai", "pnl"), total("-170.00"));
+  client.setQueryData(queryKeys.profiles.read("kai", "portfolio"), shares ? portfolio : PORTFOLIO);
+  client.setQueryData(queryKeys.profiles.read("kai", "pnl"), shares ? total("-170.00") : PROFILE_PNL);
+  if (before) client.setQueryData(queryKeys.profiles.read("kai", "members"), before.join());
   const host = document.body.appendChild(document.createElement("div"));
   host.setAttribute("data-blast-ui", "");
   const root = createRoot(host);
@@ -86,6 +87,13 @@ test("several wallets open together, each with what it made; choosing one turns 
   assert.doesNotMatch(host.textContent!, /0xaaaa/);
 });
 
+test("coming back after a wallet was unlinked never shows the total it was part of", async (t) => {
+  const [a, b] = [wallet("a"), wallet("b")];
+  const { record } = await visit(t, { [b]: "-250.00" }, { before: [a, b] });
+  assert.match(record(), /−\$250\.00/);
+  assert.doesNotMatch(record(), /170/);
+});
+
 test("more wallets than fit stay one press away, with search", async (t) => {
   const many = Object.fromEntries([..."123456789"].map(digit => [wallet(digit), digit + ".00"]));
   const { host, press, reads } = await visit(t, many);
@@ -107,7 +115,8 @@ test("an account that does not share its portfolio names no wallet and shows no 
     assert.match(host.textContent!, new RegExp(`${what} are private`));
   }
   assert.doesNotMatch(host.textContent!, /No (trades|launches|open positions)/);
+  for (const { symbol } of [...PROFILE_PNL.assets, ...PORTFOLIO.coins!]) assert.ok(!host.textContent!.includes(symbol), symbol);
   assert.equal(host.querySelector('[aria-label="Wallets"], [aria-label="Wallet"]'), null);
-  assert.equal(reads.some(url => url.searchParams.has("callsign") || url.pathname.includes("/wallets/")), false);
+  assert.equal(reads.some(url => url.searchParams.has("callsign") || /\/wallets\/|\/(pnl|portfolio)$/.test(url.pathname)), false);
 });
 

@@ -118,7 +118,11 @@ export type Portfolio = Readonly<{
   /** The phone wallet sheet's money; null signed out or before the read. */
   phone: PortfolioWalletProps | null;
   liveMarks: readonly PortfolioCoin[];
-  quickSell: (source: string | AppHomeCoin) => QuickSellControl & { swapCoin?: ReturnType<typeof heldTradeCoin> };
+  quickSell: (source: string | AppHomeCoin) => QuickSellControl & {
+    swapCoin?: ReturnType<typeof heldTradeCoin>;
+    /** What a sale can still take, in base units: the balance less the sales on their way. */
+    left?: string;
+  };
   open: boolean;
   setOpen: (open: boolean) => void;
   toggle: () => void;
@@ -299,7 +303,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const coin = held(coinType);
     const key = owner && coin ? saleKey(owner, coin.coin_type) : null;
     const pending = key !== null && Boolean(pendingSale(key));
-    const available = key && coin ? unsold(coin.balance, spent.get(key)) !== "0" : false;
+    const left = key && coin ? unsold(coin.balance, spent.get(key)) : "0";
+    const available = left !== "0";
     let disabledReason: string | undefined;
     if (!owner) disabledReason = "Connect a wallet to sell";
     else if (!pending) {
@@ -315,6 +320,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       disabled: disabledReason !== undefined,
       disabledReason,
       swapCoin: sheetSale(board, coin, pending),
+      left,
       out: sellOut,
       slippagePct: sellSlippagePct,
       onSell: (pct) => { if (!disabledReason && coin) void onSell(coin.coin_type, pct, source); },

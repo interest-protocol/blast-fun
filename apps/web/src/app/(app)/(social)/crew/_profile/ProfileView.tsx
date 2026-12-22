@@ -21,7 +21,7 @@ import { useShellMoney } from "#web/components/social/ShellDesktopHeader.tsx";
 import { useAmountsHidden, useProfileOwnership } from "#web/components/social/profile/use-profile-data.ts";
 import { ProfileSkeleton } from "./ProfileSkeleton.tsx";
 import { LOADING_READ, useOwnRead, usePublicRead } from "./use-profile-read.ts";
-import { useOwnWallets, usePublicWallets } from "./use-profile-wallets.ts";
+import { PENDING_WALLETS, useOwnWallets, usePublicWallets } from "./use-profile-wallets.ts";
 import { SocialViewerProvider, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 
@@ -131,8 +131,8 @@ function OwnerProfile({ trading, onPreview, ...screen }: ScreenProps & Readonly<
     <ProfileScreen {...screen} data={{
       own: true, onPreview, hidden, portfolio, wallets,
       // While the header changes wallets the page keeps its frame and waits for the new one's figures.
-      read: switching ? { ...LOADING_READ, period: read.period } : read,
-      claimable: rewards?.claimable_usd ?? null, subcent: rewards?.claimable_usd_subcent,
+      read: switching ? { ...LOADING_READ, period: read.period && { ...read.period, result: { status: "loading" } } } : read,
+      claimable: switching ? null : rewards?.claimable_usd ?? null, subcent: rewards?.claimable_usd_subcent,
     }} />
     {runners}
   </>;
@@ -170,10 +170,14 @@ function VisitorPreview({ exit, profile, ...screen }: Omit<ScreenProps, "onEdit"
   const sharing = !!seen && shares(seen);
   const wallets = usePublicWallets(callsign, sharing);
   const read = usePublicRead(callsign, sharing, wallets, hidden);
+  const retry = () => void identity.refetch();
+  // Until the public page answers, no list may say there is nothing on it.
+  const unseen = identity.isError
+    ? { wallets: { ...PENDING_WALLETS, pending: false, failed: true, retry }, read: { ...LOADING_READ, pnl: { status: "error" }, holdings: { status: "error" }, retry } } as const
+    : { wallets: PENDING_WALLETS, read: LOADING_READ };
   return <SocialViewerProvider signedIn={false}>
     <ProfileScreen {...screen} profile={seen ?? profile} data={{
-      own: false, preview: true, onPreview: exit, hidden, wallets,
-      read: seen ? read : identity.isError ? { ...LOADING_READ, pnl: { status: "error" }, holdings: { status: "error" }, retry: () => void identity.refetch() } : LOADING_READ,
+      own: false, preview: true, onPreview: exit, hidden, ...(seen ? { wallets, read } : unseen),
     }} onEdit={exit} />
   </SocialViewerProvider>;
 }

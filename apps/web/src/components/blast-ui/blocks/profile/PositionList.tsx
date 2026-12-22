@@ -145,8 +145,10 @@ export function PositionList({ coins, closed = [], pending = false, action, clos
   useListContent("profile:positions", { view, shown, query }, saved => set({ ...START, ...saved }), { restoreOnMount: true });
   const searching = Boolean(query.trim());
   const { big, small } = useMemo(() => split(matching(coins, query)), [coins, query]);
-  const exits = useMemo(() => byResult(matching(closed.filter(sold), query)), [closed, query]);
-  const list = (total: number, dust: number, none: ReactNode, pending: boolean) => ({
+  const gone = useMemo(() => closed.filter(sold), [closed]);
+  const exits = useMemo(() => byResult(matching(gone, query)), [gone, query]);
+  /** `all` is what a search looks through. With nothing there, the reason stands, whatever was typed. */
+  const list = (all: readonly unknown[], total: number, dust: number, none: ReactNode, pending: boolean) => ({
     label: "Positions",
     columns: COLUMNS[view],
     // Kept whether or not a row has one, so no figure moves between Open and Closed, or as rows arrive.
@@ -154,14 +156,14 @@ export function PositionList({ coins, closed = [], pending = false, action, clos
     pending,
     search: { placeholder: "Search positions", value: query, onChange: pending ? undefined : (text: string) => change({ query: text }) },
     filter: <ListSwitch aria-label="Positions shown" items={VIEWS} value={view} onValueChange={next => change({ view: next })} />,
-    empty: searching ? <EmptyState compact icon={<SearchIcon />} title="No matching positions" action={<KitButton size="sm" onClick={() => change({ query: "" })}>Clear search</KitButton>} /> : none,
+    empty: searching && all.length ? <EmptyState compact icon={<SearchIcon />} title="No matching positions" action={<KitButton size="sm" onClick={() => change({ query: "" })}>Clear search</KitButton>} /> : none,
     end: total > shown || dust ? <End dust={dust} folded={folded} more={total > shown ? () => set({ view, query, shown: shown + PAGE }) : undefined} onFold={onHideSmallBalancesChange} /> : undefined,
   });
-  if (view === "closed") return <DataList {...list(exits.length, 0, closedEmpty, closedPending)}
+  if (view === "closed") return <DataList {...list(gone, exits.length, 0, closedEmpty, closedPending)}
     items={exits.slice(0, shown)} itemKey={asset => asset.coin_type} row={asset => <ClosedRow action={closedAction?.(asset)} asset={asset} />} />;
   // A search looks through everything held, small balances too.
   const held = folded && !searching ? big : [...big, ...small];
-  return <DataList {...list(held.length, searching ? 0 : small.length, empty, pending)}
+  return <DataList {...list(coins, held.length, searching ? 0 : small.length, empty, pending)}
     items={held.slice(0, shown)} itemKey={coin => coin.key} row={coin => <OpenRow action={action?.(coin)} coin={coin} onOpen={onOpen} />} />;
 }
 

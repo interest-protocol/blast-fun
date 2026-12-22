@@ -111,10 +111,12 @@ export function ProfileCalls({ callsign, loading = false, nowMs }: Readonly<{ ca
   const pending = calls.isPending || posts.isPending;
   const all = mergedCalls(calls.data?.calls ?? [], feedItems(posts.data));
   const shown = matchingCalls(all, view, query);
-  const failed = calls.isError || posts.isError;
+  // A page that failed at the end has its own retry there.
+  const unread = posts.isError && !posts.isFetchNextPageError;
+  const failed = calls.isError || unread;
   const retry = () => {
     if (calls.isError) void calls.refetch();
-    if (posts.isError) void posts.refetch();
+    if (unread) void posts.refetch();
   };
   let empty = <EmptyActivity title="No calls yet" />;
   if (all.length) empty = noMatches("calls");

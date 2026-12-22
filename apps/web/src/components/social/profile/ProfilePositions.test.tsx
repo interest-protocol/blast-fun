@@ -105,7 +105,8 @@ test("Closed waits for the record, and a record that failed or is incomplete nev
   assert.match(await closed({ status: "loading" }), /aria-label="Loading positions"/);
   assert.match(await closed({ status: "error" }), /Positions could not load\..*Try again/s);
   assert.match(await closed({ status: "ready", value: { ...PROFILE_PNL, assets: [], wallet_sync: { ...PROFILE_PNL.wallet_sync, status: "syncing" } } as never }), /Syncing positions/);
-  assert.match(await closed({ status: "ready", value: { ...PROFILE_PNL, assets: [] } }), /No closed positions/);
+  assert.match(await closed({ status: "ready", value: { ...PROFILE_PNL, assets: [], history_complete: false } }), /No closed positions found yet/);
+  assert.match(await closed({ status: "ready", value: { ...PROFILE_PNL, assets: [], history_complete: true } }), /No closed positions</);
 });
 
 test("a card needs an account to sign it and every figure of its own coin; another coin's gap does not hide it", async (t) => {

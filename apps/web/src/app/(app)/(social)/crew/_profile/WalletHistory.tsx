@@ -137,20 +137,22 @@ type Gap = ReturnType<typeof missing>;
 
 /** Nothing to list: it could not be read, nothing matches the search, there is more to read, or there is nothing yet. */
 function NoTrades({ sources: { direct, directHidden }, searching, more, gap }: Readonly<{ sources: Sources; searching: boolean; more: boolean; gap: Gap }>) {
+  if (searching) return noMatches("trades");
   if (directHidden) return <ActivityError title="Trades could not load" />;
   if (direct.isError && !direct.data) return <ActivityError title="Trades could not load" retry={() => void direct.refetch()} />;
-  if (searching) return noMatches("trades");
   if (more) return LOOKING_BACK;
   return gap ? <ActivityError title={gap.text} retry={gap.retry && (() => void gap.retry?.())} /> : <EmptyActivity title="No trades yet" />;
 }
 
-/** Under the last row: the next page, else what is missing from the rows above. */
-function endOf({ more, waiting, next }: ReturnType<typeof receiptWindow>, gap: Gap, pin: () => void) {
-  if (waiting) return undefined;
-  if (more) return <MoreRows query={next} onGrow={pin} />;
-  if (!gap) return undefined;
-  const { retry } = gap;
-  return <><span>{gap.text}</span>{retry ? <KitButton size="sm" variant="line" onClick={() => void retry()}>Try again</KitButton> : null}</>;
+/** Under the last row: what is missing from the rows above, and the next page. Before the last page, only what a retry could add. */
+function endOf({ more, waiting, next }: ReturnType<typeof receiptWindow>, missed: Gap, pin: () => void) {
+  const gap = more && !missed?.retry ? null : missed;
+  if (waiting || !(gap || more)) return undefined;
+  return <>
+    {gap ? <span>{gap.text}</span> : null}
+    {gap?.retry ? <KitButton size="sm" variant="line" onClick={() => void gap.retry?.()}>Try again</KitButton> : null}
+    {more ? <MoreRows query={next} onGrow={pin} /> : null}
+  </>;
 }
 
 /** One wallet's trades: its fills on Blast, and its swaps through the router, as one list. */
@@ -166,5 +168,5 @@ export function WalletHistory(props: Props) {
   const { view, query, active, search, filter } = useTradeFilter(!waiting);
   const gap = missing(sources, window);
   return <TradeList rows={matchingTrades(rows, view, query)} results={results} nowMs={now} pending={waiting} search={search} filter={filter}
-    empty={<NoTrades gap={gap} more={window.more} searching={active} sources={sources} />} end={endOf(window, rows.length ? gap : null, pin)} />;
+    empty={<NoTrades gap={gap} more={window.more} searching={active && rows.length > 0} sources={sources} />} end={endOf(window, rows.length || window.more ? gap : null, pin)} />;
 }

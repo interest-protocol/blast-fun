@@ -121,8 +121,10 @@ function Row({ row, result, nowMs, url, onOpen }: Readonly<{ row: TradeRow; resu
 }
 
 /** Every trade, newest first. A row opens the whole record; its arrow opens the transaction. */
-export function TradeList({ rows, results, nowMs, ...list }: Readonly<{
+export function TradeList({ rows, wallets, results, nowMs, ...list }: Readonly<{
   rows: readonly TradeRow[];
+  /** The wallets the page shows. An open trade goes with its wallet. */
+  wallets?: readonly string[];
   /** What each sale made, by trade id. */
   results?: ReadonlyMap<string, SaleResult>;
   nowMs: number;
@@ -133,7 +135,7 @@ export function TradeList({ rows, results, nowMs, ...list }: Readonly<{
   return <>
     <DataList {...list} action columns={COLUMNS} items={rows} itemKey={row => row.id} label="Trades" virtual
       row={row => <Row nowMs={nowMs} onOpen={() => setOpened({ row, open: true })} result={results?.get(row.id)} row={row} url={explorerTransactionUrl(explorer, row.digest)} />} />
-    {opened ? <TradeSheet nowMs={nowMs} onClose={() => setOpened({ ...opened, open: false })} onClosed={() => setOpened(null)}
+    {opened && (!wallets || wallets.includes(opened.row.wallet)) ? <TradeSheet nowMs={nowMs} onClose={() => setOpened({ ...opened, open: false })} onClosed={() => setOpened(null)}
       open={opened.open} result={results?.get(opened.row.id)} row={opened.row} /> : null}
   </>;
 }

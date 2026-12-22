@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
@@ -131,18 +131,20 @@ export function useWalletRead(page: Loadable<SocialWalletPage>, retry: () => voi
   };
 }
 
-/** A wallet joined or left the account: its totals count the new set, never the old one. */
-function useMembership(callsign: string, { addresses, pending }: ProfileWallets) {
+/** A wallet joined or left the account, now or since the last visit: its totals count the new set, never the old one. */
+function useMembership(callsign: string, { addresses, pending, failed }: ProfileWallets) {
   const client = useAppQueryClient();
   const members = addresses.join();
-  const counted = useRef(members);
   useEffect(() => {
-    if (pending || members === counted.current) return;
-    const changed = counted.current !== "";
-    counted.current = members;
-    if (!changed) return;
-    for (const read of ["pnl", "portfolio"]) void client.resetQueries({ queryKey: queryKeys.profiles.read(callsign, read) });
-  }, [callsign, client, members, pending]);
+    if (pending || failed) return;
+    const read = (part: string) => queryKeys.profiles.read(callsign, part);
+    // Kept beside the totals it counted, so both are forgotten together.
+    const counted = client.getQueryData<string>(read("members"));
+    if (members === counted) return;
+    client.setQueryData(read("members"), members);
+    if (counted === undefined) return;
+    for (const part of ["pnl", "portfolio"]) void client.resetQueries({ queryKey: read(part) });
+  }, [callsign, client, members, pending, failed]);
 }
 
 /** Someone else's page, or your own as they see it: only the public reads, and only while they share. */
@@ -164,7 +166,7 @@ export function usePublicRead(callsign: string, sharing: boolean, wallets: Profi
   // An older portfolio read says nothing of its sync. It is not proof of what they hold.
   const unknown = portfolio.status === "ready" && !portfolio.value.wallet_sync;
   return {
-    pnl: failure ?? marked(pnl, held.live), retry, worth: worthOf(held.summary, hidden),
+    pnl: failure ?? marked(pnl, held.live), retry, worth: failure ? null : worthOf(held.summary, hidden),
     holdings: unknown ? { status: "error", retry } : accountHoldings(failure ?? portfolio, held, retry),
   };
 }

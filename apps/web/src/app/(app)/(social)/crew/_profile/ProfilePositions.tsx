@@ -65,12 +65,13 @@ function sheetCards({ pnl, holdings }: PositionsRead, coinType: string, signer: 
 type PositionsRead = Pick<ProfileRead, "pnl" | "holdings" | "withheld" | "retry">;
 
 /** Why no sold coin shows. Only a record that is read to its end proves there is none. */
-function emptyExits({ pnl, retry, withheld }: PositionsRead, hidden: boolean) {
+function emptyExits({ pnl, holdings, retry, withheld }: PositionsRead, hidden: boolean, own: boolean) {
   if (withheld) return <Withheld what="Positions" />;
   if (hidden) return AMOUNTS_HIDDEN;
-  if (pnl.status === "error") return <ActivityError title={FAILED} retry={retry} />;
+  if (pnl.status === "none" && holdings.status === "none") return emptyHoldings(holdings, own);
+  if (pnl.status === "error" || pnl.status === "none") return <ActivityError title={FAILED} retry={retry} />;
   if (pnl.status === "ready" && pnl.value.wallet_sync.status !== "ready") return <EmptyState compact role="status" title="Syncing positions…" />;
-  return <EmptyState compact title="No closed positions" />;
+  return <EmptyState compact title={pnl.status === "ready" && !pnl.value.history_complete ? "No closed positions found yet" : "No closed positions"} />;
 }
 
 /** Your own page: the header wallet that can sell, whether it is among the wallets shown, and whether others are too. */
@@ -84,8 +85,10 @@ function sellOf(trade: Trade | undefined, hidden: boolean) {
     const coin = held.get(key);
     if (!portfolio || !coin) return null;
     // The row adds up several wallets. A sale takes from one, so its menu says which, and how much is there.
-    const from = trade?.several && portfolio.address ? [shortAddress(portfolio.address), position(coin, hidden).amount].filter(Boolean).join(" · ") : undefined;
-    return <SellPosition control={portfolio.quickSell(key)} from={from} name={name} size={size} />;
+    const control = portfolio.quickSell(key);
+    const left = position({ ...coin, balance: control.left ?? coin.balance }, hidden).amount;
+    const from = trade?.several && portfolio.address ? [shortAddress(portfolio.address), left].filter(Boolean).join(" · ") : undefined;
+    return <SellPosition control={control} from={from} name={name} size={size} />;
   };
 }
 
@@ -119,7 +122,7 @@ export function ProfilePositions({ read, callsign, wallet = false, hidden, trade
       action={trade || callsign ? coin => trade ? sell(coin.key, coin.symbol) : card(coin.key) : undefined}
       closed={hidden ? [] : record?.assets}
       closedAction={asset => card(asset.coin_type)}
-      closedEmpty={emptyExits(read, hidden)}
+      closedEmpty={emptyExits(read, hidden, !!trade)}
       closedPending={!hidden && read.pnl.status === "loading"}
       coins={rows}
       empty={emptyHoldings(holdings, !!trade)}

@@ -68,7 +68,7 @@ function Trades({ wallets, pnl, nowMs }: Props) {
   const loading = pending || (scope.length > 0 && feed.isPending);
   const { view, query, active, search, filter } = useTradeFilter(!loading);
   const shown = matchingTrades(rows, view, query);
-  return <TradeList rows={shown} results={results} nowMs={now} pending={loading} search={search} filter={filter}
+  return <TradeList rows={shown} wallets={scope} results={results} nowMs={now} pending={loading} search={search} filter={filter}
     empty={wallets.failed ? <ActivityError title="Trades could not load" retry={wallets.retry} />
       : feed.isError && !feed.data ? <ActivityError title="Trades could not load" retry={() => void feed.refetch()} />
       : active ? noMatches("trades") : feed.hasNextPage ? LOOKING_BACK : <EmptyActivity title="No trades yet" />}

@@ -56,7 +56,8 @@ function useStreams<T>({ path, read, at }: Source<T>, addresses: readonly string
  */
 export function useSaleResults(addresses: readonly string[], enabled: boolean, rows: readonly TradeRow[]): ReadonlyMap<string, SaleResult> {
   const oldest = rows.at(-1)?.at ?? Infinity;
-  const sold = rows.find(row => row.side === "Sold")?.id;
+  // A swap in another app has no result to wait for.
+  const sold = rows.find(row => row.side === "Sold" && row.fill)?.id;
   const made = useStreams(SALES, addresses, enabled && sold !== undefined,
     pages => !pages.some(reads => reads.some(page => page.rows.some(sale => sale.position === sold))));
   const behind = made.hasNextPage && !made.isFetching && !made.isError && streamEdge(made.data?.pages ?? [], soldAt).edge > oldest;
