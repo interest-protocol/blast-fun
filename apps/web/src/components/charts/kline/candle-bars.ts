@@ -91,9 +91,10 @@ function under(rate: number, other: number | undefined): boolean {
  * Each bar's own USD per quote coin. The dollars of a trade can be missing, which makes its bar's rate too low, so a bar
  * of several trades well under both its neighbours is left out, as is one beside a bar without any dollars and well under
  * either. Those, and bars without trades, hold the last rate known, so a closed bar keeps its value while the quote coin
- * ticks; bars before the first take the first. Empty when none is known.
+ * ticks; bars before the first take the first. Empty when none is known. The newest bar has no bar after it, so the
+ * rate `now` stands in for one.
  */
-function barRates(bars: readonly Bar[]): readonly number[] {
+function barRates(bars: readonly Bar[], now?: number): readonly number[] {
   const traded = bars.flatMap(({ volume, rate, trades }, index) => volume > 0 ? [{ index, rate, trades }] : []);
   const priced = traded.flatMap(({ index, rate, trades }, place) => rate ? [{ index, rate, trades, place }] : []);
   const rates = new Map<number, number>();
@@ -103,7 +104,9 @@ function barRates(bars: readonly Bar[]): readonly number[] {
     const underBefore = under(rate, before?.rate);
     const underAfter = under(rate, after?.rate);
     const besideUnpriced = place > (before?.place ?? -1) + 1 || (after !== undefined && after.place > place + 1);
-    const short = besideUnpriced ? underBefore || underAfter : underBefore && underAfter;
+    let short = underBefore && underAfter;
+    if (besideUnpriced) short = underBefore || underAfter;
+    else if (place === traded.length - 1) short = under(rate, now) && (underBefore || !before);
     if (trades === 1 || !short) rates.set(index, rate);
   });
   let held = rates.values().next().value;
@@ -141,7 +144,7 @@ function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonl
  * its colour is the dollar move.
  */
 export function dollarBars(bars: readonly Bar[], now: number, coins: number | null): readonly Bar[] {
-  const rates = barRates(bars);
+  const rates = coins ? barRates(bars, now / coins) : [];
   const last = bars.findLastIndex((bar) => bar.volume > 0);
   const worth = bars.map((_, index) => coins && rates.length ? rates[index]! * coins : now);
   return barsAt(bars, worth, worth.map((value, index) => index < last ? value : now));

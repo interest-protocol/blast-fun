@@ -731,8 +731,7 @@ function useKeyLevels(view: ChartViewControls) {
   const allTimeHigh = useContext(AllTimeHigh);
   const ath = allTimeHigh?.price ?? null;
   const athUsd = allTimeHigh?.usd ?? null;
-  const { tradeUsd, source: { quoteDecimals } } = view;
-  useRaiseDollarHigh(coin, useCandleTrade(), tradeUsd && quoteDecimals !== null ? Number(tradeUsd) / 10 ** quoteDecimals : null);
+  useRaiseDollarHigh(coin, view.drawn);
   // Strings, not the context's object, so a page render that leaves them unchanged redraws no line.
   const graduationLevel = useContext(GraduationLevel);
   const graduation = graduationLevel?.price ?? null;

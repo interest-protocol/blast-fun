@@ -52,8 +52,15 @@ test("a high the bar only inherited from its open is worth what the open was", (
 });
 
 test("a tick of the quote coin moves where the newest bar closes, not the high it traded at", () => {
-  const [bar] = dollarBars([{ ...priced(0, 7, 1), high: 10 }], 1.2, 1);
+  const [, bar] = dollarBars([priced(0, 8, 1), { ...priced(1, 7, 1), high: 10 }], 1.2, 1);
   assert.deepEqual([bar!.high, Number(bar!.close.toFixed(4))], [10, 8.4]);
+});
+
+test("the newest bar with a trade's dollars missing draws no false low", () => {
+  const partly = (rate: number) => ({ ...priced(1, 9, rate, 10), volume: 2 });
+  assert.equal(dollarBars([priced(0, 10, 1), partly(.5)], 1, 1)[1]!.low, 9);
+  assert.equal(dollarBars([partly(.5)], 1, 1)[0]!.low, 9, "with no bar before it");
+  assert.equal(dollarBars([priced(0, 10, 1), { ...partly(.8), low: 5 }], .8, 1)[1]!.low, 4, "a real fall in the quote coin");
 });
 
 test("a live trade keeps the rate it arrived with once its bar closes", () => {

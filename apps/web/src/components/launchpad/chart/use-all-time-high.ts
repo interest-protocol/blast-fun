@@ -1,7 +1,6 @@
-import { createContext, useEffect, useEffectEvent, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
-import type { CandleTrade } from "#web/components/charts/candle-trade.ts";
 import { barReader, dollarHigh } from "#web/components/charts/kline/candle-bars.ts";
 import { highestPrice, type KeyLevel } from "#web/components/charts/kline/key-levels.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -11,6 +10,9 @@ import { chartRequest, pageTruncated, type ChartControls } from "./chart-model";
 
 /** Daily candles cover a coin's whole life in one page (a page holds years of days). */
 const LIFETIME: ChartControls = { range: "all", interval: "1d" };
+
+/** Candles as the chart reads them, in atoms. */
+const readAtoms = barReader(0, 0);
 
 /**
  * The highest price in quote atoms per coin atom, and the highest in dollars per coin atom, each at its own time's
@@ -31,8 +33,7 @@ export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number
     history.push({ source: page.source, page });
   }
   const price = highestPrice(history.flatMap(({ page }) => page.candles.map((candle) => candle.high)));
-  // Read as the chart reads them, in atoms.
-  return price ? { price, usd: dollarHigh(barReader(0, 0)(history)) } : null;
+  return price ? { price, usd: dollarHigh(readAtoms(history)) } : null;
 }
 
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
@@ -104,23 +105,19 @@ export function useRaiseAllTimeHigh(coinType: string | null, price: string | nul
 }
 
 /**
- * The same for the high in dollars, from the trades that arrive while the chart is open. Each counts at the quote
- * coin's rate as it arrives, in dollars per quote atom. A later tick of that rate is no trade and raises nothing.
+ * The same for the high in dollars, from the candles on the chart: they hold every trade, each candle at its own time's
+ * quote rate, so a new high stays after its candle leaves the range and a tick of the quote coin raises nothing.
  */
-export function useRaiseDollarHigh(coinType: string | null, trade: CandleTrade | null, quoteUsd: number | null) {
+export function useRaiseDollarHigh(coinType: string | null, drawn: readonly DrawnSeries[]) {
   const client = useAppQueryClient();
-  const price = trade?.trade.price ?? null;
-  const raise = useEffectEvent(() => {
-    if (!coinType || !price || !quoteUsd) return;
+  useEffect(() => {
+    if (!coinType) return;
     const key = allTimeHighKey(coinType);
     const known = client.getQueryData<LifetimeHigh | null>(key);
-    const usd = Number(price) * quoteUsd;
-    if (known?.usd && usd > known.usd) client.setQueryData(key, { ...known, usd });
-  });
-  const cursor = trade?.trade.cursor;
-  useEffect(() => {
-    if (cursor) raise();
-  }, [cursor]);
+    if (!known?.usd) return;
+    const usd = dollarHigh(readAtoms(drawn));
+    if (usd && usd > known.usd) client.setQueryData(key, { ...known, usd });
+  }, [client, coinType, drawn]);
 }
 
 /** The lifetime high CoinChart read, for the chart's ATH line. */
