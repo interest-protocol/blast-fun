@@ -1066,6 +1066,7 @@
   .holderGrid .holderDetails[data-expanded] { display: contents; }
   .holderGrid .explorer { grid-area: 1 / 4; }
   .holderGrid :is(.cRank, .explorer) { margin-block-end: 1.5rem; }
+  .tapeBones .tapeRow .cWho { block-size: .9375rem; margin-block-end: 1.5rem; padding: 0; }
   .holderGrid .mobilePosition, .tapeBones .tapeRow .balanceHead {
     grid-area: 1 / 3;
     justify-self: end;

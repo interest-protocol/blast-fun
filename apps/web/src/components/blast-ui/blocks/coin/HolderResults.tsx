@@ -18,27 +18,33 @@ import type { HolderTag, HolderTagSeen, HolderThesis, MarketCapSupply } from "./
 import { HoldersTape } from "./HoldersTape.tsx";
 import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 
-type DevHolding = Readonly<{ address: string; symbol: string; balance: bigint; decimals: number; share: number | null }>;
+/** `balance: null` is a balance not read yet. */
+type DevHolding = Readonly<{ address: string; symbol: string } & ({ balance: null } | { balance: bigint; decimals: number; share: number | null })>;
+
+function DevAmount({ dev }: Readonly<{ dev: DevHolding }>) {
+  const { amountsHidden } = useShellPrefs();
+  if (dev.balance === null) return <div><span aria-hidden="true">—</span><span className="sr">Not read yet</span></div>;
+  const amount = atomsGrouped(dev.balance, dev.decimals);
+  return <div>{amountsHidden ? HIDDEN_AMOUNT : <CopyValue label="dev balance" value={amount}>
+    {compactBalance(amount)}
+  </CopyValue>}
+    <span>{dev.symbol}</span>
+    {dev.share !== null && dev.balance > BigInt(0) && <strong>{holderShare({ share_bps: dev.share })}</strong>}
+  </div>;
+}
 
 function DevBalance({ dev }: Readonly<{ dev: DevHolding }>) {
-  const { amountsHidden } = useShellPrefs();
-  const amount = atomsGrouped(dev.balance, dev.decimals);
   return <div className={styles.devHolding}>
     <div><strong>Dev holding</strong>
       <CopyAddress inline name={holderAddress(dev.address)} value={dev.address} copyLabel="Copy dev wallet address" />
     </div>
-    <div>{amountsHidden ? HIDDEN_AMOUNT : <CopyValue label="dev balance" value={amount}>
-      {compactBalance(amount)}
-    </CopyValue>}
-      <span>{dev.symbol}</span>
-      {dev.share !== null && <strong>{holderShare({ share_bps: dev.share })}</strong>}
-    </div>
+    <DevAmount dev={dev} />
   </div>;
 }
 
 export function HolderResults({ mode, dev, ...props }: HolderResultsProps) {
   return <>
-    {dev && dev.balance > BigInt(0) && <DevBalance dev={dev} />}
+    {dev && <DevBalance dev={dev} />}
     {mode && <div className={styles.holderModes}>
       <Seg aria-label="Group holders by" size="md" className={clsx(styles.modePicker, toolbar.control)}
         items={[
