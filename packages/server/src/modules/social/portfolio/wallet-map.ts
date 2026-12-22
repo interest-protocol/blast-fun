@@ -160,7 +160,13 @@ function initialFunding(archive: Archive, start: () => void) {
   };
 }
 
-async function load(node: Node, address: string, q: Exclude<Query, { direction: "first" }>, signal: AbortSignal) {
+type FirstQuery = Extract<Query, { direction: "first" }>;
+
+function wantsFirst(query: Query): query is FirstQuery {
+  return "direction" in query && query.direction === "first";
+}
+
+async function load(node: Node, address: string, q: Exclude<Query, FirstQuery>, signal: AbortSignal) {
   if ("coin" in q) {
     const { balance } = await node.getBalance({ owner: address, coinType: q.coin, signal });
     return walletMapBalance.parse({ balance: balance.balance });
@@ -200,13 +206,12 @@ export function walletMapReader(node: Node, limit: number, now = Date.now,
   const first = initialFunding(archive, start);
   return async (address, query) => {
     if (active >= limit) throw new SocialRouteError("service_unavailable");
-    const oldest = "direction" in query && query.direction === "first";
     // A first funder read waits for the index's range, so it counts each call when it makes it.
-    if (!oldest) start();
+    if (!wantsFirst(query)) start();
     active++;
     try {
       const signal = AbortSignal.timeout(6000);
-      if (oldest) return await first(address, signal);
+      if (wantsFirst(query)) return await first(address, signal);
       return await load(node, address, query, signal);
     } catch {
       throw new SocialRouteError("service_unavailable");
