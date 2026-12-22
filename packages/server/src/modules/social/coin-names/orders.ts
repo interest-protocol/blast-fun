@@ -59,8 +59,10 @@ export function coinNameRecordOf(row: OrderRow): CoinNameRecord {
  * as long as nobody else holds the name by now (a paid order that lost its name
  * stays on the operator list, owed a refund). Then a hold nobody paid becomes
  * `expired` and a year that ran out becomes `ended`, which frees the name.
+ * `buyer`: whose payments settle first, so a buyer asking for a new order is
+ * never charged again while an old payment of theirs waits for a later batch.
  */
-export async function sweepCoinNames(orders: CoinNameOrders, now: Date): Promise<void> {
+export async function sweepCoinNames(orders: CoinNameOrders, now: Date, buyer: string | null = null): Promise<void> {
   const { rows: paid } = await orders.read<{ id: string; digest: string }>(
     `SELECT o.id, r.digest
        FROM mission_control_coin_name o
@@ -71,9 +73,9 @@ export async function sweepCoinNames(orders: CoinNameOrders, now: Date): Promise
         AND NOT EXISTS (
           SELECT 1 FROM mission_control_coin_name other
            WHERE other.id <> o.id AND other.state IN ('held', 'paid') AND other.name = o.name)
-      ORDER BY o.created_at
+      ORDER BY ((o.buyer_address = $2::text) IS TRUE) DESC, o.created_at
       LIMIT 20`,
-    [now],
+    [now, buyer],
   );
   // One at a time: two paid orders for one name both pass the check above, and
   // the second must see the first one's row before it tries.
@@ -175,7 +177,7 @@ export async function claimCoinName(
     [request.buyer, request.now, new Date(request.now.getTime() - COIN_NAME_PAYMENT_SETTLES_WITHIN_MS)],
   );
   if (pending.length > 0) return { status: "refused", reason: "payment_pending" };
-  await sweepCoinNames(orders, request.now);
+  await sweepCoinNames(orders, request.now, request.buyer);
   const { rows } = await orders.read<OrderRow>(
     `SELECT ${COLUMNS}
        FROM mission_control_coin_name
@@ -250,13 +252,15 @@ export async function releaseCoinNameHold(orders: CoinNameOrders, id: string, no
  * An operator recording that a paid order which lost its name was refunded.
  * Only an `expired` order whose payment the gas pool recorded as successful
  * qualifies; it stays `expired`, closed, so it never becomes a name later and
- * drops off the owed list. Null when the order is not owed.
+ * drops off the owed list. Null when the order is not owed, which includes one
+ * whose name is free again: the sweep gives it that name instead.
  */
 export async function markCoinNameRefunded(
   orders: CoinNameOrders,
   request: Readonly<{ id: string; note: string; now: Date }>,
 ): Promise<Readonly<{ order_id: string; name: string; coin_key: string }> | null> {
   await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
+  await sweepCoinNames(orders, request.now);
   const { rows } = await orders.write<{ id: string; name: string; coin_key: string }>(
     "mission_control_coin_name",
     `UPDATE mission_control_coin_name o
