@@ -26,6 +26,12 @@ jobs:
       fail-fast: false
       matrix:
         lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["services"]' || '["services","server 1/2","server 2/2"]') }}
+    # GitHub can report a matrix as successful when a lane never got a runner, so each lane says it passed.
+    outputs:
+      total: ${{ steps.passed.outputs.total }}
+      passed-0: ${{ steps.passed.outputs.passed-0 }}
+      passed-1: ${{ steps.passed.outputs.passed-1 }}
+      passed-2: ${{ steps.passed.outputs.passed-2 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -135,6 +141,11 @@ jobs:
           path: ci-artifacts/backend-architecture/
           if-no-files-found: error
           retention-days: 14
+      - name: Record that this lane passed
+        id: passed
+        run: |
+          echo "passed-${{ strategy.job-index }}=true" >> "$GITHUB_OUTPUT"
+          echo "total=${{ strategy.job-total }}" >> "$GITHUB_OUTPUT"
 
   backend-architecture:
     name: Backend architecture gate
@@ -146,7 +157,12 @@ jobs:
       - name: Require every backend job
         env:
           RESULT: ${{ needs.checks.result }}
+          LANES: ${{ toJSON(needs.checks.outputs) }}
         run: |
+          if ! jq -e '(.total | tonumber) == ([to_entries[] | select(.key != "total" and .value == "true")] | length)' <<<"$LANES"; then
+            echo "::error::Not every lane passed. Open the failed or missing job for details."
+            exit 1
+          fi
           if [[ "$RESULT" != success ]]; then
             echo "::error::Backend checks ended with $RESULT. Open the failed job for details."
             exit 1

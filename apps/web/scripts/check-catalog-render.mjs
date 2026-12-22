@@ -19,7 +19,7 @@ import { checkMarketStory } from './check-market-stories.mjs';
 const web = fileURLToPath(new URL('../', import.meta.url));
 const files = [
   ...readdirSync(join(web, 'src/components/blast-ui'), { recursive: true })
-    .map(String).filter(name => name.endsWith('.example.tsx')).map(name => 'src/components/blast-ui/' + name),
+    .map(String).filter(name => name.endsWith('.example.tsx')).sort().map(name => 'src/components/blast-ui/' + name),
   'src/app/dev/ui/screens/screens.dev.tsx',
 ];
 
