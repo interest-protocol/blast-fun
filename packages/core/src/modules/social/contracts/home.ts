@@ -138,6 +138,13 @@ export const HOME_CURVE_PARAM = "curve";
  * ignore it.
  */
 export const HOME_PRESALES_PARAM = "presales";
+/**
+ * Seats the coins that paid for a spot (`contracts/promotions.ts`) in Trending
+ * at 2 to 5, each with `HomeCoin.promoted_until_ms`. A client sends it only if
+ * it shows the Boosted mark, so no screen lists a paid coin without saying so.
+ * Only `sort=trending` over every stage with no filter takes it.
+ */
+export const HOME_PROMOTED_PARAM = "promoted";
 
 /** Keep the original response shape for clients that did not request mobile market figures. */
 export function withHomeMobileMarket(path: string, liveInputs = false): string {

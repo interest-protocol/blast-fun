@@ -5,7 +5,7 @@ import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/bla
 import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
 import { quotaNamespace } from "@blast/core/lib/web-security/redis-rate-limits.ts";
 import { PUBLIC_READ_SCOPES, publicReadNamespace } from "@blast/server/modules/public-reads/namespace.ts";
-import { parseRuntimeConfig } from "./runtime-config.ts";
+import { parseRuntimeConfig, promotionsFor } from "./runtime-config.ts";
 import { RUNTIME_TEST_ENVIRONMENT } from "../../test/fixtures/config/runtime-config.ts";
 
 const base = RUNTIME_TEST_ENVIRONMENT;
@@ -187,6 +187,21 @@ test("quota and public read namespaces hash exactly as their functions do", () =
   assert.ok(config.publicReadNamespaces, "a released deployment with a replica caches public reads");
   for (const scope of PUBLIC_READ_SCOPES) {
     assert.equal(config.publicReadNamespaces[scope], publicReadNamespace(scope, identity, environment));
+  }
+});
+
+test("a paid spot is sold only where it can be shown, and to the test buyers alone while they are set", () => {
+  const [tester, stranger] = [`0x${"a1".repeat(32)}`, `0x${"b2".repeat(32)}`];
+  const selling = { ...base, BLAST_PROMOTION_TREASURY: `0x${"c3".repeat(32)}`, BLAST_PROMOTED_SPOTS_READ: "1", BLAST_PROMOTION_PRICE_SUI: "1" };
+  const offered = (buyer: string | null, environment: Record<string, string | undefined>) => promotionsFor(buyer, parseRuntimeConfig(environment))?.priceMist ?? null;
+  assert.equal(offered(stranger, selling), 1_000_000_000n);
+  assert.equal(offered(stranger, { ...selling, BLAST_PROMOTED_SPOTS_READ: undefined }), null);
+  assert.equal(offered(stranger, { ...selling, BLAST_PROMOTIONS_PAUSED: "1" }), null);
+  const testing = { ...selling, BLAST_PROMOTION_TEST_BUYERS: ` ${tester.toUpperCase().replace("0X", "0x")} ` };
+  assert.equal(offered(tester, testing), 1_000_000_000n);
+  for (const buyer of [stranger, null]) assert.equal(offered(buyer, testing), null);
+  for (const typo of ["", "0xa1", `${tester},`]) {
+    assert.throws(() => parseRuntimeConfig({ ...testing, BLAST_PROMOTION_TEST_BUYERS: typo }), /^Error: BLAST_PROMOTION_TEST_BUYERS must be full Sui addresses/, typo);
   }
 });
 

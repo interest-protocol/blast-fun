@@ -1,6 +1,7 @@
 import type { PrivateRouteContract } from "../private-routes.ts";
 import type { RoutePath } from "../route-path.ts";
 import { COIN_NAME_READ_PATH } from "../../social/contracts/coin-names.ts";
+import { PROMOTION_READ_PATH } from "../../social/contracts/promotions.ts";
 
 export const COIN_PAGE_PATH = "/api/launchpad/coin-page/:coinType" satisfies RoutePath;
 export const COIN_PAGE_RESOLVE_PRESALE = "resolvePresale";
@@ -33,5 +34,12 @@ export const COIN_PAGE_PRIVATE_ROUTES: readonly PrivateRouteContract[] =
       path: COIN_NAME_READ_PATH,
       maxBodyBytes: 0,
       ssrRead: method === "GET",
+    })),
+    ...["GET", "HEAD"].map((method): PrivateRouteContract => ({
+      // Whether a coin is boosted and what a day costs (`contracts/promotions.ts`), read from the browser.
+      id: "launchpad.promotion.read",
+      method,
+      path: PROMOTION_READ_PATH,
+      maxBodyBytes: 0,
     })),
   ]);

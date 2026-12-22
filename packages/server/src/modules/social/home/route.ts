@@ -20,6 +20,7 @@ import {
   SOCIAL_HOME_ACTIVITY_STREAM_ROUTE,
   HOME_CURVE_PARAM,
   HOME_PRESALES_PARAM,
+  HOME_PROMOTED_PARAM,
   isTrendingSort,
   HOME_DEX_VOLUME_PARAM,
   HOME_DEX_SIDES_PARAM,
@@ -43,9 +44,10 @@ import {
 import { APP_HOME_COLUMNS, APP_HOME_ROUTE, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/feed.ts";
 import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
+import { promotedSpotsRead } from "@blast/server/config/runtime-config.ts";
 import { parseAppHomeRequest, readAppHome, type AppHomeOptions } from "@blast/server/modules/social/home/app-home.ts";
 import { createTrendingPages } from "./trending-pages.ts";
-import { APP_GRADUATING_BASE, homeDiscoverBaseKey, parseHolderLimit, parseHomeCoinsWindow, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, type HomeBaseStage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
+import { APP_GRADUATING_BASE, homeDiscoverBaseKey, parseHolderLimit, parseHomeCoinsWindow, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, takesPaidSpots, type HomeBaseStage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { parseDiscussionQuery, readHomeDiscussion } from "@blast/server/modules/social/home/discussion.ts";
 import { readHomeFollowing } from "@blast/server/modules/social/home/following.ts";
 import { readFollowingRequest } from "@blast/server/modules/social/home/following-request.ts";
@@ -266,16 +268,17 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const includePresales = params.get(HOME_PRESALES_PARAM) === "1" && isTrendingSort(query.sort);
       const market = marketOptions(params);
       const details = detailOptions(params, query.window, market);
+      const includePromoted = params.get(HOME_PROMOTED_PARAM) === "1" && takesPaidSpots(query) && promotedSpotsRead();
       const ctxRead = {
         ...context(ctx), ...market, ...details.options,
-        trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales,
+        includePromoted, trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales,
       };
       const { shared, caches } = dependencies;
       const load: ReadLoad<HomeCoinsPage> = (readAt) => {
         const db = database();
         return readHomeDiscover(db, query, ctxRead, () => discoverBase(db, query.window, query.stage, ctxRead, readAt), trendingPages);
       };
-      const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales, ...details.key]);
+      const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales, ...details.key, ...(includePromoted ? [HOME_PROMOTED_PARAM] : [])]);
       return cachedResponse(ctx, caches?.discover, key, sharedLoad(shared, `home.discover:v2:${key}`, load, now), { now });
     }),
     /**

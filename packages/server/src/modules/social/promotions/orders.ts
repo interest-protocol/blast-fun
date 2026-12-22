@@ -1,10 +1,13 @@
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import type { PromotionSettings } from "@blast/server/config/runtime-config.ts";
 import type { SponsorExecutionOutcome } from "@blast/server/modules/sponsor/executions.ts";
 import type { SponsorReservationState } from "@blast/server/modules/sponsor/reservations.ts";
 import {
   PROMOTION_HOLD_MS,
   PROMOTION_HOLDS_PER_BUYER,
+  promotionRenewable,
   type LivePromotion,
+  type PromotionOffer,
   type PromotionRecord,
   type PromotionState,
 } from "@blast/core/modules/social/contracts/promotions.ts";
@@ -69,13 +72,19 @@ export async function sweepPromotions(orders: PromotedOrders, now: Date): Promis
   );
 }
 
-/** What the coins holding a paid spot are right now, earliest payer first. */
+/**
+ * What the coins holding a paid spot are right now, earliest payer first. A coin
+ * paid for again has a second row that starts when the first ends; it is one
+ * promotion here, ending when the last paid day does.
+ */
 export async function readLivePromotions(db: ReadableDatabase, now: Date): Promise<readonly LivePromotion[]> {
   const { rows } = await db.read<{ coin_key: string; started_at: Date; ends_at: Date }>(
-    `SELECT coin_key, started_at, ends_at
+    `SELECT coin_key, min(started_at) AS started_at, max(ends_at) AS ends_at
        FROM mission_control_promoted_coin
-      WHERE state = 'paid' AND started_at <= $1::timestamptz AND ends_at > $1::timestamptz
-      ORDER BY started_at, id
+      WHERE state = 'paid' AND ends_at > $1::timestamptz
+      GROUP BY coin_key
+     HAVING min(started_at) <= $1::timestamptz
+      ORDER BY min(started_at), coin_key
       LIMIT 32`,
     [now],
   );
@@ -89,29 +98,51 @@ export async function readLivePromotions(db: ReadableDatabase, now: Date): Promi
 export async function readPromotionOffer(db: ReadableDatabase, now: Date): Promise<Readonly<{ taken: number; freeAtMs: number | null }>> {
   const { rows } = await db.read<{ taken: string; free_at: Date | null }>(
     `SELECT count(*)::text AS taken, min(ends_at) AS free_at
-       FROM mission_control_promoted_coin
-      -- No start predicate on purpose. A day settled a millisecond from now,
-      -- or stamped by an instance whose clock runs ahead, still occupies its
-      -- spot: counting it only once its start has passed would sell a fifth
-      -- spot that does not exist.
-      WHERE (state = 'paid' AND ends_at > $1::timestamptz)
-         OR (state = 'held' AND holds_until > $1::timestamptz)`,
+       FROM (
+         -- A coin holds one spot, however many days are paid for it.
+         SELECT max(ends_at) AS ends_at
+           FROM mission_control_promoted_coin
+          -- No start predicate on purpose. A day settled a millisecond from now,
+          -- or stamped by an instance whose clock runs ahead, still occupies its
+          -- spot: counting it only once its start has passed would sell a fifth
+          -- spot that does not exist.
+          WHERE (state = 'paid' AND ends_at > $1::timestamptz)
+             OR (state = 'held' AND holds_until > $1::timestamptz)
+          GROUP BY coin_key
+       ) spots`,
     [now],
   );
   const row = rows[0];
   return { taken: Number(row?.taken ?? 0), freeAtMs: row?.free_at?.getTime() ?? null };
 }
 
+/** Today's price list and the free spots, as the buyer's own read and the coin page show them. */
+export function promotionOfferOf(
+  settings: Pick<PromotionSettings, "priceMist" | "priceVersion" | "hours" | "spots">,
+  { taken, freeAtMs }: Awaited<ReturnType<typeof readPromotionOffer>>,
+): PromotionOffer {
+  return {
+    price_mist: settings.priceMist.toString(),
+    price_version: settings.priceVersion,
+    hours: settings.hours,
+    spots: settings.spots,
+    taken: Math.min(taken, settings.spots),
+    free_at_ms: taken >= settings.spots ? freeAtMs : null,
+  };
+}
+
 /** What a buyer asking for a spot needs to know, read under one transaction. */
 export type PromotionOpening = Readonly<{
-  /** Spots taken right now: paid days covering the clock, plus holds still open. */
+  /** Spots taken right now: the coins with a paid day or a hold still open. */
   taken: number;
   /** When the earliest taken spot frees up, for the refusal. */
   freeAtMs: number | null;
   /** The buyer's own open hold on this coin, which a second ask reuses. */
   ownHold: PromotionRecord | null;
-  /** Anyone's live spot or open hold on this coin, the buyer's own hold aside. */
-  coinTaken: boolean;
+  /** Somebody else is paying for this coin right now. */
+  coinHeld: boolean;
+  /** When this coin's last paid day ends; null while it holds no spot. */
+  coinEndsAtMs: number | null;
   /** The buyer's open holds, on any coin. */
   holds: number;
   /** Holds this buyer let run out in the last ten minutes. */
@@ -142,13 +173,20 @@ export async function readPromotionOpening(
     [request.now],
   );
   const ownHold = rows.find((row) => row.state === "held" && row.coin_key === request.coinKey && row.buyer_address === request.buyer);
-  const ends = rows.flatMap((row) => (row.ends_at === null ? [] : [row.ends_at.getTime()]));
+  // A coin's spot frees when its last paid day ends; one that is only held has no end yet.
+  const spots = new Map<string, number | null>();
+  for (const row of rows) {
+    const last = Math.max(row.ends_at?.getTime() ?? 0, spots.get(row.coin_key) ?? 0);
+    spots.set(row.coin_key, last || null);
+  }
+  const ends = [...spots.values()].filter((end) => end !== null);
   return {
     lapsed: Number(lapsed[0]?.lapsed ?? 0),
-    taken: rows.length,
+    taken: spots.size,
     freeAtMs: ends.length === 0 ? null : Math.min(...ends),
     ownHold: ownHold ? promotionRecordOf(ownHold) : null,
-    coinTaken: rows.some((row) => row.coin_key === request.coinKey && row !== ownHold),
+    coinHeld: rows.some((row) => row.state === "held" && row.coin_key === request.coinKey && row !== ownHold),
+    coinEndsAtMs: spots.get(request.coinKey) ?? null,
     holds: rows.filter((row) => row.state === "held" && row.buyer_address === request.buyer).length,
   };
 }
@@ -174,6 +212,16 @@ export function recordedPayment(
     default:
       return "lost";
   }
+}
+
+/**
+ * Why this buyer cannot have a day for this coin, or null. A coin that already
+ * holds a spot needs no free one: its next day starts when this one ends.
+ */
+export function openingRefusal(opening: PromotionOpening, spots: number, now: Date): "already_promoted" | "no_spot" | null {
+  if (opening.coinHeld || !promotionRenewable(opening.coinEndsAtMs, now.getTime())) return "already_promoted";
+  if (!holdsAvailable(opening)) return "no_spot";
+  return opening.coinEndsAtMs === null && opening.taken >= spots ? "no_spot" : null;
 }
 
 /** Whether this buyer may open one more hold. */
@@ -247,10 +295,8 @@ export async function claimPromotionSpot(
   // two asks from one buyer can both see no hold, and only one of them makes
   // it. The other must not treat that shared hold as its own to give up.
   if (opening.ownHold) return { status: "held", order: opening.ownHold, created: false };
-  if (opening.coinTaken) return { status: "refused", reason: "already_promoted", freeAtMs: opening.freeAtMs };
-  if (opening.taken >= request.spots || !holdsAvailable(opening)) {
-    return { status: "refused", reason: "no_spot", freeAtMs: opening.freeAtMs };
-  }
+  const reason = openingRefusal(opening, request.spots, request.now);
+  if (reason !== null) return { status: "refused", reason, freeAtMs: opening.freeAtMs };
   return { status: "held", order: await holdPromotion(orders, request), created: true };
 }
 
@@ -318,9 +364,8 @@ export async function releasePromotionHold(orders: PromotedOrders, id: string, n
  * and still not be reported for minutes — a closed tab, a lost network, a
  * late-confirming transaction — and the sweep may have let the hold lapse
  * meanwhile. The money arrived, so the day is owed whenever the buyer comes
- * back for it. If the coin has been sold to someone else in between, the live
- * index refuses this write and the caller is told, rather than two orders
- * holding one coin.
+ * back for it. A coin that holds a spot by then gets this day after the last one
+ * paid for it.
  *
  * Returns null when the order is already paid, pulled or gone.
  */
@@ -335,38 +380,7 @@ export async function settlePromotion(
   // more paid days on four spots. Sweeping relabels exactly the holds that
   // lapsed, which is what makes that check apply to them.
   await sweepPromotions(orders, request.now);
-  return settled(orders, request, await settleWrite(orders, request));
-}
-
-/**
- * The settle write, with the one case that has to be answered before it is
- * attempted rather than caught after.
- *
- * A lapsed order whose coin somebody else has bought since would lose the
- * partial unique index on the live row. Catching that `23505` is no use: by
- * then Postgres has aborted the transaction, so the read that works out what to
- * answer fails with `25P02` and the buyer gets a 500 either way. So the coin is
- * checked first, under the claim lock this function already holds -- every
- * writer that takes a spot takes that lock, so nothing can appear in between.
- *
- * The index stays as the backstop for a writer that somehow skips the lock. If
- * it ever fires, it is a real error and it reads like one.
- */
-async function settleWrite(
-  orders: PromotedOrders,
-  request: Readonly<{ id: string; digest: string; spots: number; now: Date }>,
-): Promise<readonly (OrderRow & { holds_until: Date | null })[]> {
-  const { rows: blocking } = await orders.read<{ taken: string }>(
-    `SELECT count(*)::text AS taken
-       FROM mission_control_promoted_coin other
-      WHERE other.coin_key = (SELECT mine.coin_key FROM mission_control_promoted_coin mine WHERE mine.id = $1::uuid)
-        AND other.id <> $1::uuid
-        AND ((other.state = 'paid' AND other.ends_at > $2::timestamptz)
-          OR (other.state = 'held' AND other.holds_until > $2::timestamptz))`,
-    [request.id, request.now],
-  );
-  if (Number(blocking[0]?.taken ?? 0) > 0) return [];
-  return (await settleUpdate(orders, request)).rows;
+  return settled(orders, request, (await settleUpdate(orders, request)).rows);
 }
 
 /**
@@ -393,9 +407,17 @@ function settleUpdate(
     "mission_control_promoted_coin",
     `UPDATE mission_control_promoted_coin
         SET state = 'paid', digest = $2, holds_until = NULL,
-            started_at = $3::timestamptz,
-            ends_at = $3::timestamptz + (hours || ' hours')::interval,
+            started_at = next.starts_at,
+            ends_at = next.starts_at + (hours || ' hours')::interval,
             updated_at = $3::timestamptz
+       FROM (
+         -- Now, or when the last day already paid for this coin ends.
+         SELECT mine.coin_key AS key, GREATEST($3::timestamptz, max(paid.ends_at)) AS starts_at
+           FROM mission_control_promoted_coin mine
+           LEFT JOIN mission_control_promoted_coin paid ON paid.coin_key = mine.coin_key AND paid.state = 'paid'
+          WHERE mine.id = $1::uuid
+          GROUP BY mine.coin_key
+       ) next
       WHERE id = $1::uuid AND state IN ('held', 'expired')
         AND (
           state = 'held'
@@ -406,8 +428,9 @@ function settleUpdate(
           -- somebody may still be paying for. Counting only paid days would
           -- let this order take a spot another buyer is in the middle of
           -- paying for, and then both would land.
-          OR (SELECT count(*) FROM mission_control_promoted_coin live
-               WHERE live.id <> $1::uuid
+          -- This coin's own days take no second spot.
+          OR (SELECT count(DISTINCT live.coin_key) FROM mission_control_promoted_coin live
+               WHERE live.coin_key <> next.key
                  AND ((live.state = 'paid' AND live.ends_at > $3::timestamptz)
                    OR (live.state = 'held' AND live.holds_until > $3::timestamptz))) < $4
         )
@@ -511,8 +534,9 @@ export async function readBuyerPromotions(db: ReadableDatabase, buyer: string): 
 
 /**
  * An operator taking a promotion down, with the reason the buyer is shown.
- * The day stops at once; what is owed back is settled by hand, because a
- * refund is money leaving the treasury and no route sends that.
+ * The coin leaves its spot at once, with any later day already paid for it; what
+ * is owed back is settled by hand, because a refund is money leaving the
+ * treasury and no route sends that.
  */
 export async function pullPromotion(
   orders: PromotedOrders,
@@ -523,10 +547,11 @@ export async function pullPromotion(
     `UPDATE mission_control_promoted_coin
         SET state = 'pulled', pulled_reason = $2, updated_at = $3::timestamptz,
             ends_at = GREATEST($3::timestamptz, started_at + interval '1 millisecond')
-      WHERE id = $1::uuid AND state = 'paid'
+      WHERE state = 'paid'
+        AND coin_key = (SELECT coin_key FROM mission_control_promoted_coin WHERE id = $1::uuid AND state = 'paid')
       RETURNING ${COLUMNS}`,
     [request.id, request.reason, request.now],
   );
-  const row = rows[0];
+  const row = rows.find(({ id }) => id === request.id);
   return row ? promotionRecordOf(row) : null;
 }

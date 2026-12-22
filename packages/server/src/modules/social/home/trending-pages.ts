@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { promotedOrder } from "@blast/core/modules/social/contracts/promotions.ts";
 import { createReadCache, type SharedPublicRead } from "../read-cache.ts";
 import { decodeCursor, encodeCursor, invalidCursor } from "./codec.ts";
 import { homeOrder, hasSortData, type DiscoverQuery, type Rankable } from "./rank.ts";
@@ -37,6 +38,8 @@ export function createTrendingPages(shared?: SharedPublicRead, now = Date.now) {
   return async function trendingPage<T extends Rankable>(
     candidates: readonly T[], query: DiscoverQuery, baseKey: string, cursor: ReturnType<typeof trendingPosition>,
     change24hBps: (row: T) => number | null = () => null,
+    /** The coins with a paid spot, earliest payer first. Seated once, when a traversal starts, so its later pages agree. */
+    paid: readonly string[] = [],
   ) {
     const { limit, page } = query;
     const start = cursor ? cursor[1] : (page - 1) * limit;
@@ -58,7 +61,7 @@ export function createTrendingPages(shared?: SharedPublicRead, now = Date.now) {
       snapshot = await read(id);
       if (start >= snapshot.ids.length) throw invalidCursor();
     } else {
-      const ids = orderedIds(candidates, query.dailyGainers ? change24hBps : undefined);
+      const ids = promotedOrder(orderedIds(candidates, query.dailyGainers ? change24hBps : undefined), paid, id => id);
       const ranked = candidates.filter(row => hasSortData("trending", row)).length;
       const created = now();
       // A fresh time bucket prevents handing out an almost-expired snapshot on a quiet market.
@@ -80,6 +83,6 @@ export function createTrendingPages(shared?: SharedPublicRead, now = Date.now) {
       rows.push(row);
     }
     const total = snapshot.ids.length;
-    return { page: rows, nextCursor, total, ranked: snapshot.ranked, pageNumber: cursor ? 1 : page, pages: Math.max(1, Math.ceil(total / limit)) };
+    return { page: rows, start, nextCursor, total, ranked: snapshot.ranked, pageNumber: cursor ? 1 : page, pages: Math.max(1, Math.ceil(total / limit)) };
   };
 }

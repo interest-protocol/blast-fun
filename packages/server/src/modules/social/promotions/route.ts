@@ -12,12 +12,11 @@ import {
   PROMOTIONS_PATH,
   PROMOTION_SETTLE_PATH,
   PROMOTION_SPOTS,
-  type PromotionOffer,
   type PromotionRecord,
   type PromotionRefusal,
 } from "@blast/core/modules/social/contracts/promotions.ts";
 
-import { runtimeConfig, type PromotionSettings } from "@blast/server/config/runtime-config.ts";
+import { promotionsFor, runtimeConfig, type PromotionSettings } from "@blast/server/config/runtime-config.ts";
 import { blastWalletOf } from "@blast/server/modules/social/coins/runtime.ts";
 import { socialFeedDatabase } from "@blast/server/modules/social/feed/runtime.ts";
 import {
@@ -35,12 +34,13 @@ import { promotionPaymentKind, shortOfSui } from "./payment.ts";
 import {
   claimPromotionSpot,
   extendPromotionHold,
-  holdsAvailable,
   readBuyerPromotions,
+  openingRefusal,
   owedAction,
   readOwnLapsedOrder,
   readPromotion,
   settleVerdict,
+  promotionOfferOf,
   readPromotionOffer,
   readPromotionOpening,
   type PromotionOpening,
@@ -68,21 +68,6 @@ function orders(context: SocialRequestContext): <Result>(
   return (run, label) => context.transaction((_social, transaction) => run(transaction.forModule("launchpad-promoted")), { label });
 }
 
-function openSettings(): PromotionSettings {
-  const config = runtimeConfig();
-  if (config.promotions === null || config.promotions.spots === 0) throw new PromotionsClosed();
-  // Nothing is sold while this deployment cannot show a paid spot. The reads
-  // are switched on separately, because they have to wait for the migration to
-  // reach the database Home reads -- and a deployment that takes 25 SUI for a
-  // spot it does not display is selling nothing. Days already paid for are
-  // unaffected: settling never asks this, and placement starts the moment the
-  // read is on.
-  if (!config.promotedSpotsRead) throw new PromotionsClosed();
-  return config.promotions;
-}
-
-class PromotionsClosed extends Error {}
-
 const refused = (context: SocialRequestContext, reason: PromotionRefusal, freeAtMs?: number | null) =>
   context.json({ status: "refused", reason, ...(freeAtMs == null ? {} : { free_at_ms: freeAtMs }) });
 
@@ -91,13 +76,12 @@ async function buy(context: SocialRequestContext): Promise<Response> {
   if (!caller) throw new SocialRouteError("unauthorized");
   await context.consumeAccount("social_transfer");
 
-  const settings = sellingNow();
-  if (settings === null) return refused(context, "closed");
-
   const { coin_key: coinKey } = await readSocialJsonWithSchema(context.request, promotionOrderRequest);
   const wallet = await blastWalletOf(caller);
   if (wallet === null) throw new SocialRouteError("invalid_request");
   const buyer = normalizeSuiAddress(wallet);
+  const settings = promotionsFor(buyer);
+  if (settings === null) return refused(context, "closed");
   const now = new Date();
   const inTransaction = orders(context);
 
@@ -136,7 +120,8 @@ async function buy(context: SocialRequestContext): Promise<Response> {
       presaleId: null,
       sender: buyer,
       kindBytes: await promotionPaymentKind(
-        { buyer, treasury: settings.treasury, amountMist: settings.priceMist },
+        // The order's price, not today's: a hold made before a price change still charges what it says.
+        { buyer, treasury: settings.treasury, amountMist: BigInt(order.price_mist) },
         socialMainnetClient("social.promotions-fullnode"),
       ),
       ip: context.client.rateKey,
@@ -192,19 +177,7 @@ async function wouldRefuse(
   coinKey: string,
   now: Date,
 ): Promise<PromotionRefusal | null> {
-  if (opening.coinTaken) return "already_promoted";
-  if (opening.taken >= settings.spots || !holdsAvailable(opening)) return "no_spot";
-  return promotionEligibility(socialFeedDatabase(), coinKey, now.getTime());
-}
-
-/** The price list we are selling at, or null while promotions are switched off. */
-function sellingNow(): PromotionSettings | null {
-  try {
-    return openSettings();
-  } catch (error) {
-    if (error instanceof PromotionsClosed) return null;
-    throw error;
-  }
+  return openingRefusal(opening, settings.spots, now) ?? promotionEligibility(socialFeedDatabase(), coinKey, now.getTime());
 }
 
 /** The gas pool's refusals, in the words the buying route answers with. */
@@ -389,25 +362,14 @@ async function mine(context: SocialRequestContext): Promise<Response> {
   const { caller } = context;
   if (!caller) throw new SocialRouteError("unauthorized");
   const reader = autocommitReader(databaseFor("write"), "launchpad-promoted", { label: "social.promotion_mine" });
-  const settings = runtimeConfig().promotions;
-  const offer = async (): Promise<PromotionOffer | null> => {
-    if (settings === null || settings.spots === 0) return null;
-    const { taken, freeAtMs } = await readPromotionOffer(reader, new Date());
-    return {
-      price_mist: settings.priceMist.toString(),
-      price_version: settings.priceVersion,
-      hours: settings.hours,
-      spots: settings.spots,
-      taken: Math.min(taken, settings.spots),
-      free_at_ms: taken >= settings.spots ? freeAtMs : null,
-    };
-  };
   const wallet = await blastWalletOf(caller);
-  const [promotions, offered] = await Promise.all([
-    wallet === null ? [] : readBuyerPromotions(reader, normalizeSuiAddress(wallet)),
-    offer(),
+  const buyer = wallet === null ? null : normalizeSuiAddress(wallet);
+  const settings = promotionsFor(buyer);
+  const [promotions, offer] = await Promise.all([
+    buyer === null ? [] : readBuyerPromotions(reader, buyer),
+    settings && readPromotionOffer(reader, new Date()).then((spots) => promotionOfferOf(settings, spots)),
   ]);
-  return context.json({ promotions, offer: offered });
+  return context.json({ promotions, offer });
 }
 
 export function promotionRoutes() {

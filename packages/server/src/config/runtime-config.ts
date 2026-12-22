@@ -355,6 +355,9 @@ export function switchFromEnvironment(environment: Environment, name: string, fa
  *   the price, how many run at once and how long each lasts, so Jose can move
  *   the price without a deploy. The spots cap can only narrow what
  *   `PROMOTION_SPOTS` allows; it can never add a spot, and never spot 1.
+ * - `BLAST_PROMOTION_TEST_BUYERS`: Sui addresses, comma separated. While set,
+ *   only these wallets are offered a spot or can buy one; everyone else is
+ *   answered as if promotions were closed. For a live test at a test price.
  */
 export type PromotionSettings = Readonly<{
   treasury: string;
@@ -362,6 +365,8 @@ export type PromotionSettings = Readonly<{
   spots: number;
   hours: number;
   priceVersion: string;
+  /** Null sells to everyone. */
+  testBuyers: readonly string[] | null;
 }>;
 
 const ZERO_ADDRESS = `0x${"0".repeat(64)}`;
@@ -451,7 +456,33 @@ function promotionSettings(environment: Environment): PromotionSettings | null {
     spots: boundedInteger(environment, "BLAST_PROMOTION_SPOTS", PROMOTION_DEFAULT_SPOTS, 0, PROMOTION_SPOTS.length),
     hours: boundedInteger(environment, "BLAST_PROMOTION_HOURS", PROMOTION_DEFAULT_HOURS, 1, 168),
     priceVersion: PROMOTION_PRICE_VERSION,
+    testBuyers: promotionTestBuyers(environment.BLAST_PROMOTION_TEST_BUYERS),
   };
+}
+
+/**
+ * The price list `buyer` can buy a spot from, or null while promotions are
+ * closed to them. Nothing is sold while this deployment cannot show a paid spot
+ * (`promotedSpotsRead`): a day bought there would be a day of nothing. Days
+ * already paid for are unaffected, because settling never asks this.
+ */
+export function promotionsFor(
+  buyer: string | null,
+  { promotions, promotedSpotsRead }: Pick<RuntimeConfig, "promotions" | "promotedSpotsRead"> = runtimeConfig(),
+): PromotionSettings | null {
+  if (promotions === null || promotions.spots === 0 || !promotedSpotsRead) return null;
+  const { testBuyers } = promotions;
+  return testBuyers === null || (buyer !== null && testBuyers.includes(buyer)) ? promotions : null;
+}
+
+/** A set but unreadable list stops boot: a typo must never open a test sale to everyone. */
+function promotionTestBuyers(raw: string | undefined): readonly string[] | null {
+  if (raw === undefined) return null;
+  const buyers = raw.split(",").map((address) => address.trim());
+  if (!buyers.every((address) => /^0x[0-9a-fA-F]{64}$/.test(address))) {
+    throw new Error("BLAST_PROMOTION_TEST_BUYERS must be full Sui addresses, separated by commas.");
+  }
+  return buyers.map((address) => normalizeSuiAddress(address));
 }
 
 /** Runs a parser whose own message may repeat the value; boot sees only `message`. */

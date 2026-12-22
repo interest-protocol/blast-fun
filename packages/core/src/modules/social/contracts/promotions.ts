@@ -15,9 +15,13 @@ import { socialAddressSchema, socialCoinTypeSchema, socialDigestSchema, socialUu
  *   the coin at the top of Trending is always the one that earned it.
  * - **Four spots, one day, 25 SUI each** (`PROMOTION_DEFAULT_*`, overridable
  *   by configuration so the price can move without a deploy of this file).
- * - **The same card.** A promoted coin is the ordinary row in the ordinary
- *   list, with one small gold mark and a gold edge. Never a separate card,
- *   never a label, never anything that covers what the row says.
+ * - **The same card, marked Boosted** (Jose 2026-12-22). A promoted coin is the
+ *   ordinary row in the ordinary list with a Boosted tag; tapping it says that
+ *   someone paid for the spot. Only a client that shows the tag asks for paid
+ *   spots (`HOME_PROMOTED_PARAM`). Never a separate card.
+ * - **Anyone can pay, and pay again.** The coin page shows everyone whether the
+ *   coin is boosted and until when, and sells the next day while this one runs
+ *   (`promotionRenewable`).
  * - **Nobody is watched.** We do not follow the buyer's wallet and we do not
  *   end a promotion because they sold. They can sell anywhere; traders know
  *   what a promoted coin is.
@@ -39,6 +43,11 @@ import { socialAddressSchema, socialCoinTypeSchema, socialDigestSchema, socialUu
 
 /** `POST` buys a promotion, `GET` lists the caller's own. */
 export const PROMOTIONS_PATH = "/api/social/me/promotions" satisfies RoutePath;
+/**
+ * `GET`, public: whether this coin (`promotionCoinKeySchema`) is boosted now and
+ * what a day costs. It never reads the caller, so the edge shares it.
+ */
+export const PROMOTION_READ_PATH = "/api/launchpad/promotions/:key" satisfies RoutePath;
 /** `POST` turns a signed and executed payment into a paid day. */
 export const PROMOTION_SETTLE_PATH = "/api/social/me/promotions/:promotion_id/settle" satisfies RoutePath;
 
@@ -56,19 +65,26 @@ export const PROMOTION_PRICE_VERSION = "2026-12-11";
  */
 export const PROMOTION_SPOTS = [2, 3, 4, 5] as const;
 
-/** The rows a promoted coin can reach: spot 1 and the paid spots. */
-/**
- * How far down the paid spots reach: spot 1, which is never for sale, plus the
- * four that are. A promoted coin already inside this many rows is a keeper.
- */
+/** The rows a paid coin can reach: spot 1, which is earned, and the four that are sold. */
 export const PROMOTED_TOP = PROMOTION_SPOTS.length + 1;
-const TOP = PROMOTED_TOP;
 
 /** How long a buyer has to sign the payment before the hold goes. */
 export const PROMOTION_HOLD_MS = 120_000;
 
 /** Open holds one buyer may have at once, so nobody can sit on every spot for free. */
 export const PROMOTION_HOLDS_PER_BUYER = 2;
+
+/** How long before a coin's paid time runs out anyone may pay for another day. */
+export const PROMOTION_RENEW_MS = 24 * 3_600_000;
+
+/**
+ * Whether a day can be bought for a coin whose paid time ends at `endsAtMs` (null:
+ * it holds no spot). The new day starts when the last one ends, so one day ahead
+ * is the most a coin can hold, and nobody can buy a spot for weeks.
+ */
+export function promotionRenewable(endsAtMs: number | null, nowMs: number): boolean {
+  return endsAtMs === null || endsAtMs - nowMs <= PROMOTION_RENEW_MS;
+}
 
 /** A coin's key on Home: a launch id for a Blast launch, a coin type for anything else. */
 export const promotionCoinKeySchema = z.union([socialAddressSchema, socialCoinTypeSchema]);
@@ -82,7 +98,7 @@ export type PromotionOrderRequest = z.infer<typeof promotionOrderRequest>;
 export const PROMOTION_REFUSALS = [
   /** Every spot is taken. The answer says when the next one frees up. */
   "no_spot",
-  /** This coin already holds a spot, or someone is paying for it right now. */
+  /** This coin is paid for more than a day ahead, or someone is paying for it right now. */
   "already_promoted",
   /** We do not know this coin, or it is not one Home shows. */
   "unknown_coin",
@@ -172,67 +188,44 @@ export const promotionsList = z.strictObject({
   offer: promotionOffer.nullable(),
 });
 
+/** What a coin page shows anyone (`PROMOTION_READ_PATH`). */
+export const promotionRead = z.strictObject({
+  /** When the coin's paid time ends, every day already paid for it included; null while it is not boosted. */
+  ends_at_ms: z.number().int().positive().nullable(),
+  /** Null while nothing is for sale to everyone. */
+  offer: promotionOffer.nullable(),
+});
+export type PromotionRead = z.infer<typeof promotionRead>;
+
 /** A coin holding a paid spot right now, earliest payer first. */
 export type LivePromotion = Readonly<{ coinKey: string; startedAtMs: number; endsAtMs: number }>;
 
 /**
- * Where promoted coins sit in an ordered list: spot 1 untouched, then the paid
- * spots in `PROMOTION_SPOTS`, earliest payer first.
+ * Seats the paid coins under the first row, which is always earned: spots 2 to
+ * 5 in the order they paid, and every other row moves down in its own order.
  *
- * A promoted coin that already ranks inside those spots on its own keeps the
- * exact place it earned: it is never moved down, never shown twice, and the
- * spot it holds is not sold again. Every other promoted coin takes the best
- * free paid spot, and the rows it passes each move down one, in their order.
+ * Paying never costs a coin its place: when a spot's turn comes and the coin
+ * that earned it is a paid one still waiting, that coin takes it. A paid coin
+ * that earned first keeps first.
  *
- * `keyOf` reads a row's coin key. The answer holds exactly the rows `rows`
- * held: nothing is added, nothing is dropped, nothing is repeated.
+ * `promoted` lists the paid coins' keys, earliest payer first; `keyOf` reads a
+ * row's. The answer holds exactly the rows given, each once.
  */
 export function promotedOrder<Row>(
   rows: readonly Row[],
   promoted: readonly string[],
   keyOf: (row: Row) => string,
 ): readonly Row[] {
-  const waiting = [...promotionsToLift(rows, promoted, keyOf)];
-  if (waiting.length === 0) return rows;
-  const lifted = new Set(waiting);
-  const head = rows.slice(0, TOP).filter((row) => !lifted.has(keyOf(row)));
-  const rest = rows.slice(TOP).filter((row) => !lifted.has(keyOf(row)));
-  const byKey = new Map(rows.map((row) => [keyOf(row), row] as const));
-  const held = (spot: number) => {
-    const row = rows[spot - 1];
-    return row !== undefined && promoted.includes(keyOf(row)) ? row : null;
-  };
-
-  // The rows a paid spot takes from, in their own order: the top rows a
-  // promoted coin is not already holding.
-  const displaced = head.filter((row) => !PROMOTION_SPOTS.some((spot) => held(spot) === row));
-  const top: Row[] = [];
-  const first = displaced.shift();
-  if (first !== undefined) top.push(first);
+  const [first, ...below] = rows;
+  if (first === undefined || promoted.length === 0) return rows;
+  const byKey = new Map(below.map((row) => [keyOf(row), row] as const));
+  const waiting = promoted.flatMap((key) => byKey.get(key) ?? []);
+  const seated: Row[] = [];
   for (const spot of PROMOTION_SPOTS) {
-    const keeper = held(spot);
-    const next = keeper ?? byKey.get(waiting.shift() ?? "") ?? displaced.shift();
-    if (next === undefined) break;
-    top.push(next);
+    const earned = waiting.findIndex((row) => row === rows[spot - 1]);
+    seated.push(...waiting.splice(Math.max(earned, 0), 1));
   }
-  return [...top, ...displaced, ...rest];
-}
-
-/**
- * The promoted coins this list has to move, in the order they take spots:
- * every promoted coin the list holds but the top rows do not, earliest payer
- * first, and only as many as there are free paid spots.
- */
-export function promotionsToLift<Row>(
-  rows: readonly Row[],
-  promoted: readonly string[],
-  keyOf: (row: Row) => string,
-): readonly string[] {
-  const top = new Set(rows.slice(0, TOP).map(keyOf));
-  const present = new Set(rows.map(keyOf));
-  const free = PROMOTION_SPOTS.filter((spot) => {
-    const row = rows[spot - 1];
-    return row === undefined || !promoted.includes(keyOf(row));
-  });
-  return promoted.filter((key) => present.has(key) && !top.has(key)).slice(0, free.length);
+  if (seated.length === 0) return rows;
+  const paid = new Set(seated);
+  return [first, ...seated, ...below.filter((row) => !paid.has(row))];
 }
