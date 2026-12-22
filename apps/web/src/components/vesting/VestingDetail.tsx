@@ -775,14 +775,11 @@ function ReviewAction({ view }: Readonly<{ view: DetailView }>) {
           wallet.busy || view.checking || wallet.viewer.sessionPending || !wallet.viewer.signedIn ||
           (!view.submitted && (wallet.walletLoading || wallet.walletError || !wallet.wallet))
         }
+        loading={wallet.busy || view.checking}
+        loadingLabel={wallet.busy ? wallet.phase : "Checking transaction status"}
         onClick={() => void confirm()}
       >
-        <LoadingIndicator
-          label={wallet.busy ? wallet.phase : "Checking transaction status"}
-          loading={wallet.busy || view.checking}
-        >
-          {view.submitted ? "Check transaction status" : "Confirm in wallet"}
-        </LoadingIndicator>
+        {view.submitted ? "Check transaction status" : "Confirm in wallet"}
       </KitButton>
     </SheetCta>
   );
@@ -817,11 +814,11 @@ function ClaimAction({ view, describedBy }: Readonly<{ view: DetailView; describ
       disabled={
         !eligible || preparing !== null || wallet.busy || attempt !== null
       }
+      loading={preparing === "claim"}
+      loadingLabel="Preparing claim"
       onClick={() => void prepare("claim")}
     >
-      <LoadingIndicator label="Preparing claim" loading={preparing === "claim"}>
-        Claim vested coins
-      </LoadingIndicator>
+      Claim vested coins
     </KitButton>
   );
 }

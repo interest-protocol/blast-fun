@@ -771,7 +771,7 @@ function InlineOrders({ id, direction, flip, locked, coin, walletCoins, children
   const quoteCoin = walletCoinOf(walletCoins, quote.coinType);
   return card(
     <div id={`${id}-panel-${direction}`} role="tabpanel" aria-labelledby={`${id}-tab-${direction}`}>
-      <InlineOrderTicket key={`${orders.mode}:${direction}`} id={id} mode={orders.mode} side={direction} market={orders.market}
+      <InlineOrderTicket key={`${orders.mode}:${direction}`} phone={phone} id={id} mode={orders.mode} side={direction} market={orders.market}
         balances={walletCoins ? { quote: heldAtoms(walletCoins, quote.coinType), meme: heldAtoms(walletCoins, coin.coinType) } : null}
         payUnit={<OrderUnit coin={direction === "buy" ? quoteCoin : coin} quote={quote} />} receiveUnit={<OrderUnit coin={direction === "buy" ? coin : quoteCoin} quote={quote} />} />
     </div>,
@@ -785,8 +785,8 @@ function walletCoinOf(coins: readonly WalletCoinView[] | null, coinType: string)
   return coins?.filter((entry) => sameCoin(entry.coinType, coinType)).reduce<WalletCoinView | null>((best, entry) => !best || entry.atoms > best.atoms ? entry : best, null) ?? null;
 }
 
-function InlineOrderTicket(props: Parameters<typeof useOrderTicket>[0]) {
-  return <OrderTicket {...useOrderTicket(props)} />;
+function InlineOrderTicket({ phone, ...props }: Parameters<typeof useOrderTicket>[0] & Readonly<{ phone: boolean }>) {
+  return <OrderTicket {...useOrderTicket(props)} dock={(action) => <TradeDock docked={phone}>{action}</TradeDock>} />;
 }
 
 /** The coin beside an order amount: the traded coin, or SUI (null). */

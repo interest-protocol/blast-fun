@@ -16,7 +16,6 @@ import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.
 import { FieldGroup, FileField, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
-import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -266,7 +265,7 @@ const ISSUE: Readonly<Record<AirdropDraftIssue, Readonly<{ text: (form: AirdropF
 /** The line above Send and Send itself; in the dock, the line shows only what no field marks. */
 function Action({ form, goTo, dock = false, block = true }: Readonly<{ form: AirdropForm; goTo: (target: IssueTarget) => void; dock?: boolean; block?: boolean }>) {
   const gate = useSignInGate();
-  if (form.walletLoading) return <KitButton block={block} disabled size={dock ? "lg" : "xl"} variant="primary"><SkeletonLine label="Restoring your session" /></KitButton>;
+  if (form.walletLoading) return <KitButton aria-busy block={block} disabled size={dock ? "lg" : "xl"} variant="primary"><SkeletonLine label="Restoring your session" /></KitButton>;
   if (!form.viewer.signedIn) return <KitButtonLink block={block} size={dock ? "lg" : "xl"} variant="primary" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Sign in</KitButtonLink>;
   if (form.run && form.finished) return <FinishedAction block={block} dock={dock} goTo={goTo} />;
   return form.run ? <RunAction block={block} dock={dock} form={form} /> : <DraftAction block={block} dock={dock} form={form} goTo={goTo} />;
@@ -289,8 +288,8 @@ function RunAction({ form, dock, block }: Readonly<{ form: AirdropForm; dock: bo
   return (
     <>
       <ReasonLine dock={dock} error={form.error} text={note} />
-      <KitButton block={block} size={dock ? "lg" : "xl"} variant="primary" disabled={form.running} onClick={() => void form.start()} type="button">
-        <LoadingIndicator label="Sending airdrop" loading={form.running}>{form.running ? "Sending" : "Resume"}</LoadingIndicator>
+      <KitButton block={block} size={dock ? "lg" : "xl"} variant="primary" loading={form.running} loadingLabel="Sending airdrop" onClick={() => void form.start()} type="button">
+        {form.running ? "Sending" : "Resume"}
       </KitButton>
       {!dock && form.canClear ? <KitButton className={styles.secondary} size="sm" variant="text" onClick={form.clear} type="button">Start over</KitButton> : null}
     </>

@@ -1845,7 +1845,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --c-pink-text: var(--pink-text);
   --c-pink-line: var(--pink-line);
 }
-[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) .k-btn.pri,
+/* An action that cannot be pressed takes the kit's grey. A busy or finished one keeps the accent, as does Sign in while the session is read. */
+[data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) .k-btn.pri:not(:where(:is(:disabled, [aria-disabled="true"]):not([aria-busy="true"], .is-ok, [data-header-sign-in]))),
 [data-blast-ui]:is([data-applied-palette], :has([data-home-palette])) [data-header-sign-in] {
   background: var(--home-accent);
   color: var(--home-on-accent);
