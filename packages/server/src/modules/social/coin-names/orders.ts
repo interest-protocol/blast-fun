@@ -234,6 +234,8 @@ export async function claimCoinName(
 
 /** Stretches a hold to cover the window its payment can still execute in. False when the hold is gone or its name was banned: nobody is asked to pay for it. */
 export async function extendCoinNameHold(orders: CoinNameOrders, id: string, until: Date, now: Date): Promise<boolean> {
+  // Waits for a ban that is being saved, so the payment is not handed out behind it.
+  await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
   const { rows } = await orders.write<{ id: string }>(
     "mission_control_coin_name",
     `UPDATE mission_control_coin_name mine
@@ -476,8 +478,12 @@ export async function banCoinName(
   return rows.length > 0 ? "banned" : "already_banned";
 }
 
-/** Takes a name off the banned list. False when it was not on it. */
+/**
+ * Takes a name off the banned list. False when it was not on it. Under the claim
+ * lock, so the next claim settles a payment the ban held back before it sells the name.
+ */
 export async function unbanCoinName(orders: CoinNameOrders, name: string): Promise<boolean> {
+  await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
   const { rows } = await orders.write(
     "mission_control_banned_coin_name",
     "DELETE FROM mission_control_banned_coin_name WHERE name = $1 RETURNING name",

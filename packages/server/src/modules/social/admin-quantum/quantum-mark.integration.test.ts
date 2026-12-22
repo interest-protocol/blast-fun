@@ -50,7 +50,7 @@ test("the admin website marks an outside coin quantum, takes it back, and never 
     });
 
     // A Blast launch recorded only after its coin was marked keeps one row, its own.
-    await admin.query(`WITH account AS (INSERT INTO social_accounts (account_id) VALUES (gen_random_uuid()) RETURNING account_id)
+    await admin.query(`WITH account AS (INSERT INTO social_accounts (account_id, privy_did) VALUES (gen_random_uuid(), 'did:privy:quantum-mark-test') RETURNING account_id)
       INSERT INTO social_launch_drafts (draft_id, account_id, version, body, coin_type, published_launch_id, published_at, publication)
       SELECT gen_random_uuid(), account_id, 1, '{}', $1, $2, now(), '{"postQuantum":{},"steps":{"publish_coin":{"digest":"own"}}}' FROM account`, [OUTSIDE, LAUNCH]);
     const rowsOf = async () => (await web.query("SELECT publish_digest FROM social_post_quantum_launches WHERE coin_type = $1", [OUTSIDE])).rows;

@@ -14,7 +14,7 @@ const url = "https://backend.test/api/admin/prices";
 const NAMES = { treasury: `0x${"7".repeat(64)}`, priceUnits: 50_000_000n, days: 365, priceVersion: "2026-12-18" };
 const post = (body: unknown) => new Request(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-type Listed = { products: { product: string; amount: number | null; on_sale: boolean; history: { from: number | null; to: number; reason: string }[] }[] };
+type Listed = { products: { product: string; amount: number | null; hours: number | null; on_sale: boolean; history: { from: number | null; to: number; reason: string }[] }[] };
 
 test("the admin website sets a price for the next buyers, and every change keeps its reason", { skip }, async () => {
   const database = await freshTestDatabase();
@@ -28,8 +28,8 @@ test("the admin website sets a price for the next buyers, and every change keeps
     const selling = async () => coinNamesAt(NAMES, await readSalePrice(reader, "coin_name"));
 
     assert.deepEqual((await list()).products, [
-      { product: "coin_name", amount: 50, on_sale: true, history: [] },
-      { product: "boost", amount: null, on_sale: false, history: [] },
+      { product: "coin_name", amount: 50, hours: 8_760, on_sale: true, history: [] },
+      { product: "boost", amount: null, hours: null, on_sale: false, history: [] },
     ]);
     assert.deepEqual(await selling(), NAMES);
 

@@ -65,6 +65,16 @@ type FromBlast = (coinType: string) => Promise<boolean>;
 
 const blastLaunch = () => failure(409, "BLAST_LAUNCH", "This coin was launched on Blast. Its quantum mark is automatic.");
 
+/** The publish digest that proves the mark, or why this coin cannot have it. */
+async function proofOf(coinType: string, publisherOf: ReadPublisher, fromBlast: FromBlast): Promise<string | Response> {
+  if (await fromBlast(coinType)) return blastLaunch();
+  const publisher = await publisherOf(coinType).catch(() => null);
+  if (publisher === null) return failure(503, "CHAIN_UNAVAILABLE", "Sui didn’t answer, so nothing changed. Try again in a minute.");
+  if (publisher.status === "unknown_coin") return failure(404, "not_found", "Sui doesn’t know that coin.");
+  if (publisher.status === "ordinary") return failure(422, "NOT_QUANTUM", "This coin was launched with a normal wallet, so it can’t have the quantum mark.");
+  return publisher.digest;
+}
+
 async function change(request: Request, pool: () => Pool, publisherOf: ReadPublisher, fromBlast: FromBlast): Promise<Response> {
   if (!request.headers.get("content-type")?.startsWith("application/json")) {
     return failure(415, "CONTENT_TYPE_INVALID", "Expected JSON.");
@@ -75,15 +85,8 @@ async function change(request: Request, pool: () => Pool, publisherOf: ReadPubli
   const coinType = coinTypeOf(parsed.data.target);
   if (!coinType) return failure(400, "ADMIN_REQUEST_INVALID", "Enter a full coin type (0x…::module::NAME).");
 
-  let digest: string | null = null;
-  if (marked) {
-    if (await fromBlast(coinType)) return blastLaunch();
-    const publisher = await publisherOf(coinType).catch(() => null);
-    if (publisher === null) return failure(503, "CHAIN_UNAVAILABLE", "Sui didn’t answer, so nothing changed. Try again in a minute.");
-    if (publisher.status === "unknown_coin") return failure(404, "not_found", "Sui doesn’t know that coin.");
-    if (publisher.status === "ordinary") return failure(422, "NOT_QUANTUM", "This coin was launched with a normal wallet, so it can’t have the quantum mark.");
-    digest = publisher.digest;
-  }
+  const digest = marked ? await proofOf(coinType, publisherOf, fromBlast) : null;
+  if (digest instanceof Response) return digest;
   try {
     const outcome = await runSocialOperatorInvocation(
       { command: coinQuantumChange, input: { coinType, digest }, reason },

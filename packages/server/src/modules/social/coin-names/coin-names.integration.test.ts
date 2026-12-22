@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setTimeout } from "node:timers/promises";
 
 import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
@@ -10,6 +11,7 @@ import { COIN_NAME_DEFAULT_PRICE_UNITS, COIN_NAME_HOLD_MS } from "@blast/core/mo
 import { createAdminCoinNamesRoute } from "./admin-route.ts";
 import {
   assignCoinName,
+  banCoinName,
   claimCoinName,
   extendCoinNameHold,
   markCoinNameRefunded,
@@ -261,8 +263,15 @@ test("coin names: a banned name is gone for everyone until an operator allows it
     // Banned while a buyer was signing: the payment lands, the name never opens, and the order is not "paid".
     const held = await claim("x69moon");
     const id = held.status === "held" ? held.order.order_id : "";
-    assert.equal((await act({ action: "ban", name: "x69moon", reason: "Impersonates" })).body.changed, true);
-    assert.equal(await run((orders) => extendCoinNameHold(orders, id, new Date(now.getTime() + COIN_NAME_HOLD_MS * 2), now)), false, "nobody is asked to pay for a banned name");
+    const extend = () => run((orders) => extendCoinNameHold(orders, id, new Date(now.getTime() + COIN_NAME_HOLD_MS * 2), now));
+    // The ban is still being saved when the payment is asked for: the payment waits, then is not handed out.
+    let extending: Promise<boolean> | undefined;
+    await run(async (orders) => {
+      await banCoinName(orders, { name: "x69moon", reason: "Impersonates", now });
+      extending = extend();
+      await setTimeout(200);
+    });
+    assert.equal(await extending, false, "nobody is asked to pay for a banned name");
     await web.query(
       `INSERT INTO presale_sponsor_reservations
          (id, privy_did, sender, presale_id, intent, pool_reservation_id, tx_bytes, digest, gas_budget, expires_at, pool_deadline, state, effects_status, gas_used)
@@ -293,8 +302,7 @@ test("coin names: a banned name is gone for everyone until an operator allows it
     assert.equal(await owed(), false);
     const { rows } = await web.query<{ action: string; target: string; reason: string }>("SELECT action, target, reason FROM social_operator_log ORDER BY acted_at");
     assert.deepEqual(rows.map((row) => [row.action, row.target]), [
-      ["coin_name.ban", "x69scam"], ["coin_name.ban", "x69army"], ["coin_name.ban", "x69moon"], ["coin_name.unban", "x69scam"],
-      ["coin_name.unban", "x69moon"],
+      ["coin_name.ban", "x69scam"], ["coin_name.ban", "x69army"], ["coin_name.unban", "x69scam"], ["coin_name.unban", "x69moon"],
     ]);
   } finally {
     await web.end();

@@ -14,7 +14,7 @@ import { readSalePrice, SALE_PRICE_MAX, SALE_PRODUCTS, setSalePrice, type SalePr
  * The admin website's prices (Jose 2026-12-22): what a coin name costs in USDC
  * and a boost in SUI.
  *
- *   GET                              today's price of each, whether it is on sale, and its last changes
+ *   GET                              today's price of each, how long it lasts, whether it is on sale, and its last changes
  *   POST {product, amount, reason}   sets one price for the next buyers
  *
  * An order already made keeps its own price, and a buyer whose screen shows the
@@ -36,18 +36,22 @@ function failure(status: number, code: string, message: string): Response {
 
 type SaleSettings = Pick<RuntimeConfig, "coinNames" | "coinNamesRead" | "promotions" | "promotedSpotsRead">;
 
-/** What the service's settings say about one product; `amount` is null while they sell none of it. */
-function settingsOf(config: SaleSettings, product: SaleProduct): Readonly<{ amount: number | null; onSale: boolean }> {
+type ProductSettings = Readonly<{ amount: number | null; hours: number | null; onSale: boolean }>;
+
+/** What the service's settings say about one product; `amount` and `hours` are null while they sell none of it. */
+function settingsOf(config: SaleSettings, product: SaleProduct): ProductSettings {
   if (product === "coin_name") {
     const { coinNames } = config;
     return {
       amount: coinNames && Number(coinNames.priceUnits / 10n ** BigInt(COIN_NAME_USDC_DECIMALS)),
+      hours: coinNames && coinNames.days * 24,
       onSale: coinNames !== null && config.coinNamesRead,
     };
   }
   const { promotions } = config;
   return {
     amount: promotions && Number(promotions.priceMist / 1_000_000_000n),
+    hours: promotions && promotions.hours,
     onSale: promotions !== null && promotions.spots > 0 && config.promotedSpotsRead,
   };
 }
@@ -73,6 +77,7 @@ async function list(pool: Pool, config: SaleSettings): Promise<Response> {
     return {
       product,
       amount: price?.amount ?? settings.amount,
+      hours: settings.hours,
       on_sale: settings.onSale,
       history: rows.map((row) => ({
         from: row.before_amount, to: row.after_amount, reason: row.reason, changed_at: row.acted_at.toISOString(),
