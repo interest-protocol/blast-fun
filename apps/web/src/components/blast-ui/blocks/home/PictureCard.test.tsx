@@ -70,6 +70,12 @@ test("the headline shows the change with its window, and the bar turns gold from
   await falling.done();
 });
 
+test("the phone card's progress carries the mark a theme colours it by", async () => {
+  const card = await draw(<PhoneCoinCard coin={{ ...byKey("WHEEL"), progress: 17 }} onQuickBuy={() => {}} quickBuy={null} />);
+  assert.equal(card.container.querySelector("span[data-ring]:not([data-gold]) .num")?.textContent, "17%");
+  await card.done();
+});
+
 test("the price line takes its colour from the change beside it", async () => {
   // Slide's line falls; read with a +0.1% change, the card must not pair green figures with a red line.
   const slide = byKey("SLIDE");

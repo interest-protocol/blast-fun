@@ -475,7 +475,8 @@ test("lane board retains the DEX identity when HTTP and the socket see migration
 
 test("coin_stats merge: newest checkpoint wins, holders and lifecycle never go back", () => {
   const first = mergeStat(undefined, frame(1));
-  assert.deepEqual(first, { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, holdersAtMs: NOW, holdersCheckpoint: 100, progressBps: 2_500, progressAtMs: NOW, windows: { "1h": { volumeUsd: "40.00", changeBps: 120, atMs: NOW } }, tradedSinceMs: NOW - 3_600_000 });
+  assert.deepEqual(first, { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, holdersAtMs: NOW, holdersCheckpoint: 100, progressBps: 2_500, progressAtMs: NOW, windows: { "1h": { volumeUsd: "40.00", changeBps: 120, atMs: NOW } } });
+  assert.equal(mergeStat(first, frame(1, { windows: { "1h": { buys: 1, sells: 0 } } })).tradedSinceMs, NOW - 3_600_000, "a count proves a trade, a curve's volume alone does not");
   assert.equal(mergeStat(first, frame(1, { checkpoint: 99, holders: 1 })), first, "an older frame is ignored");
   const next = mergeStat(first, frame(1, { checkpoint: 101, timestamp_ms: NOW + 1_000, holders: null, windows: undefined }));
   assert.equal(next.holders, 12, "a frame without holders keeps the last count");

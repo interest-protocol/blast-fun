@@ -842,6 +842,7 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
     coins: [{
       ...fixtureMarket(0), lifecycle: "migrated", price_usd: "1.50", price_as_of_ms: Date.now(),
       presale_id: null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, holders: null, fdv_usd: "109030000.00",
+      post_quantum: "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L",
       dex_volume: { ...volume, venues: { cetus: volume, bluefin: { usd: "0", usd_complete: true } } },
     }],
     missing: [], clock_ms: Date.now(), window: "24h" as const, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: { [coin.coinType]: null },
@@ -860,7 +861,8 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   const container = document.createElement("div");
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
-  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} legacy={false} />)));
+  // No mark from the page's own read: Home's answer has to bring it.
+  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} postQuantum={undefined} chart={null} trade={null} legacy={false} />)));
   const overview = () => container.querySelector('[aria-label="Market overview"]')?.textContent ?? "";
   const labels = [...container.querySelectorAll('[aria-label="Market overview"] dt')].map(cell => cell.textContent);
   assert.deepEqual(labels, ["24h volume", "FDV", "DEX"], "no temporary second row for untracked pools");
@@ -868,6 +870,7 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   assert.doesNotMatch(overview(), /\$0/);
   await act(async () => { homeRead.resolve(); await settleQueries(client); });
   assert.deepEqual(asked, [coin.coinType]);
+  assert.match(container.querySelector("a.coinPostQuantumLink")?.getAttribute("href") ?? "", /6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L$/, "the server's mark");
   assert.match(overview(), /FDV\$109\.03M/);
   // Home sends holders null for tracked coins: no figure, never 0.
   assert.doesNotMatch(overview(), /Holders/);

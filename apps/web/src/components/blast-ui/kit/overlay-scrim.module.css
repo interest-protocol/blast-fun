@@ -11,6 +11,9 @@
   transition: opacity var(--t2) var(--ease-std), visibility 0s linear var(--t2);
 }
 
+/* The page answers the next press at once, while the scrim is still fading. */
+[data-blast-ui] .scrim[data-closed] { pointer-events: none; }
+
 [data-blast-ui] .scrim[data-open]:not([data-starting-style]) {
   opacity: 1;
   visibility: visible;

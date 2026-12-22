@@ -65,8 +65,12 @@ test("Home has the saved palette before hydration and chooses dark on a fresh vi
   assert.equal(boot(memory({ "blast.theme": '"light"' }), 390, "/").get("data-theme-setting"), "light");
   assert.equal(boot(memory(), 390, "/").get("data-theme"), "dark");
   assert.equal(boot(memory(), 390, "/").get("data-applied-palette"), "blast");
-  assert.equal(boot(memory({ "blast.theme": '"light"' }), 390, "/").get("data-applied-palette"), "daylight");
+  assert.equal(boot(memory({ "blast.theme": '"light"' }), 390, "/").get("data-applied-palette"), "sui-coins");
   assert.equal(boot(memory({ "blast.home.palette": "night-owl" }), 1280, "/").get("data-applied-palette"), "night-owl");
+  // Daylight was the first light theme until Sui Coins took its place: whoever saved it gets Sui Coins, from the first paint.
+  const onDaylight = memory({ "blast.theme": '"light"', "blast.home.palette": "daylight" });
+  assert.equal(boot(onDaylight, 390, "/").get("data-applied-palette"), "sui-coins");
+  assert.equal(homePalette("daylight", false), "sui-coins");
 });
 
 test("the first paint and the hydrated page agree on the palette: any saved name, any theme, either system scheme", () => {
@@ -82,8 +86,8 @@ test("the first paint and the hydrated page agree on the palette: any saved name
 
 test("every app route starts with Home’s palette before hydration", () => {
   for (const route of ["/", "/leaderboard", "/vesting", "/@kai", "/airdrop", "/coin/test", "/launch"]) {
-    for (const palette of ["blast", "daylight", "sui", "solana", "ethereum", "bitcoin", "dracula", "night-owl", "cobalt2", "tokyo-night", "one-dark", "monokai", "solarized-dark", "ember"]) {
-      const scheme = ["daylight", "bitcoin", "ethereum"].includes(palette) ? "light" : "dark";
+    for (const palette of ["blast", "sui-coins", "sui", "solana", "ethereum", "bitcoin", "dracula", "night-owl", "cobalt2", "tokyo-night", "one-dark", "monokai", "solarized-dark", "ember"]) {
+      const scheme = ["sui-coins", "bitcoin", "ethereum"].includes(palette) ? "light" : "dark";
       const stored = memory({ "blast.theme": JSON.stringify(scheme), "blast.home.palette": palette });
       assert.equal(boot(stored, 1440, route).get("data-applied-palette"), palette, route);
     }
@@ -96,7 +100,7 @@ test("Home restores chain palettes only in the matching color scheme", () => {
     const saved = (scheme: string) => boot(memory({
       "blast.theme": JSON.stringify(scheme), "blast.home.palette": id,
     }), 390, "/").get("data-applied-palette");
-    assert.equal(saved("light"), light ? id : "daylight");
+    assert.equal(saved("light"), light ? id : "sui-coins");
     assert.equal(saved("dark"), light ? "blast" : id);
   }
 });
@@ -204,7 +208,7 @@ test("R3-02: the status bar follows the chosen theme, and the page's own colour 
   assert.equal(meta.dataset.blastThemeColor, undefined);
   assert.doesNotThrow(() => restoreThemeColor(doc), "a document already given back is left alone");
   assert.equal(meta.content, "#10171e");
-  assert.deepEqual(THEME_COLOR, { light: "#f4f3f7", dark: "#0b0a0f" }, "the two page backgrounds, as the reference's metas carry them");
+  assert.deepEqual(THEME_COLOR, { light: "#f8f9fd", dark: "#0b0a0f" }, "the two page backgrounds, as the reference's metas carry them");
 });
 
 test("R3-02: the boot script sets the status bar before the first paint, for every theme", () => {

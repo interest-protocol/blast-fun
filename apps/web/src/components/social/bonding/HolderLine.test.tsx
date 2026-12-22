@@ -12,6 +12,7 @@ const queries = `export { walletIdentityQuery, walletIdentityScope } from ${JSON
 export function portfolioPositionQuery(token, wallet, coin) {
   return { queryKey: ["blast", "me", "portfolio", "position", wallet, coin], queryFn: async () => {
     globalThis.reads += 1;
+    if (globalThis.pnl instanceof Error) throw globalThis.pnl;
     const { indexed, owner, others = [], wallets, ...position } = globalThis.pnl;
     return { coin_type: coin, wallets: wallets ?? [{ address: owner ?? wallet, balance: indexed ?? position.balance }, ...others], ...position };
   } };
@@ -32,6 +33,7 @@ const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { invalidateAfter } = await import("#web/lib/query/invalidate.ts");
+const { QueryTransientError } = await import("#web/lib/query/client.ts");
 const { ChartMarketCapSupply } = await import("#web/components/launchpad/chart/chart-market-cap.ts");
 const { HeldBalanceProvider, usePublishHeldBalance } = await import("#web/components/launchpad/trade/held-balance.tsx");
 const { HolderLine } = await import("./HolderLine.tsx");
@@ -174,9 +176,16 @@ test("tokens held only in another linked wallet still show the account's positio
   assert.equal(answered(syncing.client)?.balance, "20");
   assert.equal(syncing.container.textContent, "", "hidden while the index catches up");
   world.pnl = held("2", { balance: "20", wallets: [{ address: other, balance: "20" }] });
-  const { container } = await mount(true, 0n, "me", { symbol: "JOEY", memeDecimals: 0 });
+  const { client, container } = await mount(true, 0n, "me", { symbol: "JOEY", memeDecimals: 0 });
   await waitFor(() => /20 JOEY · in another wallet/.test(container.textContent ?? ""), "the other wallet's position, named as such", 5_000);
   assert.match(container.querySelector("[data-coin-position] dl")?.textContent ?? "", /Entry MC.*\$100/);
+  // A lost connection fails the next read: the card stays.
+  world.pnl = new QueryTransientError();
+  await act(async () => { await client.refetchQueries({ queryKey: ["blast", "me", "portfolio", "position"] }); await settleQueries(client); });
+  assert.match(container.textContent ?? "", /20 JOEY · in another wallet/);
+  // After the trader's own trade the old position is wrong, so a failed read ends it.
+  await act(async () => { await invalidateAfter(client, { kind: "trade" }); await settleQueries(client); });
+  assert.equal(container.textContent, "");
   // The index still counts tokens in the active wallet that the rail says are gone: hidden.
   world.pnl = held("2", { balance: "20", indexed: "5", others: [{ address: other, balance: "15" }] });
   const lagging = await mount(true, 0n);
@@ -251,8 +260,11 @@ test("a phone coin page shows private PnL to current holders with the trade shee
   world.viewer = { signedIn: true, callsign: "phone", getAccessToken: async () => "token" };
   world.reads = 0;
   let atoms = "0";
+  let answer: ((balance: boolean) => Promise<Response | null>) | null = null;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const { pathname, searchParams } = new URL(String(input), dom.window.location.origin);
+    const other = await answer?.(searchParams.has("balance_coin"));
+    if (other) return other;
     assert.equal(pathname, "/api/social/me/wallet");
     if (searchParams.get("identity") === "1") return Response.json({ address, signer: "wallet", fee: "sponsored", as_of_ms: 1, coins: null });
     const coin = searchParams.get("balance_coin");
@@ -287,6 +299,49 @@ test("a phone coin page shows private PnL to current holders with the trade shee
   atoms = "10";
   await act(async () => invalidateAfter(client, { kind: "balances" }));
   await waitFor(() => /^Your position Entry at current supply \$100/.test(container.textContent ?? ""), "the line appears for the second coin after a deposit with the trade sheet closed", 5_000);
+
+  const line = /^Your position Entry at current supply \$100/;
+  const refresh = () => act(async () => { await client.refetchQueries({ type: "active" }); await settleQueries(client); });
+  // A lost connection: the refresh hangs, then fails. The line stays through both.
+  const { promise, reject } = Promise.withResolvers<never>();
+  answer = () => promise;
+  const lost = refresh();
+  await waitFor(() => client.isFetching() > 0, "the refresh is out");
+  assert.match(container.textContent ?? "", line);
+  reject(new TypeError("Failed to fetch"));
+  await lost;
+  assert.match(container.textContent ?? "", line);
+
+  // The trader's own trade makes the kept number wrong: it goes at once and stays away until a read gets through.
+  const after = Promise.withResolvers<never>();
+  answer = () => after.promise;
+  const settled = act(async () => { await invalidateAfter(client, { kind: "trade" }); });
+  await waitFor(() => container.textContent === "", "the old number goes while the read after the trade is out", 2_000);
+  after.reject(new TypeError("Failed to fetch"));
+  await settled;
+  assert.equal(container.textContent, "");
+  answer = null;
+  await refresh();
+  assert.match(container.textContent ?? "", line);
+
+  // A refused read ends the number, and a lost connection after it does not bring it back.
+  answer = async (balance) => balance ? new Response("", { status: 403 }) : null;
+  await refresh();
+  assert.equal(container.textContent, "");
+  answer = () => promise;
+  await refresh();
+  assert.equal(container.textContent, "");
+  answer = null;
+  await refresh();
+  assert.match(container.textContent ?? "", line);
+
+  // So does an answer for another wallet.
+  answer = async (balance) => balance ? Response.json({ address: `0x${"0".repeat(63)}b`, coin_type: secondCoin, atoms: "20", as_of_ms: 1 }) : null;
+  await refresh();
+  assert.equal(container.textContent, "");
+  answer = () => promise;
+  await refresh();
+  assert.equal(container.textContent, "");
 });
 
 test("an exited or partially indexed position never stands for the balance on the rail", async () => {

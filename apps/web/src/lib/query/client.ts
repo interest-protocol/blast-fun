@@ -1,5 +1,5 @@
 import { PublicError, type ErrorDiagnostic } from "#web/lib/errors.ts";
-import { QueryClient, type DefaultOptions, type QueryClientConfig } from "@tanstack/react-query";
+import { QueryClient, type DefaultOptions, type QueryClientConfig, type QueryKey } from "@tanstack/react-query";
 
 /**
  * Server state (OA-38): one TanStack Query client per browser session, a fresh
@@ -108,6 +108,21 @@ export function isReadOutage(error: unknown): boolean {
   if (!(error instanceof PublicError) || error.code === "request_cancelled") return false;
   const status = error.httpStatus;
   return status === null || status >= 500 || status === 429;
+}
+
+/** Drops a read's last answer for good, so a later outage cannot bring it back. */
+export function forgetAnswer(client: QueryClient, queryKey: QueryKey): void {
+  client.getQueryCache().find({ queryKey })?.setState({ data: undefined, status: "pending" });
+}
+
+/** Runs a read whose last answer a screen keeps through an outage. A refusal ends that. */
+export async function keptThroughOutage<T>(client: QueryClient, queryKey: QueryKey, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof PublicError && error.code !== "request_cancelled" && !isReadOutage(error)) forgetAnswer(client, queryKey);
+    throw error;
+  }
 }
 
 /**

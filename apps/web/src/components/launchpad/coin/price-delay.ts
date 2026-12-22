@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { useServiceNotice } from "#web/components/blast-ui/service-notices.ts";
 import type { ChartPriceRead } from "../chart/chart-live-price.ts";
 import { tabMarketStream, type MarketStreamState } from "../market-stream-hub.ts";
@@ -67,7 +68,7 @@ function streamState(pools: StreamView["pools"], poolKey: string | undefined): M
 
 /**
  * Whether the headline price has gone too long without live data behind it: its pool is not live, or it is
- * and the price has not caught up yet. The price stays, marked, and the header's status says why. A pool the
+ * and the price, or the dollar rate behind it, has not caught up yet. The price stays, marked, and the header's status says why. A pool the
  * stream never served is not late.
  */
 export function usePriceDelay(coinType: string | null, price: ChartPriceRead | null): boolean {
@@ -78,11 +79,12 @@ export function usePriceDelay(coinType: string | null, price: ChartPriceRead | n
   const [joined, setJoined] = useState(false);
   if (live && !joined) setJoined(true);
   const stalled = late || state === "stale";
-  const behind = !live || stalled || shown?.behindFence === true;
+  const rateLate = useCoinPriceCurrency()?.late === true;
+  const behind = !live || stalled || rateLate || shown?.behindFence === true;
   const wait = joined ? PRICE_DELAY_MS : FIRST_JOIN_MS;
   // The relay itself already waited for a stalled source.
   const patience = stalled ? 0 : wait;
-  const delayed = useOverdue(behind && (joined || !UNSERVED.has(state)), patience);
+  const delayed = useOverdue(behind && (rateLate || joined || !UNSERVED.has(state)), patience);
   useServiceNotice(delayed ? "Reconnecting · Prices may be delayed" : null);
   return delayed;
 }
