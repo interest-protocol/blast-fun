@@ -245,39 +245,65 @@ async function checkNestedAction(page, parent, link) {
   assert.ok(await buy.evaluate(node => node.matches(':hover')), 'Buy disappeared under the pointer');
 }
 
-async function checkPriceSteps(page) {
-  await page.evaluate(() => document.fonts.ready);
-  const checkAt = async width => {
-    await page.setViewportSize({ width, height: 900 });
-    const steps = await page.locator('[data-price-step]').evaluateAll(nodes =>
-      nodes.map(node => [node.dataset.priceStep, node.getBoundingClientRect().height]));
-    assert.equal(steps.length, 6);
-    for (const [price, height] of steps) {
-      assert.equal(height, steps.find(step => step[0] === price)[1], price + ' moves the page at ' + width + 'px');
-    }
+/** The header waits with "—", shows a price, names the last trade, then waits for the viewer's own: the page never moves. */
+async function checkPriceRow(page) {
+  const play = name => page.getByRole('button', { name, exact: true }).evaluate(button => button.click());
+  const price = page.locator('[data-bonding-coin] strong').first();
+  const measure = () => page.evaluate(() => ({
+    row: document.querySelector('[data-bonding-coin] strong').closest('div[class*="marketPriceRow"]').getBoundingClientRect().height,
+    anchor: document.querySelector('[data-price-row-anchor]').getBoundingClientRect().top + scrollY,
+    scroll: scrollY,
+  }));
+  const checkAt = async (width, shown) => {
+    const at = width + 'px, ' + shown;
+    await page.setViewportSize({ width, height: 800 });
+    await page.reload({ waitUntil: 'load' });
+    await page.locator('html[data-blast-motion]').waitFor({ state: 'attached', timeout: 20000 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => scrollTo({ top: document.querySelector('[data-price-row-anchor]').getBoundingClientRect().top + scrollY - 200, behavior: 'instant' }));
+    await price.filter({ hasText: '—' }).waitFor();
+    const waiting = await measure();
+    assert.ok(waiting.row > 16 && waiting.scroll > 0, 'The reader is below a visible price at ' + at);
+    await play(shown);
+    await price.filter({ hasNotText: '—' }).waitFor();
+    assert.deepEqual(await measure(), waiting, 'The first price moves the page at ' + at);
+    await play('Last trade');
+    await page.locator('[data-chart-last-trade="headline"]:not([data-idle])').waitFor({ state: 'attached' });
+    assert.deepEqual(await measure(), waiting, 'The last trade moves the page at ' + at);
+    await play('Your trade');
+    await price.filter({ hasText: '—' }).waitFor();
+    assert.deepEqual(await measure(), waiting, 'Your trade moves the page at ' + at);
+    const held = page.locator('[data-bonding-coin] strong[aria-hidden="true"]').first();
+    assert.equal(await held.evaluate(node => getComputedStyle(node).visibility), 'hidden', 'The held price is unseen');
   };
-  // Each measurement uses the same page after resizing.
-  await checkAt(1440);
-  await checkAt(1024);
-  await checkAt(390);
-  await checkAt(320);
-  const held = await page.locator('[data-price-step] strong[aria-hidden="true"]').evaluateAll(nodes =>
-    nodes.map(node => getComputedStyle(node).visibility));
-  assert.deepEqual(held, ['hidden', 'hidden'], 'The held price is unseen');
+  // A wide price wraps the row's currency control; a short one or "—" does not.
+  await checkAt(1440, 'Wide price');
+  await checkAt(1024, 'Small price');
+  await checkAt(1024, 'Wide price');
+  await checkAt(390, 'Small price');
+  await checkAt(390, 'Wide price');
+  await checkAt(320, 'Wide price');
 }
 
 /** A failed font download keeps the right computed family, so ask the browser which face drew the words. */
 async function checkDrawnFaces(page) {
-  await page.evaluate(() => document.fonts.ready);
   const session = await page.context().newCDPSession(page);
   await session.send('DOM.enable');
   await session.send('CSS.enable');
-  const { root } = await session.send('DOM.getDocument');
-  for (const [selector, family] of [['[data-page-head] h1', /Bricolage Grotesque/], ['[data-page-head] button', /^Geist$/]]) {
+  const checkFace = async (root, selector, family) => {
     const { nodeId } = await session.send('DOM.querySelector', { nodeId: root.nodeId, selector });
     const { fonts } = await session.send('CSS.getPlatformFontsForNode', { nodeId });
     assert.ok(fonts.length && fonts.every(font => font.isCustomFont && family.test(font.familyName)), selector + ' drawn in ' + JSON.stringify(fonts));
-  }
+  };
+  const checkAt = async width => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => document.fonts.ready);
+    const { root } = await session.send('DOM.getDocument');
+    await checkFace(root, '[data-page-head] h1', /Bricolage Grotesque/);
+    await checkFace(root, '[data-page-head] button', /^Geist$/);
+  };
+  await checkAt(1440);
+  await checkAt(390);
   await session.detach();
 }
 
@@ -340,7 +366,7 @@ async function checkPortfolioDrawer(page, expected) {
 
 const checks = new Map([
   ['leaderboard-podium', checkPodium],
-  ['markets-coin-price-steps', checkPriceSteps],
+  ['coin-price-row', checkPriceRow],
   ['page-actions', checkDrawnFaces],
   ['desktop-coin-row-moon', page => checkNestedAction(page, '.k-qb', '.lr2-lnk')],
   ['desktop-coin-card-grid', page => checkNestedAction(page, '.gc', '.gc-a')],

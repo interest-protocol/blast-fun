@@ -760,7 +760,7 @@ import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 <Button variant="primary" size="lg" disabled={!canSubmit}
   loading={busy} loadingLabel="Buying coin" onClick={review}>Buy</Button>
 <IconButton aria-label="Close portfolio" onClick={close}><CloseIcon /></IconButton>
-<label><Checkbox checked={shown} onChange={changeShown} />Show trades</label>
+<Checkbox checked={shown} onCheckedChange={changeShown}>Show trades</Checkbox>
 <FieldGroup><span aria-hidden="true">$</span>
   <TextField aria-label="Amount" inputMode="decimal" value={amount} onInput={editAmount} />
   <Button size="xs" onClick={useMax}>Max</Button>

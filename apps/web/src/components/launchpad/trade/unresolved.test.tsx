@@ -248,12 +248,13 @@ const reach = async (controller: ActionController<CurveTradeInput>, phase: strin
 };
 
 /** A Sell in `sellPhase`, then a Buy whose answer is lost, with the gated controllers the page hands its forms. */
-async function sellThenLostBuy(sellPhase: "review" | "rejected") {
+async function sellThenLostBuy(sellPhase: "review" | "rejected" | "choosing-signer") {
   const fixture = createTradeFixtureChain({ execution: "unknown" });
   let answer: "sign" | "reject" = sellPhase === "rejected" ? "reject" : "sign";
   const signer = fixtureWalletSigner({ decide: () => answer });
   fixture.state.meme[signer.address] = 5_000_000_000_000_000n;
-  const signers: SignerSource = { kinds: ["wallet"], current: () => signer, connect: async () => signer };
+  let connected = sellPhase !== "choosing-signer";
+  const signers: SignerSource = { kinds: ["wallet"], current: () => connected ? signer : null, connect: async () => signer };
   const chain = { client: fixture.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" as const };
   const make = (direction: TradeDirection) =>
     createActionController({
@@ -268,7 +269,8 @@ async function sellThenLostBuy(sellPhase: "review" | "rejected") {
     if (state.phase === "review") controller.approve(state.review.id);
   };
   controllers.sell.submit();
-  await reach(controllers.sell, "review");
+  await reach(controllers.sell, connected ? "review" : "choosing-signer");
+  connected = true;
   if (sellPhase === "rejected") {
     approve(controllers.sell);
     await reach(controllers.sell, "rejected");
@@ -300,13 +302,21 @@ test("while a buy is unresolved, a declined sell cannot start again until the bu
   gated.sell.submit();
   await settle();
   assert.equal(controllers.sell.getState().phase, "rejected");
-  gated.sell.chooseSigner("wallet");
-  await settle(50);
-  assert.equal(controllers.sell.getState().phase, "rejected");
   assert.equal(fixture.calls.execute, 1);
   gated.buy.recheck();
   await reach(controllers.buy, "succeeded");
   gated.sell.submit();
   await reach(controllers.sell, "review");
   assert.equal(fixture.calls.execute, 1);
+});
+
+test("while a buy is unresolved, a sell waiting for a signer cannot take one until the buy is reconciled", async () => {
+  const { controllers, gated } = await sellThenLostBuy("choosing-signer");
+  gated.sell.chooseSigner("wallet");
+  await settle(50);
+  assert.equal(controllers.sell.getState().phase, "choosing-signer");
+  gated.buy.recheck();
+  await reach(controllers.buy, "succeeded");
+  gated.sell.chooseSigner("wallet");
+  await reach(controllers.sell, "review");
 });

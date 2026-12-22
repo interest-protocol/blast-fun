@@ -1,5 +1,4 @@
 import { CoinFollow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
-import { venueRoute } from "./coin-view";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ReactElement, ReactNode } from "react";
@@ -27,7 +26,7 @@ import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { ChartControls } from "../chart/chart-model";
 import { CoinTheses } from "../theses/CoinTheses";
 import type { ThesesPosting } from "../theses/theses-model";
-import { coinScreenSlots, type ActivityOptions, type CoinActionSlots, type ThesesSlot } from "./CoinSlots";
+import { coinChartOptions, coinScreenSlots, type ActivityOptions, type CoinActionSlots, type ThesesSlot } from "./CoinSlots";
 
 test("coin follow announces the visible action for accounts and presales", () => {
   for (const callsign of [undefined, "nova"]) {
@@ -284,8 +283,10 @@ test("the chart takes the venue pool from the committed migration, whatever the 
   const market = { expected: null };
   const migrated = await coinPage(indexed("migrated"), freshAt("migrated"));
   const both = (page: CoinPage) => {
-    const slot = coinSlots(page, undefined, market).chart as ReactElement<{ page: CoinPage }>;
-    return { chart: text(renderToStaticMarkup(slot)), venuePoolKey: venueRoute(slot.props.page)?.poolKey };
+    const slot = coinSlots(page, undefined, market).chart as ReactElement<{ page: CoinPage; market: Parameters<typeof coinChartOptions>[1]; controls: ChartControls }>;
+    const options = coinChartOptions(slot.props.page, slot.props.market, slot.props.controls);
+    if (typeof options === "string") return assert.fail(options);
+    return { chart: text(renderToStaticMarkup(slot)), venuePoolKey: options.source.venuePoolKey, migrationPool: options.source.migration?.venuePoolKey };
   };
   const OTHER_POOL = `bluefin:0x${"c3".repeat(32)}`;
   // The curve records the migration while the coin summary still names the curve.
@@ -294,6 +295,7 @@ test("the chart takes the venue pool from the committed migration, whatever the 
   // The page's source names another pool than the committed migration: the migration's pool wins for both.
   const other = both({ ...migrated, source: { kind: "venue", venue: "bluefin", poolKey: OTHER_POOL } });
   assert.equal(other.venuePoolKey, VENUE_POOL_KEY);
+  assert.equal(other.migrationPool, VENUE_POOL_KEY);
   assert.doesNotMatch(other.chart, new RegExp(OTHER_POOL));
   // A page source that names no pool yet: the committed migration's pool serves both.
   const sourceUnknown = both({ ...migrated, source: { kind: "venue", venue: "bluefin", poolKey: null } });
@@ -303,6 +305,7 @@ test("the chart takes the venue pool from the committed migration, whatever the 
   assert.equal(curveDown.venuePoolKey, VENUE_POOL_KEY);
   // Before migration it has no venue.
   const live = both(await coinPage(indexed("live"), freshAt("live")));
+  assert.equal(live.venuePoolKey, null);
   assert.doesNotMatch(live.chart, /Bluefin/);
 });
 

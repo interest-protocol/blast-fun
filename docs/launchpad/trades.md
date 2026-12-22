@@ -18,7 +18,7 @@ transactions are `LaunchpadTransactions.buy` and `sell`.
 | `readCompletedTrade`, `describeCompletedTrade` | `completed-trade.ts` | what a completed trade's event says (amounts in, out, refunded); a buy's amount paid is the event's `quote_in`, already net of any refund |
 | `CurveTradeProvider` | component | owns both directions' controllers above the coin page (handing its forms the gated ones from `gateWhileUnresolved`, and following them with `watchCurveTrades`), so a trade survives the form moving between the desktop column and the mobile sheet; mount it under a `LaunchpadSignerProvider` |
 | `commitSignedBuy`, `reportCompletedBuy`, `signingPrivySession` | `outcomes.ts` | a Buy's verified outcome (below): the buy controller's commitment of its signed digest, and the report of a completed `Bought` with the signing Privy session's token |
-| `coinTradeActions`, `serverTradeAvailability`, `TradeUnavailableNotice` | `coin-trade-slot.tsx`, public coin page | the rails' part of the coin page's execution contract ([coin-page.md](coin-page.md)): the page calls `coinScreenSlots(page, actions, browserMarket, options)`, which fills the `trade` slot with the curve rail for the bonding curve (offered only when the fresh launch object is Live) and the venue rail for a migrated launch's recorded pool (below); without a released, connected deployment each says trading is unavailable |
+| `coinTradeActions`, `serverTradeAvailability`, `TradeUnavailableNotice` | `coin-trade-slot.tsx`, public coin page | the trade card's part of the coin page's execution contract ([coin-page.md](coin-page.md)): the page calls `coinScreenSlots(page, actions, browserMarket, options)`, which fills the `trade` slot with the curve's trade card for the bonding curve, offered only when the fresh launch object is Live; without a released, connected deployment it says trading is unavailable |
 
 ## Rules
 
@@ -133,21 +133,6 @@ verified outcomes, not from `curve_conversion`.
   shown or sent to analytics. Outcomes remain a lower bound: a completed
   Buy whose event cannot be read back reports neither its diagnostics nor its
   outcome.
-
-## Development harness
-
-`/dev/launchpad/trade` (development only) drives the rail on a fixture node
-with one Live launch: lifecycle, wallet answer, a competing trade now or while
-you sign, a lost or aborted submission, simulation, node reads, coin
-balances for both fixture wallets, and the Privy fixture wallet's session
-token, with the diagnostics and refreshed reads shown. A signed Buy commits
-its digest to the real commitments route; a completed Buy is landed on the
-dev server's fixture node (`harnessOutcomeReporter`, through the fixture
-chain's `transactionOf`, about a checkpoint's delay after it completes) and
-then reported to the real outcomes route, which verifies it there when the
-dev server runs with `LAUNCHPAD_FIXTURE_CHAIN_ORIGIN` and
-`npm run dev:coin-fixtures -w @blast/web`. The page shows whether the last landing
-succeeded.
 
 # After migration
 

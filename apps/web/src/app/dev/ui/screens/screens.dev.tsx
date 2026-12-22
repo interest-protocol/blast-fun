@@ -2,6 +2,7 @@ import type { CatalogExample, KitExample } from "#web/components/blast-ui/kit/ca
 
 import * as Chart from "./Chart.dev.tsx";
 import { CoinActivityTabs } from "./CoinActivityTabs.dev.tsx";
+import { CoinPriceRow } from "./CoinPriceRow.dev.tsx";
 import { FoundationsHome } from "./Foundations.dev.tsx";
 import { CoinHolderServices, SaleHolderServices, SaleHolderTableServices } from "./HolderServices.dev.tsx";
 import * as Launch from "./Launch.dev.tsx";
@@ -23,6 +24,9 @@ export const screenExamples: readonly CatalogExample[] = [
   ...screen("Foundations", "Foundations.dev.tsx", [
     { id: "foundations-home", title: "Home theme and type", frame: "desktop", height: 900, render: () => <FoundationsHome /> },
   ]),
+  ...screen("CoinPriceRow", "CoinPriceRow.dev.tsx", [
+    { id: "coin-price-row", title: "Coin page: the price arrives, then a trade", frame: "both", height: 900, render: () => <CoinPriceRow /> },
+  ]),
   ...screen("Markets", "Markets.dev.tsx", [
     { id: "markets-home", title: "Home lanes", frame: "desktop", height: 900, render: () => <Markets.MarketsHome /> },
     { id: "markets-home-snapshot", title: "Home snapshot, 14 Dec 2026", frame: "desktop", height: 900, render: () => <Markets.MarketsHomeSnapshot /> },
@@ -33,7 +37,6 @@ export const screenExamples: readonly CatalogExample[] = [
     { id: "markets-coin-price-refreshing", title: "Coin price refreshing", frame: "desktop", render: () => <Markets.MarketsCoinPrice state="refreshing" /> },
     { id: "markets-coin-price-delayed", title: "Coin price delayed", frame: "desktop", render: () => <Markets.MarketsCoinPrice state="delayed" /> },
     { id: "markets-coin-price-ready", title: "Coin price ready", frame: "desktop", render: () => <Markets.MarketsCoinPrice state="ready" /> },
-    { id: "markets-coin-price-steps", title: "Coin price, first read to your own trade", frame: "both", render: () => <Markets.MarketsCoinPriceSteps /> },
     { id: "markets-thesis-composer", title: "Thesis composer", frame: "desktop", render: () => <Markets.MarketsThesisComposer /> },
     { id: "markets-thesis-composer-pending", title: "Thesis composer waiting for the wallet", frame: "desktop", render: () => <Markets.MarketsThesisComposer pending /> },
     { id: "markets-creator-rewards", title: "Creator rewards, graduated", frame: "desktop", render: () => <Markets.MarketsCreatorRewards graduated /> },
