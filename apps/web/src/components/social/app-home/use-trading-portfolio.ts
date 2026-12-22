@@ -7,7 +7,7 @@ import { useEffect } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { PORTFOLIO_UNAVAILABLE, type HomeWallet } from "#web/components/blast-ui/portfolio.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
-import { recheckFailed } from "#web/lib/query/client.ts";
+import { isReadOutage, recheckFailed } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
@@ -40,7 +40,8 @@ function useWalletResolution(enabled: boolean) {
     ...walletIdentityQuery(scope, viewer.getAccessToken ?? noToken),
     enabled: lookUpSigner,
   }, client);
-  const signer = identity.isError ? undefined : identity.data?.address;
+  // A dropped connection says nothing about the signer: keep the last one, and the money it owns, on screen.
+  const signer = identity.isError && !isReadOutage(identity.error) ? undefined : identity.data?.address;
   const verified = wallets?.find((wallet) => wallet.address === signer)?.address;
   const address = active ? embedded ?? verified : undefined;
   const pending = lookUpSigner && identity.isPending;
