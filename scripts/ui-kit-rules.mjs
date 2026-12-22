@@ -25,6 +25,7 @@ const rawColor = /#(?:[a-f\d]{3,4}|[a-f\d]{6}|[a-f\d]{8})\b|\b(?:rgba?|hsla?|hwb
 const appearance = /color|background|border|shadow|outline|fill|stroke|gradient|decoration|caret|filter/i;
 const kitClass = /(?:^|\s|\.)(?:btn(?:-[\w-]*)?|icon-btn|k-(?:btn|field|sw|switch|seg|check|ib|ico-btn|ibtn|qbuy|chip|sheet|dialog|tooltip|popover))(?=\s|$|[.:)])/;
 const role = /^(?:button|switch|checkbox|radio|textbox|combobox|tab|tablist|slider|spinbutton|searchbox)$/;
+const fieldMessage = 'A field draws its own box: use FieldInput, FieldBox, TextArea or SelectField from blast-ui/kit.';
 const radiusMessage = 'Use a shared --rd-* corner, circle or pill.';
 const sharedRadius = /^(?:0|50%|62\.4375rem|var\(--rd-[\w-]+\))$/;
 const native = /^(?:button|input|textarea|select|dialog|summary)$/;
@@ -99,6 +100,33 @@ function isPressed(rule) {
   return Boolean(rule) && (/:active/.test(rule.selector ?? '') || isPressed(rule.parent));
 }
 
+/** Whether a declaration draws a box: a fill, an edge or a ring, and not one that takes it away. */
+function drawsBox(prop, value) {
+  return /^(?:background(?:-color)?|border(?:-(?:color|width|style))?|box-shadow)$/.test(prop) &&
+    !/^(?:none|0(?:px)?(?:\s+none)?|transparent|inherit|unset)$/.test(value.replace(/\s*!important$/, '').trim());
+}
+
+/** The element a selector ends on, when it is a field to type in or choose from. */
+function typedField(selector) {
+  const last = selector.trim().split(/[\s>+~]+(?![^([]*[)\]])/).at(-1) ?? '';
+  return /^(?:input|textarea|select)(?![\w-])/.test(last) && !/type=["']?(?:checkbox|radio|range|file|color)/.test(last);
+}
+
+/**
+ * The rules of a file that draw a field's box by hand: on the field itself, or on a wrapper whose input was made
+ * see-through (`.name { background } .name input { background: transparent }`). A range or a checkbox is not a field.
+ */
+function handMadeFields(sheet) {
+  const wrappers = new Set();
+  sheet.walkDecls(/^(?:background(?:-color)?|border)$/, decl => {
+    if (drawsBox(decl.prop, decl.value)) return;
+    for (const selector of postcss.list.comma(decl.parent.selector ?? '')) {
+      if (typedField(selector)) wrappers.add(selector.replace(/[\s>]+[^\s>]+$/, '').trim());
+    }
+  });
+  return selector => postcss.list.comma(selector).some(one => typedField(one) || wrappers.has(one.trim()));
+}
+
 function cssIssues(file, code, tokens, report) {
   if (themeFiles.includes(file)) return;
   const sheet = postcss.parse(code, { from: file });
@@ -108,6 +136,7 @@ function cssIssues(file, code, tokens, report) {
   sheet.walkRules(rule => {
     if (/\[data-theme\b/.test(rule.selector)) report(rule.source.start.line, theme, rule.selector);
   });
+  const isField = file.startsWith(kit) || file.endsWith('blast-ui/Controls.module.css') ? null : handMadeFields(sheet);
   sheet.walkDecls(decl => {
     const { prop, value } = decl;
     const selector = decl.parent.selector ?? '';
@@ -116,6 +145,7 @@ function cssIssues(file, code, tokens, report) {
     if (hasColor(value, prop)) flag(palette);
     if (!file.startsWith(kit) && (kitClass.test(selector) || /\[data-ui-(?:input|button|switch|field|select)\b/.test(selector))
       && (appearance.test(prop) || /^(?:font.*|padding.*|opacity|height|min-height|block-size|--.*)$/.test(prop))) flag(variant);
+    if (isField && (/var\(--control-field/.test(value) || drawsBox(prop, value) && isField(selector))) flag(fieldMessage);
     if (/^(?:box-shadow|text-shadow|font-family)$/.test(prop) && !/^(?:inherit|none|var\()/.test(value) && !value.includes('var(--')) {
       flag('Choose a shared shadow or font token.');
     }

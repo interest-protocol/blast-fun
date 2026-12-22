@@ -470,7 +470,8 @@ function CoinAmountFields({ form }: Readonly<{ form: CreationForm }>) {
         aria-describedby={
           form.issue?.field === "coin" ? "vesting-coin-error" : undefined
         }
-        className={createStyles.coinSelect}
+        variant="field"
+        size="lg"
         id="vesting-coin"
         onClick={() => setOpen(true)}
         type="button"

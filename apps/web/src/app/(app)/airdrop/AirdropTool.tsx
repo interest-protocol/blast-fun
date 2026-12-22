@@ -86,7 +86,8 @@ function CoinSection({ form, locked }: Readonly<{ form: AirdropForm; locked: boo
       <DisclosureButton
         aria-haspopup="dialog"
         aria-label={coin ? `Change coin, ${coin.symbol}` : "Select coin"}
-        className={styles.coinSelect}
+        variant="field"
+        size="lg"
         disabled={locked}
         id="airdrop-coin"
         onClick={() => setOpen(true)}

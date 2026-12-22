@@ -314,7 +314,7 @@ function PickStep({ view, on }: Readonly<{ view: BridgePickStep; on: BridgeViewA
         </div>
       ) : null}
       {view.search ? (
-        <FieldBox className={kitSlots.walletSearch} element="div" size="md">
+        <FieldBox className={kitSlots.walletSearch} element="div" size="md" surface="toolbar">
           <SearchIcon />
           <FieldBoxInput aria-label="Search coins" autoComplete="off" id={BRIDGE_FIELD.query} onChange={(event) => on.onQuery(event.target.value)}
             onKeyDown={onKeyDown} placeholder={view.search.placeholder} spellCheck={false} type="search" value={view.search.query} />

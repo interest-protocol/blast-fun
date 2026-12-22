@@ -27,9 +27,9 @@ export function TextArea({ className, resize = "vertical", ...props }: Omit<Comp
   return <textarea {...props} data-ui-input="" data-ui-resize={resize === "none" ? "none" : undefined} className={clsx(styles.input, styles.textarea, className)} />;
 }
 
-export function SelectField({ className, size = "md", variant, ...props }: Omit<ComponentPropsWithRef<"select">, "size" | "style"> & { size?: FieldSize; variant?: "inline" | "toolbar" | "field" }) {
+export function SelectField({ className, size = "md", variant, ...props }: Omit<ComponentPropsWithRef<"select">, "size" | "style"> & { size?: FieldSize; variant?: "inline" | "toolbar" }) {
   return <span data-ui-select="" className={clsx(styles.selectField, variant === "inline" && variants.inline, className)}>
-    <select {...props} data-ui-input="" data-ui-size={size} className={clsx(styles.input, styles.selectInput, variant === "toolbar" && toolbar.action, variant === "field" && toolbar.field)} />
+    <select {...props} data-ui-input="" data-ui-size={size} className={clsx(styles.input, styles.selectInput, variant === "toolbar" && toolbar.action)} />
     <ControlChevron />
   </span>;
 }

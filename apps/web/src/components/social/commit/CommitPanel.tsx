@@ -17,6 +17,7 @@ import { Sheet, SheetClose, SheetDock, SheetHeading } from "#web/components/blas
 import { groupedExact } from "@blast/core/web/exact-amount.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { FieldBoxInput, Presets } from "#web/components/blast-ui/kit/Field.tsx";
+import { TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { qty } from "@blast/core/web/format.ts";
 import { commitOffLine, type CommitBlocker } from "@blast/core/web/contracts/commit.ts";
 import { USED_ALLOCATION_MESSAGE, allocationLine, balanceLine, coinMoney, commitAmounts, commitPrimary, commitRefusal, commitTerms, conversionLine, sanitizeAmount, toAtoms, walletRoom, type CommitInput, type CommitPrimary, type CommitPayCoin, type CommitSale, type CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
@@ -441,7 +442,7 @@ const minAtoms = (a: bigint, b: bigint) => (a < b ? a : b);
 
 function CommitWhy({ why, whyError, whyId, hintId, length, busy, setWhy }: Readonly<{ why: string; whyError: string | null; whyId: string; hintId: string; length: number; busy: boolean; setWhy: (value: string) => void }>) {
   return (
-      <div className={clsx(styles.whybox, whyError && styles.whyErr)}>
+      <div className={styles.whybox}>
         <div className={styles.whyLbl}>
           <label htmlFor={whyId}>
             <b>Why are you in?</b> <em>optional</em>
@@ -450,7 +451,7 @@ function CommitWhy({ why, whyError, whyId, hintId, length, busy, setWhy }: Reado
             {length}/{WHY_MAX_CODE_POINTS}
           </span>
         </div>
-        <textarea
+        <TextArea
           aria-describedby={hintId}
           aria-invalid={whyError ? true : undefined}
           disabled={busy}
@@ -463,6 +464,7 @@ function CommitWhy({ why, whyError, whyId, hintId, length, busy, setWhy }: Reado
             if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
           }}
           placeholder="Add a note"
+          resize="none"
           rows={2}
           value={why}
         />

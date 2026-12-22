@@ -1,6 +1,7 @@
 "use client";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { useMutation } from "@tanstack/react-query";
 import clsx from "clsx";
 import { useEffect, useId, useRef, useState } from "react";
@@ -98,7 +99,7 @@ export function WhyComposer({ entryId, kind, onPosted }: Readonly<{
   }
 
   return (
-    <div className={clsx(styles.whybox, error && styles.err)} data-pointer-reveal={open === "pointer" || undefined} data-why-box="">
+    <div className={styles.whybox} data-pointer-reveal={open === "pointer" || undefined} data-why-box="">
       <div className={styles.lbl}>
         <label htmlFor={`${id}-text`}>
           <b>{whyPrompt(kind)}</b>
@@ -107,7 +108,8 @@ export function WhyComposer({ entryId, kind, onPosted }: Readonly<{
           {length}/{WHY_MAX_CODE_POINTS}
         </span>
       </div>
-      <textarea
+      <TextArea
+        resize="none"
         aria-describedby={hintId}
         aria-invalid={error ? true : undefined}
         disabled={posting}

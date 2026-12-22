@@ -99,6 +99,35 @@ function colour(values: Map<string, string>, value: string): string {
   return mix(colour(values, ink), parseInt(percent!, 10) / 100, colour(values, ground));
 }
 
+/** What `blast-ui.css` gives a token on one root: the light tokens sit on `[data-blast-ui]`, the dark ones on its dark theme. */
+function onRoot(selector: string, token: string): string {
+  let value = "";
+  postcss.parse(read("src/components/blast-ui/blast-ui.css")).walkRules((rule) => {
+    if (rule.parent?.type === "root" && rule.selectors.includes(selector)) rule.walkDecls(token, (declaration) => { value = declaration.value; });
+  });
+  assert.ok(value, `${selector} sets ${token}`);
+  return value;
+}
+
+// Every palette once shared two greys: on Ethereum's page the edge of an empty field was 1.99:1.
+test("in every palette the edge of a field stands out from what is around it and from its own fill", () => {
+  for (const [palette, values] of palettes()) {
+    const root = (HOME_PALETTES.light as readonly string[]).includes(palette) ? "[data-blast-ui]" : '[data-blast-ui][data-theme="dark"]';
+    const edge = colour(values, onRoot(root, "--control-field-boundary"));
+    const fill = onRoot(root, "--control-field");
+    for (const token of ["--bg", "--card", "--raised", "--track"]) {
+      const ground = colour(values, token);
+      // A dark field is a veil of white over whatever it sits on; a light one has its own colour.
+      const veil = /^rgba\(255,255,255,(\.\d+)\)$/.exec(fill)?.[1];
+      const inside = veil ? mix("#ffffff", Number(veil), ground) : colour(values, fill);
+      for (const [side, other] of [["around", ground], ["inside", inside]] as const) {
+        const ratio = contrast(edge, other);
+        assert.ok(ratio >= 3, `${palette}: the edge on ${token}, ${side}, is ${ratio.toFixed(2)}:1`);
+      }
+    }
+  }
+});
+
 // `check-catalog-render.mjs` measures the drawn switch: its knob takes the same colour as these words.
 test("in every palette the words on a primary button stand out from the accent", () => {
   for (const [palette, values] of palettes()) {
