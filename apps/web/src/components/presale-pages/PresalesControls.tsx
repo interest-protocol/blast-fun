@@ -6,7 +6,7 @@ import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { GridIcon } from "#web/components/blast-ui/Icons.tsx";
 import { SearchIcon } from "#web/components/blast-ui/kit/icons.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
@@ -187,7 +187,7 @@ function LegacyScopeNotice({ view, scope, status, onScope }: Readonly<{
   if (view !== "list" || scope !== "following") return null;
   return <div className={cx("legacy-scope")}>
     <span>Showing presales backed by people you follow from your saved link.</span>
-    <Button disabled={!onScope} onClick={(event) => onScope?.("all", event)} size="sm" variant="ghost">Show all {status} presales</Button>
+    <KitButton disabled={!onScope} onClick={(event) => onScope?.("all", event)} size="xs" variant="text">Show all {status} presales</KitButton>
   </div>;
 }
 
@@ -199,7 +199,7 @@ function PresaleDiscoveryToolbar({ status, sort, watchlist, scope = "all", onSco
     <label>Sort<SelectField aria-label="Sort" disabled={!onChoose} onChange={event => onChoose?.(status, event.target.value)} value={sort}>
       {sorts.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </SelectField></label>
-    {watchlist ? <Button aria-pressed={scope === "watch"} disabled={!onScope} onClick={event => onScope?.(scope === "watch" ? "all" : "watch", event)}><StarIcon />Following only</Button> : null}
+    {watchlist ? <KitButton aria-pressed={scope === "watch"} disabled={!onScope} onClick={event => onScope?.(scope === "watch" ? "all" : "watch", event)}><StarIcon />Following only</KitButton> : null}
     {phone ? <label>Result layout<SelectField aria-label="Result layout" disabled={!onLayout} value={layout} onChange={event => onLayout?.(event.target.value as PresaleResultLayout)}>
       <option value="cards">Cards</option><option value="list">List</option>
     </SelectField></label> : null}

@@ -3,7 +3,8 @@
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { useId, useRef, useState, type KeyboardEvent, type MutableRefObject } from "react";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { FieldBox, FieldBoxIcon, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { PasteChip } from "#web/components/blast-ui/kit/PasteChip.tsx";
 import type { CreateQuote } from "@blast/core/web/contracts/create.ts";
@@ -100,7 +101,7 @@ export function QuoteCoinList({ busy = false, checked, focusRef, label, onPick, 
       ) : null}
       {listed.length === 0 ? <div className={cx("qp-list")} data-search={searchable ? "" : undefined}>
         <EmptyState compact icon={<SearchIcon />} role="status" title={quoteNoMatch(query)}
-          action={query.trim() && <Button onClick={() => { setQuery(""); search.current?.focus(); }}>Clear search</Button>} />
+          action={query.trim() && <KitButton onClick={() => { setQuery(""); search.current?.focus(); }}>Clear search</KitButton>} />
       </div> : <div aria-label={label} className={cx("qp-list")} data-search={searchable ? "" : undefined} onKeyDown={onKeyDown} ref={list} role="radiogroup">
         {groups.map((group) => (
           <section className={cx("qp-sect")} key={group.label}>
@@ -112,7 +113,7 @@ export function QuoteCoinList({ busy = false, checked, focusRef, label, onPick, 
                 // Why it cannot be picked, else what the row has to add.
                 const second = unavailable ?? quoteSubtitle(quote, searchable);
                 return (
-                  <Button
+                  <BoardAction
                     aria-checked={quote.quote_type === checked}
                     aria-disabled={busy || unavailable !== null}
                     // A coin it cannot pick stays focusable: the row carries the
@@ -131,8 +132,7 @@ export function QuoteCoinList({ busy = false, checked, focusRef, label, onPick, 
                       if (row && focusRef && quote.quote_type === checked && focusRef.current === null) focusRef.current = row;
                     }}
                     role="radio"
-                    size="lg"
-                    variant="ghost"
+                    surface="plain"
                   >
                     <QuoteMark size={34} symbol={symbol} />
                     <span className={cx("t")}>
@@ -142,7 +142,7 @@ export function QuoteCoinList({ busy = false, checked, focusRef, label, onPick, 
                     <span aria-hidden="true" className={cx("qp-check")}>
                       <CheckIcon />
                     </span>
-                  </Button>
+                  </BoardAction>
                 );
               })}
             </div>

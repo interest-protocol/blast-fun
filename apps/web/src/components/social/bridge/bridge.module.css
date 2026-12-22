@@ -6,17 +6,12 @@
 .amountError { color: var(--down); }
 .panels { display: flex; flex-direction: column; gap: 0.5rem; }
 .panels[hidden] { display: none; }
-[data-blast-ui] .direction {
-  --control-radius: 50%;
-  align-self: center;
-}
-.directionLoading { align-self: center; inline-size: 2.75rem; block-size: 2.75rem; border-radius: 50%; }
-.direction svg { transform: rotate(90deg); stroke-width: 2.25; }
-.amountPresets { margin-block-start: 0.5rem; }
+/* The line keeps the quick amounts' height while its retry shows instead. */
+.amountPresets { display: grid; align-items: center; min-block-size: 2.25rem; margin-block-start: 0.5rem; }
+@media (max-width: 760px), (pointer: coarse) { .amountPresets { min-block-size: 44px; } }
 @media (min-width: 761px) and (max-height: 640px) {
   .amountPresets { margin-block-start: 0; }
 }
-[data-blast-ui] .amountPresets [data-ui-button] { --control-height: 2.75rem; }
 .coinPick { flex: none; margin-left: auto; }
 /* The Blast address is a copy button once it loads: its height is held before that. */
 .recipient { align-items: center; min-block-size: 1.75rem; }
@@ -77,7 +72,6 @@
 .receiptFact, .walletFact { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.25rem 0.75rem; }
 .receiptFact dd { font-size: 1.0625rem; line-height: 1.375rem; }
 .walletFact { align-items: center; }
-.walletFact dd [data-ui-button] { --control-pad: 0.375rem; font-size: 0.9375rem; }
 .quoteFacts dt { color: var(--muted); }
 .quoteFacts dd { min-inline-size: 0; margin: 0; color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
 .quoteFacts .quoteAmount { margin: 0; line-height: inherit; }
@@ -103,10 +97,6 @@
 .message a { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 0.125em; }
 
 /* The trade forms' one action button: 48px, also on touch. */
-[data-blast-ui] .action.action { --control-height: 48px; --control-coarse-height: 48px; --control-radius: var(--rd-m); font-size: 0.9375rem; flex: none; inline-size: 100%; }
-/* The shared button greys out only when natively disabled; this one stays focusable. A spinning one keeps its colour. */
-.action[aria-disabled="true"]:not([aria-busy]) { background: var(--track); color: var(--muted); box-shadow: none; }
-
 /* The last line, one row tall until more bridges are asked for. */
 .footer { display: flex; align-items: center; gap: 0.5rem; min-block-size: 2.75rem; }
 .footer > ul { flex: 1; min-inline-size: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.75rem; }
@@ -170,21 +160,19 @@
 /* The typed amount's row is one touch target tall; the received figure's is taller. */
 .amountLoading b { min-block-size: 0; line-height: 2.75rem; }
 .chainsLoading { display: block; inline-size: 7rem; block-size: 2.75rem; border-radius: var(--r-button); }
-.presetsLoading { display: block; inline-size: 100%; block-size: 2.75rem; border-radius: var(--r-button); }
-.actionLoading { display: block; inline-size: 100%; block-size: 48px; border-radius: var(--rd-m); }
+.actionLoading { display: block; flex: none; inline-size: 100%; block-size: 48px; border-radius: var(--rd-m); }
 
 [data-blast-ui] .sourcePick { --control-height: 2.75rem; flex: none; margin-left: auto; max-inline-size: 52%; }
 .sourcePick [data-ui-label] { display: flex; align-items: center; gap: 0.375rem; min-inline-size: 0; }
 .tokenSheet.tokenSheet { gap: 0.75rem; }
 .tokenHeading { position: relative; display: flex; align-items: center; min-block-size: 44px; }
-.tokenClose { position: absolute; inset-inline-end: 0; }
+[data-blast-ui] .tokenHeading > .tokenClose { position: absolute; inset-inline-end: 0; }
 .tokenSheet .tokenList { display: flex; flex-direction: column; flex-shrink: 1; min-block-size: 0; max-block-size: 17rem; overflow-y: auto; overscroll-behavior: contain; }
 .tokenRow { display: flex; gap: 0.5rem; align-items: center; }
-[data-blast-ui] .tokenCopy [data-ui-button] { --control-height: 2.75rem; min-inline-size: 44px; }
-[data-blast-ui] .tokenOption { flex: 1; block-size: auto; min-block-size: 2.75rem; min-inline-size: 0; justify-content: flex-start; --control-pad: 0.5rem; color: var(--ink); }
-.tokenOption { gap: 0.625rem; }
+.tokenOption { flex: 1; min-inline-size: 0; }
 .tokenOption > svg { flex: none; margin-inline-start: auto; }
 .tokenText { display: grid; min-inline-size: 0; line-height: 1.2; text-align: start; white-space: normal; }
+.tokenText b { color: var(--ink); }
 .tokenText small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.75rem; }
 .tokenMark { display: grid; place-items: center; flex: none; inline-size: 1.25rem; block-size: 1.25rem; border-radius: 50%; background: var(--hair); }
 .tokenMark img { border-radius: inherit; object-fit: contain; }

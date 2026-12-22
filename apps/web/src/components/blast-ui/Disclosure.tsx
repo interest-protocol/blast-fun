@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { Collapsible } from "@base-ui/react/collapsible";
-import { DisclosureButton } from "./Button";
+import { DisclosureButton } from "./kit/DisclosureButton.tsx";
 import styles from "./Disclosure.module.css";
 
 export function Disclosure({

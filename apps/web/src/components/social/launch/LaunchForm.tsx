@@ -1,5 +1,6 @@
 "use client";
 
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
 import { LOGO_GUIDE, walletLabel } from "#web/components/social/create/create-field-model.ts";
@@ -7,7 +8,8 @@ import { LOGO_GUIDE, walletLabel } from "#web/components/social/create/create-fi
 import { useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { useRowKeys } from "#web/components/ui-libraries/use-row-keys.ts";
-import { DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { BlastMenu, BlastMenuRadioGroup, BlastMenuRadioItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
@@ -163,10 +165,10 @@ export function CoinStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file:
     <Card id="coin" title="Coin">
       <div className={cx("cr-ident")}>
         <div className={cx("cr-logo-col")}>
-          <IconButton aria-label={logo ? "Replace logo" : "Upload logo"} className={clsx(cx(createSlots.logo), lcx(launchSlots.logo))} data-f="logo" disabled={form.state.saveConflict} onClick={() => file.current?.click()} variant="ghost">
+          <BoardAction surface="plain" aria-label={logo ? "Replace logo" : "Upload logo"} className={clsx(cx(createSlots.logo), lcx(launchSlots.logo))} data-f="logo" disabled={form.state.saveConflict} onClick={() => file.current?.click()}>
             <CoinMark draft={{ name: "" }} logo={logo} size="s112" />
             <span aria-hidden="true" className={cx("cr-logo-badge")}><UploadIcon /></span>
-          </IconButton>
+          </BoardAction>
           <FileField accept="image/png,image/jpeg,image/webp,image/gif" disabled={form.state.saveConflict} hidden onChange={pick} ref={file} />
           <span aria-hidden="true" className={cx("cr-logo-title")}>{logo ? "Replace logo" : "Upload logo"}</span>
           <span className={cx("cr-logo-note")}>{LOGO_GUIDE}</span>

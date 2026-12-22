@@ -32,17 +32,16 @@ test("the 404 offers a coin to launch only where that page exists", () => {
 
 /**
  * The floors this page has to hold on its own: 16px body text, 44px targets, and no decorative
- * loop for a reader who asked for less motion. `Controls.module.css` sets a control's height and
- * padding `!important`, so a plain `min-block-size` here would read as finished work and measure
- * 40px in a browser; the custom properties those rules read are the way in.
+ * loop for a reader who asked for less motion. The kit's button reads its height from `--h`, so
+ * that property is the way in.
  */
 test("the 404 holds the readability, target and reduced-motion floors", () => {
   const empty = readFileSync(new URL("./EmptyState.module.css", import.meta.url), "utf8");
   assert.match(empty, /\.page \.body \{[^}]*font-size: 1rem;/, "the sentence is 16px");
   const css = readFileSync(new URL("./NotFoundPanel.module.css", import.meta.url), "utf8");
-  const controls = readFileSync(new URL("./Controls.module.css", import.meta.url), "utf8");
-  assert.match(controls, /min-height:var\(--control-height\) !important/, "control height is still set this way");
-  assert.match(empty, /\.page \.action :is\(a, button\) \{[^}]*--control-height: 2\.75rem;/, "so 44px targets come from the property it reads");
+  const kit = readFileSync(new URL("./kit/kit.css", import.meta.url), "utf8");
+  assert.match(kit, /\.k-btn\{[^}]*height:var\(--h\)/, "control height is still set this way");
+  assert.match(empty, /\.page \.action :is\(a, button\) \{[^}]*--h: 2\.75rem;/, "so 44px targets come from the property it reads");
   const glow = /\.mark::before \{[^}]*animation: notFoundBreathe[^}]*infinite;/;
   assert.match(css, glow, "the glow breathes");
   const reduced = css.slice(css.indexOf("prefers-reduced-motion"));

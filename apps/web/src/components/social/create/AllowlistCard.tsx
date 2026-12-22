@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
-import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CrErr, CrSwitch } from "./fields";
 import { CheckIcon } from "./create-icons";
 import { cx, createSlots } from "./cx";
@@ -40,7 +40,7 @@ export function AllowlistCard({ actions, busy, count, error, input, onUpload, sy
       {count !== null ? <span className={cx("cr-uploaded")}><CheckIcon />Uploaded</span> : null}
       <div className={cx("cr-file-actions")}>
         <FileActions actions={actions} pending={Boolean(pending)} uploaded={count !== null} />
-        <Button aria-label="Upload or replace allowlist CSV" data-cr-upload="" data-f="allowlist" disabled={pending} loading={busy} loadingLabel="Saving allowlist" onClick={onUpload} size="sm">{count !== null ? "Replace" : "Upload CSV"}</Button>
+        <KitButton aria-label="Upload or replace allowlist CSV" data-cr-upload="" data-f="allowlist" disabled={pending} loading={busy} loadingLabel="Saving allowlist" onClick={onUpload} size="xs">{count !== null ? "Replace" : "Upload CSV"}</KitButton>
         {input}
       </div>
     </div>
@@ -50,9 +50,9 @@ export function AllowlistCard({ actions, busy, count, error, input, onUpload, sy
 }
 
 function FileActions({ actions, pending, uploaded }: Readonly<{ actions?: AllowlistActions; pending: boolean; uploaded: boolean }>) {
-  if (!uploaded) return <ButtonLink download="allowlist-example.csv" href="/examples/allowlist.csv" prefetch={false} size="sm">Example CSV</ButtonLink>;
+  if (!uploaded) return <KitButtonLink download="allowlist-example.csv" href="/examples/allowlist.csv" prefetch={false} size="xs">Example CSV</KitButtonLink>;
   return <>
-    <Button disabled={pending || !actions} loading={actions?.pending ?? false} loadingLabel="Loading saved allowlist" onClick={actions?.onReview} size="sm">Review</Button>
-    <Button disabled={pending || !actions} onClick={actions?.onDownload} size="sm">Download CSV</Button>
+    <KitButton disabled={pending || !actions} loading={actions?.pending ?? false} loadingLabel="Loading saved allowlist" onClick={actions?.onReview} size="xs">Review</KitButton>
+    <KitButton disabled={pending || !actions} onClick={actions?.onDownload} size="xs">Download CSV</KitButton>
   </>;
 }

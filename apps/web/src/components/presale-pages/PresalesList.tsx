@@ -7,8 +7,7 @@ import { spreadMs } from "#web/lib/query/polling.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
-import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
@@ -107,7 +106,7 @@ function CardWhen({ sale, now }: Readonly<{ sale: SocialPresaleSummary; now: num
 function SignInButton() {
   const gate = useSignInGate();
   if (gate.signedIn || gate.sessionPending) return null;
-  return <ButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="sm">Sign in</ButtonLink>;
+  return <KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="xs">Sign in</KitButtonLink>;
 }
 
 /**
@@ -377,7 +376,7 @@ function catalogRows(
 }
 
 function PresaleReadError({ title, message, onRetry }: Readonly<{ title: string; message: string; onRetry: () => void }>) {
-  return <EmptyState action={<Button onClick={onRetry} size="sm">Try again</Button>} framed role="alert" title={title}>{message}</EmptyState>;
+  return <EmptyState action={<KitButton onClick={onRetry} size="xs">Try again</KitButton>} framed role="alert" title={title}>{message}</EmptyState>;
 }
 
 function EmptyPresales({ scope, status, signedIn, watchTotal, showAllHref, onShowAll, browseAction }: Readonly<{
@@ -421,7 +420,7 @@ function EmptyPresales({ scope, status, signedIn, watchTotal, showAllHref, onSho
 function EmptyPresaleSearch({ search, more, onClear }: Readonly<{ search: string; more: boolean; onClear: () => void }>) {
   return (
     <EmptyState
-      action={search ? <Button onClick={onClear} size="sm" variant="ghost">Clear search</Button> : null}
+      action={search ? <KitButton onClick={onClear} size="xs" variant="text">Clear search</KitButton> : null}
       framed
       role="status"
       icon={<HelmetMark />}
@@ -479,9 +478,9 @@ function PresaleListContent({ revealFloor, shownCountRef, search, onClearSearch,
       <PresaleSearchCoverage search={search} matches={rows.length} count={catalogCount} partial={hasNext || scope !== "all"} />
       {moreFailure && <p className={cx("more-failure")} role="alert">{moreFailure}</p>}
       {canReveal ? (
-        <Button className={cx(presaleSlots.more)} disabled={more || loading} onClick={reveal}>
-          {more ? <LoadingIndicator label="Loading more presales">Show more</LoadingIndicator> : "Show more"}
-        </Button>
+        <KitButton block className={cx(presaleSlots.more)} disabled={loading} loading={more} loadingLabel="Loading more presales" onClick={reveal}>
+          Show more
+        </KitButton>
       ) : null}
     </>
   );
@@ -499,7 +498,7 @@ function PresaleCalendarContent({ reads, onRetry, now, range, onRange, onBrowse 
   if (error) return <PresaleReadError title="Calendar couldn’t load" message={error.message ?? diagnosticMessage("Check your connection and try again.")} onRetry={onRetry} />;
   const sales = reads.every((read) => read.status === "ready") ? reads.flatMap((read) => read.value.presales) : null;
   return <PresaleCalendar
-    browseAction={<Button onClick={onBrowse} size="sm" variant="ghost">Browse presales</Button>}
+    browseAction={<KitButton onClick={onBrowse} size="xs" variant="text">Browse presales</KitButton>}
     now={now}
     onRange={onRange}
     range={range}
@@ -764,7 +763,7 @@ export function PresalesList(props: PresalesListProps) {
         signedIn={watchlist?.signedIn ?? viewer.signedIn}
         onShowAll={() => changeScope("all")}
         showAllHref={discoveryPath(withDiscoveryScope(selection, "all"))}
-        browseAction={browseStatus && <Button onClick={browse} size="sm" variant="ghost">{browseStatus === status ? "Show all" : "Browse"} {browseStatus} presales</Button>}
+        browseAction={browseStatus && <KitButton onClick={browse} size="xs" variant="text">{browseStatus === status ? "Show all" : "Browse"} {browseStatus} presales</KitButton>}
         loaded={loaded}
         error={error}
         loading={busy}

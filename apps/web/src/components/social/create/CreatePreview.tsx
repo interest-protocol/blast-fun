@@ -8,7 +8,7 @@ import type { CreateIssue } from "@blast/core/web/contracts/create.ts";
 import { draftQuote, draftTerms } from "@blast/core/modules/social/create/model.ts";
 import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { fieldNumber, NO_VALUE, usd } from "@blast/core/web/format.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { issuesOf, useCreateState, type CreateState } from "./create-store";
 import { draftShort, premiumText } from "./create-money";
@@ -108,9 +108,9 @@ function Summary({ state }: Readonly<{ state: CreateState }>) {
 /** Raise's Continue: under the Summary in the right column, pinned above the tab bar on phones. */
 function ContinueAction({ state }: Readonly<{ state: CreateState }>) {
   return (
-    <Button className={cx(createSlots.asideCta)} loading={state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToStep("details")} size="lg" variant="primary">
+    <KitButton className={cx(createSlots.asideCta)} loading={state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToStep("details")} size="xl" variant="primary">
       Continue
-    </Button>
+    </KitButton>
   );
 }
 

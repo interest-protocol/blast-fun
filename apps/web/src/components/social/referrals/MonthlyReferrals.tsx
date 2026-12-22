@@ -6,7 +6,8 @@ import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { ReferralReceipt } from "@blast/core/modules/social/referrals/contracts.ts";
 import { compareExact, exactAtoms, fixedExact, groupDigits, unitsAt } from "@blast/core/web/exact-amount.ts";
-import { ButtonLink, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -79,16 +80,18 @@ export function MonthlyReferrals({ months }: Readonly<{ months: readonly Referra
                   })}
                 </dl>
                 {href ? (
-                  <ButtonLink
+                  <KitButtonLink
                     aria-label={`View ${label} payout transaction`}
                     className={styles.transaction}
                     href={href}
                     rel="noopener noreferrer"
+                    size="lg"
+                    start
                     target="_blank"
-                    variant="ghost"
+                    variant="text"
                   >
                     View transaction <ExternalIcon />
-                  </ButtonLink>
+                  </KitButtonLink>
                 ) : null}
               </div>
             </details>

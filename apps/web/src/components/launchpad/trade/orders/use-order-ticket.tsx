@@ -4,12 +4,11 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 
 import type { CapMove, DcaTicket, LimitTicket, OrderTicket, OrderTicketAction } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
 import { useToast, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
-import { Presets } from "#web/components/blast-ui/kit/Field.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { TradeBalance, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { usdText } from "#web/components/social/coins/swap-model.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
-import { SELL_PRESETS } from "#web/components/social/trade/trade-ticket.ts";
+import { AmountPresets } from "#web/components/social/coins/AmountPresets.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
@@ -335,8 +334,7 @@ function OrderAmount({ id, label, form, decimals, symbol, unit, locked, usdEach 
         disabled={locked} {...decimalFieldProps(setAmount)} />}
       coin={unit}
       usd={dollarLine(amount, usdEach)}
-      presets={<Presets surface="toolbar" aria-label="Amount presets" options={SELL_PRESETS.map(([value, label]) => ({ value, label }))} disabled={!spendable || locked}
-        value={pickedTradePreset(amount, spendable, decimals)}
+      presets={<AmountPresets disabled={!spendable || locked} selected={pickedTradePreset(amount, spendable, decimals)}
         onPick={(preset) => spendable !== null && setAmount(tradePresetAmount(preset, spendable, decimals))} />} />
   </TradePair>;
 }

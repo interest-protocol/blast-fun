@@ -35,7 +35,7 @@ test("leaving identity fields stays quiet until validation, then each correction
   assert.doesNotMatch(blank, /aria-invalid="true"/);
   const picker = blank.match(/<button[^>]*data-f="logo"[^>]*>/)?.[0];
   assert.ok(picker);
-  assert.doesNotMatch(picker, /data-ui-icon/, "an icon button would constrain the upload tile to toolbar size");
+  assert.doesNotMatch(picker, /k-ib|k-btn/, "an icon button would constrain the upload tile to toolbar size");
   const reviewed = { ...state, reviewed: true };
   assert.equal(card(reviewed).match(/aria-invalid="true"/g)?.length, 3);
   assert.equal(card({ ...reviewed, draft: { ...state.draft, name: "Pip" } }).match(/aria-invalid="true"/g)?.length, 2);

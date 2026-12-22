@@ -48,12 +48,13 @@ test('native controls, copied classes and ARIA stand-ins fail even inside blocks
     '<button />', '<input type="radio" />', '<textarea/>', '<select/>', '<dialog />', '<details><summary>Fees</summary></details>',
     '<div role={"switch"}/>', '<div role="tablist"/>', '<span className="k-btn pri"/>',
     '<div className={clsx("k-sw", active)}/>', 'React.createElement("button")',
+    '<Link className={`btn-${tone}`} href="/"/>', '<Link className="icon-btn" href="/"/>',
   ]) assert.ok(scan(code, 'apps/web/src/components/blast-ui/blocks/new/Page.tsx').length, code);
 });
 
 test('bypasses through aliases, namespaces, reexports or direct library imports fail', () => {
   for (const code of [
-    'import {Button as Tap} from "../../components/blast-ui/Button.tsx"',
+    'import {ButtonBase as Tap} from "../../components/blast-ui/ButtonBase.tsx"',
     'export * from "#web/components/blast-ui/kit/../ButtonBase"',
     'import * as Toggle from "@base-ui/react/switch"',
     'const ui = require("@base-ui/react/button")',

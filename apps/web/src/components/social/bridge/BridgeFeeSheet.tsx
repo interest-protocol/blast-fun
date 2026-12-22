@@ -2,7 +2,7 @@
 
 import { useId, useRef } from "react";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Sheet, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 
 /** Direct routes without a guaranteed amount can charge a different final fee. */
@@ -18,8 +18,8 @@ export function BridgeFeeSheet({ open, onBack, onSend, onClosed }: Readonly<{
     <Sheet hasCta initialFocus={() => back.current} labelledBy={titleId} onClosed={onClosed} onRequestClose={onBack} open={open}>
       <SheetHeading id={titleId} title="Final fee may change" />
       <SheetCta>
-        <Button onClick={onBack} ref={back} size="lg" variant="secondary">Back</Button>
-        <Button onClick={onSend} size="lg" variant="primary">Send</Button>
+        <KitButton onClick={onBack} ref={back} size="xl">Back</KitButton>
+        <KitButton onClick={onSend} size="xl" variant="primary">Send</KitButton>
       </SheetCta>
     </Sheet>
   );

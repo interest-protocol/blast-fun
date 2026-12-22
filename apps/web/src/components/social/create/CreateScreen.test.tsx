@@ -543,7 +543,7 @@ test("Review's Publish starts on one press for a ready draft and stays blocked d
     );
   try {
     await render();
-    const button = () => container.querySelector<HTMLButtonElement>(".cr-publish-btn")!;
+    const button = () => container.querySelector<HTMLButtonElement>("button.k-btn.pri")!;
     assert.equal(container.querySelector('input[type="checkbox"]'), null, "no acknowledgement box");
     assert.equal(button().disabled, false);
     assert.equal(container.querySelector(".cr-cost")?.textContent, "Publishing moves no coins and locks the sale’s terms. Blast pays the network fees.");

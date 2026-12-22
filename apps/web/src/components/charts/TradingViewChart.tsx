@@ -1,7 +1,7 @@
 "use client";
 
 import { shortUtcDate } from "#web/components/blast-ui/date-label.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import clsx from "clsx";
@@ -615,7 +615,7 @@ function ChartSurface({ host, className, compact, label, preview, coinViewport, 
       />
       {preview && <div className={styles.preview} aria-hidden="true">{preview}</div>}
       {showFooter ? <div className={styles.footer}>
-        {showLiveButton && <Button variant="secondary" size="sm" className={styles.backToLive} onClick={onReturnLive}>Back to live</Button>}
+        {showLiveButton && <KitButton size="xs" onClick={onReturnLive}>Back to live</KitButton>}
         {credit}
       </div> : credit}
       {interactive ? (

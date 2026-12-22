@@ -119,9 +119,9 @@ test("OA-31: Escape while signing, then the wallet links mid-close: the sheet le
   const calls = await mount(t);
   await click($("[data-link]"));
   await settle();
-  await click(linkSheet()!.querySelector<HTMLElement>("button.wallet"));
+  await click(linkSheet()!.querySelector<HTMLElement>("button.start"));
   assert.equal(calls.picks.length, 1, "signing in Slush");
-  assert.equal(linkSheet()!.querySelectorAll("button.wallet:disabled").length, WALLETS.length);
+  assert.equal(linkSheet()!.querySelectorAll("button.start:disabled").length, WALLETS.length);
   assert.ok(linkSheet()!.querySelector("button[aria-busy=true]"));
 
   await escape();
@@ -160,7 +160,7 @@ test("OA-28 M2: Escape while a wallet signs closes the sheet even though focus f
   const calls = await mount(t);
   await click($("[data-link]"));
   await settle();
-  const picked = linkSheet()!.querySelector<HTMLElement>("button.wallet")!;
+  const picked = linkSheet()!.querySelector<HTMLElement>("button.start")!;
   await click(picked);
   assert.equal(picked.getAttribute("disabled"), "", "signing: every wallet button is disabled");
   // A wallet popup can leave focus on the viewport; jsdom cannot blur a disabled control.
@@ -198,7 +198,7 @@ test("OA-31 (open while closing): asked for again while it leaves, a fresh link 
   const calls = await mount(t);
   await click($("[data-link]"));
   await settle();
-  await click(linkSheet()!.querySelector<HTMLElement>("button.wallet"));
+  await click(linkSheet()!.querySelector<HTMLElement>("button.start"));
   await escape();
   assert.equal(linkSheet()!.getAttribute("aria-modal"), null, "closing");
   // The row is under the closing scrim, which lets presses through.
@@ -206,7 +206,7 @@ test("OA-31 (open while closing): asked for again while it leaves, a fresh link 
   const fresh = linkSheet()!;
   assert.equal(fresh.getAttribute("aria-modal"), "true", "a fresh sheet, open");
   assert.equal([...document.querySelectorAll<HTMLElement>('[role="dialog"]')].length, 1, "the leaving one is gone at once, as the gate's replaced layer");
-  assert.equal(fresh.querySelector<HTMLElement>("button.wallet")!.getAttribute("disabled"), null, "nothing signing in it");
+  assert.equal(fresh.querySelector<HTMLElement>("button.start")!.getAttribute("disabled"), null, "nothing signing in it");
   // The first sheet's wallet links now: its page still hears it.
   await act(async () => calls.picks[0]!(LINKED));
   await settle();
@@ -225,7 +225,7 @@ test("when the wallet list cannot load, the sheet says so and Try again asks for
   await settle();
   const sheet = linkSheet()!;
   assert.ok(sheet.querySelector('[role="alert"]')?.textContent.includes("Sui wallets didn't load"));
-  assert.equal(sheet.querySelectorAll("button.wallet").length, 0);
+  assert.equal(sheet.querySelectorAll("button.start").length, 0);
   const retry = [...sheet.querySelectorAll<HTMLElement>("button")].find((button) => button.textContent.includes("Try again")) ?? null;
   await click(retry as TestElement | null);
   assert.equal(calls.retries.length, 1);
@@ -236,10 +236,10 @@ test("a wallet pick that throws frees the buttons, says nothing was linked, and 
   await mount(t, { pickThrows: true });
   await click($("[data-link]"));
   await settle();
-  await click(linkSheet()!.querySelector<HTMLElement>("button.wallet"));
+  await click(linkSheet()!.querySelector<HTMLElement>("button.start"));
   await settle();
   const sheet = linkSheet()!;
-  assert.equal(sheet.querySelectorAll("button.wallet:disabled").length, 0, "every wallet can be tried again");
+  assert.equal(sheet.querySelectorAll("button.start:disabled").length, 0, "every wallet can be tried again");
   assert.ok(sheet.textContent.includes(LINK_MESSAGES.failed));
   assert.equal(sheet.querySelector('[role="alert"] .err-code')?.textContent.includes("request_failed"), true, "the code sits on its own line");
 });

@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useQuery } from "@tanstack/react-query";
 
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { TokenAmount } from "#web/components/vesting/DetailValues.tsx";
 import { presaleDetailQuery } from "#web/components/social/queries.ts";
@@ -41,7 +41,7 @@ export function BuyerVestingCard({ detail }: Readonly<{ detail: SocialPresaleDet
       <BuyerTiming terms={terms} pending={pending} />
       <BuyerBalances detail={detail} pending={pending} />
       {query.isError ? <p className={cx("plain")} role="alert">Couldn’t refresh buyer vesting.{totals ? " Showing the last indexed balances." : " Try again in a moment."}</p> : null}
-      {(query.isError || !pending && (terms === undefined || terms !== null && !totals)) ? <Button className={cx("row-retry")} onClick={() => void query.refetch()} size="sm">Try again</Button> : null}
+      {(query.isError || !pending && (terms === undefined || terms !== null && !totals)) ? <KitButton className={cx("row-retry")} onClick={() => void query.refetch()} size="xs">Try again</KitButton> : null}
     </section>
   );
 }

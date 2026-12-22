@@ -1,7 +1,7 @@
 "use client";
 
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
-import { IconButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import {
@@ -82,7 +82,7 @@ export function Identifier({
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          size="touch"
+          size="lg"
           aria-label={`View ${label} on ${explorer} (opens in new tab)`}
           title={`View ${label} on ${explorer}`}
         >

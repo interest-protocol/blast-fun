@@ -6,7 +6,8 @@ const { document } = installTestDom();
 const { act, createRef } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ButtonBase } = await import("./ButtonBase");
-const { Button, IconButton } = await import("./Button");
+const { KitButton } = await import("./kit/KitButton");
+const { DisclosureButton } = await import("./kit/DisclosureButton");
 const { FieldGroup, TextField } = await import("./TextField");
 
 test("buttons keep native refs, handlers and safe form defaults; disabled and busy prevent duplicate activation", async t => {
@@ -14,9 +15,9 @@ test("buttons keep native refs, handlers and safe form defaults; disabled and bu
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const ref = createRef<HTMLButtonElement>(); let clicks = 0, submits = 0, captures = 0;
-  const render = async (loading = false, disabled = false, focusableDisabled = false) => {
+  const render = async (loading = false, unavailable: { disabled?: boolean; "aria-disabled"?: boolean } = {}) => {
     await act(async () => root.render(<form onSubmit={event => { event.preventDefault(); submits++; }}>
-      <Button ref={ref} loading={loading} loadingLabel="Saving preferences" disabled={disabled} focusableDisabled={focusableDisabled} onClickCapture={() => captures++} onClick={() => clicks++}>Save preferences</Button>
+      <KitButton ref={ref} loading={loading} loadingLabel="Saving preferences" {...unavailable} onClickCapture={() => captures++} onClick={() => clicks++}>Save preferences</KitButton>
     </form>));
   };
   await render();
@@ -30,10 +31,15 @@ test("buttons keep native refs, handlers and safe form defaults; disabled and bu
   assert.match(container.textContent!, /Save preferences/);
   await act(async () => { ref.current!.click(); ref.current!.dispatchEvent(testEvent("click")); });
   assert.equal(clicks, 1);
-  await render(false, true);
+  await render(false, { disabled: true });
   ref.current!.focus(); assert.notEqual(document.activeElement, ref.current);
-  await render(false, true, true);
+  // A form's one action keeps the focus while it waits, on and off.
+  await render(true, { "aria-disabled": false });
   ref.current!.focus(); assert.equal(document.activeElement, ref.current);
+  assert.equal(ref.current!.getAttribute("aria-busy"), "true");
+  await act(async () => ref.current!.click()); assert.equal(clicks, 1);
+  await render(false, { "aria-disabled": true });
+  assert.equal(document.activeElement, ref.current);
   for (const key of ["Enter", " "]) assert.equal(ref.current!.dispatchEvent(testEvent("keydown", { key })), false);
   await act(async () => ref.current!.click());
   assert.equal(clicks, 1); assert.equal(captures, 1);
@@ -45,18 +51,16 @@ test("fields retain exact drafts and validation associations", async t => {
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const input = createRef<HTMLInputElement>(); let draft = "";
   await act(async () => root.render(<>
-    <FieldGroup><span aria-hidden="true">$</span><TextField ref={input} aria-label="Amount" aria-describedby="amount-help" aria-invalid="true" inputMode="decimal" defaultValue="0.000000000000000001" onInput={event => { draft = event.currentTarget.value; }} /><Button size="xs">Max</Button></FieldGroup>
-    <p id="amount-help">Review the amount</p><IconButton aria-label="Close">×</IconButton>
+    <FieldGroup><span aria-hidden="true">$</span><TextField ref={input} aria-label="Amount" aria-describedby="amount-help" aria-invalid="true" inputMode="decimal" defaultValue="0.000000000000000001" onInput={event => { draft = event.currentTarget.value; }} /></FieldGroup>
+    <p id="amount-help">Review the amount</p>
   </>));
   assert.equal(input.current!.value, "0.000000000000000001");
   setInputValue(input.current!, "00012.340000"); await act(async () => input.current!.dispatchEvent(testEvent("input")));
   assert.equal(draft, "00012.340000"); assert.equal(input.current!.getAttribute("aria-describedby"), "amount-help");
   assert.equal(input.current!.getAttribute("aria-invalid"), "true");
-  assert.equal(container.querySelector('[aria-label="Close"]')?.tagName, "BUTTON");
 });
 
 test("shared disclosures own their chevron and keep refs, expansion and labelled or icon-only semantics", async t => {
-  const { DisclosureButton } = await import("./Button");
   const container = document.createElement("div"); document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
@@ -126,26 +130,19 @@ test("the switch is a native role=switch button: it toggles by click and label, 
   assert.equal(calls, 2); assert.equal(checked, true);
 });
 
-test("API additions stay backwards compatible: chip size, nav and picker variants, sized field groups and a persistent pager", async t => {
-  const { DisclosureButton } = await import("./Button");
+test("a picker keeps its chevron, a sized field frame its size, and a pager stays when asked", async t => {
   const { Pager } = await import("./Pager");
   const container = document.createElement("div"); document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   let page = 0;
   await act(async () => root.render(<>
-    <Button size="chip">Blast mode</Button>
-    <DisclosureButton aria-expanded={false} data-current="" leadingIcon={<svg />} variant="nav">More</DisclosureButton>
     <DisclosureButton aria-haspopup="dialog" leadingIcon={<span />} variant="picker">SUI</DisclosureButton>
-    <FieldGroup size="lg"><TextField aria-label="Amount" /><Button size="xs">Max</Button></FieldGroup>
+    <FieldGroup size="lg"><TextField aria-label="Amount" /></FieldGroup>
     <FieldGroup><TextField aria-label="Search" /></FieldGroup>
     <Pager what="traders" page={1} pages={1} onPage={next => { page = next; }} alwaysShow />
     <Pager what="coins" page={1} pages={1} onPage={next => { page = next; }} />
   </>));
-  assert.equal(container.querySelector('[data-ui-size="chip"]')?.textContent, "Blast mode");
-  const nav = container.querySelector('[data-ui-variant="nav"]')!;
-  assert.equal(nav.getAttribute("data-ui-size"), "md");
-  assert.ok(nav.querySelector("[data-ui-leading] svg") && nav.querySelector("[data-ui-chevron]"));
   assert.ok(container.querySelector('[data-ui-variant="picker"] [data-ui-chevron]'));
   const [sized, plain] = container.querySelectorAll("[data-ui-field]");
   assert.equal(sized!.getAttribute("data-ui-size"), "lg");
@@ -158,7 +155,7 @@ test("API additions stay backwards compatible: chip size, nav and picker variant
   assert.equal(page, 0);
 });
 
-test("System board geometry: control sizes, the nav row, field, checkbox and switch read the board's values", async () => {
+test("System board geometry: disclosure, field, checkbox and switch read the board's values", async () => {
   const { readFileSync } = await import("#web/test/css-design-px.ts");
   const css = readFileSync(new URL("./Controls.module.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   // Every top-level rule written with exactly this selector, joined.
@@ -168,18 +165,14 @@ test("System board geometry: control sizes, the nav row, field, checkbox and swi
     return bodies.join(" ");
   };
   assert.match(rule(':is(.button,.input,.fieldGroup)[data-ui-size="sm"]'), /--control-height:32px; --control-radius:8px;/);
-  assert.match(rule(':is(.button,.input,.fieldGroup)[data-ui-size="chip"]'), /--control-height:36px;/);
+  assert.match(rule('.button[data-ui-size="chip"]'), /--control-height:36px;/);
   assert.match(rule('.button[data-ui-size="lg"]'), /--control-height:52px; --control-radius:var\(--rd-l\);/);
   assert.match(rule(':is(.input,.fieldGroup)[data-ui-size="lg"]'), /--control-height:44px; --control-radius:12px;/);
   assert.match(rule(".button"), /--control-pad:16px;[\s\S]*font:600 14px\/20px var\(--font\)/);
   assert.match(rule('.button[data-ui-size="sm"]'), /--control-pad:12px; font-size:13px;/);
-  assert.match(rule('.button[data-ui-size="chip"]'), /--control-pad:12px;/);
   assert.match(rule('.button[data-ui-size="lg"]'), /--control-pad:24px; font-size:16px;/);
-  assert.match(rule('.button[data-ui-variant="nav"]'), /--control-height:40px; --control-radius:12px; --control-pad:12px; --control-gap:12px; --control-icon:20px;/);
-  assert.match(rule('.button[data-ui-variant="nav"][data-ui-size="lg"]'), /--control-height:48px; --control-radius:12px; --control-pad:12px; --control-pad-block:8px; --control-gap:8px;/);
   assert.match(rule('.button[data-ui-disclosure]:not([data-ui-icon])'), /--control-pad-start:12px; --control-pad-end:12px;/);
   assert.match(rule(".fieldGroup[data-ui-size] .input"), /align-self:stretch/, "a sized field's input fills its frame, so the frame is its touch target");
-  assert.match(rule('.fieldGroup > .button:not(.iconButton)'), /--control-height:32px; --control-radius:8px; --control-pad-start:12px; --control-pad-end:12px;/);
   assert.match(rule(".checkbox"), /width:20px !important; height:20px !important;[\s\S]*box-shadow:inset 0 0 0 1.5px var\(--muted\)/);
   const kit = readFileSync(new URL("./kit/kit.css", import.meta.url), "utf8");
   assert.match(kit, /\.k-sw\{[^}]*width:56px;height:32px/);
@@ -187,9 +180,8 @@ test("System board geometry: control sizes, the nav row, field, checkbox and swi
 
 });
 
-test("board additions stay backwards compatible: chip segments, a plain disclosure, the icon link, touch icons and a fixed text area", async t => {
+test("chip segments, a plain disclosure and a fixed text area", async t => {
   const { renderToStaticMarkup } = await import("react-dom/server");
-  const { DisclosureButton, IconButtonLink } = await import("./Button");
   const { Segmented, SegmentedLinks } = await import("./Segmented");
   const { TextArea } = await import("./TextField");
   const segmented = (size?: "sm" | "md" | "chip") => renderToStaticMarkup(<Segmented label="Coin sources" onChange={() => {}} options={[["discover", "Discover"], ["following", "Following"]]} size={size} tabs value="discover" />);
@@ -206,7 +198,6 @@ test("board additions stay backwards compatible: chip segments, a plain disclosu
   await act(async () => root.render(<>
     <DisclosureButton aria-controls="filters" aria-expanded={false} chevron={false} leadingIcon={<svg />} onClick={() => toggles++} size="chip">Filters</DisclosureButton>
     <DisclosureButton aria-expanded={false} size="chip">24h</DisclosureButton>
-    <IconButton aria-label="Search" size="touch"><svg /></IconButton>
     <TextArea aria-label="Bio" />
     <TextArea aria-label="Post" resize="none" />
   </>));
@@ -219,21 +210,12 @@ test("board additions stay backwards compatible: chip segments, a plain disclosu
   const chevroned = [...container.querySelectorAll("[data-ui-disclosure]")].find(node => node.textContent === "24h")!;
   assert.equal(chevroned.getAttribute("data-ui-disclosure"), "", "the default keeps its chevron");
   assert.ok(chevroned.querySelector("[data-ui-chevron]"));
-  const touch = container.querySelector('[aria-label="Search"]')!;
-  assert.equal(touch.tagName, "BUTTON");
-  assert.equal(touch.getAttribute("data-ui-size"), "touch");
-  assert.ok(touch.hasAttribute("data-ui-icon"));
   const [bio, post] = container.querySelectorAll("textarea");
   assert.equal(bio!.hasAttribute("data-ui-resize"), false, "the default resizes as before");
   assert.equal(post!.getAttribute("data-ui-resize"), "none");
-
-  const link = renderToStaticMarkup(<IconButtonLink aria-current="page" aria-label="Notifications" href="/notifications" size="chip"><svg /></IconButtonLink>);
-  assert.match(link, /^<a(?=[^>]*aria-label="Notifications")(?=[^>]*aria-current="page")(?=[^>]*class="button iconButton")(?=[^>]*data-ui-button="")(?=[^>]*data-ui-icon="")(?=[^>]*data-ui-size="chip")(?=[^>]*data-ui-variant="ghost")(?=[^>]*href="\/notifications")[^>]*><svg><\/svg><\/a>$/);
-  assert.match(renderToStaticMarkup(<IconButtonLink aria-label="Back" href="/" size="touch" variant="secondary"><svg /></IconButtonLink>), /data-ui-size="touch" data-ui-variant="secondary"/);
-  assert.match(renderToStaticMarkup(<IconButtonLink aria-label="Home" href="/"><svg /></IconButtonLink>), /data-ui-size="md" data-ui-variant="ghost"/);
 });
 
-test("board additions read the boards' values: chip segments 32 / 12, plain chip 15px glyph, touch 44 / 20", async () => {
+test("board additions read the boards' values: chip segments 32 / 12, plain chip 15px glyph", async () => {
   const { readFileSync } = await import("#web/test/css-design-px.ts");
   const strip = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "");
   const controls = strip(readFileSync(new URL("./Controls.module.css", import.meta.url), "utf8"));
@@ -246,7 +228,6 @@ test("board additions read the boards' values: chip segments 32 / 12, plain chip
   assert.match(rule(shared, '[data-blast-ui] .seg[data-size="chip"] :is(button, a)'), /height: 32px; padding: 0 12px;/);
   // The track around them keeps a 4px inset and 8px corners, so the chip row is 40px.
   assert.match(rule(shared, "[data-blast-ui] .seg"), /padding: 4px; border-radius: var\(--rd-m\);/);
-  assert.match(rule(controls, '.button.iconButton[data-ui-size="touch"]'), /--control-height:44px; --control-icon:20px;/);
   assert.match(rule(controls, '.button[data-ui-disclosure="plain"]:not([data-ui-icon])[data-ui-size]'), /--control-pad-end:var\(--control-pad-start\);/);
   assert.match(rule(controls, '.button[data-ui-disclosure="plain"]:not([data-ui-icon])[data-ui-size="chip"]'), /--control-icon:15px;/);
   assert.match(rule(controls, '.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-size="chip"]'), /--control-pad-start:12px; --control-pad-end:12px; --control-gap:8px;/);
@@ -261,14 +242,13 @@ test("custom actions keep native focus and form behavior and compose the shared 
   const ref = createRef<HTMLButtonElement>();
   let clicks = 0;
   await act(async () => root.render(<form>
-    <ButtonBase ref={ref} data-charge-level={2} look="smallQuiet" onClick={() => clicks++}>Details</ButtonBase>
+    <ButtonBase ref={ref} className="row" data-charge-level={2} onClick={() => clicks++}>Details</ButtonBase>
     <ButtonBase type="submit" disabled onClick={() => clicks++}>Submit</ButtonBase>
   </form>));
   const [details, submit] = host.querySelectorAll("button");
   assert.equal(details, ref.current);
   assert.equal(details.type, "button");
-  assert.equal(details.className, "btn btn-quiet btn-sm");
-  assert.equal(details.hasAttribute("look"), false);
+  assert.equal(details.className, "row");
   assert.equal(details.dataset.chargeLevel, "2");
   assert.equal(submit.type, "submit");
   details.focus();
@@ -279,7 +259,6 @@ test("custom actions keep native focus and form behavior and compose the shared 
 });
 
 test("kit actions block repeat clicks and allow a focused explanation only when unavailable", async t => {
-  const { KitButton } = await import("./kit/KitButton.tsx");
   const { IconButton: KitIcon } = await import("./kit/IconButton.tsx");
   const container = document.createElement("div");
   document.body.append(container);

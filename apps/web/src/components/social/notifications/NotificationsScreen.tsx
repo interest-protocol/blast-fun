@@ -287,7 +287,7 @@ function NotificationVisit({ account, status }: Pick<UseSocialAccount, "account"
       nowMs={nowMs}
       onMore={more}
       onRetry={() => setGeneration((value) => value + 1)}
-      signIn={<SignInLink className="btn btn-primary btn-sm" />}
+      signIn={<SignInLink variant="primary" />}
     />
   );
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Sheet, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { publicErrorMessage, withoutDiagnostic } from "#web/lib/errors.ts";
 
@@ -122,19 +122,19 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
       ) : null}
       {error ? <p role="alert">{withoutDiagnostic(error)}</p> : null}
       <SheetCta>
-        <Button disabled={sending} onClick={close} ref={cancel} size="lg" variant="secondary">{needsMain ? "Close" : "Cancel"}</Button>
+        <KitButton disabled={sending} onClick={close} ref={cancel} size="xl">{needsMain ? "Close" : "Cancel"}</KitButton>
         {!pickApp && findingWallets ? <p className={styles.actionStatus} role="status">Finding Sui wallets…</p> : null}
         {confirmable ? (
-          <Button
+          <KitButton
             disabled={findingWallets}
             loading={pending}
             loadingLabel={busyLabel ?? signingLabel(signer, closesAccount)}
             onClick={() => void confirm()}
-            size="lg"
-            variant="danger"
+            size="xl"
+            danger
           >
             {closesAccount ? "Close account" : "Unlink wallet"}
-          </Button>
+          </KitButton>
         ) : null}
       </SheetCta>
     </Sheet>

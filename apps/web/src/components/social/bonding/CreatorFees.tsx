@@ -17,7 +17,6 @@ import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/c
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
@@ -59,8 +58,8 @@ function ClaimRights({ launch }: Readonly<{ launch: Launch }>) {
   if (eligibility.data === null) {
     return <>
       <p>Set up your Blast wallet to claim creator caps.</p>
-      <Button variant="primary" onClick={() => runShellAction("openFund")}>Set up wallet</Button>
-      <Button variant="ghost" loading={eligibility.isFetching} loadingLabel="Checking wallet" onClick={() => void eligibility.refetch()}>Check again</Button>
+      <KitButton variant="primary" onClick={() => runShellAction("openFund")}>Set up wallet</KitButton>
+      <KitButton variant="text" loading={eligibility.isFetching} loadingLabel="Checking wallet" onClick={() => void eligibility.refetch()}>Check again</KitButton>
     </>;
   }
   if (eligibility.isFetching || normalizeSuiAddress(eligibility.data.launch_id) !== launch.launchId) return null;
@@ -245,7 +244,7 @@ function FeeBalances({ launch, expected, units, recipientPending, capId, visible
     {data && <FeeSummary units={units} creator={data.creator} pool={data.pool} />}
     <div className={styles.feeDelay}>
       <span role="status">{data ? "Last update · Retrying automatically" : "Fees delayed · Retrying automatically"}</span>
-      <Button size="sm" variant="ghost" loading={isFetching} loadingLabel="Checking fees" onClick={() => void refetch()}>Refresh</Button>
+      <KitButton size="xs" variant="text" loading={isFetching} loadingLabel="Checking fees" onClick={() => void refetch()}>Refresh</KitButton>
     </div>
     {rights}
   </>;

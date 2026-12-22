@@ -298,7 +298,7 @@ test("the boards' watchlist: a presale now trading is a coin row (ticker, price,
   assert.match(html, /<span class="down">−3\.05%<\/span>/);
   assert.match(html, /aria-label="HIPPO, \$0\.0₅812, \+18\.2% today"/);
   assert.doesNotMatch(text, /×/, "the multiple since the presale is not drawn under a coin's price");
-  assert.match(html, /aria-label="Notify me for Sable"[^>]*data-ui-size="xs"/);
+  assert.match(html, /aria-label="Notify me for Sable"[^>]*class="k-ib xs/);
   // Only the coin rows' changes are read.
   assert.deepEqual(watchedCoinIds([pending, open, unpriced, coin, falling]), [id(6), id(7)]);
 });

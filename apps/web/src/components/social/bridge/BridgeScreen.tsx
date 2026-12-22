@@ -2,7 +2,7 @@
 
 import { Component, lazy, Suspense, useState, type ReactNode } from "react";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 
 import { useBridgeReverse } from "./bridge-context.tsx";
@@ -55,7 +55,7 @@ class ChunkBoundary extends Component<Readonly<{ onRetry: () => void; children: 
     return (
       <div className={styles.form}>
         <div className={styles.body}><div className={styles.messageSlot}><p className={styles.message} data-tone="error" role="alert"><DiagnosticText message={LOAD_FAILED_TEXT} /></p></div></div>
-        <Button className={styles.action} onClick={this.retry} size="lg" variant="secondary">Try again</Button>
+        <KitButton block onClick={this.retry} size="xl">Try again</KitButton>
       </div>
     );
   }

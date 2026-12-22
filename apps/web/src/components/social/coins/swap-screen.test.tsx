@@ -19,6 +19,7 @@ import { FIXTURE_COINS, FIXTURE_MORE_COINS } from "../../../../test/fixtures/soc
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { FINDING_PRICE, PLAIN_SWAP_PAIR } from "./swap-model";
+import { AmountPresets } from "./AmountPresets.tsx";
 import { TokenPickerBody } from "./TokenPicker";
 
 /**
@@ -364,13 +365,15 @@ test("an amount is open on its form, and its top line holds the balance chip's h
   assert.doesNotMatch(css, /\.amtRow[^{}]*input[^{}]*\{[^}]*(outline|box-shadow|background)/);
 });
 
-test("on touch the amount keeps its size at rest and every quick amount is a 44px target", () => {
+test("on touch the amount keeps its size at rest and every quick amount is the kit's own", () => {
   const css = readFileSync(new URL("./coins.module.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const touch = [...css.matchAll(/@media \(pointer: coarse\) \{([^@]*)\}/g)].map((block) => block[1]).find((block) => block?.includes(".amtRow")) ?? "";
   // The shared touch input rule sets 16px at (0,3,0); the amount outranks it without waiting for focus.
   assert.match(touch, /\[data-blast-ui\] \.amtRow\.amtRow input \{ font-size: max\(16px, var\(--amount-font-size, 34px\)\); \}/);
   assert.doesNotMatch(touch, /\.amtRow input:focus/);
-  assert.match(touch, /\.presets \.preset[^{]*\{ min-height: 44px; \}/);
+  const presets = [...renderToStaticMarkup(<AmountPresets onPick={() => undefined} />).matchAll(/<button[^>]*class="([^"]*)"/g)];
+  assert.equal(presets.length, 4);
+  for (const [, names] of presets) assert.match(names!, /^k-preset\b/);
   assert.match(css, /:global\(\.sale-trade-panel\) \.amtRow \{ --amount-max-size: 30px; \}/);
 });
 
@@ -380,7 +383,7 @@ test("Swap board: the sheet, the flip and the action keep the board's geometry",
   assert.match(css, /\.swapDialog \.head h2 \{ font-family: var\(--font\); font-size: 22px; font-weight: 650; letter-spacing: -\.02em; line-height: 1\.3; \}/);
   assert.match(css, /\.swapDialog\.screen \{ gap: 16px; \}/);
   assert.match(css, /\.swapFlip \{[^}]*width: 36px; height: 36px; border-radius: 12px; background: var\(--chip\); color: var\(--muted\);/);
-  assert.match(css, /\.swapDialog \[data-trade\] \{ --control-height: 48px; --control-coarse-height: 48px; --control-radius: var\(--rd-m\); font-size: 15px; \}/);
+  assert.match(button(render([{ kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out }])), /class="k-btn pri xl block/, "the kit's largest action");
   assert.match(css, /button\.txSum\[data-ui-button\] \{[^}]*color: var\(--muted\); font-size: 13px; font-weight: 500; \}/);
 });
 

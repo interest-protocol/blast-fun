@@ -1,4 +1,4 @@
-/* Follow in a post (FEATURE-MAP §3.3): `.btn.btn-ink.btn-sm.follow`. */
+/* Follow in a post (FEATURE-MAP §3.3). */
 .follow {
   position: relative; flex-shrink: 0; height: 2.125rem; padding: 0 0.875rem; border-radius: var(--r-button);
   display: inline-grid; place-items: center;

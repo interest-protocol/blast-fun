@@ -4,7 +4,7 @@ import { kitSlots } from "./board-slots.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import clsx from "clsx";
 import Link from "next/link";
-import type { ComponentPropsWithRef, ReactNode } from "react";
+import type { ComponentPropsWithRef, MouseEventHandler, ReactNode, Ref } from "react";
 
 import { FlipArrowIcon } from "./icons.tsx";
 import { KeyChip } from "./KeyChip.tsx";
@@ -136,9 +136,9 @@ export function IconButtonLink({
 }
 
 /** The arrow in the space between two amounts. It keeps focus while a quote is temporarily unavailable. */
-export function FlipButton({ label, off, onFlip }: Readonly<{ label: string; off: boolean; onFlip: () => void }>) {
+export function FlipButton({ label, off, onFlip, ref }: Readonly<{ label: string; off: boolean; onFlip: MouseEventHandler<HTMLButtonElement>; ref?: Ref<HTMLButtonElement> }>) {
   return <div className={clsx("sw-flipw", styles.row)}>
-    <ActionButton disabled={off} focusableDisabled aria-label={label} className={clsx(kitSlots.flip, styles.flip)} onClick={onFlip}>
+    <ActionButton disabled={off} focusableDisabled aria-label={label} className={clsx(kitSlots.flip, styles.flip)} onClick={onFlip} ref={ref}>
       <FlipArrowIcon />
     </ActionButton>
   </div>;
