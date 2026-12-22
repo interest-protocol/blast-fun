@@ -138,8 +138,13 @@ function useRecount(callsign: string, { addresses, pending, failed }: ProfileWal
   // Kept beside the totals it counted, so both are forgotten together.
   const counted = useQuery<string>({ queryKey: queryKeys.profiles.read(callsign, "members"), queryFn: skipToken }, client).data;
   useEffect(() => {
-    if (pending || failed || members === counted) return;
+    if (pending || members === counted) return;
     const read = (part: string) => queryKeys.profiles.read(callsign, part);
+    // No list says whose totals these are, so the next one counts them again.
+    if (failed) {
+      if (counted === undefined) client.setQueryData(read("members"), "unread");
+      return;
+    }
     client.setQueryData(read("members"), members);
     if (counted === undefined) return;
     for (const part of ["pnl", "portfolio"]) void client.resetQueries({ queryKey: read(part) });

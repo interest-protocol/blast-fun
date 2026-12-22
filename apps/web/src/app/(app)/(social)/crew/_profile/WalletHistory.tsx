@@ -140,7 +140,7 @@ function NoTrades({ sources: { direct, directHidden }, searching, more, gap }: R
   if (searching) return <NoMatches what="trades" />;
   if (directHidden) return <ActivityError title="Trades could not load" />;
   if (direct.isError && !direct.data) return <ActivityError title="Trades could not load" retry={() => void direct.refetch()} />;
-  if (more && !gap?.retry) return LOOKING_BACK;
+  if (more && !gap) return LOOKING_BACK;
   return gap ? <ActivityError title={gap.text} retry={gap.retry && (() => void gap.retry?.())} /> : <EmptyActivity title="No trades yet" />;
 }
 

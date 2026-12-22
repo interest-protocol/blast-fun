@@ -95,6 +95,8 @@ test("one list waits for both of its sources, and says when one of them is missi
   assert.doesNotMatch(render(), /Loading trades|Show more|missing/);
   client.setQueryData(cutKey(payer, "routed-trades", "20"), pages({ ...head, skipped: 1, next: null } as never));
   assert.match(render(), /Some swaps from other apps are missing\./);
+  client.setQueryData(cutKey(payer, "routed-trades", "20"), pages({ ...head, trades: [], skipped: 1, next: "older" } as never));
+  assert.match(render(), /Some swaps from other apps are missing\..*Show more/s, "nothing to list yet does not hide it");
   client.clear();
 });
 

@@ -12,6 +12,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { NO_COST_BASIS } = await import("@blast/core/modules/social/contracts/portfolio.ts");
 const { PnlCardDialog } = await import("#web/components/blast-ui/blocks/profile/pnl-card-dialog.ts");
+const { replayScope } = await import("#web/components/blast-ui/blocks/profile/card-replay.ts");
 const { pnlCardDescription, pnlCardSvg } = await import("#web/components/blast-ui/blocks/profile/pnl-card.ts");
 const { ProfilePositions } = await import("#web/app/(app)/(social)/crew/_profile/ProfilePositions.tsx");
 const { position } = await import("./use-marked-holdings.ts");
@@ -113,16 +114,20 @@ test("Closed waits for the record, and a record that failed or is incomplete nev
 
 test("a card made from one wallet's positions says so in its picture and its words; the account's does not", async (t) => {
   const card = async (wallet: boolean) => {
-    const words: string[] = [];
-    const container = await mount(<PnlCardDialog value={({ card }) => { words.push(pnlCardDescription(card), pnlCardSvg(card)); return null; }}>
+    const made: Parameters<typeof replayScope>[0][] = [];
+    const container = await mount(<PnlCardDialog value={({ card }) => { made.push(card); return null; }}>
       <ProfilePositions callsign="kai" wallet={wallet} hidden={false} read={held([coin("KSTL", "200.00", { coin_type: KSTL.coin_type })], [KSTL])} />
     </PnlCardDialog>, t);
     await act(async () => container.querySelector<HTMLElement>('[aria-label="PnL card for KSTL"]')!.click());
-    assert.ok(words.length);
-    return words;
+    return made[0]!;
   };
-  for (const text of await card(true)) assert.match(text, /Wallet · Since launch/);
-  for (const text of await card(false)) assert.doesNotMatch(text, /Wallet/);
+  const [one, account] = [await card(true), await card(false)];
+  for (const read of [pnlCardDescription, pnlCardSvg]) {
+    assert.match(read(one), /Wallet · Since launch/);
+    assert.doesNotMatch(read(account), /Wallet/);
+  }
+  assert.equal(replayScope(one), null, "the replay counts every wallet, so one wallet's coin has none");
+  assert.deepEqual(replayScope(account), { coin: KSTL.coin_type });
 });
 
 test("a card needs an account to sign it and every figure of its own coin; another coin's gap does not hide it", async (t) => {

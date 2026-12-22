@@ -23,10 +23,11 @@ const wallet = (digit: string) => "0x" + digit.repeat(64);
 const total = (total_usd: string) => ({ ...PROFILE_PNL, assets: [], totals: { total_usd, realized_usd: total_usd, unrealized_usd: "0.00" } });
 
 /** Mounts `/@kai` for a visitor; each wallet made what `made` says. */
-async function visit(t: TestContext, made: Record<string, string>, { shares = true, before }: { shares?: boolean; before?: readonly string[] } = {}) {
+async function visit(t: TestContext, made: Record<string, string>, { shares = true, before, broken = false }: { shares?: boolean; before?: readonly string[]; broken?: boolean } = {}) {
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   const reads: URL[] = [];
   const linked = new Set(Object.keys(made));
+  const list = { broken };
   const portfolio = { ...PORTFOLIO, wallet_sync: PROFILE_PNL.wallet_sync, coins: [] };
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://127.0.0.1");
@@ -34,6 +35,7 @@ async function visit(t: TestContext, made: Record<string, string>, { shares = tr
     const address = /^\/api\/social\/wallets\/(0x[0-9a-f]{64})(\/trades)?$/.exec(url.pathname);
     if (address?.[2]) return Response.json({ address: address[1], scope: "indexed_blast_trades", market_through: "10", receipts_through: "10", trades: [], next: null });
     if (address) return Response.json({ address: address[1], callsign: "kai", coins: [], pnl: total(made[address[1]!]!) });
+    if (url.searchParams.has("callsign") && list.broken) return new Response(null, { status: 500 });
     if (url.searchParams.has("callsign")) return Response.json({
       wallets: Object.keys(made).map(() => ({ wallet: null, callsign: "kai", buys: 1, sells: 1, wins: 0, losses: 0 })), trades: [], publicWallets: [...linked], next: null,
     });
@@ -65,7 +67,7 @@ async function visit(t: TestContext, made: Record<string, string>, { shares = tr
     await act(async () => target.click());
     await settle();
   };
-  return { host, client, linked, reads, settle, press, record, drawn };
+  return { host, client, linked, reads, settle, press, record, drawn, list };
 }
 
 test("several wallets open together, each with what it made; choosing one turns the whole page to it", async (t) => {
@@ -98,6 +100,20 @@ test("coming back after a wallet was unlinked never shows the total it was part 
   assert.match(record(), /−\$250\.00/);
   assert.ok(drawn.length > 1);
   assert.equal(drawn.some(text => text.includes("170")), false);
+});
+
+test("a total read while the wallet list failed is counted again once the list answers", async (t) => {
+  const [a, b] = [wallet("a"), wallet("b")];
+  const { client, linked, list, record, drawn, settle } = await visit(t, { [a]: "80.00", [b]: "-250.00" }, { broken: true });
+  assert.match(record(), /−\$170\.00/, "the list is no reason to hide what the account made");
+  list.broken = false;
+  linked.delete(a);
+  drawn.length = 0;
+  await act(async () => client.refetchQueries({ queryKey: queryKeys.profiles.read("kai", "wallets") }));
+  await settle();
+  assert.match(record(), /−\$250\.00/);
+  assert.ok(drawn.length);
+  assert.doesNotMatch(drawn.at(-1)!, /170/);
 });
 
 test("more wallets than fit stay one press away, with search", async (t) => {
