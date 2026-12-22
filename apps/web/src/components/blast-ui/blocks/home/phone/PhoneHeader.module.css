@@ -77,7 +77,7 @@
 
 /* Keep the balance, skeleton, sign-in and retry in the same slot. */
 .account {
-  --header-money-inline: 8.5rem;
+  --header-money-inline: 9.5rem;
   --header-action-height: max(44px, 2.75rem);
   --wallet-skeleton-fill: var(--board-tint-10);
   display: flex;
@@ -143,15 +143,22 @@
   margin-inline-start: auto;
   --header-money-inline: 9.5rem;
 }
-[data-blast-ui] .bar.bar[data-tape="below"] .account > :global(.mp.num) {
+/* One portfolio button on every page: bare figures on the right edge, filled only while pressed or open. */
+[data-blast-ui] .bar.bar[data-tape] .account > :global(.mp.num) {
   justify-content: flex-end;
   padding-inline: .5rem 0;
   gap: .25rem;
   background-color: transparent;
   box-shadow: none;
 }
-[data-blast-ui] .bar.bar[data-tape="below"] .account > :global(.mp.num):is(:active, [data-touch-pressed], [aria-expanded="true"]) {
+[data-blast-ui] .bar.bar[data-tape] .account > :global(.mp.num):is(:active, [data-touch-pressed], [aria-expanded="true"]) {
   background-color: var(--chip);
+}
+/* Loading holds the figures' place without drawing a box that vanishes when they land. */
+[data-blast-ui] .bar.bar[data-tape] .account > span > [aria-hidden="true"] {
+  justify-items: end;
+  padding-inline-end: 1rem;
+  background-color: transparent;
 }
 .chevron {
   flex: none;
