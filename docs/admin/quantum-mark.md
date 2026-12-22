@@ -7,8 +7,8 @@ admin website's **Quantum marks** page asks for it and the chain decides (Jose,
 2026-12-22).
 
 To add one, paste the coin's link or coin type and write a reason. The backend
-finds the transaction that published the coin's package and checks how the
-sender signed it:
+finds the transaction that published the coin (the first publish of its package,
+or the upgrade that added the coin) and checks how the sender signed it:
 
 - signed with an ML-DSA-65 key: the mark is saved with that transaction's digest,
   which is what the atom links to;
@@ -24,7 +24,8 @@ Mysten's GraphQL archive, not our full node.
 
 A row in `social_coin_quantum_proof` (migration `0229_admin_controls`) is the
 mark. The view `social_post_quantum_launches` returns those coins beside Blast's
-own launches, so every page that shows the atom shows it for both. Only Blast
+own launches, so every page that shows the atom shows it for both. A coin has one
+row there: if Blast launched it, the launch's own. Only Blast
 launches have the view's two launch columns; a reader that means launches checks
 `published_launch_id`.
 

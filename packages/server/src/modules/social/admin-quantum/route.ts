@@ -6,7 +6,7 @@ import { publicJson } from "@blast/core/lib/http-errors.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { ADMIN_CONSOLE_OPERATOR } from "@blast/server/modules/mission-control/operator/auth.ts";
 import { OperatorError } from "@blast/server/modules/mission-control/operator/errors.ts";
-import { coinQuantumChange } from "../operator/coin-quantum.ts";
+import { coinQuantumChange, isBlastLaunch } from "../operator/coin-quantum.ts";
 import { coinTypeOf } from "../operator/coin-trust.ts";
 import { runSocialOperatorInvocation } from "../operator/framework.ts";
 import { readCoinPublisher, type CoinPublisher } from "./publisher.ts";
@@ -61,8 +61,11 @@ async function readBody(request: Request): Promise<unknown> {
 }
 
 type ReadPublisher = (coinType: string) => Promise<CoinPublisher>;
+type FromBlast = (coinType: string) => Promise<boolean>;
 
-async function change(request: Request, pool: () => Pool, publisherOf: ReadPublisher): Promise<Response> {
+const blastLaunch = () => failure(409, "BLAST_LAUNCH", "This coin was launched on Blast. Its quantum mark is automatic.");
+
+async function change(request: Request, pool: () => Pool, publisherOf: ReadPublisher, fromBlast: FromBlast): Promise<Response> {
   if (!request.headers.get("content-type")?.startsWith("application/json")) {
     return failure(415, "CONTENT_TYPE_INVALID", "Expected JSON.");
   }
@@ -74,6 +77,7 @@ async function change(request: Request, pool: () => Pool, publisherOf: ReadPubli
 
   let digest: string | null = null;
   if (marked) {
+    if (await fromBlast(coinType)) return blastLaunch();
     const publisher = await publisherOf(coinType).catch(() => null);
     if (publisher === null) return failure(503, "CHAIN_UNAVAILABLE", "Sui didn’t answer, so nothing changed. Try again in a minute.");
     if (publisher.status === "unknown_coin") return failure(404, "not_found", "Sui doesn’t know that coin.");
@@ -89,9 +93,7 @@ async function change(request: Request, pool: () => Pool, publisherOf: ReadPubli
     const { changed } = outcome.result as { changed: boolean };
     return publicJson({ target: coinType, marked, changed, publish_digest: digest, log_id: outcome.logId }, { headers: HEADERS });
   } catch (error) {
-    if (error instanceof OperatorError && error.code === "OPERATOR_CONFLICT") {
-      return failure(409, "BLAST_LAUNCH", "This coin was launched on Blast. Its quantum mark is automatic.");
-    }
+    if (error instanceof OperatorError && error.code === "OPERATOR_CONFLICT") return blastLaunch();
     throw error;
   }
 }
@@ -103,11 +105,15 @@ function archivePublisherOf(): ReadPublisher {
 }
 
 /** Called only by the admin website's server; its bearer never reaches the browser. */
-export function createAdminQuantumMarkRoute(pool: () => Pool, publisherOf: ReadPublisher = archivePublisherOf()) {
+export function createAdminQuantumMarkRoute(
+  pool: () => Pool,
+  publisherOf: ReadPublisher = archivePublisherOf(),
+  fromBlast: FromBlast = (coinType) => isBlastLaunch(autocommitReader(pool(), "social", { label: "social.admin_quantum_origin" }), coinType),
+) {
   return async (request: Request): Promise<Response> => {
     try {
       if (request.method === "GET") return await list(pool());
-      if (request.method === "POST") return await change(request, pool, publisherOf);
+      if (request.method === "POST") return await change(request, pool, publisherOf, fromBlast);
       return publicJson(
         { error: { code: "METHOD_NOT_ALLOWED", message: "Use GET or POST for this request." } },
         { status: 405, headers: { ...HEADERS, Allow: "GET, POST" } },

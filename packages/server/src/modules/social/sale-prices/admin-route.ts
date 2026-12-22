@@ -101,7 +101,7 @@ async function change(request: Request, pool: () => Pool, config: () => SaleSett
     }, reason);
     return true;
   }, { label: "admin.price_set" });
-  if (changed) recordMetric("admin.price", { operator: "admin-console", product, amount, reason });
+  if (changed) recordMetric("admin.price", { operator: "admin-console", product, amount });
   return publicJson({ product, amount, changed }, { headers: HEADERS });
 }
 

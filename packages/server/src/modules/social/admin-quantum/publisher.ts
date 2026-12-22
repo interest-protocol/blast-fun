@@ -31,8 +31,9 @@ export function isQuantumSigned(sender: string, signatures: readonly string[]): 
 
 /**
  * Reads the transaction that published a coin and how it was signed. A coin's
- * type names the package that defined it, and a package object never changes, so
- * its previous transaction is its publish. The client has to be an archive: a
+ * type names the package version that first defined it, and a package object never
+ * changes, so its previous transaction is the one that created the coin's type: the
+ * publish, or the upgrade that added the coin. The client has to be an archive: a
  * full node drops old transactions. Throws when the chain cannot be read.
  */
 export async function readCoinPublisher(

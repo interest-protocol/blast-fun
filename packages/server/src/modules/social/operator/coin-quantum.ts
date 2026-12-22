@@ -1,6 +1,5 @@
-import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
+import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { OperatorError } from "@blast/server/modules/mission-control/operator/errors.ts";
-import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { socialOperatorCommand } from "./framework.ts";
 
 /**
@@ -14,6 +13,21 @@ import { socialOperatorCommand } from "./framework.ts";
  */
 type Change = Readonly<{ coinType: string; digest: string | null }>;
 
+/**
+ * Whether Blast launched this coin. It reads every origin, not the filtered list
+ * discovery shows, so a test market or a launch the indexer has not reached yet counts.
+ */
+export async function isBlastLaunch(db: ReadableDatabase, coinType: string): Promise<boolean> {
+  const { rows } = await db.read(
+    `SELECT 1 FROM social_launch_drafts WHERE coin_type = $1 AND published_launch_id IS NOT NULL
+     UNION ALL SELECT 1 FROM chain_read_v1.pools WHERE coin_type = $1 AND venue = 'blast_curve'
+     UNION ALL SELECT 1 FROM chain_read_v1.presales WHERE sale_token = $1
+     LIMIT 1`,
+    [coinType],
+  );
+  return rows.length > 0;
+}
+
 async function change(
   { coinType, digest }: Change,
   { transaction, operatorId, reason }: Readonly<{ transaction: ModuleTransaction<"social">; operatorId: string; reason: string | null }>,
@@ -24,8 +38,7 @@ async function change(
     "SELECT publish_digest FROM social_coin_quantum_proof WHERE coin_type = $1", [coinType],
   )).rows[0]?.publish_digest ?? null;
   if (digest !== null && current === null) {
-    const launched = await transaction.read(`SELECT 1 FROM ${BLAST_LAUNCH_COINS} c WHERE c.coin_type = $1`, [coinType]);
-    if (launched.rows.length > 0) throw new OperatorError("OPERATOR_CONFLICT");
+    if (await isBlastLaunch(transaction, coinType)) throw new OperatorError("OPERATOR_CONFLICT");
     await transaction.write(
       "social_coin_quantum_proof",
       `INSERT INTO social_coin_quantum_proof (coin_type, publish_digest, marked_by, marked_at_ms, note)

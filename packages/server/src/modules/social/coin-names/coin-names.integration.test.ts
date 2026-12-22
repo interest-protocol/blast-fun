@@ -11,6 +11,7 @@ import { createAdminCoinNamesRoute } from "./admin-route.ts";
 import {
   assignCoinName,
   claimCoinName,
+  extendCoinNameHold,
   markCoinNameRefunded,
   readBuyerCoinNames,
   readLiveCoinName,
@@ -261,9 +262,20 @@ test("coin names: a banned name is gone for everyone until an operator allows it
     const held = await claim("x69moon");
     const id = held.status === "held" ? held.order.order_id : "";
     assert.equal((await act({ action: "ban", name: "x69moon", reason: "Impersonates" })).body.changed, true);
+    assert.equal(await run((orders) => extendCoinNameHold(orders, id, new Date(now.getTime() + COIN_NAME_HOLD_MS * 2), now)), false, "nobody is asked to pay for a banned name");
+    await web.query(
+      `INSERT INTO presale_sponsor_reservations
+         (id, privy_did, sender, presale_id, intent, pool_reservation_id, tx_bytes, digest, gas_budget, expires_at, pool_deadline, state, effects_status, gas_used)
+       VALUES ($1::uuid, 'did:privy:coin-names-test', $2, NULL, 'coin_name', '9', '\\x01'::bytea, $3, 1000, $4, $4, 'executed', 'success', 1)`,
+      [id, BUYER, DIGEST, now],
+    );
     assert.deepEqual(await run((orders) => settleCoinName(orders, { id, digest: DIGEST, now })), { status: "taken" });
-    await run((orders) => sweepCoinNames(orders, new Date(now.getTime() + COIN_NAME_HOLD_MS * 3)));
+    const later = new Date(now.getTime() + COIN_NAME_HOLD_MS * 3);
+    await run((orders) => sweepCoinNames(orders, later));
     assert.equal(await readLiveCoinName(reader, { name: "x69moon" }, now), null);
+    const owed = async () => (await (await route(new Request("https://backend.test/api/admin/coin-names"))).json() as { orders: { order_id: string; owes_attention: boolean }[] })
+      .orders.find((order) => order.order_id === id)?.owes_attention;
+    assert.equal(await owed(), true, "the payment is owed a refund");
 
     // A name the code already reserves needs no ban.
     assert.equal((await act({ action: "ban", name: "bitcoin", reason: "x" })).status, 400);
@@ -274,9 +286,15 @@ test("coin names: a banned name is gone for everyone until an operator allows it
     ]);
     assert.equal((await act({ action: "unban", name: "x69scam", reason: "Mistake" })).body.changed, true);
     assert.equal((await claim("x69scam")).status, "held");
+    // Allowed again before the refund: the buyer gets the name they paid for, and nothing is owed.
+    assert.equal((await act({ action: "unban", name: "x69moon", reason: "Not a scam" })).body.changed, true);
+    await run((orders) => sweepCoinNames(orders, later));
+    assert.equal((await readLiveCoinName(reader, { name: "x69moon" }, later))?.name, "x69moon");
+    assert.equal(await owed(), false);
     const { rows } = await web.query<{ action: string; target: string; reason: string }>("SELECT action, target, reason FROM social_operator_log ORDER BY acted_at");
     assert.deepEqual(rows.map((row) => [row.action, row.target]), [
       ["coin_name.ban", "x69scam"], ["coin_name.ban", "x69army"], ["coin_name.ban", "x69moon"], ["coin_name.unban", "x69scam"],
+      ["coin_name.unban", "x69moon"],
     ]);
   } finally {
     await web.end();

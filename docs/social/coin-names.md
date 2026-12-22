@@ -43,7 +43,9 @@ on the [docs site](https://docs.blast.fun/launchpad/coin-names/).
   be banned on its own, because it would keep working. Nobody can buy a banned
   name (the buyer reads that it is reserved) and no operator can grant one. A
   payment already on its way for it never becomes the name and shows as owed a
-  refund. `action: "unban"` allows it again.
+  refund. `action: "unban"` allows it again: a buyer whose payment was not
+  refunded by then gets the name they paid for, as with any paid name that is
+  free again. The reason on a revoke that bans is the owner's to read too.
 - An operator can grant a name without payment (`action: "assign"`: name, coin,
   owner wallet, days and a note). The grant skips the price and the ticker rule
   but not one-coin-per-name. The row is `paid` with a zero

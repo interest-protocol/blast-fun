@@ -8,7 +8,7 @@ const url = "https://backend.test/api/admin/quantum-mark";
 const headers = { "Content-Type": "application/json" };
 const coin = `0x${"cd".repeat(32)}::meme::MEME`;
 const noDatabase = () => { throw new Error("Database must not be reached"); };
-const routeWith = (publisherOf: () => Promise<CoinPublisher>) => createAdminQuantumMarkRoute(noDatabase, publisherOf);
+const routeWith = (publisherOf: () => Promise<CoinPublisher>, fromBlast = false) => createAdminQuantumMarkRoute(noDatabase, publisherOf, async () => fromBlast);
 const post = (body: unknown) => new Request(url, { method: "POST", headers, body: JSON.stringify(body) });
 
 test("a bad request never reaches the chain or the database", async () => {
@@ -29,6 +29,11 @@ test("a bad request never reaches the chain or the database", async () => {
   }
   assert.equal((await route(new Request(url, { method: "POST", body: "{}" }))).status, 415);
   assert.equal((await route(new Request(url, { method: "DELETE" }))).status, 405);
+});
+
+test("a coin launched on Blast is refused before the chain is asked", async () => {
+  const response = await routeWith(() => { throw new Error("Chain must not be reached"); }, true)(post({ target: coin, marked: true, reason: "Jose asked" }));
+  assert.equal(response.status, 409);
 });
 
 test("the chain's no, and its silence, change nothing", async () => {

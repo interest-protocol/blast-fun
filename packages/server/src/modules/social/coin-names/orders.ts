@@ -232,13 +232,13 @@ export async function claimCoinName(
   return { status: "held", order: coinNameRecordOf(row), created: true };
 }
 
-/** Stretches a hold to cover the window its payment can still execute in. False when the hold is gone. */
+/** Stretches a hold to cover the window its payment can still execute in. False when the hold is gone or its name was banned: nobody is asked to pay for it. */
 export async function extendCoinNameHold(orders: CoinNameOrders, id: string, until: Date, now: Date): Promise<boolean> {
   const { rows } = await orders.write<{ id: string }>(
     "mission_control_coin_name",
-    `UPDATE mission_control_coin_name
+    `UPDATE mission_control_coin_name mine
         SET holds_until = GREATEST(holds_until, $2::timestamptz), updated_at = $3::timestamptz
-      WHERE id = $1::uuid AND state = 'held'
+      WHERE id = $1::uuid AND state = 'held' AND NOT ${bannedSql("mine.name")}
       RETURNING id`,
     [id, until, now],
   );

@@ -8,6 +8,7 @@ a reason.
 - The next buyer pays the new price at once. Pages show it within about a minute
   (10 seconds in the backend's shared cache plus the edge's share window). A buyer
   whose screen still shows the old price is told that it changed before they sign.
+  A purchase already being made when the price changes keeps the price it began with.
 - An order keeps the price it was made at. Its `price_version` is `admin-<n>`,
   the nth price set here, or the date of the price list in the code.
 - A price never opens or closes a sale. That stays with the service's settings
@@ -22,3 +23,7 @@ and its last ten changes. `POST {product, amount, reason}` sets one; `product` i
 `coin_name` or `boost`. The price is one row per product in
 `mission_control_sale_price` (migration `0229_admin_controls`), and every change
 appends a `price.set` row to `social_operator_log` in the same transaction.
+
+The migration has to be on the database before the code: without its tables no
+name can be bought or settled. Rolling it back deletes the prices, the marks and
+the banned names set here, so pause sales and copy those rows first.

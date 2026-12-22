@@ -17,7 +17,8 @@ const BLAST = `0x${"cd".repeat(32)}::meme::MEME`;
 
 /** The route as the backend runs it (`blast_web`), and the one read every page shows the atom from, on both roles. */
 test("the admin website marks an outside coin quantum, takes it back, and never touches a Blast launch", { skip }, async () => {
-  const { url } = await freshTestDatabase();
+  const database = await freshTestDatabase();
+  const { url } = database;
   const admin = createPool(url, { max: 2 });
   const web = createRuntimePool(urlAs(url, "blast_web"), POOL, "quantum-web");
   const replica = createRuntimePool(urlAs(url, "blast_replica"), POOL, "quantum-replica");
@@ -48,6 +49,15 @@ test("the admin website marks an outside coin quantum, takes it back, and never 
       coins: [{ target: OUTSIDE, publish_digest: DIGEST, marked_by: "admin-console", marked_at_ms: null, note: "Jose: QCAT" }], truncated: false,
     });
 
+    // A Blast launch recorded only after its coin was marked keeps one row, its own.
+    await admin.query(`WITH account AS (INSERT INTO social_accounts (account_id) VALUES (gen_random_uuid()) RETURNING account_id)
+      INSERT INTO social_launch_drafts (draft_id, account_id, version, body, coin_type, published_launch_id, published_at, publication)
+      SELECT gen_random_uuid(), account_id, 1, '{}', $1, $2, now(), '{"postQuantum":{},"steps":{"publish_coin":{"digest":"own"}}}' FROM account`, [OUTSIDE, LAUNCH]);
+    const rowsOf = async () => (await web.query("SELECT publish_digest FROM social_post_quantum_launches WHERE coin_type = $1", [OUTSIDE])).rows;
+    assert.deepEqual(await rowsOf(), [{ publish_digest: "own" }]);
+    assert.equal((await mark(OUTSIDE, true, "try")).status, 409);
+    await admin.query("DELETE FROM social_launch_drafts");
+
     assert.equal((await mark(OUTSIDE, false, "Wrong coin")).body.changed, true);
     assert.deepEqual(await atoms(), [null, null]);
     const { rows } = await admin.query<{ action: string; reason: string }>("SELECT action, reason FROM social_operator_log ORDER BY acted_at");
@@ -58,5 +68,6 @@ test("the admin website marks an outside coin quantum, takes it back, and never 
     ]);
   } finally {
     await Promise.all([web.end(), replica.end(), admin.end()]);
+    await database.drop();
   }
 });

@@ -138,7 +138,7 @@ async function setBan(pool: Pool, body: Readonly<{ action: "ban" | "unban"; name
   if (banned && (isReservedCoinName(name) || !isCleanCoinName(name))) return invalid("Blast already blocks that name, so nobody can buy it.");
   const answer = await withTransaction(pool, (transaction) => changeBan(transaction, { name, banned, reason, now }), { label: `admin.coin_name_${body.action}` });
   if (answer === "in_use") return conflict("Someone has that name now. Remove it from the list of names, and ban it there.");
-  if (answer === "changed") recordMetric("admin.coin_name", { action: body.action, operator: "admin-console", name, reason });
+  if (answer === "changed") recordMetric("admin.coin_name", { action: body.action, operator: "admin-console", name });
   return publicJson({ name, banned, changed: answer === "changed" }, { headers: HEADERS });
 }
 

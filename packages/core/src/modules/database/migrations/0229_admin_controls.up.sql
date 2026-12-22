@@ -23,14 +23,18 @@ GRANT SELECT ON TABLE social_coin_quantum_proof TO blast_replica;
 
 -- Every read of the mark already goes through this view, so a marked coin shows
 -- it wherever a Blast launch does. Only a Blast launch has the two launch
--- columns: a reader that means launches filters on `published_launch_id`.
+-- columns: a reader that means launches filters on `published_launch_id`. A coin
+-- has one row: when Blast turns out to have launched it, the launch's own.
 CREATE OR REPLACE VIEW social_post_quantum_launches WITH (security_barrier) AS
 SELECT coin_type, published_launch_id, publication #>> '{steps,create_launch,digest}' AS launch_digest,
   publication #>> '{steps,publish_coin,digest}' AS publish_digest
 FROM social_launch_drafts
 WHERE published_launch_id IS NOT NULL AND publication ? 'postQuantum'
 UNION ALL
-SELECT coin_type, NULL, NULL, publish_digest FROM social_coin_quantum_proof;
+SELECT coin_type, NULL, NULL, publish_digest FROM social_coin_quantum_proof proof
+WHERE NOT EXISTS (
+  SELECT 1 FROM social_launch_drafts launch
+  WHERE launch.coin_type = proof.coin_type AND launch.published_launch_id IS NOT NULL AND launch.publication ? 'postQuantum');
 
 -- Today's price of each thing Blast sells, set from the admin website. No row
 -- means the price in the service's settings. Whole USDC for a name, whole SUI

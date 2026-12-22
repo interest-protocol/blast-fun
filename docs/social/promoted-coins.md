@@ -204,8 +204,8 @@ the withdrawal policy — a second check on bytes the server itself built.
 Three settings, in this order:
 
 1. Migrate, then deploy, and wait until every old instance is gone: older code
-   ignores the list of test buyers. `0219_promoted_coins` and `0228_boost_again`
-   have to be on the database Home reads, and Home's role has to be able to read
+   ignores the list of test buyers. `0219_promoted_coins`, `0228_boost_again` and
+   `0229_admin_controls` have to be on the database Home reads, and Home's role has to be able to read
    the table. To roll back, unset the treasury first.
 2. `BLAST_PROMOTED_SPOTS_READ=1` shows paid spots. Off, Home never reads the table.
    A read that fails costs the spots and nothing else: Home answers without them.
