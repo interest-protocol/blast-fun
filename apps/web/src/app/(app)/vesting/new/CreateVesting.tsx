@@ -10,7 +10,6 @@ import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { T1 } from "#web/components/blast-ui/motion-tokens.ts";
 import { instantFeedback, useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 import { useRouter } from "next/navigation";
-import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import clsx from "clsx";
@@ -412,17 +411,17 @@ export function CreateVesting({ initialCoin }: Readonly<{ initialCoin?: string }
 
 function CreationAction({ form }: Readonly<{ form: CreationForm }>) {
   const gate = useSignInGate();
-  if (form.wallet.viewer.sessionPending) return <KitButton disabled variant="primary" block size="xl"><SkeletonLine label="Restoring your session" /></KitButton>;
+  if (form.wallet.viewer.sessionPending) return <KitButton aria-busy disabled variant="primary" block size="xl"><SkeletonLine label="Restoring your session" /></KitButton>;
   if (!form.wallet.viewer.signedIn) return <KitButtonLink variant="primary" block size="xl" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Sign in</KitButtonLink>;
   return <KitButton
     variant="primary" block size="xl"
     id="vesting-review"
     disabled={form.preparing || form.checking || form.wallet.busy || (!!form.coin && !form.balance && !form.pending)}
+    loading={form.preparing}
+    loadingLabel="Preparing and simulating vesting"
     type="submit"
   >
-    <LoadingIndicator label="Preparing and simulating vesting" loading={form.preparing}>
-      {form.pending ? "Check transaction status" : form.error ? "Retry preparation" : "Review vesting"}
-    </LoadingIndicator>
+    {form.pending ? "Check transaction status" : form.error ? "Retry preparation" : "Review vesting"}
   </KitButton>;
 }
 

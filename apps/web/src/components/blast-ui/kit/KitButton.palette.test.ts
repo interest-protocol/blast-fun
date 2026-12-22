@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import { higher, rules, specificity, split } from "../../../../test/fixtures/css-cascade.ts";
+import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+
+installTestDom();
+const sheet = (name: string) => rules(readFileSync(new URL(name, import.meta.url), "utf8"));
+// The order BlastUiRoot loads them in: a tie goes to the later sheet.
+const SHEETS = [...sheet("../blast-ui.css"), ...sheet("./kit.css")].filter((rule) => /\.k-btn|data-header-sign-in/.test(rule.selector));
+const WIDTHS = { phone: "@media (max-width:760px)", desktop: "@media not all and (max-width:760px)" } as const;
+
+/** What a browser would paint: the heaviest matching rule, the later one on a tie. */
+function painted(width: keyof typeof WIDTHS, palette: string, attributes: string) {
+  document.body.innerHTML = `<div data-blast-ui data-applied-palette="${palette}"><button ${attributes}>Buy</button></div>`;
+  const button = document.querySelector("button")!;
+  const winner = (property: string) => {
+    const found = SHEETS.filter((rule) => rule.conditions.every((condition) => condition.replace(/:\s+/g, ":") === WIDTHS[width])).flatMap((rule) => {
+      const value = new RegExp(`(?:^|;)\\s*${property}\\s*:([^;]*)`).exec(rule.body)?.[1]?.trim();
+      if (!value) return [];
+      return split(rule.selector).filter((selector) => !selector.includes("::") && button.matches(selector)).map((selector) => ({ value, weight: specificity(selector) }));
+    });
+    return found.reduce<(typeof found)[number] | undefined>((best, next) => !best || higher(next.weight, best.weight) >= 0 ? next : best, undefined)?.value ?? "";
+  };
+  return { fill: winner("background"), text: winner("color") };
+}
+
+const ACCENT = { fill: "var(--home-accent)", text: "var(--home-on-accent)" };
+
+// The palette's accent outranked the kit's disabled grey, so an action nobody could press looked ready.
+for (const width of ["phone", "desktop"] as const) for (const palette of ["blast", "dracula"]) {
+  test(`a primary action that cannot be pressed is grey: ${width}, ${palette}`, () => {
+    const look = (attributes: string) => painted(width, palette, attributes);
+    assert.deepEqual(look('class="k-btn pri xl"'), ACCENT);
+    for (const blocked of ["disabled", 'aria-disabled="true"']) {
+      const { fill, text } = look(`class="k-btn pri xl" ${blocked}`);
+      assert.match(fill, /^var\(--c-fill/);
+      assert.match(text, /^var\(--c-muted/);
+    }
+    // Working, done, and Sign in while the session is read are not refusals.
+    assert.deepEqual(look('class="k-btn pri xl" disabled aria-disabled="true" aria-busy="true"'), ACCENT);
+    assert.deepEqual(look('class="k-btn pri xl is-ok" aria-disabled="true"'), ACCENT);
+    assert.deepEqual(look('class="k-btn pri sm" data-header-sign-in="" aria-disabled="true"'), ACCENT);
+  });
+}

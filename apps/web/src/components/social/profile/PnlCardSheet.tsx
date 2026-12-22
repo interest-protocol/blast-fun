@@ -42,7 +42,7 @@ function CardActions({ image, video, recording, sharing, status, share, shareOnX
 }>) {
   return <SheetCta className={styles.pnlCardActions}>
     {image ? <>
-      <KitButton variant="primary" disabled={sharing} onClick={shareOnX}>{sharing ? <LoadingIndicator label="Preparing your card link">Share on X</LoadingIndicator> : "Share on X"}</KitButton>
+      <KitButton variant="primary" loading={sharing} loadingLabel="Preparing your card link" onClick={shareOnX}>Share on X</KitButton>
       {video || recording ? <KitButtonLink variant="line" prefetch={false} download={image.file.name} href={image.url}>PNG</KitButtonLink> : null}
       <SaveActions file={video ?? image} recording={recording} sharing={sharing} share={share} />
     </> : status === FAILED ? <KitButton variant="line" onClick={retry}>Retry card</KitButton> : null}
