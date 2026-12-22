@@ -30,9 +30,9 @@ test("Telegram reserves the account details and action without offering a connec
 
 test("the pending wallet reserves its trading record and trades without account actions or follower counts", () => {
   const html = renderToStaticMarkup(<WalletLoading />);
-  const selected = JSDOM.fragment(html).querySelector('[aria-label="PnL period"] [aria-checked="true"]');
-  assert.equal(selected?.textContent, "1M");
-  assert.match(html, /Loading wallet PnL/);
+  const page = JSDOM.fragment(html);
+  assert.equal(page.querySelector('[aria-label="PnL range"] [aria-checked="true"]')?.textContent, "1M");
+  assert.equal(page.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Trades");
   assert.match(html, /Loading trades/);
   assert.match(html, /<article inert="" aria-busy="true"/);
   assert.doesNotMatch(html, /followers|following|retry status|edit profile|0 trades/i);
@@ -67,24 +67,22 @@ test("profile loading preserves the destination's own and other-account headers 
   // Keep the real destinations in place, but prevent interaction until the session resolves.
   assert.ok(own.querySelector('article[aria-busy="true"][inert]'));
   assert.deepEqual(labels(own, "button:not([role=tab])"), [
-    // One Share control: no separate copy-link icon beside it (2026-12-19).
-    "View as public", "Share", "Profile actions", "Edit", "Share",
-    // The record card keeps its controls while it loads, so nothing shifts when the figures arrive.
-    "What this PnL counts", "1W", "1M", "All", "PnL card",
+    // The thesis is not known yet, so nothing asks you to write one.
+    "Edit", "Share", "Preview",
+    // The card and the list keep their controls while they load, so nothing moves when the figures arrive.
+    "PnL card", "1W", "1M", "All", "Open", "Closed",
   ]);
   const phone = 'nav[aria-label="Profile navigation"]';
   assert.deepEqual(labels(own, phone + " a"), ["Profile", "Activity", "Rewards", "Settings"]);
   assert.deepEqual(labels(own, phone + ' [aria-current="location"]'), ["Profile"]);
   assert.equal(own.querySelector("#phone-activity")?.getAttribute("href"), "#history");
   assert.equal(other.querySelector(phone), null);
-  // Only the owner has Orders. Keep each destination stable as the session resolves.
-  for (const [page, active] of [[own, "Positions"], [other, "Trades"]] as const) {
-    assert.deepEqual(labels(page, '[role="tab"]'), page === own
-      ? ["Positions", "Trades", "Orders", "Cards", "Launches", "Calls"]
-      : ["Positions", "Trades", "Cards", "Launches", "Calls"]);
-    assert.deepEqual(labels(page, '[role="tab"][aria-selected="true"]'), [active]);
-    const pending = active === "Positions" ? "Loading positions" : "Loading sales";
-    assert.ok(page.querySelector(`[role="tabpanel"] [aria-label="${pending}"]`));
+  // Everyone's page opens on what they hold. Only the owner has Orders, last, so no other tab moves.
+  for (const page of [own, other]) {
+    const shared = ["Positions", "Trades", "Launches", "Calls"];
+    assert.deepEqual(labels(page, '[role="tab"]'), page === own ? [...shared, "Orders"] : shared);
+    assert.deepEqual(labels(page, '[role="tab"][aria-selected="true"]'), ["Positions"]);
+    assert.ok(page.querySelector('[role="tabpanel"] [aria-label="Loading positions"]'));
   }
   const menu = 'nav[aria-label="Account"]';
   assert.deepEqual(labels(own, menu + " a"), ["Profile", "History", "Presales", "Theses", "Claims", "Vesting", "Invites", "Settings"]);

@@ -41,8 +41,22 @@ export function useCardSell(name: string, control: QuickSellControl | undefined,
   </KitButton>;
 }
 
-export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, slippagePct, out, compact, card, belowQuote }: QuickSellControl & Readonly<{
+/** What the sale is held to: the wallet it leaves, the coin it pays, and how far the price may move. */
+function sellTerms({ from, out, slippagePct }: Readonly<{ from?: string; out?: PayCoin; slippagePct?: number }>) {
+  const slippage = slippagePct === undefined ? undefined : `${slippagePct}%`;
+  return [
+    from && { label: "From", value: from, said: `From ${from}` },
+    slippage && out && { label: "Payout", value: out, said: `To ${out}` },
+    slippage && { label: "Max slippage", value: slippage, said: `${slippage} max slippage` },
+  ].filter((term) => typeof term === "object");
+}
+
+export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, slippagePct, out, compact, card, belowQuote, from, size = "sm" }: QuickSellControl & Readonly<{
   name: string;
+  /** The wallet it sells from and what that holds, where the row adds up several. */
+  from?: string;
+  /** `md` beside another full action, as in a position's sheet. */
+  size?: "sm" | "md";
   compact?: boolean;
   /** Lane rows place the quote directly over this button. */
   belowQuote?: boolean;
@@ -50,7 +64,8 @@ export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, sl
   card?: boolean;
 }>) {
   const label = `Sell ${name}`;
-  const terms = slippagePct === undefined ? undefined : `${out ? `To ${out} · ` : ""}${slippagePct}% max slippage`;
+  const terms = sellTerms({ from, out, slippagePct });
+  const said = terms.map((term) => term.said).join(" · ");
   return (
     <BlastMenu
       anchored
@@ -68,7 +83,7 @@ export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, sl
           title={disabledReason}
           disabled={busy || disabled}
           render={(
-            <KitButton className={styles.sellTrigger} data-card={card || undefined} data-compact={compact || undefined} size={compact ? "xs" : "sm"}
+            <KitButton className={styles.sellTrigger} data-card={card || undefined} data-compact={compact || undefined} size={compact ? "xs" : size}
               status={busy ? "busy" : undefined} variant={compact ? "default" : "line"}>
               <span className={styles.sellLabel}>Sell</span>
             </KitButton>
@@ -76,14 +91,13 @@ export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, sl
         />
       )}
     >
-      {terms ? (
+      {terms.length ? (
         <div aria-hidden="true" className={styles.sellTerms}>
-          {out ? <div><span>Payout</span><strong>{out}</strong></div> : null}
-          <div><span>Max slippage</span><strong>{slippagePct}%</strong></div>
+          {terms.map((term) => <div key={term.label}><span>{term.label}</span><strong>{term.value}</strong></div>)}
         </div>
       ) : null}
       {SELL_PRESETS.map((pct) => (
-        <BlastMenuItem aria-label={`Sell ${shareOf(pct, name)}${terms ? `. ${terms}.` : ""}`} className={clsx(kitSlots.menuItem, styles.sellPreset)} key={pct} onClick={() => onSell(pct)}>
+        <BlastMenuItem aria-label={`Sell ${shareOf(pct, name)}${said ? `. ${said}.` : ""}`} className={clsx(kitSlots.menuItem, styles.sellPreset)} key={pct} onClick={() => onSell(pct)}>
           {pct === 100 ? "Max" : `${pct}%`}
         </BlastMenuItem>
       ))}

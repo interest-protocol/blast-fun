@@ -1,236 +1,183 @@
 "use client";
 
-import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { PnlCardDialog } from "#web/components/blast-ui/blocks/profile/pnl-card-dialog.ts";
-
-import { CopyButton, CopyGlyph, CopyLabel, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
-import { copyProfileLink, type ShareOutcome } from "#web/components/social/profile/share-profile.tsx";
-import { personName } from "@blast/core/web/format.ts";
+import { lazy, use } from "react";
 import clsx from "clsx";
-import { lazy, use, useState, type ReactNode } from "react";
 
+import { personName } from "@blast/core/web/format.ts";
+import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { HoverTip } from "#web/components/blast-ui/kit/HoverTip.tsx";
 import hoverTipStyles from "#web/components/blast-ui/kit/HoverTip.module.css";
 import { VERIFIED_CHECK_PATH } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
-import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
-import { DotsIcon, EyeIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
-import { PenIcon, ShareIcon } from "#web/components/blast-ui/blocks/profile/identity-actions.tsx";
-import { ProfileBoard, ProfileIdentity, ProfileMenu, ProfilePhoneMenu } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { ProfileCrewCard } from "#web/components/social/profile/ProfileCrewCard.tsx";
-import { ProfileTools } from "./ProfileTools.tsx";
-import { openProfileTool, useProfileTool } from "#web/components/social/profile/profile-tool.ts";
-import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
-import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
-import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
-
-import { WarmAccountSettingsContext } from "#web/components/social/settings/use-account-settings-sync.ts";
-import type { PositionPortfolio } from "./ProfilePositions.tsx";
-import { useMutuals } from "#web/components/social/profile/use-profile-data.ts";
-import { mutualsLine } from "#web/components/social/profile/profile-model.ts";
-import { ProfileConnectionCounts } from "./ProfileConnectionCounts";
-import { ProfileFollow } from "./ProfileFollow.tsx";
-import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
-import { ProfileTabs, type ProfileHoldings } from "./ProfileTabs";
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
+import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { CopyLabel, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
+import { PencilIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { PnlCardDialog } from "#web/components/blast-ui/blocks/profile/pnl-card-dialog.ts";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
-import type { Loadable, usePeriodPnl } from "#web/components/social/profile/use-profile-data.ts";
+import { ProfileBoard, ProfileIdentity, ProfileMenu, ProfilePhoneMenu } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { ProfileLinks } from "#web/components/blast-ui/blocks/profile/ProfileLinks.tsx";
+import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
+import { EDIT_PROFILE_BUTTON, type ProfileEditField } from "#web/components/social/profile/edit-profile.ts";
+import { ProfileCrewCard } from "#web/components/social/profile/ProfileCrewCard.tsx";
+import { mutualsLine } from "#web/components/social/profile/profile-model.ts";
+import { openProfileTool, useProfileTool } from "#web/components/social/profile/profile-tool.ts";
+import type { ShareOutcome } from "#web/components/social/profile/share-profile.tsx";
+import { useMutuals } from "#web/components/social/profile/use-profile-data.ts";
+import { WarmAccountSettingsContext } from "#web/components/social/settings/use-account-settings-sync.ts";
+import { ProfileConnectionCounts } from "./ProfileConnectionCounts.tsx";
+import { ProfileFollow } from "./ProfileFollow.tsx";
+import { ProfileTabs } from "./ProfileTabs.tsx";
+import { ProfileTools } from "./ProfileTools.tsx";
+import type { OwnPortfolio, ProfileRead } from "./use-profile-read.ts";
+import type { ProfileWallets } from "./use-profile-wallets.ts";
+import { WalletChoice } from "./WalletChoice.tsx";
 
 /** A Share press: `sheet` offers the device's share sheet; the answer says whether the link was copied instead. */
 export type ShareAction = (sheet: boolean) => ShareOutcome | Promise<ShareOutcome> | void;
+
+/** Opens Edit profile, at one of its fields when the press was about that one. */
+export type EditAction = (field?: ProfileEditField) => void;
 
 const CardSheet = lazy(() => import("#web/components/social/profile/PnlCardSheet.tsx"));
 
 export type ProfileScreenProfile = Omit<SocialProfile, "as_of">;
 
 export type ProfileScreenData = Readonly<{
-  preview?: boolean;
-  onPreview?: () => void;
   /** The viewer owns this profile (browser only). */
   own: boolean;
-  /** Another account's opt-in public portfolio; `none` on one's own profile, which reads its own. */
-  publicPortfolio?: Loadable<SocialPortfolio>;
-  pnl?: Loadable<SocialPnl>;
-  period?: ReturnType<typeof usePeriodPnl>;
-  walletPnl?: Loadable<SocialPnl>;
-  retryPnl?: () => void;
-  retryPublic?: () => void;
+  /** Your page as others see it. */
+  preview?: boolean;
+  /** Opens that view from your page, and leaves it from there. */
+  onPreview?: () => void;
+  wallets: ProfileWallets;
+  /** The record and the holdings of the wallets shown. */
+  read: ProfileRead;
   /** What is owed and not yet claimed, in dollars; null when nothing is owed or it cannot be read. */
   claimable?: string | null;
   subcent?: number;
-  ownerPortfolio?: PositionPortfolio;
+  /** The header wallet, which can sell. */
+  portfolio?: OwnPortfolio & Readonly<{ positionOwner?: string | null }>;
   hidden?: boolean;
-  /** Whether this device may trade: Sell is off without it. */
-  trading?: boolean;
 }>;
 
-/**
- * One Share control: the share sheet where the device has one, otherwise the link on the clipboard, confirmed in place
- * ("Link copied", its width held from the start so nothing moves).
- */
-function ShareButton({ onShare, variant }: Readonly<{ onShare: ShareAction; variant: "text" | "line" }>) {
-  // The phone's text button opens the share sheet; the desktop's line button copies the link.
-  const { copied, copy } = useCopy(async () => await onShare(variant === "text") === "copied", "Copying is blocked here. Copy the address from the bar.");
+/** Share: the phone's own share sheet, otherwise the link on the clipboard, confirmed in place. */
+function ShareButton({ onShare }: Readonly<{ onShare: ShareAction }>) {
+  const phone = usePhoneLayout();
+  const { copied, copy } = useCopy(async () => await onShare(phone) === "copied", "Copying is blocked here. Copy the address from the bar.");
   return <>
-    <KitButton aria-label={copied ? "Link copied" : "Share"} className={clsx(toolbar.action, styles.share)} icon={<CopyGlyph copied={copied} icon={<ShareIcon />} />} onClick={() => void copy()} size="sm" variant={variant}>
-      <CopyLabel center copied={copied} done="Link copied">Share</CopyLabel>
+    <KitButton aria-label={copied ? "Link copied" : "Share"} className={toolbar.action} onClick={() => void copy()} size="lg" variant="line">
+      <CopyLabel center copied={copied} done="Copied">Share</CopyLabel>
     </KitButton>
     <CopyStatus copied={copied} />
   </>;
 }
 
-/** Your own card acts on itself; on someone else's, Follow takes Edit's place. */
+/** Your own page acts on itself; on someone else's, Follow leads. */
 function Actions({ preview, own, callsign, onEdit, onShare, onPreview }: Readonly<{
   onPreview?: () => void;
   preview?: boolean;
   own: boolean;
   callsign: string;
-  onEdit: () => void;
+  onEdit: EditAction;
   onShare: ShareAction;
 }>) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      {own ? <div className={styles.phoneActions}>
-        <ShareButton onShare={onShare} variant="text" />
-        <KitPopover open={open} onOpenChange={setOpen}>
-          <KitPopoverTrigger className={clsx(styles.more, toolbar.action)} aria-label="Profile actions"><DotsIcon /></KitPopoverTrigger>
-          <KitPopoverPanel title="Profile actions">
-            <div className={styles.moreActions}>
-              <KitButton start icon={<PenIcon />} variant="text" onClick={() => { setOpen(false); onEdit(); }}>Edit profile</KitButton>
-              {onPreview ? <KitButton start icon={<EyeIcon />} variant="text" onClick={() => { setOpen(false); onPreview(); }}>View as public</KitButton> : null}
-              <CopyButton label="Copy profile link" onCopy={() => copyProfileLink(callsign)} size="md">Copy profile link</CopyButton>
-            </div>
-          </KitPopoverPanel>
-        </KitPopover>
-      </div> : null}
-      {own
-        ? <KitButton className={toolbar.action} aria-label="Edit profile" icon={<PenIcon />} onClick={onEdit} size="sm" variant="line">Edit</KitButton>
-        : preview ? <KitButton size="sm" variant="line" className={clsx(toolbar.action, styles.exit)} onClick={onPreview}>Exit preview</KitButton>
-        : <ProfileFollow callsign={callsign} />}
-      <ShareButton onShare={onShare} variant="line" />
-    </>
-  );
+  return <>
+    {own ? <KitButton aria-label="Edit profile" className={toolbar.action} id={EDIT_PROFILE_BUTTON} onClick={() => onEdit()} size="lg" variant="line">Edit</KitButton>
+      : preview ? <KitButton className={toolbar.action} data-main="" onClick={onPreview} size="lg" variant="line">Exit preview</KitButton>
+      : <ProfileFollow callsign={callsign} size="lg" />}
+    <ShareButton onShare={onShare} />
+    {own ? <KitButton className={toolbar.action} onClick={onPreview} size="lg" title="See your page as others do" variant="line">Preview</KitButton> : null}
+  </>;
 }
 
-/** Their X account, beside the handle. */
-function XLink({ handle }: Readonly<{ handle: string }>) {
-  return (
-    <a aria-label={`@${handle} on X (opens in a new tab)`} href={`https://x.com/${encodeURIComponent(handle)}`} rel="noopener noreferrer" target="_blank">
-      <XLogo />
-    </a>
-  );
+/** Where else to find them. Yours offers the ones you can add until you add one. */
+function linksOf({ x_handle, links }: ProfileScreenProfile, own: boolean, onEdit: EditAction) {
+  const add = own && !links;
+  return x_handle || links || add ? <>
+    <ProfileLinks links={links} x={x_handle} />
+    {add ? <KitButton icon={<PlusIcon />} onClick={() => onEdit("links")} size="sm" variant="line">Add links</KitButton> : null}
+  </> : null;
 }
 
+/** Who they and you both follow. */
 function Mutuals({ callsign }: Readonly<{ callsign: string }>) {
   const result = useMutuals(callsign, false);
   return result.status === "ready" ? mutualsLine(result.value) : null;
 }
 
-/** Visitors see mutual follows; the owner sees none. */
-function ActivityStatus({ own, profile }: Readonly<{ own: boolean; profile: ProfileScreenProfile }>) {
-  return own ? null : <Mutuals callsign={profile.callsign} />;
+/** Their thesis, in their words. Yours is one press away until you write it, once we know you have none. */
+function thesisOf({ bio }: ProfileScreenProfile, own: boolean, loading: boolean, onEdit: EditAction) {
+  if (bio) return bio;
+  if (own && loading && bio === undefined) return <SkeletonText>One or two short lines on what you buy, and why</SkeletonText>;
+  return own ? <KitButton icon={<PencilIcon />} onClick={() => onEdit("bio")} size="sm" variant="line">Add your thesis</KitButton> : null;
 }
 
-function ProfileStats({ own, loading, preview, profile, onPreview }: Readonly<{
-  own: boolean; loading: boolean; preview?: boolean; profile: ProfileScreenProfile; onPreview?: () => void;
+function Identity({ data, tool, loading, onEdit, onShare, profile }: Readonly<{
+  data: ProfileScreenData; tool: ReturnType<typeof useProfileTool>; loading: boolean; onEdit: EditAction; onShare: ShareAction; profile: ProfileScreenProfile;
 }>) {
-  return <>
-    <ProfileConnectionCounts inline profile={profile} />
-    {loading || preview ? null : <ActivityStatus own={own} profile={profile} />}
-    {own && (loading || onPreview) ? <KitButton className={styles.desktopPreview} size="sm" variant="text" icon={<EyeIcon />} onClick={onPreview}>View as public</KitButton> : null}
-  </>;
-}
-
-function Identity({ preview, onPreview, tool, loading, onEdit, onShare, own, profile }: Readonly<{
-  preview?: boolean; onPreview?: () => void; tool: ReturnType<typeof useProfileTool>; loading: boolean; onEdit: () => void; onShare: ShareAction; own: boolean; profile: ProfileScreenProfile;
-}>) {
+  const { own, preview, onPreview, wallets, hidden = false } = data;
+  const { callsign } = profile;
   const warm = use(WarmAccountSettingsContext);
   const squatting = isUnverifiedAnsem(profile);
   const name = personName(profile);
-  return (
-      <ProfileIdentity
-        actions={<Actions onPreview={onPreview} preview={preview} callsign={profile.callsign} onEdit={onEdit} onShare={onShare} own={own} />}
-        avatar={<AvatarBall decorative name={name || profile.callsign} size="xl" src={profile.avatar_url} toneKey={profile.callsign} />}
-        bio={profile.bio}
-        doors={own ? <ProfileMenu callsign={profile.callsign} current={tool} onOpen={openProfileTool} warm={warm} /> : null}
-        handle={profile.callsign}
-        mark={profile.verified && !squatting ? <AccountCheck /> : null}
-        name={loading ? name || "…" : name}
-        stats={<ProfileStats own={own} loading={loading} preview={preview} profile={profile} onPreview={onPreview} />}
-        tag={!loading && squatting ? <Tag>Unverified</Tag> : null}
-        x={profile.x_handle ? <XLink handle={profile.x_handle} /> : null}
-      />
-  );
+  return <ProfileIdentity
+    actions={<Actions onPreview={onPreview} preview={preview} callsign={callsign} onEdit={onEdit} onShare={onShare} own={own} />}
+    avatar={<AvatarBall decorative name={name || callsign} size="xl" src={profile.avatar_url} toneKey={callsign} />}
+    doors={own ? <ProfileMenu callsign={callsign} current={tool} onOpen={openProfileTool} warm={warm} /> : null}
+    handle={callsign}
+    links={linksOf(profile, own, onEdit)}
+    mark={profile.verified && !squatting ? <AccountCheck /> : null}
+    name={loading ? name || "…" : name}
+    stats={<>
+      <ProfileConnectionCounts inline profile={profile} />
+      {loading || own || preview ? null : <Mutuals callsign={callsign} />}
+    </>}
+    tag={loading ? null : <>
+      {squatting ? <Tag>Unverified</Tag> : null}
+      <ProfileCrewCard callsign={callsign} own={own} />
+    </>}
+    thesis={thesisOf(profile, own, loading, onEdit)}
+    wallets={<WalletChoice hidden={hidden} wallets={wallets} />}
+  />;
 }
 
-function holdingsFor(profile: ProfileScreenProfile, data: ProfileScreenData, pnl: Loadable<SocialPnl>): ProfileHoldings | null {
-  if (data.own) return { kind: "own", portfolio: data.ownerPortfolio, pnl: data.walletPnl ?? pnl, callsign: profile.callsign };
-  return { kind: "public", retry: data.retryPublic, hidden: data.hidden, name: personName(profile), portfolio: data.publicPortfolio ?? { status: "none" } };
-}
-
-export function ProfileScreen({
-  profile,
-  data,
-  nowMs,
-  onEdit,
-  onShare,
-  sheet,
-  loading = false,
-}: Readonly<{
+/**
+ * A profile, in the order a trader asks: how much they made, on what, and what they hold now.
+ * Yours and anyone else's are one layout; a menu page of yours takes the place of the figures.
+ */
+export function ProfileScreen({ profile, data, nowMs, onEdit, onShare, loading = false }: Readonly<{
   profile: ProfileScreenProfile;
   data: ProfileScreenData;
   nowMs: number;
-  onEdit: () => void;
+  onEdit: EditAction;
   onShare: ShareAction;
-  sheet?: ReactNode;
   loading?: boolean;
 }>) {
-  const { own } = data;
-  const name = personName(profile);
+  const { own, portfolio, read, wallets, hidden = false } = data;
+  const { callsign } = profile;
   const tool = useProfileTool(own && !loading);
   const warm = use(WarmAccountSettingsContext);
-  // `sheet` (the profile editor) arrives keyed by call sign too. Keys share this parent, so the
-  // crew card carries its own prefix: a shared key left stale copies of the row on each tool switch.
-  return (
-    <ProfileBoard phoneMenu={own ? <ProfilePhoneMenu callsign={profile.callsign} current={tool} onOpen={openProfileTool} warm={warm} /> : null} busy={loading} coverUrl={profile.cover_url} identity={<Identity preview={data.preview} onPreview={data.onPreview} tool={tool} loading={loading} onEdit={onEdit} onShare={onShare} own={own} profile={profile} />} label={loading ? "Loading profile" : own ? "Your profile" : `${name}'s profile`}>
-      {own && !loading && !tool ? <ProfileCrewCard key={`crew-card:${profile.callsign}`} callsign={profile.callsign} own={own} /> : null}
-      {tool ? <ProfileTools tool={tool} nowMs={nowMs} callsign={profile.callsign} address={data.ownerPortfolio?.address} /> : null}
-      <ProfileOverview profile={profile} data={data} nowMs={nowMs} loading={loading} concealed={!!tool} />
-      {sheet}
-    </ProfileBoard>
-  );
-}
-
-function ProfileOverview({ profile, data, nowMs, loading, concealed }: Readonly<{
-  profile: ProfileScreenProfile;
-  data: ProfileScreenData;
-  nowMs: number;
-  loading: boolean;
-  concealed: boolean;
-}>) {
-  const { own, hidden = false, pnl = { status: "none" } } = data;
-  return (
-  <PnlCardDialog value={props => <CardSheet {...props} avatar={props.card.address ? null : profile.avatar_url} publicOnly={!!props.card.address || !own || !!data.preview} />}>
-    <div hidden={concealed} className={styles.overview}>
-      <ProfileTabs
-        key={profile.callsign}
-        callsign={profile.callsign}
-        crewCard={!own && !loading ? <ProfileCrewCard callsign={profile.callsign} own={false} /> : null}
-        publicTrading={!profile.private && profile.portfolio_public}
-        record={(snapshot, pinned) => <ProfileRecordCard onClaim={openProfileTool} period={pinned ?? data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={snapshot} retry={data.retryPnl} />}
-        period={data.period}
-        trades={{ pnl, hidden, avatar: profile.avatar_url }}
-        preview={data.preview}
-        holdings={holdingsFor(profile, data, pnl)}
-        loading={loading}
-        nowMs={nowMs}
-        own={own}
-      />
-    </div>
-  </PnlCardDialog>
-  );
+  return <ProfileBoard
+    busy={loading}
+    coverUrl={profile.cover_url}
+    identity={<Identity data={data} tool={tool} loading={loading} onEdit={onEdit} onShare={onShare} profile={profile} />}
+    label={loading ? "Loading profile" : own ? "Your profile" : `${personName(profile)}'s profile`}
+    phoneMenu={own ? <ProfilePhoneMenu callsign={callsign} current={tool} onOpen={openProfileTool} warm={warm} /> : null}
+  >
+    {tool ? <ProfileTools tool={tool} nowMs={nowMs} callsign={callsign} address={portfolio?.address} /> : null}
+    <PnlCardDialog value={props => <CardSheet {...props} avatar={props.card.address ? null : profile.avatar_url} publicOnly={!!props.card.address || !own || !!data.preview} />}>
+      <div hidden={!!tool} className={styles.overview}>
+        <ProfileRecordCard callsign={callsign} claimable={data.claimable} hidden={hidden} onClaim={openProfileTool} period={read.period}
+          pnl={read.pnl} retry={read.retry} subcent={data.subcent} wallet={!!wallets.selected} withheld={read.withheld} worth={read.worth} />
+        <ProfileTabs key={callsign + (portfolio?.positionOwner ?? "")} callsign={callsign} hidden={hidden} loading={loading} nowMs={nowMs} own={own}
+          portfolio={portfolio} read={read} wallets={wallets} />
+      </div>
+    </PnlCardDialog>
+  </ProfileBoard>;
 }
 
 /**

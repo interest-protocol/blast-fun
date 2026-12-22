@@ -24,6 +24,11 @@ export function pnlFigure(value: string | null, hidden = false, compact = false)
   return { text: `${sign}$${dollars}`, tone: amount.n === 0n ? null : negative ? "down" : "up" };
 }
 
+/** A result in a list row: cents while it is small, short from $10K ("+$84.2K"). */
+export function rowFigure(value: string | null, hidden = false) {
+  return pnlFigure(value, hidden, value !== null && Math.abs(Number(value)) >= 10_000);
+}
+
 /** Signed cents strings ("-0.03") added exactly. */
 function addCents(values: readonly string[]): string {
   const cents = values.reduce((total, value) => total + BigInt(value.replace(".", "")), 0n);

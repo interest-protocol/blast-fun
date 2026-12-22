@@ -90,9 +90,9 @@ export function LikedCoin({ symbol, artwork }: Pick<HistoryLike, "symbol" | "art
   </span>;
 }
 
-/** What happened, in one word, and its colour: buys and rewards add, sells and sends take away. */
+/** What happened, in one word, and its colour: buys and rewards add, sells and sends take away, and what was claimed has its own. */
 const SIDES = {
-  trade_buy: ["Buy", "up"], trade_sell: ["Sell", "down"], presale_commit: ["Commit", null], presale_claim: ["Claim", null],
+  trade_buy: ["Bought", "up"], trade_sell: ["Sold", "down"], presale_commit: ["Committed", null], presale_claim: ["Claimed", "claim"],
   transfer_in: ["Received", "up"], transfer_out: ["Sent", "down"], reward_paid: ["Reward", "up"],
 } as const;
 
@@ -191,7 +191,7 @@ export function HistorySkeleton({ label = "Reading history", count = 8 }: Readon
               <SkeletonBox className={styles.tileSkeleton} />
               <span className={styles.name}>
                 <b><SkeletonText>COIN</SkeletonText></b>
-                <span className={styles.meta}><SkeletonText>19h</SkeletonText><span className={styles.side}><SkeletonText>Buy</SkeletonText></span></span>
+                <span className={styles.meta}><SkeletonText>19h</SkeletonText><span className={styles.side}><SkeletonText>Bought</SkeletonText></span></span>
               </span>
             </span>
             <span className={styles.amount}><SkeletonText>5.72M</SkeletonText></span>

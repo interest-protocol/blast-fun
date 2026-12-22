@@ -1,34 +1,47 @@
+import Link from "next/link";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { ActivityError, EmptyActivity, ProfileBoard, ProfileMenu, ProfilePhoneMenu, ProfileIdentity, ProfileRecord, ProfileClaimRow, ProfileSections, ProfilePositionHead, ProfilePositionRow, ProfileListEnd, ProfileListNote, ProfileSectionTitle } from "./ProfileBoard.tsx";
+import { ActivityError, EmptyActivity, ProfileBoard, ProfileMenu, ProfilePhoneMenu, ProfileIdentity, ProfileRecord, RecordBest } from "./ProfileBoard.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
+import type { KitExample } from "../../kit/catalog/example.ts";
 import { AvatarBall } from "../../kit/AvatarBall.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { EyeIcon } from "../../Icons.tsx";
-import { PenIcon, ShareIcon } from "./identity-actions.tsx";
-
+import { Tile } from "../../kit/Tile.tsx";
 import { EXAMPLE_AVATAR } from "../home/example-avatar.ts";
+import { large } from "./example-pnl.ts";
+import { ExamplePositions } from "./PositionList.example.client.tsx";
+import { ProfileLinks } from "./ProfileLinks.tsx";
+import { wide } from "./PositionList.example.tsx";
+import { ExampleWallets } from "./ProfileWallets.example.client.tsx";
+import { ExampleRecord } from "./ProfileRecordCard.example.client.tsx";
 
 const WALLET = `0x${"3c".repeat(32)}`;
 const avatar = <AvatarBall decorative name="Kai" size="xl" toneKey="kai" />;
-const share = <KitButton icon={<ShareIcon />} className={toolbar.action} size="sm" variant="line">Share</KitButton>;
-const owner = <ProfileIdentity avatar={avatar} handle="kai" name="Kai" bio="Early on Sui" stats={<>128 followers · 12 following<span>Portfolio public</span><KitButton size="sm" variant="text" icon={<EyeIcon />}>View as public</KitButton></>}
-  actions={<><KitButton icon={<PenIcon />} className={toolbar.action} size="sm" variant="line">Edit</KitButton>{share}</>}
-  doors={<ProfileMenu callsign="kai" current={null} />} />;
-const gain = <ProfileRecord label="Trading PnL" amount="+$18.40" tone="up" second="Realized +$21.00 · Unrealized −$2.60"
-  claim={<ProfileClaimRow total="$32.00" action={<KitButton size="sm">Claims</KitButton>} />} />;
-const holding = <ProfilePositionRow coin={{ key: "kite", symbol: "KITE", name: "Kite", amount: "20 KITE", value: "$52.80", gain: null, gainMissing: { note: "The purchase cost is unknown." } }} coinType={`0x${"4b".repeat(32)}::kite::KITE`} holding="20 KITE" verified />;
-import type { KitExample } from "../../kit/catalog/example.ts";
+const button = (label: string) => <KitButton className={toolbar.action} size="lg" variant="line">{label}</KitButton>;
+const stats = <><Link href="/crew/kai/followers"><b>128</b> followers</Link><Link href="/crew/kai/following"><b>12</b> following</Link></>;
+const x = <ProfileLinks x="kai_trades" />;
+const everywhere = <ProfileLinks links={{ telegram: "kai_moreno", youtube: "@kai", pump: "kai", fomo: "kai" }} x="kai_trades" />;
+const thesis = "Launchpad coins under $1M with real holders. I hold winners and cut fast.";
+const own = { avatar, handle: "kai", name: "Kai", links: everywhere, stats, thesis,
+  actions: <>{button("Edit")}{button("Share")}{button("Preview")}</>, doors: <ProfileMenu callsign="kai" current={null} /> };
+const owner = <ProfileIdentity {...own} wallets={<ExampleWallets count={7} />} />;
+const visit = <><KitButton data-main="" size="lg" variant="primary">Follow</KitButton>{button("Share")}</>;
+const best = <RecordBest trades={[
+  { key: "kite", symbol: "KITE", mark: <Tile decorative size="xs" symbol="KITE" toneKey="kite" />, text: "+$12.00", tone: "up" },
+  { key: "nova", symbol: "NOVA", mark: <Tile decorative size="xs" symbol="NOVA" toneKey="nova" />, text: "−$30.40", tone: "down" },
+]} />;
+const phoneMenu = <ProfilePhoneMenu callsign="kai" current={null} />;
 
 const examples: KitExample[] = [
-  { id: "profile-board-owner", title: "Owner with a claim", frame: "both", height: 1100, render: () => <ProfileBoard label="Your profile" phoneMenu={<ProfilePhoneMenu callsign="kai" current={null} />} identity={owner}>{gain}<ProfileSections tabs="Portfolio" filter="Active wallet" /><div><ProfilePositionHead />{holding}<ProfileListEnd>One position</ProfileListEnd></div></ProfileBoard> },
-  { id: "profile-board-cover", title: "Owner with a custom cover", frame: "both", height: 1100, render: () => <ProfileBoard label="Your profile" phoneMenu={<ProfilePhoneMenu callsign="kai" current={null} />} identity={owner} coverUrl={EXAMPLE_AVATAR}>{gain}</ProfileBoard> },
-  { id: "profile-board-visitor", title: "Public visitor", frame: "both", height: 620, render: () => <ProfileBoard label="Kai" identity={<ProfileIdentity avatar={avatar} handle="kai" name="Kai" actions={share} />}><ProfileRecord label="Trading PnL" amount="−$18.40" tone="down" /><ActivityError title="Launches could not load" /></ProfileBoard> },
+  { id: "profile-board-owner", title: "Your page: many wallets, a thesis and positions", frame: "both", height: 1100, render: () => <ProfileBoard label="Your profile" phoneMenu={phoneMenu} identity={owner}><ExampleRecord claimable={null} record={large} /><ExamplePositions closed={large.assets} coins={wide} opens /></ProfileBoard> },
+  { id: "profile-board-cover", title: "Your page with a cover and a claim", frame: "both", height: 1100, render: () => <ProfileBoard label="Your profile" phoneMenu={phoneMenu} identity={owner} coverUrl={EXAMPLE_AVATAR}><ExampleRecord /></ProfileBoard> },
+  { id: "profile-board-new", title: "Your page before the first trade", frame: "both", height: 1100, render: () => <ProfileBoard label="Your profile" phoneMenu={phoneMenu} identity={<ProfileIdentity {...own} links={null} thesis={<KitButton size="sm" variant="text">Add your thesis</KitButton>} wallets={<ExampleWallets count={1} />} />}><ExampleRecord claimable={null} record={{ ...large, assets: [], totals: { total_usd: null, realized_usd: null, unrealized_usd: null } }} /><ExamplePositions coins={[]} /></ProfileBoard> },
+  { id: "profile-board-visitor", title: "Public visitor", frame: "both", height: 620, render: () => <ProfileBoard label="Kai" identity={<ProfileIdentity avatar={avatar} handle="kai" name="Kai" thesis={thesis} links={x} stats={stats} actions={visit} wallets={<ExampleWallets count={2} />} />}><ProfileRecord label="PnL · All time" amount="−$18.40" change="−4.3%" tone="down" aside={best} /><ActivityError title="Launches could not load" /></ProfileBoard> },
   // Was the private visitor: accounts are always public now (2026-12-18), so the id covers a long name with nothing listed yet.
-  { id: "profile-board-private", title: "Visitor with a long name, nothing listed yet", frame: "both", height: 520, render: () => <ProfileBoard label="Profile" identity={<ProfileIdentity avatar={avatar} handle="verylonghandle1234" name="The longest name in this trading group" actions={share} />}><EmptyActivity title="No trades yet" /></ProfileBoard> },
-  { id: "profile-board-wallet", title: "Wallet page: address byline, no account", frame: "both", height: 620, render: () => <ProfileBoard label="Wallet 0x3c3c…3c3c" identity={<ProfileIdentity avatar={<AvatarBall decorative name={WALLET} size="xl" toneKey={WALLET} />} name="0x3c3c…3c3c" byline={<CopyAddress value={WALLET} name="Copy address" copyLabel="0x3c3c…3c3c" inline />} />}><ProfileRecord label="Trading PnL" amount="+$412.08" tone="up" /><ProfileSections tabs={<ProfileSectionTitle id="example-wallet-sales">Sales</ProfileSectionTitle>} /><EmptyActivity title="No public sales yet">Sales appear here when the purchase cost is known.</EmptyActivity></ProfileBoard> },
+  { id: "profile-board-private", title: "Visitor with a long name, nothing listed yet", frame: "both", height: 520, render: () => <ProfileBoard label="Profile" identity={<ProfileIdentity avatar={avatar} handle="verylonghandle1234" name="The longest name in this trading group" actions={visit} />}><EmptyActivity title="No trades yet" /></ProfileBoard> },
+  { id: "profile-board-wallet", title: "Wallet page: address byline, no account", frame: "both", height: 620, render: () => <ProfileBoard label="Wallet 0x3c3c…3c3c" identity={<ProfileIdentity avatar={<AvatarBall decorative name={WALLET} size="xl" toneKey={WALLET} />} name="0x3c3c…3c3c" byline={<CopyAddress value={WALLET} name="Copy address" copyLabel="0x3c3c…3c3c" inline />} />}><ProfileRecord label="PnL · All time" amount="+$412.08" tone="up" /><EmptyActivity title="No trades yet" /></ProfileBoard> },
   { id: "profile-board-phone-rewards", title: "Phone menu: Rewards open on Invites", frame: "both", height: 360, render: () => <ProfileBoard label="Your profile" phoneMenu={<ProfilePhoneMenu callsign="kai" current="#invites" />} identity={owner}>{null}</ProfileBoard> },
   { id: "profile-board-phone-settings", title: "Phone menu: Settings open", frame: "both", height: 360, render: () => <ProfileBoard label="Your profile" phoneMenu={<ProfilePhoneMenu callsign="kai" current="#settings" />} identity={owner}>{null}</ProfileBoard> },
-  { id: "profile-board-busy", title: "Restoring profile", frame: "both", height: 640, render: () => <ProfileBoard busy label="Loading profile" phoneMenu={<ProfilePhoneMenu callsign="kai" current={null} />} identity={owner}><ProfileRecord label="Trading PnL" amount={null} /><ProfileListNote>Reading positions…</ProfileListNote></ProfileBoard> },
+  { id: "profile-board-busy", title: "Restoring profile", frame: "both", height: 900, render: () => <ProfileBoard busy label="Loading profile" phoneMenu={phoneMenu} identity={<ProfileIdentity {...own} wallets={<ExampleWallets count={3} pending />} />}><ExampleRecord loading /></ProfileBoard> },
 ];
 
 export default examples;

@@ -13,6 +13,7 @@ export type PnlCard = Readonly<{
   address?: string;
   avatar?: string | null;
   figures: PnlFigures;
+  /** One wallet's result, rather than the account's across its linked wallets. */
   wallet?: boolean;
   days?: 7 | 30;
   values?: readonly number[];
@@ -35,9 +36,10 @@ export function cardTotal(card: PnlCard): string {
 
 export function pnlCardDescription(card: PnlCard): string {
   const { callsign, asset, wallet, period, days, returnText, note } = card;
+  const scope = wallet ? " · Wallet" : "";
   if (card.address && asset) return `${card.address} · $${asset.symbol} · ${days ? days + " days" : "Since launch"} · ${cardTotal(card)}`;
-  if (asset && period) return `@${callsign} · $${asset.symbol} · ${period} · ${cardTotal(card)}${returnText ? " · " + returnText : ""}`;
-  return `@${callsign} · ${asset ? `$${asset.symbol}` : wallet ? "Wallet" : "Account"} PnL ${days ? days + " days" : "since launch"} ${cardTotal(card)}.${asset?.tracked_balance === "0" ? " Closed position." : ""}${note ? " " + note + "." : ""}`;
+  if (asset && period) return `@${callsign} · $${asset.symbol}${scope} · ${period} · ${cardTotal(card)}${returnText ? " · " + returnText : ""}`;
+  return `@${callsign} · ${asset ? `$${asset.symbol}${scope}` : wallet ? "Wallet" : "Account"} PnL ${days ? days + " days" : "since launch"} ${cardTotal(card)}.${asset?.tracked_balance === "0" ? " Closed position." : ""}${note ? " " + note + "." : ""}`;
 }
 
 // Inter 900 italic advances from Blast_social_cards_v2/source/pnl_card.js.
@@ -54,14 +56,15 @@ export function fitText(text: string, room: number, max: number) {
   return Math.min(max, room / Math.max(1, [...text].reduce((n, c) => n + (/[MW@%]/.test(c) ? 1.07 : .77), 0)));
 }
 
-function identity({ asset, days, period }: PnlCard, icon?: string) {
-  if (!asset) return `<text x="44" y="98" font-size="36" font-weight="800" letter-spacing=".02em">PORTFOLIO${days ? " · " + days + "D" : ""}</text>`;
+function identity({ address, asset, days, period, wallet }: PnlCard, icon?: string) {
+  if (!asset) return `<text x="44" y="98" font-size="36" font-weight="800" letter-spacing=".02em">${wallet ? "WALLET" : "PORTFOLIO"}${days ? " · " + days + "D" : ""}</text>`;
   if (icon && !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(icon)) throw new Error("Use a prepared card image.");
   const image = icon
     ? `<image href="${icon}" x="44" y="59" width="52" height="52" preserveAspectRatio="xMidYMid slice" clip-path="url(#cic)"/>`
     : `<text x="70" y="94" font-size="26" font-weight="800" text-anchor="middle">${escapeSvgText([...asset.symbol][0]?.toUpperCase() ?? "?")}</text>`;
   const name = "$" + asset.symbol.replace(/^\$/, "");
-  const tag = days ? days + "D" : period;
+  // An address already says it is one wallet.
+  const tag = [wallet && !address && "Wallet", days ? days + "D" : period].filter(Boolean).join(" · ");
   const size = Math.min(36, Math.floor((tag ? 360 : 560) / Math.max(1, [...name].length)));
   return `<rect x="44" y="59" width="52" height="52" rx="26" fill="${pnlPaint.tile}"/>${image}
     <text x="114" y="98" font-size="${size}" font-weight="800" letter-spacing="-.01em">${escapeSvgText(name)}${tag ? `<tspan dx="16" font-size="22" font-weight="700" fill="${pnlPaint.subtle}">${escapeSvgText(tag)}</tspan>` : ""}</text>`;

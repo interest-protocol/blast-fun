@@ -1,13 +1,4 @@
-/* Profile (FEATURE-MAP §6, §5.5; the live canonical UI's final effective CSS). */
 
-.page { display: flex; flex-direction: column; }
-
-/* The crew card row: "Quasar card" over its season and number, View card at the end. */
-.crewCard { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 1rem; }
-.crewCardDetails { display: flex; flex-direction: column; flex: 1 1 10rem; min-width: 0; line-height: 1.25rem; }
-.crewCardTitle { font-size: 0.9375rem; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
-.crewCardNumber { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.crewCardAction { flex: none; margin-inline-start: auto; }
 .crewCardImage { display: block; width: 100%; height: auto; border-radius: var(--rd-l); }
 .crewCardPreviewLoading { display: flex; flex-direction: column; gap: 0.75rem; width: 100%; aspect-ratio: 2100 / 1500; padding: 1.5rem; border: 1px solid var(--hair); border-radius: var(--rd-l); }
 .crewCardPreviewArtwork { flex: 1; min-height: 0; border-radius: var(--rd-l); background: var(--chip); }
@@ -95,7 +86,6 @@ a.posTop:active { opacity: .6; } /* OA-31: a link inside a row, not the row, dip
 .listCard .compactEmpty { padding: 1rem 0.75rem; }
 .lrow { display: flex; align-items: center; gap: 0.75rem; min-height: 3.25rem; padding: 0 0.75rem; border-radius: var(--rd-l); transition: background var(--t1) var(--ease-std); }
 .listCard .lrow > .mk { width: 2rem; height: 2rem; border-radius: var(--rd-m); }
-.listCard .lrow > .mk.round { border-radius: 62.4375rem; }
 @media (hover: hover) and (pointer: fine) { a.lrow:hover, a.t:hover { background: var(--raised); } }
 /* OA-31 press response (the gate's `.lrow`, `.lrow > a.t`): a row that is a link or button takes `--hair`;
    a pending row is a `div` with its own link and bell, so only that link dips. */
@@ -168,6 +158,11 @@ label.epAv { cursor: pointer; }
 .msg { font-size: 0.75rem; min-height: 1.0625rem; color: var(--muted); display: flex; align-items: center; gap: 0.25rem; margin: 0; }
 .msg[data-tone="bad"] { color: var(--down); }
 .field .msg { margin-top: 0.25rem; }
+.epLinks { display: grid; gap: 0.5rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.epLinks legend { margin-block-end: 0.25rem; padding: 0; font-size: 0.8125rem; font-weight: 600; }
+.epLink { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; gap: 0.5rem; }
+.epLink label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; color: var(--ink-2); }
+.epLink svg { flex: none; width: 1rem; height: 1rem; }
 
 @media (max-width: 760px) {
   .spark { display: none; }
@@ -177,11 +172,6 @@ label.epAv { cursor: pointer; }
 .listCard .lrow > .notify { color: var(--muted); }
 .listCard .lrow > .notify[data-on] { color: var(--ink); background: var(--chip); }
 .notify[data-on] svg path:first-child { fill: currentColor; fill-opacity: .14; }
-
-@media (max-width: 600px) {
-  .page .follow { min-height: max(44px, 2.75rem); }
-}
-
 
 .historyList { list-style: none; padding: 0; margin: 0; }
 .historyRow {
@@ -201,127 +191,20 @@ label.epAv { cursor: pointer; }
   .historyRow > small + small { text-align: left; }
 }
 
-[data-profile-board] .coinCardPicker { padding: .5rem; flex-wrap: nowrap; }
-.coinCardPicker > [data-ui-select] { min-width: 0; max-width: 100%; }
-@media (max-width: 380px) {
-  [data-profile-board] .coinCardPicker { flex-direction: column; align-items: stretch; }
-}
-
 .overview:not([hidden]) { display: contents; }
 /* A server preview is hidden even without CSS or script until the device explicitly shows amounts. */
 [data-blast-ui][data-amounts="shown"] .overview[hidden][data-wallet-preview] { display: contents !important; }
-
-.range { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }
-@media (max-width: 40rem) {
-  .range { width: 100%; justify-content: space-between; }
-}
-
-.profilePair {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-.profilePair > * { min-width: 0; max-width: 100%; }
 /* A page's controls above its list: flush with the page title and the cards below. */
 .toolRow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding-block-end: 0.75rem; }
 .toolRow > * { min-width: 0; max-width: 100%; }
 
-.balancePlot { height: 9rem; min-width: 0; margin: 0.75rem 1rem; }
-:is(.breakdown, .results) > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 1rem;
-  cursor: pointer;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-:is(.breakdown, .results) > summary::after { content: "+"; color: var(--muted); }
-:is(.breakdown, .results)[open] > summary::after { content: "−"; }
-:is(.breakdown, .results) > summary > span { margin-right: auto; }
-:is(.breakdown, .results) > summary:focus-visible { outline: 0.125rem solid currentColor; outline-offset: -0.25rem; }
-:is(.breakdown, .results) > summary::-webkit-details-marker { display: none; }
+/* A wallet's byline: leave the account link room to arrive without moving what is under it. */
+button.walletCopy { --address-preview: none; inline-size: 2.75rem; flex: none; }
+a.walletAccount { min-width: 0; max-width: calc(100% - 7rem); }
+.walletAccount span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pendingByline { display: flex; align-items: center; min-height: 2.75rem; }
 
-.results { margin-top: .5rem; }
-.results > summary { min-height: 2.75rem; padding: 0; }
-/* The row's place while the record loads: same height and type, nothing to open yet. */
-.resultsWait { display: flex; align-items: center; min-height: 2.75rem; font-size: 0.9375rem; font-weight: 600; }
-.results .profilePair { padding: .5rem 0; color: var(--muted); font-size: .8125rem; }
-.assetRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 40%) 2.75rem;
-  align-items: center;
-  column-gap: .25rem;
-  min-height: 4rem;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
-.assetName {
-  display: flex;
-  align-items: center;
-  gap: .75rem;
-  min-height: 4rem;
-  font-size: .8125rem;
-  line-height: 1.25rem;
-  color: var(--muted);
-}
-.assetName > span:last-child { min-width: 0; min-height: 2.5rem; }
-.assetName b { display: block; color: var(--ink); font-size: .9375rem; font-weight: 600; }
-.assetName:hover b { text-decoration: underline; }
-.assetTotal { text-align: end; font-size: 1rem; font-weight: 600; }
-.assetRow [data-tone="up"] { color: var(--up); }
-.assetRow [data-tone="down"] { color: var(--down); }
-.assetBreakdown:not([hidden]) {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .5rem 1rem;
-  padding: .75rem;
-  margin-bottom: .5rem;
-  background: var(--chip);
-  border-radius: var(--rd-l);
-  color: var(--muted);
-  font-size: .8125rem;
-}
-.assetBreakdown > span { flex: 1 1 auto; }
-.assetBreakdown b { display: block; margin-top: .25rem; font-size: .875rem; color: var(--ink); }
-
-.phoneActions { display: none; }
-.moreActions { display: grid; }
-[data-blast-ui] .moreActions button { min-height: 2.75rem; justify-content: flex-start; padding-inline: 1rem; }
-@container profile (width < 46rem) {
-  [data-profile-board] .desktopPreview, [data-profile-board] .phoneActions ~ * { display: none; }
-  .phoneActions { display: grid; width: 100%; grid-template-columns: 1fr 2.75rem; gap: .5rem; }
-  [data-profile-board] .phoneActions.phoneActions :is(a, button) { min-height: 2.75rem; }
-  .more { display: grid; place-items: center; }
-  .more svg { width: 1.25rem; height: 1.25rem; }
-}
-
-/* The record's info tap sits on the label line without growing it. */
-[data-blast-ui] .scope { margin-block: -0.5rem; color: var(--on-art-muted); }
-
-.publicValue { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 4.25rem; padding-inline: .75rem; font: 700 1.25rem/1.5rem var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-@media (max-width: 760px) { .publicValue { padding-inline: 0; } }
-.publicValue > span { font-family: var(--font); font-size: 1rem; font-weight: 600; line-height: 1.25rem; color: var(--muted); }
-
-@container profile (width < 46rem) {
-  [data-profile-board] .share.share { width: 2.75rem; min-width: 2.75rem; min-height: 2.75rem; padding-inline: 0; }
-  [data-profile-board] .share [data-label] { display: none; }
-  [data-profile-board] .follow.follow { min-width: 5.5rem; padding-inline: .5rem; font-size: .8125rem; }
-}
-
-@container profile (width < 46rem) {
-  [data-profile-board] .exit.exit { min-height: 2.75rem; padding-inline: .5rem; font-size: .8125rem; }
-  [role="tabpanel"] > .crewCard { margin-bottom: .75rem; }
-}
+/* Short tabs retain enough page height for the selected tab to stay under the pointer. */
+/* The panel's own gap follows the tabs. */
+.sections.sections[role="tablist"] { margin-bottom: 0; }
+.panel { min-width: 0; min-height: calc(100svh - 9rem); }

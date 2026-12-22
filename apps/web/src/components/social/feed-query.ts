@@ -59,7 +59,7 @@ export function restartFeed<T>(client: QueryClient, key: QueryKey, refetch: (opt
 }
 
 /** The rows a feed shows, in order: its pages' items, an entry already shown not shown twice (a rank can move between reads). */
-export function feedItems(data: FeedPages | undefined): readonly FeedItem[] {
+export function feedItems(data: Pick<FeedPages, "pages"> | undefined): readonly FeedItem[] {
   if (data === undefined) return [];
   const seen = new Set<string>();
   const items: FeedItem[] = [];

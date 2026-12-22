@@ -39,7 +39,6 @@ const ROLES = [
   // record headline, 40/700 at -.5px -- the one hero figure on the page, so it keeps tabular figures.
   ["components/blast-ui/blocks/profile/ProfileBoard.module.css", ".name", { weight: "700", spacing: null, tabular: false }],
   ["components/blast-ui/blocks/profile/ProfileBoard.module.css", ".big", { weight: "700", spacing: "-.5px", tabular: true }],
-  ["components/blast-ui/blocks/profile/Profile.module.css", ".publicValue", { weight: "700", spacing: null, tabular: true }],
   // Create boards (2026-10-27): the review hero's coin name (26/650) and the raise target (28/650, a figure).
   ["components/social/create/create.module.css", `${SCOPE}.cr-hero-id .t b`, { ...CARD_FIGURE, tabular: false }],
   ["components/social/create/create.module.css", `${SCOPE}.cr-launch-title`, { weight: "700", spacing: "-.035em", tabular: false }],
@@ -95,8 +94,7 @@ const TITLE_OVERRIDES = new Map([
 
 /** Figures whose weight and tracking change by size or breakpoint, so they are listed here rather than as single-rule ROLES. */
 const REDESIGN_FIGURES = [
-  'components/blast-ui/blocks/profile/ActiveWalletCard.module.css .value',
-  'components/blast-ui/blocks/profile/PositionSheet.module.css .value',
+  'components/blast-ui/blocks/profile/CoinResultSheet.module.css .value',
   // Claims' top line: how many claims are ready is the page's first read (2026-12-17).
   'components/blast-ui/blocks/profile/Claims.module.css .summaryLine b',
   // The wallet map's head: the share linked wallets hold is its first read, larger than the two beside it (2026-12-22).
@@ -137,13 +135,12 @@ test("OA-32: next/font self-hosts Bricolage Grotesque with the optical-size axis
   );
 });
 
-test("Profile sale amounts use the list face and tabular digits", () => {
-  const sale = rules("components/blast-ui/blocks/profile/TradeResults.module.css").find(([selector]) => selector === ".amount b")?.[1];
-  assert.ok(sale);
-  assert.doesNotMatch(sale, /var\(--display\)/);
-  assert.match(sale, /font-size:\s*16px/);
-  const rows = read("components/blast-ui/blocks/profile/HistoryRow.module.css");
-  assert.match(rows, /\.row\s*\{[^}]*font-variant-numeric:\s*tabular-nums/);
+test("the shared list's figures use the list face and tabular digits", () => {
+  const value = rules("components/blast-ui/DataList.module.css").find(([selector]) => selector === ".value")?.[1];
+  assert.ok(value);
+  assert.doesNotMatch(value, /var\(--display\)/);
+  assert.match(value, /font-size:\s*16px/);
+  assert.match(value, /font-variant-numeric:\s*tabular-nums/);
 });
 
 test("OA-32: each display role retains its declared weight, tracking and numeric policy", () => {

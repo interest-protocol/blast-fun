@@ -873,8 +873,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --gold-14: rgba(244,192,99, 0.14);
   --gold-22: rgba(244,192,99, 0.22);
   --gold-glow-55: rgba(255,200,80, 0.55);
-  --ground-fade-0: rgba(var(--c-bg-rgb, 10, 10, 13), 0);
-  --ground-fade-90: rgba(var(--c-bg-rgb, 10, 10, 13), 0.9);
   --info-tint-9: color-mix(in srgb, var(--info) 9%, transparent);
   --tab-inactive: color-mix(in srgb, var(--ink-2) 32%, var(--muted));
   --tab-hover: color-mix(in srgb, var(--ink-2), var(--ink) 65%);
@@ -918,9 +916,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --pink-text-tint-33: color-mix(in srgb, var(--pink-text) 33%, transparent);
   --pink-text-tint-57: color-mix(in srgb, var(--pink-text) 57%, transparent);
   --pink-text-tint-9: color-mix(in srgb, var(--pink-text) 9%, transparent);
-  --portfolio-chart-bottom: rgba(255,255,255,0);
-  --portfolio-chart-line: rgba(255,255,255,.7);
-  --portfolio-chart-top: rgba(255,255,255,.22);
   --shade-12: rgba(15,14,19, 0.12);
   --board-ink-soft: var(--c-ink-3, var(--ink-2));
   --board-fill-high: var(--c-fill-hi, var(--chip));
@@ -1259,10 +1254,17 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --ink: var(--on-art);
   --ink-2: var(--on-art);
   --muted: var(--on-art-muted);
+  --c-ink-2: var(--on-art);
   --seg-edge: var(--c-seg-edge);
+  --toolbar-field-edge: var(--c-seg-edge);
   --c-seg-track: #151519;
   --c-seg-edge: #26262c;
   --c-selection: #29292f;
+  --c-fill: var(--c-selection);
+  --board-tint-8: rgba(255, 255, 255, 0.08);
+  --board-violet-ink: #c9beff;
+  --board-cyan-ink: #9be5f7;
+  --warn: var(--on-art-warn);
 }
 
 /*

@@ -150,6 +150,19 @@ A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), a
 | `copy-button` | Copy buttons: address, link and chip | both |
 | `copy-glyph` | Copy glyph before and after, with its status | both |
 
+### DataList
+
+[DataList.tsx](DataList.tsx) · examples [DataList.example.tsx](DataList.example.tsx) · `/dev/ui#DataList`
+
+The one list of Blast's data (Jose, 2026-12-22: "a table, we should reuse as much as we can").
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `data-list-rows` | Search, a switch and rows, long and short | both |
+| `data-list-few` | Two rows keep the frame of five | both |
+| `data-list-pending` | Loading, in the final shape | both |
+| `data-list-empty` | Nothing yet, in the same frame | both |
+
 ### DateStamp
 
 [DateStamp.tsx](DateStamp.tsx) · examples [DateStamp.example.tsx](DateStamp.example.tsx) · `/dev/ui#DateStamp`
@@ -239,6 +252,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `thesis-action-icons` | Thesis actions | both |
 | `zoom-control-icons` | Zoom controls | both |
 | `replay-control-icons` | Replay controls | both |
+| `profile-site-icons` | Profile links | both |
 
 ### LinkWalletMenuItem
 
@@ -2619,31 +2633,6 @@ Launch market caps and required funds.
 | `leaderboard-trades` | Wallet with no realized sales | both |
 | `leaderboard-trades-account` | Account’s closed trades | both |
 
-### ActiveWalletCard
-
-[blocks/profile/ActiveWalletCard.tsx](blocks/profile/ActiveWalletCard.tsx) · examples [blocks/profile/ActiveWalletCard.example.tsx](blocks/profile/ActiveWalletCard.example.tsx) · `/dev/ui#blocks/profile/ActiveWalletCard`
-
-The wallet this portfolio reads, as the first thing on the Portfolio tab (Jose, 2026-12-17: the active wallet should never feel like an afterthought).
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `active-wallet-card` | Active wallet: value, 24h move and holdings | both |
-| `active-wallet-card-private` | Active wallet: amounts hidden on this device | both |
-| `active-wallet-card-unpriced` | Active wallet: a coin without a price | both |
-| `active-wallet-card-loading` | Active wallet: balances still reading | both |
-
-### AssetResults
-
-[blocks/profile/AssetResults.tsx](blocks/profile/AssetResults.tsx) · examples [blocks/profile/AssetResults.example.tsx](blocks/profile/AssetResults.example.tsx) · `/dev/ui#blocks/profile/AssetResults`
-
-"PnL by coin": a button that opens every coin's realized, unrealized and total PnL in one sheet, so the long list never pushes the profile down.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `asset-results-owner` | PnL by coin: owner, with coin cards | both |
-| `asset-results-public` | PnL by coin: a visitor | both |
-| `asset-results-no-price` | PnL by coin: unpriced position | both |
-
 ### ClaimsLoadError
 
 [blocks/profile/ClaimsLoadError.tsx](blocks/profile/ClaimsLoadError.tsx) · examples [blocks/profile/ClaimsLoadError.example.tsx](blocks/profile/ClaimsLoadError.example.tsx) · `/dev/ui#blocks/profile/ClaimsLoadError`
@@ -2668,6 +2657,17 @@ One Claims section: a collapsed row that says what is inside before it opens.
 | `claims-queued` | Waiting for delivery | both |
 | `claims-delivery` | Automatic and failed deliveries | both |
 | `claims-folded` | Collapsed section with nothing to claim | both |
+
+### CoinResultSheet
+
+[blocks/profile/CoinResultSheet.tsx](blocks/profile/CoinResultSheet.tsx) · examples [blocks/profile/CoinResultSheet.example.tsx](blocks/profile/CoinResultSheet.example.tsx) · `/dev/ui#blocks/profile/CoinResultSheet`
+
+What a row of coins opens (a position, a trade): one figure first, how it went under it, the facts behind it, then what to do next.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-sheet-result` | A sale, its result and its record | both |
+| `coin-sheet-note` | No result, and why | both |
 
 ### CreatorCaps
 
@@ -2736,7 +2736,7 @@ One coin's PnL cards, inside its position sheet: the open trade's, then the last
 
 [blocks/profile/PositionList.tsx](blocks/profile/PositionList.tsx) · examples [blocks/profile/PositionList.example.tsx](blocks/profile/PositionList.example.tsx) · `/dev/ui#blocks/profile/PositionList`
 
-The list itself: the rows this page shows, then its own end.
+What someone holds and what they sold out of, in one frame: the switch moves nothing under it.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2784,8 +2784,9 @@ The shared Profile identity, account menu and active section.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `profile-board-owner` | Owner with a claim | both |
-| `profile-board-cover` | Owner with a custom cover | both |
+| `profile-board-owner` | Your page: many wallets, a thesis and positions | both |
+| `profile-board-cover` | Your page with a cover and a claim | both |
+| `profile-board-new` | Your page before the first trade | both |
 | `profile-board-visitor` | Public visitor | both |
 | `profile-board-private` | Visitor with a long name, nothing listed yet | both |
 | `profile-board-wallet` | Wallet page: address byline, no account | both |
@@ -2823,9 +2824,23 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | `follow-undo` | Undo unfollow | both |
 | `follow-failed` | Write failed | both |
 
+### ProfileLinks
+
+[blocks/profile/ProfileLinks.tsx](blocks/profile/ProfileLinks.tsx) · examples [blocks/profile/ProfileLinks.example.tsx](blocks/profile/ProfileLinks.example.tsx) · `/dev/ui#blocks/profile/ProfileLinks`
+
+Where else to find them.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `links-all` | Every site | both |
+| `links-x` | X only | both |
+| `links-marks` | Marks in Edit profile | both |
+
 ### ProfileRecordCard
 
 [blocks/profile/ProfileRecordCard.tsx](blocks/profile/ProfileRecordCard.tsx) · examples [blocks/profile/ProfileRecordCard.example.tsx](blocks/profile/ProfileRecordCard.example.tsx) · `/dev/ui#blocks/profile/ProfileRecordCard`
+
+How much money this person made, first and largest, for one wallet or all of them.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2835,6 +2850,7 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | `profile-pnl-without-period` | Lifetime result only | both |
 | `profile-pnl-owner-loading` | Your record while it loads | both |
 | `profile-pnl-public` | Public record | both |
+| `profile-pnl-long` | Long figures and names | both |
 | `profile-pnl-wallet` | One wallet’s record, on its page | both |
 | `profile-pnl-hidden` | Hidden amounts | both |
 | `profile-pnl-pending` | Reading the record | both |
@@ -2842,16 +2858,31 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | `profile-pnl-error` | Record unavailable | both |
 | `profile-pnl-zero` | Break even | both |
 
-### ReceiptSkeleton
+### ProfileWallets
 
-[blocks/profile/ReceiptSkeleton.tsx](blocks/profile/ReceiptSkeleton.tsx) · examples [blocks/profile/ReceiptSkeleton.example.tsx](blocks/profile/ReceiptSkeleton.example.tsx) · `/dev/ui#blocks/profile/ReceiptSkeleton`
+[blocks/profile/ProfileWallets.tsx](blocks/profile/ProfileWallets.tsx) · examples [blocks/profile/ProfileWallets.example.tsx](blocks/profile/ProfileWallets.example.tsx) · `/dev/ui#blocks/profile/ProfileWallets`
 
-Once the cutoff arrives the real source picker stays usable while receipts load.
+The wallets behind a profile, in the open, each with what it made.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `receipt-source-loading` | Wallet filters and receipts | both |
-| `receipt-rows-loading` | Receipts with the picker already visible | both |
+| `profile-wallets-one` | One wallet: an address to copy | both |
+| `profile-wallets-two` | Two wallets | both |
+| `profile-wallets-many` | Many wallets: the rest in a searchable list | both |
+| `profile-wallets-pending` | Results still loading | both |
+
+### RecordChart
+
+[blocks/profile/RecordChart.tsx](blocks/profile/RecordChart.tsx) · examples [blocks/profile/RecordChart.example.tsx](blocks/profile/RecordChart.example.tsx) · `/dev/ui#blocks/profile/RecordChart`
+
+PnL day by day over the chosen range, around a line at zero.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `record-chart-week` | A week that ends up | both |
+| `record-chart-loss` | A week that ends down | both |
+| `record-chart-gap` | A day without a value leaves a gap | both |
+| `record-chart-flat` | No change | both |
 
 ### RecordGroup
 
@@ -2862,14 +2893,18 @@ Once the cutoff arrives the real source picker stays usable while receipts load.
 | `record-presales` | Presales in progress | both |
 | `record-presale-result` | Trading return | both |
 
-### TradeResults
+### TradeList
 
-[blocks/profile/TradeResults.tsx](blocks/profile/TradeResults.tsx) · examples [blocks/profile/TradeResults.example.tsx](blocks/profile/TradeResults.example.tsx) · `/dev/ui#blocks/profile/TradeResults`
+[blocks/profile/TradeList.tsx](blocks/profile/TradeList.tsx) · examples [blocks/profile/TradeList.example.tsx](blocks/profile/TradeList.example.tsx) · `/dev/ui#blocks/profile/TradeList`
+
+Every trade, newest first.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `profile-trade-results` | Public results and sale | both |
-| `profile-trade-quiet` | Sale without a chart and owner coin results | both |
+| `trade-list` | Buys, sales with results and a trade with no price | both |
+| `trade-list-routed` | Routed swaps | both |
+| `trade-list-empty` | No trades yet | both |
+| `trade-list-loading` | Loading | both |
 
 ### VestingHistoryList
 
@@ -2897,30 +2932,6 @@ Vesting History: every claim and every schedule created, canceled or closed, new
 | `profile-vesting-created` | Created schedules: you, an account, a SuiNS name, a wallet | both |
 | `profile-vesting-history` | Past schedules: paid out and cancelled | both |
 | `profile-vesting-loading` | Loading: schedule rows in the real row's shape | both |
-
-### WalletFills
-
-[blocks/profile/WalletFills.tsx](blocks/profile/WalletFills.tsx) · examples [blocks/profile/WalletFills.example.tsx](blocks/profile/WalletFills.example.tsx) · `/dev/ui#blocks/profile/WalletFills`
-
-Each row is an indexed fill.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `wallet-receipt` | Two fills, one receipt | both |
-| `wallet-fills-routed` | Routed swaps and destinations | both |
-| `wallet-fills` | Buys and sells with receipts | both |
-| `wallet-fills-missing` | Missing quote units and dollar price | both |
-
-### WalletResearch
-
-[blocks/profile/WalletResearch.tsx](blocks/profile/WalletResearch.tsx) · examples [blocks/profile/WalletResearch.example.tsx](blocks/profile/WalletResearch.example.tsx) · `/dev/ui#blocks/profile/WalletResearch`
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `wallet-summary-loading` | Loading wallet PnL | both |
-| `wallet-summary` | One week of Blast trades | both |
-| `wallet-chart` | Missing daily price | both |
-| `wallet-results` | Results by coin | both |
 
 ### identity-actions
 

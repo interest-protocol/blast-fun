@@ -48,6 +48,8 @@ export type SmartMoneyPage = {
   checkpoint: string;
   /** Publicly attributed trading wallets on the first all-outcomes profile page only. */
   publicWallets?: string[];
+  /** Every wallet the account shares now, traded or not, on that same page. */
+  accountWallets?: string[];
   wallets: SmartMoneyScore[];
   trades: SmartMoneyFill[];
   next: string | null;
