@@ -63,8 +63,8 @@ export type OrderTicketAction = Readonly<{
 
 /**
  * Limit and DCA under Buy and Sell: the amount (the market ticket's own panel), the trigger in
- * market cap with quick picks, then one sentence that says what happens and the action. On a phone
- * the trade sheet passes `dock`, so both sit on the sheet's edge and scrolling never hides the sentence.
+ * market cap with quick picks, then one sentence that says what happens and the action. The page
+ * passes `dock`, so both stay in reach and scrolling never hides the sentence.
  */
 export function OrderTicket({ id, amount, receive, limit, dca, sentence, failure, action, note, dock }: Readonly<{
   id: string;
@@ -78,7 +78,7 @@ export function OrderTicket({ id, amount, receive, limit, dca, sentence, failure
   failure: string | null;
   action: OrderTicketAction;
   note: string;
-  /** Wraps the sentence and the action, e.g. in the phone sheet's dock. */
+  /** Wraps the sentence and the action so they stay in reach (`TradeDock`). */
   dock?: (action: ReactNode) => ReactNode;
 }>) {
   const close = <div className={styles.close}>
