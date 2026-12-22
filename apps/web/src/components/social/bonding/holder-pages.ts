@@ -79,8 +79,9 @@ export function currentWalletRead(asOf: number | null | undefined, now: number, 
   return asOf != null && asOf > 0 && asOf <= now && now - asOf < maxAge;
 }
 
+/** The dev's line keeps its place from the first paint: a balance not read yet is `null`, and one that is sold is zero. */
 export function devPosition(dev: { address: string; symbol: string }, balance: bigint | null | undefined, decimals: number | undefined, total: string | null) {
-  if (!balance || balance <= 0n || decimals === undefined) return;
+  if (balance == null || decimals === undefined) return { address: dev.address, symbol: dev.symbol, balance: null };
   const supply = total && BigInt(total);
   const share = supply && supply >= balance ? Number(balance * 10_000n / supply) : null;
   return { address: dev.address, symbol: dev.symbol, balance, decimals, share };
