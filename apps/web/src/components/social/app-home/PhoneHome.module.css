@@ -64,6 +64,10 @@
   height: calc(9rem + env(safe-area-inset-bottom, 0px));
   background: var(--home-phone-lanes-fade);
 }
+/* Forced colours drop the gradient; a row under it must still look as covered as it is. */
+@media (forced-colors: active) {
+  .screen .over::before, .screen .over:has(> :global(.m-sub))::before { background: Canvas; }
+}
 
 .over > *,
 .over :global(*) {

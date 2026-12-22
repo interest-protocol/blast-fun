@@ -55,4 +55,5 @@
 }
 @media (forced-colors: active) {
   [data-blast-ui] .bar.bar { outline: 1px solid CanvasText; outline-offset: -1px; }
+  [data-blast-ui] .tab.tab[aria-current="page"]:not(:focus-visible) { outline: 1px solid Highlight; outline-offset: -3px; }
 }

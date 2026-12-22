@@ -300,11 +300,16 @@ test("phone: every lane's word sits in the middle of its thumb, and every contro
     assert.ok(Math.abs(thumb.x + thumb.width / 2 - (word.x + word.width / 2)) < 0.6, `${name} is centred across`);
     assert.ok(Math.abs(thumb.y - pill.y - (pill.y + pill.height - thumb.y - thumb.height)) < 0.6, `${name}'s thumb has even padding`);
   }
-  for (const [palette, theme] of [["blast", "dark"], ["bitcoin", "light"], ["ethereum", "light"]] as const) {
-    const [rest, chosen] = await page.evaluate(([palette, theme]) => {
+  for (const [palette, theme, contrast] of [
+    ["blast", "dark", "no-preference"], ["bitcoin", "light", "no-preference"], ["ethereum", "light", "more"],
+  ] as const) {
+    await page.emulateMedia({ contrast });
+    const [rest, chosen] = await page.evaluate(async ([palette, theme]) => {
       const root = document.querySelector<HTMLElement>("[data-blast-ui][data-applied-palette]")!;
       root.dataset.appliedPalette = palette;
       root.dataset.theme = theme;
+      const fades = document.getAnimations().filter((animation) => animation instanceof CSSTransition);
+      await Promise.allSettled(fades.map((animation) => animation.finished));
       const fill = (selector: string) => getComputedStyle(document.querySelector(`[data-phone-home] ${selector}`)!).backgroundColor;
       return [
         [".m-sub", "[data-shell-tabbar]", '[aria-label="View"]', '[aria-label="Filter launches"] button'].map(fill),
@@ -314,13 +319,19 @@ test("phone: every lane's word sits in the middle of its thumb, and every contro
     assert.equal(new Set(rest).size, 1, `${palette}: ${rest!.join(", ")}`);
     assert.equal(new Set(chosen).size, 1, `${palette} chosen: ${chosen!.join(", ")}`);
   }
+  for (const name of ["Show as list", "Show as grid"]) {
+    const target = (await page.getByRole("radio", { name }).boundingBox())!;
+    assert.ok(target.width >= 44 && target.height >= 44, `${name} is a 44px target`);
+  }
 });
 
 test("phone: a Buy hidden behind the bottom fade cannot be pressed", async (t) => {
-  const { page } = await openHome(t, { frame: "phone" });
+  const { page, row } = await openHome(t, { frame: "phone" });
+  await row("MOON").waitFor();
   const pressed = await page.evaluate(() => {
-    const pill = document.querySelector(".m-sub")!.getBoundingClientRect();
-    const bar = document.querySelector("[data-shell-tabbar]")!.getBoundingClientRect();
+    const pill = document.querySelector("[data-phone-home] .m-sub")!.getBoundingClientRect();
+    const bar = document.querySelector("[data-phone-home] [data-shell-tabbar]")!.getBoundingClientRect();
+    if (bar.height === 0) throw new Error("the tab bar is not drawn");
     return [(pill.bottom + bar.top) / 2, (bar.bottom + innerHeight) / 2].map((y) =>
       Array.from({ length: Math.floor(innerWidth / 8) }, (_, n) => document.elementFromPoint(n * 8, y))
         .some((hit) => Boolean(hit?.closest("[data-list-row]"))));
