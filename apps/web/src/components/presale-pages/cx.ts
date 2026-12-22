@@ -23,6 +23,7 @@ export const presaleSlots = {
   discoveryMenu: "discovery-menu",
   discoveryOption: "discovery-option",
   followerRow: "fr-row",
+  moreBacked: "bk-more",
   moreFollowers: "fr-more",
   notPhone: "not-phone",
   on: "on",
