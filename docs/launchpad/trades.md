@@ -14,12 +14,11 @@ transactions are `LaunchpadTransactions.buy` and `sell`.
 | `parseTradeAmount`, `formatAtomic` | `amount.ts` | the only display edge: text to an exact positive `u64` (refusing empty, negative, zero, malformed, over-precision, and overflow); a point is the decimal separator, and a comma is accepted only as a thousands separator in the whole part after a non-zero leading group (`1,000.5`, never `0,500`), otherwise it is refused with guidance, never dropped; and atomic units to exact text |
 | `readCurve` | `curve-read.ts` | the `Launch` read from the node and decoded by the SDK, with the object version and time it was observed, the coin's decimals (from its canonical supply), and its ticker |
 | `curveTradeAdapter("buy" \| "sell")` | `curve-adapter.ts` | the adapter: fresh launch and balances, lifecycle and balance eligibility, the review facts, the SDK build, and completion on the configured launchpad's `Bought` or `Sold` |
-| `tradeGuidance` | `guidance.ts` | what to do after a refusal or failure: retry, refresh, adjust, change route, stop, or wait |
 | `curveAbortOf` | `aborts.ts` | what a curve abort means (15 lifecycle, 16 slippage, 17 zero output), read through the shared, package-checked `launchpadAbortOf` in `launch/advanced/contract-errors.ts` and only from the accepted launchpad package's `launch` module; any other abort is a plain execution failure |
 | `readCompletedTrade`, `describeCompletedTrade` | `completed-trade.ts` | what a completed trade's event says (amounts in, out, refunded); a buy's amount paid is the event's `quote_in`, already net of any refund |
-| `CurveTradeProvider`, `CurveTradeRail` | components | the provider owns both directions' controllers above the terminal (handing the rail the gated ones from `gateWhileUnresolved`, and following them with `watchCurveTrades`), so a trade survives the rail moving between the desktop column and the mobile sheet; mount it under a `LaunchpadSignerProvider` |
+| `CurveTradeProvider` | component | owns both directions' controllers above the coin page (handing its forms the gated ones from `gateWhileUnresolved`, and following them with `watchCurveTrades`), so a trade survives the form moving between the desktop column and the mobile sheet; mount it under a `LaunchpadSignerProvider` |
 | `commitSignedBuy`, `reportCompletedBuy`, `signingPrivySession` | `outcomes.ts` | a Buy's verified outcome (below): the buy controller's commitment of its signed digest, and the report of a completed `Bought` with the signing Privy session's token |
-| `coinTradeActions`, `serverTradeAvailability`, `TradeUnavailableNotice` | `coin-trade-slot.tsx`, public coin page | the rails' part of the coin page's execution contract ([coin-page.md](coin-page.md)): the page calls `coinScreenSlots(page, actions, browserMarket, options)`, which fills the `trade` slot with the curve rail for the bonding curve (offered only when the fresh launch object is Live) and the venue rail for a migrated launch's recorded pool (below); without a released, connected deployment each says trading is unavailable |
+| `coinTradeActions`, `serverTradeAvailability`, `TradeUnavailableNotice` | `coin-trade-slot.tsx`, public coin page | the trade card's part of the coin page's execution contract ([coin-page.md](coin-page.md)): the page calls `coinScreenSlots(page, actions, browserMarket, options)`, which fills the `trade` slot with the curve's trade card for the bonding curve, offered only when the fresh launch object is Live; without a released, connected deployment it says trading is unavailable |
 
 ## Rules
 
@@ -135,89 +134,12 @@ verified outcomes, not from `curve_conversion`.
   Buy whose event cannot be read back reports neither its diagnostics nor its
   outcome.
 
-## Development harness
+# After migration
 
-`/dev/launchpad/trade` (development only) drives the rail on a fixture node
-with one Live launch: lifecycle, wallet answer, a competing trade now or while
-you sign, a lost or aborted submission, simulation, node reads, coin
-balances for both fixture wallets, and the Privy fixture wallet's session
-token, with the diagnostics and refreshed reads shown. A signed Buy commits
-its digest to the real commitments route; a completed Buy is landed on the
-dev server's fixture node (`harnessOutcomeReporter`, through the fixture
-chain's `transactionOf`, about a checkpoint's delay after it completes) and
-then reported to the real outcomes route, which verifies it there when the
-dev server runs with `LAUNCHPAD_FIXTURE_CHAIN_ORIGIN` and
-`npm run dev:coin-fixtures -w @blast/web`. The page shows whether the last landing
-succeeded.
-
-# Venue trades: spot Buy and Sell on a migrated launch's recorded pool
-
-After migration a launch trades only on the venue pool it recorded. The venue
-rail runs on the same transaction boundary. Nothing here writes a venue Move
-call: route checks, quotes, builds, and reconciliation are the SDK's adapter
-for the recorded venue (`@interest-protocol/blast-sdk/migrators`): Cetus CLMM
-(`cetus-venue.ts`) or Bluefin Spot (`bluefin-venue.ts`).
-
-## Pieces
-
-| Piece | Where | Use |
-| --- | --- | --- |
-| `readVenueRoute`, `venueSupported`, `readVenueAvailability`, `recordedPool`, `recordedPoolPrice`, `readRecordedSwap` | `venue-route.ts` | the recorded route from chain records only: the fresh launch (Migrated, its `migration_witness` and tier through `launchMigrationRoute`), the migration transaction named by the locator (its launchpad `Migrated` must name this launch and it must hold exactly one migrators `VaultCreated` on the launch's witness and coins), the LP vault it created (decoded from the deployment's migrators package; its pool must be the event's), and the venue pool. The venue dispatch picks the driver from the recorded witness: Cetus CLMM (`resolveCetusVenueRoute`) or Bluefin Spot (`resolveBluefinVenueRoute`); any other recorded venue is `unsupported-venue`, before any record is read. A page pool key that disagrees (another pool, or the recorded pool under the other venue) is `route-substitution` |
-| `simulatedCetusQuoteTransport`, `withQuoteRetries`, `quoteCetusTrade` | `venue-cetus.ts` | the Cetus quote: the transport simulates the SDK's own exact-input swap (`buildCetusSwapTransaction`, minimum one atom) on Sui and reads its `SwapEvent` through the SDK; a rejected simulation is a refusal, a transport failure is retried once (`CETUS_QUOTE_ATTEMPTS`). Quotes are valid for `CETUS_QUOTE_VALID_FOR_MS` (20 s) after quoting; Cetus has no on-chain expiry and the minimum output protects on chain |
-| `resolveBluefinRecord`, `simulatedBluefinQuoteTransport`, `withBluefinQuoteRetries`, `quoteBluefinTrade` | `venue-bluefin.ts` | the Bluefin driver: the recorded `Pool<Meme, Quote>` (the Meme is coin A) read and resolved by the SDK; the Bluefin provider quote transport (the SDK's `BluefinQuoteTransport`) simulates the SDK's own exact-input `pool::swap` (`buildBluefinSwapTransaction`, minimum one atom) on Sui and reads its `AssetSwap` through the SDK; a rejected simulation (including the one a client runs while building, to estimate gas) is a refusal, a transport failure is retried once (`BLUEFIN_QUOTE_ATTEMPTS`). Quotes are valid for `BLUEFIN_QUOTE_VALID_FOR_MS` (20 s); the SDK's builder refuses them afterwards (`expired-quote`), and on chain `amount_limit` is the minimum output, below which Bluefin aborts with `slippage_exceeds` (1010) |
-| `venueTradeAdapter("buy" \| "sell")` | `venue-adapter.ts` | the adapter: route, the recorded venue's availability (`access.venues[venue]`), balances, amount, and a fresh quote from that venue's driver; review facts; that venue's SDK build; the SDK's reconciliation of the simulated swap before signing (`checkSimulation`); and success only when the completed swap reconciles against the signed quote (`completionFor`) |
-| `gateVenueTrades`, `reviewExpired`, `venueGuidance`, `venueProblem` | `venue-session.ts` | both directions gated while a trade is unresolved; approving an expired review quotes again for a new confirmation instead of signing; refusals and failures in words (a Move abort is never shown raw, except, until the Cetus quote-transport follow-up lands, a Cetus refusal raised while the client builds the quote probe, which is retried as an outage and keeps the raw abort in the block's details; Bluefin's `slippage_exceeds`, read only from the deployment's Bluefin Spot package, says the pool moved past the minimum) |
-| `VenueTradeProvider`, `VenueTradeRail`, `TradeUnavailableNotice` | components | the venue rail; mount the provider under a `LaunchpadSignerProvider` with the launch's locator (`launchId`, the migration transaction digest from its classified activity, and the page's pool key) |
-| `/dev/launchpad/venue-trade` | `VenueTradeFixtures.tsx`, `venue-fixtures.ts` | development fixtures: a Cetus-migrated and a Bluefin-migrated launch (NEWT, six decimals), route and venue substitution, a missing record, an unavailable Cetus venue, absent or mismatched recorded Bluefin objects, an absent Bluefin pool, a Bluefin fee or layout change, a quote provider outage (all venues, or Bluefin only), another trader landing right after the quote (Bluefin's `slippage_exceeds` in simulation), wallet answers, submission outcomes, a competing trade, and a clock that expires quotes |
-
-## Rules
-
-- The venue is never chosen: no control names another venue or pool, and the
-  route is read again from chain records for every review. A launch that
-  recorded Bluefin trades only through the Bluefin adapter, and one that
-  recorded Cetus only through the Cetus adapter.
-- Review facts: trade, venue pool (recorded at migration), what you pay or
-  sell, what you receive about, the fewest you accept (`minimumOut`, the quote
-  less the slippage, rounded down), the venue fee in the input coin, the price
-  impact the quote states, the pool price before the trade, slippage, the
-  recorded route (vault, tick spacing, pool fee), and both balances. Network,
-  signing wallet, and deployment come from the preflight. The quote's expiry
-  is shown with the review. Amounts use the coin's decimals from its canonical
-  supply and SUI's own; any other Quote is refused (`unsupported-quote`).
-- Approval quotes and simulates again: a changed value replaces the review for
-  confirmation, and an expired review is quoted again rather than approved.
-  The builder refuses an expired quote in any case.
-- Signing is disabled, with the reason, for an unsupported venue or route, a
-  substituted record, a deployment that does not record the venue's lineage
-  or admit the tier, an unavailable venue (`venue-unavailable` with the SDK's
-  reasons, such as an absent or mismatched recorded Bluefin `GlobalConfig`),
-  or a quote provider outage. A problem with one venue never blocks the
-  other: each review checks only its recorded venue. The pool, the curve's
-  history, and the migration stay readable.
-- Two Bluefin limits fail closed. The SDK decodes the whole Bluefin Spot v17
-  `Pool` layout, so a Bluefin layout change refuses every Bluefin pool
-  (`unsupported-route`) until the SDK is updated. The pool's fee rate must
-  equal the launch's recorded fee, so a Bluefin admin fee change closes that
-  launch's route (`route-substitution`, naming both fees).
-- Failures are told in words: a Move abort in a simulation or on chain is
-  never shown raw. Until the Cetus quote-transport follow-up lands, one
-  exception remains: a Cetus refusal raised while the client builds the quote
-  probe (gas estimation) is still retried as a provider outage and shows its
-  raw abort text in the block's details. Bluefin's `slippage_exceeds` says the pool moved past your
-  minimum after the quote and to review again or allow more slippage. A Sui
-  mainnet dry run of the SDK-built swap (T-041, read-only, nothing signed)
-  confirmed that `amount_limit` is the minimum output: a Buy and a Sell with
-  their minimum at the pool's output simulate, and one atom above it aborts
-  with `slippage_exceeds` in `pool::swap`, reported at the revision's
-  package ID.
-- Completion invalidates `venue-pool:<id>`, `venue-chart:<id>`,
-  `venue-activity:<id>`, and `wallet:balances`, never the curve's `chart:` or
-  `activity:` keys: venue trades are a separate series. The rail describes a
-  completed swap from its own venue event (`SwapEvent` or `AssetSwap`).
-- Until the app serves a released, connected deployment, the coin page's venue
-  slot shows `TradeUnavailableNotice` with the reason. The coin page does not
-  carry the migration digest yet; the classified activity's `migration` row
-  (T-025) is its source when the venue rail mounts live.
+A migrated launch trades through the app's swap (`apps/web/src/components/social/coins/`).
+The rail that traded only on the recorded venue pool, with its Cetus and Bluefin
+drivers, was never mounted and is gone (2026-12-22); it is in Git history before
+that date.
 
 # Opening round
 

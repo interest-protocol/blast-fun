@@ -1,5 +1,4 @@
 import { CoinFollow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
-import { venueRoute } from "./coin-view";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ReactElement, ReactNode } from "react";
@@ -27,8 +26,7 @@ import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { ChartControls } from "../chart/chart-model";
 import { CoinTheses } from "../theses/CoinTheses";
 import type { ThesesPosting } from "../theses/theses-model";
-import { coinTerminalSlots } from "./TerminalCoinSlots";
-import type { ActivityOptions, CoinActionSlots, ThesesSlot } from "./CoinSlots";
+import { coinChartOptions, coinScreenSlots, type ActivityOptions, type CoinActionSlots, type ThesesSlot } from "./CoinSlots";
 
 test("coin follow announces the visible action for accounts and presales", () => {
   for (const callsign of [undefined, "nova"]) {
@@ -90,76 +88,16 @@ function text(html: string) {
   return html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 }
 
-function render(page: CoinPage, actions?: CoinActionSlots) {
-  const slots = coinTerminalSlots(page, actions);
-  return {
-    market: renderToStaticMarkup(<>{slots.market}</>),
-    chart: renderToStaticMarkup(<>{slots.chart}</>),
-    overview: renderToStaticMarkup(<>{slots.overview}</>),
-    execution: renderToStaticMarkup(<>{slots.execution}</>),
-  };
+type Screen = typeof coinScreenSlots;
+
+function coinSlots(page: CoinPage, actions?: CoinActionSlots, market: Parameters<Screen>[2] = null, options: Partial<Parameters<Screen>[3]> = {}) {
+  return coinScreenSlots(page, actions, market, { theses: () => null, ...options });
 }
 
-test("the selected-coin header names the coin, its permanent launch ID, creator, lifecycle and market", async () => {
-  const { market } = render(await coinPage(indexed("live"), freshAt("live")));
-  assert.match(market, /<h1[^>]*>Froggy<\/h1>/);
-  const header = text(market);
-  for (const fact of [
-    "FROGGY / SUI",
-    COIN_FIXTURE.launchId,
-    "Launched by 0x5e9f…0b17",
-    "Live",
-    "Bonding curve",
-    "0.000002528… SUI",
-    "$1.1K",
-    "Indexed holders 184",
-  ]) {
-    assert.ok(header.includes(fact), `header shows ${fact}: ${header}`);
-  }
-});
-
-test("the overview shows every lifecycle, economic, configuration fact", async () => {
-  const { overview } = render(await coinPage(indexed("live"), freshAt("live")));
-  const facts = text(overview);
-  for (const fact of [
-    // Lifecycle and graduation.
-    "Lifecycle Live",
-    "Public start 23 Sept ’26",
-    "Opening round 1 h",
-    "Graduation target 3,000 SUI",
-    "SUI raised 260 SUI",
-    "Progress 8.66%",
-    // Starting economics, from the SDK.
-    "Virtual starting liquidity 1,500 SUI",
-    "Curve supply 800,000,000 FROGGY",
-    "Opening valuation 1,875 SUI",
-    "Valuation at graduation 16,874.99 SUI",
-    "Pool opening valuation 15,473.68 SUI",
-    // Fees and splits.
-    "Creation fee 1 SUI",
-    "Curve trade fee 1% SUI · 0% FROGGY",
-    "Creator 50%",
-    "Added to liquidity 20%",
-    "Holder rewards 20%",
-    "Buyback & burn 10%",
-    // Allocation.
-    "Curve 80%",
-    "Liquidity 19% FROGGY · 98% SUI",
-    "Blast 1% FROGGY · 2% SUI",
-    // Venue, route and identity.
-    "Migration venue Bluefin",
-    "Pool tier Tick spacing 60 · fee rate 3000",
-    "Quote SUI",
-    COIN_FIXTURE.coinType,
-    "Partner 0x0000…00bb Admitted",
-    "Fee cap owner No known wallet",
-    "Ticket recipient 0x5e9f…0b17",
-    "Launch object",
-  ]) {
-    assert.ok(facts.includes(fact), `overview shows "${fact}"`);
-  }
-  assert.doesNotMatch(facts, /NaN|undefined|null|Checkpoint|blast_curve:/);
-});
+function render(page: CoinPage, actions?: CoinActionSlots) {
+  const slots = coinSlots(page, actions);
+  return { chart: renderToStaticMarkup(<>{slots.chart}</>), execution: renderToStaticMarkup(<>{slots.execution}</>) };
+}
 
 test("execution follows the fresh lifecycle: curve trading, bids, migration, venue", async () => {
   const actions: CoinActionSlots = {
@@ -199,30 +137,9 @@ test("default action slots are honest placeholders, never live controls", async 
   assert.ok(text(ready).includes("Complete migration to Bluefin opens here once migration is connected."));
 });
 
-test("a migrated page reads its venue and keeps the curve's history", async () => {
-  const { market, overview, chart } = render(await coinPage(indexed("migrated"), freshAt("migrated")));
-  assert.ok(text(market).includes("Migrated"));
-  assert.ok(text(market).includes("Bluefin pool"));
-  assert.ok(text(market).includes("0.00001562… SUI"));
-  assert.ok(text(overview).includes("Price 0.000015625 SUI"));
-  assert.ok(text(chart).includes("Price chart couldn’t load."));
-  const facts = text(overview);
-  for (const fact of [
-    "Lifecycle Migrated",
-    "Migrated at 24 Sept ’26",
-    "FROGGY in pool 190,000,000 FROGGY",
-    "SUI in pool 2,940 SUI",
-    `Pool address ${VENUE_POOL_KEY.split(":")[1]}`,
-    "0xeeee…eeee 1,000,000 FROGGY · 6 SUI",
-  ]) {
-    assert.ok(facts.includes(fact), `overview shows "${fact}"`);
-  }
-});
-
 test("an indexer outage cannot offer migration once the launch object is migrated", async () => {
   const routes = { ...indexed("migrated"), [VENUE_PATH]: { status: 503, body: errorBody("not_ready", "starting") } };
-  const { execution, market } = render(await coinPage(routes, freshAt("migrated")), { trade: () => <p>TRADE</p>, migration: () => <p>MIGRATE</p> });
-  assert.ok(text(market).includes("Market data couldn’t load."), text(market));
+  const { execution } = render(await coinPage(routes, freshAt("migrated")), { trade: () => <p>TRADE</p>, migration: () => <p>MIGRATE</p> });
   assert.match(text(execution), /Market data is catching up.*Reload/);
   assert.doesNotMatch(text(execution), /TRADE|MIGRATE|closed at migration/);
 });
@@ -233,30 +150,9 @@ test("a missing venue pool after graduation keeps its distinct explanation", asy
   assert.doesNotMatch(text(execution), /Market data is catching up|Complete migration/);
 });
 
-test("an indexed/fresh conflict is visible and names which source decides actions", async () => {
-  const { market, execution } = render(await coinPage(indexed("live"), freshAt("migration_ready")));
-  const notice = text(market);
-  assert.ok(notice.includes("The launch is now Migration ready."));
-  assert.doesNotMatch(notice, /checkpoint|blast-infra/);
+test("when the index lags the launch object, the launch object decides what can be done", async () => {
+  const { execution } = render(await coinPage(indexed("live"), freshAt("migration_ready")));
   assert.doesNotMatch(execution, />Buy<\/button>/);
-});
-
-test("an outage keeps the last facts Stale with their provenance; nothing is invented", async () => {
-  const lastGood = createLastGood();
-  const routes: Record<string, Answer> = { ...indexed("live") };
-  await coinPage(routes, freshAt("live"), lastGood);
-  routes[CURVE_PATH] = "unreachable";
-  routes[COIN_PATH] = "unreachable";
-  const { overview, market } = render(await coinPage(routes, freshAt("live"), lastGood));
-  assert.match(overview, /data-state="stale"/);
-  assert.match(text(overview), /Launch facts may be out of date/);
-  assert.doesNotMatch(text(overview), /Checkpoint|blast-infra/);
-  assert.match(text(market), /Price updates delayed/);
-
-  const never = render(await coinPage({ [CURVE_PATH]: "unreachable", [COIN_PATH]: "unreachable" }, freshAt("live")));
-  assert.match(never.overview, /data-state="unavailable"/);
-  assert.doesNotMatch(text(never.overview), /SUI\b.*Progress/);
-  assert.ok(text(never.market).includes("Unavailable"));
 });
 
 test("without a fresh launch object the page explains why nothing can be traded", async () => {
@@ -266,23 +162,17 @@ test("without a fresh launch object the page explains why nothing can be traded"
   assert.match(execution, /<button[^>]*disabled=""[^>]*>Buy<\/button>/);
 });
 
-test("an unconfirmed ID shows no source or lifecycle it cannot know", async () => {
+test("an unconfirmed launch's chart names no pool", async () => {
   const fresh: FreshLaunch = { status: "unavailable", reason: "The launch object could not be read from Sui just now." };
-  const page = await coinPage({ [CURVE_PATH]: "unreachable", [COIN_PATH]: "unreachable" }, fresh);
-  const { market, chart } = render(page);
-  const header = text(market);
-  for (const label of ["Bonding curve", "Lifecycle unknown", "Live", "pool"]) {
-    assert.ok(!header.includes(label), `no "${label}" in ${header}`);
-  }
-  assert.ok(header.includes("Launch details couldn’t be confirmed."));
+  const { chart } = render(await coinPage({ [CURVE_PATH]: "unreachable", [COIN_PATH]: "unreachable" }, fresh));
   assert.ok(!text(chart).includes("blast_curve:"));
 });
 
 test("the Holders destination reads the social holders tape, which needs no blast-infra", async () => {
   const page = await coinPage(indexed("live"), freshAt("live"));
-  const markup = (shown: CoinPage, market?: Parameters<typeof coinTerminalSlots>[2]) =>
-    renderToStaticMarkup(<>{coinTerminalSlots(shown, undefined, market).holders}</>);
-  const holders = (shown: CoinPage, market?: Parameters<typeof coinTerminalSlots>[2]) => text(markup(shown, market));
+  const markup = (shown: CoinPage, market?: Parameters<typeof coinSlots>[2]) =>
+    renderToStaticMarkup(<>{coinSlots(shown, undefined, market).holders}</>);
+  const holders = (shown: CoinPage, market?: Parameters<typeof coinSlots>[2]) => text(markup(shown, market));
 
   const reading = markup(page, { expected: null });
   assert.match(reading, /aria-busy="true" aria-label="Holders are loading"/);
@@ -310,7 +200,7 @@ test("after the deadline by the server's read the opening slot says the round en
 test("the chart reads the curve and the recorded venue pool from blast-infra in the browser, around the committed migration", async () => {
   const market = { expected: null };
   const chartMarkup = (shown: CoinPage, chartControls?: ChartControls) =>
-    renderToStaticMarkup(<>{coinTerminalSlots(shown, undefined, market, { chartControls }).chart}</>);
+    renderToStaticMarkup(<>{coinSlots(shown, undefined, market, { chartControls }).chart}</>);
   const chart = (shown: CoinPage, chartControls?: ChartControls) => text(chartMarkup(shown, chartControls));
 
   const page = await coinPage(indexed("migrated"), freshAt("migrated"));
@@ -347,20 +237,11 @@ test("the chart reads the curve and the recorded venue pool from blast-infra in 
   assert.doesNotMatch(unconfirmed, /blast_curve:/);
 });
 
-test("the overview carries the launch's fees, read in the browser; without blast-infra or a confirmed launch they are Unavailable", async () => {
-  const live = await coinPage(indexed("live"), freshAt("live"));
-  const overview = (shown: CoinPage, browser?: Parameters<typeof coinTerminalSlots>[2]) =>
-    text(renderToStaticMarkup(<>{coinTerminalSlots(shown, undefined, browser).overview}</>));
-  assert.match(overview(live, { expected: null }), /Fees and payouts Loading Reading the launch's fees from blast-infra/);
-  assert.match(overview(live), /Fees and payouts Unavailable Fees couldn’t load/);
-  assert.match(overview({ ...live, confirmed: false }, { expected: null }), /Fees and payouts Unavailable Fees couldn’t load/);
-});
-
 test("the Activity destination reads the launch's activity and flow from blast-infra in the browser", async () => {
   const market = { expected: null };
   const explorer = { environment: "non-production", explorer: { baseUrl: "http://127.0.0.1:9001" } } as const;
-  const activity = (shown: CoinPage, browser?: Parameters<typeof coinTerminalSlots>[2], options?: ActivityOptions) =>
-    coinTerminalSlots(shown, undefined, browser, { activity: options }).activity as ReactElement<{ source?: Record<string, unknown> }>;
+  const activity = (shown: CoinPage, browser?: Parameters<typeof coinSlots>[2], options?: ActivityOptions) =>
+    coinSlots(shown, undefined, browser, { activity: options }).activity as ReactElement<{ source?: Record<string, unknown> }>;
   const words = (element: ReactNode) => text(renderToStaticMarkup(<>{element}</>));
 
   const live = await coinPage(indexed("live"), freshAt("live"));
@@ -402,8 +283,10 @@ test("the chart takes the venue pool from the committed migration, whatever the 
   const market = { expected: null };
   const migrated = await coinPage(indexed("migrated"), freshAt("migrated"));
   const both = (page: CoinPage) => {
-    const slot = coinTerminalSlots(page, undefined, market).chart as ReactElement<{ page: CoinPage }>;
-    return { chart: text(renderToStaticMarkup(slot)), venuePoolKey: venueRoute(slot.props.page)?.poolKey };
+    const slot = coinSlots(page, undefined, market).chart as ReactElement<{ page: CoinPage; market: Parameters<typeof coinChartOptions>[1]; controls: ChartControls }>;
+    const options = coinChartOptions(slot.props.page, slot.props.market, slot.props.controls);
+    if (typeof options === "string") return assert.fail(options);
+    return { chart: text(renderToStaticMarkup(slot)), venuePoolKey: options.source.venuePoolKey, migrationPool: options.source.migration?.venuePoolKey };
   };
   const OTHER_POOL = `bluefin:0x${"c3".repeat(32)}`;
   // The curve records the migration while the coin summary still names the curve.
@@ -412,6 +295,7 @@ test("the chart takes the venue pool from the committed migration, whatever the 
   // The page's source names another pool than the committed migration: the migration's pool wins for both.
   const other = both({ ...migrated, source: { kind: "venue", venue: "bluefin", poolKey: OTHER_POOL } });
   assert.equal(other.venuePoolKey, VENUE_POOL_KEY);
+  assert.equal(other.migrationPool, VENUE_POOL_KEY);
   assert.doesNotMatch(other.chart, new RegExp(OTHER_POOL));
   // A page source that names no pool yet: the committed migration's pool serves both.
   const sourceUnknown = both({ ...migrated, source: { kind: "venue", venue: "bluefin", poolKey: null } });
@@ -421,6 +305,7 @@ test("the chart takes the venue pool from the committed migration, whatever the 
   assert.equal(curveDown.venuePoolKey, VENUE_POOL_KEY);
   // Before migration it has no venue.
   const live = both(await coinPage(indexed("live"), freshAt("live")));
+  assert.equal(live.venuePoolKey, null);
   assert.doesNotMatch(live.chart, /Bluefin/);
 });
 
@@ -430,8 +315,8 @@ test("the Theses destination reads the launch's public theses and offers posting
     function PostingTheses({ launchId, symbol }) {
       return <CoinTheses launchId={launchId} symbol={symbol} posting={configured} />;
     };
-  const theses = (shown: CoinPage, slot?: ThesesSlot) =>
-    text(renderToStaticMarkup(<>{coinTerminalSlots(shown, undefined, null, slot ? { theses: slot } : {}).theses}</>));
+  const theses = (shown: CoinPage, slot: ThesesSlot) =>
+    text(renderToStaticMarkup(<>{coinSlots(shown, undefined, null, { theses: slot }).theses}</>));
 
   const open = theses(page, posting({ network: "mainnet", privyAppId: "privy-app", nonce: "n" }));
   assert.doesNotMatch(open, /Thesis are their authors' claims, not Blast's/);
@@ -442,15 +327,10 @@ test("the Theses destination reads the launch's public theses and offers posting
   assert.match(walletOnly, /Sign in to post a thesis/);
   assert.doesNotMatch(walletOnly, /Post with Privy/);
 
-  const readOnly = theses(page);
-  assert.match(readOnly, /Fetching thesis…/);
-  assert.match(readOnly, /Posting is not configured here\./);
-  assert.doesNotMatch(readOnly, /Post with/);
-
   let asked: unknown = null;
-  coinTerminalSlots(page, undefined, null, { theses: (launch) => void (asked = launch) });
+  coinSlots(page, undefined, null, { theses: (launch) => void (asked = launch) });
   assert.deepEqual(asked, { launchId: COIN_FIXTURE.launchId, symbol: "FROGGY" }, "the slot names the launch and its ticker");
 
   const unconfirmed: CoinPage = { ...page, confirmed: false };
-  assert.match(theses(unconfirmed), /Unavailable Thesis couldn’t load/);
+  assert.match(theses(unconfirmed, () => null), /Unavailable Thesis couldn’t load/);
 });

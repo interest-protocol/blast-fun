@@ -245,6 +245,103 @@ async function checkNestedAction(page, parent, link) {
   assert.ok(await buy.evaluate(node => node.matches(':hover')), 'Buy disappeared under the pointer');
 }
 
+const PRICE_ROW = {
+  quote: '[data-bonding-coin] [data-no-price]', price: '[data-bonding-coin] [data-cap-price]',
+  header: '[data-coin-chart-header]', activity: '[data-price-row-anchor]',
+};
+
+// Pool prices count atoms (9 decimals in SUI, 6 in this coin), so each is a thousandth of itself in SUI, then times $2.
+const SMALL_PRICE = ['Small price', '$0.0₁₀336', '$0.0336'];
+const LARGE_PRICE = ['Large price', '$246.91', '$246.91B'];
+
+/** SUI at $2, so the row leads with a market cap and the price sits beside it, as on the live site. */
+async function priceQuoteCoin(route) {
+  const now = Date.now();
+  const prices = new URL(route.request().url()).searchParams.getAll('coin').map(coin_type => ({
+    presale_id: null, coin_type, tier: '5m', from_ms: now, points: [], price_usd: '2', price_as_of_ms: now,
+    price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+  }));
+  await route.fulfill({ json: { window: '1h', clock_ms: now, prices, as_of: { checkpoint: 1, timestamp_ms: now, lag_ms: 0 } } });
+}
+
+/** The header waits with "—", shows a price, the chart names the last trade, then it waits for the viewer's own: the page never moves. */
+async function checkPriceRow(page) {
+  const play = name => page.getByRole('button', { name, exact: true }).evaluate(button => button.click());
+  const price = page.locator(PRICE_ROW.price + ' strong:not([aria-hidden])');
+  const cap = page.locator(PRICE_ROW.quote + ' strong:not([aria-hidden])');
+  const held = page.locator(PRICE_ROW.price + ' strong[aria-hidden="true"]');
+  const trade = page.locator('[data-solid-activity="buy"]');
+  // Two frames on, so a move the step causes has been laid out.
+  const measure = () => page.evaluate(async selectors => {
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const boxes = Object.entries(selectors).map(([name, selector]) => {
+      const { top, height } = document.querySelector(selector).getBoundingClientRect();
+      return [name, [Math.round(top + scrollY), Math.round(height)]];
+    });
+    return { ...Object.fromEntries(boxes), scroll: Math.round(scrollY) };
+  }, PRICE_ROW);
+  const checkAt = async (width, step, figure, capFigure) => {
+    const at = width + 'px, ' + step;
+    await page.setViewportSize({ width, height: 800 });
+    await page.reload({ waitUntil: 'load' });
+    await page.locator('html[data-blast-motion]').waitFor({ state: 'attached', timeout: 20000 });
+    await page.evaluate(() => document.fonts.ready);
+    await price.filter({ hasText: /^—$/ }).waitFor();
+    const activity = page.locator(PRICE_ROW.activity);
+    await activity.waitFor();
+    await activity.evaluate(node => scrollTo({ top: node.getBoundingClientRect().top + scrollY - 200, behavior: 'instant' }));
+    const waiting = await measure();
+    assert.ok(waiting.scroll > 0 && waiting.activity[0] - waiting.scroll < 800, 'The reader is not below the header at ' + at);
+    assert.ok([waiting.quote, waiting.price, waiting.header].every(([, height]) => height > 0), 'The header is not drawn at ' + at + ' ' + JSON.stringify(waiting));
+    await play(step);
+    await price.filter({ hasNotText: '—' }).waitFor();
+    assert.deepEqual([await cap.innerText(), await price.innerText()], [capFigure, figure], at);
+    assert.deepEqual(await measure(), waiting, 'The first price moves the page at ' + at);
+    assert.equal(await trade.count(), 0, 'A trade shows before one lands');
+    await play('Last trade');
+    await trade.filter({ hasText: '+987.65 SUI' }).waitFor();
+    assert.deepEqual([await cap.innerText(), await price.innerText()], [capFigure, figure], 'The last trade changes the price at ' + at);
+    assert.deepEqual(await measure(), waiting, 'The last trade moves the page at ' + at);
+    await play('Your trade');
+    await price.filter({ hasText: /^—$/ }).waitFor();
+    assert.equal(await held.evaluate(node => node.textContent + getComputedStyle(node).visibility), figure + 'hidden', 'The old price keeps its space, unseen, at ' + at);
+    assert.deepEqual(await measure(), waiting, 'Your trade moves the page at ' + at);
+  };
+  await page.route('**/api/social/prices?*', priceQuoteCoin);
+  // The small price draws the longest figure; the large one gives a $247B cap.
+  await checkAt(1440, ...SMALL_PRICE);
+  await checkAt(1440, ...LARGE_PRICE);
+  await checkAt(1024, ...SMALL_PRICE);
+  await checkAt(1024, ...LARGE_PRICE);
+  await checkAt(390, ...SMALL_PRICE);
+  await checkAt(390, ...LARGE_PRICE);
+  await checkAt(320, ...SMALL_PRICE);
+  await checkAt(320, ...LARGE_PRICE);
+  await page.unroute('**/api/social/prices?*', priceQuoteCoin);
+}
+
+/** A failed font download keeps the right computed family, so ask the browser which face drew the words. */
+async function checkDrawnFaces(page) {
+  const session = await page.context().newCDPSession(page);
+  await session.send('DOM.enable');
+  await session.send('CSS.enable');
+  const checkFace = async (root, selector, family) => {
+    const { nodeId } = await session.send('DOM.querySelector', { nodeId: root.nodeId, selector });
+    const { fonts } = await session.send('CSS.getPlatformFontsForNode', { nodeId });
+    assert.ok(fonts.length && fonts.every(font => font.isCustomFont && family.test(font.familyName)), selector + ' drawn in ' + JSON.stringify(fonts));
+  };
+  const checkAt = async width => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => document.fonts.ready);
+    const { root } = await session.send('DOM.getDocument');
+    await checkFace(root, '[data-page-head] h1', /Bricolage Grotesque/);
+    await checkFace(root, '[data-page-head] button', /^Geist$/);
+  };
+  await checkAt(1440);
+  await checkAt(390);
+  await session.detach();
+}
+
 async function checkPodium(page) {
   const play = page.getByRole('button', { name: /podium animation/ });
   const sound = page.getByRole('button', { name: /music and fireworks/ });
@@ -302,23 +399,28 @@ async function checkPortfolioDrawer(page, expected) {
   }), 'Portfolio total and 24h change should share a line');
 }
 
+const checks = new Map([
+  ['leaderboard-podium', checkPodium],
+  ['coin-price-row', checkPriceRow],
+  ['page-actions', checkDrawnFaces],
+  ['desktop-coin-row-moon', page => checkNestedAction(page, '.k-qb', '.lr2-lnk')],
+  ['desktop-coin-card-grid', page => checkNestedAction(page, '.gc', '.gc-a')],
+  ['desktop-trending-board', page => checkNestedAction(page, '.tr-r', '.tr-a')],
+  ['coin-bond-remaining', checkBondSummary],
+  ['desktop-tabs', checkViewSwitch],
+  ['foundations-home', page => page.locator('[data-blast-ui] tbody tr').nth(8).waitFor()],
+  ['markets-home-snapshot', checkSnapshot],
+  ['markets-untraded-row', checkUntradedRow],
+  ['markets-graduated-rows', checkGraduatedRows],
+  ['markets-home', page => checkHomeThemes(page, 'markets-home')],
+  ['markets-home-phone', page => checkHomeThemes(page, 'markets-home-phone')],
+]);
+
 export async function checkMarketStory(page, id) {
   if (id.endsWith('desktop-portfolio-unpriced')) return checkPortfolioDrawer(page, 'Buy 0.01 SUI');
   if (id.endsWith('desktop-portfolio-long-preset')) return checkPortfolioDrawer(page, 'Buy 999999999.999999 USDC');
-  if (id === 'leaderboard-podium') return checkPodium(page);
-  if (id === 'desktop-coin-row-moon') return checkNestedAction(page, '.k-qb', '.lr2-lnk');
-  if (id === 'desktop-coin-card-grid') return checkNestedAction(page, '.gc', '.gc-a');
-  if (id === 'desktop-trending-board') return checkNestedAction(page, '.tr-r', '.tr-a');
-  if (id === 'coin-bond-remaining') return checkBondSummary(page);
-  if (id === 'desktop-tabs') return checkViewSwitch(page);
-  if (id === 'foundations-home') {
-    await page.locator('[data-blast-ui] tbody tr').nth(8).waitFor();
-  }
-  if (id === 'markets-home-snapshot') return checkSnapshot(page);
-  if (id === 'markets-untraded-row') return checkUntradedRow(page);
-  if (id === 'markets-graduated-rows') return checkGraduatedRows(page);
   if (id.startsWith('desktop-coin-row-worst')) return checkLongRows(page);
-  if (id === 'markets-home' || id === 'markets-home-phone') return checkHomeThemes(page, id);
+  return checks.get(id)?.(page);
 }
 
 async function checkHomeThemes(page, id) {

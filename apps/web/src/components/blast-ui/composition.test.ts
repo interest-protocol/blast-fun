@@ -52,7 +52,6 @@ test("use space first across web stylesheets", () => {
     "social/launch/launch-card.module.css divider .group + .group",
     // The last boundary introduces the wallet requirement and action.
     "social/launch/launch-card.module.css divider .finish",
-    "social/coin-home/CoinHome.module.css divider .activityRow + .activityRow",
     "social/create/create.module.css divider :global([data-blast-ui]) .cr-fold + .cr-fold",
     "social/referrals/MonthlyReferrals.module.css divider .panel",
     "social/rewards/Rewards.module.css divider .coin + .coin",
@@ -61,7 +60,6 @@ test("use space first across web stylesheets", () => {
     // hairline, the same boundary a curve coin's Launch history and About draw (bonding-coin `.launchHistory`).
     "presale-pages/presales.module.css divider :global([data-blast-ui]) .presale-panel:where(.sale-card) .card + .card",
     "social/rewards/Rewards.module.css box .section .panel",
-    "social/blast-mode/workspace/panels/CoinPanel.module.css short-screen gap .panel",
   ].map(entry => `components/${entry}`);
   const unexpected: string[] = [];
   for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {

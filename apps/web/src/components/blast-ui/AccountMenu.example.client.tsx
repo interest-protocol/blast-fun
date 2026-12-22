@@ -7,7 +7,7 @@ import { IconButton } from "./kit/IconButton.tsx";
 import { nextTheme, type ThemeSetting } from "./prefs.ts";
 import type { ShellViewer } from "./shell-viewer.ts";
 import { ShellAvatar } from "./ShellAvatar.tsx";
-import styles from "./AccountMenuFrame.module.css";
+import styles from "./AccountMenu.example.module.css";
 
 const KAI: ShellViewer = { accountId: "a-kai", callsign: "kaimoreno", displayName: "Kai Moreno", avatarUrl: null, verified: true };
 const LONG_NAME = { ...KAI, displayName: "Kai Moreno · The Very Long Display Name", callsign: "kaimorenowithalongname" };

@@ -212,7 +212,8 @@ async function checkPortfolioHeader(page, id) {
     const portfolio = page.locator('button[data-header-balance="ready"]');
     if (await portfolio.locator('img').count() !== 2) throw new Error('Missing portfolio token marks');
     const box = await portfolio.boundingBox();
-    if (!box || Math.abs(box.width - 240) > 3) throw new Error('Unexpected portfolio dimensions ' + JSON.stringify(box));
+    // 12.75rem in the app shell, which is where a trader sees it.
+    if (!box || Math.abs(box.width - 204) > 3) throw new Error('Unexpected portfolio dimensions ' + JSON.stringify(box));
   } else {
     await checkPhonePortfolio(page);
   }

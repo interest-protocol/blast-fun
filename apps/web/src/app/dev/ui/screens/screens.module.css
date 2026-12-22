@@ -27,3 +27,6 @@
 .swatch[data-token="pink-text"] { background: var(--pink-text); }
 .swatch[data-token="up"] { background: var(--up); }
 .swatch[data-token="down"] { background: var(--down); }
+
+/* Room below the header, so the page scrolls as a real one does. */
+.slot { min-height: 30rem; }

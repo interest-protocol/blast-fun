@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { JSDOM } from "jsdom";
-import { renderToStaticMarkup } from "react-dom/server";
 import type { HomeTrader, HomeParticipant, HomeEvent } from "@blast/core/modules/social/contracts/home.ts";
 import { recentEvents } from "./home-model";
 
@@ -14,13 +12,4 @@ test("Home activity is five newest actual events, across participants, with no a
   const rows = recentEvents([participant([event(1), event(3), event(6)]), participant([event(2), event(4), event(5), event(7)]), participant()]);
   assert.deepEqual(rows.map(({ event }) => event.activity_id), ["7", "6", "5", "4", "3"]);
   assert.deepEqual(recentEvents([participant()]), []);
-});
-
-test("missing metrics stay visually quiet and keep an accessible explanation", async () => {
-  const { Unknown } = await import("./MetricHelp");
-  const html = renderToStaticMarkup(<Unknown why="Price unavailable" />);
-  const document = new JSDOM(html).window.document;
-  assert.equal(document.querySelector('[aria-hidden="true"]')?.textContent, "—");
-  assert.equal(document.querySelector(".sr-only")?.textContent, "Price unavailable");
-  assert.doesNotMatch(html, /<button/);
 });

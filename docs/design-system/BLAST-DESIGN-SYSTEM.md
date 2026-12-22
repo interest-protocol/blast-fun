@@ -74,7 +74,7 @@ to find existing patterns. Import the specific kit module directly.
 | Multiline, file, select or native radio | `TextArea`, `FileField`, `SelectField`, `RadioField` from `kit/FormFields.tsx` |
 | Single choice or tabs | `Seg` or `SegTabs` from `kit/Seg.tsx`, or `kit/UnderlineTabs.tsx` for text tabs like Home |
 | Expandable controls | `kit/DisclosureButton.tsx` owns the chevron, including the `rate` variant for quotes |
-| Overlays | `KitSheet`, `KitDialog`, `KitPopover`, `KitMenu`, `KitTooltip` |
+| Overlays | `KitSheet`, `KitDialog`, `KitPopover`, `KitMenu`, `HoverTip` |
 | Quick buys | `QuickBuy` with the matching `form` for desktop, phone rows, cards or posts |
 
 A page supplies content, state and layout. Choose a named variant for the
@@ -735,10 +735,10 @@ hand-rolls them.
 - **`ButtonLink`**: a navigation that looks like an action ("All presales",
   "View coin"). It has Button's variants, sizes and states with link semantics,
   and replaces hand-styled `.btn` links.
-- **`Checkbox` and `Switch`.** Checked is ink, never pink, and features never
-  restyle a native checkbox with `accent-color`. The whole label is the 44px
-  target. `Switch` (exported from `Checkbox.tsx`) is the 46 × 28 `role="switch"`
-  pill with a 22px knob.
+- **`kit/Checkbox.tsx` and `kit/Switch.tsx`.** Checked is pink with a white
+  check or knob, from the 2026-12-02 boards. Features never restyle a native
+  checkbox with `accent-color`. The whole label is the 44px target. `Switch`
+  is 56 × 32 in sheets and popovers and 44 × 26 (`size="sm"`) in the bottom bar.
 
 ESLint `blast-ui/shared-patterns` enforces these for production TSX:
 - no raw `.seg` or `.empty` markup, and no hand-built `role="tablist"`, outside the primitives;
@@ -764,13 +764,13 @@ logic or feature components. The architecture evidence and migration order are i
 
 ```tsx
 import { Button, IconButton, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
-import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
+import { Checkbox } from "#web/components/blast-ui/kit/Checkbox.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 
 <Button variant="primary" size="lg" disabled={!canSubmit}
   loading={busy} loadingLabel="Buying coin" onClick={review}>Buy</Button>
 <IconButton aria-label="Close portfolio" onClick={close}><CloseIcon /></IconButton>
-<label><Checkbox checked={shown} onChange={changeShown} />Show trades</label>
+<Checkbox checked={shown} onCheckedChange={changeShown}>Show trades</Checkbox>
 <FieldGroup><span aria-hidden="true">$</span>
   <TextField aria-label="Amount" inputMode="decimal" value={amount} onInput={editAmount} />
   <Button size="xs" onClick={useMax}>Max</Button>

@@ -126,15 +126,8 @@ function glassClasses(): Map<string, Set<string>> {
  */
 test("nothing inside a glass surface paints the page or the card", () => {
   const used = glassClasses();
-  // The scan reaches the glass parts it is meant to guard, so an empty result means clean, not blind.
-  for (const [css, cls] of [
-    ["components/social/blast-mode/workspace/panels/ChartTrades.module.css", "footer"],
-    ["components/social/blast-mode/workspace/WorkspaceSignals.module.css", "footer"],
-    ["components/social/bridge/bridge.module.css", "chainOption"],
-    ["components/social/blast-mode/workspace/TrackedPanels.module.css", "disclosure"],
-  ] as const) {
-    assert.ok(used.get(css)?.has(cls), `${css} .${cls} is inside glass`);
-  }
+  // The scan reaches glass parts, so an empty result means clean, not blind.
+  assert.ok(used.get("components/social/bridge/bridge.module.css")?.has("chainOption"));
   const fill = /background(?:-color)?:[^;]*var\(--(?:c-)?(?:card|bg)[,)]/;
   const found: string[] = [];
   for (const [css, classes] of used) {
@@ -147,13 +140,6 @@ test("nothing inside a glass surface paints the page or the card", () => {
     }
   }
   assert.deepEqual(found, []);
-  for (const [path, selector] of [
-    ["../social/blast-mode/workspace/panels/ChartTrades.module.css", ".footer"],
-    ["../social/blast-mode/workspace/panels/ChartTrades.module.css", ".footer::before"],
-    ["../social/blast-mode/workspace/WorkspaceSignals.module.css", ".footer"],
-  ] as const) {
-    assert.match(body(read(path), selector), /background:[^;]*var\(--glass-solid\)/, `${path} ${selector}`);
-  }
 });
 
 test("the glass companions are set for light and both dark roots, and glass reads its faint ink", () => {

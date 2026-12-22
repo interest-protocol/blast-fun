@@ -47,7 +47,6 @@ const envExamples = new Set([
 ]);
 const allowedLinks = new Map([
   [".claude/skills/blast-frontend-review", "../../.agents/skills/blast-frontend-review"],
-  ["apps/web/test/fixtures/workspace/public", "../../../public"],
 ]);
 
 function git(...args) {

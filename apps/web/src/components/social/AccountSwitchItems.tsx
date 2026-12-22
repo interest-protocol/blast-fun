@@ -1,24 +1,19 @@
 "use client";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
-import type { Menu } from "@base-ui/react/menu";
 import { useQuery } from "@tanstack/react-query";
 import { getWallets } from "@wallet-standard/app";
 import clsx from "clsx";
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 
 import { rotateSession } from "#web/lib/browser-session.ts";
 import { DesktopAccountMenu, PendingWalletRow, WalletDisclosure } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
-import { AccountIdentity } from "#web/components/blast-ui/blocks/home/AccountIdentity.tsx";
-import { shellViewerOf } from "#web/components/blast-ui/shell-viewer.ts";
 import { LinkWalletMenuItem } from "#web/components/blast-ui/LinkWalletMenuItem.tsx";
 import { usePrivySession } from "#web/components/auth/privy-session.ts";
 import styles from "#web/components/blast-ui/AppShell.module.css";
 import {
-  BlastMenu,
   BlastMenuItem,
-  BlastMenuTrigger,
   BlastMenuRadioGroup,
   BlastMenuRadioItem,
   BlastMenuRadioItemIndicator,
@@ -26,11 +21,8 @@ import {
 } from "#web/components/blast-ui/BlastMenu.tsx";
 import { CopyGlyph, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
 import { CheckIcon, DisconnectIcon, GoogleLogo, HelmetMark, MahaloLogo, NightlyLogo, ScallopLogo, SlushLogo, WalletIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
-import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { MENU_PHONE_QUERY } from "#web/components/blast-ui/menu-motion.ts";
-import { accountMenuPlacement } from "#web/components/blast-ui/menu-placement.ts";
 import type { HomeWallet } from "#web/components/blast-ui/portfolio.ts";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import walletStyles from "./HomeWalletSwitcher.module.css";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -148,14 +140,12 @@ export function AccountSwitchItems({ closeMenu }: Readonly<{ closeMenu: () => vo
   return <AccountChoices active={active} closeMenu={closeMenu} privyAvailable={privyAvailable} walletScope={walletScope} />;
 }
 
-export function HomeWalletSwitcher({ activeWallet, desktop = false, closeProfile }: Readonly<{ activeWallet?: HomeWallet; desktop?: boolean; closeProfile?: () => void }>) {
+/** The wallets inside the account menu: the header's menu on desktop, the profile sheet (which it closes) on the phone. */
+export function HomeWalletSwitcher({ activeWallet, closeProfile }: Readonly<{ activeWallet?: HomeWallet; closeProfile?: () => void }>) {
   const viewer = useSocialViewer();
   const wallet = useWalletSession();
   const privy = usePrivySession();
   const privyAvailable = usePrivySessionMounted();
-  const phone = usePhoneLayout();
-  const identityId = useId();
-  const menu = useRef<Menu.Root.Actions>(null);
   const { account, linkedSession } = useSocialAccount();
   const client = useAppQueryClient();
   const active = viewerSession(viewer) === "wallet" ? "wallet" : "privy";
@@ -165,36 +155,19 @@ export function HomeWalletSwitcher({ activeWallet, desktop = false, closeProfile
   useQuery({ ...walletIdentityQuery(walletScope, walletCookie), enabled: wallet.active && (active === "wallet" || linkedSession === true) && !viewer.sessionPending, refetchOnWindowFocus: false }, client);
   usePreloadWalletSigner(privy.authenticated && hasOutsideWallet(account?.wallets));
 
-  const trigger = walletTriggerText({ active, activeWallet, user: privy.user, phone: !desktop && phone,
-    verifiedHandle: account?.verified ? account.x_handle : null });
-  if (desktop) {
+  if (!closeProfile) {
+    const trigger = activeWallet && walletTriggerText({ active, activeWallet, user: privy.user, verifiedHandle: account?.verified ? account.x_handle : null });
     return (
-      <DesktopAccountMenu wallet={activeWallet ? trigger : undefined}>
+      <DesktopAccountMenu wallet={trigger}>
         {closeMenu => wallet.available && (
-          <AccountChoices active={active} closeMenu={closeMenu} home inline privyAvailable={privyAvailable} walletScope={walletScope} />
+          <AccountChoices active={active} closeMenu={closeMenu} home privyAvailable={privyAvailable} walletScope={walletScope} />
         )}
       </DesktopAccountMenu>
     );
   }
-  if (!wallet.available) return null;
-  if (closeProfile) {
-    return <AccountChoices active={active} closeMenu={closeProfile} home inline collapsed privyAvailable={privyAvailable} walletScope={walletScope} />;
-  }
-  const { name, label, description, ariaLabel, title } = trigger;
-
-  return (
-    <BlastMenu actionsRef={menu} anchored={!phone} className={walletStyles.picker}
-      label="Wallets" describedBy={account?.callsign ? identityId : undefined} placement={accountMenuPlacement} surface="kit" trigger={
-        <BlastMenuTrigger data-header-wallet="" aria-label={ariaLabel}
-          aria-description={description} className={walletStyles.trigger} title={title}
-          render={<DisclosureButton leadingIcon={<ProviderMark name={name} />} size="chip">
-            <span className={walletStyles.label}>{label}</span>
-          </DisclosureButton>} />
-      }>
-      {account && <AccountIdentity id={identityId} viewer={shellViewerOf(account)} />}
-      <AccountChoices active={active} closeMenu={() => menu.current?.close()} home privyAvailable={privyAvailable} walletScope={walletScope} />
-    </BlastMenu>
-  );
+  return wallet.available
+    ? <AccountChoices active={active} closeMenu={closeProfile} home collapsed privyAvailable={privyAvailable} walletScope={walletScope} />
+    : null;
 }
 
 const providerMarks: Readonly<Record<string, React.ReactNode>> = {
@@ -273,7 +246,6 @@ type AccountChoicesProps = Readonly<{
   closeMenu: () => void;
   /** Home's wallet menu: kit rows, a copy control per row and Home's kit toast. */
   home?: boolean;
-  inline?: boolean;
   collapsed?: boolean;
   privyAvailable: boolean;
   walletScope: string;
@@ -516,12 +488,12 @@ function useWalletChoices({ active, closeMenu, home = false, privyAvailable, wal
   return { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount: !!account, pendingLink };
 }
 
-function WalletRows({ choices, home, inline, active }: Pick<AccountChoicesProps, "home" | "inline" | "active"> & Readonly<{
+function WalletRows({ choices, home, active }: Pick<AccountChoicesProps, "home" | "active"> & Readonly<{
   choices: ReturnType<typeof useWalletChoices>;
 }>) {
   const { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount, pendingLink } = choices;
   const { privyAddress, receiveAddress, liveValue, activeValue, outside, sessionLoading, placeholderRow } = rows;
-  const reserveLink = inline && pendingLink && (active === "wallet" ? !showPrivy : outside.length === 0);
+  const reserveLink = home && pendingLink && (active === "wallet" ? !showPrivy : outside.length === 0);
   return (
     <>
       {reserveLink && active === "wallet" && <PendingWalletRow />}
@@ -542,16 +514,16 @@ function WalletRows({ choices, home, inline, active }: Pick<AccountChoicesProps,
         )}
       </BlastMenuRadioGroup>
       {reserveLink && active === "privy" && <PendingWalletRow />}
-      <LinkWalletMenuItem home={home ? walletStyles : undefined} inline={inline} pending={rowProps.pending || !hasAccount} onLink={linkWallet} />
+      <LinkWalletMenuItem home={home ? walletStyles : undefined} pending={rowProps.pending || !hasAccount} onLink={linkWallet} />
     </>
   );
 }
 
 function AccountChoices(props: AccountChoicesProps) {
-  const { home, inline, active } = props;
+  const { home, active } = props;
   const wallet = useWalletChoices(props);
-  const choices = <WalletRows choices={wallet} home={home} inline={inline} active={active} />;
-  if (inline) {
+  const choices = <WalletRows choices={wallet} home={home} active={active} />;
+  if (home) {
     const { rows: { activeValue, outside, placeholderRow }, provider, showPrivy, xHandle } = wallet;
     const count = outside.length + Number(showPrivy) + Number(placeholderRow);
     const current = outside.find(row => walletValue(row.address) === activeValue);
@@ -559,11 +531,11 @@ function AccountChoices(props: AccountChoicesProps) {
     const label = walletHandle(active === "privy" ? xHandle : null) ?? name;
     return (
       <WalletDisclosure collapsed={props.collapsed} count={count} label={label} mark={<ProviderMark name={name} />}>
-        <div className={clsx(walletStyles.picker, walletStyles.inline)}>{choices}</div>
+        <div className={walletStyles.picker}>{choices}</div>
       </WalletDisclosure>
     );
   }
-  return home ? choices : (
+  return (
     <BlastSubmenu
       className={clsx(styles.menu, styles.accountSubmenu)}
       label="Accounts"

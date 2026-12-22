@@ -2,6 +2,7 @@ import type { CatalogExample, KitExample } from "#web/components/blast-ui/kit/ca
 
 import * as Chart from "./Chart.dev.tsx";
 import { CoinActivityTabs } from "./CoinActivityTabs.dev.tsx";
+import { CoinPriceRow } from "./CoinPriceRow.dev.tsx";
 import { FoundationsHome } from "./Foundations.dev.tsx";
 import { CoinHolderServices, SaleHolderServices, SaleHolderTableServices } from "./HolderServices.dev.tsx";
 import * as Launch from "./Launch.dev.tsx";
@@ -23,6 +24,9 @@ function screen(component: string, file: string, examples: readonly KitExample[]
 export const screenExamples: readonly CatalogExample[] = [
   ...screen("Foundations", "Foundations.dev.tsx", [
     { id: "foundations-home", title: "Home theme and type", frame: "desktop", height: 900, render: () => <FoundationsHome /> },
+  ]),
+  ...screen("CoinPriceRow", "CoinPriceRow.dev.tsx", [
+    { id: "coin-price-row", title: "Coin page: the price arrives, then a trade", frame: "both", height: 900, render: () => <CoinPriceRow /> },
   ]),
   ...screen("Markets", "Markets.dev.tsx", [
     { id: "markets-home", title: "Home lanes", frame: "desktop", height: 900, render: () => <Markets.MarketsHome /> },

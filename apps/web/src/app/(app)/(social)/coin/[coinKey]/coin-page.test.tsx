@@ -573,14 +573,10 @@ test("JustOneSui has a Cetus chart and is marked as a verified community", async
   assert.equal(marketDexName(dom), "Cetus");
 });
 
-test("WP2: the server reads keyed blast-infra; the browser's market slots are handed no blast-infra origin", async () => {
+test("WP2: the browser's market slots are handed neither blast-infra’s origin nor its key", async () => {
   Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok" });
   const element = (await CoinPage(params(COIN_FIXTURE.launchId))) as ReactElement<{ children: ReactElement[] }>;
   const terminal = terminalOf<Record<string, ReactElement<Record<string, unknown>>>>(element);
-  // The header's indexed facts came from the keyed fixture (it refuses a request without the key).
-  const { CoinHeader } = await import("#web/components/launchpad/coin/CoinHeader.tsx");
-  const header = renderToStaticMarkup(<CoinHeader page={screenOf(element).props.page} />).replace(/<[^>]+>/g, " ");
-  assert.match(header, /Indexed holders\s+\d/, header.slice(0, 400));
   for (const slot of ["chart", "holders", "activity"] as const) {
     const props = JSON.stringify(terminal.props[slot].props, (_, value) => (typeof value === "bigint" ? String(value) : value));
     assert.ok(!props.includes(fixture.origin), `${slot}: ${props.slice(0, 200)}`);

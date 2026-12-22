@@ -1,3 +1,0 @@
-.change { color: var(--muted); font-weight: 500; white-space: nowrap; }
-.change[data-dir="up"] { color: var(--up); }
-.change[data-dir="down"] { color: var(--down); }

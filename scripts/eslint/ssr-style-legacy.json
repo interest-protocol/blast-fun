@@ -43,34 +43,6 @@
     "style": 2,
     "why": "Virtuoso rows render only after hydration; the server writes a plain list."
   },
-  "apps/web/src/components/social/blast-mode/workspace/TrackedPanels.tsx": {
-    "style": 1,
-    "why": "The expanded panel starts closed: the style exists only after a click."
-  },
-  "apps/web/src/components/social/blast-mode/workspace/WorkspaceHost.tsx": {
-    "dyn": 1,
-    "why": "BlastModeHost renders the workspace through createPortal and returns null without a document (BlastModeHost.tsx): never in server HTML."
-  },
-  "apps/web/src/components/social/blast-mode/workspace/panels/ChartTradeMarkers.tsx": {
-    "dyn": 1,
-    "why": "Markers from client chart state after mount."
-  },
-  "apps/web/src/components/social/blast-mode/workspace/panels/FlowCard.tsx": {
-    "dyn": 2,
-    "why": "Blast mode workspace panel, client-rendered."
-  },
-  "apps/web/src/components/social/blast-mode/workspace/panels/MarketCoinChart.tsx": {
-    "style": 1,
-    "why": "`style` is the chart's style option (candle or line), not CSS."
-  },
-  "apps/web/src/components/social/blast-mode/workspace/panels/NativeCoinChart.tsx": {
-    "style": 2,
-    "why": "`style` is the chart's style option (candle or line), not CSS."
-  },
-  "apps/web/src/components/social/blast-mode/workspace/panels/TradingViewPlot.tsx": {
-    "dyn": 1,
-    "why": "Blast mode workspace panel, client-rendered."
-  },
   "apps/web/src/components/social/post/PostCard.tsx": {
     "style": 1,
     "why": "held.style is set only while the user holds the button (use-feel-hold.ts)."

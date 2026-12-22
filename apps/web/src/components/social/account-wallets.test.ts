@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { LIVE_WALLET, outsideWalletRows, walletMenuRows, walletValue, walletXHandle } from "./account-wallets.ts";
+import { LIVE_WALLET, outsideWalletRows, walletMenuRows, walletTriggerText, walletValue, walletXHandle } from "./account-wallets.ts";
 
 const address = (tag: string) => `0x${tag.padStart(64, "0")}`;
 const linked = (tag: string, kind: "embedded" | "slush" | "external") => ({ address: address(tag), kind, linked_at_ms: 1 });
@@ -73,4 +73,12 @@ test("the X wallet prefers the verified handle, then the linked username, and ne
   assert.equal(walletXHandle("X", null, twitter), "fallback");
   assert.equal(walletXHandle("Google", "verified", user), null);
   assert.equal(walletXHandle("X", null, null), null);
+});
+
+test("the desktop account button names the wallet in use and how it signed in", () => {
+  const activeWallet = { address: address("a1"), label: "0x00…00a1" };
+  const user = { linkedAccounts: [{ type: "twitter_oauth", username: "kai", latestVerifiedAt: new Date(1) }] } as unknown as Parameters<typeof walletTriggerText>[0]["user"];
+  assert.deepEqual(walletTriggerText({ active: "privy", activeWallet, user, verifiedHandle: null }),
+    { label: "0x00…00a1", description: `@kai · ${address("a1")}`, title: address("a1") });
+  assert.equal(walletTriggerText({ active: "wallet", activeWallet, user, verifiedHandle: "kai" }).description, `Sui wallet · ${address("a1")}`);
 });

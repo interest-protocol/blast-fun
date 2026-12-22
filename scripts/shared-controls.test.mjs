@@ -24,12 +24,6 @@ test('native elements belong in the shared primitive; feature imports do not', (
   assert.equal(lint('import x from "../social/queries";', filename).at(0).messageId, 'boundary');
   assert.equal(lint('import x from "../../modules/trade";', filename).at(0).messageId, 'boundary');
 });
-test('only the documented grid adapter is exempt in the migrated workspace', () => {
-  const file = 'apps/web/src/components/social/blast-mode/workspace/WorkspaceLayout.tsx';
-  assert.equal(lint('const x = <button data-grid-resize="se" />', file).length, 0);
-  assert.equal(lint('const x = <button />', file).at(0).messageId, 'native');
-  assert.equal(lint('const x = <button data-grid-resize="se" />').at(0).messageId, 'native');
-});
 
 test('workspace disclosures use the shared chevron including aliased imports', () => {
   const file = 'apps/web/src/components/social/blast-mode/workspace/Example.tsx';
