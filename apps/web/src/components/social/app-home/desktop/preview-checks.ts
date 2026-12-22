@@ -14,10 +14,11 @@ export type Preview = Readonly<{
     | "holders" | "holders_as_of_ms" | "holder_observation" | "holder_baseline_5m">;
   health?: TraderHealth;
   /** The row's live holder count and proof of a trade, each with its own date. */
-  live?: Pick<LiveFigures, "holders" | "holdersAtMs" | "holdersCheckpoint" | "tradedSinceMs">;
+  live?: Pick<LiveFigures, "holders" | "holdersAtMs" | "holdersCheckpoint" | "tradedSinceMs" | "healthCheckpoint">;
 }>;
 
-type Detail = CheckSource["coin"];
+/** The coin's own read, and the checkpoint it was answered at. */
+export type Detail = CheckSource["coin"] & Readonly<{ checkpoint?: number }>;
 
 /** The newest holder count on hand; a live frame that could not count leaves the row's own, with the row's own date. */
 export function previewHolders({ row, live }: Pick<Preview, "row" | "live">, detail?: Detail): number | null {
@@ -28,9 +29,12 @@ export function previewHolders({ row, live }: Pick<Preview, "row" | "live">, det
   );
 }
 
-/** The row's holder list is newer than the coin's own read, which may have waited in the cache. */
-function rowListsLater(row: Preview["row"], detail: Detail): boolean {
-  return row.top_holders.holders.length > 0 && countedAfter(holderReadOf(row), holderReadOf(detail));
+/**
+ * The coin's own read speaks for the shares, which carry no date of their own, unless a newer live frame
+ * does (the coin page's rule, `statsAfterRead`) or the row's holders changed after a read that waited in the cache.
+ */
+function detailLeads({ row, live }: Preview, detail: Detail): boolean {
+  return (live?.healthCheckpoint ?? 0) <= (detail.checkpoint ?? 0) && !countedAfter(holderReadOf(row), holderReadOf(detail));
 }
 
 /** The pool's dollars from whichever read saw the pool last, the row or the coin's own read of the same pool. */
@@ -47,12 +51,15 @@ export function previewChecks(preview: Preview, detail?: Detail): CheckStats {
   const { coin, row, health, live } = preview;
   const dev = row.creator ?? undefined;
   const read: CheckStats = detail ? checkStatsOf({ coin: detail, dev, streamed: null, latest: null, liquidityUsd: null }) : {};
-  const top10 = currentShare(coin.stats?.top10) ?? read.top10;
-  const developer = health && (!health.old || health.fromRead?.dev) && (health.devBps != null || health.devSold)
-    ? devCheck(health) : read.dev;
+  const leads = detail !== undefined && detailLeads(preview, detail);
+  const rowTop10 = currentShare(coin.stats?.top10);
+  const top10 = leads ? currentShare(read.top10) ?? rowTop10 : rowTop10 ?? read.top10;
+  const rowDev = health && (!health.old || health.fromRead?.dev) && (health.devBps != null || health.devSold) ? devCheck(health) : undefined;
+  const developer = leads ? read.dev ?? rowDev : rowDev ?? read.dev;
+  const rowLargest = largestStat(row.top_holders, top10?.excludesServices, dev);
   return {
     top10,
-    largest: detail && !rowListsLater(row, detail) ? read.largest : largestStat(row.top_holders, top10?.excludesServices, dev),
+    largest: read.largest && (leads || rowLargest.none) ? read.largest : rowLargest,
     dev: developer,
     ...(developer?.sold && developer.sellPercent === undefined && { saleUnmeasured: true }),
     snipers: currentShare(coin.stats?.snipers),

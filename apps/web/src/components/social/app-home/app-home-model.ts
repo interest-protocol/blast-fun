@@ -320,6 +320,8 @@ export type LiveFigures = Readonly<{
   asOfMs: number | null;
   /** Holder health and money flow (`traderHealthOf`); empty until the feed carries them. */
   health?: TraderHealth;
+  /** The checkpoint of the live frame behind `health`; absent when only the read answers. */
+  healthCheckpoint?: number;
 }>;
 
 export type LiveInputs = Readonly<{
@@ -524,7 +526,7 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
     || (swaps?.count === 0 && Number(recentVolume?.usd ?? 0) > 0 && recentVolume!.atMs > swaps.to_ms);
   const quiet = !tradedSince && quietForDay(row, Math.max(row.activity.to_ms, live.nowMs ?? 0));
   const health = traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, live.nowMs, live.feedLive === false, row);
-  return { ...figures, changeBps: quiet ? null : figures.changeBps, ...holderFigures(row, live), ...volume, recentVolume, health };
+  return { ...figures, changeBps: quiet ? null : figures.changeBps, ...holderFigures(row, live), ...volume, recentVolume, health, ...(live.stat && { healthCheckpoint: live.stat.checkpoint }) };
 }
 
 function rankHasNewerDexRead(rank: LiveInputs["rank"], read: AppHomeCoin["dex_swaps"]): rank is NonNullable<LiveInputs["rank"]> {

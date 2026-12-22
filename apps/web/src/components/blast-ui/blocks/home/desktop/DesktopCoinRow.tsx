@@ -273,7 +273,7 @@ function previewDescription({ activity, stats }: DesktopCoin, trading: string) {
     trading,
     stats?.top10?.say,
     stats?.dev?.say,
-    activity?.largest && `Largest wallet at snapshot ${activity.largest}`,
+    activity?.largest && `Largest holder at snapshot ${activity.largest}`,
   ].filter(Boolean).join(". ");
 }
 
@@ -282,11 +282,11 @@ type HolderCountsProps = Readonly<{ holders?: number | null; largest?: string }>
 function HolderCounts({ holders, largest }: HolderCountsProps) {
   return <>
     {holders != null && <div>Holders<b>{holders.toLocaleString("en-US")}</b></div>}
-    {largest && <div>Largest wallet<b>{largest}</b></div>}
+    {largest && <div>Largest holder<b>{largest}</b></div>}
   </>;
 }
 
-/** The snapshot's holder lines. The count comes with the level, so the one shown is the one graded. */
+/** The snapshot's holder lines. The count and the largest holder come with the level, so the ones shown are the ones graded. */
 export function HolderRisk({ level, holders, largest, warning, atGraduation, share }: HolderCountsProps & Readonly<{
   level: string;
   warning?: Readonly<{ label: string; value: string }>;

@@ -20,7 +20,7 @@ import { coinsByIdsQuery } from "../../coin-home/home-client.ts";
 import type { MarketPage } from "../../coin-home/market-batch.ts";
 import { hasBondingCurve, isDexMarket } from "../home-coin-view.ts";
 import { useCoinLinks } from "../../bonding/coin-linked-holders.ts";
-import { beforeGraduation, currentShare, missesPool, previewChecks, previewHolders, type Preview } from "./preview-checks.ts";
+import { beforeGraduation, currentShare, missesPool, previewChecks, previewHolders, type Detail, type Preview } from "./preview-checks.ts";
 import { judgedChecks } from "../../bonding/coin-risk.ts";
 import { curveRisk } from "../../bonding/curve-risk.ts";
 
@@ -66,9 +66,9 @@ function detailQuery({ coin, row }: Preview) {
 }
 
 /** The answer's read of the previewed coin, unless it is from before the coin graduated. */
-function detailOf({ coin, row }: Preview, answer: MarketPage | undefined) {
+function detailOf({ coin, row }: Preview, answer: MarketPage | undefined): Detail | undefined {
   const found = answer?.coins.find(item => coinKey(item.coin_type) === coinKey(coin.address));
-  return found && !beforeGraduation(row, found) ? found : undefined;
+  return answer && found && !beforeGraduation(row, found) ? { ...found, checkpoint: answer.as_of.checkpoint } : undefined;
 }
 
 /** Asks only when the row lacks a figure, but grades with any read the coin page left in the cache: each figure has its own date. */
@@ -82,7 +82,8 @@ function usePreviewDetail(preview: Preview, enabled: boolean) {
     staleTime: query => detailOf(preview, query.state.data) ? PUBLIC_STALE_MS : 0,
   }, useAppQueryClient());
   const match = detailOf(preview, detail.data);
-  return { match, pending: needed && detail.isFetching, missing: needed && !match };
+  // After a failed read the cached one can still warn, but never say Low.
+  return { match, pending: needed && detail.isFetching, missing: needed && (!match || detail.isError) };
 }
 
 /** Mount only in the open preview. Skip pointer flyovers and share the coin page's cached reads without polling. */
@@ -110,7 +111,8 @@ function PreviewLevel(props: Preview) {
   const { stats, holders, plan, linked, settled, pending, detailPending, unread } = usePreviewEvidence(props);
   const { level } = judgedChecks({ ...stats, curve: plan, ...(unread && { unread: true }) }, linked);
   const waiting = !settled || pending || detailPending || linked === "loading";
-  const snapshot = { holders, largest: props.coin.activity?.largest, share: stats.top10 ?? props.coin.stats?.top10 };
+  const largest = stats.largest?.none ? undefined : stats.largest?.text;
+  const snapshot = { holders, largest, share: stats.top10 ?? props.coin.stats?.top10 };
   if (waiting && level !== "extreme") return <HolderRisk level="Checking…" {...snapshot} />;
   const warning = level && plan?.warning?.state === level ? plan.warning : undefined;
   return <HolderRisk level={level ? RISK_WORD[level] : "Unrated"} {...snapshot}
