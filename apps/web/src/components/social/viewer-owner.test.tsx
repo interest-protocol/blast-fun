@@ -130,3 +130,58 @@ test("a private viewer read from A cannot refill the cache after B becomes pendi
     dom.window.close();
   }
 });
+
+test("a changed authenticated principal clears private queries before its account read resolves", async () => {
+  const dom = new JSDOM('<div id="mount"></div>', {
+    url: "https://blast.test",
+  });
+  Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const root = createRoot(document.getElementById("mount")!);
+  const client = new QueryClient();
+  async function render(
+    sessionIdentity: string,
+    accountId: string | null,
+    sessionPending: boolean,
+  ) {
+    await act(async () =>
+      root.render(
+        <QueryProvider client={client}>
+          <SocialViewerProvider
+            signedIn
+            sessionIdentity={sessionIdentity}
+            accountId={accountId}
+            sessionPending={sessionPending}
+          >
+            <span>Page remains mounted</span>
+          </SocialViewerProvider>
+        </QueryProvider>,
+      ),
+    );
+  }
+  try {
+    await render("principal-A", "A", false);
+    client.setQueryData(["blast", "me", "private"], "A private");
+    await render("principal-A", null, true);
+    assert.equal(
+      client.getQueryData(["blast", "me", "private"]),
+      "A private",
+      "same-principal refresh retains continuity",
+    );
+    await render("principal-B", null, true);
+    assert.equal(
+      client.getQueryData(["blast", "me", "private"]),
+      undefined,
+      "B cannot see A while its me read is pending",
+    );
+    await render("principal-B", null, false);
+    assert.equal(client.getQueryData(["blast", "me", "private"]), undefined);
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    dom.window.close();
+  }
+});

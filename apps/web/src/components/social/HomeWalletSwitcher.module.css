@@ -90,7 +90,7 @@
   :global([data-blast-ui]) .picker .tool:not([data-disabled]):hover { background: var(--track); color: var(--ink); }
 }
 :global(html[data-blast-input="keyboard"] [data-blast-ui]) .picker .tool:not([data-disabled])[data-highlighted] { background: var(--track); color: var(--ink); }
-:global([data-blast-ui]) .picker .tool:not([data-disabled]):active { background: rgba(var(--c-fg-rgb, 255, 255, 255), .12); transform: scale(.92); }
+:global([data-blast-ui]) .picker .tool:not([data-disabled]):active { background: rgba(var(--c-fg-rgb, 255, 255, 255), .12); transform: scale(.97); }
 /* Matches the hover and focus rules' weight and comes after them: the check stays green under the pointer. */
 :global([data-blast-ui]) .picker .tool.tool[data-copied] { color: var(--up); }
 /* Beats kit.css's 18px, ink-2 `.mm-i > svg`: the icon follows the button's colour. */

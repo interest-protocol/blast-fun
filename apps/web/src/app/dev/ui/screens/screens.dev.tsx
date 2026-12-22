@@ -33,6 +33,7 @@ export const screenExamples: readonly CatalogExample[] = [
     { id: "markets-coin-price-refreshing", title: "Coin price refreshing", frame: "desktop", render: () => <Markets.MarketsCoinPrice state="refreshing" /> },
     { id: "markets-coin-price-delayed", title: "Coin price delayed", frame: "desktop", render: () => <Markets.MarketsCoinPrice state="delayed" /> },
     { id: "markets-coin-price-ready", title: "Coin price ready", frame: "desktop", render: () => <Markets.MarketsCoinPrice state="ready" /> },
+    { id: "markets-coin-price-steps", title: "Coin price, first read to your own trade", frame: "both", render: () => <Markets.MarketsCoinPriceSteps /> },
     { id: "markets-thesis-composer", title: "Thesis composer", frame: "desktop", render: () => <Markets.MarketsThesisComposer /> },
     { id: "markets-thesis-composer-pending", title: "Thesis composer waiting for the wallet", frame: "desktop", render: () => <Markets.MarketsThesisComposer pending /> },
     { id: "markets-creator-rewards", title: "Creator rewards, graduated", frame: "desktop", render: () => <Markets.MarketsCreatorRewards graduated /> },

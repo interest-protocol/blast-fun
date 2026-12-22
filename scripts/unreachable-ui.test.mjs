@@ -12,9 +12,25 @@ const app = (extra = {}) => new Map(Object.entries({
   ...extra,
 }));
 
-test("a kept file still exists and still needs its exception", () => {
-  const sources = webSources();
-  for (const file of KEPT) assert.ok(sources.has(file), `${file} is gone: drop it from KEPT`);
+test("every exception is still needed, and nothing else is unreachable", () => {
+  assert.deepEqual(unreachableFiles(webSources(), new Set()), [...KEPT].sort());
+});
+
+test("only a file Next serves is a route: not page2, not a private folder; a .jsx page is", () => {
+  const files = { "src/components/Old.tsx": "export function Old() {}" };
+  const mounted = (page) => unreachableFiles(app({ ...files, [page]: 'import "#web/components/Old.tsx";' })).length === 0;
+  assert.equal(mounted("src/app/page2.tsx"), false);
+  assert.equal(mounted("src/app/_private/page.tsx"), false);
+  assert.equal(mounted("src/app/old/page.jsx"), true);
+  assert.equal(mounted("src/app/icon2.tsx"), true);
+});
+
+test("a script a route runs keeps what it reads", () => {
+  assert.deepEqual(unreachableFiles(app({
+    "src/app/tool/page.tsx": 'import "#web/scripts/tool.ts";',
+    "scripts/tool.ts": 'import "#web/components/Used.tsx";',
+    "src/components/Used.tsx": "export function Used() {}",
+  })), []);
 });
 
 test("imports, lazy imports, stylesheets and workers count as uses", () => {

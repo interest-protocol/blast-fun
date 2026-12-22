@@ -245,6 +245,42 @@ async function checkNestedAction(page, parent, link) {
   assert.ok(await buy.evaluate(node => node.matches(':hover')), 'Buy disappeared under the pointer');
 }
 
+async function checkPriceSteps(page) {
+  await page.evaluate(() => document.fonts.ready);
+  const checkAt = async width => {
+    await page.setViewportSize({ width, height: 900 });
+    const steps = await page.locator('[data-price-step]').evaluateAll(nodes =>
+      nodes.map(node => [node.dataset.priceStep, node.getBoundingClientRect().height]));
+    assert.equal(steps.length, 6);
+    for (const [price, height] of steps) {
+      assert.equal(height, steps.find(step => step[0] === price)[1], price + ' moves the page at ' + width + 'px');
+    }
+  };
+  // Each measurement uses the same page after resizing.
+  await checkAt(1440);
+  await checkAt(1024);
+  await checkAt(390);
+  await checkAt(320);
+  const held = await page.locator('[data-price-step] strong[aria-hidden="true"]').evaluateAll(nodes =>
+    nodes.map(node => getComputedStyle(node).visibility));
+  assert.deepEqual(held, ['hidden', 'hidden'], 'The held price is unseen');
+}
+
+/** A failed font download keeps the right computed family, so ask the browser which face drew the words. */
+async function checkDrawnFaces(page) {
+  await page.evaluate(() => document.fonts.ready);
+  const session = await page.context().newCDPSession(page);
+  await session.send('DOM.enable');
+  await session.send('CSS.enable');
+  const { root } = await session.send('DOM.getDocument');
+  for (const [selector, family] of [['[data-page-head] h1', /Bricolage Grotesque/], ['[data-page-head] button', /^Geist$/]]) {
+    const { nodeId } = await session.send('DOM.querySelector', { nodeId: root.nodeId, selector });
+    const { fonts } = await session.send('CSS.getPlatformFontsForNode', { nodeId });
+    assert.ok(fonts.length && fonts.every(font => font.isCustomFont && family.test(font.familyName)), selector + ' drawn in ' + JSON.stringify(fonts));
+  }
+  await session.detach();
+}
+
 async function checkPodium(page) {
   const play = page.getByRole('button', { name: /podium animation/ });
   const sound = page.getByRole('button', { name: /music and fireworks/ });
@@ -302,23 +338,28 @@ async function checkPortfolioDrawer(page, expected) {
   }), 'Portfolio total and 24h change should share a line');
 }
 
+const checks = new Map([
+  ['leaderboard-podium', checkPodium],
+  ['markets-coin-price-steps', checkPriceSteps],
+  ['page-actions', checkDrawnFaces],
+  ['desktop-coin-row-moon', page => checkNestedAction(page, '.k-qb', '.lr2-lnk')],
+  ['desktop-coin-card-grid', page => checkNestedAction(page, '.gc', '.gc-a')],
+  ['desktop-trending-board', page => checkNestedAction(page, '.tr-r', '.tr-a')],
+  ['coin-bond-remaining', checkBondSummary],
+  ['desktop-tabs', checkViewSwitch],
+  ['foundations-home', page => page.locator('[data-blast-ui] tbody tr').nth(8).waitFor()],
+  ['markets-home-snapshot', checkSnapshot],
+  ['markets-untraded-row', checkUntradedRow],
+  ['markets-graduated-rows', checkGraduatedRows],
+  ['markets-home', page => checkHomeThemes(page, 'markets-home')],
+  ['markets-home-phone', page => checkHomeThemes(page, 'markets-home-phone')],
+]);
+
 export async function checkMarketStory(page, id) {
   if (id.endsWith('desktop-portfolio-unpriced')) return checkPortfolioDrawer(page, 'Buy 0.01 SUI');
   if (id.endsWith('desktop-portfolio-long-preset')) return checkPortfolioDrawer(page, 'Buy 999999999.999999 USDC');
-  if (id === 'leaderboard-podium') return checkPodium(page);
-  if (id === 'desktop-coin-row-moon') return checkNestedAction(page, '.k-qb', '.lr2-lnk');
-  if (id === 'desktop-coin-card-grid') return checkNestedAction(page, '.gc', '.gc-a');
-  if (id === 'desktop-trending-board') return checkNestedAction(page, '.tr-r', '.tr-a');
-  if (id === 'coin-bond-remaining') return checkBondSummary(page);
-  if (id === 'desktop-tabs') return checkViewSwitch(page);
-  if (id === 'foundations-home') {
-    await page.locator('[data-blast-ui] tbody tr').nth(8).waitFor();
-  }
-  if (id === 'markets-home-snapshot') return checkSnapshot(page);
-  if (id === 'markets-untraded-row') return checkUntradedRow(page);
-  if (id === 'markets-graduated-rows') return checkGraduatedRows(page);
   if (id.startsWith('desktop-coin-row-worst')) return checkLongRows(page);
-  if (id === 'markets-home' || id === 'markets-home-phone') return checkHomeThemes(page, id);
+  return checks.get(id)?.(page);
 }
 
 async function checkHomeThemes(page, id) {

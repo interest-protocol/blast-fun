@@ -150,6 +150,21 @@ export function MarketsCoinPrice({ state }: Readonly<{ state: "refreshing" | "de
   );
 }
 
+const PRICE_STEPS = ["waiting", "live", "after your trade"] as const;
+
+/** The coin price from its first read to the viewer's own trade, which holds the last price unseen until a newer one lands. */
+export function MarketsCoinPriceSteps() {
+  return ["0.0000000168", "12345.678901"].map((price) => {
+    const figure = <CoinPriceFigure price={price} tradeId={null} />;
+    return PRICE_STEPS.map((step) => (
+      <div data-price-step={price} key={step + price}>
+        <MarketPriceRow coinHeader price={step === "live" ? figure : "—"} reserve={step === "after your trade" ? figure : null}
+          reserveCurrency="SUI" showCurrency={false} />
+      </div>
+    ));
+  });
+}
+
 const longThesis = "I am watching liquidity and repeat buyers after graduation. ".repeat(16);
 
 export function MarketsThesisComposer({ pending = false }: Readonly<{ pending?: boolean }>) {

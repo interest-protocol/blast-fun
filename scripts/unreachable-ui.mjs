@@ -5,8 +5,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const NEXT_FILE = /^src\/app\/(?:.*\/)?(?:page|layout|route|template|default|error|global-error|not-found|loading|opengraph-image|twitter-image|sitemap|robots|manifest|icon|apple-icon)\d*\.tsx?$/;
+const NEXT_FILE = /^src\/app\/(?!(?:.*\/)?_)(?:.*\/)?(?:(?:page|layout|route|template|default|error|global-error|not-found|loading|sitemap|robots|manifest)|(?:opengraph-image|twitter-image|icon|apple-icon)\d*)\.[jt]sx?$/;
 const OTHER_ENTRY = /^(?:src\/(?:proxy|instrumentation|instrumentation-client)\.ts|next\.config\.[mc]?[jt]s|(?:scripts|analytics|loadtest|e2e)\/.*)$/;
+/** A spec, unit or browser, checks what traders see; it never makes a file one of those things. */
 const TEST = /\.(?:test|spec|testing)\.(?:tsx?|mjs)$|^test\//;
 /** The catalog and its data: they show live components and are never what makes one live. */
 const CATALOG = /\.example[.-]|\.dev\.tsx$|\/example-|\/kit\/catalog\/|^src\/app\/dev\//;
@@ -30,7 +31,7 @@ const isEntry = (file) => (NEXT_FILE.test(file) || OTHER_ENTRY.test(file)) && !T
 
 function resolver(known) {
   return (from, specifier) => {
-    const target = specifier.startsWith("#web/") ? `src/${specifier.slice(5)}`
+    const target = specifier.startsWith("#web/") ? specifier.slice(5).replace(/^(?!test\/|scripts\/)/, "src/")
       : specifier.startsWith(".") ? path.posix.join(path.posix.dirname(from), specifier) : null;
     if (!target) return null;
     return [target, `${target}.ts`, `${target}.tsx`, `${target}/index.ts`, `${target}/index.tsx`].find((file) => known.has(file)) ?? null;
@@ -55,14 +56,15 @@ function reachable(sources, textOf) {
 /**
  * `sources`: path in `apps/web` → text. Every quoted project path counts as a use, so `import()`, `new URL(...)`,
  * `composes` and `@import` are all followed; a path only a comment quotes keeps its file, which errs on the safe side.
+ * An `import()` of a computed path is not followed: the app has none, and lint and the bundler need a literal too.
  * `import type` keeps a file of types, never one that runs: a component is not used because its props are.
  */
-export function unreachableFiles(sources) {
+export function unreachableFiles(sources, kept = KEPT) {
   const named = reachable(sources, (file) => sources.get(file));
   const runs = reachable(sources, (file) => sources.get(file).replace(TYPE_IMPORT, ""));
   const live = (file) => runs.has(file) || (named.has(file) && /\.tsx?$/.test(file) && !RUNS.test(sources.get(file)));
   return [...sources.keys()].filter((file) => /^src\/.*\.(?:tsx?|css)$/.test(file)
-    && !live(file) && !TEST.test(file) && !CATALOG.test(file) && !KEPT.has(file)).sort();
+    && !live(file) && !TEST.test(file) && !CATALOG.test(file) && !kept.has(file)).sort();
 }
 
 export function webSources() {
