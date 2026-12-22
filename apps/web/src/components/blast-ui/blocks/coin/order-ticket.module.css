@@ -63,8 +63,10 @@
 .words { display: grid; gap: var(--blast-space-1); }
 /* What the order does stays with its button, also in the phone sheet's dock. */
 .close { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-3); }
-/* With the keyboard open (under 30rem of view) that dock would cover the field being typed in, so it scrolls with the form. */
-.ticket > :has(> .close) { inset-block-end: min(0px, (var(--sheet-viewport-height, 100dvh) - 30rem) * 100); }
+/* Free space in the sheet goes above that pair, so its button sits where Market's does. */
+.ticket:has(> * > .close) > .note { margin-block-end: auto; }
+/* Typing with the keyboard open (under 40rem of view), the dock would cover the field, so it scrolls with the form. */
+.ticket:has(input:focus) > :has(> .close) { inset-block-end: min(0px, (var(--sheet-viewport-height, 100dvh) - 40rem) * 100); }
 .action { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .note, .failure { overflow-wrap: anywhere; margin: 0; font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
 .failure { color: var(--down); }

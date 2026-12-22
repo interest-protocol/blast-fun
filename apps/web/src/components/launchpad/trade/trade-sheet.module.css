@@ -22,6 +22,8 @@
     .sheet.sheet [data-trade-card] { display: flex; flex-direction: column; flex: 1 0 auto; }
     .sheet.sheet [data-trade-card] > * { min-width: 0; }
     .sheet.sheet [data-trade-card] > [role="tabpanel"] { flex: 1 0 auto; }
+    /* Limit and DCA fill the sheet as Market does, so the button stays put between the tabs. */
+    .sheet.sheet [data-trade-card] > [role="tabpanel"]:has(> [data-order-mode]) { display: grid; }
     .sheet.sheet [data-trade-card] > [role="tabpanel"] > :not([role="status"], [role="alert"]):has(+ :is([role="status"], [role="alert"], :last-child)) { margin-block-end: auto; }
   }
 }

@@ -28,6 +28,7 @@ import {
   limitProblem,
   limitReceive,
   limitRequest,
+  missingOrderField,
   moveText,
   orderPayChoice,
   orderSpendable,
@@ -277,7 +278,7 @@ export function useOrderTicket({ id, mode, side, market, balances, payUnit, rece
   const pay = form.pay;
   // After a swap whose order failed, the quote coin is in the wallet: the next press pays with it.
   const { phase, submit } = useSubmitOrder(mode, side, market, form, payChoice.reset);
-  const missing = missingField(mode, side, form);
+  const missing = missingOrderField(mode, side, form.limitDraft);
   const action = useOrderAction(actionVerb(mode, side), form, missing, phase, submit);
   const fee = orderFee();
   const signing = phase.kind === "signing";
@@ -312,14 +313,6 @@ function useOrderAction(verb: string, form: ReturnType<typeof useOrderForm>, mis
     ready: form.problem === null,
     onPress: () => void submit(),
   };
-}
-
-/** The empty field the order still needs, said once in the sentence's place; null once it has them all. */
-function missingField(mode: OrderMode, side: OrderSide, form: Pick<ReturnType<typeof useOrderForm>, "amount" | "limitDraft">): string | null {
-  const typed = Number(form.amount.replaceAll(",", "")) > 0;
-  if (mode === "dca") return typed ? null : `Set a total to spread over the ${side}s.`;
-  if (form.limitDraft.target !== null) return typed ? null : "Enter an amount.";
-  return typed ? `Set a market cap to ${side} at.` : `Set an amount and a market cap to ${side} at.`;
 }
 
 function orderSentence(mode: OrderMode, side: OrderSide, form: ReturnType<typeof useOrderForm>, getSymbol: string, quoteSymbol: string): string {
@@ -414,7 +407,7 @@ function dcaTicket(side: OrderSide, market: OrderMarket, state: DcaState, setSta
 type DcaState = Readonly<{ owner?: string; recipient?: string; trades: string; every: string; capOn: boolean; cap: string }>;
 
 function limitSentence(side: OrderSide, draft: Readonly<{ target: number | null; stop: number | null; expiryMs: number }>, amount: string, paySymbol: string, getSymbol: string, swapTo: string | null): string {
-  if (draft.target === null) return ""; // `missingField` speaks for an order without its target.
+  if (draft.target === null) return ""; // `missingOrderField` speaks for an order without its target.
   const days = spanText(draft.expiryMs);
   if (swapTo) return `Swaps ${amount} ${paySymbol} to ${swapTo} now, then buys if MC falls to ${capText(draft.target)}, within ${days}. Two approvals; holds 0.05 SUI for gas.`;
   const stop = draft.stop === null ? "" : `, or at ${capText(draft.stop)} if it falls`;

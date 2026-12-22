@@ -211,6 +211,14 @@ export function limitProblem(market: OrderMarket, draft: LimitDraft, balance: bi
   return fundsProblem(market, draft.side, draft.amount, 1, balance, sui);
 }
 
+/** The field an order still needs, asked for once in its sentence's place; null once it has them all. */
+export function missingOrderField(mode: "limit" | "dca", side: OrderSide, { amount, target }: Pick<LimitDraft, "amount" | "target">): string | null {
+  const hasAmount = amount > 0n;
+  if (mode === "dca") return hasAmount ? null : `Set a total to spread over the ${side}s.`;
+  if (target !== null) return hasAmount ? null : "Enter an amount.";
+  return hasAmount ? `Set a market cap to ${side} at.` : `Set an amount and a market cap to ${side} at.`;
+}
+
 function fundsProblem(market: OrderMarket, side: OrderSide, amount: bigint, trades: number, balance: bigint | null, sui: bigint | null): string | null {
   if (balance !== null && amount > balance) return `Not enough ${side === "buy" ? market.quoteSymbol : market.symbol} for this amount.`;
   const extra = keeperSui(trades) + (side === "buy" ? amount : 0n);
