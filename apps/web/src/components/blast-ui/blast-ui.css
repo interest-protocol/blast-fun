@@ -502,6 +502,8 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] .av { width: max(44px, 2.75rem); height: max(44px, 2.75rem); border-radius: 62.4375rem; flex: none; overflow: hidden; display: block; background: var(--chip); }
 [data-blast-ui] .av :is(img, svg) { width: 100%; height: 100%; display: block; object-fit: cover; border: 0; background: none; }
 [data-blast-ui] .av svg[data-avatar="generated"] { fill: var(--ink-2); }
+/* The kit sizes every picture in an icon button as a glyph; a face fills its circle there too. */
+[data-blast-ui] .k-ib .av svg { width: 100%; height: 100%; }
 [data-blast-ui] .av [data-card-edition] { width: 100% !important; height: 100% !important; }
 [data-blast-ui] .av.s18 { width: 1.125rem; height: 1.125rem; }
 [data-blast-ui] .av.s26 { width: 1.625rem; height: 1.625rem; }
@@ -1616,6 +1618,20 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   & :is([data-header-sign-in], .tab-ln-c) {
     box-shadow: inset 0 0 0 1px var(--picker-accent);
   }
+}
+
+/* The kit writes its own greys for the dark theme: a raised button, a track, a face with no picture, the glass. A palette keeps
+   the same steps of light but takes them from its own colours. The weight beats the kit's; the phone's button rule below beats this. */
+[data-blast-ui][data-blast-ui][data-applied-palette] { --c-glass-rgb: var(--glass-rgb); }
+[data-blast-ui][data-theme="dark"][data-applied-palette] {
+  --c-btn-hi: color-mix(in srgb, var(--ink) 6%, var(--raised));
+  --c-btn-lo: color-mix(in srgb, var(--ink) 3%, var(--raised));
+  --c-track: color-mix(in srgb, var(--ink) 10%, var(--raised));
+  --c-track-hi: color-mix(in srgb, var(--ink) 14%, var(--raised));
+  --c-ball-hi: var(--c-track-hi);
+  --c-ball-lo: color-mix(in srgb, var(--ink) 3%, var(--raised));
+  /* Darker than a switch's track: a coin's progress reads against it. */
+  --board-progress-track: color-mix(in srgb, var(--ink) 4%, var(--raised));
 }
 
 /* Shared Home glass. The floating controls use the same material.

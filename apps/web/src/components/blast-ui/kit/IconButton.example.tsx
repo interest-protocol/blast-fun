@@ -83,6 +83,19 @@ const examples: KitExample[] = [
     ),
   },
   {
+    id: "iconbutton-face",
+    title: "A person's drawn face, beside a presale's creator",
+    frame: "both",
+    height: 100,
+    render: () => (
+      <div className={styles.row}>
+        <IconButtonLink aria-label="View profile for sam" href="/@sam" size="xs">
+          <span aria-hidden="true" className="av s18"><svg viewBox="0 0 24 24"><rect fill="currentColor" height="24" width="24" /></svg></span>
+        </IconButtonLink>
+      </div>
+    ),
+  },
+  {
     id: "iconbutton-dot",
     title: "Raised with the active-filter dot",
     frame: "desktop",

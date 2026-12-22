@@ -346,6 +346,9 @@ const layoutChecks = {
     const { paddingLeft, paddingRight } = getComputedStyle(node);
     return paddingLeft === '0px' && paddingRight === '0px' ? '' : 'An inline row is not flush with its text: ' + paddingLeft + ' ' + paddingRight;
   }),
+  // An icon button sizes every picture as a glyph, 16px in an 18px circle.
+  'iconbutton-face': page => page.locator('.av').evaluate(face => face.firstElementChild.getBoundingClientRect().width >= face.getBoundingClientRect().width - .5
+    ? '' : 'A face inside an icon button does not fill its circle'),
   'return-title': async page => await titleTop(page) === '0px' ? '' : 'The title keeps its own space under a Back row',
   'return-title-screen': async page => await titleTop(page) === '0px' ? '' : 'The title of a wrapped screen keeps its own space under a Back row',
 };
