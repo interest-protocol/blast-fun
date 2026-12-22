@@ -1673,6 +1673,10 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
      root, so a bar made of glass (which re-tints --track) still gets the page's own colour. */
   --home-control: var(--track);
   --home-control-on: color-mix(in srgb, var(--ink) 10%, var(--track));
+  /* A stage's own colour, pulled toward the ink so the chosen name reads at 4.5:1 on that fill in every palette. */
+  --home-lane-new: color-mix(in srgb, var(--info) 70%, var(--ink));
+  --home-lane-bonding: color-mix(in srgb, var(--pink-text) 70%, var(--ink));
+  --home-lane-graduated: color-mix(in srgb, var(--warn) 70%, var(--ink));
   --home-toolbar-mask: linear-gradient(var(--mask-opaque) 80%, rgb(0 0 0 / 74%) 84%, rgb(0 0 0 / 21%) 94%, transparent);
   --home-dock-mask: linear-gradient(transparent, rgb(0 0 0 / 26%) 7%, rgb(0 0 0 / 76%) 16%,
       rgb(0 0 0 / 52%) 36%, rgb(0 0 0 / 78%) 73%, var(--mask-opaque) 85%);
