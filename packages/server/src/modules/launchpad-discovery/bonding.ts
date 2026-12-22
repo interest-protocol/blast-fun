@@ -219,7 +219,7 @@ export async function handleBondingRequest(
       {
         limit: params.get("limit"),
         cursor: params.get("cursor"),
-        ...(creator ? {} : { excludeQuote: CREATE_TEST_SUI_QUOTE_TYPE }),
+        excludeQuote: CREATE_TEST_SUI_QUOTE_TYPE,
       },
       market,
     );
@@ -233,7 +233,7 @@ export async function handleBondingRequest(
         ? refuse("Start again from the first page.")
         : unavailable(view);
     const page = answer.data.value;
-    const launches = creator ? page.launches : page.launches.filter(isPublicLaunch);
+    const launches = page.launches.filter(isPublicLaunch);
     const body = await bondingSnapshot(page, launches, answer.status, answer.provenance, legacyValues, readVerified);
     const response = publicJson(
       body,

@@ -2,10 +2,13 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { HomeTraderStats } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
+import { HOME_TOP25_PARAM } from "@blast/core/modules/social/contracts/home.ts";
 import { BudgetLapsed, optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
+import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 import { LRUCache } from "lru-cache";
+import { z } from "zod";
 
-import { shareBps } from "./aggregate.ts";
+import { addDecimal, shareBps } from "./aggregate.ts";
 import type { HomeBounds, SideRow } from "./sql.ts";
 
 /**
@@ -14,19 +17,30 @@ import type { HomeBounds, SideRow } from "./sql.ts";
  * Blast's own wallets, burn addresses, routers and exchanges hold fees, burns and custody, not a trader's position.
  */
 export function holderBalanceSql(services: boolean): string {
-  return `cb.balance > 0 AND NOT (cb.owner = ANY($2::text[]))
-        AND cb.owner <> ('0x' || repeat('0', 64))
-        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.pools pl WHERE pl.pool_key = cb.owner)${services ? `
-        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.wallet_services ws WHERE ws.owner = cb.owner)` : ""}`;
+  return `cb.balance > 0 AND ${positionWalletSql("cb.owner", "cb.owner = ANY($2::text[])", services)}`;
+}
+
+/** The wallet half of `holderBalanceSql`: `wallet` may hold a position. `leftOut` is the condition that the coins' own supply addresses hold it. */
+export function positionWalletSql(wallet: string, leftOut: string, services: boolean): string {
+  return `NOT (${leftOut})
+        AND ${wallet} <> ('0x' || repeat('0', 64))
+        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.pools pl WHERE pl.pool_key = ${wallet})${services ? `
+        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.wallet_services ws WHERE ws.owner = ${wallet})` : ""}`;
 }
 
 /** The coin facts the holder health needs: what it is, and the addresses that hold its supply rather than a position. */
 export type TraderStatsCoin = Readonly<{ coin_type: string; presale_id: string | null; pool_id: string | null; launch_id: string | null }>;
 
+/** The holder ranks the read sums: Top 10 from the first ten, Top 25 from all of them. */
+export const HOLDER_HEALTH_TOP = 25;
+const TOP10 = 10;
+
 export type HolderHealthRow = Readonly<{
   coin_type: string;
   /** The ten largest wallets' balances summed, atoms: 0 for a Blast coin no wallet holds, null for another coin without a holder row. */
   top10: string | null;
+  /** The 25 largest wallets' balances summed, atoms, under the same rule as `top10`. */
+  top25: string | null;
   /** The coin's launcher (`chain_read_v1.coins.launcher`); null for a coin not launched on Blast. */
   launcher: string | null;
   dev_balance: string | null;
@@ -39,10 +53,10 @@ export type HolderHealthRow = Readonly<{
  * The holder half of the live `coin_stats.health` frame, as of the read, for the page's coins
  * (blast-infra `holder_health.rs` and `committed_reads/holders.rs`):
  *
- * - **Top 10**: the ten largest balances in `chain_read_v1.coin_balances`, one wallet each, as the
- *   indexer's holders read sums them. `0x0`, the sale's own object, any pool address and any listed
- *   service wallet are left out (`holderBalanceSql`: they hold the
- *   supply, fees or burns, not a position).
+ * - **Top 10 and Top 25**: the 25 largest balances in `chain_read_v1.coin_balances`, one wallet each,
+ *   largest first, as the indexer's holders read ranks them; Top 10 sums the first ten, Top 25 all of
+ *   them (`holderHealthOf`). `0x0`, the sale's own object, any pool address and any listed service
+ *   wallet are left out (`holderBalanceSql`: they hold the supply, fees or burns, not a position).
  * - **Dev**: the coin's launcher (not its metadata creator) and that wallet's balance; a coin with
  *   no launcher (a sale's, an ecosystem coin) has no dev.
  * - **Dev sold**: the launcher ever signed a sell of the coin, on the curve or a venue
@@ -51,7 +65,7 @@ export type HolderHealthRow = Readonly<{
  * $1 coin types, $2 the addresses left out, $3 the market checkpoint. Each step reads by index, bounded per coin.
  */
 const holderHealthSql = (services: boolean) => `SELECT health.* FROM (
-  SELECT c.coin_type, CASE WHEN k.coin_type IS NULL THEN top.balance ELSE coalesce(top.balance, 0) END::text AS top10, k.launcher, dev.balance::text AS dev_balance,
+  SELECT c.coin_type, k.coin_type IS NOT NULL AS tracked, top.balances AS top, k.launcher, dev.balance::text AS dev_balance,
     k.launcher IS NOT NULL AND EXISTS (
       SELECT 1 FROM chain_read_v1.activity a
       WHERE a.actor = k.launcher AND a.coin_type = c.coin_type AND a.kind = 'trade_sell' AND a.checkpoint <= $3::bigint
@@ -59,11 +73,11 @@ const holderHealthSql = (services: boolean) => `SELECT health.* FROM (
   FROM (SELECT DISTINCT unnest($1::text[]) AS coin_type) c
   LEFT JOIN chain_read_v1.coins k ON k.coin_type = c.coin_type
   CROSS JOIN LATERAL (
-    SELECT sum(t.balance) AS balance FROM (
-      SELECT cb.balance FROM chain_read_v1.coin_balances cb
+    SELECT array_agg(t.balance::text ORDER BY t.balance DESC, t.owner) AS balances FROM (
+      SELECT cb.balance, cb.owner FROM chain_read_v1.coin_balances cb
       WHERE cb.coin_type = c.coin_type AND ${holderBalanceSql(services)}
       ORDER BY cb.balance DESC, cb.owner
-      LIMIT 10) t
+      LIMIT ${HOLDER_HEALTH_TOP}) t
   ) top
   LEFT JOIN LATERAL (
     SELECT sum(cb.balance) AS balance FROM chain_read_v1.coin_balances cb
@@ -75,13 +89,35 @@ const HOLDER_HEALTH_SERVICES_SQL = holderHealthSql(true);
 assertChainReadThroughViews(HOLDER_HEALTH_SQL);
 assertChainReadThroughViews(HOLDER_HEALTH_SERVICES_SQL);
 
+/** A holder health row as the statement returns it: the coin's largest balances, largest first (null when no wallet holds it). */
+export type HolderHealthSqlRow = Readonly<Omit<HolderHealthRow, "top10" | "top25"> & { tracked: boolean; top: readonly string[] | null }>;
+
+/**
+ * The row's Top 10 and Top 25 from its largest balances: the first ten summed, and the first 25. A Blast coin
+ * (`tracked`) no wallet holds sums to 0; another coin with no holder row has neither.
+ */
+export function holderHealthOf({ tracked, top, ...row }: HolderHealthSqlRow): HolderHealthRow {
+  if (top === null && !tracked) return { ...row, top10: null, top25: null };
+  const balances = (top ?? []).slice(0, HOLDER_HEALTH_TOP);
+  const sum = (ranks: readonly string[]) => ranks.reduce(addDecimal, "0");
+  return { ...row, top10: sum(balances.slice(0, TOP10)), top25: sum(balances) };
+}
+
 /** Each coin's holder health row, keyed by coin type; one statement for the page. */
 export async function readHolderHealth(db: ReadableDatabase, coins: readonly TraderStatsCoin[], bounds: Pick<HomeBounds, "marketCheckpoint" | "hasWalletServices">): Promise<ReadonlyMap<string, HolderHealthRow>> {
   if (coins.length === 0) return new Map();
   const excluded = [...new Set(coins.flatMap((coin) => [coin.presale_id, coin.pool_id, coin.launch_id].filter((id): id is string => typeof id === "string")))];
   const sql = bounds.hasWalletServices ? HOLDER_HEALTH_SERVICES_SQL : HOLDER_HEALTH_SQL;
-  const { rows } = await db.read<HolderHealthRow>(sql, [coins.map((coin) => coin.coin_type), excluded, bounds.marketCheckpoint]);
-  return new Map(rows.map((row) => [row.coin_type, bounds.hasWalletServices ? { ...row, services_excluded: true } : row]));
+  const { rows } = await db.read<HolderHealthSqlRow>(sql, [coins.map((coin) => coin.coin_type), excluded, bounds.marketCheckpoint]);
+  return new Map(rows.map((row) => {
+    const health = holderHealthOf(row);
+    return [row.coin_type, bounds.hasWalletServices ? { ...health, services_excluded: true } : health];
+  }));
+}
+
+/** `top25=1` (`HOME_TOP25_PARAM`): the read's trader stats also carry `top25_bps`. Any other value is `invalid_parameter`. */
+export function parseTop25(params: URLSearchParams): boolean {
+  return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_TOP25_PARAM), HOME_TOP25_PARAM) !== null;
 }
 
 /**
@@ -267,26 +303,37 @@ export function sidesNetUsd(sides: readonly Pick<SideRow, "kind" | "usd" | "unpr
   return centsText(net);
 }
 
+/** What a read's trader stats carry beyond the original fields: `top25` adds `top25_bps` (`HOME_TOP25_PARAM`). */
+export type TraderStatsFields = Readonly<{ top25?: boolean }>;
+
 /**
  * A page row's `trader_stats`, or none. The read answers every coin it is asked, so only a held fallback lacks a
  * row, and that coin goes without. A Top 10 or a dev whose share cannot be placed (`shareBps` is null: the supply
  * unknown, 0, or below the balance) would read as "no share", so that coin goes without too until it can; an
- * untracked Top 10 with no dev needs no supply and stands.
+ * untracked Top 10 with no dev needs no supply and stands. A Top 25 that cannot be placed only leaves out
+ * `top25_bps`: asking for more never returns less.
  */
-export function knownTraderStatsOf(health: HolderHealthRow | undefined, supply: string | null, netUsd: string | null, netAsOfMs: number): HomeTraderStats | undefined {
+export function knownTraderStatsOf(health: HolderHealthRow | undefined, supply: string | null, netUsd: string | null, netAsOfMs: number, fields: TraderStatsFields = {}): HomeTraderStats | undefined {
   if (!health) return undefined;
-  const stats = traderStatsOf(health, supply, netUsd, netAsOfMs);
+  const { top25_bps, ...stats } = traderStatsOf(health, supply, netUsd, netAsOfMs, fields);
   // A share that cannot be placed (no supply, a supply of 0, or one below what is held) is not "no share".
   if ((health.top10 !== null && stats.top10_bps === null) || (stats.dev !== null && stats.dev.bps === null)) return undefined;
-  return stats;
+  if (top25_bps === undefined || (health.top25 !== null && top25_bps === null)) return stats;
+  const { top10_bps, ...rest } = stats;
+  return { top10_bps, top25_bps, ...rest };
 }
 
-/** The row's `trader_stats`: the holder health over the coin's live supply, and the window's net with the time it was counted to. */
-export function traderStatsOf(health: HolderHealthRow | undefined, supply: string | null, netUsd: string | null, netAsOfMs: number): HomeTraderStats {
+/**
+ * The row's `trader_stats`: the holder health over the coin's live supply, and the window's net with the time it
+ * was counted to. `top25_bps` only when `fields.top25`: a tab from before the field refuses stats that carry it.
+ */
+export function traderStatsOf(health: HolderHealthRow | undefined, supply: string | null, netUsd: string | null, netAsOfMs: number, fields: TraderStatsFields = {}): HomeTraderStats {
   const top10 = health?.top10 ?? null;
   const top10Bps = top10 === null ? null : shareBps(top10, supply);
+  const top25 = health?.top25 ?? null;
   return {
     top10_bps: top10Bps,
+    ...(fields.top25 === true && { top25_bps: top25 === null ? null : shareBps(top25, supply) }),
     dev: health?.launcher ? { bps: shareBps(health.dev_balance ?? "0", supply), sold: health.dev_sold } : null,
     net_usd: netUsd,
     net_as_of_ms: netUsd === null ? null : netAsOfMs,

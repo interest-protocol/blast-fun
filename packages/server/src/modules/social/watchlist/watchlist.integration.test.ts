@@ -1,3 +1,5 @@
+import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
+import { exactPool } from "@blast/server/config/exact-pool.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
@@ -8,7 +10,7 @@ import type { Pool } from "pg";
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
-import { advanceWatermark, urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
+import { advanceWatermark, urlAs, useFixtureClock } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
@@ -53,6 +55,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
   const database = await freshTestDatabase();
   const { url } = database;
   const admin = createPool(url, { max: 4 });
+  await useFixtureClock(admin, NOW);
   const story = await seedPresaleStory(admin, { nowMs: NOW, crowd: 5 });
   await admin.query(advanceWatermark(70_000, 0, "market"));
   await admin.query(`UPDATE watermarks SET timestamp_ms_hi_inclusive = ${NOW} WHERE pipeline IN ('market', 'presale')`);
@@ -149,6 +152,36 @@ test("UI-12 (OA-11): star and unstar idempotently; ids and keyset pages, newest 
     assert.equal((await admin.query("SELECT 1 FROM social_follows WHERE follower_account_id = $1 AND target_id = $2", [PRESALE_STORY_ACCOUNTS.kai, KSTL])).rowCount, 0);
   }));
 
+test("The watchlist keeps a starred sale but hides its multiple past 30 seconds of market lag", { skip }, () =>
+  withFixture(async ({ admin, story, send }) => {
+    const id = story.presaleIds.KSTL!;
+    assert.equal((await send("PUT", item(id), KAI)).status, 204);
+    for (const [lag, expected] of [[30_000, "4.2"], [30_001, null], [0, "4.2"]] as const) {
+      await admin.query("UPDATE watermarks SET timestamp_ms_hi_inclusive = $1 WHERE pipeline = 'market'", [NOW - lag]);
+      const page = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist", KAI), "watchlist-page");
+      assert.deepEqual(page.items.map(({ presale }) => [presale.presale_id, presale.multiple]), [[id, expected]], `lag ${lag} ms`);
+    }
+  }));
+
+test("Only a configured exact pool is watchable ahead of catalog publication", { skip }, () =>
+  withFixture(async ({ send }) => {
+    const coin = exactPool?.coinType ?? `0x${"b4".repeat(32)}::future::FUTURE`;
+    const path = item(encodeURIComponent(coin));
+    const saved = () => send("GET", "/api/social/me/watchlist/keys", KAI)
+      .then((response) => ok<SocialWatchlistKeys>(response, "watchlist-keys-response"));
+    const other = coin.replace(/^[^:]+/, `0x${coin.startsWith("0xb5") ? "b6".repeat(32) : "b5".repeat(32)}`);
+    await refused(await send("PUT", item(encodeURIComponent(other)), KAI), 404, "not_found");
+    if (exactPool) {
+      assert.equal((await send("PUT", path, KAI)).status, 204);
+      assert.equal((await send("PUT", path, KAI)).status, 204);
+      assert.deepEqual((await saved()).keys, [coin]);
+      assert.equal((await send("DELETE", path, KAI)).status, 204);
+    } else {
+      await refused(await send("PUT", path, KAI), 404, "not_found");
+    }
+    assert.deepEqual((await saved()).keys, []);
+  }));
+
 test("A curve coin and a tracked pool coin are saved by type and stay off the sales page", { skip }, () =>
   withFixture(async ({ admin, story, send }) => {
     const curve = `0x${"c7".repeat(32)}::curve::CURVE`;
@@ -169,6 +202,13 @@ test("A curve coin and a tracked pool coin are saved by type and stay off the sa
     // With follows (the story: Kai follows Meridian and Cobalt) the curve coin is still not counted.
     const card = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist?include=follows", KAI), "watchlist-page");
     assert.deepEqual([card.items.map((row) => row.presale.presale_id), card.total], [[MRDN, story.presaleIds.CBLT], 2]);
+    await admin.query("UPDATE blast_infra_fixture.vaults SET quote_type = $1 WHERE meme_type = $2", [TEST_SUI_COIN_TYPES[1], curve]);
+    await admin.query("UPDATE blast_infra_fixture.presales SET quote_type = $1 WHERE presale_id = $2", [TEST_SUI_COIN_TYPES[0], MRDN]);
+    assert.deepEqual((await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response")).keys, [tracked]);
+    const remaining = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist?include=follows", KAI), "watchlist-page");
+    assert.deepEqual([remaining.items.map((row) => row.presale.presale_id), remaining.total], [[story.presaleIds.CBLT], 1]);
+    await refused(await send("PUT", item(encodeURIComponent(curve)), KAI), 404, "not_found");
+    await admin.query("UPDATE blast_infra_fixture.presales SET quote_type = $1 WHERE presale_id = $2", [`0x${"2".padStart(64, "0")}::sui::SUI`, MRDN]);
     // An untracked type with no launch vault is unknown; a malformed one is refused.
     await refused(await send("PUT", item(encodeURIComponent(`0x${"c9".repeat(32)}::curve::NONE`)), KAI), 404, "not_found");
     await refused(await send("PUT", item(encodeURIComponent("0x2::sui::SUI")), KAI), 400, "invalid_parameter");

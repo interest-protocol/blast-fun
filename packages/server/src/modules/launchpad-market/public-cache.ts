@@ -54,11 +54,11 @@ export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: Publi
   }
 
   /**
-   * Linked holders are blast-infra's heaviest read (two at once there) and change slowly, so they
+   * Linked holders and distributions are expensive historical reads that change slowly. They
    * share for the cache's ceiling (ten seconds, `public-read-cache.ts`) instead of five; the CDN
    * holds them a minute (`LINKS_CACHE_CONTROL`), so most visits never reach the origin.
    */
-  const sharedMs = (key: string) => (/^\/v1\/coins\/[^/]+\/links$/.test(new URL(key).pathname) ? LINKS_SHARED_MS : 5_000);
+  const sharedMs = (key: string) => (/^\/v1\/coins\/[^/]+\/(?:links|distributions)$/.test(new URL(key).pathname) ? LINKS_SHARED_MS : 5_000);
 
   async function shared(key: string, input: RequestInfo | URL, init?: RequestInit): Promise<MarketTextResponse> {
     try {

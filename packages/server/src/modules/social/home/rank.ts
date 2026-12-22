@@ -1,3 +1,4 @@
+import { communityOnly } from "../community-trending.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 import { z } from "zod";
 import { socialCountSchema } from "@blast/core/modules/social/contracts/primitives.ts";
@@ -7,6 +8,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import {
   HOME_AGE_MS,
   HOME_DEFAULT_QUERY,
+  HOME_DEX_SWAPS_PARAM,
   HOME_PAGE_LAST,
   HOME_PAGE_MAX,
   HOME_MIN_PARTICIPANTS_MAX,
@@ -15,6 +17,7 @@ import {
   isHomeSort,
   isHomeStage,
   isHomeTrendingWindow,
+  isTrendingSort,
   type HomeActivity,
   type HomeQuery,
   type HomeSort,
@@ -36,7 +39,8 @@ import { decodeCursor, encodeCursor, invalidCursor } from "@blast/server/modules
  * newest `HOME_NEW_LIMIT` coins launched in the last 14 days, live curves
  * included (`homeNewCoinSources`), dust kept. The others less the
  * Blast dust (`HOME_DUST_USD`): a Blast coin whose raise (a presale's, or a
- * curve's graduation target) or market cap is under $1,000. Catalog coins
+ * curve's graduation target) or market cap is under $1,000; a graduated
+ * coin's market cap line is $500 (`HOME_GRADUATED_DUST_USD`). Catalog coins
  * are never dust. Trending with `presales=1` also ranks presales not trading
  * yet (upcoming, live, ended or funded; never cancelled or test-SUI) on the
  * same 0–100 score through `saleSlots`; their dust test reads the raise
@@ -144,6 +148,8 @@ export function rankInputs(activity: Pick<HomeActivity, "participants" | "events
 
 /** A Blast coin whose raise (a presale's, or a curve's graduation target) or market cap is under this, in USD, stays off Home. */
 export const HOME_DUST_USD = 1_000;
+/** A coin that graduated on Blast stays on Home down to this market cap instead, so the Graduated list keeps its small graduates (Jose, 2026-12-18); its raise still needs `HOME_DUST_USD`. */
+export const HOME_GRADUATED_DUST_USD = 500;
 
 /** Relevant's weights, out of 100: who joined counts most, then money that stayed, then dollars, new holders and how recent, then how widely held. */
 export const RELEVANCE_WEIGHTS = { breadth: 30, netInflow: 20, volume: 15, newHolders: 15, freshness: 15, holders: 5 } as const;
@@ -512,7 +518,7 @@ export function pageOf<Candidate extends Rankable>(
 ): Readonly<{ page: readonly Candidate[]; nextCursor: string | null; pageNumber: number; pages: number; total: number; ranked: number }> {
   const order = homeOrder(sort);
   const ordered = [...candidates].sort(order);
-  const after = cursor === null ? ordered : ordered.filter((candidate) => order(candidate, rankableOfCursor(cursor)) > 0);
+  const after = cursor === null ? ordered : ordered.filter((candidate) => (sort !== "trending" || candidate.coinType !== cursor.coinType) && order(candidate, rankableOfCursor(cursor)) > 0);
   const start = cursor === null ? (pageNumber - 1) * limit : 0;
   const page = after.slice(start, start + limit);
   const last = page.at(-1);
@@ -568,7 +574,7 @@ function parsePage(raw: string | null): number {
 }
 
 /** `1` or `0`, absent meaning `0`; anything else refused. */
-function parseFlag(raw: string | null, parameter: "tradable" | "known_deployer" | "ranked"): boolean {
+function parseFlag(raw: string | null, parameter: "tradable" | "known_deployer" | "ranked" | "hide_zero_trades" | "daily_gainers"): boolean {
   socialParameter(z.enum(["1", "0"]).nullable(), raw, parameter);
   return raw === "1";
 }
@@ -580,13 +586,16 @@ function parseChoice<Value extends string>(raw: string | null, fallback: Value, 
   return raw;
 }
 
+/** HTTP-only opt-in. The shared rank feed keeps its existing idle tail and total. */
+export type DiscoverQuery = HomeQuery & Readonly<{ hideZeroTrades?: true; communityOnly?: true; dailyGainers?: true }>;
+
 /**
  * The Discover query (contract in `contracts/home.ts`): each parameter at
  * most once, absent means its default, anything else `invalid_parameter`
  * naming it. Numeric ranges are validated as integers in their bounds; a
  * malformed range is refused, never clamped.
  */
-export function parseHomeQuery(params: URLSearchParams): HomeQuery {
+export function parseHomeQuery(params: URLSearchParams): DiscoverQuery {
   const cursor = single(params, "cursor");
   if (cursor !== null && cursor.length === 0) throw invalid("cursor");
   const page = parsePage(single(params, "page"));
@@ -594,10 +603,21 @@ export function parseHomeQuery(params: URLSearchParams): HomeQuery {
   // Every order takes Trending's windows: its tab sorts by market cap and age too, and one window's read is shared by every sort.
   const window = parseChoice<HomeTrendingWindow>(single(params, "window"), HOME_DEFAULT_QUERY.window, isHomeTrendingWindow, "window");
   const sort = parseChoice(single(params, "sort"), HOME_DEFAULT_QUERY.sort, isHomeSort, "sort");
+  const stage = parseChoice(single(params, "stage"), HOME_DEFAULT_QUERY.stage, isHomeStage, "stage");
+  const dailyGainers = parseFlag(single(params, "daily_gainers"), "daily_gainers")
+    && window === "24h" && stage === "all" && sort === "trending";
+  // A legacy volume keyset cannot resume a gain-ordered traversal.
+  if (dailyGainers && cursor !== null && !cursor.startsWith("t.")) throw invalid("cursor");
+  // Only filter on a count the request already asks to display. The opt-in alone adds no DEX read.
+  const hideZeroTrades = parseFlag(single(params, "hide_zero_trades"), "hide_zero_trades")
+    && window === "24h" && stage === "all" && isTrendingSort(sort) && params.get(HOME_DEX_SWAPS_PARAM) === "1";
   return {
     window,
     sort,
-    stage: parseChoice(single(params, "stage"), HOME_DEFAULT_QUERY.stage, isHomeStage, "stage"),
+    stage,
+    ...(dailyGainers && { dailyGainers: true }),
+    ...(communityOnly(params) && { communityOnly: true }),
+    ...(hideZeroTrades ? { hideZeroTrades: true } : {}),
     minParticipants: parseMinParticipants(single(params, "min_participants")),
     age: parseChoice(single(params, "age"), HOME_DEFAULT_QUERY.age, isHomeAge, "age"),
     tradable: parseFlag(single(params, "tradable"), "tradable"),

@@ -56,6 +56,71 @@ function harness() {
   return { relay, sockets, join, hello };
 }
 
+const devHealth = { coin: `0x${"44".repeat(32)}::meme::MEME`, checkpoint: 3,
+  dev_bps: "400", dev_sold: true, dev_bought_bps: "12000", dev_sold_meme_bps: "11600" };
+
+const healthSnapshot = (checkpoint: number, dev_health: unknown) => ({
+  ...snapshot(POOL, checkpoint), summary: { pool_key: POOL, coin: devHealth.coin }, dev_health,
+});
+
+test("a quiet pool fences early and late joins with the same projected dev totals, without a stats event", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello } = harness();
+  const first = join(`pool=${POOL}`);
+  hello(sockets[0]!);
+  sockets[0]!.receive(healthSnapshot(10, { ...devHealth, private_field: "omit" }));
+  for (const browser of [first, join(`pool=${POOL}`)]) {
+    const fence = browser.events.find(({ event, data }) => event === "status" && data.state === "live");
+    assert.ok(fence);
+    assert.deepEqual(fence.data.dev_health, devHealth);
+    assert.equal(fence.data.checkpoint, 10);
+    assert.equal(browser.events.some(({ event }) => event === "stats"), false);
+  }
+  sockets[0]!.receive(lifecycle(POOL, 11));
+  const later = join(`pool=${POOL}`);
+  assert.equal(later.events.find(({ data }) => data.state === "live")?.data.dev_health, undefined,
+    "a later market event cannot re-date the original totals");
+});
+
+test("legacy, malformed and future dev totals leave a usable pool fence", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello } = harness();
+  const client = join(`pool=${POOL}`);
+  hello(sockets[0]!);
+  for (const [index, dev_health] of [undefined, null, { ...devHealth, checkpoint: 100 },
+    { ...devHealth, dev_bps: "10001" }, { ...devHealth, dev_bought_bps: "-1" },
+    { ...devHealth, dev_sold_meme_bps: "9".repeat(81) }, { ...devHealth, coin: "other" }, { ...devHealth, dev_sold: false },
+    { ...devHealth, coin: devHealth.coin + "B" }].entries()) {
+    sockets[0]!.receive(healthSnapshot(10 + index, dev_health));
+    const fence = client.events.at(-1)?.data;
+    assert.equal(fence?.state, "live");
+    assert.equal(fence.checkpoint, 10 + index);
+    assert.equal("dev_health" in fence, false);
+  }
+});
+
+test("resuming a quiet cursor refreshes only changed dev health, including rollout and rollback", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  for (const [before, after] of [[undefined, devHealth], [devHealth, undefined], [devHealth, devHealth],
+    [devHealth, { ...devHealth, dev_bought_bps: "15000" }]] as const) {
+    const { sockets, join, hello } = harness();
+    const browser = join(`pool=${POOL}`);
+    hello(sockets[0]!);
+    sockets[0]!.receive(healthSnapshot(10, before));
+    sockets[0]!.drop();
+    t.mock.timers.tick(400);
+    hello(sockets[1]!);
+    const start = browser.events.length;
+    sockets[1]!.receive({ type: "resume_complete", cursor: "10:0:0:0" });
+    sockets[1]!.receive({ ...healthSnapshot(20, after), cursor: "10:0:0:0" });
+    const refreshed = browser.events.slice(start).filter(({ data }) => data.state === "live");
+    assert.equal(refreshed.length, before === after ? 0 : 1);
+    if (before !== after) assert.deepEqual(refreshed[0]!.data.dev_health, after);
+    const late = join(`pool=${POOL}`);
+    assert.deepEqual(late.events.find(({ data }) => data.state === "live")?.data.dev_health, after);
+  }
+});
+
 test("an upstream drop keeps browsers connected and resumes each fenced pool from its cursor", (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
   const { sockets, join, hello } = harness();

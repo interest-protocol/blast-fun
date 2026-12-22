@@ -12,9 +12,11 @@ import {
   portfolioPnlMultipleSchema,
 } from "./portfolio.ts";
 import { socialSaleMetadataSchema } from "./sales.ts";
+import { MIGRATOR_POOL_KEY } from "../../launchpad-contract/venues.ts";
 import { EVENT_CURSOR } from "../../launchpad-contract/cursor.ts";
 import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { TOP_COIN_MIN_USD } from "./happening.ts";
 import { HOME_TRENDING_WINDOWS, HOME_V1_WINDOWS } from "./home.ts";
 
 export const homeIntegerSchema = z
@@ -173,6 +175,8 @@ const homeDexSwapsSchema = z.strictObject({
 export const homeTraderStatsSchema = z.strictObject({
   top10_bps: homeIntegerSchema.min(0).max(10_000).nullable()
     .describe("The ten largest wallets' share, as the indexer's holders read counts it. Pools, the sale and 0x0 are left out, and so are the wallets blast-infra lists as services (Blast's own wallets, burn addresses, routers and exchanges) once it publishes that list. Null when the coin's holders are not tracked or its supply is unknown."),
+  top25_bps: homeIntegerSchema.min(0).max(10_000).nullable().optional()
+    .describe("The 25 largest wallets' share, the same wallets left out as top10_bps. Only with top25=1; null when top10_bps is null. Absent, even with top25=1, when the share cannot be placed (the 25 wallets hold more than the known supply)."),
   dev: z.xor([z.null(), z.strictObject({
     bps: homeIntegerSchema.min(0).max(10_000).nullable().describe("The launcher wallet's share; null when the supply is unknown."),
     sold: z.boolean().describe("The launcher wallet ever sold the coin (a curve or venue sell it signed)."),
@@ -249,6 +253,7 @@ export const homeCoinSchema = z.strictObject({
   }).optional(),
   mobile_market: z.strictObject({
     market_cap_usd: z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/).nullable(),
+    change_1m_bps: homeIntegerSchema.nullable().optional(),
     change_1h_bps: homeIntegerSchema.nullable(),
   }).optional(),
   spark: z
@@ -524,8 +529,16 @@ export const happeningTopCoinSchema = z.strictObject({
       .optional(),
   price_usd: z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]+)?$/),
   change_24h_bps: z.xor([z.null(), homeIntegerSchema]),
-  buyers_24h: z.xor([z.null(), homeIntegerSchema.min(0)]),
-  holders: z.xor([z.null(), homeIntegerSchema.min(0)]),
+  buyers_24h: z
+    .xor([z.null(), homeIntegerSchema.min(0)])
+    .describe(
+      `Holders, as \`holders\` counts them, whose buys of the coin in the last 24 hours less their sells come to at least $${TOP_COIN_MIN_USD}. Buys under $0.01 are left out; every sell counts, one without a dollar value at the price \`holders\` uses. Counted with \`holders\`. Null for SUI and for a coin not counted yet.`,
+    ),
+  holders: z
+    .xor([z.null(), homeIntegerSchema.min(0)])
+    .describe(
+      `Holders with at least $${TOP_COIN_MIN_USD} of the coin at its price when counted, about once a minute and never over ten minutes ago: a publicly named account's wallets together, any other wallet on its own. Null for SUI and for a coin not counted yet.`,
+    ),
 });
 
 export const homeTraderSchema = homeParticipantSchema.extend({
@@ -601,13 +614,35 @@ export const homeTraderSchema = homeParticipantSchema.extend({
     .optional(),
 });
 
+export const poolLiquiditySchema = z.strictObject({
+  chain: z.literal("sui"),
+  pool_key: z.string().regex(MIGRATOR_POOL_KEY),
+  usd: z.string().regex(/^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
+  reserves_as_of_ms: feedItemDefinitions.millis,
+}).optional().describe("USD value of both indexed reserves of this DEX pool. Absent when a reserve or USD price is unavailable.");
+
+const homePageCoinSchema = homeCoinSchema.extend({
+  pool_liquidity: poolLiquiditySchema,
+  recorded_high: z.strictObject({
+    usd: z.string().regex(/^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
+    at_ms: feedItemDefinitions.millis,
+    all_stamped: z.boolean(),
+  }).optional().describe("Highest recorded post-trade USD market cap. all_stamped covers only indexed trades. Omitted on truncated reads or without USD observations."),
+});
+
 export const homeCoinsPageContractSchema = z
   .strictObject({
-    coins: z.array(homeCoinSchema).max(50),
+    coins: z.array(homePageCoinSchema).max(50),
     missing: z.array(z.union([z.string().regex(SUI_OBJECT_ID_PATTERN), z.string().regex(COIN_TYPE)])).optional(),
     next_cursor: z.xor([z.null(), z.string().min(1).max(600)]).optional(),
     window: z.enum(HOME_TRENDING_WINDOWS),
     clock_ms: feedItemDefinitions.millis,
+    excluded: z.array(z.union([z.string().regex(SUI_OBJECT_ID_PATTERN), z.string().regex(COIN_TYPE)])).max(50).optional()
+      .describe("Only with by_coin=1 and visibility=1. Requested missing keys confirmed as test markets."),
+    row_clocks: z.record(z.string(), z.strictObject({
+      as_of: socialAsOfSchema,
+      clock_ms: feedItemDefinitions.millis,
+    })).optional().describe("Only on by_coin=1 list reads. Each requested key's own source clock. The page carries the oldest observation."),
     as_of: socialAsOfSchema,
     page: homeIntegerSchema.min(1).optional(),
     pages: homeIntegerSchema.min(1).optional(),
@@ -994,7 +1029,7 @@ export const homePublishedContracts = {
       event: homeEventSchema,
       participant: homeParticipantSchema,
       activity: homeActivitySchema,
-      coin: homeCoinSchema,
+      coin: homePageCoinSchema,
       totals: homeTotalsSchema,
       holder: homeHolderSchema,
     },

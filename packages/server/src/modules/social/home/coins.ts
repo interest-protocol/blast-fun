@@ -1,3 +1,6 @@
+import { isCommunityMarket } from "../community-trending.ts";
+import { readRecordedHigh } from "./recorded-high.ts";
+import { observedHomePrice, readCoinLiquidity } from "./pool-liquidity.ts";
 import { createQuoteOf, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { APP_HOME_COLUMN_ROWS, APP_HOME_PROGRESS_CUT_BPS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
@@ -9,8 +12,9 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
-import { blastV1Coin, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
+import { isExactPoolCoin, poolDetails } from "@blast/server/config/exact-pool.ts";
+import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { identitySql, namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
@@ -32,7 +36,6 @@ import {
   type HomeCoinsPage,
   type HomeCurve,
   type HomeParticipant,
-  type HomeQuery,
   type HomeStage,
   type HomeRecentBuy,
   type HomeV1Window,
@@ -48,6 +51,7 @@ import { PRICE_TIER_SPAN_MS, type PricePoint } from "@blast/core/modules/social/
 import type { readTrackedPoolLaunches, readTrackedPoolMarket, TrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import { optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { readDiscoverFacts, type DiscoverSnapshot } from "./discover-facts.ts";
+import { createTrendingPages, trendingPosition } from "./trending-pages.ts";
 import type { SharedPublicRead } from "../read-cache.ts";
 import { readStep, readSteps, type ReadSteps } from "@blast/server/modules/social/read-steps.ts";
 import { curveProgressBps } from "@blast/core/modules/launchpad-contract/discovery.ts";
@@ -67,11 +71,12 @@ import {
 import { hasDexVolumeRead, readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
 import type { HomeTraderStats } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { POOL_SIDES_BUDGET_MS, POOL_SIDES_STATEMENT_TIMEOUT_MS, poolNetsWithin, readPoolNets, type CoinNet, type PoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
-import { holderBalanceSql, HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, holderHealthWithin, knownTraderStatsOf, readHolderHealth, sidesNetUsd, type HolderHealthHold, type HolderHealthRow } from "@blast/server/modules/social/home/trader-stats.ts";
+import { holderBalanceSql, HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, holderHealthWithin, knownTraderStatsOf, readHolderHealth, sidesNetUsd, type TraderStatsFields, type HolderHealthHold, type HolderHealthRow } from "@blast/server/modules/social/home/trader-stats.ts";
 import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, readSupplies, supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import {
   decodeHomeCursor,
   HOME_DUST_USD,
+  HOME_GRADUATED_DUST_USD,
   pageOf,
   passesFilters,
   rankInputs,
@@ -82,6 +87,7 @@ import {
   upcomingSaleWhy,
   whyShown,
   type HomeCursor,
+  type DiscoverQuery,
   type Rankable,
   type SaleTraction,
   type TradeCoverage,
@@ -207,7 +213,7 @@ export type FactsRow = Readonly<{
 type HomePriceOptions = Pick<HomeReadContext, "includeLiveInputs" | "includeRollingChange" | "trackedPoolLaunches">;
 
 /** $1 clock (the 24 h move's end), $2 the window's start (new holders' baseline), then the scope's own parameters. */
-const TRACKING_STARTS = new Map<string, number>(INDEXED_POOL_COINS.flatMap((coin) =>
+const TRACKING_STARTS = new Map<string, number>(poolDetails.flatMap((coin) =>
   "trackingStartedAtMs" in coin ? [[coin.coinType, coin.trackingStartedAtMs] as const] : []));
 
 function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = {}): string {
@@ -467,7 +473,7 @@ const topHoldersSql = (services: boolean) => `WITH home_top AS MATERIALIZED (
   ),
   home_holders AS (
     SELECT b.coin_type,
-      CASE WHEN w.account_id IS NULL THEN 'w:' || b.owner ELSE 'a:' || w.account_id::text END AS who,
+      ${identitySql("w.account_id", "b.owner")} AS who,
       w.account_id::text AS account_id, min(b.owner) AS wallet, min(b.owner) = max(b.owner) AS single_wallet, sum(b.balance) AS balance
     FROM (SELECT t.coin_type, t.owner, t.balance FROM home_top t UNION SELECT h.coin_type, h.owner, h.balance FROM home_account_balances h) b
     LEFT JOIN (SELECT hn.address, hn.account_id FROM home_named hn UNION SELECT aw.address, aw.account_id FROM home_account_wallets aw) w ON w.address = b.owner
@@ -541,17 +547,13 @@ export function participantsBySale(grouped: readonly GroupedRow[], sides: readon
   return result;
 }
 
-/** Display the last observation with its timestamp. Pool prices are event-driven, not a heartbeat. */
-export function observedHomePrice(price: string | null, asOfMs: string | null, nowMs: number): Readonly<{ price: string; asOfMs: number }> | null {
-  if (price === null || asOfMs === null) return null;
-  const at = Number(asOfMs);
-  return Number.isFinite(at) && at > 0 && at <= nowMs && /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/.test(price) ? { price, asOfMs: at } : null;
-}
+export { observedHomePrice };
 
 type MobileMarketInputs = Readonly<{
   presale_id: string | null;
   coin_type: string;
   open_usd: string | null;
+  minute_open_usd?: string | null;
   escrowed: string | null;
 }>;
 
@@ -559,21 +561,30 @@ type MobileMarketInputs = Readonly<{
  * Read the opening price and outstanding vesting for the trading rows on this page. The hour opens at the last price
  * at or before its start, however long the coin was quiet before it, as the day does.
  */
-const MOBILE_MARKET_SQL = `SELECT coin.presale_id, coin.coin_type, trim_scale(opening.usd_price)::text AS open_usd, vesting.escrowed
+function mobileMarketSql(minute: boolean) {
+  const sql = `SELECT coin.presale_id, coin.coin_type, trim_scale(opening.usd_price)::text AS open_usd, vesting.escrowed
+    ${minute ? ", trim_scale(minute_open.usd_price)::text AS minute_open_usd" : ""}
   FROM unnest($1::text[], $2::text[], $4::bigint[]) AS coin(coin_type, presale_id, tracking_start_ms)
   LEFT JOIN LATERAL (${rollingPriceAtSql("coin.coin_type", "$3::bigint", undefined, "coin.tracking_start_ms")}) opening ON TRUE
+  ${minute ? `LEFT JOIN LATERAL (${rollingPriceAtSql("coin.coin_type", "$5::bigint", undefined, "coin.tracking_start_ms")}) minute_open ON TRUE` : ""}
   LEFT JOIN LATERAL (
     ${outstandingSaleTokensSql("coin.presale_id")}
   ) vesting ON coin.presale_id IS NOT NULL`;
-assertChainReadThroughViews(MOBILE_MARKET_SQL);
+  assertChainReadThroughViews(sql);
+  return sql;
+}
 
-async function readMobileMarket(db: ReadableDatabase, trading: readonly FactsRow[], hourStart: number) {
+const MOBILE_MARKET_SQL = mobileMarketSql(false);
+const MINUTE_MARKET_SQL = mobileMarketSql(true);
+
+async function readMobileMarket(db: ReadableDatabase, trading: readonly FactsRow[], hourStart: number, minuteStart?: number) {
   if (trading.length === 0) return new Map<string, MobileMarketInputs>();
-  const { rows } = await db.read<MobileMarketInputs>(MOBILE_MARKET_SQL, [
+  const { rows } = await db.read<MobileMarketInputs>(minuteStart === undefined ? MOBILE_MARKET_SQL : MINUTE_MARKET_SQL, [
     trading.map((coin) => coin.coin_type),
     trading.map((coin) => coin.presale_id),
     hourStart,
     trading.map((coin) => TRACKING_STARTS.get(coin.coin_type) ?? 0),
+    ...(minuteStart === undefined ? [] : [minuteStart]),
   ]);
   return new Map(rows.map((row) => [row.presale_id ?? row.coin_type, row]));
 }
@@ -691,6 +702,14 @@ function identityMarks(facts: Pick<FactsRow, "verified_team" | "post_quantum" | 
   };
 }
 
+/** Never compare a price with itself across a minute it predates, or reach behind launch. */
+function minuteComparison({ activity, facts, mobileMarket }: CoinInputs, price: ReturnType<typeof settledPriceOf>) {
+  const opening = mobileMarket?.minute_open_usd;
+  if (activity.window !== "1m" || opening === undefined) return {};
+  const eligible = facts.launched_ms === null || Number(facts.launched_ms) <= activity.from_ms;
+  return { change_1m_bps: eligible && price && price.asOfMs > activity.from_ms && price.asOfMs <= activity.to_ms ? changeBps(price.price, opening) : null };
+}
+
 /** One coin item from its facts, its window and its supply. */
 export function coinOf(input: CoinInputs): HomeCoin {
   const { facts, activity, nowMs, supply, totalSupply, mobileMarket } = input;
@@ -708,7 +727,7 @@ export function coinOf(input: CoinInputs): HomeCoin {
     decimals: facts.sale_decimals,
     lifecycle: facts.lifecycle,
     venue: facts.venue,
-    tradable: isTradable(facts),
+    tradable: isTradable(facts) && (!facts.tracked_pool_only || !isExactPoolCoin(facts.coin_type) || price !== null),
     opened_ms: facts.opened_ms === null ? null : Number(facts.opened_ms),
     launched_ms: facts.launched_ms === null ? null : Number(facts.launched_ms),
     launch_id: facts.launch_id,
@@ -736,6 +755,7 @@ export function coinOf(input: CoinInputs): HomeCoin {
     ...(mobileMarket && {
       mobile_market: {
         market_cap_usd: fdvOf(price?.price ?? null, circulating, facts.sale_decimals),
+        ...minuteComparison(input, price),
         change_1h_bps: price && price.asOfMs > hourStart && hourEligible
           ? changeBps(price.price, mobileMarket.open_usd)
           : null,
@@ -802,12 +822,15 @@ export function raiseUsdOf(facts: RaiseFacts): number | null {
 
 /**
  * Blast dust: a coin whose raise (a sale's, or a curve's graduation target)
- * or market cap is under `HOME_DUST_USD`. Catalog coins are never dust, and
- * a value we cannot compute does not count: unknown is not small.
+ * is under `HOME_DUST_USD`, or whose market cap is under `marketCapFloorUsd`
+ * (`HOME_DUST_USD` unless given; a graduated coin's is
+ * `HOME_GRADUATED_DUST_USD`). Catalog coins are never dust, and a value we
+ * cannot compute does not count: unknown is not small.
  */
-export function isBlastDust(facts: RaiseFacts & Pick<FactsRow, "tracked_pool_only">, marketCapUsd: number | null): boolean {
+export function isBlastDust(facts: RaiseFacts & Pick<FactsRow, "tracked_pool_only">, marketCapUsd: number | null, marketCapFloorUsd: number = HOME_DUST_USD): boolean {
   if (facts.tracked_pool_only) return false;
-  return [raiseUsdOf(facts), marketCapUsd].some((value) => value !== null && value < HOME_DUST_USD);
+  const raiseUsd = raiseUsdOf(facts);
+  return (raiseUsd !== null && raiseUsd < HOME_DUST_USD) || (marketCapUsd !== null && marketCapUsd < marketCapFloorUsd);
 }
 
 /** A quote amount (atoms) in USD at the quote's price now; null without a price. */
@@ -919,6 +942,9 @@ export type HomeReadContext = Readonly<{
   signal?: AbortSignal;
   holderLimit?: number;
   includeMobileMarket?: boolean;
+  includeMinuteChange?: boolean;
+  includePoolLiquidity?: boolean;
+  includeRecordedHigh?: boolean;
   includeLiveInputs?: boolean;
   includeRollingChange?: boolean;
   includeDexVolume?: boolean;
@@ -941,6 +967,8 @@ export type HomeReadContext = Readonly<{
   includePresales?: boolean;
   /** Carry `HomeCoin.trader_stats` on trading coins (`HOME_TRADER_STATS_PARAM`); never while trades are hidden. */
   includeTraderStats?: boolean;
+  /** With `includeTraderStats`, also carry `trader_stats.top25_bps` (`HOME_TOP25_PARAM`). */
+  includeTop25?: boolean;
   /** Each coin's last good holder health, served when a page's read misses `HOLDER_HEALTH_BUDGET_MS`; without it a miss drops the page's trader stats. */
   holderHealth?: HolderHealthHold;
   /**
@@ -953,9 +981,21 @@ export type HomeReadContext = Readonly<{
   poolNets?: PoolNetHold;
 }>;
 
-function trackedPoolPrice(coinType: string, market: TrackedPoolMarket | undefined) {
+export function trackedPoolPrice(coinType: string, market: TrackedPoolMarket | undefined) {
   const price = market?.price;
   return price && price.asOfMs >= (TRACKING_STARTS.get(coinType) ?? 0) ? price : undefined;
+}
+
+// A secondary tape may supply historical observations but never the exact market's current mark.
+function currentMarketFacts(facts: FactsRow, market: TrackedPoolMarket | undefined): FactsRow {
+  if (!facts.tracked_pool_only || !isExactPoolCoin(facts.coin_type)) return facts;
+  const mark = trackedPoolPrice(facts.coin_type, market);
+  return {
+    ...facts,
+    price_usd: mark?.priceUsd ?? null,
+    price_as_of_ms: mark ? String(mark.asOfMs) : null,
+    price_checkpoint: null,
+  };
 }
 
 function withTrackedPoolMarket(
@@ -1014,6 +1054,7 @@ export async function assembleCoins(
   const missingSupply = candidates.flatMap(({ facts }) => facts.presale_id !== null && facts.total_supply === null ? [facts.presale_id] : []);
   const trading = candidates.map((candidate) => candidate.facts).filter((facts) => facts.lifecycle === "migrated");
   const needsTrackedMarket = trading.some((facts) => facts.tracked_pool_only && (
+    isExactPoolCoin(facts.coin_type) ||
     facts.total_supply === null ||
     (context.includeMobileMarket && facts.supply === null) ||
     !observedHomePrice(facts.price_usd, facts.price_as_of_ms, context.nowMs)
@@ -1023,7 +1064,7 @@ export async function assembleCoins(
   const trackedMarketRead = input.trackedMarkets ?? (needsTrackedMarket && trackedPoolMarket
     ? optionalSource("tracked_pool_market", () => step("tracked_market", trackedPoolMarket), {})
     : null);
-  const sales = input.read === "home_discover" ? selectedScope(candidates.map(({ facts }) => facts), false) : idsScope(ids);
+  const sales = input.read === "home_discover" ? selectedScope(candidates.map(({ facts }) => facts), false) : idsScope(ids, input.read === "home_coins");
   const withTraderStats = context.includeTraderStats === true && kinds.includes("trade_buy") && kinds.includes("trade_sell");
   // Every trading row's net counts to the market pipeline's time, at most the activity window's end.
   const netToMs = Math.min(span.toMs, bounds.marketClockMs ?? span.toMs);
@@ -1064,7 +1105,7 @@ export async function assembleCoins(
     termsReader ? step("supplies", () => readSupplies(termsReader, missingSupply, context.signal)) : null,
     step("posts", () => readDiscussionCounts(db, presaleIds)),
     step("sparks", () => readSparks(db, trading, context.nowMs)),
-    context.includeMobileMarket ? step("mobile_market", () => readMobileMarket(db, trading, context.nowMs - HOME_WINDOW_MS["1h"])) : null,
+    context.includeMobileMarket ? step("mobile_market", () => readMobileMarket(db, trading, context.nowMs - HOME_WINDOW_MS["1h"], context.includeMinuteChange && span.window === "1m" ? span.fromMs : undefined)) : null,
     trackedMarketRead,
   ]);
   const candidateIds = new Set(ids);
@@ -1088,8 +1129,9 @@ export async function assembleCoins(
       : presaleTotalSupply(candidate.facts.total_supply, terms);
     const supply = candidate.facts.supply ?? totalSupply ?? terms?.supply.total ?? null;
     const trackedMarket = candidate.facts.tracked_pool_only ? trackedMarkets?.[candidate.coinType] : undefined;
+    const facts = currentMarketFacts(candidate.facts, trackedMarket);
     const indexed = coinOf({
-      facts: candidate.facts, activity, score: candidate.score, nowMs: context.nowMs, supply, totalSupply, posts: posts.get(id) ?? 0, spark: sparks.get(id) ?? [],
+      facts, activity, score: candidate.score, nowMs: context.nowMs, supply, totalSupply, posts: posts.get(id) ?? 0, spark: sparks.get(id) ?? [],
       // A tracked pool coin's live supply is the node's, as for its market cap.
       top_holders: topHoldersOf(holders.get(candidate.facts.coin_type) ?? [], supply ?? trackedMarket?.circulatingSupplyAtoms ?? null, people.identities),
       mobileMarket: mobileMarket?.get(id),
@@ -1108,7 +1150,7 @@ export async function assembleCoins(
     // A tracked pool coin's supply comes only from optional node reads: one that failed takes the coin's last good supply.
     const knownSupply = supply ?? trackedMarket?.circulatingSupplyAtoms ?? null;
     const statsSupply = withTraderStats && context.holderHealth && candidate.facts.lifecycle === "migrated" ? context.holderHealth.supply(candidate.facts.coin_type, knownSupply) : knownSupply;
-    const traderStats = rowTraderStats(holderHealth, candidate.facts, statsSupply, sides.filter((row) => row.sale === id), dex, netToMs, dexUnread, poolNets);
+    const traderStats = rowTraderStats(holderHealth, candidate.facts, statsSupply, sides.filter((row) => row.sale === id), dex, netToMs, dexUnread, poolNets, { top25: context.includeTop25 === true });
     if (!dex && !hour) return traderStats ? { ...coin, trader_stats: traderStats } : coin;
     return { ...coin, ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)), ...(traderStats && { trader_stats: traderStats }) };
   });
@@ -1139,17 +1181,18 @@ export type BoundedRead = <Value>(statementTimeoutMs: number, read: (db: Readabl
  * has no such view or the read is off. Without one, a filling curve's net is its own trades; past the curve it is the curve's part of
  * the window plus every Cetus and Bluefin swap when the swaps carry their direction, else the coin's classified trades.
  */
-function rowTraderStats(health: ReadonlyMap<string, HolderHealthRow> | null, facts: FactsRow, supply: string | null, sides: readonly SideRow[], dex: HomeDexRead | undefined, toMs: number, dexUnread: boolean, poolNets: Readonly<{ answered: boolean; nets: ReadonlyMap<string, CoinNet> }> | undefined): HomeTraderStats | undefined {
+function rowTraderStats(health: ReadonlyMap<string, HolderHealthRow> | null, facts: FactsRow, supply: string | null, sides: readonly SideRow[], dex: HomeDexRead | undefined, toMs: number, dexUnread: boolean, poolNets: Readonly<{ answered: boolean; nets: ReadonlyMap<string, CoinNet> }> | undefined, fields: TraderStatsFields): HomeTraderStats | undefined {
   if (!health || facts.lifecycle !== "migrated") return undefined;
   const row = health.get(facts.coin_type);
+  const stats = (netUsd: string | null, asOfMs: number) => knownTraderStatsOf(row, supply, netUsd, asOfMs, fields);
   const pooled = poolNets?.nets.get(facts.coin_type);
-  if (pooled) return knownTraderStatsOf(row, supply, pooled.netUsd, pooled.asOfMs);
-  if (poolNets && !poolNets.answered) return knownTraderStatsOf(row, supply, null, toMs);
-  if (isFillingCurve(facts)) return knownTraderStatsOf(row, supply, sidesNetUsd(sides), toMs);
+  if (pooled) return stats(pooled.netUsd, pooled.asOfMs);
+  if (poolNets && !poolNets.answered) return stats(null, toMs);
+  if (isFillingCurve(facts)) return stats(sidesNetUsd(sides), toMs);
   // A swap-sided net stands, unknown included: the classified trades stand in only where the swaps carry no side.
-  if (dex?.netUsd !== undefined) return knownTraderStatsOf(row, supply, dex.netUsd, dex.swaps.to_ms);
-  if (dexUnread) return knownTraderStatsOf(row, supply, null, toMs);
-  return knownTraderStatsOf(row, supply, classifiedNetUsd(sides, dex), toMs);
+  if (dex?.netUsd !== undefined) return stats(dex.netUsd, dex.swaps.to_ms);
+  if (dexUnread) return stats(null, toMs);
+  return stats(classifiedNetUsd(sides, dex), toMs);
 }
 
 /**
@@ -1369,8 +1412,9 @@ export async function readHomeDiscoverBase(
       const id = row.presale_id ?? row.coin_type;
       return commits && isPresaleNotTrading(row) ? saleCandidateOf(row, counts.get(id), commits.get(id), span) : candidateOf(row, counts.get(id), span);
     })
-    // A fresh curve starts under the dust line, so New keeps its live curves; a sale or a graduated coin still needs the line.
-    .filter((candidate) => ((stage === "new" || stage === "app_new_filtered") && ["live", "migration_ready"].includes(candidate.facts.curve_lifecycle ?? "")) || !isBlastDust(candidate.facts, candidate.marketCapUsd));
+    // A fresh curve starts under the dust line, so New keeps its live curves; a sale still needs the line, and a graduated coin's market cap its lower one.
+    .filter((candidate) => ((stage === "new" || stage === "app_new_filtered") && ["live", "migration_ready"].includes(candidate.facts.curve_lifecycle ?? ""))
+      || !isBlastDust(candidate.facts, candidate.marketCapUsd, isGraduated(candidate.facts) ? HOME_GRADUATED_DUST_USD : HOME_DUST_USD));
   const [{ candidates, markets: trackedMarkets }, dexVolumes] = await Promise.all([
     withTrackedMarket(live, { ...context, nowMs: snapshot.requestMs }, step),
     context.includeDexVolume ? step("base_dex_volumes", () => readDexVolumes(db, onDex(live.map(({ facts }) => facts).filter((row) => !isPresaleNotTrading(row))), span.window, bounds, kinds)) : undefined,
@@ -1387,32 +1431,52 @@ export async function readHomeDiscoverBase(
 }
 
 /** Select from every candidate before projecting the HTTP page or its compact shadow. */
-export function selectHomeDiscoverPage(
-  { candidates, bounds }: Pick<HomeDiscoverBase, "candidates" | "bounds">,
-  query: HomeQuery,
-  cursor: HomeCursor | null,
-) {
-  const eligible = candidates.filter((candidate) => passesFilters(query, {
-    participants: candidate.inputs.breadth,
-    launchedMs: candidate.launchedMs,
-    // A sale not trading yet has its venue already, but nothing to trade there.
-    tradable: isTradable(candidate.facts),
-    knownDeployer: isKnownDeployer(candidate.facts),
-    graduated: isGraduated(candidate.facts),
-    progressBps: candidate.progressBps ?? null,
-    nowMs: bounds.clockMs,
-  }));
-  return pageOf(eligible, query.sort, cursor, query.limit, query.page);
+type DiscoverCandidates = Pick<HomeDiscoverBase, "candidates" | "bounds" | "dexVolumes">;
+export function selectHomeDiscoverPage(base: DiscoverCandidates, query: DiscoverQuery, cursor: HomeCursor | null) {
+  return pageOf(eligibleForPage(base, query), query.sort, cursor, query.limit, query.page);
 }
+
+function eligibleForPage(
+  { candidates, bounds, dexVolumes }: DiscoverCandidates,
+  query: DiscoverQuery,
+) {
+  return candidates.filter((candidate) => {
+    if (query.communityOnly && !isCommunityMarket(candidate.coinType)) return false;
+    // Only a covered window proves zero. Keep presales, unknown counts and unpriced swaps.
+    if (query.hideZeroTrades && !candidate.sale && dexVolumes?.get(candidate.coinType)?.swaps.count === 0) return false;
+    return passesFilters(query, {
+      participants: candidate.inputs.breadth,
+      launchedMs: candidate.launchedMs,
+      // A sale not trading yet has its venue already, but nothing to trade there.
+      tradable: isTradable(candidate.facts),
+      knownDeployer: isKnownDeployer(candidate.facts),
+      graduated: isGraduated(candidate.facts),
+      progressBps: candidate.progressBps ?? null,
+      nowMs: bounds.clockMs,
+    });
+  });
+}
+
+const localTrendingPages = createTrendingPages();
 
 /**
  * One Discover page (contract in `contracts/home.ts`), from a shared window
- * read when one is given. A bad cursor fails before any read starts.
+ * read when one is given. Malformed cursors fail before any read starts.
  */
-export async function readHomeDiscover(db: ReadableDatabase, query: HomeQuery, context: HomeReadContext, base?: () => Promise<HomeDiscoverBase>): Promise<HomeCoinsPage> {
-  const cursor = query.cursor === null ? null : decodeHomeCursor(query.cursor, query.sort);
+export async function readHomeDiscover(db: ReadableDatabase, query: DiscoverQuery, context: HomeReadContext, base?: () => Promise<HomeDiscoverBase>, trendingPages = localTrendingPages): Promise<HomeCoinsPage> {
+  const position = query.sort === "trending" ? trendingPosition(query.cursor) : null;
+  const cursor = query.cursor === null || position ? null : decodeHomeCursor(query.cursor, query.sort);
   const { asOf, bounds, span, kinds, sides, candidates, dexVolumes, trackedMarkets } = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
-  const { page, nextCursor, pageNumber, pages, total, ranked } = selectHomeDiscoverPage({ candidates, bounds }, query, cursor);
+  const { page, nextCursor, pageNumber, pages, total, ranked } = query.sort === "trending" && !cursor
+    ? await trendingPages(
+      eligibleForPage({ candidates, bounds, dexVolumes }, query), query, homeDiscoverBaseKey(query.window, query.stage, context), position,
+      candidate => {
+        const market = candidate.facts.tracked_pool_only ? trackedMarkets?.[candidate.coinType] : undefined;
+        const facts = currentMarketFacts(candidate.facts, market);
+        return dayChangeOf(facts, settledPriceOf(facts, context.nowMs), context.includeRollingChange ? bounds.clockMs : undefined).change_24h_bps;
+      },
+    )
+    : selectHomeDiscoverPage({ candidates, bounds, dexVolumes }, query, cursor);
   const coins = await readStep("home_discover", "assemble", () => assembleCoins(db, { read: "home_discover", candidates: page, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets }), { window: query.window });
   const recentBuys = context.includeRecentBuys ? recentPageBuys(sides, coins, context.includeRecentBuyUsd === true) : [];
   return { coins, page: pageNumber, pages, total, ...(query.ranked ? { ranked } : {}), next_cursor: nextCursor, window: query.window, clock_ms: bounds.clockMs, as_of: asOf,
@@ -1448,7 +1512,7 @@ export async function readHomeCoinsByIds(
   const [bounds, asOf] = await step("bounds", () => readBoundsAndAsOf(db, context.nowMs));
   const span = homeSpan(window, bounds);
   const kinds = visibleKinds(context.hiddenKinds);
-  const scope = idsScope(presaleIds);
+  const scope = idsScope(presaleIds, true);
   const actors: ActorScope = { kind: "everyone" };
   const [facts, sides] = await Promise.all([
     step("facts", () => readCoinFacts(db, scope, span, context)),
@@ -1459,8 +1523,17 @@ export async function readHomeCoinsByIds(
     const row = facts.get(id);
     return row ? [candidateOf(row, counts.get(id), span)] : [];
   });
-  const coins = await step("assemble", () => assembleCoins(db, { read: "home_coins", candidates: found, sides, span, bounds, kinds, actors, scope: "pool", context }));
   const tradesVisible = kinds.includes("trade_buy") && kinds.includes("trade_sell");
+  const highCoin = context.includeRecordedHigh && tradesVisible && found.length === 1 ? found[0]?.facts : undefined;
+  const [rows, liquidity, high] = await Promise.all([
+    step("assemble", () => assembleCoins(db, { read: "home_coins", candidates: found, sides, span, bounds, kinds, actors, scope: "pool", context })),
+    context.includePoolLiquidity ? readCoinLiquidity(db, found.map((item) => item.facts), bounds) : undefined,
+    highCoin && !highCoin.tracked_pool_only ? readRecordedHigh(db, highCoin.coin_type, bounds) : undefined,
+  ]);
+  const coins = rows.map((row) => {
+    const coin = liquidity ? liquidity(row) : row;
+    return high && coin.coin_type === highCoin?.coin_type ? { ...coin, recorded_high: high } : coin;
+  });
   const poolVolumes = Object.fromEntries(coins.map((coin) => {
     const sourceId = coin.presale_id ?? coin.coin_type;
     if (!tradesVisible || facts.get(sourceId)?.tracked_pool_only) return [coin.coin_type, null];

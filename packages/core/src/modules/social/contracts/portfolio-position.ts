@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   portfolioAtomsSchema,
   portfolioBasisCompleteSchema,
+  portfolioBasisUsdExactSchema,
   portfolioBasisUsdSchema,
   portfolioPnlMultipleSchema,
   portfolioPnlUsdSchema,
@@ -22,6 +23,7 @@ import { socialAddressSchema } from "./primitives.ts";
  *   incomplete basis is incomplete when the reason is known: `transfer_in` when tokens arrived by
  *   transfer with no priced acquisition, `missing_trade_classification` for a trade the indexer has
  *   not classified.
+ * - `basis_exact=1` adds `basis_usd_exact`, the cost before rounding to cents.
  *
  * A malformed coin type is `400 invalid_parameter`.
  */
@@ -45,6 +47,7 @@ export const socialPortfolioPositionSchema = z.strictObject({
   balance: portfolioAtomsSchema,
   wallets: z.array(z.strictObject({ address: socialAddressSchema, balance: portfolioAtomsSchema })).max(100).readonly(),
   basis_usd: portfolioBasisUsdSchema,
+  basis_usd_exact: portfolioBasisUsdExactSchema.optional(),
   basis_complete: portfolioBasisCompleteSchema,
   basis_unavailable_reason: z.enum(PORTFOLIO_POSITION_BASIS_REASONS).optional(),
   pnl_usd: portfolioPnlUsdSchema,

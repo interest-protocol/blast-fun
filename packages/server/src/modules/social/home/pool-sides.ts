@@ -1,9 +1,10 @@
+import { POOL_SIDES_READS_DEFAULT } from "./pool-side-limits.ts";
 import { addExact, compareExact, exactAtoms, exactDecimal, fixedExact, multiplyExact, subtractExact, ZERO_EXACT, type Exact } from "@blast/core/lib/exact-amount.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { volumeWindowStartMs, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { poolDetails } from "@blast/server/config/exact-pool.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { BudgetLapsed, optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { LRUCache } from "lru-cache";
@@ -11,11 +12,11 @@ import { LRUCache } from "lru-cache";
 import { HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_HOLD_COINS, HOLDER_HEALTH_HOLD_MS } from "./trader-stats.ts";
 
 /** Every tracked pool a coin trades in (its charted pool and any additional tape pool), with that pool's quote. */
-const TRACKED_POOLS = INDEXED_POOL_COINS.flatMap((coin) =>
-  [coin.poolKey, ...("additionalTapePool" in coin ? [coin.additionalTapePool] : [])].map((poolKey) => ({ coinType: coin.coinType, poolKey, quoteType: coin.quote.coinType })));
+const TRACKED_POOLS = poolDetails.flatMap((coin) =>
+  [coin.poolKey, ...("additionalTapePool" in coin && coin.additionalTapePool ? [coin.additionalTapePool] : [])].map((poolKey) => ({ coinType: coin.coinType, poolKey, quoteType: coin.quote.coinType })));
 
-/** The curated quotes' decimals (`INDEXED_POOL_COINS`, as Home's tracked sources read them), for a quote the indexer has no metadata for. */
-const CURATED_QUOTE_DECIMALS: ReadonlyMap<string, number> = new Map(INDEXED_POOL_COINS.map((coin) => [coin.quote.coinType, coin.quote.decimals]));
+/** The curated quotes' decimals (`poolDetails`, as Home's tracked sources read them), for a quote the indexer has no metadata for. */
+const CURATED_QUOTE_DECIMALS: ReadonlyMap<string, number> = new Map(poolDetails.map((coin) => [coin.quote.coinType, coin.quote.decimals]));
 
 /**
  * Each pool of the page's coins with its quote and that quote's display price, and the quote atoms bought and sold
@@ -91,9 +92,6 @@ export const POOL_SIDES_BUDGET_MS = HOLDER_HEALTH_BUDGET_MS;
  * the hold for the next page. 2 s still ends a read stuck behind a busy replica.
  */
 export const POOL_SIDES_STATEMENT_TIMEOUT_MS = 2_000;
-
-/** Ours: `BLAST_HOME_POOL_SIDES_READS` caps outstanding replica reads in each process. */
-export const POOL_SIDES_READS_DEFAULT = 2;
 
 const SOURCE = "home_pool_sides";
 

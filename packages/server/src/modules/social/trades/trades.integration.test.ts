@@ -1,3 +1,4 @@
+import { marketVisibility } from "../../launchpad-market/visibility.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
@@ -309,7 +310,7 @@ test("indexed non-Blast metadata reaches the router without a USD price; no liqu
 });
 
 test("search finds a graduated Blast coin by name, ticker and exact type", { skip }, async () => {
-  await withFixture(async ({ admin, coins }) => {
+  await withFixture(async ({ admin, coins, quote }) => {
     const coinType = "0xbcd73dc8d774982c2da4e07cd1c6803ec29e128821d1ade9e9a7ce4975b44944::joey::JOEY";
     const launchId = `0x${"cd".repeat(32)}`;
     const curveKey = `blast_curve:${launchId}`;
@@ -341,6 +342,16 @@ test("search finds a graduated Blast coin by name, ticker and exact type", { ski
     assert.deepEqual((await coinPageOf(await coins("?q=Joey&include_launch=1"))).coins, [], "test launches are hidden in text search");
     assert.deepEqual((await coinPageOf(await coins(`${query}&include_launch=1`))).coins, []);
     assert.deepEqual((await coinPageOf(await coins(query))).coins, []);
+
+    const visible = marketVisibility(() => ({ read: (sql, values) => admin.query(sql, values && [...values]) }));
+    const market = (path: string) => visible(new URL(path, "https://example.test/v1/"));
+    assert.equal(await market(`coins/${encodeURIComponent(coinType)}/holders`), false);
+    assert.equal(await market(`pools/blast_curve/${launchId}/candles`), false);
+    assert.equal(await market(`pools/cetus/${poolKey.split(":")[1]}`), false);
+    assert.equal(await market(`coins/${SUI}`), true);
+    assert.equal(await market("status"), true);
+    const blocked = await quoteOf(await quote({ in_coin: USDC, out_coin: coinType, side: "buy", amount_in: "1000000" }));
+    assert.equal(blocked.unavailable_reason, "not_tradable");
 
     const testLaunch = "0xbb95f095a7601a3500ee0a6983459a21ed1c91253ea2a2599eeb1e1ead76ef83::tsui::TSUI";
     await admin.query("UPDATE pools SET coin_type = $1, quote_type = $2 WHERE pool_key IN ($3, $4)", [testLaunch, SUI, curveKey, poolKey]);

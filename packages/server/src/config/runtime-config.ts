@@ -1,3 +1,4 @@
+import { exactPoolRegistration, previewMarkets } from "./exact-pool-registration.ts";
 import {
   createRevocationClient,
   type RevocationClient,
@@ -69,7 +70,7 @@ import {
 import { publicReadNamespace, type PublicReadScope } from "@blast/server/modules/public-reads/namespace.ts";
 import { configuredFeePolicy } from "@blast/server/modules/social/create/chain.ts";
 import { DEFAULT_PRESALE_FOLLOW_LIMITS, type PresaleFollowLimits } from "@blast/server/modules/social/presales/follow-reader.ts";
-import { POOL_SIDES_READS_DEFAULT } from "@blast/server/modules/social/home/pool-sides.ts";
+import { POOL_SIDES_READS_DEFAULT } from "@blast/server/modules/social/home/pool-side-limits.ts";
 import { HOLDER_HEALTH_READS_DEFAULT } from "@blast/server/modules/social/home/trader-stats.ts";
 import {
   creatorClaimSignerFromEnvironment,
@@ -161,6 +162,8 @@ export type RuntimeConfig = Readonly<{
   homePoolSidesReads: number;
   /** `BLAST_HOME_TRADER_CANDIDATES`, else 100 (1–1,000): the most recently active accounts the Home traders leaderboard prices per window (`readHomeTraders`). */
   homeTraderCandidates: number;
+  routedTradeLimit: number;
+  walletMapLimit: number;
   /**
    * `BLAST_HOME_NET_FROM_SIDES`, on unless `0` or `false`: Home's net from blast-infra's per-pool buy/sell sides.
    * Turn it off while blast-infra's writer runs below 4b54d4b (its buy side goes stale on reused slots); Home then
@@ -168,10 +171,18 @@ export type RuntimeConfig = Readonly<{
    * role does the same without a deploy here.
    */
   homeNetFromSides: boolean;
+  /**
+   * `BLAST_HOME_TRADERS_INFRA_RANK`, off unless `1` or `true`: the Home PnL board (and Home's pro traders) rank
+   * from blast-infra's `chain_read_v1.account_pnl_rank`. While the view is missing, empty, failing or
+   * without accounts the stored ranking (`social_trader_pnl`) has, the board keeps that one.
+   */
+  homeTradersInfraRank: boolean;
   /** `BLAST_BACKEND_COIN_THESES_PER_COIN_HOUR`, else 60 (1–10,000): active theses one listed coin takes per hour, counted at insert. */
   coinThesesPerCoinHour: number;
   /** Concurrent uncached App Home threshold builds in this API process. */
   homeFilteredBuilds: number;
+  /** `BLAST_HOME_BUILD_READS`, else 4 (1–50): replica reads the app Home's builds send at once in this API process. Keep it below `DATABASE_REPLICA_POOL_MAX`. */
+  homeBuildReads: number;
   /** `LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN`; null keeps launch asset uploads off. */
   launchAssetBlobToken: string | null;
   cardImages: CardImageSettings;
@@ -212,6 +223,12 @@ export type RuntimeConfig = Readonly<{
  */
 export function promotedSpotsRead(environment: Environment = process.env): boolean {
   return environment.BLAST_PROMOTED_SPOTS_READ === "1";
+}
+
+/** Home SQL and the cached pool reader share one validated registration at startup. */
+export function poolRegistrationsFromEnvironment(environment: Environment = process.env) {
+  const exactPool = exactPoolRegistration(environment.BLAST_EXACT_POOL_JSON);
+  return { exactPool, previews: previewMarkets(environment.BLAST_PREVIEW_MARKETS_JSON, exactPool) };
 }
 
 /** The process's runtime config, parsed from `process.env` on first use. */
@@ -296,8 +313,12 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     homeHolderHealthReads: concurrencyFromEnvironment(environment, "BLAST_HOME_HOLDER_HEALTH_READS", HOLDER_HEALTH_READS_DEFAULT, 16),
     homePoolSidesReads: concurrencyFromEnvironment(environment, "BLAST_HOME_POOL_SIDES_READS", POOL_SIDES_READS_DEFAULT, 16),
     homeTraderCandidates: boundedInteger(environment, "BLAST_HOME_TRADER_CANDIDATES", 100, 1, 1_000),
+    walletMapLimit: boundedInteger(environment, "BLAST_WALLET_MAP_LIMIT", 12, 1, 50),
+    routedTradeLimit: boundedInteger(environment, "BLAST_ROUTED_TRADE_LIMIT", 2, 1, 8),
     homeFilteredBuilds: concurrencyFromEnvironment(environment, "BLAST_HOME_FILTERED_BUILDS", 1, 4),
+    homeBuildReads: concurrencyFromEnvironment(environment, "BLAST_HOME_BUILD_READS", 4, 50),
     homeNetFromSides: switchFromEnvironment(environment, "BLAST_HOME_NET_FROM_SIDES", true),
+    homeTradersInfraRank: switchFromEnvironment(environment, "BLAST_HOME_TRADERS_INFRA_RANK", false),
     coinThesesPerCoinHour: boundedInteger(environment, "BLAST_BACKEND_COIN_THESES_PER_COIN_HOUR", 60, 1, 10_000),
     launchAssetBlobToken: environment.LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN?.trim() || null,
     cardImages: cardImageSettingsFromEnvironment(environment),

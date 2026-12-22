@@ -6,6 +6,12 @@ export const SOCIAL_PROFILE_PORTFOLIO_HISTORY_PATH = "/api/social/profiles/:call
 export const SOCIAL_PROFILE_PNL_PATH = "/api/social/profiles/:callsign/pnl" satisfies RoutePath;
 export const SOCIAL_WALLET_PAGE_PATH = "/api/social/wallets/:address" satisfies RoutePath;
 
+export const SOCIAL_GROUP_ACTIVITY_PATH = "/api/social/coins/:coin/group-activity" satisfies RoutePath;
+export const SOCIAL_GROUP_ACTIVITY_BODY_BYTES = 16_384;
+export const SOCIAL_WALLET_MAP_PATH = "/api/social/wallets/:address/map" satisfies RoutePath;
+export const SOCIAL_WALLET_TRADES_PATH = "/api/social/wallets/:address/trades" satisfies RoutePath;
+export const SOCIAL_ROUTED_TRADES_PATH = "/api/social/wallets/:address/routed-trades" satisfies RoutePath;
+
 const METHODS: readonly PrivateRouteContract[] = [
   { id: "social.home.smart-money", method: "GET", path: "/api/social/home/smart-money", maxBodyBytes: 0 },
   { id: "social.home.trader-profiles", method: "GET", path: "/api/social/home/trader-profiles", maxBodyBytes: 0 },
@@ -35,6 +41,10 @@ const METHODS: readonly PrivateRouteContract[] = [
   { id: "social.portfolio.public", method: "GET", path: SOCIAL_PROFILE_PORTFOLIO_PATH, maxBodyBytes: 0 },
   { id: "social.portfolio.public.history", method: "GET", path: SOCIAL_PROFILE_PORTFOLIO_HISTORY_PATH, maxBodyBytes: 0 },
   { id: "social.pnl.public", method: "GET", path: SOCIAL_PROFILE_PNL_PATH, maxBodyBytes: 0 },
+  { id: "social.coin.group-activity", method: "POST", path: SOCIAL_GROUP_ACTIVITY_PATH, maxBodyBytes: SOCIAL_GROUP_ACTIVITY_BODY_BYTES, resourceClass: "bulk" },
+  { id: "social.wallet.map", method: "GET", path: SOCIAL_WALLET_MAP_PATH, maxBodyBytes: 0, resourceClass: "provider-heavy" },
+  { id: "social.wallet.trades", method: "GET", path: SOCIAL_WALLET_TRADES_PATH, maxBodyBytes: 0 },
+  { id: "social.wallet.routed-trades", method: "GET", path: SOCIAL_ROUTED_TRADES_PATH, maxBodyBytes: 0 },
   // `/wallet/<address>` reads it while rendering, to open the owning profile before any page shows.
   { id: "social.wallet.page", method: "GET", path: SOCIAL_WALLET_PAGE_PATH, maxBodyBytes: 0, ssrRead: true },
 ];

@@ -86,6 +86,47 @@
       "description": "Discover, only when the request has `ranked=1`: how many of `total` have data on the sort's keys (Trending: window volume, breadth, activity or recency). They lead the order, so the rest start at this position.",
       "type": "integer",
       "minimum": 0
+    },
+    "row_clocks": {
+      "description": "Only on by_coin=1 list reads. Each requested key's own source clock. The page carries the oldest observation.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "as_of": {
+            "$ref": "https://blast-v2.invalid/social/contracts/as-of.schema.json",
+            "description": "From chain_read_v1.watermark: the slowest pipeline's checkpoint and timestamp, and their age when read."
+          },
+          "clock_ms": {
+            "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+          }
+        },
+        "required": [
+          "as_of",
+          "clock_ms"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "excluded": {
+      "description": "Only with by_coin=1 and visibility=1. Requested missing keys confirmed as test markets.",
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}$"
+          },
+          {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}::[A-Za-z_][A-Za-z0-9_]{0,127}::[A-Za-z_][A-Za-z0-9_]{0,127}$"
+          }
+        ]
+      }
     }
   },
   "required": [
@@ -787,6 +828,12 @@
                 "integer",
                 "null"
               ]
+            },
+            "change_1m_bps": {
+              "type": [
+                "integer",
+                "null"
+              ]
             }
           },
           "required": [
@@ -1204,6 +1251,19 @@
               "description": "Present (true) once top10_bps leaves out the wallets blast-infra lists as services; absent while they still count.",
               "type": "boolean",
               "const": true
+            },
+            "top25_bps": {
+              "description": "The 25 largest wallets' share, the same wallets left out as top10_bps. Only with top25=1; null when top10_bps is null. Absent, even with top25=1, when the share cannot be placed (the 25 wallets hold more than the known supply).",
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -1216,6 +1276,56 @@
         "post_quantum": {
           "type": "string",
           "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+        },
+        "pool_liquidity": {
+          "description": "USD value of both indexed reserves of this DEX pool. Absent when a reserve or USD price is unavailable.",
+          "type": "object",
+          "properties": {
+            "chain": {
+              "type": "string",
+              "const": "sui"
+            },
+            "pool_key": {
+              "type": "string",
+              "pattern": "^(cetus|bluefin):(0x[0-9a-f]{64})$"
+            },
+            "usd": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
+            },
+            "reserves_as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "chain",
+            "pool_key",
+            "usd",
+            "reserves_as_of_ms"
+          ],
+          "additionalProperties": false
+        },
+        "recorded_high": {
+          "description": "Highest recorded post-trade USD market cap. all_stamped covers only indexed trades. Omitted on truncated reads or without USD observations.",
+          "type": "object",
+          "properties": {
+            "usd": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
+            },
+            "at_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "all_stamped": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "usd",
+            "at_ms",
+            "all_stamped"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

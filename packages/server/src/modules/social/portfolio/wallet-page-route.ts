@@ -1,10 +1,13 @@
+import { walletSnapshotReader } from "./wallet-snapshot.ts";
+import { publicWalletBook } from "./public-wallet-book.ts";
+import { walletResearch } from "./wallet-research.ts";
 import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
 import { isSuiAddress } from "@blast/core/lib/sui/ids.ts";
 import { routeParams } from "@blast/core/modules/backend-api/route-path.ts";
 import { SOCIAL_WALLET_PAGE_PATH } from "@blast/core/modules/backend-api/private/social-home-contracts.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { SOCIAL_WALLET_PAGE_ROUTE, type SocialWalletPage } from "@blast/core/modules/social/contracts/wallet-page.ts";
-import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
+import { sharedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { readPnlLedger } from "./pnl-ledger.ts";
@@ -30,11 +33,7 @@ export type SocialWalletPageRouteDependencies = Readonly<{
  * if that account also shows its portfolio; else null. A page that sets holdings beside a name only
  * names an account that shows its holdings. Nothing here says whether any other account holds it.
  */
-const OWNER_SQL = `SELECT i.callsign FROM (${namedWalletsOfSql("ARRAY[$1::text]")}) n
-    JOIN social_account_identities i ON i.account_id = n.account_id
-    JOIN social_accounts a ON a.account_id = n.account_id AND a.portfolio_public
-    WHERE n.address = $1 AND n.named_from_ms <= extract(epoch FROM now()) * 1000 AND i.callsign IS NOT NULL
-    LIMIT 1`;
+const OWNER_SQL = `SELECT s.callsign FROM (${sharedWalletsOfSql("ARRAY[$1::text]")}) s LIMIT 1`;
 
 export async function readWalletCallsign(db: ReadableDatabase, address: string): Promise<string | null> {
   return (await db.read<{ callsign: string }>(OWNER_SQL, [address])).rows[0]?.callsign ?? null;
@@ -77,16 +76,32 @@ export function walletAddressParameter(request: Request): string {
 
 /** `GET /api/social/wallets/{address}` (contract in `contracts/wallet-page.ts`). */
 export function createSocialWalletPageRoute({ kit, identity, chain, fullnode, now = Date.now }: SocialWalletPageRouteDependencies) {
+  const research = walletResearch(chain, now);
+  const snapshot = walletSnapshotReader(chain, now);
+  const recent = walletSnapshotReader(chain, now, true);
   return Object.freeze({
     GET: kit.route(
       { name: SOCIAL_WALLET_PAGE_ROUTE, auth: "none", bucket: "social_read_portfolio", cache: "public-fresh" },
       async (context) => {
         const address = walletAddressParameter(context.request);
+        const params = new URL(context.request.url).searchParams;
+        const publicPage = params.size === 1 && params.get("research") === "page";
+        if (params.has("research") && !publicPage) {
+          if (!context.trading) throw new SocialRouteError("not_found");
+          const view = params.get("research");
+          if (params.size === 1 && (view === "snapshot" || view === "recent")) {
+            const response = context.json(await (view === "recent" ? recent : snapshot)(address));
+            // The snapshot already has its own age. Do not extend it at a proxy.
+            response.headers.set("Cache-Control", "no-store");
+            return response;
+          }
+          return context.json(await research(address, params));
+        }
         const body = await timed("social.wallet_page", async (): Promise<SocialWalletPage> => {
           const nowMs = now();
           const [callsign, pnl, coins] = await Promise.all([
             readWalletCallsign(identity(), address),
-            readWalletPnl(chain(), address, nowMs),
+            publicPage ? publicWalletBook(chain(), address, nowMs).then(book => book.lifetime) : readWalletPnl(chain(), address, nowMs),
             readWalletCoins(chain(), fullnode(), address, nowMs),
           ]);
           return { address, callsign, pnl, coins };

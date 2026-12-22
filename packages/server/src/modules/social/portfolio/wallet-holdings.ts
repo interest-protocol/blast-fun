@@ -1,3 +1,4 @@
+import { liveCoinSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES, createQuoteOf } from "@blast/core/modules/social/contracts/create.ts";
 import { postQuantumCoinSql, verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
@@ -59,7 +60,7 @@ function walletHoldingsSql(displayFields: string): string {
   return `${holdingSelect(displayFields)}
     FROM (SELECT DISTINCT unnest((SELECT $1::text[])) AS owner) w
     LEFT JOIN chain_read_v1.wallet_sync s USING (owner)
-    LEFT JOIN chain_read_v1.wallet_balances b USING (owner)
+    LEFT JOIN chain_read_v1.wallet_balances b ON b.owner = w.owner AND ${liveCoinSql("b.coin_type")}
     ${HOLDING_DETAILS}`;
 }
 const WALLET_HOLDINGS_SQL = walletHoldingsSql(DISPLAY_FIELDS);
@@ -75,17 +76,40 @@ const SUMMARY_HOLDINGS_SQL = walletHoldingsSql("");
  * are current, so they stand for the receipt checkpoint only while none of the owner's rows changed
  * after it (`syncing` otherwise, until the receipts catch up). Stale past 120 s, as `wallet_sync` is.
  */
-const CHAIN_HOLDINGS_SQL = `${holdingSelect(DISPLAY_FIELDS)}
+function chainHoldingsSql(boundary: string) {
+  return `${holdingSelect(DISPLAY_FIELDS)}
     FROM (SELECT DISTINCT unnest((SELECT $1::text[])) AS owner) w
-    CROSS JOIN (SELECT max(through_checkpoint) AS checkpoint FROM chain_read_v1.blast_pnl_receipt_coverage) r
+    CROSS JOIN (SELECT max(through_checkpoint) AS checkpoint FROM chain_read_v1.blast_pnl_receipt_coverage) ${boundary}
     LEFT JOIN chain_read_v1.checkpoint_headers h ON h.checkpoint = r.checkpoint
     CROSS JOIN LATERAL (SELECT CASE
         WHEN h.timestamp_ms IS NULL OR h.timestamp_ms < (extract(epoch FROM now()) * 1000)::bigint - 120000 THEN 'stale'
-        WHEN EXISTS (SELECT 1 FROM chain_read_v1.coin_balances c WHERE c.owner = w.owner AND c.updated_checkpoint > r.checkpoint) THEN 'syncing'
+        WHEN EXISTS (SELECT 1 FROM chain_read_v1.coin_balances c WHERE c.owner = w.owner AND c.updated_checkpoint > r.checkpoint AND ${liveCoinSql("c.coin_type")}) THEN 'syncing'
         ELSE 'ready' END AS status,
       r.checkpoint, h.timestamp_ms) s
-    LEFT JOIN chain_read_v1.coin_balances b ON b.owner = w.owner AND b.balance > 0
+    LEFT JOIN chain_read_v1.coin_balances b ON b.owner = w.owner AND b.balance > 0 AND ${liveCoinSql("b.coin_type")}
     ${HOLDING_DETAILS}`;
+}
+
+const CHAIN_HOLDINGS_SQL = chainHoldingsSql("r");
+
+// Pick a common cut before reading the ledger. A later change, missing header or
+// lag over ten seconds keeps the normal PnL head. The receipt query independently
+// proves the whole range at that exact cut, including a silent live tail.
+const RECENT_HOLDINGS_SQL = chainHoldingsSql(`head CROSS JOIN LATERAL (
+    SELECT coalesce((
+      SELECT l.through_cp FROM chain_read_v1.wallet_route_live l
+      JOIN chain_read_v1.checkpoint_headers live ON live.checkpoint = l.through_cp
+      JOIN chain_read_v1.checkpoint_headers latest ON latest.checkpoint = head.checkpoint
+      WHERE l.owner = decode(substr(w.owner, 3), 'hex') AND l.through_cp < head.checkpoint
+        AND l.through_cp > l.floor_cp AND l.through_cp >= l.finished AND l.finished > 0
+        AND live.timestamp_ms BETWEEN latest.timestamp_ms - 10000 AND latest.timestamp_ms
+        AND live.timestamp_ms >= (extract(epoch FROM now()) * 1000)::bigint - 120000
+        AND NOT EXISTS (SELECT FROM chain_read_v1.coin_balances c
+          WHERE c.owner = w.owner AND c.updated_checkpoint > l.through_cp)
+      LIMIT 1
+    ), head.checkpoint) AS checkpoint OFFSET 0
+  ) r`);
+assertChainReadThroughViews(RECENT_HOLDINGS_SQL);
 assertChainReadThroughViews(CHAIN_HOLDINGS_SQL);
 
 /**
@@ -97,7 +121,8 @@ const FULLNODE_HOLDINGS_SQL = `${holdingSelect(DISPLAY_FIELDS)}
     FROM (SELECT $3::text AS owner) w
     CROSS JOIN (SELECT 'ready'::text AS status, NULL::bigint AS checkpoint, NULL::bigint AS timestamp_ms) s
     CROSS JOIN LATERAL jsonb_to_recordset($1::jsonb) AS b(coin_type text, balance numeric)
-    ${HOLDING_DETAILS}`;
+    ${HOLDING_DETAILS}
+    WHERE ${liveCoinSql("b.coin_type")}`;
 assertChainReadThroughViews(FULLNODE_HOLDINGS_SQL);
 
 const DISPLAY_QUOTE_TYPES = [...Object.values(PORTFOLIO_COIN_TYPES), CREATE_TEST_SUI_QUOTE_TYPE];
@@ -116,6 +141,17 @@ export async function readChainHoldings(db: ReadableDatabase, wallets: readonly 
   if (wallets.length === 0) return { holdings: [], sync: { status: "ready", checkpoint: null, as_of_ms: null } };
   const { rows } = await db.read<Row>(CHAIN_HOLDINGS_SQL, [[...wallets], DISPLAY_QUOTE_TYPES]);
   return holdingsOf(rows);
+}
+
+export async function readRecentHoldings(db: ReadableDatabase, address: string) {
+  try {
+    const { rows } = await db.read<Row>(RECENT_HOLDINGS_SQL, [[address], DISPLAY_QUOTE_TYPES]);
+    return holdingsOf(rows);
+  } catch (error) {
+    // Missing relation, column or grant during rollout. Do not retry load errors.
+    if (!(error instanceof Error && "code" in error && ["42P01", "42703", "42501"].includes(String(error.code)))) throw error;
+    return readChainHoldings(db, [address]);
+  }
 }
 
 /**

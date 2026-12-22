@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import type { CoinThesisReason, CoinThesisStamp } from "@blast/core/modules/social/contracts/coin-theses.ts";
+import type { CoinThesisReason, CoinThesisRefusal, CoinThesisSharedStamp, CoinThesisStamp } from "@blast/core/modules/social/contracts/coin-theses.ts";
 import { isFreshPrice } from "@blast/core/modules/social/portfolio/read.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { COIN_SQL, chainSupplyOf, type CoinRow, type HoldersReadContext } from "@blast/server/modules/social/home/holders.ts";
@@ -68,12 +68,13 @@ const TRADE_KINDS = ["trade_buy", "trade_sell"];
 
 type StampRow = Readonly<{ ready: boolean; as_of_checkpoint: string | null; as_of_ms: string | null; balance: string }>;
 
-/** The sorted linked addresses' md5, the rule `social_trader_pnl.wallets_digest` uses (`walletsDigest` in `home/trader-pnl.ts`). */
+/** The sorted addresses' md5, the rule `social_trader_pnl.wallets_digest` uses (`walletsDigest` in `home/trader-pnl.ts`). */
 export function walletsDigest(addresses: readonly string[]): string {
   return createHash("md5").update([...new Set(addresses)].sort().join(",")).digest("hex");
 }
 
-export type ThesisPosition = Readonly<{ ready: false }> | Readonly<{ ready: true; as_of_checkpoint: number; as_of_ms: number; balance: string }>;
+type ReadyPosition = Readonly<{ ready: true; as_of_checkpoint: number; as_of_ms: number; balance: string }>;
+export type ThesisPosition = Readonly<{ ready: false }> | ReadyPosition;
 
 /** What the wallets hold of the coin at their sync cut (`STAMP_SQL`), or not ready while any wallet syncs. */
 export async function readThesisPosition(db: ReadableDatabase, wallets: readonly string[], coinType: string): Promise<ThesisPosition> {
@@ -83,8 +84,9 @@ export async function readThesisPosition(db: ReadableDatabase, wallets: readonly
 }
 
 /** The stamp a thesis freezes: the position and the coin's figures. No coin of this release has a complete cost basis. */
-export function thesisStamp(eligibility: CoinThesisStamp["eligibility"], position: Extract<ThesisPosition, { ready: true }>, coin: ListedCoin): CoinThesisStamp {
+export function thesisStamp(eligibility: CoinThesisSharedStamp["eligibility"], position: ReadyPosition, coin: ListedCoin): CoinThesisSharedStamp {
   return {
+    position: "shared",
     eligibility,
     as_of_checkpoint: position.as_of_checkpoint,
     as_of_ms: position.as_of_ms,
@@ -100,12 +102,18 @@ export function thesisStamp(eligibility: CoinThesisStamp["eligibility"], positio
   };
 }
 
+/** The stamp of an author who shares no wallet. */
+export const PRIVATE_STAMP = { position: "private" } as const satisfies CoinThesisStamp;
+
+/** `digest` is the stamped wallets' (`walletsDigest`), null without a shared position. */
 export type ThesisEligibility = Readonly<{ reason: CoinThesisReason; stamp: CoinThesisStamp | null; digest: string | null }>;
 
 export type EligibilityInput = Readonly<{
   callsign: string | null;
   /** The account's linked wallets, read only once the callsign passes. */
   wallets: () => Promise<readonly string[]>;
+  /** The ones among them the account shares now, read only once it may post. */
+  sharedOf: (wallets: readonly string[]) => Promise<readonly string[]>;
   coin: ListedCoin;
   /** Activity kinds this request hides: while trades are hidden, past trades make no one eligible. */
   hiddenKinds: readonly string[];
@@ -113,23 +121,45 @@ export type EligibilityInput = Readonly<{
 }>;
 
 /**
- * The one gate behind the eligibility read and the post, in order: no callsign, no linked wallet, a wallet
- * still syncing, a balance (`holds`), else a trade of the coin in each wallet's newest
+ * What the wallets show of the coin: a balance (`holds`), else a trade of it in each wallet's newest
  * `COST_BASIS_ROWS_PER_WALLET + 1` rows (`traded`; a full window with no trade is `unknown`).
  */
+async function readStanding(
+  db: ReadableDatabase,
+  input: EligibilityInput,
+  wallets: readonly string[],
+  position: ReadyPosition,
+): Promise<"holds" | "traded" | Extract<CoinThesisRefusal, "not_found_trade" | "unknown">> {
+  if (BigInt(position.balance) > 0n) return "holds";
+  if (input.hiddenKinds.some((kind) => TRADE_KINDS.includes(kind))) return "not_found_trade";
+  const rows = input.rowsPerWallet ?? COST_BASIS_ROWS_PER_WALLET;
+  const probe = (await db.read<{ traded: boolean; capped: boolean }>(TRADED_SQL, [wallets, input.coin.coin_type, TRADE_KINDS, rows])).rows[0];
+  if (probe?.traded) return "traded";
+  return probe?.capped ? "unknown" : "not_found_trade";
+}
+
+/**
+ * The one gate behind the eligibility read and the post. All the linked wallets decide whether the account may
+ * post, in order: no callsign, no linked wallet, a wallet still syncing, then `readStanding`. The stamp is read
+ * from the shared ones alone: private when none is shared, else their position, with their own standing.
+ */
 export async function checkEligibility(db: ReadableDatabase, input: EligibilityInput): Promise<ThesisEligibility> {
-  const refused = (reason: CoinThesisReason): ThesisEligibility => ({ reason, stamp: null, digest: null });
+  const refused = (reason: CoinThesisRefusal): ThesisEligibility => ({ reason, stamp: null, digest: null });
   if (!input.callsign) return refused("no_callsign");
   const wallets = await input.wallets();
   if (wallets.length === 0) return refused("no_wallet");
   const position = await readThesisPosition(db, wallets, input.coin.coin_type);
   if (!position.ready) return refused("syncing");
-  const eligible = (eligibility: CoinThesisStamp["eligibility"]): ThesisEligibility =>
-    ({ reason: eligibility, stamp: thesisStamp(eligibility, position, input.coin), digest: walletsDigest(wallets) });
-  if (BigInt(position.balance) > 0n) return eligible("holds");
-  if (input.hiddenKinds.some((kind) => TRADE_KINDS.includes(kind))) return refused("not_found_trade");
-  const rows = input.rowsPerWallet ?? COST_BASIS_ROWS_PER_WALLET;
-  const probe = (await db.read<{ traded: boolean; capped: boolean }>(TRADED_SQL, [wallets, input.coin.coin_type, TRADE_KINDS, rows])).rows[0];
-  if (probe?.traded) return eligible("traded");
-  return refused(probe?.capped ? "unknown" : "not_found_trade");
+  const reason = await readStanding(db, input, wallets, position);
+  if (reason !== "holds" && reason !== "traded") return refused(reason);
+
+  const shared = await input.sharedOf(wallets);
+  if (shared.length === 0) return { reason, stamp: PRIVATE_STAMP, digest: null };
+  const digest = walletsDigest(shared);
+  if (digest === walletsDigest(wallets)) return { reason, stamp: thesisStamp(reason, position, input.coin), digest };
+  const sharedPosition = await readThesisPosition(db, shared, input.coin.coin_type);
+  if (!sharedPosition.ready) return refused("syncing");
+  const standing = await readStanding(db, input, shared, sharedPosition);
+  const eligibility = standing === "holds" || standing === "traded" ? standing : null;
+  return { reason, stamp: thesisStamp(eligibility, sharedPosition, input.coin), digest };
 }

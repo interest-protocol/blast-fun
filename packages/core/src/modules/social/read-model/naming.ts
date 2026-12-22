@@ -124,6 +124,30 @@ export function namedWalletsOfSql(addresses: string): string {
 }
 
 /**
+ * One identity per row, as text: the account that publicly names the wallet
+ * (`a:<account id>`), else the wallet itself (`w:<address>`). `account` is the
+ * expression a left join to a named set above yields, NULL when nothing names
+ * the wallet.
+ */
+export function identitySql(account: string, wallet: string): string {
+  return `CASE WHEN ${account} IS NULL THEN 'w:' || ${wallet} ELSE 'a:' || ${account}::text END`;
+}
+
+/**
+ * The wallets in `addresses` (a `text[]` expression) that show their holdings under a name now:
+ * `(address, account_id, callsign)` for each one the naming rule names at this moment, whose account has a
+ * callsign and a visible portfolio (`portfolio_public`). The wallet page names an address by this rule, and a
+ * figure published under an account's name counts only these wallets.
+ */
+export function sharedWalletsOfSql(addresses: string): string {
+  return `SELECT named.address, named.account_id, shared_identity.callsign
+    FROM (${namedWalletsOfSql(addresses)}) named
+    JOIN social_account_identities shared_identity ON shared_identity.account_id = named.account_id
+    JOIN social_accounts shared_account ON shared_account.account_id = named.account_id AND shared_account.portfolio_public
+    WHERE named.named_from_ms <= extract(epoch FROM now()) * 1000 AND shared_identity.callsign IS NOT NULL`;
+}
+
+/**
  * True when the entry aliased `entry` is a person entry (named or not). A
  * trade under `SMALL_TRADE_USD` is dust, as the trades lists hide it; an
  * unpriced trade is not dust.

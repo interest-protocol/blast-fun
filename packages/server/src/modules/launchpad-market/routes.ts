@@ -1,3 +1,4 @@
+import { visibleMarketPage } from "./visible-page.ts";
 import { z } from "zod";
 import { publicJson } from "@blast/core/lib/http-errors.ts";
 import { observeMetric, recordMetric } from "@blast/core/lib/metrics.ts";
@@ -38,6 +39,7 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * | `GET /coins/{coin_type}/candles`              | `/v1/coins/{coin_type}/candles`            | `launchpad_market_candles`  |
  * | `GET /coins/{coin_type}/holders`              | `/v1/coins/{coin_type}/holders`            | `launchpad_market_holders`  |
  * | `GET /coins/{coin_type}/links`                | `/v1/coins/{coin_type}/links`              | `launchpad_market_links`    |
+ * | `GET /coins/{coin_type}/distributions`        | `/v1/coins/{coin_type}/distributions`      | `launchpad_market_distributions` |
  * | `GET /launches/{launch_id}/activity`          | `/v1/launches/{launch_id}/activity`        | `launchpad_market_activity` |
  * | `GET /pools/{blast_curve, cetus or bluefin}/{pool_id}` | `/v1/pools/{venue}/{pool_id}`     | `launchpad_market_pool`     |
  * | `GET /pools/{venue}/{pool_id}/candles`        | `/v1/pools/{venue}/{pool_id}/candles`      | `launchpad_market_candles`  |
@@ -104,6 +106,7 @@ export type MarketRouteName =
   | "coin"
   | "holders"
   | "links"
+  | "distributions"
   | "activity"
   | "pool"
   | "candles"
@@ -124,6 +127,7 @@ export const MARKET_ROUTE_BUCKETS: Readonly<Record<MarketRouteName, LaunchpadMar
   coin: "launchpad_market_coin",
   holders: "launchpad_market_holders",
   links: "launchpad_market_links",
+  distributions: "launchpad_market_distributions",
   activity: "launchpad_market_activity",
   pool: "launchpad_market_pool",
   candles: "launchpad_market_candles",
@@ -146,6 +150,7 @@ export type MarketTextResponse = Readonly<{ status: number; text: string }>;
 export type MarketUpstream = Readonly<{
   origin: string;
   fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  visible?: (url: URL) => Promise<boolean>;
   /** Already bounded text, avoiding a synthetic Response stream on cache hits. `at`: the checkpoint a hint's read must reach. */
   readText?: (input: RequestInfo | URL, init?: RequestInit, at?: number) => Promise<MarketTextResponse>;
 }>;
@@ -356,6 +361,10 @@ export function marketLinksPath(coinType: string): string {
   return `${marketCoinPath(coinType)}/links`;
 }
 
+export function marketDistributionsPath(coinType: string): string {
+  return `${marketCoinPath(coinType)}/distributions`;
+}
+
 export function marketHoldersPath(coinType: string, limitValue: string | undefined, cursor: string | undefined): string {
   const path = marketCoinPath(coinType);
   const limit = number(limitValue, LIMIT, "limit") ?? 25;
@@ -375,6 +384,7 @@ function coinRoute(coinType: string, sub: string | undefined, params: URLSearchP
   }
   if (sub === "candles") return candleRoute(params, (request) => coinCandlesPath(coinType, request));
   if (sub === "links") return { route: "links", path: () => (query(params, []), marketLinksPath(coinType)), cache: () => LINKS_CACHE_CONTROL };
+  if (sub === "distributions") return { route: "distributions", path: () => (query(params, []), marketDistributionsPath(coinType)), cache: () => LINKS_CACHE_CONTROL };
   if (sub !== "holders") return null;
   return {
     route: "holders",
@@ -501,20 +511,19 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
     const startedMs = performance.now();
     try {
       const input = new URL(path, upstream.origin);
+      if (upstream.visible && !(await upstream.visible(input))) return upstreamFailure(404);
       const init: RequestInit = {
         cache: "no-store",
         headers: { accept: "application/json" },
         signal: AbortSignal.timeout(timeoutMs),
       };
-      if (upstream.readText) {
-        ({ status, text } = await upstream.readText(input, init, at));
-      } else {
-        const response = await upstream.fetch(input, init);
-        status = response.status;
+      ({ status, text } = await visibleMarketPage(route, input, async (url) => {
+        if (upstream.readText) return upstream.readText(url, init, at);
+        const response = await upstream.fetch(url, init);
         const bounded = await readBoundedText(response, MARKET_BODY_LIMIT_BYTES);
         if (bounded === null) throw new RangeError("Market body exceeds the read limit");
-        text = bounded;
-      }
+        return { status: response.status, text: bounded };
+      }));
     } catch {
       metric(route, "unreachable");
       return refusal(502, "unreachable", "Market data could not be read.");

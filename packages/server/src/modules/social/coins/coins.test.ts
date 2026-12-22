@@ -30,7 +30,7 @@ test("the authenticated exact wallet route distinguishes balance, zero and read 
   let value = "95240600";
   let exactReads = 0;
   let listingReads = 0;
-  let metadataReads = 0;
+  let eligibilityReads = 0;
   const started = Promise.withResolvers<void>();
   const down = () => { throw new Error("Unavailable"); };
   const routes = createSocialCoinsRoutes({
@@ -47,7 +47,11 @@ test("the authenticated exact wallet route distinguishes balance, zero and read 
       metricSampleRate: 0,
     }),
     blastWallet: async () => address,
-    database: () => { metadataReads += 1; return down(); },
+    database: () => ({ read: async <Row extends import("pg").QueryResultRow>(sql: string) => {
+      eligibilityReads += 1;
+      assert.match(sql, /SELECT 1 WHERE/);
+      return { rows: [{} as Row], rowCount: 1, command: "SELECT", oid: 0, fields: [] };
+    } }),
     fullnode: () => ({
       async listBalances() { listingReads += 1; return down(); },
       async getBalance(input) {
@@ -104,7 +108,7 @@ test("the authenticated exact wallet route distinguishes balance, zero and read 
   assert.equal((await missing.json()).error.code, "blast_wallet_missing");
   assert.equal(exactReads, 5);
   assert.equal(listingReads, 0);
-  assert.equal(metadataReads, 0);
+  assert.equal(eligibilityReads, 5);
 });
 
 test("a withdrawal is confirmed only when the Blast wallet sent exactly the amount of the coin to the recipient", () => {

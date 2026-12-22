@@ -5,7 +5,8 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { PORTFOLIO_COINS_PAGE_SIZE, PORTFOLIO_PRICE_MAX_AGE_MS, type PortfolioCoinPage } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
-import { BLAST_LAUNCH_COINS, TEST_SUI_COIN_TYPES_SQL } from "../read-model/blast-launch-coins.ts";
+import { liveCoinSql } from "@blast/core/modules/social/read-model/test-markets.ts";
+import { BLAST_LAUNCH_COINS } from "../read-model/blast-launch-coins.ts";
 
 /** Aggregate linked wallets before filtering, ranking and limiting; prices never exclude a holding. */
 export async function readPortfolioCoinPage(db: ReadableDatabase, addresses: readonly string[], page: number, search: string, nowMs: number, hideSmall = false): Promise<PortfolioCoinPage> {
@@ -14,6 +15,7 @@ export async function readPortfolioCoinPage(db: ReadableDatabase, addresses: rea
       SELECT b.coin_type, sum(b.balance)::numeric AS balance
       FROM (SELECT DISTINCT unnest((SELECT $1::text[])) AS owner) w
       JOIN chain_read_v1.wallet_balances b USING (owner)
+      WHERE ${liveCoinSql("b.coin_type")}
       GROUP BY b.coin_type HAVING sum(b.balance) > 0
     ), priced AS (
       SELECT h.coin_type, h.balance::text, h.coin_type = ANY($8::text[]) AS is_core,
@@ -22,8 +24,7 @@ export async function readPortfolioCoinPage(db: ReadableDatabase, addresses: rea
         coalesce($9::jsonb->h.coin_type->>'symbol',m.symbol,p.sale_symbol,split_part(split_part(h.coin_type,'<',1),'::',3)) AS symbol,
         d.decimals, coalesce(m.icon_url,p.sale_icon_url,$11::jsonb->h.coin_type->>'logoUrl') AS icon_url, p.presale_id,
         ${verifiedTeamSql("p.presale_id", "h.coin_type")} AS verified_team,
-        CASE WHEN h.coin_type IN (${TEST_SUI_COIN_TYPES_SQL}) THEN 0::numeric
-          WHEN h.coin_type = $6 THEN h.balance * 0.000001::numeric
+        CASE WHEN h.coin_type = $6 THEN h.balance * 0.000001::numeric
           WHEN EXISTS (SELECT 1 FROM chain_read_v1.coin_unavailable WHERE coin_type = h.coin_type) THEN NULL
           WHEN pr.as_of_ms >= $4::bigint - ${PORTFOLIO_PRICE_MAX_AGE_MS} AND d.decimals IS NOT NULL
           THEN h.balance * pr.usd_price * ('1e-' || d.decimals)::numeric END AS value_usd_exact

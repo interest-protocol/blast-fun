@@ -1,3 +1,4 @@
+import { PRICE_TIP_READY } from "@blast/core/modules/social/prices/keyed.ts";
 import { z } from "zod";
 import { PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
@@ -154,16 +155,16 @@ const SWAP_SALE_COINS_SQL = `${SALE_COINS_SQL}
   UNION ALL
   SELECT NULL::text, coin_type FROM ${TEST_SUI_LAUNCH_TYPES} blocked WHERE coin_type = ANY($1::text[])`;
 
-function heldCoinTypes(balances: ReadonlyMap<string, bigint>, hideTestMarkets: boolean): string[] {
+function heldCoinTypes(balances: ReadonlyMap<string, bigint>): string[] {
   return [...balances.entries()]
     .filter(([type, atoms]) => atoms > 0n && type !== PORTFOLIO_COIN_TYPES.usdc && type !== PORTFOLIO_COIN_TYPES.sui &&
-      (!hideTestMarkets || !TEST_SUI_COIN_TYPES.includes(type)))
+      !TEST_SUI_COIN_TYPES.includes(type))
     .map(([type]) => type);
 }
 
-async function readWalletSaleOrigins(db: ReadableDatabase, types: readonly string[], hideTestMarkets: boolean) {
+async function readWalletSaleOrigins(db: ReadableDatabase, types: readonly string[]) {
   if (types.length === 0) return { saleRows: [], hidden: new Set<string>() };
-  const { rows } = await db.read<SaleCoinRow>(hideTestMarkets ? SWAP_SALE_COINS_SQL : SALE_COINS_SQL, [types]);
+  const { rows } = await db.read<SaleCoinRow>(SWAP_SALE_COINS_SQL, [types]);
   const hidden = new Set(rows.flatMap((row) => row.presale_id === null ? [row.sale_token] : []));
   const saleRows = rows.flatMap(({ presale_id, sale_token }) =>
     presale_id === null || hidden.has(sale_token) ? [] : [{ presale_id, sale_token }]);
@@ -172,7 +173,7 @@ async function readWalletSaleOrigins(db: ReadableDatabase, types: readonly strin
 
 type PriceRow = { coin_type: string; usd_price: string; as_of_ms: string };
 
-const WALLET_PRICES_SQL = `SELECT coin_type, usd_price::text AS usd_price, as_of_ms::text AS as_of_ms FROM chain_read_v1.prices WHERE coin_type = ANY($1::text[])`;
+const WALLET_PRICES_SQL = `SELECT coin_type, usd_price::text AS usd_price, as_of_ms::text AS as_of_ms FROM chain_read_v1.prices WHERE coin_type = ANY($1::text[]) AND ${PRICE_TIP_READY}`;
 
 const fixed = (value: number, places: number) => (Math.round(value * 10 ** places) / 10 ** places).toFixed(places);
 
@@ -195,14 +196,13 @@ export async function walletCoins(
   db: ReadableDatabase,
   balances: ReadonlyMap<string, bigint>,
   nowMs: number,
-  hideTestMarkets = false,
 ): Promise<SocialWalletCoin[]> {
   const usdcAtoms = (balances.get(PORTFOLIO_COIN_TYPES.usdc) ?? 0n).toString();
   const suiAtoms = (balances.get(PORTFOLIO_COIN_TYPES.sui) ?? 0n).toString();
-  const others = heldCoinTypes(balances, hideTestMarkets);
+  const others = heldCoinTypes(balances);
   const [priceRows, { saleRows, hidden }, metadata] = await Promise.all([
     db.read<PriceRow>(WALLET_PRICES_SQL, [[PORTFOLIO_COIN_TYPES.sui, ...others]]).then((result) => result.rows),
-    readWalletSaleOrigins(db, others, hideTestMarkets),
+    readWalletSaleOrigins(db, others),
     readCoinMetadata(db, others),
   ]);
   const prices = new Map(priceRows.map((row) => [row.coin_type, { usd_price: row.usd_price, as_of_ms: Number(row.as_of_ms) }]));
@@ -210,14 +210,14 @@ export async function walletCoins(
   const freshSui = isFreshPrice(suiPrice, nowMs) ? suiPrice : null;
   const facts = await readPresaleFacts(db, saleRows.map((row) => row.presale_id), nowMs);
 
-  const sale: SocialWalletCoin[] = [];
+  const holdings: SocialWalletCoin[] = [];
   for (const row of saleRows) {
     const presale = facts.get(row.presale_id);
     const atoms = balances.get(normalizeStructTag(row.sale_token));
     if (!presale || atoms === undefined || atoms === 0n) continue;
     const { current, multiple } = presalePrices(presale, nowMs);
     const price = current === null ? null : priceText(current);
-    sale.push({
+    holdings.push({
       coin_type: normalizeStructTag(row.sale_token),
       symbol: presale.presale.symbol,
       name: presale.presale.name,
@@ -235,8 +235,8 @@ export async function walletCoins(
       },
     });
   }
-  const listed = new Set(sale.map((coin) => coin.coin_type));
-  sale.push(...others.filter((type) => !listed.has(type) && !hidden.has(type)).map((type) => {
+  const listed = new Set(holdings.map((coin) => coin.coin_type));
+  holdings.push(...others.filter((type) => !listed.has(type) && !hidden.has(type)).map((type) => {
     const coin = metadata.get(type);
     const preferred = PREFERRED_COINS.find(coin => coin.coinType === type);
     const symbol = coin?.symbol || preferred?.symbol || "";
@@ -250,9 +250,6 @@ export async function walletCoins(
       icon_url: wireIconUrl(coin?.icon_url) ?? wireIconUrl(preferred?.logoUrl), presale: null,
     };
   }));
-  const holdings = sale.map((coin) => TEST_SUI_COIN_TYPES.includes(coin.coin_type)
-    ? { ...coin, usd_price: "0", value_usd: "0.00" }
-    : coin);
   holdings.sort((a, b) => (b.value_usd === null ? -1 : Number(b.value_usd)) - (a.value_usd === null ? -1 : Number(a.value_usd)) || a.symbol.localeCompare(b.symbol));
 
   const coins: SocialWalletCoin[] = [

@@ -69,6 +69,7 @@ export const MarketApi = HttpApiGroup.make("market")
     read("coin", "/coins/:coinType", CheckpointQuery, CoinParams),
     read("holders", "/coins/:coinType/holders", HoldersQuery, CoinParams),
     read("links", "/coins/:coinType/links", Schema.Record(Schema.String, Schema.Never), CoinParams),
+    read("distributions", "/coins/:coinType/distributions", CheckpointQuery, CoinParams),
     read("activity", "/launches/:launchId/activity", ActivityQuery, LaunchParams),
     read("pool", "/pools/:venue/:poolId", CheckpointQuery, PoolParams),
     read("trades", "/pools/:venue/:poolId/trades", TradesQuery, PoolParams),

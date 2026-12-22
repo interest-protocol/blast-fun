@@ -110,7 +110,7 @@ const COMMITTED_READ_PATHS = [
   new RegExp(
     `^/v1/pools/(?:blast_curve|cetus|bluefin)/${ID_SEGMENT}(?:/(?:trades|candles))?$`,
   ),
-  /^\/v1\/coins\/[A-Za-z0-9_:%]{1,1024}(?:\/(?:trades|candles|holders|links))?$/,
+  /^\/v1\/coins\/[A-Za-z0-9_:%]{1,1024}(?:\/(?:trades|candles|holders|links|distributions))?$/,
   new RegExp(
     `^/v1/launches/${ID_SEGMENT}/(?:activity|opening-round/bidders|rewards)$`,
   ),

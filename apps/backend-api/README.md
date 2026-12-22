@@ -465,6 +465,10 @@ defines the response. Choose one query per request.
 
 Wallet and profile queries default to `outcome=win`. Set `outcome=loss` for
 losses or `outcome=all` for all verified sales, including break-even sales.
+The first profile page with `outcome=all` may also return `publicWallets`.
+These addresses passed public portfolio and attribution checks on the primary.
+Account sales still carry null addresses. Read each wallet’s trades endpoint
+for timestamped buys and sells.
 Each wallet has buy, sell, win and loss counts. Unknown and break-even
 results count as neither wins nor losses. Open a leaderboard row by its
 `wallet` to avoid mixing a user's separate addresses.
@@ -527,6 +531,39 @@ suppress the address.
    `smart-money` row of `social_worker_state` in one transaction. Restart
    and verify coverage again. To roll back, remove API consumers and stop
    the new worker before reverting the app migration and then the view.
+
+### The Home board's blast-infra ranking switch
+
+`BLAST_HOME_TRADERS_INFRA_RANK`, off by default, moves the Home PnL board onto blast-infra's all-time ranking
+(`chain_read_v1.account_pnl_rank`). Set it in the Render dashboard for the backend API and redeploy; `0` (or
+unset) turns it back off, and a value other than `1`, `true`, `0` or `false` stops boot. While it is off,
+nothing queries the view.
+
+With it on, `GET /api/social/home/traders` ranks infra's listed accounts that are listable here by the PnL
+shown, as a rank among themselves (ties share a rank, starting at 1). PnL and `pnl_as_of_ms` are infra's,
+incomplete books included. Without a usable infra figure (null, or 0 on an incomplete book) they are the stored
+row's; with neither, the account is not listed. Holdings stay the stored rows'. Home's pro traders and Blast
+mode's Top traders filter (the board's first ten) follow it. The board never searches by wallet address.
+
+While the view is missing, unreadable or empty (no listed account with a figure), the board serves the stored
+ranking. Each process checks this every 30 s, and a failed check counts as unavailable until the next one. Only
+a process's first check holds up a request; later ones run behind the last answer, and one still running after
+30 s counts as failed (`cause=ProbeTimeout`). Any failed read of infra's ranking, whatever the error, also falls
+back for that request and until the next check.
+
+Nobody is dropped from the board: each check counts the accounts the stored ranking has and infra has no
+listed row for. More than 5 (or 1%, if that is more) take the board back to the stored ranking at once. Fewer
+are tolerated until one of them has been missing for 2 minutes, well past infra's refresh for a new account.
+Once the board has left, it returns only when a check finds none missing.
+
+Watch `social.account_pnl_rank` (`surface=board`):
+
+- `outcome`: `infra` (with `age_ms`, how far infra's latest market cut is behind), `fallback` (with `reason`:
+  `view_missing`, `no_privilege`, `empty`, `partial`, `read_failed`), or `stale`. `missing` is how many accounts
+  infra has no row for. A failed read adds `cause`, its SQLSTATE or error name.
+- `outcome=stale` means infra's ranking is more than 5 minutes behind. Its last figures are still served, and
+  the same line is written at warn level. It repeats about every 30 s per process while the ranking stays
+  behind, so deduplicate it in the alert. Alert on any `stale`, and on `fallback` while the switch is on.
 
 ## Post-quantum launch payments
 

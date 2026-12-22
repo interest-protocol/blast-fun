@@ -10,6 +10,7 @@ import {
   activityWallets,
   activityOrigin,
   activityAssets,
+  hex,
 } from "../../../../test/fixtures/workspace/activity-stream-fixture.ts";
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
@@ -72,13 +73,47 @@ test(
       await admin.query("UPDATE blast_infra_fixture.presales SET lifecycle='migrated'");
       const page = await read();
       assert.equal(page.wallets[0].wallet, null);
+      assert.equal(page.publicWallets, undefined);
+      assert.deepEqual((await read("callsign=maya&outcome=all")).publicWallets, [activityWallets.public]);
+      assert.equal((await read("callsign=maya&outcome=all&before=" + page.next)).publicWallets, undefined);
       assert.equal(page.wallets[0].callsign, "maya");
       assert.equal(page.wallets[0].smart, true);
+      // Every wallet with positive net is listed, best first; only a named one carries a callsign.
       const leaders = await read("leaderboard=1");
       assert.deepEqual(
-        leaders.wallets.map((w: { wallet: string }) => w.wallet),
-        [activityWallets.public],
+        leaders.wallets.map((w: { wallet: string; callsign: string | null }) => [w.wallet, w.callsign]),
+        [[activityWallets.public, "maya"], [activityWallets.private, null], [activityWallets.late, null]],
       );
+      // One record answers the same in every mode, whichever unnamed wallet holds it: only the address differs.
+      await admin.query("UPDATE social_smart_positions SET realised=CASE actor WHEN $1 THEN 30e18 ELSE 29e18 END WHERE actor=ANY($2)",
+        [activityWallets.private, [activityWallets.private, activityWallets.late]]);
+      const answers = async (wallet: string) => {
+        const queries = ["leaderboard=1", "positions=900:40:0:0", "wallet=" + wallet, "wallet=" + wallet + "&outcome=all", "wallet=" + wallet + "&outcome=loss",
+          "coin=" + encodeURIComponent(activityAssets.coin) + "&from_ms=" + (now - 180000) + "&to_ms=" + now];
+        const pages = [];
+        for (const query of queries) pages.push(await read(query));
+        assert.equal(pages[1].trades.length, 1);
+        assert.ok(pages[5].trades.some((trade: { wallet: string }) => trade.wallet === wallet));
+        return JSON.stringify(pages).replaceAll(wallet, "the wallet");
+      };
+      const hold = async (from: string, to: string) => {
+        await admin.query("UPDATE social_smart_positions SET actor=$2 WHERE actor=$1", [from, to]);
+        await admin.query("UPDATE social_smart_trades SET actor=$2 WHERE actor=$1", [from, to]);
+      };
+      // In no link table and with no other activity (the fixture's anonymous wallet has newer trades than the cut).
+      const unlinked = hex(199);
+      for (const linked of [activityWallets.private, activityWallets.late]) {
+        await admin.query(
+          `INSERT INTO social_smart_trades
+          VALUES ('900:40:0:0',ARRAY[900,40,0,0],$1,$2,$3,'tx','bluefin','sell',10,'SUI',20,2,1e18,1e18)`,
+          [linked, activityAssets.coin, now - 120000],
+        );
+        const own = await answers(linked);
+        await hold(linked, unlinked);
+        assert.equal(own, await answers(unlinked));
+        await hold(unlinked, linked);
+        await admin.query("DELETE FROM social_smart_trades WHERE activity_id='900:40:0:0'");
+      }
       assert.equal(leaders.wallets[0].wins, 31);
       assert.equal(leaders.wallets[0].losses, 0);
       assert.deepEqual(leaders.trades, []);
@@ -112,22 +147,31 @@ test(
           const fromSnapshot = (q: string) => readSmartMoney(stale, primary, parseSmartMoney(new URLSearchParams(q)));
           const both = await fromSnapshot("callsign=maya");
           assert.equal(both.wallets.length, 2);
+          const publicWallets = async () => (await fromSnapshot("callsign=maya&outcome=all")).publicWallets;
+          assert.deepEqual(await publicWallets(), [activityWallets.public, activityWallets.private].sort());
           assert.ok(both.next?.endsWith(",900:2:0:0"));
           await moveWallet("private");
           const partial = await fromSnapshot("callsign=maya");
           assert.equal(partial.wallets.length, 1);
+          assert.deepEqual(await publicWallets(), [activityWallets.public]);
           assert.equal(partial.trades.length, 29);
           assert.equal(partial.next, null);
-          assert.equal((await fromSnapshot("leaderboard=1")).wallets.length, 1);
+          const named = (rows: readonly { callsign: string | null }[]) => rows.filter((row) => row.callsign !== null).length;
+          const board = await fromSnapshot("leaderboard=1");
+          assert.deepEqual([board.wallets.length, named(board.wallets)], [3, 1]);
+          const sale = await fromSnapshot("positions=900:2:0:0");
+          assert.deepEqual(sale.trades.map((trade) => [trade.wallet, trade.callsign]), [[activityWallets.private, null]]);
           await admin.query("UPDATE social_accounts SET portfolio_public=false");
+          assert.deepEqual(await publicWallets(), []);
           assert.equal((await stale.read("SELECT 1 FROM social_accounts WHERE portfolio_public LIMIT 1")).rows.length, 1);
-          for (const q of ["leaderboard=1", "callsign=maya", "positions=900:1:0:0"]) {
-            const revoked = await fromSnapshot(q);
-            assert.deepEqual(revoked.wallets, []);
-            assert.deepEqual(revoked.trades, []);
-            assert.equal(revoked.next, null);
+          const revoked = await fromSnapshot("callsign=maya");
+          assert.deepEqual([revoked.wallets, revoked.trades, revoked.next], [[], [], null]);
+          // Every other read keeps the wallets' records and drops only the name.
+          for (const [q, wallets, trades] of [["leaderboard=1", 3, 0], ["positions=900:1:0:0", 0, 1]] as const) {
+            const page = await fromSnapshot(q);
+            assert.deepEqual([page.wallets.length, page.trades.length], [wallets, trades], q);
+            assert.ok([...page.wallets, ...page.trades].every((row) => row.callsign === null && row.avatarUrl === null), q);
           }
-          // The wallet's own read keeps its record and drops only the name.
           const own = await fromSnapshot("wallet=" + activityWallets.public);
           assert.ok(own.trades.length > 0);
           assert.ok([...own.wallets, ...own.trades].every((row) => row.callsign === null && row.avatarUrl === null));
@@ -137,8 +181,7 @@ test(
       const unnamed = await read("wallet=" + activityWallets.public);
       assert.ok(unnamed.trades.length > 0);
       assert.ok(unnamed.trades.every((row: { callsign: string | null }) => row.callsign === null));
-      assert.deepEqual((await read("leaderboard=1")).wallets, []);
-      assert.deepEqual((await read("positions=900:1:0:0")).trades, []);
+      for (const row of [...(await read("leaderboard=1")).wallets, ...(await read("positions=900:1:0:0")).trades]) assert.equal(row.callsign, null);
       await admin.query("UPDATE social_accounts SET portfolio_public=true");
       await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1", [CREATE_TEST_SUI_QUOTE_TYPE]);
       assert.deepEqual((await read()).wallets, []);

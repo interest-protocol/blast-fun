@@ -162,6 +162,8 @@ export type IsolationLevel = "READ COMMITTED" | "REPEATABLE READ" | "SERIALIZABL
 
 export type TransactionOptions = Readonly<{
   isolationLevel?: IsolationLevel;
+  /** Disable compilation for this transaction only, before PostgreSQL plans its first query. */
+  jit?: false;
   /** Whole-operation cancellation, including checkout and COMMIT; destroys a lent client. */
   signal?: AbortSignal;
   /** Names the transaction in `db.transaction` metrics. Unlabelled ones are not reported. */
@@ -211,10 +213,12 @@ function effectiveTimeouts(
 function beginStatement(
   timeouts: Partial<TransactionTimeouts>,
   isolationLevel: IsolationLevel | undefined,
+  jit?: false,
 ): string {
   const statements = [
     isolationLevel ? `BEGIN ISOLATION LEVEL ${isolationLevel}` : "BEGIN",
   ];
+  if (jit === false) statements.push("SET LOCAL jit = off");
   // SET LOCAL survives transaction-mode poolers (Neon's PgBouncer), which drop
   // session settings and startup options. One round trip with BEGIN.
   if (timeouts.statementTimeoutMs !== undefined) {
@@ -300,13 +304,10 @@ function isConnectionError(error: unknown): boolean {
 
 async function begin(
   pool: Pool,
-  isolationLevel: IsolationLevel | undefined,
-  requested: Partial<TransactionTimeouts> | undefined,
-  signal?: AbortSignal,
-  acquireSignal?: AbortSignal,
+  { isolationLevel, timeouts: requested, signal, acquireSignal, jit }: TransactionOptions,
 ): Promise<PoolClient> {
   const timeouts = transactionTimeoutsFor(pool);
-  const statement = beginStatement(effectiveTimeouts(timeouts, requested), isolationLevel);
+  const statement = beginStatement(effectiveTimeouts(timeouts, requested), isolationLevel, jit);
   for (let attempt = 1; ; attempt += 1) {
     const client = await checkout(pool, signal, acquireSignal);
     const started = performance.now();
@@ -335,12 +336,10 @@ async function begin(
 async function runOnce<Result>(
   pool: Pool,
   operation: (transaction: TransactionContext) => Promise<Result>,
-  isolationLevel: IsolationLevel | undefined,
-  requested: Partial<TransactionTimeouts> | undefined,
-  signal?: AbortSignal,
-  acquireSignal?: AbortSignal,
+  options: TransactionOptions,
 ): Promise<Result> {
-  const client = await begin(pool, isolationLevel, requested, signal, acquireSignal);
+  const { signal } = options;
+  const client = await begin(pool, options);
   let releaseError: Error | undefined;
   try {
     const result = await operation(createTransactionContext(client, signal));
@@ -381,7 +380,7 @@ export async function withTransaction<Result>(
     const result = await retryTransient(
       (attempt) => {
         attempts = attempt;
-        return runOnce(pool, operation, options.isolationLevel, options.timeouts, options.signal, options.acquireSignal);
+        return runOnce(pool, operation, options);
       },
       policy,
     );

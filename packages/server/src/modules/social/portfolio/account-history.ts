@@ -3,14 +3,14 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { accountHistorySchema, HISTORY_LIMIT, type HistoryEvent } from "@blast/core/modules/social/contracts/account-history.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { decodeActivityCursor } from "../activity/read.ts";
-import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
+import { RECEIPT_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { SETTLED_AT_STAMP_USD, TRADE_EVIDENCE_JOIN, WALLET_ACTIVITY } from "./trade-evidence.ts";
 
-// Preserve the app's hidden-sale policy. A curve pool identifies its launch
+// Keep the original receipts, including test markets. A curve pool identifies its launch
 // even before display metadata arrives, including after graduation.
 const HISTORY_COINS = `(
   SELECT presale_id, sale_token AS coin_type, coalesce(sale_symbol, split_part(sale_token, '::', 3)) AS symbol,
-    sale_decimals AS decimals FROM ${SHOWN_PRESALES} shown
+    sale_decimals AS decimals FROM ${RECEIPT_PRESALES} shown
   UNION ALL
   SELECT NULL::text, curve.coin_type, NULL::text, NULL
   FROM (SELECT DISTINCT coin_type FROM chain_read_v1.pools WHERE venue = 'blast_curve') curve

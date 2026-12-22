@@ -1,6 +1,6 @@
 {
   "source": "https://docs.blast.fun/openapi/partner-api-v1.json",
-  "sourceCommit": "012ee83f80ff13dc9e39a19a5ae926f882688b5f",
+  "sourceCommit": "ca5a849c6b51540b8512227324389d7091c5feaa",
   "operations": {
     "presales": {
       "path": "/api/v1/presales",
@@ -5470,7 +5470,7 @@
         "additionalProperties": false
       },
       "MarketCommonUsdStamp": {
-        "description": "The quote's USD price from the latest Pyth update on chain before the stamped point: a trade's event (a fill's settlement), or the checkpoint a summary shows.",
+        "description": "The quote's USD price at the stamped point: a trade's event (a fill's settlement), or the checkpoint a summary shows. source says what produced it. A pyth stamp is the latest Pyth update on chain before that point. A pool stamp is a pool-priced quote coin's pinned pool mark times its anchor quote's Pyth price, derived rather than read from an oracle, and its publish_time and age_ms are the anchor's.",
         "type": "object",
         "properties": {
           "price": {
@@ -5487,6 +5487,13 @@
           "age_ms": {
             "$ref": "#/components/schemas/MarketCommonCount",
             "description": "Checkpoint time minus publish time, in milliseconds; 0 when the publish time is later."
+          },
+          "source": {
+            "description": "What produced price. Absent means pyth: every stamp written before pool-priced quote coins existed is an oracle reading.",
+            "enum": [
+              "pyth",
+              "pool"
+            ]
           }
         },
         "required": [

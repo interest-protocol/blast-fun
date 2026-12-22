@@ -8,7 +8,7 @@ import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { useQuery } from "@tanstack/react-query";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -41,6 +41,7 @@ import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } f
 import { clearWithdrawReceipt, readWithdrawReceipt, saveWithdrawReceipt } from "./withdraw-attempt";
 import { runWithdraw } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
+import { readWalletOnce } from "./wallet-read";
 import { useWalletActionDraft, type WalletActionDraft } from "./wallet-action-draft";
 
 /** How often an open deposit screen reads the wallet again, and for how long at most. */
@@ -198,7 +199,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     async (fresh: boolean, signal?: AbortSignal) => {
       if (signal?.aborted) return null;
       if (identityOnly) {
-        return queries.fetchQuery({ ...identity, ...(fresh ? { staleTime: 0 } : {}) }).catch(() => null);
+        return readWalletOnce(() => queries.fetchQuery({ ...identity, ...(fresh ? { staleTime: 0 } : {}) }), signal);
       }
       const query = walletQuery(api.getAccessToken, listing);
       // A shared read started before this return can settle, but cannot supply this session's capabilities.
@@ -206,7 +207,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
         await queries.fetchQuery(query).catch(() => null);
       }
       if (signal?.aborted) return null;
-      return queries.fetchQuery({ ...query, ...(fresh ? { staleTime: 0 } : {}) }).catch(() => null);
+      return readWalletOnce(() => queries.fetchQuery({ ...query, ...(fresh ? { staleTime: 0 } : {}) }), signal);
     },
     [identity, api, identityOnly, queries, listing],
   );
@@ -262,14 +263,15 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
 
   // "It shows up here in a few seconds": while a deposit screen is open, read the wallet again and move the balances when a coin grew.
   const depositing = open && viewer.signedIn && !viewer.sessionPending && showsDepositAddress(screen);
-  useEffect(() => {
+  // A layout effect, so a sign-out aborts the poll before it drops the viewer's reads: the poll never rereads for an ended viewer.
+  useLayoutEffect(() => {
     if (!depositing) return;
     const controller = new AbortController();
     const started = Date.now();
     let before = read.status === "ready" ? walletCoinViews(read.wallet) : null;
     const timer = setInterval(async () => {
       if (Date.now() - started > DEPOSIT_POLL_LIMIT_MS || document.visibilityState !== "visible") return;
-      const wallet = await readWallet(true);
+      const wallet = await readWallet(true, controller.signal);
       if (controller.signal.aborted || wallet === null || !wallet.coins) return;
       // The first read only seeds the comparison when the sheet had none yet.
       const currentCoins = walletCoinViews(wallet);

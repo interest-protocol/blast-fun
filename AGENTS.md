@@ -81,34 +81,78 @@ an additive route on `main` already serves dev. Use the
 ## PR reviews
 
 Run affected tests and verify user-facing changes visually on desktop and
-mobile. Iterate until the behavior holds. Get one independent Fable or Astra
-review when the change is stable. Fix findings, rerun affected checks and
+mobile. Iterate until the behavior holds. When the change is
+stable, get one independent review from the other company's strongest model:
+in Claude Code, run Astra through Codex; in Codex, run the latest Opus through Claude. Fix findings, rerun affected checks and
 record evidence on the PR. Respect explicit holds, resolve existing review
 threads and merge the tested head once its required checks pass.
 
-**Routine PRs into `dev` and API-only PRs into `main`** never request, schedule, retry or wait for CodeRabbit.
-This includes large features, server, core, workers, migrations and money paths.
-Remove obsolete `deep-review` labels on these PRs. Keep testing and fixing even
-if the bot is unavailable. The same applies to small releases, subject to
-GitHub's required checks. Major infrastructure changes in blast-infra follow
-that repository's review policy.
+Keep large releases draft through integration and visual testing. Explain
+the scope in the PR. Use `deep-review` for large releases and `major-infra` for
+major infrastructure. These labels mark required reviews, never optional
+ones. Check **Deep review** and the merge queue before merging.
 
-**Large `dev` → `main` releases and major infrastructure changes** also require
-CodeRabbit before merge. Mark a large release with `deep-review` or
-a major infrastructure change with `major-infra` and explain the scope
-(e.g. multiple product areas shipping together or replacing a shared data
-pipeline). The label records the decision. It does not start a review.
-Keep the release draft through integration and visual testing.
+## Blast PR reviews
 
-1. Check the [file limits](https://docs.coderabbit.ai/management/plans) before
-   requesting review. More than 500 selected files cannot be reviewed in one
-   pass. Split oversized changes into reviewable releases before requesting
-   review. Preserve the release hold and all changes. Retrying cannot fix size.
-2. On the stable, ready PR, one owner requests `@coderabbitai full review` once.
-   The [rolling allowance](https://docs.coderabbit.ai/management/rate-limits)
-   is shared with blast-infra. If limited, hold only this PR, follow the bot's
-   availability notice and continue other work. Never loop or enable overages.
-3. Before queueing, verify a substantive review by `coderabbitai[bot]` on
-   the final SHA and resolve its findings. A skipped status or a reply in a
-   thread is insufficient. Batch fixes before requesting a changed head.
-   Check **Deep review** as well as the required checks and merge queue.
+Use this policy across Blast repositories, branches and worktrees. It replaces
+older Blast instructions about when to request CodeRabbit. Fetch the target
+branch and read its AGENTS.md. Preserve tests, required checks, independent
+reviews and holds.
+Test first and verify visible changes in the browser. Then get one independent
+local review of the finished change from the other company's strongest model:
+in Claude Code, run Astra through the Codex CLI; in Codex, run the latest Opus (5.6
+today) through the Claude CLI. A different model catches what yours misses, so never use your own
+company's model instead. Give it the diff, not your conclusions, and confirm which
+model answered. If you are that reviewer, answer directly and start no other
+review. Fix findings, rerun affected checks and merge only when authorized
+and green. If that model cannot run, report the review as pending and ask Jose.
+Never invoke Fable without explicit user approval for this task.
+
+CodeRabbit is a second reviewer for complex code, on top of the local review:
+
+- **Required** before merging a large release or release-scale integration
+  (including large dev-to-main merges), or a major infrastructure change
+  such as replacing ingestion, rewriting settlement across services or migrating
+  live state with broad rollback risk. Keep any stricter required gate.
+- **Ask once when the code is complex**: trading behavior, wallet access, signing
+  or transaction execution, smart contracts, concurrency, migrations, and
+  significant backend or database behavior. Judge the behavior, not the size of
+  the diff.
+- **Skip** simple code: cosmetic UI, copy, docs, routine fixes and other low-risk work.
+  Never book a slot or wait for the bot on these PRs.
+
+Keep PRs draft during iteration. Where automatic review is enabled, include
+`@coderabbitai ignore` in the description from creation through merge to
+suppress automatic runs. Use manual requests only.
+
+**Shared budget.** Aim for 45–50 review events per rolling seven days across
+all repos using the same developer seat. Check [Review Usage](https://app.coderabbit.ai/dashboard/review-capacity)
+before requesting. Use the rolling count under Refill rate and recent events,
+including repeats. Reserve the last five for required reviews. At 45 or more,
+or if usage is unknown, defer optional requests and proceed with the local review
+and normal checks. Required gates still apply above target. Never enable or accept
+paid overages. Above 300 selected files after filters, split required changes
+and skip optional requests.
+
+**One owner per PR.** Only the chat that opened the PR or its explicitly
+designated successor may request review. Record a unique owner and any handoff
+in the PR description before requesting. If ownership is unclear, stop requests. Before each
+request, finish testing and the local review's fixes, freeze pushes, then re-read the live
+head SHA, PR comments, reviews, threads and checks. Reuse automatic, pending
+or completed work. If a request may already have landed, reconcile it first.
+
+Request `@coderabbitai full review` once on a stable, ready head only if
+unreviewed. Record the SHA and request link in the PR. Never repeat a pending
+or completed request, retry on a timer, or request again just because CI ran,
+the branch rebased or a new commit landed. Batch findings into one push and
+retest. For optional reviews, verify the fixes and stop. For a required
+gate, request one follow-up only if the final SHA changed and still needs
+review. If another round is needed, hold that PR and escalate before spending
+more. For an explicitly rate-limited request that never ran, only the owner
+may retry a required review once after the stated wait and a fresh status
+check. If still blocked, hold and escalate.
+
+Resolve findings and check the latest result per job. Required reviews need
+a substantive CodeRabbit review on the final SHA. A skip, green check alone,
+thread reply or outstanding change request cannot clear the gate. While
+blocked, hold only that PR and continue unrelated work.

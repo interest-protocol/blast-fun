@@ -297,6 +297,31 @@ test("the query: defaults, each parameter once, malformed ranges refused rather 
   }
 });
 
+test("community eligibility is opt-in for each Trending order and window", () => {
+  const parse = (query: string) => parseHomeQuery(new URLSearchParams(query));
+  for (const window of ["1m", "5m", "1h", "6h", "24h"]) {
+    for (const sort of ["trending", "newest", "market_cap"]) {
+      assert.equal(parse(`community_only=1&window=${window}&sort=${sort}`).communityOnly, true);
+    }
+  }
+  assert.deepEqual(parse("community_only=0"), HOME_DEFAULT_QUERY);
+  assert.throws(() => parse("community_only=yes"), invalid);
+  assert.throws(() => parse("community_only=1&community_only=0"), invalid);
+});
+
+test("only a day of Trending with swap counts can opt out of zero trades", () => {
+  const parse = (query: string) => parseHomeQuery(new URLSearchParams(query));
+  const optIn = "hide_zero_trades=1&dex_swaps=1";
+  for (const sort of ["trending", "relevant"]) assert.equal(parse(`${optIn}&sort=${sort}`).hideZeroTrades, true);
+  for (const suffix of ["&window=1h", "&stage=graduated", "&sort=market_cap"]) {
+    assert.deepEqual(parse(optIn + suffix), parse("dex_swaps=1" + suffix));
+  }
+  assert.deepEqual(parse("hide_zero_trades=1"), HOME_DEFAULT_QUERY);
+  assert.deepEqual(parse("hide_zero_trades=0&dex_swaps=1"), HOME_DEFAULT_QUERY);
+  assert.throws(() => parse("hide_zero_trades=yes"), invalid);
+  assert.throws(() => parse(`${optIn}&hide_zero_trades=1`), invalid);
+});
+
 test("FDV: price × supply ÷ 10^decimals to two places, exact; null without a price or supply", () => {
   assert.equal(fdvOf("0.0789", "1000000000000000000", 9), "78900000.00");
   assert.equal(fdvOf("2", "1500000000", 9), "3.00");

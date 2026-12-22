@@ -4,6 +4,7 @@ import { socialWorkspaceRoute } from "../modules/social/workspace/runtime.ts";
 import { socialHomeRoutes } from "../modules/social/home/runtime.ts";
 import { socialBuyAlertRoutes } from "../modules/social/buy-alerts/runtime.ts";
 import { socialFollowRoutes } from "../modules/social/follows/runtime.ts";
+import { socialHistoryRoutes } from "../modules/social/history/route.ts";
 import { socialWatchlistRoutes } from "../modules/social/watchlist/runtime.ts";
 import { socialNotificationRoutes } from "../modules/social/notifications/runtime.ts";
 import { socialOnboardingRoutes } from "../modules/social/onboarding/runtime.ts";
@@ -24,6 +25,9 @@ export const SOCIAL_HANDLERS = {
   "social.follow.account.delete": (request, { client }) => socialFollowRoutes().account.DELETE(request, client),
   "social.follow.presale.put": (request, { client }) => socialFollowRoutes().presale.PUT(request, client),
   "social.follow.presale.delete": (request, { client }) => socialFollowRoutes().presale.DELETE(request, client),
+  "social.history.list": (request, { client }) => socialHistoryRoutes().list(request, client),
+  "social.history.write": (request, { client }) => socialHistoryRoutes().write(request, client),
+  "social.history.likes": (request, { client }) => socialHistoryRoutes().likes(request, client),
   "social.watchlist.list": (request, { client }) => socialWatchlistRoutes().list.GET(request, client),
   "social.watchlist.ids": (request, { client }) => socialWatchlistRoutes().ids.GET(request, client),
   "social.watchlist.keys": (request, { client }) => socialWatchlistRoutes().keys.GET(request, client),

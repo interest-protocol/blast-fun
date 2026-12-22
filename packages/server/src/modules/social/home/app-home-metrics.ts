@@ -1,14 +1,13 @@
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { optionalWithinBudget } from "@blast/server/modules/social/optional-source.ts";
 
-import { observedHomePrice, type FactsRow } from "./coins.ts";
+import type { FactsRow } from "./coins.ts";
 import { readDexVolumes } from "./dex-volume.ts";
-import { usdOfSides } from "./fdv.ts";
+import { liquidityOf } from "./pool-liquidity.ts";
 import type { HomeBounds } from "./sql.ts";
 
 // One bounded batch for the displayed rows. Match the exact pool, and never jump past the
@@ -64,19 +63,6 @@ function holderFields(row: Observation, checkpoint: number, asOfMs: number) {
     ...current,
     holder_baseline_5m: { ...at, holders, holders_at_start: Number(row.holders_at_start), valid_until_ms: Number(row.valid_until_ms) },
   };
-}
-
-function liquidityOf(coin: AppHomeCoin, row: Observation, endMs: number): AppHomeCoin["pool_liquidity"] {
-  if (!coin.pool_key || !MIGRATOR_POOL_KEY.test(coin.pool_key) || row.reserves_as_of_ms === null) return undefined;
-  const reservesAt = Number(row.reserves_as_of_ms);
-  if (!Number.isSafeInteger(reservesAt) || reservesAt <= 0 || reservesAt > endMs) return undefined;
-  const quote = observedHomePrice(row.quote_usd, row.quote_as_of_ms, endMs);
-  if (coin.price_as_of_ms === null || coin.price_as_of_ms > endMs) return undefined;
-  const usd = usdOfSides([
-    [row.coin_reserve, coin.price_usd, coin.decimals],
-    [row.quote_reserve, quote?.price ?? null, coin.quote.decimals],
-  ], "exact");
-  return usd === null ? undefined : { chain: "sui", pool_key: coin.pool_key, usd, reserves_as_of_ms: reservesAt };
 }
 
 /** Optional sources time out independently. No coverage means no observation, never an invented zero. */

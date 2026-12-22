@@ -1,3 +1,5 @@
+import { isExactPoolCoin } from "@blast/server/config/exact-pool.ts";
+import { classifyMissing, readMarketBatch, type MarketSnapshot } from "./market-batch.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { SMART_MONEY_PATH, type SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { parseSmartMoney, readSmartMoney } from "./smart-money.ts";
@@ -24,6 +26,7 @@ import {
   HOME_DEX_HOUR_PARAM,
   HOME_DEX_SWAPS_PARAM,
   HOME_TRADER_STATS_PARAM,
+  HOME_TOP25_PARAM,
   HOME_MOBILE_MARKET_PARAM,
   HOME_RECENT_BUYS_PARAM,
   HOME_RECENT_BUYS_WITH_USD,
@@ -41,6 +44,7 @@ import { APP_HOME_COLUMNS, APP_HOME_ROUTE, type AppHome } from "@blast/core/modu
 import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/feed.ts";
 import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
 import { parseAppHomeRequest, readAppHome, type AppHomeOptions } from "@blast/server/modules/social/home/app-home.ts";
+import { createTrendingPages } from "./trending-pages.ts";
 import { APP_GRADUATING_BASE, homeDiscoverBaseKey, parseHolderLimit, parseHomeCoinsWindow, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, type HomeBaseStage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { parseDiscussionQuery, readHomeDiscussion } from "@blast/server/modules/social/home/discussion.ts";
 import { readHomeFollowing } from "@blast/server/modules/social/home/following.ts";
@@ -50,10 +54,11 @@ import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { READ_STEP_SAMPLE_RATE, readStep } from "@blast/server/modules/social/read-steps.ts";
 import { sharedLoad, type ReadCache, type ReadLoad, type SharedPublicRead } from "@blast/server/modules/social/read-cache.ts";
 import type { HomeCoinsPage, HomeCoinsByIds, HomeActivityStreamPage, HomeThreadPage } from "@blast/core/modules/social/contracts/home.ts";
+import { livePnlMarkets } from "../portfolio/pnl-route.ts";
 import { parseTradersQuery, readHomeTraders, type TraderLedger } from "@blast/server/modules/social/home/traders.ts";
 import { parseHomeQuery } from "@blast/server/modules/social/home/rank.ts";
 import { parseThreadQuery, readHomeThread } from "@blast/server/modules/social/home/thread.ts";
-import { parseActivityStreamQuery, readHomeActivityStream } from "./activity-stream.ts";
+import { parseActivityStreamQuery, readHomeActivityStream, readRecentBuys, type RecentBuys } from "./activity-stream.ts";
 import {
   SOCIAL_HOME_HOLDERS_ROUTE,
   SOCIAL_HOME_MARKET_ROUTE,
@@ -65,9 +70,13 @@ import {
 } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { parseChartTradesQuery, readChartTrades } from "@blast/server/modules/social/home/chart-trades.ts";
 import { parseAfterRank, parseAllTraders, parseCoinInsights, parseHolderWallet, parseHoldersAverageBuy, parseHoldersBuys, parseHoldersExits, parseHoldersLimit, parseHoldersWhy, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
+import { limitedReads } from "@blast/server/modules/social/home/limited-reads.ts";
 import { parseMarketCoin, readHomeMarket } from "@blast/server/modules/social/home/market.ts";
 import type { PoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
-import type { HolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
+import { parseTop25, type HolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
+
+/** How long one app Home read waits for its turn, as long as it would for a connection (`DATABASE_CONNECT_TIMEOUT_MS`). */
+const BUILD_READ_WAIT_MS = 5_000;
 
 export type SocialHomeRouteDependencies = Readonly<{
   kit: SocialRouteKit;
@@ -96,8 +105,10 @@ export type SocialHomeRouteDependencies = Readonly<{
     appHome?: ReadCache<AppHome>;
     appHomeFiltered?: ReadCache<AppHome>;
     coins?: ReadCache<HomeCoinsByIds>;
+    marketRows?: ReadCache<MarketSnapshot>;
     portfolios?: TraderLedger["cache"];
     activity?: ReadCache<HomeActivityStreamPage>;
+    recentBuys?: ReadCache<RecentBuys>;
     thread?: ReadCache<HomeThreadPage>;
     market?: ReadCache<HomeCoinMarket>;
     holders?: ReadCache<HomeHoldersPage>;
@@ -114,8 +125,16 @@ export type SocialHomeRouteDependencies = Readonly<{
   netFromSides?: boolean;
   /** Process-wide cap across distinct min-cap values and metric modes. */
   filteredBuilds?: number;
+  /** `BLAST_HOME_BUILD_READS`: replica reads the app Home's builds send at once in this process (`limitedReads`); without it they are not limited. */
+  buildReads?: number;
   /** `BLAST_HOME_TRADER_CANDIDATES`: accounts the traders leaderboard prices per window (`HomeTradersContext.candidates`). */
   traderCandidates?: number;
+  /**
+   * `BLAST_HOME_TRADERS_INFRA_RANK`, off by default: the traders board and Home's pro traders rank from
+   * blast-infra's all-time PnL ranking (`home/account-pnl-rank.ts`).
+   */
+  tradersInfraRank?: boolean;
+  readTraders?: typeof readHomeTraders;
 }>;
 
 /**
@@ -128,7 +147,9 @@ export type SocialHomeRouteDependencies = Readonly<{
 export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies) {
   const { kit, database, ledgerDatabase, wallets, config, terms, trackedPoolMarket, trackedPoolLaunches } = dependencies;
   const now = dependencies.now ?? Date.now;
+  const trendingPages = createTrendingPages(dependencies.shared, now);
   const filteredSlots = createSemaphore(dependencies.filteredBuilds ?? 1);
+  const buildReadSlots = dependencies.buildReads === undefined ? null : createSemaphore(dependencies.buildReads);
   // Only a miss in both caches spends a slot. Never queue arbitrary thresholds behind a slow read.
   const limitedBuild = (build: ReadLoad<AppHome>): ReadLoad<AppHome> => async (readAt) => {
     if (filteredSlots.active >= filteredSlots.limit) {
@@ -162,10 +183,13 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     const includeDexSides = includeDexSwaps && params.get(HOME_DEX_SIDES_PARAM) === "1";
     // Only a day read counts the hour, so only a day read keys on it.
     const includeDexHour = includeDexSwaps && window === "24h" && params.get(HOME_DEX_HOUR_PARAM) === "1";
+    const includeMinuteChange = window === "1m" && market.includeMobileMarket && params.get("minute_change") === "1";
     const includeTraderStats = params.get(HOME_TRADER_STATS_PARAM) === "1";
+    // Parsed on every read, so a bad value is refused; only trader stats carry it, so only they key on it.
+    const includeTop25 = parseTop25(params) && includeTraderStats;
     return {
       options: {
-        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeTraderStats,
+        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeTraderStats, includeTop25, includeMinuteChange,
         boundedRead: includeDexHour || includeTraderStats ? dependencies.boundedRead : undefined,
         holderHealth: includeTraderStats ? dependencies.caches?.holderHealth : undefined,
         netFromSides: dependencies.netFromSides ?? true,
@@ -173,7 +197,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       },
       // Only the new flags extend a key, so every existing URL keeps its cache entry.
       key: [...(includeDexSwaps ? [HOME_DEX_SWAPS_PARAM] : []), ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : []), ...(includeDexHour ? [HOME_DEX_HOUR_PARAM] : []),
-        ...(includeTraderStats ? [HOME_TRADER_STATS_PARAM] : [])],
+        ...(includeTraderStats ? [HOME_TRADER_STATS_PARAM] : []), ...(includeTop25 ? [HOME_TOP25_PARAM] : []), ...(includeMinuteChange ? ["minute_change"] : [])],
     };
   };
   const publicRead = { auth: "none", bucket: "social_read", cache: "public" } as const;
@@ -210,7 +234,10 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       includeRecentBuys: true, includeRecentBuyUsd: true, includePresales: false, includeDexSwaps: true, includeDexSides: true,
     };
     const load: ReadLoad<AppHome> = async (readAt) => {
-      const db = database();
+      // The lanes publisher refreshes every window at once, dozens of reads: unlimited, they fill the replica
+      // pool and slow each other and every other read. A Discover page waits with them only when it joins a base
+      // they started.
+      const db = buildReadSlots ? limitedReads(database(), buildReadSlots, BUILD_READ_WAIT_MS) : database();
       const stage = options.newMinCap === undefined ? "new" : "app_new_filtered";
       const [fresh, graduating, all, sales] = await Promise.all([
         discoverBase(db, window, stage, ctxRead, readAt),
@@ -246,7 +273,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const { shared, caches } = dependencies;
       const load: ReadLoad<HomeCoinsPage> = (readAt) => {
         const db = database();
-        return readHomeDiscover(db, query, ctxRead, () => discoverBase(db, query.window, query.stage, ctxRead, readAt));
+        return readHomeDiscover(db, query, ctxRead, () => discoverBase(db, query.window, query.stage, ctxRead, readAt), trendingPages);
       };
       const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales, ...details.key]);
       return cachedResponse(ctx, caches?.discover, key, sharedLoad(shared, `home.discover:v2:${key}`, load, now), { now });
@@ -286,18 +313,47 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const holderLimit = parseHolderLimit(params, ids.length);
       const market = marketOptions(params);
       const details = detailOptions(params, window, market);
-      const ctxRead = { ...context(ctx), holderLimit, ...market, ...details.options, trackedPoolMarket };
-      const load = () => readHomeCoinsByIds(database(), ids, window, ctxRead);
-      const key = [ids, window, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ...(holderLimit === HOME_TOP_HOLDERS ? [] : [holderLimit]), ...details.key];
-      return cachedResponse(ctx, dependencies.caches?.coins, JSON.stringify(key), load);
+      const includePoolLiquidity = market.includeMobileMarket && params.get("live_metrics") === "1";
+      const includeRecordedHigh = includePoolLiquidity && ids.length === 1 && params.get("recorded_high") === "1";
+      const ctxRead = { ...context(ctx), holderLimit, ...market, ...details.options, includePoolLiquidity, includeRecordedHigh,
+        trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(ids.length === 1 ? ids[0] : undefined)) };
+      const visibility = params.get("by_coin") === "1" && params.get("visibility") === "1";
+      const key = [ids, window, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ...(holderLimit === HOME_TOP_HOLDERS ? [] : [holderLimit]), ...details.key, ...(includePoolLiquidity ? ["pool_liquidity"] : []), ...(includeRecordedHigh ? ["recorded_high"] : [])];
+      const cache = dependencies.caches?.marketRows;
+      // A partial miss must never turn a list into a single, exact prerelease lookup.
+      const mixedExact = ids.length > 1 && ids.some(isExactPoolCoin);
+      if (cache && params.get("by_coin") === "1" && !mixedExact && !includeRecordedHigh && holderLimit <= HOME_TOP_HOLDERS) {
+        // Keep every visibility, window and detail dimension of the existing page key.
+        const scope = JSON.stringify(key.slice(1));
+        const read = async (keys: readonly string[]) => {
+          const db = database();
+          const page = await readHomeCoinsByIds(db, keys, window, {
+            ...ctxRead, trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(keys.length === 1 ? keys[0] : undefined)),
+          });
+          return classifyMissing(db, page);
+        };
+        return cachedResponse(ctx, undefined, scope, readAt =>
+          readMarketBatch(ids, window, scope, cache, read, readAt, visibility), { now });
+      }
+      const load = async () => {
+        const db = database();
+        const page = await readHomeCoinsByIds(db, ids, window, ctxRead);
+        return visibility ? classifyMissing(db, page) : page;
+      };
+      return cachedResponse(ctx, dependencies.caches?.coins, JSON.stringify(visibility ? [...key, "visibility"] : key), load);
     }),
     TRADERS: kit.route({ name: SOCIAL_HOME_TRADERS_ROUTE, ...publicRead, cache: "public-fresh" }, async (ctx) => {
-      const { window, ...query } = parseTradersQuery(new URL(ctx.request.url).searchParams);
-      return ctx.json(await readHomeTraders(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios, shared: dependencies.shared }, candidates: dependencies.traderCandidates }, query));
+      const params = new URL(ctx.request.url).searchParams;
+      const { window, ...query } = parseTradersQuery(params);
+      return ctx.json(await (dependencies.readTraders ?? readHomeTraders)(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios, shared: dependencies.shared }, candidates: dependencies.traderCandidates, infraRank: dependencies.tradersInfraRank, liveMarkets: livePnlMarkets(params) }, query));
     }),
     ACTIVITY_STREAM: kit.route({ name: SOCIAL_HOME_ACTIVITY_STREAM_ROUTE, ...publicRead }, async (ctx) => {
-      const query = parseActivityStreamQuery(new URL(ctx.request.url).searchParams);
+      const params = new URL(ctx.request.url).searchParams;
       const ctxRead = context(ctx);
+      if (params.size === 1 && params.get("recent") === "buys") {
+        return cachedResponse(ctx, dependencies.caches?.recentBuys, JSON.stringify(ctxRead.hiddenKinds), () => readRecentBuys(database(), ctxRead));
+      }
+      const query = parseActivityStreamQuery(params);
       return cachedResponse(ctx, dependencies.caches?.activity, JSON.stringify([query, ctxRead.hiddenKinds]), () => readHomeActivityStream(database(), query, ctxRead));
     }),
     ACTIVITY: kit.route({ name: SOCIAL_HOME_ACTIVITY_ROUTE, ...publicRead }, async (ctx) => {
@@ -335,7 +391,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const params = new URL(ctx.request.url).searchParams;
       const coin = parseMarketCoin(params);
       const limit = parseHoldersLimit(params);
-      const ctxRead = { ...context(ctx), trackedPoolMarket, afterRank: parseAfterRank(params), exits: parseHoldersExits(params), buys: parseHoldersBuys(params), why: parseHoldersWhy(params), averageBuy: parseHoldersAverageBuy(params), holderWallet: parseHolderWallet(params), insights: parseCoinInsights(params), allTraders: parseAllTraders(params), boundedRead: dependencies.boundedRead, primary: ledgerDatabase };
+      const ctxRead = { ...context(ctx), trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(coin)), afterRank: parseAfterRank(params), exits: parseHoldersExits(params), buys: parseHoldersBuys(params), why: parseHoldersWhy(params), averageBuy: parseHoldersAverageBuy(params), holderWallet: parseHolderWallet(params), insights: parseCoinInsights(params), allTraders: parseAllTraders(params), boundedRead: dependencies.boundedRead, primary: ledgerDatabase };
       const day = ctxRead.insights ? Math.floor(ctxRead.nowMs / 86_400_000) : null;
       const key = JSON.stringify([coin, limit, ctxRead.afterRank, ctxRead.hiddenKinds, ctxRead.exits, ctxRead.buys, ctxRead.why, ctxRead.averageBuy, ctxRead.holderWallet, day, ctxRead.insights && ctxRead.allTraders]);
       const response = await cachedResponse(ctx, dependencies.caches?.holders, key, () => readHomeHolders(database(), coin, limit, ctxRead), { fresh: true });

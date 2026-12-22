@@ -33,7 +33,7 @@ function fixture(count: number, publicCount = count) {
       ]);
     }
     if (sql.includes("WHERE asset_id = ANY")) return [{ coin_type: "0x1::c::C", presale_id: "c", symbol: "C", decimals: 0, icon_url: null }];
-    if (sql.includes("FROM chain_read_v1.watermark")) return [{ market_checkpoint: "1", market_timestamp_ms: "1000", presale_checkpoint: "1", presale_timestamp_ms: "1000", observed_ms: "1000" }];
+    if (sql.endsWith("FROM chain_read_v1.watermark")) return [{ market_checkpoint: "1", market_timestamp_ms: "1000", presale_checkpoint: "1", presale_timestamp_ms: "1000", observed_ms: "1000" }];
     if (sql.includes("trader_candidates")) {
       candidateReads.push(values);
       return ids.slice(0, Math.min(publicCount, values[3] as number)).map((id) => ({ account_id: id }));

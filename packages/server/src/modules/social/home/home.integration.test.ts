@@ -1,17 +1,21 @@
+import type { MarketSnapshot } from "./market-batch.ts";
+import { exactPool, marketPools } from "@blast/server/config/exact-pool.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import type { Pool } from "pg";
 
+import { PUBLIC_READ_OPTIONS } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { createPublicReadCache } from "@blast/core/lib/public-read-cache.ts";
 import { createRedisConnection } from "@blast/core/lib/redis.ts";
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { seedChainRead, type ChainActivityRow, type ChainPresaleRow } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
-import { advanceWatermark, seedTradeReceipts, urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
+import { advanceWatermark, createAccountPnlRank, dropAccountPnlRank, seedAccountPnlRank, seedTradeReceipts, urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { PresaleTerms, PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
@@ -30,11 +34,12 @@ import {
   type HomeFollowingResponse,
   type HomeThreadPage,
   type HomeTradersPage,
+  HOME_WINDOWS,
 } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import { APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
-import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { HOUR_COUNT_STATEMENT_TIMEOUT_MS, readCoinFacts, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
@@ -46,8 +51,10 @@ import { readDiscoverRankSource, readDiscoverShadow, encodeDiscoverShadow } from
 import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.ts";
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
 import { BudgetLapsed, optionalSource } from "@blast/server/modules/social/optional-source.ts";
-import type { TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
-import { createTraderPnlRefresher, resetTraderRankingReadiness, type TraderPnlDependencies, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
+import { readWalletCallsign } from "@blast/server/modules/social/portfolio/wallet-page-route.ts";
+import { readHomeTraders, readInfraProTraders, type TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
+import { createTraderPnlRefresher, readInfraProfitableTraders, readProfitableTraders, resetTraderRankingReadiness, type TraderPnlDependencies, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
+import { ACCOUNT_PNL_RANK_PARTIAL_MS, ACCOUNT_PNL_RANK_PROBE_MS, boardInfraFallback, resetAccountPnlRankProbe } from "@blast/server/modules/social/home/account-pnl-rank.ts";
 import { readPrices } from "@blast/server/modules/social/prices/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
@@ -152,13 +159,18 @@ type Fixture = Readonly<{
   replicaPool: Pool;
   discover(query?: string, options?: Readonly<{ trades?: boolean; headers?: Record<string, string> }>): Promise<Response>;
   appHome(query?: string): Promise<Response>;
-  appHomeInstance(database: () => ReadableDatabase): (query: string) => Promise<Response>;
+  appHomeInstance(database: () => ReadableDatabase, buildReads?: number): (query: string) => Promise<Response>;
   coins(query: string, options?: Readonly<{ trades?: boolean }>): Promise<Response>;
   thread(query: string): Promise<Response>;
   market(query: string): Promise<Response>;
   holders(query: string): Promise<Response>;
   discussion(query: string): Promise<Response>;
+  marketBoard(query: string): Promise<Response>;
   traders(query?: string, options?: Readonly<{ trades?: boolean }>): Promise<Response>;
+  /** The traders route with `BLAST_HOME_TRADERS_INFRA_RANK` on. */
+  tradersInfra(query?: string): Promise<Response>;
+  /** The primary as the API reads it (`blast_web`). */
+  web: ReadableDatabase;
   /** The leaderboard's refresher over the fixture's databases, as the leased API process runs it. */
   traderPnl(now: () => number, rows?: TraderPnlDependencies["rows"]): TraderPnlRefresher;
   following(callsign: string | null, body: unknown, query?: string): Promise<Response>;
@@ -177,8 +189,9 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
 }> = {}): Promise<void> {
   const database = await freshTestDatabase();
   const admin = createPool(database.url, { max: 4 });
-  // Each test database starts with an empty stored ranking.
+  // Each test database starts with an empty stored ranking, and without blast-infra's.
   resetTraderRankingReadiness();
+  resetAccountPnlRankProbe();
   const now = options.nowMs ?? Date.now();
   checkpoint = 50_000;
   const mayaBuy1 = buy(W.mayaA, ORBIT, 40, now - 50 * MINUTE);
@@ -332,6 +345,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       discover: createReadCache<HomeCoinsPage>(10_000, 64, readNow),
       discoverBase: createReadCache<HomeDiscoverBase>(10_000, 6, readNow),
       coins: createReadCache<HomeCoinsByIds>(10_000, 64, readNow),
+      marketRows: createReadCache<MarketSnapshot>(10_000, 512, readNow),
       portfolios: createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(10_000, 64, readNow),
     } : undefined;
     const { trackedPoolMarket, trackedPoolLaunches } = options;
@@ -345,8 +359,13 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
         return read({ read: (...args: Parameters<typeof db.read>) => { boundedReads.count += 1; return db.read(...args); } });
       }, startBy);
     };
-    const common = { boundedRead, database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: readNow, terms, caches, shared, trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(now)), trackedPoolLaunches };
+    // Keep comparing the legacy ranking sources directly. The public route always uses filtered snapshots.
+    const compare: typeof readHomeTraders = (db, window, context, query) =>
+      readHomeTraders(db, window, { ...context, liveMarkets: false }, query);
+    const common = { readTraders: compare, boundedRead, database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: readNow, terms, caches, shared, trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(now)), trackedPoolLaunches };
     const all = createSocialHomeRoutes({ ...common, kit: kitWith(true) });
+    const marketBoard = createSocialHomeRoutes({ ...common, readTraders: readHomeTraders, kit: kitWith(true) });
+    const infraBoard = createSocialHomeRoutes({ ...common, kit: kitWith(true), tradersInfraRank: true });
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.7", ...headers } });
     const discoverWith = (visible: typeof all, tradeHidden: typeof hidden): Fixture["discover"] => (query = "", options = {}) =>
@@ -358,8 +377,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       replicaPool,
       discover: discoverWith(all, hidden),
       appHome: (query = "") => all.APP_HOME(get(`/api/app/home${query}`), testClient()),
-      appHomeInstance: (database) => {
-        const routes = createSocialHomeRoutes({ ...common, kit: kitWith(true), database, filteredBuilds: 1 });
+      appHomeInstance: (database, buildReads) => {
+        const routes = createSocialHomeRoutes({ ...common, kit: kitWith(true), database, filteredBuilds: 1, buildReads });
         return (query) => routes.APP_HOME(get(`/api/app/home${query}`), testClient());
       },
       discoverInstance: (overrides) => discoverWith(
@@ -371,7 +390,10 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       market: (query) => all.MARKET(get(`/api/social/home/market${query}`), testClient()),
       holders: (query) => all.HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
       discussion: (query) => all.DISCUSSION(get(`/api/social/home/discussion${query}`), testClient()),
-      traders: (query = "", options = {}) => (options.trades === false ? hidden : all).TRADERS(get(`/api/social/home/traders${query}`), testClient()),
+      marketBoard: query => marketBoard.TRADERS(get(`/api/social/home/traders${query}`), testClient()),
+      traders: (query = "", options = {}) => (options.trades === false ? hidden : query.includes("markets=") ? marketBoard : all).TRADERS(get(`/api/social/home/traders${query}`), testClient()),
+      tradersInfra: (query = "") => infraBoard.TRADERS(get(`/api/social/home/traders${query}`), testClient()),
+      web: autocommitReader(webPool, "social"),
       traderPnl: (clock, rows) => createTraderPnlRefresher({
         rows,
         replica: () => replica,
@@ -767,7 +789,7 @@ test("Discover reuses one facts read across API instances and preserves the full
     const api = (connection: typeof connections[number]) => discoverInstance({
       database: () => db,
       now: readNow,
-      shared: createPublicReadCache(connection, namespace, PEPPER, { expireFromReadStart: true }),
+      shared: createPublicReadCache(connection, namespace, PEPPER, PUBLIC_READ_OPTIONS.social),
       caches: {
         discover: createReadCache(10_000, 64, readNow),
         discoverBase: createReadCache(10_000, 12, readNow),
@@ -814,6 +836,16 @@ test("Discover reuses one facts read across API instances and preserves the full
     assert.deepEqual(pageA, pageB);
     assert.equal(reads - before, 1, "a page added later cannot outlive its facts");
     assert.equal(pageBuilds - pagesBefore, 1, "the refreshed page is shared across instances");
+
+    const trend = "?window=24h&sort=trending&presales=1&limit=1&" + flags;
+    const start = await ok<HomeCoinsPage>(await first(trend), "home-coins-page");
+    assert.ok(start.next_cursor);
+    elapsed += 11_000;
+    const continued = await ok<HomeCoinsPage>(await second(trend + "&cursor=" + encodeURIComponent(start.next_cursor)), "home-coins-page");
+    assert.ok(continued.coins.length && continued.coins[0]?.coin_type !== start.coins[0]?.coin_type);
+    const cached = createPublicReadCache(connections[0], namespace, PEPPER, PUBLIC_READ_OPTIONS.social);
+    await assert.rejects(cached("home.discover:v2:ordinary", async () => 1, 10_001), /TTL/);
+    await assert.rejects(cached("home.trending:oversized", async () => 1, 300_001), /TTL/);
   });
 });
 
@@ -886,6 +918,16 @@ test("Home lists opt in to circulating market cap and rolling change from a know
     assert.equal(orbit(await ok<HomeCoinsPage>(await discover("?mobile_market=1"), "home-coins-page"))?.live_inputs, undefined);
     assert.deepEqual(orbit(watchlist)?.mobile_market, expected);
     assert.deepEqual(orbit(followed)?.mobile_market, expected);
+    // A cached legacy read cannot erase the requested minute or receive its new field.
+    const short = "?window=1m&sort=trending&mobile_market=1&limit=50";
+    const legacy = await ok<HomeCoinsPage>(await discover(short), "home-coins-page");
+    assert.equal(orbit(legacy)?.mobile_market?.change_1m_bps, undefined);
+    const cutoff = orbit(legacy)!.activity.from_ms;
+    await admin.query("INSERT INTO blast_infra_fixture.native_coin_prices VALUES ($1, $2, '0.04', $3)", [orbitType, cutoff, cutoff - 10_000]);
+    const minute = await ok<HomeCoinsPage>(await discover(short + "&minute_change=1"), "home-coins-page");
+    assert.equal(orbit(minute)?.mobile_market?.change_1m_bps, 2500);
+    assert.equal(orbit(minute)?.mobile_market?.change_1h_bps, -5000);
+    assert.equal(orbit(await ok<HomeCoinsPage>(await discover(short), "home-coins-page"))?.mobile_market?.change_1m_bps, undefined);
     // EMAN last traded 12 minutes before the hour and again inside it: the hour opens at that earlier price.
     assert.equal(enriched.coins.find((coin) => coin.presale_id === P.eman)?.mobile_market?.change_1h_bps, 10000);
     assert.equal(enriched.coins.find((coin) => coin.presale_id === P.crowd)?.mobile_market?.change_1h_bps, 0);
@@ -1177,11 +1219,54 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     const quietDex = coveredRank.rows.find(row => row.trade_scope === "cetus_bluefin" && row.trades === 0);
     assert.equal(quietDex?.traders, 0);
     assert.deepEqual(quietDex?.trade_sides, { buys: 0, sells: 0 });
+    // The rank feed and an ordinary request keep their idle tail. The HTTP opt-in
+    // removes only covered zero counts before pagination, even on a shared base.
+    const cached = discoverInstance({ caches: {
+      discover: createReadCache<HomeCoinsPage>(10_000, 8, () => now),
+      discoverBase: createReadCache<HomeDiscoverBase>(10_000, 2, () => now),
+    } });
+    const dailyQuery = "?sort=trending&presales=1&dex_swaps=1&ranked=1";
+    const readDay = async (suffix: string) => ok<HomeCoinsPage>(await cached(dailyQuery + suffix), "home-coins-page");
+    const legacy = await readDay("&limit=50");
+    assert.ok(legacy.coins.some(coin => coin.dex_swaps?.count === 0));
+    const community = await readDay("&limit=50&community_only=1");
+    assert.ok(legacy.coins.some(coin => coin.coin_type === hashi.coinType));
+    const excluded = new Set<string>(TRACKED.filter(c => c.category !== "Community" && c.category !== "Legacy").map(c => c.coinType));
+    const expected = legacy.coins.filter(coin => !excluded.has(coin.coin_type));
+    assert.deepEqual(community.coins, expected);
+    assert.ok(community.total < legacy.total && community.total === expected.length);
+    assert.ok(community.coins.some(coin => coin.coin_type === one.coinType));
+    const size = 3;
+    let cursor = "";
+    for (let offset = 0; offset < expected.length; offset += size) {
+      const result = await readDay(`&community_only=1&limit=${size}${cursor}`);
+      assert.deepEqual(result.coins, expected.slice(offset, offset + size));
+      assert.equal(result.pages, Math.ceil(expected.length / size));
+      assert.equal(result.ranked, community.ranked);
+      assert.equal(result.total, community.total);
+      assert.equal(!!result.next_cursor, offset + size < expected.length);
+      cursor = `&cursor=${encodeURIComponent(result.next_cursor ?? "")}`;
+    }
+    const combined = await readDay("&limit=50&hide_zero_trades=1&community_only=1");
+    assert.deepEqual(combined.coins, expected.filter(coin => coin.dex_swaps?.count !== 0));
+    const filtered = await readDay("&limit=50&hide_zero_trades=1");
+    assert.ok(filtered.total < legacy.total);
+    assert.ok(filtered.coins.every(coin => coin.dex_swaps?.count !== 0));
+    assert.equal(filtered.coins.find(coin => coin.coin_type === one.coinType)?.dex_swaps?.count, 3);
+    const first = await readDay("&limit=2&hide_zero_trades=1");
+    assert.equal(first.pages, Math.ceil(filtered.total / 2));
+    assert.equal(first.ranked, filtered.ranked);
+    assert.ok(first.next_cursor);
+    const nextFiltered = await readDay(`&limit=2&hide_zero_trades=1&cursor=${encodeURIComponent(first.next_cursor)}`);
+    assert.deepEqual(symbols([...first.coins, ...nextFiltered.coins]), symbols(filtered.coins.slice(0, 4)));
+    assert.deepEqual(await readDay("&limit=50"), legacy);
     // Fails if the swap count reads the last hour: a swap two hours back is inside Home's 24 hours.
     await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume VALUES ($1,'cetus',$2,$3,NULL)", [one.coinType, now - 2 * HOUR, marketCheckpoint]);
     assert.equal((await shadow()).rows.find(row => row.coin_type === one.coinType)?.trades, 4);
     await admin.query("DELETE FROM blast_infra_fixture.dex_swap_volume WHERE coin_type=$1 AND timestamp_ms=$2", [one.coinType, now - 2 * HOUR]);
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET started_at_ms=$1", [now - MINUTE]);
+    const shortRead = await ok<HomeCoinsPage>(await discover(dailyQuery + "&limit=50&hide_zero_trades=1"), "home-coins-page");
+    assert.equal(shortRead.coins.find(coin => coin.coin_type === one.coinType)?.dex_swaps?.count, null, "incomplete coverage stays unknown");
     const incomplete = (await shadow()).rows.find(row => row.coin_type === one.coinType);
     assert.deepEqual([incomplete?.trades, incomplete?.traders, incomplete?.volume_usd, incomplete?.volume_complete], [null, null, "3", false]);
     assert.equal(incomplete?.trade_sides, undefined);
@@ -1241,6 +1326,30 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     assert.equal(listed.coins.some((coin) => coin.symbol === "FILLING"), false, "the default read stays off the live curves");
     const byId = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(filling)}&dex_volume=1`), "home-coins-page");
     assert.deepEqual(byId.coins.map((coin) => [coin.symbol, coin.dex_volume]), [["FILLING", undefined]]);
+  }));
+
+test("Trending daily gain orders the entire market before cutting a page", { skip }, () =>
+  withFixture(async ({ admin, discover, now }) => {
+    const at = now - DAY - 5 * MINUTE;
+    await seedChainRead(admin, {
+      activity: [
+        buy(W.anon, ORBIT, 5000, now - MINUTE, { checkpoint: 49_998 }),
+        buy(W.satoshi, EMAN, 1200, now - MINUTE, { checkpoint: 49_999, presale_id: P.eman }),
+      ],
+      price_history: [{
+        coin_type: coinOf(P.eman, "EMAN"), resolution: "5m", bucket_ms: Math.floor(at / (5 * MINUTE)) * 5 * MINUTE,
+        usd_price: "0.1", as_of_ms: at, source: "pool",
+      }],
+    });
+    const read = async (suffix: string) => ok<HomeCoinsPage>(await discover("?sort=trending&limit=1&rolling_change=1" + suffix), "home-coins-page");
+    assert.deepEqual(symbols((await read("")).coins), ["ORBIT"]);
+    const first = await read("&daily_gainers=1");
+    assert.deepEqual(symbols(first.coins), ["EMAN"]);
+    assert.equal(first.coins[0]?.change_24h_bps, 10_000);
+    assert.ok(first.next_cursor);
+    const second = await read("&daily_gainers=1&cursor=" + encodeURIComponent(first.next_cursor));
+    assert.deepEqual(symbols(second.coins), ["ORBIT"]);
+    assert.equal(second.coins[0]?.change_24h_bps, 2_500);
   }));
 
 test("Sparse coins retain a full 24-hour comparison and Home labels shorter native and legacy comparisons", { skip }, () =>
@@ -1445,7 +1554,7 @@ test("Discover: the window, the sorts, the filters and the keyset page are coher
     }
   }));
 
-test("Discover counts and paginates public markets while direct lookup still finds test markets", { skip }, () =>
+test("Discovery and direct lookups both exclude test markets", { skip }, () =>
   withFixture(async ({ admin, coins, discover, now }) => {
     const testSale = hex("7e57");
     await seedChainRead(admin, {
@@ -1461,7 +1570,7 @@ test("Discover counts and paginates public markets while direct lookup still fin
     ]);
     assert.ok(first.next_cursor);
     const byId = await ok<HomeCoinsByIds>(await coins(`?presale=${testSale}`), "home-coins-page");
-    assert.deepEqual(symbols(byId.coins), ["TEST"]);
+    assert.deepEqual(symbols(byId.coins), []);
   }));
 
 test("Discover: public and the same for every caller; trades hidden leave only presale kinds", { skip }, () =>
@@ -1490,6 +1599,56 @@ test("Coins by id (the Watchlist): the order asked, presales included with commi
     assert.equal(halo.rank.why, "2 participants · 3 commitments in the last 24h");
     for (const bad of ["", "?presale=abc", `?presale=${P.orbit}&window=2h`]) assert.equal((await coins(bad)).status, 400, bad);
   }));
+
+test("uncached market reads also mark exclusions only for opted-in clients", { skip }, () =>
+  withFixture(async ({ coins }) => {
+    const path = "?by_coin=1&presale=" + encodeURIComponent(CREATE_TEST_SUI_QUOTE_TYPE);
+    const page = await ok<HomeCoinsByIds>(await coins(path + "&visibility=1"), "home-coins-page");
+    assert.deepEqual(page.excluded, [CREATE_TEST_SUI_QUOTE_TYPE]);
+    assert.equal((await ok<HomeCoinsByIds>(await coins(path), "home-coins-page")).excluded, undefined);
+  }));
+
+test("by_coin distinguishes test markets from unknown keys only on request, including cache hits", { skip }, () =>
+  withFixture(async ({ admin, coins }) => {
+    const quote = TEST_SUI_COIN_TYPES[1]!.replace(/^0x[0-9a-f]+/, address => "0x" + address.slice(2).toUpperCase());
+    const { rows } = await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1 WHERE presale_id=$2 RETURNING sale_token", [quote, P.orbit]);
+    const excluded = [P.orbit, rows[0].sale_token, CREATE_TEST_SUI_QUOTE_TYPE];
+    const unknown = "0x" + "e".repeat(64);
+    const path = "?by_coin=1&presale=" + [...excluded, unknown, P.halo].map(encodeURIComponent).join("&presale=");
+    const plain = await ok<HomeCoinsByIds>(await coins(path), "home-coins-page");
+    assert.equal(plain.excluded, undefined);
+    const page = await ok<HomeCoinsByIds>(await coins(path + "&visibility=1"), "home-coins-page");
+    assert.deepEqual(symbols(page.coins), ["HALO"]);
+    assert.deepEqual(new Set(page.missing), new Set([...excluded, unknown]));
+    assert.deepEqual(new Set(page.excluded), new Set(excluded));
+    assert.deepEqual(await ok<HomeCoinsByIds>(await coins(path), "home-coins-page"), plain);
+  }, { cached: true }));
+
+test("by_coin opts into independent clocks without changing legacy, hidden or other window reads", { skip }, async () => {
+  let elapsed = 0;
+  await withFixture(async ({ coins }) => {
+    const path = `?presale=${P.orbit}&mobile_market=1&live_inputs=1&rolling_change=1`;
+    const base = await ok<HomeCoinsByIds>(await coins(path), "home-coins-page");
+    assert.equal(base.row_clocks, undefined);
+    const cached = await ok<HomeCoinsByIds>(await coins(path + "&by_coin=1"), "home-coins-page");
+    assert.deepEqual(cached.coins, base.coins);
+    assert.deepEqual(cached.row_clocks?.[P.orbit]?.as_of, cached.as_of);
+    if (exactPool) {
+      const mixed = await ok<HomeCoinsByIds>(await coins(path + `&by_coin=1&presale=${encodeURIComponent(exactPool.coinType)}`), "home-coins-page");
+      assert.deepEqual(mixed.missing, [exactPool.coinType]);
+    }
+    elapsed = 4000;
+    const mixed = await ok<HomeCoinsByIds>(await coins(path + `&by_coin=1&presale=${P.halo}`), "home-coins-page", "public, s-maxage=6, stale-while-revalidate=20");
+    assert.deepEqual(symbols(mixed.coins), ["ORBIT", "HALO"]);
+    assert.deepEqual(mixed.coins[0], base.coins[0]);
+    assert.deepEqual(mixed.pool_volumes?.[base.coins[0]!.coin_type], base.pool_volumes?.[base.coins[0]!.coin_type]);
+    const hidden = await ok<HomeCoinsByIds>(await coins(path + "&by_coin=1", { trades: false }), "home-coins-page");
+    assert.equal(hidden.coins[0]!.activity.buyers, 0);
+    const hour = await ok<HomeCoinsByIds>(await coins(path + "&by_coin=1&window=1h"), "home-coins-page");
+    assert.equal(hour.coins[0]!.activity.window, "1h");
+    assert.equal((await coins(path + "&by_coin=1&presale=invalid")).status, 400);
+  }, { cached: true, elapsedMs: () => elapsed });
+});
 
 test("Migrated sale market: bounded top 100, grouped accounts, exact backend volume, and independent caches", { skip }, () =>
   withFixture(async ({ coins, admin }) => {
@@ -1605,6 +1764,43 @@ test("Traders: the window's most recently active named accounts are the candidat
     for (const bad of ["?page=0", "?limit=51", "?search=a&search=b"]) assert.equal((await traders(bad)).status, 400);
     console.log(`Traders leaderboard, 100 of 121 active candidates: cold ${Math.round(coldMs)}ms, warm page ${Math.round(warmMs)}ms (local disposable PostgreSQL)`);
   }, { cached: true }));
+
+test("Traders: default and explicit scopes exclude test markets even when the previous ranking still has them", { skip }, () =>
+  withFixture(async ({ admin, traders, marketBoard, traderPnl, now }) => {
+    await seedChainRead(admin, {
+      activity: [buy(W.mayaA, QUIET, 1, now - 60_000)],
+      coin_balances: [{ coin_type: coinOf(P.quiet, "QUIET"), owner: W.mayaA, balance: "20000000000", updated_checkpoint: checkpoint }],
+      prices: [{ coin_type: coinOf(P.quiet, "QUIET"), usd_price: "0.05", as_of_ms: now, source: "pool" }],
+    });
+    await seedTradeReceipts(admin);
+    const read = async (suffix: string) => ok<HomeTradersPage>(await traders("?search=@maya" + suffix), "home-traders-page", "public, s-maxage=10");
+    let clock = now;
+    const refresher = traderPnl(() => clock);
+    await refresher.tick();
+    const before = await read("&markets=live");
+    assert.equal(before.total, 1);
+    assert.equal(before.traders[0]?.portfolio.pnl_usd, (await read("")).traders[0]?.portfolio.pnl_usd);
+    await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE callsign='maya'");
+    assert.equal((await read("&markets=live")).total, 0);
+    await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE callsign='maya'");
+    await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1 WHERE presale_id=$2", [TEST_SUI_COIN_TYPES[1], P.orbit]);
+    clock += 1000;
+    await refresher.tick();
+    const mixed = (await read("&markets=live")).traders[0]!;
+    assert.deepEqual(mixed.holdings?.map(item => item.symbol), ["QUIET"]);
+    assert.equal(mixed.portfolio.value_usd, "1.00");
+    assert.equal(mixed.holdings?.[0]?.share_bps, 10000);
+    assert.deepEqual(mixed.coins.map(item => item.symbol).sort(), ["HALO", "QUIET"]);
+    await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1", [CREATE_TEST_SUI_QUOTE_TYPE]);
+    clock += 1000;
+    await refresher.tick();
+    for (const suffix of ["", "&markets=live"]) {
+      const result = await marketBoard("?search=@maya" + suffix);
+      assert.equal((await result.json()).total, 0);
+    }
+    assert.equal((await read("&markets=live")).total, 0);
+    assert.equal((await traders("?markets=wrong")).status, 400);
+  }));
 
 test("Traders: every account with history ranks all-time from its last complete figure; none drop when a figure can't be computed; closed accounts leave", { skip }, () =>
   withFixture(async ({ admin, traders, traderPnl, now }) => {
@@ -1752,6 +1948,387 @@ test("Traders: the stored ranking serves a 5,000-account board's pages and searc
     assert.ok(p95 < 500, `p95 ${p95}ms`);
   }));
 
+/** `social.account_pnl_rank` lines for one test (the suite turns metrics off), and the warn lines beside them. */
+function captureRankMetrics(t: TestContext): { metrics: () => Record<string, unknown>[]; warnings: () => Record<string, unknown>[] } {
+  const info: string[] = [];
+  const warn: string[] = [];
+  const previous = process.env.MISSION_CONTROL_METRICS;
+  process.env.MISSION_CONTROL_METRICS = "on";
+  t.after(() => {
+    if (previous === undefined) delete process.env.MISSION_CONTROL_METRICS;
+    else process.env.MISSION_CONTROL_METRICS = previous;
+  });
+  t.mock.method(console, "info", (line: string) => { info.push(String(line)); });
+  t.mock.method(console, "warn", (line: string) => { warn.push(String(line)); });
+  const parse = (lines: string[]) => lines.flatMap((line) => {
+    try {
+      const value = JSON.parse(line) as Record<string, unknown>;
+      return value.metric === "social.account_pnl_rank" ? [value] : [];
+    } catch { return []; }
+  });
+  return { metrics: () => parse(info), warnings: () => parse(warn) };
+}
+
+/** A page without its read's wall-clock lag, to compare two reads of one board. */
+const withoutLag = (page: HomeTradersPage) => ({ ...page, as_of: { ...page.as_of, lag_ms: 0 } });
+
+/** The board's stored ranking for the fixture's public accounts: everyone ranked $1 apart, maya with holdings. */
+async function storeFixtureRanking(admin: Pool, now: number): Promise<void> {
+  await admin.query(`INSERT INTO social_trader_pnl (account_id, state, pnl_usd, value_usd, holdings, holdings_total, wallets_digest, computed_ms, attempted_ms)
+    SELECT a.account_id, 'ranked', (10 - row_number() OVER (ORDER BY a.account_id))::numeric, CASE WHEN a.account_id = $2::uuid THEN 12.34 END, '[]',
+      CASE WHEN a.account_id = $2::uuid THEN 3 ELSE 0 END, '', $1::bigint, $1::bigint
+    FROM social_accounts a`, [now, A.maya]);
+}
+
+test("Traders, blast-infra's ranking switched on but its view absent: the stored ranking serves, the same page, and the fallback is reported", { skip }, (t) =>
+  withFixture(async ({ admin, traders, tradersInfra, now }) => {
+    const { metrics } = captureRankMetrics(t);
+    await storeFixtureRanking(admin, now);
+    for (const query of ["?limit=50", "?search=@leo", "?limit=2&page=2"]) {
+      const stored = await ok<HomeTradersPage>(await traders(query), "home-traders-page", "public, s-maxage=10");
+      const infra = await ok<HomeTradersPage>(await tradersInfra(query), "home-traders-page", "public, s-maxage=10");
+      assert.deepEqual(withoutLag(infra), withoutLag(stored), query);
+    }
+    assert.ok((await traders("?limit=50")).ok);
+    // One line per probe (30 s), not per request; the switched-off route never probes.
+    assert.deepEqual(metrics().map(({ surface, outcome, reason }) => ({ surface, outcome, reason })),
+      [{ surface: "board", outcome: "fallback", reason: "view_missing" }]);
+  }));
+
+test("Traders on blast-infra's ranking: listed accounts ranked among themselves by the figure shown, ties kept, searched and paged; holdings from the stored rows; a dropped view falls back", { skip }, (t) =>
+  withFixture(async ({ admin, traders, tradersInfra, web, now }) => {
+    const { metrics, warnings } = captureRankMetrics(t);
+    await storeFixtureRanking(admin, now);
+    await createAccountPnlRank(admin);
+    // The account join is on `account_id::text`: infra's entity for an account is its lowercase uuid.
+    assert.equal((await admin.query<{ id: string }>("SELECT account_id::text AS id FROM social_accounts WHERE account_id = $1", [A.maya])).rows[0]!.id, A.maya);
+    const asOf = now - 45_000;
+    await seedAccountPnlRank(admin, [
+      // Two listed accounts tie on infra's unrounded figure (they print the same cents).
+      { entity: A.maya, realized_usd: "300.004", unrealized_usd: "199.999", as_of_ms: asOf },
+      { entity: A.leo, realized_usd: "500.003", as_of_ms: asOf },
+      // Incomplete: served as it is, ranked by its figure.
+      { entity: A.jules, realized_usd: "40", unrealized_usd: "60", complete: false, as_of_ms: asOf },
+      { entity: A.satoshi, realized_usd: "-50.5", as_of_ms: asOf },
+      // Outrank everyone but are not shown, and leave no gap: an unlisted account, a lone wallet, and an
+      // account infra still lists that is private here.
+      { entity: A.late, listed: false, realized_usd: "10000", as_of_ms: asOf },
+      { entity: W.anon, entity_kind: "wallet", realized_usd: "9000", as_of_ms: asOf },
+      { entity: A.priv, realized_usd: "8000", as_of_ms: asOf },
+    ]);
+    const page = await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual(page.traders.map((row) => [row.key, row.rank, row.portfolio.pnl_usd, row.pnl_as_of_ms]), [
+      ["c:maya", 1, "500.00", asOf],
+      ["c:leo", 1, "500.00", asOf],
+      ["c:jules", 3, "100.00", asOf],
+      ["c:satoshi", 4, "-50.50", asOf],
+    ]);
+    assert.deepEqual([page.total, page.global_total, page.page], [4, 4, 1]);
+    // Holdings and value are the stored row's; an account with none there has none.
+    const [maya, leo] = page.traders;
+    assert.deepEqual([maya!.portfolio.value_usd, maya!.holdings, maya!.holdings_total], ["12.34", [], 3]);
+    await admin.query("DELETE FROM social_trader_pnl WHERE account_id = $1", [A.leo]);
+    const bare = await ok<HomeTradersPage>(await tradersInfra("?search=@leo"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual([bare.traders[0]!.portfolio.value_usd, bare.traders[0]!.holdings, bare.traders[0]!.holdings_total, bare.traders[0]!.rank], [null, [], 0, leo!.rank]);
+    // Search keeps the board's rank and matches name, callsign and X handle, never a linked wallet (in part
+    // or in full: either would tell anyone which account owns an address); a page past the end is the last page.
+    const searches: readonly [string, string[]][] = [
+      ["?search=Name%20jules", ["c:jules"]], ["?search=%40SATOSHI", ["c:satoshi"]],
+      [`?search=${W.mayaB.slice(-6).toUpperCase()}`, []], [`?search=${W.mayaB}`, []],
+      ["?search=%40priv", []], ["?search=%40ben", []],
+    ];
+    for (const [query, keys] of searches) {
+      const found = await ok<HomeTradersPage>(await tradersInfra(query), "home-traders-page", "public, s-maxage=10");
+      assert.deepEqual([keysOf(found.traders), found.global_total], [keys, 4], query);
+    }
+    assert.equal((await ok<HomeTradersPage>(await tradersInfra("?search=Name%20jules"), "home-traders-page", "public, s-maxage=10")).traders[0]!.rank, 3);
+    const second = await ok<HomeTradersPage>(await tradersInfra("?limit=3&page=2"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual([second.page, keysOf(second.traders)], [2, ["c:satoshi"]]);
+    const past = await ok<HomeTradersPage>(await tradersInfra("?limit=3&page=9"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual([past.page, keysOf(past.traders)], [2, ["c:satoshi"]]);
+    // Home's pro traders on the same basis: the listed accounts in profit, best first.
+    assert.deepEqual(await readInfraProfitableTraders(web, 1_000), [A.maya, A.leo, A.jules]);
+    // An account closed here leaves on the next read, though infra still lists it.
+    await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [A.satoshi]);
+    const closed = await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual([keysOf(closed.traders), closed.global_total], [["c:maya", "c:leo", "c:jules"], 3]);
+    // The switched-off route still serves the stored ranking.
+    const stored = await ok<HomeTradersPage>(await traders("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.notDeepEqual(keysOf(stored.traders), keysOf(closed.traders));
+    assert.deepEqual(metrics().map(({ surface, outcome, age_ms, missing }) => ({ surface, outcome, age_ms, missing })), [{ surface: "board", outcome: "infra", age_ms: 45_000, missing: 4 }]);
+    assert.deepEqual(warnings(), []);
+
+    // A writer more than five minutes behind is still served, with the stale alert.
+    await seedAccountPnlRank(admin, [{ entity: A.maya, realized_usd: "1", as_of_ms: now - 6 * MINUTE }]);
+    resetAccountPnlRankProbe();
+    const old = await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual(old.traders.map((row) => [row.key, row.pnl_as_of_ms]), [["c:maya", now - 6 * MINUTE]]);
+    assert.deepEqual(metrics().slice(1).map(({ outcome, age_ms }) => ({ outcome, age_ms })), [{ outcome: "infra", age_ms: 6 * MINUTE }, { outcome: "stale", age_ms: 6 * MINUTE }]);
+    assert.deepEqual(warnings().map(({ surface, outcome, age_ms }) => ({ surface, outcome, age_ms })), [{ surface: "board", outcome: "stale", age_ms: 6 * MINUTE }]);
+
+    // Infra rolls back while this process still holds a fresh probe: the read fails, this request is the stored ranking's.
+    await dropAccountPnlRank(admin);
+    const after = await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual(withoutLag(after), withoutLag(await ok<HomeTradersPage>(await traders("?limit=50"), "home-traders-page", "public, s-maxage=10")));
+    assert.deepEqual(metrics().at(-1), { ...metrics().at(-1), surface: "board", outcome: "fallback", reason: "view_missing" });
+    // And until the next probe it stays there without trying the view again.
+    const count = metrics().length;
+    await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.equal(metrics().length, count);
+  }));
+
+test("Traders with blast-infra's ranking switched off: no read names its view, even where it exists", { skip }, () =>
+  withFixture(async ({ admin, web, now }) => {
+    await storeFixtureRanking(admin, now);
+    await createAccountPnlRank(admin);
+    await seedAccountPnlRank(admin, [{ entity: A.maya, realized_usd: "1", as_of_ms: now }]);
+    for (const [infraRank, named] of [[undefined, false], [false, false], [true, true]] as const) {
+      resetAccountPnlRankProbe();
+      const texts: string[] = [];
+      const recorded: ReadableDatabase = { read: (sql, values, rowMode) => { texts.push(sql); return web.read(sql, values, rowMode); } };
+      const page = await readHomeTraders(recorded, "24h", { nowMs: now, hiddenKinds: [], terms: null, infraRank, portfolios: { db: recorded, wallets: { wallets: async () => [] } } }, { search: "", page: 1, limit: 50 });
+      assert.ok(page.traders.length > 0);
+      assert.equal(texts.some((sql) => sql.includes("account_pnl_rank")), named, String(infraRank));
+    }
+  }));
+
+test("Traders on blast-infra's ranking: a view the web may not read, or without a column the board needs, keeps the stored ranking; an extra column changes nothing", { skip }, (t) =>
+  withFixture(async ({ admin, traders, tradersInfra, now }) => {
+    const { metrics } = captureRankMetrics(t);
+    await storeFixtureRanking(admin, now);
+    await createAccountPnlRank(admin);
+    await seedAccountPnlRank(admin, [A.maya, A.leo, A.jules, A.late, A.satoshi, A.cy, A.ben, A.solo].map((entity, index) => ({ entity, realized_usd: String(1_000 + index), as_of_ms: now })));
+    const read = async (route: typeof traders) => withoutLag(await ok<HomeTradersPage>(await route("?limit=50"), "home-traders-page", "public, s-maxage=10"));
+    assert.equal((await read(tradersInfra)).traders[0]!.key, "c:solo");
+    // A column this code does not know changes nothing.
+    await admin.query("CREATE OR REPLACE VIEW chain_read_v1.account_pnl_rank AS SELECT r.*, true AS added FROM blast_infra_fixture.account_pnl_ranks r");
+    resetAccountPnlRankProbe();
+    assert.equal((await read(tradersInfra)).traders[0]!.key, "c:solo");
+    assert.equal(metrics().at(-1)!.outcome, "infra");
+    for (const [change, reason, cause] of [
+      ["REVOKE SELECT ON chain_read_v1.account_pnl_rank FROM blast_web", "no_privilege", undefined],
+      ["GRANT SELECT ON chain_read_v1.account_pnl_rank TO blast_web; ALTER VIEW chain_read_v1.account_pnl_rank RENAME COLUMN listed TO shown", "read_failed", "42703"],
+    ] as const) {
+      await admin.query(change);
+      resetAccountPnlRankProbe();
+      assert.deepEqual(await read(tradersInfra), await read(traders), reason);
+      assert.deepEqual((({ outcome, reason: why, cause: code }) => [outcome, why, code])(metrics().at(-1)!), ["fallback", reason, cause]);
+    }
+  }));
+
+test("Traders on blast-infra's ranking: a view with no listed account yet keeps the stored ranking", { skip }, (t) =>
+  withFixture(async ({ admin, traders, tradersInfra, now }) => {
+    const { metrics } = captureRankMetrics(t);
+    await storeFixtureRanking(admin, now);
+    await createAccountPnlRank(admin);
+    await seedAccountPnlRank(admin, [{ entity: W.anon, entity_kind: "wallet", realized_usd: "9000", as_of_ms: now }]);
+    assert.deepEqual(withoutLag(await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10")),
+      withoutLag(await ok<HomeTradersPage>(await traders("?limit=50"), "home-traders-page", "public, s-maxage=10")));
+    assert.deepEqual(metrics().map(({ outcome, reason }) => ({ outcome, reason })), [{ outcome: "fallback", reason: "empty" }]);
+  }));
+
+test("Traders on blast-infra's ranking: an account infra has no figure for keeps its stored one, or is left out, never shown as 0 or counted missing", { skip }, (t) =>
+  withFixture(async ({ admin, tradersInfra, web, now }) => {
+    const { metrics } = captureRankMetrics(t);
+    const stored = now - HOUR;
+    const asOf = now - 45_000;
+    await storeFixtureRanking(admin, stored);
+    await createAccountPnlRank(admin);
+    const figure = (id: string, pnl: string) => admin.query("UPDATE social_trader_pnl SET pnl_usd = $2 WHERE account_id = $1", [id, pnl]);
+    await figure(A.jules, "75.25");
+    await figure(A.satoshi, "20.10");
+    await figure(A.solo, "-3.00");
+    // Priced by neither side: the stored ranking has no figure for these two.
+    await admin.query("UPDATE social_trader_pnl SET state = 'pending', pnl_usd = NULL, computed_ms = NULL WHERE account_id = ANY($1::uuid[])", [[A.cy, A.ben]]);
+    const row = { as_of_ms: asOf };
+    await seedAccountPnlRank(admin, [
+      { ...row, entity: A.maya, realized_usd: "50", complete: false },
+      { ...row, entity: A.leo, realized_usd: "60.004" },
+      { ...row, entity: A.jules, realized_usd: "0", complete: false },
+      { ...row, entity: A.satoshi, realized_usd: null, complete: false },
+      { ...row, entity: A.cy, realized_usd: "0", complete: false },
+      { ...row, entity: A.ben, realized_usd: null, complete: false },
+      // A complete book's 0 is a real one.
+      { ...row, entity: A.late, realized_usd: "0" },
+      { ...row, entity: A.solo, realized_usd: null },
+    ]);
+    const page = await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual(page.traders.map((trader) => [trader.key, trader.rank, trader.portfolio.pnl_usd, trader.pnl_as_of_ms]), [
+      ["c:jules", 1, "75.25", stored],
+      ["c:leo", 2, "60.00", asOf],
+      ["c:maya", 3, "50.00", asOf],
+      ["c:satoshi", 4, "20.10", stored],
+      ["c:late", 5, "0.00", asOf],
+      ["c:solo", 6, "-3.00", stored],
+    ]);
+    assert.deepEqual([page.total, page.global_total], [6, 6]);
+    const paged = await ok<HomeTradersPage>(await tradersInfra("?limit=2&page=2"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual([keysOf(paged.traders), paged.global_total], [["c:maya", "c:satoshi"], 6]);
+    assert.equal((await ok<HomeTradersPage>(await tradersInfra("?search=@ben"), "home-traders-page", "public, s-maxage=10")).total, 0);
+    assert.deepEqual(await readInfraProfitableTraders(web, 1_000), [A.jules, A.leo, A.maya, A.satoshi]);
+    assert.deepEqual(metrics().map(({ outcome, reason, missing }) => ({ outcome, reason, missing })), [{ outcome: "infra", reason: undefined, missing: 0 }]);
+    // A figure without a time takes the stored one; with none stored the page says no time, never 1970.
+    await admin.query("UPDATE blast_infra_fixture.account_pnl_ranks SET as_of_ms = NULL WHERE entity = ANY($1::text[])", [[A.leo, A.late]]);
+    await admin.query("DELETE FROM social_trader_pnl WHERE account_id = $1", [A.late]);
+    const untimed = await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    assert.deepEqual(untimed.traders.filter((trader) => ["c:leo", "c:late"].includes(trader.key)).map((trader) => [trader.key, trader.pnl_as_of_ms]), [["c:leo", stored], ["c:late", undefined]]);
+    // Listed rows with no figure on either side are no board: the stored or live read serves.
+    await admin.query("DELETE FROM social_trader_pnl");
+    await seedAccountPnlRank(admin, [{ ...row, entity: A.maya, realized_usd: null, complete: false }]);
+    resetAccountPnlRankProbe();
+    assert.equal(await boardInfraFallback(web, now), "empty");
+  }));
+
+test("Traders on blast-infra's ranking: nobody on the stored board is dropped; it serves while infra misses them", { skip }, (t) => {
+  let elapsed = 0;
+  return withFixture(async ({ admin, traders, tradersInfra, now }) => {
+    const { metrics } = captureRankMetrics(t);
+    await storeFixtureRanking(admin, now);
+    await createAccountPnlRank(admin);
+    const everyone = [A.maya, A.leo, A.jules, A.late, A.satoshi, A.cy, A.ben, A.solo];
+    // Infra refreshes as the clock moves: each ranking is cut at the time it is seeded.
+    const seed = (ids: readonly string[]) => seedAccountPnlRank(admin, ids.map((entity, index) => ({ entity, realized_usd: String(1_000 + index), as_of_ms: now + elapsed })));
+    const read = async (route: typeof traders) => ok<HomeTradersPage>(await route("?limit=50"), "home-traders-page", "public, s-maxage=10");
+    const last = () => { const { outcome, reason, missing } = metrics().at(-1)!; return [outcome, reason, missing]; };
+    const onStored = async () => assert.deepEqual(withoutLag(await read(tradersInfra)), withoutLag(await read(traders)));
+    // Seven of the eight missing, past the floor: the stored board at once, with everyone on it.
+    await seed([A.maya]);
+    await onStored();
+    assert.equal((await read(tradersInfra)).global_total, 8);
+    assert.deepEqual(last(), ["fallback", "partial", 7]);
+    // A later probe runs behind the last answer: ask once to start it, and wait for its report.
+    const probeAfter = async (ms: number) => {
+      const before = metrics().length;
+      elapsed += ms;
+      await read(tradersInfra);
+      while (metrics().length === before) await new Promise((resolve) => { setTimeout(resolve, 5); });
+    };
+    // One still missing: no flip back.
+    await seed(everyone.slice(1));
+    await probeAfter(ACCOUNT_PNL_RANK_PROBE_MS);
+    await onStored();
+    assert.deepEqual(last(), ["fallback", "partial", 1]);
+    await seed(everyone);
+    await probeAfter(ACCOUNT_PNL_RANK_PROBE_MS);
+    assert.deepEqual([(await read(tradersInfra)).traders[0]!.key, last()], ["c:solo", ["infra", undefined, 0]]);
+    // Another account newly missing at each probe: never the stored board, however long it goes on.
+    for (const missing of [...everyone, ...everyone]) {
+      await seed(everyone.filter((id) => id !== missing));
+      await probeAfter(ACCOUNT_PNL_RANK_PROBE_MS);
+      assert.deepEqual([(await read(tradersInfra)).global_total, last()], [7, ["infra", undefined, 1]]);
+    }
+    // One newly missing: tolerated for the two minutes a new account may take, then the stored board.
+    await seed(everyone.slice(1));
+    await probeAfter(ACCOUNT_PNL_RANK_PROBE_MS);
+    assert.deepEqual([(await read(tradersInfra)).global_total, last()], [7, ["infra", undefined, 1]]);
+    await probeAfter(ACCOUNT_PNL_RANK_PARTIAL_MS);
+    await onStored();
+    assert.deepEqual(last(), ["fallback", "partial", 1]);
+  }, { elapsedMs: () => elapsed });
+});
+
+test("Traders on blast-infra's ranking: a read that fails for any reason serves the stored ranking, and so do the pro traders", { skip }, (t) =>
+  withFixture(async ({ admin, traders, tradersInfra, web, now }) => {
+    const { metrics } = captureRankMetrics(t);
+    await storeFixtureRanking(admin, now);
+    await createAccountPnlRank(admin);
+    const seed = () => seedAccountPnlRank(admin, [A.maya, A.leo, A.jules, A.late, A.satoshi, A.cy, A.ben, A.solo].map((entity, index) => ({ entity, realized_usd: String(1_000 + index), as_of_ms: now })));
+    await seed();
+    const last = () => { const { outcome, reason, cause } = metrics().at(-1)!; return [outcome, reason, cause]; };
+    assert.equal((await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10")).traders[0]!.key, "c:solo");
+    // Under the cached probe the figure turns to text: an operator the board's SQL has no function for.
+    await admin.query("DROP VIEW chain_read_v1.account_pnl_rank");
+    await admin.query(`CREATE VIEW chain_read_v1.account_pnl_rank AS SELECT entity, entity_kind, listed, total_usd::text AS total_usd, complete, as_of_ms FROM blast_infra_fixture.account_pnl_ranks;
+      GRANT SELECT ON chain_read_v1.account_pnl_rank TO blast_web`);
+    const profitable = await readInfraProTraders(web, 1_000, now);
+    assert.deepEqual([profitable, last()], [await readProfitableTraders(web, 1_000), ["fallback", "read_failed", "42883"]]);
+    assert.ok(profitable.length > 0);
+    assert.equal(await boardInfraFallback(web, now), "read_failed", "the board leaves with them");
+    resetAccountPnlRankProbe();
+    const stored = withoutLag(await ok<HomeTradersPage>(await traders("?limit=50"), "home-traders-page", "public, s-maxage=10"));
+    assert.deepEqual(withoutLag(await ok<HomeTradersPage>(await tradersInfra("?limit=50"), "home-traders-page", "public, s-maxage=10")), stored, "the probe fails");
+    assert.deepEqual(last(), ["fallback", "read_failed", "42883"]);
+
+    // The same after a probe that passed: the page's own read fails.
+    const broken = (code: string): ReadableDatabase => ({
+      read: (sql, values, rowMode) => (sql.includes("AS ranked") && sql.includes("account_pnl_rank")
+        ? Promise.reject(new Error("query failed", { cause: Object.assign(new Error("database"), { code }) })) : web.read(sql, values, rowMode)),
+    });
+    await dropAccountPnlRank(admin);
+    await createAccountPnlRank(admin);
+    await seed();
+    for (const code of ["57014", "42804"]) {
+      resetAccountPnlRankProbe();
+      const answer = await readHomeTraders(web, "24h", { nowMs: now, hiddenKinds: [], terms: null, infraRank: true, portfolios: { db: broken(code), wallets: { wallets: async () => [] } } }, { search: "", page: 1, limit: 50 });
+      assert.deepEqual([keysOf(answer.traders), last()], [keysOf(stored.traders), ["fallback", "read_failed", code]]);
+    }
+
+    // A later read of the page is not the ranking's: its error is the request's, as on the stored board, which stays unused.
+    const names: ReadableDatabase = {
+      read: (sql, values, rowMode) => (sql.includes("social_account_identities") && !sql.includes("account_pnl_rank") && !sql.includes("social_trader_pnl")
+        ? Promise.reject(new Error("names failed")) : web.read(sql, values, rowMode)),
+    };
+    resetAccountPnlRankProbe();
+    for (const infraRank of [false, true]) {
+      await assert.rejects(readHomeTraders(web, "24h", { nowMs: now, hiddenKinds: [], terms: null, infraRank, portfolios: { db: names, wallets: { wallets: async () => [] } } }, { search: "", page: 1, limit: 50 }), /names failed/);
+    }
+    assert.equal(await boardInfraFallback(web, now), null, "the board stays on infra's ranking");
+  }));
+
+test("Traders on blast-infra's ranking: 5,000 listed accounts among 20,000 lone wallets serve pages and searches inside the latency budget", { skip }, () =>
+  withFixture(async ({ admin, tradersInfra, web, now }) => {
+    const count = 5_000;
+    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at, portfolio_public)
+      SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, 'did:privy:load' || n, 'load' || n, 'Load ' || n, 'x-load' || n, 'xload' || n,
+        'public', now(), now(), true FROM generate_series(1, $1::int) n`, [count]);
+    await admin.query(`INSERT INTO social_account_wallets (account_id, address, verified_at)
+      SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, '0x' || lpad(to_hex(900000 + n), 64, '0'), now() FROM generate_series(1, $1::int) n`, [count]);
+    await createAccountPnlRank(admin);
+    await admin.query(`INSERT INTO blast_infra_fixture.account_pnl_ranks
+        (entity, entity_kind, listed, realized_usd, unrealized_usd, total_usd, realized_rank, total_rank, complete, wallets, as_of_ms)
+      SELECT entity, kind, kind = 'account', figure, 0, figure, rank() OVER (ORDER BY figure DESC), rank() OVER (ORDER BY figure DESC), true, 1, $2::bigint
+      FROM (
+        SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0')) AS entity, 'account' AS kind, (n - $1::int / 2)::numeric AS figure FROM generate_series(1, $1::int) n
+        UNION ALL SELECT '0x' || lpad(to_hex(2000000 + n), 64, '0'), 'wallet', (n % 7000 - 3500)::numeric FROM generate_series(1, 20000) n
+      ) e`, [count, now]);
+    // Everyone stored too, so the probe compares two full rankings.
+    await admin.query(`INSERT INTO social_trader_pnl (account_id, state, pnl_usd, value_usd, holdings, holdings_total, wallets_digest, computed_ms, attempted_ms)
+      SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, 'ranked', n, '10.00', '[]', 0, '', $2::bigint, $2::bigint FROM generate_series(1, $1::int) n`, [count, now]);
+    // Before the tables have statistics (as after a bulk load) the planner guesses a row or so: the probe must not turn quadratic.
+    const probeTimes = async () => {
+      const times: number[] = [];
+      for (let run = 0; run < 3; run += 1) {
+        resetAccountPnlRankProbe();
+        const start = performance.now();
+        assert.equal(await boardInfraFallback(web, now), null);
+        times.push(performance.now() - start);
+      }
+      return times;
+    };
+    const unanalyzed = await probeTimes();
+    await admin.query("ANALYZE");
+    const analyzed = await probeTimes();
+    const timings: number[] = [];
+    const queries = ["?limit=50", "?limit=50&page=40", "?limit=50&page=100", "?search=Load%204242", "?search=%40load77"];
+    let first: HomeTradersPage | undefined;
+    for (let round = 0; round < 10; round += 1) {
+      for (const query of queries) {
+        const start = performance.now();
+        const page = await ok<HomeTradersPage>(await tradersInfra(query), "home-traders-page", "public, s-maxage=10");
+        timings.push(performance.now() - start);
+        first ??= page;
+      }
+    }
+    assert.equal(first!.global_total, count);
+    assert.deepEqual([first!.traders[0]!.rank, first!.traders[0]!.key], [1, `c:load${count}`]);
+    const sorted = [...timings].sort((a, b) => a - b);
+    const p50 = sorted[Math.floor(sorted.length * 0.5)]!;
+    const p95 = sorted[Math.floor(sorted.length * 0.95)]!;
+    console.log(`Traders leaderboard on blast-infra's ranking, ${count} listed accounts and 20,000 lone wallets, ${timings.length} reads: p50 ${p50.toFixed(1)}ms, p95 ${p95.toFixed(1)}ms; board probe before ANALYZE ${unanalyzed.map((ms) => ms.toFixed(1)).join("/")}ms, after ${analyzed.map((ms) => ms.toFixed(1)).join("/")}ms (route, local disposable PostgreSQL)`);
+    assert.ok(Math.min(...unanalyzed) < 600, `probe before ANALYZE ${unanalyzed}ms`);
+    assert.ok(p95 < 500, `p95 ${p95}ms`);
+  }));
+
 test("Account wallet links (0216): blast-infra reads one row per owned wallet with the board's listed rule, and a revision that moves on a link", { skip }, () =>
   withFixture(async ({ admin, now }) => {
     const client = await admin.connect();
@@ -1785,6 +2362,63 @@ test("Account wallet links (0216): blast-infra reads one row per owned wallet wi
       assert.deepEqual((await asIndexer<{ listed: boolean }>(`SELECT listed FROM social_account_wallet_links WHERE address = '${W.mayaA}'`)).map((row) => row.listed), [false]);
       // The view is all infra reads: the tables behind it stay closed to it.
       await assert.rejects(asIndexer("SELECT 1 FROM social_accounts LIMIT 1"), /permission denied/);
+    } finally {
+      client.release();
+    }
+  }));
+
+test("Account wallet links (0224): as blast_indexer reads it, portfolio_shared is the wallet page's naming and never null, and the revision moves whenever it flips", { skip }, () =>
+  withFixture(async ({ admin, web, now }) => {
+    const client = await admin.connect();
+    const rows = async () => {
+      await client.query("SET ROLE blast_indexer");
+      try {
+        const read = (await client.query<{ address: string; portfolio_shared: boolean }>("SELECT address, portfolio_shared FROM social_account_wallet_links ORDER BY address")).rows;
+        for (const row of read) assert.equal(typeof row.portfolio_shared, "boolean", `never null: ${row.address}`);
+        return read;
+      } finally { await client.query("RESET ROLE"); }
+    };
+    const shared = async (address: string) => (await rows()).find((row) => row.address === address)?.portfolio_shared;
+    const revision = async () => BigInt((await client.query<{ revision: string }>("SELECT revision::text FROM social_account_wallet_links_revision")).rows[0]!.revision);
+    const asPage = async (label: string) => {
+      for (const row of await rows()) assert.equal(row.portfolio_shared, await readWalletCallsign(web, row.address) !== null, `${label}: ${row.address}`);
+    };
+    try {
+      await client.query("UPDATE social_accounts SET portfolio_public = (privacy = 'public') WHERE deleted_at IS NULL");
+      await asPage("every account sharing");
+      const all = await rows();
+      assert.ok(all.some((row) => row.portfolio_shared) && all.some((row) => !row.portfolio_shared), "the fixture has both kinds");
+      // 0216's columns keep their places; the new one is last.
+      const columns = (await client.query<{ name: string }>("SELECT attname AS name FROM pg_attribute WHERE attrelid = 'social_account_wallet_links'::regclass AND attnum > 0 ORDER BY attnum")).rows.map((row) => row.name);
+      assert.deepEqual(columns, ["account_id", "address", "linked_at_ms", "listed", "portfolio_shared"]);
+
+      /** Each change flips the wallet and moves the revision, and the wallet page agrees after it. */
+      const flips = async (label: string, address: string, to: boolean | undefined, sql: string, values: unknown[] = []) => {
+        const [before, was] = [await revision(), await shared(address)];
+        await client.query(sql, values);
+        assert.ok(await revision() > before, `${label}: the revision moves`);
+        assert.notEqual(was, to, `${label}: was not so already`);
+        assert.equal(await shared(address), to, label);
+        await asPage(label);
+      };
+      const wallet = W.mayaA;
+      const account = "UPDATE social_accounts SET";
+      await flips("portfolio off", wallet, false, `${account} portfolio_public = false WHERE account_id = $1`, [A.maya]);
+      await flips("portfolio on", wallet, true, `${account} portfolio_public = true WHERE account_id = $1`, [A.maya]);
+      await flips("sharing not started", wallet, false, `${account} sharing_since = NULL WHERE account_id = $1`, [A.maya]);
+      await flips("sharing started", wallet, true, `${account} sharing_since = to_timestamp($2 / 1000.0) WHERE account_id = $1`, [A.maya, now - HOUR]);
+      await flips("sharing later", wallet, false, `${account} sharing_since = now() + interval '1 hour' WHERE account_id = $1`, [A.maya]);
+      await flips("sharing again", wallet, true, `${account} sharing_since = to_timestamp($2 / 1000.0) WHERE account_id = $1`, [A.maya, now - HOUR]);
+      await flips("private", wallet, false, `${account} privacy = 'private', sharing_since = NULL WHERE account_id = $1`, [A.maya]);
+      await flips("public again", wallet, true, `${account} privacy = 'public', sharing_since = to_timestamp($2 / 1000.0) WHERE account_id = $1`, [A.maya, now - HOUR]);
+      const added = hex("ab02");
+      await flips("linked", added, true, "INSERT INTO social_account_wallets (account_id, address, verified_at) VALUES ($1, $2, to_timestamp($3 / 1000.0))", [A.maya, added, now - HOUR]);
+      // Two accounts claiming one address own it neither way, so its row goes.
+      const conflict = [(await client.query<{ privy_did: string }>("SELECT privy_did FROM social_accounts WHERE account_id = $1", [A.leo])).rows[0]!.privy_did, added];
+      await flips("a second owner", added, undefined, "INSERT INTO presale_embedded_wallets (privy_did, address) VALUES ($1, $2)", conflict);
+      await flips("one owner again", added, true, "DELETE FROM presale_embedded_wallets WHERE privy_did = $1 AND address = $2", conflict);
+      await flips("unlinked", added, undefined, "DELETE FROM social_account_wallets WHERE address = $1", [added]);
+      await flips("deleted", wallet, undefined, `${account} deleted_at = now(), privacy = 'private', sharing_since = NULL, portfolio_public = false, sui_address = NULL WHERE account_id = $1`, [A.maya]);
     } finally {
       client.release();
     }
@@ -2273,6 +2907,19 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     assert.equal(coin.price_usd, "0.1");
     // A curve coin has no sale terms: its FDV is the price times its total supply ($0.10 × 13,000 whole coins), above the dust line.
     assert.equal(coin.fdv_usd, "1300.00");
+    // A graduated coin stays on Home down to a $500 market cap (`HOME_GRADUATED_DUST_USD`), not the $1,000
+    // line. Market cap reads live supply (10,000 coins): at $650 NATIVE is listed and counted, at $490 it is dust.
+    const atPrice = async (usd: string) => {
+      await admin.query("UPDATE blast_infra_fixture.prices SET usd_price = $2 WHERE coin_type = $1", [native, usd]);
+      return ok<HomeCoinsPage>(await discover("?limit=50"), "home-coins-page");
+    };
+    const small = await atPrice("0.065");
+    assert.equal(small.coins.some((listed) => listed.coin_type === native), true, "a $650 graduate stays");
+    assert.equal(small.total, page.total);
+    const under = await atPrice("0.049");
+    assert.equal(under.coins.some((listed) => listed.coin_type === native), false, "a $490 graduate is dust");
+    assert.equal(under.total, page.total - 1);
+    await atPrice("0.1");
     // The curve coin's card: its launch page, age, holders and top 10 against live supply.
     assert.deepEqual([coin.launch_id, coin.launched_ms, coin.holders], [launch, now - 3 * DAY, 7]);
     assert.deepEqual(coin.top_holders.holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : "wallet", holder.share_bps]), [["wallet", 2500], ["jules", 500]]);
@@ -2422,6 +3069,49 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     const fromFacts = await ok<HomeCoinsPage>(await fromInstance()("?stage=almost&sort=progress&curve=1&limit=49"), "home-coins-page");
     assert.deepEqual(fromFacts, cached, "a second instance uses the cached curve and its original activity");
   }));
+
+test("Top 25 rides trader stats only with top25=1, from the 25 largest holders, under its own cache key", { skip }, () =>
+  withFixture(async ({ admin, coins, discover, now }) => {
+    const curve = hex("c250");
+    const tops = coinOf(hex("c25"), "TOPS");
+    await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'TOPS','TOPS',9), ($2,'USD Coin','USDC',6)", [tops, QUOTE]);
+    await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
+      VALUES ($1,'blast_curve',$2,$3,'live',41000,$4,'5600000000',$5)`, [`blast_curve:${curve}`, tops, QUOTE, now - DAY, { graduation_target: "8000000000" }]);
+    // 1,000 tokens live; the launcher holds none.
+    await admin.query("INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0) VALUES ($1,9,$2,$2,'{}',$3,41000,$4,1000000000000,0)",
+      [tops, W.anon, `blast_curve:${curve}`, now - DAY]);
+    // 30 wallets holding 30, 29, ..., 1 tokens, and the curve's unsold coins, never a holder.
+    await seedChainRead(admin, {
+      activity: [activity("trade_buy", W.jules, null, now - 2 * MINUTE, { checkpoint: 49998, coin_type: tops, coin_amount: "1000000000", quote_amount: "5000000", usd_value: "5" })],
+      coin_balances: [
+        ...Array.from({ length: 30 }, (_, i) => ({ coin_type: tops, owner: hex(`d${(i + 1).toString(16).padStart(3, "0")}`), balance: `${30 - i}000000000`, updated_checkpoint: 45_000 })),
+        { coin_type: tops, owner: curve, balance: "500000000000", updated_checkpoint: 45_000 },
+      ],
+    });
+    const query = "?stage=almost&sort=progress&curve=1&trader_stats=1&limit=50";
+    const statsOf = async (response: Promise<Response>) => (await ok<HomeCoinsPage>(await response, "home-coins-page")).coins.find((coin) => coin.symbol === "TOPS")?.trader_stats;
+    // Top 10: 30 down to 21, 255 of 1,000. Top 25: 30 down to 6, 450 of 1,000. Without top25=1 the stats keep their old shape.
+    const plain = await statsOf(discover(query));
+    // The fixture ships blast-infra's service list, so Top 10 says it leaves those wallets out.
+    assert.deepEqual(plain, { top10_bps: 2_550, dev: { bps: 0, sold: false }, net_usd: "5.00", net_as_of_ms: plain?.net_as_of_ms, top10_excludes_services: true });
+    assert.equal(plain && "top25_bps" in plain, false, "a tab that did not ask keeps its strict shape");
+    // Both reads are cached (this process and the fleet): each answer keeps its own entry, in either order.
+    assert.deepEqual(await statsOf(discover(`${query}&top25=1`)), { ...plain, top25_bps: 4_500 }, "Top 25 asked for, Top 10 unchanged");
+    assert.deepEqual(await statsOf(discover(query)), plain, "the Top 25 answer never reaches a reader that did not ask");
+    assert.equal((await statsOf(discover(`${query.replace("&trader_stats=1", "")}&top25=1`))), undefined, "top25=1 alone carries no stats");
+    // The by-ids read (the Watchlist) takes the same flag, under its own key.
+    const byIds = async (flags: string) => (await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(tops)}&trader_stats=1${flags}`), "home-coins-page")).coins[0]?.trader_stats;
+    assert.equal(await byIds("").then((stats) => stats && "top25_bps" in stats), false);
+    assert.equal((await byIds("&top25=1"))?.top25_bps, 4_500);
+    assert.equal(await byIds("").then((stats) => stats && "top25_bps" in stats), false, "cached apart");
+    // The flag is parsed on every read: a bad value is refused even where no trader stats were asked for.
+    assert.equal((await discover("?stage=almost&sort=progress&curve=1&limit=50&top25=2")).status, 400, "top25=2 without trader_stats=1");
+    assert.equal((await coins(`?presale=${encodeURIComponent(tops)}&top25=2`)).status, 400, "by ids, top25=2 without trader_stats=1");
+    for (const bad of ["top25=0", "top25=true", "top25=1&top25=1"]) {
+      assert.equal((await discover(`${query}&${bad}`)).status, 400, bad);
+      assert.equal((await coins(`?presale=${encodeURIComponent(tops)}&trader_stats=1&${bad}`)).status, 400, bad);
+    }
+  }, { cached: true }));
 
 test("Trending with presales: upcoming, live and ended sales in their bounds, savers counted from verified accounts only", { skip }, () =>
   withFixture(async ({ admin, discover, now, replica }) => {
@@ -2827,8 +3517,108 @@ test("App Home bounds cold filtered builds across thresholds while shared and or
     assert.equal((await read(`${filtered("30")}&live_metrics=1`)).status, 200, "the rejected request is retryable");
   }, { cached: true }));
 
+test("App Home builds of every window together send no more replica reads at once than their limit", { skip, timeout: 60_000 }, () =>
+  withFixture(async ({ replica, appHomeInstance }) => {
+    const peakOf = async (buildReads?: number) => {
+      const seen = { active: 0, peak: 0 };
+      const read = appHomeInstance(() => ({
+        async read(...args) {
+          seen.active += 1;
+          seen.peak = Math.max(seen.peak, seen.active);
+          try {
+            return await replica.read(...args);
+          } finally {
+            seen.active -= 1;
+          }
+        },
+      }), buildReads);
+      // As the lanes publisher does.
+      const pages = await Promise.all(HOME_WINDOWS.map((window) => read(`?window=${window}`)));
+      assert.deepEqual(pages.map((page) => page.status), HOME_WINDOWS.map(() => 200));
+      return seen.peak;
+    };
+    assert.equal(await peakOf(2), 2);
+    assert.ok(await peakOf() > 2, "without a limit the windows send more at once");
+  }));
+
+test("a visitor's read gets a connection while builds of every window wait on the database", { skip, timeout: 60_000 }, () =>
+  withFixture(async ({ admin, replicaPool, appHomeInstance }) => {
+    const pool = createPool(replicaPool.options.connectionString!, { max: 3, connectionTimeoutMillis: 2_000 });
+    const lock = await admin.connect();
+    try {
+      const database = autocommitReader(pool, "social");
+      const read = appHomeInstance(() => database, 2);
+      await lock.query("BEGIN");
+      await lock.query("LOCK TABLE blast_infra_fixture.activity IN ACCESS EXCLUSIVE MODE");
+      const builds = Promise.all(HOME_WINDOWS.map((window) => read(`?window=${window}`)));
+      const blocked = () => admin.query<{ count: number }>("SELECT count(*)::int AS count FROM pg_locks WHERE NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())");
+      while ((await blocked()).rows[0]!.count < 2) await sleep(10);
+      assert.deepEqual((await database.read("SELECT 1 AS up")).rows, [{ up: 1 }]);
+      await lock.query("COMMIT");
+      assert.deepEqual((await builds).map((page) => page.status), HOME_WINDOWS.map(() => 200));
+    } finally {
+      await lock.query("ROLLBACK").catch(() => {});
+      lock.release();
+      await pool.end();
+    }
+  }));
+
+test("Recorded high uses the exact coin's historical USD caps and discloses gaps", { skip }, () =>
+  withFixture(async ({ admin, coins, now }) => {
+    const orbit = coinOf(P.orbit, "ORBIT");
+    const path = `?presale=${P.orbit}&mobile_market=1&live_metrics=1`;
+    const read = async (tail = "&recorded_high=1") => (await ok<HomeCoinsByIds>(await coins(path + tail), "home-coins-page")).coins[0]?.recorded_high;
+    assert.equal(await read(), undefined);
+    await admin.query("UPDATE blast_infra_fixture.activity SET market_cap_usd = CASE WHEN coin_type = $1 THEN 45000.5 ELSE 999999 END WHERE kind = 'trade_sell'", [orbit]);
+    const high = await read();
+    assert.deepEqual(high, { usd: "45000.5", at_ms: now - 9 * MINUTE, all_stamped: false });
+    assert.equal(await read(""), undefined);
+    assert.equal(await read("&recorded_high=1&presale=" + P.eman), undefined);
+    await admin.query("UPDATE blast_infra_fixture.activity SET market_cap_usd = 20000 WHERE coin_type = $1 AND kind = 'trade_buy'", [orbit]);
+    await admin.query("UPDATE blast_infra_fixture.prices SET usd_price = 17 WHERE coin_type = $1", [QUOTE]);
+    assert.deepEqual(await read(), { ...high, all_stamped: true });
+    await admin.query("UPDATE blast_infra_fixture.activity SET market_cap_usd = 999999, checkpoint = checkpoint + 900000 WHERE coin_type = $1 AND kind = 'trade_sell'", [orbit]);
+    assert.equal((await read())?.usd, "20000");
+    // The full page is still a complete history. One extra row makes its high ambiguous.
+    const fillTo = async (rows: number) => admin.query(`INSERT INTO blast_infra_fixture.activity
+      (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,coin_type,quote_type,quote_amount,coin_amount,market_cap_usd)
+      SELECT 1,100000+n,0,0,$2,'older-'||n,'trade_buy','market',$3,$3,$1,$4,1,1,500
+      FROM generate_series((SELECT count(*) FROM blast_infra_fixture.activity WHERE coin_type=$1 AND timestamp_ms <= $5) + 1, $6::bigint) n`,
+    [orbit, now - 60 * DAY, hex("a11"), QUOTE, now, rows]);
+    await fillTo(10_000);
+    assert.equal((await read())?.usd, "20000");
+    await fillTo(10_001);
+    assert.equal(await read(), undefined);
+  }));
+
+test("Home live metrics value the standalone JOEY vault by exact coin type", { skip }, () =>
+  withFixture(async ({ admin, coins, now }) => {
+    const joey = "0xbcd73dc8d774982c2da4e07cd1c6803ec29e128821d1ade9e9a7ce4975b44944::joey::JOEY";
+    const bcat = "0x2d540c00977909b5481b33d014cd6c5b683015cdfa0b2ed19efe20f8b803b46c::bcat::BCAT";
+    await admin.query(`INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals)
+      VALUES ($1,'Sui','SUI',9), ($2,'JOEY','JOEY',9), ($3,'BCAT','BCAT',6)`, [SUI, joey, bcat]);
+    await admin.query(`INSERT INTO blast_infra_fixture.vaults
+      (vault_id,origin_kind,origin_id,meme_type,venue_type,venue,pool_id,quote_type,created_checkpoint,created_tx_slot)
+      VALUES ($1,'launch',$1,$2,$3,'cetus',$1,$4,40000,0), ($5,'launch',$5,$6,$7,'bluefin',$5,$4,40000,0)`,
+    [hex("c001"), joey, `${hex("c")}::cetus::Venue`, SUI, hex("b001"), bcat, `${hex("b")}::bluefin::Venue`]);
+
+    await seedChainRead(admin, { prices: [{ coin_type: joey, usd_price: "0.01", as_of_ms: now - 10_000, source: "pool" }] });
+    const reservesAt = now - MINUTE;
+    await admin.query(`INSERT INTO blast_infra_fixture.pool_reserves
+      (coin_type, quote_type, presale_id, pool_id, venue, coin_reserve, quote_reserve, checkpoint, timestamp_ms)
+      VALUES ($1, $2, $3, $3, 'cetus', '100000000000', '2000000000', 49990, $4)`,
+    [joey, SUI, hex("c001"), reservesAt]);
+    const path = `?presale=${encodeURIComponent(joey)}&mobile_market=1&live_metrics=1`;
+    const read = async () => (await ok<HomeCoinsByIds>(await coins(path), "home-coins-page")).coins[0];
+    const row = await read();
+    assert.equal(row?.presale_id, null);
+    assert.deepEqual(row?.pool_liquidity, { chain: "sui", pool_key: `cetus:${hex("c001")}`, usd: "8", reserves_as_of_ms: reservesAt });
+    await admin.query("UPDATE blast_infra_fixture.pool_reserves SET checkpoint = 999999 WHERE coin_type = $1", [joey]);
+    assert.equal((await read())?.pool_liquidity, undefined);
+  }));
+
 test("Home live metrics value only the selected indexed DEX pool", { skip }, () =>
-  withFixture(async ({ admin, appHome, now }) => {
+  withFixture(async ({ admin, appHome, coins, now }) => {
     const orbit = coinOf(P.orbit, "ORBIT");
     const eman = coinOf(P.eman, "EMAN");
     const reservesAt = now - MINUTE;
@@ -2840,6 +3630,13 @@ test("Home live metrics value only the selected indexed DEX pool", { skip }, () 
     const page = await ok<AppHome>(await appHome("?window=24h&live_metrics=1"), "app-home");
     const pool = { chain: "sui", pool_key: `cetus:${hex("9001")}`, usd: "90000", reserves_as_of_ms: reservesAt };
     assert.deepEqual(page.columns.graduated.find((row) => row.coin_type === orbit)?.pool_liquidity, pool);
+    const path = `?presale=${P.orbit}&presale=${P.eman}&mobile_market=1`;
+    const byId = async (extra: string) => ok<HomeCoinsByIds>(await coins(path + extra), "home-coins-page");
+    assert.ok((await byId("")).coins.every((coin) => !("pool_liquidity" in coin)));
+    const detail = await byId("&live_metrics=1");
+    assert.deepEqual(detail.coins.find((coin) => coin.coin_type === orbit)?.pool_liquidity, pool);
+    assert.equal(detail.coins.find((coin) => coin.coin_type === eman)?.pool_liquidity, undefined);
+    assert.ok((await byId("")).coins.every((coin) => !("pool_liquidity" in coin)));
     const bluefin = page.columns.graduated.find((row) => row.coin_type === eman);
     assert.equal(bluefin?.venue, "bluefin");
     assert.equal(bluefin?.pool_liquidity, undefined);
@@ -2939,3 +3736,95 @@ test("App Home: HOT marks the coins with attention in the last five minutes, not
     // lane is hot that the verdicts above do not name.
     assert.equal(page.columns.new.filter((coin) => coin.hot).length, 2);
   }));
+
+test("exact pool reads isolate a configured prerelease pair from discovery and list reads", { skip }, () => {
+  const type = exactPool?.coinType ?? (hex("ee51") + "::sample::SAMPLE");
+  const encoded = encodeURIComponent(type);
+  const known = INDEXED_POOL_COINS[0]!.coinType;
+  const atoms = (value: number) => String(BigInt(value) * 10n ** BigInt(exactPool?.decimals ?? 9));
+  let supplyAvailable = true;
+  let primaryActive = true;
+  return withFixture(async ({ admin, coins, discover, holders, now }) => {
+    await seedChainRead(admin, { prices: [{ coin_type: type, usd_price: "99", as_of_ms: now, source: "pool" }] });
+    const page = await ok<HomeCoinsPage>(await discover("?limit=50"), "home-coins-page");
+    assert.ok(!page.coins.some((coin) => coin.coin_type === type));
+    const list = await ok<HomeCoinsByIds>(await coins(`?presale=${encoded}&presale=${encodeURIComponent(known)}`), "home-coins-page");
+    assert.deepEqual(list.coins.map((row) => row.coin_type), [known]);
+    const read = () => coins(`?presale=${encoded}&mobile_market=1&live_inputs=1&rolling_change=1&dex_volume=1&curve=1&dex_swaps=1&dex_sides=1&dex_hour=1&live_metrics=1&trader_stats=1&top25=1`);
+    const owners = () => holders(`?coin=${encoded}&limit=10`);
+    const single = await ok<HomeCoinsByIds>(await read(), "home-coins-page");
+    if (!exactPool) {
+      assert.deepEqual(single.coins, []);
+      assert.equal((await owners()).status, 404);
+      return;
+    }
+    const [row] = single.coins;
+    assert.equal(row?.coin_type, type);
+    assert.equal(row.symbol, exactPool.symbol);
+    assert.equal(row.venue, "cetus");
+    assert.equal(row.holders, null);
+    assert.equal(row.price_usd, "0.001");
+    assert.equal(row.price_as_of_ms, now - MINUTE);
+    assert.equal(row.tradable, true);
+    assert.equal(row.live_inputs?.circulating_supply, atoms(15));
+    assert.equal(row.mobile_market?.market_cap_usd, "0.02");
+    await seedChainRead(admin, {
+      coin_balances: [
+        { coin_type: type, owner: W.anon, balance: atoms(3), updated_checkpoint: 45_000 },
+        { coin_type: type, owner: exactPool.poolKey.split(":")[1]!, balance: atoms(9), updated_checkpoint: 45_000 },
+      ],
+    });
+    const data = await ok<HomeHoldersPage>(await owners(), "home-holders-page", "public, s-maxage=10");
+    assert.deepEqual(data.holders.map((h) => [h.balance, h.share_bps]), [[atoms(3), 2000]]);
+    assert.equal(data.price_usd, row.price_usd);
+    assert.equal(data.price_as_of_ms, row.price_as_of_ms);
+    supplyAvailable = false;
+    const missing = await ok<HomeCoinsByIds>(await read(), "home-coins-page");
+    assert.equal(missing.coins[0]?.mobile_market?.market_cap_usd, null);
+    primaryActive = false;
+    const inactive = (await ok<HomeCoinsByIds>(await read(), "home-coins-page")).coins[0]!;
+    assert.equal(inactive.price_usd, null);
+    assert.equal(inactive.price_as_of_ms, null);
+    assert.equal(inactive.fdv_usd, null);
+    assert.equal(inactive.mobile_market?.market_cap_usd, null);
+    assert.equal(inactive.tradable, false);
+    const unpriced = await ok<HomeHoldersPage>(await owners(), "home-holders-page", "public, s-maxage=10");
+    assert.equal(unpriced.price_usd, null);
+    assert.equal(unpriced.holders[0]?.value_usd, null);
+  }, { trackedPoolMarket: async (now) => primaryActive ? ({
+    [type]: { price: { priceUsd: "0.001", asOfMs: now - MINUTE },
+      ...(supplyAvailable && { totalSupplyAtoms: atoms(20), circulatingSupplyAtoms: atoms(15) }) },
+  }) : {} });
+});
+
+test("preview markets use the cached primary mark against historical USD only on exact reads", { skip }, () => {
+  const previews = marketPools.filter(coin => "preview" in coin && "symbol" in coin);
+  const types = previews.length ? previews.map(coin => coin.coinType) : [hex("ee52") + "::preview::PREVIEW"];
+  return withFixture(async ({ admin, coins, discover, now }) => {
+    const at = now - DAY - MINUTE;
+    await seedChainRead(admin, {
+      price_history: types.map(coin_type => ({
+        coin_type, resolution: "5m" as const, bucket_ms: Math.floor(at / (5 * MINUTE)) * 5 * MINUTE,
+        usd_price: "0.002", as_of_ms: at, source: "pyth" as const,
+      })),
+    });
+    const page = await ok<HomeCoinsPage>(await discover("?limit=50"), "home-coins-page");
+    assert.ok(!page.coins.some(coin => types.includes(coin.coin_type)));
+    for (const type of types) {
+      const path = `?presale=${encodeURIComponent(type)}&mobile_market=1&live_inputs=1&rolling_change=1&holder_limit=1&by_coin=1&visibility=1`;
+      const single = await ok<HomeCoinsByIds>(await coins(path), "home-coins-page");
+      if (previews.length) {
+        const row = single.coins[0]!;
+        assert.equal(row.coin_type, type);
+        assert.equal(row.price_usd, "0.001");
+        assert.equal(row.change_24h_bps, -5000);
+        assert.equal(row.change_24h_from_ms, undefined);
+      } else {
+        assert.deepEqual(single.missing, [type]);
+      }
+      const mixed = await ok<HomeCoinsByIds>(await coins(path + "&presale=" + P.orbit), "home-coins-page");
+      assert.deepEqual(mixed.missing, [type]);
+    }
+  }, { cached: true, trackedPoolMarket: async now => Object.fromEntries(types.map(type =>
+    [type, { price: { priceUsd: "0.001", asOfMs: now - MINUTE } }])) });
+});

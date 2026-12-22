@@ -7,10 +7,12 @@ import { SWAP_CONTEXT, SWAP_OUTPUT } from "../sponsor/cetus-router.ts";
 import type { FrontendFeePolicy } from "./contracts.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 
-const CETUS_CONFIRM_EVENTS = new Set([
-  "0xffd4058af7d6f6d66c335930cced8c91e38ec943e2392232aee27e8127e684e9::router::ConfirmSwapEventV3",
-  "0x33ec64e9bb369bf045ddc198c81adbf2acab424da37465d95296ee02045d2b17::router::ConfirmSwapEvent",
-]);
+export const CETUS_CONFIRM_EVENTS = {
+  v3: "0xffd4058af7d6f6d66c335930cced8c91e38ec943e2392232aee27e8127e684e9::router::ConfirmSwapEventV3",
+  original: "0x33ec64e9bb369bf045ddc198c81adbf2acab424da37465d95296ee02045d2b17::router::ConfirmSwapEvent",
+} as const;
+
+const confirmationTypes = new Set<string>(Object.values(CETUS_CONFIRM_EVENTS));
 
 const ZERO_FEE_RATE = bcs.u32().serialize(0).toBase64();
 
@@ -36,7 +38,7 @@ export function readCetusFee(
   json: unknown,
   policy: FrontendFeePolicy,
 ): FrontendFee | null {
-  if (!CETUS_CONFIRM_EVENTS.has(type)) {
+  if (!confirmationTypes.has(type)) {
     if (policy.cetus_packages.includes(emitter) && type.includes("::router::ConfirmSwapEvent")) {
       throw new Error("Unsupported Cetus fee receipt version");
     }
