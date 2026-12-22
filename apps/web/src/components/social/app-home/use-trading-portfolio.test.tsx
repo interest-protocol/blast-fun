@@ -50,12 +50,14 @@ test("a signer the account does not list: background rechecks keep it steady; th
   const other = `0x${"b0b".padEnd(64, "0")}`;
   let signer = other;
   let down = false;
+  let refusal = 0;
   let gate: PromiseWithResolvers<void> | null = null;
   let accountRefreshes = 0;
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
     if (String(url) !== "/api/social/me/wallet?identity=1") return Response.json({});
     await gate?.promise;
-    if (down) return Response.json({ error: "unavailable" }, { status: 503 });
+    if (down) throw new TypeError("Failed to fetch");
+    if (refusal) return Response.json({ error: { code: "refused", message: "No." } }, { status: refusal });
     return Response.json({ ...fixtureWallet("sponsored"), address: signer, coins: null });
   });
   const account = { account_id: "acct", wallets: [{ kind: "embedded", address: listed }, { kind: "external", address: `0x${"e".repeat(64)}` }] };
@@ -135,6 +137,22 @@ test("a signer the account does not list: background rechecks keep it steady; th
   await settled(() => latest.seen?.address === listed, "the next tap buys with the listed signer");
   assert.equal(latest.seen?.unavailable, false);
   assert.equal(latest.seen?.reconnected, false);
+
+  // A recheck that cannot be answered keeps the wallet; one the server refuses clears it for good.
+  const recheck = async () => {
+    await act(async () => client.refetchQueries());
+    await settle();
+    return latest.seen?.address;
+  };
+  refusal = 429;
+  assert.equal(await recheck(), listed, "a busy server never empties the header");
+  down = true;
+  assert.equal(await recheck(), listed, "nor does a dropped connection");
+  down = false;
+  refusal = 403;
+  assert.equal(await recheck(), undefined, "a refused signer clears");
+  down = true;
+  assert.equal(await recheck(), undefined, "and a later drop does not bring it back");
 });
 
 for (const [name, wallets, identity] of [
