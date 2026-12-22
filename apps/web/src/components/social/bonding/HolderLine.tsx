@@ -182,7 +182,7 @@ function useAccountPosition(coinType: string, holding: HeldBalance | null, getAc
   return { asset, pending, failed: isError };
 }
 
-type PositionQuery = Parameters<typeof pollInterval>[1] & Readonly<{ state: Readonly<{ data?: SocialPortfolioPosition }> }>;
+type PositionQuery = Parameters<typeof pollInterval>[1] & Parameters<typeof recheckFailed>[0] & Readonly<{ state: Readonly<{ data?: SocialPortfolioPosition }> }>;
 
 /** A wallet still syncing or delayed has no cost basis to trust yet: read again until it is ready, at the portfolio's pace.
  * A viewer whose rail and index both say none has nothing to wait for; tokens a later sync finds show on the next read. */

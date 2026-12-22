@@ -98,7 +98,7 @@ test("Launch uses the menu session for a creator with both an embedded wallet an
     launchStore.set({ version: 1, logoUrl: "https://example.com/logo.png", draft: { ...draft, name: "Test launch", symbol: "FF", graduation_target: 759, virtual_quote: 268 } });
     await settleQueries(client);
     const key = walletCoinBalanceQuery(slush, CREATE_SUI_QUOTE_TYPE, async () => null).queryKey;
-    client.setQueryData(key, { atoms: 5_000_000_000n, asOfMs: 1 }, { updatedAt: 1 });
+    client.setQueryData(key, { atoms: 5_000_000_000n, asOfMs: 1, revision: 0 }, { updatedAt: 1 });
     balance = "1436236979";
     launchPublishAction.get()!();
     assert.equal(launchStore.get().sheetOpen, true);

@@ -355,13 +355,13 @@ test("a trade still on its way is looked for until it settles, with nothing on s
   const shared = tradeCheck(client, pending.digest!, () => { told += 1; });
   assert.deepEqual(await Promise.all([shared(), shared()]), ["confirmed", "confirmed"]);
   assert.deepEqual([looks, told], [4, 1]);
-  // It gives up after some ten minutes of looks, and at once when another account signs in.
+  // It goes on for as long as the same account is there, less and less often.
+  const waits: unknown[] = [];
+  t.mock.method(globalThis, "setTimeout", (run: () => void, wait: number) => { waits.push(wait); setImmediate(run); });
   let asked = 0;
-  const pendingCheck = async () => { asked += 1; return "pending" as const; };
-  await followTrade(pendingCheck, () => true);
-  assert.equal(asked, 15);
-  await followTrade(pendingCheck, () => false);
-  assert.equal(asked, 15);
+  await followTrade(async () => { asked += 1; throw new TypeError("Failed to fetch"); }, () => waits.length <= 2_000);
+  assert.equal(asked, 2_000);
+  assert.deepEqual([...waits.slice(0, 9), waits.at(-1)], [2_000, 4_000, 8_000, 16_000, 32_000, 64_000, 128_000, 256_000, 300_000, 300_000]);
 });
 
 test("a swap reported as expired after it was sent is refused, and still followed: it may have gone through", async () => {

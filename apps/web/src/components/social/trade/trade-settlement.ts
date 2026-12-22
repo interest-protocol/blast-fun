@@ -26,13 +26,17 @@ export function tradeCheck(client: ClientWithCoreApi, digest: string, moved: () 
   });
 }
 
-/** The waits between looks at a sent trade: close together for a minute, then ten more a minute apart, for a connection that was gone that long. */
-const FOLLOW_MS = [2_000, 4_000, 8_000, 16_000, 30_000, ...Array<number>(10).fill(60_000)];
+/** The first wait between looks at a sent trade. Each one is twice the last, up to `FOLLOW_MAX_MS`. */
+const FOLLOW_MS = 2_000;
+const FOLLOW_MAX_MS = 5 * 60_000;
 
-/** Looks for a sent trade until it settles, whatever is on screen: its form may be closed long before. */
+/**
+ * Looks for a sent trade until it settles, whatever is on screen: its form may be closed long before. It never gives up
+ * while `wanted`: a lost connection and a trade that is not coming look the same from here, and by then a look is rare.
+ */
 export async function followTrade(check: () => Promise<TradeSettlement>, wanted: () => boolean): Promise<void> {
-  for (const wait of FOLLOW_MS) {
-    await new Promise((resolve) => setTimeout(resolve, wait));
+  for (let look = 0; ; look += 1) {
+    await new Promise((resolve) => setTimeout(resolve, Math.min(FOLLOW_MS * 2 ** look, FOLLOW_MAX_MS)));
     if (!wanted()) return;
     const now = await check().catch(() => "pending" as const);
     if (now !== "pending") return;

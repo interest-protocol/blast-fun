@@ -146,7 +146,7 @@ export function CurveTradeProvider({
   const [confirmationToasts] = useState(() => new Map<string, ReturnType<typeof captureToast>>());
   // `launch`: the coin as last read. A later read that fails says nothing new about which coins to count.
   const [{ curve, generation: curveGeneration, launch }, setCurveRead] = useState<Readonly<{
-    curve: CurveTradeSession["curve"]; generation: number; launch: CurveTradeQuote["launch"] | null;
+    curve: CurveTradeSession["curve"]; generation: number; launch: Extract<CurveRead, { status: "ok" }>["curve"]["launch"] | null;
   }>>({
     curve: initialCurve ?? { status: "reading" },
     generation: 0,
