@@ -70,6 +70,11 @@ function listedPayments(links: CoinLinks) {
   return answer;
 }
 
+/** Whether this answer alone names a wallet: a mapped one, or one that paid or was paid by them. */
+export function namesWallet(links: CoinLinks, address: string) {
+  return links.holders.some(holder => holder.address === address) || listedPayments(links).known.places.has(address);
+}
+
 /** A group's or tie's payment, marked when it was also the receiver's first funding, as the wallet's own trail reads it. */
 export function withFunding(links: CoinLinks, row: Flow): Flow {
   const firstFunding = sends(row) ? listedPayments(links).funding.get(flowKey(row)) : undefined;

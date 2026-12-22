@@ -1,43 +1,39 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { RangeSlider } from "#web/components/blast-ui/kit/RangeSlider.tsx";
 import { dayLabel, type MapDays } from "./map-days.ts";
+import type { DayPick } from "./use-day-pick.ts";
 import styles from "./MapDay.module.css";
 
-/** A drag passes many days; only the one it rests on is read. */
-const REST_MS = 200;
-
 /** Picks the day the map shows, from the coin's first day to now. */
-export function MapDay({ first, last, day, choose, failed, retry, focused, onFocused }: Omit<MapDays, "links"> & Readonly<{
-  /** Whether the slider had focus, kept by a screen that can swap the view it sits in. */
-  focused?: boolean; onFocused?: (focused: boolean) => void;
-}>) {
+export function MapDay({ first, last, day, failed, retry, pick }: Pick<MapDays, "first" | "last" | "day" | "failed" | "retry"> & Readonly<{ pick: DayPick }>) {
   const now = last + 1;
-  const [held, hold] = useState<number | null>(null);
-  const at = held ?? day ?? now;
+  const { held, focused, hold, press, focus, release } = pick;
+  const at = (held ? held.day : day) ?? now;
   const label = dayLabel(at, now);
-  const release = (next: number | null) => {
-    hold(null);
-    choose(next);
-  };
-  const settle = useEffectEvent((next: number) => release(next === now ? null : next));
-  useEffect(() => {
-    if (held === null) return;
-    const timer = setTimeout(settle, REST_MS, held);
-    return () => clearTimeout(timer);
-  }, [held]);
   const row = useRef<HTMLDivElement>(null);
+  const focusSlider = () => row.current?.querySelector("input")?.focus({ preventScroll: true });
+  // A view that took another's place while the slider had focus keeps the keyboard where it was.
   const refocus = useEffectEvent(() => {
-    if (focused) row.current?.querySelector("input")?.focus({ preventScroll: true });
+    if (focused) focusSlider();
   });
   useEffect(() => refocus(), []);
+  const again = () => {
+    // The button leaves with the note, so focus goes on to the slider.
+    focusSlider();
+    retry();
+  };
   return <div ref={row} className={styles.row}>
-    {failed && held === null && <p role="alert" className={styles.failed}>{label} couldn’t load <KitButton size="sm" variant="line" onClick={retry}>Retry</KitButton></p>}
+    {failed && held === null && <p role="alert" className={styles.failed}>{label} couldn’t load <KitButton size="sm" variant="line" onClick={again}>Retry</KitButton></p>}
     <span className={styles.label} title={at === now ? undefined : `The end of ${label}, UTC`}>{at === now ? "Past days" : label}</span>
-    <RangeSlider aria-label="Map date" aria-valuetext={at === now ? "Now" : label} min={first} max={now} step={1} value={at}
-      onFocus={() => onFocused?.(true)} onBlur={() => onFocused?.(false)} onChange={event => hold(Number(event.target.value))} />
+    <RangeSlider aria-label="Map date" aria-valuetext={at === now ? "Now" : `End of ${label}, UTC`} min={first} max={now} step={1} value={at}
+      onFocus={() => focus(true)} onBlur={() => focus(false)} onPointerDown={() => press(true)}
+      onChange={event => {
+        const next = Number(event.target.value);
+        hold({ day: next === now ? null : next });
+      }} />
     <KitButton variant={at === now ? "text" : "line"} size="sm" aria-pressed={at === now} onClick={() => release(null)}>Now</KitButton>
   </div>;
 }

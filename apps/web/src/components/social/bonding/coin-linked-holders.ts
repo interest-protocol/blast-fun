@@ -9,7 +9,7 @@ import type { RoutedRead } from "@blast/core/modules/launchpad-contract/read.ts"
 import type { V1Answer } from "@blast/core/modules/launchpad-contract/v1.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
-import { dayKey, dayNumber, pastDays, type MapDays } from "#web/components/blast-ui/blocks/coin/map-days.ts";
+import { dayKey, dayNumber, pastDays, type DayRange, type MapDays } from "#web/components/blast-ui/blocks/coin/map-days.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
@@ -77,17 +77,19 @@ export function coveredLinks(answer: RoutedRead<V1Answer<CoinLinks>>): CoinLinks
  * live read goes on, so now is there at once on the way back.
  */
 function useMapDays(coinType: string, expected: ExpectedDeployment | null, live: CoinLinks | null, shown: boolean): MapDays | undefined {
-  const [choice, choose] = useState<Readonly<{ coin: string; day: number | null }>>({ coin: coinType, day: null });
-  const range = live && pastDays(live);
-  const day = range && choice.coin === coinType ? choice.day : null;
+  const [choice, setChoice] = useState<Readonly<{ coin: string; day: number; range: DayRange }> | null>(null);
+  const chosen = choice?.coin === coinType ? choice : null;
+  // A live answer from an engine without past maps names no days: a day already chosen keeps the ones it was chosen from.
+  const range = (live && pastDays(live)) ?? chosen?.range ?? null;
+  const day = chosen?.day ?? null;
   const dependencies = useMemo(() => browserMarketDependencies(expected), [expected]);
   const read = useQuery({
     enabled: shown && day !== null,
     queryKey: ["blast", "public", "past-coin-links", expected?.network ?? null, coinType, day] as const,
     queryFn: async () => {
       const links = day === null ? null : coveredLinks(await readCoinLinks(coinType, dependencies, dayKey(day)));
-      // An engine from before past maps answers for now, which must never pass for that day.
-      if (!links || day === null || dayNumber(links.timestampMs) > day) throw new Error("Past map unavailable");
+      // An engine from before past maps names no past and answers for now, which must never pass for that day.
+      if (!links || day === null || links.pastFromMs === null || dayNumber(links.timestampMs) > day) throw new Error("Past map unavailable");
       return links;
     },
     staleTime: Infinity,
@@ -98,8 +100,10 @@ function useMapDays(coinType: string, expected: ExpectedDeployment | null, live:
   }, useAppQueryClient());
   if (!range) return undefined;
   return {
-    ...range, day, choose: next => choose({ coin: coinType, day: next }), links: day === null ? null : read.data ?? null,
-    pending: day !== null && read.isFetching, failed: read.isError && !read.isFetching, retry: () => void read.refetch(),
+    ...range, day, choose: next => setChoice(next === null ? null : { coin: coinType, day: next, range }),
+    // Offline, the read waits: the day before must not stand in for this one meanwhile.
+    links: day === null || read.isPaused ? null : read.data ?? null,
+    pending: day !== null && read.isFetching, failed: read.isPaused || (read.isError && !read.isFetching), retry: () => void read.refetch(),
   };
 }
 

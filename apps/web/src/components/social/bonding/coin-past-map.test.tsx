@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
+import type { ReactElement } from "react";
+import { onlineManager } from "@tanstack/react-query";
 import { readFileSync } from "node:fs";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
+import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
+import { LinkedHolders } from "#web/components/blast-ui/blocks/coin/LinkedHolders.tsx";
 import { HoldersMapSwitch } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
+import { linksFixture } from "#web/components/blast-ui/blocks/coin/linked-holders.example-data.ts";
+import { holderAddress } from "#web/components/blast-ui/blocks/coin/holder-address.ts";
+import type { MapDays } from "#web/components/blast-ui/blocks/coin/map-days.ts";
+import { NO_FILTER } from "#web/components/blast-ui/blocks/coin/map-view.ts";
 
 installTestDom();
 const units = { symbol: "FROGGY", decimals: 6 };
@@ -11,10 +19,10 @@ const DAY_MS = 86_400_000;
 const NOW_MS = Date.UTC(2026, 11, 22, 9);
 
 /** The engine's sample answer as of `at`, with one more holder (`top`) to tell a past day's map apart. */
-function answer(at: number, top?: string) {
+function answer(at: number, top?: string, past = true) {
   const body = JSON.parse(readFileSync(new URL(import.meta.resolve("@blast/core/modules/launchpad-contract/links.fixture.json")), "utf8"));
   body.timestamp_ms = at;
-  body.coverage.past_from_ms = NOW_MS - 10 * DAY_MS;
+  if (past) body.coverage.past_from_ms = NOW_MS - 10 * DAY_MS;
   if (top) {
     body.holders.push({ ...body.holders.at(-1), address: top, balance: "10000000000000", share_bps: "100", cluster: null });
     body.coverage.holders += 1;
@@ -22,26 +30,11 @@ function answer(at: number, top?: string) {
   return body;
 }
 
-test("the slider reads the day it rests on once, says which day shows, and goes back to a live map", async t => {
+async function mount(t: TestContext) {
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
-  const live = answer(NOW_MS);
-  const days: string[] = [];
-  const replies = new Map<string, () => Response>([
-    ["2026-12-15", () => Response.json(answer(Date.UTC(2026, 11, 16) - 300, `0x${"c".repeat(64)}`))],
-    // An engine from before past maps: it ignores the day and answers for now.
-    ["2026-12-14", () => Response.json(live)],
-  ]);
-  t.mock.method(globalThis, "fetch", async (input: string) => {
-    const url = new URL(String(input), "https://blast.test");
-    if (!url.pathname.endsWith("/links")) return Response.json({}, { status: 503 });
-    const day = url.searchParams.get("day");
-    if (day === null) return Response.json(live);
-    days.push(day);
-    return replies.get(day)?.() ?? Response.json({}, { status: 503 });
-  });
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -50,41 +43,149 @@ test("the slider reads the day it rests on once, says which day shows, and goes 
     host.remove();
     client.clear();
   });
+  const slider = () => host.querySelector<HTMLInputElement>('input[type="range"]')!;
+  return {
+    act, client, host, slider, render: (screen: ReactElement) => act(async () => root.render(withQueryClient(client, screen))),
+    /** As the browser reports a move: the thumb's value, whether a finger or a key moved it. */
+    move: (day: number) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider(), String(day));
+      slider().dispatchEvent(new Event("input", { bubbles: true }));
+    }),
+    press: () => act(async () => { slider().dispatchEvent(new Event("pointerdown", { bubbles: true })); }),
+    letGo: () => act(async () => { slider().dispatchEvent(new Event("pointerup", { bubbles: true })); }),
+    click: (name: string) => act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === name || button.ariaLabel === name)!.click()),
+  };
+}
+
+const rest = () => new Promise(resolve => setTimeout(resolve, 300));
+
+test("the slider reads the day a drag lets go on once, says which day shows, and goes back to a live map", async t => {
+  const { act, client, host, slider, render, move, press, letGo, click } = await mount(t);
+  let live = answer(NOW_MS);
+  const days: string[] = [];
+  const replies = new Map<string, () => object>([
+    ["2026-12-15", () => answer(Date.UTC(2026, 11, 16) - 300, `0x${"c".repeat(64)}`)],
+    // Engines from before past maps ignore the day: one is on now, one so far behind that it is still on that day.
+    ["2026-12-14", () => answer(NOW_MS, undefined, false)],
+    ["2026-12-13", () => answer(Date.UTC(2026, 11, 14) - 300, undefined, false)],
+    ["2026-12-16", () => answer(Date.UTC(2026, 11, 17) - 300)],
+  ]);
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    const url = new URL(String(input), "https://blast.test");
+    if (!url.pathname.endsWith("/links")) return Response.json({}, { status: 503 });
+    const day = url.searchParams.get("day");
+    if (day === null) return Response.json(live);
+    days.push(day);
+    return Response.json(replies.get(day)!());
+  });
   function Screen() {
     const read = useCoinLinks(live.coin, null, true, null, true);
     return <HoldersMapSwitch view="map" onView={() => {}} units={units} read={read} activity="Last 24 hours">List</HoldersMapSwitch>;
   }
-  await act(async () => root.render(withQueryClient(client, <Screen />)));
-  const slider = () => host.querySelector<HTMLInputElement>('input[type="range"]')!;
+  await render(<Screen />);
   await waitFor(() => Boolean(slider()), "the slider", 3000);
   const today = Math.floor(NOW_MS / DAY_MS);
   assert.deepEqual([slider().min, slider().max, slider().value, slider().getAttribute("aria-valuetext")], [String(today - 10), String(today), String(today), "Now"]);
-  const drag = (day: number) => act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider(), String(day));
-    slider().dispatchEvent(new Event("input", { bubbles: true }));
-  });
   const age = () => host.querySelector(".updated")?.textContent ?? "";
   const count = () => host.querySelectorAll("circle[data-wallet]").length;
   const drawn = count();
 
-  for (const back of [2, 5, 7]) await drag(today - back);
-  assert.equal(slider().getAttribute("aria-valuetext"), "Dec 15", "it names a day at once");
-  await waitFor(() => age() === "As of Dec 15", "the past map", 3000);
+  await press();
+  for (const back of [2, 5, 7]) await move(today - back);
+  assert.equal(slider().getAttribute("aria-valuetext"), "End of Dec 15, UTC", "it names a day at once");
+  await act(rest);
+  assert.deepEqual(days, [], "a drag still held has chosen nothing");
+  await letGo();
+  await waitFor(() => age() === "As of Dec 15 UTC", "the past map", 3000);
   assert.deepEqual(days, ["2026-12-15"], "the days a drag passed are never read");
   assert.equal(count(), drawn + 1, "that day's own holders");
   assert.ok(host.querySelector("[data-past]"), "what is about now steps aside");
-  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Share or export"]')!.click());
+  await click("Share or export");
   assert.doesNotMatch(document.body.textContent!, /Copy link to this map/, "a link opens the map as it is now");
 
-  await drag(today - 8);
-  await waitFor(() => /Dec 14 couldn’t load/.test(host.textContent!), "a refusal to pass off now as a past day", 3000);
-  assert.match(age(), /^Updated /, "the live map shows, and says so");
+  live = answer(NOW_MS, undefined, false);
+  await act(async () => { await client.refetchQueries({ queryKey: ["blast", "public", "coin-links"] }); });
+  assert.equal(age(), "As of Dec 15 UTC", "a live answer that names no past leaves the chosen day");
+  live = answer(NOW_MS);
+  await act(async () => { await client.refetchQueries({ queryKey: ["blast", "public", "coin-links"] }); });
 
-  const now = [...host.querySelectorAll("button")].find(button => button.textContent === "Now")!;
-  await act(async () => now.click());
+  for (const [back, label] of [[8, "Dec 14"], [9, "Dec 13"]] as const) {
+    await move(today - back);
+    await waitFor(() => host.textContent!.includes(`${label} couldn’t load`), "a refusal to pass off now as a past day", 3000);
+    assert.match(age(), /^Updated /, "the live map shows, and says so");
+  }
+  await click("Retry");
+  assert.equal(document.activeElement, slider(), "the keyboard stays when the button leaves");
+
+  onlineManager.setOnline(false);
+  t.after(() => onlineManager.setOnline(true));
+  await move(today - 7);
+  await waitFor(() => age() === "As of Dec 15 UTC", "a day already read", 3000);
+  await move(today - 6);
+  await waitFor(() => /Dec 16 couldn’t load/.test(host.textContent!), "offline, it says so", 3000);
+  assert.match(age(), /^Updated /, "and never leaves the day before in its place");
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(() => age() === "As of Dec 16 UTC", "it loads once back online", 3000);
+
+  await click("Now");
   assert.equal(slider().value, String(today));
   assert.equal(count(), drawn);
   assert.equal(host.querySelector("[data-past]"), null);
+});
+
+const LAST = Math.floor(NOW_MS / DAY_MS) - 1;
+const member = (n: number) => linksFixture([]).holders[n]!.address;
+const FUNDER = `0x${"f".repeat(64)}`;
+
+/** One group; `funded` once an outside wallet has paid its first member. */
+function grouped(at: number, groups: number[][], funded = false): CoinLinks {
+  const links = linksFixture(groups);
+  const funder = { address: FUNDER, isHolder: false, service: null, coinType: "0x2::sui::SUI", amount: 5_000_000_000n, digest: "11111111111111111111111111111112", checkpoint: 1, timestampMs: at - DAY_MS };
+  return { ...links, timestampMs: at, holders: links.holders.map((holder, index) => index === 1 && funded ? { ...holder, funder } : holder) };
+}
+
+test("a day that lands during a newer drag waits, so the slider stays under the finger and the newer day is the one chosen", async t => {
+  const { act, host, render, move, press, letGo } = await mount(t);
+  const chosen: (number | null)[] = [];
+  const live = grouped(NOW_MS, [[1, 4]]);
+  const screen = (links: CoinLinks | null, last = LAST) => {
+    const days: MapDays = { first: last - 9, last, day: links && LAST - 3, choose: day => chosen.push(day), links, pending: false, failed: false, retry: () => {} };
+    return <LinkedHolders links={links ?? live} units={units} updatedAt={NOW_MS} days={days} initial={{ target: { kind: "group", address: member(1) }, filter: NO_FILTER }} />;
+  };
+  await render(screen(null));
+  assert.ok(host.querySelector(".trailHead"), "the group is open");
+  await press();
+  await move(LAST - 5);
+  await render(screen(grouped((LAST - 2) * DAY_MS - 1, [])));
+  assert.ok(host.querySelector(".trailHead"), "the view holds while the drag does");
+  await letGo();
+  await act(rest);
+  assert.deepEqual(chosen, [LAST - 5]);
+  assert.equal(host.querySelector(".trailHead"), null, "then the day without that group shows the map");
+  assert.match(host.textContent!, /isn’t on this day’s map/);
+
+  await move(LAST + 1);
+  await render(screen(null, LAST + 1));
+  await act(rest);
+  assert.deepEqual(chosen, [LAST - 5, null], "now stays now when a new day starts before it is chosen");
+});
+
+test("a wallet traced from a group is left on a day whose answer does not name it, and is back with one that does", async t => {
+  const { host, render, click } = await mount(t);
+  const live = grouped(NOW_MS, [[1, 4]], true);
+  const past = grouped(LAST * DAY_MS, [[1, 4]]);
+  const screen = (day: number | null) => <LinkedHolders links={day === null ? live : past} units={units} updatedAt={NOW_MS}
+    days={{ first: LAST - 9, last: LAST, day, choose: () => {}, links: day === null ? null : past, pending: false, failed: false, retry: () => {} }}
+    initial={{ target: { kind: "group", address: member(1) }, filter: NO_FILTER }} />;
+  await render(screen(null));
+  await click(`Trace wallet ${holderAddress(FUNDER)} (First funder)`);
+  const back = () => host.querySelector(".trailHead button")!.textContent;
+  assert.match(back()!, /Group 1/);
+  await render(screen(LAST - 1));
+  assert.match(back()!, /Map/, "the group itself");
+  assert.match(host.textContent!, /isn’t on this day’s map/);
+  await render(screen(null));
+  assert.match(back()!, /Group 1/);
 });
 
 test("a coin with no past maps has no slider", async () => {
