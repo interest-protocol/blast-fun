@@ -155,8 +155,11 @@ export type MarketUpstream = Readonly<{
   origin: string;
   fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   visible?: (url: URL) => Promise<boolean>;
-  /** Already bounded text, avoiding a synthetic Response stream on cache hits. `at`: the checkpoint a hint's read must reach. */
-  readText?: (input: RequestInfo | URL, init?: RequestInit, at?: number) => Promise<MarketTextResponse>;
+  /**
+   * Already bounded text, avoiding a synthetic Response stream on cache hits. `at`: the checkpoint a hint's read must
+   * reach. `answers`: whether a 200's body is what was asked; one that is not is never kept.
+   */
+  readText?: (input: RequestInfo | URL, init?: RequestInit, at?: number, answers?: (body: unknown) => boolean) => Promise<MarketTextResponse>;
 }>;
 
 export type MarketRoutesDependencies = Readonly<{
@@ -376,12 +379,17 @@ function endOfDay(day: string): number {
   return end;
 }
 
-/** Whether a map is the one as of `atMs`. An engine from before past maps ignores the time, names no past and answers for now. */
-function mappedAt(body: unknown, atMs: number): boolean {
-  const map = body as { timestamp_ms?: unknown; coverage?: { past_from_ms?: unknown } } | null;
-  const from = map?.coverage?.past_from_ms;
-  const mapped = map?.timestamp_ms;
-  return typeof from === "number" && typeof mapped === "number" && from <= atMs && mapped <= atMs;
+/**
+ * What a map as of `atMs` says of itself: every balance change is kept from before then, its last checkpoint is not after
+ * then, and the engine had read past then. One from before past maps ignores the time, names no past and answers for now.
+ */
+function mapAsOf(atMs: number) {
+  const before = z.number().int().nonnegative().max(atMs);
+  return z.object({
+    timestamp_ms: before,
+    coverage: z.object({ balance_history: z.literal("full"), past_from_ms: before }),
+    provenance: z.object({ timestamp_ms: z.number().min(atMs) }),
+  });
 }
 
 /** A coin's linked holders, now or as they were when `day` ended. */
@@ -395,7 +403,7 @@ function linksRoute(coinType: string, params: URLSearchParams): Matched {
       return marketLinksPath(coinType, atMs);
     },
     cache: () => (atMs === undefined ? LINKS_CACHE_CONTROL : PAST_LINKS_CACHE_CONTROL),
-    answers: (body) => atMs === undefined || mappedAt(body, atMs),
+    answers: (body) => atMs === undefined || mapAsOf(atMs).safeParse(body).success,
   };
 }
 
@@ -556,7 +564,7 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
         signal: AbortSignal.timeout(timeoutMs),
       };
       ({ status, text } = await visibleMarketPage(route, input, async (url) => {
-        if (upstream.readText) return upstream.readText(url, init, at?.());
+        if (upstream.readText) return upstream.readText(url, init, at?.(), answers);
         const response = await upstream.fetch(url, init);
         const bounded = await readBoundedText(response, MARKET_BODY_LIMIT_BYTES);
         if (bounded === null) throw new RangeError("Market body exceeds the read limit");

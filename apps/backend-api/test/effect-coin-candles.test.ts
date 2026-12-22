@@ -365,7 +365,7 @@ for (const [path, upstreamPath, bucket, cache] of MARKET_READS) {
   const label = path.replace(/=[^&]+/g, "=fixture");
   // A past day is relayed only when the answer says it is from then.
   const body = path.includes("links?day=")
-    ? JSON.stringify({ timestamp_ms: 1794355199000, coverage: { past_from_ms: 0 } })
+    ? JSON.stringify({ timestamp_ms: 1794355199000, coverage: { balance_history: "full", past_from_ms: 0 }, provenance: { timestamp_ms: 1794355200000 } })
     : CANDLE_BODY;
   test(`Effect relays the admitted market read ${label}`, async () => {
     const runtime = createEffectHttp({
