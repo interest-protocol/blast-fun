@@ -9,14 +9,15 @@ import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-d
 // unless the test lists the holding wallets itself (\`wallets\`), as the route does: positive balances only.
 const viewer = "export const useSocialViewer = () => globalThis.viewer;";
 const queries = `export { walletIdentityQuery, walletIdentityScope } from ${JSON.stringify(new URL("../queries.ts", import.meta.url).href)};
+import { readPastOwnChange } from ${JSON.stringify(new URL("../../../lib/query/invalidate.ts", import.meta.url).href)};
 export function portfolioPositionQuery(token, wallet, coin) {
-  return { queryKey: ["blast", "me", "portfolio", "position", wallet, coin], queryFn: async () => {
+  return { queryKey: ["blast", "me", "portfolio", "position", wallet, coin], queryFn: ({ client }) => readPastOwnChange(client, async () => {
     globalThis.reads += 1;
     const answer = globalThis.pnl instanceof Promise ? await globalThis.pnl : globalThis.pnl;
     if (answer instanceof Error) throw answer;
     const { indexed, owner, others = [], wallets, ...position } = answer;
     return { coin_type: coin, wallets: wallets ?? [{ address: owner ?? wallet, balance: indexed ?? position.balance }, ...others], ...position };
-  } };
+  }) };
 }`;
 registerHooks({ resolve(specifier, context, next) {
   if (specifier === "#web/components/social/SignInGate.tsx" && /\/(bonding\/HolderLine|trade\/held-balance)\.tsx$/.test(context.parentURL ?? "")) {
@@ -485,7 +486,7 @@ test("a position kept in the cache from before the trade is read again when the 
   t.after(() => { world.pnl = before; });
   const { client, container, render } = await mount(true, null, "me", { symbol: "JOEY", memeDecimals: 0 });
   world.pnl = held("1", { basis_usd_exact: "1" });
-  const kept = { ...held("9"), coin_type: RAIL_COIN, wallets: [{ address: `0x${"0".repeat(63)}a`, balance: "10" }] };
+  const kept = { ...held("9"), revision: 0, coin_type: RAIL_COIN, wallets: [{ address: `0x${"0".repeat(63)}a`, balance: "10" }] };
   client.getQueryCache().build(client, { queryKey: ["blast", "me", "portfolio", "position", `0x${"0".repeat(63)}a`, RAIL_COIN], gcTime: 60_000 });
   await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
   // Leaving the page cut the read off and put the old answer back, not marked as old.

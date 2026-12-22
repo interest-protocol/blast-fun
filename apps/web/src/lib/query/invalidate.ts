@@ -3,7 +3,6 @@ import { matchQuery, partialMatchKey, type QueryClient, type QueryFilters, type 
 import { queryKeys } from "./keys";
 
 const balanceRevisions = new WeakMap<QueryClient, number>();
-const balancesChangedAt = new WeakMap<QueryClient, number>();
 const balanceListeners = new WeakMap<QueryClient, Set<() => void>>();
 
 export function walletBalanceRevision(client: QueryClient): number {
@@ -17,21 +16,16 @@ export function onWalletBalanceRevision(client: QueryClient, listener: () => voi
   return () => void listeners.delete(listener);
 }
 
-/** One answer from `read` that no change of the trader's own overtook: an overtaken one may predate the change, so it is read again. */
-export async function readPastOwnChange<T>(client: QueryClient, read: () => Promise<T>): Promise<T> {
+/**
+ * One answer from `read` that no change of the trader's own overtook: an overtaken one may predate the change, so it is
+ * read again. `revision` marks the changes the answer knew of: once it is not the current one, the answer is outdated.
+ */
+export async function readPastOwnChange<T extends object>(client: QueryClient, read: () => Promise<T>): Promise<T & Readonly<{ revision: number }>> {
   while (true) {
     const revision = walletBalanceRevision(client);
     const answer = await read();
-    if (revision === walletBalanceRevision(client)) return answer;
+    if (revision === walletBalanceRevision(client)) return { ...answer, revision };
   }
-}
-
-/**
- * Whether an answer predates the trader's own last change (a trade, a deposit), so it can no longer be true. A screen
- * that asks renders on every change of the read (`notifyOnChangeProps: "all"`): the change itself starts one.
- */
-export function predatesOwnChange(client: QueryClient, read: Readonly<{ dataUpdatedAt: number }>): boolean {
-  return read.dataUpdatedAt <= (balancesChangedAt.get(client) ?? -1);
 }
 
 export type ServerChange =
@@ -136,7 +130,6 @@ export async function invalidateAfter(client: QueryClient, change: ServerChange)
   const keys = keysChangedBy(change);
   if (keys.some((key) => partialMatchKey(key, queryKeys.me.wallet()))) {
     balanceRevisions.set(client, walletBalanceRevision(client) + 1);
-    balancesChangedAt.set(client, Date.now());
     balanceListeners.get(client)?.forEach((listener) => listener());
   }
   await Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey }, { cancelRefetch: false })));

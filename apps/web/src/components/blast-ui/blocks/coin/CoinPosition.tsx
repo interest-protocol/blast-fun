@@ -111,6 +111,11 @@ const READING = {
   tone: undefined,
 } as const;
 
+function PositionHeading({ label, balance }: Readonly<{ label: string; balance: string | null | undefined }>) {
+  return <>{label}
+    {balance !== null && <span className={styles.positionBalance}> {balance ?? <SkeletonText>00.0M COIN</SkeletonText>}</span>}</>;
+}
+
 /**
  * `unknownCost` names why the cost is unknown, when the position says (tokens received by transfer).
  * `pending`: the cost is still being read, so the card draws its place and says nothing about it.
@@ -124,8 +129,7 @@ export function CoinPosition({ line, label, balance, unknownCost, pending = fals
   const phone = usePhoneLayout();
   if (host === undefined) return children;
   if (!host) return null;
-  const heading = <>{phone && label === "Your position" ? "You hold" : label}
-    {balance !== null && <span className={styles.positionBalance}> {balance ?? <SkeletonText>00.0M COIN</SkeletonText>}</span>}</>;
+  const heading = <PositionHeading label={phone && label === "Your position" ? "You hold" : label} balance={balance} />;
   const value = line?.value ?? <SkeletonText>$00.00</SkeletonText>;
   const figures = pending || !line ? READING : line.basis === null ? null : line;
   if (!figures) return createPortal(
