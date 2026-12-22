@@ -279,7 +279,7 @@
   .names { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
   .links { grid-column: 1 / -1; justify-content: space-between; gap: 0; }
   .pair, .buy { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
-  .fields, .feeFields { gap: .875rem; }
+  .fields, .feeFields, .poolFields, .allocationFields { gap: .875rem; }
   .allocationFields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .advBody { margin-inline: 0; }
 }
@@ -311,3 +311,22 @@
 }
 .waitInput { width: 100%; height: 2.75rem; }
 .waitSwitch { width: 3rem; height: 1.75rem; }
+/* The form is a phone screen's only card, so it sits on the page: its fields, lines and Launch end where the title and the tab bar do. */
+@media (max-width: 760px) {
+  [data-blast-ui] .card.card.card:global(.k-card) {
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    outline: none;
+  }
+  /* A row's name and arrow keep that edge too; only its pressed and open tint reaches past it. */
+  .disclosures .advanced .advToggle {
+    inline-size: calc(100% + 1rem);
+    margin-inline: -.5rem;
+    padding-inline: .5rem;
+  }
+  .disclosures .advanced .advToggle:is(:hover, [aria-expanded="true"]) { background: none; }
+  .advanced [data-advanced-panel], .advanced .rowNote { padding-inline: 0; }
+  .advanced [data-advanced-panel]::before { margin-inline: 0; }
+  .pairSheet .picker .pickerList .coin[aria-pressed="true"] { background: var(--home-control-on); }
+}
