@@ -13,7 +13,6 @@ import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.
 import { PositionFigures } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
 import { TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { fetchThesisEligibility, postCoinThesis } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { WHY_TEXT_MESSAGES } from "#web/components/social/post/why-client.ts";
@@ -129,7 +128,7 @@ function Composer({ coinType, position, symbol, text, onText, post, onPosted, on
   return (
     <form className={styles.box} aria-label="Post a thesis" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       <div className={styles.row}>
-        <TextArea aria-describedby={`${hint} ${disclosure}`} aria-invalid={problem || failure ? true : undefined} aria-label="Your thesis" className={clsx(toolbar.field, styles.field)}
+        <TextArea aria-describedby={`${hint} ${disclosure}`} aria-invalid={problem || failure ? true : undefined} aria-label="Your thesis" className={styles.field}
           disabled={write.isPending} maxLength={WHY_MAX_CODE_POINTS * 4} placeholder={`Your thesis on $${symbol}`} resize="none" rows={1} value={text}
           onChange={(event) => { onText(event.target.value); setFailure(null); }}
           onKeyDown={(event) => {

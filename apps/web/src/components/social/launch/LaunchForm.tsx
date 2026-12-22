@@ -264,7 +264,7 @@ export function RecipientRows({ form, list, label, add, color }: Readonly<{ form
 }
 
 /**
- * The curve's raise coin: one dropdown (the presale's `cr-quote` button) whose
+ * The curve's raise coin: one dropdown (the presale's coin field) whose
  * menu lists every coin the deployed launchpad admits, each with its mark,
  * ticker and name, the chosen one checked. A row of seven segments would not
  * fit, and a tab row offers at most three choices.
@@ -281,10 +281,11 @@ function QuoteChoice({ form }: Readonly<{ form: Form }>) {
         trigger={
           <BlastMenuTrigger
             aria-label={`Raise in ${chosen}. Change`}
-            className={cx(createSlots.quote)}
+            aria-describedby="cr-error-quote_type"
+            aria-invalid={shown(form, "quote_type") !== "" || undefined}
             data-f="quote_type"
             disabled={form.rules.quotes.length < 2}
-            render={<DisclosureButton><QuoteMark size={24} symbol={chosen} />{chosen}</DisclosureButton>}
+            render={<DisclosureButton variant="field"><QuoteMark size={24} symbol={chosen} />{chosen}</DisclosureButton>}
           />
         }
       >

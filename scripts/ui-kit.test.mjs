@@ -43,6 +43,19 @@ test('type stays on the scale: sizes, fluid sizes and weights, alone or in the s
   assert.deepEqual(scan('<text fontSize="54" />; const chart = { fontSize: 11 };'), [], 'artwork and chart settings are not text styles');
 });
 
+test('a field takes its box from the kit: no fill, edge or ring of its own on a page', () => {
+  const box = css => scan(css, sheet).filter(({ message }) => message.startsWith('A field draws its own box')).length;
+  assert.equal(box('.why textarea { background: var(--raised); box-shadow: inset 0 0 0 1px var(--hair); }'), 2);
+  assert.equal(box('.name > input:focus { box-shadow: var(--field-focus); }'), 1);
+  assert.equal(box('.pick { background: var(--control-field); box-shadow: var(--control-field-edge); }'), 2);
+  assert.equal(box('.why textarea { box-shadow: 0 0 0 1px var(--hair); }'), 1, 'an offset of 0 is still an edge');
+  assert.equal(box('input.mine:is(:hover, :focus) { border: 1px solid var(--hair); }'), 1);
+  assert.equal(box('.name { background: var(--raised); box-shadow: inset 0 0 0 1px var(--hair); } .name input { background: transparent; }'), 2, 'a box around a see-through input');
+  assert.equal(box('.why textarea { min-height: 3.5rem; background: transparent; border: 0; box-shadow: none; }'), 0);
+  assert.equal(box('.inputs { background: var(--raised); } .a input + span { background: var(--raised); }'), 0);
+  assert.equal(box('.size input[type="range"] { background: var(--track); }'), 0);
+});
+
 test('native controls, copied classes and ARIA stand-ins fail even inside blocks', () => {
   for (const code of [
     '<button />', '<input type="radio" />', '<textarea/>', '<select/>', '<dialog />', '<details><summary>Fees</summary></details>',

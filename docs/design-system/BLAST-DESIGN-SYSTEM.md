@@ -129,7 +129,7 @@ when you change a screen that uses it, move that screen to the kit.
 
 | Older | Use |
 | --- | --- |
-| `TextField`, `FieldGroup` from `blast-ui/TextField.tsx` | `FieldInput`, `FieldBox` |
+| `TextField`, `FieldGroup` from `blast-ui/TextField.tsx` | `FieldInput`, `FieldBox`, which draw the same box |
 | `blast-ui/Sheet.tsx` | `KitSheet` or `KitDialog` |
 | `blast-ui/Popover.tsx` | `KitPopover` |
 | `blast-ui/Segmented.tsx` | `Seg`, or `SegTabs` for panels. `SegmentedLinks` stays for tabs that are links |
@@ -276,8 +276,12 @@ Shared sheet headings use the body UI family at 22px/1.3 with 650 weight,
 display type remains for identity and prominent product figures. Use tonal
 groups for quick-trade holdings and keep each holding’s amounts, PnL and actions
 adjacent. Align PnL labels, amounts and percentages in consistent columns with
-tabular numerals; use shared primary Buy and secondary Sell buttons. Default
-field boundaries must reach 3:1 against their adjoining surfaces before focus. An open
+tabular numerals; use shared primary Buy and secondary Sell buttons. A field
+in a form, a select and a picker that opens from a form (`DisclosureButton
+variant="field"`) share one box: 40px tall, or 44 in a form, with a clear edge that
+reaches 3:1 on the page, a card and the field itself in every theme. A search in a
+toolbar keeps the toolbar's quiet edge. The box is drawn once, in the kit: a page sets a
+field's width, never its fill, edge or ring, and `lint:ui` refuses one that does. An open
 amount has none by design: its label and figure mark it, and its line draws at rest
 under increased contrast.
 Contrast, disabled/busy behavior, keyboard focus and

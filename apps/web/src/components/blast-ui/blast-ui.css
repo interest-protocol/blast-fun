@@ -77,7 +77,7 @@
    * reads by order and label, never by hue.
    */
   --ink-tint-1: #48484d; --ink-tint-2: #9a9aa0; --ink-tint-3: #c2c2c8;
-  --on-pink: #ffffff; --field: #ffffff; --chip: #f0f0f3;
+  --on-pink: #ffffff; --chip: #f0f0f3;
   --seg-track: #ebebef; --seg-edge: #dadae1; --thumb: #ffffff;
   --toolbar-well: var(--seg-track); --toolbar-hover: #f2f2f6; --toolbar-selected: var(--thumb);
   --scrim: rgba(15, 14, 19, .34); --glass: rgba(244, 243, 247, .8); --glass-card: rgba(255, 255, 255, .82);
@@ -148,7 +148,7 @@
   --c-lane-new: #6fb1ff; --c-lane-mid: #ff80b8; --c-lane-done: #f5c451;
     --series-1: #a998ff; --series-2: #ff4c98; --series-3: #5fd6f2; --series-4: #f4c063; --series-glow: .8;
     --ink-tint-1: #c8c8ce; --ink-tint-2: #6e6e74; --ink-tint-3: #4a4a50;
-    --field: #16161b; --chip: #1d1d23;
+    --chip: #1d1d23;
     --seg-track: #151519; --seg-edge: #26262c; --thumb: #29292f;
     --toolbar-well: #0e0e12; --toolbar-hover: #2a2a31; --toolbar-selected: #303037;
     --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
@@ -188,7 +188,7 @@
   --c-lane-new: #6fb1ff; --c-lane-mid: #ff80b8; --c-lane-done: #f5c451;
   --series-1: #a998ff; --series-2: #ff4c98; --series-3: #5fd6f2; --series-4: #f4c063; --series-glow: .8;
   --ink-tint-1: #c8c8ce; --ink-tint-2: #6e6e74; --ink-tint-3: #4a4a50;
-  --field: #16161b; --chip: #1d1d23;
+  --chip: #1d1d23;
   --seg-track: #151519; --seg-edge: #26262c; --thumb: #29292f;
   --toolbar-well: #0e0e12; --toolbar-hover: #2a2a31; --toolbar-selected: #303037;
   --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
@@ -710,16 +710,19 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --control-shadow:inset 0 0 0 1px var(--control-edge),inset 0 1px 0 var(--control-highlight),0 1px 0.125rem rgba(15,14,19,.05);
   --control-action-inset:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(15,14,19,.06);
   --control-field:var(--raised);
-  --control-field-boundary:#8e8e93;
+  /* A field's edge: 3:1 or more on the page, a card, a track and its own fill, in every palette (theme-roots.test.ts). */
+  --control-field-boundary:color-mix(in srgb, var(--muted) 80%, var(--card));
   --control-field-edge:inset 0 0 0 1px var(--control-field-boundary);
+  --control-field-edge-hover:inset 0 0 0 1px var(--muted);
+  --control-field-wrong:color-mix(in srgb, var(--down) 5%, transparent);
 }
 
 @media (prefers-color-scheme:dark) {
- [data-blast-ui]:not([data-theme="light"]) { --control-action-inset:inset 0 1px 0 rgba(255,255,255,.22); --control-surface:rgba(255,255,255,.06); --control-hover:rgba(255,255,255,.1); --control-edge:rgba(255,255,255,.07); --control-highlight:rgba(255,255,255,.045); --control-field:rgba(255,255,255,.035); --control-field-boundary:#6e6e76; }
+ [data-blast-ui]:not([data-theme="light"]) { --control-action-inset:inset 0 1px 0 rgba(255,255,255,.22); --control-surface:rgba(255,255,255,.06); --control-hover:rgba(255,255,255,.1); --control-edge:rgba(255,255,255,.07); --control-highlight:rgba(255,255,255,.045); --control-field:rgba(255,255,255,.035); --control-field-boundary:color-mix(in srgb, var(--muted) 70%, var(--card)); }
 }
-[data-blast-ui][data-theme="dark"] { --control-action-inset:inset 0 1px 0 rgba(255,255,255,.22); --control-surface:rgba(255,255,255,.06); --control-hover:rgba(255,255,255,.1); --control-edge:rgba(255,255,255,.07); --control-highlight:rgba(255,255,255,.045); --control-field:rgba(255,255,255,.035); --control-field-boundary:#6e6e76; }
+[data-blast-ui][data-theme="dark"] { --control-action-inset:inset 0 1px 0 rgba(255,255,255,.22); --control-surface:rgba(255,255,255,.06); --control-hover:rgba(255,255,255,.1); --control-edge:rgba(255,255,255,.07); --control-highlight:rgba(255,255,255,.045); --control-field:rgba(255,255,255,.035); --control-field-boundary:color-mix(in srgb, var(--muted) 70%, var(--card)); }
 @media (prefers-contrast:more) {
- [data-blast-ui][data-blast-ui] { --control-edge:var(--muted); --control-field-edge:inset 0 0 0 1px var(--muted); }
+ [data-blast-ui][data-blast-ui] { --control-edge:var(--muted); --control-field-edge:inset 0 0 0 1px var(--muted); --control-field-edge-hover:inset 0 0 0 1px var(--ink); }
 }
 
 /* Site and Mission Control tokens. */
@@ -1500,7 +1503,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --tone-hover-a: .04;
   --seg-track: var(--raised);
   --seg-edge: var(--hair);
-  --field: var(--raised);
   --home-stage-display: block;
   --home-board-base: var(--bg);
   --home-board-edge: var(--home-glass-edge);
@@ -1752,7 +1754,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --c-seg-edge: var(--hair);
   --seg-track: var(--track);
   --c-seg-track: var(--track);
-  --field: var(--card);
   --chip: var(--raised);
   --glass-ground: var(--card);
   --toolbar-action: var(--raised);

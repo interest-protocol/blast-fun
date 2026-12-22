@@ -6,7 +6,7 @@ import { shortAddress } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
+import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
@@ -150,8 +150,10 @@ function History({ address, coinType, version }: Readonly<{ address: string; coi
   return <>
     <div className={styles.filters}>
       <Seg aria-label="Order history" items={kinds} value={kind} onValueChange={value => { setKind(value); setCount(10); }} />
-      {!coinType && <FieldBoxInput type="search" aria-label="Find a coin in history" placeholder="Coin" value={search}
-        onChange={event => { setSearch(event.target.value); }} />}
+      {!coinType && <FieldBox size="md" surface="toolbar" className={styles.search}>
+        <FieldBoxInput type="search" aria-label="Find a coin in history" placeholder="Coin" value={search}
+          onChange={event => { setSearch(event.target.value); }} />
+      </FieldBox>}
     </div>
     {!!errors.length && <div className={styles.note}>Some history couldn’t load.
       <KitButton variant="text" size="sm" onClick={() => errors.forEach(query => void query.refetch())}>Retry</KitButton></div>}

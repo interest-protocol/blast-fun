@@ -585,6 +585,8 @@ Popup/collapsible adapters supply aria-expanded; the shared control owns its che
 | `disclosure-row` | Clickable row | both |
 | `disclosure-expanded` | Expanded | both |
 | `disclosure-collapsed` | Collapsed | both |
+| `disclosure-field` | Pick a coin in a form | both |
+| `disclosure-field-invalid` | No coin picked yet | both |
 | `disclosure-native` | Opens a details element | both |
 
 ### Field
@@ -623,7 +625,7 @@ Popup/collapsible adapters supply aria-expanded; the shared control owns its che
 | `fields-textarea` | Description | both |
 | `fields-inline` | Price currency | both |
 | `fields-toolbar` | Chart currency | both |
-| `fields-well` | Chart interval | both |
+| `fields-well` | Select in a form | both |
 | `fields-select` | Currency | both |
 | `fields-file` | Upload | both |
 | `fields-radio` | Select one | both |

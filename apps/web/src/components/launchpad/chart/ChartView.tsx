@@ -408,7 +408,7 @@ function ChartRangeFields({ view, compact = false }: Readonly<{ view: ReturnType
     <>
       <label className={styles.control} data-live-range={controls.range === "live" || undefined}>
         <span>Range</span>
-        <SelectField variant={compact ? "field" : undefined} size={compact ? "lg" : "md"} value={controls.range} onChange={(event) => {
+        <SelectField size={compact ? "lg" : "md"} value={controls.range} onChange={(event) => {
           const range = event.target.value as ChartRange;
           onControls(range === "live" ? LIVE_CHART_CONTROLS : fitControls({ ...controls, range }));
         }}>
@@ -420,7 +420,7 @@ function ChartRangeFields({ view, compact = false }: Readonly<{ view: ReturnType
       </label>
       {controls.range !== "live" && <label className={styles.control}>
         <span>Interval</span>
-        <SelectField variant={compact ? "field" : undefined} size={compact ? "lg" : "md"} value={controls.interval} onChange={(event) => onControls({ ...controls, interval: event.target.value as ChartControls["interval"] })}>
+        <SelectField size={compact ? "lg" : "md"} value={controls.interval} onChange={(event) => onControls({ ...controls, interval: event.target.value as ChartControls["interval"] })}>
           {rangeIntervals(controls.range).map((interval) => (
             <option key={interval} value={interval}>{interval}</option>
           ))}
