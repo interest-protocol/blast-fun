@@ -95,7 +95,7 @@ the key.
 | --- | --- | --- | --- |
 | `GET /api/launchpad/market/coins/{coin_type}/holders?view=snapshot&limit&cursor` | `/v1/coins/{coin_type}/holders` | `launchpad_market_holders`, 240/min | 5 s, then 5 s stale |
 | `GET /api/launchpad/market/coins/{coin_type}/links` | `/v1/coins/{coin_type}/links` | `launchpad_market_links`, 240/min | 60 s, then 60 s stale (origin shares each read 10 s) |
-| `GET /api/launchpad/market/coins/{coin_type}/links?day=YYYY-MM-DD`: the same when that UTC day ended | `/v1/coins/{coin_type}/links?at_ms=` | as above | 1 h, then 1 day stale; `no-store` when the answer is not from that day |
+| `GET /api/launchpad/market/coins/{coin_type}/links?day=YYYY-MM-DD`: the same when that UTC day ended | `/v1/coins/{coin_type}/links?at_ms=` | as above | 1 h, then 1 day stale; a 503 (`no-store`) when the answer is not from that day |
 | `GET /api/launchpad/market/launches/{launch_id}/activity?view=classified&limit&cursor` | `/v1/launches/{launch_id}/activity` | `launchpad_market_activity`, 240/min | 5 s, then 5 s stale |
 | `GET /api/launchpad/market/pools/blast_curve/{launch_id}` | `/v1/pools/blast_curve/{launch_id}` | `launchpad_market_pool`, 240/min | 5 s, then 5 s stale |
 | `GET /api/launchpad/market/pools/{venue}/{pool_id}/candles?interval&from&to&limit` | `/v1/pools/{venue}/{pool_id}/candles` | `launchpad_market_candles`, 480/min | 5 s; a page ending (`to`) at or before blast-infra's committed checkpoint 5 min, then 1 h stale |
