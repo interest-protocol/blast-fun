@@ -671,22 +671,23 @@ function isAsFresh(row: BoardRow, other: BoardRow): boolean {
   return progressTime(row) >= progressTime(other);
 }
 
-/** A raising presale takes the lane's raise unless the read is further along: commits only ever add to it. */
-function fresherSale(read: AppHomeCoin, coin: HomeLaneCoin): BoardRow {
-  const sale = laneSale(coin);
-  if (!sale || !read.sale || BigInt(sale.raised) < BigInt(read.sale.raised)) return read;
+/** A raising presale takes another reading's raise unless its own is further along: commits only ever add to it, and funded is final. */
+function furtherRaise(read: BoardRow, next: Pick<BoardRow, "lifecycle" | "sale" | "progress_bps" | "progressAtMs">): BoardRow {
+  if (!next.sale || !read.sale || BigInt(next.sale.raised) < BigInt(read.sale.raised)) return read;
   return {
-    ...read, lifecycle: read.lifecycle === "funded" ? read.lifecycle : coin.x, sale: { ...read.sale, ...sale },
-    progress_bps: coin.s.p ?? read.progress_bps, progressAtMs: coin.s.t,
+    ...read, lifecycle: read.lifecycle === "funded" ? read.lifecycle : next.lifecycle, sale: { ...read.sale, ...next.sale },
+    progress_bps: next.progress_bps ?? read.progress_bps, ...(next.progressAtMs !== undefined && { progressAtMs: next.progressAtMs }),
   };
 }
+
+const laneRaise = (coin: HomeLaneCoin) => ({ lifecycle: coin.x, sale: laneSale(coin), progress_bps: coin.s.p, progressAtMs: coin.s.t });
 
 /**
  * A read row with the lane's numbers when the lane's are newer but not streamed (`k` 0: the lanes'
  * own read, about 10 s fresh), so a row without a held pool still moves.
  */
 function fresherRow(read: AppHomeCoin, coin: HomeLaneCoin, window: HomeWindow): BoardRow {
-  if (isRaising(read)) return fresherSale(read, coin);
+  if (isRaising(read)) return furtherRaise(read, laneRaise(coin));
   const s = coin.s;
   // The lane's newest trade counts whatever its numbers' age: streamed stats name no trade time.
   const ready = coin.cl === "migration_ready" && read.curve?.lifecycle === "live"
@@ -819,11 +820,11 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
 export function withLiveRaises(read: Board, live: Board | null): Board {
   const raising = new Map([...live?.new ?? [], ...live?.graduating ?? []].filter(isRaising).map((row) => [row.presale_id, row]));
   if (raising.size === 0) return read;
-  const freshest = (rows: Board[AppHomeColumn]) => rows.map((row) => {
+  const furthest = (rows: Board[AppHomeColumn]) => rows.map((row) => {
     const other = raising.get(row.presale_id);
-    return other && isAsFresh(other, row) ? other : row;
+    return other ? furtherRaise(row, other) : row;
   });
-  return { ...read, new: freshest(read.new), graduating: freshest(read.graduating) };
+  return { ...read, new: furthest(read.new), graduating: furthest(read.graduating) };
 }
 
 /** A filtered result and the live board can straddle a stage change. Never render both copies. */

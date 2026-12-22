@@ -2759,9 +2759,9 @@ test("a presale is a Launches row: New, Bonding from half its target, Graduated 
       const page = await ok<AppHome>(await appHome(query), "app-home");
       const found = APP_HOME_COLUMNS.flatMap((column) => page.columns[column].filter((coin) => coin.symbol === symbol).map((coin) => ({ column, coin })));
       assert.ok(found.length <= 1, "one row at most");
-      return found[0] && { column: found[0].column, progress: found[0].coin.progress_bps, raised: found[0].coin.sale?.raised, backers: found[0].coin.sale?.participants, price: found[0].coin.price_usd };
+      return found[0] && { column: found[0].column, progress: found[0].coin.progress_bps, raised: found[0].coin.sale?.raised, backers: found[0].coin.sale?.participants, price: found[0].coin.price_usd, volume: found[0].coin.volume_usd };
     };
-    const raising = { backers: 3, price: null };
+    const raising = { backers: 3, price: null, volume: "0.00" };
     assert.deepEqual(await place({}), { ...raising, column: "new", progress: 17, raised: "170000000" });
     assert.deepEqual(await place({ raised: "50000000000" }), { ...raising, column: "graduating", progress: 5_000, raised: "50000000000" });
     assert.equal((await place({ raised: "50000000000" }, "?window=24h&graduating_progress_bps=6000")), undefined, "a lane filter reads the fill");
@@ -2769,6 +2769,7 @@ test("a presale is a Launches row: New, Bonding from half its target, Graduated 
     const waiting = { ...raising, column: "graduating", progress: 10_000, raised: "250000000000" };
     assert.deepEqual(await place({ lifecycle: "funded", raised: "250000000000", end: now - 3 * DAY }), waiting, "it waits for its pool however long ago it ended");
     assert.deepEqual(await place({ lifecycle: "funded", raised: "250000000000", end: now - HOUR }, "?window=5m"), waiting, "and whatever the window");
+    assert.deepEqual(await place({ raised: "250000000000", end: now - 3 * DAY }), waiting, "also while the chain still calls it open");
     assert.equal(await place({ raised: "50000000000" }, "?window=24h&graduating_min_volume=1"), undefined, "commits are not trade volume");
     assert.equal(await place({ end: now - MINUTE }), undefined, "ended under its target");
     assert.equal(await place({ lifecycle: "cancelled" }), undefined);
