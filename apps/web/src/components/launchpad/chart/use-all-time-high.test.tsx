@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, skipToken, useQuery } from "@tanstack/react-query";
 import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
+import { waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import type { ChartSnapshot } from "./chart-client";
 import type { DrawnSeries } from "./chart-geometry.ts";
-import { lifetimeHigh, useRaiseDollarHigh, useSharedAllTimeHigh } from "./use-all-time-high.ts";
+import { lifetimeHigh, useRaiseDollarHigh, useSharedAllTimeHigh, type LifetimeHigh } from "./use-all-time-high.ts";
 
 function Shown() {
   const high = useSharedAllTimeHigh("0x1::a::A");
@@ -43,24 +44,28 @@ test("a new dollar high in the chart's candles stays after its candle leaves the
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const client = new QueryClient();
-  client.setQueryData(key, { price: "10", usd: .01 });
-  function Chart({ drawn }: Readonly<{ drawn: readonly DrawnSeries[] }>) {
-    useRaiseDollarHigh("0x1::a::A", drawn);
+  function Chart({ drawn, stale }: Readonly<{ drawn: readonly DrawnSeries[]; stale?: number }>) {
+    const { data } = useQuery<LifetimeHigh>({ queryKey: key, queryFn: skipToken });
+    useRaiseDollarHigh("0x1::a::A", drawn, stale ?? data?.usd ?? null);
     return null;
   }
   const root = createRoot(window.document.getElementById("root")!);
   const after = (...candles: ReturnType<typeof candle>[]) => draw("1m", undefined, candles);
-  const draw = async (interval: string, carriedClose: DrawnSeries["carriedClose"], candles: ReturnType<typeof candle>[]) => {
+  const draw = async (interval: string, carriedClose: DrawnSeries["carriedClose"], candles: ReturnType<typeof candle>[], stale?: number) => {
     const drawn = [{ source: "venue", carriedClose, page: { source: "venue", interval, candles } }] as unknown as DrawnSeries[];
-    await act(async () => root.render(<QueryClientProvider client={client}><Chart drawn={drawn} /></QueryClientProvider>));
+    await act(async () => root.render(<QueryClientProvider client={client}><Chart drawn={drawn} stale={stale} /></QueryClientProvider>));
     return client.getQueryData(key);
   };
-  assert.deepEqual(await after(candle(1, "9", "1")), { price: "10", usd: .01 }, "nothing higher");
+  assert.equal(await after(candle(1, "6", "2")), undefined, "the candles are on screen before the lifetime read answers");
+  await act(async () => { client.setQueryData(key, { price: "10", usd: .01 }); });
+  await waitFor(() => client.getQueryData<LifetimeHigh>(key)?.usd === 6 * .002, "the candles raise the high that arrived after them");
+  assert.deepEqual(await after(candle(1, "9", "1")), { price: "10", usd: 6 * .002 }, "nothing higher");
   assert.deepEqual(await after(candle(1, "9", "1"), candle(2, "8", "2")), { price: "10", usd: .016 }, "a dollar high under the high in the quote coin");
   assert.deepEqual(await after(candle(3, "7", "1")), { price: "10", usd: .016 }, "its candle left the range");
   assert.deepEqual(await after(candle(4, "20", null)), { price: "10", usd: .016 }, "no dollar price in the range");
   const fell = { ...candle(5, "9", "3"), low: "6", close: "6" };
   assert.deepEqual(await draw("1s", { timestampMs: fell.bucketStart, price: "9" }, [fell]), { price: "10", usd: 6 * .003 }, "Live opened at a close carried in from before");
   assert.deepEqual(await draw("1s", undefined, [fell]), { price: "10", usd: 9 * .003 }, "Live's whole tape opens at a trade");
+  assert.deepEqual(await draw("1m", undefined, [candle(6, "8", "2")], .01), { price: "10", usd: 9 * .003 }, "a higher one was saved after this chart rendered");
   await act(async () => root.unmount());
 });
