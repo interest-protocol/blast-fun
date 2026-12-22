@@ -254,14 +254,16 @@ test("a holder tag keeps the engine's reasons from the latest trade that earned 
   assert.deepEqual(tags.get("a")?.get("whale"), { at: 30, reasons: newer });
 });
 
-test("only a measured positive launcher balance is pinned, regardless of the current rank", () => {
+test("the dev's line is there before its balance is read and after it is sold, regardless of the current rank", () => {
   const dev = { address: "dev", symbol: "AUG" };
   const holders = [{ address: "other", balance: 90n, shareBps: 900n }, { address: "dev", balance: 25n, shareBps: 250n }];
   assert.equal(devWalletBalance("dev", { holders, nextCursor: "more" }), 25n);
   assert.equal(devWalletBalance("dev", { holders: [], nextCursor: null }), 0n);
   const offPage = devWalletBalance("dev", { holders: holders.slice(0, 1), nextCursor: "more" });
   assert.equal(offPage, undefined);
-  for (const balance of [null, undefined, 0n]) assert.equal(devPosition(dev, balance, 6, "1000"), undefined);
+  for (const balance of [null, undefined]) assert.deepEqual(devPosition(dev, balance, 6, "1000"), { ...dev, balance: null });
+  assert.deepEqual(devPosition(dev, 25n, undefined, "1000"), { ...dev, balance: null });
+  assert.deepEqual(devPosition(dev, 0n, 6, "1000"), { ...dev, decimals: 6, balance: 0n, share: 0 });
   assert.deepEqual(devPosition(dev, offPage ?? 25n, 6, "1000"), { ...dev, decimals: 6, balance: 25n, share: 250 });
   assert.equal(devPosition(dev, 1n, 6, "1000000000000000000")?.share, 0);
   assert.equal(devPosition(dev, 1n, 6, null)?.share, null);
