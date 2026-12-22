@@ -19,7 +19,7 @@ import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, barReader, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  barChanges, chartBarFit, dollarBars, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, barReader, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
@@ -43,7 +43,7 @@ import { bindChartTouch } from "./chart-touch.ts";
 import { MinTrade, hiddenText, type MinTradeSize } from "./marker-filter.ts";
 import { attachTraders, MarkerUnitsContext, sizedLevels, type MarkerUnits } from "./trade-detail.ts";
 import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
-import { useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
+import { useCirculating } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { ChartLegend } from "#web/components/blast-ui/blocks/coin/ChartLegend.tsx";
 import styles from "./KLineCoinChart.module.css";
 
@@ -167,10 +167,11 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const [theme, setTheme] = useState(0);
   const mobile = useMobileChartLayout();
   const coinTrades = useContext(ChartPeopleTrades);
-  const bars = useLiveBars(sources, interval, memeDecimals, quoteDecimals, quoteUsd, trade);
+  const circulating = useCirculating();
+  const coins = marketCap ? circulating : 1;
+  const bars = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade);
   const { people, signals, hidden: hiddenPeople, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
-  const capRate = useMarketCapRate();
-  const units = useMemo<MarkerUnits>(() => ({ quoteSymbol, quoteDecimals, memeDecimals, tradeUsd: tradeUsd ?? null, capRate: capRate ?? null }), [quoteSymbol, quoteDecimals, memeDecimals, tradeUsd, capRate]);
+  const units = useMemo<MarkerUnits>(() => ({ quoteSymbol, quoteDecimals, memeDecimals, tradeUsd: tradeUsd ?? null, circulating }), [quoteSymbol, quoteDecimals, memeDecimals, tradeUsd, circulating]);
   const minTrade = useContext(MinTrade);
   const dollar = Boolean(quoteUsd);
   const { precision, axisName } = chartScale(bars, marketCap, dollar);
@@ -485,7 +486,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     return () => { current.removeIndicator({ id: BLAST_CONTINUITY }); };
   }, [interval, migrationAt]);
 
-  const keyNames = useKeyLevelLines(chart, bars, { memeDecimals, quoteDecimals, quoteUsd, marketCap, dollar, precision }, theme);
+  const keyNames = useKeyLevelLines(chart, bars, { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }, theme);
   const markerTop = tradeMarkerInset(bubbleInset, 0, priceHeight - floor, signalHitSize(mobile));
   const { levels, hiddenCount } = useSizedLevels(minTrade.value, units, hiddenPeople);
   const [signalStore] = useState(createSignalStore);
@@ -595,10 +596,12 @@ function useSizedLevels(minTrade: MinTradeSize, units: MarkerUnits, hiddenPeople
   return { levels: sized?.levels ?? null, hiddenCount };
 }
 
-type LevelScale = Readonly<{ memeDecimals: number | null; quoteDecimals: number | null; quoteUsd: string | null; marketCap: boolean; dollar: boolean; precision: number }>;
+/** The plot's unit: `quoteUsd` is null in the quote coin; `coins` is 1 for a price, the coins in circulation for a market cap. */
+type PlotUnits = Readonly<{ memeDecimals: number | null; quoteDecimals: number | null; quoteUsd: string | null; coins: number | null }>;
+type LevelScale = PlotUnits & Readonly<{ marketCap: boolean; dollar: boolean; precision: number }>;
 
 /** ATH, graduation and the other key levels as labelled lines across the plot; returns their names for the trade labels to avoid. */
-function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], { memeDecimals, quoteDecimals, quoteUsd, marketCap, dollar, precision }: LevelScale, theme: number) {
+function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }: LevelScale, theme: number) {
   const keyLevels = useContext(KeyLevels);
   // The highest candle on screen, as one number, so a live trade that leaves it unchanged redraws no level.
   const barsHigh = useMemo(() => bars.reduce((high, bar) => Math.max(high, bar.high), Number.NEGATIVE_INFINITY), [bars]);
@@ -606,14 +609,14 @@ function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], 
     if (memeDecimals === null || barsHigh === Number.NEGATIVE_INFINITY) return [];
     const scale = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
     const format = (value: number) => marketCap ? marketCapLabel(value) : `${dollar ? "$" : ""}${value.toFixed(precision)}`;
-    return keyLevels.flatMap(({ id, price, note }) => {
-      let value = Number(scale.price(price));
+    return keyLevels.flatMap(({ id, price, usd, note }) => {
+      let value = usd && scale.usd && coins ? usd * 10 ** memeDecimals * coins : Number(scale.price(price));
       // A daily read can be minutes behind the candles on screen; a higher candle since is the new high.
       if (id === "ath") value = Math.max(value, barsHigh);
       const label = note ? `${KEY_LEVEL_LABELS[id]} · ${note}` : KEY_LEVEL_LABELS[id];
       return Number.isFinite(value) && value > 0 ? [{ id, value, text: { label, value: format(value) } }] : [];
     });
-  }, [keyLevels, barsHigh, memeDecimals, quoteDecimals, quoteUsd, marketCap, dollar, precision]);
+  }, [keyLevels, barsHigh, memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision]);
   const anchor = bars[0]?.timestamp;
   useLayoutEffect(() => {
     const current = chart.current;
@@ -902,8 +905,8 @@ function LatestButton({ away, priceRange, onLatest }: Readonly<{ away: Signal<nu
 }
 
 /** History bars with every live trade it has not seen yet folded into the open bars. */
-function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, memeDecimals: number | null, quoteDecimals: number | null, quoteUsd: string | null, trade?: CandleTrade | null) {
-  const convert = useMemo(() => barReader(memeDecimals, quoteDecimals, quoteUsd, interval), [memeDecimals, quoteDecimals, quoteUsd, interval]);
+function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, { memeDecimals, quoteDecimals, quoteUsd, coins }: PlotUnits, trade?: CandleTrade | null) {
+  const convert = useMemo(() => barReader(memeDecimals, quoteDecimals, interval), [memeDecimals, quoteDecimals, interval]);
   const history = useMemo(() => convert(sources), [convert, sources]);
   const now = useBucketStart(interval);
   const [pending, setPending] = useState<readonly CandleTrade[]>([]);
@@ -912,20 +915,21 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
     setSeen(trade);
     if (trade?.trade.price) setPending((held) => [...held.filter((item) => item.trade.cursor !== trade.trade.cursor), trade].slice(-MAX_PENDING_TRADES));
   }
-  return useMemo(() => {
+  const bars = useMemo(() => {
     if (memeDecimals === null) return interval === "1s" ? fillGaps(history, interval, now) : history;
-    const shown = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
     const quote = poolPrices(memeDecimals, quoteDecimals);
     const unseen = pending.flatMap(({ poolKey, trade: { timestampMs, price, memeAmount } }) => {
       if (!price) return [];
       const pool = sources.find(({ page }) => page.poolKey === poolKey);
       if (!pool || (pool.observedAt != null && timestampMs <= pool.observedAt)) return [];
-      const volume = Number(shiftDecimal(memeAmount.toString(), -memeDecimals)) * Number(quote.price(price));
-      return [{ timestampMs, price: Number(shown.price(price)), volume }];
+      const paid = Number(quote.price(price));
+      return [{ timestampMs, price: paid, volume: Number(shiftDecimal(memeAmount.toString(), -memeDecimals)) * paid }];
     });
-    const bars = foldTrades(history, interval, unseen);
-    return interval === "1s" ? fillGaps(bars, interval, now) : bars;
-  }, [history, interval, now, memeDecimals, quoteDecimals, quoteUsd, sources, pending]);
+    const folded = foldTrades(history, interval, unseen);
+    return interval === "1s" ? fillGaps(folded, interval, now) : folded;
+  }, [history, interval, now, memeDecimals, quoteDecimals, sources, pending]);
+  return useMemo(() => poolPrices(memeDecimals, quoteDecimals, quoteUsd).usd ? dollarBars(bars, Number(quoteUsd), coins) : bars,
+    [bars, memeDecimals, quoteDecimals, quoteUsd, coins]);
 }
 
 /** The start of the bucket now in, moving on at each bucket boundary so a quiet chart keeps time. */

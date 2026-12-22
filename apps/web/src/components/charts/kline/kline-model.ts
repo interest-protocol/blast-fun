@@ -4,12 +4,36 @@ import type { ChartCandle } from "#web/components/launchpad/chart/chart-model.ts
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { poolPrices } from "../candle-data.ts";
 import { chartNumber } from "../chart-price.ts";
+import { barRates, tradedRate } from "./bar-rates.ts";
 
-/** One KLineCharts bar: a bucket's start (ms), its prices in the shown unit and its quote volume. */
-export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number }>;
+/** One KLineCharts bar: a bucket's start (ms), its prices in the shown unit, its quote volume and, from history, its `tradedRate`. */
+export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number; rate?: number }>;
 
 function displayBucket(start: number, source: CandleInterval, interval?: CandleInterval) {
   return interval && interval !== source ? candleBucketStart(interval, start) : start;
+}
+
+/**
+ * Bars in the quote coin, drawn in dollars. Each uses the quote coin's price of its own time, so an old bar keeps the
+ * value it traded at and a day the quote coin moved shows in the coin's dollar price.
+ *
+ * `now` is what one quote coin is worth on this scale today: its USD price, times `coins` when the scale is a market
+ * cap. The newest bar uses it, so the chart ends on the page's own figure. A bar that opened at the last close opens
+ * at that close's dollar value, so its colour is the dollar move.
+ */
+export function dollarBars(bars: readonly Bar[], now: number, coins: number | null): readonly Bar[] {
+  const rates = barRates(bars);
+  const drawn: Bar[] = [];
+  for (const [index, bar] of bars.entries()) {
+    const own = index < bars.length - 1 && coins && rates[index] ? rates[index]! * coins : now;
+    const open = index > 0 && bar.open === bars[index - 1]!.close ? drawn[index - 1]!.close : bar.open * own;
+    const close = bar.close * own;
+    drawn.push({
+      timestamp: bar.timestamp, open, close, volume: bar.volume,
+      high: Math.max(bar.high * own, open, close), low: Math.min(bar.low * own, open, close),
+    });
+  }
+  return drawn;
 }
 
 /**
@@ -19,19 +43,21 @@ function displayBucket(start: number, source: CandleInterval, interval?: CandleI
  * Live carries the last close from before its window as a flat bar at the window start,
  * so a quiet coin still shows its price.
  */
-export function klineBars(sources: readonly DrawnSeries[], memeDecimals: number | null, quoteDecimals: number | null, quoteUsd: string | null, interval?: CandleInterval): Bar[] {
-  return barReader(memeDecimals, quoteDecimals, quoteUsd, interval)(sources);
+export function klineBars(sources: readonly DrawnSeries[], memeDecimals: number | null, quoteDecimals: number | null, quoteUsd: string | null, interval?: CandleInterval): readonly Bar[] {
+  const bars = barReader(memeDecimals, quoteDecimals, interval)(sources);
+  return quoteUsd ? dollarBars(bars, Number(quoteUsd), 1) : bars;
 }
 
-/** Stream updates retain closed candles by reference. Never share converted values across
- * quote rates, circulating supplies or intervals. Old pages can be collected immediately. */
-export function barReader(memeDecimals: number | null, quoteDecimals: number | null, quoteUsd: string | null, interval?: CandleInterval) {
+/** Bars in the quote coin. Stream updates retain closed candles by reference. Never share converted
+ * values across intervals. Old pages can be collected immediately. */
+export function barReader(memeDecimals: number | null, quoteDecimals: number | null, interval?: CandleInterval) {
   const cache = new WeakMap<ChartCandle, Bar>();
-  const { price } = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
+  const { price } = poolPrices(memeDecimals, quoteDecimals);
   const volume = (atoms: bigint) => Number(shiftDecimal(atoms.toString(), -(quoteDecimals ?? 0)));
   function convert(candle: ChartCandle, source: CandleInterval) {
     const saved = cache.get(candle);
     if (saved) return saved;
+    const rate = tradedRate(candle, quoteDecimals ?? 0);
     const bar = {
       // Merge consecutive buckets in source order. Curve precedes venue in the migration bucket.
       timestamp: displayBucket(candle.bucketStart, source, interval),
@@ -40,6 +66,7 @@ export function barReader(memeDecimals: number | null, quoteDecimals: number | n
       low: Number(price(candle.low)),
       close: Number(price(candle.close)),
       volume: volume(candle.volumeQuote),
+      ...(rate && { rate }),
     };
     cache.set(candle, bar);
     return bar;
@@ -103,13 +130,16 @@ export function fillGaps(bars: readonly Bar[], interval: CandleInterval, nowMs: 
 }
 
 function joinBars(earlier: Bar, later: Bar): Bar {
+  const volume = earlier.volume + later.volume;
+  const rate = earlier.rate && later.rate ? (earlier.rate * earlier.volume + later.rate * later.volume) / volume : earlier.rate ?? later.rate;
   return {
     timestamp: earlier.timestamp,
     open: earlier.open,
     high: Math.max(earlier.high, later.high),
     low: Math.min(earlier.low, later.low),
     close: later.close,
-    volume: earlier.volume + later.volume,
+    volume,
+    ...(rate && { rate }),
   };
 }
 

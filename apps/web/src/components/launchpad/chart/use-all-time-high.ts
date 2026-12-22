@@ -1,27 +1,36 @@
 import { createContext, useEffect, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
-import { highestPrice } from "#web/components/charts/kline/key-levels.ts";
+import { highestPrice, type KeyLevel } from "#web/components/charts/kline/key-levels.ts";
+import { barRates, tradedRate } from "#web/components/charts/kline/bar-rates.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readChartSnapshot, type ChartPoolRead, type ChartSnapshot, type ChartSource } from "./chart-client";
-import { chartRequest, pageTruncated, type ChartControls } from "./chart-model";
+import { chartRequest, pageTruncated, type ChartCandle, type ChartControls } from "./chart-model";
 
 /** Daily candles cover a coin's whole life in one page (a page holds years of days). */
 const LIFETIME: ChartControls = { range: "all", interval: "1d" };
+
+/** The highest price in the quote coin and the highest in dollars: they can fall on different days when the quote coin moves. */
+export type LifetimeHigh = Required<Pick<KeyLevel, "price" | "usd">>;
 
 /**
  * The highest price in a lifetime read, in quote atoms per coin atom. A pool that failed, or a page cut short
  * by its limit, cannot prove a lifetime high, so the answer is null rather than the high of what arrived.
  */
-export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number): string | null {
+export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number): LifetimeHigh | null {
   const request = chartRequest(LIFETIME, now);
-  const highs: string[] = [];
+  const candles: ChartCandle[] = [];
   for (const [, read] of snapshot.pools) {
     if (read.section.state === "empty") continue;
     if ((read.section.state !== "available" && read.section.state !== "stale") || !read.page || pageTruncated(read.page, request)) return null;
-    for (const candle of read.page.candles) highs.push(candle.high);
+    candles.push(...read.page.candles);
   }
-  return highestPrice(highs);
+  const price = highestPrice(candles.map((candle) => candle.high));
+  if (!price) return null;
+  candles.sort((left, right) => left.bucketStart - right.bucketStart);
+  // Each day's high is worth what the quote coin was worth that day, as its bar on the chart.
+  const rates = barRates(candles.map((candle) => ({ volume: Number(candle.volumeQuote), rate: tradedRate(candle) })));
+  return { price, usd: rates[0] ? Math.max(...candles.map((candle, index) => Number(candle.high) * rates[index]!)) : null };
 }
 
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
@@ -72,8 +81,9 @@ export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, cha
  */
 export function useSharedAllTimeHigh(coinType: string | null): string | null | undefined {
   const { data, isError } = useQuery({ queryKey: allTimeHighKey(coinType), queryFn: skipToken }, useAppQueryClient());
-  const known = data as string | null | undefined;
-  return isError ? known ?? null : known;
+  const known = data as LifetimeHigh | null | undefined;
+  if (known) return known.price;
+  return isError ? null : known;
 }
 
 /**
@@ -85,11 +95,11 @@ export function useRaiseAllTimeHigh(coinType: string | null, price: string | nul
   useEffect(() => {
     if (!coinType || !price) return;
     const key = allTimeHighKey(coinType);
-    const known = client.getQueryData<string | null>(key);
+    const known = client.getQueryData<LifetimeHigh | null>(key);
     // Only a proven lifetime high is raised: a missing or unprovable one stays unknown.
-    if (known && highestPrice([known, price]) !== known) client.setQueryData(key, price);
+    if (known && highestPrice([known.price, price]) !== known.price) client.setQueryData(key, { ...known, price });
   }, [client, coinType, price]);
 }
 
 /** The lifetime high CoinChart read, for the chart's ATH line. */
-export const AllTimeHigh = createContext<string | null>(null);
+export const AllTimeHigh = createContext<LifetimeHigh | null>(null);
