@@ -525,7 +525,7 @@
   transition: background var(--t1) var(--ease-std), transform var(--t1) var(--ease-std);
 }
 .walletMove svg { width: 1.25rem; height: 1.25rem; color: var(--pink); }
-.walletMove:active { transform: scale(.96); }
+.walletMove:active { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) { .walletMove:hover { background: var(--track); } }
 .balanceAction { width: 100%; min-height: max(44px, 2.75rem); }
 .balanceDescription + .balanceAction { margin-top: 1rem; }

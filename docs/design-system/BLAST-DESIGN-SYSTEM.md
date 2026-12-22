@@ -51,6 +51,10 @@ bleeds the fill outward instead of indenting the content:
 page, list every element a `:hover` rule fills whose inline padding is under
 6px (the Claims thread's CSSOM probe), then hover each one.
 
+A press has three sizes: a control shrinks to `scale(.97)`, a full-width row or
+a card to `.99`, and a bare glyph in a target that stays still to `.94`. With
+reduced motion it dips to 70% opacity instead. The lint rejects other sizes.
+
 For grouped controls on dark artwork, use `IconButton tone="overlay"`.
 Keep the full 44px target with a circular inset highlight and focus ring.
 Check both themes in the browser. Move from the background to each control,

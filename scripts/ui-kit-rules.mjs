@@ -31,6 +31,7 @@ const native = /^(?:button|input|textarea|select|dialog|summary)$/;
 const typeSizes = new Set([12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32, 36, 40, 48]);
 const typeWeights = new Set(['400', '500', '550', '600', '650', '700']);
 const sizeMessage = 'Use a size from the type scale: ' + [...typeSizes].join(' ') + ' px. Nothing under 12.';
+const pressMessage = 'Press a control to scale(.97), a full-width row or card to .99 and a bare glyph to .94.';
 const weightMessage = 'Use a weight from the type scale: ' + [...typeWeights].join(' ') + '.';
 
 function hasColor(value, prop) {
@@ -75,6 +76,7 @@ function cssIssues(file, code, tokens, report) {
     }
     if (/^border.*radius$/.test(prop) && !sharedRadius.test(value)) flag(radiusMessage);
     for (const message of typeIssues(prop, value)) flag(message);
+    if (prop === 'transform' && /:active/.test(selector) && [...value.matchAll(/scale\(([\d.]+)\)/g)].some(([, size]) => ![.94, .97, .99].includes(Number(size)))) flag(pressMessage);
   });
 }
 

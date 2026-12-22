@@ -28,7 +28,7 @@
   .bubble[data-page]:hover { z-index: 2; transform: scale(1.15); outline-width: .1875rem; }
   .bubble[data-page][data-own]:hover { box-shadow: 0 0 0 .3125rem var(--ink); }
 }
-.bubble[data-page]:active { transform: scale(.95); transition-duration: 0s; }
+.bubble[data-page]:active { transform: scale(.97); transition-duration: 0s; }
 @media (prefers-reduced-motion: reduce) {
   .bubble[data-page] { transition: none; }
   .bubble[data-page]:hover, .bubble[data-page]:active { transform: none; }

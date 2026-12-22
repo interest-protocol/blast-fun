@@ -140,6 +140,12 @@ test('createElement counts each restricted identifier and member use', () => {
   assert.deepEqual(scan('React.createElement(Card); createElement("div")'), []);
 });
 
+test('a press has three sizes: a control, a wide row or card, a bare glyph', () => {
+  const press = rule => scan(rule, sheet).some(({ message }) => /scale\(\.97\)/.test(message));
+  for (const good of ['.a:active { transform: scale(.97); }', '.row:active { transform: scale(0.99); }', '.a:active svg { transform: translateY(-8px) scale(.94); }', '.a:active { transform: none; }', '.a:hover { transform: scale(1.05); }']) assert.equal(press(good), false, good);
+  for (const odd of ['.a:active { transform: scale(.92); }', '.a:active:not(:disabled) { transform: scale(.985); }', '.a:active > i { transform: scale(.9); }']) assert.equal(press(odd), true, odd);
+});
+
 test('inline radius values follow the same scale as CSS', () => {
   for (const value of ['"11px"', '11', 'wide ? "var(--rd-l)" : "9px"', 'customRadius']) {
     assert.equal(scan('<div style={{borderRadius: ' + value + '}} />').length, 1);

@@ -79,7 +79,7 @@
 /* The directory's card is one link: a tonal hover, a press, the focus ring on the card. */
 .heroLink { transition: box-shadow var(--t1) var(--ease-std), transform var(--t1) var(--ease-std); }
 @media (hover: hover) and (pointer: fine) { :global([data-blast-ui]) .heroLink:hover { box-shadow: var(--sh-hover); } }
-.heroLink:active { transform: scale(.995); }
+.heroLink:active { transform: scale(.99); }
 :global([data-blast-ui]) .heroLink:focus-visible { outline: 0.125rem solid var(--focus-color); outline-offset: 0; }
 
 /* ---------- the leaderboard ---------- */
