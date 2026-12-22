@@ -94,8 +94,9 @@ to find existing patterns. Import the specific kit module directly.
 | Quick buys | `QuickBuy` with the matching `form` for desktop, phone rows, cards or posts |
 
 A page supplies content, state and layout. Choose a named variant for the
-control's appearance. Add a missing variant inside the kit with an example and
-a test covering keyboard access, disabled and pending states. Use `status="busy"`
+control's appearance. Add a missing variant inside the kit with a test covering
+keyboard access, disabled and pending states; only a new shared component needs an
+example ([catalog rules](UI-CATALOG.md)). Use `status="busy"`
 for an in-flight action or `loading` with a spoken `loadingLabel`. Leave an
 incomplete form actionable when its press takes the user to the missing field.
 Use the shared decimal input readers for money amounts.
@@ -134,8 +135,10 @@ when you change a screen that uses it, move that screen to the kit.
 
 A control keeps these behaviours in both generations: a native button that defaults to
 `type="button"`; a name on every icon-only action; a busy button that keeps its label
-width, says what it waits for and blocks a second press; native `disabled`, or
-`focusableDisabled` when the reason has to be reachable by keyboard. Controls import no
+width, says what it waits for and blocks a second press; native `disabled`, or, when the
+reason has to be reachable by keyboard, `aria-disabled` on the kit's (`onUnavailablePress`
+answers the press) and `focusableDisabled` on the older. A disabled look guards nothing:
+the feature's own code refuses a trade, claim or signature that is not allowed. Controls import no
 query, wallet or transaction code. Compose Base UI parts with `render={<KitButton … />}`,
 with the label inside the rendered control. ESLint refuses a hand-made control in
 `apps/web/src`; the counts in `scripts/eslint/shared-controls-legacy.json` may only shrink.
@@ -162,8 +165,8 @@ where it stands now.
   gutter), 24 group, 32 section, 48 layout, 64 page. 1 and 2 stay for hairlines
   and stacked text lines. Controls of 28px and up size on 4 (44 stays the touch
   minimum); icons, marks and dots keep their glyph sizes. Line-heights sit on 4:
-  16 for 12px text, 20 for 13–15px. Modules write the steps as rem or
-  `--blast-space-1…16` (the number counts 4px steps). `spacing-scale.test.ts`
+  16 for 12px text, 20 for 13–15px. Modules write the steps as rem, or up to
+  32px as `--blast-space-1`, `-2`, `-3`, `-4`, `-6` and `-8` (the number counts 4px steps). `spacing-scale.test.ts`
   checks every Home V2 stylesheet, the generated kit included; the few derived
   values sit in `spacing-ledger.ts` with their reason. `--s2`, `--s3`,
   `--s4` and `--s6` remain only for pages outside Home V2.
@@ -496,7 +499,9 @@ hand-rolls them.
   free of chevrons and show price movement with signed values.
 - **Dropdown triggers.** Menus, selects, coin pickers and disclosures use
   `DisclosureButton` or `SelectField`. The 16px chevron is built in and turns
-  when open; features never draw their own arrow.
+  when open; features never draw their own arrow. A native `<details>` takes
+  `DisclosureSummary`: a full row for a section, `inline` for a quiet line among text.
+  The lint rejects a bare `<summary>`, which brings the browser's own triangle.
 - **`kit/Checkbox.tsx` and `kit/Switch.tsx`.** Checked is pink with a white
   check or knob, from the 2026-12-02 boards. Features never restyle a native
   checkbox with `accent-color`. The whole label is the 44px target. `Switch`

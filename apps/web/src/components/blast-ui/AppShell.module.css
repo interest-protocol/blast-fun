@@ -651,7 +651,6 @@
   /* The coin trade dock and the Launch action sit above the same floating navigation. */
   .shell {
     --shell-header-height: 3rem;
-    --shell-topbar-height: var(--shell-header-height);
     --shell-phone-nav-height: calc(4.5rem + env(safe-area-inset-bottom, 0px));
   }
   .shell > .phoneChrome { display: contents; }

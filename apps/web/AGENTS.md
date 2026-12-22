@@ -74,7 +74,7 @@ There is no Storybook. The live site is the reference for how a screen looks;
 `/dev/ui` (in `next dev` and on dev.blast.fun) shows the shared components in
 the states the live site rarely shows. Search the catalog first and reuse an
 existing block for repeated patterns. Only a new shared `blast-ui` component
-needs an example (`Name.example.tsx`); feature components and new variants of
+needs an example (`*.example.tsx`); feature components and new variants of
 an existing one need none. Exercise both themes and phone and desktop layouts.
 Include a before/after comparison, the relevant Design Audit principle IDs and
 remaining unverified behavior. See [the review rules](../../docs/design-system/UI-CATALOG.md).
@@ -222,7 +222,7 @@ side by side. Three traps, each of which has already cost a session an hour:
 - **Grow each frame from a load handler inside the page**, not from a tool call: the
   browser tools reload the page between commands, so heights set by one call are gone
   by the next.
-- **The full-page flag is `--full`.** A wrong long form is ignored and leaves a viewport
+- **The full-page flag is `agent-browser screenshot --full`.** A wrong long form is ignored and leaves a viewport
   crop, and a shell fallback after it exits 0, so the file is named for a case the
   picture does not contain. Open every capture and look for the specific thing it is
   meant to prove.
@@ -253,7 +253,7 @@ input.disabled → false        input.matches(":disabled") → true
 button.disabled → false       button.matches(":disabled") → true
 ```
 
-So a check that reads `.disabled` on the page concludes a locked field is open,
+So a check that reads `element.disabled` on the page concludes a locked field is open,
 and a banner saying the settings are fixed looks like a lie the page tells.
 **Ask `el.matches(":disabled")`**, which is the question the trader's keyboard
 asks.

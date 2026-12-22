@@ -1,7 +1,7 @@
 # Blocks
 
 Trading parts (one coin, one figure, one action) that more than one screen
-draws: `coin/`, `figure/`, `list/`, `nav/`, `trade/`.
+draws, in a folder per subject: `coin/`, `home/`, `profile/`, `trade/` and others.
 
 | Layer | What it is | May import |
 | --- | --- | --- |

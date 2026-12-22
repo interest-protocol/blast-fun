@@ -28,7 +28,7 @@ Label fixture replays separately from live observations.
    in a CSS module that no component reads and on a token nothing reads: delete
    the style with its last use.
 3. **Examples are required only for a new shared component** in `blast-ui`:
-   add a sibling `Name.example.tsx` that renders it. Add more states when they
+   add a sibling `*.example.tsx` that renders it. Add more states when they
    are easy to break, such as long or missing data. Feature components and new
    variants of an existing component need no example. Use stable IDs and
    realistic data. An example file renders on the server, so it cannot pass a

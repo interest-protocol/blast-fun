@@ -85,7 +85,7 @@ before release; a gap must be fixed or explicitly accepted by the user.
 
 ## Layers
 
-Pages sit on shared parts: tokens, then Base UI behaviour, then components (`blast-ui/`), then blocks (`blast-ui/blocks/`, from plan step 3; trading parts such as a coin row or Quick buy), then screens (`social/<page>/`).
+Pages sit on shared parts: tokens, then Base UI behaviour, then components (`blast-ui/`), then blocks (`blast-ui/blocks/`; trading parts such as a coin row or Quick buy), then screens (`social/<page>/`).
 
 - **Imports go down only.** A layer never imports a layer above it. A screen never imports another screen's folder; if it wants to, the part is a block that has not been promoted yet.
 - **Blocks do not fetch.** A block takes a view model and callbacks. Live hooks stay in the screen and pass figures down, so each screen makes one live read.
@@ -94,7 +94,7 @@ Pages sit on shared parts: tokens, then Base UI behaviour, then components (`bla
 
 ## Steps
 
-0. **Find before you build.** Read `apps/web/src/components/blast-ui/CATALOG.md` and reuse a component or block. If the part you need lives in another screen folder, promote it into `blast-ui/blocks/` in the same PR (plan section 4) instead of copying it. Done when you can name the shared part you reuse, or say why none fits.
+0. **Find before you build.** Read `apps/web/src/components/blast-ui/CATALOG.md` and reuse a component or block. If the part you need lives in another screen folder, promote it into `blast-ui/blocks/` in the same PR ([when a part moves](../../../apps/web/src/components/blast-ui/blocks/README.md)) instead of copying it. Done when you can name the shared part you reuse, or say why none fits.
 1. **Name the decision.** Say what the person decides on this screen and which facts they need. Anything that serves neither is cut: captions that narrate the UI, repeated figures, decoration nobody asked for. Done when every element on the screen maps to a fact or an action.
 2. **Compose from the library.** Use the kit guide. If no primitive fits, or the change adds key, scroll, viewport or form behaviour, run [Platform first](../../../apps/web/AGENTS.md#platform-first) before you build: the browser may already do it. Then add the variant to the shared primitive. Done when the change adds no hand-built tab row, field frame, chevron, empty state, pager, or styled `<a>`/`<button>`.
 3. **Style with tokens only.**
