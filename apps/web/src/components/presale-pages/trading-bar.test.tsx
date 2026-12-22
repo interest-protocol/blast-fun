@@ -29,6 +29,7 @@ test("a traded presale's header matches a coin page: recent coins as tabs, the n
   assert.equal(header?.querySelector("[data-recent-coins]")?.getAttribute("data-recent-coins"), "tabs");
   assert.ok(header?.querySelector('.creator button[aria-label^="Dev Luca Romano"]'), "the class the header needs to show the name");
   assert.ok(header?.querySelector('[aria-label$="Copy full coin address"]'));
+  assert.equal(header?.querySelector('[aria-label="Price currency"]'), null, "a row only the wait shows moves the chart up when the price lands");
 });
 
 for (const signedIn of [true, false]) {

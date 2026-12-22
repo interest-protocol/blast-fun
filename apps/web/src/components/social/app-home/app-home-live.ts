@@ -10,6 +10,7 @@ import {
 import { BALANCE_EVENT_SLOT } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { ActivityVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { frameHolders, frameTradedSince } from "#web/components/launchpad/coin/frame-evidence.ts";
 import type { MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS, createQuoteOf } from "@blast/core/modules/social/contracts/create.ts";
@@ -129,6 +130,8 @@ export type LiveStat = Readonly<{
   dev?: Readonly<{ bps: number | null; sold: boolean | null; boughtBps?: string; soldBps?: string }>;
   dayVolume?: LiveVolume;
   recentVolume?: LiveVolume;
+  /** The coin's own frames prove a trade at or after this time (`frameTradedSince`). */
+  tradedSinceMs?: number;
 } & LiveTrader>;
 
 /** A window's curve flow: [buyers, sellers, net buy USD as a signed cent string]; each null when unknown. */
@@ -277,10 +280,10 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
     usd: day.usd, complete: day.usd_complete ?? false, checkpoint: frame.checkpoint, atMs: frame.timestamp_ms,
   };
   const recentVolume = newerRecentVolume(current?.recentVolume, frame);
-  const holders = frame.health?.holders ?? frame.holders;
-  const observedHolders = holders != null || frame.holders_unavailable === true;
-  const holdersCheckpoint = observedHolders ? frame.checkpoint : current?.holdersCheckpoint;
-  const holdersSinceCheckpoint = observedHolders ? frame.holders_since_checkpoint : current?.holdersSinceCheckpoint;
+  const counted = frameHolders(frame);
+  const holdersCheckpoint = counted ? frame.checkpoint : current?.holdersCheckpoint;
+  const holdersSinceCheckpoint = counted ? frame.holders_since_checkpoint : current?.holdersSinceCheckpoint;
+  const tradedSinceMs = Math.max(current?.tradedSinceMs ?? 0, frameTradedSince(frame));
   const cap = frame.market?.market_cap_usd;
   const change = frame.market?.change_24h_bps;
   const dev = frameDev(frame) ?? current?.dev;
@@ -292,8 +295,8 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
     lifecycle: later(current?.lifecycle ?? null, frame.lifecycle ?? null),
     marketCapUsd: cap ?? current?.marketCapUsd ?? null,
     changeBps: change === undefined ? current?.changeBps ?? null : bpsOrNull(change),
-    holders: observedHolders ? holders ?? null : current?.holders ?? null,
-    holdersAtMs: observedHolders ? frame.timestamp_ms : current?.holdersAtMs ?? null,
+    holders: (counted ?? current)?.holders ?? null,
+    holdersAtMs: counted ? frame.timestamp_ms : current?.holdersAtMs ?? null,
     ...(holdersCheckpoint === undefined ? {} : { holdersCheckpoint }),
     ...(holdersSinceCheckpoint === undefined ? {} : { holdersSinceCheckpoint }),
     ...poolFrameProgress(current, frame),
@@ -302,6 +305,7 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
     ...(dev && { dev }),
     ...(dayVolume === undefined ? {} : { dayVolume }),
     ...(recentVolume === undefined ? {} : { recentVolume }),
+    ...(tradedSinceMs > 0 && { tradedSinceMs }),
     // A field the frame lacks keeps the last known; the frame's flow set replaces the held one whole.
     ...heldTrader(current),
     ...laneTrader(stat),
@@ -583,7 +587,7 @@ export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOw
     // Trader stats the lanes have not sent come from the pool, field by field.
     const poolTrader = Object.fromEntries(TRADER_FIELDS.flatMap((field) => lane[field] === undefined && pool[field] !== undefined ? [[field, pool[field]]] : [])) as LiveTrader;
     const traderOnly = Object.keys(poolTrader).length > 0;
-    if (!observedPoolHolders && day === lane.dayVolume && recent === lane.recentVolume && !market && !pool.tapeTrades && !traderOnly) continue;
+    if (!observedPoolHolders && day === lane.dayVolume && recent === lane.recentVolume && !market && !pool.tapeTrades && !pool.tradedSinceMs && !traderOnly) continue;
     stats.set(key, {
       ...lane,
       ...market,
@@ -594,6 +598,7 @@ export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOw
       ...(day && { dayVolume: day }),
       ...(recent && { recentVolume: recent }),
       ...(pool.tapeTrades && { tapeTrades: newestTapeTrades(lane.tapeTrades, pool.tapeTrades) }),
+      ...(pool.tradedSinceMs && { tradedSinceMs: pool.tradedSinceMs }),
       ...((observedPoolHolders || lane.dev === undefined) && pool.dev !== undefined && { dev: pool.dev }),
       ...poolTrader,
     });

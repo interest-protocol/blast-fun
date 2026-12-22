@@ -204,9 +204,8 @@ function CoinDetails({ coin, holderId, holderRisk }: { coin: DesktopCoin; holder
     <TradingDetails coin={coin} />
     {holders && <section id={holderId} className={styles.details}>
       <h3><PeopleIcon />Holder snapshot</h3>
-      {coin.holders != null && <div>Holders<b>{coin.holders.toLocaleString("en-US")}</b></div>}
-      {activity?.largest && <div>Largest wallet<b>{activity.largest}</b></div>}
-      {!coin.presale && (holderRisk ?? <HolderRisk level="Unrated" share={stats?.top10} />)}
+      {coin.presale ? <HolderCounts holders={coin.holders} largest={activity?.largest} />
+        : holderRisk ?? <HolderRisk level="Unrated" holders={coin.holders} largest={activity?.largest} share={stats?.top10} />}
       {dev && <div>Dev<b>{dev.sold ? "Sold" : dev.text}{dev.old && " · old"}</b></div>}
     </section>}
   </>;
@@ -274,18 +273,29 @@ function previewDescription({ activity, stats }: DesktopCoin, trading: string) {
     trading,
     stats?.top10?.say,
     stats?.dev?.say,
-    activity?.largest && `Largest wallet at snapshot ${activity.largest}`,
+    activity?.largest && `Largest holder at snapshot ${activity.largest}`,
   ].filter(Boolean).join(". ");
 }
 
-export function HolderRisk({ level, warning, atGraduation, share }: Readonly<{
+type HolderCountsProps = Readonly<{ holders?: number | null; largest?: string }>;
+
+function HolderCounts({ holders, largest }: HolderCountsProps) {
+  return <>
+    {holders != null && <div>Holders<b>{holders.toLocaleString("en-US")}</b></div>}
+    {largest && <div>Largest holder<b>{largest}</b></div>}
+  </>;
+}
+
+/** The snapshot's holder lines. The count and the largest holder come with the level, so the ones shown are the ones graded. */
+export function HolderRisk({ level, holders, largest, warning, atGraduation, share }: HolderCountsProps & Readonly<{
   level: string;
   warning?: Readonly<{ label: string; value: string }>;
   atGraduation?: boolean;
   share?: NonNullable<DesktopCoin["stats"]>["top10"];
 }>) {
   return <>
-    <div>Holder risk<b className={styles.risk} data-level={level}>{level}</b></div>
+    <HolderCounts holders={holders} largest={largest} />
+    <div>Risk<b className={styles.risk} data-level={level}>{level}</b></div>
     {warning && <div>
       <span>{warning.label}{atGraduation && " at graduation"}</span>
       <b className={styles.risk} data-level={level}>{warning.value}</b>

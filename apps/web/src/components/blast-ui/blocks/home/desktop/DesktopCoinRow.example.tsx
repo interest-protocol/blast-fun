@@ -124,7 +124,7 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 90,
     render: () => <RowsExample coins={GRADUATING_LANE.slice(0, 1)} lane="graduating"
-      holderRisk={<HolderRisk level="Extreme" warning={{ label: "Supply to one wallet", value: "69%" }} atGraduation />} />,
+      holderRisk={<HolderRisk level="Extreme" holders={GRADUATING_LANE[0]!.holders} largest={GRADUATING_LANE[0]!.activity?.largest} warning={{ label: "Supply to one wallet", value: "69%" }} atGraduation />} />,
   },
   {
     // A presale is a normal lane row: the Presale pill, its fill as the lead and ring, backers, and its raise in the market cap's place.

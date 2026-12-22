@@ -105,6 +105,36 @@ for (const known of [true, false]) test(`a sale's live pool chart reads the coin
   else assert.equal(intervals.length, 1, "an unknown pool is asked for once, with no lifetime read");
 });
 
+// This fails if a read lost in a dead network holds the chart after live data is back: react-query answers a second read with the first.
+test("a pool chart reads again when live data returns, whatever its first read is still waiting for", async (t) => {
+  let request: MarketStreamRequest | undefined;
+  const socket = installLiveSocket();
+  t.after(() => socket.restore());
+  t.mock.method(MarketStreamHub.prototype, "subscribe", (next: MarketStreamRequest) => {
+    if (next.listener.fence) request = next;
+    return { state: () => "connecting", ready: () => false, stop: () => {} };
+  });
+  const fresh = { ...CANDLES, provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 }, migration: null };
+  let down = true;
+  const chart = await mount(t, (path) => {
+    if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+    return down ? new Promise<Response>(() => {}) : Response.json(fresh);
+  }, { wait: false });
+  const reads = () => chart.asked.filter((path) => path === CANDLE_PATH).length;
+  await waitFor(() => reads() === 1, "the first read");
+  const { listener } = request!;
+  await act(async () => listener.pool!(POOL_KEY, "reconnecting"));
+  down = false;
+  await act(async () => {
+    listener.pool!(POOL_KEY, "live");
+    listener.fence!(POOL_KEY, CANDLES.provenance.checkpoint, { lastEvent: CANDLES.provenance.checkpoint });
+  });
+  await act(async () => settleQueries(chart.client));
+  assert.equal(reads(), 2);
+  assert.equal(chart.client.isFetching(), 0);
+  assert.match(chart.text(), /USDC/);
+});
+
 test("a page that holds its price to its own rule decides the chart's current price", async (t) => {
   const fresh = { ...CANDLES, provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 }, migration: null };
   const confirmed: NonNullable<Price> = {

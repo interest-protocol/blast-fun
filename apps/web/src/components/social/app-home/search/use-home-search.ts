@@ -15,10 +15,10 @@ import { feedItems, feedQuery } from "../../feed-query.ts";
 import { postView, type PostView } from "../../post/post-model.ts";
 import { useListedMarkets } from "../../search/use-listed-markets.ts";
 import { createSearchClient } from "../../search/search-client.ts";
-import { knownCoinsFirst, listedCoins, pricedCoins, searchGroups } from "../../search/search-model.ts";
+import { listedCoins, SEARCH_COINS_ASKED } from "../../search/search-model.ts";
 import { useSocialViewer } from "../../SignInGate.tsx";
 import type { HomeCoinView } from "../home-coin-view.ts";
-import { coinSearchQuery, homeCoinMatches, homeCoinRow, hotCards, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm } from "./search-panel-model.ts";
+import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCards, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm } from "./search-panel-model.ts";
 
 /** Typing settles this long before a read, as the app's search sheet (the CDN answers repeated terms). */
 const DEBOUNCE_MS = 90;
@@ -92,21 +92,19 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
   return { term, coinQuery, wants, read: read.key === key ? read : EMPTY_READ, settled, failed, retry: () => setAttempt(n => n + 1) } as const;
 }
 
-function useCoinResults(coins: readonly HomeCoinView[], coinQuery: string, found: readonly SocialTradeCoin[], wantCoins: boolean, enabled: boolean) {
-  // Coins: Home's own (live market cap, no request), then what the coins route found that Home does not show.
-  // A pasted coin type matches in its canonical form (zero-padded, `0x2` → `0x…02`), as Home's addresses are.
-  const homeRows = useMemo(() => homeCoinMatches(coins, coinQuery.toLowerCase()).map(homeCoinRow), [coins, coinQuery]);
-  const onHome = useMemo(() => new Set(coins.map((coin) => coin.address)), [coins]);
-  const listed = useMemo(
-    () => (wantCoins ? listedCoins(coinQuery, found).filter((coin) => !onHome.has(coin.coinType)) : []),
-    [wantCoins, coinQuery, found, onHome],
+/**
+ * The coin rows: ranked first, then cut to what the topic shows, so figures are read only for rows on screen. A
+ * coin on Home has live ones and needs no request. A pasted coin type matches in its canonical form (zero-padded,
+ * `0x2` → `0x…02`), as Home's addresses are.
+ */
+function useCoinResults(coins: readonly HomeCoinView[], coinQuery: string, found: readonly SocialTradeCoin[], topic: SearchTopic, wantCoins: boolean, enabled: boolean) {
+  const shown = useMemo(
+    () => coinMatches(coins, wantCoins ? listedCoins(coinQuery, found, SEARCH_COINS_ASKED) : [], coinQuery).slice(0, coinRowLimit(topic)),
+    [coins, wantCoins, coinQuery, found, topic],
   );
+  const listed = useMemo(() => shown.flatMap((match) => ("found" in match ? [match.found] : [])), [shown]);
   const { marketFor } = useListedMarkets(listed, enabled);
-  const foundRows = searchGroups("x", null, [], null, pricedCoins(listed, [])).flatMap((group) => group.rows)
-    .flatMap(row => row.kind === "coin" && row.href
-      ? [listedCoinRow(row.coin, row.href, marketFor(row.coin))] : []);
-  // A coin row's key is `c:` and its type.
-  return knownCoinsFirst([...homeRows, ...foundRows], coinQuery.toLowerCase(), (row) => ({ symbol: row.sub, coinType: row.key.slice(2) }));
+  return shown.map((match) => ("home" in match ? homeCoinRow(match.home) : listedCoinRow(match.found, match.href, marketFor(match.found))));
 }
 
 function usePostResults(open: boolean, wantPosts: boolean, term: string, nowMs: number) {
@@ -134,7 +132,7 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
   const { term, coinQuery, wants, read, settled, failed, retry } = useSearchReads(raw, open, topic);
   const { people: wantPeople, coins: wantCoins, posts: wantPosts } = wants;
 
-  const coinRows = useCoinResults(coins, coinQuery, read.coins, wantCoins, open && settled);
+  const coinRows = useCoinResults(coins, coinQuery, read.coins, topic, wantCoins, open && settled);
 
   const posts = usePostResults(open, wantPosts, term, nowMs);
   const people = read.answer ? peopleForViewer(read.answer.people, viewer.callsign).map(personRow) : [];

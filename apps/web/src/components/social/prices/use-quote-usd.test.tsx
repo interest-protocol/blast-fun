@@ -189,6 +189,23 @@ test("a removed quote clears the chart and preset rate through a missing read, t
   assert.equal(unit(), "USD settled");
 });
 
+test("a short drop keeps the streamed rate with no read of its own, and a lapsed rate hands over to the read", async (t) => {
+  const { listeners, client, container, root } = harness(t);
+  const query = seedRead(client, CREATE_SUI_QUOTE_TYPE, "2");
+  const rate = () => container.querySelector("output")?.textContent;
+  await act(async () => root.render(<QueryProvider client={client}><Rate id="sui" /></QueryProvider>));
+  await act(async () => {
+    listeners[0]!.state("live");
+    listeners[0]!.prices?.({ checkpoint: 1, prices: [{ coin_type: CREATE_SUI_QUOTE_TYPE, usd_price: "3.42", as_of_ms: Date.now(), fresh_until_ms: Date.now() + 60_000 }] });
+  });
+  await act(async () => listeners[0]!.state("reconnecting"));
+  assert.equal(rate(), "3.42");
+  assert.equal(query().isDisabled(), true, "10,000 tabs do not all read when one gateway restarts");
+  await act(async () => listeners[0]!.prices?.({ checkpoint: 1, prices: [], lapsed: [CREATE_SUI_QUOTE_TYPE] }));
+  assert.equal(rate(), "2");
+  assert.equal(query().isDisabled(), false);
+});
+
 // This fails if a page shows its quote coin before the first rate read answers (the SUI-then-USD flip),
 // if a failed read leaves the page pending instead of falling back to the quote coin, or if a later poll
 // takes that page back to USD.

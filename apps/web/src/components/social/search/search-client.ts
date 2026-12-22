@@ -8,7 +8,7 @@ import { normalizeTradeCoinQuery, SOCIAL_TRADE_COINS_MAX_QUERY, socialTradeCoins
 import { isValidStructTag } from "@mysten/sui/utils";
 
 import { isTradeCoinPage } from "../coins/swap-client";
-import { SEARCH_COINS_LIMIT } from "./search-model";
+import { SEARCH_COINS_ASKED, SEARCH_COINS_LIMIT } from "./search-model";
 import { readSaleCoins } from "../coin-home/home-client.ts";
 import { withoutTestSearchPresales, withoutTestTradeCoins, type ReadSaleCoins } from "#web/lib/test-launches.ts";
 
@@ -102,7 +102,7 @@ export function createSearchClient(
       const hit = coinMemory.get(term);
       return hit && clock() - hit.at < MEMORY_MS ? hit.coins : null;
     },
-    /** Reads the sale coins for `raw` (at most the group's five); none on any failure or a term the route cannot read. */
+    /** Reads the sale coins for `raw` (more than the group shows, for `realCoinsFirst`); none on any failure or a term the route cannot read. */
     async coins(raw: string, signal?: AbortSignal): Promise<readonly SocialTradeCoin[]> {
       const term = coinTerm(raw);
       if (term === null || signal?.aborted) return [];
@@ -132,7 +132,7 @@ export function createSearchClient(
   }
 
   async function readCoinPage(term: string, signal?: AbortSignal) {
-    const path = socialTradeCoinsPath({ q: term || null, limit: SEARCH_COINS_LIMIT, includeLaunch: term !== "" });
+    const path = socialTradeCoinsPath(term ? { q: term, limit: SEARCH_COINS_ASKED, includeLaunch: true, sort: "volume" } : { limit: SEARCH_COINS_LIMIT });
     const response = await fetcher(path, { credentials: "same-origin", signal, headers: { accept: "application/json" } });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) throw responseError(body, response);

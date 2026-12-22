@@ -8,17 +8,17 @@ import { CREATE_QUOTE_TYPE, createQuoteOf, quotePriceType } from "@blast/core/we
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
 import { PRICE_MAX_POINTS } from "@blast/core/web/contracts/prices.ts";
 import { launchPriceSource, poolLaunchPrices } from "@blast/core/modules/social/launch/quote-price.ts";
-import type { DisplayPriceFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 
 import { coinKey, tabMarketStream, type MarketStreamSubscription } from "#web/components/launchpad/market-stream-hub.ts";
+import type { StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { priceQuery } from "./price-client.ts";
 
 /**
  * A quote coin's rate on the tab's stream: its latest dollar price, whether that price is still inside the
- * freshness limit, and whether the stream is live.
+ * freshness limit, and whether the stream is live. `held`: the hub ends the price, so it outlives a short drop.
  */
-type StreamedRate = Readonly<{ usd: string | null; fresh: boolean; live: boolean; removed?: boolean }>;
+type StreamedRate = Readonly<{ usd: string | null; fresh: boolean; live: boolean; held?: boolean; removed?: boolean }>;
 
 type Entry = {
   readers: number;
@@ -32,7 +32,7 @@ const NONE: StreamedRate = { usd: null, fresh: false, live: false };
 const entries = new Map<string, Entry>();
 
 function publish(entry: Entry, rate: StreamedRate): void {
-  if (rate.removed === entry.rate.removed && rate.usd === entry.rate.usd && rate.fresh === entry.rate.fresh && rate.live === entry.rate.live) return;
+  if (rate.removed === entry.rate.removed && rate.held === entry.rate.held && rate.usd === entry.rate.usd && rate.fresh === entry.rate.fresh && rate.live === entry.rate.live) return;
   entry.rate = rate;
   for (const notify of entry.notify) notify();
 }
@@ -43,11 +43,12 @@ function freshFor(asOfMs: number): number {
 }
 
 /** The hub owns checkpoint deadlines. Only a legacy quote uses the local timer and last-rate fallback. */
-function takePrice(entry: Entry, coin: string, { prices, removed }: DisplayPriceFrame): void {
-  if (removed?.includes(coin)) {
+function takePrice(entry: Entry, coin: string, { prices, removed, lapsed }: StreamPriceFrame): void {
+  const gone = removed?.includes(coin);
+  if (gone || lapsed?.includes(coin)) {
     if (entry.expiry) clearTimeout(entry.expiry);
     entry.expiry = null;
-    publish(entry, { live: entry.rate.live, usd: null, fresh: false, removed: true });
+    publish(entry, { live: entry.rate.live, usd: null, fresh: false, ...(gone && { removed: true }) });
     return;
   }
   const price = prices.find((each) => each.coin_type === coin);
@@ -56,7 +57,7 @@ function takePrice(entry: Entry, coin: string, { prices, removed }: DisplayPrice
   if (left !== null && left <= 0) return;
   if (entry.expiry) clearTimeout(entry.expiry);
   entry.expiry = left === null ? null : setTimeout(() => publish(entry, { ...entry.rate, fresh: false }), left);
-  publish(entry, { live: entry.rate.live, usd: price.usd_price, fresh: true });
+  publish(entry, { live: entry.rate.live, usd: price.usd_price, fresh: true, ...(left === null && { held: true }) });
 }
 
 function open(coin: string): Entry {
@@ -98,9 +99,9 @@ function useStreamedRate(coin: string | null): StreamedRate {
   );
 }
 
-/** The stream's price while it is live and fresh; the read rests only then. */
+/** The stream's price while it is current; the read rests only then. */
 function currentRate(rate: StreamedRate): string | null {
-  return rate.live && rate.fresh ? rate.usd : null;
+  return (rate.live || rate.held) && rate.fresh ? rate.usd : null;
 }
 
 /** The read's price while it is inside the freshness limit. */

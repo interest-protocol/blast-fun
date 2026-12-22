@@ -1,5 +1,5 @@
 import { STAT_WORD, statLabel, TOP10_SERVICES_NOTE, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
-import type { CoinRiskFact, CoinRiskModel, RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
+import { FEW_HOLDERS, RISK_RANK, worstFirst, type CoinRiskFact, type CoinRiskModel, type RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import type { CurveRisk } from "./curve-risk.ts";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 
@@ -14,14 +14,18 @@ const CHECK_BANDS: Readonly<Record<"top10" | "largest" | "dev" | "snipers", read
   snipers: [300, 800],
 };
 
+/** Ours, in dollars: selling $100 into a $1,000 pool drops the price about 30%, into a $5,000 pool about 8%. */
+export const THIN_POOL_USD = { high: 1_000, medium: 5_000 } as const;
+
 /**
- * The checks the board names, in its order, less the ones no read answers.
+ * The checks the board names, in its order, less the ones no read answers. Holders and Trades are
+ * there only as warnings (`CheckStats`): a coin with many holders or trades is not safe for that.
  *
  * Only measured risk checks contribute to the verdict. The New to Blast
  * buyer share is descriptive and has its own coverage and UTC boundary.
  * Mint authority stays with supply in Tokenomics.
  */
-const CHECK_KEYS = ["top10", "largest", "dev", "snipers", "liq"] as const;
+const CHECK_KEYS = ["top10", "holders", "trades", "largest", "dev", "snipers", "liq"] as const;
 type CheckKey = (typeof CHECK_KEYS)[number];
 
 /**
@@ -31,6 +35,10 @@ type CheckKey = (typeof CHECK_KEYS)[number];
 export type CheckStats = CoinStats & Readonly<{
   curve?: CurveRisk;
   largest?: CoinStat;
+  /** Fewer than `FEW_HOLDERS` hold the coin. Absent with more, and while the count is unknown. */
+  holders?: CoinStat;
+  /** Nobody traded the coin for a day. Absent when somebody did, and while that is unknown. */
+  trades?: CoinStat;
   top25?: CoinStat;
   /**
    * Top 10 or Dev has not been read yet (the coin's row came without its trader stats, as a refresh
@@ -38,10 +46,12 @@ export type CheckStats = CoinStats & Readonly<{
    * shows over the rest: a card that said Low on Largest alone turned High a moment later.
    */
   unread?: true;
+  /** The dev sold an amount this screen has no read of. It could be the High, so the rest never add up to Low. */
+  saleUnmeasured?: true;
 }>;
 
 /** Each check's label: Home's word, and the one the coin page adds. */
-export const CHECK_WORD: Readonly<Record<CheckKey, string>> = { ...STAT_WORD, largest: "Largest holder" };
+export const CHECK_WORD: Readonly<Record<CheckKey, string>> = { ...STAT_WORD, holders: "Holders", trades: "24h trades", largest: "Largest holder" };
 
 /** Largest when it leaves out service wallets, as Top 10 does when the read says so. */
 export const LARGEST_SERVICES_WORD = "Largest excl. service wallets";
@@ -49,8 +59,8 @@ export const LARGEST_SERVICES_NOTE = "Largest holder’s share, leaving out Blas
 
 /** A check's label in a row with room: Top 10 and Largest state what they leave out. */
 export function checkLabel(key: CheckKey, stat: CoinStat): string {
-  if (key !== "largest") return statLabel(key, stat);
-  return stat.excludesServices ? LARGEST_SERVICES_WORD : CHECK_WORD.largest;
+  if (key === "top10") return statLabel(key, stat);
+  return key === "largest" && stat.excludesServices ? LARGEST_SERVICES_WORD : CHECK_WORD[key];
 }
 
 /**
@@ -59,14 +69,19 @@ export function checkLabel(key: CheckKey, stat: CoinStat): string {
  */
 export const SUPPLY_NOTE = "Shares are of the whole supply, coins still in the curve or pool included";
 
-/** What a check's label opens: Top 10's supply rule, and what a share leaves out of the holders. */
+/** Why a warning is one, for the checks that are only ever warnings. */
+const WARNING_NOTE = {
+  holders: `Fewer than ${FEW_HOLDERS} wallets hold this coin, so a low Top 10 or Bundle says little`,
+  trades: "No trades in the last 24 hours, so there may be nobody to sell to",
+} as const;
+
+/** What a check's label opens: Top 10's supply rule, what a share leaves out of the holders, and why a warning is one. */
 export function checkNote(key: CheckKey, stat: CoinStat): string | undefined {
+  if (key === "holders" || key === "trades") return WARNING_NOTE[key];
   if (key === "top10") return stat.excludesServices ? `${TOP10_SERVICES_NOTE}. ${SUPPLY_NOTE}` : SUPPLY_NOTE;
   if (!stat.excludesServices) return undefined;
   return key === "largest" ? LARGEST_SERVICES_NOTE : undefined;
 }
-
-const STATE_RANK: Readonly<Record<RiskState, number>> = { ok: 0, watch: 1, risk: 2, extreme: 3 };
 
 /** Jose, 2026-12-19: a dev that sold under 30% of its buy is fine, 30–50% is Medium, over 50% High. */
 function sellBand(percent: NonNullable<CoinStat["sellPercent"]>): RiskState {
@@ -74,19 +89,59 @@ function sellBand(percent: NonNullable<CoinStat["sellPercent"]>): RiskState {
   return percent >= 30 ? "watch" : "ok";
 }
 
-function holdingBand(key: CheckKey, stat: CoinStat): RiskState | undefined {
-  const band = key === "liq" ? undefined : CHECK_BANDS[key];
-  if (!band) return undefined;
+/** A thin pool is a warning; a deep one proves nothing, so it has no band. */
+function poolBand(usd: number): RiskState | undefined {
+  if (usd < THIN_POOL_USD.high) return "risk";
+  return usd < THIN_POOL_USD.medium ? "watch" : undefined;
+}
+
+export type ShareKey = keyof typeof CHECK_BANDS;
+
+function holdingBand(key: ShareKey, stat: CoinStat): RiskState {
+  const band = CHECK_BANDS[key];
   return stat.value < band[0] ? "ok" : stat.value < band[1] ? "watch" : "risk";
 }
 
-/** A check's state; the Dev row's is the worse of what it holds and how much of its buy it sold. */
-function bandOf(key: CheckKey, stat: CoinStat): RiskState | undefined {
-  if (stat.none || stat.unbanded) return undefined;
-  const held = holdingBand(key, stat);
-  if (key !== "dev" || stat.sellPercent === undefined || !held) return held;
+/**
+ * The Dev row's state: the worse of what it holds and how much of its buy it sold. A dev that sold an
+ * amount nobody measured is not cleared by holding little: that is what is left after the sale.
+ */
+function devBand(stat: CoinStat): RiskState | undefined {
+  const held = holdingBand("dev", stat);
+  if (stat.sellPercent === undefined) return stat.sold && held === "ok" ? undefined : held;
   const selling = sellBand(stat.sellPercent);
-  return STATE_RANK[selling] > STATE_RANK[held] ? selling : held;
+  return RISK_RANK[selling] > RISK_RANK[held] ? selling : held;
+}
+
+function shareBand(key: ShareKey, stat: CoinStat): RiskState | undefined {
+  return key === "dev" ? devBand(stat) : holdingBand(key, stat);
+}
+
+/**
+ * Of two readings of one share, the one that warns more. A sale nobody measured hides Low, so it warns more
+ * than Low does, unless the first reading measured that sale.
+ */
+export function worseShare(key: ShareKey, first: CoinStat, second: CoinStat): CoinStat {
+  if (first.sold && first.sellPercent !== undefined && second.sold && shareBand(key, second) === undefined) return first;
+  const rank = (stat: CoinStat): number => {
+    const state = stat.unbanded ? undefined : shareBand(key, stat);
+    return state ? RISK_RANK[state] : 0.5;
+  };
+  const lead = rank(second) - rank(first) || second.value - first.value;
+  return lead > 0 ? second : first;
+}
+
+/**
+ * A check's state. Few holders, or a day with no trades, is Medium: a new coin starts with few. Both
+ * at once is High: nobody holds it and nobody trades it. With few holders no share is ever Low.
+ */
+function bandOf(key: CheckKey, stat: CoinStat, stats: CheckStats): RiskState | undefined {
+  if (stat.none || stat.unbanded) return undefined;
+  if (key === "liq") return poolBand(stat.value);
+  if (key === "holders") return stats.trades ? "risk" : "watch";
+  if (key === "trades") return stats.holders ? "risk" : "watch";
+  const band = shareBand(key, stat);
+  return band === "ok" && stats.holders ? undefined : band;
 }
 
 /** The part of the Dev row that set its state: the holding unless only the selling reaches it. */
@@ -105,6 +160,8 @@ export type CoinChecks = Readonly<{
   worst?: RiskState;
   /** A check that decides the level is still unread (`CheckStats.unread`). */
   unread?: true;
+  /** `CheckStats.saleUnmeasured`. */
+  saleUnmeasured?: true;
 }>;
 
 /**
@@ -116,14 +173,14 @@ export function coinChecks(stats: CheckStats, bundle?: RiskState): CoinChecks | 
   // A check with no figure is not shown: no dash, no "No dev wallet", no "No holder data yet".
   const rows = CHECK_KEYS.flatMap((key) => {
     const stat = stats[key];
-    return stat && !stat.none ? [{ key, stat, state: bandOf(key, stat) }] : [];
+    return stat && !stat.none ? [{ key, stat, state: bandOf(key, stat, stats) }] : [];
   });
   // An answered Bundle keeps the card (and its New to Blast row) even when no share has a figure.
   if (rows.length === 0 && !bundle && !stats.curve) return null;
   // Bundle is read outside the stats and counts once it has a band.
   const states = [...rows.map((row) => row.state), bundle, stats.curve?.warning?.state];
   const worst = (["extreme", "risk", "watch", "ok"] as const).find((state) => states.includes(state));
-  return { rows, worst, ...(stats.curve && { curve: stats.curve }), ...(stats.unread && { unread: true as const }) };
+  return { rows, worst, ...(stats.curve && { curve: stats.curve }), ...(stats.unread && { unread: true as const }), ...(stats.saleUnmeasured && { saleUnmeasured: true as const }) };
 }
 
 /** Bundle's band, or where its read stands (`linkedCheckState`). */
@@ -138,7 +195,7 @@ export type LinkedVerdictInput = RiskState | "loading" | "failed" | "none" | und
 export function shownVerdict(checks: CoinChecks | null, linked: LinkedVerdictInput): RiskState | null {
   const worst = checks?.worst;
   if (worst === "extreme") return worst;
-  if (checks?.curve?.incomplete && worst === "ok") return null;
+  if ((checks?.curve?.incomplete || checks?.saleUnmeasured) && worst === "ok") return null;
   if (!worst || linked === "loading" || ((linked === "failed" || checks?.unread) && worst !== "risk")) return null;
   return worst;
 }
@@ -166,11 +223,12 @@ function checkValue(stat: CoinStat): string | null {
 }
 
 /** Which check names the level when several share its band: the dev first, then one holder, then the ten. */
-const REASON_ORDER: readonly CheckKey[] = ["dev", "largest", "top10", "snipers", "liq"];
+const REASON_ORDER: readonly CheckKey[] = ["dev", "largest", "top10", "snipers", "holders", "trades", "liq"];
 
 /** The check a level names as its cause, as the start of a short phrase. */
 const REASON_WORD: Readonly<Record<CheckKey, string>> = {
-  top10: "top 10 hold", largest: "largest holder", dev: "dev", snipers: "snipers", liq: "liquidity",
+  top10: "top 10 hold", largest: "largest holder", dev: "dev", snipers: "snipers",
+  holders: "holders", trades: "24h trades", liq: "liquidity",
 };
 
 /**
@@ -186,13 +244,12 @@ export function levelReason(checks: CoinChecks | null, level: RiskState | null, 
   if (row) {
     // The dev row is "Holds 34.8% · sold 56% of buy": the reason names the part that set the band.
     if (row.key === "dev") return devReason(row.stat, level);
-    // "Liq" has no band, so it never sets a level.
     return `${REASON_WORD[row.key]} ${row.stat.text}`;
   }
   return bundle?.state === level ? `bundle ${bundle.value.replace(/^Yes \u00b7 /, "")}` : null;
 }
 
-/** The checks that have a band, as short facts in the card's order; Liq has none, so it is not one. */
+/** The checks that have a band, as short facts in the card's order. */
 export function riskFacts(checks: CoinChecks | null): CoinRiskFact[] {
   return (checks?.rows ?? []).flatMap(({ key, stat, state }) => {
     const value = checkValue(stat);
@@ -234,17 +291,19 @@ export function coinRiskModel(input: Readonly<{
 }>): CoinRiskModel | null {
   const { share, checks, level } = input;
   if (!checks || !level) return null;
-  const top10 = checks.rows.find((row) => row.key === "top10");
-  const cells = riskFacts(checks).filter(fact => fact.label !== CHECK_WORD.top10).map(shareCardFact);
+  const rowOf = (key: CheckKey) => checks.rows.find((row) => row.key === key);
+  const top10 = rowOf("top10");
+  // Top 10 is the headline, and Holders and Liquidity are facts beside it: none is said twice.
+  const beside: readonly string[] = [CHECK_WORD.top10, CHECK_WORD.holders, CHECK_WORD.liq];
+  const cells = riskFacts(checks).filter(fact => !beside.includes(fact.label)).map(shareCardFact);
   if (input.bundle) cells.push(input.bundle);
-  if (checks.curve?.warning?.state === level) {
-    cells.sort((a, b) => STATE_RANK[b.state ?? "ok"] - STATE_RANK[a.state ?? "ok"]);
-    cells.unshift(checks.curve.warning);
-  }
+  // Only four fit, so the ones that set the level come first.
+  cells.sort(worstFirst);
+  if (checks.curve?.warning?.state === level) cells.unshift(checks.curve.warning);
   const facts = [
-    input.holders === null ? null : { label: "Holders", value: input.holders.toLocaleString("en-US") },
+    input.holders === null ? null : { label: "Holders", value: input.holders.toLocaleString("en-US"), state: rowOf("holders")?.state },
     share.cap ? { label: "Market cap", value: share.cap } : null,
-    input.liquidity ? { label: "Liquidity", value: input.liquidity } : null,
+    input.liquidity ? { label: "Liquidity", value: input.liquidity, state: rowOf("liq")?.state } : null,
     input.burned ? { label: "Burned", value: input.burned } : null,
   ].filter((fact) => fact !== null);
   return {
@@ -256,7 +315,7 @@ export function coinRiskModel(input: Readonly<{
     url: share.url,
     curveIncluded: share.stage === "bonding" || share.stage === "graduating",
     state: level,
-    top10: top10 ? { bps: top10.stat.value, text: top10.stat.text, state: top10.state ?? "ok", ...(top10.stat.excludesServices && { excludesServices: true as const }) } : null,
+    top10: top10 ? { bps: top10.stat.value, text: top10.stat.text, state: top10.state, ...(top10.stat.excludesServices && { excludesServices: true as const }) } : null,
     checks: cells.slice(0, 4),
     facts,
   };

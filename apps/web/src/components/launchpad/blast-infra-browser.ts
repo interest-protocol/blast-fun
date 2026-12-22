@@ -72,16 +72,18 @@ async function answeredAt(response: Response): Promise<number> {
 type SharedAnswer = Readonly<{ status: number; headers: Headers; body: string }>;
 
 /** The tab's hinted reads in flight, by URL: one hint makes several destinations ask the same (Activity's flow and the page's figures read the curve). */
-const sharedReads = new Map<string, Promise<SharedAnswer>>();
+const sharedReads = new Map<string, { answer: Promise<SharedAnswer>; startedAt: number }>();
+/** A read out for longer may be lost: one sent into a dead network can hang long after the network is back. */
+export const SLOW_READ_MS = 1_000;
 
 /**
  * `dependencies` for the reads a live hint caused: each but `/v1/status`
  * names the hint's checkpoint (`at`), the one CDN key every viewer of the
  * coin asks for it. An answer behind `at` (blast-infra not yet as far as the
  * hint) is read once more after `BEHIND_RETRY_MS`; if that read fails, the
- * first answer stands. The same hinted read asked again while it is in
- * flight in this tab shares it, so it counts once against the route's
- * per-IP budget. A null `at` (a poll) leaves `dependencies` as they are.
+ * first answer stands. The same hinted read asked again within
+ * `SLOW_READ_MS` while it is in flight in this tab shares it, so it counts
+ * once against the route's per-IP budget. A null `at` (a poll) leaves `dependencies` as they are.
  */
 export function atCheckpoint(
   dependencies: MarketDataDependencies,
@@ -106,16 +108,16 @@ export function atCheckpoint(
     url.search = `${url.search ? `${url.search}&` : "?"}at=${at}`;
     const key = JSON.stringify([url.href, dependencies.expected?.network, dependencies.expected?.deployment]);
     let shared = sharedReads.get(key);
-    if (!shared) {
-      shared = read(url, init).then(async (response) => ({ status: response.status, headers: response.headers, body: await response.text() }));
-      const settled = shared;
+    if (!shared || Date.now() - shared.startedAt > SLOW_READ_MS) {
+      const started = { answer: read(url, init).then(async (response) => ({ status: response.status, headers: response.headers, body: await response.text() })), startedAt: Date.now() };
       const forget = () => {
-        if (sharedReads.get(key) === settled) sharedReads.delete(key);
+        if (sharedReads.get(key) === started) sharedReads.delete(key);
       };
-      settled.then(forget, forget);
-      sharedReads.set(key, settled);
+      started.answer.then(forget, forget);
+      sharedReads.set(key, started);
+      shared = started;
     }
-    const answer = await shared;
+    const answer = await shared.answer;
     return new Response(answer.body, { status: answer.status, headers: answer.headers });
   };
   return { ...dependencies, fetch: fetchAt as typeof fetch };
