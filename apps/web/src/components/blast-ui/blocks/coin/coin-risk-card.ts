@@ -7,8 +7,21 @@ export type RiskState = "ok" | "watch" | "risk" | "extreme";
 /** The one word for each level, everywhere it is said: beside Buy, in the Checks card and on the share card. */
 export const RISK_WORD: Readonly<Record<RiskState, string>> = { ok: "Low", watch: "Medium", risk: "High", extreme: "Extreme" };
 
+/**
+ * Ours: with fewer holders than this, a small share clears nothing, because there is nobody to
+ * share the coin with. One wallet holding dust reads "Top 10 0%" and "Bundle No".
+ */
+export const FEW_HOLDERS = 10;
+
 /** `note` says what a figure leaves out, where the label has no room for it. */
 export type CoinRiskFact = Readonly<{ label: string; value: string; state?: RiskState; note?: string; decrease?: boolean }>;
+
+export const RISK_RANK: Readonly<Record<RiskState, number>> = { ok: 0, watch: 1, risk: 2, extreme: 3 };
+
+/** Sorts the facts that raise the level ahead of the rest; the rest keep their order. */
+export function worstFirst(a: CoinRiskFact, b: CoinRiskFact): number {
+  return RISK_RANK[b.state ?? "ok"] - RISK_RANK[a.state ?? "ok"];
+}
 
 /**
  * What a coin's risk card states, every figure already written for display. The verdict and the
@@ -25,8 +38,11 @@ export type CoinRiskModel = Readonly<{
   /** The coin still fills its curve: the supply Top 10 is measured against includes the curve's unsold coins. */
   curveIncluded: boolean;
   state: RiskState;
-  /** The ten largest wallets' share: the card's headline and its bar. `excludesServices`: service wallets are left out, and the label says so. */
-  top10: Readonly<{ bps: number; text: string; state: RiskState; excludesServices?: true }> | null;
+  /**
+   * The ten largest wallets' share: the card's headline and its bar. `excludesServices`: service wallets
+   * are left out, and the label says so. No `state`: too few holders for a low share to mean anything.
+   */
+  top10: Readonly<{ bps: number; text: string; state?: RiskState; excludesServices?: true }> | null;
   /** The other judged checks: Largest holder, Dev, Snipers, Bundle. */
   checks: readonly CoinRiskFact[];
   /** Holders, market cap, liquidity, burned: whichever the page has. */
@@ -35,6 +51,9 @@ export type CoinRiskModel = Readonly<{
 
 /** One paint per meaning, as on the page: low is the gain green, medium the gold, high the loss red. */
 export const RISK_PAINT: Readonly<Record<RiskState, string>> = { ok: c.gain, watch: c.goldEnd, risk: ink.loss, extreme: ink.loss };
+
+/** A figure's paint: its level's, or plain ink for one that says nothing good or bad. */
+const paint = (state: RiskState | undefined) => (state ? RISK_PAINT[state] : ink.ink);
 
 /** The facts beside the headline: two columns of label over value, right of the coin. */
 export const FACTS = { x: [660, 900], label: [250, 340], value: [292, 382], labelSize: 26, valueSize: 40 } as const;
@@ -75,11 +94,11 @@ export function riskCardText(model: CoinRiskModel) {
   const headline = top10?.text ?? word;
   const facts = model.facts.slice(0, 4).map((fact, i) => ({
     ...fact, x: FACTS.x[i % 2], labelY: FACTS.label[Math.floor(i / 2)], valueY: FACTS.value[Math.floor(i / 2)],
-    size: fit(fact.value, FACTS.valueSize, 220),
+    size: fit(fact.value, FACTS.valueSize, 220), fill: paint(fact.state),
   }));
   const checks = model.checks.slice(0, 4).map((check, i) => ({
     ...check, x: CHECKS.x + i * CHECKS.step, size: fit(check.value, CHECKS.valueSize, CHECKS.step - 20),
-    fill: check.state ? RISK_PAINT[check.state] : ink.ink,
+    fill: paint(check.state),
   }));
   const label = ["Blast risk check", ticker, model.quote ? "paired with " + model.quote : "", verdict,
     top10 ? top10Said(top10) : "", ...checks.map(check => check.label + " " + check.value),
@@ -88,13 +107,13 @@ export function riskCardText(model: CoinRiskModel) {
     ticker, name, label, headline, facts, checks,
     verdict: top10 ? { text: verdict, x: CHIP.right - verdictWidth, width: verdictWidth, tint: RISK_PAINT[model.state] } : null,
     headlineLabel: top10 ? top10Label(top10) : "Risk",
-    headlineFill: RISK_PAINT[top10?.state ?? model.state],
+    headlineFill: paint(top10 ? top10.state : model.state),
     headlineSize: Math.min(128, 1300 / Math.max(3, headline.length)),
     tickerSize: Math.min(44, 460 / (ticker.length + (model.quote ? model.quote.length + 3 : 0))),
     nameSize: Math.min(28, 460 / Math.max(1, name.length * .56)),
     bar: top10 ? {
       filled: Math.max(top10.bps > 0 ? 4 : 0, Math.round(BAR.width * Math.min(10_000, top10.bps) / 10_000)),
-      fill: RISK_PAINT[top10.state],
+      fill: paint(top10.state),
       rest: `${model.curveIncluded ? "Rest, curve included" : "Rest of supply"} ${((10_000 - Math.min(10_000, top10.bps)) / 100).toLocaleString("en-US", { maximumFractionDigits: 1 })}%`,
     } : null,
   };

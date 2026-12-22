@@ -6,7 +6,7 @@ import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-con
 import { evidenceFixture, linksFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
 import {
   LINKED_BANDS, directReceipt, outsideFunding, memberDirection, countLabel, evidenceNote, groupEvidence, hasTies, historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, serviceStatus,
-  sortedMedium, tieLabel, unlinkedLine, unlinkedStatus, withMapSupply, bundleFact,
+  sortedMedium, tieLabel, unlinkedLine, unlinkedStatus, withFewHolders, withMapSupply, bundleFact,
 } from "./linked-holders.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
 import { SERVICE_KINDS } from "@blast/core/modules/launchpad-contract/links.ts";
@@ -319,6 +319,20 @@ test("an omitted receipt elsewhere cannot promote a visible weak connection", ()
   const known = { ...partial, links: [{ ...full.links[0]!, count: 2 }] };
   assert.equal(bundleFact({ ...read, links: known })?.state, "watch");
   assert.equal(linkedDetail(known), "limited receipts");
+});
+
+test("a handful of holders can prove a bundle and never rule one out", () => {
+  const read = (from: CoinLinks) => ({ links: from, pending: false, failed: false, updatedAt: null, retry: () => undefined });
+  const holding = (count: number) => { const none = links([]); return { ...none, holders: none.holders.slice(0, count) }; };
+  assert.equal(bundleFact(read(holding(1))), null);
+  assert.equal(linkedCheckState(read(holding(9))), "none");
+  assert.deepEqual(bundleFact(read(holding(10))), { label: "Bundle", value: "No", state: "ok" });
+  // The coin's own count is newer than a read kept for a minute.
+  assert.equal(bundleFact(withFewHolders(read(holding(10)), true)), null);
+  assert.equal(linkedCheckState(withFewHolders(read(holding(10)), true)), "none");
+  const pair = links([cluster(0, 180_000n)]);
+  assert.equal(bundleFact(withFewHolders(read(pair), true))?.state, "risk");
+  assert.equal(bundleFact(read({ ...pair, holders: pair.holders.slice(-2) }))?.state, "risk");
 });
 
 test("short labels distinguish zero-padded wallets and reserve 0x0 for the zero address", () => {

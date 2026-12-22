@@ -48,7 +48,7 @@ export function CoinRiskCard({ model, logo, art }: Readonly<{ model: CoinRiskMod
     <text x="36" y="384" fontSize={t.headlineSize} letterSpacing="-.04em" fontWeight="900" fontStyle="italic" fill={t.headlineFill}>{t.headline}</text>
     {t.facts.map(fact => <g key={fact.label}>
       <text x={fact.x} y={fact.labelY} fontSize={FACTS.labelSize} fill={ink.subtle}>{fact.label}</text>
-      <text x={fact.x} y={fact.valueY} fontSize={fact.size} fontWeight="800">{fact.value}</text>
+      <text x={fact.x} y={fact.valueY} fontSize={fact.size} fontWeight="800" fill={fact.fill}>{fact.value}</text>
     </g>)}
     {t.bar && <SupplyBar bar={t.bar} />}
     {t.checks.map(check => <g key={check.label}>

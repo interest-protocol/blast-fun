@@ -64,6 +64,7 @@ import { ChartCoin, CoinPageRanges } from "#web/components/charts/kline/chart-co
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { useLiveListening, useLiveScreen, useReportListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { statsAfterRead, useLiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
+import { holderReadOf, newestHolders } from "#web/components/social/bonding/coin-checks.ts";
 import { cx, presaleSlots } from "./cx";
 import { answeredAt, marketPoll, statsRetrying, traderStatsPoll } from "./sale-market-poll";
 import { useCoinOpenedAt } from "./coin-opened-at.tsx";
@@ -296,14 +297,19 @@ function overviewTiming(coinAsOf: AsOf | null, marketAsOf: AsOf | undefined, now
   };
 }
 
-function poolMarketFacts({ coin, market, live, volume, phone }: Readonly<{
-  coin: HomeCoin | null; market: HomeCoinMarket | null; live: LiveCoinStats | null; volume: ReactNode; phone: boolean;
+/** The newest known holder count, as the Checks card grades it. */
+function saleHolders(coin: HomeCoin | null, latest: LiveCoinStats | null): number | null | undefined {
+  return newestHolders(latest?.holderRead, coin && holderReadOf(coin)) ?? coin?.holders;
+}
+
+function poolMarketFacts({ coin, market, live, holders, volume, phone }: Readonly<{
+  coin: HomeCoin | null; market: HomeCoinMarket | null; live: LiveCoinStats | null; holders: number | null | undefined; volume: ReactNode; phone: boolean;
 }>): readonly MarketFact[] {
   const depth = market?.liquidity_usd ?? coin?.pool_liquidity?.usd;
   const fdv = live?.fdvUsd ?? market?.fdv_usd;
   return coinMarketFacts({
     liquidity: depth == null ? undefined : readableUsd(depth),
-    volume, buyers: coin?.activity?.buyers, holders: live?.holders ?? coin?.holders,
+    volume, buyers: coin?.activity?.buyers, holders,
     top: live?.health?.top10Bps ?? coin?.trader_stats?.top10_bps,
     topExcludesServices: coin?.trader_stats?.top10_excludes_services === true,
     fdv: fdv == null ? undefined : readableUsd(fdv), holdersFirst: phone,
@@ -336,8 +342,8 @@ function fdvFigure(fdv: string | null | undefined, loading: boolean) {
 }
 
 /** The sale's FDV, holders, day's volume and venue under the chart, before a coin page header exists. */
-function SaleOverview({ coin, market, marketLoading, live, loading, volume, venue, timing, tradeId }: Readonly<{
-  coin: HomeCoin | null; market: HomeCoinMarket | null; marketLoading: boolean; live: LiveCoinStats | null; loading: boolean;
+function SaleOverview({ coin, holders, market, marketLoading, live, loading, volume, venue, timing, tradeId }: Readonly<{
+  coin: HomeCoin | null; holders: number | null | undefined; market: HomeCoinMarket | null; marketLoading: boolean; live: LiveCoinStats | null; loading: boolean;
   volume: readonly HomeAmount[] | null; venue: string | null | undefined; timing: ReturnType<typeof overviewTiming>; tradeId: string | null;
 }>) {
   const fdv = live?.fdvUsd ?? market?.fdv_usd;
@@ -345,7 +351,7 @@ function SaleOverview({ coin, market, marketLoading, live, loading, volume, venu
     fdv={fdv}
     timing={timing}
     fdvFigure={fdvFigure(fdv, marketLoading)}
-    holders={live ? live.holders : coin?.holders}
+    holders={holders}
     holdersFigure={loading ? <SkeletonText>0000</SkeletonText> : null}
     volumeFigure={volumeFigure(coin, live, volume, loading)}
     venue={venue ?? market?.pool?.venue}
@@ -375,6 +381,7 @@ export function SaleMarketView({
   header,
   activity,
   live = null,
+  latest = live,
   listening = false,
   children,
 }: Readonly<{
@@ -397,6 +404,8 @@ export function SaleMarketView({
   chart?: (extras: MarketExtras, content?: TerminalContent) => ReactNode;
   /** The coin's stats from the tab's market stream, newer than the reads: they replace FDV, holders and the day's volume. */
   live?: LiveCoinStats | null;
+  /** The coin's newest frame whatever its age: its holder count has its own date. */
+  latest?: LiveCoinStats | null;
   /** The live screen hears the coin (`useLiveListening`), so the reads rest and their age is no delay. */
   listening?: boolean;
   children?: ReactNode;
@@ -404,11 +413,12 @@ export function SaleMarketView({
   const tradeId = market?.price_as_of_ms == null ? null : String(market.price_as_of_ms);
   const timing = overviewTiming(coin && asOf, market?.as_of, nowMs, listening, [loading, failed, marketLoading, marketFailed].some(Boolean));
   const phone = usePhoneLayout();
-  const poolFacts = poolMarketFacts({ coin, market, live, volume: volumeFigure(coin, live, volume, loading), phone });
+  const holderCount = saleHolders(coin, latest);
+  const poolFacts = poolMarketFacts({ coin, market, live, holders: holderCount, volume: volumeFigure(coin, live, volume, loading), phone });
   const narrow = useNarrowCoin();
   const inHeader = headerFactsShown(header, chart, narrow);
   const overview = header ? <PoolOverview coin={coin} facts={poolFacts} inHeader={inHeader} timing={timing} tradeId={tradeId} />
-    : <SaleOverview coin={coin} market={market} marketLoading={marketLoading} live={live} loading={loading} volume={volume} venue={venue} timing={timing} tradeId={tradeId} />;
+    : <SaleOverview coin={coin} holders={holderCount} market={market} marketLoading={marketLoading} live={live} loading={loading} volume={volume} venue={venue} timing={timing} tradeId={tradeId} />;
   const poolLiquidity = market?.liquidity_usd == null ? null
     : <PoolLiquidity usd={market.liquidity_usd} market={market} symbol={coin?.symbol ?? null} />;
   const note = delayNote(coin, failed, asOf, nowMs, listening);
@@ -572,6 +582,7 @@ export function SaleMarket({
       onRetry={() => void query.refetch()}
       activity={activity}
       live={stats}
+      latest={live.stats}
       listening={listening}
       chart={(extras, content) => {
         if (market?.pool) return <PooledSaleChart key={`${market.pool.venue}:${market.pool.id}`} sale={sale} market={market}

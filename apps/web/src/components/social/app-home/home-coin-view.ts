@@ -173,7 +173,7 @@ type MarketFacts = Readonly<{
  * row with backers down), which is the half of this that `lifecycle` read alone already got wrong
  * for curves in #540: a launch says `"migrated"` from the moment its coin exists on chain.
  */
-function isDexMarket(row: MarketFacts): boolean {
+export function isDexMarket(row: MarketFacts): boolean {
   if (row.venue === "blast_curve") return row.curve?.lifecycle === "migrated";
   if (isMigratorVenue(row.venue)) return !saleStillRaising(row);
   return row.lifecycle === "migrated" && !onItsOwnCurve(row);
@@ -392,7 +392,7 @@ function sparkView(spark: Pick<HomeCoinView, "spark" | "sparkPeriod">, window: H
   return dir === undefined ? spark : { ...spark, sparkTrend: dir };
 }
 
-export function currentPoolLiquidity(row: AppHomeCoin): AppHomeCoin["pool_liquidity"] {
+export function currentPoolLiquidity(row: Pick<AppHomeCoin, "pool_liquidity" | "pool_key">): AppHomeCoin["pool_liquidity"] {
   const liquidity = row.pool_liquidity;
   return liquidity?.pool_key === row.pool_key ? liquidity : undefined;
 }

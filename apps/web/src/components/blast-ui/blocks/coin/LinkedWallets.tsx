@@ -131,7 +131,7 @@ export function LinkedCheckRow({ read, units, rowRef, open, onOpenChange }: Read
   const links = read.links;
   // A check with no answer is not shown: a coin the read does not cover, a read that failed, and a
   // coin with no holders to link draw no row rather than "Not available" or "Retry".
-  if (read.uncovered || (!links && read.failed) || (links && !bundleAnswered(links))) return null;
+  if (read.uncovered || (!links && read.failed) || (links && !bundleAnswered(read))) return null;
   return <div ref={rowRef} data-state={links ? linkedState(links) : "none"}>
     <dt>Bundle</dt>
     <dd>{links

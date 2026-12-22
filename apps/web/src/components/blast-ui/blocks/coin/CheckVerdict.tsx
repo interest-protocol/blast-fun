@@ -7,7 +7,7 @@ import { ChevronIcon } from "../../Icons.tsx";
 import { BoardAction } from "../../kit/BoardAction.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { SkeletonBox } from "../../Skeleton.tsx";
-import { RISK_WORD, type CoinRiskFact, type RiskState } from "./coin-risk-card.ts";
+import { RISK_WORD, worstFirst, type CoinRiskFact, type RiskState } from "./coin-risk-card.ts";
 import { LinkedWalletsOverlay } from "./LinkedWallets.tsx";
 import { bundleFact, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
 import styles from "./bonding-coin.module.css";
@@ -45,9 +45,8 @@ export function CheckVerdict({ verdict, linked }: Readonly<{
   );
   const word = RISK_WORD[verdict.state];
   const bundle = linked ? bundleFact(linked.read) : null;
-  // Lead with the checks that set the rating. Keep the other figures in their original order.
-  const facts = [...verdict.checks, ...(bundle ? [bundle] : [])];
-  if (verdict.state !== "ok") facts.sort((a, b) => Number(b.state === verdict.state) - Number(a.state === verdict.state));
+  // Lead with the checks that set the rating.
+  const facts = [...verdict.checks, ...(bundle ? [bundle] : [])].sort(worstFirst);
   const said = [`Risk ${word.toLowerCase()}`, ...facts.map(factSaid)].join(". ") + ".";
   // The map outlives the popover it is opened from, so it sits beside it.
   const openMap = () => { setOpen(false); linked?.onOpenChange(true); };

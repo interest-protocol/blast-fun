@@ -554,7 +554,7 @@ test("a resting read's age is no delay while the live screen hears the coin; a f
 
 test("the live coin's FDV, holders and day's volume replace the last read's", () => {
   const coin = fixtureMarket();
-  const live = { poolKey: "cetus:0x9", checkpoint: 9, lifecycle: "migrated", holders: 1_204, fdvUsd: "1250000.5", volumeUsd: "8400.25", volumeComplete: true, changeBps: null };
+  const live = { poolKey: "cetus:0x9", checkpoint: 9, lifecycle: "migrated", holderRead: { holders: 1_204, checkpoint: 9, atMs: FIXTURE_NOW + 1 }, fdvUsd: "1250000.5", volumeUsd: "8400.25", volumeComplete: true, changeBps: null };
   const html = renderToStaticMarkup(view(coin, { market: fixtureCoinMarket(), live, chart: () => <section>Chart fixture</section> }));
   assert.match(html, /<dt>FDV<\/dt><dd>.*\$1\.25M/);
   assert.match(html, /<dt>Holders<\/dt><dd>[^<]*1,204/);

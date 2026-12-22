@@ -33,7 +33,7 @@ import { checkLabel, checkNote, judgedChecks, type CheckStats } from "./coin-ris
 import { TOP10_NOTE, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
-import { linkedCheckState, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
+import { linkedCheckState, withFewHolders, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { BuyerCheck } from "./CoinTopTraders.tsx";
 
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
@@ -457,7 +457,8 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
   // New to Blast polls while the rows are in view, not only its own row: it draws no row once its
   // read answers without a figure, and a row that is gone would never come back into view.
   const [rowsRef, rowsVisible] = useInView<HTMLDListElement>();
-  const { checks, level } = judgedChecks(stats, linked && linkedCheckState(linked.read));
+  const read = linked && withFewHolders(linked.read, !!stats.holders);
+  const { checks, level } = judgedChecks(stats, read && linkedCheckState(read));
   if (!checks) return null;
   // The linked read polls while the card is in view, not only its row: a failed or uncovered read
   // draws no row, and a row that never mounts would never come into view to ask again.
@@ -476,7 +477,7 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
           {stats.top25 && <Top25 stat={stats.top25} />}
         </dd>}
       </div>)}
-      {linked && <LinkedCheckRow read={linked.read} units={linked.units} open={linked.open} onOpenChange={linked.onOpenChange} />}
+      {linked && read && <LinkedCheckRow read={read} units={linked.units} open={linked.open} onOpenChange={linked.onOpenChange} />}
       {coinType && <BuyerCheck coinType={coinType} visible={rowsVisible} />}
     </dl>
   </section>;

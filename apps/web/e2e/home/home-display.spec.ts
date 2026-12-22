@@ -149,7 +149,7 @@ test("desktop: a coin preview stays beside the row over Buy and the tabs hold st
   await signals.getByRole("img", { name: "21 buys and 7 sells in the last 24 hours" }).waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const slot = await signals.boundingBox();
-  const risk = page.getByText("Holder risk");
+  const risk = page.locator("div:has(> [data-level])").first();
   await item.locator(".lr2-lnk").hover();
   await risk.waitFor();
   assert.equal(await signals.isVisible(), false);
