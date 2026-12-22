@@ -22,10 +22,12 @@ const page = (signedIn: boolean, detail = KSTL) => {
   return html;
 };
 
-test("traded presales show a shortened address beside the creator", () => {
+test("a traded presale's header matches a coin page: recent coins as tabs, the named dev, a shortened address", () => {
   const doc = JSDOM.fragment(page(false));
   const header = doc.querySelector("[data-coin-chart-header]");
-  assert.match(header?.textContent ?? "", /Created by.*Coin 0x7a3f…::KSTL/);
+  assert.match(header?.textContent ?? "", /Dev Luca Romano.*Coin 0x7a3f…::KSTL/);
+  assert.equal(header?.querySelector("[data-recent-coins]")?.getAttribute("data-recent-coins"), "tabs");
+  assert.ok(header?.querySelector('.creator button[aria-label^="Dev Luca Romano"]'), "the class the header needs to show the name");
   assert.ok(header?.querySelector('[aria-label$="Copy full coin address"]'));
 });
 

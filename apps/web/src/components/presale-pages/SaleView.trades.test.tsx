@@ -173,7 +173,8 @@ test("confirmed presale trades update the list and headline without a read, incl
     });
     await settle();
     assert.match(panel() ?? "", /0x2222…2222/, "the new buy appears without remounting the page");
-    assert.equal(headline.querySelector('[data-solid-activity="buy"]')?.textContent, "Buy +1.23\u00a0SUI");
+    assert.equal(headline.firstElementChild?.textContent, "Last trade", "the amount says what it is");
+    assert.equal(headline.querySelector('[data-solid-activity="buy"]')?.textContent, "Buy 1.23\u00a0SUI");
     assert.equal(status(), "New large buy");
     assert.equal(chartCues().length, 1);
     assert.ok(animations.all.some(({ target, timing }) =>
