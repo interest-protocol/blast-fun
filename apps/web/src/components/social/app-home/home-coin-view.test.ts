@@ -208,6 +208,9 @@ test("a curve's full day without a trade is a zero on every surface, a row witho
   assert.deepEqual(zero({}, volume("0.00", false)), [null, null, undefined], "a partial zero leaves trades out");
   const flow = { windows: { "24h": { changeBps: null, volumeUsd: "0.50", atMs: NOW + 1_000 } } };
   assert.deepEqual(zero({}, flow), [null, null, undefined], "part of a sum is not nothing");
+  // 250 buys of $0.008: too small to count as trades, but $2 all the same.
+  const dust = [{ coin_type: "0x2::sui::SUI", symbol: "SUI", decimals: 9, atoms: "1000000000", usd: "2.00", usd_complete: true }];
+  assert.deepEqual(zero({ activity: { ...day, bought: dust } }).slice(0, 2), ["$2", "2"], "the coin's own sum stands");
 });
 
 test("the first live trade after a quiet day keeps the coin's move and line once its count lapses", () => {
@@ -233,9 +236,31 @@ test("the first live trade after a quiet day keeps the coin's move and line once
   const unpriced = { ...stat, dayVolume: undefined };
   assert.deepEqual(at(NOW + 62_000, unpriced), [true, true, null, undefined]);
   // A tally six hours on still holds the one trade. It says when it was counted, not that anyone traded again.
-  const later = { ...stat, dayVolume: { ...stat.dayVolume, atMs: NOW + 6 * 3_600_000 }, tapeTrades: undefined };
+  const later = { ...stat, dayVolume: undefined, tapeTrades: { "24h": { buys: 1, sells: 0, atMs: NOW + 6 * 3_600_000 } } };
   assert.deepEqual(at(NOW + 7 * 3_600_000, later).slice(0, 2), [true, true]);
   assert.deepEqual(at(NOW + 25 * 3_600_000, later).slice(0, 2), [false, false], "the trade itself can be no newer than a day");
+  // The pool's own frames keep the time once the minute that held the buy is empty again.
+  const emptied = { ...stat, dayVolume: undefined, tapeTrades: { "1m": { buys: 0, sells: 0, atMs: NOW + 240_000 } }, tradedSinceMs: NOW + 60_000 };
+  assert.deepEqual(at(NOW + 240_000, emptied).slice(0, 2), [true, true]);
+  // Trades under a cent and a price-only frame dated after them are no trade since the read.
+  assert.deepEqual(at(NOW + 62_000, { ...stat, tapeTrades: undefined }).slice(0, 2), [false, false], "a curve's volume alone");
+  assert.deepEqual(at(NOW + 62_000, { ...stat, dayVolume: undefined, tapeTrades: undefined, windows: { "24h": { changeBps: 1_000, volumeUsd: "12.00", atMs } } }).slice(0, 2), [false, false], "an older sum under a newer price");
+});
+
+test("a trade keeps its coin's move when the one the read knew leaves the day, and a sum the read outdates does not", () => {
+  const day = 86_400_000;
+  const inputs = { circulating_supply: "1000000000000000000", open_24h_usd: "0.000025", open_24h_until_ms: NOW + 2 * day, baselines_until_ms: NOW + 2 * day };
+  const stat = (over: object) => ({ checkpoint: 9, atMs: NOW, lifecycle: null, marketCapUsd: null, changeBps: null, holders: null, holdersAtMs: null, progressBps: null, windows: {}, ...over });
+  const move = (row: AppHomeCoin, nowMs: number, over: object) =>
+    homeCoinView(row, liveFigures(row, { nowMs, stat: stat(over) as never }), { column: "new", hot: false, nowMs }).change?.text;
+  const curve = coin("q", { venue: "blast_curve", last_trade_ms: NOW - day + 60_000, live_inputs: inputs });
+  const buys = (atMs: number) => ({ tapeTrades: { "24h": { buys: 1, sells: 0, atMs } } });
+  assert.ok(move(curve, NOW + 240_000, buys(NOW + 120_000)), "yesterday's trade had left by the count, so its buy is new");
+  assert.equal(move(curve, NOW + 240_000, buys(NOW + 30_000)), undefined, "this count may still hold yesterday's");
+  const pool = coin("q", { venue: "cetus", last_trade_ms: null, live_inputs: inputs, dex_volume: { usd: "0.00", usd_complete: true }, dex_swaps: { scope: "cetus_bluefin", count: 0, market_checkpoint: 100, to_ms: NOW } });
+  const sum = (checkpoint: number) => ({ dayVolume: { usd: "50.00", complete: true, checkpoint, atMs: NOW + 1_000 } });
+  assert.ok(move(pool, NOW + 2_000, sum(101)));
+  assert.equal(move(pool, NOW + 2_000, sum(99)), undefined, "the read already saw past that checkpoint");
 });
 
 test("a lane placeholder cannot confirm nobody traded", () => {

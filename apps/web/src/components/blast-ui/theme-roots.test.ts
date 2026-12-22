@@ -158,7 +158,7 @@ test("the Buy and the price line on a coin's picture are light in every light th
   const bolt = /& :is\(\.gc-qb, \.lg-qb\) \{ --c-pink-text: (.+); \}/.exec(block)?.[1];
   assert.ok(bolt, "every light theme lifts the bolt");
   // A trade that lands on the picture writes on the page's own ground, so the lift stops at the line.
-  assert.match(block, /& \.gc-img > \.k-spark \{ --c-up: var\(--on-art-up\); --c-down: var\(--on-art-down\); --c-muted: var\(--on-art-muted\); \}/);
+  assert.match(block, /& \.k-art-fade ~ \.k-spark \{ --c-up: var\(--on-art-up\); --c-down: var\(--on-art-down\); --c-muted: var\(--on-art-muted\); \}/);
   assert.match(block, /no-preference\) \{\n    & \.hm-pop\[data-tier="big"\] \{ color: #fff; \}/);
   for (const palette of HOME_PALETTES.light) {
     const values = palettes().get(palette)!;
