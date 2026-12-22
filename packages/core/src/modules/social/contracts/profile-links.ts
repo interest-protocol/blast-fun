@@ -6,10 +6,10 @@ import { z } from "zod";
  * Fomo's comes from the `/profile/*` its own app opens (`fomo.family/.well-known/apple-app-site-association`).
  */
 export const PROFILE_LINKS = {
-  telegram: { label: "Telegram", hosts: ["t.me", "telegram.me"], handle: /^[A-Za-z]\w{3,31}$/, url: "https://t.me/" },
-  youtube: { label: "YouTube", hosts: ["youtube.com", "m.youtube.com"], handle: /^(?:channel\/UC[\w-]{22}|@[A-Za-z0-9][\w.-]{2,29})$/, url: "https://www.youtube.com/" },
-  pump: { label: "Pump.fun", hosts: ["pump.fun"], handle: /^[A-Za-z0-9_][\w.-]{0,63}$/, url: "https://pump.fun/profile/" },
-  fomo: { label: "Fomo", hosts: ["fomo.family"], handle: /^[A-Za-z0-9_][\w.-]{0,31}$/, url: "https://fomo.family/profile/" },
+  telegram: { label: "Telegram", hosts: ["t.me", "telegram.me"], page: /^(\w+)$/, handle: /^[A-Za-z]\w{3,31}$/, url: "https://t.me/" },
+  youtube: { label: "YouTube", hosts: ["youtube.com", "m.youtube.com"], page: /^(@[^/]+|channel\/[^/]+)/, handle: /^(?:channel\/UC[\w-]{22}|@[A-Za-z0-9][\w.-]{2,29})$/, url: "https://www.youtube.com/" },
+  pump: { label: "Pump.fun", hosts: ["pump.fun"], page: /^profile\/([^/]+)$/, handle: /^[A-Za-z0-9_][\w.-]{0,63}$/, url: "https://pump.fun/profile/" },
+  fomo: { label: "Fomo", hosts: ["fomo.family"], page: /^(?:profile|u)\/([^/]+)$/, handle: /^[A-Za-z0-9_][\w.-]{0,31}$/, url: "https://fomo.family/profile/" },
 } as const;
 
 export type ProfileLinkKind = keyof typeof PROFILE_LINKS;
@@ -51,7 +51,7 @@ function pathOn(kind: ProfileLinkKind, text: string): string | null {
 export function profileLinkHandle(kind: ProfileLinkKind, input: string): string | null {
   const text = input.trim();
   const path = pathOn(kind, text);
-  const name = (path === null ? text : path.replace(/^profile\//, "")).replace(/^@/, "");
-  const handle = kind === "youtube" && !name.startsWith("channel/") ? "@" + name : name;
+  const name = text.replace(/^@/, "");
+  const handle = path === null ? (kind === "youtube" ? "@" + name : name) : PROFILE_LINKS[kind].page.exec(path)?.[1] ?? "";
   return PROFILE_LINKS[kind].handle.test(handle) ? handle : null;
 }

@@ -180,8 +180,10 @@ export type SocialProfileEditRouteDependencies = Readonly<{
  */
 export function createSocialProfileEditRoutes(dependencies: SocialProfileEditRouteDependencies) {
   const { kit, findBlockedTerm, store } = dependencies;
-  const refuseBlocked = async (field: "bio" | "links", text: string) => {
-    if (text && (await findBlockedTerm(text)) !== null) throw new SocialRouteError("blocked_term", { extra: { field } });
+  const refuseBlocked = async (field: "bio" | "links", texts: readonly (string | null)[]) => {
+    for (const text of texts) {
+      if (text && (await findBlockedTerm(text)) !== null) throw new SocialRouteError("blocked_term", { extra: { field } });
+    }
   };
   const spec = { auth: "account", account: "required", cache: "private" } as const;
   const label = { label: "social.profile_edit" } as const;
@@ -237,8 +239,8 @@ export function createSocialProfileEditRoutes(dependencies: SocialProfileEditRou
           if (name === null) throw new SocialRouteError("invalid_display_name");
           if ((await findBlockedTerm(name)) !== null) throw blockedTerm("display_name");
         }
-        await refuseBlocked("bio", bio ?? "");
-        await refuseBlocked("links", Object.values(links ?? {}).filter(Boolean).join(" "));
+        await refuseBlocked("bio", [bio]);
+        await refuseBlocked("links", Object.values(links ?? {}));
         const picture = (body.picture as "source" | "none" | undefined) ?? null;
         const accountId = context.account!.account_id;
         const edit = await timed("social.profile_edit", () =>

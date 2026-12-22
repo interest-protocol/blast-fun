@@ -1,6 +1,7 @@
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { SocialConfig } from "@blast/core/modules/social/contracts/config.ts";
 import type { AsOf } from "@blast/core/modules/social/contracts/items.ts";
+import type { ProfileLinks } from "@blast/core/modules/social/contracts/profile-links.ts";
 import type { SocialProfile, SocialProfileItemsPage } from "@blast/core/modules/social/contracts/profiles.ts";
 import { nextItemCursor, readAsOf, toItems } from "@blast/server/modules/social/items/index.ts";
 import { personEntriesOf, type EntryCursor } from "@blast/server/modules/social/read-model/index.ts";
