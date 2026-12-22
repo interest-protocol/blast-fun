@@ -41,6 +41,8 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
   let now = NOW;
   let visible = true;
   let visibility = () => {};
+  let online = true;
+  let connection = () => {};
   const sources: Source[] = [];
   const urls: string[] = [];
   const loads: { pool: string; at: number | null; resolve: (answer: ChartPoolRead) => void; reject: (error: unknown) => void }[] = [];
@@ -51,18 +53,19 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
   const schedule = (run: () => void, ms: number) => { const timer = { run, ms }; timers.push(timer); return () => { const index = timers.indexOf(timer); if (index >= 0) timers.splice(index, 1); }; };
   const hub = new MarketStreamHub({
     createSource: (url) => { urls.push(url); const source = new Source(); sources.push(source); return source; },
-    schedule, defer: queueMicrotask, random: () => 0, visible: () => visible, onVisibilityChange: listener => { visibility = listener; return () => {}; },
+    schedule, defer: queueMicrotask, random: () => 0, now: () => now, visible: () => visible, onVisibilityChange: listener => { visibility = listener; return () => {}; },
+    connectivity: { online: () => online, subscribe: (listener) => { connection = listener; return () => {}; } },
   });
   const client = new ChartStream({
     pools, coin: COIN, expected, migration: () => migration, request: () => ({ ...chartRequest({ interval: "1s", range: "all" }, NOW), ...(requestFrom === undefined ? {} : { from: requestFrom }) }),
     load: (pool, at) => new Promise<ChartPoolRead>((resolve, reject) => loads.push({ pool, at, resolve, reject })),
     onSection: (pool, section) => sections.push({ pool, section }), onStatus: (status) => statuses.push(status),
-    hub, visible: () => true, schedule, now: () => now, ...(livePolls === undefined ? {} : { livePolls }),
+    hub, visible: () => visible, schedule, now: () => now, ...(livePolls === undefined ? {} : { livePolls }),
     publish: (run) => { publications.push(run); return () => { const index = publications.indexOf(run); if (index >= 0) publications.splice(index, 1); }; }, random: () => 0,
   });
   /** The hub's linger after its last screen: the socket closes when it runs. */
   const linger = () => { const timer = timers.find(({ ms }) => ms === LINGER_MS)!; timers.splice(timers.indexOf(timer), 1); timer.run(); };
-  return { client, hub, show(value: boolean) { visible = value; visibility(); }, sources, urls, loads, sections, statuses, timers, publications, linger, source: () => sources.at(-1)!, advance: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
+  return { client, hub, show(value: boolean) { visible = value; visibility(); }, network(value: boolean) { online = value; connection(); }, sources, urls, loads, sections, statuses, timers, publications, linger, source: () => sources.at(-1)!, advance: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
 }
 
 test("only fresh empty history that reaches the pool fence confirms no headline price", async (t) => {
@@ -397,7 +400,7 @@ test("a silent market stream retains the proven close while it reconnects", asyn
   const initialDeadline = s.timers.find(({ ms }) => ms === 9_000);
   assert.ok(initialDeadline, "the advertised cadence sets a nine-second deadline");
   s.advance(6_000);
-  s.source().emit("hint", { type: "pong" });
+  s.source().emit("heartbeat");
   assert.equal(s.timers.includes(initialDeadline), false, "the first upstream pong resets the startup deadline");
   const handshakeDeadline = s.timers.find(({ ms }) => ms === 9_000);
   assert.ok(handshakeDeadline);
@@ -423,6 +426,37 @@ test("a silent market stream retains the proven close while it reconnects", asyn
   await unavailable;
   assert.equal(chartPriceRead(CURVE)?.price, "1", "a transient unavailable response keeps the confirmed close");
   assert.equal(s.sections.at(-1)?.section.state, "available");
+});
+
+// This fails if a quiet coin's price goes blank seconds into an outage, or an old price outlives 30 seconds without live data.
+test("a quiet coin's price outlives its lost socket by 30 seconds, then ends with the chart marked delayed", async () => {
+  for (const loss of ["refused", "offline"] as const) {
+    const s = setup([CURVE], undefined, null, false);
+    s.client.start();
+    s.source().ready(10);
+    s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+    s.loads.shift()!.resolve(answer(10));
+    await settle();
+    s.timers.find(({ ms }) => ms === 30_000 - 20)!.run();
+    assert.equal(chartPriceRead(CURVE)?.price, "1", "live, a price without a new trade stays the price");
+
+    if (loss === "offline") s.network(false);
+    else {
+      s.source().emit("error");
+      s.timers.find(({ ms }) => ms === 500)!.run();
+      for (const listener of s.source().listeners.get("refused")!) listener({ data: "2500" });
+    }
+    const poll = s.client.refresh();
+    s.loads.shift()!.reject(new Error("Failed to fetch"));
+    await poll;
+    const kept = chartPriceRead(CURVE);
+    assert.deepEqual([kept?.price, kept && "behindFence" in kept], ["1", true], loss);
+
+    s.timers.find(({ ms }) => ms === 30_000)!.run();
+    assert.equal(chartPriceRead(CURVE), null, loss);
+    assert.equal(s.sections.at(-1)?.section.state, "stale", loss);
+    s.client.stop();
+  }
 });
 
 test("a price waiting for paint stays quiet if the socket drops", async (t) => {
@@ -607,12 +641,79 @@ function round(checkpoint: number, bidders: number) {
   return { type: "opening_round", cursor: `${checkpoint}:2:0:0`, checkpoint, timestamp_ms: NOW + checkpoint, pool_key: CURVE, provenance: wireProvenance(checkpoint), opening_round: { duration_ms: "3600000", starts_at_ms: String(NOW), ends_at_ms: String(NOW + 3_600_000), total_committed_quote: "5", bidder_count: bidders, settlement: null, delivered_count: 0, undelivered_count: bidders, state: "open" } };
 }
 
+// This fails if a chart whose network was down waits out its failed reads, or a read lost in the dead network, once the stream is back.
+test("a stream back after a long outage reads history at once, whatever failed or hangs from the outage", async () => {
+  for (const hanging of [false, true]) {
+    const s = setup();
+    const run = (ms: number) => { const timer = s.timers.find((item) => item.ms === ms)!; s.timers.splice(s.timers.indexOf(timer), 1); timer.run(); };
+    s.client.start();
+    s.source().ready(10);
+    s.loads.shift()!.resolve(answer(10));
+    await settle();
+
+    s.source().emit("error");
+    run(500);
+    for (const listener of s.source().listeners.get("refused")!) listener({ data: "2500" });
+    const outage = s.client.refresh();
+    s.loads.shift()!.reject(new Error("Failed to fetch"));
+    await outage;
+    for (const backoff of [500, 1_000, 2_000]) {
+      run(backoff);
+      s.loads.shift()!.reject(new Error("Failed to fetch"));
+      await settle();
+    }
+    if (hanging) run(4_000);
+    const lost = hanging ? s.loads.shift()! : null;
+
+    s.advance(2_500);
+    run(2_500);
+    s.source().ready(40);
+    assert.deepEqual(s.loads.map(({ at }) => at), [40], "one read, at the new fence, with no wait");
+    s.loads.shift()!.resolve(answer(40));
+    await settle();
+    assert.equal(s.statuses.at(-1), "streaming");
+    lost?.resolve(answer(12));
+    await settle();
+    s.flush();
+    assert.equal(chartPriceRead(CURVE)?.provenance.checkpoint, 40, "the lost read's late answer changes nothing");
+    s.client.stop();
+  }
+});
+
+// This fails if a read lost while the tab was offline holds the chart once the network is back, or one sent just now is asked twice.
+test("a read sent while the tab was offline does not hold up the one that live data asks for, unless it is still young", async () => {
+  for (const [age, asked] of [[1_500, [40]], [500, []]] as const) {
+    const s = setup();
+    s.client.start();
+    s.source().ready(10);
+    s.loads.shift()!.resolve(answer(10));
+    await settle();
+    s.network(false);
+    void s.client.refresh();
+    const read = s.loads.shift()!;
+    s.network(true);
+    s.advance(age);
+    fire(s, 500);
+    s.source().ready(40);
+    assert.deepEqual(s.loads.map(({ at }) => at), asked);
+    (s.loads.shift() ?? read).resolve(answer(40));
+    await settle();
+    assert.equal(s.statuses.at(-1), "streaming");
+    if (!asked.length) fire(s, 500); // it would be a second old now, but it answered
+    assert.equal(s.loads.length, 0);
+    s.client.stop();
+  }
+});
+
 test("opening round frames reach the coin page without buffering, reloading history or reconnecting", async () => {
   const s = setup();
   const rounds: ChartRoundUpdate[] = [];
   const unsubscribe = subscribeChartRound(CURVE, expected, (update) => rounds.push(update));
   const foreign = subscribeChartRound(CURVE, { ...expected, deployment: "cd".repeat(32) }, () => assert.fail("foreign deployment"));
   s.client.start(); s.source().ready(10);
+  // A bid placed while the stream was away comes with the fence that ends the gap.
+  s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 10, cursor: "10:0:0:0", provenance: wireProvenance(10), opening_round: round(10, 7).opening_round });
+  assert.deepEqual(rounds.splice(0).map(({ openingRound, provenance }) => [openingRound.bidderCount, provenance.checkpoint]), [[7, 10]]);
   // While history loads, more rounds than the frame buffer holds still pass straight through.
   for (let i = 0; i < 200; i++) s.source().emit("market", round(11 + i, i + 1));
   assert.equal(s.source().closed, false);
@@ -819,8 +920,8 @@ test("a price dropped while the stream was stale is read again on the next tick 
   assert.equal(s.loads.length, 0, "and the reads rest again");
 });
 
-// This fails if a re-fence of a quiet pool replays its old read as the price and never reads again.
-test("a quiet pool fenced again after its proof ran out reads its price on the next tick", async (t) => {
+// This fails if a re-fence of a quiet pool never reads again, or blanks the price until that read lands.
+test("a quiet pool fenced again after its proof ran out keeps its price until the next tick reads it", async (t) => {
   const s = setup([CURVE], undefined, null, false);
   const prices: (ChartPriceUpdate | null)[] = [];
   t.after(subscribeChartPrice(CURVE, expected, (price) => prices.push(price)));
@@ -834,7 +935,7 @@ test("a quiet pool fenced again after its proof ran out reads its price on the n
   s.source().emit("status", { state: "recovering", pool_key: CURVE });
   s.source().ready(10);
   assert.equal(s.loads.length, 0, "the fence reuses the read that reaches it");
-  assert.equal(prices.at(-1), null, "whose price is too old to show");
+  assert.equal(prices.at(-1)?.provenance.checkpoint, 10);
   s.timers.find((timer) => timer.ms === 15_000)!.run();
   assert.deepEqual(s.loads.map((load) => load.pool), [CURVE]);
   s.loads.shift()!.resolve(answer(40_000));
@@ -1003,25 +1104,153 @@ test("a tab hidden past its grace keeps its price unseen, and the read on return
   assert.equal(s.sections.at(-1)?.state, "available");
 });
 
-// This fails if a long hide can leave the price from before it looking live after a read on return fails or lands no newer history.
-test("after a long hide a failed or older read on return marks the chart delayed and drops the old price", async (t) => {
-  const failed = await hideable(t);
-  failed.hide(45_000);
-  failed.show();
-  failed.loads.shift()!.reject(new Error("history read failed"));
-  await settle();
-  assert.equal(failed.prices.at(-1), null);
-  assert.equal(failed.sections.at(-1)?.state, "unavailable");
-  assert.equal(failed.statuses.at(-1), "unavailable", "Trade updates delayed.");
+/** Runs the newest timer of `ms`; the hub's and the chart's share one list. */
+function fire(s: ReturnType<typeof setup>, ms: number) {
+  const timer = s.timers.findLast((item) => item.ms === ms);
+  assert.ok(timer, `a ${ms} ms timer among ${s.timers.map((item) => item.ms).join(", ")}`);
+  s.timers.splice(s.timers.indexOf(timer), 1);
+  timer.run();
+}
 
-  const older = await hideable(t);
-  older.hide(45_000);
-  older.show();
-  older.loads.shift()!.resolve(answer(5));
+/** A streamed coin whose tab was hidden for `ms` and is shown again, on or offline. */
+async function returned(ms: number, online: boolean) {
+  const s = setup([CURVE], undefined, null, false);
+  s.client.start();
+  s.source().ready(10);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  s.loads.shift()!.resolve(answer(10));
   await settle();
-  assert.equal(older.prices.at(-1), null, "a read behind the shown history proves nothing");
-  assert.equal(older.sections.at(-1)?.state, "stale", "the history stays, marked delayed");
-  assert.equal(older.statuses.at(-1), "recovering");
+  s.source().emit("heartbeat");
+  s.advance(3_000);
+  s.show(false);
+  fire(s, 15_000); // the hub lets the socket go
+  s.advance(ms);
+  if (!online) s.network(false);
+  s.show(true);
+  return s;
+}
+
+// This fails if a tab that comes back blanks its price on the first failed read, keeps it past 5 seconds with no live
+// data, shows one more than 2 minutes old at all, or treats a return without a network differently.
+test("a tab shown again keeps its last price up to 5 seconds while live data returns, and none older than 2 minutes", async () => {
+  for (const online of [true, false]) {
+    const s = await returned(45_000, online);
+    const read = s.client.refresh();
+    s.loads.shift()!.reject(new Error("Failed to fetch"));
+    await read;
+    assert.equal(chartPriceRead(CURVE)?.price, "1", "a read that fails as the network wakes changes nothing");
+    assert.equal(s.sections.at(-1)?.section.state, "available");
+    fire(s, 5_000);
+    assert.equal(chartPriceRead(CURVE), null);
+    assert.equal(s.sections.at(-1)?.section.state, "stale", "the history stays, marked delayed");
+    s.client.stop();
+
+    const brief = await returned(5_000, online);
+    assert.ok(brief.timers.some(({ ms }) => ms === 22_000), "a price inside 30 seconds of its last live data keeps them");
+    brief.client.stop();
+
+    const old = await returned(121_000, online);
+    assert.equal(chartPriceRead(CURVE), null);
+    assert.equal(old.sections.at(-1)?.section.state, "stale");
+    old.client.stop();
+  }
+});
+
+// This fails if a read lost just before the network came back holds the chart for as long as it hangs.
+test("a young read that the fence joins is asked again once it is a second old", async () => {
+  const s = setup();
+  s.client.start();
+  s.source().ready(10);
+  s.loads.shift()!.resolve(answer(10));
+  await settle();
+  s.network(false);
+  void s.client.refresh();
+  s.loads.shift(); // never settles
+  s.network(true);
+  s.advance(400);
+  fire(s, 500);
+  s.source().ready(40);
+  assert.equal(s.loads.length, 0);
+  s.advance(600);
+  fire(s, 600);
+  s.loads.shift()!.resolve(answer(40));
+  await settle();
+  assert.equal(s.statuses.at(-1), "streaming");
+  s.client.stop();
+});
+
+// This fails if a coin that moved off its curve meanwhile keeps the curve's last price.
+test("a curve that migrated while the stream was away loses its price at once", async () => {
+  const s = setup([CURVE], undefined, null, false);
+  s.client.start();
+  s.source().ready(10);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  s.loads.shift()!.resolve(answer(10));
+  await settle();
+  s.source().emit("error");
+  fire(s, 500);
+  s.source().ready(40);
+  assert.equal(chartPriceRead(CURVE)?.price, "1");
+  const data = { ...page(), migration: { cursor: "30:0:0:0", timestampMs: NOW + 30, curvePoolKey: CURVE, venuePoolKey: VENUE } };
+  s.loads.shift()!.resolve({ page: data, section: { state: "available", data, provenance: provenance(40) } });
+  await settle();
+  assert.equal(chartPriceRead(CURVE), null);
+  s.client.stop();
+});
+
+// This fails if a loss noticed late, as after a computer slept, gives an old price a fresh 30 seconds.
+test("a price stays 30 seconds from the last sign of life, not from when the loss was noticed", async () => {
+  for (const [silent, kept] of [[9_000, 21_000], [60_000, 5_000], [121_000, null]] as const) {
+    const s = setup([CURVE], undefined, null, false);
+    s.client.start();
+    s.source().ready(10);
+    s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+    s.loads.shift()!.resolve(answer(10));
+    await settle();
+    s.advance(2_000);
+    s.source().emit("market", trade(11)); // as good as a heartbeat
+    s.flush();
+    s.advance(silent);
+    s.source().emit("error");
+    assert.equal(chartPriceRead(CURVE)?.price ?? null, kept && "2");
+    if (kept) fire(s, kept);
+    assert.equal(chartPriceRead(CURVE), null);
+    s.client.stop();
+  }
+});
+
+// This fails if a socket that keeps dropping renews the 30 seconds each time, or history too old to show blanks the price meanwhile.
+test("a kept price has one deadline however often the socket drops, and history too old to show does not end it", async () => {
+  const s = setup([CURVE], undefined, null, false);
+  s.client.start();
+  s.source().ready(10);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  s.loads.shift()!.resolve(answer(10));
+  await settle();
+  s.source().emit("market", trade(12));
+  s.flush();
+  assert.equal(chartPriceRead(CURVE)?.price, "2");
+  s.advance(31_000);
+  fire(s, 29_980); // live, a quiet price outlasts its own proof
+
+  s.source().emit("heartbeat");
+  s.source().emit("error");
+  const deadline = s.timers.find(({ ms }) => ms === 30_000)!;
+  fire(s, 500);
+  s.source().ready(31_400);
+  s.loads.shift()!.resolve(answer(100));
+  await settle();
+  assert.equal(chartPriceRead(CURVE)?.price, "2", "live data covered the price after that history was read");
+  const late = answer(101);
+  s.timers.findLast(({ ms }) => ms === 2_000)!.run();
+  s.loads.shift()!.resolve({ ...late, section: { ...late.section, state: "stale", reason: "indexer-lag" } as ChartPoolRead["section"] });
+  await settle();
+  assert.equal(chartPriceRead(CURVE)?.price, "2");
+  s.source().emit("error");
+  assert.deepEqual(s.timers.filter(({ ms }) => ms === 30_000), [deadline]);
+  deadline.run();
+  assert.equal(chartPriceRead(CURVE), null);
+  s.client.stop();
 });
 
 test("a missing trade hint counterpart repairs one chart, then applies the buffered sell exactly once", async (t) => {

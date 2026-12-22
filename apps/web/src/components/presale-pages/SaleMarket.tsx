@@ -63,6 +63,7 @@ import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { ChartCoin, CoinPageRanges } from "#web/components/charts/kline/chart-coin.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { useLiveListening, useLiveScreen, useReportListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
+import { usePriceDelay } from "#web/components/launchpad/coin/price-delay.ts";
 import { statsAfterRead, useLiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { holderReadOf, newestHolders } from "#web/components/social/bonding/coin-checks.ts";
 import { cx, presaleSlots } from "./cx";
@@ -721,6 +722,7 @@ function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, 
   const { currency, live, last, prices, caps, leads, priceEmpty, change } = headline;
   const quoteSymbol = prices.usd ? undefined : market.quote.symbol;
   const shown = currency?.pending ? null : live;
+  const delayed = usePriceDelay(market.coin_type, live);
   const held = !shown && !currency?.pending && last != null;
   const timing = {
     pending: shown ? shown.behindFence === true : [held, currency?.pending, !priceEmpty].some(Boolean),
@@ -730,7 +732,7 @@ function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, 
   // While the rate is read on a page with a supply, the market cap leads as a dash.
   const tradeId = shown?.quiet ? null : shown?.cursor ?? null;
   const cap = presaleCap(caps, leads, shown, held ? last : null, tradeId);
-  return <MarketPriceRow coinHeader={coinHeader} showCurrency={showCurrency} priceNamesUnit={shown != null}
+  return <MarketPriceRow coinHeader={coinHeader} delayed={delayed} showCurrency={showCurrency} priceNamesUnit={shown != null}
     activity={activity} facts={facts}
     timing={timing}
     price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={tradeId} /> : NO_VALUE}

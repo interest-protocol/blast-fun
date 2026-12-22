@@ -78,6 +78,16 @@ test("a removal clears the read and a later checkpoint can return an identical o
   assert.equal(coinAtPrice(coin, newerHomePrice(restored, coin, 10)).price_usd, "0.999");
 });
 
+test("a price the stream stopped confirming is cleared until any later read", async () => {
+  const { newerHomePrice, observeFrame } = await import("./use-home-prices");
+  const coin_type = "0x" + "1".repeat(64) + "::coin::HELD";
+  // The coin has not traded since checkpoint 9, so its own price checkpoint never moves.
+  const coin = { ...standalone("HELD", "cetus"), coin_type, live_inputs: { price_checkpoint: 9 } } as Parameters<typeof newerHomePrice>[1];
+  const lapsed = observeFrame(new Map(), [coin_type], { checkpoint: 12, prices: [], lapsed: [coin_type] });
+  assert.equal(newerHomePrice(lapsed, coin, 12), null);
+  assert.equal(newerHomePrice(lapsed, coin, 13), undefined, "the later read shows its own price");
+});
+
 test("disabling a list and re-enabling it cannot revive a detached mark", async t => {
   const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
   const { useHomePrices, newerHomePrice } = await import("./use-home-prices");
