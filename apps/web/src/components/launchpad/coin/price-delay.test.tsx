@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import type { CoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import type { ChartPriceRead } from "../chart/chart-live-price.ts";
 
 const COIN = INDEXED_POOL_COINS.find((item) => item.category !== "Legacy")!;
@@ -27,6 +28,7 @@ async function page(t: import("node:test").TestContext, first: ChartPriceRead | 
   const { createRoot } = await import("react-dom/client");
   const { tabMarketStream } = await import("../market-stream-hub.ts");
   const { usePriceDelay } = await import("./price-delay.ts");
+  const { CurrencyContext } = await import("#web/components/blast-ui/blocks/coin/price-currency.ts");
   const { installLiveSocket, LIVE_TICKET_PATH, liveTicket } = await import("#web/test/fixtures/lib/live-socket.testing.ts");
   const live = installLiveSocket();
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
@@ -45,7 +47,9 @@ async function page(t: import("node:test").TestContext, first: ChartPriceRead | 
     live.restore();
   });
   const stream = tabMarketStream()!.subscribe({ coin: COIN.coinType, pools, expected: null, listener: { state: () => {} } });
-  const show = (read: ChartPriceRead | null) => act(async () => root.render(<Headline read={read} />));
+  const show = (read: ChartPriceRead | null, late = false) => act(async () => root.render(
+    <CurrencyContext value={{ late } as CoinPriceCurrency}><Headline read={read} /></CurrencyContext>,
+  ));
   await show(first);
   const connected = async (count: number) => {
     await waitFor(() => live.sockets.length === count, "the socket", 10_000);
@@ -84,6 +88,8 @@ test("a drop says nothing for 3 seconds, then says delayed until the price is li
   await s.show({ ...price, behindFence: true } as ChartPriceRead);
   await s.status("live");
   assert.equal(s.says(), true, "the stream is back but the price is not caught up");
+  await s.show(price, true);
+  assert.equal(s.says(), true, "the price is caught up but its dollar rate is not");
   await s.show(price);
   assert.equal(s.says(), false);
   await s.show(null);

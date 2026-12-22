@@ -52,6 +52,11 @@
 .row[data-selected] { background: var(--board-tint-10); }
 .row:has(.open:active) { background: var(--board-tint-10); }
 
+/* A phone screen's only list sits on the page, not on a card: marks and actions end on the same edges as the controls above. */
+@media (max-width: 760px) {
+  [data-blast-ui] .frame.frame.frame { margin-inline: -.5rem; padding: 0; border-radius: 0; background: none; outline: none; }
+}
+
 /* Narrow frames tighten the gaps, never the type. */
 @container data-list (width < 24rem) {
   .frame { --list-action: 3.25rem; }

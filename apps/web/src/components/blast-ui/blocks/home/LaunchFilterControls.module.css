@@ -18,5 +18,4 @@
   [data-desktop-home] .filters .chip span { display:inline; }
 }
 [data-phone-home] .filters { display:contents; }
-[data-phone-home] .filters .chip { flex:1; min-width:0; padding:0; font-size:.75rem; background:var(--track); border-radius: var(--rd-toolbar); }
-[data-phone-home] .filters .chip svg { display:none; }
+[data-phone-home] .filters .chip { flex:1; min-width:0; padding:0; }

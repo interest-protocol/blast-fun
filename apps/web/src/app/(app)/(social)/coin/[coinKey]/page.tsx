@@ -35,7 +35,7 @@ import { webConfig } from "#web/lib/server-config.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import { refreshIntervalMs } from "@blast/core/modules/launchpad-coin/contracts.ts";
-import { parseCoinRouteKey, readCoinRoute } from "#web/modules/launchpad-coin/read.ts";
+import { parseCoinRouteKey, readCoinRoute, readPostQuantumMark } from "#web/modules/launchpad-coin/read.ts";
 import { coinKeyForName } from "#web/lib/backend-api/coin-name.ts";
 import { coinShareIdentity, coinShareMetadata } from "#web/modules/launchpad-coin/share.ts";
 import { activityAnchor } from "@blast/core/modules/launchpad-contract/activity.ts";
@@ -243,12 +243,12 @@ async function resolveScreen(params: Params, searchParams: SearchParams | undefi
   return <CoinScreenBoundary fallback={direct ? <CoinLoading /> : null}>{direct ? screen : await screen}</CoinScreenBoundary>;
 }
 
-async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string; iconUrl?: string | null }>, { trading }: LaunchFlags, searchParams?: SearchParams) {
+async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string; iconUrl?: string | null; postQuantum?: string }>, { trading }: LaunchFlags, searchParams?: SearchParams) {
   const poolCoin = indexedPoolCoin(coin.coinType);
-  if (!poolCoin) return <UntrackedCoinScreen coinType={coin.coinType} name={coin.name} symbol={coin.symbol} iconUrl={coin.iconUrl} trading={trading} />;
+  if (!poolCoin) return <UntrackedCoinScreen coinType={coin.coinType} name={coin.name} symbol={coin.symbol} iconUrl={coin.iconUrl} postQuantum={coin.postQuantum} trading={trading} />;
 
   const { coinType, name, symbol, decimals, logoUrl, poolKey, poolKeys, quote, major } = poolCoin;
-  const [search, requestHeaders] = await Promise.all([searchParams, headers()]);
+  const [search, requestHeaders, postQuantum] = await Promise.all([searchParams, headers(), major ? undefined : readPostQuantumMark(coinType)]);
   const controls = parseChartControls(search ?? {}, DEFAULT_CHART_CONTROLS);
   const config = webConfig();
   const signing = config.signingChain ? { network: config.signingChain.network, privyAppId: config.privyAppId, nonce: requestHeaders.get("x-nonce") ?? "" } : undefined;
@@ -262,6 +262,7 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
       legacy={poolCoin.category === "Legacy"}
       verified={poolCoin.category === "Legacy" && poolCoin.verifiedTeam}
       verifiedCommunity={"verifiedCommunity" in poolCoin && poolCoin.verifiedCommunity}
+      postQuantum={postQuantum}
     />
   );
 }

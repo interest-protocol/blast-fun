@@ -24,6 +24,25 @@
 [data-blast-ui] .control:global(.hm-view) > button > svg { width: 1rem; height: 1rem; }
 [data-blast-ui] .control.control > :global(.k-thumb) { transition: transform var(--toolbar-motion); }
 
+/* Phone Home: every filter and switch rests on one flat fill and is chosen on one lighter fill, the
+   same two the floating bars use. A chosen filter stays level with the one beside it. */
+[data-blast-ui] [data-phone-home] :is(.control.control, .filter.filter) {
+  background: var(--home-control);
+  box-shadow: inset 0 0 0 1px var(--seg-edge);
+  border-radius: var(--rd-toolbar);
+}
+[data-blast-ui] [data-phone-home] .filter.filter[aria-pressed=true] {
+  background: var(--home-control-on);
+  box-shadow: inset 0 0 0 1px var(--hair-2);
+  color: var(--ink);
+  transform: none;
+}
+[data-blast-ui] [data-phone-home] .control.control > :global(.k-thumb) {
+  background: var(--home-control-on);
+  box-shadow: none;
+  border-radius: var(--rd-s);
+}
+
 /* The kit's line and text variants can load last on a direct route visit.
    Keep the toolbar surface on enabled buttons and links in either order. */
 [data-blast-ui] .action:global(.k-btn):not(:disabled, [aria-disabled=true]),
