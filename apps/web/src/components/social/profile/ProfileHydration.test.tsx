@@ -145,13 +145,15 @@ test("session restoration goes from the shared skeleton directly to owner contro
 test("a save on its way outlives a preview, and a refused one comes back with its draft", async (t) => {
   let answer: ((response: Response) => void) | undefined;
   let signal: AbortSignal | null | undefined;
+  const previews: ((response: Response) => void)[] = [];
+  const edit = { callsign: "kai", display_name: "Kai", picture: "none", avatar_url: null, source_avatar_url: null, upload_available: true };
   t.mock.method(globalThis, "fetch", (input: RequestInfo | URL, init?: RequestInit) => {
     if (init?.method === "PUT") {
       signal = init.signal;
       return new Promise<Response>(resolve => { answer = resolve; });
     }
-    if (String(input).includes("/api/social/me/profile")) return Promise.resolve(Response.json({ callsign: "kai", display_name: "Kai", picture: "none", avatar_url: null, source_avatar_url: null, upload_available: true }));
-    return new Promise<Response>(() => {});
+    if (String(input).includes("/api/social/me/profile")) return Promise.resolve(Response.json(edit));
+    return new Promise<Response>(resolve => { if (String(input).includes("/api/social/profiles/kai?")) previews.push(resolve); });
   });
   const client = createTestQueryClient();
   const container = document.createElement("div");
@@ -173,6 +175,11 @@ test("a save on its way outlives a preview, and a refused one comes back with it
     telegram()!.dispatchEvent(testEvent("input", { bubbles: true }));
   });
   await press("Save");
+  // Looking again while it is out, and closing, keeps the draft too.
+  await press("Edit");
+  assert.equal(telegram()?.value, "kai_moreno");
+  await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] [aria-label="Close"]')!.click());
+  await act(async () => motion.finishAll());
   assert.ok(container.querySelector('a[href="https://t.me/kai_moreno"]'), "the page shows the link at once");
   assert.equal(document.activeElement?.textContent, "Edit", "the pressed button is gone, so focus lands on Edit");
 
@@ -183,4 +190,14 @@ test("a save on its way outlives a preview, and a refused one comes back with it
   assert.equal(telegram()?.value, "kai_moreno");
   assert.match(document.querySelector('[role="dialog"]')?.textContent ?? "", /a word that is not allowed/);
   assert.equal(container.querySelector('a[href="https://t.me/kai_moreno"]'), null, "the page takes the refused link back");
+
+  // Preview asks for the public page while the retry is out: the answer from before the save is not shown.
+  await press("Save");
+  await press("Preview");
+  const asked = previews.length;
+  await act(async () => { answer!(Response.json({ ...edit, links: { telegram: "kai_moreno" } })); await new Promise(resolve => setTimeout(resolve, 5)); });
+  assert.equal(previews.length, asked + 1);
+  const seen = (links?: object) => Response.json({ ...profile, links, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } });
+  await act(async () => { previews.at(-1)!(seen({ telegram: "kai_moreno" })); previews.at(-2)!(seen()); await new Promise(resolve => setTimeout(resolve, 5)); });
+  assert.ok(container.querySelector('a[href="https://t.me/kai_moreno"]'), "the preview shows the saved link");
 });

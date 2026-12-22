@@ -177,7 +177,7 @@ function useEditSheetViewControls({
   }, [gone, open]);
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  /** Set while a save that closed the sheet at once settles: the close keeps the draft for a refusal. */
+  /** Set while a save that closed the sheet at once settles: every close until then keeps the draft for a refusal. */
   const keepDraft = useRef(false);
   const edit = acknowledged;
   const { name, bio, links } = profileText(edit, typed);
@@ -210,10 +210,7 @@ function useEditSheetViewControls({
   function closed() {
     // "Add links" leaves the page once there is one, so focus lands on Edit instead of nowhere.
     if (document.activeElement === document.body) document.getElementById(EDIT_PROFILE_BUTTON)?.focus({ preventScroll: true });
-    if (keepDraft.current) {
-      keepDraft.current = false;
-      return;
-    }
+    if (keepDraft.current) return;
     selection.current = null;
     resetFields();
     callsignInput.onChange(edit?.callsign ?? callsign);
@@ -385,7 +382,7 @@ function ProfileLinkFields({ bad, disabled, first, links, onEnter, setText }: Re
     {PROFILE_LINK_KINDS.map((kind, index) => <div className={styles.epLink} key={kind}>
       <label htmlFor={"edit-profile-" + kind}><ProfileLinkIcon kind={kind} />{PROFILE_LINKS[kind].label}</label>
       <FieldInput
-        aria-describedby="edit-profile-links-msg"
+        aria-describedby={bad.includes(kind) ? "edit-profile-links-msg" : undefined}
         aria-invalid={bad.includes(kind) || undefined}
         autoCapitalize="none"
         autoComplete="off"

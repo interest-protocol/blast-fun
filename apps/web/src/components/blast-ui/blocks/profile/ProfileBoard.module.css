@@ -61,6 +61,10 @@
       height: calc(var(--shell-phone-nav-height, 0px) + 5.5rem);
       background: var(--home-phone-lanes-fade);
     }
+    /* Forced colours drop the gradient; a row under it must still look as covered as it is. */
+    @media (forced-colors: active) {
+      .phoneMenu::before { background: Canvas; }
+    }
     .wrap .phoneMenu nav:first-child {
       position: fixed;
       z-index: 35;

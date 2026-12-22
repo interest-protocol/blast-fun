@@ -222,6 +222,7 @@ test("the links take a name or a pasted address, send only what changed, and say
   await type("telegram", "two words");
   assert.equal(sheet().querySelector("#edit-profile-links-msg")?.textContent, "Telegram and YouTube: use your name there or a link to your profile.");
 
+  assert.equal(field("pump").getAttribute("aria-describedby"), null, "a field that is fine does not announce another's mistake");
   await type("youtube", "https://www.youtube.com/@kai/videos");
   await type("telegram", "");
   await type("pump", " @kai_pump ");
