@@ -2148,14 +2148,14 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 
 [blocks/home/phone/PhoneHeader.tsx](blocks/home/phone/PhoneHeader.tsx) · examples [blocks/home/phone/PhoneHeader.example.tsx](blocks/home/phone/PhoneHeader.example.tsx) · `/dev/ui#blocks/home/phone/PhoneHeader`
 
-The shared mobile 48 px header (`header.bar`): the helmet home and the wallet pill with today's move when signed in, or Sign in for guests.
+The shared mobile 48 px header (`header.bar`): the helmet home and the wallet button with today's move when signed in, or Sign in for guests.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `phone-header` | Header, signed in | phone |
 | `phone-header-portfolio` | Portfolio value and 24h change, partial prices, missing change, unavailable and hidden | phone |
 | `phone-header-down` | Header, a red day | phone |
-| `phone-header-worst` | Worst case: a nine-figure wallet, a nine-figure day, no day read yet | phone |
+| `phone-header-worst` | Worst case: a nine-figure wallet, a nine-figure day, no day read yet, the longest full pairs | phone |
 | `phone-header-switcher` | Header with a pending balance, a buy, a sell and a nine-figure total | phone |
 | `phone-header-signed-out` | Header, signed out | phone |
 

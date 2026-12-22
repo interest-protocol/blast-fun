@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { JSDOM } from "jsdom";
@@ -38,6 +39,19 @@ test("Home puts one market row after the header, clear of the account in every s
     assert.equal(doc.querySelectorAll("[data-home-live-trade]").length, 1);
     assert.ok(bar.nextElementSibling?.querySelector("[data-home-live-trade]"));
   }
+});
+
+test("the portfolio button is the same on Home and on every other page", () => {
+  const wallet = { value: "$237", hasUnpricedAssets: true, today: { text: "−<1%", dir: "down" } } as const;
+  const [home, page] = [true, false].map((tickerBelow) => {
+    const html = renderToString(<PhoneHeader accountState="signed-in" homeHref="/" tickerBelow={tickerBelow} wallet={wallet} />);
+    return new JSDOM(html).window.document.querySelector('button[aria-haspopup="dialog"]')!;
+  });
+  assert.ok(home!.querySelector("svg"), "the chevron says it opens");
+  assert.equal(page!.outerHTML, home!.outerHTML);
+  // The look must not hang off Home's own header layout either.
+  const css = readFileSync(new URL("./PhoneHeader.module.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /\[data-tape="below"\][^{}]*\.mp/);
 });
 
 test("the unavailable portfolio has a dash, a real zero does not", () => {

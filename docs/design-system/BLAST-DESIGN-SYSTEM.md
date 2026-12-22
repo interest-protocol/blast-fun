@@ -186,7 +186,8 @@ Competitions, Swap, phones and the shared library sheet.
   On phone Home, keep normal service status in Profile. Show active warnings
   beside the logo and keep their details open through recovery. Keep action
   blockers and retry controls where the user acts. The portfolio value and
-  daily change open the wallet. Give the market a full-width horizontal row
+  daily change open the wallet. Draw that button the same on every phone page,
+  as bare figures with a chevron and no box. Give the market a full-width horizontal row
   below the header that scrolls away as the Home tabs pin.
   History lives in the owner's Profile.
   Reuse Home's header, wallet, profile menu, Swap, Search and Theme picker.

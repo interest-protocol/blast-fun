@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { ExampleTicker } from "./example-phone-stage.tsx";
 import { PhoneTicker } from "./PhoneTicker.tsx";
@@ -53,9 +55,9 @@ const examples: KitExample[] = [
   },
   {
     id: "phone-header-worst",
-    title: "Worst case: a nine-figure wallet, a nine-figure day, no day read yet",
+    title: "Worst case: a nine-figure wallet, a nine-figure day, no day read yet, the longest full pairs",
     frame: "phone",
-    height: 180,
+    height: 460,
     render: () => (
       <>
         <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
@@ -63,6 +65,13 @@ const examples: KitExample[] = [
         <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
           wallet={{ value: "$999K", today: { text: "+12K%", dir: "up" } }} />
         <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />} wallet={{ value: "$0", today: null }} />
+        {/* The longest pairs shown in full, off Home and on it. */}
+        {[false, true].map((tickerBelow) => <Fragment key={String(tickerBelow)}>
+          <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />} tickerBelow={tickerBelow}
+            wallet={{ value: "$888,888", today: { text: "\u221277%", dir: "down" } }} />
+          <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />} tickerBelow={tickerBelow}
+            wallet={{ value: "$88,888", hasUnpricedAssets: true, today: { text: "+<1%", dir: "up" } }} />
+        </Fragment>)}
       </>
     ),
   },
