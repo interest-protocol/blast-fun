@@ -1310,7 +1310,7 @@ test("Home uses the coin page bands and never grades the Dev sold sort value as 
   const creator = { address: launcher, callsign: null, x_handle: null, avatar_url: null, x_followers: null, launches: 0, graduated: 0 };
   const launched = (devBps: number | null, held = [1_300, 100]) => ({
     ...led(100), creator, trader_stats: { ...stats(830), dev: devBps === null ? null : { bps: devBps, sold: false } },
-    top_holders: { share_bps: null, holders: held.map((share_bps, index) => ({ ...fixtureMarket(1).top_holders.holders[0]!, share_bps, actor: { type: "address" as const, address: index ? `0x${"b2".repeat(32)}` : launcher } })) },
+    top_holders: { share_bps: null, holders: held.map((share_bps, index) => ({ ...fixtureMarket(1).top_holders.holders[0]!, share_bps, actor: { type: "address" as const, address: index ? `0x${"b2".repeat(32)}` : launcher, short: "" } })) },
   });
   const cached = { health: { fromRead: { top10: true, dev: true } as const } };
   assert.equal(previewChecks({ coin, row: launched(1_300), ...cached }).largest?.value, 100);
