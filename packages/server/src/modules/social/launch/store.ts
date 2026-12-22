@@ -959,8 +959,10 @@ export type SupersededSettlement = "void" | "open" | "unchanged";
  * read as `row.outcome`; a row that changed since is left alone. A fence proof
  * voids an open row with one confirming re-check; a failure needs none. Any
  * other verdict ends a last check: a void row's re-check, or an open row past
- * the backoff schedule, is not read again. A landed row the node cannot find
- * now is asked about daily.
+ * the backoff schedule, is not read again. A row voided within the last
+ * `SUPERSEDED_RECHECK_MS` that the node cannot find is the exception: a launch
+ * just recorded may not have reached that node, so it is asked about once more.
+ * A landed row the node cannot find now is asked about daily.
  */
 export async function settleSupersededPlan(social: ModuleTransaction<"social">, row: SupersededPlanRow, verdict: Exclude<SupersededVerdict, { status: "landed" }>): Promise<SupersededSettlement> {
   if (row.outcome === "open" && (verdict.status === "failed" || verdict.status === "dead")) {
@@ -973,8 +975,9 @@ export async function settleSupersededPlan(social: ModuleTransaction<"social">, 
   }
   const { rowCount } = await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED} SET checked_at = clock_timestamp(),
       next_check_at = CASE WHEN outcome = 'landed' THEN now() + interval '1 day'
-        WHEN outcome = 'open' AND superseded_at > now() - interval '${SUPERSEDED_SCHEDULE_MS} milliseconds' THEN next_check_at END
-    WHERE digest = $1 AND outcome = $2`, [row.digest, row.outcome]);
+        WHEN outcome = 'open' AND superseded_at > now() - interval '${SUPERSEDED_SCHEDULE_MS} milliseconds' THEN next_check_at
+        WHEN outcome = 'void' AND $3 AND settled_at > now() - interval '${SUPERSEDED_RECHECK_MS} milliseconds' THEN next_check_at END
+    WHERE digest = $1 AND outcome = $2`, [row.digest, row.outcome, verdict.status === "not_found"]);
   return rowCount && (row.outcome === "open" || row.outcome === "void") ? row.outcome : "unchanged";
 }
 

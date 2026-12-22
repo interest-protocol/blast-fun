@@ -2826,7 +2826,7 @@ async function seedSuperseded(admin: Pool, row: Readonly<{ draftId: string; dige
   await admin.query(`INSERT INTO social_launch_superseded_plans (digest, draft_id, account_id, step, creator, reason, plan_version,
       deployment_fingerprint, launchpad_original_package_id, core_original_package_id, fence, outcome, superseded_at, settled_at, next_check_at, fee, landed)
     VALUES ($1, $2, $3, $4, $5, $6, 1, $7, $8, $9, $10::jsonb, $11, now() - make_interval(secs => $12),
-      CASE WHEN $11 = 'open' THEN NULL ELSE now() END, CASE WHEN $13 THEN now() - interval '1 second' END, $14, $15::jsonb)`, [
+      CASE WHEN $11 = 'open' THEN NULL ELSE now() - make_interval(secs => $12) END, CASE WHEN $13 THEN now() - interval '1 second' END, $14, $15::jsonb)`, [
     digest, row.draftId, KAI.id, row.step ?? "create_launch", KAI.wallet, row.reason ?? "first_buy_changed", deploymentFingerprint(DEPLOYMENT),
     launchpadDeployment(DEPLOYMENT).originalPackageId, DEPLOYMENT.packages.core.originalPackageId,
     row.fence === undefined ? JSON.stringify({ gas_owner: KAI.wallet, gas: [], min_epoch: null, max_epoch: null }) : row.fence === null ? null : JSON.stringify(row.fence),
@@ -3271,7 +3271,7 @@ test("the sweep settles due digests as landed or void, keeps the rest on schedul
     const days = await seedSuperseded(admin, { draftId: spare(2), due: true, ageSeconds: 2 * 86_400 });
     const month = await seedSuperseded(admin, { draftId: spare(2), due: true, ageSeconds: 31 * 86_400 });
     const landedVoid = await seedSuperseded(admin, { draftId: spare(2), due: true, outcome: "void" });
-    const quietVoid = await seedSuperseded(admin, { draftId: spare(3), due: true, outcome: "void" });
+    const quietVoid = await seedSuperseded(admin, { draftId: spare(3), due: true, outcome: "void", ageSeconds: 600 });
     const unreachable = await seedSuperseded(admin, { draftId: spare(3), due: true, ageSeconds: 600 });
     const notDue = await seedSuperseded(admin, { draftId: spare(3), due: false });
     const spent = await seedSuperseded(admin, { draftId: publishedId });
@@ -3308,7 +3308,7 @@ test("the sweep settles due digests as landed or void, keeps the rest on schedul
     assert.deepEqual(await state(quietVoid), { outcome: "void", landed: null, settled: true, checked: true, wait_min: null, fenced: true });
     assert.deepEqual(await state(unreachable), { outcome: "open", landed: null, settled: false, checked: false, wait_min: 1, fenced: true });
     assert.deepEqual(await state(notDue), { outcome: "open", landed: null, settled: false, checked: false, wait_min: null, fenced: true });
-    assert.deepEqual(await state(spent), { outcome: "void", landed: null, settled: true, checked: true, wait_min: null, fenced: true });
+    assert.deepEqual(await state(spent), { outcome: "void", landed: null, settled: true, checked: true, wait_min: 10, fenced: true }, "voided just now: a node that lags is asked once more");
     assert.equal((await state(backfilled)).fenced, true);
     // The abandoned draft holds no coin, so the landed creation is not its launch: no draft is touched.
     const drafts = (await admin.query("SELECT draft_id::text, abandoned_at IS NOT NULL AS abandoned, coin_type, published_launch_id FROM social_launch_drafts ORDER BY draft_id")).rows;
@@ -3322,7 +3322,7 @@ test("a last check is spent only by a read that succeeds", { skip }, () =>
   withDatabase(async ({ admin, web }) => {
     const context = webWrites(web);
     const draftId = uuid(0x1d4);
-    const voided = await seedSuperseded(admin, { draftId, due: true, outcome: "void" });
+    const voided = await seedSuperseded(admin, { draftId, due: true, outcome: "void", ageSeconds: 600 });
     const old = await seedSuperseded(admin, { draftId, due: true, ageSeconds: 31 * 86_400 });
     const state = async () => Object.fromEntries((await admin.query<{ digest: string; outcome: string; checked: boolean; wait_min: number | null }>(
       `SELECT digest, outcome, checked_at IS NOT NULL AS checked, round(extract(epoch FROM next_check_at - now()) / 60)::int AS wait_min
@@ -4340,7 +4340,7 @@ test("a launch recorded while the node could not answer gets its first buy back 
     assert.deepEqual(await due(failed), first.map((digest) => ({ digest, outcome: "void", due: true })));
     chain.down.value = false;
     await sweep();
-    assert.deepEqual(await due(failed), [{ digest: first[0], outcome: "adopted", due: null }, { digest: first[1], outcome: "void", due: null }]);
+    assert.deepEqual(await due(failed), [{ digest: first[0], outcome: "adopted", due: null }, { digest: first[1], outcome: "void", due: false }]);
     await adopted(failed, first[0], OBJECT("c0"));
 
     // The launch is already recorded when a second writer arrives without an answer for the rows.
@@ -4354,12 +4354,26 @@ test("a launch recorded while the node could not answer gets its first buy back 
     await sweep();
     await adopted(already, second[0], OBJECT("c1"));
 
+    // The sweep's own node lags too: the row it misses is asked about once more, ten minutes after it went void.
+    const lagging = uuid(0x2c3);
+    const late = (await replacedCreations(admin, routes, png, lagging, [50, 20])).digests as [string, string];
+    chain.down.value = true;
+    await ok<LaunchDraftResponse>(await routes.published.POST(request(KAI.did, path(lagging, "/published") + RECOVERY, { method: "POST", json: { launch_id: OBJECT("c3") } }), testClient()));
+    chain.down.value = false;
+    await sweep();
+    assert.deepEqual(await due(lagging), late.map((digest) => ({ digest, outcome: "void", due: false })));
+    chain.land(late[0], launchLanded(OBJECT("c3")));
+    await admin.query("UPDATE social_launch_superseded_plans SET settled_at = settled_at - interval '10 minutes', next_check_at = next_check_at - interval '10 minutes' WHERE draft_id = $1", [lagging]);
+    await sweep();
+    assert.deepEqual(await due(lagging), [{ digest: late[0], outcome: "adopted", due: null }, { digest: late[1], outcome: "void", due: null }]);
+    await adopted(lagging, late[0], OBJECT("c3"));
+
     // Recorded before adoption existed: 0222 asks again, and an unavailable node does not use up that one check.
     const earlier = uuid(0x2c2);
     const third = (await replacedCreations(admin, routes, png, earlier, [50, 20])).digests as [string, string];
     chain.land(third[0], launchLanded(OBJECT("c2")));
     await admin.query("UPDATE social_launch_drafts SET published_launch_id = $2, published_at = now() WHERE draft_id = $1", [earlier, OBJECT("c2")]);
-    await admin.query("UPDATE social_launch_superseded_plans SET outcome = 'void', settled_at = now(), next_check_at = NULL WHERE draft_id = $1", [earlier]);
+    await admin.query("UPDATE social_launch_superseded_plans SET outcome = 'void', settled_at = now() - interval '1 hour', next_check_at = NULL WHERE draft_id = $1", [earlier]);
     await rerun0222(admin);
     chain.down.value = true;
     await sweep();
