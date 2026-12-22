@@ -10,6 +10,10 @@
 
 .short { width: 32%; }
 
+/* A long name gives way before its marks do. */
+[data-blast-ui] .panel .name { display: flex; align-items: center; gap: 0.25rem; }
+.nameText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
 [data-blast-ui] .panel .results:empty { flex: none; padding: 0; }
 .feedback { flex: 1; display: grid; overflow: auto; }
 

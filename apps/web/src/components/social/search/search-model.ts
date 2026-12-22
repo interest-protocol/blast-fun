@@ -69,6 +69,8 @@ export function isVerifiedCommunity(coinType: string | undefined): boolean {
 /** Coins shown with nothing typed, and with a term (the gate's `slice(0, qq ? 5 : 3)`). */
 export const SEARCH_COINS_SUGGESTED = 3;
 export const SEARCH_COINS_LIMIT = 5;
+/** Ours: coins asked for a term, more than any search shows, so real coins and copies are ranked before the cut. */
+export const SEARCH_COINS_ASKED = 20;
 
 /** SUI as the Coins group names it (the gate's `nameOf('sui')`). */
 const SUI_LISTING: SearchCoinListing = { key: "sui", name: "Sui", symbol: "SUI", coinType: SUI_COIN_TYPE, iconUrl: null, presaleId: null, usdPrice: null };
@@ -76,10 +78,10 @@ const SUI_LISTING: SearchCoinListing = { key: "sui", name: "Sui", symbol: "SUI",
 /**
  * The coins listed for the term `raw` (as the read was made for it): SUI
  * when its name or ticker contains the term, then the coins the coins
- * route answered for it (ecosystem coins, then sale coins), in its order, with `knownCoinsFirst`; three with nothing typed, five
+ * route answered for it (ecosystem coins, then sale coins), in its order, with `realCoinsFirst`; three with nothing typed, `limit`
  * otherwise. Null sale coins (no read yet) list nothing.
  */
-export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] | null): SearchCoinListing[] {
+export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] | null, limit = SEARCH_COINS_LIMIT): SearchCoinListing[] {
   if (saleCoins === null) return [];
   const term = normalizeSearchQuery(raw) ?? raw.trim();
   const sui = !term || "sui".includes(term) ? [SUI_LISTING] : [];
@@ -108,31 +110,47 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
     ...communityMarks(coin.coinType),
     ...(!("poolKey" in coin) && { catalogOnly: true }),
   }));
-  return knownCoinsFirst([...sui, ...local, ...sales], term, (coin) => coin).slice(0, term ? SEARCH_COINS_LIMIT : SEARCH_COINS_SUGGESTED);
+  return realCoinsFirst([...sui, ...local, ...sales], term).slice(0, term ? limit : SEARCH_COINS_SUGGESTED);
 }
 
+export type RankedCoin = Readonly<{ symbol: string; name: string; coinType: string; verifiedTeam?: boolean }>;
+
 /**
- * Anyone can launch a coin with a known ticker, and Enter opens the first row. With a term typed, the
- * coins whose ticker is the term lead, and a catalog coin sits just above the first copy of its ticker.
- * The rest keep their order.
+ * Anyone can launch a coin with a known ticker, and Enter opens the first row. Real coins lead: the ones in our
+ * catalog and the ones whose team Blast checked. In order:
+ *
+ * 1. A real coin whose ticker or name is the term; failing that, the first real one that starts with it.
+ * 2. A launch whose ticker is the term, unless it copies a real coin's.
+ * 3. The other real coins, those starting with the term first.
+ * 4. The rest.
+ *
+ * Within each, coins keep the order given: the search service's, by 24-hour volume. So volume never lifts a copy
+ * over the coin it copies.
  */
-export function knownCoinsFirst<Coin>(coins: readonly Coin[], term: string, read: (coin: Coin) => Readonly<{ symbol: string; coinType: string }>): Coin[] {
+export function realCoinsFirst<Coin extends RankedCoin>(coins: readonly Coin[], term: string): Coin[] {
   if (!term) return [...coins];
-  const ticker = (coin: Coin) => read(coin).symbol.toLowerCase();
-  const known = new Map<string, Coin[]>();
-  for (const coin of coins) {
-    if (!coreCoin(read(coin).coinType)) continue;
-    const originals = known.get(ticker(coin));
-    if (originals) originals.push(coin);
-    else known.set(ticker(coin), [coin]);
-  }
-  const exact = coins.filter((coin) => ticker(coin) === term);
-  const ordered = new Set<Coin>();
-  for (const coin of [...exact, ...coins]) {
-    for (const original of known.get(ticker(coin)) ?? []) ordered.add(original);
-    ordered.add(coin);
-  }
-  return [...ordered];
+  const rated = coins.map((coin) => {
+    const ticker = coin.symbol.toLowerCase();
+    const name = coin.name.toLowerCase();
+    return {
+      coin, ticker,
+      real: coin.verifiedTeam === true || coreCoin(coin.coinType) !== undefined,
+      full: ticker === term || name === term,
+      starts: ticker.startsWith(term) || name.startsWith(term),
+    };
+  });
+  const real = rated.filter((row) => row.real);
+  const starting = real.filter((row) => row.starts);
+  const full = real.filter((row) => row.full);
+  const copied = real.some((row) => row.ticker === term);
+  const ordered = new Set([
+    ...(full.length ? full : starting.slice(0, 1)),
+    ...(copied ? [] : rated.filter((row) => row.ticker === term)),
+    ...starting,
+    ...real,
+    ...rated,
+  ]);
+  return [...ordered].map((row) => row.coin);
 }
 
 function searchIdentity(coin: SocialTradeCoin) {
@@ -317,7 +335,7 @@ export function searchHref(row: Extract<SearchRow, { kind: "presale" | "person" 
   return row.kind === "presale" ? presalePath(row.presale.presale_id) : `/@${row.person.callsign}`;
 }
 
-function searchCoinHref(coin: SearchCoin): string | null {
+export function searchCoinHref(coin: Pick<SearchCoin, "coinType" | "presaleId" | "launchId">): string | null {
   if (coin.presaleId) return presalePath(coin.presaleId);
   // A catalog coin has a page with or without a market here. Leaving its row out would list only the copies of its ticker.
   if (coin.coinType && coreCoin(coin.coinType)) return coinPagePath(coin.coinType);

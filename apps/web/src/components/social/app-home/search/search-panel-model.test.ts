@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { listedMarketBatches } from "../../search/search-model.ts";
+import { listedCoins, listedMarketBatches } from "../../search/search-model.ts";
 import type { PostView } from "../../post/post-model.ts";
 import type { HomeCoinView } from "../home-coin-view.ts";
 import {
+  coinMatches,
   coinSearchQuery,
   listedCoinRow,
   homeCoinMatches,
@@ -63,6 +64,27 @@ test("Home coins match ticker or name, ticker prefix first, once each", () => {
   assert.deepEqual(homeCoinMatches([MOON, STONE], "moon").map((c) => c.symbol), ["MOON"]);
   assert.deepEqual(homeCoinMatches([SNOW, MOON], "").map((c) => c.symbol), ["SNOW", "MOON"]);
   assert.deepEqual(homeCoinMatches([SNOW, MOON], "0xsnow").map((c) => c.symbol), ["SNOW"], "a typed coin type prefix");
+});
+
+test("Home's coins and the found ones make one list: the service's order, Home's live row, each coin once", () => {
+  const found = (symbol: string, n: number, more: object = {}) => ({ coin_type: `0x${String(n).padStart(64, "0")}::coin::COIN`, launch_id: `0x${String(n).padStart(64, "0")}`, name: symbol, symbol, decimals: 9, presale_id: null, icon_url: null, usd_price: null, ...more });
+  const [traded, copy, checked] = [found("BCAT", 1), found("BCAT", 2), found("WARCAT", 3, { verified_team: true })];
+  const home = coin("BCAT", "Cat on Home", { address: copy.coin_type });
+  const homeOnly = coin("CATNIP", "Catnip");
+  const noPage = { ...found("NOCAT", 4), launch_id: undefined };
+  const matches = coinMatches([homeOnly, home, SNOW], listedCoins("cat", [traded, copy, noPage, checked], 20), "cat");
+  assert.deepEqual(matches.map((match) => match.name), ["WARCAT", "BCAT", "Cat on Home", "Catnip"]);
+  assert.deepEqual(matches.map((match) => "home" in match), [false, false, true, true]);
+  assert.deepEqual(coinMatches([homeOnly, home, SNOW], [], "cat").map((match) => match.name), ["Catnip", "Cat on Home"], "Home's own matches show before the answer");
+});
+
+test("a checked team's mark comes from Home or the search service, never from a saved pick", () => {
+  assert.equal(homeCoinRow({ ...SNOW, verified: true }).verified, true);
+  assert.equal(homeCoinRow(SNOW).verified, false);
+  const listed = { key: "joey", coinType: "joey", symbol: "JOEY", name: "Joey", price: null, iconUrl: null, presaleId: null, changePct: null };
+  assert.equal(listedCoinRow({ ...listed, verifiedTeam: true }, "/coin/joey").verified, true);
+  assert.equal(listedCoinRow(listed, "/coin/joey").verified, false);
+  assert.equal(livePicks([homeCoinRow({ ...SNOW, verified: true })], [])[0]!.verified, false);
 });
 
 test("a coin row carries its live market cap and move; without figures it has no right column", () => {
