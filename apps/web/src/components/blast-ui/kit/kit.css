@@ -7,10 +7,10 @@
 [data-blast-ui][data-theme="dark"]{color-scheme:dark;--c-track:initial;--c-track-hi:initial;--c-btn-hi:initial;--c-btn-lo:initial;--c-ball-hi:initial;--c-ball-lo:initial;--c-knob:initial;--c-knob-ink:initial;--c-line-3:initial;--c-line-4:initial;--c-on-ink:initial;--c-bolt:initial;--c-cyan:initial;--c-cyan-ink:initial;--c-violet:initial;--c-violet-ink:initial;--c-fg-rgb:initial;--c-bg-rgb:initial;--c-glass-rgb:initial;--c-sh:initial;--c-scrim:initial;--c-well:initial;--c-text-k:initial;}
 [data-blast-ui] [data-kit]{font-family:var(--font-geist,'Geist'),ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:15px;line-height:1.47;color:var(--c-ink,#F5F5F7);-webkit-font-smoothing:antialiased}
 @media (max-width:760px){
-[data-blast-ui] a:where([data-kit], [data-kit] *){color:var(--c-muted,#98989F);text-decoration:none;-webkit-tap-highlight-color:transparent}
-[data-blast-ui] button:where([data-kit], [data-kit] *){font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+html :where([data-blast-ui]) a:where([data-kit], [data-kit] *){color:var(--c-muted,#98989F);text-decoration:none;-webkit-tap-highlight-color:transparent}
+html :where([data-blast-ui]) button:where([data-kit], [data-kit] *){font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 [data-blast-ui] button:where([data-kit], [data-kit] *):not(.hp-open){-webkit-user-select:none;user-select:none}
-[data-blast-ui] input:where([data-kit], [data-kit] *){font:inherit}
+html :where([data-blast-ui]) input:where([data-kit], [data-kit] *){font:inherit}
 [data-blast-ui] :where([data-kit], [data-kit] *):focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 [data-blast-ui] sc-if{display:contents}
 [data-blast-ui] .disp{font-family:var(--font-bricolage,'Bricolage Grotesque'),var(--font-geist,'Geist'),ui-sans-serif,system-ui,sans-serif}
@@ -967,10 +967,10 @@
 @keyframes ws-pulse{50%{box-shadow:0 0 0 7px rgba(255,128,184,0)} }
 }
 @media not all and (max-width:760px){
-[data-blast-ui] a:where([data-kit], [data-kit] *){color:var(--c-muted,#98989F);text-decoration:none}
-@media (hover:hover) and (pointer:fine){[data-blast-ui] a:where([data-kit], [data-kit] *):hover{color:var(--c-ink,#F5F5F7)}}
-[data-blast-ui] button:where([data-kit], [data-kit] *){font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
-[data-blast-ui] input:where([data-kit], [data-kit] *){font:inherit}
+html :where([data-blast-ui]) a:where([data-kit], [data-kit] *){color:var(--c-muted,#98989F);text-decoration:none}
+@media (hover:hover) and (pointer:fine){html :where([data-blast-ui]) a:where([data-kit], [data-kit] *):where(:hover){color:var(--c-ink,#F5F5F7)}}
+html :where([data-blast-ui]) button:where([data-kit], [data-kit] *){font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+html :where([data-blast-ui]) input:where([data-kit], [data-kit] *){font:inherit}
 [data-blast-ui] :where([data-kit], [data-kit] *):focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 [data-blast-ui] sc-if{display:contents}
 [data-blast-ui] .disp{font-family:var(--font-bricolage,'Bricolage Grotesque'),var(--font-geist,'Geist'),ui-sans-serif,system-ui,sans-serif}

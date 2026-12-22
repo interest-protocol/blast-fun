@@ -105,6 +105,11 @@ def scope(sel):
     m = ELEMENT.match(sel)
     if m:
         el = m.group(1); rest = sel[len(el):]
+        if el != ':focus-visible' and re.fullmatch(r'(:hover)?', rest):
+            # A bare element's defaults must lose to any class, or they undo the shared button a kit page holds.
+            # The two element names still put them above blast-ui.css's own defaults, whichever sheet loads last.
+            state = f':where({rest})' if rest else ''
+            return f'html :where({ROOT}) {el}:where([data-kit], [data-kit] *){state}', light
         head = (el if el != ':focus-visible' else '') + ':where([data-kit], [data-kit] *)' + (':focus-visible' if el == ':focus-visible' else '')
         return f'{ROOT} {head}{rest}', light
     return f'{ROOT} {sel}', light
