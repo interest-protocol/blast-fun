@@ -118,6 +118,8 @@ type Topic = {
   fence?: Frame;
   cursor?: string;
   priceMissing?: boolean;
+  /** The opening round as last seen: a browser counts its bidders from the fence until the next bid. */
+  round?: Frame;
   deadline?: ReturnType<typeof setTimeout>;
   /** Recent frames for browser resume; every frame after `floor` is here. */
   ring: { cursor: string; bytes: Uint8Array; at: number }[];
@@ -132,11 +134,13 @@ type Topic = {
   untaped?: string;
   floor?: string;
   /**
-   * An upstream resume from `cursor` is in flight. The reader answers
+   * An upstream resume from `resumeFrom` is in flight. The reader answers
    * `[replayed log frames…, resume_complete, snapshot]`; replayed frames carry
    * no summary or open candle, which only the trailing snapshot holds.
    */
   resuming?: boolean;
+  /** Where that resume starts: the pool had every frame up to this position when its upstream was lost. */
+  resumeFrom?: string;
   /** A replayed frame arrived: the trailing snapshot is a new fence. Otherwise it is dropped. */
   resumeChanged?: boolean;
   /** A wait before the pool's next upstream subscribe, after a failed one; its frames are dropped meanwhile. */
@@ -185,10 +189,29 @@ const RETRY_MS = [0, 5_000, 10_000, 30_000] as const;
 const STABLE_MS = 60_000;
 /** A pool the reader does not know is asked again this often. */
 const MISSING_RETRY_MS = 60_000;
-/** With no market progress for this long, browsers are told the stream is `stale`. */
+/** With no market progress for this long, browsers are told the stream is `late`: two pongs in a row without any. */
+const LATE_MS = 5_000;
+/** And `stale` after this long. */
 const STALE_MS = 30_000;
+/** Topics of the reader's connection left for `feed` and `activity`, with room to spare. */
+const SPARE_TOPICS = 8;
 /** While the upstream reconnects, browsers keep getting heartbeats this long, then fall back on their own. */
 const LOSS_HEARTBEAT_MS = 30_000;
+
+/** `topics` split into operations the reader takes: each at most 4 KiB, about 45 pools. */
+function* operations(topics: readonly string[], operation: (topics: readonly string[]) => Frame) {
+  const written = (batch: readonly string[]) => JSON.stringify(operation(batch));
+  let batch: string[] = [];
+  for (const topic of topics) {
+    if (batch.length && encoder.encode(written([...batch, topic])).byteLength > 4_096) {
+      yield { topics: batch, text: written(batch) };
+      batch = [];
+    }
+    batch.push(topic);
+  }
+  if (batch.length) yield { topics: batch, text: written(batch) };
+}
+
 /** Ends every browser: a bad hello or another deployment's frame. Any other upstream fault is per pool or an upstream loss. */
 class Fatal extends Error {}
 const encoder = new TextEncoder();
@@ -364,7 +387,7 @@ function snapshotDevHealth(pool: string, frame: Frame): PoolDevHealth | undefine
 type FencePoint = Readonly<{ checkpoint: unknown; cursor: string; provenance: unknown; devHealth?: PoolDevHealth }>;
 
 /** The `status: live` block a pool's browsers get: every later frame follows this cursor. */
-function fenceStatus(pool: string, at: FencePoint, priceMissing?: boolean): Frame {
+function fenceStatus(pool: string, at: FencePoint, { priceMissing, round }: Pick<Topic, "priceMissing" | "round">): Frame {
   return {
     state: "live",
     pool_key: pool,
@@ -373,7 +396,14 @@ function fenceStatus(pool: string, at: FencePoint, priceMissing?: boolean): Fram
     provenance: at.provenance,
     ...(at.devHealth && { dev_health: at.devHealth }),
     ...(priceMissing ? { price_missing: true } : {}),
+    ...(round && { opening_round: round }),
   };
+}
+
+/** The pool's opening round in a snapshot or its own frame; `known` in a frame that says nothing of it. */
+function openingRound(frame: Frame, known?: Frame): Frame | undefined {
+  if (frame.type === "snapshot") return ((frame.summary as Frame | null | undefined)?.opening_round ?? undefined) as Frame | undefined;
+  return frame.type === "opening_round" ? object(frame.opening_round) : known;
 }
 
 function validateMarketBody(frame: Frame): void {
@@ -424,12 +454,32 @@ export class MarketStreamRelay {
   #ending = false;
   #reopen?: ReturnType<typeof setTimeout>;
   #reopenAttempt = 0;
-  /** Pools whose upstream resume is in flight, in the order the reader answers them. */
-  #resumes: string[] = [];
-  /** The highest `market_checkpoint` a pong carried on this socket; a reader that sends none never makes the stream `stale`. */
-  #marketCheckpoint: number | null = null;
+  /** The upstream resumes in flight, each with its pools, in the order the reader answers them. */
+  #resumes: (readonly string[])[] = [];
+  /** The newest market position the reader delivered. More frames at the same position may still follow. */
+  #latest?: string;
+  /**
+   * The position before `#latest`. The reader sends every pool's frames in one order, so each fenced pool it
+   * streams without a break has all of its frames up to here.
+   */
+  #through?: string;
+  /**
+   * Snapshots this upstream still owes, by pool. A pool left and joined again before its first answer is owed
+   * two: until the second, frames sent between the two subscriptions are missing.
+   */
+  #owed = new Map<string, number>();
+  /** The pool and coin topics this process may hold: what the reader's hello allows one connection. */
+  #maxTopics: number = B.maxTopics;
+  /** A pong on this socket carried `market_checkpoint`; a reader that sends none never makes the stream late. */
+  #watched = false;
   #progressAt = 0;
-  #stale = false;
+  /** The newest checkpoint any market frame or pong brought, on any socket: a new reader behind it is late too. */
+  #progressed = -1;
+  /** When browsers last got a heartbeat, and whether the upstream sent anything since. */
+  #beatAt = 0;
+  #heard = false;
+  /** What browsers were last told of a market that stopped moving. */
+  #behind?: "late" | "stale";
   /** When the upstream was lost; cleared once a new one is ready. */
   #lostAt?: number;
   /** When this upstream said hello: one that held `STABLE_MS` restarts the reconnect backoff. */
@@ -484,7 +534,7 @@ export class MarketStreamRelay {
     const addedCoins = trackedSwapCoins(priceCoins, activity).filter((coin) => !this.#coinSwaps.has(coin)).length;
     // Topics held only for the lanes give way to a client's (`#reclaimLaneTopics`).
     const spare = this.#laneOnlyTopics(requested).length;
-    return this.#topics.size + this.#coinSwaps.size + added + addedCoins - spare <= B.maxTopics && (this.#prices?.admits(priceCoins) ?? true);
+    return this.#topics.size + this.#coinSwaps.size + added + addedCoins - spare <= this.#maxTopics && (this.#prices?.admits(priceCoins) ?? true);
   }
 
   subscribe(request: Request, sink: HintSink, options: MarketSubscribeOptions = {}): Response | MarketSubscription {
@@ -503,7 +553,7 @@ export class MarketStreamRelay {
     const added = pools.filter((pool) => !this.#topics.has(pool));
     if (
       this.#clients.size >= this.#maxClients ||
-      this.#topics.size + this.#coinSwaps.size + added.length - this.#laneOnlyTopics(new Set(pools)).length > B.maxTopics
+      this.#topics.size + this.#coinSwaps.size + added.length - this.#laneOnlyTopics(new Set(pools)).length > this.#maxTopics
     )
       return publicErrorResponse(
         "service_unavailable",
@@ -552,6 +602,7 @@ export class MarketStreamRelay {
       this.#joinTopics(client, pools);
     });
     this.#greetHints(client);
+    if (this.#behind) this.#send(client, event("status", { state: this.#behind }));
     this.#setDiscovery(client, discovery === true);
     const subscription = { stop: client.stop, set: (next: MarketSet) => this.#set(client, next) };
     // A refused send already dropped the client: start nothing for it.
@@ -603,7 +654,7 @@ export class MarketStreamRelay {
     const rank = new Map(this.#laneWanted.map((pool, index) => [pool, index]));
     const spare = this.#laneOnlyTopics(keep).toSorted((a, b) => (rank.get(b) ?? Infinity) - (rank.get(a) ?? Infinity));
     for (const pool of spare) {
-      if (this.#topics.size + this.#coinSwaps.size + need <= B.maxTopics) return;
+      if (this.#topics.size + this.#coinSwaps.size + need <= this.#maxTopics) return;
       const topic = this.#topics.get(pool)!;
       this.#lanePools.delete(pool);
       topic.lane = false;
@@ -715,7 +766,7 @@ export class MarketStreamRelay {
       const known = this.#topics.has(pool);
       // A full table skips only a pool that needs a new topic: one a tab already holds is still the lanes'.
       // It first frees the worst-ranked topic held only for the lanes, if that one ranks below this pool.
-      if (!known && this.#topics.size + this.#coinSwaps.size >= B.maxTopics && !this.#freeLaneTopicBelow(index, rank)) continue;
+      if (!known && this.#topics.size + this.#coinSwaps.size >= this.#maxTopics && !this.#freeLaneTopicBelow(index, rank)) continue;
       const topic = this.#topic(pool);
       topic.lane = true;
       this.#lanePools.add(pool);
@@ -1148,6 +1199,9 @@ export class MarketStreamRelay {
     }
     try {
       this.#syncCoinSwaps();
+      this.#judgeProgress();
+      // Its pong waits behind a long replay. The upstream is alive, so browsers must not give up on it.
+      if (this.#pongDeadline !== undefined && this.#heard) this.#sendHeartbeat();
       this.#ping();
     } catch {
       this.#end("upstream-unavailable");
@@ -1156,6 +1210,8 @@ export class MarketStreamRelay {
 
   /** A tab that follows prices also gets their checkpoint's time: a quiet price sends no event of its own. */
   #sendHeartbeat(): void {
+    this.#beatAt = Date.now();
+    this.#heard = false;
     const prices = this.#prices?.clock();
     const priced = prices ? event("heartbeat", { prices }) : HEARTBEAT;
     for (const client of this.#clients) this.#send(client, client.prices ? priced : HEARTBEAT);
@@ -1164,8 +1220,13 @@ export class MarketStreamRelay {
   #ping(): void {
     if (!this.#socket || this.#pongDeadline !== undefined) return;
     // A ping during handshake can land just before an interval tick.
-    this.#pongDeadline = setTimeout(() => this.#end("upstream-silent"), 2 * B.heartbeatMs);
+    this.#awaitPong();
     this.#socket.send(JSON.stringify({ op: "ping" }));
+  }
+
+  #awaitPong(): void {
+    clearTimeout(this.#pongDeadline);
+    this.#pongDeadline = setTimeout(() => this.#end("upstream-silent"), 2 * B.heartbeatMs);
   }
 
   #subscribe(
@@ -1173,43 +1234,37 @@ export class MarketStreamRelay {
     pools: readonly string[],
     includeActivity = false,
   ): void {
-    this.#sendTopics(op, [
+    const batches = this.#sendTopics(op, [
       ...(includeActivity ? ["activity"] : []),
       ...pools.map((pool) => `pool:${pool}`),
     ]);
-    if (!this.#socket) return;
-    try {
-      // The snapshot deadline runs from the upstream subscribe, never from a pending handshake.
-      if (op === "subscribe")
-        for (const pool of pools) {
-          const topic = this.#topics.get(pool);
-          if (topic && !topic.fence && !topic.deadline) {
-            topic.deadline = setTimeout(() => this.#refence(pool), FENCE_MS);
-          }
-        }
-    } catch {
-      this.#end("upstream-unavailable");
+    if (!this.#socket || op === "unsubscribe") return;
+    // The snapshot deadline runs from the upstream subscribe, never from a pending handshake. The reader answers
+    // in order: each operation has its own time after the resumes and the batches before it.
+    let wait = FENCE_MS * this.#resumes.length;
+    for (const batch of batches) {
+      wait += FENCE_MS;
+      for (const pool of batch.filter((topic) => topic.startsWith("pool:")).map((topic) => topic.slice(5))) {
+        this.#owed.set(pool, (this.#owed.get(pool) ?? 0) + 1);
+        const topic = this.#topics.get(pool);
+        if (topic && !topic.fence && !topic.deadline) topic.deadline = setTimeout(() => this.#refence(pool), wait);
+      }
     }
   }
 
-  #sendTopics(op: "subscribe" | "unsubscribe", wanted: readonly string[], requestId?: number): void {
-    const message = (topics: readonly string[]) => JSON.stringify({ op, topics, request_id: requestId });
+  /** Sends the topics, and gives them as the operations that took them. */
+  #sendTopics(op: "subscribe" | "unsubscribe", wanted: readonly string[], requestId?: number): (readonly string[])[] {
+    const batches = [...operations(wanted, (topics) => ({ op, topics, request_id: requestId }))];
     try {
-      let topics: string[] = [];
-      for (const topic of wanted) {
-        if (encoder.encode(message([...topics, topic])).byteLength > 4_096) {
-          this.#socket?.send(message(topics));
-          topics = [];
-        }
-        topics.push(topic);
-      }
-      if (topics.length) this.#socket?.send(message(topics));
+      for (const { text } of batches) this.#socket?.send(text);
     } catch {
       this.#end("upstream-unavailable");
     }
+    return batches.map(({ topics }) => topics);
   }
 
   #open(): void {
+    if (this.#lostAt === undefined) this.#beatAt = Date.now();
     try {
       const socket = this.#connect();
       this.#socket = socket;
@@ -1221,7 +1276,13 @@ export class MarketStreamRelay {
         if (this.#socket === socket) this.#end("upstream-unavailable");
       };
       socket.onmessage = ({ data }) => {
-        if (this.#socket === socket) this.#receive(socket, data);
+        if (this.#socket !== socket) return;
+        // It is not silent while it answers: the pong comes after everything asked before its ping.
+        if (this.#pongDeadline !== undefined) this.#awaitPong();
+        this.#heard = true;
+        this.#receive(socket, data);
+        // The next beat would come too late for browsers.
+        if (this.#ready && this.#heard && Date.now() - this.#beatAt > B.heartbeatTimeoutMs - B.heartbeatMs) this.#sendHeartbeat();
       };
     } catch {
       this.#end("upstream-unavailable");
@@ -1302,7 +1363,14 @@ export class MarketStreamRelay {
       deploymentMismatch(parseInfraProvenance(frame.provenance), this.#expected)
     )
       throw new Fatal();
+    // An older reader names no limit and takes 200.
+    this.#maxTopics = safeCount(frame.max_topics) ? Math.max(0, Number(frame.max_topics) - SPARE_TOPICS) : B.maxTopics;
+    this.#shed();
+    if (!this.#socket) return;
     this.#ready = true;
+    // The ping below has its own deadline.
+    clearTimeout(this.#handshake);
+    this.#handshake = undefined;
     this.#coinSwapsSupported = frame.coin_swaps === true;
     this.#coinSwapCoverageSupported = frame.coin_swap_coverage === true;
     this.#hello = { type: "hello", provenance: frame.provenance, heartbeat: true, heartbeat_ms: B.heartbeatMs, set: true, trade_cues: true, coin_tape: true, ...(this.#prices && { price_status: true }), ...(frame.discovery === true ? { discovery: true } : {}), ...(this.#lanes ? { home_lanes: true } : {}) };
@@ -1313,16 +1381,37 @@ export class MarketStreamRelay {
       this.#syncHomeRank(client);
     }
     this.#readyAt = Date.now();
-    const fenced = [...this.#topics].filter(([, topic]) => topic.resuming && topic.cursor);
-    // Resumes go first: the reader answers in order, so an `error` while resumes are pending is a resume's.
-    for (const [pool, topic] of fenced) {
-      if (!this.#socket) return;
-      this.#resume(pool, topic);
-    }
-    this.#subscribe("subscribe", [...this.#topics].filter(([, topic]) => !topic.resuming || !topic.cursor).map(([pool]) => pool), true);
+    this.#rejoin();
     if (!this.#socket) return;
     this.#helloPending = true;
     this.#ping();
+  }
+
+  /**
+   * A reader can take fewer topics than the last one did, as after its rollback. Pools held only for the lanes
+   * go first, then the newest browsers that hold any: each reconnects, and one that no longer fits reads on a timer.
+   */
+  #shed(): void {
+    this.#holdingLanes(() => {
+      this.#reclaimLaneTopics(0, new Set());
+      for (const client of [...this.#clients].reverse()) {
+        if (this.#topics.size + this.#coinSwaps.size <= this.#maxTopics) return;
+        if (!client.pools.length && !client.cuePools.length && !client.cueCoins.length && !client.swapCoin) continue;
+        this.#send(client, event("resync", { reason: "upstream-resync" }));
+        client.stop();
+        // A pool the lanes shared with it can go now.
+        this.#reclaimLaneTopics(0, new Set());
+      }
+    });
+  }
+
+  /** Subscribes this upstream to every pool: one it lost mid-stream resumes, any other starts from a snapshot. */
+  #rejoin(): void {
+    const groups = Map.groupBy(this.#topics, ([, topic]) => (topic.resuming ? topic.resumeFrom : undefined));
+    const poolsFrom = (from: string | undefined) => (groups.get(from) ?? []).map(([pool]) => pool);
+    // Resumes go first: the reader answers in order, so an `error` while resumes are pending is a resume's.
+    for (const from of groups.keys()) if (from !== undefined && this.#socket) this.#resume(poolsFrom(from), from);
+    this.#subscribe("subscribe", poolsFrom(undefined), true);
   }
 
   #pong(socket: RelaySocket, frame: Frame): void {
@@ -1330,7 +1419,10 @@ export class MarketStreamRelay {
     if (this.#pongDeadline === undefined) return;
     clearTimeout(this.#pongDeadline);
     this.#pongDeadline = undefined;
-    this.#pongProgress(frame.market_checkpoint);
+    if (safeCount(frame.market_checkpoint)) {
+      this.#watched = true;
+      this.#marketProgress(Number(frame.market_checkpoint));
+    }
     if (this.#coinSwapCoverageSupported) this.#checkCoinCoverage(frame);
     // The reader answers in order: the hello subscribe was taken.
     this.#helloPending = false;
@@ -1377,6 +1469,10 @@ export class MarketStreamRelay {
     if (this.#lostAt !== undefined) {
       this.#lostAt = undefined;
       this.#broadcast({ state: "fresh" });
+      // A reader that names no market checkpoint, as after a rollback, cannot say it is behind.
+      if (!this.#watched) this.#behind = undefined;
+      // Back, but no further than before the loss.
+      if (this.#behind) this.#broadcast({ state: this.#behind });
     }
     const pong = event("hint", this.#hintPong(false));
     const presalePong = event("hint", this.#hintPong(true));
@@ -1421,6 +1517,7 @@ export class MarketStreamRelay {
     )
       return;
     const pool = marketPool(frame);
+    if (frame.type === "snapshot") this.#answered(pool);
     const topic = this.#topics.get(pool);
     // An unsubscribe can race with already queued, still valid upstream frames.
     if (!topic || topic.retry) return;
@@ -1433,9 +1530,15 @@ export class MarketStreamRelay {
     }
   }
 
+  /** One subscribe of the pool got its answer. */
+  #answered(pool: string): void {
+    const owed = (this.#owed.get(pool) ?? 0) - 1;
+    if (owed > 0) this.#owed.set(pool, owed);
+    else this.#owed.delete(pool);
+  }
+
   #poolFrame(pool: string, topic: Topic, frame: Frame): void {
     const cursor = validateEnvelope(frame, this.#expected);
-    this.#marketProgress();
     if (frame.type === "coin_stats") return this.#stats(topic, frame);
     const devHealth = snapshotDevHealth(pool, frame);
     if (topic.resuming && !this.#endResume(pool, topic, frame, cursor, devHealth)) return;
@@ -1450,7 +1553,11 @@ export class MarketStreamRelay {
       compareEventCursors(cursor, topic.cursor) === 0
     )
       return;
+    topic.round = openingRound(frame, topic.round);
     this.#deliver(pool, topic, frame, cursor, devHealth);
+    // Only a frame that was good to the end is progress.
+    this.#marketProgress(Number(frame.checkpoint));
+    if (!this.#latest || compareEventCursors(cursor, this.#latest) > 0) [this.#through, this.#latest] = [this.#latest, cursor];
   }
 
   /** True when a resuming pool's frame should be delivered: only a snapshot after a change while away. */
@@ -1466,8 +1573,9 @@ export class MarketStreamRelay {
     const changed = topic.resumeChanged;
     clearTimeout(topic.deadline);
     Object.assign(topic, { deadline: undefined, resuming: false, resumeChanged: false });
-    // A rollout or a holder update can change the totals without advancing the pool cursor.
-    if (changed === true || !isDeepStrictEqual(topic.fence?.dev_health, devHealth)) return true;
+    // A rollout or a holder update can change the totals without advancing the pool cursor. The reader replays
+    // no opening round frame: a bid from meanwhile is only in this snapshot.
+    if (changed === true || !isDeepStrictEqual(topic.fence?.dev_health, devHealth) || !isDeepStrictEqual(topic.round, openingRound(frame))) return true;
     // Nothing happened while upstream was away. Only browsers waiting to resume need their fence.
     for (const client of topic.clients) if (client.resume.has(pool)) this.#catchUp(client, pool, topic);
     if (topic.stats?.unsent) for (const client of topic.clients) this.#send(client, topic.stats.bytes);
@@ -1482,7 +1590,7 @@ export class MarketStreamRelay {
     const previousTrade = topic.trades?.[0]?.cursor;
     topic.trades = Array.isArray(trades) ? trades.map((trade) => object(withoutLabels(trade))) : [];
     topic.cursor = at.cursor;
-    topic.fence = fenceStatus(pool, at, topic.priceMissing);
+    topic.fence = fenceStatus(pool, at, topic);
     clearTimeout(topic.deadline);
     topic.deadline = undefined;
     topic.ring = [];
@@ -1506,22 +1614,22 @@ export class MarketStreamRelay {
       this.#fence(pool, topic, { ...at, devHealth }, frame.trades);
     } else {
       topic.cursor = cursor;
-      topic.fence = fenceStatus(pool, at, topic.priceMissing);
+      topic.fence = fenceStatus(pool, at, topic);
       const { coin_swap_source: coinSwapSource, ...marketFrame } = frame;
       const bytes = event("market", stampRelay(withoutLabels(marketFrame), Date.now()), cursor);
       if (bytes.byteLength > B.maxChunkBytes) throw new Error("frame-too-large");
       this.#remember(topic, cursor, bytes, frame.type);
       if (topic.lane && frame.type === "lifecycle" && pool.startsWith("blast_curve:") && frame.replayed !== true && safeCount(frame.checkpoint) && safeCount(frame.timestamp_ms))
         this.#lanes?.lifecycle(pool, frame.lifecycle, Number(frame.checkpoint), Number(frame.timestamp_ms));
-      if (frame.type === "trade") {
-        const trade = object(frame.trade);
-        topic.trades = [object(withoutLabels(trade)), ...(topic.trades ?? [])].slice(0, 50);
-        if (topic.cueClients.size && frame.replayed !== true) {
-          this.#tradeCue(pool, topic.cueClients, trade, coinSwapSource);
-        }
-      }
+      if (frame.type === "trade") this.#trade(pool, topic, frame, coinSwapSource);
       for (const client of topic.clients) this.#send(client, bytes);
     }
+  }
+
+  #trade(pool: string, topic: Topic, frame: Frame, coinSwapSource: unknown): void {
+    const trade = object(frame.trade);
+    topic.trades = [object(withoutLabels(trade)), ...(topic.trades ?? [])].slice(0, 50);
+    if (topic.cueClients.size && frame.replayed !== true) this.#tradeCue(pool, topic.cueClients, trade, coinSwapSource);
   }
 
   #tradeCue(pool: string, clients: ReadonlySet<Client>, trade: Frame, source: unknown): void {
@@ -1577,12 +1685,28 @@ export class MarketStreamRelay {
     return bytes > RESUME_RING.replayBytes ? null : { from, frames, bytes };
   }
 
-  /** Resume one fenced pool from its cursor; the reader answers each cursor subscribe in order. */
-  #resume(pool: string, topic: Topic): void {
+  /** The newest position a fenced pool has every frame up to: its own newest, or the one all pools share. */
+  #heldThrough(pool: string, { cursor }: Topic): string | undefined {
+    if (!cursor || !this.#through || this.#owed.has(pool)) return cursor;
+    return compareEventCursors(this.#through, cursor) > 0 ? this.#through : cursor;
+  }
+
+  /**
+   * Resumes fenced pools from the position they share, as many to one operation as fit: the reader reads its
+   * log once for each operation, not once for each pool. It answers the operations in order.
+   */
+  #resume(pools: readonly string[], from: string): void {
     try {
-      this.#socket?.send(JSON.stringify({ op: "subscribe", topics: [`pool:${pool}`], cursor: topic.cursor }));
-      this.#resumes.push(pool);
-      topic.deadline = setTimeout(() => this.#refence(pool), FENCE_MS);
+      for (const { topics, text } of operations(pools.map((pool) => `pool:${pool}`), (topics) => ({ op: "subscribe", topics, cursor: from }))) {
+        this.#socket?.send(text);
+        const batch = topics.map((topic) => topic.slice(5));
+        // Each operation has its own time after the ones before it.
+        const wait = FENCE_MS * this.#resumes.push(batch);
+        for (const pool of batch) {
+          this.#owed.set(pool, 1);
+          this.#topics.get(pool)!.deadline = setTimeout(() => this.#refence(pool), wait);
+        }
+      }
     } catch {
       this.#end("upstream-unavailable");
     }
@@ -1596,9 +1720,18 @@ export class MarketStreamRelay {
    * already holds the topic send a new snapshot.
    */
   #refence(pool: string): void {
+    const lost = this.#loseFence(pool);
+    if (lost) this.#retry(pool, lost.topic, lost.wait);
+  }
+
+  /**
+   * Ends the pool's fence, tells its browsers and picks how long its next subscribe waits. Telling its last
+   * browser can find that one too slow and drop it, and the pool with it.
+   */
+  #loseFence(pool: string): { topic: Topic; wait: number } | undefined {
     const stable = this.#topics.get(pool)?.fencedAt;
     const topic = this.#unfence(pool);
-    if (!topic) return;
+    if (!topic) return undefined;
     if (stable !== undefined && Date.now() - stable >= STABLE_MS) topic.attempt = 0;
     // A pool the reader knows again: a later `not_found` tells browsers `unavailable` again.
     topic.missing = false;
@@ -1608,12 +1741,22 @@ export class MarketStreamRelay {
     }
     const attempt = topic.attempt ?? 0;
     topic.attempt = attempt + 1;
-    this.#retry(pool, topic, RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)]!);
+    return { topic, wait: RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)]! };
   }
 
-  /** The reader refused a pool's resume; it may already be re-fencing for another reason. */
-  #resumeFailed(pool: string): void {
-    if (this.#topics.get(pool)?.resuming) this.#refence(pool);
+  /**
+   * The reader subscribed none of the resume's pools: they start over together, each from a new snapshot. One may
+   * already be re-fencing for another reason.
+   */
+  #resumeFailed(pools: readonly string[]): void {
+    for (const pool of pools) this.#answered(pool);
+    const resuming = pools.filter((pool) => this.#topics.get(pool)?.resuming);
+    const lost = resuming.flatMap((pool) => {
+      const retry = this.#loseFence(pool);
+      return retry ? [{ pool, ...retry }] : [];
+    }).filter(({ pool, topic }) => this.#topics.get(pool) === topic);
+    this.#subscribe("subscribe", lost.filter(({ wait }) => !wait).map(({ pool }) => pool));
+    for (const { pool, topic, wait } of lost) if (wait) this.#retry(pool, topic, wait);
   }
 
   /** The reader does not know the pool: only its browsers are told, and it is asked again later. */
@@ -1646,7 +1789,7 @@ export class MarketStreamRelay {
 
   /** Frees the reader's topic now and subscribes again after `wait`; an upstream loss re-subscribes it on hello instead. */
   #retry(pool: string, topic: Topic, wait: number): void {
-    if (!this.#ready) return;
+    if (!this.#ready || this.#topics.get(pool) !== topic) return;
     this.#subscribe("unsubscribe", [pool]);
     topic.retry = setTimeout(() => {
       topic.retry = undefined;
@@ -1690,17 +1833,15 @@ export class MarketStreamRelay {
   #topicsError(topics: unknown[]): void {
     // Activity has no per-topic retry: only a new upstream subscribes it again.
     if (topics.includes("activity")) return this.#end("upstream-resync");
-    for (const topic of topics) {
-      if (topic === "feed") this.#feedPending = false;
-      else if (typeof topic === "string" && topic.startsWith("pool:")) this.#poolError(topic.slice(5));
+    if (topics.includes("feed")) this.#feedPending = false;
+    const pools = topics.flatMap((topic) => typeof topic === "string" && topic.startsWith("pool:") ? [topic.slice(5)] : []);
+    // An error that answers a pending resume names all of its pools.
+    const index = this.#resumes.findIndex((batch) => batch.some((pool) => pools.includes(pool)));
+    if (index >= 0) return this.#resumeFailed(this.#resumes.splice(index, 1)[0]!);
+    for (const pool of pools) {
+      this.#answered(pool);
+      this.#refence(pool);
     }
-  }
-
-  /** The error answers that pool's resume, if one is pending. */
-  #poolError(pool: string): void {
-    const index = this.#resumes.indexOf(pool);
-    if (index >= 0) this.#resumes.splice(index, 1);
-    this.#refence(pool);
   }
 
   /** The reader could not snapshot one pool: `not_found` means it does not know it; otherwise try again. */
@@ -1716,30 +1857,34 @@ export class MarketStreamRelay {
     }
     if (!frame.topic.startsWith("pool:")) return;
     const pool = frame.topic.slice(5);
+    this.#answered(pool);
     if (frame.reason === "not_found") this.#missing(pool);
     else this.#refence(pool);
   }
 
   /**
-   * Market progress: any market frame, or a pong whose `market_checkpoint` rose. After `STALE_MS`
-   * without it, browsers are told the stream is `stale`, and `fresh` once it moves. Only a reader
-   * whose pongs carry `market_checkpoint` can make the stream stale: a quiet market is not a fault.
+   * Market progress: a market frame or a pong with a newer checkpoint than any before it. A snapshot for a new
+   * viewer, or a replayed frame, repeats an old one. After `LATE_MS` without progress, browsers are told the
+   * stream is `late`, after `STALE_MS` that it is `stale`, and `fresh` once it moves.
    */
-  #marketProgress(): void {
+  #marketProgress(checkpoint: number): void {
+    if (checkpoint <= this.#progressed) return;
+    this.#progressed = checkpoint;
     this.#progressAt = Date.now();
-    if (!this.#stale) return;
-    this.#stale = false;
+    if (!this.#behind) return;
+    this.#behind = undefined;
     this.#broadcast({ state: "fresh" });
   }
 
-  #pongProgress(checkpoint: unknown): void {
-    if (safeCount(checkpoint) && (this.#marketCheckpoint === null || (checkpoint as number) > this.#marketCheckpoint)) {
-      this.#marketCheckpoint = checkpoint as number;
-      return this.#marketProgress();
-    }
-    if (this.#marketCheckpoint === null || this.#stale || Date.now() - this.#progressAt <= STALE_MS) return;
-    this.#stale = true;
-    this.#broadcast({ state: "stale" });
+  /** Only a reader whose pongs carry `market_checkpoint` can fall behind: a quiet market is not a fault. */
+  #judgeProgress(): void {
+    if (!this.#watched) return;
+    const quietFor = Date.now() - this.#progressAt;
+    if (quietFor <= LATE_MS) return;
+    const behind = quietFor > STALE_MS ? "stale" : "late";
+    if (behind === this.#behind) return;
+    this.#behind = behind;
+    this.#broadcast({ state: behind });
   }
 
   #tell(topic: Topic, status: Frame): void {
@@ -1781,12 +1926,14 @@ export class MarketStreamRelay {
       this.#lostAt = Date.now();
       this.#broadcast({ state: "recovering" });
     }
-    for (const topic of this.#topics.values()) {
+    for (const [pool, topic] of this.#topics) {
       clearTimeout(topic.deadline);
       clearTimeout(topic.retry);
       topic.deadline = undefined;
       topic.retry = undefined;
       topic.resumeChanged = false;
+      // A pool whose last resume never ended still needs everything from where that one started.
+      if (!topic.resuming) topic.resumeFrom = this.#heldThrough(pool, topic);
       topic.resuming = topic.fence !== undefined;
     }
     this.#closeUpstream();
@@ -1812,6 +1959,9 @@ export class MarketStreamRelay {
     this.#lanePools.clear();
     this.#coinSwaps.clear();
     this.#lostAt = undefined;
+    this.#behind = undefined;
+    // The next reader may take more than the last one.
+    this.#maxTopics = B.maxTopics;
     this.#closeUpstream();
   }
 
@@ -1838,8 +1988,10 @@ export class MarketStreamRelay {
     this.#clearDiscovery();
     this.#presaleCheckpoint = null;
     this.#feedPending = false;
-    this.#marketCheckpoint = null;
-    this.#stale = false;
+    this.#watched = false;
+    this.#latest = undefined;
+    this.#through = undefined;
+    this.#owed.clear();
     this.#helloPending = false;
     clearTimeout(this.#pongDeadline);
     this.#pongDeadline = undefined;

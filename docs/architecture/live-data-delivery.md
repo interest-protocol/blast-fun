@@ -66,12 +66,17 @@ Anything else, binary frames included, closes 1008.
 `event: status` reports stream health without closing the socket:
 
 - `{"state":"recovering","pool_key"}`: one pool lost its fence and is being
-  subscribed again; `live` with a new fence follows.
+  subscribed again; `live` with a new fence follows. A fence carries the pool's
+  `opening_round`, if it has one.
 - `{"state":"unavailable","pool_key"}`: the reader does not know the pool; the
   relay asks again every minute.
 - `{"state":"recovering"}` with no pool: the upstream is reconnecting.
-- `{"state":"stale"}`, then `{"state":"fresh"}`: no market progress for 30 s,
-  then progress again.
+- `{"state":"late"}`: no market progress for 5 to 9 s. Prices may stay, marked as
+  delayed. A client that does not know the word ignores it.
+- `{"state":"stale"}`: no market progress for 30 to 34 s: like `late`, judged at
+  each 4 s heartbeat.
+- `{"state":"fresh"}`: progress again after `late` or `stale`, or the upstream is
+  back. A `late` or `stale` straight after it means it came back no further on.
 
 ## Operator settings
 
