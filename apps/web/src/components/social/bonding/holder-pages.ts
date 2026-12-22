@@ -120,8 +120,8 @@ export function launcherPage(pages: readonly RankingPage[], rows: readonly HomeH
   // Check disclosure per identity, then compare chain timestamps across identities.
   const allowed = new Set(rows.filter(row => exactWallet(row) === address).map(holderKey));
   let newest: RankingPage["data"];
-  for (const { data, isError } of pages) {
-    if (!data || isError || (newest && data.as_of.timestamp_ms <= newest.as_of.timestamp_ms)) continue;
+  for (const { data } of pages) {
+    if (!data || (newest && data.as_of.timestamp_ms <= newest.as_of.timestamp_ms)) continue;
     const match = data.holders.find(row => exactWallet(row) === address);
     if (match && allowed.has(holderKey(match))) newest = data;
   }
