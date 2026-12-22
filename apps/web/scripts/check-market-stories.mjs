@@ -417,8 +417,8 @@ const checks = new Map([
 ]);
 
 export async function checkMarketStory(page, id) {
-  if (id.endsWith('desktop-portfolio-unpriced')) return checkPortfolioDrawer(page, 'Buy 0.01 SUI');
-  if (id.endsWith('desktop-portfolio-long-preset')) return checkPortfolioDrawer(page, 'Buy 999999999.999999 USDC');
+  if (id.endsWith('desktop-portfolio-unpriced')) return checkPortfolioDrawer(page, 'Buy with');
+  if (id.endsWith('desktop-portfolio-long-preset')) return checkPortfolioDrawer(page, 'Buy 999M');
   if (id.startsWith('desktop-coin-row-worst')) return checkLongRows(page);
   return checks.get(id)?.(page);
 }

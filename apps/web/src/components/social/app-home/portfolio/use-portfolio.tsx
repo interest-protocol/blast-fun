@@ -329,7 +329,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     return {
       ...base,
       gain: base.gain && mark ? { ...base.gain, tick: mark.tick, fx: mark.fx } : base.gain,
-      buy: { label: bolt.label, amount: bolt.amount, coin: bolt.coin, busy: buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled, signs: bolt.signs, tip: trading ? bolt.tip : undefined },
+      buy: { ...bolt, busy: buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled, tip: trading ? bolt.tip : undefined },
       sellBusy: owner !== null && busy.has(saleKey(owner, coin.coin_type)),
       sellOut,
       sellDisabled: !trading || owner === null || (!holdingsReady && !pendingSale(saleKey(owner, coin.coin_type))),
@@ -448,12 +448,12 @@ function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonl
  * The ⚡'s button, as the board draws it: the amount and the coin one tap spends ("⚡ 5 ⬡"), and
  * the words that say so in full, or why it cannot. Without an amount it is the plain "Buy" button.
  */
-function boltOf(coin: PortfolioCoin, buy: RowBuy | null): Readonly<{ label: string; amount?: string; coin?: PayCoin; disabled: boolean; signs: boolean; tip?: QuickBuyTip }> {
+function boltOf(coin: PortfolioCoin, buy: RowBuy | null): Readonly<{ label: string; amount?: string; coin?: PayCoin; routed?: boolean; disabled: boolean; signs: boolean; tip?: QuickBuyTip }> {
   const name = coin.name ?? coin.symbol;
   if (!buy) return { label: `Buy ${name}`, disabled: false, signs: false };
   // One wording for every bolt on Home, so a short one says what the wallet holds here too.
   // A drawer press always buys at once (no Shift dialog here), so its tip has no Shift line.
-  return { amount: buy.pill.amount, coin: buy.pill.coin, label: quickBuyLabel(buy.pill, name), disabled: !buy.pill.enough && !buy.pill.routes, signs: buy.pill.signs, tip: quickBuyTip(buy.pill, false) };
+  return { amount: buy.pill.amount, coin: buy.pill.coin, routed: !buy.pill.enough && buy.pill.routes, label: quickBuyLabel(buy.pill, name), disabled: !buy.pill.enough && !buy.pill.routes, signs: buy.pill.signs, tip: quickBuyTip(buy.pill, false) };
 }
 
 /**

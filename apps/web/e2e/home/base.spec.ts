@@ -1614,7 +1614,7 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   assert.deepEqual(await pop.locator(".k-actions").getByRole("button").allTextContents(), ["Done"]);
   await pop.getByRole("radio", { name: "50% of your SUI, 70.05 SUI", exact: true }).click();
   await pop.waitFor({ state: "hidden" });
-  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 70.05 SUI", "the action shows 70.05 SUI");
+  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 70", "the action shows 70");
   await eventually(async () => /70\.05 SUI/.test((await home.buyButton("MOON").getAttribute("aria-label")) ?? ""), "a 70.05 SUI pill");
 
   await openQuickBuySettings(page);
@@ -1622,13 +1622,13 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   assert.equal(await custom.inputValue(), "1000");
   await custom.press("Enter");
   await pop.waitFor({ state: "hidden" });
-  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 1000 SUI", "the action shows 1000 SUI");
+  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 1K", "the action shows 1K");
 
   await openQuickBuySettings(page);
   await custom.pressSequentially("2,5");
   await pop.getByRole("button", { name: "Done", exact: true }).click();
   await pop.waitFor({ state: "hidden" });
-  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 2.5 SUI", "the action shows 2.5 SUI");
+  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 2.5", "the action shows 2.5");
 
   await openQuickBuySettings(page);
   await custom.fill("1000000000");
@@ -1638,18 +1638,18 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   assert.equal(await custom.getAttribute("aria-invalid"), "true");
   assert.equal(await custom.getAttribute("aria-describedby"), await error.getAttribute("id"));
   assert.equal(await custom.inputValue(), "1000000000");
-  assert.equal(await home.row("MOON").locator(".k-qbuy").textContent(), "Buy 2.5 SUI");
+  assert.equal(await home.row("MOON").locator(".k-qbuy").textContent(), "Buy 2.5");
 
   await custom.fill("1.2.3");
   await error.waitFor({ state: "hidden" });
   await custom.press("Enter");
   await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor();
-  assert.equal(await home.row("MOON").locator(".k-qbuy").textContent(), "Buy 2.5 SUI");
+  assert.equal(await home.row("MOON").locator(".k-qbuy").textContent(), "Buy 2.5");
 
   await custom.fill("1,234.50");
   await custom.press("Enter");
   await pop.waitFor({ state: "hidden" });
-  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 1234.50 SUI", "the action shows 1234.50 SUI");
+  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 1.2K", "the action shows 1.2K");
 });
 
 test("desktop: copy puts the coin's full type on the clipboard", async (t) => {

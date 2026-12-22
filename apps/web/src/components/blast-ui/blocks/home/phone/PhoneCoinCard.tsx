@@ -115,7 +115,7 @@ function CardActions({ expanded, coin, quickBuy, sell, busy, onQuickBuy }: Reado
   return (
     <span className={clsx(styles.actions, expanded && tradeStyles.phoneActions)}>
       {quickBuy ? (
-        <QuickBuy form={expanded ? "phone" : "phone-card"} amount={quickBuy.amount} coin={quickBuy.coin}
+        <QuickBuy form={expanded ? "phone" : "phone-card"} amount={quickBuy.amount} coin={quickBuy.coin} routed={!quickBuy.enough && quickBuy.routes}
           busy={busy} onIntent={quickBuy.onIntent} disabled={!quickBuy.enough && !quickBuy.routes} signs={quickBuy.signs} presale={Boolean(coin.presale)}
           label={quickBuyLabel(quickBuy, coin.name)} onClick={() => onQuickBuy(coin)} />
       ) : null}

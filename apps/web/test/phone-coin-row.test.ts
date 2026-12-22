@@ -8,7 +8,7 @@ import { transform } from "lightningcss";
 import { chromium, type Locator, type Page } from "playwright-core";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { assertLaunchRowLayout } from "./fixtures/phone-coin-row.ts";
+import { assertHomeRowButtons, assertLaunchRowLayout } from "./fixtures/phone-coin-row.ts";
 
 // Node's normal TSX hook stubs CSS modules. Load the real styles for this
 // fixture so a kit change can fail the contributor gate without a Next server.
@@ -54,7 +54,7 @@ async function assertRowFeedback(page: Page, row: Locator, controls: Locator[]) 
   }
 }
 
-test("Launches keeps one row height and stable trade targets in either CSS order", async (t) => {
+test("Launches keeps one row height, one Buy size and stable trade targets in either CSS order", async (t) => {
   // The Ubuntu contributor runner ships Chrome. A local checkout may have no browser.
   const path = process.env.CHROME_PATH;
   const chrome = process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/opt/google/chrome/chrome";
@@ -76,5 +76,7 @@ test("Launches keeps one row height and stable trade targets in either CSS order
     await assertRowFeedback(page, held, [held.locator(".m-qb"), held.locator("[data-card]"), held.locator(".coinPostQuantumLink")]);
     const first = page.locator(".m-qbw").filter({ hasText: "FIRST" });
     await assertRowFeedback(page, first, [first.locator("[data-press] button")]);
+    await page.locator("main").evaluate(main => { main.dataset.phoneHome = ""; });
+    await assertHomeRowButtons(page);
   }
 });
