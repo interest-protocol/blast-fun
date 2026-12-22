@@ -280,7 +280,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
       <div className={styles.foot}>
         <div className={styles.slippage}>
           <label htmlFor={slippageId}>Max slippage</label>
-          <FieldBox className={styles.slippageInput} element="div" num size="sm">
+          <FieldBox className={styles.slippageInput} element="div" num size="sm" surface="toolbar">
             <FieldBoxInput
               aria-describedby={slippageError ? lineId : undefined}
               aria-invalid={Boolean(view.slippage.error)}

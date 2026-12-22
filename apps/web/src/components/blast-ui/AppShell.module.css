@@ -819,10 +819,6 @@
   .shell:has(:global([data-coin-page])) { --shell-page-inline: var(--home-gutter-left); }
   .shell:has(:global([data-coin-page])) .main { padding-inline: var(--shell-page-inline) var(--home-gutter-right); }
 }
-@media (max-width: 760px) {
-  .shell:has(:global([data-coin-page])) { --shell-page-inline: .5rem; }
-  .shell:has(:global([data-coin-page])) .main { padding-inline: var(--shell-page-inline); }
-}
 
 .headerActions {
   --header-action-height: 2.25rem;

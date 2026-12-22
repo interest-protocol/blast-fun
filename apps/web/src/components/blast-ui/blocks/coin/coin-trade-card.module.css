@@ -9,6 +9,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* A phone's sheet has one left edge: the words and figures start where the title, the switch and Buy start. */
+@media (max-width: 760px) { .card { --ticket-inset: 0px; } }
 
 /* Market · Limit · DCA keeps its row on every coin, so the amounts start at one height everywhere. */
 .modes { min-block-size: 2.5rem; }
@@ -24,7 +26,7 @@
   flex-direction: column;
   gap: var(--blast-space-1);
   min-width: 0;
-  padding-inline: var(--blast-space-3);
+  padding-inline: var(--ticket-inset, var(--blast-space-3));
 }
 .amt label, .lbl { font-size: 0.8125rem; font-weight: 400; color: var(--muted); }
 
