@@ -14,6 +14,7 @@
 /* A cap reads as a figure on the ticket, its picks at the end of its line; a cap too long for both sends them under it. */
 .cap {
   --amount-max-size: 1.375rem;
+  --cap-sign: .875rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -25,18 +26,22 @@
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
+/* The "$" stands in the input's own box, so the typing line runs under both and a long cap never leaves the "$" behind. */
+.cap > :first-child { flex: none; inline-size: var(--cap-sign); margin-inline-end: calc(var(--cap-sign) * -1); }
+.cap > [data-amount-fit] { box-sizing: content-box; max-inline-size: calc(100% - var(--cap-sign)); padding-inline-start: var(--cap-sign); }
 [data-blast-ui] .cap.cap input {
   min-inline-size: 0;
+  inline-size: calc(100% + var(--cap-sign));
   block-size: 2.25rem;
+  margin-inline-start: calc(var(--cap-sign) * -1);
   padding: 0;
+  padding-inline-start: var(--cap-sign);
   border: 0;
   color: inherit;
   font: inherit;
   font-size: max(1rem, var(--amount-font-size));
   letter-spacing: inherit;
 }
-/* The line under a typed cap runs under its "$" too. */
-.cap:has(input:focus-visible) > :first-child { box-shadow: 0 1px 0 var(--muted); }
 .move { flex: none; margin-inline: var(--blast-space-2); font-size: .875rem; letter-spacing: normal; color: var(--muted); }
 .now > .move { margin: 0; font-size: inherit; }
 .move:empty { margin: 0; }
@@ -80,6 +85,5 @@
 @media (max-width: 760px), (pointer: coarse) {
   .ticket { gap: var(--blast-space-3); }
   .cap { min-block-size: 44px; }
-  .cap > :first-child { line-height: 44px; }
   [data-blast-ui] .cap.cap input { block-size: 44px; }
 }
