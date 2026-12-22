@@ -14,7 +14,7 @@ import { urlAs } from "../../../../../../packages/core/test/fixtures/modules/dat
 import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures/modules/database/template.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
-import { fromBase64, normalizeStructTag } from "@mysten/sui/utils";
+import { fromBase64, normalizeStructTag, toBase64 } from "@mysten/sui/utils";
 import { Transaction } from "@mysten/sui/transactions";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { deserialize } from "@mysten/move-bytecode-template";
@@ -1005,12 +1005,15 @@ test("the presale fee: 10 SUI to the treasury inside the creation, refused befor
     assert.deepEqual(payment!.objects, [{ $kind: "NestedResult", NestedResult: [unpaid.commands.length, 0] }]);
     assert.deepEqual(fromBase64(input(payment!.address).Pure!.bytes), bcs.Address.serialize(treasury).toBytes());
 
-    // Blast sponsors the same commands the browser is shown, and the steps before the creation pay nothing.
+    // Blast sponsors the same payment the browser is shown, and the steps before the creation pay nothing.
     await ok(await publish({ ...createSale, presale_fee, fee: "sponsored" }), 200, "create-publish-plan");
-    assert.deepEqual(sponsored[0]!.commands, paid.commands);
+    assert.deepEqual([sponsored[0]!.commands, sponsored[0]!.inputs], [paid.commands, paid.inputs]);
     held = fee;
-    const coin = await commands(await publish({ step: "publish_coin", presale_fee }));
-    assert.ok(!coin.commands.some((command) => command.SplitCoins), "publishing the coin pays nothing");
+    const register = { step: "register_currency", coin: { coin_type: createSale.coin.coin_type, currency: { object_id: wallet("cc"), version: "12", digest: PUBLISHED_OBJECT_DIGEST } } };
+    for (const step of [{ step: "publish_coin" }, register]) {
+      const free = await commands(await publish({ ...step, presale_fee }));
+      assert.ok(!JSON.stringify(free.inputs).includes(toBase64(bcs.Address.serialize(treasury).toBytes())), `${step.step} pays the treasury nothing`);
+    }
 
     held -= 1n;
     for (const step of [{ step: "publish_coin" }, createSale]) {
