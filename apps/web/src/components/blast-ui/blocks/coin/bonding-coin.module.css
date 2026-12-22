@@ -401,6 +401,8 @@
   .pinZone [data-trade-action] { background: linear-gradient(transparent, var(--bg) .5rem); }
   /* Tabbing to a field behind the action scrolls it clear, Limit's sentence included. */
   .pinZone [role="tabpanel"] :is(a, button, input, select, [tabindex]):not([data-trade-action] *) { scroll-margin-block-end: calc(12rem + var(--shell-dock-clearance, 0px)); }
+  /* The line above the action clears it, with the new minimum in view (`useUncoveredNotice`). */
+  .pinZone [data-trade-notice] { scroll-margin-block: 12rem calc(6rem + var(--shell-dock-clearance, 0px)); }
   @media (max-height: 47.999rem) {
     .pinZone [data-trade-action] { bottom: calc(var(--shell-dock-clearance, 0px) - .75rem); }
   }
