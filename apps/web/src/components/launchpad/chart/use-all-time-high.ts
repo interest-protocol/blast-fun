@@ -1,6 +1,7 @@
 import { createContext, useEffect, useEffectEvent, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
+import type { CandleTrade } from "#web/components/charts/candle-trade.ts";
 import { barReader, dollarHigh } from "#web/components/charts/kline/candle-bars.ts";
 import { highestPrice, type KeyLevel } from "#web/components/charts/kline/key-levels.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -32,13 +33,6 @@ export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number
   const price = highestPrice(history.flatMap(({ page }) => page.candles.map((candle) => candle.high)));
   // Read as the chart reads them, in atoms.
   return price ? { price, usd: dollarHigh(barReader(0, 0)(history)) } : null;
-}
-
-/** The high after a live trade at `price`, with the quote coin worth `quoteUsd` dollars per atom. The same object when neither rises. */
-function raisedHigh(known: LifetimeHigh, price: string, quoteUsd: number | null): LifetimeHigh {
-  const highest = highestPrice([known.price, price]) ?? known.price;
-  const usd = known.usd && quoteUsd ? Math.max(known.usd, Number(price) * quoteUsd) : known.usd;
-  return highest === known.price && usd === known.usd ? known : { price: highest, usd };
 }
 
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
@@ -95,21 +89,38 @@ export function useSharedAllTimeHigh(coinType: string | null): string | null | u
 }
 
 /**
- * Raises the shared high when a live price passes it, so a spike after the daily read answered stays on the chart after
- * the price falls back. `quoteUsd` is dollars per quote atom. Its rate counts when a trade arrives, never as it ticks.
+ * Raises the shared high when the live price passes it, so the header and the chart's ATH line read one value: a
+ * spike after the daily read answered shows in both, and stays after the price falls back.
  */
-export function useRaiseAllTimeHigh(coinType: string | null, price: string | null | undefined, tradeId: string | null, quoteUsd: number | null) {
+export function useRaiseAllTimeHigh(coinType: string | null, price: string | null | undefined) {
   const client = useAppQueryClient();
-  const raise = useEffectEvent((coin: string, at: string, trade: string | null) => {
-    const key = allTimeHighKey(coin);
+  useEffect(() => {
+    if (!coinType || !price) return;
+    const key = allTimeHighKey(coinType);
     const known = client.getQueryData<LifetimeHigh | null>(key);
     // Only a proven lifetime high is raised: a missing or unprovable one stays unknown.
-    const raised = known && raisedHigh(known, at, trade === null ? null : quoteUsd);
-    if (raised !== known) client.setQueryData(key, raised);
+    if (known && highestPrice([known.price, price]) !== known.price) client.setQueryData(key, { ...known, price });
+  }, [client, coinType, price]);
+}
+
+/**
+ * The same for the high in dollars, from the trades that arrive while the chart is open. Each counts at the quote
+ * coin's rate as it arrives, in dollars per quote atom. A later tick of that rate is no trade and raises nothing.
+ */
+export function useRaiseDollarHigh(coinType: string | null, trade: CandleTrade | null, quoteUsd: number | null) {
+  const client = useAppQueryClient();
+  const price = trade?.trade.price ?? null;
+  const raise = useEffectEvent(() => {
+    if (!coinType || !price || !quoteUsd) return;
+    const key = allTimeHighKey(coinType);
+    const known = client.getQueryData<LifetimeHigh | null>(key);
+    const usd = Number(price) * quoteUsd;
+    if (known?.usd && usd > known.usd) client.setQueryData(key, { ...known, usd });
   });
+  const cursor = trade?.trade.cursor;
   useEffect(() => {
-    if (coinType && price) raise(coinType, price, tradeId);
-  }, [coinType, price, tradeId]);
+    if (cursor) raise();
+  }, [cursor]);
 }
 
 /** The lifetime high CoinChart read, for the chart's ATH line. */

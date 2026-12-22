@@ -82,6 +82,11 @@ function tradedRate(volumeUsd: string | null | undefined, volume: number): numbe
 /** A bar whose rate is under this share of its neighbours' missed the dollars of some trades. A smaller gap can be a real move. */
 const WHOLE = .9;
 
+/** The margin keeps a rate on the line the same side of it in any unit. */
+function under(rate: number, other: number | undefined): boolean {
+  return other !== undefined && rate / other < WHOLE - 1e-9;
+}
+
 /**
  * Each bar's own USD per quote coin. The dollars of a trade can be missing, which makes its bar's rate too low, so a bar
  * of several trades well under both its neighbours is left out, as is one beside a bar without any dollars and well under
@@ -95,8 +100,8 @@ function barRates(bars: readonly Bar[]): readonly number[] {
   priced.forEach(({ index, rate, trades, place }, at) => {
     const before = priced[at - 1];
     const after = priced[at + 1];
-    const underBefore = before !== undefined && rate < before.rate * WHOLE;
-    const underAfter = after !== undefined && rate < after.rate * WHOLE;
+    const underBefore = under(rate, before?.rate);
+    const underAfter = under(rate, after?.rate);
     const besideUnpriced = place > (before?.place ?? -1) + 1 || (after !== undefined && after.place > place + 1);
     const short = besideUnpriced ? underBefore || underAfter : underBefore && underAfter;
     if (trades === 1 || !short) rates.set(index, rate);
@@ -105,20 +110,19 @@ function barRates(bars: readonly Bar[]): readonly number[] {
   return held === undefined ? [] : bars.map((_, index) => held = rates.get(index) ?? held!);
 }
 
-/** Bars in the quote coin at what one quote coin was `worth` during each. */
-function barsAt(bars: readonly Bar[], worth: readonly number[]): readonly Bar[] {
+/** Bars in the quote coin at what one quote coin was `worth` as each traded, and what it is worth `closing` each. */
+function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonly number[]): readonly Bar[] {
   const drawn: Bar[] = [];
   for (const [index, bar] of bars.entries()) {
     const { timestamp, volume } = bar;
-    const own = worth[index]!;
-    const value = bar.close * own;
+    const value = bar.close * closing[index]!;
     if (volume === 0) {
       drawn.push(flatBar(timestamp, value));
       continue;
     }
     // A carried open is no trade of this bar. A high or low that only the open reached is worth what the open is.
     const carried = index > 0 && bar.open === bars[index - 1]!.close ? drawn[index - 1]!.close : null;
-    const priced = (price: number) => carried !== null && price === bar.open ? carried : price * own;
+    const priced = (price: number) => carried !== null && price === bar.open ? carried : price * worth[index]!;
     const open = priced(bar.open);
     // Rates divided out of volumes differ in their last digits. That is not a move.
     const close = Math.abs(value - open) < open * 1e-9 ? open : value;
@@ -132,17 +136,19 @@ function barsAt(bars: readonly Bar[], worth: readonly number[]): readonly Bar[] 
  * value it traded at and a day the quote coin moved shows in the coin's dollar price.
  *
  * `now` is what one quote coin is worth on this scale today: its USD price, times `coins` when the scale is a market
- * cap. The last bar that traded and those after it use it, so the chart ends on the page's own figure. A bar that
- * opened at the last close opens at that close's dollar value, so its colour is the dollar move.
+ * cap. The last bar that traded closes at it, as does every quiet one after, so the chart ends on the page's own figure
+ * while a high keeps the value it traded at. A bar that opened at the last close opens at that close's dollar value, so
+ * its colour is the dollar move.
  */
 export function dollarBars(bars: readonly Bar[], now: number, coins: number | null): readonly Bar[] {
   const rates = barRates(bars);
   const last = bars.findLastIndex((bar) => bar.volume > 0);
-  return barsAt(bars, bars.map((_, index) => coins && rates.length && index < last ? rates[index]! * coins : now));
+  const worth = bars.map((_, index) => coins && rates.length ? rates[index]! * coins : now);
+  return barsAt(bars, worth, worth.map((value, index) => index < last ? value : now));
 }
 
 /** The highest the bars reached in dollars, each at its own time's price. Null when none has a dollar price. */
 export function dollarHigh(bars: readonly Bar[]): number | null {
   const rates = barRates(bars);
-  return rates.length ? Math.max(...barsAt(bars, rates).map((bar) => bar.high)) : null;
+  return rates.length ? Math.max(...barsAt(bars, rates, rates).map((bar) => bar.high)) : null;
 }

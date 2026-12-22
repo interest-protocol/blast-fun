@@ -42,7 +42,7 @@ import { mediaStore, stackedCoinTicket } from "#web/components/ui-libraries/brow
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { ChartUnitChoice } from "./chart-market-cap";
 import { saveChartPreference, useChartPreference, type ShownPreference } from "./chart-preferences";
-import { AllTimeHigh } from "./use-all-time-high.ts";
+import { AllTimeHigh, useRaiseDollarHigh } from "./use-all-time-high.ts";
 import { DEFAULT_MIN_TRADE, MinTrade, parseMinTrade, type MinTradeChoice, type MinTradeSize } from "#web/components/charts/kline/marker-filter.ts";
 import { entryPrice, GraduationLevel, graduationNote, KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, KeyLevels, type KeyLevelId } from "#web/components/charts/kline/key-levels.ts";
 import { useHolderPosition } from "#web/components/social/bonding/HolderLine.tsx";
@@ -731,6 +731,8 @@ function useKeyLevels(view: ChartViewControls) {
   const allTimeHigh = useContext(AllTimeHigh);
   const ath = allTimeHigh?.price ?? null;
   const athUsd = allTimeHigh?.usd ?? null;
+  const { tradeUsd, source: { quoteDecimals } } = view;
+  useRaiseDollarHigh(coin, useCandleTrade(), tradeUsd && quoteDecimals !== null ? Number(tradeUsd) / 10 ** quoteDecimals : null);
   // Strings, not the context's object, so a page render that leaves them unchanged redraws no line.
   const graduationLevel = useContext(GraduationLevel);
   const graduation = graduationLevel?.price ?? null;

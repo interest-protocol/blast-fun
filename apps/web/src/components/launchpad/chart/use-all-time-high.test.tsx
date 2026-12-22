@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ChartSnapshot } from "./chart-client";
-import { lifetimeHigh, useRaiseAllTimeHigh, useSharedAllTimeHigh } from "./use-all-time-high.ts";
+import { ChartTradeContext, useCandleTrade } from "./chart-trade-context.ts";
+import { lifetimeHigh, useRaiseDollarHigh, useSharedAllTimeHigh } from "./use-all-time-high.ts";
 
 function Shown() {
   const high = useSharedAllTimeHigh("0x1::a::A");
@@ -36,25 +37,34 @@ test("the dollar high is the best day in dollars, which can differ from the best
   assert.equal(high(), null);
 });
 
-test("a live trade raises the high in either unit, and a tick of the quote coin raises neither", async () => {
+test("a live trade raises the dollar high at the rate it arrived with, and a tick of the quote coin or a remount never does", async () => {
   const { window } = new JSDOM("<!doctype html><div id=root></div>");
   Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true });
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const client = new QueryClient();
   client.setQueryData(key, { price: "10", usd: 10 });
-  function Header({ price, trade, rate }: Readonly<{ price: string; trade: string | null; rate: number }>) {
-    useRaiseAllTimeHigh("0x1::a::A", price, trade, rate);
+  const poolKey = "blast_curve:0x1";
+  /** The page's newest trade, as the chart hears it: one from before it opened is history. */
+  function Chart({ rate }: Readonly<{ rate: number }>) {
+    useRaiseDollarHigh("0x1::a::A", useCandleTrade(), rate);
     return null;
   }
-  const root = createRoot(window.document.getElementById("root")!);
-  const after = async (price: string, trade: string | null, rate: number) => {
-    await act(async () => root.render(<QueryClientProvider client={client}><Header price={price} trade={trade} rate={rate} /></QueryClientProvider>));
+  const mount = () => createRoot(window.document.getElementById("root")!);
+  let root = mount();
+  const after = async (cursor: string, price: string, rate: number) => {
+    const trade = { cursor, timestampMs: 1, side: "buy" as const, price, quoteAmount: 1n, memeAmount: 1n };
+    await act(async () => root.render(<QueryClientProvider client={client}>
+      <ChartTradeContext value={{ poolKey, trade, receivedAt: 1, decimals: 9, symbol: "A" }}><Chart rate={rate} /></ChartTradeContext>
+    </QueryClientProvider>));
     return client.getQueryData(key);
   };
-  assert.deepEqual(await after("9.5", null, 1.2), { price: "10", usd: 10 }, "the price the page opened on is no trade now");
-  assert.deepEqual(await after("9.5", "a", 1.2), { price: "10", usd: 9.5 * 1.2 }, "a dollar high under the quote high");
-  assert.deepEqual(await after("9.5", "a", 1.5), { price: "10", usd: 9.5 * 1.2 }, "the quote coin ticked");
-  assert.deepEqual(await after("11", "b", 1), { price: "11", usd: 9.5 * 1.2 }, "a quote high under the dollar high");
+  assert.deepEqual(await after("a", "9.5", 1.2), { price: "10", usd: 10 }, "the trade the page opened on is history");
+  assert.deepEqual(await after("b", "9.5", 1.2), { price: "10", usd: 9.5 * 1.2 }, "a dollar high under the high in the quote coin");
+  assert.deepEqual(await after("b", "9.5", 1.5), { price: "10", usd: 9.5 * 1.2 }, "the quote coin ticked");
+  await act(async () => root.unmount());
+  root = mount();
+  assert.deepEqual(await after("b", "9.5", 1.5), { price: "10", usd: 9.5 * 1.2 }, "the chart opened again on the same trade");
+  assert.deepEqual(await after("c", "9", 1), { price: "10", usd: 9.5 * 1.2 }, "a lower trade");
   await act(async () => root.unmount());
 });

@@ -170,7 +170,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const coinTrades = useContext(ChartPeopleTrades);
   const circulating = useCirculating();
   const coins = marketCap ? circulating : 1;
-  const bars = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade);
+  const bars = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade, tradeUsd);
   const { people, signals, hidden: hiddenPeople, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
   const units = useMemo<MarkerUnits>(() => ({ quoteSymbol, quoteDecimals, memeDecimals, tradeUsd: tradeUsd ?? null, circulating }), [quoteSymbol, quoteDecimals, memeDecimals, tradeUsd, circulating]);
   const minTrade = useContext(MinTrade);
@@ -905,26 +905,31 @@ function LatestButton({ away, priceRange, onLatest }: Readonly<{ away: Signal<nu
   </div>;
 }
 
-/** History bars with every live trade it has not seen yet folded into the open bars. */
-function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, { memeDecimals, quoteDecimals, quoteUsd, coins }: PlotUnits, trade?: CandleTrade | null) {
+type PendingTrade = CandleTrade & Readonly<{ rate?: number }>;
+
+/** History bars with every live trade it has not seen yet folded into the open bars. `tradeUsd` is the quote coin's rate, which a trade keeps from when it arrived. */
+function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, { memeDecimals, quoteDecimals, quoteUsd, coins }: PlotUnits, trade?: CandleTrade | null, tradeUsd?: string | null) {
   const convert = useMemo(() => barReader(memeDecimals, quoteDecimals, interval), [memeDecimals, quoteDecimals, interval]);
   const history = useMemo(() => convert(sources), [convert, sources]);
   const now = useBucketStart(interval);
-  const [pending, setPending] = useState<readonly CandleTrade[]>([]);
+  const [pending, setPending] = useState<readonly PendingTrade[]>([]);
   const [seen, setSeen] = useState(trade);
   if (trade !== seen) {
     setSeen(trade);
-    if (trade?.trade.price) setPending((held) => [...held.filter((item) => item.trade.cursor !== trade.trade.cursor), trade].slice(-MAX_PENDING_TRADES));
+    if (trade?.trade.price) setPending((held) => {
+      const again = held.find((item) => item.trade.cursor === trade.trade.cursor);
+      return [...held.filter((item) => item !== again), { ...trade, rate: again ? again.rate : Number(tradeUsd) || undefined }].slice(-MAX_PENDING_TRADES);
+    });
   }
   const bars = useMemo(() => {
     if (memeDecimals === null) return interval === "1s" ? fillGaps(history, interval, now) : history;
     const quote = poolPrices(memeDecimals, quoteDecimals);
-    const unseen = pending.flatMap(({ poolKey, trade: { timestampMs, price, memeAmount } }) => {
+    const unseen = pending.flatMap(({ poolKey, rate, trade: { timestampMs, price, memeAmount } }) => {
       if (!price) return [];
       const pool = sources.find(({ page }) => page.poolKey === poolKey);
       if (!pool || (pool.observedAt != null && timestampMs <= pool.observedAt)) return [];
       const paid = Number(quote.price(price));
-      return [{ timestampMs, price: paid, volume: Number(shiftDecimal(memeAmount.toString(), -memeDecimals)) * paid }];
+      return [{ timestampMs, price: paid, volume: Number(shiftDecimal(memeAmount.toString(), -memeDecimals)) * paid, rate }];
     });
     const folded = foldTrades(history, interval, unseen);
     return interval === "1s" ? fillGaps(folded, interval, now) : folded;

@@ -86,11 +86,11 @@ test("a newer tail updates in place; changed history resets", () => {
 
 test("a trade extends its open bar or opens the next one at the previous close", () => {
   const bars = [bar(T0, 1, 2, 1, 2, 10)];
-  assert.deepEqual(foldTrade(bars, "1m", T0 + 30_000, 2.5, 4), bar(T0, 1, 2.5, 1, 2.5, 14));
-  assert.deepEqual(foldTrade(bars, "1m", T0 + MINUTE + 1, 1.5, 3), bar(T0 + MINUTE, 2, 2, 1.5, 1.5, 3));
-  assert.deepEqual(foldTrade(bars, "1s", T0 + 1_500, 3, 1), bar(T0 + 1_000, 2, 3, 2, 3, 1));
-  assert.equal(foldTrade(bars, "1m", T0 - 1, 9, 1), null, "history already holds it");
-  assert.equal(foldTrade(bars, "1m", T0 + 1, 0, 1), null);
+  assert.deepEqual(foldTrade(bars, "1m", { timestampMs: T0 + 30_000, price: 2.5, volume: 4 }), bar(T0, 1, 2.5, 1, 2.5, 14));
+  assert.deepEqual(foldTrade(bars, "1m", { timestampMs: T0 + MINUTE + 1, price: 1.5, volume: 3 }), bar(T0 + MINUTE, 2, 2, 1.5, 1.5, 3));
+  assert.deepEqual(foldTrade(bars, "1s", { timestampMs: T0 + 1_500, price: 3, volume: 1 }), bar(T0 + 1_000, 2, 3, 2, 3, 1));
+  assert.equal(foldTrade(bars, "1m", { timestampMs: T0 - 1, price: 9, volume: 1 }), null, "history already holds it");
+  assert.equal(foldTrade(bars, "1m", { timestampMs: T0 + 1, price: 0, volume: 1 }), null);
 });
 
 test("every trade history has not caught up with stays on the open bars, in time order", () => {

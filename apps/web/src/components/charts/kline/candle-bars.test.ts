@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { dollarBars, dollarHigh, type Bar } from "./candle-bars.ts";
-import { barChanges, barTone } from "./kline-model.ts";
+import { barChanges, barTone, foldTrades } from "./kline-model.ts";
 
 /** One bar of several trades, with the dollars per quote coin its volume gives. */
 function priced(timestamp: number, close: number, rate?: number, open = close): Bar {
@@ -29,6 +29,7 @@ test("a bar whose trades partly had no dollar price takes the last whole rate", 
   assert.deepEqual(rates(priced(0, 1, .5), priced(1, 1, .3), priced(2, 1, .52)), [.5, .5, .52], "one bar counted short");
   assert.deepEqual(rates(priced(0, 1, 1), priced(1, 1, .8), priced(2, 1, 1)), [1, 1, 1], "a fifth of one bar's dollars missing");
   assert.deepEqual(rates(priced(0, 1, 1), { ...priced(1, 1, .8), trades: 1 }, priced(2, 1, 1)), [1, .8, 1], "one trade's dollars are never partly missing");
+  assert.deepEqual([1, 1e-9].map((unit) => dollarHigh([priced(0, 1, unit), { ...priced(1, 1, .9 * unit), high: 10 }, priced(2, 1, unit)])! / unit).map((high) => Number(high.toFixed(6))), [9, 9], "a tenth under is whole in any unit");
   assert.deepEqual(rates(priced(0, 1, 9), { ...priced(1, 1), volume: 0 }, priced(2, 1, 6)), [9, 9, 6], "a real fall across a quiet stretch");
   assert.deepEqual(rates(priced(0, 1, 8.5), priced(1, 1), priced(2, 1, 8.8)), [8.5, 8.5, 8.8], "whole rates each side of a bar without one");
   assert.deepEqual(rates(priced(0, 1), priced(1, 1)), [9, 9], "no dollar price at all");
@@ -50,9 +51,19 @@ test("a high the bar only inherited from its open is worth what the open was", (
   assert.equal(Number(traded!.high.toFixed(4)), 13.2, "a high that traded counts at its own time's rate");
 });
 
+test("a tick of the quote coin moves where the newest bar closes, not the high it traded at", () => {
+  const [bar] = dollarBars([{ ...priced(0, 7, 1), high: 10 }], 1.2, 1);
+  assert.deepEqual([bar!.high, Number(bar!.close.toFixed(4))], [10, 8.4]);
+});
+
+test("a live trade keeps the rate it arrived with once its bar closes", () => {
+  const live = foldTrades([priced(0, 1, .5)], "1m", [{ timestampMs: 60_000, price: 2, volume: 1, rate: .6 }, { timestampMs: 60_001, price: 3, volume: 1, rate: .8 }, { timestampMs: 120_000, price: 3, volume: 1, rate: .8 }]);
+  assert.equal(dollarBars(live, .9, 1)[1]!.close, 3 * .7);
+});
+
 test("quiet Live seconds stay flat at the price now, and rounding is no move", () => {
   const quiet = [priced(0, 1, 1.1), ...[1, 2].map((at) => ({ ...priced(at, 1), volume: 0 }))];
-  assert.deepEqual(dollarBars(quiet, 1.2, 1).map(({ open, close }) => [open, close]), [[1.2, 1.2], [1.2, 1.2], [1.2, 1.2]]);
+  assert.deepEqual(dollarBars(quiet, 1.2, 1).map(({ open, close }) => [open, close]), [[1.1, 1.2], [1.2, 1.2], [1.2, 1.2]]);
   assert.deepEqual(dollarBars([priced(0, 1, .3 / .1), priced(1, 1)], 3, 1).map(barTone), ["flat", "flat"]);
 });
 

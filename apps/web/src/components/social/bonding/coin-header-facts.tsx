@@ -1,7 +1,6 @@
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { HeaderFacts } from "#web/components/blast-ui/blocks/coin/HeaderFacts.tsx";
 import { HoldersShortcut } from "#web/components/blast-ui/blocks/coin/HoldersShortcut.tsx";
-import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { useRaiseAllTimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
 import { CoinCapFigure, type MarketFact } from "./CoinPageParts.tsx";
@@ -23,11 +22,10 @@ function HighFigure({ high }: Readonly<{ high: RecordedHigh }>) {
   </KitPopover>;
 }
 
-export function CoinHeaderFactRow({ facts, coinType, quoteDecimals, high, price, tradeId }: Readonly<{
-  facts: readonly MarketFact[]; coinType: string | null; quoteDecimals: number | null; high?: RecordedHigh; price: string | null | undefined; tradeId: string | null;
+export function CoinHeaderFactRow({ facts, coinType, high, price, tradeId }: Readonly<{
+  facts: readonly MarketFact[]; coinType: string | null; high?: RecordedHigh; price: string | null | undefined; tradeId: string | null;
 }>) {
-  const rate = useCoinPriceCurrency()?.rate;
-  useRaiseAllTimeHigh(coinType, price, tradeId, rate && quoteDecimals !== null ? Number(rate) / 10 ** quoteDecimals : null);
+  useRaiseAllTimeHigh(coinType, price);
   const shown = facts.filter((fact) => HEADER_FACT_LABELS.has(fact.label))
     .map((fact) => fact.label === "Holders" && typeof fact.value === "string" ? { ...fact, value: <HoldersShortcut count={fact.value} /> } : fact);
   return <HeaderFacts tradeId={tradeId} facts={[...shown, { label: "USD high", value: high && <HighFigure high={high} /> }]} />;

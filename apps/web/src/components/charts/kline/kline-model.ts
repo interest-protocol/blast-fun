@@ -118,28 +118,31 @@ function sameBar(a: Bar, b: Bar): boolean {
   return a.timestamp === b.timestamp && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
 }
 
+/** A live trade in the quote coin, with the coin's USD rate as it arrived when that was known. */
+type FoldedTrade = Readonly<{ timestampMs: number; price: number; volume: number; rate?: number }>;
+
 /**
- * The open bar after one trade at `price` (shown unit) and `volume` (quote), built in the
- * browser: the trade's bucket extends the newest bar, or opens a new one at the previous
- * close. A trade older than the newest bar is already in history and changes nothing.
+ * The open bar after one trade, built in the browser: the trade's bucket extends the newest
+ * bar, or opens a new one at the previous close. A trade older than the newest bar is
+ * already in history and changes nothing.
  */
-export function foldTrade(bars: readonly Bar[], interval: CandleInterval, timestampMs: number, price: number, volume: number): Bar | null {
+export function foldTrade(bars: readonly Bar[], interval: CandleInterval, { timestampMs, price, volume, rate }: FoldedTrade): Bar | null {
   if (!(price > 0)) return null;
   const start = candleBucketStart(interval, timestampMs);
   const last = bars.at(-1);
   if (last && start < last.timestamp) return null;
-  if (last && start === last.timestamp)
-    return { ...last, high: Math.max(last.high, price), low: Math.min(last.low, price), close: price, volume: last.volume + volume };
+  const dollars = rate && { rate, trades: 1 };
+  if (last && start === last.timestamp) return joinBars(last, { ...flatBar(start, price), volume, ...dollars });
   const open = last?.close ?? price;
-  return { timestamp: start, open, high: Math.max(open, price), low: Math.min(open, price), close: price, volume };
+  return { timestamp: start, open, high: Math.max(open, price), low: Math.min(open, price), close: price, volume, ...dollars };
 }
 
 /** History with every live trade it has not seen yet folded in, oldest trade first. */
-export function foldTrades(history: readonly Bar[], interval: CandleInterval, trades: ReadonlyArray<Readonly<{ timestampMs: number; price: number; volume: number }>>): readonly Bar[] {
+export function foldTrades(history: readonly Bar[], interval: CandleInterval, trades: readonly FoldedTrade[]): readonly Bar[] {
   if (!trades.length) return history;
   const bars = [...history];
   for (const trade of [...trades].sort((a, b) => a.timestampMs - b.timestampMs)) {
-    const open = foldTrade(bars, interval, trade.timestampMs, trade.price, trade.volume);
+    const open = foldTrade(bars, interval, trade);
     if (!open) continue;
     if (bars.at(-1)?.timestamp === open.timestamp) bars[bars.length - 1] = open;
     else bars.push(open);
