@@ -1,5 +1,6 @@
 import type { CoinLinks, HolderCluster, HolderLink, LinkedHolder, LinkProof, MediumGroup } from "@blast/core/modules/launchpad-contract/links.ts";
 import type { LinksRead } from "./linked-holders.ts";
+import { dayNumber } from "./map-days.ts";
 
 /** Catalog data for the linked-holders blocks: holders falling off like a real coin, grouped as asked. */
 
@@ -32,7 +33,7 @@ export function linksFixture(groups: readonly (readonly number[])[], count = 80,
   const linked = clusters.reduce((sum, row) => sum + row.balance, 0n);
   return {
     coin: COIN, liveSupply: SUPPLY, linkedShareBps: (linked * 10_000n) / SUPPLY, holders, clusters, links, checkpoint: 326_274_009, timestampMs: 1_790_235_061_218,
-    possibleShareBps: null, possibleWallets: null, serviceShareBps: null, mediumGroups: [], inflows: [], inflowsTruncated: false, linksOmitted: 0, mediumGroupsOmitted: 0, coins: new Map(), history: null, balanceHistory: null,
+    possibleShareBps: null, possibleWallets: null, serviceShareBps: null, mediumGroups: [], inflows: [], inflowsTruncated: false, linksOmitted: 0, mediumGroupsOmitted: 0, coins: new Map(), history: null, balanceHistory: null, pastFromMs: null,
   };
 }
 
@@ -128,3 +129,14 @@ export const LINKED_READS = {
   failed: { links: null, updatedAt: null, pending: false, failed: true, retry },
   uncovered: { links: null, updatedAt: READ_AT, pending: false, failed: false, uncovered: true, retry },
 } as const satisfies Record<string, LinksRead>;
+
+/** Six weeks of past days that end the day before the fixtures' own. */
+const LAST_DAY = dayNumber(linksFixture([]).timestampMs) - 1;
+export const LINKED_DAYS = { first: LAST_DAY - 42, last: LAST_DAY } as const;
+
+/** The map when `day` ended: fewer holders and groups the further back it is. */
+export function pastFixture(day: number): CoinLinks {
+  const back = LAST_DAY - day;
+  const links = linksFixture(back > 20 ? [[2, 5]] : [[1, 5, 9], [2, 6]], Math.max(6, 70 - back));
+  return { ...links, timestampMs: (day + 1) * DAY - 1 };
+}
