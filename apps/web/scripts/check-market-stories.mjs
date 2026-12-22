@@ -191,11 +191,11 @@ async function checkViewSwitch(page) {
   assert.equal(await grid.innerText(), '');
   assert.equal(await view.evaluate(node => getComputedStyle(node).backgroundImage), 'none');
   const thumb = view.locator('.k-thumb');
-  const [sheen, shadow] = await thumb.evaluate(node => {
+  const [selected, track, shadow] = await thumb.evaluate(node => {
     const style = getComputedStyle(node);
-    return [style.backgroundImage, style.boxShadow];
+    return [style.backgroundColor, getComputedStyle(node.parentElement).backgroundColor, style.boxShadow];
   });
-  assert.match(sheen, /linear-gradient/);
+  assert.notEqual(selected, track, 'The selected view has the same colour as its track');
   assert.match(shadow, /inset/);
   assert.match(shadow, /px(?:,|$)/, 'The selected view casts an outer shadow');
   await grid.click();
