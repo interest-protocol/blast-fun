@@ -28,6 +28,11 @@ const traded = (coinType: string, score: number, over: Record<string, unknown> =
   coinType, score, inputs: active, latestMs: 1, launchedMs: 1, progressBps: null,
   facts: { ...facts, coin_type: coinType, lifecycle: "migrated", curve_lifecycle: "migrated", ...over },
 }) as unknown as Candidate;
+const sale = (id: string, raised: number, target: number, over: Record<string, unknown> = {}) => ({
+  coinType: `0x${id}::c::C`, score: 0, inputs: active, latestMs: null, launchedMs: null, progressBps: null, marketCapUsd: null,
+  facts: { ...facts, coin_type: `0x${id}::c::C`, presale_id: `0x${id}`, lifecycle: "open", curve_lifecycle: null,
+    start_ms: String(bounds.clockMs - 1_000), end_ms: String(bounds.clockMs + 3_600_000), raised: String(raised), raise_target: String(target), ...over },
+}) as unknown as Candidate;
 const base = (candidates: readonly Candidate[]) => ({ candidates, bounds } as never);
 const names = (rows: readonly Candidate[]) => rows.map((row) => row.coinType);
 
@@ -60,13 +65,40 @@ test("New and Bonding rank live curves by fill before taking 20", () => {
       traded("low", 10),
       traded("high", 90),
       curve("live", 9_000, 5),
-      traded("presale", 99, { presale_id: "0xsale", lifecycle: "open", curve_lifecycle: null }),
+      sale("9a", 100, 10_000),
       traded("catalog", 95, { tracked_pool_only: true, curve_lifecycle: null }),
     ]),
   }, "1h");
   assert.deepEqual(names(columns.new), Array.from({ length: 20 }, (_, index) => `new-${25 - index}`));
   assert.deepEqual(names(columns.graduating), ["ready", "almost", "older", "recent"]);
   assert.deepEqual(names(columns.graduated), ["high", "low"]);
+});
+
+test("a presale raising now sits in New or Bonding by its fill; one not raising is on no lane", () => {
+  const past = { end_ms: String(bounds.clockMs - 1) };
+  const bases = {
+    new: base([curve("curve-new", 1_000, 5)]),
+    graduating: base([curve("curve-bond", 6_000, 1)]),
+    all: base([
+      traded("coin", 50),
+      sale("a1", 1_000, 10_000),
+      sale("b2", 7_000, 10_000),
+      sale("c3", 25_000, 20_000, { ...past, lifecycle: "funded" }),
+      sale("c4", 20_000, 20_000, past),
+      sale("d4", 0, 10_000, { start_ms: String(bounds.clockMs + 60_000) }),
+      sale("d5", 9_000, 10_000, past),
+      sale("e5", 9_000, 10_000, { lifecycle: "cancelled" }),
+      sale("f6", 1, 0),
+    ]),
+  };
+  const columns = appHomeColumns(bases, "24h");
+  assert.deepEqual(names(columns.new), ["0xa1::c::C", "curve-new"], "an equal fill puts the newest opening first");
+  assert.deepEqual(names(columns.graduating), ["0xc3::c::C", "0xc4::c::C", "0xb2::c::C", "curve-bond"]);
+  assert.deepEqual(columns.graduating.map((row) => row.progressBps), [10_000, 10_000, 7_000, 6_000]);
+  assert.deepEqual(names(columns.graduated), ["coin"]);
+  const filtered = appHomeColumns(bases, "24h", { new: { min_cap: 1 }, graduating: { progress_bps: 6_500 } });
+  assert.deepEqual(names(filtered.new), [], "a sale has no market cap to match");
+  assert.deepEqual(names(filtered.graduating), ["0xc3::c::C", "0xc4::c::C", "0xb2::c::C"]);
 });
 
 test("New breaks equal fill by newest launch then coin type, regardless of holders", () => {

@@ -25,6 +25,7 @@ import {
   curveOf,
   isGraduated,
   isKnownDeployer,
+  isPresaleNotTrading,
   livePoolKey,
   selectHomeDiscoverPage,
   settledPriceOf,
@@ -40,10 +41,31 @@ import { readAppHomeCreators, readAppHomeMadeFor } from "./creator-facts.ts";
 import { readProTraders } from "./pro-traders.ts";
 
 /**
- * Launches reads its own New and Bonding bases and Discover's whole list.
+ * Launches reads its own New and Bonding bases and Discover's whole list, which also holds the
+ * presales raising now (`includePresales`).
  */
 export type AppHomeBases = Readonly<{ new: HomeDiscoverBase; graduating: HomeDiscoverBase; all: HomeDiscoverBase }>;
 type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
+
+/**
+ * The presales raising now as lane rows (Jose, 2026-12-17): each moves New → Bonding → Graduated like
+ * a curve. Listed while open and started, and past its end only when it reached its target or is
+ * funded, waiting for its pool. Its progress is its fill (raised over target, at most 10,000) and its
+ * age its opening. Upcoming, pending, failed and cancelled sales are on no lane; a migrated one is a
+ * coin in Graduated.
+ */
+export function raisingSales({ candidates, bounds: { clockMs } }: ColumnBase): readonly Candidate[] {
+  return candidates.flatMap((candidate) => {
+    const { facts } = candidate;
+    if (facts.presale_id === null || (facts.lifecycle !== "open" && facts.lifecycle !== "funded")) return [];
+    const target = BigInt(facts.raise_target);
+    const raised = BigInt(facts.raised);
+    const startMs = Number(facts.start_ms);
+    const raising = startMs <= clockMs && (clockMs < Number(facts.end_ms) || raised >= target);
+    if (target === 0n || (facts.lifecycle === "open" && !raising)) return [];
+    return [{ ...candidate, progressBps: raised >= target ? 10_000 : Number(raised * 10_000n / target), launchedMs: startMs }];
+  });
+}
 
 /** Resolve stages before filtering or taking the first page of each column. */
 export function appHomeColumns(
@@ -87,10 +109,12 @@ export function appHomeColumns(
         && !(newerNew && below.has(candidate.facts.coin_type)))));
   const bondingTypes = new Set(bonding.map((candidate) => candidate.facts.coin_type));
   const fresh = early.filter((candidate) => !bondingTypes.has(candidate.facts.coin_type));
+  const sales = raisingSales(bases.all);
+  const inBonding = (sale: Candidate) => (sale.progressBps ?? 0) >= APP_HOME_BONDING_MIN_BPS;
   return {
-    new: (filters.new ? fresh.filter(matches("new", bases.new)) : fresh)
+    new: [...fresh.filter(matches("new", bases.new)), ...sales.filter((sale) => !inBonding(sale) && matches("new", bases.all)(sale))]
       .sort(compareNewProgress).slice(0, APP_HOME_COLUMN_ROWS),
-    graduating: (filters.graduating ? bonding.filter(matches("graduating", bases.graduating)) : bonding)
+    graduating: [...bonding.filter(matches("graduating", bases.graduating)), ...sales.filter((sale) => inBonding(sale) && matches("graduating", bases.all)(sale))]
       .sort(compareBondingProgress).slice(0, APP_HOME_COLUMN_ROWS),
     graduated,
   };
@@ -251,7 +275,8 @@ export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: App
     volume_usd: usd(candidate.inputs.volume) ?? "0.00",
     // A trade the details read missed (newer than its checkpoint) is still the window's newest.
     last_trade_ms: Math.max(details?.lastTradeMs ?? 0, candidate.lastTradeMs ?? 0) || null,
-    progress_bps: curveOf(candidate.facts)?.progress_bps ?? null,
+    // A raising sale's progress is its fill (`raisingSales`); a curve's its own.
+    progress_bps: isPresaleNotTrading(candidate.facts) ? candidate.progressBps ?? null : curveOf(candidate.facts)?.progress_bps ?? null,
     known_deployer: isKnownDeployer(candidate.facts),
     hot: isHot(heat),
     links: details?.links ?? NO_LINKS,
@@ -343,13 +368,23 @@ export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, cont
   // The flame asks what is happening now, so it reads from the newest base's clock, not the page's oldest.
   const heatClockMs = Math.max(...APP_HOME_COLUMNS.map((column) => baseOf[column].bounds.clockMs));
   const pickedTypes = picked.map(({ facts }) => facts.coin_type);
+  const assemble = (step: string, base: HomeDiscoverBase, candidates: readonly Candidate[], supplies?: typeof presaleSupplies) => {
+    const { sides, span, bounds, kinds, dexVolumes, trackedMarkets } = base;
+    return readStep("app_home", `assemble_${step}`, () => assembleCoins(db.replica, {
+      read: "home_discover", candidates, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets,
+      presaleSupplies: supplies,
+    }), { window });
+  };
   const [assembled, details, heat, recentVolume, creators, madeFor, pros] = await Promise.all([
-    Promise.all(APP_HOME_COLUMNS.map((column) => {
-      const { sides, span, bounds, kinds, dexVolumes, trackedMarkets } = baseOf[column];
-      return readStep("app_home", `assemble_${column}`, () => assembleCoins(db.replica, {
-        read: "home_discover", candidates: columns[column], sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets,
-        presaleSupplies: column === "graduated" ? presaleSupplies : undefined,
-      }), { window });
+    Promise.all(APP_HOME_COLUMNS.map(async (column) => {
+      if (column === "graduated") return assemble(column, bases.all, columns[column], presaleSupplies);
+      // A raising sale comes from the whole list, so its commits do too.
+      const sales = columns[column].filter(({ facts }) => isPresaleNotTrading(facts));
+      const curves = columns[column].filter(({ facts }) => !isPresaleNotTrading(facts));
+      return (await Promise.all([
+        assemble(column, baseOf[column], curves),
+        sales.length > 0 ? assemble(`${column}_sales`, bases.all, sales) : [],
+      ])).flat();
     })),
     readStep("app_home", "details", () => readAppHomeDetails(db, picked.map(({ facts }) => facts), { kinds: visible, marketCheckpoint }), { window }),
     // The flame is decoration and the board is the product: if the heat read fails, no row is hot and the page still answers.

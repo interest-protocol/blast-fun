@@ -578,13 +578,20 @@ test("one buy or sell reads singular, in the label and on the row", () => {
 test("view: a presale raising now is tagged with its raise in the raise coin and fills as progress until it trades", () => {
   const sale = { start_ms: NOW - 3_600_000, end_ms: NOW + 3_600_000, raise_target: "100000000000", raised: "73100000000", participants: 41 };
   const sui = coin("tide", { presale_id: "0xs", curve: null, lifecycle: "open", progress_bps: 7_310, quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 }, sale });
-  assert.deepEqual(saleRaise(sui), { raised: "73.1\u00a0SUI", target: "100\u00a0SUI", backers: 41 });
+  assert.deepEqual(saleRaise(sui, NOW), { raised: "73.1\u00a0SUI", target: "100\u00a0SUI", backers: 41, clock: "1h left" });
   const usdc = coin("kelp", { presale_id: "0xu", curve: null, lifecycle: "open", quote: { type: "0xu::usdc::USDC", symbol: "USDC", decimals: 6 }, sale: { ...sale, raise_target: "10000000000", raised: "7300000000" } });
-  assert.deepEqual(saleRaise(usdc), { raised: "$7.3K", target: "$10K", backers: 41 }, "USDC reads in dollars");
-  assert.equal(saleRaise(coin("c")), null, "a curve coin is no presale");
-  assert.equal(saleRaise({ ...sui, lifecycle: "migrated" }), null, "a migrated sale is a coin");
+  assert.deepEqual(saleRaise(usdc, NOW), { raised: "$7.3K", target: "$10K", backers: 41, clock: "1h left" }, "USDC reads in dollars");
+  assert.equal(saleRaise(coin("c"), NOW), null, "a curve coin is no presale");
+  assert.equal(saleRaise({ ...sui, lifecycle: "migrated" }, NOW), null, "a migrated sale is a coin");
+
+  const clock = (over: Partial<typeof sale>, lifecycle = "open") => saleRaise({ ...sui, lifecycle, sale: { ...sale, ...over } }, NOW)?.clock;
+  const day = 86_400_000;
+  assert.deepEqual([clock({ end_ms: NOW + 11.9 * day }), clock({ end_ms: NOW + 59_000 }), clock({ start_ms: NOW + 3.5 * 3_600_000, end_ms: NOW + day })],
+    ["11d left", "<1m left", "Opens in 3h"]);
+  assert.deepEqual([clock({ end_ms: NOW }), clock({ end_ms: NOW, raised: sale.raise_target }), clock({}, "funded")], ["Ended", "Funded", "Funded"]);
 
   const bonding = homeCoinView(sui, liveFigures(sui), { column: "graduating", hot: false, nowMs: NOW });
+  assert.equal(bonding.activity, undefined, "commits are not volume or trades");
   assert.equal(bonding.presale?.raised, "73.1\u00a0SUI");
   assert.equal(bonding.progress, 73.1, "the fill is the row's progress");
   const graduated = homeCoinView(sui, liveFigures(sui), { column: "graduated", hot: false, nowMs: NOW });

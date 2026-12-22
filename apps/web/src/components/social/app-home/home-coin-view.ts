@@ -7,7 +7,7 @@ import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/cont
 import { HOME_WINDOW_MS as WINDOW_MS, volumeWindowStartMs, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { ago, short, shortQty } from "@blast/core/lib/format.ts";
+import { ago, short, shortQty, timeUntil } from "@blast/core/lib/format.ts";
 import type { SaleRaise } from "#web/components/blast-ui/blocks/home/sale-raise.ts";
 import { readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
 import { ANY, LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
@@ -552,7 +552,7 @@ function changeFields(row: AppHomeCoin, figures: LiveFigures, nowMs: number, tra
 }
 
 export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail, standout }: HomeCoinViewContext): HomeCoinView {
-  const presale = column === "graduated" ? null : saleRaise(row);
+  const presale = column === "graduated" ? null : saleRaise(row, nowMs);
   // A sale's progress is its fill (the read's `progress_bps`), a curve's its bonding.
   const progress = (row.curve || presale) && column !== "graduated" ? figures.progressBps : null;
   const firstBuy = neverTraded(row, figures);
@@ -581,7 +581,8 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     verified: row.verified_team === true,
     ...(row.post_quantum ? { postQuantum: row.post_quantum } : {}),
     ...(presale ? { presale } : {}),
-    activity: activityView(row, figures, nowMs, firstBuy),
+    // Commits are not trades: a sale has no volume or trade count until its pool opens.
+    activity: presale ? undefined : activityView(row, figures, nowMs, firstBuy),
     stats: rowStats(row, figures),
     ...(creator ? { creator } : {}),
     standout,
@@ -592,16 +593,26 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
 
 /**
  * A presale raising now as its row shows it: what it raised and its target, compact in the raise
- * coin ("$7.3K" of "$10K" for USDC, "1.2K SUI" for SUI), and its backers. Null for any other coin,
- * and for a sale once it migrated (then it is a coin).
+ * coin ("$7.3K" of "$10K" for USDC, "1.2K SUI" for SUI), its backers and its clock. Null for any other
+ * coin, and for a sale once it migrated (then it is a coin).
  */
-export function saleRaise(row: Pick<AppHomeCoin, "presale_id" | "lifecycle" | "sale" | "quote">): SaleRaise | null {
+export function saleRaise(row: Pick<AppHomeCoin, "presale_id" | "lifecycle" | "sale" | "quote">, nowMs: number): SaleRaise | null {
   if (row.presale_id === null || row.lifecycle === "migrated" || !row.sale) return null;
   const amount = (atoms: string) => {
     const value = Number(atoms) / 10 ** row.quote.decimals;
     return row.quote.symbol === "USDC" ? short(value) : `${shortQty(value)}\u00a0${row.quote.symbol}`;
   };
-  return { raised: amount(row.sale.raised), target: amount(row.sale.raise_target), backers: row.sale.participants };
+  return { raised: amount(row.sale.raised), target: amount(row.sale.raise_target), backers: row.sale.participants, clock: saleClock(row.lifecycle, row.sale, nowMs) };
+}
+
+/** Where a presale is in time, in the place of a coin's age: "Opens in 3h", "6h left", "Funded", "Ended". */
+function saleClock(lifecycle: string, sale: NonNullable<AppHomeCoin["sale"]>, nowMs: number): string {
+  // One unit, rounded down: a sale never reads as open for longer than it is.
+  const until = (ms: number) => (ms - nowMs < 60_000 ? "<1m" : timeUntil(ms, nowMs).split(" ")[0]);
+  if (lifecycle === "funded") return "Funded";
+  if (sale.start_ms > nowMs) return `Opens in ${until(sale.start_ms)}`;
+  if (sale.end_ms > nowMs) return `${until(sale.end_ms)} left`;
+  return BigInt(sale.raised) >= BigInt(sale.raise_target) ? "Funded" : "Ended";
 }
 
 /**

@@ -3,11 +3,12 @@ import { test } from "node:test";
 
 import {
   EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, encodeHomeLaneVariants, homeLaneBucketsOf, homeLaneFrameSchema,
-  homeLaneLaunchId, homeLaneRollAt, homeLaneRows, homeLaneStatOf, mergeHomeLaneStat, rollHomeLaneStat, withHomeLaneObservations,
+  homeLaneCoinOf, homeLaneCoinSchema, homeLaneLaunchId, homeLaneRollAt, homeLaneRows, homeLaneStatOf, mergeHomeLaneStat, rollHomeLaneStat, withHomeLaneObservations,
   type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
 } from "./home-lanes.ts";
 import { coinStatsFrameSchema } from "../../launchpad-contract/market-stream.ts";
 import { volumeWindowStartMs } from "./home.ts";
+import type { AppHomeCoin } from "./app-home.ts";
 
 const decoder = new TextDecoder();
 const parse = (bytes: Uint8Array): HomeLaneFrame => {
@@ -398,4 +399,19 @@ test("a quote index from a newer build parses instead of failing the frame", () 
   const spelled = { ...coin(2), q: { t: "0x2::sui::SUI", s: "SUI", d: 9 } } satisfies HomeLaneCoin;
   const whole = parse(encodeHomeLaneFrames("new", 1, { whole: true, add: [spelled], order: { "5m": [2], "1h": [2], "6h": [2], "24h": [2] } })[0]!);
   assert.deepEqual(whole.add?.[0]?.q, { t: "0x2::sui::SUI", s: "SUI", d: 9 });
+});
+
+test("a raising presale's lane coin carries its raise and opening; a migrated one graduates at its launch", () => {
+  const opened = 1_764_000_000_000;
+  const presale = {
+    presale_id: `0x${hex(5)}`, coin_type: `0x${hex(6)}::kelp::KELP`, symbol: "KELP", name: "Kelp", icon_url: null, decimals: 9, lifecycle: "open", venue: "cetus",
+    tradable: false, launched_ms: null, launch_id: null, graduated_ms: null, curve: null, pool_key: null, quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 },
+    sale: { start_ms: opened, end_ms: opened + 86_400_000, raise_target: "100000000000", raised: "73100000000", participants: 41 },
+    price_as_of_ms: null, market_cap_usd: null, change_24h_bps: null, holders: null, volume_usd: "10.00", last_trade_ms: null, progress_bps: 7_310, activity: { window: "24h" },
+  } as unknown as AppHomeCoin;
+  const raising = homeLaneCoinSchema.parse(homeLaneCoinOf(presale, 0, "24h", opened + 5));
+  assert.deepEqual(raising.r, ["73100000000", "100000000000", 41, opened, opened + 86_400_000]);
+  assert.deepEqual([raising.born, raising.g, raising.s.p, raising.sale], [opened, undefined, 7_310, presale.presale_id]);
+  const migrated = homeLaneCoinSchema.parse(homeLaneCoinOf({ ...presale, lifecycle: "migrated", launched_ms: opened + 90_000_000, progress_bps: null }, 0, "24h", opened + 90_000_001));
+  assert.deepEqual([migrated.r, migrated.born, migrated.g], [undefined, opened + 90_000_000, opened + 90_000_000]);
 });

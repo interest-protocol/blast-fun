@@ -369,7 +369,7 @@ A four-module quiet zone keeps the public URL or wallet scannable over artwork.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `sheet-stack` | Open filters over a phone sheet | phone |
+| `sheet-stack` | A sheet over a phone sheet | phone |
 
 ### TelegramPanel
 
@@ -1783,6 +1783,15 @@ One Blast identity above the menu actions, independent of the selected signer.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `buy-lifetime-modal` | Live ticker behind the portfolio drawer | desktop |
+
+### CardFigures
+
+[blocks/home/CardFigures.tsx](blocks/home/CardFigures.tsx) · examples [blocks/home/CardFigures.example.tsx](blocks/home/CardFigures.example.tsx) · `/dev/ui#blocks/home/CardFigures`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `sale-headline-sui` | Presale card headline in SUI | both |
+| `sale-headline-usdc` | Presale card headline in USDC | both |
 
 ### Display
 

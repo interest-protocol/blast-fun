@@ -223,7 +223,7 @@ export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
   if (coin.holders) parts.push(holdersLabel(coin.holders));
   if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
-  parts.push(...missingFigureWords(coin));
+  if (!coin.presale) parts.push(...missingFigureWords(coin));
   if (showAge && coin.age) parts.push(`${coin.age} old`);
   if (coin.presale) parts.push(...saleRaiseWords(coin.presale, coin.progress));
   else if (coin.progress !== null) parts.push(`Bonding ${bondingPercent(coin.progress)}%`);

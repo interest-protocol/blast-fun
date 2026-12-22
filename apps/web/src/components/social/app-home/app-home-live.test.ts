@@ -338,6 +338,27 @@ test("arrivals: a migration is announced; a change in fill is silent", () => {
   assert.equal(statArrival({ lifecycle: "migrated", progressBps: 10_000 }, { lifecycle: "migrated", progressBps: 10_000 }), null);
 });
 
+test("a presale's lane row takes the lane's raise, moves New to Bonding by its fill, and leaves both once migrated", () => {
+  const sale = { start_ms: NOW - 5_000, end_ms: NOW + 3_600_000, raise_target: "100", raised: "10", participants: 1 };
+  const row = coin(9, { presale_id: ID(5), launch_id: null, lifecycle: "open", curve: null, pool_key: null, progress_bps: 1_000, price_as_of_ms: null, sale });
+  const lane = (raised: string, p: number, over: Partial<HomeLaneCoin> = {}) => laneCoin(9, 0, {
+    coin: row.coin_type, sale: ID(5), pool: null, cl: null, x: "open", born: sale.start_ms, r: [raised, "100", 4, sale.start_ms, sale.end_ms], s: stat({ k: 0, l: null, p }), ...over,
+  });
+  const shown = (views: Parameters<typeof laneBoard>[1], read: Parameters<typeof laneBoard>[0] = { new: [row], graduating: [], graduated: [] }) =>
+    liveBoard(laneBoard(read, views, "24h"), [], new Map(), NOW);
+
+  const early = shown({ new: view([lane("30", 3_000)]), graduating: view([]) });
+  assert.deepEqual([early.new[0]?.sale?.raised, early.new[0]?.sale?.participants, early.new[0]?.progress_bps], ["30", 4, 3_000]);
+  assert.equal(shown({ new: view([lane("5", 500)]) }).new[0]?.sale?.raised, "10", "an older lane never takes a raise back");
+  const later = shown({ new: view([]), graduating: view([lane("60", 6_000)]) });
+  assert.deepEqual([later.new.length, later.graduating[0]?.sale?.raised], [0, "60"]);
+  const only = shown({ new: view([]), graduating: view([lane("60", 6_000)]) }, { new: [], graduating: [], graduated: [] });
+  assert.deepEqual([only.graduating[0]?.sale, only.graduating[0]?.launched_ms], [{ ...sale, raised: "60", participants: 4 }, null], "a sale the read lacks shows its raise and no age");
+  const migrated = { ...row, lifecycle: "migrated", pool_key: `cetus:${ID(3)}` } as AppHomeCoin;
+  const done = shown({ graduating: view([lane("100", 10_000)]) }, { new: [], graduating: [row], graduated: [migrated] });
+  assert.deepEqual([done.graduating.length, done.graduated.map((each) => each.lifecycle)], [0, ["migrated"]]);
+});
+
 test("lane board: each lane in the window's order, the read's full row when it has one, else the lane's", () => {
   const read = { new: [coin(1, { price_as_of_ms: NOW })], graduating: [coin(3)], graduated: [] };
   const board = laneBoard(read, { new: view([laneCoin(1, 0), laneCoin(2, 1, { q: { t: "0x2::x::X", s: "X", d: 6 }, sale: ID(5) })]) }, "6h");

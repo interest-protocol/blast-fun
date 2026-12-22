@@ -147,6 +147,9 @@
   [data-blast-ui] .headline .missing::after { inset: -.75rem -.75rem; }
 }
 
+/* The presale's target gives way before the raise does. */
+.target { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; color: var(--muted); font-size: .8125rem; text-overflow: ellipsis; }
+
 .window { color: var(--muted); font-size: .75rem; font-weight: 500; }
 
 :global([data-blast-ui]) .change > :global(.k-delta) { font-weight: 600; }

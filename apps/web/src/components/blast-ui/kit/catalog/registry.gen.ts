@@ -140,6 +140,7 @@ import blocksCoinWalletTiers from "#web/components/blast-ui/blocks/coin/WalletTi
 import blocksCoinWalletConcepts from "#web/components/blast-ui/blocks/coin/wallet-concepts.example.tsx";
 import blocksHomeAccountIdentity from "#web/components/blast-ui/blocks/home/AccountIdentity.example.tsx";
 import blocksHomeBuyLifetime from "#web/components/blast-ui/blocks/home/BuyLifetime.example.tsx";
+import blocksHomeCardFigures from "#web/components/blast-ui/blocks/home/CardFigures.example.tsx";
 import blocksHomeDisplay from "#web/components/blast-ui/blocks/home/Display.example.tsx";
 import blocksHomeLaunchFilterControls from "#web/components/blast-ui/blocks/home/LaunchFilterControls.example.tsx";
 import blocksHomePaidMark from "#web/components/blast-ui/blocks/home/PaidMark.example.tsx";
@@ -380,6 +381,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinWalletConcepts, { component: "wallet-concepts", path: "src/components/blast-ui/blocks/coin/wallet-concepts.tsx", layer: 3 }),
   ...withSource(blocksHomeAccountIdentity, { component: "AccountIdentity", path: "src/components/blast-ui/blocks/home/AccountIdentity.tsx", layer: 3 }),
   ...withSource(blocksHomeBuyLifetime, { component: "BuyLifetime", path: "src/components/blast-ui/blocks/home/BuyLifetime.tsx", layer: 3 }),
+  ...withSource(blocksHomeCardFigures, { component: "CardFigures", path: "src/components/blast-ui/blocks/home/CardFigures.tsx", layer: 3 }),
   ...withSource(blocksHomeDisplay, { component: "Display", path: "src/components/blast-ui/blocks/home/Display.tsx", layer: 3 }),
   ...withSource(blocksHomeLaunchFilterControls, { component: "LaunchFilterControls", path: "src/components/blast-ui/blocks/home/LaunchFilterControls.tsx", layer: 3 }),
   ...withSource(blocksHomePaidMark, { component: "PaidMark", path: "src/components/blast-ui/blocks/home/PaidMark.tsx", layer: 3 }),

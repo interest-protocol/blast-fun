@@ -20,7 +20,9 @@ import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { bondingPercent, tileTone } from "../../../kit/Tile.tsx";
-import { CardBonding, CardHeadline } from "../CardFigures.tsx";
+import { CardBonding, CardHeadline, SaleHeadline } from "../CardFigures.tsx";
+import { PresaleTag } from "../PresaleTag.tsx";
+import { saleRaiseWords } from "../sale-raise.ts";
 import { changeTrend } from "../card-figures.ts";
 import { missingChange, missingMarketCap, tradeDescription, type TradePop } from "../desktop/coin.ts";
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
@@ -53,14 +55,15 @@ export type PhoneCoinCardProps = Readonly<{
  */
 export function PhoneCoinCard({ expanded, coin, quickBuy, onQuickBuy, quickSell, pinned = false, busy = false, pop, bought = 0, enter }: PhoneCoinCardProps) {
   const wrap = useRef<HTMLDivElement>(null);
+  const age = coin.presale?.clock ?? coin.age;
   const sellAction = useCardSell(coin.name, quickSell, pinned);
   const before = useBefore(coin);
   useConfirmedBuy(wrap, bought);
-  const explained = !coin.marketCap || !coin.change;
+  const explained = !coin.presale && (!coin.marketCap || !coin.change);
   // The outside lines enter with the card only if they were there from the start; lines that move
   // out later (a reading went missing) just appear.
   const [explainedAtEntry] = useState(explained);
-  const headline = <CardHeadline before={before} change={coin.change} explain={explained} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />;
+  const headline = coin.presale ? <SaleHeadline presale={coin.presale} /> : <CardHeadline before={before} change={coin.change} explain={explained} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />;
   return (
     <div className={clsx("lg-cw", styles.card)} ref={wrap}>
       <TradeFlash pop={pop} />
@@ -72,7 +75,7 @@ export function PhoneCoinCard({ expanded, coin, quickBuy, onQuickBuy, quickSell,
           {coin.verified || coin.verifiedCommunity ? <VerifiedMark community={coin.verifiedCommunity} /> : null}
           {/* The pill itself rides the picture, which is hidden whole; this is what speaks it. */}
           {coin.hot ? <span className="vh">, hot</span> : null}
-          {coin.age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{coin.age}</span> : null}
+          {age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{age}</span> : null}
         </span>
         {expanded && <span className={styles.symbol}>{coin.symbol}</span>}
         {explained ? null : headline}
@@ -93,7 +96,8 @@ function CardActivity({ coin }: { coin: PhoneCoin }) {
   return <>
     {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
     <div className={styles.activity}>
-      <span>{coin.holders != null && <>Holders<strong>{holdersText(coin.holders)}</strong></>}</span>
+      <span>{coin.presale ? <>Backers<strong>{holdersText(coin.presale.backers)}</strong></>
+        : coin.holders != null && <>Holders<strong>{holdersText(coin.holders)}</strong></>}</span>
       <span>{volume && <>Vol {volume.window}<strong>{volume.text}</strong></>}</span>
       <span>{tradeSides && <>Buy / Sell<strong aria-label={tradeSides.label}>
         <span className={styles.buys}>{tradeSides.buys}</span> <span className={styles.sells}>{tradeSides.sells}</span>
@@ -138,6 +142,7 @@ function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop |
       ) : <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>}
       {hasSpark(coin.spark) ? <Sparkline form="image" trend={changeTrend(coin.change)} values={coin.spark} /> : null}
       {coin.hot ? <HotTag form="image" /> : null}
+      {coin.presale ? <span className={styles.presale}><PresaleTag /></span> : null}
       <TradeBubble pop={pop} />
     </span>
   );
@@ -146,6 +151,7 @@ function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop |
 /** What the link says after the name: the figures the card draws, in its order. */
 function spokenCard(coin: PhoneCoin): string {
   const parts = [coin.symbol];
+  if (coin.presale) return `, ${[...parts, ...saleRaiseWords(coin.presale, coin.progress)].join(", ")}`;
   if (coin.age) parts.push(`${coin.age} old`);
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
   if (coin.change) parts.push(`${spokenChange(coin.change)} in ${coin.changePeriod ?? "24 hours"}`);

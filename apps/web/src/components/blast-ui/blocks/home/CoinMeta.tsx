@@ -26,6 +26,8 @@ export type CoinMetaProps = Readonly<{
   /** How long ago it launched ("3h"); omitted where the lane does not show it. */
   age?: string | null;
   holders?: number | null;
+  /** A presale's backers, in the holders' place: nobody holds its coin yet. */
+  backers?: number;
   holderChange?: RecentHolderChange;
   activity?: CoinActivityView;
   /** The figures at the top of the lane (`laneStandouts`), in bold. */
@@ -86,6 +88,19 @@ function holderPart(holders: number | null | undefined, holderChange: RecentHold
   }
   if (compact || !holderChange) return null;
   return { key: "holders", node: <HolderChange change={holderChange} /> };
+}
+
+/** A presale's backers, in the holder count's place and drawing. */
+function backersPart(backers: number): Part | null {
+  if (!backers) return null;
+  const spoken = holdersLabel(backers, "backer");
+  return { key: "holders", speak: spoken, node: (
+    <span className={styles.holders} title={spoken}>
+      <HolderIcon />
+      <span aria-hidden="true" className={styles.strong}><LiveRollText text={holdersText(backers)} /></span>
+      <span className="vh">{spoken}</span>
+    </span>
+  ) };
 }
 
 /**
@@ -280,7 +295,7 @@ function TradeCue({ pop }: { pop: TradePop }) {
   </span>;
 }
 
-export function CoinMeta({ board, pop, lead, trail, age, holders, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false, tight = false }: CoinMetaProps) {
+export function CoinMeta({ board, pop, lead, trail, age, holders, backers, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false, tight = false }: CoinMetaProps) {
   const feedLive = useFeedLive();
   // The phone's rich row names itself from this line and from `RichLabel`, which says "2m old" in
   // words, so a bare "2m" here made a reader hear the age twice. The eye still needs it.
@@ -292,7 +307,8 @@ export function CoinMeta({ board, pop, lead, trail, age, holders, holderChange, 
   // holder count both wait on the coin page, which is where a coin nobody has bought is read anyway.
   const firstBuy = Boolean(activity?.firstBuy && onFirstBuy);
   const press = compact && firstBuy;
-  const plan = planFigures({ activity, age, compact, holderChange, holders, holderCount: holderPart(holders, holderChange, standout.holders, compact || Boolean(board)), standout, tight, traded: board && !compact ? traded.filter((part) => part.key !== "sides") : traded });
+  const holderCount = backers === undefined ? holderPart(holders, holderChange, standout.holders, compact || Boolean(board)) : backersPart(backers);
+  const plan = planFigures({ activity, age, compact, holderChange, holders, holderCount, standout, tight, traded: board && !compact ? traded.filter((part) => part.key !== "sides") : traded });
   // A row with nothing to rotate never joins the clock, so it neither re-renders on a tick nor
   // keeps the timer alive for a lane that is standing still.
   const turn = useFigureTurn(!plan.rotating || !feedLive);

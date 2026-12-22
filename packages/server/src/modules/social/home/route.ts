@@ -190,7 +190,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const [fresh, graduating, all] = await Promise.all([
         discoverBase(db, window, filters.new ? "app_new_filtered" : "app_new", ctxRead, readAt),
         discoverBase(db, window, filters.graduating ? "app_graduating_filtered" : APP_GRADUATING_BASE, ctxRead, readAt),
-        discoverBase(db, window, "all", ctxRead, readAt),
+        // With the presales raising now: they are New and Bonding rows (`raisingSales`).
+        discoverBase(db, window, "all", { ...ctxRead, includePresales: true }, readAt),
       ]);
       return readAppHome({ replica: db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating, all }, filters);
     };

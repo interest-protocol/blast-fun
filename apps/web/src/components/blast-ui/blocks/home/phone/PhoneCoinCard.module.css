@@ -33,6 +33,8 @@
 [data-blast-ui] .img.img > :global(.k-spark) { height: 40%; }
 [data-blast-ui] .img.img > :global(.hm-pop) { top: 42%; }
 [data-blast-ui] .img.img > :global(.lg-hot) { inset-inline: auto .25rem; }
+/* The Presale pill in the other corner from HOT, on the board's own ground so any artwork leaves it readable. */
+.presale { position: absolute; z-index: 1; inset: .25rem auto auto .25rem; display: flex; border-radius: var(--rd-xs); background: var(--bg); }
 
 [data-blast-ui] .enter[data-enter="1"] {
   animation-delay: 28ms;
