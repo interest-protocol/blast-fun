@@ -23,8 +23,8 @@ export type BoostStatus = Readonly<{
   more: string;
   /** While nothing can be bought: when it can be again. */
   opens: string | null;
-  /** The reader's own payment has no answer yet: the button only checks it. */
-  confirming?: boolean;
+  /** Set while the reader's own payment has no answer: the button only asks about it. */
+  check?: Readonly<{ busy: boolean; onCheck: () => void }> | null;
   sale: Sale | null;
 }>;
 
@@ -58,12 +58,16 @@ export function CoinPromotions({ symbol, boost, name }: Readonly<{
   </section>;
 }
 
-function BoostRow({ symbol, boost: { until, terms, more, opens, confirming, sale } }: Readonly<{ symbol: string; boost: BoostStatus }>) {
+function BoostRow({ symbol, boost: { until, terms, more, opens, check, sale } }: Readonly<{ symbol: string; boost: BoostStatus }>) {
   const boosted = until !== null;
+  const action = check && !sale?.open
+    ? <KitButton size="md" className={styles.buy} disabled={check.busy} onClick={check.onCheck}>Check payment</KitButton>
+    : sale && <SaleSheet sale={sale} label={boosted ? more : "Boost"} title={`Boost $${symbol}`} />;
   return <Row icon={<ChartLineIcon />} boosted={boosted} title={boosted ? "Boosted" : "Trending boost"}
-    detail={confirming ? "Confirming your payment" : boostDetail({ until, terms, opens })}
-    action={sale && <SaleSheet sale={sale} label={boosted ? more : "Boost"} check={confirming} title={`Boost $${symbol}`} />} />;
+    detail={check ? checkDetail(check.busy) : boostDetail({ until, terms, opens })} action={action} />;
 }
+
+const checkDetail = (busy: boolean) => busy ? "Confirming your payment" : "Payment not confirmed yet";
 
 /** What the coin has, or what a boost gives; then, while nothing can be bought, when it can be again. */
 function boostDetail({ until, terms, opens }: Pick<BoostStatus, "until" | "terms" | "opens">): ReactNode {
@@ -88,10 +92,10 @@ function Row({ icon, title, detail, action, boosted = false }: Readonly<{ icon: 
 }
 
 /** The button carries the price; the form opens in a sheet on phones and a dialog on desktop. One popup for both, so turning the phone keeps a payment on screen. */
-function SaleSheet({ sale, label, title, check = false }: Readonly<{ sale: Sale; label: string; title: string; check?: boolean }>) {
+function SaleSheet({ sale, label, title }: Readonly<{ sale: Sale; label: string; title: string }>) {
   const phone = usePhoneLayout();
   return <KitSheet open={sale.open} onOpenChange={sale.onOpenChange}>
-    <KitSheetTrigger render={<KitButton size="md" className={styles.buy} />}>{check ? "Check payment" : <span className={styles.label}>{label} <span className={styles.price}>{sale.price}</span></span>}</KitSheetTrigger>
+    <KitSheetTrigger render={<KitButton size="md" className={styles.buy} />}><span className={styles.label}>{label} <span className={styles.price}>{sale.price}</span></span></KitSheetTrigger>
     <KitSheetPopup formLayout={phone ? "sheet" : "wideDialog"}>
       {phone ? <KitSheetHeader title={title} /> : <KitDialogHeader title={title} />}
       {sale.children}

@@ -10,7 +10,7 @@ type Opened = "boost" | "name" | null;
 /** The card with working buttons. `boost` and `name` give only what differs from a coin with nothing bought. */
 export function CoinPromotionsExample({ symbol = "X69", boost, name, opened = null }: Readonly<{
   symbol?: string;
-  boost?: Partial<Omit<BoostStatus, "sale">> & { closed?: boolean } | ComponentProps<typeof CoinPromotions>["boost"];
+  boost?: Partial<Omit<BoostStatus, "sale" | "check">> & { closed?: boolean; unconfirmed?: boolean } | ComponentProps<typeof CoinPromotions>["boost"];
   name?: Partial<Omit<CoinNameStatus, "sale">> & { closed?: boolean } | ComponentProps<typeof CoinPromotions>["name"];
   opened?: Opened;
 }>) {
@@ -22,6 +22,7 @@ export function CoinPromotionsExample({ symbol = "X69", boost, name, opened = nu
     boost={boost === null || boost === "pending" ? boost : {
       until: null, terms: "#2 to #5 for 24 hours", more: "Add 24h", opens: null, sale: sale("boost", "25 SUI", <BoostFormExample until={until} onDone={() => setOpen(null)} />),
       ...boost, ...(boost && "closed" in boost && boost.closed ? { sale: null } : {}),
+      check: boost && "unconfirmed" in boost && boost.unconfirmed ? { busy: false, onCheck: () => undefined } : null,
     }}
     name={name === null || name === "pending" ? name : {
       live: null, example: "x69", length: "one year", sale: sale("name", "50 USDC", <CoinNameExample />),

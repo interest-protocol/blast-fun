@@ -82,18 +82,20 @@ export function useBoostPayment(coinKey: string | null) {
   const { getAccessToken } = useSocialViewer();
   const address = useActiveWallet(coinKey !== null).wallet?.address ?? null;
   const sent = useSentBoost(address, coinKey);
+  const queryKey = queryKeys.me.promotion(sent?.id);
+  const ask = sent && address && coinKey && getAccessToken ? async ({ signal }: Readonly<{ signal: AbortSignal }>) => {
+    const record = await settledPromotion({ getAccessToken, signal }, sent.id);
+    if (record.state === "paid") showEnd(queries, coinKey, record.ends_at_ms);
+    else if (!isWaiting(record)) {
+      // It ran out, or Blast took it down: nothing left to say, and the coin's shown end may be gone too.
+      dropSentBoost(address, coinKey, sent.id);
+      void queries.invalidateQueries({ queryKey: publicKey(coinKey) });
+    }
+    return record;
+  } : null;
   const settle = useQuery({
-    queryKey: queryKeys.me.promotion(sent?.id),
-    queryFn: sent && address && coinKey && getAccessToken ? async ({ signal }) => {
-      const record = await settledPromotion({ getAccessToken, signal }, sent.id);
-      if (record.state === "paid") showEnd(queries, coinKey, record.ends_at_ms);
-      else if (!isWaiting(record)) {
-        // It ran out, or Blast took it down: nothing left to say, and the coin's shown end may be gone too.
-        dropSentBoost(address, coinKey, sent.id);
-        void queries.invalidateQueries({ queryKey: publicKey(coinKey) });
-      }
-      return record;
-    } : skipToken,
+    queryKey,
+    queryFn: ask ?? skipToken,
     staleTime: ({ state }) => isWaiting(state.data) ? CHECK_EVERY_MS : Infinity,
     retry: false,
     refetchInterval: ({ state }) => sent && isWaiting(state.data) && Date.now() - sent.at < CHECK_FOR_MS ? CHECK_EVERY_MS : false,
@@ -104,14 +106,12 @@ export function useBoostPayment(coinKey: string | null) {
   const lost = waiting && settle.data !== undefined && settle.dataUpdatedAt - sent.at > CHECK_FOR_MS;
   return {
     open: waiting && !lost ? sent : null,
-    lost,
+    /** The payment that never got an answer. */
+    lost: lost ? sent : null,
     paidUntil: settle.data?.state === "paid" ? settle.data.ends_at_ms : null,
     checking: settle.isFetching,
     /** What the server says now; null when it gives no answer. */
-    check: async () => {
-      const { data, isSuccess } = await settle.refetch();
-      return isSuccess ? data : null;
-    },
+    check: async () => ask && queries.fetchQuery({ queryKey, queryFn: ask, staleTime: 0, retry: false }).catch(() => null),
     /** The buyer has seen what they paid for. */
     seen: () => { if (address && coinKey && sent) dropSentBoost(address, coinKey, sent.id); },
   };
@@ -190,8 +190,9 @@ function usePayBoost({ coin, offer, sale, payment }: Omit<Purchase, "onDone">) {
     }
     const paying = await payer();
     if (!paying) return fail("Your Blast wallet is getting ready. Try again.", "promotion_wallet_missing");
-    // Pressed before the card knew this wallet: it shows the payment it already sent.
-    if (!payment.lost && readSentBoost(paying.address, coin.key)) return onStep("");
+    // A payment the card had not seen yet, from another tab or before it knew this wallet: the card shows that one now.
+    const kept = readSentBoost(paying.address, coin.key);
+    if (kept && kept.id !== payment.lost?.id) return onStep("");
     let sent = "";
     const outcome = await buyPromotion({
       ...paying, coinKey: coin.key, offer, shownEndMs: sale.until, onStep,

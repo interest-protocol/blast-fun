@@ -69,7 +69,7 @@ async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ rea
   const calls: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (url.includes("/api/social/me/wallet")) return Response.json({ address: wallet, signer: "privy", fee: "sponsored", coins: [], as_of_ms: 1 });
+    if (url.includes("/api/social/me/wallet")) return Response.json({ address: wallet, signer: "wallet", fee: "wallet", coins: [], as_of_ms: 1 });
     if (url.includes("/api/launchpad/promotions/")) return Response.json(answers.read);
     calls.push(url.endsWith("/settle") ? "settle" : init?.method === "POST" ? "buy" : "mine");
     return url.endsWith("/settle") ? answers.settle() : answers.buy!();
@@ -101,23 +101,40 @@ test("a payment whose tab was closed starts its boost on the next visit, even wh
   assert.deepEqual(calls, ["settle"]);
 });
 
-test("while a payment has no answer it can only be checked, and its form closes with its account", async (t) => {
+const expired = () => Response.json({ ...order, state: "expired", started_at_ms: null, ends_at_ms: null });
+
+test("while a payment has no answer it can be checked, even a day later with nothing on sale", async (t) => {
   let settle = noAnswer;
-  const { show, calls, form, button } = await sentCard(t, 1, { read: { ends_at_ms: null, offer }, settle: () => settle() });
-  const open = await button("Check payment");
-  await act(() => open.click());
-  await waitFor(() => form()?.textContent!.includes("You won’t pay twice") || null, "what is happening");
-  settle = paid;
-  const check = await waitFor(() => [...form()!.querySelectorAll("button")].find((item) => item.textContent === "Check payment" && !item.disabled), "the check");
+  const { host, calls, button } = await sentCard(t, 25 * 60, { read: { ends_at_ms: null, offer: null }, settle: () => settle() });
+  const check = await button("Check payment");
+  settle = expired;
+  const asked = calls.length;
   await act(() => check.click());
-  await waitFor(() => form()!.textContent!.includes("Paid.") || null, "the paid boost");
-  assert.ok(calls.every((call) => call === "settle"), "nothing was ordered again");
+  await waitFor(() => calls.length > asked || null, "the first check");
+  settle = paid;
+  const again = await button("Check payment");
+  await act(() => again.click());
+  await waitFor(() => !host.textContent!.includes("Check payment") || null, "the answer");
+  assert.ok(!calls.includes("buy"), "nothing was ordered again");
+});
+
+test("a payment sent from another tab stops this one from paying for the same boost", async (t) => {
+  const other = "00000000-0000-4000-8000-000000000002";
+  t.after(() => dropSentBoost(wallet, key, other));
+  const { show, form, button } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: expired, buy: () => assert.fail("nothing is ordered") });
+  const open = await button("Boost 25 SUI");
+  await act(() => open.click());
+  await waitFor(() => form()?.textContent!.includes("we’ll refund it") || null, "what became of the last payment");
+  localStorage.setItem("blast.boosts", JSON.stringify({ [`${wallet}:${key}`]: { id: other, until: null, at: Date.now() } }));
+  const pay = await button("Pay 25 SUI");
+  await act(() => pay.click());
+  await waitFor(() => form()!.textContent!.includes("You won’t pay twice") || null, "the other tab's payment");
   await show("someone");
-  assert.equal(form(), null);
+  assert.equal(form(), null, "another account never sees it");
 });
 
 test("an old payment is asked about once more before anyone pays again", async (t) => {
-  let settle = () => Response.json({ ...order, state: "expired", started_at_ms: null, ends_at_ms: null });
+  let settle = expired;
   const { calls, form, button } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: () => settle(), buy: () => assert.fail("nothing is ordered") });
   const open = await button("Boost 25 SUI");
   await act(() => open.click());

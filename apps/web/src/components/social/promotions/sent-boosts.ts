@@ -33,8 +33,9 @@ function write(next: SentBoosts) {
   boosts.set(next);
 }
 
-/** Another tab's payment counts here at once, so this one stops offering to pay for the same boost. */
+/** Another tab's payment counts here at once, or when this page comes back, so it stops offering to pay for the same boost. */
 function subscribe(listener: () => void) {
+  boosts.hold(read());
   const off = boosts.subscribe(listener);
   const onStorage = ({ key }: StorageEvent) => {
     if (key !== null && key !== KEY) return;
@@ -51,7 +52,12 @@ function subscribe(listener: () => void) {
 /** A payment belongs to the wallet that signed it and the coin it boosts. */
 const slot = (address: string, coinKey: string) => `${address}:${coinKey}`;
 
-export const readSentBoost = (address: string, coinKey: string): SentBoost | null => read()[slot(address, coinKey)] ?? null;
+/** What this device holds right now, which the card then shows too. */
+export function readSentBoost(address: string, coinKey: string): SentBoost | null {
+  const kept = read();
+  boosts.set(kept);
+  return kept[slot(address, coinKey)] ?? null;
+}
 
 /**
  * Keeps on this device the boost a wallet is about to send a payment for. It is
