@@ -288,6 +288,24 @@ test("phone: only the selected launch stage sets the scroll height in list and g
   }
 });
 
+test("phone: every lane's word sits in the middle of its thumb, and every control shares one fill", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", reducedMotion: true });
+  for (const name of ["New", "Bonding", "Graduated"] as const) {
+    await lane(page, name).tap();
+    await laneBecomes(page, name);
+    const thumb = (await lanePill(page).locator(".mn-lthumb").boundingBox())!;
+    const word = (await lane(page, name).getByText(name, { exact: true }).boundingBox())!;
+    const pill = (await page.locator(".m-sub").boundingBox())!;
+    assert.ok(Math.abs(thumb.y + thumb.height / 2 - (word.y + word.height / 2)) < 0.6, `${name} is centred down`);
+    assert.ok(Math.abs(thumb.x + thumb.width / 2 - (word.x + word.width / 2)) < 0.6, `${name} is centred across`);
+    assert.ok(Math.abs(thumb.y - pill.y - (pill.y + pill.height - thumb.y - thumb.height)) < 0.6, `${name}'s thumb has even padding`);
+  }
+  const fills = await page.evaluate(() => [
+    ".m-sub", "[data-shell-tabbar]", '[aria-label="View"]', '[aria-label="Filter launches"] button',
+  ].map((selector) => getComputedStyle(document.querySelector(`[data-phone-home] ${selector}`)!).backgroundColor));
+  assert.deepEqual(new Set(fills).size, 1, fills.join(", "));
+});
+
 test("phone: the server renders rows only for the saved phone lane, then both swipe neighbors become available", async (t) => {
   const { page } = await openHome(t, {
     frame: "phone",

@@ -11,10 +11,10 @@
   height: 60px;
   padding: 4px;
   border-radius: var(--rd-toolbar);
-  background: var(--home-glass-fill);
+  background: var(--home-control);
   box-shadow: var(--home-glass-edge);
-  -webkit-backdrop-filter: var(--home-glass-filter);
-  backdrop-filter: var(--home-glass-filter);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center;
@@ -24,8 +24,8 @@
 
 /* Keep the icon centered inside the touch target. */
 [data-blast-ui] .tab.tab {
-  height: 48px;
-  border-radius: var(--rd-m, 0.5rem);
+  height: 52px;
+  border-radius: var(--rd-s);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -34,7 +34,7 @@
 
 [data-blast-ui] .tab.tab[aria-current="page"] {
   color: var(--ink);
-  background: var(--thumb);
+  background: var(--home-control-on);
 }
 
 /* Glass makes the whole bar a stacking context. Lift it past the menu scrim (44)

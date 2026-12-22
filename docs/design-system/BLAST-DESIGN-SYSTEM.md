@@ -59,6 +59,8 @@ Jose decided these. Change one only with a new word from Jose, and replace the r
 | A funded presale that ended is a coin: same row, same figures | 2026-11-28 |
 | A coin page looks the same for everyone. The creator's tools are one panel at the bottom | 2026-11-28 |
 | Quick amounts are 25%, 50%, 75% and Max of what you pay with | 2026-12-11 |
+| On a phone, a screen's only list sits straight on the page with no card behind it | 2026-12-22 |
+| Home's phone controls match in every theme: filters, switches, lane pill and tab bar share one fill, `--home-control`, and one chosen fill, `--home-control-on` | 2026-12-22 |
 | A trade form is open: no box around what you pay or what you get ([below](#trade-ticket-composition)) | 2026-12-22 |
 | The pink helmet means launched on Blast, the check means verified, the bolt means buy | 2026-12-09 |
 | The coin chart shows people, not wallet types | 2026-11-25 |
@@ -157,7 +159,7 @@ where it stands now.
   - **Fade cards** are the default for content on the page (2026-12-12).
     The heading and body share one surface with a soft highlight at the top.
     The fill blends into the page below. Use the same treatment on phones
-    and desktop. See [Fade cards](#fade-cards).
+    and desktop, except for a phone screen's only list. See [Fade cards](#fade-cards).
   - The top bar is a translucent material.
 - **Spacing** is on the 8-point scale (2026-12-09): 4 micro (an icon and its
   label, a track's inset), 8 compact (related controls), 12 inside a component
@@ -453,17 +455,17 @@ purpose and visual evidence for any new exception in the PR.
 ## Fade cards
 
 Use [FadeCard.module.css](../../apps/web/src/components/blast-ui/FadeCard.module.css)
-for page content cards, including lists. Keep floating menus, sheets and
+for page content cards, including lists. On a phone, a list that is the only
+one on its screen takes no card: the rows sit on the page. Keep floating menus, sheets and
 interactive controls on their own surfaces so they remain distinct from the page.
 
 - Compose `surface` on the kit card. Start at `--card` and reach `--bg` at
   the bottom or 35rem, whichever comes first. The first 3rem hold the title
-  colour. Set `--card-heading-height` if the heading has a different height.
+  colour.
   Use `--card-lit` for a soft highlight, with no top rule, side outline,
   inset ring or divider between the heading and the first row.
 - Compose `heading` on a positioned title. For sticky titles, set `--card-pin`
-  to the sticky offset. When a phone toolbar sits outside the list, place
-  `timeline-scope: --fade-card` on their nearest shared parent. A pinned
+  to the sticky offset. A pinned
   title follows its own card's colour in both scroll directions. Keep a
   readable static surface when scroll timelines are unavailable.
 - Fade only the background. Preserve text, icons, focus rings, live flashes

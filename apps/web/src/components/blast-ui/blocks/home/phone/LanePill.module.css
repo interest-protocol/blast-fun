@@ -28,4 +28,21 @@
 .lane[data-lane="almost"] { --stage: var(--pink-text); }
 .lane[data-lane="grad"] { --stage: var(--warn); }
 [data-blast-ui] .lanes .lane[data-lane][aria-checked=true] { color: var(--stage); }
-[data-blast-ui] .lanes .lane[data-lane] { display: flex; justify-content: center; padding-inline: 0; }
+
+/* The floating pill wears the same fill as the filters and the List and Grid switch. */
+[data-blast-ui] .pill.pill {
+  border-radius: var(--rd-toolbar);
+  background: var(--home-control);
+  box-shadow: var(--home-glass-edge);
+}
+
+/* One height, set here once. The thumb and the labels stretch to it, so a label is always in the
+   middle of its thumb whichever stylesheet loads last (the kit gives chips a height of their own). */
+[data-blast-ui] .pill .lanes.lanes { gap: 0; block-size: 2.75rem; }
+[data-blast-ui] .pill .lanes.lanes > :is(.lane, .thumb) { block-size: 100%; border-radius: var(--rd-s); }
+[data-blast-ui] .pill .lanes.lanes > .thumb {
+  inline-size: calc(100% / 3);
+  background: var(--home-control-on);
+  transform: translateX(calc(var(--p) * 100%));
+}
+[data-blast-ui] .pill .lanes.lanes > .lane { display: flex; justify-content: center; padding-inline: 0; }

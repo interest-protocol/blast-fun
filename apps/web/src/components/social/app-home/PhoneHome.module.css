@@ -16,9 +16,6 @@
 /* Home's list section pins under the shared phone header. */
 .section {
   --phone-gutter: .75rem;
-  --card-pin: var(--shell-header-height);
-  --card-heading-height: 48px;
-  timeline-scope: --fade-card;
   margin-top: 0;
   padding: 0 var(--phone-gutter);
 }
@@ -51,24 +48,19 @@
   pointer-events: none;
 }
 
-/* The board's fade behind the pill and the bar: the list sinks into the page colour at the bottom. */
+/* The board's fade behind the pill and the bar: solid behind the bar, up to the lane pill's foot when there is
+   one, so no slice of a row shows between them. A painted fade, not a mask behind a transparency query:
+   Safari on iPhone does not answer that query, and the rows showed through there. */
 .screen .over::before {
   content: "";
   position: absolute;
   inset: auto 0 calc(-1 * env(safe-area-inset-bottom, 0px)) 0;
-  height: calc(148px + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(180deg, var(--ground-fade-0), var(--ground-fade-68));
+  height: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+  background: var(--home-phone-dock-fade);
 }
-
-@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
-  .screen .over::before {
-    height: calc(5.25rem + env(safe-area-inset-bottom, 0px));
-    background: var(--bg);
-    mask-image: var(--home-phone-dock-mask);
-  }
-  .screen .over:has(> :global(.m-sub))::before {
-    height: calc(9rem + env(safe-area-inset-bottom, 0px));
-  }
+.screen .over:has(> :global(.m-sub))::before {
+  height: calc(9rem + env(safe-area-inset-bottom, 0px));
+  background: var(--home-phone-lanes-fade);
 }
 
 .over > *,
@@ -95,33 +87,10 @@
   overflow-clip-margin: .5rem;
 }
 
-.screen .lanes :global(.k-card.list) {
-  background:var(--home-board-fill, var(--card)); padding:0.25rem; border-radius: var(--rd-board); box-shadow:inset 0 0 0 1px var(--ink-tint-6);
-}
 .screen .deferredRow { block-size:var(--launch-height); }
-.screen :global(.mn-lanes) { border-radius: var(--rd-toolbar); }
-.screen :global(.mn-lanes) { height:2.75rem; }
-.screen :global(.mn-lthumb) { border-radius: var(--rd-s); }
-
-.screen :global(.m-sub) { border-radius:var(--rd-toolbar); }
-.screen :global(.m-sub .mn-lanes > [role=radio]), .screen :global(.m-sub .mn-lthumb) { height:2.75rem; border-radius:var(--rd-s); }
 @media (width < 360px) {
   .screen .section { --phone-gutter:0.5rem; }
 }
 
-[data-phone-home] .over > :global(.m-sub) {
-  border-radius: var(--rd-toolbar);
-  background: var(--home-glass-fill);
-  box-shadow: var(--home-glass-edge);
-  -webkit-backdrop-filter: var(--home-glass-filter);
-  backdrop-filter: var(--home-glass-filter);
-}
-[data-phone-home] .over :global(.mn-lanes) { gap:0; }
-[data-phone-home] .over :global(.mn-lthumb) {
-  background:var(--ink-tint-10);
-  width:calc(100% / 3);
-  transform:translateX(calc(var(--p) * 100%));
-}
 .screen .lanes :global(.ln-page.lg-on) { gap:.5rem; }
-.screen :global(.hp-list) { margin-top:.75rem; padding-block:0; background:var(--home-board-fill, var(--card)); border-radius:var(--rd-board); }
 .screen :global(.mn-st):has(+ :global(.hp-list)) { padding-bottom:.25rem; }

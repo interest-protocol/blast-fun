@@ -2160,7 +2160,7 @@ The shared mobile 48 px header (`header.bar`): the helmet home and the wallet bu
 
 [blocks/home/phone/PhoneListCard.tsx](blocks/home/phone/PhoneListCard.tsx) · examples [blocks/home/phone/PhoneListCard.example.tsx](blocks/home/phone/PhoneListCard.example.tsx) · `/dev/ui#blocks/home/phone/PhoneListCard`
 
-Home's list on the phone: the rounded card holding the rows (or the grid of cards), the "loading more" spinner under them, and one empty state inside the active page.
+Home's list on the phone: the rows (or the grid of cards), the "loading more" spinner under them, and one empty state inside the active page.
 
 | Example | Title | Frame |
 | --- | --- | --- |
