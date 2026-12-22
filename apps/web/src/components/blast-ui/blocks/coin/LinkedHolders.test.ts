@@ -135,7 +135,8 @@ test("history: counted while it reads, partial wallets named, quiet when fresh a
   const old = evidenceFixture();
   assert.equal(historyLine(old), "6 wallets partly checked");
   assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 0 } }), null, "a whole, five-hour-old crawl says nothing");
-  assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 1, asOfMs: old.timestampMs - 50 * 3_600_000 } }), "1 wallet partly checked · Wallet history from 2d ago");
+  assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 1, asOfMs: old.timestampMs - 50 * 3_600_000 } }), "1 partly checked · read 2d ago");
+  assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 0, asOfMs: old.timestampMs - 50 * 3_600_000 } }), "Wallets read 2d ago");
   const none = presaleNoHistoryFixture();
   assert.equal(linkedHeadline(none), "No holder history for this presale");
   assert.equal(linkedFigure(none), "\u2014");

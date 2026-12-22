@@ -1485,7 +1485,8 @@
     --activity-block: min(30rem, 61svh);
     margin-block-start: .25rem;
   }
-  .page[data-coin-page] .card:has(> .activityPanel) [role="tablist"] {
+  /* The page's own tabs. A switch inside a panel, such as the map's Groups and Wallets, keeps the kit's size. */
+  .page[data-coin-page] .card:has(> .activityPanel) [role="tablist"]:where(:not(.activityPanel *)) {
     min-block-size: 3.25rem;
     margin: 0;
     gap: .75rem;
@@ -1493,12 +1494,12 @@
     scrollbar-width: none;
     justify-content: space-between;
   }
-  .page[data-coin-page] .card:has(> .activityPanel) [role="tab"] {
+  .page[data-coin-page] .card:has(> .activityPanel) [role="tab"]:where(:not(.activityPanel *)) {
     flex: none;
     min-inline-size: 2.75rem;
     font-size: .9375rem;
   }
-  .page[data-coin-page] .card:has(> .activityPanel) [role="tab"][aria-selected="false"] { color: var(--muted); }
+  .page[data-coin-page] .card:has(> .activityPanel) [role="tab"][aria-selected="false"]:where(:not(.activityPanel *)) { color: var(--muted); }
   .holderModes .modePicker[role="radiogroup"] {
     inline-size: 100%;
   }
@@ -1509,11 +1510,11 @@
   .holderModes > span { display: none; }
 }
 @media (max-width: 389px) {
-  .page[data-coin-page] .card:has(> .activityPanel) [role="tab"] { font-size: .875rem; }
+  .page[data-coin-page] .card:has(> .activityPanel) [role="tab"]:where(:not(.activityPanel *)) { font-size: .875rem; }
 }
 @media (max-width: 359px) {
-  .page[data-coin-page] .card:has(> .activityPanel) [role="tablist"] { gap: .25rem; }
-  .page[data-coin-page] .card:has(> .activityPanel) [role="tab"] { font-size: .8125rem; }
+  .page[data-coin-page] .card:has(> .activityPanel) [role="tablist"]:where(:not(.activityPanel *)) { gap: .25rem; }
+  .page[data-coin-page] .card:has(> .activityPanel) [role="tab"]:where(:not(.activityPanel *)) { font-size: .8125rem; }
 }
 .page[data-coin-page] .checkRows {
   grid-template-columns: repeat(2, minmax(0, 1fr));
