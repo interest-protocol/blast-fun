@@ -5,11 +5,11 @@ import test from "node:test";
 import type { SocialPriceHistory } from "@blast/core/modules/social/contracts/prices.ts";
 import type { SocialSearchResponse } from "@blast/core/modules/social/contracts/search.ts";
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
+import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { createSearchClient, isSearchResponse } from "./search-client";
 import {
-  knownCoinsFirst,
   RECENTS_KEY,
   coinPriceAsk,
   isVerifiedCommunity,
@@ -289,7 +289,7 @@ test("WS-4: a term that finds people but no coin says no coin matched, once the 
   assert.equal(noCoinMatchText(" Kai "), "No coins match “kai”.");
 });
 
-test("R3-82: the coins read: the coins route for the term five at most, no credentials, remembered, failures as none", async () => {
+test("R3-82: the coins read: the coins route for the term by volume, no credentials, remembered, failures as none", async () => {
   const calls: { url: string; init: RequestInit | undefined }[] = [];
   let now = 0;
   const client = createSearchClient(async (input, init) => {
@@ -298,7 +298,7 @@ test("R3-82: the coins read: the coins route for the term five at most, no crede
   }, () => now, undefined, async () => []);
   assert.equal(client.rememberedCoins("nim"), null);
   assert.deepEqual(await client.coins("  $NIM "), [NIMBUS]);
-  assert.equal(calls[0]!.url, "/api/social/trades/coins?q=nim&limit=5&include_launch=1");
+  assert.equal(calls[0]!.url, "/api/social/trades/coins?q=nim&limit=20&include_launch=1&sort=volume");
   assert.equal(calls[0]!.init?.credentials, "same-origin");
   assert.deepEqual(client.rememberedCoins("nim"), [NIMBUS]);
   assert.deepEqual(await client.coins("nim"), [NIMBUS]);
@@ -384,30 +384,36 @@ test("local and API search grant the external marks only to the listed types", (
   }
 });
 
-test("a typed ticker leads, a known coin sits above its copies, and nothing else moves", () => {
-  const row = (symbol: string, coinType: string) => ({ symbol, coinType });
-  const order = (term: string, ...rows: ReturnType<typeof row>[]) => knownCoinsFirst(rows, term, (coin) => coin);
-  for (const [symbol, coinType] of [
-    ["HIPPO", "0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG"],
-    ["USDC", USDC_COIN_TYPE],
-  ] as const) {
-    const part = symbol.slice(0, 3);
-    const real = row(symbol, coinType);
-    const copy = row(symbol, `0x${"1b".repeat(32)}::copy::COPY`);
-    // A launch whose ticker is the shorter term itself, as USD is beside USDC.
-    const short = row(part, `0x${"2c".repeat(32)}::short::SHORT`);
-    const other = row(`${part}X`, `0x${"3d".repeat(32)}::other::OTHER`);
-    assert.deepEqual(order(symbol.toLowerCase(), other, copy, real), [real, copy, other], `${symbol} typed in full`);
-    assert.deepEqual(order(part.toLowerCase(), copy, short, real, other), [short, real, copy, other], `"${part}" leads with its own match`);
-    assert.deepEqual(order(part.toLowerCase(), other, real), [other, real], "no copy, no move");
-    assert.deepEqual(order("", copy, real), [copy, real], "nothing typed keeps the ranking");
+test("typing the start of SUI shows SUI first, then a launch with that ticker", () => {
+  const launch = { coin_type: `0x${"4e".repeat(32)}::su::SU`, name: "Su", symbol: "SU", decimals: 9, presale_id: null, icon_url: null, usd_price: null };
+  assert.deepEqual(listedCoins("su", [launch]).map((coin) => coin.symbol).slice(0, 2), ["SUI", "SU"]);
+  assert.deepEqual(listedCoins("sui", [launch], 20).map((coin) => coin.symbol).slice(0, 1), ["SUI"]);
+});
+
+test("a team the catalog checked is found from its first letters, with its mark, whatever the service answers", () => {
+  for (const coin of CORE_COINS.filter((row) => "verifiedTeam" in row && row.verifiedTeam)) {
+    const answer = { coin_type: coin.coinType, name: coin.name, symbol: coin.symbol, decimals: 9, presale_id: null, icon_url: null, usd_price: null };
+    for (const found of [[], [answer]]) {
+      for (const term of [coin.symbol, coin.symbol.slice(0, 3)]) {
+        const listed = listedCoins(term, found).find((row) => row.coinType === coin.coinType);
+        assert.equal(listed?.verifiedTeam, true, term);
+      }
+    }
   }
 });
 
-test("a launch whose ticker is the term leads SUI, as on Home", () => {
-  const launch = { coin_type: `0x${"4e".repeat(32)}::su::SU`, name: "Su", symbol: "SU", decimals: 9, presale_id: null, icon_url: null, usd_price: null };
-  assert.deepEqual(listedCoins("su", [launch]).map((coin) => coin.symbol), ["SU", "SUI"]);
-  assert.deepEqual(listedCoins("sui", [launch]).map((coin) => coin.symbol), ["SUI", "SU"]);
+test("catalog coins keep one order whether the service names them or leaves one out", () => {
+  const answer = ["MAGMA", "MANIFEST"].map((symbol) => CORE_COINS.find((coin) => coin.symbol === symbol)!)
+    .map((coin) => ({ coin_type: coin.coinType, name: coin.name, symbol: coin.symbol, decimals: 9, presale_id: null, icon_url: null, usd_price: null }));
+  const symbols = (found: typeof answer) => listedCoins("ma", found).map((coin) => coin.symbol);
+  assert.deepEqual(symbols(answer), ["MAGMA", "MANIFEST"]);
+  assert.deepEqual(symbols(answer.slice(0, 1)), ["MAGMA", "MANIFEST"], "the fallback's own row takes the same place");
+});
+
+test("the start of a verified coin's name finds it, checks first, before the service lists it", () => {
+  const copy = { coin_type: `0x${"5f".repeat(32)}::faith::FAITH`, name: "FAITH", symbol: "FAITH", decimals: 9, presale_id: null, icon_url: null, usd_price: null };
+  const listed = listedCoins("fai", [copy]);
+  assert.deepEqual(listed.map((coin) => isVerifiedCommunity(coin.coinType)), [true, false]);
 });
 
 test("a coin only the catalog answers asks for no market", () => {

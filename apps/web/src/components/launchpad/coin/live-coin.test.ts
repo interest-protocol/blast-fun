@@ -67,6 +67,7 @@ test("a coin_stats frame gives the page its numbers, the whole frame's worth", (
   assert.equal(stats.windows["5m"].changeBps, 180);
   assert.deepEqual(stats, {
     poolKey: POOL, checkpoint: 7, lifecycle: "migrated", holders: 1_204, holdersUnavailable: false,
+    holderRead: { holders: 1_204, checkpoint: 7, atMs: 1 }, tradedSinceMs: 0,
     fdvUsd: "1250000.5", marketCapUsd: "840000", progressBps: 6_200,
     health: { top10Bps: 1873, top25Bps: 2610, devBps: 250, devSold: false, devBoughtBps: null, devSoldBps: null, sniperBps: 40, insiderBps: 12, bundledBps: 8, curveBps: 7100 },
     windows: {
@@ -116,10 +117,25 @@ test("the newest stats win, and a stats frame never shows behind the page's own 
   const older = liveCoinStats(frame(5))!;
   const newer = liveCoinStats(frame(9))!;
   assert.equal(newerStats(newer, older), newer);
-  assert.equal(newerStats(older, newer), newer);
+  assert.deepEqual(newerStats(older, newer), newer);
   assert.equal(newerStats(null, older), older);
   assert.equal(statsAfterRead(newer, 9), null);
   assert.equal(statsAfterRead(newer, 8), newer);
   assert.equal(statsAfterRead(newer, null), newer);
   assert.equal(statsAfterRead(null, 8), null);
+});
+
+test("a holder count and the proof of a trade outlive the frames that say nothing of them, with their own dates", () => {
+  const day = 86_400_000;
+  const at = 10 * day;
+  const next = (checkpoint: number, extra: Record<string, unknown> = {}) => liveCoinStats(frame(checkpoint, { timestamp_ms: at + checkpoint, ...extra }));
+  const counted = next(101, { health: { holders: 1 }, volume_24h: { usd: "9" } });
+  assert.deepEqual([counted.holderRead, counted.tradedSinceMs], [{ holders: 1, checkpoint: 101, atMs: at + 101 }, at + 101 - day]);
+  const priced = newerStats(counted, next(102, { price: "1" }));
+  assert.deepEqual([priced.checkpoint, priced.holderRead, priced.tradedSinceMs], [102, counted.holderRead, counted.tradedSinceMs]);
+  assert.deepEqual(newerStats(priced, next(103, { holders_unavailable: true })).holderRead, { holders: null, checkpoint: 103, atMs: at + 103 });
+  assert.equal(next(1, { windows: { "24h": { trades: 1 } } }).tradedSinceMs, at + 1 - day, "a count alone proves a trade");
+  assert.equal(next(1, { windows: { "24h": { trades: 0, volume_usd: "0" } } }).tradedSinceMs, 0);
+  assert.equal(next(1, { volume_5m: { usd: "2", usd_complete: true } }).tradedSinceMs, at + 1 - 300_000);
+  assert.equal(next(1, { pool_key: `blast_curve:0x${"1".repeat(64)}`, volume_5m: { usd: "2", usd_complete: true } }).tradedSinceMs, 0, "a curve's 5 min volume counts tiny trades");
 });

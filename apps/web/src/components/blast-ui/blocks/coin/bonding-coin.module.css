@@ -396,12 +396,14 @@
    */
   .pinZone > .card { overflow: clip; }
   .pinZone [data-trade-action] { background: linear-gradient(transparent, var(--bg) .5rem); }
-  /* Tabbing to a field behind the action scrolls it clear, Limit's sentence included. */
-  .pinZone [role="tabpanel"] :is(a, button, input, select, [tabindex]):not([data-trade-action] *) { scroll-margin-block-end: calc(12rem + var(--shell-dock-clearance, 0px)); }
-  /* The line above the action clears it, with the new minimum in view (`useUncoveredNotice`). */
-  .pinZone [data-trade-notice] { scroll-margin-block: 12rem calc(6rem + var(--shell-dock-clearance, 0px)); }
+  /* Tabbing to a field behind the action scrolls it clear, Limit's sentence included. The page's own scroll padding
+     already leaves room for the bottom bar (HomeDock.module.css). */
+  .pinZone [role="tabpanel"] :is(a, button, input, select, [tabindex]):not([data-trade-action] *) { scroll-margin-block-end: 16rem; }
+  /* The line above the action clears it with the new minimum in view, and the button stays where it is (`useUncoveredNotice`). */
+  .pinZone [data-trade-notice] { scroll-margin-block: 12rem 4.5rem; }
   @media (max-height: 47.999rem) {
     .pinZone [data-trade-action] { bottom: calc(var(--shell-dock-clearance, 0px) - .75rem); }
+    .pinZone [data-trade-notice] { scroll-margin-block-end: 4rem; }
   }
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
     .pinZone [data-trade-action] { background: var(--card); }
@@ -1199,6 +1201,13 @@
 .page[data-coin-page] .quoteLabel[data-cap-label]::after { content: "MC"; font-size: 1rem; }
 .page[data-coin-page] .quote > :is(strong, .priceHold) { order: -1; }
 .page[data-coin-page] .headerMetadata { gap: .25rem .5rem; }
+/* Live data stopped: an amber word covers one label, which keeps its space so no figure moves. Under a market cap
+   that is the "Price" label: the cap's own opens what it counts. */
+.page[data-coin-page] .marketPrice[data-delayed] :is(.quoteLabel:not([data-cap-label]), .capPrice > span:first-child) { position: relative; color: transparent; }
+.page[data-coin-page] .marketPrice[data-delayed] :is(.quoteLabel:not([data-cap-label]), .capPrice > span:first-child)::after {
+  content: "Delayed"; position: absolute; color: var(--warn); font-weight: 600; white-space: nowrap;
+}
+.page[data-coin-page] .marketPrice[data-delayed] .quoteLabel:not([data-cap-label])::after { inset-block-start: 0; }
 
 @media (min-width: 761px) {
   .page[data-coin-page] .card { border-radius: var(--rd-f); }
@@ -1275,6 +1284,8 @@
   .page[data-coin-page] .headerPrice .capPrice { display: flex; flex-direction: column; flex-basis: auto; gap: 0; min-block-size: 0; }
   .page[data-coin-page] .headerPrice .quoteLabel { position: relative; block-size: 1rem; font-weight: 400; line-height: 1rem; color: var(--muted); }
   .page[data-coin-page] .headerPrice .quoteLabel[data-cap-label]::after { content: "Market cap"; font-size: .8125rem; }
+  .page[data-coin-page] .marketPrice[data-delayed] .quoteLabel:not([data-cap-label])::after,
+  .page[data-coin-page] .marketPrice[data-delayed] .capPrice > span:first-child::after { inset-inline-start: 0; }
   /* "Market cap" is drawn by the label; the explanation button lies over it, so it opens from the word and adds no height. */
   .page[data-coin-page] .headerPrice .quoteLabel[data-cap-label] .explained {
     position: absolute; inset: 0; margin: 0; padding: 0; min-block-size: 0; block-size: auto;
@@ -1361,6 +1372,8 @@
   .page[data-coin-page] .headerPrice .quote { align-self: end; }
   .page[data-coin-page] .headerPrice .quote:has([data-cap-label]) strong { min-inline-size: 5.25rem; }
   .page[data-coin-page] .headerPrice .marketPrice .capPrice { align-self: start; }
+  .page[data-coin-page] .marketPrice[data-delayed] .capPrice > span:first-child::after { inset-inline-end: .25rem; }
+  .page[data-coin-page] .marketPrice[data-delayed] .quoteLabel:not([data-cap-label])::after { inset-inline-end: 0; }
   /* A phone reads these under the chart; the server's page, which cannot know it draws for a phone, still carries them. */
   .page[data-coin-page] .headerPrice .headerFacts { display: none; }
   .page[data-coin-page] .terminalHeader .heroMark > span { width: 3rem; height: 3rem; }

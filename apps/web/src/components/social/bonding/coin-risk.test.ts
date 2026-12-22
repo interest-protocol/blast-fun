@@ -40,6 +40,29 @@ describe("coinChecks", () => {
     assert.equal(coinChecks({ largest: share10(1_001) })?.worst, "risk");
   });
 
+  // One wallet holding dust reads Top 10 0%, no dev bag and no bundle: the cleanest-looking coin there is.
+  it("never calls a coin with a handful of holders Low, and paints none of its shares as good news", () => {
+    const holders = { text: "Only 1", value: 1, say: "" };
+    const trades = { text: "None", value: 0, say: "" };
+    const shares = { top10: share10(0), largest: share10(0), dev: share10(0), snipers: share10(900) };
+    const alone = coinChecks({ ...shares, snipers: share10(0), holders }, "ok");
+    assert.equal(alone?.worst, "watch");
+    assert.deepEqual(alone?.rows.filter((row) => row.key !== "holders").map((row) => row.state), [undefined, undefined, undefined, undefined]);
+    assert.equal(coinChecks({ ...shares, holders })?.rows.find((row) => row.key === "snipers")?.state, "risk", "a bad share stays bad");
+    assert.equal(coinChecks({ ...shares, snipers: share10(0), trades }, "ok")?.worst, "watch", "a quiet day alone is Medium");
+    assert.equal(coinChecks({ ...shares, snipers: share10(0), holders, trades }, "ok")?.worst, "risk", "nobody holds it and nobody trades it");
+  });
+
+  it("warns on a thin pool and gives a deep one no credit", () => {
+    const pool = (value: number) => coinChecks({ liq: { text: "", value, say: "" } })?.worst;
+    assert.deepEqual([0, 999, 1_000, 4_999, 5_000].map(pool), ["risk", "risk", "watch", "watch", undefined]);
+  });
+
+  it("does not clear a dev that sold an unmeasured amount", () => {
+    assert.equal(coinChecks({ dev: { text: "Holds 0% · sold", value: 0, sold: true, say: "" } })?.worst, undefined);
+    assert.equal(coinChecks({ dev: { text: "Holds 5.0% · sold", value: 500, sold: true, say: "" } })?.worst, "watch");
+  });
+
   it("keeps a card for an answered Bundle when no share has a figure", () => {
     assert.equal(coinChecks({}, "watch")?.worst, "watch");
     assert.deepEqual(coinChecks({}, "watch")?.rows, []);
@@ -105,6 +128,17 @@ describe("coinRiskModel", () => {
     assert.deepEqual(model?.checks, [{ label: "Dev holds", value: "34.8% · sold", state: "risk" }, { label: "Bundle", value: "Yes · 12%", state: "watch" }]);
     assert.deepEqual(model?.facts.map(fact => fact.label), ["Holders", "Market cap", "Burned"]);
     assert.equal(model?.facts[0]?.value, "1,284");
+  });
+
+  it("puts the few holders beside the headline in the warning's colour, and Top 10 in plain ink", () => {
+    const warned = { top10: share10(0), holders: { text: "Only 1", value: 1, say: "" }, trades: { text: "None", value: 0, say: "" }, liq: { text: "$913", value: 913, say: "" } };
+    const model = coinRiskModel({ share, ...judgedChecks(warned, "none"), ...none, holders: 1, liquidity: "$913" });
+    assert.ok(model);
+    assert.deepEqual(model.checks.map((check) => [check.label, check.value, check.state]), [["24h trades", "None", "risk"]]);
+    assert.deepEqual(model.facts.map((fact) => [fact.label, fact.state]), [["Holders", "risk"], ["Market cap", undefined], ["Liquidity", "risk"]]);
+    const text = riskCardText(model);
+    assert.equal(text.headlineFill, text.facts[1]?.fill, "0% of a coin nobody holds is not green");
+    assert.notEqual(text.facts[0]?.fill, text.facts[1]?.fill);
   });
 
   it("lists the largest holder among the judged checks, after Top 10", () => {

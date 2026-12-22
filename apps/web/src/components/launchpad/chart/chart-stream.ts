@@ -1,8 +1,12 @@
+import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { MigrationMarker, PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
 
 import { tabMarketStream, type MarketStreamHub, type MarketStreamState, type MarketStreamSubscription } from "../market-stream-hub.ts";
+import { SLOW_READ_MS } from "../blast-infra-browser.ts";
+import { RETURN_MS } from "../stream-prices.ts";
 import type { ChartPoolRead } from "./chart-client.ts";
 import { applyChartFrame, chartPriceRemaining, sameChartMigration, type ChartFrame } from "./chart-live-model.ts";
 import { chartPriceRead, publishChartPrice, type ChartPriceRead } from "./chart-live-price.ts";
@@ -20,9 +24,13 @@ type Pool = {
   priceHeld: boolean;
   /** A price is published for the pool now. */
   priced: boolean;
+  /** The published price outlived its socket: it stays until its one deadline, whatever state, failed read or further drop comes first. */
+  priceKept: boolean;
   page: PoolCandlePage | null;
   section: Section<PoolCandlePage> | null;
   loading: boolean;
+  /** When the read in flight, or the last one, started. */
+  readAt: number;
   buffered: { frame: ChartFrame; chars: number }[];
   retryAttempts: number;
   cancelRetry: (() => void) | null;
@@ -33,8 +41,12 @@ type Pool = {
   generation: number;
   /** The pool's state on the tab's stream; null before the hub names one. */
   state: MarketStreamState | null;
-  /** The tab was hidden past the hub's grace: its history and price stay, unseen, until the read after its return settles. */
-  parked: boolean;
+  /** When live data ended for a tab out of sight. Its history and price stay, unseen, until it is shown again. */
+  parkedAt: number | null;
+  /** The stream left the pool since its last fence: reads that failed or seem lost from then do not delay the next fence's. */
+  away: boolean;
+  /** A read of the pool was voided before it settled: the host must not answer the next one with it. */
+  voided: boolean;
 };
 type Options = Readonly<{
   pools: readonly string[];
@@ -43,8 +55,11 @@ type Options = Readonly<{
   expected: ExpectedDeployment | null;
   migration: () => MigrationMarker | null;
   request: () => ChartRequest;
-  /** `recoveryCheckpoint`: the checkpoint a read must reach to start the stream, or null when none is due. */
-  load: (poolKey: string, recoveryCheckpoint: number | null) => Promise<ChartPoolRead>;
+  /**
+   * `recoveryCheckpoint`: the checkpoint a read must reach to start the stream, or null when none is due.
+   * `supersedes`: an earlier read of this pool still runs and may never settle, so do not join it.
+   */
+  load: (poolKey: string, recoveryCheckpoint: number | null, supersedes: boolean) => Promise<ChartPoolRead>;
   pollMs?: () => number | false;
   /** False: no history poll while the stream is live on the chart's pools; the stream brings every change. */
   livePolls?: boolean;
@@ -59,6 +74,16 @@ type Options = Readonly<{
   now?: () => number;
 }>;
 
+/** A price without live data behind it ends when a source this far behind would end it. */
+const KEPT_PRICE_MS = WORKLOAD_ROUTES.market.maxLagMs;
+
+/**
+ * How much longer a price may stay whose live data ended `age` ms ago. That can be long ago when the loss is
+ * noticed, as after a computer slept: a read then has at least `RETURN_MS` to replace the price, unless it is too old to show.
+ */
+function keptFor(age: number): number {
+  return age > PORTFOLIO_PRICE_MAX_AGE_MS ? 0 : Math.max(RETURN_MS, KEPT_PRICE_MS - age);
+}
 /** Frames one pool may hold while its history read runs; past either bound the pool is fenced again. */
 const MAX_BUFFER_FRAMES = 128;
 const MAX_BUFFER_CHARS = 65_536;
@@ -68,6 +93,16 @@ function chartStatus(state: Exclude<MarketStreamState, "live">): ChartStreamStat
   if (state === "stale") return "recovering";
   if (state === "over_budget") return "unavailable";
   return state;
+}
+
+/** A tab offline pauses in full view: to the trader that is a lost socket too. */
+function socketLost(state: MarketStreamState, visible: boolean): boolean {
+  return state === "connecting" || state === "reconnecting" || (state === "paused" && visible);
+}
+
+/** The stream left the pool, not only its fence. */
+function leftPool(state: MarketStreamState): boolean {
+  return state === "reconnecting" || state === "unavailable" || state === "paused";
 }
 
 function openingRefresh(section: Pool["section"]): section is Extract<Section<PoolCandlePage>, { state: "stale" }> & { reason: "refreshing-snapshot" } {
@@ -99,7 +134,7 @@ export class ChartStream {
 
   constructor(options: Options) {
     this.options = options;
-    for (const pool of options.pools) this.pools.set(pool, { fence: null, reach: null, cutoff: null, priceMissing: false, cancelPriceExpiry: null, priceHeld: false, priced: false, page: null, section: null, loading: false, buffered: [], retryAttempts: 0, cancelRetry: null, inflight: null, untouched: null, generation: 0, state: null, parked: false });
+    for (const pool of options.pools) this.pools.set(pool, { fence: null, reach: null, cutoff: null, priceMissing: false, cancelPriceExpiry: null, priceHeld: false, priced: false, priceKept: false, page: null, section: null, loading: false, readAt: 0, buffered: [], retryAttempts: 0, cancelRetry: null, inflight: null, untouched: null, generation: 0, state: null, parkedAt: null, away: false, voided: false });
   }
 
   start(initial?: readonly (readonly [string, ChartPoolRead])[]): void {
@@ -127,7 +162,7 @@ export class ChartStream {
         ...(this.options.coin ? { coin: this.options.coin } : {}),
         listener: {
           state: (state) => this.state(state),
-          pool: (key, state) => this.poolState(key, state),
+          pool: (key, state, silentMs) => this.poolState(key, state, silentMs),
           fence: (key, checkpoint, { lastEvent, priceMissing }) => this.fence(key, checkpoint, lastEvent, priceMissing === true),
           frame: (frame, chars) => this.frame(frame, chars),
         },
@@ -217,7 +252,8 @@ export class ChartStream {
     this.options.onStatus?.(chartStatus(state));
   }
 
-  private poolState(key: string, state: MarketStreamState): void {
+  /** `silentMs`: how long ago the stream last said anything. */
+  private poolState(key: string, state: MarketStreamState, silentMs = 0): void {
     const pool = this.pools.get(key);
     if (this.stopped || !pool) return;
     pool.state = state;
@@ -225,29 +261,70 @@ export class ChartStream {
     if (openingRefresh(pool.section) && (state === "reconnecting" || state === "stale" || state === "unavailable")) {
       this.markStale(key);
     }
-    // Nobody sees a hidden tab: the screen stays as it was, and the read after its return replaces it (`read`).
-    if (state === "paused") {
+    const lostSocket = socketLost(state, this.visible());
+    // Nobody sees a hidden tab: the screen stays as it was, and the read after its return replaces it.
+    if (state === "paused" && !lostSocket) {
       this.voidReads(pool);
-      pool.parked = true;
+      pool.away = true;
+      pool.parkedAt ??= this.now() - silentMs;
       if (pool.priceHeld && !pool.priced) this.invalidatePrice(key);
       return;
     }
+    if (leftPool(state)) pool.away = true;
+    if (pool.parkedAt !== null) this.shown(key, pool.parkedAt);
     // A result held only by the live stream ends with it; the reads that now run bring a proven one.
-    const lostSocket = state === "connecting" || state === "reconnecting";
-    if (!lostSocket && state !== "live" && pool.priceHeld && !pool.parked) this.invalidatePrice(key);
-    if (state === "live") this.holdLiveEmptyPrice(key, pool);
+    if (!lostSocket && state !== "live" && pool.priceHeld && !pool.priceKept) this.invalidatePrice(key);
+    this.holdLiveEmptyPrice(key, pool);
     // `live` brings a fence; `stale` keeps it (frames may pause, polls run meanwhile).
     if (state === "live" || state === "stale" || pool.fence === null) return;
     // The socket went away: the fence ends with it, and what follows it is no longer current.
-    if (lostSocket) this.unfence(key);
+    if (lostSocket) this.unfence(key, silentMs);
     // The relay re-fences the pool, does not know it, or serves other pools: the polls carry it,
     // and the history and price on screen stay.
     else this.dropFence(pool);
   }
 
+  /** The tab is shown again, on or offline. */
+  private shown(key: string, parkedAt: number): void {
+    this.pools.get(key)!.parkedAt = null;
+    const left = keptFor(this.now() - parkedAt);
+    if (left) this.keepPrice(key, left);
+    else this.endPrice(key);
+  }
+
+  /** The shown price stays for `ms` with no live data behind it. */
+  private keepPrice(key: string, ms: number): void {
+    const pool = this.pools.get(key)!;
+    pool.cancelPriceExpiry?.();
+    pool.priceKept = true;
+    pool.cancelPriceExpiry = this.schedule(() => this.endPrice(key), ms);
+  }
+
+  private endPrice(key: string): void {
+    this.invalidatePrice(key);
+    this.markStale(key);
+  }
+
+  /** The first fence since the stream left the pool. */
+  private back(key: string, pool: Pool): void {
+    pool.away = false;
+    pool.retryAttempts = 0;
+    if (!pool.loading) return;
+    const { readAt } = pool;
+    const young = SLOW_READ_MS - (this.now() - readAt);
+    if (young <= 0) return this.voidReads(pool);
+    // It may have been lost just before the network came back.
+    this.schedule(() => {
+      if (this.stopped || !pool.loading || pool.readAt !== readAt) return;
+      this.voidRead(pool);
+      void this.load(key);
+    }, young);
+  }
+
   private fence(key: string, checkpoint: number, reach: number, priceMissing: boolean): void {
     const pool = this.pools.get(key);
     if (this.stopped || !pool) return;
+    if (pool.away) this.back(key, pool);
     try {
       pool.fence = checkpoint;
       pool.reach = reach;
@@ -298,16 +375,17 @@ export class ChartStream {
   }
 
   /** A fence lost with its socket voids the pool's in-flight reads and leaves only historical candles on screen. */
-  private unfence(key: string): void {
+  private unfence(key: string, silentMs: number): void {
     const pool = this.pools.get(key)!;
     this.voidReads(pool);
     const read = this.pendingPrices.get(key) ?? chartPriceRead(key);
     const hadPublication = this.pending.delete(key);
     this.pendingPrices.delete(key);
     if (hadPublication && pool.section) this.options.onSection(key, pool.section, pool.page?.migration ?? null);
-    if (pool.priceMissing || !read || read.price === null) return this.invalidatePrice(key);
-    pool.cancelPriceExpiry?.();
-    pool.cancelPriceExpiry = null;
+    const left = keptFor(silentMs);
+    if (pool.priceMissing || !read || read.price === null || !left) return this.invalidatePrice(key);
+    // A price kept since an earlier drop had no live data since: its deadline stands.
+    if (!pool.priceKept) this.keepPrice(key, left);
     publishChartPrice(key, { ...read, behindFence: true, quiet: true });
   }
 
@@ -321,9 +399,15 @@ export class ChartStream {
 
   /** The pool loses its fence and every read in flight or waiting to retry. */
   private voidReads(pool: Pool): void {
-    pool.generation++;
     this.dropFence(pool);
     pool.untouched = null;
+    this.voidRead(pool);
+  }
+
+  /** The read in flight no longer counts, and a new one may start. */
+  private voidRead(pool: Pool): void {
+    pool.generation++;
+    if (pool.loading) pool.voided = true;
     pool.loading = false;
     pool.inflight = null;
     pool.cancelRetry?.();
@@ -371,24 +455,19 @@ export class ChartStream {
     const pool = this.pools.get(key)!;
     if (pool.loading || this.stopped) return;
     pool.loading = true;
+    pool.readAt = this.now();
     pool.cancelRetry?.();
     pool.cancelRetry = null;
     const generation = this.generation;
     const poolGeneration = pool.generation;
     const current = () => !this.stopped && generation === this.generation && poolGeneration === pool.generation;
     const required = Math.max(pool.reach ?? 0, pool.section?.provenance?.checkpoint ?? 0);
+    const supersedes = pool.voided;
+    pool.voided = false;
     try {
-      const answer = await this.options.load(key, pool.cutoff === null ? pool.reach : null);
+      const answer = await this.options.load(key, pool.cutoff === null ? pool.reach : null, supersedes);
       if (!current()) return;
-      const parked = pool.parked;
-      pool.parked = false;
       this.adoptRead(key, answer, Math.max(required, pool.reach ?? 0));
-      // A price kept past its proof while the tab was hidden ends unless this read brought a newer one,
-      // and the history it sat on is no longer proven current either.
-      if (parked && pool.priceHeld && pool.priced) {
-        this.invalidatePrice(key);
-        this.markStale(key);
-      }
     } catch {
       if (!current()) return;
       this.readFailed(key, pool);
@@ -398,15 +477,14 @@ export class ChartStream {
   }
 
   private retainingHistory(pool: Pool): boolean {
-    return !pool.parked && pool.page !== null &&
-      (pool.state === "connecting" || pool.state === "reconnecting" || pool.state === "recovering" ||
+    return pool.page !== null &&
+      (pool.priceKept || pool.state === "connecting" || pool.state === "reconnecting" || pool.state === "recovering" ||
         (pool.fence !== null && pool.cutoff === null));
   }
 
   private readFailed(key: string, pool: Pool): void {
     if (openingRefresh(pool.section)) this.markStale(key);
     const recovering = this.retainingHistory(pool);
-    pool.parked = false;
     // Shown history follows the stream, which keeps it current: a failed read changes nothing, and
     // the next tick reads again.
     if (pool.cutoff !== null) return;
@@ -483,7 +561,7 @@ export class ChartStream {
     const price: ChartPriceRead | null = section.state === "available" && close !== undefined
       ? { price: close, poolKey: key, cursor: null, provenance: section.provenance, ...(!follow && { behindFence: true }) }
       : empty ? { price: null, provenance: section.provenance } : null;
-    this.pendingPrices.set(key, price);
+    if (!this.outlasts(pool, price)) this.pendingPrices.set(key, price);
     if (follow) {
       pool.cutoff = checkpoint;
       pool.retryAttempts = 0;
@@ -493,6 +571,12 @@ export class ChartStream {
     }
     this.publishPool(key);
     if (follow && this.caughtUp()) this.options.onStatus?.("streaming");
+  }
+
+  /** The price on screen stays, to its own limit, over history that does not say what the price is now: its close is too old to show. */
+  private outlasts(pool: Pool, close: ChartPriceRead | null): boolean {
+    const migrated = pool.page?.source === "curve" && pool.page.migration;
+    return pool.priced && !migrated && (close === null || this.priceRemaining(close.provenance) <= 0);
   }
 
   /** Every pool follows its fence on top of history that reaches it. */
@@ -508,6 +592,7 @@ export class ChartStream {
     pool.cancelPriceExpiry = null;
     pool.priceHeld = false;
     pool.priced = false;
+    pool.priceKept = false;
     publishChartPrice(key, null);
   }
 
@@ -536,7 +621,7 @@ export class ChartStream {
     const pool = this.pools.get(key)!;
     pool.cancelPriceExpiry = null;
     const following = this.options.livePolls === false && pool.state === "live" && pool.cutoff !== null;
-    if (pool.priced && (pool.parked || following)) pool.priceHeld = true;
+    if (pool.priced && (pool.parkedAt !== null || following)) pool.priceHeld = true;
     else this.invalidatePrice(key);
   }
 
@@ -567,14 +652,16 @@ export class ChartStream {
   private publishPool(key: string): void {
     if (!this.pending.delete(key)) return;
     const pool = this.pools.get(key)!;
-    const price = this.pendingPrices.get(key) ?? null;
+    const price = this.pendingPrices.get(key);
     this.pendingPrices.delete(key);
     if (pool.section) this.options.onSection(key, pool.section, pool.page?.migration ?? null);
+    if (price === undefined) return;
     const remaining = price ? this.priceRemaining(price.provenance) : 0;
     pool.cancelPriceExpiry?.();
     pool.cancelPriceExpiry = null;
     pool.priceHeld = false;
     pool.priced = false;
+    pool.priceKept = false;
     if (price?.price === null && this.holdLiveEmptyPrice(key, pool)) return;
     if (!price || pool.priceMissing || remaining <= 0) {
       publishChartPrice(key, null);

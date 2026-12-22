@@ -8,7 +8,7 @@ import { coinsByIdsQuery } from "../coin-home/home-client.ts";
 import { listedMarketBatches, matchesListing, type SearchCoin, type SearchCoinListing } from "./search-model.ts";
 
 /** Both search surfaces share the market-detail cache and the same exact identity check.
- * At most five results, so looking up both type and sale id needs no secondary index. */
+ * Callers pass only the coins they show, so looking up both type and sale id needs no secondary index. */
 export function useListedMarkets(listed: readonly SearchCoinListing[], enabled: boolean) {
   const batches = useMemo(() => listedMarketBatches(listed), [listed]);
   const reads = useQueries({ queries: batches.map(ids => ({

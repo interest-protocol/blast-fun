@@ -33,7 +33,7 @@ import { checkLabel, checkNote, judgedChecks, type CheckStats } from "./coin-ris
 import { TOP10_NOTE, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
-import { linkedCheckState, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
+import { linkedCheckState, withFewHolders, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { BuyerCheck } from "./CoinTopTraders.tsx";
 
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
@@ -174,11 +174,13 @@ export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode; expla
  * `coinHeader`: group the headline and put the holder on its own line. A sale chart also accepts a
  * holder but keeps the price and holder together beside its independent currency controls.
  */
-export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, facts, coinHeader = false, timing, reserveCurrency }: Readonly<{
+export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, facts, coinHeader = false, timing, reserveCurrency, delayed = false }: Readonly<{
   price: ReactNode; reserve?: ReactNode; priceLabel?: string; change?: PriceMoveLabel | null;
   activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode; coinHeader?: boolean; timing?: NumberTiming; reserveCurrency?: string;
   /** A coin header's market facts under the cap (`HeaderFacts`): liquidity, the day's volume, holders, ATH. */
   facts?: ReactNode;
+  /** The figures stay but live data stopped: an amber word stands in a label's place, so nothing moves. */
+  delayed?: boolean;
 }>) {
   const { amountsHidden } = useShellPrefs();
   const displayCurrency = useCoinPriceCurrency();
@@ -187,9 +189,10 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   const hasPrice = price != null;
   if (!hasPrice && quoteSymbol == null && !activity) return null;
   return <div className={styles.marketPriceRow} data-unit-shown={showsUnit(currency != null, priceNamesUnit || cap != null, amountsHidden)}>
-    {hasPrice || activity ? <div className={styles.marketPrice} {...numberTiming(amountsHidden ? undefined : timing)}>
+    {hasPrice || activity ? <div className={styles.marketPrice} data-delayed={delayed || undefined} {...numberTiming(amountsHidden ? undefined : timing)}>
       {hasPrice && <MarketFigures coinHeader={coinHeader} price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={cap} holder={holder} facts={facts} />}
       {activity}
+      {coinHeader && <span className="sr-only" role="status">{delayed ? "Prices delayed" : ""}</span>}
     </div> : null}
     {quoteSymbol != null && <CurrencyControls coinHeader={coinHeader} currency={currency} quoteSymbol={quoteSymbol} />}
   </div>;
@@ -457,7 +460,8 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
   // New to Blast polls while the rows are in view, not only its own row: it draws no row once its
   // read answers without a figure, and a row that is gone would never come back into view.
   const [rowsRef, rowsVisible] = useInView<HTMLDListElement>();
-  const { checks, level } = judgedChecks(stats, linked && linkedCheckState(linked.read));
+  const read = linked && withFewHolders(linked.read, !!stats.holders);
+  const { checks, level } = judgedChecks(stats, read && linkedCheckState(read));
   if (!checks) return null;
   // The linked read polls while the card is in view, not only its row: a failed or uncovered read
   // draws no row, and a row that never mounts would never come into view to ask again.
@@ -476,7 +480,7 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
           {stats.top25 && <Top25 stat={stats.top25} />}
         </dd>}
       </div>)}
-      {linked && <LinkedCheckRow read={linked.read} units={linked.units} open={linked.open} onOpenChange={linked.onOpenChange} />}
+      {linked && read && <LinkedCheckRow read={read} units={linked.units} open={linked.open} onOpenChange={linked.onOpenChange} />}
       {coinType && <BuyerCheck coinType={coinType} visible={rowsVisible} />}
     </dl>
   </section>;

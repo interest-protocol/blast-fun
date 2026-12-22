@@ -1128,7 +1128,7 @@ test("coin preview groups matching history and trade amounts apart from holder s
   assert.deepEqual(headings(), ["Last 24 hours", "Holder snapshot"]);
   assert.ok(sections()[0]!.querySelector(".k-spark"));
   assert.match(sections()[0]!.textContent!, /Total volume\$4.3KBuy volume\$2,093Sell volume\$2,234Trades82/);
-  assert.match(sections()[1]!.textContent!, /Holders35Largest wallet6.29%Holder risk/);
+  assert.match(sections()[1]!.textContent!, /Holders35Largest holder6.29%Risk/);
   assert.match(container.querySelector("[aria-description]")!.getAttribute("aria-description")!, /Last 24 hours. Buy volume \$2,093. Sell volume \$2,234/);
 
   await render({ ...coin, activity: {
@@ -1162,8 +1162,9 @@ test("Home grades a live bonding curve even if the Home row says migrated, with 
     assert.equal(String(url), `/api/launchpad/market/pools/blast_curve/${launchId}`);
     return Response.json(body);
   });
+  const { fixtureMarket } = await import("../../../../../test/fixtures/presale-pages/market-fixtures.ts");
   // X69's Home read reports migrated on the row while its actual curve is still 65% full.
-  const row = { launch_id: launchId, lifecycle: "migrated", venue: "blast_curve", presale_id: null, top_holders: { holders: [], share_bps: null },
+  const row = { ...fixtureMarket(40), last_trade_ms: null, launch_id: launchId, lifecycle: "migrated", venue: "blast_curve", presale_id: null, top_holders: { holders: [], share_bps: null },
     curve: { lifecycle: "live" as const, progress_bps: 6548, quote_remaining: "2381594386106010" } };
   const coin = { ...priced, kind: "graduating" as const, address: coinType, stats: undefined };
   await act(async () => root.render(withQueryClient(client,
@@ -1173,11 +1174,16 @@ test("Home grades a live bonding curve even if the Home row says migrated, with 
   assert.equal(requests.mock.callCount(), 0);
   const trigger = container.querySelector(".k-qb")!;
   const hover = () => act(() => trigger.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" })));
+  // A slow machine must not turn a flyover into a stay, so the clock moves by hand until the preview closes.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   await hover();
   assert.ok(container.querySelector('[data-level="Checking…"]'));
   await act(() => trigger.dispatchEvent(testEvent("pointerout", { pointerType: "mouse", relatedTarget: container })));
+  for (let ms = 0; ms < 190 && container.querySelector("[data-level]"); ms += 10) await act(async () => t.mock.timers.tick(10));
   await waitFor(() => !container.querySelector("[data-level]"), "closed preview");
+  await act(async () => t.mock.timers.tick(1_000));
   assert.equal(requests.mock.callCount(), 0, "passing over a row does not start a read");
+  t.mock.timers.reset();
   await hover();
   const risk = () => container.querySelector('[data-level="Extreme"]');
   await waitFor(risk, "Extreme graduation risk", 2000);
@@ -1187,20 +1193,21 @@ test("Home grades a live bonding curve even if the Home row says migrated, with 
   const link = container.querySelector("a[aria-label]")!;
   assert.doesNotMatch(link.getAttribute("aria-description") ?? "", /Unrated/);
   const description = link.getAttribute("aria-describedby")!.split(" ").map(id => document.getElementById(id)!.textContent).join(" ");
-  assert.match(description, /Sell −\$3.08.*Holder riskExtreme.*69%/);
+  assert.match(description, /Sell −\$3.08.*RiskExtreme.*69%/);
   const updated = { ...coin, stats: { top10: { value: 830, text: "8.3%", say: "Top 10 hold 8.3%" } } };
   await act(async () => root.render(withQueryClient(client,
     <DesktopCoinRow coin={updated} lane="graduating" holderRisk={<PreviewRisk coin={updated} row={row} />}
       quickBuy={null} onQuickBuy={() => {}} />,
   )));
-  assert.match(container.querySelector("[data-base-ui-portal]")!.textContent!, /Holder riskExtreme.*69%.*Top 108.3%/);
+  assert.match(container.querySelector("[data-base-ui-portal]")!.textContent!, /RiskExtreme.*69%.*Top 108.3%/);
   assert.equal(requests.mock.callCount(), 1);
 });
 
 test("Home uses the coin page bands and never grades the Dev sold sort value as a share", async () => {
   const { previewChecks } = await import("../../../social/app-home/desktop/preview-checks.ts");
   const { judgedChecks } = await import("../../../social/bonding/coin-risk.ts");
-  const row = { launch_id: null, lifecycle: "live", venue: "cetus", presale_id: null, top_holders: { holders: [], share_bps: null } };
+  const { fixtureMarket } = await import("../../../../../test/fixtures/presale-pages/market-fixtures.ts");
+  const row = { ...fixtureMarket(40), last_trade_ms: null, launch_id: null, lifecycle: "live", venue: "cetus", presale_id: null, top_holders: { holders: [], share_bps: null } };
   const dev = { text: "Dev sold", sold: true, value: 10_001, say: "The dev has sold" } as const;
   const grade = (value: number, old = false, sales = { devBoughtBps: "500", devSoldBps: "100" }) => judgedChecks(previewChecks({
     coin: { ...priced, stats: { dev, top10: { text: "share", value, old: old || undefined, say: "Top 10" } } },
@@ -1217,4 +1224,305 @@ test("Home uses the coin page bands and never grades the Dev sold sort value as 
     row, health: { devBps: null, devSold: true },
   });
   assert.equal(judgedChecks(missingShare, "none").level, null);
+
+  // The coin page and the preview warn on the same facts. A lane's row lacks a graduated coin's swaps
+  // and pool, so the preview reads the coin for them.
+  const { beforeGraduation, missesPool } = await import("../../../social/app-home/desktop/preview-checks.ts");
+  const coin = { ...priced, stats: { top10: { text: "8.3%", value: 830, say: "Top 10" } } };
+  const at = row.activity.to_ms;
+  const day = 86_400_000;
+  const swaps = (count: number, to_ms = at) => ({ scope: "cetus_bluefin" as const, count, market_checkpoint: 1, to_ms });
+  const idle = { ...row, holders: 40, holders_as_of_ms: at, activity: { ...row.activity, latest_ms: null, buyers: 0, sellers: 0 } };
+  const pool = (usd: string, reserves_as_of_ms = at) => ({ chain: "sui" as const, pool_key: "cetus:pool", usd, reserves_as_of_ms });
+  type Shown = Parameters<typeof previewChecks>[0];
+  const level = (from: Shown["row"], detail?: Parameters<typeof previewChecks>[1], more: Partial<Shown> = {}) => judgedChecks(previewChecks({ coin, row: from, ...more }, detail), "none").level;
+  assert.equal(level(idle), "ok");
+
+  // The newest day decides: a trade an older read counted may have left the day since.
+  assert.equal(level(idle, { ...idle, dex_swaps: swaps(0) }), "watch");
+  assert.equal(level({ ...idle, dex_swaps: swaps(1, at - 120_000) }, { ...idle, dex_swaps: swaps(0) }), "watch");
+  assert.equal(level({ ...idle, dex_swaps: swaps(0) }, { ...idle, dex_swaps: swaps(1, at - 120_000) }), "watch");
+  assert.equal(level({ ...idle, dex_swaps: swaps(0, at - 120_000) }, { ...idle, dex_swaps: swaps(1) }), "ok");
+  assert.equal(level({ ...idle, last_trade_ms: at - 60_000 }, { ...idle, dex_swaps: swaps(0) }), "ok", "the row saw a trade");
+  assert.equal(level(idle, { ...idle, dex_swaps: swaps(0) }, { live: { holders: 40, tradedSinceMs: at - 60_000 } }), "ok", "the live feed saw a trade");
+  assert.equal(level(idle, { ...idle, dex_swaps: swaps(0) }, { live: { holders: 40, tradedSinceMs: at - day - 120_000 } }), "watch", "a live count that has left the day");
+  const unborn = { ...idle, launched_ms: null, opened_ms: null };
+  assert.equal(level({ ...unborn, last_trade_ms: at - 2 * day }, { ...unborn, dex_swaps: swaps(0) }), "ok", "an unknown age proves no quiet day, as on the coin page");
+
+  // The newest holder count decides, each with its own date, by checkpoint where both have one.
+  const counted = (holders: number, market_checkpoint: number, as_of_ms: number) => ({ ...idle, holders, holders_as_of_ms: as_of_ms, holder_observation: { holders, market_checkpoint, as_of_ms } });
+  assert.equal(level(idle, undefined, { live: { holders: 9, holdersAtMs: at + 1 } }), "watch");
+  assert.equal(level(counted(40, 100, at), counted(1, 101, at)), "watch");
+  assert.equal(level(counted(1, 100, at), counted(40, 101, at)), "ok");
+  assert.equal(level(idle, { ...idle, holders: 1, holders_as_of_ms: at + 1 }, { live: { holders: null, holdersAtMs: at + 2 } }), "watch", "a frame that could not count dates no older count");
+  assert.equal(level(counted(40, 100, at), counted(1, 101, at), { live: { holders: 40, holdersAtMs: at, holdersCheckpoint: 102 } }), "ok");
+  // So does the newest holder list, by its read's clock. The server may reuse a measurement for half a minute,
+  // so between two reads closer than that the higher share stands.
+  const later = at + 60_000;
+  const readAt = (to_ms: number) => ({ ...idle, activity: { ...idle.activity, to_ms } });
+  const led = (bps: number, from = idle) => ({ ...from, top_holders: { share_bps: null, holders: [{ ...fixtureMarket(1).top_holders.holders[0]!, share_bps: bps }] } });
+  const largest = (from: Shown["row"], detail: Parameters<typeof previewChecks>[1]) => previewChecks({ coin, row: from }, detail).largest?.value;
+  assert.equal(largest(led(4_000), led(300, readAt(at - 1))), 4_000);
+  assert.equal(largest(led(300), led(4_000, readAt(at + 1))), 4_000);
+  assert.equal(largest(led(4_000), led(300, readAt(later))), 300);
+  assert.equal(largest(led(300), led(4_000, readAt(at - 60_000))), 300, "a read that waited in the cache");
+  assert.equal(level(led(200), led(1_100, readAt(at + 1)), { live: { holders: 40 } }), "risk", "a frame has no holder list, so it leaves the read's");
+
+  // Top 10 and Dev from two reads: the later one wins, dated by the read a row still holds them from.
+  const stats = (top10_bps: number, dev = { bps: 0, sold: false }) => ({ top10_bps, net_usd: null, dev });
+  const topped = (bps: number, to_ms: number) => ({ ...readAt(to_ms), trader_stats: stats(bps) });
+  const high = { ...coin, stats: { top10: { text: "41.0%", value: 4_100, say: "Top 10" } } };
+  const fromRead = { health: { fromRead: { top10: true, dev: true } as const } };
+  assert.equal(level(idle, topped(4_100, later), fromRead), "risk");
+  assert.equal(level(idle, topped(4_100, at - 60_000), fromRead), "ok");
+  assert.equal(level(idle, topped(1_100, later), { ...fromRead, coin: high }), "ok");
+  assert.equal(level(idle, topped(1_100, at + 6), { ...fromRead, coin: high }), "risk", "too close to tell");
+  assert.equal(level(idle, { ...topped(1_100, later), traderStatsAsOfMs: at }, { ...fromRead, coin: high }), "risk", "a later read that still holds an older share");
+  // No frame dates its shares, so between a frame and a read the one that warns more stands, whichever came last.
+  for (const to_ms of [at - 60_000, later]) {
+    assert.equal(level(idle, topped(4_100, to_ms)), "risk");
+    assert.equal(level(idle, topped(1_100, to_ms), { coin: high }), "risk");
+  }
+  // Nor does a frame hide the row's own read under it.
+  assert.equal(level({ ...idle, trader_stats: stats(4_100) }), "risk");
+  assert.equal(level({ ...idle, trader_stats: stats(4_100) }, topped(1_100, at - 60_000)), "risk");
+  assert.equal(level({ ...idle, trader_stats: stats(4_100) }, topped(1_100, later)), "ok", "a later read settles it");
+
+  // Only a frame measures how much the dev sold: a read that saw less of the sale never clears it.
+  const sold = { health: { devBps: 200, devSold: true, devBoughtBps: "500", devSoldBps: "300" } };
+  const devRead = (bps: number, soldAny = true) => ({ ...readAt(later), trader_stats: stats(830, { bps, sold: soldAny }) });
+  assert.equal(level(idle, undefined, sold), "risk");
+  for (const detail of [devRead(200), devRead(100), devRead(450, false)]) assert.equal(level(idle, detail, sold), "risk");
+  assert.equal(level(idle, devRead(1_300), sold), "risk", "a larger holding");
+  const unsold = { health: { devBps: 200, devSold: false } };
+  assert.equal(level(idle, devRead(200, false), unsold), "ok");
+  assert.equal(level(idle, devRead(100), unsold), null, "the dev sold since, and nobody measured how much");
+  const soldSome = { health: { devBps: 200, devSold: true, devBoughtBps: "500", devSoldBps: "100" } };
+  assert.equal(level({ ...idle, trader_stats: stats(830, { bps: 210, sold: true }) }, undefined, soldSome), "ok", "the frame measured the sale the read only knows of");
+  assert.equal(level({ ...idle, trader_stats: stats(830, { bps: 1_300, sold: true }) }, undefined, soldSome), "risk");
+  assert.equal(level({ ...idle, trader_stats: stats(830, { bps: 1_300, sold: true }) }, undefined, { health: { devBps: null, devSold: null } }), "ok", "a frame that no longer knows the dev brings no old one back");
+  const sale = { health: { devBps: 0, devSold: true } };
+  assert.equal(level({ ...idle, holders: 4 }, undefined, sale), "watch", "an unmeasured sale hides Low, never a warning");
+  assert.equal(level(idle, undefined, sale), null);
+
+  // Largest holder leaves the launcher out only while it is the dev the Dev row grades.
+  const launcher = `0x${"a1".repeat(32)}`;
+  const creator = { address: launcher, callsign: null, x_handle: null, avatar_url: null, x_followers: null, launches: 0, graduated: 0 };
+  const launched = (devBps: number | null, held = [1_300, 100]) => ({
+    ...led(100), creator, trader_stats: { ...stats(830), dev: devBps === null ? null : { bps: devBps, sold: false } },
+    top_holders: { share_bps: null, holders: held.map((share_bps, index) => ({ ...fixtureMarket(1).top_holders.holders[0]!, share_bps, actor: { type: "address" as const, address: index ? `0x${"b2".repeat(32)}` : launcher, short: "" } })) },
+  });
+  const cached = { health: { fromRead: { top10: true, dev: true } as const } };
+  assert.equal(previewChecks({ coin, row: launched(1_300), ...cached }).largest?.value, 100);
+  // Two wallets a hair apart: the bigger one always counts.
+  assert.equal(previewChecks({ coin, row: launched(1_000, [1_005, 1_000]), ...cached }).largest?.value, 1_005);
+  assert.equal(previewChecks({ coin, row: launched(1_010, [1_005, 1_010]), ...cached }).largest?.value, 1_010);
+  for (const dev of [1_299, 100, null]) {
+    assert.equal(previewChecks({ coin, row: launched(dev), ...cached }).largest?.value, 1_300, "it passed the coin on");
+    assert.equal(level(launched(dev), undefined, cached), "risk");
+    assert.equal(level({ ...idle, creator }, launched(dev), cached), "risk", "the coin's own read says so too");
+  }
+
+  // The pool's newest dollars, and only that pool's.
+  const inPool = { ...idle, pool_key: "cetus:pool" };
+  assert.equal(level(idle, { ...idle, pool_liquidity: pool("913") }), "risk");
+  assert.equal(level({ ...inPool, pool_liquidity: pool("7500", at - 120_000) }, { ...idle, pool_liquidity: pool("913") }), "risk");
+  assert.equal(level({ ...inPool, pool_liquidity: pool("7500") }, { ...idle, pool_liquidity: pool("913", at - 120_000) }), "ok");
+  assert.equal(level({ ...idle, pool_key: "bluefin:pool" }, { ...idle, pool_liquidity: pool("913") }), "ok", "another pool's dollars");
+  assert.equal(missesPool(idle), true);
+  assert.equal(missesPool({ ...inPool, dex_swaps: swaps(0), pool_liquidity: pool("7500") }), false);
+  assert.equal(missesPool({ ...idle, lifecycle: "migrated", venue: "momentum" }), false, "no read covers its pool");
+
+  // A live frame closes the curve before any read names the pool (`closedCurve`).
+  const curve = { lifecycle: "live" as const, progress_bps: 9_000, quote_remaining: "1" };
+  const bonding = { ...idle, venue: "blast_curve", curve };
+  const graduated = { ...bonding, lifecycle: "migrated", pool_key: null, curve: { ...curve, lifecycle: "migrated" as const, progress_bps: 10_000 } };
+  assert.equal(missesPool(bonding), false);
+  assert.equal(missesPool(graduated), true);
+  assert.equal(beforeGraduation(graduated, bonding), true);
+  assert.equal(beforeGraduation(graduated, { ...inPool, lifecycle: "migrated" }), false);
+  assert.equal(level(graduated, { ...inPool, pool_liquidity: pool("913") }), "risk");
+});
+
+test("Home reads a graduated sale's pool once, by the sale page's key, and only for a preview that stays open", async t => {
+  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const { onlineManager } = await import("@tanstack/react-query");
+  const { PreviewRisk } = await import("../../../social/app-home/desktop/PreviewRisk.tsx");
+  const { fixtureMarket } = await import("../../../../../test/fixtures/presale-pages/market-fixtures.ts");
+  const { coinsByIdsQuery } = await import("../../../social/coin-home/home-client.ts");
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { onlineManager.setOnline(true); await act(async () => root.unmount()); client.clear(); container.remove(); });
+  const sale = fixtureMarket(40);
+  const row = { ...sale, last_trade_ms: null };
+  const at = row.holders_as_of_ms!;
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: at });
+  const asked: string[] = [];
+  let answer = Promise.withResolvers<Response>();
+  t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
+    const { pathname, searchParams } = new URL(String(url), "https://blast.test");
+    asked.push(pathname);
+    // Linked wallets do not cover this coin, so they never hold its level back.
+    if (pathname !== "/api/social/home/coins") return Response.json({ error: { code: "not_found", message: "no such coin" } }, { status: 404 });
+    assert.deepEqual(searchParams.getAll("presale"), [sale.presale_id]);
+    return answer.promise;
+  });
+  const read = (detail: Partial<typeof sale>) => Response.json({
+    coins: [{ ...sale, ...detail }], missing: [], clock_ms: at, window: "24h", as_of: { checkpoint: 1, timestamp_ms: at, lag_ms: 0 },
+  });
+  const coin = { ...priced, address: sale.coin_type, holders: 40, stats: { top10: { text: "8.3%", value: 830, say: "Top 10" } } };
+  type Live = Parameters<typeof PreviewRisk>[0]["live"];
+  const show = (open: boolean, live?: Live, shownRow: Parameters<typeof PreviewRisk>[0]["row"] = row) => act(async () => root.render(withQueryClient(client, open && <PreviewRisk coin={coin} row={shownRow} live={live} />)));
+  const pass = (ms: number) => act(async () => t.mock.timers.tick(ms));
+  const coinReads = () => asked.filter((path) => path === "/api/social/home/coins").length;
+  const shown = () => container.querySelector("[data-level]")?.getAttribute("data-level");
+  /** Runs the reads already answered until the preview has its grade. */
+  const settle = async () => {
+    for (let turn = 0; turn < 200 && shown() === "Checking…"; turn++) await act(async () => { t.mock.timers.tick(1); await new Promise(setImmediate); });
+  };
+
+  await show(true);
+  await pass(199);
+  await show(false);
+  await pass(1_000);
+  assert.deepEqual(asked, [], "a preview that closes at once asks for nothing");
+
+  // The read is on its way: nothing is graded until it lands, and the pool it finds is thin.
+  await show(true);
+  await pass(200);
+  assert.equal(coinReads(), 1);
+  assert.equal(shown(), "Checking…");
+  const thin = { chain: "sui" as const, pool_key: `bluefin:0x${"a".repeat(64)}`, usd: "913", reserves_as_of_ms: at };
+  answer.resolve(read({ pool_liquidity: thin }));
+  await settle();
+  assert.equal(shown(), "High");
+
+  // Opened again, it grades from the same read. A live count newer than a slow read's stands.
+  await show(false);
+  await show(true);
+  await pass(200);
+  await settle();
+  assert.equal(coinReads(), 1);
+  assert.equal(shown(), "High");
+  await show(false);
+  client.clear();
+  answer = Promise.withResolvers<Response>();
+  const live = { holders: 40, holdersAtMs: at + 2_000 };
+  await show(true, live);
+  await pass(200);
+  answer.resolve(read({ holders: 1, holders_as_of_ms: at + 1_000 }));
+  await settle();
+  assert.equal(shown(), "Low");
+  await show(true, { ...live, holdersAtMs: at });
+  assert.equal(shown(), "Medium", "the read counted one holder after that frame");
+
+  // A read that fails is never Low.
+  await show(false);
+  client.clear();
+  answer = Promise.withResolvers<Response>();
+  await show(true);
+  await pass(200);
+  answer.resolve(Response.json({}, { status: 404 }));
+  await settle();
+  assert.equal(shown(), "Unrated");
+
+  // The sale page's own read answers, so an open page and the preview never ask twice.
+  const cached = (detail: Partial<typeof sale>) => client.setQueryData(coinsByIdsQuery([sale.presale_id!], "24h", 100, "row").queryKey as readonly unknown[], { coins: [{ ...sale, ...detail }], as_of: { checkpoint: 1, timestamp_ms: at, lag_ms: 0 } });
+  await show(false);
+  const before = coinReads();
+  cached({ pool_liquidity: thin });
+  await show(true);
+  await pass(200);
+  await settle();
+  assert.equal(coinReads(), before);
+  assert.equal(shown(), "High");
+
+  // A row that needs no read still heeds a newer one in the cache, and shows the holder count it grades.
+  const whole = {
+    ...row, dex_swaps: { scope: "cetus_bluefin" as const, count: 3, market_checkpoint: 1, to_ms: at },
+    pool_key: thin.pool_key, pool_liquidity: { ...thin, usd: "7500", reserves_as_of_ms: at - 1_000 },
+  };
+  await show(false);
+  await show(true, undefined, whole);
+  await pass(200);
+  await settle();
+  assert.equal(shown(), "High", "the cached read saw the pool last");
+  cached({ holders: 1, holders_as_of_ms: at + 1_000 });
+  await pass(1);
+  assert.equal(shown(), "Medium");
+  assert.match(container.textContent!, /^Holders1(Largest holder[^R]+)?Risk/);
+  assert.equal(coinReads(), before);
+
+  // Closed and opened again before the first read lands: a late old answer never replaces the newer one.
+  await show(false);
+  client.clear();
+  const [slow, quick] = [Promise.withResolvers<Response>(), Promise.withResolvers<Response>()];
+  answer = slow;
+  await show(true);
+  await pass(200);
+  await show(false);
+  answer = quick;
+  await show(true);
+  await pass(200);
+  quick.resolve(read({ holders: 1, holders_as_of_ms: at + 2_000 }));
+  slow.resolve(read({ holders: 40, holders_as_of_ms: at + 1_000 }));
+  await settle();
+  await pass(1_000);
+  assert.equal(shown(), "Medium");
+
+  // The coin graduates while a read of its curve still counts as fresh: one more read finds the pool.
+  await show(false);
+  cached({ lifecycle: "live", venue: "blast_curve" });
+  answer = Promise.withResolvers<Response>();
+  const asOf = coinReads();
+  await show(true);
+  await pass(200);
+  assert.equal(shown(), "Checking…");
+  answer.resolve(read({ pool_liquidity: thin }));
+  await settle();
+  assert.equal(shown(), "High");
+  assert.equal(coinReads(), asOf + 1);
+
+  // A refresh that fails leaves the cached read its warnings, never its Low.
+  await show(false);
+  client.clear();
+  cached({ pool_liquidity: { ...thin, usd: "7500" } });
+  answer = Promise.withResolvers<Response>();
+  await pass(60_000);
+  await show(true);
+  await pass(200);
+  answer.resolve(Response.json({}, { status: 503 }));
+  await settle();
+  assert.equal(shown(), "Unrated");
+
+  // Nor does one that waits for a connection, once the wallet checks have answered.
+  await show(false);
+  cached({ pool_liquidity: { ...thin, usd: "7500" } });
+  await pass(60_000);
+  onlineManager.setOnline(false);
+  await show(true);
+  await pass(200);
+  await settle();
+  assert.equal(shown(), "Unrated");
+  await show(false);
+  onlineManager.setOnline(true);
+  asked.length = 0;
+
+  // The same when it graduates under an open preview.
+  const curve = { lifecycle: "live" as const, progress_bps: 9_000, quote_remaining: "1" };
+  await show(false);
+  cached({ lifecycle: "live", venue: "blast_curve" });
+  answer = Promise.withResolvers<Response>();
+  await show(true, undefined, { ...row, lifecycle: "live", venue: "blast_curve", curve });
+  await pass(200);
+  await settle();
+  assert.equal(coinReads(), 0, "a curve asks for no pool");
+  await show(true);
+  await pass(200);
+  answer.resolve(read({ pool_liquidity: thin }));
+  await settle();
+  assert.equal(shown(), "High");
+  assert.equal(coinReads(), 1);
 });

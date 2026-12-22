@@ -14,7 +14,8 @@ function captureHolds(window: TestDom["window"], holdMs: number) {
   let next = 1_000_000;
   let on = true;
   window.setTimeout = ((run: () => void, ms?: number) => {
-    if (!on || ms !== holdMs) return realSet(run, ms);
+    // The stream has waits of the same length.
+    if (!on || ms !== holdMs || !new Error().stack?.includes("live-coin.ts")) return realSet(run, ms);
     const id = next++;
     holds.set(id, run);
     return id;

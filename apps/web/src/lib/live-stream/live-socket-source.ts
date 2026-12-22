@@ -8,8 +8,10 @@ export const LIVE_BACKOFF_MS = 60_000;
 /** While the socket is off (the ticket route answers 204), the tab asks again after this long (times 1–1.5): one small request per tab per half hour. */
 export const LIVE_OFF_MS = 30 * 60_000;
 const FIRST_PROBE_FAILURE = 3;
-/** A ticket not answered by then is a failure, like a socket that never speaks. */
+/** A page's first ticket not answered by then is a failure, like a socket that never speaks. */
 export const LIVE_TICKET_TIMEOUT_MS = 10_000;
+/** A later ticket gives up sooner: a request sent into a dead network can stay lost after the network returns. */
+export const LIVE_RETICKET_TIMEOUT_MS = 5_000;
 
 /** A long wait stretched by a random 0–50%, so tabs that failed together do not return together. */
 export function spreadWait(ms: number, random: () => number): number {
@@ -21,13 +23,26 @@ export function spreadWait(ms: number, random: () => number): number {
 function probeWait(failures: number, random: () => number): number {
   switch (failures - FIRST_PROBE_FAILURE) {
     case 0: return 4_000 + Math.round(random() * 8_000);
-    case 1: return 12_000 + Math.round(random() * 12_000);
-    case 2: return spreadWait(30_000, random);
-    default: return spreadWait(LIVE_BACKOFF_MS, random);
+    case 1: return 8_000 + Math.round(random() * 8_000);
+    default: return spreadWait(20_000, random);
   }
 }
 
-class TicketRefusal extends Error {
+/** About two minutes of tries that nothing answers, at up to 5 s each. */
+const QUICK_TRIES = 30;
+
+/** Nothing answered the ticket request, so the tab's own network is most likely down, and a try costs our
+ * servers nothing until it is back. It could also be our edge that is down, for every tab at once: past the
+ * quick tries they come less often, so all tabs do not return in the same three seconds. */
+function unreachableWait(failures: number, random: () => number): number {
+  const [least, most] = failures - FIRST_PROBE_FAILURE < QUICK_TRIES ? [1_000, 3_000] : [3_000, 7_000];
+  return least + Math.round(random() * (most - least));
+}
+
+/** The site answered, with a status or a body this tab cannot use. */
+class TicketAnswer extends Error {}
+
+class TicketRefusal extends TicketAnswer {
   readonly retryMs: number;
   constructor(status: number, retryMs: number) {
     super(`ticket ${status}`);
@@ -95,10 +110,10 @@ export function parseSseBlocks(text: string): { event: string; data: string }[] 
 /**
  * A `MarketEventSource` on the direct socket, which frames its events as SSE
  * blocks. Any close is an `error`, and the caller reconnects with its backoff.
- * While the socket is off, after a per-address refusal, or after three sockets
- * in a row closed before their first frame, the tab asks for no ticket for a
- * while: each source opened then sends `refused`, whose data is the wait in
- * milliseconds, and the tab has no stream until it ends.
+ * While the socket is off, after a per-address refusal, or after three attempts
+ * in a row that ended before their first frame, the tab asks for no ticket for a
+ * while. The source that learns it, and each one opened meanwhile, sends `refused`,
+ * whose data is the wait in milliseconds, and the tab has no stream until it ends.
  */
 export function liveMarketSource(path: string, state: LiveSourceState, deps: LiveSourceDependencies): MarketEventSource {
   const listeners = new Map<string, Set<Listener>>();
@@ -122,11 +137,16 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
     state.failures = 0;
     defer(spreadWait(Math.max(minimum, LIVE_BACKOFF_MS), deps.random));
   };
-  const fail = (serverClose = false) => {
+  const fail = (from: "refusal" | "silence" | "unreachable" = "silence") => {
     if (deps.online?.() === false) return;
     if (++state.failures < FIRST_PROBE_FAILURE) return;
-    if (serverClose) admissionWait();
-    else defer(probeWait(state.failures, deps.random));
+    if (from === "refusal") admissionWait();
+    else defer(from === "unreachable" ? unreachableWait(state.failures, deps.random) : probeWait(state.failures, deps.random));
+  };
+  /** A wait already known is told at once: the caller's own backoff would only add to it. */
+  const ended = () => {
+    if (deps.now() < state.offUntil) refuse();
+    else emit("error", {});
   };
   const rememberClose = (code: number) => {
     if (SPREAD_CLOSES.has(code)) state.notBefore = deps.now() + 1_000 + Math.round(deps.random() * 8_000);
@@ -156,8 +176,8 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
         return refuse();
       }
       if (closed) return;
-      fail();
-      return emit("error", {});
+      fail(error instanceof TicketAnswer ? "silence" : "unreachable");
+      return ended();
     }
     if (grant === null) {
       silent = false;
@@ -172,7 +192,7 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
     } catch {
       silent = false;
       fail();
-      return emit("error", {});
+      return ended();
     }
     socket = current;
     /** Render's edge delivers custom close codes as 1005, so the server names its code in a last `close` frame. */
@@ -202,9 +222,9 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
       socket = null;
       if (closed) return;
       if (named === null) rememberClose(code);
-      if (code !== PER_ADDRESS_REFUSAL && silent) fail(code === POLICY_VIOLATION || code >= 4000 || SPREAD_CLOSES.has(code));
+      if (code !== PER_ADDRESS_REFUSAL && silent) fail(code === POLICY_VIOLATION || code >= 4000 || SPREAD_CLOSES.has(code) ? "refusal" : "silence");
       silent = false;
-      emit("error", {});
+      ended();
     };
   };
 
@@ -273,11 +293,13 @@ export async function fetchLiveTicket(timeoutMs = LIVE_TICKET_TIMEOUT_MS): Promi
   if (!response.ok) {
     const retryMs = retryDelay(response.headers.get("retry-after"));
     if (retryMs || (response.status < 500 && response.status !== 408)) throw new TicketRefusal(response.status, retryMs);
-    throw new Error(`ticket ${response.status}`);
+    throw new TicketAnswer(`ticket ${response.status}`);
   }
-  const body = (await response.json()) as { url?: unknown; ticket?: unknown };
-  if (typeof body.url !== "string" || !/^wss?:\/\/[^/?#]+\/v1\/socket$/.test(body.url) || typeof body.ticket !== "string" || !TICKET.test(body.ticket)) {
-    throw new Error("ticket body");
+  const body = await response.json().catch((error: unknown) => {
+    throw error instanceof SyntaxError ? new TicketAnswer("ticket body") : error;
+  }) as { url?: unknown; ticket?: unknown } | null;
+  if (typeof body?.url !== "string" || !/^wss?:\/\/[^/?#]+\/v1\/socket$/.test(body.url) || typeof body.ticket !== "string" || !TICKET.test(body.ticket)) {
+    throw new TicketAnswer("ticket body");
   }
   return { url: body.url, ticket: body.ticket };
 }
@@ -331,7 +353,7 @@ export function preloadLiveTicket() {
 function claimTicket() {
   const take = firstTicket;
   firstTicket = undefined;
-  return take ? take() : fetchLiveTicket();
+  return take ? take() : fetchLiveTicket(LIVE_RETICKET_TIMEOUT_MS);
 }
 
 /** A source on the browser's socket. Every source in the tab shares one failure count and wait. */

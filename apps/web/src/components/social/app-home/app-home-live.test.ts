@@ -7,6 +7,7 @@ import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { homeLaneCoinOf, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 
+import { liveCoinStats, newerStats, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import {
   advanceLifecycle, exclusiveLanes, GRADUATED_ARRIVAL_MS, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat, noteHomeTrade, reconcileHomeTrade,
   resumedTrail, rowPool, statArrival, streamHealth, trackPoolFeed, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
@@ -427,7 +428,7 @@ test("lane board retains the DEX identity when HTTP and the socket see migration
 
 test("coin_stats merge: newest checkpoint wins, holders and lifecycle never go back", () => {
   const first = mergeStat(undefined, frame(1));
-  assert.deepEqual(first, { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, holdersAtMs: NOW, holdersCheckpoint: 100, progressBps: 2_500, progressAtMs: NOW, windows: { "1h": { volumeUsd: "40.00", changeBps: 120, atMs: NOW } } });
+  assert.deepEqual(first, { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, holdersAtMs: NOW, holdersCheckpoint: 100, progressBps: 2_500, progressAtMs: NOW, windows: { "1h": { volumeUsd: "40.00", changeBps: 120, atMs: NOW } }, tradedSinceMs: NOW - 3_600_000 });
   assert.equal(mergeStat(first, frame(1, { checkpoint: 99, holders: 1 })), first, "an older frame is ignored");
   const next = mergeStat(first, frame(1, { checkpoint: 101, timestamp_ms: NOW + 1_000, holders: null, windows: undefined }));
   assert.equal(next.holders, 12, "a frame without holders keeps the last count");
@@ -888,4 +889,27 @@ test("figures are shared only for the same coin object and market snapshot", () 
   figures({ ...row });
   memoizeFigures(project)(row);
   assert.equal(calls, 3);
+});
+
+test("Home and the coin page keep the same holder count and proof of a trade from the same frames", () => {
+  const quiet = { holders: undefined, windows: undefined };
+  const pool = { ...quiet, pool_key: `cetus:${ID(9)}` };
+  const sequences: readonly (readonly Partial<CoinStatsFrame>[])[] = [
+    [{ ...quiet, holders: 1 }, quiet],
+    [{ ...quiet, health: { holders: 1 } as CoinStatsFrame["health"] }, quiet],
+    [{ ...quiet, holders: 1 }, { ...quiet, holders_unavailable: true }],
+    [{ ...pool, volume_24h: { usd: "9", usd_complete: true }, window_24h: { buys: 0, sells: 0, trades: 0 } }, pool],
+    [{ ...pool, windows: { "24h": { trades: 1 } } }, pool],
+    [{ ...pool, volume_5m: { usd: "3", usd_complete: true } }, pool],
+  ];
+  for (const sequence of sequences) {
+    const frames = sequence.map((over, index) => frame(1, { checkpoint: 100 + index, timestamp_ms: NOW + index, ...over }));
+    const home = frames.reduce<LiveStat | undefined>(mergeStat, undefined)!;
+    const page = frames.map(liveCoinStats).reduce<LiveCoinStats | null>(newerStats, null)!;
+    const { holders, holdersCheckpoint: checkpoint, holdersAtMs: atMs } = home;
+    assert.deepEqual(page.holderRead ?? { holders: null, checkpoint: undefined, atMs: null }, { holders, checkpoint, atMs });
+    assert.equal(page.tradedSinceMs, home.tradedSinceMs ?? 0);
+    const [kept] = withLegacyPoolMetrics(new Map(), new Map([["coin", home]])).values();
+    assert.deepEqual([kept?.holders ?? null, kept?.tradedSinceMs ?? 0], [page.holderRead?.holders ?? null, page.tradedSinceMs]);
+  }
 });

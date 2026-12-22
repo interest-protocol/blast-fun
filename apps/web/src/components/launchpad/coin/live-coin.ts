@@ -4,6 +4,7 @@ import { bpsOrNull } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
+import { frameHolders, frameTradedSince, type HolderRead } from "./frame-evidence.ts";
 import { coinKey, tabMarketStream, type FenceDetail, type MarketStreamListener, type MarketStreamState } from "../market-stream-hub.ts";
 
 /** One window's figures, as the frame sends them; each is null when the frame leaves it out. */
@@ -57,6 +58,10 @@ export type LiveCoinStats = Readonly<{
   holders: number | null;
   /** The reader could not count holders for this checkpoint: absent is not the same as zero. */
   holdersUnavailable: boolean;
+  /** The last count a frame carried, with its own date: a later frame that says nothing of holders keeps it (`newerStats`). */
+  holderRead: HolderRead | null;
+  /** Every frame so far proves a trade at or after this time; 0 when none did. */
+  tradedSinceMs: number;
   fdvUsd: string | null;
   marketCapUsd: string | null;
   /** How far the curve has filled, in basis points; null once there is no curve. */
@@ -99,12 +104,15 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
   });
   const windows = frame.windows ?? null;
   const health = frame.health ?? null;
+  const holderRead = frameHolders(frame);
   return {
     poolKey: frame.pool_key,
     checkpoint: frame.checkpoint,
     lifecycle: frame.lifecycle ?? null,
-    holders: frame.holders ?? null,
+    holders: holderRead?.holders ?? null,
     holdersUnavailable: frame.holders_unavailable === true,
+    holderRead,
+    tradedSinceMs: frameTradedSince(frame),
     fdvUsd: frame.market?.fdv_usd ?? null,
     marketCapUsd: frame.market?.market_cap_usd ?? null,
     progressBps: frame.progress_bps ?? null,
@@ -127,9 +135,11 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
   };
 }
 
-/** `next` unless `current` is newer: stats are state, the newest checkpoint wins. */
+/** `next` unless `current` is newer: stats are state, the newest checkpoint wins. The holder count and the proof of a trade keep their own dates. */
 export function newerStats(current: LiveCoinStats | null, next: LiveCoinStats): LiveCoinStats {
-  return current && current.checkpoint > next.checkpoint ? current : next;
+  if (!current) return next;
+  if (current.checkpoint > next.checkpoint) return current;
+  return { ...next, holderRead: next.holderRead ?? current.holderRead, tradedSinceMs: Math.max(current.tradedSinceMs, next.tradedSinceMs) };
 }
 
 /** Stats newer than a server read answered at `checkpoint`; null keeps the read. */

@@ -3,6 +3,7 @@ import type { CatalogExample, KitExample } from "#web/components/blast-ui/kit/ca
 import * as Chart from "./Chart.dev.tsx";
 import { CoinActivityTabs } from "./CoinActivityTabs.dev.tsx";
 import { CoinPriceRow } from "./CoinPriceRow.dev.tsx";
+import { CoinRiskWarning } from "./CoinRisk.dev.tsx";
 import { FoundationsHome } from "./Foundations.dev.tsx";
 import { CoinHolderServices, SaleHolderServices, SaleHolderTableServices } from "./HolderServices.dev.tsx";
 import * as Launch from "./Launch.dev.tsx";
@@ -56,6 +57,11 @@ export const screenExamples: readonly CatalogExample[] = [
     { id: "holder-services-sale", title: "Sale holders: service wallets tagged", frame: "both", height: 900, render: () => <SaleHolderServices services /> },
     { id: "holder-services-sale-table", title: "Sale holders table: service wallets tagged", frame: "both", height: 900, render: () => <SaleHolderTableServices services /> },
     { id: "holder-services-sale-none", title: "Sale holders: no service data (today)", frame: "both", height: 900, render: () => <SaleHolderServices services={false} /> },
+  ]),
+  ...screen("CoinRisk", "CoinRisk.dev.tsx", [
+    { id: "coin-risk-dead", title: "Risk: one holder and no trades for a day", frame: "both", height: 900, render: () => <CoinRiskWarning of="dead" /> },
+    { id: "coin-risk-fresh", title: "Risk: a new coin with four holders", frame: "both", height: 900, render: () => <CoinRiskWarning of="fresh" /> },
+    { id: "coin-risk-thin", title: "Risk: a graduated coin with a thin pool and a quiet day", frame: "both", height: 900, render: () => <CoinRiskWarning of="thin" /> },
   ]),
   ...screen("Chart", "Chart.dev.tsx", [
     { id: "chart-opening-history", title: "Chart opening history", frame: "phone", render: () => <Chart.OpeningHistory /> },
