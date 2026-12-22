@@ -10,7 +10,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { ButtonLink, type ButtonLinkProps } from "#web/components/blast-ui/Button.tsx";
+import { KitButtonLink, type KitButtonLinkProps } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import type { AccessTokenSource } from "./viewer-state-client";
@@ -209,17 +209,12 @@ export function GatedAction({
 /** A signed-in viewer can still need a callsign before using their account. */
 export function ContinueSetup() {
   const gate = useSignInGate();
-  return <ButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} variant="primary">Continue setup</ButtonLink>;
+  return <KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} variant="primary">Continue setup</KitButtonLink>;
 }
 
 /** The header's sign-in link for a visitor, returning to the current path; nothing once signed in. */
-export function SignInLink({ className, variant }: Readonly<{ className?: string; variant?: ButtonLinkProps["variant"] }>) {
+export function SignInLink({ variant }: Readonly<{ variant?: KitButtonLinkProps["variant"] }>) {
   const gate = useSignInGate();
   if (gate.signedIn || gate.sessionPending) return null;
-  if (variant) return <ButtonLink className={className} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="sm" variant={variant}>Sign in</ButtonLink>;
-  return (
-    <Link className={className} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>
-      Sign in
-    </Link>
-  );
+  return <KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="xs" variant={variant}>Sign in</KitButtonLink>;
 }

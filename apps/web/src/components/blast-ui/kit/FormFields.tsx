@@ -2,14 +2,16 @@ import toolbar from "./Toolbar.module.css";
 import { FieldBoxInput } from "./Field.tsx";
 import clsx from "clsx";
 import type { ComponentPropsWithRef } from "react";
-import type { ControlSize } from "../Button";
 import { ControlChevron } from "../ControlChevron";
 import variants from "./FormFields.module.css";
 import styles from "../Controls.module.css";
 
+/** md 40 and lg 44 px tall; sm 32 beside small controls. */
+type FieldSize = "sm" | "md" | "lg";
+
 type InputProps = Omit<ComponentPropsWithRef<"input">, "type" | "size" | "style"> & {
   type?: "text" | "search" | "email" | "number" | "password" | "url" | "tel" | "datetime-local" | "time";
-  size?: ControlSize;
+  size?: FieldSize;
   /** `display`: the value is the screen's hero (a coin name being bought), in the display face at 1.625rem. */
   variant?: "display";
   /** An open amount: no box, one line under the figure while it is typed. */
@@ -25,7 +27,7 @@ export function TextArea({ className, resize = "vertical", ...props }: Omit<Comp
   return <textarea {...props} data-ui-input="" data-ui-resize={resize === "none" ? "none" : undefined} className={clsx(styles.input, styles.textarea, className)} />;
 }
 
-export function SelectField({ className, size = "md", variant, ...props }: Omit<ComponentPropsWithRef<"select">, "size" | "style"> & { size?: ControlSize; variant?: "inline" | "toolbar" | "field" }) {
+export function SelectField({ className, size = "md", variant, ...props }: Omit<ComponentPropsWithRef<"select">, "size" | "style"> & { size?: FieldSize; variant?: "inline" | "toolbar" | "field" }) {
   return <span data-ui-select="" className={clsx(styles.selectField, variant === "inline" && variants.inline, className)}>
     <select {...props} data-ui-input="" data-ui-size={size} className={clsx(styles.input, styles.selectInput, variant === "toolbar" && toolbar.action, variant === "field" && toolbar.field)} />
     <ControlChevron />
@@ -35,10 +37,9 @@ export function SelectField({ className, size = "md", variant, ...props }: Omit<
 /**
  * Currency signs, an icon, an input and supporting actions share one continuous focus
  * boundary. With a `size` the frame owns its height (md 40, the search field; lg 44, the
- * forms' field with a Max action); without one it follows its input. A trailing Button
- * is the board's Max: 32px, inset evenly from the frame's end.
+ * forms' field); without one it follows its input.
  */
-export function FieldGroup({ className, size, variant, ...props }: Omit<ComponentPropsWithRef<"div">, "style"> & { size?: ControlSize; variant?: "amount" }) {
+export function FieldGroup({ className, size, variant, ...props }: Omit<ComponentPropsWithRef<"div">, "style"> & { size?: FieldSize; variant?: "amount" }) {
   return <div {...props} data-ui-field="" data-ui-size={size} data-ui-field-variant={variant} className={clsx(styles.fieldGroup, className)} />;
 }
 

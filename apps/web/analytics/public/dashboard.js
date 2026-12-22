@@ -13,10 +13,7 @@ function valueInto(element, value, label, unit = "") {
   }
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "button";
-  button.dataset.uiButton = "";
-  button.dataset.uiSize = "lg";
-  button.dataset.uiVariant = "ghost";
+  button.className = "k-btn txt lg";
   button.textContent =
     unit && value.split(".")[0].length <= 9
       ? displayAmount(value)

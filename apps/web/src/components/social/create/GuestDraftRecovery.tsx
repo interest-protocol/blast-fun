@@ -1,9 +1,8 @@
 "use client";
 
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import clsx from "clsx";
 import { useId, useRef, type ChangeEvent, type RefObject } from "react";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { FileField } from "#web/components/blast-ui/TextField.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import type { GuestDraftRestore, GuestDraftSnapshot } from "./guest-draft-storage.ts";
@@ -84,31 +83,25 @@ export function GuestDraftRecovery({
         onUse={onUse}
       /> : null}
       {error ? <p role="alert">{error}</p> : null}
-      <Button
-        variant="secondary"
-        size="sm"
-        className={actionClasses.smallQuiet}
+      <KitButton
+        size="xs"
         disabled={busy}
         onClick={onRetry}
-        type="button"
       >
         Check browser storage again
-      </Button>
+      </KitButton>
       {onContinueSeparate ? <>
         <p>Continuing keeps all browser copies intact. This separate draft will not be saved in this browser while those copies are retained or storage is unavailable. Save it to your account to keep your work.</p>
-        <Button variant="secondary" size="sm" className={actionClasses.smallQuiet} disabled={busy} onClick={onContinueSeparate} type="button">Continue with a separate draft</Button>
+        <KitButton size="xs" disabled={busy} onClick={onContinueSeparate}>Continue with a separate draft</KitButton>
       </> : null}
       {onKeepCurrent ? (
-        <Button
-          variant="secondary"
-          size="sm"
-          className={actionClasses.smallQuiet}
+        <KitButton
+          size="xs"
           disabled={busy}
           onClick={onKeepCurrent}
-          type="button"
         >
           Keep editing my account draft
-        </Button>
+        </KitButton>
       ) : null}
     </section>
   );
@@ -167,9 +160,9 @@ function RecoveredDraftAction({ name, busy, unsavedDraft, activeOperation, separ
       : null;
   return <>
     <p>Recovered presale: <strong>{name || "Untitled presale"}</strong></p>
-    <Button variant="primary" size="sm" className={actionClasses.smallPrimary} disabled={busy || unsavedDraft || activeOperation} aria-describedby={explanation ? descriptionId : undefined} onClick={onUse} type="button">
+    <KitButton variant="primary" size="xs" disabled={busy || unsavedDraft || activeOperation} aria-describedby={explanation ? descriptionId : undefined} onClick={onUse}>
       {separateDraft ? "Use as a separate draft" : "Use recovered draft"}
-    </Button>
+    </KitButton>
     {explanation ? <p id={descriptionId}>{explanation}</p> : null}
   </>;
 }
@@ -197,5 +190,5 @@ function DraftCopyExport({ raw, name, label, onExport }: Readonly<{
   onExport: (raw: string, name: string) => void;
 }>) {
   if (raw === null) return null;
-  return <Button variant="secondary" size="sm" className={actionClasses.smallQuiet} type="button" onClick={() => onExport(raw, name)}>{label}</Button>;
+  return <KitButton size="xs" onClick={() => onExport(raw, name)}>{label}</KitButton>;
 }

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import { groupDigits } from "@blast/core/lib/exact-amount.ts";
 
-import { DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 
 import { BridgeLogo } from "./BridgeLogo.tsx";

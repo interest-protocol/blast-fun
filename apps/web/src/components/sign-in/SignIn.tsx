@@ -7,7 +7,8 @@ import { SIGN_IN_DRAFT_EVENT } from "#web/components/social/sign-in-draft.ts";
 import { redirect } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-import { Button, ButtonLink, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { GoogleLogo, HelmetMark, WalletIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
@@ -102,20 +103,20 @@ export function SignInContent({
     const accessibleLabel = suiWallet && !isWaiting ? `Sign in with ${name}` : label;
     const icon = suiWallet ? <SuiWalletIcon icon={method.wallet.icon} /> : METHOD_ICONS[method]();
     return (
-      <Button
-        aria-busy={isWaiting || undefined}
+      <KitButton
         aria-label={accessibleLabel}
         className={styles.method}
         data-sign-in-method={id}
         disabled={disabled}
         key={id}
         onClick={() => onMethod?.(method)}
-        size="lg"
-        variant={method === "x" ? "ink" : "secondary"}
+        size="xl"
+        status={isWaiting ? "busy" : "idle"}
+        variant={method === "x" ? "ink" : "default"}
       >
-        {isWaiting ? <span aria-hidden="true" className={styles.spin} /> : icon}
+        {isWaiting ? null : icon}
         <span className={styles.methodLabel}>{label}</span>
-      </Button>
+      </KitButton>
     );
   };
 
@@ -170,7 +171,7 @@ function SuiWalletOptions({ disabled, onRetry, renderMethod, wallets }: Readonly
         </SkeletonRegion>
       ) : wallets === "unavailable" ? (
         <EmptyState
-          action={onRetry ? <Button disabled={disabled} onClick={retry} size="sm" variant="secondary">Try again</Button> : null}
+          action={onRetry ? <KitButton disabled={disabled} onClick={retry} size="xs">Try again</KitButton> : null}
           compact
           role="alert"
           title={SUI_WALLETS_UNAVAILABLE}
@@ -181,7 +182,7 @@ function SuiWalletOptions({ disabled, onRetry, renderMethod, wallets }: Readonly
           />
         </EmptyState>
       ) : wallets.length === 0 ? (
-        <EmptyState action={<ButtonLink href="https://slush.app" rel="noopener noreferrer" size="sm" target="_blank" variant="secondary">Get Slush</ButtonLink>} compact role="status" title="Install a Sui wallet to sign in" />
+        <EmptyState action={<KitButtonLink href="https://slush.app" rel="noopener noreferrer" size="xs" target="_blank">Get Slush</KitButtonLink>} compact role="status" title="Install a Sui wallet to sign in" />
       ) : (
         <SuiWalletList disabled={disabled} renderMethod={renderMethod} wallets={wallets} />
       )}

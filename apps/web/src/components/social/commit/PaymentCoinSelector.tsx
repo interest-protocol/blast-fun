@@ -1,6 +1,6 @@
 "use client";
 
-import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { useId, useState } from "react";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";

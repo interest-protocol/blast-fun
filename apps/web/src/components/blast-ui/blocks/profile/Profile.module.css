@@ -178,15 +178,6 @@ label.epAv { cursor: pointer; }
 .listCard .lrow > .notify[data-on] { color: var(--ink); background: var(--chip); }
 .notify[data-on] svg path:first-child { fill: currentColor; fill-opacity: .14; }
 
-/*
- * Press feedback under reduced motion (OA-31, the gate's version 5):
- * `opacity: .7` instead of a scale. The base layer wires this for `.btn` and
- * `.icon-btn`; these are plain buttons and links, so they carve it out for
- * themselves. Zeroing the transition does not help — a transform applies at
- * once rather than not at all. Last in the file: it has the presses'
- * specificity, so it must come after them.
- */
-
 @media (max-width: 600px) {
   .page .follow { min-height: max(44px, 2.75rem); }
 }

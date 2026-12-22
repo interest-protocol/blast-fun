@@ -50,7 +50,7 @@ test("a newly migrated Bluefin sale shows its claimable amount before any price 
   assert.doesNotMatch(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={atomOver} entry={empty} now={FIXTURE_NOW} />)), /data-claim="claim_tokens"/);
   assert.doesNotMatch(text(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={atomOver} entry={entry} now={FIXTURE_NOW} />))), /Refund included/);
   const refund = renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={oversubscribed} entry={empty} now={FIXTURE_NOW} />));
-  assert.match(refund, /data-claim="claim_tokens" type="button">Claim refund<\/button>/);
+  assert.match(refund, /data-claim="claim_tokens" class="k-btn pri[^"]*" type="button">Claim refund<\/button>/);
   // Tokens and a refund arrive in one claim, and the card says so.
   assert.match(text(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={oversubscribed} entry={entry} now={FIXTURE_NOW} />))), /Ready to claim 440M KSTL Refund included Claim tokens/);
   // This wallet has claimed and another linked one has not: the box says so instead of an empty allocation.
@@ -63,7 +63,7 @@ test("a newly migrated Bluefin sale shows its claimable amount before any price 
   assert.doesNotMatch(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={oversubscribed} entry={otherWallet} now={FIXTURE_NOW} />)), /data-claim="claim_tokens"/);
   const vesting = { ...oversubscribed, terms: { ...detail.terms!, buyer_vesting: { cliff_ms: "86400000", duration_ms: "604800000" } } };
   const vestingRefund = renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={vesting} entry={empty} now={FIXTURE_NOW} />));
-  assert.match(vestingRefund, /data-claim="claim_tokens" type="button">Claim refund<\/button>/);
+  assert.match(vestingRefund, /data-claim="claim_tokens" class="k-btn pri[^"]*" type="button">Claim refund<\/button>/);
   assert.doesNotMatch(text(vestingRefund), /starts your vesting|Start vesting/);
   const refunded = { ...empty, mine: { ...empty.mine, claimed: true, claim_wallet_claimed: true, claimed_tokens: "0" } };
   assert.equal(text(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={vesting} entry={refunded} now={FIXTURE_NOW} />))).trim(), "Refund claimed.", "no tokens start no schedule");
@@ -308,7 +308,7 @@ test("R3-63: with the shell's claim path the side box claims: the refund and a l
   const hlcn = fixtureId("hlcn");
   const refund = box("hlcn");
   assert.match(refund, /class="coin-amount" title="USDC">250/);
-  assert.match(refund, /<button class="[^"]*btn-primary[^"]*" data-claim="claim_refund" type="button">Claim refund<\/button>/);
+  assert.match(refund, /<button data-claim="claim_refund" class="k-btn pri[^"]*" type="button">Claim refund<\/button>/);
   const usdSui = PREFERRED_COINS[2];
   const detail = fixtureDetail("hlcn");
   const usdSuiDetail = { ...detail, presale: { ...detail.presale, quote_symbol: usdSui.symbol, quote_type: usdSui.coinType } };

@@ -1,3 +1,4 @@
+import { KitReloadLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 
 import { PostHeader } from "./PostHeader";
@@ -19,7 +20,7 @@ export function PostPage({ loaded, postId }: Readonly<{ postId: string; loaded: 
       {loaded ? (
         <PostCard item={loaded.post.item} nowMs={loaded.nowMs} variant="detail" />
       ) : (
-        <EmptyState action={<a className="btn btn-line" href={`/p/${postId}`}>Try again</a>} framed role="alert" title="This thesis couldn’t load">
+        <EmptyState action={<KitReloadLink href={`/p/${postId}`}>Try again</KitReloadLink>} framed role="alert" title="This thesis couldn’t load">
           Check your connection, then try again.
         </EmptyState>
       )}

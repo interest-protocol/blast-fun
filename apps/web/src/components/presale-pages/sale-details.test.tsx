@@ -74,7 +74,7 @@ test("the sale header shows a matching name and ticker once, with its stage, cre
   assert.ok(header.querySelector('.sale-actions button[aria-label="Presale links"][aria-haspopup="menu"]'));
   assert.equal(document.querySelectorAll("[data-blast-star]").length, 1);
   assert.equal(header.querySelector('.sale-actions button[aria-label="Unfollow coin"]')?.getAttribute("aria-pressed"), "true");
-  assert.ok(header.querySelector(".sale-actions .follow"));
+  assert.ok(header.querySelector(".sale-actions [data-feel-follow]"));
   assert.ok(header.querySelector('.sale-creator a[href="/@lucaromano"]'));
   assert.equal(document.querySelector("[data-sale-page]")?.getAttribute("data-shell-aside"), "wide", "the page asks the shell for the boards' 380px column");
 });
@@ -87,7 +87,7 @@ test("a test presale keeps its separate presale follow and only offers to remove
   assert.equal(page(false).querySelector("[data-blast-star]"), null);
   const saved = page(true);
   assert.equal(saved.querySelector("[data-blast-star]")?.getAttribute("aria-label"), "Unfollow coin");
-  assert.ok(saved.querySelector(".sale-actions .follow"));
+  assert.ok(saved.querySelector(".sale-actions [data-feel-follow]"));
 });
 
 test("the watchlist star announces the pending operation and blocks another press", () => {
@@ -97,7 +97,7 @@ test("the watchlist star announces the pending operation and blocks another pres
     const document = new JSDOM(html).window.document;
     const button = document.querySelector<HTMLButtonElement>(`.sale-actions button[aria-label="${label}"]`);
     assert.equal(button?.getAttribute("aria-busy"), "true");
-    assert.equal(button?.disabled, true);
+    assert.equal(button?.getAttribute("aria-disabled"), "true");
   }
 });
 
@@ -136,7 +136,7 @@ test("the head preserves every sale phase, missing descriptions, long content an
     assert.doesNotMatch(header.textContent!, /Oversubscription|Oversubscribed/);
     assert.ok(header.querySelector('.sale-cover > [data-artwork-size="84"]'), "the coin mark sits over the cover");
     assert.ok(header.querySelector(".sale-creator"), "creator attribution remains in the identity");
-    assert.equal(header.querySelector(".follow") !== null, phase !== "pending");
+    assert.equal(header.querySelector("[data-feel-follow]") !== null, phase !== "pending");
     assert.doesNotMatch(header.textContent!, /LP locked/, "a sale that has not launched has no pool to lock");
   }
   // Graduated launches share the coin identity and keep presale trust details below activity.
@@ -216,7 +216,7 @@ const details = (metadata: SocialSaleMetadata | null): SaleDetailsState => ({
 test("R3-28-AC-4: the cover control is a button named Change cover, reachable by keyboard", () => {
   const html = renderToStaticMarkup(<CoverButton details={details(FULL)} sale={sale(FULL).presale} />);
   assert.match(html, /<button aria-label="Change cover" [^>]*type="button"[^>]*><svg aria-hidden="true"/);
-  assert.match(html, /<button aria-label="Change cover" [^>]*data-ui-variant="secondary"/);
+  assert.match(html, /<button aria-label="Change cover" [^>]*class="k-ib[^"]* raised"/);
   assert.ok(!/tabindex="-1"[^>]*aria-label="Change cover"/.test(html));
   assert.match(html, /<input accept="image\/png,image\/jpeg,image\/webp"[^>]*tabindex="-1" type="file"\/>/);
 });

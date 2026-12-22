@@ -1,6 +1,6 @@
 "use client";
 
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
 import { useCallback, useState, type MouseEvent, type ReactNode } from "react";
 
@@ -24,7 +24,7 @@ import type { SocialPresaleDetail, SocialPresaleViewerEntry } from "@blast/core/
 
 import { ClaimButton, usePresaleClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { CspStyles } from "./csp-style";
-import { cx, presaleSlots } from "./cx";
+import { cx } from "./cx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { presaleDetailQuery } from "#web/components/social/queries.ts";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
@@ -39,7 +39,6 @@ import { claimableTokenText, fundingState, n, saleMoney } from "@blast/core/modu
 import { useSaleDetail, useViewerPresalesRead } from "./presales-client";
 import { BlastButton, FriendsCard, SHOW_FOLLOWING_EVENT, type SaleCommit } from "./SaleView";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
-import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SaleTransition } from "./SaleTransition";
 import { CreatorStepCard } from "#web/components/blast-ui/blocks/launch/CreatorStepCard.tsx";
 import { presalePreviewUrl } from "#web/modules/presale/share/metadata.ts";
@@ -79,9 +78,12 @@ function NotifyMe({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const target = { kind: "presale", presale_id: sale.presale_id } as const;
   const on = useViewerFollow(target) === true;
   return (
-    <ButtonBase
+    <KitButton
       aria-pressed={on}
-      className={cx(presaleSlots.largeNotify, on && presaleSlots.on)}
+      block
+      icon={<BellIcon />}
+      size="xl"
+      variant={on ? "default" : "primary"}
       disabled={gate.sessionPending}
       onClick={async (event: MouseEvent) => {
         if (!gate.signedIn) {
@@ -95,9 +97,8 @@ function NotifyMe({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
         if (result.status !== "ok") toast("That didn't save", { sub: "Nothing changed. Try again in a moment." });
       }}
     >
-      <BellIcon />
       {on ? "You’ll be notified" : "Notify me"}
-    </ButtonBase>
+    </KitButton>
   );
 }
 

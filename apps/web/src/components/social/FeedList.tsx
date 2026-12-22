@@ -6,13 +6,11 @@ import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import { ProfileActivity } from "./post/own-profile-activity.ts";
 import { HistoryHeader } from "#web/components/blast-ui/blocks/profile/HistoryRow.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
 import { hashKey, useInfiniteQuery } from "@tanstack/react-query";
-import Link from "next/link";
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { Virtuoso, type Components, type ItemContent } from "react-virtuoso";
 
@@ -251,7 +249,7 @@ function FeedRows({ asOf, empty, loaded, status, items, now, firstPageRows }: Re
       ) : null}
       {loaded && items.length === 0 && status !== "error" ? (
         empty ?? (
-          <EmptyState action={<Link className="btn btn-line" href="/">Browse launches</Link>} framed icon={<PeopleIcon />} title="No theses yet">Open a coin to join its conversation.</EmptyState>
+          <EmptyState action={<KitButtonLink href="/">Browse launches</KitButtonLink>} framed icon={<PeopleIcon />} title="No theses yet">Open a coin to join its conversation.</EmptyState>
         )
       ) : null}
       {items.length === 0 ? null : hydrated ? (
@@ -279,7 +277,7 @@ function FeedEnd({ profile, status, loaded, more, count, loadMore, sentinel, err
         {status === "error" && <FeedFailure profile={profile} hasRows={count > 0} error={error} retry={loadMore} />}
         {status === "idle" && more ? (
           // Scrolling loads the next page; the button is there for the keyboard (shown on focus).
-          <Button className={styles.showMore} onClick={loadMore}>Show more</Button>
+          <KitButton className={styles.showMore} onClick={loadMore}>Show more</KitButton>
         ) : null}
         {status === "idle" && loaded && !more && count > 0 ? <p className={styles.end}>You’re all caught up.</p> : null}
         <div aria-hidden="true" ref={sentinel} />
@@ -300,6 +298,6 @@ function FeedFailure({ profile, hasRows, error, retry }: Readonly<{
     <p role="alert">
       {diagnosticMessage(hasRows ? "Couldn’t load more theses. What’s shown above is unchanged." : "Couldn’t load theses. Check your connection and try again.", details)}
     </p>
-    <Button onClick={retry}>Try again</Button>
+    <KitButton onClick={retry}>Try again</KitButton>
   </>;
 }

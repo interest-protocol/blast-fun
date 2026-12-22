@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
@@ -59,7 +59,7 @@ export function BridgeFooter({ focusFallback, rows, sdk, onArrived, onRetry, now
     return (
       <div className={styles.footer}>
         {onRetry
-          ? <div className={styles.historyFailed} role="alert"><span><DiagnosticText message="Couldn’t load recent bridges. Code: bridge_history_failed." /></span><Button aria-label="Try again, recent bridges" onClick={onRetry} size="xs" variant="ghost">Try again</Button></div>
+          ? <div className={styles.historyFailed} role="alert"><span><DiagnosticText message="Couldn’t load recent bridges. Code: bridge_history_failed." /></span><KitButton aria-label="Try again, recent bridges" onClick={onRetry} size="xs" variant="text">Try again</KitButton></div>
           : <p className={styles.powered}>Powered by Mayan</p>}
       </div>
     );
@@ -72,11 +72,11 @@ export function BridgeFooter({ focusFallback, rows, sdk, onArrived, onRetry, now
       <ul id={id}>
         {ordered.map((row, index) => <BridgeRowView focusFallback={focusFallback} hidden={index > 0 && !expanded} key={row.hash} now={now} onArrived={onArrived} row={row} sdk={sdk} transfer={row.hash === transfer?.hash ? transfer : undefined} />)}
       </ul>
-      {onRetry ? <Button aria-label="Try again, recent bridges" onClick={onRetry} size="xs" variant="ghost">Try again</Button> : null}
+      {onRetry ? <KitButton aria-label="Try again, recent bridges" onClick={onRetry} size="xs" variant="text">Try again</KitButton> : null}
       {rows.length > 1 ? (
-        <Button aria-controls={id} aria-expanded={expanded} aria-label={expanded ? undefined : `+${rows.length - 1} more`} onClick={() => setExpanded((open) => !open)} size="xs" variant="ghost">
+        <KitButton aria-controls={id} aria-expanded={expanded} aria-label={expanded ? undefined : `+${rows.length - 1} more`} onClick={() => setExpanded((open) => !open)} size="xs" variant="text">
           {expanded ? "Less" : <span>+{rows.length - 1}<span className={styles.moreWord}> more</span></span>}
-        </Button>
+        </KitButton>
       ) : null}
     </section>
   );

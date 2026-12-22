@@ -1,7 +1,11 @@
 import clsx from "clsx";
+import styles from "./Delta.module.css";
 
 /** Which way a change went; `flat` keeps the muted text colour (kit.css has no rule for it). */
 export type DeltaDir = "up" | "down" | "flat";
+
+/** A coin's move as shown. `period`: what it covers when that is less than the window it stands for ("3h"). */
+export type Move = Readonly<{ text: string; dir: DeltaDir; period?: string }>;
 
 /** The direction of a percent change as people read it: rounded to tenths first, so +0.04% is flat. */
 export function deltaDir(change: number): DeltaDir {
@@ -51,6 +55,8 @@ export type DeltaProps = Readonly<{
   /** The change as shown, e.g. "+1.8%" from `formatPercentChange`, or "+$96 today". */
   text: string;
   dir: DeltaDir;
+  /** What the change covers, muted after it: a `Move`'s period. */
+  period?: string;
   /**
    * One span per character, so a live update can roll the digits that changed (lists and
    * rich rows). Off, the text is one run (wallet totals, search results).
@@ -79,7 +85,7 @@ export type DeltaProps = Readonly<{
  * The board's coloured change figure (`k-delta`): green up, red down, muted flat, tabular
  * digits. Its size comes from where it sits (`lr-end`, `hp-coin`, `wl-tot`, ...).
  */
-export function Delta({ text, dir, digits, before, tick = 0, flash, label, hidden, num, className }: DeltaProps) {
+export function Delta({ text, dir, period, digits, before, tick = 0, flash, label, hidden, num, className }: DeltaProps) {
   const changed = before !== undefined && before !== text;
   const fx = flash ? { "data-fx": changed && dir !== "flat" ? `${dir}-${tick % 2 ? "a" : "b"}` : "" } : {};
   const body = digits ? <RollText before={before} text={text} tick={tick} /> : text;
@@ -91,6 +97,7 @@ export function Delta({ text, dir, digits, before, tick = 0, flash, label, hidde
           <span className="vh">{label}</span>
         </>
       )}
+      {period ? <span aria-hidden={label === undefined ? undefined : true} className={styles.period}>{period}</span> : null}
     </span>
   );
 }

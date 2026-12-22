@@ -135,6 +135,12 @@ class Archive:
                 require(updates[-1][1] == snapshots[cp][1], "Unresolved checkpoint price")
             yield cp, updates
 
+    def start(self, coin):
+        """Where the coin's history begins: its first swap, or its checkpoint when it was listed without a backfill."""
+        first = coin["indexFromCheckpoint"]
+        node = self.query("{checkpoint(sequenceNumber:%d){timestamp}}" % first)["checkpoint"]
+        return first if node and millis(node) <= coin["trackingStartedAtMs"] else 0
+
     def fetch(self, coin, stop, start=0):
         trades = []
         for key in pools(coin):
@@ -168,13 +174,13 @@ def decimal(n, scale):
     return (str(n // 10**scale) + "." + str(n % 10**scale).zfill(scale)).rstrip("0").rstrip(".")
 
 
-def history(coin, trades, stop):
+def history(coin, trades, stop, start=0):
     rows, seen, prior, starts = [], set(), {}, {}
     last = (0, 0, 0, 0)
     for t in trades:
         pos, ms, swap = cursor(t), millis(t), t["swap"]
         key = "cetus:" + swap["pool"]
-        require(key in pools(coin) and last < pos and 0 < pos[0] < stop and pos[1] > 0 and pos[2] >= 0,
+        require(key in pools(coin) and last < pos and start <= pos[0] < stop and pos[1] > 0 and pos[2] >= 0,
                 "Invalid pool or cursor")
         require((t["digest"], pos[2]) not in seen and re.fullmatch("0x[0-9a-f]{64}", t["sender"]),
                 "Duplicate swap or invalid sender")
@@ -199,6 +205,8 @@ def history(coin, trades, stop):
                          venue_swap=dict(venue, a_to_b=sell), price=decimal(after**2 * 10**36 // 2**128, 36),
                          market_cap=None, inputs=None, labels=[], volume_usd=decimal(int(q)*p, 17),
                          usd=dict(price=str(p), expo=-8, publish_time=pub, age_ms=max(ms-pub*1000, 0))))
-    require(starts.get(coin["poolKey"]) == coin["trackingStartedAtMs"] and set(starts) == set(pools(coin)),
+    first = starts.get(coin["poolKey"], 0)
+    require((first >= coin["trackingStartedAtMs"] if start else first == coin["trackingStartedAtMs"])
+            and set(starts) == set(pools(coin)),
             f"Missing history or unexpected first trade {starts}")
     return rows

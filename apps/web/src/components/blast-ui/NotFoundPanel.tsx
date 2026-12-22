@@ -1,4 +1,4 @@
-import { ButtonLink } from "./Button.tsx";
+import { KitButtonLink } from "./kit/KitButton.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import { HelmetMark } from "./Icons.tsx";
 import styles from "./NotFoundPanel.module.css";
@@ -23,8 +23,8 @@ export function NotFoundPanel({ launch = true }: Readonly<{ launch?: boolean }> 
   return (
     <EmptyState
       action={<>
-        <ButtonLink href="/" size="md" variant="primary">Back to Home</ButtonLink>
-        {launch ? <ButtonLink href="/launch" size="md" variant="secondary">Launch a coin</ButtonLink> : null}
+        <KitButtonLink href="/" variant="primary">Back to Home</KitButtonLink>
+        {launch ? <KitButtonLink href="/launch">Launch a coin</KitButtonLink> : null}
       </>}
       page
       heading={1}

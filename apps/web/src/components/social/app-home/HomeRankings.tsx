@@ -7,6 +7,7 @@ import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/bl
 import { ListIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
 import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { shorterPeriod } from "#web/lib/home-window.ts";
 import { shortQty } from "@blast/core/lib/format.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { Delta } from "#web/components/blast-ui/kit/Delta.tsx";
@@ -75,7 +76,8 @@ function HomeRankings({ trading, nowMs, live }: Rankings) {
   const pending = page.compact.length > 0;
   // Keep the slide for each rank mounted when live updates reorder coins.
   const leaders = pending ? [] : page.rows.slice(0, 10).map((coin, i) => ({ coin, rank: i + 1 }));
-  const latest = { leaders, promoted: page.promoted, metrics: page.rankMetrics };
+  // The clock too: a held move keeps the time it covers.
+  const latest = { leaders, promoted: page.promoted, metrics: page.rankMetrics, nowMs };
   const [held, setHeld] = useState<typeof latest | null>(null);
   // A pointer entering during loading holds the first populated order.
   const shown = held?.leaders.length ? held : latest;
@@ -94,7 +96,7 @@ function HomeRankings({ trading, nowMs, live }: Rankings) {
       <div className={styles.rankStrip}>
         <PaidTrending until={shown.promoted} nowMs={Math.max(nowMs, page.promotionClock)}>
           {shown.leaders.map(({ coin, rank }) => (
-            <Leader key={rank} coin={coin} rank={rank} nowMs={nowMs} metrics={shown.metrics.get(homeCoinKey(coin))} />
+            <Leader key={rank} coin={coin} rank={rank} nowMs={shown.nowMs} metrics={shown.metrics.get(homeCoinKey(coin))} />
           ))}
         </PaidTrending>
         {shown === latest && <RankingStatus page={page} pending={pending} />}
@@ -130,6 +132,7 @@ function Leader({ coin, rank, nowMs, metrics }: { coin: AppHomeCoin; rank: numbe
   const figures = liveFigures(coin, { window: "24h", rank: metrics });
   // The day's move leads this order (`dailyGainers`), so the card shows it beside the name.
   const change = changeView(windowMove(coin, figures, "24h", nowMs));
+  const period = shorterPeriod(coin, "24h", nowMs);
   const volume = figures.volume;
   const trades = windowTrades(coin, figures, "24h")?.total;
   return <span className={styles.rankItem} data-rank={rank}>
@@ -141,7 +144,7 @@ function Leader({ coin, rank, nowMs, metrics }: { coin: AppHomeCoin; rank: numbe
       <span className={styles.rankInfo}>
         <span className={styles.rankName} data-paid={paid || undefined}>
           <b dir="auto"><Ticker bare symbol={coin.symbol} /></b>
-          {change && <Delta dir={change.dir} text={change.text} />}
+          {change && <Delta dir={change.dir} period={period} text={change.text} />}
         </span>
         <span>
           {volume.text && <span aria-label={volume.label}>Vol {volume.text}</span>}

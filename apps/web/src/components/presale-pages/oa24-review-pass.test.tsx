@@ -106,7 +106,7 @@ test("OA-24 backers: ten rows, then \"Show 15 more\" (quiet, small) before the t
   assert.equal(BACKERS_FIRST, 10);
   const more = /<\/table><\/div><button class="([^"]+)" type="button">Show 15 more<\/button><p class="[^"]*tbl-note[^"]*">The 25 largest of 1,012 backers<\/p>/.exec(html);
   assert.ok(more, "the button sits between the table and its note");
-  assert.deepEqual([...new Set(more[1]!.split(" "))], ["btn", "btn-quiet", "btn-sm", "bk-more"]);
+  assert.deepEqual([...new Set(more[1]!.split(" "))], ["k-btn", "xs", "bk-more"]);
   assert.match(text(html), /The 25 largest of 1,012 backers/);
   // Ten rows or fewer: no button.
   const few = renderToStaticMarkup(signedIn(<SaleView detail={{ ...mrdn, backers: { ...mrdn.backers, top: mrdn.backers.top.slice(0, 10) } }} nowMs={FIXTURE_NOW} viewerEntry={null} />));

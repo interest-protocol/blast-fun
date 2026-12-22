@@ -180,7 +180,8 @@
 
 /* Let the next coin peek into view. Only a single oversized quote needs to shrink. */
 [data-blast-ui] .movers > li { flex: none; max-inline-size: 100%; scroll-snap-align: start; }
-[data-blast-ui] .mover .move { flex: none; }
+[data-blast-ui] .mover .move, .period { flex: none; }
+.period { color: var(--muted); font-weight: 500; }
 @media (width <= 23.5rem) {
   [data-blast-ui] .quiet { gap: .25rem; }
   [data-blast-ui] .quiet .mover { font-size: .75rem; }

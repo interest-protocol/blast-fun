@@ -336,8 +336,8 @@ test("the right column per step: how it appears, the Summary and Continue, the p
 test("UI-20: Review says publishing is off and keeps Publish disabled (OA-13); nothing is sent", () => {
   const html = view(ready({ draft: filledSample(), step: "review" }));
   assert.match(html, /role="status">Publishing opens once the presale contract is live on Sui mainnet\. Your draft is saved, so you can publish it from here then\.<\/p>/);
-  const publish = html.match(/<button[^>]*cr-publish-btn[^>]*>Publish presale<\/button>/)?.[0] ?? "";
-  for (const attribute of [/aria-describedby="[^"]+-off"/, /data-ui-variant="primary"/, /disabled=""/, /aria-disabled="true"/]) assert.match(publish, attribute);
+  const publish = html.match(/<button[^>]*>Publish presale<\/button>/)?.[0] ?? "";
+  for (const attribute of [/aria-describedby="[^"]+-off"/, /class="k-btn[^"]* pri/, /disabled=""/, /aria-disabled="true"/]) assert.match(publish, attribute);
   assert.doesNotMatch(html, /cr-warn|can’t change/, "the lock fact rides the money sentence, which waits until Publish can be pressed");
   // An empty optional row stays blank: no filler rendered as data.
   assert.match(html, /<dt>Links<\/dt><dd class="num"><\/dd>/);
@@ -368,7 +368,7 @@ test("UI-20: the form and right column stay visible for every session state but 
   const loading = view(ready({ phase: "loading" }));
   assert.match(loading, /<fieldset[^>]*aria-busy="true"[^>]*disabled=""[^>]*inert=""/);
   assert.deepEqual([...loading.matchAll(/data-sec="([a-z]+)"/g)].map((match) => match[1]), ["token"]);
-  assert.match(loading, /disabled="" aria-disabled="true" aria-busy="true"><span aria-label="Loading your draft"[^>]*role="status">/);
+  assert.match(loading, /<button(?=[^>]*disabled="")(?=[^>]*aria-busy="true")[^>]*><span aria-label="Loading your draft"[^>]*role="status">/);
   assert.doesNotMatch(view(ready()), /<fieldset[^>]*disabled/);
   const visitor = view(ready({ phase: "visitor", step: "raise" }));
   assert.ok(visitor.includes("data-sec="));
@@ -452,7 +452,7 @@ test("UI-20: the creator's own fee row shows the Blast wallet, else Slush, else 
 
 
 test("Publish is disabled for incomplete drafts, and Review has one fixed-terms sentence and no checkbox", () => {
-  const button = (html: string) => html.match(/<button[^>]*cr-publish-btn[^>]*>/)?.[0] ?? "";
+  const button = (html: string) => html.match(/<button[^>]*>(?=Publish presale)/)?.[0] ?? "";
   const open = { publish: { available: true } as const };
   const pending = aside(ready({ ...open, step: "review" }));
   assert.match(button(pending), /disabled=""/);
@@ -476,7 +476,7 @@ test("each width shows exactly one primary action and one reason line", () => {
   const hide = create.search(/@media \(min-width: 1220px\) \{ :global\(\[data-blast-ui\]\) :is\(\.cr-aside-inline, \.cr-aside-action\) \{ display: none; \} \}/);
   assert.ok(hide > create.indexOf(":global([data-blast-ui]) .cr-actions { display: flex;"), "the hide follows the action row's display: flex, so it wins the cascade");
   assert.match(shell.match(/@media \(max-width: 1219px\) \{[\s\S]*?\n\}/)?.[0] ?? "", /\n\s*\.aside \{ display: none; \}/);
-  const primary = (html: string) => html.match(/data-ui-variant="primary"/g)?.length ?? 0;
+  const primary = (html: string) => html.match(/class="k-btn[^"]* pri\b/g)?.length ?? 0;
   const reasons = (html: string) => html.match(/to publish\.<\/p>/g)?.length ?? 0;
   const blocked = ready({ publish: { available: true }, step: "review" });
   const rail = aside(blocked);
@@ -493,7 +493,7 @@ test("each width shows exactly one primary action and one reason line", () => {
   // Narrow: the page's action row alone.
   assert.equal(primary(row), 1);
   assert.equal(reasons(row), 1);
-  assert.match(row, /aria-describedby="([^"]+-checks)"[^>]*cr-publish-btn[^>]*>[^<]*<\/button><p class="[^"]*cr-note[^"]*" id="\1" role="status">/, "the reason sits under the button");
+  assert.match(row, /aria-describedby="([^"]+-checks)"[^>]*>[^<]*<\/button><p class="[^"]*cr-note[^"]*" id="\1" role="status">/, "the reason sits under the button");
 });
 
 test("the review's coin rows show a long name and ticker in full: the ticker breaks only when it cannot fit, nothing is cut to an ellipsis", () => {
@@ -547,11 +547,9 @@ test("a recipient's wallet label gains \" wallet\" only when it doesn't already 
 });
 
 test("disabled words, the current step and the switch's off edge stay readable", () => {
-  const ui = readFileSync(new URL("../../blast-ui/blast-ui.css", import.meta.url), "utf8");
   const controls = readFileSync(new URL("../../blast-ui/Controls.module.css", import.meta.url), "utf8");
   const create = readFileSync(new URL("./create.module.css", import.meta.url), "utf8");
   // Muted on the track: 4.77:1 light, 5.85:1 dark; faint was 2.18:1 and 2.81:1.
-  assert.match(ui, /\.btn-primary\[disabled\] \{ background: var\(--track\); color: var\(--muted\);/);
   assert.match(controls, /\.button:disabled \{ background:var\(--track\); color:var\(--muted\);/);
   // The current step is ink with the page colour inside and no edge, never pink.
   assert.match(create, /\[data-active="true"\] \.cr-launch-step-icon \{ background: var\(--ink\); color: var\(--bg\); border-color: transparent; \}/);
@@ -679,7 +677,7 @@ const SUI_PRICE = { usd_price: "3.42", as_of_ms: NOW - 60_000 };
 
 test("R3-42-AC-1: the Raise card's first field is Raised in, a button naming the coin, with the gate's help line for each coin", () => {
   const usdc = view(ready({ draft: filledSample(), quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE], step: "raise" }));
-  assert.match(usdc, /<button aria-haspopup="dialog" aria-label="Raised in USDC\. Change"[^>]*data-cr-quote="" data-f="quote_type"[^>]*data-ui-disclosure=""[^>]*class="[^"]*cr-quote[^"]*"[^>]*>/);
+  assert.match(usdc, /<button aria-haspopup="dialog" aria-label="Raised in USDC\. Change"[^>]*data-cr-quote="" data-f="quote_type"[^>]*class="[^"]*cr-quote[^"]*"[^>]*data-ui-disclosure=""[^>]*>/);
   assert.match(words(usdc), /Raised in USDC Buyers paying in SUI are swapped to USDC for them\./);
   const sui = view(ready({ draft: { ...filledSample(), quote_type: CREATE_SUI_QUOTE_TYPE, target: 120_000, wallet_cap: 7_300, min_commitment: 3, max_wallets: 40_000 }, quotes: [CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE], step: "raise" }));
   assert.match(sui, /aria-label="Raised in SUI\. Change"/);

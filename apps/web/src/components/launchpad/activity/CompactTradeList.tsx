@@ -14,7 +14,7 @@ import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.t
 import { RECENT_TRADES_LIMIT, type SellReturn as SellResult, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { atomsGrouped, NO_VALUE } from "@blast/core/web/format.ts";
 import type { Exact } from "@blast/core/web/exact-amount.ts";
-import { IconButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -77,12 +77,12 @@ function TraderAvatar({ profile, wallet, compact, tags }: Readonly<{ profile: Tr
   const explorer = useWalletExplorer(profile ? null : wallet);
   const corner = tags && <ConceptCorner concepts={tags} />;
   if (profile) {
-    return <IconButtonLink size="touch" className={styles.traderFace} href={profilePagePath(profile.callsign)} aria-label={`View @${profile.callsign}’s Blast profile`}>
+    return <IconButtonLink size="lg" className={styles.traderFace} href={profilePagePath(profile.callsign)} aria-label={`View @${profile.callsign}’s Blast profile`}>
       <span className={styles.faceTag}><AvatarBall name={profile.callsign} src={profile.avatarUrl} tone={buyerTone(profile.callsign)} size={compact ? "xs" : "sm"} decorative />{corner}</span>
     </IconButtonLink>;
   }
   if (!explorer) return <span className={styles.defaultAvatar} role="img" aria-label="Wallet trader"><span className={styles.faceTag}><UserIcon />{corner}</span></span>;
-  return <IconButtonLink size="touch" className={styles.traderFace} href={explorer.url} rel="noopener noreferrer" target="_blank" aria-label={explorer.label} title={explorer.label}>
+  return <IconButtonLink size="lg" className={styles.traderFace} href={explorer.url} rel="noopener noreferrer" target="_blank" aria-label={explorer.label} title={explorer.label}>
     <span className={styles.faceTag}>{compact ? <WalletIcon /> : <span className={styles.walletFace}><UserIcon /></span>}{corner}</span>
   </IconButtonLink>;
 }

@@ -50,7 +50,7 @@ test("phone Home keeps a focused Retry through failure and removes it on success
     await act(async () => retry.click());
     assert.equal(attempts, 2, "the busy action does not start another read");
     await act(async () => secondRead.reject(Error("still offline")));
-    await waitFor(() => retry.getAttribute("aria-busy") === "false", "the failed retry to become actionable", 1_000);
+    await waitFor(() => retry.getAttribute("aria-busy") === null, "the failed retry to become actionable", 1_000);
     assert.equal(document.activeElement, retry);
     assert.equal(retry.getAttribute("aria-label"), "Retry Trending");
     await act(async () => retry.click());

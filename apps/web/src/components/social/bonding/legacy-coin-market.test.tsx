@@ -893,12 +893,16 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   assert.equal(retained.getAttribute("data-timing-as-of"), String(home.as_of.timestamp_ms));
 });
 
-test("tracked listings have a holder map without a V1 graduation badge", async (t) => {
+test("coins with counted holders have a list and a map, and the others no Holders tab", async (t) => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
-  t.mock.method(globalThis, "fetch", async () => Response.json({}, { status: 404 }));
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    asked.push(String(input));
+    return Response.json({}, { status: 404 });
+  });
   const ecosystem = INDEXED_POOL_COINS.find((coin) => coin.category !== "Legacy")!;
   const faith = INDEXED_POOL_COINS.find((coin) => coin.symbol === "FAITH")!;
   const screens = [
@@ -908,16 +912,22 @@ test("tracked listings have a holder map without a V1 graduation badge", async (
   ] as const;
   const seen = [];
   for (const [kind, screen] of screens) {
+    asked.length = 0;
     const client = createTestQueryClient();
     const container = document.createElement("div");
     const root = createRoot(container);
     await act(async () => root.render(withQueryClient(client, screen)));
     assert.equal(container.querySelector("[data-page-return]"), null);
     seen.push([kind, /Graduated/.test(container.textContent ?? "")]);
-    const holders = container.querySelector<HTMLButtonElement>('[role="tab"][id$="-holders"]')!;
-    await act(async () => holders.click());
-    const views = container.querySelector('[aria-label="Holders view"]');
-    assert.equal(views?.textContent ?? null, kind === "ecosystem" ? null : "ListMap");
+    const holders = container.querySelector<HTMLButtonElement>('[role="tab"][id$="-holders"]');
+    if (kind === "ecosystem") {
+      assert.equal(holders, null, "an uncounted coin never says it has no holders");
+      assert.equal(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Trades");
+      assert.deepEqual(asked.filter((url) => url.includes("/vesting")), [], "vestings wait for their own tab");
+    } else {
+      await act(async () => holders!.click());
+      assert.equal(container.querySelector('[aria-label="Holders view"]')?.textContent, "ListMap");
+    }
     await act(async () => root.unmount());
     client.clear();
   }
@@ -979,7 +989,8 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   const dom = installTestDom();
   installNoopCanvas(dom);
   const { document, window } = dom;
-  const { act } = await import("react");
+  const { act, useContext } = await import("react");
+  const { CoinPageRanges } = await import("#web/components/blast-ui/blocks/coin/coin-returns.ts");
   const { createRoot } = await import("react-dom/client");
   const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
   const { PoolChart } = await import("../coins/PoolChart.tsx");
@@ -1023,6 +1034,9 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
     presale_id: null, coin_type: SUI_COIN_TYPE, tier: "5m", from_ms: 0, points: [],
     price_usd: "2", price_as_of_ms: now, price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
   }));
+  function Returns() {
+    return <i data-day-return={useContext(CoinPageRanges)?.["24h"]} />;
+  }
   const container = document.createElement("div");
   const root = createRoot(container);
   t.after(async () => {
@@ -1032,7 +1046,7 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
     client.clear();
   });
   await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} trade={null} chart={
-    <PoolChart poolKey={coin.poolKey} symbol={coin.symbol} decimals={coin.decimals} initialControls={DEFAULT_CHART_CONTROLS} />
+    <><PoolChart poolKey={coin.poolKey} symbol={coin.symbol} decimals={coin.decimals} initialControls={DEFAULT_CHART_CONTROLS} /><Returns /></>
   } />)));
   // While Home's read is on its way, the launch date's place is held at its size: the type beside it stays put.
   const held = () => [...container.querySelectorAll('[aria-hidden="true"]')].find((node) => /Created/.test(node.textContent ?? ""));
@@ -1057,4 +1071,10 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   // "V1" is how Blast built the coin, not something a trader decides on.
   assert.doesNotMatch(container.textContent ?? "", /\bV1\b/);
   assert.doesNotMatch(container.textContent ?? "", /—/);
+  // An older coin we started to record today: the move stays, without a day it does not cover.
+  const { queryKey } = coinsByIdsQuery([coin.coinType], "24h", undefined, "row");
+  await act(async () => { client.setQueryData(queryKey, (read) => read && { ...read, coins: read.coins.map((row) => ({ ...row, change_24h_from_ms: now - 3 * 3_600_000 })) }); });
+  await waitFor(() => /% 3h price$/.test(change()?.textContent ?? ""), "the three hours the move covers");
+  assert.equal(daily?.textContent, "1D");
+  assert.ok(container.querySelector("[data-day-return]"), "the coin's own tab among the recent coins keeps the move");
 });

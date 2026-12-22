@@ -1,11 +1,8 @@
 "use client";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useCallback, useRef, type ReactNode } from "react";
 
-import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useToast, type ToastOptions } from "#web/components/blast-ui/Toasts.tsx";
@@ -53,11 +50,6 @@ export function ClaimButton({ claims, target, keepVisible = false, ...props }: C
   return <ClaimAction {...props} claims={claims} disabled={props.disabled || !supported} target={target} view={view} />;
 }
 
-function rewardButtonClass(small: boolean, quiet: boolean) {
-  if (small) return actionClasses.smallPrimary;
-  return quiet ? actionClasses.wideQuiet : actionClasses.widePrimary;
-}
-
 type ClaimActionProps = Omit<ClaimButtonProps, "keepVisible"> & Readonly<{ view: ClaimView }>;
 
 function claimControl({ view, target, label, ariaLabel, describedBy, disabled = false, claims }: ClaimActionProps) {
@@ -78,26 +70,22 @@ function claimControl({ view, target, label, ariaLabel, describedBy, disabled = 
   return { busy, done, inactive, progress, progressLabel, action };
 }
 
+/** In a row it is small, beside figures it is quiet, and the page's one action is large. */
+function claimSize(small: boolean, quiet: boolean) {
+  if (small) return "xs";
+  return quiet ? "lg" : "xl";
+}
+
 function ClaimAction(props: ClaimActionProps) {
-  const { target, label, small = false, quiet = false, leadingIcon, view } = props;
+  const { label, small = false, quiet = false, leadingIcon, view } = props;
   const { busy, done, inactive, progress, progressLabel, action } = claimControl(props);
   return (
     <>
-      {target.kind === "claim_creator_caps" ? (
-        <KitButton {...action} size="lg" block={!small} variant={quiet ? "default" : "primary"}
-          loading={busy} loadingLabel={progressLabel}>
-          {done ? progress : label}
-        </KitButton>
-      ) : (
-        <ButtonBase
-          aria-busy={busy || undefined}
-          aria-disabled={inactive || undefined}
-          className={rewardButtonClass(small, quiet)}
-          {...action}
-        >
-          <LoadingIndicator label={progressLabel} loading={busy}>{done ? progress : <>{leadingIcon}{label}</>}</LoadingIndicator>
-        </ButtonBase>
-      )}
+      <KitButton {...action} aria-disabled={inactive} block={!small} icon={busy || done ? undefined : leadingIcon}
+        loading={busy} loadingLabel={progressLabel} size={claimSize(small, quiet)}
+        variant={quiet && !small ? "default" : "primary"} wrap={!small}>
+        {done ? progress : label}
+      </KitButton>
       {!small && <ClaimFeedback view={view} />}
     </>
   );

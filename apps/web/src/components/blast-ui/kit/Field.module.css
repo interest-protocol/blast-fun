@@ -146,3 +146,11 @@
   [data-blast-ui] .toolbar.toolbar { min-height: 44px; }
   [data-blast-ui] .toolbar.toolbar input { font-size: max(1rem, 16px); }
 }
+
+/* A field in a phone form: the phone's one control fill, 44px to a finger. Wider screens keep the kit's look. */
+@media (max-width: 760px) {
+  [data-blast-ui] .phone.phone { background: var(--home-control); }
+}
+@media (max-width: 760px) and (pointer: coarse) {
+  [data-blast-ui] .phone.phone { min-height: 44px; }
+}

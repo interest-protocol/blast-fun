@@ -24,25 +24,6 @@
 [data-blast-ui] .control:global(.hm-view) > button > svg { width: 1rem; height: 1rem; }
 [data-blast-ui] .control.control > :global(.k-thumb) { transition: transform var(--toolbar-motion); }
 
-/* Phone Home: every filter and switch rests on one flat fill and is chosen on one lighter fill, the
-   same two the floating bars use. A chosen filter stays level with the one beside it. */
-[data-blast-ui] [data-phone-home] :is(.control.control, .filter.filter) {
-  background: var(--home-control);
-  box-shadow: inset 0 0 0 1px var(--seg-edge);
-  border-radius: var(--rd-toolbar);
-}
-[data-blast-ui] [data-phone-home] .filter.filter[aria-pressed=true] {
-  background: var(--home-control-on);
-  box-shadow: inset 0 0 0 1px var(--hair-2);
-  color: var(--ink);
-  transform: none;
-}
-[data-blast-ui] [data-phone-home] .control.control > :global(.k-thumb) {
-  background: var(--home-control-on);
-  box-shadow: none;
-  border-radius: var(--rd-s);
-}
-
 /* The kit's line and text variants can load last on a direct route visit.
    Keep the toolbar surface on enabled buttons and links in either order. */
 [data-blast-ui] .action:global(.k-btn):not(:disabled, [aria-disabled=true]),
@@ -52,6 +33,11 @@
     0 0.5625rem 1.125rem -0.625rem var(--board-shadow-80));
   color: var(--ink);
   border-radius: var(--rd-m);
+}
+/* An unready button keeps the kit's quiet words and edge in either order. */
+[data-blast-ui] .action:global(.k-btn):is(:disabled, [aria-disabled=true]) {
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--seg-edge);
 }
 [data-blast-ui] select.action { cursor: pointer; font-weight: 550; }
 [data-blast-ui] select.action option { background: var(--card); color: var(--ink); }
@@ -129,6 +115,30 @@
 [data-blast-ui] :is(.filter, .action):not(:disabled, [aria-disabled=true]):active {
   transform: var(--toolbar-press, none);
   transition-duration: var(--toolbar-press-time, 0s);
+}
+/* Phones: every filter, switch and quiet button rests on one flat fill and is chosen on one lighter fill, the
+   same two the floating bars use. A chosen filter stays level with the one beside it. */
+@media (max-width: 760px) {
+  [data-blast-ui] .control.control,
+  [data-blast-ui] .filter.filter,
+  [data-blast-ui] .action.action,
+  [data-blast-ui] .action:global(.k-btn):not(:disabled, [aria-disabled=true]) {
+    background: var(--home-control);
+    box-shadow: inset 0 0 0 1px var(--seg-edge);
+  }
+  [data-blast-ui] [data-phone-home] :is(.control.control, .filter.filter) { border-radius: var(--rd-toolbar); }
+  [data-blast-ui] .filter.filter[aria-pressed=true],
+  [data-blast-ui] .action.action[aria-expanded=true] {
+    background: var(--home-control-on);
+    box-shadow: inset 0 0 0 1px var(--hair-2);
+    color: var(--ink);
+    transform: none;
+  }
+  [data-blast-ui] .control.control > :global(.k-thumb) {
+    background: var(--home-control-on);
+    box-shadow: none;
+    border-radius: var(--rd-s);
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   :global(html:not([data-blast-motion="Off"])) .action,

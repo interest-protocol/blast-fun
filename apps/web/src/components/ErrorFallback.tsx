@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import styles from "./ErrorFallback.module.css";
 
@@ -16,8 +16,8 @@ export function ErrorFallback({ error, retry }: ErrorFallbackProps) {
       role="alert"
       title="This page could not load"
       action={<>
-        <Button variant="primary" onClick={retry} type="button">Try again</Button>
-        <ButtonLink variant="secondary" href="/">Back to Home</ButtonLink>
+        <KitButton variant="primary" onClick={retry}>Try again</KitButton>
+        <KitButtonLink href="/">Back to Home</KitButtonLink>
       </>}
     >
       Your saved drafts are still available.

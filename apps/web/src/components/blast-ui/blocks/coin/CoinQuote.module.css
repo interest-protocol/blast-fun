@@ -2,7 +2,7 @@
   display: grid;
   gap: var(--blast-space-1);
   margin: 0;
-  padding: 0 var(--blast-space-3);
+  padding: 0 var(--ticket-inset, var(--blast-space-3));
   font-size: .8125rem;
   line-height: 1.25rem;
 }
@@ -35,10 +35,12 @@
 .summary { display: flex; align-items: center; min-block-size: 2.75rem; }
 .summary .toggle { --control-height: 2.75rem; flex: 1; min-block-size: 2.75rem; color: var(--muted); font-size: .8125rem; }
 .summary:not([data-alert]) { padding-inline: var(--blast-space-1); }
+/* A phone's words start on the sheet's own edge; the press keeps its room outside it. */
+@media (max-width: 760px) { .summary.summary:not([data-alert]) { padding-inline: 0; margin-inline: calc(-1 * var(--blast-space-2)); } }
 .summary[data-alert] .toggle { flex: 0 0 2.75rem; padding-inline: var(--blast-space-2); }
 .summary[data-alert] > :first-child { flex: 1; min-inline-size: 0; }
 
 .details .facts { padding-block: var(--disclosure-gap) var(--blast-space-2); }
 
 /* Max slippage and its choices on one line, inset like the rows. */
-.settings { display: flex; align-items: center; justify-content: space-between; gap: var(--blast-space-2); padding: 0 var(--blast-space-3) var(--blast-space-2); font-size: .8125rem; color: var(--muted); }
+.settings { display: flex; align-items: center; justify-content: space-between; gap: var(--blast-space-2); padding: 0 var(--ticket-inset, var(--blast-space-3)) var(--blast-space-2); font-size: .8125rem; color: var(--muted); }

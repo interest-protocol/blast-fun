@@ -1,6 +1,7 @@
 import type { SaleRaise } from "../sale-raise.ts";
 import type { RecentHolderChange } from "../holder-count-text.ts";
 
+import type { Move } from "../../../kit/Delta.tsx";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { TileTone } from "../../../kit/Tile.tsx";
 import type { CoinActivityView } from "../CoinActivity.tsx";
@@ -29,7 +30,7 @@ export type PhoneCoin = Readonly<{
   holders?: number | null;
   holderChange?: RecentHolderChange;
   /** The 24-hour change as shown ("+1.8%", "−6.0%"). */
-  change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
+  change: Move | null;
   /** How long ago it launched, short ("2m", "1h", "3d"). */
   age: string | null;
   /**
@@ -51,6 +52,7 @@ export type PhoneCoin = Readonly<{
   /** Market caps over the card's window, oldest first, the last one now. */
   spark?: readonly number[];
   sparkPeriod?: DesktopCoin["sparkPeriod"];
+  sparkSpan?: DesktopCoin["sparkSpan"];
   /** The line's colour: the change's when both cover one window, neutral over another window. */
   sparkTrend?: "up" | "down" | "flat";
   /** Who launched it, as a handle, callsign, or short wallet address. */

@@ -45,7 +45,7 @@ test("presale payments can select each zero-balance preferred coin without enabl
     assert.match(container.querySelector(".balance")?.textContent ?? "", /Balance 0/);
     const amount = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
     await act(async () => { setInputValue(amount, "10"); amount.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
-    assert.equal(container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')?.disabled, true);
+    assert.equal(container.querySelector<HTMLButtonElement>('.k-btn.pri')?.disabled, true);
   }
 });
 
@@ -55,7 +55,7 @@ test("wallet setup guidance requires a settled signed-in session without hiding 
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
   const render = async (signedIn: boolean, sessionPending = false, blockers: CommitPanelProps["blockers"] = ["wallet_missing"]) => { await act(async () => root.render(withQueryClient(client,
     <SocialViewerProvider signedIn={signedIn} sessionPending={sessionPending} callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} draft={{ coinType: TSUI.coinType, amount: "10", why: "" }} blockers={blockers} compact purchase /></SocialViewerProvider>))); await settle(); };
-  const primary = () => container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')!;
+  const primary = () => container.querySelector<HTMLButtonElement>('.k-btn.pri')!;
   const amount = () => container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
   await render(false);
   assert.equal(amount().value, "10");
@@ -95,7 +95,7 @@ test("featured purchase uses the existing allocation and commit checks with term
   await act(async () => root.render(withQueryClient(client,
     <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} compact purchase onBlast={async (input) => { submitted = input; return { ok: true }; }} /></SocialViewerProvider>)));
   const amount = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
-  const action = container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')!;
+  const action = container.querySelector<HTMLButtonElement>('.k-btn.pri')!;
   assert.equal(amount.value, "");
   assert.equal(action.disabled, true);
   assert.match(container.textContent!, /Estimated allocation.*Allocation details.*Add a message/s);
@@ -150,7 +150,7 @@ test("every payment selector opens the shared modal and remains honest about una
   assert.match(container.querySelector('.amtTop [role="status"]')?.textContent ?? "", /Coins unavailable\. Refresh\./);
   assert.doesNotMatch(container.textContent!, /swap route/);
   await render({ active: false });
-  assert.equal(container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')?.disabled, true, "a dismissing modal cannot submit");
+  assert.equal(container.querySelector<HTMLButtonElement>('.k-btn.pri')?.disabled, true, "a dismissing modal cannot submit");
   await render({ purchase: true });
   assert.equal(container.querySelector("select"), null, "inline Buy uses the same single-coin control");
   assert.doesNotMatch(container.textContent!, /You’re buying an allocation/);
@@ -182,7 +182,7 @@ test("presets, Max, decimal precision, estimates and empty/minimum safeguards su
     <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} /></SocialViewerProvider>)));
   await settle();
   const input = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
-  const primary = () => container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')!;
+  const primary = () => container.querySelector<HTMLButtonElement>('.k-btn.pri')!;
   const type = (value: string) => act(async () => { setInputValue(input, value); input.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   assert.equal(input.value, ""); assert.equal(primary().disabled, true);
   const presets = [...container.querySelectorAll<HTMLButtonElement>('.presets button')];
@@ -267,7 +267,7 @@ test("Max pays the exact spendable SUI for the current fee mode and requires sig
   const field = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
   await act(async () => { setInputValue(field, "25.123456790"); field.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   assert.equal(field.getAttribute("aria-invalid"), "true", "one atom above the exact balance is insufficient");
-  assert.equal(container.querySelector('[data-ui-variant="primary"]')?.textContent, "Add SUI");
+  assert.equal(container.querySelector('.k-btn.pri')?.textContent, "Add SUI");
 });
 
 test("an invalid restored message opens its modal and keeps purchase disabled", async (t) => {
@@ -281,7 +281,7 @@ test("an invalid restored message opens its modal and keeps purchase disabled", 
   assert.match(container.querySelector('[role="dialog"]')!.textContent!, /Add a message/);
   assert.equal(container.querySelectorAll("details:not(.balance)").length, 0);
   assert.equal(message.getAttribute("aria-invalid"), "true");
-  assert.equal(container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')?.disabled, true);
+  assert.equal(container.querySelector<HTMLButtonElement>('.k-btn.pri')?.disabled, true);
 });
 
 test("a hundred payment coins use a searchable picker and preserve the chosen coin", async (t) => {

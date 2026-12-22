@@ -2,7 +2,7 @@ import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import type { KitExample } from "./catalog/example.ts";
 import { CheckIcon, PlusIcon, SwapIcon } from "./icons.tsx";
 import styles from "./KitButton.example.module.css";
-import { KitButton, KitButtonLink } from "./KitButton.tsx";
+import { KitButton, KitButtonLink, KitReloadLink } from "./KitButton.tsx";
 
 const examples: KitExample[] = [
   {
@@ -47,6 +47,13 @@ const examples: KitExample[] = [
         </KitButton>
       </div>
     ),
+  },
+  {
+    id: "kitbutton-reload",
+    title: "Load a page that failed again",
+    frame: "both",
+    height: 80,
+    render: () => <div className={styles.row}><KitReloadLink href="/dev/ui">Try again</KitReloadLink></div>,
   },
   {
     id: "kitbutton-variants",

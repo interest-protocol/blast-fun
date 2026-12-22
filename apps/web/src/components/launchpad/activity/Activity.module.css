@@ -170,13 +170,14 @@
  * A round target; on a mouse, hover rings the face in ink instead of the square
  * control fill, and the press snaps in through the shared control.
  */
-.trader .traderFace { --control-radius: 50%; --control-hover: transparent; }
+/* The face is the button: its ring shows on hover, never a square behind it. */
+[data-blast-ui] .trader .traderFace.traderFace { --ic: 1rem; border-radius: 50%; }
+.trader .traderFace::before { content: none; }
 .traderFace > * { outline: .125rem solid transparent; outline-offset: .125rem; border-radius: 50%; transition: outline-color var(--t1) var(--ease-std); }
 @media (hover: hover) and (pointer: fine) {
   .traderFace:hover > * { outline-color: var(--ink); }
 }
-.walletFace { display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; background: var(--raised); color: var(--muted); }
-.walletFace svg { inline-size: 1.25rem; block-size: 1.25rem; }
+.walletFace { --ic: 1.25rem; display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; background: var(--raised); color: var(--muted); }
 .traderWallet { display: flex; align-items: center; justify-content: space-between; gap: .25rem; min-width: 0; }
 
 .walletIcons {
@@ -324,8 +325,8 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
 .tradeIdentity :is(a, button) { pointer-events: auto; }
 .tradeIdentity .traderFace { flex: none; }
 @container (min-width: 33rem) { .tradeIdentity { justify-self: stretch; } }
-.tradeWallet { display: grid; grid-template-columns: minmax(0, auto) auto; justify-content: start; align-items: center; min-inline-size: 0; gap: .25rem; }
-.tradeWallet .traderCopy { justify-self: start; text-align: start; color: inherit; flex-direction: row-reverse; }
+.tradeWallet { --address-ink: currentcolor; display: grid; grid-template-columns: minmax(0, auto) auto; justify-content: start; align-items: center; min-inline-size: 0; gap: .25rem; }
+.tradeWallet .traderCopy { justify-self: start; text-align: start; flex-direction: row-reverse; }
 .traderCopy > span:last-child { min-inline-size: 0; }
 .traderCopy > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tradeBadges {
@@ -482,12 +483,9 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
   .tradeViewport[data-market-table] .tradeRow:not(:has(> a:not(.tradeAge))) {
     grid-template-columns: 2.75rem minmax(0, 1fr) 2.875rem 2.75rem 1.25rem 0;
   }
-  .tradeWallet { grid-area: 1 / 2; align-self: center; grid-template-columns: minmax(0, 1fr) auto; }
+  .tradeWallet { --address-inset: .25rem; --address-outset: 0; grid-area: 1 / 2; align-self: center; grid-template-columns: minmax(0, 1fr) auto; }
   .tradeViewport[data-market-table] .tradeWallet .traderCopy {
-    --control-pad-start: .25rem;
-    --control-pad-end: .25rem;
     font-size: .9375rem;
-    margin-inline: 0;
     justify-self: start;
     max-inline-size: 100%;
     justify-content: flex-end;

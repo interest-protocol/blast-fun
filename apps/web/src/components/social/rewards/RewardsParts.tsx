@@ -6,7 +6,7 @@ import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import { rewardsHeadline } from "./rewards-headline.ts";
 
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -16,7 +16,7 @@ import { PayoutSkeleton } from "./RewardsSkeleton";
 export { RewardsSkeleton } from "./RewardsSkeleton";
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { EXPLORER_NAMES, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
@@ -264,9 +264,9 @@ function RoundsList({
     return (
       <div role="alert">
         <p className={styles.panelNote}>{rounds.errorMessage ?? diagnosticMessage("Its rounds couldn’t load. Try again.")}</p>
-        <Button className={styles.more} onClick={rounds.retry} size="sm">
+        <KitButton className={styles.more} onClick={rounds.retry} size="xs">
           Try again
-        </Button>
+        </KitButton>
       </div>
     );
   }
@@ -291,7 +291,7 @@ function RoundsList({
       {rounds.pageError ? (
         <div role="alert">
           <p className={styles.panelNote}>More payouts couldn’t load.</p>
-          <Button className={styles.more} onClick={loadMore} size="sm">Try again</Button>
+          <KitButton className={styles.more} onClick={loadMore} size="xs">Try again</KitButton>
         </div>
       ) : rounds.status === "ready" && rounds.more ? (
         <KitButton className={styles.more} loading={rounds.loadingMore} loadingLabel="Loading more payouts" onClick={rounds.loadingMore ? undefined : loadMore} size="sm" variant="line">
@@ -417,7 +417,7 @@ export function SummaryFigures({
 /** No payouts yet (the gate's `rwEmptyHTML`). */
 export function RewardsEmpty() {
   return (
-    <EmptyState action={<Link className="btn btn-line" href={HOME_PATH}>Browse coins</Link>} icon={<BoltIcon />} title="No rewards yet" />
+    <EmptyState action={<KitButtonLink href={HOME_PATH}>Browse coins</KitButtonLink>} icon={<BoltIcon />} title="No rewards yet" />
   );
 }
 
@@ -428,7 +428,7 @@ export function RewardsFailed({
   message,
 }: Readonly<{ onRetry: () => void; card?: boolean; message?: string }>) {
   return (
-    <EmptyState action={<Button onClick={onRetry}>Try again</Button>} framed={card} role="alert" title="Couldn’t load your rewards">
+    <EmptyState action={<KitButton onClick={onRetry}>Try again</KitButton>} framed={card} role="alert" title="Couldn’t load your rewards">
       {message ?? diagnosticMessage("Your payouts are safe in your wallet. This page could not read them right now. Try again.")}
     </EmptyState>
   );

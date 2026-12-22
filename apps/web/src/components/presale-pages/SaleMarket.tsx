@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
@@ -454,7 +454,7 @@ function SaleHolders({ coin, liquidity, loading, failed, summary, onRetry }: Rea
   summary: boolean;
   onRetry: () => void;
 }>) {
-  const retry = <Button onClick={onRetry} size="sm" variant="ghost">Retry market data</Button>;
+  const retry = <KitButton onClick={onRetry} size="xs" variant="text">Retry market data</KitButton>;
   const table = coin ? <HolderTable key={coin.coin_type} coin={coin} /> : null;
   return <>
     {coin ? (

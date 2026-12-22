@@ -120,7 +120,7 @@ async function settle(ms = 10) {
 
 const buttons = (root: TestElement) => [...root.querySelectorAll("button")] as unknown as TestElement[];
 const button = (root: TestElement, label: RegExp) => buttons(root).find((element) => label.test(element.textContent ?? ""));
-const primary = (root: TestElement) => root.querySelector<HTMLElement>('[data-kind="commit"] [data-ui-variant="primary"]') as TestElement | null;
+const primary = (root: TestElement) => root.querySelector<HTMLElement>('[data-kind="commit"] .k-btn.pri') as TestElement | null;
 
 /** Types an amount into the commit box, as a person does (the dollar rungs became 25%/50%/75%/Max of the balance). */
 async function typeCommit(root: TestElement, value: string) {

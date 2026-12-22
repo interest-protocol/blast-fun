@@ -4,7 +4,8 @@ import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
-import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -220,7 +221,7 @@ function SearchFeedback({ answer, groups, raw, peopleOnly, coinOnly, clear }: Re
   </EmptyState>;
   const title = peopleOnly ? groups.length === 0 && "No matching traders" : searchEmptyTitle(raw, answer, groups, coinOnly);
   if (!title) return null;
-  return <EmptyState icon={<SearchIcon />} role="status" title={title} action={<Button onClick={clear}>Start over</Button>}>
+  return <EmptyState icon={<SearchIcon />} role="status" title={title} action={<KitButton onClick={clear}>Start over</KitButton>}>
     {peopleOnly ? "Try a name or @handle." : coinOnly ? "Check the coin type or try its ticker." : "Try a shorter name or a ticker."}
   </EmptyState>;
 }
@@ -513,7 +514,7 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
         <SearchPendingStatus hasResults={groups.length > 0} loading={loading} openingCoin={openingCoin} />
         {answered ? <SearchFeedback answer={answer} groups={groups} raw={raw} peopleOnly={peopleOnly} coinOnly={coinOnly} clear={() => fill("")} /> : null}
         {failed ? (
-          <EmptyState action={<Button onClick={retry} size="sm">Try again</Button>} role="alert" title="Search isn’t available right now">
+          <EmptyState action={<KitButton onClick={retry} size="xs">Try again</KitButton>} role="alert" title="Search isn’t available right now">
             {publicErrorMessage(read.error, "Try again shortly.", "service_unavailable")}
           </EmptyState>
         ) : null}

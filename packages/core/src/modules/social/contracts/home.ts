@@ -37,7 +37,8 @@ import type { FeedItemActor } from "@blast/core/modules/social/contracts/items.t
  *   `cursor=` still names a keyset page for older readers). JSON Schema
  *   `schemas/home-coins-page.schema.json`. Opt-in row figures: `dex_swaps=1`,
  *   `dex_sides=1`, `dex_hour=1`, `trader_stats=1` and, with it, `top25=1`
- *   (`HOME_TOP25_PARAM`: `trader_stats.top25_bps`).
+ *   (`HOME_TOP25_PARAM`: `trader_stats.top25_bps`), and on 5m and 6h
+ *   `window_open=1` (`HOME_WINDOW_OPEN_PARAM`: `live_inputs.open_window_usd`).
  * - `GET /api/social/home/coins?presale=…&window=`: the same items for up to
  *   `HOME_COINS_MAX_IDS` sales (the Watchlist), in the order asked, with the
  *   ids the web does not show listed under `missing`. A `presale` value may
@@ -123,6 +124,12 @@ export const HOME_TRADER_STATS_PARAM = "trader_stats";
  * client that sends this receives it. Any value but `1` is `invalid_parameter`.
  */
 export const HOME_TOP25_PARAM = "top25";
+/**
+ * On a 5m or 6h read with `live_inputs=1`, opts into `live_inputs.open_window_usd`, the price that window opened at, so
+ * the browser can say how far each live price has moved in it. Clients parse `live_inputs` strictly, so only one that
+ * sends this receives the field.
+ */
+export const HOME_WINDOW_OPEN_PARAM = "window_open";
 /**
  * Opts into `HomeCoin.curve` and `HomeCoin.graduated_ms`. A tab loaded
  * before the fields shipped rejects a field it does not know, so only a
@@ -496,6 +503,8 @@ export type HomeQuery = Readonly<{
   /** Rank markets over $1,000 in 24h volume by daily change before the volume tail. */
   dailyGainers?: true;
   minuteChange?: true;
+  /** Also read the price a 5m or 6h window opened at (`HOME_WINDOW_OPEN_PARAM`); the path carries it on those two only. */
+  windowOpen?: true;
 }>;
 /** A query for the old Home's reads (Discover, its pages): only `HOME_V1_WINDOWS`. */
 export type HomeV1Query = HomeQuery & Readonly<{ window: HomeV1Window }>;
@@ -550,6 +559,7 @@ function setTrendingParams(params: URLSearchParams, query: Partial<HomeQuery>) {
     params.set(HOME_PRESALES_PARAM, "1");
   if (query.communityOnly) params.set("community_only", "1");
   if (query.minuteChange && query.window === "1m") params.set("minute_change", "1");
+  if (query.windowOpen && (query.window === "5m" || query.window === "6h")) params.set(HOME_WINDOW_OPEN_PARAM, "1");
   if (query.window === "24h" && query.stage === "all" && query.sort === "trending") {
     if (query.dailyGainers) params.set("daily_gainers", "1");
     if (query.hideZeroTrades) params.set("hide_zero_trades", "1");

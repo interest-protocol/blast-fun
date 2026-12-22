@@ -2,7 +2,7 @@
 
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 
-import { IconButtonLink } from "./Button";
+import { IconButtonLink } from "./kit/IconButton.tsx";
 import { useDevicePrefs } from "./device-prefs.ts";
 import { COIN_POST_QUANTUM_LABEL, CoinPostQuantumMark } from "./CoinPostQuantumMark.tsx";
 import { RouteLink as Link } from "./NavigationLink.tsx";
@@ -24,7 +24,7 @@ export function CoinPostQuantumLink({ coinName, digest, size, artwork = false }:
   const open = { "aria-label": label, className: "coinPostQuantumLink", href, prefetch: false, rel: "noopener noreferrer", target: "_blank", title: action } as const;
   if (artwork) {
     return (
-      <IconButtonLink {...open} data-artwork="" size="xs" variant="ghost">
+      <IconButtonLink {...open} data-artwork="" size="xs">
         <span><CoinPostQuantumMark size={size} decorative /></span>
       </IconButtonLink>
     );

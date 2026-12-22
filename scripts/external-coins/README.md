@@ -11,7 +11,10 @@ pairs, additional quote currencies and holder indexing require separate support.
 1. Confirm the full coin type, decimals, display metadata and pool order on chain. Set
    `trackingStartedAtMs` to the first swap time on the primary pool. Set `indexFromCheckpoint`
    to the coordinated start of live indexing. The archive reads both pools from inception,
-   even if the secondary traded earlier. Keep holder coverage untracked. Only include approved
+   even if the secondary traded earlier. To list a coin without its past, set
+   `trackingStartedAtMs` to the time of checkpoint `indexFromCheckpoint` instead: the archive
+   then starts there, and there is nothing to publish. Use a past or the current checkpoint,
+   never one hours ahead, so the coin is live at once. Keep holder coverage untracked. Only include approved
    badges. A quantum badge needs the reviewed publication digest.
 2. On the operations host, use isolated worktrees based on infra main and the current dev
    Hints pin. Use the project's capacity checks and one worker. Install the locked web
@@ -71,10 +74,11 @@ cannot confirm a future fill.
 
 ```sh
 node --test scripts/external-coins.test.mjs
-npm run external-coins -- --infra "$INFRA" --snapshot "$REPLAY" --until 358390020
+npm run external-coins -- --infra "$INFRA" --snapshot "$REPLAY" --until 358390020 --coin "$POP" --coin "$QCAT"
 ```
 
-The second command is the POP and QCAT rehearsal with an operator-held JSON array of
+The second command is the POP and QCAT rehearsal, with their coin types in `$POP` and `$QCAT` and
+an operator-held JSON array of
 `[registration, normalizedTrades]` pairs at the original exclusive checkpoint.
 Keep archives and browser data out of Git. The snapshot is never accepted for publication.
 Without a snapshot the command uses the public archive. Only read-only runs reuse cached

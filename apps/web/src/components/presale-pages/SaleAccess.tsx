@@ -4,7 +4,7 @@ import type { MouseEvent, ReactNode } from "react";
 
 import { fundingState } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
@@ -128,7 +128,7 @@ export function SaleAccessContent({ access, detail, amount = true, retry, retryi
   return (
     <>
       <div className={cx("access-alert")} role="alert">{content}</div>
-      <Button className={cx(presaleSlots.accessRetry)} loading={retrying} loadingLabel="Checking the allowlist" onClick={retry} size="sm">Try again</Button>
+      <KitButton className={cx(presaleSlots.accessRetry)} loading={retrying} loadingLabel="Checking the allowlist" onClick={retry} size="xs">Try again</KitButton>
     </>
   );
 }
@@ -137,18 +137,18 @@ export function SaleAccessContent({ access, detail, amount = true, retry, retryi
 export function SignInToCheck({ primary }: Readonly<{ primary: boolean }>) {
   const gate = useSignInGate();
   return (
-    <Button
-      className={cx(primary && presaleSlots.btnBlock)}
+    <KitButton
+      block={primary}
       disabled={gate.sessionPending}
       onClick={(event: MouseEvent) => {
         gate.openSignIn(event);
         if (!event.defaultPrevented) window.location.assign(gate.signInHref);
       }}
-      size={primary ? "lg" : "sm"}
-      variant={primary ? "primary" : "secondary"}
+      size={primary ? "xl" : "xs"}
+      variant={primary ? "primary" : "default"}
     >
       Sign in to check
-    </Button>
+    </KitButton>
   );
 }
 
