@@ -1,9 +1,10 @@
 /* The Limit and DCA tickets: the market ticket's amount panel, then their own fields, then one sentence and the action. */
-/* The label and the cap now share a line; a long pair wraps instead of meeting. */
+/* The label and the cap now share a line. The cap claims one width whatever it reads, so typing a target never moves the field. */
 [data-blast-ui] .group.group { flex-flow: row wrap; align-items: baseline; justify-content: space-between; gap: var(--blast-space-1) var(--blast-space-2); }
 .group.group > :global(.k-flabel), .setting.setting > :global(.k-flabel), .wide > :global(.k-flabel) { margin: 0; }
 .now {
-  margin-inline-start: auto;
+  flex: 1 0 7.5rem;
+  text-align: end;
   font-size: .8125rem;
   line-height: 1.25rem;
   color: var(--muted);

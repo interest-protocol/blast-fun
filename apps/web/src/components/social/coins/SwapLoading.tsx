@@ -10,7 +10,7 @@ function LoadingAmount({ label, presets }: Readonly<{ label: string; presets?: R
   return <div className={styles.amt}>
     <div className={styles.amtTop}><span className={styles.lbl}>{label}</span><SkeletonText>Balance 0.00</SkeletonText></div>
     <div className={clsx(styles.amtRow, styles.loadingAmount)}><span className={styles.loadingValue}><SkeletonText>0.00</SkeletonText></span><span className={styles.loadingChip}><SkeletonText>COIN ▾</SkeletonText></span></div>
-    <div className={styles.amtFoot}><SkeletonText>≈ $0.00</SkeletonText>{presets}</div>
+    <div className={styles.amtFoot}><span><SkeletonText>≈ $0.00</SkeletonText></span>{presets}</div>
   </div>;
 }
 

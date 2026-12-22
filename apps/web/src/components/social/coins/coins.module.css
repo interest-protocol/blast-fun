@@ -175,7 +175,8 @@
 /* ---------- trade: what you put in, what you get (R3-33, the Swap board's boxes) ---------- */
 /* What you pay, the flip alone in the space between, then what you get. */
 .swapPair { display: flex; flex-direction: column; gap: 0.75rem; padding-inline: 0.25rem; }
-.swapPair .amtFoot > span { min-width: 0; overflow-wrap: anywhere; }
+.swapPair .amtFoot { flex-wrap: wrap; }
+.swapPair .amtFoot > span { flex: 1 0 5rem; min-width: 0; overflow-wrap: anywhere; }
 .flipSlot { display: flex; justify-content: center; }
 /* The flip is a chip fill on the card. */
 .swapFlip { position: relative; width: 2.25rem; height: 2.25rem; border-radius: 0.75rem; background: var(--chip); color: var(--muted); display: grid; place-items: center; pointer-events: auto; transition: transform var(--t2) var(--ease-std), scale var(--t1) var(--ease-std), background var(--t2) var(--ease-std), box-shadow var(--t2) var(--ease-std), color var(--t2) var(--ease-std); }

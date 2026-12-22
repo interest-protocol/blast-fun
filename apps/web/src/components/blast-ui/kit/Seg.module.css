@@ -64,7 +64,7 @@
 
 /* The open form's choices: no track, the thumb is the picked word's fill. The last word meets the line's edge. */
 [data-blast-ui] .seg.seg.plain {
-  --h: 36px;
+  --h: 2.25rem;
   --r: var(--rd-m);
   --pad: 0px;
   margin-inline-end: -0.5rem;

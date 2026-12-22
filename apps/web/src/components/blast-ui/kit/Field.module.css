@@ -60,10 +60,10 @@
 [data-blast-ui] .line.line { --line: var(--muted); --control-radius: 0; outline: none !important; background: none; box-shadow: none; }
 [data-blast-ui] .line.line[aria-invalid="true"] { --line: var(--down); box-shadow: 0 1px 0 var(--line); }
 [data-blast-ui] .line.line:focus-visible { box-shadow: 0 1px 0 var(--line) !important; }
-[data-blast-ui] .line.line[aria-invalid="true"]:focus-visible { box-shadow: 0 2px 0 var(--line) !important; }
+[data-blast-ui] .line.line[aria-invalid="true"]:focus-visible { box-shadow: 0 0.125rem 0 var(--line) !important; }
 @media (prefers-contrast: more) {
   [data-blast-ui] .line.line { box-shadow: 0 1px 0 var(--line); }
-  [data-blast-ui] .line.line:focus-visible { box-shadow: 0 2px 0 var(--line) !important; }
+  [data-blast-ui] .line.line:focus-visible { box-shadow: 0 0.125rem 0 var(--line) !important; }
 }
 @media (forced-colors: active) {
   [data-blast-ui] .line.line:focus-visible { outline: 0.125rem solid Highlight !important; }
@@ -77,8 +77,9 @@
   gap: 0.125rem;
   margin-inline: auto -0.5rem;
 }
-/* A dollar line too long for both sends the choices under it. */
+/* The dollars claim one width whatever they read, so a new figure never moves the choices: beside them, or under them on a narrow phone. */
 :global([data-blast-ui] .k-amt-sub):has(> .open) { flex-wrap: wrap; row-gap: 0; }
+:global([data-blast-ui] .k-amt-sub):has(> .open) > :first-child { flex: 1 0 5rem; min-block-size: 1.25rem; }
 [data-blast-ui] .open.open > button {
   min-inline-size: 2.75rem;
   height: 2.25rem;

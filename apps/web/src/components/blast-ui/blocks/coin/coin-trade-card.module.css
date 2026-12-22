@@ -72,8 +72,8 @@
 .amtVal.pending, .amtFoot .pending { color: var(--faint); }
 
 /* The dollar line and, on the pay side, the shares of the balance. It keeps its height with no dollar value. */
-.amtFoot { display: flex; align-items: center; justify-content: space-between; gap: var(--blast-space-2); min-block-size: 1.25rem; font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.amtFoot > span { min-width: 0; overflow-wrap: anywhere; }
+.amtFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--blast-space-2); min-block-size: 1.25rem; font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.amtFoot > span { flex: 1 0 5rem; min-width: 0; overflow-wrap: anywhere; }
 
 /* The balance beside its label: the figure on one line, held to its ticker. */
 .balance { min-width: 0; text-align: right; }
