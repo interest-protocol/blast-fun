@@ -1423,12 +1423,12 @@ function keepBeside(links: CoinLinks, beside: Beside, keep: (rows: readonly Flow
 }
 
 /** Whether a service funded one of the open wallets, and whether the filters still list that payment. */
-function serviceFunding(view: ActiveTrail, beside: Beside, kept: Beside) {
+function serviceFunding(view: ActiveTrail, beside: Beside, kept: Beside): ServiceFunded {
   const own = ({ funded }: Beside) => funded.some(row => view.tiers.get(row.to) === 0);
   if (!own(beside)) return null;
   return own(kept) ? "listed" : "filtered";
 }
-type ServiceFunded = ReturnType<typeof serviceFunding>;
+type ServiceFunded = "listed" | "filtered" | null;
 
 /** The open group's or wallet's trail: every payment read, the ones this view lists, and what the filter leaves of those. */
 function useShownTrail({ links, units, dev, group, roots, layers, tools }: TrailProps, center: string | undefined, all: boolean) {

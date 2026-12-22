@@ -17,5 +17,5 @@ export function MapToolsExample({ wallet = false }: Readonly<{ wallet?: boolean 
 }
 
 export function FilterNoteExample() {
-  return <FilterNote shown={3} total={11} what="links" onReset={nothing} />;
+  return <FilterNote shown={3} total={11} unsized={2} what="links" onReset={nothing} />;
 }
