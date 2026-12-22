@@ -71,7 +71,7 @@ async function heldEnter(answer: readonly object[]): Promise<string[]> {
     </SocialViewerProvider></AppRouterContext>)));
   const field = await waitFor(() => document.querySelector<HTMLInputElement>("input[role=combobox]"), "the search field");
   const rows = () => [...document.querySelectorAll("[role=option]")].map((row) => row.textContent ?? "");
-  const press = (key: string) => act(async () => { field.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+  const press = (key: string, repeat = false) => act(async () => { field.dispatchEvent(new window.KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true })); });
   await act(async () => {
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(field, "cat");
     field.dispatchEvent(new window.Event("input", { bubbles: true }));
@@ -86,6 +86,7 @@ async function heldEnter(answer: readonly object[]): Promise<string[]> {
     }
   });
   assert.equal(document.querySelector('[role=option][aria-selected="true"]')?.getAttribute("href"), "/coin/CAT");
+  await press("Enter", true);
   await waitFor(() => asked, "the coins read");
   await act(async () => land());
   // Opening a row closes the panel, and its rows go with it.

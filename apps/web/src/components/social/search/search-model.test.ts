@@ -402,6 +402,14 @@ test("a team the catalog checked is found from its first letters, with its mark,
   }
 });
 
+test("catalog coins keep one order whether the service names them or leaves one out", () => {
+  const answer = ["MAGMA", "MANIFEST"].map((symbol) => CORE_COINS.find((coin) => coin.symbol === symbol)!)
+    .map((coin) => ({ coin_type: coin.coinType, name: coin.name, symbol: coin.symbol, decimals: 9, presale_id: null, icon_url: null, usd_price: null }));
+  const symbols = (found: typeof answer) => listedCoins("ma", found).map((coin) => coin.symbol);
+  assert.deepEqual(symbols(answer), ["MAGMA", "MANIFEST"]);
+  assert.deepEqual(symbols(answer.slice(0, 1)), ["MAGMA", "MANIFEST"], "the fallback's own row takes the same place");
+});
+
 test("the start of a verified coin's name finds it, checks first, before the service lists it", () => {
   const copy = { coin_type: `0x${"5f".repeat(32)}::faith::FAITH`, name: "FAITH", symbol: "FAITH", decimals: 9, presale_id: null, icon_url: null, usd_price: null };
   const listed = listedCoins("fai", [copy]);

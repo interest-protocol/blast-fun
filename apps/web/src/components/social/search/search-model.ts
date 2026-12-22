@@ -116,7 +116,21 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
     ...communityMarks(coin.coinType),
     ...(!("poolKey" in coin) && { catalogOnly: true }),
   }));
-  return realCoinsFirst([...sui, ...local, ...sales], term, rankedListing).slice(0, term ? limit : SEARCH_COINS_SUGGESTED);
+  const listed = [...sui, ...local, ...sales];
+  return realCoinsFirst(term ? inCatalogOrder(listed, term) : listed, term, rankedListing).slice(0, term ? limit : SEARCH_COINS_SUGGESTED);
+}
+
+/** Catalog coins in one order, whoever named them: a ticker that starts with the term, then the catalog's own. The rest follow as given. */
+function inCatalogOrder(coins: readonly SearchCoinListing[], term: string): SearchCoinListing[] {
+  const known: { coin: SearchCoinListing; starts: number; place: number }[] = [];
+  const rest: SearchCoinListing[] = [];
+  for (const coin of coins) {
+    const listed = coreCoin(coin.coinType);
+    if (listed) known.push({ coin, starts: Number(coin.symbol.toLowerCase().startsWith(term)), place: CORE_COINS.indexOf(listed) });
+    else rest.push(coin);
+  }
+  known.sort((a, b) => b.starts - a.starts || a.place - b.place);
+  return [...known.map(({ coin }) => coin), ...rest];
 }
 
 /** The term is a catalog coin's ticker or name; for one that wears a check, the start of its ticker is enough. */

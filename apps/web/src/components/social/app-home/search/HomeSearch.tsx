@@ -118,6 +118,8 @@ export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs,
     }
     if (isEnterSubmit(event)) {
       event.preventDefault();
+      // A key held down repeats; only the press itself chose a row.
+      if (event.repeat) return;
       // With nothing typed the rows on screen are the answer; a list that lands later must not take the press.
       if (settled || (!typed && count > 0)) openRow(lit);
       else enterHeld.current = { rowId: litId };
