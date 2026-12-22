@@ -4,7 +4,7 @@ import { bcs } from "@mysten/sui/bcs";
 import { ObjectError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { normalizeStructTag, normalizeSuiObjectId } from "@mysten/sui/utils";
 
-import { cetusGlobalConfigPrefixBcs } from "@blast/core/lib/launchpad/cetus-global-config.ts";
+import { cetusGlobalConfigBcs } from "@blast/core/lib/launchpad/cetus-global-config.ts";
 import type { PresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/contracts.ts";
 import { PRESALE_QUOTES, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import type { CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
@@ -19,7 +19,27 @@ const managerBcs = bcs.struct("PermissionPairManager", {
 });
 const spacingsBcs = bcs.struct("VecSet", { contents: bcs.vector(bcs.u32()) });
 
-/** Read the deployed venue's registered fees AND its per-quote reservation permissions. */
+/** The Cetus version each adapter package was published against, by adapter package ID. A package never changes, so one read lasts the process. */
+const linkedCetusVersions = new Map<string, number>();
+
+async function linkedCetusVersion(client: ClientWithCoreApi, adapterPackageId: string, signal: AbortSignal): Promise<number> {
+  const known = linkedCetusVersions.get(adapterPackageId);
+  if (known !== undefined) return known;
+  const { object } = await client.core.getObject({ objectId: adapterPackageId, include: { objectBcs: true }, signal });
+  const linked = bcs.Object.parse(object.objectBcs).data.Package?.linkageTable.get(CETUS_PACKAGE);
+  if (!linked) throw new Error("The deployment's venue adapter is not linked to Cetus.");
+  const version = Number(linked.upgradedVersion);
+  linkedCetusVersions.set(adapterPackageId, version);
+  return version;
+}
+
+/**
+ * Read the deployed venue's registered fees AND its per-quote reservation
+ * permissions. No tier at all while Cetus requires a newer package than the
+ * deployed adapter is linked to: every Cetus call would abort
+ * (`config::checked_package_version`, as from v16 on 2026-12-11). An adapter
+ * upgrade the deployment names brings the tiers back by itself.
+ */
 export function readCreateCetusTiers(client: ClientWithCoreApi, identity: PresaleRuntimeIdentity, quotes: readonly CreateQuote[] = PRESALE_QUOTES): Promise<CreateCetusTiers | null> {
   return optionalSource("cetus_tiers", () => readCetusTiers(client, identity, quotes), null);
 }
@@ -28,18 +48,20 @@ async function readCetusTiers(client: ClientWithCoreApi, identity: PresaleRuntim
   const cetus = identity.venues.cetus;
   if (!cetus) return {};
   const signal = AbortSignal.timeout(5_000);
-  const [{ object: config }, { object: manager }] = await settledAll([
+  const [{ object: config }, { object: manager }, adapterVersion] = await settledAll([
     client.core.getObject({ objectId: cetus.globalConfig.objectId, include: { content: true }, signal }),
     client.core.getDynamicObjectField({ parentId: cetus.pools.objectId, name: { type: "0x1::string::String", bcs: bcs.string().serialize("permission_pair_manager").toBytes() }, include: { content: true }, signal }),
+    linkedCetusVersion(client, identity.presale.migrators.packageId, signal),
   ]);
   if (normalizeSuiObjectId(config.objectId) !== cetus.globalConfig.objectId || normalizeStructTag(config.type) !== `${CETUS_PACKAGE}::config::GlobalConfig` || config.owner.$kind !== "Shared" || config.owner.Shared.initialSharedVersion !== cetus.globalConfig.initialSharedVersion || normalizeStructTag(manager.type) !== PERMISSION_MANAGER_TYPE) {
     throw new Error("The deployment's Cetus configuration has an unexpected identity.");
   }
-  const parsedConfig = cetusGlobalConfigPrefixBcs.parse(config.content);
+  const parsedConfig = cetusGlobalConfigBcs.parse(config.content);
   const parsedManager = managerBcs.parse(manager.content);
   if (normalizeSuiObjectId(parsedConfig.id) !== cetus.globalConfig.objectId || normalizeSuiObjectId(parsedManager.id) !== normalizeSuiObjectId(manager.objectId)) {
     throw new Error("The deployment's Cetus configuration has an unexpected UID.");
   }
+  if (adapterVersion < Number(parsedConfig.package_version)) return {};
   const fees = parsedConfig.fee_tiers.contents;
   const table = parsedManager.allowed_pair_config.id;
   const entries = await settledAll(quotes.map(async ({ quote_type }) => {

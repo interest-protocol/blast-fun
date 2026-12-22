@@ -3423,6 +3423,79 @@ test("a replaced sponsored step keeps the reservation that paid for it", { skip 
     assert.equal(rows[0]!.fence?.gas_owner, MIRA.wallet, "the sponsor's gas is what can prove it dead");
   }));
 
+test("a coin published for Cetus launches on Bluefin while Cetus is closed, and its Cetus creation is replaced once", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    let cetus: LaunchRules["cetus_tiers"] = RULES.cetus_tiers;
+    let status: "pending" | "confirmed" = "pending";
+    const routes = make({ ...distinctDigests, rules: async () => ({ ...RULES, cetus_tiers: cetus }), publicationStatus: async () => status });
+    const read = async (id: string) => ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
+    const pool = async (id: string) => { const { draft } = await read(id); return [draft.venue, draft.pool_fee]; };
+    const publish = async (id: string, version: number, step: "publish_coin" | "create_launch") => ok<LaunchPublishPlan>(await routes.publish.POST(
+      request(KAI.did, path(id, "/publish"), { method: "POST", json: { version, step, creator: KAI.wallet, ...(step === "create_launch" ? { coin: CREATION_COIN } : {}) } }), testClient()));
+    const venueOf = (plan: LaunchPublishPlan) => commands(plan).commands.flatMap(({ MoveCall }) => (MoveCall?.function === "prepare" ? [MoveCall.module] : []));
+    /** A coin published while Cetus was open, whose Cetus creation was built and never signed. */
+    const published = async (tag: number) => {
+      cetus = RULES.cetus_tiers;
+      const { version } = await finishedDraft(routes, png, uuid(tag));
+      const coin = await publish(uuid(tag), version, "publish_coin");
+      const plan = await publish(uuid(tag), version, "create_launch");
+      assert.deepEqual(venueOf(plan), ["cetus"]);
+      return { id: uuid(tag), version, coin, plan, digest: await storedDigest(admin, uuid(tag), "create_launch") };
+    };
+
+    const stuck = await published(0x2a0);
+    const editable = uuid(0x2a1);
+    await finishedDraft(routes, png, editable);
+
+    // A failed read is not a closed venue: nothing moves.
+    cetus = null;
+    assert.deepEqual(await pool(stuck.id), ["cetus", 10_000]);
+
+    // Closed: the published coin's draft reads as Bluefin at its own fee, ready to launch. A draft its creator can still edit is theirs to move.
+    cetus = {};
+    const closed = await read(stuck.id);
+    assert.deepEqual([closed.draft.venue, closed.draft.pool_fee, closed.issues], ["bluefin", 10_000, []]);
+    assert.deepEqual(await pool(editable), ["cetus", 10_000]);
+
+    // The coin's own step names no venue and is handed back as it was.
+    assert.deepEqual(await publish(stuck.id, stuck.version, "publish_coin"), stuck.coin);
+
+    // The Cetus bytes could only abort: a Bluefin creation replaces them, once, and they are recorded.
+    const moved = await publish(stuck.id, stuck.version, "create_launch");
+    assert.deepEqual(venueOf(moved), ["bluefin"]);
+    assert.deepEqual(await publish(stuck.id, stuck.version, "create_launch"), moved);
+    assert.deepEqual((await history(admin, stuck.id)).map(({ digest, step, reason, outcome }) => ({ digest, step, reason, outcome })),
+      [{ digest: stuck.digest, step: "create_launch", reason: "expired", outcome: "open" }]);
+
+    // The draft keeps the venue its creation was built on when Cetus opens again.
+    cetus = RULES.cetus_tiers;
+    assert.deepEqual(await pool(stuck.id), ["bluefin", 10_000]);
+
+    // A post-quantum launch is verified by its creation digest, and moves all the same.
+    const postQuantum = await published(0x2a2);
+    await admin.query(`UPDATE social_launch_drafts SET publication = publication || jsonb_build_object('postQuantum', $2::jsonb) WHERE draft_id = $1`,
+      [postQuantum.id, JSON.stringify({ worker: MIRA.wallet, fee_mist: "10000000", handoff: { digest: freshDigest() } })]);
+    cetus = {};
+    assert.deepEqual(venueOf(await publish(postQuantum.id, postQuantum.version, "create_launch")), ["bluefin"]);
+
+    // Bytes the sponsor may still submit, or that landed, are never replaced.
+    const sponsored = await published(0x2a3);
+    await admin.query(`UPDATE social_launch_drafts SET publication = jsonb_set(publication, '{fee}', '"sponsored"') WHERE draft_id = $1`, [sponsored.id]);
+    const landed = await published(0x2a4);
+    cetus = {};
+    assert.deepEqual(await publish(sponsored.id, sponsored.version, "create_launch"), sponsored.plan);
+    status = "confirmed";
+    assert.deepEqual(await publish(landed.id, landed.version, "create_launch"), landed.plan);
+
+    // Bluefin has no 4% pool: its highest fee is taken. A coin that launched on Cetus stays there.
+    const wide = await published(0x2a5);
+    await admin.query("UPDATE social_launch_drafts SET body = jsonb_set(body, '{pool_fee}', '40000') WHERE draft_id = $1", [wide.id]);
+    cetus = {};
+    assert.deepEqual(await pool(wide.id), ["bluefin", 20_000]);
+    await admin.query("UPDATE social_launch_drafts SET coin_type = $2, published_launch_id = $3, published_at = now() WHERE draft_id = $1", [landed.id, COIN, OBJECT("1a")]);
+    assert.deepEqual(await pool(landed.id), ["cetus", 10_000]);
+  }));
+
 test("a launch that needs its creation digest never leaves an open creation behind", { skip }, () =>
   withDatabase(async ({ admin, routes: make, png }) => {
     let status: "pending" | "failed" = "pending";

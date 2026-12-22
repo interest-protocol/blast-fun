@@ -41,6 +41,17 @@ the saved draft (and its version) in `error.draft`. A body without `version`,
 as older clients send, abandons whatever version is current. A draft whose
 coin is on chain is refused with `409 draft_published` either way.
 
+Cetus is offered only while the deployed venue adapter is linked to a Cetus
+package at least as new as the `package_version` in Cetus's `GlobalConfig`
+(`social/create/cetus-chain.ts`). Below it every Cetus call aborts, so the
+server answers no Cetus tier for launches and presales until an upgraded
+adapter is deployed; then the tiers return by themselves. While Cetus is
+closed, a draft whose coin is already published reads as Bluefin, at the same
+pool fee where Bluefin has it, and its next `create_launch` replaces any Cetus
+bytes the wallet has not landed (recorded as superseded, reason `expired`). A
+draft its creator can still edit keeps Cetus, with an issue to fix. A failed
+read moves nothing.
+
 Blast wallets use the existing creation sponsor with intent `create`. The
 creator recipient is the account commitment. Wallet signatures and actual
 mainnet publication still require an explicit launch from the user.
