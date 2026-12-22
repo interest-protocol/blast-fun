@@ -23,7 +23,7 @@ for (const own of [true, false]) {
   test("Profile Theses shows an unframed next step when empty, own=" + own, () => {
     const html = render(own, []);
     assert.match(html, /No theses yet/);
-    assert.match(html, /href="\/presale"[^>]*>.*Browse presales/);
+    assert.match(html, /href="\/"[^>]*>.*Browse launches/);
     assert.doesNotMatch(html, /empty card|<h2|<ol|caught up|Try again/);
   });
 }

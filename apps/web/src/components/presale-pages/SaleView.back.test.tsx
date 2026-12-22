@@ -8,10 +8,10 @@ const { createRoot } = await import("react-dom/client");
 const { SaleView } = await import("./SaleView");
 const { fixtureDetail, FIXTURE_NOW } = await import("../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts");
 
-test("the detail back link retains the discovery sort and scope after a client-side navigation", async (t) => {
+test("the detail back link returns to the exact Home view after a client-side navigation", async (t) => {
   const detail = fixtureDetail("mrdn");
   const entries = [
-    { url: "http://127.0.0.1/presale?sort=backed&scope=watch", index: 0 },
+    { url: "http://127.0.0.1/?w=7d&sort=volume", index: 0 },
     { url: `http://127.0.0.1/presale/${detail.presale.presale_id}`, index: 1 },
   ];
   const navigation = Object.assign(new window.EventTarget(), { currentEntry: entries[0], entries: () => entries });
@@ -29,18 +29,18 @@ test("the detail back link retains the discovery sort and scope after a client-s
   });
   await act(async () => root.render(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   const link = container.querySelector<HTMLAnchorElement>(".backbar a")!;
-  assert.equal(link.getAttribute("href"), "/presale", "Next can render the detail before the navigation commits");
+  assert.equal(link.getAttribute("href"), "/", "Next can render the detail before the navigation commits");
   await act(async () => {
     window.history.pushState(null, "", entries[1].url);
     navigation.currentEntry = entries[1];
     navigation.dispatchEvent(new window.Event("currententrychange"));
   });
-  assert.equal(link.getAttribute("href"), "/presale?sort=backed&scope=watch");
+  assert.equal(link.getAttribute("href"), "/?w=7d&sort=volume");
   await act(async () => link.click());
   assert.equal(returns, 1);
 });
 
-test("only unlisted sales have a Presales fallback on direct visits", async (t) => {
+test("only unlisted sales have a Home fallback on direct visits", async (t) => {
   Reflect.deleteProperty(window, "navigation");
   window.sessionStorage.clear();
   const container = document.createElement("div"); document.body.append(container);
@@ -55,7 +55,7 @@ test("only unlisted sales have a Presales fallback on direct visits", async (t) 
   };
   assert.deepEqual(await open("kstl"), ["trading", undefined, undefined]);
   for (const [key, phase] of [["mrdn", "open"], ["sabl", "pending"], ["cblt", "funded"], ["hlcn", "cancelled"]]) {
-    assert.deepEqual(await open(key!), [phase, "Presales", "/presale"]);
+    assert.deepEqual(await open(key!), [phase, "Home", "/"]);
   }
 });
 

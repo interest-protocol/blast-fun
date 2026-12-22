@@ -11,19 +11,18 @@ const { fixtureDetail, FIXTURE_NOW } = await import("../../../../../packages/cor
 const { SaleView } = await import("./SaleView");
 
 for (const [path, label, href] of [
-  ["/@broken%", "Presales", "/presale"],
-  ["/@broken%E0%A4%A", "Presales", "/presale"],
+  ["/@broken%", "Home", "/"],
+  ["/@broken%E0%A4%A", "Home", "/"],
   ["/@kai%20name", "@kai name", "/@kai%20name"],
   ["/@kai/", "@kai/", "/@kai"],
   ["/", "Home", "/"],
   ["/feed", "Home", "/feed"],
-  ["/presale", "Presales", "/presale"],
-  ["/presale/current", "Presales", "/presale"],
+  ["/presale/current", "Home", "/"],
   ["/presale/other", "Presale", "/presale/other"],
   ["/settings", "Settings", "/settings"],
   ["/notifications", "Notifications", "/notifications"],
-  ["/notifications/x", "Presales", "/presale"],
-  ["/crew/kai", "Presales", "/presale"],
+  ["/notifications/x", "Home", "/"],
+  ["/crew/kai", "Home", "/"],
   ["/invites", "Invites", "/invites"],
 ]) {
   test(`the sale back link safely labels the referrer ${path}`, async () => {

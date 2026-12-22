@@ -130,15 +130,9 @@
  * starts under it (AppShell places it). A sale page's column starts beside its title.
  */
 @media (min-width: 1220px) {
-  .shell:not([data-no-aside]):has(.asideFull > *):not(:has(:global(:is([data-sale-page], [data-presale-browse])))) .view :global([data-page-head]) {
+  .shell:not([data-no-aside]):has(.asideFull > *):not(:has(:global([data-sale-page]))) .view :global([data-page-head]) {
     margin-right: calc(-1 * (var(--gap) + var(--aside)));
   }
-}
-
-@media not all and (max-width: 760px) {
-  .shell:has(:global([data-presale-browse])) { grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
-  .shell:has(:global([data-presale-browse])) .main { padding-right: var(--page-gutter); }
-  .shell:has(:global([data-presale-browse])) .aside { display: none; }
 }
 
 /* ---------- left rail ---------- */

@@ -51,11 +51,7 @@ const ROLES = [
   ["components/presale-pages/presales.module.css", `${SCOPE}.cd-big`, FIGURE], // .cd-big
   ["components/social/coins/coins.module.css", "[data-blast-ui] .coinTop h2", COIN_TITLE], // .sheet .coin-top h2 (R3-33)
   ["components/social/coins/coins.module.css", ".coinBal b", FIGURE], // .coin-bal b (R3-33's coin screen)
-  ["components/presale-pages/FeaturedPresales.module.css", ".identity b", TITLE],
-  ["components/presale-pages/FeaturedPresales.module.css", ".funding b", { ...FIGURE, tabular: false }],
-  // The Presales, Sale and Coin boards (2026-10-27): the hero's name and raise, the sale and coin titles, and the raise and price figures.
-  ["components/presale-pages/FeaturedPresales.module.css", ".heroIdentity .identity b", { weight: "650", spacing: "-.035em", tabular: false }],
-  ["components/presale-pages/FeaturedPresales.module.css", ".hero .funding b", { weight: "650", spacing: "-.035em", tabular: false }],
+  // The Sale and Coin boards (2026-10-27): the sale and coin titles, and the raise and price figures.
   ["components/presale-pages/presales.module.css", `${SCOPE}.sale-name`, PAGE_TITLE],
   ["components/presale-pages/presales.module.css", `${SCOPE}.sale-raised > b`, { weight: "650", spacing: "-.04em", tabular: false }],
   // The upcoming sale's whitelist answer (2026-11-20): the viewer's amount, set like the raise above.
@@ -82,9 +78,6 @@ const ROLES = [
 ] as const;
 
 const TITLE_OVERRIDES = new Map([
-  // The Presales board's hero (2026-10-27) restyles the featured card's name and raise; both are roles of their own above.
-  ["components/presale-pages/FeaturedPresales.module.css .heroIdentity .identity b", "font-family: var(--display); font-size: 28px; font-weight: 650; line-height: 1; letter-spacing: -.035em;"],
-  ["components/presale-pages/FeaturedPresales.module.css .hero .funding b", "font-family: var(--display); font-size: 32px; font-weight: 650; line-height: 1.1; letter-spacing: -.035em; overflow-wrap: anywhere;"],
   // Purchase and picker headings use the quieter transaction face introduced in #202.
   ["components/social/coins/coins.module.css .flow .head h2", "font-family: var(--font); font-size: 24px; font-weight: 600; line-height: 1.2;"],
   ["components/social/coins/coins.module.css .swapDialog.flow .head h2", "font-family: var(--display); font-size: 23px; font-weight: 700;"],

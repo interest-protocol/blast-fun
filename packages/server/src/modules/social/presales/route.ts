@@ -87,7 +87,7 @@ async function asOfOrUnavailable(db: ReadableDatabase) {
   return asOf;
 }
 
-/** One list page, exactly as the route answers it (the `/presale` page renders the first). */
+/** One list page, exactly as the route answers it. */
 export async function readPresaleListPage(
   database: ReadableDatabase,
   request: PresaleListRequest,

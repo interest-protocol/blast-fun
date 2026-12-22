@@ -35,7 +35,7 @@ const { WalletSessionProvider } = await import("./WalletSession");
 const { SOCIAL_WALLET_HINT_COOKIE } = await import("@blast/core/modules/social/contracts/wallet-sign-in.ts");
 const { useBalances } = await import("./coins/balances");
 const { useProfileCalls } = await import("./profile/use-profile-data");
-const { featuredPresalesQuery, presaleDetailQuery, presaleListQuery, walletQuery, portfolioQuery } = await import("./queries");
+const { presaleDetailQuery, presaleListQuery, walletQuery, portfolioQuery } = await import("./queries");
 const { hintInvalidation: invalidateWithJitter } = await import("./live-queries");
 const hintInvalidation = (...args: Parameters<typeof invalidateWithJitter>) => invalidateWithJitter(args[0], args[1], args[2], () => 0);
 const { ViewerStateStore } = await import("./viewer-state-store");
@@ -624,26 +624,20 @@ test("prices: the cards of one page share one request, and a card mounted again 
 });
 
 
-test("malformed successful presale and featured lists preserve diagnostic references", async () => {
+test("a malformed successful presale list preserves its diagnostic reference", async () => {
   const { PublicError } = await import("#web/lib/errors.ts");
-  const reads = [
-    (client: QueryClient) => client.fetchQuery({ ...presaleListQuery({ status: "live" }), retry: false }),
-    (client: QueryClient) => client.fetchQuery({ ...featuredPresalesQuery(), retry: false }),
-  ];
-  for (const read of reads) {
-    const client = createTestQueryClient({ queries: { retry: false } });
-    await withFetch(async () => Response.json({ presales: "private provider payload" }, { headers: { "X-Request-ID": "malformed-list-reference" } }), async () => {
-      await assert.rejects(read(client), (error: unknown) => {
-        assert.ok(error instanceof PublicError);
-        assert.equal(error.code, "invalid_response");
-        assert.equal(error.requestId, "malformed-list-reference");
-        assert.equal(error.httpStatus, 200);
-        assert.doesNotMatch(error.message, /private provider payload/);
-        return true;
-      });
+  const client = createTestQueryClient({ queries: { retry: false } });
+  await withFetch(async () => Response.json({ presales: "private provider payload" }, { headers: { "X-Request-ID": "malformed-list-reference" } }), async () => {
+    await assert.rejects(client.fetchQuery({ ...presaleListQuery({ status: "live" }), retry: false }), (error: unknown) => {
+      assert.ok(error instanceof PublicError);
+      assert.equal(error.code, "invalid_response");
+      assert.equal(error.requestId, "malformed-list-reference");
+      assert.equal(error.httpStatus, 200);
+      assert.doesNotMatch(error.message, /private provider payload/);
+      return true;
     });
-    client.clear();
-  }
+  });
+  client.clear();
 });
 
 test("a plain hint re-reads only sales still taking commits; an ended sale reads on its own lifecycle hint or a catch-up", async () => {

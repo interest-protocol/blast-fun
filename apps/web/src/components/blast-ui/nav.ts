@@ -70,7 +70,6 @@ export function isHomePath(pathname: string | null): boolean {
 export const {
   home: HOME_PATH,
   feed: FEED_PATH,
-  presales: PRESALES_PATH,
   notifications: NOTIFICATIONS_PATH,
   leaderboard: LEADERBOARD_PATH,
   claims: CLAIMS_PATH,
@@ -81,7 +80,6 @@ export const {
 } = SOCIAL_PAGE_PATHS;
 const PAGE_LABELS: ReadonlyMap<string, string> = new Map([
   [HOME_PATH, "Home"],
-  [PRESALES_PATH, "Presales"],
   [NOTIFICATIONS_PATH, "Notifications"],
   [LEADERBOARD_PATH, "Leaderboard"],
   [CLAIMS_PATH, "Claims"],

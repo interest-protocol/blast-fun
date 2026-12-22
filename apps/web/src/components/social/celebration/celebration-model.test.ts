@@ -79,7 +79,7 @@ test("notices distinguish funding from migration and keep large batches concise"
   const batch = presaleNotice(Array.from({ length: 100 }, () => migrated))!;
   assert.equal(batch.title, "100 presales migrated");
   assert.match(batch.sub, /and 98 more/);
-  assert.equal(batch.href, "/presale");
+  assert.equal(batch.href, "/");
   assert.equal(presaleNotice([migrated, funded(MRDN).presale])!.title, "2 presales updated");
   assert.equal(presaleNotice([funded(TIDE).presale, funded(MRDN).presale])!.title, "2 presales funded");
 });

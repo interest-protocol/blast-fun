@@ -86,7 +86,6 @@ test("OA-31: the controls the press audit found still answer, by the gate's hous
   // The press snaps in and the release eases back on the base transition.
   assert.match(press("blast-ui/Controls.module.css", ".button:active"), /transition-duration:0s/);
   assert.match(press("blast-ui/blast-ui.css", "[data-blast-ui] .btn:active"), /transition-duration: 0s/);
-  assert.match(press("presale-pages/presales.module.css", ":global([data-blast-ui]) a.srow2:active"), /scale\(\.99\)/);
   // Flush rows take --hair; a row that is already grey a step deeper.
   assert.match(press("blast-ui/AppShell.module.css", "a.mitem:active"), /background: var\(--hair\)/);
   assert.match(press("blast-ui/AppShell.module.css", '[role="menuitemradio"].mitem:active'), /background: var\(--hair\)/);

@@ -8,7 +8,6 @@ import { PresaleListSkeleton } from "#web/components/blast-ui/blocks/profile/Pre
 import { PositionListSkeleton } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { ActivityError, EmptyActivity, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
-import { PresaleRowsSkeleton } from "#web/components/presale-pages/PresalesSkeleton.tsx";
 import { WalletFiguresSkeleton, WalletResults } from "#web/components/blast-ui/blocks/profile/WalletResearch.tsx";
 import research from "#web/components/blast-ui/blocks/profile/WalletResearch.module.css";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
@@ -271,7 +270,7 @@ function LaunchPanel({ wallet, sales, own }: Readonly<{ wallet: Trading; sales: 
       <EmptyActivity title="No public trading wallet" />}
     {created && <section>
       <h3>Presales</h3>
-      <Suspense fallback={<PresaleRowsSkeleton />}><CreatedPresales /></Suspense>
+      <Suspense fallback={<PresaleListSkeleton label="Loading created presales" />}><CreatedPresales /></Suspense>
     </section>}
   </div>;
 }

@@ -60,9 +60,8 @@ test("T-042-AC-1: / exactly and paths under /crew/ are allowed, with an optional
   );
 });
 
-test("the presale's /presale and /settings areas stay allowed", () => {
+test("sale pages and the /settings area stay allowed", () => {
   for (const path of [
-    "/presale",
     "/presale/0xabc",
     "/presale/0xabc?step=pay",
     "/settings",

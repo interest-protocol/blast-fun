@@ -101,7 +101,7 @@ export function WatchlistCardView({
         </EmptyState>
       ) : (status === "ready" || status === "visitor") && items.length === 0 ? (
         <EmptyState
-          action={status === "ready" ? <ButtonLink href="/presale" size="sm" variant="ghost">Browse presales</ButtonLink> : undefined}
+          action={status === "ready" ? <ButtonLink href="/" size="sm" variant="ghost">Browse launches</ButtonLink> : undefined}
           className={styles.compactEmpty}
           row
           title="No followed presales"

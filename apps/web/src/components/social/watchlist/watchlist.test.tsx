@@ -279,7 +279,7 @@ test("UI-12 (§5.5): the watchlist lines and the card", () => {
   assert.doesNotMatch(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="loading" total={0} />), /No followed presales/);
   // The title says it; no sentence repeating what a watchlist is for (Jose, 2026-12-18).
   const empty = renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="ready" total={0} />);
-  assert.match(empty, /No followed presales.*Browse presales/);
+  assert.match(empty, /No followed presales.*Browse launches/);
   assert.doesNotMatch(empty, /Save a presale/);
   assert.match(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="error" total={0} />), /couldn’t load.*Try again/);
 });
@@ -369,7 +369,7 @@ test("a stale viewer read never publishes keys, a failed save never broadcasts",
 test("profile Following uses unframed rows and a centered empty state without changing the rail", () => {
   const empty = renderToStaticMarkup(<FollowingPresales items={[]} status="ready" nowMs={NOW} />);
   assert.match(empty, /No followed presales yet/);
-  assert.match(empty, /href="\/presale"/);
+  assert.match(empty, /href="\/"/);
   assert.doesNotMatch(empty, /data-aside-card|compactEmpty|<h3/);
   const pending = rowOfSummary(summary(2, { name: "Sable", phase: "pending" }));
   const coin = rowOfSummary(summary(3, { name: "Kite", phase: "trading", price_usd: "0.12" }));

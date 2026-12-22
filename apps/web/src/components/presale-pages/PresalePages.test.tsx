@@ -10,8 +10,7 @@ import type { Claims } from "#web/components/social/claim/use-claims.tsx";
 import { SocialViewerProvider } from "#web/components/social/SignInGate.tsx";
 import { PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
-import { FIXTURE_NOW, fixtureDetail, fixtureId, fixtureList, fixtureMine, fixtureViewer } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
-import { PresaleCalendar, PresaleRow, PresalesList } from "./PresalesList";
+import { FIXTURE_NOW, fixtureDetail, fixtureId, fixtureMine, fixtureViewer } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { SaleAside, SideBox } from "./SaleAside";
 import { SaleView, TrustBadges } from "./SaleView";
 
@@ -54,69 +53,6 @@ test("a newly migrated Bluefin sale shows its claimable amount before any price 
   const vestingRefund = renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={vesting} entry={empty} now={FIXTURE_NOW} />));
   assert.match(vestingRefund, /data-claim="claim_tokens" type="button">Claim<\/button>/);
   assert.doesNotMatch(text(vestingRefund), /starts vesting|Start your vesting/);
-});
-
-test("UI-09: the list renders the design's rows, sorts and the empty and error states", () => {
-  const live = fixtureList("live", "ending");
-  const listQueries = createTestQueryClient();
-  listQueries.setQueryData(queryKeys.me.presaleViewer(live.presales.map(s => s.presale_id)), {presales: fixtureViewer()});
-  const html = renderToStaticMarkup(withQueryClient(listQueries, <SocialViewerProvider callsign="kaimoreno" signedIn>
-    <PresalesList initial={live} layout="list" nowMs={FIXTURE_NOW} sort="ending" status="live" view="list" />,
-  </SocialViewerProvider>));
-  const words = text(html);
-  assert.match(words, /Presales/);
-  assert.match(html, /aria-label="Filters, Ending soon"/);
-  assert.doesNotMatch(words, /Fastest filling|Most backed|Backed by people you follow/);
-  assert.ok(!words.includes("Following only"), "no Watchlist chip without a watchlist");
-  assert.match(words, /Tidal Known deployer TIDE Ends in 2m 99\.65% 398,600 USDC raised of a 400,000 USDC target, 99\.65 percent funded\. 398,600 of 400,000 USDC 2,216 backers/);
-  assert.match(words, /Meridian Known deployer MRDN Audited Ends in 6h 13m 73\.68% 184,221 USDC raised of a 250,000 USDC target, 73\.68 percent funded\. 184,221 of 250,000 USDC 1,012 backers/);
-  assert.match(words, /\d+ people you follow backed/);
-  assert.match(html, /href="\/presale\/0x0{56}6d72646e"/);
-  assert.match(html, /aria-label="Filters, Ending soon"/);
-
-  const watch = renderToStaticMarkup(<PresalesList initial={live} nowMs={FIXTURE_NOW} sort="watch" status="live" view="list" watchlist={{ ids: new Set(), signedIn: true }} />);
-  assert.match(text(watch), /No followed presales yet/);
-  assert.match(text(watch), /Follow coin/);
-  assert.match(text(watch), /Show all live presales/);
-  const signedOutWatch = renderToStaticMarkup(<PresalesList initial={live} nowMs={FIXTURE_NOW} sort="ending" scope="watch" status="live" view="list" watchlist={{ ids: new Set(live.presales.map((sale) => sale.presale_id)), signedIn: false }} />);
-  assert.match(text(signedOutWatch), /Sign in to see presales you follow, or show all live presales ?\. Sign in/);
-  // One action per empty state: Show all is a link inside the sentence, to the unscoped list.
-  const showAll = signedOutWatch.match(/<a class="[^"]*empty-link[^"]*" href="([^"]+)">show all live presales<\/a>/);
-  assert.ok(showAll, "show all is an in-sentence link");
-  assert.doesNotMatch(showAll[1]!, /scope=/);
-  assert.doesNotMatch(signedOutWatch, /class="[^"]*sr-name/);
-
-  const failed = renderToStaticMarkup(<PresalesList initial={null} nowMs={FIXTURE_NOW} sort="ending" status="live" view="list" />);
-  assert.match(failed, /role="alert"/);
-  assert.match(text(failed), /Presales couldn’t load/);
-});
-
-test("the calendar renders grouped UTC events with exact targets and one link per row", () => {
-  const sales = fixtureList("upcoming", "opening").presales;
-  const html = renderToStaticMarkup(<PresaleCalendar now={FIXTURE_NOW} range="all" sales={sales} />);
-  const words = text(html);
-  assert.match(words, /14 Oct ’26/);
-  assert.match(html, /aria-label="Wednesday, October 14, 2026"/);
-  assert.match(html, /title="2026-10-14 18:00:00 UTC"/);
-  assert.match(words, /18:00 Sable SABL Opening Raise target 400,000 USDC/);
-  assert.equal((words.match(/All times UTC/g) ?? []).length, 1);
-  assert.doesNotMatch(words, /View presale/);
-  assert.equal((html.match(/<a /g) ?? []).length, sales.length * 2);
-  assert.match(text(renderToStaticMarkup(<PresaleCalendar now={FIXTURE_NOW} sales={[]} />)), /No upcoming events/);
-});
-
-test("the calendar renders seeded live, upcoming, and ended events independently of lifecycle status", () => {
-  const live = fixtureList("live", "ending");
-  const upcoming = fixtureList("upcoming", "opening");
-  const ended = fixtureList("ended", "recent");
-  const html = renderToStaticMarkup(withQueryClient(createTestQueryClient(), <PresalesList initial={live} calendar={upcoming} calendarLive={live} calendarEnded={ended} nowMs={FIXTURE_NOW} sort="ending" status="live" view="calendar" />));
-  const words = text(html);
-  assert.match(words, /Closing/);
-  assert.ok(words.includes(live.presales[0]!.name));
-  assert.ok(words.includes(upcoming.presales[0]!.name));
-  assert.match(html, /aria-label="Calendar event range"/);
-  assert.match(html, /aria-pressed="true"[^>]*>Upcoming/);
-  assert.doesNotMatch(html, /role="tablist"/);
 });
 
 test("graduated sales leave the shell rail empty for the shared coin ticket", () => {
@@ -385,13 +321,6 @@ test("UI-10: the Terms card states the team's chain schedule, or says when it wi
   const trading = text(renderToStaticMarkup(<SaleView detail={{ ...fixtureDetail("kstl"), team_vesting: null }} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.match(trading, /Vesting window.*Earliest unlock/);
   assert.doesNotMatch(trading, /Team vesting No confirmed team schedule available/);
-});
-
-test("a presale with one backer uses singular count copy", () => {
-  const sale = { ...fixtureList("live", "ending").presales[0]!, participants: 1 };
-  const words = text(renderToStaticMarkup(<PresaleRow sale={sale} now={FIXTURE_NOW} viewer={null} />));
-  assert.match(words, /1 backer/);
-  assert.doesNotMatch(words, /1 backers/);
 });
 
 test("buyer vesting distinguishes the initial escrow claim from releases to the active wallet", () => {
