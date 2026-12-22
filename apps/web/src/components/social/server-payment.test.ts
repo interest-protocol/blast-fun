@@ -5,7 +5,7 @@ import { Transaction } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
 import { buyCoinName } from "./coin-names/coin-name-flow.ts";
-import { buyPromotion, confirmPromotion } from "./promotions/promotion-flow.ts";
+import { buyPromotion } from "./promotions/promotion-flow.ts";
 import type { SponsoredSigner } from "./sponsored-transaction.ts";
 
 const buyer = `0x${"a".repeat(64)}`;
@@ -39,24 +39,28 @@ function server(answers: Readonly<Record<"order" | "execute" | "settle", () => R
 const signer = (signTransaction: () => Promise<string>) => ({ fee: "sponsored", signTransaction }) as unknown as SponsoredSigner;
 const signs = signer(async () => "signature");
 const never = signer(async () => assert.fail("nothing to sign"));
-const executed = () => Response.json({ digest: "11111111111111111111111111111111", effects: { status: "success" } });
-const onStep = () => undefined;
+const executed = (status = "success") => Response.json({ digest: "11111111111111111111111111111111", effects: { status } });
 
-test("a payment whose result was lost is only ever checked, on the order it paid", async () => {
-  const { asked, api } = server({ order: () => Response.json(boost), execute: executed, settle: refused });
-  const lost = await buyPromotion({ api, address: buyer, signer: signs, coinKey, offer, shownEndMs: null, onStep });
-  assert.ok("error" in lost && lost.unconfirmed === id && lost.error.includes("won’t pay twice"));
-  const again = await confirmPromotion(api, id);
-  assert.ok("error" in again && again.unconfirmed === id);
-  assert.deepEqual(asked, ["order", "execute", "settle", "settle"], "one order, one payment");
+const boosting = { address: buyer, coinKey, offer, shownEndMs: null, onStep: () => undefined };
+
+test("the order is kept before its payment goes out, and a payment that failed on Sui is no payment", async () => {
+  const kept: string[] = [];
+  const { asked, api } = server({ order: () => Response.json(boost), execute: refused, settle: refused });
+  const onSend = (sent: string) => { kept.push(sent); assert.deepEqual(asked, ["order"]); };
+  assert.deepEqual(await buyPromotion({ ...boosting, api, signer: signs, onSend }), { sent: id }, "a lost answer may still be a payment");
+  assert.deepEqual(kept, [id]);
+
+  const failing = server({ order: () => Response.json(boost), execute: () => executed("failure"), settle: refused });
+  const outcome = await buyPromotion({ ...boosting, api: failing.api, signer: signs, onSend: () => undefined });
+  assert.ok("error" in outcome && outcome.error.includes("You weren’t charged"));
 });
 
 test("switching account while the wallet asks sends nothing", async () => {
   const account = new AbortController();
   const { asked, api } = server({ order: () => Response.json(boost), execute: executed, settle: refused });
   const switched = signer(async () => { account.abort(); return "signature"; });
-  const outcome = await buyPromotion({ api: { ...api, signal: account.signal }, address: buyer, signer: switched, coinKey, offer, shownEndMs: null, onStep });
-  assert.ok("error" in outcome && !outcome.unconfirmed && outcome.error.includes("Nothing was sent"));
+  const outcome = await buyPromotion({ ...boosting, api: { ...api, signal: account.signal }, signer: switched, onSend: () => assert.fail("nothing goes out") });
+  assert.ok("error" in outcome && outcome.error.includes("Nothing was sent"));
   assert.deepEqual(asked, ["order"]);
 });
 
@@ -64,8 +68,8 @@ test("an order that charges or lasts differently from the screen is refused befo
   const shown = { price_units: "50000000", days: 365 };
   const order = { status: "ready", order_id: id, name: "x69", ...shown, price_version: "test", sponsorship };
   for (const change of [{ price_units: "60000000" }, { days: 30 }]) {
-    const { asked, api } = server({ order: () => Response.json({ ...order, ...change }), execute: executed, settle: refused });
-    const outcome = await buyCoinName({ api, address: buyer, signer: never, coinKey, name: "x69", symbol: "X69", offer: shown, onStep });
+    const { asked, api } = server({ order: () => Response.json({ ...order, ...change }), execute: refused, settle: refused });
+    const outcome = await buyCoinName({ api, address: buyer, signer: never, coinKey, name: "x69", symbol: "X69", offer: shown, onStep: () => undefined });
     assert.ok("error" in outcome && outcome.error.includes("coin_name_price_changed"));
     assert.deepEqual(asked, ["order"]);
   }

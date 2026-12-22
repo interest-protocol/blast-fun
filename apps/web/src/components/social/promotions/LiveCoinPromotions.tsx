@@ -3,7 +3,6 @@
 import { useState, type ReactNode } from "react";
 
 import { tickerStem, type CoinNameOffer } from "@blast/core/modules/social/contracts/coin-names.ts";
-import type { PromotionOffer } from "@blast/core/modules/social/contracts/promotions.ts";
 import { BoostForm } from "#web/components/blast-ui/blocks/coin/BoostForm.tsx";
 import { CoinNameForm } from "#web/components/blast-ui/blocks/coin/CoinNameForm.tsx";
 import { CoinPromotions, type BoostStatus, type CoinNameStatus } from "#web/components/blast-ui/blocks/coin/CoinPromotions.tsx";
@@ -13,8 +12,8 @@ import { areCoinNamesEnabled } from "#web/lib/site.ts";
 import { isTestQuoteSymbol, isTestQuoteType } from "#web/lib/test-launches.ts";
 import { coinNamePrice, coinNameUntil, coinNameUrl, termText, useCoinNamePurchase, useCoinNameRead } from "../coin-names/use-coin-name.ts";
 import { useSocialViewer } from "../SignInGate.tsx";
-import { promotionPlaces, promotionPrice, promotionTime } from "./promotion-flow.ts";
-import { usePromotion, usePromotionPurchase, usePromotionRecovery } from "./use-promotion.ts";
+import { PROMOTION_PLACES, promotionPrice, promotionTime } from "./promotion-flow.ts";
+import { useBoostPayment, usePromotion, usePromotionPurchase } from "./use-promotion.ts";
 
 /**
  * A coin whose page has a Promote card, at every stage: a raising presale, a
@@ -50,19 +49,19 @@ export function LiveCoinPromotions({ coin }: Readonly<{ coin: PromotedCoin }>) {
   return <OwnedPromotions key={useOwner(coin.key)} coin={coin} />;
 }
 
-/** Changes with the coin and with the account, so an open form, its offer and its payment never pass to another. Signing in keeps them. */
+/** Changes with the coin and with the account, so an open form and its offer never pass to another. Signing in keeps them, and so does a session still loading. */
 function useOwner(coinKey: string): number {
-  const { callsign, sessionIdentity } = useSocialViewer();
-  const viewer = sessionIdentity ?? callsign;
+  const { callsign, sessionPending, signedIn } = useSocialViewer();
+  const viewer = sessionPending || (signedIn && !callsign) ? undefined : callsign;
   const [owner, setOwner] = useState({ coinKey, viewer, turn: 0 });
-  const changed = owner.coinKey !== coinKey || (viewer !== null && owner.viewer !== null && owner.viewer !== viewer);
-  if (changed) setOwner({ coinKey, viewer, turn: owner.turn + 1 });
-  else if (viewer !== null && owner.viewer === null) setOwner({ ...owner, viewer });
+  const moved = coinKey !== owner.coinKey;
+  if (moved || (viewer !== undefined && viewer !== owner.viewer)) {
+    setOwner({ coinKey, viewer: viewer === undefined ? owner.viewer : viewer, turn: moved || owner.viewer ? owner.turn + 1 : owner.turn });
+  }
   return owner.turn;
 }
 
 function OwnedPromotions({ coin }: Readonly<{ coin: PromotedCoin }>) {
-  usePromotionRecovery(promotionKeys(coin).boost);
   const boost = useBoostStatus(coin);
   const name = useNameStatus(coin);
   return <CoinPromotions symbol={coin.symbol} boost={boost} name={name} />;
@@ -79,23 +78,32 @@ export function CoinPromoteLink({ coin }: Readonly<{ coin: PromotedCoin }>) {
 }
 
 /** The buying form keeps its offer and stays up while it is open, whatever the reads say next: a payment is never closed under the buyer. */
-function useSale<Offer>(offer: Offer | null, price: (offer: Offer) => string, form: (offer: Offer, close: () => void) => ReactNode) {
+function useSale<Offer>(offer: Offer | null, price: (offer: Offer) => string, form: (offer: Offer, close: () => void) => ReactNode, onClose?: () => void) {
   const [open, setOpen] = useState(false);
   const [kept, setKept] = useState(offer);
   if (offer !== null && offer !== kept) setKept(offer);
   if (kept === null || (offer === null && !open)) return null;
-  return { price: price(kept), open, onOpenChange: setOpen, children: open ? form(kept, () => setOpen(false)) : null };
+  const show = (next: boolean) => {
+    setOpen(next);
+    if (!next) onClose?.();
+  };
+  return { price: price(kept), open, onOpenChange: show, children: open ? form(kept, () => show(false)) : null };
 }
 
 function useBoostStatus(coin: PromotedCoin): BoostStatus | "pending" | null {
-  const { pending, offer, until, now, onSale, opensAt } = usePromotion(promotionKeys(coin).boost);
-  const sale = useSale(onSale ? offer : null, promotionPrice, (selling, close) => <BoostPurchase coin={coin} offer={selling} onDone={close} />);
+  const { boost } = promotionKeys(coin);
+  const reads = usePromotion(boost);
+  const payment = useBoostPayment(boost);
+  const { pending, offer, until, now, onSale, opensAt } = reads;
+  // A payment still waiting for its answer keeps the form within reach, to check it.
+  const sale = useSale(onSale || payment.open ? offer : null, promotionPrice, (selling, close) => <BoostPurchase coin={coin} offer={selling} sale={reads} payment={payment} onDone={close} />,
+    () => { if (payment.paidUntil) payment.keep(null); });
   if (pending) return "pending";
   if (!sale && until === null && opensAt === null) return null;
   return {
     sale,
     // A boost that runs on while sales are closed has no offer to read these from, and shows neither.
-    terms: offer ? `${promotionPlaces(offer)} for ${offer.hours} hours` : "",
+    terms: offer ? `${PROMOTION_PLACES} for ${offer.hours} hours` : "",
     more: offer ? `Add ${offer.hours}h` : "",
     until: until === null ? null : promotionTime(until, now),
     opens: sale || opensAt === null ? null : promotionTime(opensAt, now),
@@ -115,7 +123,7 @@ function useNameStatus(coin: PromotedCoin): CoinNameStatus | "pending" | null {
   };
 }
 
-function BoostPurchase(props: Readonly<{ coin: PromotedCoin; offer: PromotionOffer; onDone: () => void }>) {
+function BoostPurchase(props: Parameters<typeof usePromotionPurchase>[0]) {
   const { bridge, form } = usePromotionPurchase(props);
   return <>{bridge ? <PrivyCoinSignerBridge onChange={bridge} /> : null}<BoostForm {...form} /></>;
 }

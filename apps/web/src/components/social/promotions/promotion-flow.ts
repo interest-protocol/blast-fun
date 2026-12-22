@@ -4,6 +4,7 @@ import {
   PROMOTIONS_PATH,
   PROMOTION_READ_PATH,
   PROMOTION_SETTLE_PATH,
+  PROMOTION_SPOTS,
   promotionOrderResponse,
   promotionRead,
   promotionRecord,
@@ -13,7 +14,7 @@ import {
   type PromotionRefusal,
 } from "@blast/core/modules/social/contracts/promotions.ts";
 import { atomsText } from "@blast/core/web/format.ts";
-import { diagnosticMessage } from "#web/lib/errors.ts";
+import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
 
 import { payServerOrder } from "../server-payment.ts";
 import { callSocialApi, type SocialApiOptions } from "../social-api.ts";
@@ -37,7 +38,7 @@ export function settlePromotion(api: SocialApiOptions, id: string) {
 }
 
 /** "#2 to #5": the places a boost can hold. The first is never sold. */
-export const promotionPlaces = ({ spots }: Pick<PromotionOffer, "spots">) => spots === 1 ? "#2" : `#2 to #${spots + 1}`;
+export const PROMOTION_PLACES = `#${PROMOTION_SPOTS[0]} to #${PROMOTION_SPOTS.at(-1)}`;
 
 /** "25 SUI". */
 export const promotionPrice = (offer: Pick<PromotionOffer, "price_mist">) => `${atomsText(offer.price_mist, 9)} SUI`;
@@ -63,33 +64,29 @@ export function promotionRefusalText(reason: PromotionRefusal, opens?: string): 
 }
 
 /**
- * Where a purchase ended: the day bought, or one sentence (with its code) on why
- * not. `unconfirmed`: the order whose payment may still land; until its outcome
- * is known the buyer can only check it, never pay for another. `endsAtMs`: the
- * coin was boosted since the screen read it, until then.
+ * Asks the server what became of a boost that was paid for. A held order's
+ * payment may still land, so it is asked a few times; it throws while the
+ * server gives no answer.
  */
-export type PromotionOutcome = Readonly<{ paid: PromotionRecord } | { error: string; unconfirmed?: string; endsAtMs?: number }>;
+export async function settledPromotion(api: SocialApiOptions, id: string): Promise<PromotionRecord> {
+  const record = await pollSettlement(() => settlePromotion(api, id), ({ state }) => state === "held");
+  if (!record) throw new PublicError("Couldn’t check the payment.", { code: "promotion_settle_unavailable" });
+  return record;
+}
+
+/** `sent`: the order whose payment may be on Sui, for the server to settle. `endsAtMs`: the coin was boosted since the screen read it, until then. */
+export type PromotionOutcome = Readonly<{ sent: string } | { error: string; endsAtMs?: number }>;
 
 const failed = (message: string, diagnostic: Parameters<typeof diagnosticMessage>[1]): PromotionOutcome =>
   ({ error: diagnosticMessage(message, diagnostic) });
 
-const unconfirmed = (id: string, code: string): PromotionOutcome => ({ ...failed("Still confirming your payment. You won’t pay twice.", { code }), unconfirmed: id });
-
-/** Asks the server about an order already paid for. Only `paid` is a day. An order whose hold ran out may be tried again: a new one first looks for the old payment. */
-export async function confirmPromotion(api: SocialApiOptions, id: string): Promise<PromotionOutcome> {
-  const record = await pollSettlement(() => settlePromotion(api, id), ({ state }) => state === "held");
-  if (!record) return unconfirmed(id, "promotion_settle_unavailable");
-  if (record.state === "paid") return { paid: record };
-  if (record.state === "held") return unconfirmed(id, "promotion_pending");
-  return failed("No payment arrived. Try again; you won’t pay twice.", { code: "promotion_not_paid" });
-}
-
 /**
  * Buys a coin's day on Trending: the server writes the order and builds the SUI
- * payment, the Blast wallet signs exactly those bytes, the sponsor executes them
- * and the server settles from the chain. The browser never reports that it paid.
+ * payment, the Blast wallet signs exactly those bytes and the sponsor executes
+ * them. `settledPromotion` then asks what the chain says: the browser never
+ * reports that it paid.
  */
-export async function buyPromotion({ api, address, signer, coinKey, offer, shownEndMs, onStep }: Readonly<{
+export async function buyPromotion({ api, address, signer, coinKey, offer, shownEndMs, onStep, onSend }: Readonly<{
   api: SocialApiOptions;
   address: string;
   signer: SponsoredSigner;
@@ -99,12 +96,17 @@ export async function buyPromotion({ api, address, signer, coinKey, offer, shown
   /** When the coin's paid time ends as the buyer was shown it; null for a coin shown without a boost. */
   shownEndMs: number | null;
   onStep: (step: string) => void;
+  /** Runs right before the payment goes out, with its order. */
+  onSend: (id: string) => void;
 }>): Promise<PromotionOutcome> {
   const order = await callSocialApi(api, PROMOTIONS_PATH, { method: "POST", body: { coin_key: coinKey, ends_at_ms: shownEndMs } }, buyResponse);
   if (order.status !== "ok") return failed("Couldn’t start the payment. Try again.", order);
   const answer = order.body;
-  // An earlier payment of this buyer's: the day it bought, or an order that may still be paid.
-  if (!("status" in answer)) return answer.state === "paid" ? { paid: answer } : unconfirmed(answer.promotion_id, "promotion_pending");
+  // An earlier payment of this buyer's answers instead of a new charge.
+  if (!("status" in answer)) {
+    onSend(answer.promotion_id);
+    return { sent: answer.promotion_id };
+  }
   if (answer.status === "refused") {
     const opens = answer.free_at_ms === undefined ? undefined : promotionTime(answer.free_at_ms, Date.now());
     return { ...failed(promotionRefusalText(answer.reason, opens), { code: `promotion_${answer.reason}` }), ...(answer.ends_at_ms && { endsAtMs: answer.ends_at_ms }) };
@@ -112,6 +114,6 @@ export async function buyPromotion({ api, address, signer, coinKey, offer, shown
   if (answer.price_mist !== offer.price_mist || answer.hours !== offer.hours) {
     return failed("The price changed. Check it and press Pay again. Nothing was sent.", { code: "promotion_price_changed" });
   }
-  const unpaid = await payServerOrder({ api, address, signer, sponsorship: answer.sponsorship, onStep });
-  return unpaid === null ? confirmPromotion(api, answer.promotion_id) : { error: unpaid };
+  const unpaid = await payServerOrder({ api, address, signer, sponsorship: answer.sponsorship, onStep, onSend: () => onSend(answer.promotion_id) });
+  return unpaid === null ? { sent: answer.promotion_id } : { error: unpaid };
 }
