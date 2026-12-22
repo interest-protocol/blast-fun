@@ -243,9 +243,9 @@ async function resolveScreen(params: Params, searchParams: SearchParams | undefi
   return <CoinScreenBoundary fallback={direct ? <CoinLoading /> : null}>{direct ? screen : await screen}</CoinScreenBoundary>;
 }
 
-async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string; iconUrl?: string | null }>, { trading }: LaunchFlags, searchParams?: SearchParams) {
+async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string; iconUrl?: string | null; postQuantum?: string }>, { trading }: LaunchFlags, searchParams?: SearchParams) {
   const poolCoin = indexedPoolCoin(coin.coinType);
-  if (!poolCoin) return <UntrackedCoinScreen coinType={coin.coinType} name={coin.name} symbol={coin.symbol} iconUrl={coin.iconUrl} trading={trading} />;
+  if (!poolCoin) return <UntrackedCoinScreen coinType={coin.coinType} name={coin.name} symbol={coin.symbol} iconUrl={coin.iconUrl} postQuantum={coin.postQuantum} trading={trading} />;
 
   const { coinType, name, symbol, decimals, logoUrl, poolKey, poolKeys, quote, major } = poolCoin;
   const [search, requestHeaders] = await Promise.all([searchParams, headers()]);

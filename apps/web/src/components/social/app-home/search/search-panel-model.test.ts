@@ -110,6 +110,14 @@ test("a checked team's mark comes from Home or the search service, never from a 
   assert.equal(livePicks([homeCoinRow({ ...SNOW, verified: true })], [])[0]!.verified, false);
 });
 
+test("a quantum mark set by the server shows on Home's rows and on found ones", () => {
+  const postQuantum = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
+  assert.equal(homeCoinRow({ ...SNOW, postQuantum }).postQuantum, postQuantum);
+  assert.equal(homeCoinRow(SNOW).postQuantum, undefined);
+  const listed = { key: "joey", coinType: "joey", symbol: "JOEY", name: "Joey", price: null, iconUrl: null, presaleId: null, changePct: null };
+  assert.equal(listedCoinRow({ ...listed, postQuantum }, "/coin/joey").postQuantum, postQuantum);
+});
+
 test("a coin row carries its live market cap and move; without figures it has no right column", () => {
   const row = homeCoinRow(SNOW);
   assert.equal(row.key, `c:${SNOW.address}`);

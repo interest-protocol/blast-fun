@@ -91,7 +91,7 @@ registerHooks({
               if (coinType === ${JSON.stringify(COIN_FIXTURE.coinType)}) return { kind: "launch", coinType, launchId: ${JSON.stringify(COIN_FIXTURE.launchId)} };
               if (coinType === ${JSON.stringify(SALE_TYPE)}) return { kind: "presale", coinType, presaleId: ${JSON.stringify(SALE_ID)} };
               if (coinType === ${JSON.stringify(SUI_COIN_TYPE)}) return { kind: "generic", coinType, name: "Sui", symbol: "SUI" };
-              if (coinType === ${JSON.stringify(OUTSIDE_TYPE)}) return { kind: "generic", coinType, name: "Outside", symbol: "OUT", iconUrl: "https://example.com/outside.png" };
+              if (coinType === ${JSON.stringify(OUTSIDE_TYPE)}) return { kind: "generic", coinType, name: "Outside", symbol: "OUT", iconUrl: "https://example.com/outside.png", postQuantum: "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L" };
               if (coinType === ${JSON.stringify(UNTRACKED_TYPE)}) return { kind: "generic", coinType, name: "sudeng", symbol: "HIPPO" };
               return { kind: "not-found", coinType };
             },
@@ -334,10 +334,11 @@ test("a known coin without a tracked market says it has no chart yet and offers 
   }
 });
 
-test("a coin outside the catalog keeps its own picture and offers no Buy", async () => {
+test("a coin outside the catalog keeps its own picture and quantum mark, and offers no Buy", async () => {
   const markup = renderToStaticMarkup(await CoinPage(params(encodeURIComponent(OUTSIDE_TYPE))));
   const dom = JSDOM.fragment(markup);
   assert.match(dom.querySelector("[data-coin-identity] img")?.getAttribute("src") ?? "", /outside\.png/);
+  assert.match(dom.querySelector("h1 a.coinPostQuantumLink")?.getAttribute("href") ?? "", /6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L$/);
   assert.match(dom.querySelector("[data-empty-state]")?.textContent ?? "", /^No price or chart yet/);
   assert.equal(dom.querySelector('button[aria-label^="Buy"]'), null);
 });
