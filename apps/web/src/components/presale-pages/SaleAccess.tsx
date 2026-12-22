@@ -74,11 +74,11 @@ function PublicOpening({ at, start }: Readonly<{ at: number; start: number }>) {
 
 type Retry = Readonly<{ retry: () => void; retrying: boolean }>;
 
-function Body({ access, detail }: Readonly<{ access: SaleAccess; detail: SocialPresaleDetail }>) {
+function Body({ access, detail, amount }: Readonly<{ access: SaleAccess; detail: SocialPresaleDetail; amount: boolean }>) {
   const sale = detail.presale;
   switch (access.kind) {
     case "listed":
-      return <Figure label="You can buy up to" note={access.tokens} symbol={sale.symbol} value={access.cap} />;
+      return amount && <Figure label="You can buy up to" note={access.tokens} symbol={sale.symbol} value={access.cap} />;
     case "open":
       return access.range === null ? null : <Figure label="You can buy" note={access.tokens ? `Per wallet · ${access.tokens}` : "Per wallet"} symbol={sale.symbol} value={access.range} />;
     case "not_listed":
@@ -98,7 +98,7 @@ function Body({ access, detail }: Readonly<{ access: SaleAccess; detail: SocialP
         </p>
       );
     case "checking":
-      return (
+      return amount && (
         <div aria-hidden="true" className={cx("access-figure")}>
           <SkeletonBox className={cx(presaleSlots.accessSkeletonLabel)} />
           <SkeletonBox className={cx(presaleSlots.accessSkeletonHero)} />
@@ -117,10 +117,11 @@ function Body({ access, detail }: Readonly<{ access: SaleAccess; detail: SocialP
 /**
  * The access card's content (approved 2026-11-20): the status line, then the
  * viewer's figure or the one sentence that explains it. The desktop Blast box
- * and the phone card both draw it.
+ * and the phone card both draw it. `amount` false: only whether they are on
+ * the list, for a live sale, where the ticket says what is left to buy.
  */
-export function SaleAccessContent({ access, detail, retry, retrying }: Readonly<{ access: SaleAccess; detail: SocialPresaleDetail }> & Retry): ReactNode {
-  const content = <><Status access={access} /><Body access={access} detail={detail} /></>;
+export function SaleAccessContent({ access, detail, amount = true, retry, retrying }: Readonly<{ access: SaleAccess; detail: SocialPresaleDetail; amount?: boolean }> & Retry): ReactNode {
+  const content = <><Status access={access} /><Body access={access} amount={amount} detail={detail} /></>;
   if (access.kind === "checking") return <SkeletonRegion className={cx(presaleSlots.accessChecking)} label="Checking the allowlist">{content}</SkeletonRegion>;
   if (access.kind !== "unknown") return content;
   // The failure is announced whole (title, wallet, sentence, code); Try again sits outside it, so its loading state is not re-announced.
@@ -165,7 +166,7 @@ function AccessCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const { access, retry, retrying } = useSaleAccess(detail);
   return (
     <section aria-label="Your access" className={cx("card access-card only-narrow")}>
-      <SaleAccessContent access={access} detail={detail} retry={retry} retrying={retrying} />
+      <SaleAccessContent access={access} amount={detail.presale.phase === "pending"} detail={detail} retry={retry} retrying={retrying} />
       {access.kind === "signed_out" ? <SignInToCheck primary={false} /> : null}
     </section>
   );

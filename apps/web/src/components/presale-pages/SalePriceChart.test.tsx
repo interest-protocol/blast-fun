@@ -144,6 +144,7 @@ test("what the sale still owes sits under the ticket once, and moves to its tab 
   assert.deepEqual(places({ claimed: false, claimable_tokens: "10000" }), [1, 0]);
   assert.deepEqual(places({ claimed: true, buyer_vesting: vesting }), [1, 0], "tokens left in the schedule");
   assert.deepEqual(places({ claimed: false, claim_wallet_participated: false }), [1, 0], "another linked wallet must claim");
+  assert.deepEqual(places({ claimed: false, claim_wallet_claimed: true, claimable_tokens: "0" }), [1, 0], "this wallet has claimed, another has not");
   assert.deepEqual(places({ claimed: true, buyer_vesting: { ...vesting, claimed: "10", remaining: "0" } }), [0, 1]);
   assert.deepEqual(places({ claimed: true }), [0, 1]);
   client.clear();
@@ -155,7 +156,7 @@ test("overflow-only buyers see the refund before any refund payment is recorded"
   const detail = { ...sale, presale: { ...sale.presale, raised_atoms: "101", target_atoms: "100" } };
   const mine = { ...entry.mine!, claimed: false, claimable_tokens: "0", refund_atoms: "0" };
   function ticketColumn(claimed: boolean) {
-    const viewerEntry = { ...entry, mine: { ...mine, claim_wallet_claimed: claimed } };
+    const viewerEntry = { ...entry, mine: { ...mine, claimed, claim_wallet_claimed: claimed } };
     const doc = JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <SaleView
       detail={detail} nowMs={FIXTURE_NOW} viewerEntry={viewerEntry} tradingClaims={<ButtonBase>Claim refund</ButtonBase>}
     />)));
