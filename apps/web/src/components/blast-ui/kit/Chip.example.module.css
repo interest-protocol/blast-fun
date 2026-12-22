@@ -10,12 +10,6 @@
   padding: 24px 16px;
 }
 
-/* A row as wide as its chips, as in a toolbar. */
-.fit {
-  display: flex;
-  padding: 24px 16px;
-}
-
 /* A chip row that wraps (Sort on the phone filter sheet). */
 .wrap {
   display: flex;

@@ -39,7 +39,7 @@ const EXTENSIONS = ["", ...ENDINGS, ...ENDINGS.map((ending) => "/index" + ending
 const ANY = "\0";
 
 /** The files a name opens: one, or every file a template such as `./panels/${name}.tsx` could mean. */
-function resolve(sources, from, specifier) {
+export function resolve(sources, from, specifier) {
   let target = null;
   if (specifier.startsWith("#web/")) target = specifier.slice(5).replace(/^(?!test\/|scripts\/)/, "src/");
   else if (/^\.{1,2}\//.test(specifier)) target = path.posix.join(path.posix.dirname(from), specifier);

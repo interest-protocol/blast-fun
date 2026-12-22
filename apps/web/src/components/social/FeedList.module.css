@@ -32,13 +32,4 @@
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Loading the first page in the browser: three placeholder cards the size of a post, so nothing jumps. */
-.skeletons { display: flex; flex-direction: column; gap: 0.8125rem; }
-.skeleton {
-  display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); column-gap: 0.8125rem; min-height: 11.8125rem;
-  padding: 1.3125rem 1.3125rem 0.8125rem; border-radius: var(--r-md); background: var(--card); box-shadow: var(--sh-1);
-}
 @keyframes pulse { 50% { opacity: .55; } }
-
-@media (max-width: 760px) {
-  .skeleton { padding: 1.0625rem 0.9375rem 0.625rem; grid-template-columns: 2.5rem minmax(0, 1fr); column-gap: 0.6875rem; }
-}

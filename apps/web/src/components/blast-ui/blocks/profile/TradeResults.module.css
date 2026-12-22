@@ -54,11 +54,3 @@
 @container profile (max-width: 22rem) {
   .stats { gap: .5rem; }
 }
-
-.wallet { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; margin-block-end: .75rem; padding: .5rem .75rem; border-radius: var(--rd-l); background: var(--card); font-variant-numeric: tabular-nums; }
-.wallet > :last-child { margin-inline-start: auto; }
-@container profile (max-width: 24rem) {
-  .wallet { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-  .wallet > :nth-child(2) { justify-self: end; }
-  .wallet > :nth-child(3) { justify-self: start; }
-}

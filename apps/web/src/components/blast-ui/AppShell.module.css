@@ -254,10 +254,6 @@
 @media (max-width: 760px) {
   .menu.accountSubmenu { width: min(24rem, calc(100vw - 2rem)); }
 }
-
-.menu.audioMenu { width: min(13rem, calc(100vw - 1rem)); }
-.audioMenu [role="menuitemcheckbox"][data-highlighted] { background: var(--chip); }
-.audioMenu svg { width: 1rem; height: 1rem; }
 /* The rail's More menu (232px, 40px rows) and the phone's Profile menu: solid, with the item's icon in ink-2. */
 .menu.moreMenu { width: 14.5rem; padding: 0.25rem; }
 :is(.moreMenu, .tabMenu) .mitem { gap: 0.75rem; padding: 0 0.75rem; color: var(--ink); font-size: 0.9375rem; font-weight: 500; line-height: 1.25rem; }
@@ -655,7 +651,6 @@
   /* The coin trade dock and the Launch action sit above the same floating navigation. */
   .shell {
     --shell-header-height: 3rem;
-    --shell-topbar-height: var(--shell-header-height);
     --shell-phone-nav-height: calc(4.5rem + env(safe-area-inset-bottom, 0px));
   }
   .shell > .phoneChrome { display: contents; }

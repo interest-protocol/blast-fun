@@ -149,16 +149,6 @@
 
 .window { color: var(--muted); font-size: .75rem; font-weight: 500; }
 
-.volume {
-  padding-inline: var(--card-pad, 0);
-  overflow: hidden;
-  color: var(--muted);
-  font-size: .75rem;
-  line-height: 1rem;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 :global([data-blast-ui]) .change > :global(.k-delta) { font-weight: 600; }
 
 /* Pads the shared activity line like the card's other lines. */

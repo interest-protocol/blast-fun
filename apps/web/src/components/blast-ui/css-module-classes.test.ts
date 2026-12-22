@@ -81,7 +81,7 @@ test("CSS module references must name an export from aliased or relative imports
   const file = fileURLToPath(import.meta.url);
   const cache: ModuleExports = new Map();
   for (const from of ["#web/components/social/post/PostCard.module.css", "../social/post/PostCard.module.css"]) {
-    const code = `import post from "${from}"; [post.post, post.iconBtn, post["btn"]];`;
+    const code = `import post from "${from}"; [post.lead, post.iconBtn, post["btn"]];`;
     assert.deepEqual(missingClassReferences(file, code, cache), [
       "src/components/blast-ui/css-module-classes.test.ts: post.iconBtn",
       "src/components/blast-ui/css-module-classes.test.ts: post.btn",

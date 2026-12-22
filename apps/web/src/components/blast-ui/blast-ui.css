@@ -23,7 +23,6 @@
 
 [data-blast-ui] {
   color-scheme: light;
-  --wallet-label-filter: none;
   --bg: #f5f5f7; --card: #ffffff; --raised: #f9f9fb; --track: #ececf0; --hair: var(--blast-light-hair); --hair-2: #d9d9df;
   --ink: #1d1d1f; --ink-2: #3a3a3e; --muted: var(--blast-light-muted); --faint: var(--blast-light-faint);
   /* A card's lit top edge (dark mode) and its hairline. */
@@ -86,7 +85,7 @@
   /* The account ball. */
   --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #ffffff, #e3e3e8 70%);
   --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .135), 0 0 0 1px rgba(29, 29, 31, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .24);
-  --tip-bg: #0f0e13; --tip-fg: #ffffff; --tip-link: #ff80b8;
+  --tip-bg: #0f0e13; --tip-fg: #ffffff;
   --toast-bg: var(--card); --toast-fg: var(--ink); --toast-link: var(--pink-text);
   --toast-shadow: inset 0 0 0 1px var(--hair-2), var(--sh-pop);
   --sh-1: 0 1px 0.125rem rgba(0, 0, 0, .04);
@@ -95,18 +94,16 @@
   --sh-primary-hover: 0 0.125rem 0.1875rem -1px rgba(0, 0, 0, .1), 0 1px 0 rgba(25, 28, 33, .02), 0 0 0 1px rgba(25, 28, 33, .08);
   --sh-pop: 0 0.125rem 0.375rem rgba(15, 14, 19, .06), 0 1.5rem 3.5rem -1.125rem rgba(15, 14, 19, .32);
   --focus: 0 0 0 0.125rem var(--ink);
-  --glow: rgba(255, 76, 152, .12);
-  --card-shadow: 0 1.875rem 3.75rem -1.875rem rgba(214, 27, 112, .55);
   /* next/font sets --font-geist, --font-geist-mono and --font-bricolage on the root. */
   --font: var(--font-geist, "Geist"), -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   --mono: var(--font-geist-mono, "Geist Mono"), ui-monospace, "SF Mono", Menlo, monospace;
   /* OA-32: the display face, only on the wordmark, page and entity titles and hero figures; falls back to Geist. */
   --display: var(--font-bricolage, "Bricolage Grotesque"), var(--font);
-  /* Retired spacing steps (3/5/8/13/21/34/55px), kept for the pages outside Home V2; Home V2 spaces with --blast-space-*. */
-  --s1: 0.1875rem; --s2: 0.3125rem; --s3: 0.5rem; --s4: 0.8125rem; --s5: 1.3125rem; --s6: 2.125rem; --s7: 3.4375rem;
+  /* Retired spacing steps (5/8/13/34px), kept for the pages outside Home V2; Home V2 spaces with --blast-space-*. */
+  --s2: 0.3125rem; --s3: 0.5rem; --s4: 0.8125rem; --s6: 2.125rem;
   /* Retired corner roles (2026-10-27): 7 inner, 10 control, 14 tile and large action, 22 card. Pages outside Home V2
      still read them until each moves to the scale above; spacing-scale.test.ts keeps them out of Home V2. */
-  --r-xs: 0.5rem; --r-sm: 0.875rem; --r-md: 1.375rem; --r-lg: 2.125rem;
+  --r-sm: 0.875rem; --r-md: 1.375rem; --r-lg: 2.125rem;
   --r-button: 0.625rem; --r-button-lg: 0.875rem;
   /* A thumb or chip inside a 3px-padded track or field: the button radius minus the padding. */
   --r-inner: 0.4375rem;
@@ -132,7 +129,6 @@
 @media (prefers-color-scheme: dark) {
   [data-blast-ui]:not([data-theme="light"]) {
     color-scheme: dark;
-    --wallet-label-filter: contrast(.72) brightness(1.55);
     --bg: #0a0a0d; --card: #121217; --raised: #18181e; --track: #1d1d23; --hair: #222228; --hair-2: #2e2e35;
     --ink: #f5f5f7; --ink-2: #d1d1d6; --muted: #98989f; --faint: #636369;
     --card-lit: rgba(255, 255, 255, .028);
@@ -161,7 +157,7 @@
     --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
     --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #36363e, #1d1d23 70%);
     --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
-    --tip-bg: #f5f4f8; --tip-fg: #0b0a0f; --tip-link: #c0125e;
+    --tip-bg: #f5f4f8; --tip-fg: #0b0a0f;
     --toast-bg: var(--raised); --toast-fg: var(--ink); --toast-link: var(--pink-text);
     --toast-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0.25rem 0.75rem rgba(0, 0, 0, .32), 0 1.125rem 2.5rem -0.5rem rgba(0, 0, 0, .65);
     --sh-1: inset 0 1px 0 rgba(255, 255, 255, .04);
@@ -170,14 +166,11 @@
     --sh-primary-hover: 0 0.125rem 0.1875rem -1px rgba(0, 0, 0, .24), 0 1px 0 rgba(0, 0, 0, .04), 0 0 0 1px rgba(255, 255, 255, .04);
     --sh-pop: 0 0 0 1px rgba(255, 255, 255, .07), 0 1.75rem 4rem -1.125rem rgba(0, 0, 0, .9);
     --focus: 0 0 0 0.125rem var(--ink);
-    --glow: rgba(255, 76, 152, .15);
-    --card-shadow: 0 1.875rem 4.375rem -1.75rem rgba(255, 76, 152, .5);
   }
 }
 
 [data-blast-ui][data-theme="dark"] {
   color-scheme: dark;
-  --wallet-label-filter: contrast(.72) brightness(1.55);
   --bg: #0a0a0d; --card: #121217; --raised: #18181e; --track: #1d1d23; --hair: #222228; --hair-2: #2e2e35;
   --ink: #f5f5f7; --ink-2: #d1d1d6; --muted: #98989f; --faint: #636369;
   --card-lit: rgba(255, 255, 255, .028);
@@ -206,7 +199,7 @@
   --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
   --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #36363e, #1d1d23 70%);
   --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
-  --tip-bg: #f5f4f8; --tip-fg: #0b0a0f; --tip-link: #c0125e;
+  --tip-bg: #f5f4f8; --tip-fg: #0b0a0f;
   --toast-bg: var(--raised); --toast-fg: var(--ink); --toast-link: var(--pink-text);
   --toast-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0.25rem 0.75rem rgba(0, 0, 0, .32), 0 1.125rem 2.5rem -0.5rem rgba(0, 0, 0, .65);
   --sh-1: inset 0 1px 0 rgba(255, 255, 255, .04);
@@ -215,8 +208,6 @@
   --sh-primary-hover: 0 0.125rem 0.1875rem -1px rgba(0, 0, 0, .24), 0 1px 0 rgba(0, 0, 0, .04), 0 0 0 1px rgba(255, 255, 255, .04);
   --sh-pop: 0 0 0 1px rgba(255, 255, 255, .07), 0 1.75rem 4rem -1.125rem rgba(0, 0, 0, .9);
   --focus: 0 0 0 0.125rem var(--ink);
-  --glow: rgba(255, 76, 152, .15);
-  --card-shadow: 0 1.875rem 4.375rem -1.75rem rgba(255, 76, 152, .5);
 }
 
 /*
@@ -770,11 +761,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
  */
 [data-blast-ui] {
   /* The rail's Launch pill: a quiet tint whose plus carries the pink; hover adds a faint pink ring. */
-  --rail-action-bg:rgba(var(--tint-rgb),.06);
-  --rail-action-bg-hover:rgba(var(--tint-rgb),.11);
-  --rail-action-bg-press:rgba(var(--tint-rgb),.05);
-  --rail-action-edge:inset 0 0 0 1px rgba(var(--tint-rgb),.08);
-  --rail-action-ring:inset 0 0 0 1px color-mix(in srgb,var(--pink-accent) 35%,transparent);
   --focus-color:var(--ink);
   --control-surface:var(--card);
   --control-hover:var(--raised);
@@ -806,10 +792,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --blast-light-up: #0f7f48;
   --blast-light-down: #c62a40;
   --blast-light-pink: #ff4c98;
-  --terminal-phosphor: #e6a4bf;
-  --terminal-glass: #0d070a;
-  --terminal-glass-lit: #1c0f16;
-  --terminal-highlight: #ffd4e5;
   --allocation-color-1: #14b8a6;
   --allocation-color-2: #a855f7;
   --allocation-color-3: #3b82f6;
@@ -820,16 +802,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --blast-light-muted: #67676c;
   --blast-light-faint: #a1a1a6;
   --blast-light-hair: #e8e8ed;
-  --blast-color-canvas: #fffaf0;
   --blast-color-surface: #f3ecdc;
-  --blast-color-surface-raised: #fffef9;
   --blast-color-ink: #171216;
-  --blast-color-ink-muted: #5f555c;
-  --blast-color-primary: #d30b5d;
-  --blast-color-primary-strong: #8f093f;
-  --blast-color-accent: #ffd739;
-  --blast-color-border-subtle: rgb(23 18 22 / 24%);
-  --blast-font-interface: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --blast-space-1: 0.25rem;
   --blast-space-2: 0.5rem;
   --row-inset: var(--blast-space-2);
@@ -838,27 +812,13 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --blast-space-4: 1rem;
   --blast-space-6: 1.5rem;
   --blast-space-8: 2rem;
-  --blast-space-12: 3rem;
-  --blast-space-16: 4rem;
   --blast-gutter: var(--blast-space-6);
-  --blast-control-height: 44px;
   --blast-border-thin: 0.125rem;
-  --blast-border-strong: 0.125rem;
-  --blast-shadow-sm: 0.25rem 0.25rem 0 var(--blast-color-ink);
   --text-2xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-md: 1rem;
-  --text-lg: 1.125rem;
-  --display-sm: 1rem;
   --display-xl: 2.5rem;
-  --display-fluid-sm: var(--display-sm);
   --display-fluid-xl: clamp(2rem, 5vw, var(--display-xl));
   --display-tracking-sm: 0.03em;
   --display-tracking-xl: -0.035em;
-  --leading-snug: 1.3;
-  --leading-normal: 1.5;
-  --leading-loose: 1.65;
-  --weight-bold: 700;
 }
 
 @media (max-width: 40rem) {
@@ -881,7 +841,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --lp-up: light-dark(#1f6e45, #72c89a);
   --lp-down: light-dark(#b0284a, #f7a08a);
   --lp-caution: light-dark(#8a4b00, #e8b25a);
-  --lp-selected: light-dark(#f7edf2, #1b4352);
   /* The current place: a matte ink wash, the same 10% as Home's rail. */
   --lp-current: color-mix(in srgb, var(--lp-ink) 10%, transparent);
   /* Hover on a place that is not current: lighter, like Home's 6% row hover. */
@@ -928,33 +887,21 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --board-shadow-80: rgba(0, 0, 0, calc(0.8 * var(--c-sh, 1)));
   --board-shadow-85: rgba(0, 0, 0, calc(0.85 * var(--c-sh, 1)));
   --board-tint-10: rgba(var(--c-fg-rgb, 255, 255, 255), 0.1);
-  --board-tint-11: rgba(var(--c-fg-rgb, 255, 255, 255), 0.11);
   --board-tint-12: rgba(var(--c-fg-rgb, 255, 255, 255), 0.12);
   --board-tint-14: rgba(var(--c-fg-rgb, 255, 255, 255), 0.14);
   --board-tint-16: rgba(var(--c-fg-rgb, 255, 255, 255), 0.16);
   --board-tint-20: rgba(var(--c-fg-rgb, 255, 255, 255), 0.2);
-  --board-tint-22: rgba(var(--c-fg-rgb, 255, 255, 255), 0.22);
-  --board-tint-25: rgba(var(--c-fg-rgb, 255, 255, 255), 0.25);
   --board-tint-4: rgba(var(--c-fg-rgb, 255, 255, 255), 0.04);
-  --board-tint-4-5: rgba(var(--c-fg-rgb, 255, 255, 255), 0.045);
   --board-tint-40: rgba(var(--c-fg-rgb, 255, 255, 255), 0.4);
   --board-tint-5: rgba(var(--c-fg-rgb, 255, 255, 255), 0.05);
   --board-tint-6: rgba(var(--c-fg-rgb, 255, 255, 255), 0.06);
   --board-tint-7-5: rgba(var(--c-fg-rgb, 255, 255, 255), 0.075);
   --board-tint-8: rgba(var(--c-fg-rgb, 255, 255, 255), 0.08);
   --board-tint-9: rgba(var(--c-fg-rgb, 255, 255, 255), 0.09);
-  --board-tint-9-5: rgba(var(--c-fg-rgb, 255, 255, 255), 0.095);
   --board-track: var(--c-track, #2c2c33);
   --board-violet-ink: var(--c-violet-ink, #c9beff);
-  --bonding-amber: #ffd45c;
-  --bonding-cream: #fff1b8;
-  --bonding-glow-50: rgba(255,31,138, 0.5);
   --bonding-gold: #f4c063;
   --bonding-highlight: #ffe29a;
-  --bonding-magenta: #ff2dc0;
-  --bonding-orange: #ffb23e;
-  --bonding-pink: #ff1f8a;
-  --bonding-rose: #ff3d6e;
   --buyer-cyan-22: rgba(155,229,247, 0.22);
   --buyer-green-22: rgba(63,211,139, 0.22);
   --buyer-green-ink: #7fe5b2;
@@ -962,7 +909,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --buyer-rose-22: rgba(255,128,184, 0.22);
   --buyer-violet-22: rgba(201,190,255, 0.22);
   --buyer-violet-ink: #c9beff;
-  --card-edge-color: rgba(var(--c-fg-rgb, 255, 255, 255), var(--card-edge-a, .08));
   --creator-cyan: #164a55;
   --creator-cyan-ink: #9be5f7;
   --creator-gold: #5c4318;
@@ -983,28 +929,20 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --glass-ground-tint-94: color-mix(in srgb, var(--glass-ground) 94%, transparent);
   --gold-14: rgba(244,192,99, 0.14);
   --gold-22: rgba(244,192,99, 0.22);
-  --gold-glow-35: rgba(255,200,80, 0.35);
-  --gold-glow-50: rgba(255,200,80, 0.5);
   --gold-glow-55: rgba(255,200,80, 0.55);
-  --gold-light-70: rgba(255,214,110, 0.7);
   --ground-fade-0: rgba(var(--c-bg-rgb, 10, 10, 13), 0);
   --ground-fade-68: rgba(var(--c-bg-rgb,10,10,13),.68);
   --ground-fade-90: rgba(var(--c-bg-rgb, 10, 10, 13), 0.9);
-  --hover-color: rgba(var(--c-fg-rgb, 255, 255, 255), var(--tone-hover-a, .06));
   --info-tint-9: color-mix(in srgb, var(--info) 9%, transparent);
   --tab-inactive: color-mix(in srgb, var(--ink-2) 32%, var(--muted));
   --tab-hover: color-mix(in srgb, var(--ink-2), var(--ink) 65%);
   --ink-on-card-10: color-mix(in srgb, var(--ink) 10%, var(--card));
-  --ink-on-card-11: color-mix(in srgb, var(--ink) 11%, var(--card));
-  --ink-on-card-5: color-mix(in srgb, var(--ink) 5%, var(--card));
-  --ink-on-card-7: color-mix(in srgb, var(--ink) 7%, var(--card));
   --ink-tint-10: color-mix(in srgb, var(--ink) 10%, transparent);
   --ink-tint-16: color-mix(in srgb, var(--ink) 16%, transparent);
   --ink-tint-24: color-mix(in srgb, var(--ink) 24%, transparent);
   --ink-tint-6: color-mix(in srgb, var(--ink) 6%, transparent);
   --row-hover: var(--ink-tint-6);
   --ink-tint-8: color-mix(in srgb, var(--ink) 8%, transparent);
-  --ink-tint-9: color-mix(in srgb, var(--ink) 9%, transparent);
   --lp-accent: var(--ink);
   --lp-accent-ink: var(--bg);
   --lp-accent-text: var(--ink);
@@ -1021,7 +959,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --lp-muted: var(--muted);
   --lp-radius: var(--rd-l);
   --lp-raised: var(--chip);
-  --lp-selected: var(--pink-soft);
   --lp-surface: var(--raised);
   --lp-up: var(--up);
   --mask-opaque: #000;
@@ -1033,35 +970,22 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --on-art-warn: #f4c063;
   --on-art-warn-tint-14: color-mix(in srgb, var(--on-art-warn) 14%, transparent);
   --pink-glow-22: rgba(255,76,152, 0.22);
-  --pink-glow-35: rgba(255,76,152, 0.35);
   --pink-text-on-card-12: color-mix(in srgb, var(--pink-text) 12%, var(--card));
   --pink-text-on-track-20: color-mix(in srgb, var(--pink-text) 20%, var(--track));
   --pink-text-on-track-28: color-mix(in srgb, var(--pink-text) 28%, var(--track));
   --pink-text-tint-33: color-mix(in srgb, var(--pink-text) 33%, transparent);
   --pink-text-tint-57: color-mix(in srgb, var(--pink-text) 57%, transparent);
   --pink-text-tint-9: color-mix(in srgb, var(--pink-text) 9%, transparent);
-  --pink-tint-18: color-mix(in srgb, var(--lane, var(--pink)) 18%, transparent);
   --portfolio-chart-bottom: rgba(255,255,255,0);
   --portfolio-chart-line: rgba(255,255,255,.7);
   --portfolio-chart-top: rgba(255,255,255,.22);
-  --profile-pink-0: rgba(255,150,200, 0.0);
-  --profile-pink-90: rgba(255,150,200, 0.9);
-  --profile-purple-0: rgba(98,30,190, 0.0);
-  --profile-purple-95: rgba(98,30,190, 0.95);
-  --profile-rose: #d01a70;
-  --profile-shadow-18: rgba(80,0,60, 0.18);
-  --profile-violet: #a52bc6;
   --shade-12: rgba(15,14,19, 0.12);
-  --shade-86: rgba(15,14,19, 0.86);
   --board-ink-soft: var(--c-ink-3, var(--ink-2));
   --board-fill-high: var(--c-fill-hi, var(--chip));
   --board-fill-secondary: var(--c-fill-2, var(--chip));
   --shadow-veil: #0008;
-  --template-ground: #ffe5ef;
-  --template-ink: #a63869;
   --up-on-card-36: color-mix(in srgb, var(--up) 36%, var(--card));
   --up-tint-10: color-mix(in srgb, var(--up) 10%, transparent);
-  --up-tint-14: color-mix(in srgb, var(--up) 14%, transparent);
   --up-tint-12: color-mix(in srgb, var(--up) 12%, transparent);
   --up-tint-33: color-mix(in srgb, var(--up) 33%, transparent);
   --up-tint-57: color-mix(in srgb, var(--up) 57%, transparent);
@@ -1077,12 +1001,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --white-16: rgba(255,255,255, 0.16);
   --white-18: rgba(255,255,255, 0.18);
   --white-34: rgba(255,255,255, 0.34);
-  --white-5: rgba(255,255,255, 0.05);
-  --white-6: rgba(255,255,255, 0.06);
-  --white-72: rgba(255,255,255, 0.72);
-  --white-78: rgba(255,255,255, 0.78);
   --white-8: rgba(255,255,255, 0.08);
-  --white-85: rgba(255,255,255, 0.85);
 }
 
 /* The kit supplies the deterministic hue on the artwork itself. */
@@ -1811,7 +1730,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --pink-soft-2: color-mix(in srgb, var(--home-accent) 20%, transparent);
   --pink-press: color-mix(in srgb, var(--home-accent) 90%, var(--ink));
   --pink-glow-22: color-mix(in srgb, var(--home-accent) 22%, transparent);
-  --pink-glow-35: color-mix(in srgb, var(--home-accent) 35%, transparent);
 }
 /* Working, done, and Sign in while the session is read are not refusals: they keep the accent, not the kit's disabled grey. */
 [data-blast-ui][data-applied-palette] :is(.k-btn.pri:is([aria-busy="true"], .is-ok), [data-header-sign-in]) {

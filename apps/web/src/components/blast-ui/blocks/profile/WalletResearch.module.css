@@ -2,7 +2,7 @@
 button.walletCopy { --address-preview: none; inline-size: 2.75rem; flex: none; }
 a.walletAccount { min-width: 0; max-width: calc(100% - 7rem); }
 .walletAccount span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.summary, .positions, .entries { display: grid; min-width: 0; gap: .5rem; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
+.summary, .positions { display: grid; min-width: 0; gap: .5rem; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
 .summary b, .summary strong, .positions strong, .positions b { color: var(--ink); }
 .summary [data-tone="up"], .positions [data-tone="up"], .result [data-tone="up"] { color: var(--up); }
 .summary [data-tone="down"], .positions [data-tone="down"], .result [data-tone="down"] { color: var(--down); }

@@ -1,5 +1,4 @@
 .rail,
-.panel,
 .review,
 .actions {
   display: grid;
@@ -8,9 +7,6 @@
   gap: 0.75rem;
   min-width: 0;
 }
-.panel {
-  gap: 0.5rem;
-}
 .rail {
   overflow-wrap: anywhere;
 }
@@ -18,10 +14,6 @@
   margin: 0;
   font-size: 1.0625rem;
   font-weight: 650;
-}
-.label {
-  font-size: 0.8125rem;
-  color: var(--muted);
 }
 /* An inline unit inside a figure: the same mark-to-ticker gap as `.coin-amount`. */
 .quoteMark {
@@ -43,24 +35,11 @@
   overflow-wrap: anywhere;
 }
 .note,
-.error,
 .digest {
   margin: 0;
   font-size: 0.8125rem;
   line-height: 1.5;
   color: var(--muted);
-}
-.error {
-  color: var(--down);
-}
-/*
- * An amount over the balance. Colour only, and deliberately not `.error`: that class also sets
- * margin, font-size and line-height, and the help line it would land on carries no class of its
- * own, so marking it would resize the line and move everything under it. The balance has to stay
- * exactly where it is -- Max sits beside it and the trader is reading it to correct the amount.
- */
-.over {
-  color: var(--down);
 }
 /* A line kept only for its height: the other side's copy holds its slot. */
 .held {
@@ -110,70 +89,6 @@
   flex: 1;
   min-inline-size: 0;
   margin: 0;
-}
-
-.rail[data-compact-sell] .sellInput {
-  padding-block: 0.8125rem;
-}
-
-.rail[data-compact-sell] .sellInput input {
-  font-size: max(1rem, var(--amount-font-size, 2.125rem));
-}
-
-.sellBalance {
-  overflow-wrap: anywhere;
-}
-
-.rail[data-compact-sell] .sellReceive {
-  padding-block: 0.75rem;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.sellReceive > :last-child {
-  min-inline-size: 0;
-  flex: 1;
-  text-align: end;
-  flex-wrap: nowrap;
-  gap: 0.375rem;
-}
-
-.sellReceive .sellReceiveValue {
-  min-height: 0;
-  font-size: min(1.5rem, var(--amount-font-size, 1.5rem));
-  line-height: 1.5;
-}
-
-.sellQuote > .facts {
-  padding: 0.625rem 0 0.25rem;
-}
-
-/* Match the one-line amount inspector while a quote is empty or refreshing. */
-.quoteFacts > div {
-  align-items: center;
-  min-block-size: 1.875rem;
-}
-
-.sellQuote button.sellSettings {
-  width: 100%;
-  min-height: 2.75rem;
-  padding-inline: var(--row-inset);
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
-.sellSettings [data-ui-label] {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.sellSettingsPanel {
-  display: grid;
-  gap: var(--blast-space-2);
-  padding-block: var(--disclosure-gap) 0.75rem;
 }
 
 .rail:is([data-compact-sell], [data-trade-dock]) .curveActions {

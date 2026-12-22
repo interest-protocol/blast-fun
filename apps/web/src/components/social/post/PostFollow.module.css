@@ -18,7 +18,6 @@
   .on:hover .lOn { opacity: 0; }
   .on:hover .lHover { opacity: 1; }
 }
-.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (pointer: coarse) { .follow { height: 40px; } }
 /* A press under reduced motion dips instead of scaling (OA-31). */
 @media (prefers-reduced-motion: reduce) { .follow:active { transform: none; opacity: .7; } }
