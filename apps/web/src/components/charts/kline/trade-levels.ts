@@ -4,7 +4,7 @@ import { numberDecimal, readableUsdWhole } from "#web/lib/market-format.ts";
 import { poolPrices } from "../candle-data.ts";
 import { chartNumber } from "../chart-price.ts";
 
-export type Trade = Pick<PoolTrade, "kind" | "price" | "cursor" | "side" | "quoteAmount" | "memeAmount" | "coinSwapAlternate" | "whale" | "topTrader"> & Partial<Pick<PoolTrade, "timestampMs" | "trader">>;
+export type Trade = Pick<PoolTrade, "kind" | "price" | "cursor" | "side" | "quoteAmount" | "memeAmount" | "coinSwapAlternate" | "whale" | "topTrader"> & Partial<Pick<PoolTrade, "timestampMs" | "trader" | "volumeUsd">>;
 export const LEVEL_WINDOW = 100;
 type Side = "buy" | "sell";
 /** Blast's indexer labels each trade; the chart follows its labels (docs/design-system/BLAST-DESIGN-SYSTEM.md#one-concept-one-icon-one-name). */
@@ -19,6 +19,8 @@ export type TradeLevel = Readonly<{
     timestampMs: number; value: number; trader?: string | null;
     /** The fill's atoms of the quote coin and of the coin. */
     quote?: bigint; meme?: bigint;
+    /** Its dollar size as it traded, when the indexer had the quote coin's price. */
+    usd?: number;
     /** The fill's figures as its card prints them (`trade-detail.ts`). */
     detail?: Readonly<{ usd: number | null; quote: string | null; cap: string | null }>;
   }[];
@@ -27,19 +29,21 @@ export type LevelMarket = Readonly<{
   memeDecimals: number | null;
   quoteDecimals: number | null;
   quoteUsd?: string | null;
+  /** The coins a level counts, as `dollarBars`: 1 for a price, those in circulation for a market cap. */
+  coins?: number | null;
   marketCap: boolean;
   showMarks?: boolean;
 }>;
 
 /** One group's volume-weighted average on one side; a lone labelled fill still gets its level. */
 function average(side: Side, group: Group, trades: readonly Trade[], market: LevelMarket): TradeLevel[] {
-  const quote = trades.reduce((total, row) => total + row.quoteAmount, 0n);
-  const tokens = trades.reduce((total, row) => total + row.memeAmount, 0n);
-  const average = scaledLevel(side, trades.length, quote, tokens, market).map(level => ({ ...level, group }));
+  const average = scaledLevel(side, trades, market).map(level => ({ ...level, group }));
   if (!market.showMarks) return average;
-  const marks = trades.flatMap(({ timestampMs, trader, quoteAmount, memeAmount }) =>
-    timestampMs === undefined ? [] : scaledLevel(side, 1, quoteAmount, memeAmount, market)
-      .map(({ value }) => ({ timestampMs, value, quote: quoteAmount, meme: memeAmount, ...(trader && { trader }) })));
+  const marks = trades.flatMap((row) => {
+    const { timestampMs, trader, quoteAmount, memeAmount, volumeUsd } = row;
+    return timestampMs === undefined ? [] : scaledLevel(side, [row], market)
+      .map(({ value }) => ({ timestampMs, value, quote: quoteAmount, meme: memeAmount, ...(volumeUsd && { usd: Number(volumeUsd) }), ...(trader && { trader }) }));
+  });
   return average.map(level => ({ ...level, marks }));
 }
 
@@ -47,14 +51,24 @@ export function canPriceLevels(market: LevelMarket): market is LevelMarket & { m
   return market.memeDecimals !== null && market.quoteDecimals !== null && (!market.marketCap || !!market.quoteUsd);
 }
 
-function scaledLevel(side: Side, count: number, quote: bigint, tokens: bigint, market: LevelMarket): TradeLevel[] {
-  if (!tokens || !quote || !canPriceLevels(market)) return [];
-  // Sum atoms before conversion. Apply exactly the candle scale, including the current supply for market cap.
+function scaledLevel(side: Side, trades: readonly Trade[], market: LevelMarket): TradeLevel[] {
+  if (!canPriceLevels(market)) return [];
+  // Sum atoms before conversion. Apply the candle scale, including the current supply for market cap: in dollars a
+  // trade counts what it was worth then, as its candle does, and one without a dollar price what it is worth now.
   const units = poolPrices(market.memeDecimals, market.quoteDecimals, market.quoteUsd);
-  const value = Number(units.price(quote.toString())) / Number(tokens);
+  const coins = (units.usd && market.coins) || 0;
+  let tokens = 0n;
+  let quote = 0n;
+  let dollars = 0;
+  for (const { memeAmount, quoteAmount, volumeUsd } of trades) {
+    tokens += memeAmount;
+    if (coins && volumeUsd) dollars += Number(volumeUsd);
+    else quote += quoteAmount;
+  }
+  const value = (dollars * coins * 10 ** market.memeDecimals + Number(units.price(quote.toString()))) / Number(tokens);
   if (!Number.isFinite(value) || value <= 0) return [];
   const label = market.marketCap ? readableUsdWhole(numberDecimal(value)) : (units.usd ? "$" : "") + chartNumber(value, 4);
-  return [{ side, count, value, label }];
+  return [{ side, count: trades.length, value, label }];
 }
 
 function eligible(row: Trade) {

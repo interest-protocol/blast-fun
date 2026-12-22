@@ -7,7 +7,6 @@ import { renderToString } from "react-dom/server";
 import { RaiseChart } from "#web/components/presale-pages/RaiseChart.tsx";
 import { FIXTURE_NOW, fixtureDetail } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { RAISE_CHART_HEIGHT, raiseData, raiseGeometry, raiseScale } from "#web/components/presale-pages/raise-geometry.ts";
-import { trendData, trendDomain } from "#web/components/social/profile/portfolio-trend.ts";
 import { LibraryProviders } from "#web/components/ui-libraries/LibraryProviders.tsx";
 
 import { Sparkline } from "./MarketSparkline";
@@ -85,13 +84,6 @@ test("OA-28 M4: legacy reference data puts every vertex on the tenth of a pixel 
     const [x, y] = [scale.x(point.t), scale.y(point.v)];
     const [gx, gy] = i === 0 ? [scale.x(original.t), scale.y(original.v)] : [gatePixel(scale.x(original.t)), gatePixel(scale.y(original.v))];
     assert.ok(Math.abs(x - gx) < 1e-6 && Math.abs(y - gy) < 1e-9, `raise vertex ${i}: ${x},${y} vs ${gx},${gy}`);
-  });
-  // The gold card's line in its 400×100 box, before stretching.
-  const trend = gateSeries(21.9, 1.32, 40).map((usd, index) => ({ at_ms: index, usd }));
-  const { min, max } = trendDomain(trend);
-  trendData(trend).forEach((point, i) => {
-    assert.ok(near(point.x * 400, gatePixel((i / 39) * 400)), `trend x ${i}`);
-    assert.ok(near(100 - ((point.v - min) / (max - min)) * 100, gatePixel(100 - ((trend[i]!.usd - min) / (max - min)) * 100)), `trend y ${i}`);
   });
 });
 

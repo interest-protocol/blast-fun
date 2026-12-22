@@ -6,7 +6,6 @@ import type { MePresalePosition, ProfileCall, ProfilePresale } from "@blast/core
 import { NO_COST_BASIS, NO_PORTFOLIO_TREND, type SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 
 import { editRefusalMessage, nameCheck } from "./edit-profile";
-import { portfolioTrend, trendCaption, trendData, trendDomain, trendFrom, trendPath } from "./portfolio-trend";
 import {
   backedTogether,
   balanceCoins,
@@ -112,42 +111,6 @@ test("UI-06 (§6.3): the gold card sums the known parts; an unavailable part mak
   assert.equal(goldFigures({ ...portfolio, balances: null }).total, null);
   const coins = balanceCoins(figures);
   assert.deepEqual(coins.map((coin) => coin.name), ["SUI", "USDC"]);
-});
-
-test("R3-08, OA-25 Q16: the 30-day line is the read's daily snapshots; without a month of them the slot is empty", () => {
-  // No portfolio, or a read whose trend has no points (less than a month of snapshots), or that could not be read: no line.
-  assert.equal(portfolioTrend(null), null);
-  const base = { balances: null, positions: null, commitments: null, coins: null, vesting: null, totals: null, prices_as_of_ms: null, unavailable: [] } as const;
-  assert.equal(portfolioTrend({ ...base, trend: { days: 30, points: [], change_bps: null } }), null);
-  assert.equal(portfolioTrend({ ...base, trend: null, unavailable: ["trend"] }), null);
-  assert.equal(trendFrom({ days: 30, points: [{ day: "2026-10-05", value_usd: "100.00" }], change_bps: null }), null);
-  // A month of snapshots: the points are the read's, placed by day; the caption is the read's exact basis points.
-  const body = {
-    days: 30 as const,
-    points: [["2026-09-05", "100.00"], ["2026-09-06", "90.00"], ["2026-09-07", "130.00"], ["2026-10-05", "118.00"]].map(([day, value_usd]) => ({ day: day!, value_usd: value_usd! })),
-    change_bps: "1800",
-  };
-  const trend = portfolioTrend({ ...base, trend: body })!;
-  assert.deepEqual(trend.points.map((point) => [point.at_ms, point.usd]), [[Date.UTC(2026, 8, 5), 100], [Date.UTC(2026, 8, 6), 90], [Date.UTC(2026, 8, 7), 130], [Date.UTC(2026, 9, 5), 118]]);
-  assert.deepEqual(trendCaption(trend), { label: "30 days", value: "+18%", description: "30-day trend: up 18%" });
-  // Whole percent, half up, sign from the exact change (the reference's `d30 >= 0`): −0.4% reads −0%, 0 reads +0%.
-  const caption = (changeBps: string | null) => trendCaption({ points: trend.points, changeBps }).value;
-  assert.deepEqual(["-1800", "1850", "1849", "-40", "0", "-1", "123456789012345678901234"].map(caption), ["\u221218%", "+19%", "+18%", "\u22120%", "+0%", "\u22120%", "+1234567890123456789012%"]);
-  // An undefined change (the value 30 days before was zero): the line, and no figure.
-  assert.deepEqual(trendCaption({ points: trend.points, changeBps: null }), { label: "30 days", value: null, description: "30-day trend" });
-  // The reference's geometry, each point at its day: a skipped day stays a gap between two real values.
-  const path = trendPath(trend.points);
-  assert.equal(path.line, "M0.0 75.0 L13.3 100.0 L26.7 0.0 L400.0 30.0");
-  assert.equal(path.area, `${path.line} L400 140 L0 140Z`);
-  // A flat series sits on the middle line rather than dividing by zero.
-  assert.equal(trendPath([{ at_ms: 0, usd: 5 }, { at_ms: 1, usd: 5 }]).line, "M0.0 50.0 L400.0 50.0");
-  // OA-28 M4: the recharts plot is given the same geometry — 90 at the floor, 130 at the top, the area closed 40%
-  // of the box below (90 − 0.4 × 40 = 74 → y 140), a flat 5 on the middle line — and each point where trendPath
-  // writes it: x by its day across the box, both coordinates to one decimal of the 400×100 box.
-  assert.deepEqual(trendDomain(trend.points), { min: 90, max: 130, base: 74 });
-  assert.deepEqual(trendDomain([{ at_ms: 0, usd: 5 }, { at_ms: 1, usd: 5 }]), { min: 4, max: 6, base: 3.2 });
-  const drawn = trendData(trend.points).map((point) => `${(point.x * 400).toFixed(1)} ${(100 - ((point.v - 90) / 40) * 100).toFixed(1)}`);
-  assert.equal(`M${drawn.join(" L")}`, path.line);
 });
 
 test("UI-06 (OA-14, OA-44): the edit sheet's name rule and its copy, the gate's hint and empty line, and the refusals", () => {

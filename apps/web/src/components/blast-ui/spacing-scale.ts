@@ -34,6 +34,8 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   // The height every coin tab shares, a share of the screen.
   [/^--activity-block$/, "layout"],
   [/^--(coin-heading-height|coin-history-height|phone-(history|status)-height|launch-height|plot-height)$/, "size"],
+  // The shared list's row, its mark and its one action column.
+  [/^--list-(row|mark|action)$/, "size"],
   // The width of the "$" before a typed market cap.
   [/^--cap-sign$/, "size"],
   // Control, icon and column sizes; grid tracks (`--tr*`, `--t-*`) are column widths.

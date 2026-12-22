@@ -1,0 +1,79 @@
+/* The one list: a toolbar, two column names and rows of one height. */
+.list { --list-row: 4.25rem; min-width: 0; container: data-list / inline-size; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block-end: .75rem; }
+/* Search keeps enough room to type in; a switch that no longer fits beside it takes the next line. */
+.search { flex: 1 1 11rem; min-width: 0; }
+
+/* Five rows tall in every state, so an empty tab and a loading one stand where a full one does. */
+[data-blast-ui] .frame.frame { padding: 0 .25rem .25rem; border-radius: var(--rd-l); min-block-size: calc(2.5rem + 5 * var(--list-row) + .25rem); display: flex; flex-direction: column; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 2.5rem; padding-inline: .75rem; font-size: .8125rem; line-height: 1.25rem; font-weight: 500; color: var(--muted); }
+.frame[data-action] .head { padding-inline-end: calc(.5rem + var(--list-action) + .5rem); }
+
+.rows { margin: 0; padding: 0; list-style: none; }
+.row { --list-mark: 2.5rem; position: relative; display: flex; align-items: center; gap: .75rem; block-size: var(--list-row); padding-inline: .75rem; border-radius: var(--rd-m); }
+.row > :first-child:not(.main) { flex: 0 0 var(--list-mark); }
+[data-blast-ui] .row > [data-coin-mark] { inline-size: var(--list-mark); block-size: var(--list-mark); }
+.pendingMark { inline-size: var(--list-mark); block-size: var(--list-mark); }
+
+.main { flex: 1 1 0; min-width: 0; }
+.name { display: flex; align-items: center; gap: .25rem; min-width: 0; font-size: 1rem; line-height: 1.5rem; font-weight: 700; color: var(--ink); }
+.text, .open { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name .open { flex: 0 1 auto; padding: 0; color: inherit; font: inherit; text-align: start; text-decoration: none; }
+/* The name's press covers the row. */
+.open::after { content: ""; position: absolute; inset: 0; border-radius: var(--rd-m); }
+.name .open:focus-visible { outline: none; }
+.row:has(.open:focus-visible) { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
+.name > :not(.open, .text) { flex: none; }
+.row .copy { position: relative; z-index: 1; }
+
+.sub, .note { font-size: .8125rem; line-height: 1.25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub > b { font-weight: 600; }
+.figure { flex: 0 1 auto; max-inline-size: 48%; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; text-align: end; white-space: nowrap; }
+.value { font-size: 1rem; line-height: 1.5rem; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.value, .note { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+.list :is(b, .value, .note)[data-tone="up"] { color: var(--up); }
+.list :is(b, .value, .note)[data-tone="down"] { color: var(--down); }
+.list :is(b, .value, .note)[data-tone="claim"] { color: var(--info); }
+
+/* One action, one place: the figures end on the same line whether or not a row has one. */
+.frame { --list-action: 3.5rem; }
+.frame[data-action] .row { padding-inline-end: calc(.5rem + var(--list-action) + .5rem); }
+.action { position: absolute; inset: 0 .5rem 0 auto; inline-size: var(--list-action); display: flex; align-items: center; justify-content: flex-end; z-index: 1; pointer-events: none; }
+.action > * { pointer-events: auto; }
+
+.empty { flex: 1; display: grid; align-content: center; }
+.end { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem; min-block-size: 3.25rem; margin-block-start: auto; }
+
+@media (hover: hover) and (pointer: fine) {
+  .row:has(.open):hover { background: var(--board-tint-6); }
+}
+.row[data-selected] { background: var(--board-tint-10); }
+.row:has(.open:active) { background: var(--board-tint-10); }
+
+/* A phone screen's only list sits on the page, not on a card: marks and actions end on the same edges as the controls above. */
+@media (max-width: 760px) {
+  [data-blast-ui] .frame.frame.frame { margin-inline: -.5rem; padding: 0; border-radius: 0; background: none; outline: none; }
+}
+
+/* Narrow frames tighten the gaps, never the type. */
+@container data-list (width < 24rem) {
+  .frame { --list-action: 3.25rem; }
+  .row { --list-mark: 2.25rem; gap: .5rem; padding-inline-start: .5rem; }
+  .head { padding-inline-start: .5rem; }
+  .bar > .search { flex-basis: 7rem; }
+}
+/* Beside a long name the percent speaks alone, never a cut figure. */
+@container data-list (width < 22rem) {
+  .wide { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* The smallest phones: a name and its figure stay whole. The row still opens the page or sheet that holds the action and the address. */
+@container data-list (width < 20rem) {
+  .row { --list-mark: 2rem; }
+  .frame[data-action] :is(.row, .head) { padding-inline-end: .75rem; }
+  .action { display: none; }
+  [data-blast-ui] .row .copy { display: none; }
+  /* A figure is never cut: a shortened amount reads as another amount. */
+  .figure { max-inline-size: 60%; }
+}

@@ -33,6 +33,18 @@ test("whale averages each side's whale-labelled fills in quote units, weighted b
   assert.equal(tradeLevels(tape, { ...native, memeDecimals: null }).levels.length, 0);
 });
 
+test("in dollars a fill counts what it was worth then, and one without a dollar price what it is worth now", () => {
+  // Two coins bought for 4 SUI: 2 at $0.50 a SUI and 2 at $1.
+  const tape = [whale({ ...buy("a", 2_000_000_000n, 1_000_000n), volumeUsd: "1", timestampMs: 1 }), whale({ ...buy("b", 2_000_000_000n, 1_000_000n), volumeUsd: "2", timestampMs: 2 })];
+  const price = { ...native, quoteUsd: "3", coins: 1, showMarks: true };
+  const [level] = tradeLevels(tape, price).levels;
+  assert.equal(level.value, 1.5);
+  assert.deepEqual(level.marks?.map(mark => [mark.value, mark.usd]), [[1, 1], [2, 2]]);
+  assert.equal(tradeLevels(tape, { ...price, quoteUsd: "3000", coins: 1000, marketCap: true }).levels[0].value, 1500);
+  assert.equal(tradeLevels([tape[0], { ...tape[1], volumeUsd: null }], price).levels[0].value, 3.5);
+  assert.equal(tradeLevels(tape, native).levels[0].value, 2, "in the quote coin the dollars play no part");
+});
+
 test("no whale means no level, and one whale on a side still gets its level", () => {
   assert.deepEqual(tradeLevels([buy("a", 3_000n), sell("b", 1_000n)], native), { sample: 2, levels: [] });
   assert.deepEqual(shape([buy("a", 3_000n), whale(sell("b", 1_000n))]), [["Whale", "sell", 1, 1]]);

@@ -99,7 +99,7 @@ test("the profile reads a small position's percent as the coin page does, before
   assert.equal(page?.percent, read.pct);
   assert.deepEqual(coinGain(liveCoin(joey, 0.17)), { amount: "<$0.01", dir: "down", pct: "−2.0%" });
   // Under half a cent is still a cost. Nothing paid has no gain to measure.
-  assert.equal(coinGain(liveCoin({ ...joey, basis_usd: "0.00", basis_usd_exact: "0.0012" }, 0.0024))?.pct, "+100.0%");
+  assert.equal(coinGain(liveCoin({ ...joey, basis_usd: "0.00", basis_usd_exact: "0.0012" }, 0.0024))?.pct, "+100%");
   assert.equal(coinGain(liveCoin({ ...joey, basis_usd: "0.00", basis_usd_exact: "0", pnl_usd: null, pnl_multiple: null }, 0.2)), null);
 });
 
@@ -289,7 +289,7 @@ test("a missing mark clears a holding, gain and total but preserves native walle
 test("portfolio and coin gains use the same basis on a snapshot and a live mark", () => {
   const small = { ...COIN, balance: "1000000", basis_usd: "0.02", basis_usd_exact: "0.016",
     value_usd: "0.03", value_usd_exact: "0.034", pnl_usd: "0.01", pnl_multiple: "2.125" };
-  assert.deepEqual(coinGain(small), { amount: "$0.018", dir: "up", pct: "+112.5%" });
+  assert.deepEqual(coinGain(small), { amount: "$0.018", dir: "up", pct: "+112%" });
   assert.deepEqual(coinGain(liveCoin(small, 0.016)), { amount: "$0.00", dir: "flat", pct: "0.0%" });
   assert.deepEqual(coinGain(liveCoin(small, 0.015)), { amount: "<$0.01", dir: "down", pct: "−6.2%" });
   assert.equal(coinGain({ ...small, basis_complete: false }), null);

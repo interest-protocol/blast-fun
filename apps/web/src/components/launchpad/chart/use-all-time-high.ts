@@ -1,27 +1,39 @@
 import { createContext, useEffect, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
-import { highestPrice } from "#web/components/charts/kline/key-levels.ts";
+import { barReader, dollarHigh, opensAtTrade } from "#web/components/charts/kline/candle-bars.ts";
+import { highestPrice, type KeyLevel } from "#web/components/charts/kline/key-levels.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readChartSnapshot, type ChartPoolRead, type ChartSnapshot, type ChartSource } from "./chart-client";
+import type { DrawnSeries } from "./chart-geometry.ts";
 import { chartRequest, pageTruncated, type ChartControls } from "./chart-model";
 
 /** Daily candles cover a coin's whole life in one page (a page holds years of days). */
 const LIFETIME: ChartControls = { range: "all", interval: "1d" };
 
+/** Candles as the chart reads them, in atoms. */
+const readAtoms = barReader(0, 0);
+
 /**
- * The highest price in a lifetime read, in quote atoms per coin atom. A pool that failed, or a page cut short
- * by its limit, cannot prove a lifetime high, so the answer is null rather than the high of what arrived.
+ * The highest price in quote atoms per coin atom, and the highest in dollars per coin atom, each at its own time's
+ * quote rate. The two can fall on different days, as the quote coin moves too. No dollar price in any day is a null.
  */
-export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number): string | null {
+export type LifetimeHigh = Required<Pick<KeyLevel, "price" | "usd">>;
+
+/**
+ * The highest price in a lifetime read. A pool that failed, or a page cut short by its limit, cannot prove a
+ * lifetime high, so the answer is null rather than the high of what arrived.
+ */
+export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number): LifetimeHigh | null {
   const request = chartRequest(LIFETIME, now);
-  const highs: string[] = [];
-  for (const [, read] of snapshot.pools) {
-    if (read.section.state === "empty") continue;
-    if ((read.section.state !== "available" && read.section.state !== "stale") || !read.page || pageTruncated(read.page, request)) return null;
-    for (const candle of read.page.candles) highs.push(candle.high);
+  const history: DrawnSeries[] = [];
+  for (const [, { section, page }] of snapshot.pools) {
+    if (section.state === "empty") continue;
+    if ((section.state !== "available" && section.state !== "stale") || !page || pageTruncated(page, request)) return null;
+    history.push({ source: page.source, page });
   }
-  return highestPrice(highs);
+  const price = highestPrice(history.flatMap(({ page }) => page.candles.map((candle) => candle.high)));
+  return price ? { price, usd: dollarHigh(readAtoms(history), true) } : null;
 }
 
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
@@ -72,8 +84,9 @@ export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, cha
  */
 export function useSharedAllTimeHigh(coinType: string | null): string | null | undefined {
   const { data, isError } = useQuery({ queryKey: allTimeHighKey(coinType), queryFn: skipToken }, useAppQueryClient());
-  const known = data as string | null | undefined;
-  return isError ? known ?? null : known;
+  const known = data as LifetimeHigh | null | undefined;
+  if (known) return known.price;
+  return isError ? null : known;
 }
 
 /**
@@ -85,11 +98,28 @@ export function useRaiseAllTimeHigh(coinType: string | null, price: string | nul
   useEffect(() => {
     if (!coinType || !price) return;
     const key = allTimeHighKey(coinType);
-    const known = client.getQueryData<string | null>(key);
+    const known = client.getQueryData<LifetimeHigh | null>(key);
     // Only a proven lifetime high is raised: a missing or unprovable one stays unknown.
-    if (known && highestPrice([known, price]) !== known) client.setQueryData(key, price);
+    if (known && highestPrice([known.price, price]) !== known.price) client.setQueryData(key, { ...known, price });
   }, [client, coinType, price]);
 }
 
+/**
+ * The same for the high in dollars, from the candles on the chart, each at its own time's quote rate: a new high stays
+ * after its candle leaves the range, and a tick of the quote coin raises nothing. A candle that opened above all its
+ * trades hides which of them was highest, so its close stands in and the line can read low, never too high.
+ */
+export function useRaiseDollarHigh(coinType: string | null, drawn: readonly DrawnSeries[]) {
+  const client = useAppQueryClient();
+  useEffect(() => {
+    if (!coinType) return;
+    const key = allTimeHighKey(coinType);
+    const known = client.getQueryData<LifetimeHigh | null>(key);
+    if (!known?.usd) return;
+    const usd = dollarHigh(readAtoms(drawn), opensAtTrade(drawn));
+    if (usd && usd > known.usd) client.setQueryData(key, { ...known, usd });
+  }, [client, coinType, drawn]);
+}
+
 /** The lifetime high CoinChart read, for the chart's ATH line. */
-export const AllTimeHigh = createContext<string | null>(null);
+export const AllTimeHigh = createContext<LifetimeHigh | null>(null);

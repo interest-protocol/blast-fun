@@ -18,7 +18,7 @@ export type IdentityProfile = Pick<SocialProfile, "callsign" | "display_name" | 
  * "Unfollow" on hover. A visitor's opens the sign-in sheet. The label
  * changes once the follow route accepts; a refusal says why.
  */
-export function ProfileFollow({ callsign, undo = false, followingHint }: Readonly<{ callsign: string; undo?: boolean; followingHint?: boolean }>) {
+export function ProfileFollow({ callsign, undo = false, followingHint, size }: Readonly<{ callsign: string; undo?: boolean; followingHint?: boolean; size?: "sm" | "lg" }>) {
   const gate = useSignInGate();
   const store = useViewerStateStore();
   const following = useViewerFollow({ kind: "account", callsign }) ?? followingHint;
@@ -41,6 +41,7 @@ export function ProfileFollow({ callsign, undo = false, followingHint }: Readonl
   }
   return (
     <><span role="status" className="sr">{announcement}</span><ProfileFollowView
+      size={size}
       undo={undo}
       callsign={callsign}
       error={error}

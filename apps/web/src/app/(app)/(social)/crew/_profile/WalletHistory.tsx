@@ -1,31 +1,28 @@
 "use client";
 
-import type { ReceiptSeed } from "#web/components/social/profile/wallet-snapshot.ts";
 import { useRef, useState } from "react";
-import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { HistoryIcon } from "#web/components/blast-ui/kit/icons.tsx";
-import { PendingStatus } from "#web/components/blast-ui/Skeleton.tsx";
-import { ReceiptSkeleton } from "#web/components/blast-ui/blocks/profile/ReceiptSkeleton.tsx";
-import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
-import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { InfoIcon } from "#web/components/blast-ui/Icons.tsx";
-import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
-import research from "#web/components/blast-ui/blocks/profile/WalletResearch.module.css";
-import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { PublicError } from "#web/lib/errors.ts";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { queryKeys } from "#web/lib/query/keys.ts";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { TradeList } from "#web/components/blast-ui/blocks/profile/TradeList.tsx";
+import { matchingTrades, receiptRows } from "#web/components/blast-ui/blocks/profile/trade-rows.ts";
+import { receiptTimeline } from "#web/components/blast-ui/blocks/profile/wallet-research.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { EmptyActivity, ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { receiptTimeline, loadedGas } from "#web/components/blast-ui/blocks/profile/wallet-research.ts";
-import { ReceiptList } from "#web/components/blast-ui/blocks/profile/WalletFills.tsx";
-import { fetchRoutedTrades, fetchWalletTrades, routedWindow } from "#web/components/social/profile/wallet-trades.ts";
-
+import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { reserveHistoryRead } from "#web/components/social/profile/route-history.ts";
-import { useEndReached } from "#web/lib/use-end-reached.ts";
+import { useSaleResults } from "#web/components/social/profile/use-trade-feed.ts";
+import type { ReceiptSeed } from "#web/components/social/profile/wallet-snapshot.ts";
+import { fetchRoutedTrades, fetchWalletTrades, routedWindow } from "#web/components/social/profile/wallet-trades.ts";
+import { PublicError } from "#web/lib/errors.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { MoreRows } from "./MoreRows.tsx";
+import { LOOKING_BACK, NoMatches, useTradeFilter } from "./ProfileTrades.tsx";
 
-const sources = [{ value: "blast", label: "Blast" }, { value: "combined", label: "+ Swaps", "aria-label": "Blast + routed swaps" }] as const;
+type Sync = Pick<SocialPnl["wallet_sync"], "checkpoint" | "as_of_ms">;
+/** The point on chain a list is read to. */
+type Cut = Readonly<{ checkpoint: string; at: number }>;
+
 const paging = {
   initialPageParam: null as string | null,
   retry: false,
@@ -35,51 +32,89 @@ const paging = {
   refetchOnReconnect: false,
 };
 
-type Props = Readonly<{ seed?: ReceiptSeed; month?: boolean; icons?: ReadonlyMap<string, string | null>; pin?: () => void; address: string; cut?: string; start?: number | null; end?: number | null }>;
+const cutOf = (sync: Sync | undefined): Cut | undefined =>
+  sync?.checkpoint && sync.as_of_ms ? { checkpoint: sync.checkpoint, at: sync.as_of_ms } : undefined;
 
-function useReceipts({ address, cut, month, seed }: Props, combined: boolean) {
+/**
+ * New trades join each minute, as the wallet is read again. Once a reader goes past the first page
+ * the list keeps its point on chain, so nothing slips down under them.
+ */
+function useCut(sync: Sync | undefined) {
+  const latest = cutOf(sync);
+  const [cut, move] = useState(latest);
+  const [reading, setReading] = useState(false);
+  if (latest && (!cut || (!reading && latest.at - cut.at >= 60_000))) move(latest);
+  // Swaps are a slow read of the chain itself: one point for the visit.
+  const [swaps, setSwaps] = useState(latest);
+  if (latest && !swaps) setSwaps(latest);
+  return { cut, swaps, pin: () => setReading(true) };
+}
+
+type Props = Readonly<{
+  address: string;
+  /** How far the wallet's record is read. Without it the list is Blast's own trades, to now. */
+  sync?: Sync;
+  /** The server's first page of each, read to `sync`. */
+  seed?: ReceiptSeed;
+  icons?: ReadonlyMap<string, string | null>;
+  nowMs: number;
+}>;
+
+/** The server's first page of each, only for the same wallet read to the same point on chain. */
+function seedAt({ address, seed }: Props, cut: Cut | undefined, swaps: Cut | undefined) {
+  const { direct, routes } = seed ?? {};
+  const receipts = direct && direct.address === address && direct.receipts_through === cut?.checkpoint && direct.market_through === cut.checkpoint ? direct : null;
+  const routed = routes && routes.address === address && "through" in routes && String(routes.through) === swaps?.checkpoint ? routes : null;
+  return {
+    direct: receipts ? { pages: [receipts], pageParams: [null] } : undefined,
+    routes: routed ? { pages: [routed], pageParams: [null] } : undefined,
+  };
+}
+
+function useReceipts(props: Props, cut: Cut | undefined, swaps: Cut | undefined) {
+  const { address } = props;
   const client = useAppQueryClient();
+  const seeded = seedAt(props, cut, swaps);
   const key = queryKeys.wallets.read(address, "trades");
   const direct = useInfiniteQuery({
     ...paging,
-    initialData: seed?.direct ? { pages: [seed.direct], pageParams: [null] } : undefined,
-    queryKey: cut ? [...key, cut] : key,
-    queryFn: ({ pageParam, signal }) => fetchWalletTrades(address, pageParam, signal, cut),
+    initialData: seeded.direct,
+    placeholderData: keepPreviousData,
+    queryKey: cut ? [...key, cut.checkpoint] : key,
+    queryFn: ({ pageParam, signal }) => fetchWalletTrades(address, pageParam, signal, cut?.checkpoint),
     getNextPageParam: (page, _pages, _param, params) => page.next && !params.includes(page.next) ? page.next : null,
   }, client);
-  const routeKey = [...queryKeys.wallets.read(address, "routed-trades"), cut ?? "latest", month ? "month" : "page"];
   const starts = useRef<number[]>([]);
   const routes = useInfiniteQuery({
     ...paging,
-    enabled: combined,
-    initialData: seed?.routes ? { pages: [seed.routes], pageParams: [null] } : undefined,
-    queryKey: routeKey,
+    enabled: !!swaps,
+    initialData: seeded.routes,
+    queryKey: [...queryKeys.wallets.read(address, "routed-trades"), swaps?.checkpoint ?? "latest"],
     refetchOnMount: false,
     networkMode: "always",
     queryFn: async ({ pageParam, signal }) => {
-      if (cut) await reserveHistoryRead(starts.current, signal);
-      return fetchRoutedTrades(address, pageParam, signal, cut);
+      await reserveHistoryRead(starts.current, signal);
+      return fetchRoutedTrades(address, pageParam, signal, swaps?.checkpoint);
     },
     getNextPageParam: (page, _pages, _param, params) => page.next && !params.includes(page.next) ? page.next : null,
   }, client);
-  return { direct, routes, combined, directHidden: hidden(direct.error), routeHidden: hidden(routes.error) };
+  return { direct, routes, directHidden: refused(direct.error), routeHidden: refused(routes.error) };
 }
 
-function hidden(error: unknown) {
+/** Nothing here is public. It outranks an answer the browser still holds. */
+function refused(error: unknown) {
   return error instanceof PublicError && error.httpStatus === 404;
 }
 
 type Sources = ReturnType<typeof useReceipts>;
 
-function receiptWindow({ direct, routes, combined, directHidden, routeHidden }: Sources, { start, end, cut }: Props) {
-  const pages = combined && !routeHidden ? routes.data?.pages ?? [] : [];
-  const routed = routedWindow(pages, start, end, cut);
+function receiptWindow({ direct, routes, directHidden, routeHidden }: Sources, swaps: Cut | undefined) {
+  const routed = routedWindow(swaps && !routeHidden ? routes.data?.pages ?? [] : [], null, swaps?.at, swaps?.checkpoint);
   const fills = directHidden ? [] : direct.data?.pages.flatMap(page => page.trades) ?? [];
-  const within = (time: number) => (start == null || time > start) && (end == null || time <= end);
-  const groups = receiptTimeline(fills.filter(fill => within(Number(fill.timestamp_ms))), routed.trades);
-  const more = !directHidden && direct.hasNextPage && (start == null || Number(fills.at(-1)?.timestamp_ms) > start);
+  const groups = receiptTimeline(fills, routed.trades);
+  const more = !directHidden && direct.hasNextPage;
   const older = routed.more && routes.hasNextPage;
-  const waiting = direct.isPending || (combined && routes.isPending);
+  const waiting = direct.isPending || (!!swaps && routes.isPending);
   // Advance the stream whose unread trades might appear first. Keep
   // older rows buffered so a busy coin cannot push them down mid-scroll.
   const blastEdge = more ? Number(fills.at(-1)?.timestamp_ms ?? Infinity) : -Infinity;
@@ -87,100 +122,50 @@ function receiptWindow({ direct, routes, combined, directHidden, routeHidden }: 
   const swapEdge = older ? lastSwap ? Date.parse(lastSwap.timestamp) : Infinity : -Infinity;
   const next = older && (!more || swapEdge > blastEdge) ? routes : direct;
   const edge = Math.max(blastEdge, swapEdge);
-  const visible = waiting ? [] : groups.filter(group => group.time >= edge);
-  return { groups: visible, more: more || older, waiting, routed, next };
+  return { groups: waiting ? [] : groups.filter(group => group.time >= edge), more: more || older, waiting, routed, next };
 }
 
-function ReceiptStatus({ direct, routes, combined, directHidden, routeHidden }: Sources) {
+/** Says when the list is not the whole story, and offers the read again. */
+function missing({ direct, routes, directHidden, routeHidden }: Sources, { routed }: ReturnType<typeof receiptWindow>) {
+  if (directHidden || (direct.isError && !direct.data)) return { text: "Blast trades are missing.", retry: directHidden ? undefined : direct.refetch };
+  if (routes.isError && !routes.data && !routeHidden) return { text: "Swaps from other apps are missing.", retry: routes.refetch };
+  if (routeHidden || routed.stalled || routed.skipped > 0) return { text: "Some swaps from other apps are missing." };
+  return null;
+}
+
+type Gap = ReturnType<typeof missing>;
+
+/** Nothing to list: it could not be read, nothing matches the search, there is more to read, or there is nothing yet. */
+function NoTrades({ sources: { direct, directHidden }, searching, more, gap }: Readonly<{ sources: Sources; searching: boolean; more: boolean; gap: Gap }>) {
+  if (searching) return <NoMatches what="trades" />;
+  if (directHidden) return <ActivityError title="Trades could not load" />;
+  if (direct.isError && !direct.data) return <ActivityError title="Trades could not load" retry={() => void direct.refetch()} />;
+  if (more && !gap) return LOOKING_BACK;
+  return gap ? <ActivityError title={gap.text} retry={gap.retry && (() => void gap.retry?.())} /> : <EmptyActivity title="No trades yet" />;
+}
+
+/** Under the last row: what is missing from the rows above, and the next page. */
+function endOf({ more, waiting, next }: ReturnType<typeof receiptWindow>, gap: Gap, pin: () => void) {
+  if (waiting || !(gap || more)) return undefined;
   return <>
-    {directHidden && <p className={research.note}>Trade history unavailable.</p>}
-    {combined && routeHidden && <p className={research.note}>Swap history unavailable.</p>}
-    {!directHidden && direct.isError && !direct.data && <ProfileListEnd>Blast trades unavailable. <KitButton size="sm" onClick={() => void direct.refetch()}>Retry trades</KitButton></ProfileListEnd>}
-    {combined && !routeHidden && routes.isError && !routes.data && <ProfileListEnd>Swap history unavailable. <KitButton size="sm" onClick={() => void routes.refetch()}>Retry swaps</KitButton></ProfileListEnd>}
+    {gap ? <span>{gap.text}</span> : null}
+    {gap?.retry ? <KitButton size="sm" variant="line" onClick={() => void gap.retry?.()}>Try again</KitButton> : null}
+    {more ? <MoreRows query={next} onGrow={pin} /> : null}
   </>;
 }
 
-function RouteCoverage({ routed, groups }: Pick<ReturnType<typeof receiptWindow>, "routed" | "groups">) {
-  if (!routed.checked && !routed.stalled && !routed.reachedStart && !routed.skipped) return null;
-  return <div className={research.proof}>
-    <KitPopover>
-      <KitPopoverTrigger render={<IconButton size="sm" hit aria-label="Swap coverage"><InfoIcon /></IconButton>} />
-      <KitPopoverNote label="Swap coverage" align="start">
-        <div>One router · Outside PnL and holdings</div>
-        <div>{routed.trades.length} swaps · {routed.checked} checked</div>
-        {routed.external > 0 && <div>{routed.external} delivered elsewhere</div>}
-        {routed.unknown > 0 && <div>{routed.unknown} recipient unknown</div>}
-        {routed.extra > 0 && <div>{routed.extra} extra credits</div>}
-        {routed.outside > 0 && <div>{routed.outside} outside cutoff</div>}
-        {routed.reachedStart && <div>Start reached</div>}
-        <div>{loadedGas(groups)}</div>
-      </KitPopoverNote>
-    </KitPopover>
-    {routed.stalled && <span>History incomplete</span>}
-    {routed.skipped > 0 && <span>{routed.skipped} skipped</span>}
-  </div>;
-}
-
-function ReceiptEnd({ next, pin }: Readonly<{ next: Sources["direct"] | Sources["routes"]; pin: Props["pin"] }>) {
-  const grow = () => {
-    pin?.();
-    void next.fetchNextPage({ cancelRefetch: false });
-  };
-  const failed = next.isFetchNextPageError;
-  const marker = useEndReached(next.isFetching || failed ? null : grow, next.data?.pages.length ?? 0, 480, undefined, true);
-  // A sparse page or a coin filter can leave too few trades to scroll.
-  return <div ref={marker}>
-    <ProfileListEnd>
-      <KitButton size="sm" loading={next.isFetchingNextPage} loadingLabel="Loading more trades"
-        disabled={next.isFetching} onClick={grow}>{failed ? "Retry" : "Load more"}</KitButton>
-    </ProfileListEnd>
-  </div>;
-}
-
-function EmptyReceipts({ combined, more, routed }: Readonly<{
-  combined: boolean; more: boolean; routed: ReturnType<typeof routedWindow>;
-}>) {
-  const partial = combined && (routed.stalled || routed.skipped > 0);
-  const title = more ? "No matches yet"
-    : partial ? "No matches in verified receipts"
-    : combined ? "No matching receipts"
-    : "No Blast trades this period";
-  return more || partial
-    ? <EmptyState icon={<HistoryIcon />} role="status" title={title} />
-    : <EmptyActivity title={title} />;
-}
-
-function receiptsLoaded({ direct, routes, combined }: ReturnType<typeof useReceipts>, waiting: boolean) {
-  return !waiting && direct.isSuccess && (!combined || routes.isSuccess);
-}
-
-function PendingReceipts({ label, hasTrades }: { label: string; hasTrades: boolean }) {
-  return hasTrades ? <PendingStatus label={label} /> : <ReceiptSkeleton label={label} />;
-}
-
-function useSource(props: Props) {
-  const [choice, setChoice] = useState<{ month?: boolean; value: (typeof sources)[number]["value"] }>();
-  const source = choice && choice.month === props.month ? choice.value : props.month && props.cut ? "combined" : "blast";
-  const picker = <Seg aria-label="Trade source" className={toolbar.control} items={sources} fit value={source}
-    onValueChange={value => { props.pin?.(); setChoice({ month: props.month, value }); }} />;
-  return { source, picker };
-}
-
+/** One wallet's trades: its fills on Blast, and its swaps through the router, as one list. */
 export function WalletHistory(props: Props) {
-  const { address } = props;
-  const { source, picker } = useSource(props);
-  const queries = useReceipts(props, source === "combined");
-  const { direct, routes, combined } = queries;
-  const { groups, more, waiting, routed, next } = receiptWindow(queries, props);
-  const listKey = [address, source, props.cut, props.start, props.end, queries.directHidden, queries.routeHidden].join(".");
-  const loaded = receiptsLoaded(queries, waiting);
-  return <>
-    <ReceiptList scope={listKey} icons={props.icons} groups={groups} address={address} source={picker} more={!loaded || more}
-      coverage={combined && !queries.routeHidden && routes.data && <RouteCoverage routed={routed} groups={groups} />}>
-      {waiting && <PendingReceipts hasTrades={groups.length > 0} label={direct.isPending ? "Loading trades" : "Checking swap receipts"} />}
-      <ReceiptStatus {...queries} />
-    </ReceiptList>
-    {loaded && !groups.length && <EmptyReceipts combined={combined} more={more} routed={routed} />}
-    {more && !waiting && <ReceiptEnd key={listKey + (next === direct ? ".blast" : ".swaps")} next={next} pin={props.pin} />}
-  </>;
+  const { address, icons, nowMs, sync } = props;
+  const { cut, swaps, pin } = useCut(sync);
+  const sources = useReceipts(props, cut, swaps);
+  const window = receiptWindow(sources, swaps);
+  const { groups, waiting } = window;
+  const rows = receiptRows(groups, address, icons);
+  const results = useSaleResults([address], !waiting, rows);
+  const now = useNow(nowMs, 30_000);
+  const { view, query, active, search, filter } = useTradeFilter(!waiting);
+  const gap = missing(sources, window);
+  return <TradeList rows={matchingTrades(rows, view, query)} results={results} nowMs={now} pending={waiting} search={search} filter={filter}
+    empty={<NoTrades gap={gap} more={window.more} searching={active && rows.length > 0} sources={sources} />} end={endOf(window, rows.length ? gap : null, pin)} />;
 }
