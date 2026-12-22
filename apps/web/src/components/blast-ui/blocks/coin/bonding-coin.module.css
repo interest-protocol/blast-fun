@@ -1249,6 +1249,8 @@
   .page[data-coin-page] .terminalHeader .headerMetadata { container: coin-actions / inline-size; }
   @container coin-actions (width >= 32rem) {
     .page[data-coin-page] .terminalHeader .addresses .creator { --address-preview: inline; max-inline-size: 9rem; }
+    /* A creator with a Blast profile adds its picture: it needs its own room, or it lands on the coin address. */
+    .page[data-coin-page] .terminalHeader .addresses .creator:has(> a) { max-inline-size: 11rem; }
   }
   .page[data-coin-page] .terminalHeader :is(.headerMetadata, .addresses, .coinActions) {
     flex-wrap: wrap; gap: 0 .5rem; margin-inline-start: 0;
@@ -1607,6 +1609,8 @@
 @media (max-width: 760px) {
   .positionSlot > .positionHold, .positionSlot > .ordersHold { margin-inline: .5rem; }
 }
+.page[data-coin-page] .addresses .creator > span { min-inline-size: 0; }
+.page[data-coin-page] .addresses .creator > a { flex: none; }
 .page[data-coin-page] .addresses .creator button > span:last-child { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
 .page[data-coin-page] .addresses .creator button > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .positionCard {

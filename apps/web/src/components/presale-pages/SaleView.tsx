@@ -23,7 +23,7 @@ import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { coinNameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
-import { CoinTradePlacement } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
+import { CoinTradePlacement, useNarrowCoin } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { ChecksPanel, CoinCover, CoinIdentityHeader, CoinTradingActivity, Fact } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { AllocationDonut, type AllocationPortion } from "#web/components/blast-ui/blocks/coin/AllocationDonut.tsx";
@@ -89,7 +89,7 @@ import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import { cx, presaleSlots } from "./cx";
 import { BuyerVestingCard } from "./BuyerVestingCard";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
-import { hasPendingAllocation } from "./sale-claim-eligibility.ts";
+import { hasSaleDue } from "./sale-claim-eligibility.ts";
 import { heldTargetOfSale } from "./held-target";
 import { BellIcon, RocketIcon, ShieldIcon, StarIcon } from "./PresaleIcons";
 import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleExact, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
@@ -1475,7 +1475,7 @@ function SaleAbout({ name, tagline }: Readonly<{ name: string; tagline: string |
 }
 
 function PresaleDetails(props: TradingProps & { metadata: SocialSaleMetadata | null }) {
-  const { detail, metadata, viewerEntry, position } = props;
+  const { detail, metadata, position } = props;
   const { presale: sale, terms } = detail;
   const [selected, select] = useState<string | null>(null);
   const historyLink = useSearchParams()?.get("tab") === "activity";
@@ -1483,9 +1483,8 @@ function PresaleDetails(props: TradingProps & { metadata: SocialSaleMetadata | n
   const about = <SaleAbout name={sale.name} tagline={metadata?.tagline?.trim()} />;
   const tabs = saleDetailTabs(props, about);
   const fallback = tabs[0]!.value;
-  // An activity link still lands on the sale's record; otherwise a pending allocation, then Supply.
-  const linked = historyLink ? "history" : hasPendingAllocation(sale, viewerEntry?.mine ?? null) ? "allocation" : fallback;
-  const preferred = selected ?? linked;
+  // An activity link lands on the sale's record; otherwise Supply leads.
+  const preferred = selected ?? (historyLink ? "history" : fallback);
   const active = tabs.some(tab => tab.value === preferred) ? preferred : fallback;
   return <section className={coinStyles.card} data-coin-surface="" aria-label="Coin details">
     {aboutArtwork(sale, metadata?.cover)}
@@ -1567,12 +1566,16 @@ function SaleCheckVerdict({ sale, ticker, creator }: Readonly<{ sale: Sale; tick
 }
 
 function TradingSale(props: TradingProps) {
-  const { detail } = props;
+  const { detail, claims, viewerEntry } = props;
   const sale = detail.presale;
   const details = useSaleDetails(sale);
   const nowMs = useAgoClock(props.nowMs);
   const phone = usePhoneLayout();
+  const narrow = useNarrowCoin();
   const supported = tradesInApp(sale.venue);
+  // What is still owed leads: beside the chart under the ticket, or under the chart without that column. Settled, it is the "Your" tab.
+  const due = hasSaleDue(sale, viewerEntry?.mine ?? null) ? claims : null;
+  const besideChart = supported && !narrow;
   const ticker = sale.symbol.replace(/^\$/, "");
   const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id);
   const identity = <CoinIdentityHeader
@@ -1587,7 +1590,7 @@ function TradingSale(props: TradingProps) {
       <div className={coinStyles.market}>
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
           <SaleMarket sale={sale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS}
-            header={{ identity, metadata: <SaleCoinMetadata detail={detail} details={details} />,
+            header={{ identity, claim: besideChart ? null : due, metadata: <SaleCoinMetadata detail={detail} details={details} />,
               recentCoins: <RecentCoins tabs coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} /> }}
             activity={() => <>
               {/* A phone has no side panel: the Checks sit above the activity tabs, as on a bonding coin. */}
@@ -1599,12 +1602,12 @@ function TradingSale(props: TradingProps) {
         </SaleTradeFeed>
         {!supported && <SaleTradePanel sale={sale} />}
       </div>
-      {supported && <CoinTradePlacement resumeWallet sheet={TradeSheet} verdict={<SaleCheckVerdict sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
+      {supported && <CoinTradePlacement claim={besideChart ? due : null} resumeWallet sheet={TradeSheet} verdict={<SaleCheckVerdict sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
         checks={<><SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} /><SaleRewards coinType={sale.sale_token} source={sale} /></>}
         execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
       <div className={coinStyles.details} id="coin-details" tabIndex={-1}>
         {phone && supported && <SaleRewards coinType={sale.sale_token} source={sale} />}
-        <PresaleDetails {...props} metadata={details.metadata} />
+        <PresaleDetails {...props} claims={due ? null : claims} metadata={details.metadata} />
       </div>
     </div>
     </CoinPositionProvider>
@@ -1759,6 +1762,7 @@ export function SaleView({
   // The Sale board's column: the raise, the paired terms and About.
   const board = (<>
       <RaiseAndPosition detail={detail} ended={ended} now={now} refund={Boolean(viewerEntry?.mine)} timingPending={timingPending} />
+      <SaleAccessCard detail={detail} nowMs={now} />
       <TermsCards detail={detail} />
       <AboutCard detail={detail} />
       <FriendsCard detail={detail} entry={viewerEntry} narrow onSeeAll={seeAll} />
@@ -1784,7 +1788,6 @@ export function SaleView({
         <div className={cx("sale-body")} data-sale-content="">
           {position}
           {board}
-          {detail.presale.phase === "pending" ? <SaleAccessCard detail={detail} /> : null}
           <LifecycleBar commit={commit} detail={detail} now={now} />
         </div>
       </div>

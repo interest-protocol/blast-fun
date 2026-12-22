@@ -25,7 +25,7 @@ export const LockIcon = (p: P) => (
     <path d="M8 11V8a4 4 0 0 1 8 0v3" />
   </Line>
 );
-/** The whitelist marks of an upcoming sale's Blast box: on it, not on it, open to everyone, can't check. */
+/** The allowlist marks of an upcoming sale's Blast box: on it, not on it, open to everyone, can't check. */
 export const TickIcon = (p: P) => <Line {...p} width={2.6}><path d="M5 12.5l4.5 4.5L19 7.5" /></Line>;
 export const DashIcon = (p: P) => <Line {...p} width={2.6}><path d="M6 12h12" /></Line>;
 export const PeopleIcon = (p: P) => (

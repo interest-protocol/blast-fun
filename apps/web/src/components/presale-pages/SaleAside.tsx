@@ -2,8 +2,7 @@
 
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import clsx from "clsx";
-import Link from "next/link";
-import { useCallback, useState, type MouseEvent } from "react";
+import { useCallback, useState, type MouseEvent, type ReactNode } from "react";
 
 import { dollarsText, opensAt, qty, quoteOf, readsInCoin } from "@blast/core/web/format.ts";
 import { atLeastPow10, exactAtoms, exactNumber, groupedExact, shortFloorExact, type Exact } from "@blast/core/lib/exact-amount.ts";
@@ -28,10 +27,8 @@ import { CspStyles } from "./csp-style";
 import { cx, presaleSlots } from "./cx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { presaleDetailQuery } from "#web/components/social/queries.ts";
-import { TokenAmount } from "#web/components/vesting/DetailValues.tsx";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
-import buyerStyles from "./buyer-vesting.module.css";
 import { hasOverflowClaim } from "./sale-claim-eligibility.ts";
 import { heldTargetOfSale } from "./held-target";
 import { BellIcon } from "./PresaleIcons";
@@ -42,6 +39,7 @@ import { claimableTokenText, fundingState, n, saleMoney } from "@blast/core/modu
 import { useSaleDetail, useViewerPresalesRead } from "./presales-client";
 import { BlastButton, FriendsCard, SHOW_FOLLOWING_EVENT, type SaleCommit } from "./SaleView";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SaleTransition } from "./SaleTransition";
 import { CreatorStepCard } from "#web/components/blast-ui/blocks/launch/CreatorStepCard.tsx";
 import { presalePreviewUrl } from "#web/modules/presale/share/metadata.ts";
@@ -254,99 +252,106 @@ function WalletTokenHolding({ sale, mine, inCoin, committed, presalePrice, claim
   const tokens = indexedTokens == null ? tokensFor(committed - refund, 1, presalePrice) : n(indexedTokens) / 10 ** sale.sale_decimals;
   const exactTokens = exactAtoms(indexedTokens, sale.sale_decimals);
   const allocation = exactTokens ?? (tokens === null ? null : exactNumber(tokens));
-  const displayTokens = allocation && compactTokens(allocation);
+  const value = sale.price_usd !== null && tokens !== null ? dollarsText(tokens * n(sale.price_usd)) : null;
+  const amount = <AllocationAmount amount={allocation} exact={exactTokens !== null} sale={sale} />;
+  if (!mine.claimed && mine.claim_wallet_participated === false) return <OtherWalletBox />;
+  if (mine.claimed || mine.claimable_tokens === "0") return <ClaimedTokens claims={claims} sale={sale} mine={mine} amount={amount} value={value} />;
+  return (
+    <DueBox amount={amount} note={dueNote(value, hasOverflowClaim(sale, mine))} title="Ready to claim">
+      <DueClaim claims={claims} label="Claim tokens" sale={sale} target={saleClaimTarget("claim_tokens", sale, refundToastText, claimableTokenText(sale, mine))} />
+    </DueBox>
+  );
+}
 
+type Mine = NonNullable<SocialPresaleViewerEntry["mine"]>;
+
+/** What the tokens are worth, and that an oversubscribed sale's refund arrives in the same claim. */
+function dueNote(first: string | null, refund: boolean): string | null {
+  if (!refund) return first;
+  return first === null ? "Refund included" : `${first} · Refund included`;
+}
+
+/** The allocation once claimed, or with no tokens in it: then only an overflow refund can be left. */
+function ClaimedTokens({ sale, mine, claims, amount, value }: Readonly<{
+  sale: SocialPresaleDetail["presale"]; mine: Mine; claims: Claims; amount: ReactNode; value: string | null;
+}>) {
+  if (!mine.claimed && hasOverflowClaim(sale, mine)) return <OverflowRefundDue claims={claims} sale={sale} />;
   return (
     <div className={SIDE_BOX}>
-      <TradingValue sale={sale} tokens={tokens} amount={displayTokens} exact={exactTokens ? groupedExact(exactTokens, exactTokens.scale) : null} />
-      <WalletTokenClaim claims={claims} mine={mine} refundToastText={refundToastText} sale={sale} />
+      <dl className={cx("kv")}>
+        <div><dt>Allocation</dt><dd className="num">{amount}</dd></div>
+        {value === null ? null : <div><dt>Current value</dt><dd className="num">{value}</dd></div>}
+      </dl>
+      {mine.claimed ? <p className={cx("plain side-note")}>Presale tokens claimed.</p> : null}
     </div>
   );
 }
 
-function WalletTokenClaim({ sale, mine, claims, refundToastText }: Readonly<{
-  sale: SocialPresaleDetail["presale"];
-  mine: NonNullable<SocialPresaleViewerEntry["mine"]>;
-  claims: Claims;
-  refundToastText: string;
-}>) {
-  if (mine.claimed) return <p className={cx("plain side-note")}>Presale tokens claimed.</p>;
-  if (claimDone(claims, sale.presale_id, "claim_tokens")) {
-    return <p className={cx("plain side-note")} role="status">Claim confirmed. Updating balances.</p>;
+/** What a launched sale still owes the viewer, with its one action on the same line. */
+function DueBox({ title, amount, note, children }: Readonly<{ title: string; amount?: ReactNode; note?: ReactNode; children: ReactNode }>) {
+  return (
+    <section aria-label={title} className={clsx(SIDE_BOX, cx("due-box"))}>
+      <div className={cx("due-what")}>
+        <h2>{title}</h2>
+        {amount ? <b className="num">{amount}</b> : null}
+        {note ? <span className="num">{note}</span> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** The claim, or its confirmation until the position is read again. */
+function DueClaim({ claims, sale, label, target }: Readonly<{ claims: Claims; sale: SocialPresaleDetail["presale"]; label: string; target: ReturnType<typeof saleClaimTarget> }>) {
+  if (claimDone(claims, sale.presale_id, "claim_tokens")) return <p className={cx("plain side-note")} role="status">Claim confirmed. Updating balances.</p>;
+  return <ClaimButton claims={claims} label={label} target={target} />;
+}
+
+/** A zero token allocation can still leave quote to claim on a migrated sale. */
+function OverflowRefundDue({ sale, claims }: Readonly<{ sale: SocialPresaleDetail["presale"]; claims: Claims }>) {
+  const target = { ...saleClaimTarget("claim_tokens", sale, ""), done: { title: "Refund claimed", sub: `${sale.name} · now in your wallet` } };
+  return <DueBox title="Your refund is ready"><DueClaim claims={claims} label="Claim refund" sale={sale} target={target} /></DueBox>;
+}
+
+function OtherWalletBox() {
+  return <div className={SIDE_BOX}><p className={cx("plain flush")}>Another linked wallet backed this sale. Use that wallet to claim.</p></div>;
+}
+
+function BuyerVestingHolding({ sale, mine, claims, refundToastText }: SideBoxContext) {
+  if (!mine) return null;
+  if (mine.buyer_vesting) return <VestingSchedule sale={sale} vesting={mine.buyer_vesting} />;
+  if (mine.claim_wallet_participated === false) return <OtherWalletBox />;
+  if (mine.claim_wallet_claimed ?? mine.claimed) return <div className={SIDE_BOX}><p className={cx("plain flush")} role="status">Your vesting has started. Its balances are updating.</p></div>;
+  if (mine.claimable_tokens === "0") return hasOverflowClaim(sale, mine) ? <OverflowRefundDue claims={claims} sale={sale} /> : null;
+  if (mine.claimable_tokens == null) return <div className={SIDE_BOX}><p className={cx("plain flush")}>Your vesting amount is unavailable.</p></div>;
+  return (
+    <DueBox amount={<AllocationAmount amount={exactAtoms(mine.claimable_tokens, sale.sale_decimals)} sale={sale} />} note={dueNote("Claiming starts your vesting", hasOverflowClaim(sale, mine))} title="Ready to vest">
+      <DueClaim claims={claims} label="Start vesting" sale={sale} target={saleClaimTarget("claim_tokens", sale, refundToastText, claimableTokenText(sale, mine), true)} />
+    </DueBox>
+  );
+}
+
+/** A started schedule: what is left in it and the way to claim what has unlocked. */
+function VestingSchedule({ sale, vesting }: Readonly<{ sale: SocialPresaleDetail["presale"]; vesting: NonNullable<Mine["buyer_vesting"]> }>) {
+  const href = vestingPath(vesting.schedule_id);
+  const claimed = <AllocationAmount amount={exactAtoms(vesting.claimed, sale.sale_decimals)} label="claimed tokens" sale={sale} />;
+  if (vesting.remaining === "0") {
+    return <DueBox amount={claimed} title="Vesting complete"><KitButtonLink href={href}>View schedule</KitButtonLink></DueBox>;
   }
-  if (!claims.available || !claims.supports("claim_tokens")) return null;
-  if (mine.claimable_tokens === "0") return <OverflowRefundClaim claims={claims} mine={mine} sale={sale} />;
-  const target = saleClaimTarget("claim_tokens", sale, refundToastText, claimableTokenText(sale, mine));
-  return <>
-    <p className={cx("plain side-note")}>Any refund goes to your wallet with your tokens.</p>
-    <ClaimButton claims={claims} label="Claim tokens" target={target} />
-  </>;
+  return (
+    <DueBox amount={<AllocationAmount amount={exactAtoms(vesting.remaining, sale.sale_decimals)} label="vesting tokens" sale={sale} />} note={<>{claimed} claimed</>} title="Still vesting">
+      <KitButtonLink href={href} size="lg" variant="primary">View vesting</KitButtonLink>
+    </DueBox>
+  );
 }
 
-function OverflowRefundClaim({ sale, mine, claims }: Readonly<{
-  sale: SocialPresaleDetail["presale"];
-  mine: NonNullable<SocialPresaleViewerEntry["mine"]>;
-  claims: Claims;
+/** Short on screen; an amount read from the chain copies in full, an estimate does not. */
+function AllocationAmount({ sale, amount, exact = true, label = "allocation" }: Readonly<{
+  sale: SocialPresaleDetail["presale"]; amount: Exact | null; exact?: boolean; label?: string;
 }>) {
-  // A zero token allocation can still leave quote to claim on a migrated sale.
-  if (!hasOverflowClaim(sale, mine)) return null;
-  const target = { ...saleClaimTarget("claim_tokens", sale, ""), done: { title: "Claim confirmed", sub: sale.name } };
-  return <ClaimButton claims={claims} label="Claim" target={target} />;
-}
-
-function BuyerVestingHolding(context: SideBoxContext) {
-  return <div className={SIDE_BOX}>
-    <div className={cx("side-h")}><b>Your buyer vesting · Blast wallet</b></div>
-    <BuyerVestingClaim {...context} />
-  </div>;
-}
-
-function BuyerVestingClaim({ sale, mine, claims, refundToastText }: SideBoxContext) {
-  if (!mine) return null;
-  const vesting = mine.buyer_vesting;
-  const amount = (value: string, label: string) => <TokenAmount decimals={sale.sale_decimals} label={label} symbol={sale.symbol} value={value} />;
-  if (vesting) return <>
-    <dl className={buyerStyles.personal}>
-      <div><dt>Claimed to date</dt><dd>{amount(vesting.claimed, "Your buyer tokens claimed to date")}</dd></div>
-      <div><dt>Unclaimed</dt><dd>{amount(vesting.remaining, "Your remaining buyer vesting tokens")}</dd></div>
-    </dl>
-
-    <Link className={cx("btn btn-primary btn-lg btn-block")} data-sale-claim={vesting.remaining === "0" ? undefined : ""} href={vestingPath(vesting.schedule_id)}>{vesting.remaining === "0" ? "View completed schedule" : "View schedule and claim"}</Link>
-  </>;
-  if (mine.claim_wallet_participated === false) return <p className={cx("plain side-note")}>This presale was backed by another linked wallet. Use that wallet to view and claim its vesting.</p>;
-  if ((mine.claim_wallet_claimed ?? mine.claimed) || claimDone(claims, sale.presale_id, "claim_tokens")) return <p className={cx("plain side-note")} role="status">Your initial presale claim is confirmed. Your vesting balances are updating.</p>;
-  return <BuyerVestingStart sale={sale} mine={mine} claims={claims} refundToastText={refundToastText} />;
-}
-
-function BuyerVestingStart({ sale, mine, claims, refundToastText }: Pick<SideBoxContext, "sale" | "mine" | "claims" | "refundToastText">) {
-  if (!mine) return null;
-  const canStart = mine.claimable_tokens != null && BigInt(mine.claimable_tokens) > BigInt(0);
-  const claimAmount = claimableTokenText(sale, mine);
-  const amount = (value: string, label: string) => <TokenAmount decimals={sale.sale_decimals} label={label} symbol={sale.symbol} value={value} />;
-  return <>
-    {mine.claimable_tokens === "0" ? null : <p className={cx("plain side-note")}>Claiming starts your vesting. Any refund goes to your wallet.</p>}
-    <dl className={buyerStyles.personal}>
-      <div><dt>Claimed to date</dt><dd>{mine.claim_wallet_participated || canStart ? amount("0", "Your buyer tokens claimed to date") : "Unavailable"}</dd></div>
-      <div><dt>Awaiting vesting</dt><dd>{mine.claimable_tokens == null ? "Unavailable" : amount(mine.claimable_tokens, "Your buyer tokens awaiting vesting")}</dd></div>
-    </dl>
-    {canStart ? <ClaimButton claims={claims} label="Start your vesting" target={saleClaimTarget("claim_tokens", sale, refundToastText, claimAmount, true)} /> : null}
-    {mine.claimable_tokens === "0" ? <OverflowRefundClaim claims={claims} mine={mine} sale={sale} /> : null}
-  </>;
-}
-
-function TradingValue({ sale, tokens, amount, exact }: Readonly<{
-  sale: SocialPresaleDetail["presale"];
-  tokens: number | null;
-  amount: string | null;
-  exact: string | null;
-}>) {
-  const tokenAmount = amount === null ? null : <SaleTokenAmount amount={amount} sale={sale} />;
-  return <dl className={cx("kv")}>
-    <div><dt>Allocation</dt><dd className="num">{exact
-      ? <CopyValue label="allocation" value={`${exact} ${sale.symbol}`}>{tokenAmount}</CopyValue>
-      : tokenAmount ?? "Unavailable"}</dd></div>
-    {sale.price_usd !== null && tokens !== null && <div><dt>Current value</dt><dd className="num">{dollarsText(tokens * n(sale.price_usd))}</dd></div>}
-  </dl>;
+  if (amount === null) return "Unavailable";
+  const short = <SaleTokenAmount amount={compactTokens(amount)} sale={sale} />;
+  return exact ? <CopyValue label={label} value={`${groupedExact(amount, amount.scale)} ${sale.symbol}`}>{short}</CopyValue> : short;
 }
 
 /**

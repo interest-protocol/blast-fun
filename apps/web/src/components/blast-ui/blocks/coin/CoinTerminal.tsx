@@ -125,7 +125,9 @@ function useTicketHost(listen: boolean) {
   return { host, placeExecution, prepareTicket: listen ? prepareTicket : undefined };
 }
 
-export function CoinTradePlacement({ execution, checks, verdict, symbol, resumeWallet = false, sheet: TradeSheet }: Readonly<{
+export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, resumeWallet = false, sheet: TradeSheet }: Readonly<{
+  /** What the coin owes the viewer, right under the ticket: it arrives after the page and must not move the ticket. */
+  claim?: ReactNode;
   execution: ReactNode; checks?: ReactNode; resumeWallet?: boolean; symbol: string | null; sheet: ComponentType<CoinSheetProps>;
   /**
    * The risk level, drawn beside Buy in the docked bar. A docked ticket leaves the Checks card
@@ -177,6 +179,7 @@ export function CoinTradePlacement({ execution, checks, verdict, symbol, resumeW
           {!docked && <section aria-label="Trade" data-coin-surface="" className={styles.card} ref={hydrated ? placeExecution : undefined}>
             {hydrated ? null : execution}
           </section>}
+          {claim}
           <CoinPositionSlot />
           {checks}
         </div>
