@@ -30,7 +30,6 @@ registerHooks({ resolve(specifier, context, next) {
 const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { onlineManager } = await import("@tanstack/react-query");
 const { createTestQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { invalidateAfter } = await import("#web/lib/query/invalidate.ts");
@@ -313,31 +312,16 @@ test("a phone coin page shows private PnL to current holders with the trade shee
   await lost;
   assert.match(container.textContent ?? "", line);
 
-  // The trader's own trade makes the kept number wrong: it goes when the read after it fails.
-  await act(async () => invalidateAfter(client, { kind: "trade" }));
+  // The trader's own trade makes the kept number wrong: it goes at once and stays away until a read gets through.
+  const after = Promise.withResolvers<never>();
+  answer = () => after.promise;
+  const settled = act(async () => { await invalidateAfter(client, { kind: "trade" }); });
+  await waitFor(() => container.textContent === "", "the old number goes while the read after the trade is out", 2_000);
+  after.reject(new TypeError("Failed to fetch"));
+  await settled;
   assert.equal(container.textContent, "");
-  // It stays away while the next read is out.
-  const second = Promise.withResolvers<null>();
-  answer = () => second.promise;
-  const again = refresh();
-  await waitFor(() => client.isFetching() > 0, "the next read is out");
-  // Twice: a balance that came back would first start the position's own read, then draw the line.
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
-  assert.equal(container.textContent, "");
-  second.resolve(null);
-  await again;
-  assert.match(container.textContent ?? "", line);
   answer = null;
   await refresh();
-  assert.match(container.textContent ?? "", line);
-
-  // Offline, the read after a trade waits instead of failing: the old number goes too.
-  onlineManager.setOnline(false);
-  t.after(() => onlineManager.setOnline(true));
-  await act(async () => { void invalidateAfter(client, { kind: "trade" }); });
-  await waitFor(() => container.textContent === "", "the old number goes while the read waits", 2_000);
-  await act(async () => { onlineManager.setOnline(true); await settleQueries(client); });
   assert.match(container.textContent ?? "", line);
 
   // A refused read ends the number, and a lost connection after it does not bring it back.

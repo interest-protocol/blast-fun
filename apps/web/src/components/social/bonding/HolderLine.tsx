@@ -104,6 +104,7 @@ function useAccountPosition(coinType: string, holding: ReturnType<typeof useHeld
     refetchOnReconnect: false,
     refetchInterval: (query) => positionPoll(atoms, query),
     retry: false,
+    notifyOnChangeProps: "all",
   }, client);
   const { isError, refetch } = read;
   const data = predatesOwnChange(client, read) ? undefined : read.data;
@@ -159,7 +160,7 @@ function canReadHolderPnl(viewer: SocialViewer, amountsHidden: boolean) {
 /**
  * Keep the phone's exact balance live after its trade sheet closes. A swap form shares this query while open.
  * As on the rail, the last read stands until a newer one: a refresh or a lost connection never takes the card away.
- * The trader's own trade does, when the read after it cannot get through.
+ * The trader's own trade does: the old number is wrong until a read gets through.
  */
 function usePhoneHolderBalance(coinType: string, enabled: boolean) {
   const viewer = useSocialViewer();
@@ -178,6 +179,7 @@ function usePhoneHolderBalance(coinType: string, enabled: boolean) {
     enabled: checkBalance && !!address,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
+    notifyOnChangeProps: "all",
   }, client);
   return checkBalance && address && balance.data && !predatesOwnChange(client, balance) ? { address, atoms: balance.data.atoms } : null;
 }

@@ -1,4 +1,4 @@
-import { matchQuery, partialMatchKey, type QueryClient, type QueryFilters, type QueryKey, type UseQueryResult } from "@tanstack/react-query";
+import { matchQuery, partialMatchKey, type QueryClient, type QueryFilters, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "./keys";
 
@@ -10,14 +10,11 @@ export function walletBalanceRevision(client: QueryClient): number {
 }
 
 /**
- * Whether a kept answer predates the trader's own change (a trade, a deposit) and no read has got through since: the
- * first one failed or waits offline. `fetchStatus`, not `isFetching`: waiting changes only the first, and the screen must hear of it.
+ * Whether an answer predates the trader's own last change (a trade, a deposit), so it can no longer be true. A screen
+ * that asks renders on every change of the read (`notifyOnChangeProps: "all"`): the change itself starts one.
  */
-export function predatesOwnChange(client: QueryClient, read: Pick<UseQueryResult, "dataUpdatedAt" | "errorUpdatedAt" | "failureCount" | "fetchStatus">): boolean {
-  const { dataUpdatedAt, errorUpdatedAt, failureCount, fetchStatus } = read;
-  const changedAt = balancesChangedAt.get(client) ?? -1;
-  if (dataUpdatedAt > changedAt) return false;
-  return errorUpdatedAt >= changedAt || failureCount > 0 || fetchStatus !== "fetching";
+export function predatesOwnChange(client: QueryClient, read: Readonly<{ dataUpdatedAt: number }>): boolean {
+  return read.dataUpdatedAt <= (balancesChangedAt.get(client) ?? -1);
 }
 
 export type ServerChange =
