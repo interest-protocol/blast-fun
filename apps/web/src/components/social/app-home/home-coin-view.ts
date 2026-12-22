@@ -343,9 +343,11 @@ const WINDOW_LINE_POINTS = 6;
  * 24h line. The read's points cover the day; a shorter window draws its own line only when the read
  * holds enough points inside it (`WINDOW_LINE_POINTS`), else the whole day's line stands in with
  * its own period, then the screen's observed trail, else there is no line. The live price, when it
- * is newer than the read, ends whichever line was chosen, and the window ends at it.
+ * is newer than the read, ends whichever line was chosen, and the window ends at it. A coin nobody
+ * traded for a day has no line, as it has no move.
  */
 function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefined, nowMs: number): Pick<HomeCoinView, "spark" | "sparkPeriod"> {
+  if (figures.quiet) return {};
   const window = figures.changeWindow;
   const last = row.spark.at(-1);
   const price = Number(figures.priceUsd);
@@ -448,14 +450,14 @@ export function trackedTrades(row: AppHomeCoin, window: HomeTrendingWindow): num
  * figure holds instead of vanishing. A DEX coin has no tracked fallback (`trackedTrades`): without its
  * covered count it shows the live pool tape while that is fresh, a live number, then nothing.
  */
-export function windowTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTrades" | "dexTradeSides" | "tapeTrades">, window: HomeTrendingWindow): WindowTrades | null {
+export function windowTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTrades" | "dexTradeSides" | "tapeTrades" | "untraded">, window: HomeTrendingWindow): WindowTrades | null {
   if (figures.dexTrades !== null) {
     const sides = figures.dexTradeSides;
     return { total: figures.dexTrades, ...(sides && { buys: sides.buys, sells: sides.sells }) };
   }
   const tape = figures.tapeTrades;
   if (tape) return { total: tape.buys + tape.sells, buys: tape.buys, sells: tape.sells };
-  const tracked = trackedTrades(row, window);
+  const tracked = trackedTrades(row, window) ?? (figures.untraded && window === "24h" ? 0 : null);
   return tracked === null ? null : { total: tracked };
 }
 

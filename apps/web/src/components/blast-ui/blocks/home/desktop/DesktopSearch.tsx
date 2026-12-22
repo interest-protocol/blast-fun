@@ -174,7 +174,7 @@ export function DesktopFilterPopover<V extends string>({ ranges, values, onRange
             <FiltersIcon />
           </IconButton>
         } />
-        <KitPopoverPopup>
+        <KitPopoverPopup className={styles.filterPanel}>
           <KitPopoverTitle>Filters</KitPopoverTitle>
           {sort ? (
             <div className="flt-g">

@@ -79,8 +79,9 @@ export function currentWalletRead(asOf: number | null | undefined, now: number, 
   return asOf != null && asOf > 0 && asOf <= now && now - asOf < maxAge;
 }
 
+/** The dev's line keeps its place from the first paint: a balance not read yet is `null`, and one that is sold is zero. */
 export function devPosition(dev: { address: string; symbol: string }, balance: bigint | null | undefined, decimals: number | undefined, total: string | null) {
-  if (!balance || balance <= 0n || decimals === undefined) return;
+  if (balance == null || decimals === undefined) return { address: dev.address, symbol: dev.symbol, balance: null };
   const supply = total && BigInt(total);
   const share = supply && supply >= balance ? Number(balance * 10_000n / supply) : null;
   return { address: dev.address, symbol: dev.symbol, balance, decimals, share };
@@ -119,8 +120,8 @@ export function launcherPage(pages: readonly RankingPage[], rows: readonly HomeH
   // Check disclosure per identity, then compare chain timestamps across identities.
   const allowed = new Set(rows.filter(row => exactWallet(row) === address).map(holderKey));
   let newest: RankingPage["data"];
-  for (const { data, isError } of pages) {
-    if (!data || isError || (newest && data.as_of.timestamp_ms <= newest.as_of.timestamp_ms)) continue;
+  for (const { data } of pages) {
+    if (!data || (newest && data.as_of.timestamp_ms <= newest.as_of.timestamp_ms)) continue;
     const match = data.holders.find(row => exactWallet(row) === address);
     if (match && allowed.has(holderKey(match))) newest = data;
   }

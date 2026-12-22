@@ -57,7 +57,7 @@ test("Home and the other phone pages share the same header height and navigation
   const tabs = rules(read("./blocks/home/phone/PhoneTabBar.module.css"));
   has(find(shell, ".shell", "(max-width: 760px)"), "--shell-header-height: 48px;");
   has(find(header, "[data-blast-ui] .bar.bar"), "height: var(--shell-header-height, 48px);");
-  has(find(tabs, "[data-blast-ui] .bar.bar"), "background: var(--home-glass-fill);");
+  has(find(tabs, "[data-blast-ui] .bar.bar"), "background: var(--home-control);");
   assert.doesNotMatch(read("../social/app-home/PhoneHome.module.css"), /--shell-header-height\s*:/);
 });
 

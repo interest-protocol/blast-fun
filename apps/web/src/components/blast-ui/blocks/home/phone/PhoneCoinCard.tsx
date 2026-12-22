@@ -109,7 +109,7 @@ function CardActivity({ coin }: { coin: PhoneCoin }) {
     <div className={styles.activity}>
       <span>{coin.presale ? <>Backers<strong>{holdersText(coin.presale.backers)}</strong></>
         : coin.holders != null && <>Holders<strong>{holdersText(coin.holders)}</strong></>}</span>
-      <span>{volume && <>Vol {volume.window}<strong>{volume.text}</strong></>}</span>
+      <span>{volume?.text && <>Vol {volume.window}<strong>{volume.text}</strong></>}</span>
       <span>{tradeSides && <>Buy / Sell<strong aria-label={tradeSides.label}>
         <span className={styles.buys}>{tradeSides.buys}</span> <span className={styles.sells}>{tradeSides.sells}</span>
       </strong></>}</span>
@@ -151,6 +151,7 @@ function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop |
           onError={() => images.fail(logo)} onLoad={({ currentTarget }) => { currentTarget.dataset.ready = ""; }}
           ref={(image) => settledImage(image, logo, images.fail)} />
       ) : <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>}
+      {logo && hasSpark(coin.spark) ? <span aria-hidden="true" className="k-art-fade" /> : null}
       {hasSpark(coin.spark) ? <Sparkline form="image" trend={changeTrend(coin.change)} values={coin.spark} /> : null}
       {coin.hot ? <HotTag form="image" /> : null}
       {coin.presale ? <span className={styles.presale}><PresaleTag /></span> : null}
