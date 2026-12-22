@@ -232,7 +232,7 @@ test("read loading uses a pending panel and pagination keeps existing earnings",
   const visibleText = () => {
     const copy = container.cloneNode(true) as HTMLElement;
     copy
-      .querySelectorAll('[aria-hidden="true"], [hidden], .sr-only')
+      .querySelectorAll('[aria-hidden="true"], [hidden], .sr-only, .srOnly')
       .forEach((node) => node.remove());
     return copy.textContent!;
   };
@@ -249,7 +249,7 @@ test("read loading uses a pending panel and pagination keeps existing earnings",
   assert.match(visibleText(), /Creator coin/);
   assert.ok(container.querySelector('[aria-label="Loading creator earnings"]'));
   const more = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
-    (button) => button.textContent === "Load more",
+    (button) => button.textContent.includes("Load more"),
   )!;
   assert.equal(more.disabled, true);
   assert.equal(more.getAttribute("aria-busy"), "true");
