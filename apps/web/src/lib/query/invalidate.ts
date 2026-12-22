@@ -10,12 +10,14 @@ export function walletBalanceRevision(client: QueryClient): number {
 }
 
 /**
- * Whether a kept answer predates the trader's own change (a trade, a deposit) and the first read after it did not get
- * through. `fetchStatus`, not `isFetching`: a read that waits offline changes only the first, and the screen must hear of it.
+ * Whether a kept answer predates the trader's own change (a trade, a deposit) and no read has got through since: the
+ * first one failed or waits offline. `fetchStatus`, not `isFetching`: waiting changes only the first, and the screen must hear of it.
  */
-export function predatesOwnChange(client: QueryClient, read: Pick<UseQueryResult, "dataUpdatedAt" | "fetchStatus" | "failureCount">): boolean {
-  const firstTry = read.fetchStatus === "fetching" && read.failureCount === 0;
-  return !firstTry && read.dataUpdatedAt <= (balancesChangedAt.get(client) ?? -1);
+export function predatesOwnChange(client: QueryClient, read: Pick<UseQueryResult, "dataUpdatedAt" | "errorUpdatedAt" | "failureCount" | "fetchStatus">): boolean {
+  const { dataUpdatedAt, errorUpdatedAt, failureCount, fetchStatus } = read;
+  const changedAt = balancesChangedAt.get(client) ?? -1;
+  if (dataUpdatedAt > changedAt) return false;
+  return errorUpdatedAt >= changedAt || failureCount > 0 || fetchStatus !== "fetching";
 }
 
 export type ServerChange =

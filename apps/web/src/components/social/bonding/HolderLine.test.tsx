@@ -316,6 +316,18 @@ test("a phone coin page shows private PnL to current holders with the trade shee
   // The trader's own trade makes the kept number wrong: it goes when the read after it fails.
   await act(async () => invalidateAfter(client, { kind: "trade" }));
   assert.equal(container.textContent, "");
+  // It stays away while the next read is out.
+  const second = Promise.withResolvers<null>();
+  answer = () => second.promise;
+  const again = refresh();
+  await waitFor(() => client.isFetching() > 0, "the next read is out");
+  // Twice: a balance that came back would first start the position's own read, then draw the line.
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  assert.equal(container.textContent, "");
+  second.resolve(null);
+  await again;
+  assert.match(container.textContent ?? "", line);
   answer = null;
   await refresh();
   assert.match(container.textContent ?? "", line);
