@@ -57,6 +57,71 @@ Blast wallets use the existing creation sponsor with intent `create`. The
 creator recipient is the account commitment. Wallet signatures and actual
 mainnet publication still require an explicit launch from the user.
 
+### Recovering an earlier approval
+
+A draft keeps one plan per step. Every digest it lets go of is recorded in
+`social_launch_superseded_plans` (0218), because wallet-paid bytes never expire
+and the creator may still sign them. When one lands:
+
+- A replaced `create_launch` is recorded as the draft's launch, and the draft's
+  other replaced creations are void: the launch spent the ticket they need. If
+  a later first-buy change had replaced it, the draft's `first_buy` goes back to
+  the amount that executed, and the change is kept beside it.
+- A first step reset before it landed brings its draft back with the coin, at
+  the same version.
+- Anything else (a late payment, a worker's bytes after their refund, a coin
+  built for another deployment) is kept as `landed`, counted as `social.launch`
+  `{operation: "superseded", outcome: "landed"}` and logged as the error
+  `social.launch_superseded_landed`. An operator settles it. Nothing refunds it
+  automatically.
+
+A digest is always read from the chain before it is adopted, also one an earlier
+sweep stored as `landed`. It must match the draft its row names: a digest two
+drafts share belongs to the draft that recorded it first.
+
+The backend's sweep checks these digests every minute at first, then less often
+for 30 days. A publish or first-buy save checks for itself: while the coin's
+launch ticket still exists nothing has landed, and once it is gone, or cannot be
+read, the draft's open creations are read (8 seconds at most, ticket included),
+so a creator does not sign a launch that already exists. Those never checked
+come first, then the least recently checked: a check cut short continues on the
+next request. `POST .../published` settles them with the launch it records.
+
+Launches lost before 0218 left no digest to check. A one-off command finds them
+by coin in the chain projection and attaches each to its draft. Only Jose runs
+it, from `packages/server`, with the `social:operator` credentials:
+
+```text
+npm run social:recover-lost-launches               # dry run: READ ONLY, one line per draft whose coin launched
+npm run social:recover-lost-launches -- --execute  # writes after a typed confirmation
+```
+
+It attaches a launch only when it is the one launch of the draft's coin, made by
+the draft's wallet on the current deployment, and held by no other draft. It
+skips everything else with the reason. It never signs or sends, and
+`--execute` refuses without a terminal. The draft keeps the first buy it shows,
+which each line calls unverified: the amount that executed is not recorded
+anywhere for these. A failure names its Postgres code: `42501` is a missing grant
+on `chain_read_v1`.
+
+A refunded post-quantum publishing fee unwinds the draft in the transaction that
+records the refund: it is editable again at the next version, and the daily slot
+the payment took is returned (0222). A retry at the old version is
+`draft_conflict` with the draft.
+
+With `launch_recovery=1`:
+
+- a draft answers `recovery`: `recovered` (the latest coin or launch attached),
+  `refund` (the latest refunded fee) and `unresolved` (replaced creations that
+  may still land, 16 at most);
+- the list answers `recovered`, at most five, newest first and one per draft:
+  attached launches for 7 days, attached coins until they launch, and coins or
+  launches left to support (`adopted: false`) for 30 days;
+- a publish refused with `draft_published` carries `published_launch_id` when
+  the draft is already a launch.
+
+Without it every answer is unchanged.
+
 ### Paying with any coin
 
 A Blast wallet may pay the creation fee (SUI) and the first buy (the quote

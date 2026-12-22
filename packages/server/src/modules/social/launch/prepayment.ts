@@ -8,12 +8,24 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import type { LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
 import type { SocialRequestContext } from "../route-kit/route.ts";
 import { HANDOFF_GAS_BUDGET, readWorkerHandoff, readPinnedPublication, workerHandoffTransaction, type PostQuantumPublisher, type PublisherTransaction } from "./post-quantum.ts";
-import { recordSupersededPlan, reservePostQuantumPublication, saveWorkerDelivery, saveWorkerHandoff, type LaunchPublication, type SupersededPlan } from "./store.ts";
+import {
+  postQuantumQuotaDay,
+  recordSupersededPlan,
+  reservePostQuantumPublication,
+  saveWorkerDelivery,
+  saveWorkerHandoff,
+  unwindRefundedPublication,
+  type LaunchPublication,
+  type RefundedWorker,
+  type SupersededPlan,
+} from "./store.ts";
 
 export type Prepayment = Readonly<{
   payment: PublisherTransaction;
   state: "waiting" | "paid" | "refunding" | "refunded";
   refund?: PublisherTransaction;
+  /** The UTC day the payment took a post-quantum slot on, so a refund gives that day's slot back. Absent on payments confirmed before it was kept. */
+  quota_day?: string;
 }>;
 
 export function paymentTransaction(sender: string, recipient: string, amount: string, useGasCoin = true) {
@@ -34,12 +46,23 @@ export type PrepaidDraft = Readonly<{ accountId: string; draftId: string; public
 
 // Persist a single winner before handing any transaction to a signer. A
 // concurrent request or background pass must reread after a lost race.
-async function replace(context: Write, draft: PrepaidDraft, before: Prepayment, next: Prepayment, refreshed?: PublisherTransaction, superseded: readonly SupersededPlan[] = []) {
+//
+// A refund is confirmed on chain before any caller asks for the refunded
+// state, so the publication is unwound instead of storing it
+// (`unwindRefundedPublication`); `worker` says what became of the worker's
+// bytes. A payment confirmed paid keeps the UTC day its slot is charged to.
+async function replace(context: Write, draft: PrepaidDraft, before: Prepayment, next: Prepayment, refreshed?: PublisherTransaction, superseded: readonly SupersededPlan[] = [], worker: RefundedWorker = "unknown"): Promise<Prepayment> {
   const saved = draft.publication.steps.publish_coin;
   if (!saved) throw new SocialRouteError("draft_incomplete");
   const plan = refreshed ? { digest: refreshed.digest, plan: { ...saved.plan,
     steps: [{ ...saved.plan.steps[0], transaction: refreshed.transaction }] } } : saved;
-  await context.transaction(async (social) => {
+  return context.transaction(async (social) => {
+    if (next.state === "refunded") {
+      await unwindRefundedPublication(social, { accountId: draft.accountId, draftId: draft.draftId, publication: draft.publication, before, refunded: next, worker });
+      return next;
+    }
+    const charged = before.state === "waiting" && next.state === "paid";
+    const stored: Prepayment = charged ? { ...next, quota_day: await postQuantumQuotaDay(social) } : next;
     const result = await social.write("social_launch_drafts", `
     UPDATE social_launch_drafts
     SET publication = jsonb_set(jsonb_set(publication, '{postQuantum,prepayment}', $4::jsonb),
@@ -47,12 +70,12 @@ async function replace(context: Write, draft: PrepaidDraft, before: Prepayment, 
     WHERE draft_id = $1 AND account_id = $2 AND publication #> '{postQuantum,prepayment}' = $3::jsonb
       AND publication #>> '{steps,publish_coin,digest}' = $5 AND published_launch_id IS NULL
       AND NOT (publication->'postQuantum' ? 'delivery')`,
-    [draft.draftId, draft.accountId, JSON.stringify(before), JSON.stringify(next), saved.digest, JSON.stringify(plan)]);
+    [draft.draftId, draft.accountId, JSON.stringify(before), JSON.stringify(stored), saved.digest, JSON.stringify(plan)]);
     if (result.rowCount !== 1) throw new SocialRouteError("draft_conflict");
     for (const plan of superseded) await recordSupersededPlan(social, plan);
-    if (before.state === "waiting" && next.state === "paid") await reservePostQuantumPublication(social, draft.accountId);
+    if (charged) await reservePostQuantumPublication(social, draft.accountId);
+    return stored;
   }, { label: "social.launch_prepayment" });
-  return next;
 }
 
 // An unpaid worker plan was never signed. Renew its window atomically with
@@ -81,11 +104,11 @@ function renewedDigests(draft: PrepaidDraft, prior: PublisherTransaction, paymen
 }
 
 async function settleRefund(context: Write, draft: PrepaidDraft, current: Prepayment, terms: LaunchPostQuantumTerms,
-  publisher: PostQuantumPublisher, signal: AbortSignal) {
+  publisher: PostQuantumPublisher, signal: AbortSignal, worker: RefundedWorker = "unknown") {
   const prior = current.refund;
   const result = prior && await publisher.read(prior.digest, signal);
   if (result?.$kind === "Transaction" && result.Transaction.digest === prior?.digest) {
-    await replace(context, draft, current, { ...current, state: "refunded" });
+    await replace(context, draft, current, { ...current, state: "refunded" }, undefined, [], worker);
     return { refunded: true } as const;
   }
   let pinned = current;
@@ -97,7 +120,7 @@ async function settleRefund(context: Write, draft: PrepaidDraft, current: Prepay
   if (!pinned.refund) throw new SocialRouteError("publish_unavailable");
   const receipt = await publisher.execute(pinned.refund, signal);
   if (receipt.digest !== pinned.refund.digest) throw new SocialRouteError("publish_unavailable");
-  await replace(context, draft, pinned, { ...pinned, state: "refunded" });
+  await replace(context, draft, pinned, { ...pinned, state: "refunded" }, undefined, [], worker);
   return { refunded: true } as const;
 }
 
@@ -114,14 +137,23 @@ async function confirmPayment(context: Write, draft: PrepaidDraft, current: Prep
   }
 }
 
+/** Only a failure the node reported rules the worker's bytes out; an expired gas reference proves nothing about them. */
+const workerAtRefund = (receipt: object | null): RefundedWorker => (receipt ? "failed" : "unknown");
+
 /** Only server-built, persisted digests are accepted. A timeout is never proof
  * that money moved or permission to replace a transaction. */
 export async function settlePrepayment(context: Write, draft: PrepaidDraft, publisher: PostQuantumPublisher, signal: AbortSignal, canPublish?: () => Promise<boolean>) {
   const terms = draft.publication.postQuantum;
   const saved = draft.publication.steps.publish_coin;
   let current = terms?.prepayment;
-  if (!current || !saved || !terms || publisher.terms.worker !== terms.worker) throw new SocialRouteError("publish_unavailable");
-  if (current.state === "refunded") return { refunded: true } as const;
+  if (!current || !saved || !terms) throw new SocialRouteError("publish_unavailable");
+  // Refunded before the unwind existed: unwind it now, so the draft is editable
+  // again. Nothing is signed, so any worker's refund will do.
+  if (current.state === "refunded") {
+    await replace(context, draft, current, current);
+    return { refunded: true } as const;
+  }
+  if (publisher.terms.worker !== terms.worker) throw new SocialRouteError("publish_unavailable");
   if (current.state === "refunding") return settleRefund(context, draft, current, terms, publisher, signal);
   if (current.state === "waiting") {
     const outcome = await confirmPayment(context, draft, current, publisher, signal);
@@ -132,7 +164,7 @@ export async function settlePrepayment(context: Write, draft: PrepaidDraft, publ
   const publication = { digest: saved.digest, transaction: saved.plan.steps[0].transaction };
   const existing = await publisher.read(publication.digest, signal);
   if (existing?.$kind === "FailedTransaction" || (!existing && await publisher.expiredWithoutExecution(publication, signal))) {
-    return settleRefund(context, draft, current, terms, publisher, signal);
+    return settleRefund(context, draft, current, terms, publisher, signal, workerAtRefund(existing));
   }
   if (!existing && canPublish && !await canPublish()) throw new SocialRouteError("publish_unavailable");
   const published = existing?.$kind === "Transaction" ? existing.Transaction : await publisher.execute(publication, signal);
@@ -167,14 +199,17 @@ export async function deliverPostQuantum(context: Write, signal: AbortSignal, dr
 
 // Sweep only unsettled drafts. Multiple API processes can drain concurrently.
 // The lease bounds polling, the pinned digests make re-submission idempotent.
+// A draft refunded before the unwind existed is swept once more and unwound,
+// also one whose worker has since been replaced.
 export async function recoverPrepayments(context: Write, publisher: PostQuantumPublisher, deployment: BlastDeployment, canPublish: (deployment: BlastDeployment, venue: LaunchVenue) => Promise<boolean>) {
   const { rows } = await context.transaction((social) => social.write<PrepaidDraft & { venue: LaunchVenue }>("social_launch_drafts", `
     UPDATE social_launch_drafts d SET publication = jsonb_set(d.publication, '{nextCheck}',
       to_jsonb(now() + CASE WHEN d.updated_at < now() - interval '3 days' THEN interval '1 day' ELSE interval '1 minute' END))
     WHERE d.draft_id IN (
       SELECT draft_id FROM social_launch_drafts
-      WHERE publication #>> '{postQuantum,worker}' = $1 AND published_launch_id IS NULL
-        AND publication #>> '{postQuantum,prepayment,state}' IN ('waiting','paid','refunding')
+      WHERE published_launch_id IS NULL
+        AND ((publication #>> '{postQuantum,worker}' = $1 AND publication #>> '{postQuantum,prepayment,state}' IN ('waiting','paid','refunding'))
+          OR publication #>> '{postQuantum,prepayment,state}' = 'refunded')
         AND NOT (publication->'postQuantum' ? 'delivery')
         AND COALESCE((publication->>'nextCheck')::timestamptz, updated_at + interval '1 minute') < now()
       ORDER BY COALESCE((publication->>'nextCheck')::timestamptz, updated_at)
