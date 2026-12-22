@@ -3902,8 +3902,16 @@ test("a search for the launch that runs out of time continues on the next reques
     assert.equal(unreached.outcome, "void");
     assert.equal(unreached.due, true);
 
-    // Every row checked before: the least recently checked comes first, newest first among equals.
+    // However long the history, one request asks for 64, and the next one goes on from there.
     slowAfter = Number.POSITIVE_INFINITY;
+    const long = await crowded(0x2f5);
+    for (let index = 0; index < 30; index++) await seedSuperseded(admin, { draftId: long.id, ageSeconds: 5_000 + index });
+    await publishStep(routes, long.id, long.version, "create_launch");
+    assert.equal(chain.asked.length, 64);
+    await publishStep(routes, long.id, long.version, "create_launch");
+    assert.equal(new Set(chain.asked).size, 70);
+
+    // Every row checked before: the least recently checked comes first, newest first among equals.
     const checked = await crowded(0x2f3);
     await admin.query("UPDATE social_launch_superseded_plans SET checked_at = now() - CASE WHEN digest = $2 THEN interval '2 hours' ELSE interval '1 hour' END WHERE draft_id = $1", [checked.id, checked.newestFirst[39]]);
     await publishStep(routes, checked.id, checked.version, "create_launch");
@@ -4342,7 +4350,7 @@ test("a launch recorded while the node could not answer gets its first buy back 
     await admin.query("UPDATE social_launch_drafts SET published_launch_id = $2, published_at = now() WHERE draft_id = $1", [already, OBJECT("c1")]);
     const answered = new Map([[second[1], { status: "not_found" } as const]]);
     assert.equal((await withTransaction(web, (tx) => recordLaunchPublished(tx.forModule("social"), KAI.id, already, OBJECT("c1"), undefined, answered))).kind, "already");
-    assert.deepEqual(await due(already), [{ digest: second[0], outcome: "void", due: true }, { digest: second[1], outcome: "void", due: null }], "only the answered one is done");
+    assert.deepEqual(await due(already), [{ digest: second[0], outcome: "void", due: true }, { digest: second[1], outcome: "void", due: false }], "a node that found neither may lag: the missing one is asked about again later");
     await sweep();
     await adopted(already, second[0], OBJECT("c1"));
 

@@ -1185,17 +1185,23 @@ async function markLanded(social: ModuleTransaction<"social">, digest: string, l
 
 /**
  * Voids a draft's open creations but `except`: its launch spent the ticket they
- * need. Only one the node answered `not_found` or `failed` for is done. Any
- * other may itself be what launched, so it is due a re-check at once, where the
- * sweep adopts it if it landed.
+ * need. One the node answered `failed` for is done, and so is one it could not
+ * find once the creation that launched (`except`) is known. While that is not
+ * known, a node that lags may simply have missed it, so `not_found` gets the
+ * usual confirming re-check. One nobody answered for is due at once. The sweep
+ * adopts whichever turns out to have landed.
  */
 async function voidOpenCreations(social: ModuleTransaction<"social">, draftId: string, accountId: string, except: string | null, reads: CreationReads): Promise<void> {
-  const answered = [...reads].flatMap(([digest, { status }]) => (status === "landed" ? [] : [digest]));
+  const answered = [...reads].filter(([, { status }]) => status !== "landed");
+  const missed = except === null ? answered.filter(([, { status }]) => status === "not_found") : [];
+  const digests = (rows: typeof answered) => rows.map(([digest]) => digest);
   const { rowCount } = await social.write(SUPERSEDED, `UPDATE ${SUPERSEDED}
     SET outcome = 'void', settled_at = clock_timestamp(),
       checked_at = CASE WHEN digest = ANY($4::text[]) THEN clock_timestamp() ELSE checked_at END,
-      next_check_at = CASE WHEN digest = ANY($4::text[]) THEN NULL ELSE clock_timestamp() END
-    WHERE draft_id = $1 AND account_id = $2 AND step = 'create_launch' AND outcome = 'open' AND digest IS DISTINCT FROM $3`, [draftId, accountId, except, answered]);
+      next_check_at = CASE WHEN digest = ANY($5::text[]) THEN clock_timestamp() + interval '${SUPERSEDED_RECHECK_MS} milliseconds'
+        WHEN digest = ANY($4::text[]) THEN NULL ELSE clock_timestamp() END
+    WHERE draft_id = $1 AND account_id = $2 AND step = 'create_launch' AND outcome = 'open' AND digest IS DISTINCT FROM $3`,
+  [draftId, accountId, except, digests(answered), digests(missed)]);
   if (rowCount) await pruneSupersededPlans(social, draftId, "create_launch");
 }
 

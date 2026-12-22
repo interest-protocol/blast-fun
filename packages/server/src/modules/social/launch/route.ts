@@ -197,9 +197,10 @@ export type SocialLaunchRoutesDependencies = Readonly<{
 
 type Context = SocialRequestContext;
 
-/** The most a request waits on the chain for a draft's replaced digests, and how many it reads at once. */
+/** The most a request waits on the chain for a draft's replaced digests, how many it reads at once, and how many in all. */
 const SUPERSEDED_READ_MS = 8_000;
 const SUPERSEDED_READ_BATCH = 16;
+const SUPERSEDED_READ_LIMIT = 64;
 /** The ticket check's share of that time, so a slow one leaves the rest to the creations. */
 const TICKET_READ_MS = 2_000;
 
@@ -805,15 +806,15 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
 
   /**
    * Reads replaced creations from the chain in bounded batches until `signal`
-   * ends or `isLaunch` recognises the one that launched the draft. Each batch
-   * is stamped as it is answered, so the next request starts where this one
-   * stopped. One the node did not answer for is absent from the result, keeps
+   * ends, `SUPERSEDED_READ_LIMIT` were asked for or `isLaunch` recognises the
+   * one that launched the draft. Each batch is stamped as it is answered, so
+   * the next request starts where this one stopped. One the node did not answer for is absent from the result, keeps
    * its place and is left for the sweep.
    */
   async function readReplacedCreations(context: Context, rows: readonly SupersededPlanRow[], signal: AbortSignal,
     isLaunch: (row: SupersededPlanRow, landed: LandedPlan) => boolean | Promise<boolean>): Promise<CreationReads> {
     const reads = new Map<string, LandedPlanRead>();
-    for (let start = 0; start < rows.length && !signal.aborted; start += SUPERSEDED_READ_BATCH) {
+    for (let start = 0; start < Math.min(rows.length, SUPERSEDED_READ_LIMIT) && !signal.aborted; start += SUPERSEDED_READ_BATCH) {
       const batch = await Promise.all(rows.slice(start, start + SUPERSEDED_READ_BATCH).map(async (row) =>
         ({ row, read: await dependencies.readLandedPlan!(row, signal).catch(() => null) })));
       for (const { row, read } of batch) if (read) reads.set(row.digest, read);
