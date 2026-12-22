@@ -71,6 +71,18 @@ export const OPERATOR_ROUTES = Object.freeze([
     auth: "operator",
   },
   {
+    id: "quantum-mark",
+    path: "/api/admin/quantum-mark",
+    methods: ["GET", "POST"],
+    auth: "operator",
+  },
+  {
+    id: "prices",
+    path: "/api/admin/prices",
+    methods: ["GET", "POST"],
+    auth: "operator",
+  },
+  {
     id: "reward-coins",
     path: "/api/admin/reward-coins",
     methods: ["GET"],

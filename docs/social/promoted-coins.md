@@ -45,10 +45,10 @@ anywhere. The day they paid for runs its course.
 
 ## What it costs
 
-25 SUI for 24 hours, four spots at a time. The price, the number of spots and
-the length of a day are configuration (`BLAST_PROMOTION_PRICE_SUI`,
-`BLAST_PROMOTION_SPOTS`, `BLAST_PROMOTION_HOURS`), so the price can move without
-a deploy. Every order records which price list it was bought from, so changing
+25 SUI for 24 hours, four spots at a time. The admin website changes the price
+([prices](../admin/prices.md)). Until it sets one, the price is configuration, like
+the number of spots and the length of a day (`BLAST_PROMOTION_PRICE_SUI`,
+`BLAST_PROMOTION_SPOTS`, `BLAST_PROMOTION_HOURS`). Every order records which price list it was bought from, so changing
 the price never rewrites what an old order cost. The spots setting can only
 narrow what the product allows; it can never add a spot, and never spot 1.
 
@@ -204,8 +204,8 @@ the withdrawal policy — a second check on bytes the server itself built.
 Three settings, in this order:
 
 1. Migrate, then deploy, and wait until every old instance is gone: older code
-   ignores the list of test buyers. `0219_promoted_coins` and `0228_boost_again`
-   have to be on the database Home reads, and Home's role has to be able to read
+   ignores the list of test buyers. `0219_promoted_coins`, `0228_boost_again` and
+   `0229_admin_controls` have to be on the database Home reads, and Home's role has to be able to read
    the table. To roll back, unset the treasury first.
 2. `BLAST_PROMOTED_SPOTS_READ=1` shows paid spots. Off, Home never reads the table.
    A read that fails costs the spots and nothing else: Home answers without them.

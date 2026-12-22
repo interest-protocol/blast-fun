@@ -16,5 +16,5 @@ export const DEVELOPER_JOINS = `LEFT JOIN chain_read_v1.coins coin ON coin.coin_
     FROM social_post_quantum_launches pq
     LEFT JOIN chain_read_v1.transaction_evidence tx ON tx.digest=pq.launch_digest AND tx.success
       AND coin.pool_key='blast_curve:' || pq.published_launch_id
-    WHERE pq.coin_type=s.coin_type
+    WHERE pq.coin_type=s.coin_type AND pq.published_launch_id IS NOT NULL
   ) launch ON true`;

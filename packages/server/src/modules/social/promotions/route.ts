@@ -24,6 +24,7 @@ import {
   type SocialRequestContext,
 } from "@blast/server/modules/social/route-kit/route.ts";
 import { sharedSocialRouteKit, socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
+import { promotionsAt, readSalePrice } from "@blast/server/modules/social/sale-prices/prices.ts";
 import { sponsorAccountKey } from "@blast/server/modules/sponsor/caller.ts";
 import { PostgresSponsorExecutions, type SponsorExecutionRow } from "@blast/server/modules/sponsor/executions.ts";
 import { KeyedSponsorRefusal } from "@blast/server/modules/sponsor/reservations.ts";
@@ -75,6 +76,14 @@ function refused(context: SocialRequestContext, reason: PromotionRefusal, openin
   return context.json({ status: "refused", reason, ...(freeAtMs && { free_at_ms: freeAtMs }), ...(endsAtMs && { ends_at_ms: endsAtMs }) });
 }
 
+/** What `buyer` can buy a day at right now, or null while promotions are closed to them. */
+async function sellingTo(buyer: string | null): Promise<PromotionSettings | null> {
+  const settings = promotionsFor(buyer);
+  if (settings === null) return null;
+  const reader = autocommitReader(databaseFor("write"), "launchpad-sale-prices", { label: "social.promotion_price" });
+  return promotionsAt(settings, await readSalePrice(reader, "boost"));
+}
+
 async function buy(context: SocialRequestContext): Promise<Response> {
   const { caller } = context;
   if (!caller) throw new SocialRouteError("unauthorized");
@@ -84,7 +93,7 @@ async function buy(context: SocialRequestContext): Promise<Response> {
   const wallet = await blastWalletOf(caller);
   if (wallet === null) throw new SocialRouteError("invalid_request");
   const buyer = normalizeSuiAddress(wallet);
-  const settings = promotionsFor(buyer);
+  const settings = await sellingTo(buyer);
   if (settings === null) return refused(context, "closed");
   const now = new Date();
   const inTransaction = orders(context);
@@ -370,7 +379,7 @@ async function mine(context: SocialRequestContext): Promise<Response> {
   const reader = autocommitReader(databaseFor("write"), "launchpad-promoted", { label: "social.promotion_mine" });
   const wallet = await blastWalletOf(caller);
   const buyer = wallet === null ? null : normalizeSuiAddress(wallet);
-  const settings = promotionsFor(buyer);
+  const settings = await sellingTo(buyer);
   const [promotions, offer] = await Promise.all([
     buyer === null ? [] : readBuyerPromotions(reader, buyer),
     settings && readPromotionOffer(reader, new Date()).then((spots) => promotionOfferOf(settings, spots)),

@@ -15,7 +15,8 @@ doc names must exist (`scripts/docs-paths.test.mjs`).
 - Test quote coins: [TEST_SUI launches](deploy/TEST-SUI-QUOTES.md),
   [TSUI pricing](deploy/TEST-TSUI-PRICING.md)
 - Admin console: [Home feed pins](admin/home-feed-pins.md),
-  [known deployer badge](admin/verified-mark.md)
+  [check mark](admin/verified-mark.md), [quantum mark](admin/quantum-mark.md),
+  [prices](admin/prices.md)
 - Runbooks: [treasury residuals](launchpad/runbooks/treasury-residuals.md),
   [manual claim](presale/runbooks/manual-claim.md),
   [manual settle and migrate](presale/runbooks/manual-settle-migrate.md),

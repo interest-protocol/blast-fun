@@ -50,6 +50,8 @@ test(
         presales: operator,
         "bonding-feature": operator,
         "verified-mark": operator,
+        "quantum-mark": operator,
+        prices: operator,
         feedback: operator,
         "reward-coins": operator,
         "reward-blacklist": operator,

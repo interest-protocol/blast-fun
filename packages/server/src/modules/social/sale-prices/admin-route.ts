@@ -1,0 +1,127 @@
+import type { Pool } from "pg";
+import { z } from "zod";
+
+import { publicJson } from "@blast/core/lib/http-errors.ts";
+import { recordMetric } from "@blast/core/lib/metrics.ts";
+import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
+import { COIN_NAME_USDC_DECIMALS } from "@blast/core/modules/social/contracts/coin-names.ts";
+import { runtimeConfig, type RuntimeConfig } from "@blast/server/config/runtime-config.ts";
+import { ADMIN_CONSOLE_OPERATOR } from "@blast/server/modules/mission-control/operator/auth.ts";
+import { appendSocialOperatorLog } from "@blast/server/modules/social/operator/framework.ts";
+import { readSalePrice, SALE_PRICE_MAX, SALE_PRODUCTS, setSalePrice, type SaleProduct } from "./prices.ts";
+
+/**
+ * The admin website's prices (Jose 2026-12-22): what a coin name costs in USDC
+ * and a boost in SUI.
+ *
+ *   GET                              today's price of each, how long it lasts, whether it is on sale, and its last changes
+ *   POST {product, amount, reason}   sets one price for the next buyers
+ *
+ * An order already made keeps its own price, and a buyer whose screen shows the
+ * old one is told that the price changed. Neither method opens or closes a sale.
+ */
+const HEADERS = { "Cache-Control": "no-store" };
+const HISTORY_LIMIT = 10;
+
+const changeSchema = z.strictObject({
+  product: z.enum(SALE_PRODUCTS),
+  /** Whole USDC for a coin name, whole SUI for a boost. */
+  amount: z.number().int().min(1).max(SALE_PRICE_MAX),
+  reason: z.string().trim().min(1).max(500).refine((value) => !/[\u0000-\u001f\u007f]/.test(value)),
+});
+
+function failure(status: number, code: string, message: string): Response {
+  return publicJson({ error: { code, message } }, { status, headers: HEADERS });
+}
+
+type SaleSettings = Pick<RuntimeConfig, "coinNames" | "coinNamesRead" | "promotions" | "promotedSpotsRead">;
+
+type ProductSettings = Readonly<{ amount: number | null; hours: number | null; onSale: boolean }>;
+
+/** What the service's settings say about one product; `amount` and `hours` are null while they sell none of it. */
+function settingsOf(config: SaleSettings, product: SaleProduct): ProductSettings {
+  if (product === "coin_name") {
+    const { coinNames } = config;
+    return {
+      amount: coinNames && Number(coinNames.priceUnits / 10n ** BigInt(COIN_NAME_USDC_DECIMALS)),
+      hours: coinNames && coinNames.days * 24,
+      onSale: coinNames !== null && config.coinNamesRead,
+    };
+  }
+  const { promotions } = config;
+  return {
+    amount: promotions && Number(promotions.priceMist / 1_000_000_000n),
+    hours: promotions && promotions.hours,
+    onSale: promotions !== null && promotions.spots > 0 && config.promotedSpotsRead,
+  };
+}
+
+type HistoryRow = Readonly<{ target: string; before_amount: number | null; after_amount: number; reason: string; acted_at: Date }>;
+
+async function list(pool: Pool, config: SaleSettings): Promise<Response> {
+  const prices = autocommitReader(pool, "launchpad-sale-prices", { label: "admin.prices" });
+  const log = autocommitReader(pool, "social", { label: "admin.price_history" });
+  const products = await Promise.all(SALE_PRODUCTS.map(async (product) => {
+    const [price, { rows }] = await Promise.all([
+      readSalePrice(prices, product),
+      log.read<HistoryRow>(
+        `SELECT target, (before ->> 'amount')::int AS before_amount, (after ->> 'amount')::int AS after_amount, reason, acted_at
+           FROM social_operator_log
+          WHERE action = 'price.set' AND target = $1
+          ORDER BY acted_at DESC
+          LIMIT $2`,
+        [product, HISTORY_LIMIT],
+      ),
+    ]);
+    const settings = settingsOf(config, product);
+    return {
+      product,
+      amount: price?.amount ?? settings.amount,
+      hours: settings.hours,
+      on_sale: settings.onSale,
+      history: rows.map((row) => ({
+        from: row.before_amount, to: row.after_amount, reason: row.reason, changed_at: row.acted_at.toISOString(),
+      })),
+    };
+  }));
+  return publicJson({ products }, { headers: HEADERS });
+}
+
+async function change(request: Request, pool: () => Pool, config: () => SaleSettings): Promise<Response> {
+  if (!request.headers.get("content-type")?.startsWith("application/json")) {
+    return failure(415, "CONTENT_TYPE_INVALID", "Expected JSON.");
+  }
+  const parsed = changeSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return failure(400, "ADMIN_REQUEST_INVALID", `Enter a whole number from 1 to ${SALE_PRICE_MAX} and a reason (1 to 500 characters).`);
+  }
+  const { product, amount, reason } = parsed.data;
+  const changed = await withTransaction(pool(), async (transaction) => {
+    const { before, after } = await setSalePrice(transaction.forModule("launchpad-sale-prices"), { product, amount });
+    if (before?.version === after.version) return false;
+    // The first change here replaces the settings' own price, so the history starts from that.
+    const from = before?.amount ?? settingsOf(config(), product).amount;
+    await appendSocialOperatorLog(transaction.forModule("social"), ADMIN_CONSOLE_OPERATOR, {
+      action: "price.set", target: product, before: from === null ? null : { amount: from }, after: { amount },
+    }, reason);
+    return true;
+  }, { label: "admin.price_set" });
+  if (changed) recordMetric("admin.price", { operator: "admin-console", product, amount });
+  return publicJson({ product, amount, changed }, { headers: HEADERS });
+}
+
+/** Called only by the admin website's server; its bearer never reaches the browser. */
+export function createAdminPricesRoute(pool: () => Pool, config: () => SaleSettings = runtimeConfig) {
+  return async (request: Request): Promise<Response> => {
+    try {
+      if (request.method === "GET") return await list(pool(), config());
+      if (request.method === "POST") return await change(request, pool, config);
+      return publicJson(
+        { error: { code: "METHOD_NOT_ALLOWED", message: "Use GET or POST for this request." } },
+        { status: 405, headers: { ...HEADERS, Allow: "GET, POST" } },
+      );
+    } catch {
+      return failure(503, "ADMIN_UNAVAILABLE", "Prices are unavailable. Refresh to check the saved price.");
+    }
+  };
+}

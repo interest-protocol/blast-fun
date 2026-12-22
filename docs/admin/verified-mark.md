@@ -1,16 +1,15 @@
-# Known deployer badge
+# Check mark
 
-The pink helmet says Blast checked who is behind a coin. It is set only when
-Jose says so, from the password-protected `admin-acl` console's **Known deployer**
+The check mark says Blast checked who is behind a coin. It is set only when
+Jose says so, from the password-protected `admin-acl` console's **Check marks**
 page. The operator CLI keeps
 `coin trust list|history` and `sale trust list|history`, and `sale trust` sets
 only `--audited`.
 
-The page lists every marked bonding-curve coin and presale with its name,
-symbol, who set it, when and the reason. To mark or clear one, choose the kind
-(curve coin type or presale ID), paste the full target and write a reason that
-names who asked (for example "Jose: video call with the team"). Each row also has
-**Clear** and **History**.
+The page lists every marked bonding-curve coin and presale with its picture,
+name, who set it, when and the reason. To mark one, paste the link of its page on
+Blast and write a reason that names who asked (for example "Jose: video call with
+the team"). Each row also has **Remove** and **History**.
 
 - A curve coin is keyed by its coin type (`social_coin_trust`; the row is the
   mark). Only a Blast bonding-curve coin can be marked; a presale's coin is
@@ -24,7 +23,7 @@ names who asked (for example "Jose: video call with the team"). Each row also ha
 ## Official X account
 
 A marked curve coin can carry the team's official X account. In the console's
-**Known deployer** page, a marked coin's row has an **X account** field: paste a
+**Check marks** page, a marked coin's row has an **X account** field: paste a
 handle, `@handle` or x.com link, give a reason, and save; a blank value clears
 it. The coin page shows it as the coin's **X** link, replacing any X link from
 the launch, and adds an About card for a coin that has no launch details.

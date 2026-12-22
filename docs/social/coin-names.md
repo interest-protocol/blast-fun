@@ -37,11 +37,20 @@ on the [docs site](https://docs.blast.fun/launchpad/coin-names/).
   order; no reason is owed. The name stops working within about a minute
   and is free to buy again. A revoked name is not refunded (Jose, 2026-12-18);
   no route refunds money.
+- An operator can ban a name (Jose, 2026-12-22), on top of the reserved list in
+  the code: `action: "ban"` with the name and a reason, or `"ban": true` on a
+  revoke, which removes a live name and bans it in one step. A live name cannot
+  be banned on its own, because it would keep working. Nobody can buy a banned
+  name (the buyer reads that it is reserved) and no operator can grant one. A
+  payment already on its way for it never becomes the name and shows as owed a
+  refund. `action: "unban"` allows it again: a buyer who paid in the last seven
+  days and was not refunded gets the name, as with any paid name that is free
+  again. An older payment stays owed a refund. The reason on a revoke that bans is the owner's to read too.
 - An operator can grant a name without payment (`action: "assign"`: name, coin,
   owner wallet, days and a note). The grant skips the price and the ticker rule
   but not one-coin-per-name. The row is `paid` with a zero
   price, no digest and `assigned_by` set to the note. The admin website's
-  **Coin names** page (admin-acl) has both actions.
+  **Coin names** page (admin-acl) has all of these actions.
 
 ## How the money works
 
@@ -74,6 +83,14 @@ second charge, and one still confirming answers `payment_pending`. The claim
 checks for a payment on its way once more under its lock. The button
 signs only when the order's price equals the price the buyer was shown.
 
+The price is the one the admin website set last (`POST /api/admin/prices`:
+`product: "coin_name"`, whole USDC, a reason), or `BLAST_COIN_NAME_PRICE_USDC`
+while it has set none. Buying reads it from the primary, so the next order uses
+it at once; the offer on a coin page follows within about a minute. An order
+keeps the price it was made at, and its `price_version` says which price list
+that was (`admin-<n>`). Setting a price never opens sales. If the price cannot
+be read, nothing is offered or sold.
+
 Holds cost nothing, so they are bounded: two open per buyer, three walked-away
 per buyer in ten minutes, and three walked-away per buyer on one coin in an
 hour (`coin_busy`, that buyer only), so one account cannot keep re-holding a
@@ -85,7 +102,8 @@ not count.
 ## Reads and latency
 
 `GET /api/launchpad/coin-names/:key` takes a name or a coin key. It returns the
-live name and today's offer. The backend caches a coin key for 10 seconds and a
+live name and today's offer. The offer's price is one cache entry for every key,
+kept 10 seconds. The backend caches a coin key for 10 seconds and a
 name for 2 (so a link opens right after it is bought) through the shared public
 read cache, and the edge shares it like any public social read.
 
@@ -107,9 +125,9 @@ Unmeasured.
 
 | Variable | Meaning |
 | --- | --- |
-| `BLAST_COIN_NAMES_READ=1` | Migration 0220 is on this service's database. Off by default. |
+| `BLAST_COIN_NAMES_READ=1` | Migrations 0220 and 0229 are on this service's database. Off by default. |
 | `BLAST_COIN_NAME_TREASURY` | The Sui address that receives USDC: Blast's treasury multisig, `0x818d6d7026632f82367a9ca2413a5bb28aeec2a1b8dedca919ef812577b4d0a2` ([addresses](https://docs.blast.fun/developers/addresses/)). Full 0x + 64 hex, checked at start. Names are closed while it is unset. |
-| `BLAST_COIN_NAME_PRICE_USDC` | Whole USDC, default 50. |
+| `BLAST_COIN_NAME_PRICE_USDC` | Whole USDC, default 50. Only used until the admin website sets a price. |
 | `BLAST_COIN_NAME_DAYS` | Default 365. |
 | `BLAST_COIN_NAMES_PAUSED=1` | Stops selling. Names already paid for keep running. |
 | `NEXT_PUBLIC_BLAST_COIN_NAMES=1` (web) | Shows the name slot on coin pages from the first paint. Set it once the backend reads names. |

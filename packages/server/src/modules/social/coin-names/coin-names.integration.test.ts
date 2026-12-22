@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setTimeout } from "node:timers/promises";
 
 import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
@@ -7,9 +8,12 @@ import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/dat
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { COIN_NAME_DEFAULT_PRICE_UNITS, COIN_NAME_HOLD_MS } from "@blast/core/modules/social/contracts/coin-names.ts";
 
+import { createAdminCoinNamesRoute } from "./admin-route.ts";
 import {
   assignCoinName,
+  banCoinName,
   claimCoinName,
+  extendCoinNameHold,
   markCoinNameRefunded,
   readBuyerCoinNames,
   readLiveCoinName,
@@ -212,6 +216,94 @@ test("coin names: an operator grants a name without payment and can remove it", 
     const removed = await run((orders) => revokeCoinName(orders, { id: order?.order_id ?? "", reason: "Partner deal ended", now }));
     assert.equal(removed?.state, "revoked");
     assert.equal(await readLiveCoinName(reader, { name: "sui" }, now), null);
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});
+
+/** A banned name (Jose 2026-12-22) can be neither bought nor granted, and money on its way for one is owed back. */
+test("coin names: a banned name is gone for everyone until an operator allows it again", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "coin-names-ban-test");
+  const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
+    withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-ban-test" });
+  const reader = autocommitReader(web, "launchpad-coin-names", { label: "coin-names-ban-test" });
+  const route = createAdminCoinNamesRoute(() => web);
+  const act = async (body: unknown) => {
+    const response = await route(new Request("https://backend.test/api/admin/coin-names", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }));
+    return { status: response.status, body: await response.json() as { changed?: boolean; error?: { message: string } } };
+  };
+  const now = new Date();
+  const claim = (name: string, buyer = BUYER) => run((orders) => claimCoinName(orders, {
+    name, coinKey: CURVE, buyer, amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365, now,
+  }));
+  const grant = (name: string) => run((orders) => assignCoinName(orders, { name, coinKey: CURVE, owner: OTHER, days: 30, assignedBy: "0xop", now }));
+  try {
+    // Banned before anyone has it.
+    assert.equal((await act({ action: "ban", name: "x69scam", reason: "Impersonates X69" })).body.changed, true);
+    assert.equal((await act({ action: "ban", name: "x69scam", reason: "again" })).body.changed, false);
+    assert.deepEqual(await claim("x69scam"), { status: "refused", reason: "reserved" });
+    assert.deepEqual(await grant("x69scam"), { status: "refused", reason: "name_banned" });
+
+    // A live name cannot be banned on its own; removing it can ban it in the same press.
+    const live = await grant("x69army");
+    assert.equal((await act({ action: "ban", name: "x69army", reason: "stolen" })).status, 409);
+    assert.ok(await readLiveCoinName(reader, { name: "x69army" }, now));
+    const order_id = live.status === "granted" ? live.order.order_id : "";
+    assert.equal((await act({ action: "revoke", order_id, reason: "Stolen name", ban: true })).status, 200);
+    assert.equal(await readLiveCoinName(reader, { name: "x69army" }, new Date()), null);
+    assert.deepEqual(await claim("x69army"), { status: "refused", reason: "reserved" });
+
+    // Banned while a buyer was signing: the payment lands, the name never opens, and the order is not "paid".
+    const held = await claim("x69moon");
+    const id = held.status === "held" ? held.order.order_id : "";
+    const extend = () => run((orders) => extendCoinNameHold(orders, id, new Date(now.getTime() + COIN_NAME_HOLD_MS * 2), now));
+    // The ban is still being saved when the payment is asked for: the payment waits, then is not handed out.
+    let extending: Promise<boolean> | undefined;
+    await run(async (orders) => {
+      await banCoinName(orders, { name: "x69moon", reason: "Impersonates", now: new Date() });
+      extending = extend();
+      await setTimeout(200);
+    });
+    assert.equal(await extending, false, "nobody is asked to pay for a banned name");
+    await web.query(
+      `INSERT INTO presale_sponsor_reservations
+         (id, privy_did, sender, presale_id, intent, pool_reservation_id, tx_bytes, digest, gas_budget, expires_at, pool_deadline, state, effects_status, gas_used)
+       VALUES ($1::uuid, 'did:privy:coin-names-test', $2, NULL, 'coin_name', '9', '\\x01'::bytea, $3, 1000, $4, $4, 'executed', 'success', 1)`,
+      [id, BUYER, DIGEST, now],
+    );
+    assert.deepEqual(await run((orders) => settleCoinName(orders, { id, digest: DIGEST, now })), { status: "taken" });
+    const later = new Date(now.getTime() + COIN_NAME_HOLD_MS * 3);
+    await run((orders) => sweepCoinNames(orders, later));
+    assert.equal(await readLiveCoinName(reader, { name: "x69moon" }, now), null);
+    const owed = async () => (await (await route(new Request("https://backend.test/api/admin/coin-names"))).json() as { orders: { order_id: string; owes_attention: boolean }[] })
+      .orders.find((order) => order.order_id === id)?.owes_attention;
+    assert.equal(await owed(), true, "the payment is owed a refund");
+
+    // A name the code already reserves needs no ban.
+    assert.equal((await act({ action: "ban", name: "bitcoin", reason: "x" })).status, 400);
+
+    const listed = await (await route(new Request("https://backend.test/api/admin/coin-names"))).json() as { banned: { name: string; reason: string }[] };
+    assert.deepEqual(listed.banned.map(({ name, reason }) => [name, reason]), [
+      ["x69moon", "Impersonates"], ["x69army", "Stolen name"], ["x69scam", "Impersonates X69"],
+    ]);
+    assert.equal((await act({ action: "unban", name: "x69scam", reason: "Mistake" })).body.changed, true);
+    assert.equal((await claim("x69scam")).status, "held");
+    // Allowed again before the refund: the buyer gets the name they paid for, and nothing is owed.
+    assert.equal((await act({ action: "unban", name: "x69moon", reason: "Not a scam" })).body.changed, true);
+    await run((orders) => sweepCoinNames(orders, later));
+    assert.equal((await readLiveCoinName(reader, { name: "x69moon" }, later))?.name, "x69moon");
+    assert.equal(await owed(), false);
+    const { rows } = await web.query<{ action: string; target: string; reason: string }>("SELECT action, target, reason FROM social_operator_log ORDER BY acted_at");
+    assert.deepEqual(rows.map((row) => [row.action, row.target]), [
+      ["coin_name.ban", "x69scam"], ["coin_name.ban", "x69army"], ["coin_name.unban", "x69scam"], ["coin_name.unban", "x69moon"],
+    ]);
   } finally {
     await web.end();
     await database.drop();
