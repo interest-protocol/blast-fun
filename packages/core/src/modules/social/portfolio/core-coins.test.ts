@@ -78,3 +78,9 @@ test("POP and QCAT are external communities and only QCAT has a publication proo
     assert.equal(communityMarks(type.replace(/^0x[^:]+/, "0x1")), undefined);
   }
 });
+
+test("HIPPO's community check belongs to the original coin, not to a copy", () => {
+  const type = "0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG";
+  assert.deepEqual(communityMarks(type), { verifiedCommunity: true });
+  assert.equal(communityMarks(type.replace(/^0x[^:]+/, "0x1")), undefined);
+});

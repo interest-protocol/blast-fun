@@ -103,17 +103,20 @@ export function retryDelay(attemptIndex: number): number {
 /** How often an on-screen read that failed on an outage asks again once its retries ran out. */
 export const FAILED_RECHECK_MS = 15_000;
 
+/** Whether a read failed because Blast was out of reach or overloaded (the network, a `5xx`, a rate limit): its last answer still stands. */
+export function isReadOutage(error: unknown): boolean {
+  if (!(error instanceof PublicError) || error.code === "request_cancelled") return false;
+  const status = error.httpStatus;
+  return status === null || status >= 500 || status === 429;
+}
+
 /**
- * Whether a failed read can heal by itself: a `PublicError` for the network,
- * a `5xx`, a rate limit, or a signed-in read refused as `unauthorized` (the
- * session's token rotates under it). A definite answer (`404`, a bad
- * request) and any other error stay put.
+ * Whether a failed read can heal by itself: an outage, or a signed-in read
+ * refused as `unauthorized` (the session's token rotates under it). A definite
+ * answer (`404`, a bad request) and any other error stay put.
  */
 export function healsByItself(error: unknown): boolean {
-  if (!(error instanceof PublicError)) return false;
-  if (error.code === "request_cancelled") return false;
-  const status = error.httpStatus;
-  return status === null || status >= 500 || status === 429 || error.code === "unauthorized";
+  return isReadOutage(error) || (error instanceof PublicError && error.code === "unauthorized");
 }
 
 type PolledQuery = Readonly<{ state: Readonly<{ status: string; error: unknown; errorUpdatedAt: number; errorUpdateCount: number }> }>;

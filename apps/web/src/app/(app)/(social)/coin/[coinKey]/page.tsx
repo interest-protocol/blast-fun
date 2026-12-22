@@ -11,14 +11,11 @@ import { notFound, redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import { pageRequestKind } from "#web/lib/web-security/page-cache.ts";
 import { launchFlagsFor, type LaunchFlags } from "@blast/core/lib/launch-flags.ts";
-import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
-import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 
 import { BondingCoinScreen, LegacyCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
 import { CompactChartLoading } from "#web/components/launchpad/chart/CoinChart.tsx";
-import { BuyKnownCoin } from "#web/components/social/coins/BuyKnownCoin.tsx";
 import { PoolChart } from "#web/components/social/coins/PoolChartEntry.tsx";
+import { UntrackedCoinScreen } from "#web/components/social/coins/UntrackedCoinScreen.tsx";
 import { type ChartControls, allChartInterval, CHART_CONTROLS_COOKIE, linkedInterval, DEFAULT_CHART_CONTROLS, parseChartControls, parseLiveChartControls, linkedRange, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
 import { CoinLive } from "#web/components/launchpad/coin/CoinLive.tsx";
 import { LiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
@@ -44,7 +41,7 @@ import { coinShareIdentity, coinShareMetadata } from "#web/modules/launchpad-coi
 import { activityAnchor } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { FreshLaunch } from "@blast/core/modules/launchpad-coin/fresh-types.ts";
 import type { CoinPageTransfer } from "@blast/core/modules/launchpad-coin/transfer.ts";
-import { coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 // This server instance always targets the same configured market relay.
 const activityFees = { retryAt: 0 };
@@ -246,19 +243,9 @@ async function resolveScreen(params: Params, searchParams: SearchParams | undefi
   return <CoinScreenBoundary fallback={direct ? <CoinLoading /> : null}>{direct ? screen : await screen}</CoinScreenBoundary>;
 }
 
-async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string }>, { trading }: LaunchFlags, searchParams?: SearchParams) {
+async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string; iconUrl?: string | null }>, { trading }: LaunchFlags, searchParams?: SearchParams) {
   const poolCoin = indexedPoolCoin(coin.coinType);
-  if (!poolCoin) {
-    const known = coreCoin(coin.coinType);
-    return (
-      <>
-        <PageHeader title={<span className="ticker">{coin.name}</span>} sub={<Ticker symbol={coin.symbol} />}
-          actions={trading && known && <BuyKnownCoin coinType={known.coinType} decimals={known.decimals} iconUrl={known.logoUrl} name={known.name} symbol={known.symbol} />}
-          timing={{ "data-timed-page": "coin", "data-timing-state": "settled" }} />
-        <CoinTypeTag coinType={coin.coinType} />
-      </>
-    );
-  }
+  if (!poolCoin) return <UntrackedCoinScreen coinType={coin.coinType} name={coin.name} symbol={coin.symbol} iconUrl={coin.iconUrl} trading={trading} />;
 
   const { coinType, name, symbol, decimals, logoUrl, poolKey, poolKeys, quote, major } = poolCoin;
   const [search, requestHeaders] = await Promise.all([searchParams, headers()]);
