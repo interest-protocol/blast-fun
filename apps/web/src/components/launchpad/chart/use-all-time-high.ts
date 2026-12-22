@@ -33,7 +33,7 @@ export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number
     history.push({ source: page.source, page });
   }
   const price = highestPrice(history.flatMap(({ page }) => page.candles.map((candle) => candle.high)));
-  return price ? { price, usd: dollarHigh(readAtoms(history)) } : null;
+  return price ? { price, usd: dollarHigh(readAtoms(history), true) } : null;
 }
 
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
@@ -105,8 +105,9 @@ export function useRaiseAllTimeHigh(coinType: string | null, price: string | nul
 }
 
 /**
- * The same for the high in dollars, from the candles on the chart: they hold every trade, each candle at its own time's
- * quote rate, so a new high stays after its candle leaves the range and a tick of the quote coin raises nothing.
+ * The same for the high in dollars, from the candles on the chart, each at its own time's quote rate: a new high stays
+ * after its candle leaves the range, and a tick of the quote coin raises nothing. A candle that opened above all its
+ * trades hides which of them was highest, so its close stands in and the line can read low, never too high.
  */
 export function useRaiseDollarHigh(coinType: string | null, drawn: readonly DrawnSeries[]) {
   const client = useAppQueryClient();
@@ -115,7 +116,7 @@ export function useRaiseDollarHigh(coinType: string | null, drawn: readonly Draw
     const key = allTimeHighKey(coinType);
     const known = client.getQueryData<LifetimeHigh | null>(key);
     if (!known?.usd) return;
-    const usd = dollarHigh(readAtoms(drawn));
+    const usd = dollarHigh(readAtoms(drawn), false);
     if (usd && usd > known.usd) client.setQueryData(key, { ...known, usd });
   }, [client, coinType, drawn]);
 }

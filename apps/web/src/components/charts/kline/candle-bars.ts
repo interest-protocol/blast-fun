@@ -150,8 +150,18 @@ export function dollarBars(bars: readonly Bar[], now: number, coins: number | nu
   return barsAt(bars, worth, worth.map((value, index) => index < last ? value : now));
 }
 
-/** The highest the bars reached in dollars, each at its own time's price. Null when none has a dollar price. */
-export function dollarHigh(bars: readonly Bar[]): number | null {
+/**
+ * The highest the bars traded at in dollars, each at its own time's price. Null when none has a dollar price. An open
+ * can be the close before it, carried in from a time with another rate, so a high that is only such an open counts for
+ * nothing here. The first bar's open is a trade when the bars start at the launch, and may be carried in otherwise.
+ */
+export function dollarHigh(bars: readonly Bar[], fromLaunch: boolean): number | null {
   const rates = barRates(bars);
-  return rates.length ? Math.max(...barsAt(bars, rates, rates).map((bar) => bar.high)) : null;
+  if (!rates.length) return null;
+  return bars.reduce((highest, bar, index) => {
+    if (bar.volume === 0) return highest;
+    const carried = index > 0 ? bar.open === bars[index - 1]!.close : !fromLaunch;
+    const price = carried && bar.high === bar.open ? bar.close : bar.high;
+    return Math.max(highest, price * rates[index]!);
+  }, 0);
 }

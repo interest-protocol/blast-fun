@@ -29,7 +29,7 @@ test("a bar whose trades partly had no dollar price takes the last whole rate", 
   assert.deepEqual(rates(priced(0, 1, .5), priced(1, 1, .3), priced(2, 1, .52)), [.5, .5, .52], "one bar counted short");
   assert.deepEqual(rates(priced(0, 1, 1), priced(1, 1, .8), priced(2, 1, 1)), [1, 1, 1], "a fifth of one bar's dollars missing");
   assert.deepEqual(rates(priced(0, 1, 1), { ...priced(1, 1, .8), trades: 1 }, priced(2, 1, 1)), [1, .8, 1], "one trade's dollars are never partly missing");
-  assert.deepEqual([1, 1e-9].map((unit) => dollarHigh([priced(0, 1, unit), { ...priced(1, 1, .9 * unit), high: 10 }, priced(2, 1, unit)])! / unit).map((high) => Number(high.toFixed(6))), [9, 9], "a tenth under is whole in any unit");
+  assert.deepEqual([1, 1e-9].map((unit) => dollarHigh([priced(0, 1, unit), { ...priced(1, 1, .9 * unit), high: 10 }, priced(2, 1, unit)], true)! / unit).map((high) => Number(high.toFixed(6))), [9, 9], "a tenth under is whole in any unit");
   assert.deepEqual(rates(priced(0, 1, 9), { ...priced(1, 1), volume: 0 }, priced(2, 1, 6)), [9, 9, 6], "a real fall across a quiet stretch");
   assert.deepEqual(rates(priced(0, 1, 8.5), priced(1, 1), priced(2, 1, 8.8)), [8.5, 8.5, 8.8], "whole rates each side of a bar without one");
   assert.deepEqual(rates(priced(0, 1), priced(1, 1)), [9, 9], "no dollar price at all");
@@ -74,8 +74,11 @@ test("quiet Live seconds stay flat at the price now, and rounding is no move", (
   assert.deepEqual(dollarBars([priced(0, 1, .3 / .1), priced(1, 1)], 3, 1).map(barTone), ["flat", "flat"]);
 });
 
-test("the dollar high counts each day at its own rate, and a high only carried in at the close it came from", () => {
-  assert.equal(dollarHigh([priced(0, 3, 1), priced(1, 2, 4), priced(2, 1, 4)]), 8, "the best day in dollars, not in the quote coin");
-  assert.equal(dollarHigh([priced(0, 10, 1), priced(1, 7, 1.2, 10)]), 10);
-  assert.equal(dollarHigh([priced(0, 3)]), null, "no dollar price in any day");
+test("the dollar high counts each bar's trades at its own rate, never an open carried in from before", () => {
+  assert.equal(dollarHigh([priced(0, 3, 1), priced(1, 2, 4), priced(2, 1, 4)], true), 8, "the best day in dollars, not in the quote coin");
+  assert.equal(dollarHigh([priced(0, 10, 1), priced(1, 7, 1.2, 10)], true), 10);
+  assert.equal(dollarHigh([priced(0, 5, 1, 10)], true), 10, "a coin that opened at its high");
+  assert.equal(dollarHigh([priced(0, 5, 1, 10)], false), 5, "a range whose first bar opens at a close from before it");
+  assert.equal(dollarHigh([{ ...priced(0, 10), volume: 0 }, priced(1, 7, 1.2, 10)], false), 7 * 1.2, "a close carried into a quiet range");
+  assert.equal(dollarHigh([priced(0, 3)], true), null, "no dollar price in any day");
 });
