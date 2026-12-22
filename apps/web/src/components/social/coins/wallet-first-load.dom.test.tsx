@@ -36,7 +36,7 @@ test("a balance whose re-read failed and is waiting to retry offline is not show
   });
   const client = createTestQueryClient({ queries: { retryDelay: 0 } });
   const key = walletCoinBalanceQuery(ADDRESS, USDC, token).queryKey;
-  client.setQueryData(key, { atoms: 9n, asOfMs: 1 }, { updatedAt: 1 });
+  client.setQueryData(key, { atoms: 9n, asOfMs: 1, revision: 0 }, { updatedAt: 1 });
   const seen: string[] = [];
   const container = document.createElement("div");
   document.body.appendChild(container);
