@@ -43,16 +43,20 @@ function hasColor(value, prop) {
 const fontStyle = /^(?:normal|italic|oblique|small-caps|(?:ultra-|extra-|semi-)?(?:condensed|expanded))$/i;
 const fontWeight = /^(?:\d+|bold(?:er)?|lighter)$/i;
 const absoluteLength = /^([\d.]+)(px|rem|pt|pc|in|cm|mm|q)$/i;
+const sizeWord = /^(?:(?:xx?|xxx)-)?(?:small|large)$|^medium$/i;
+/** A word of the `font` shorthand that is its size: a length, a named size, or a function with a length in it. */
+const isSize = word => sizeWord.test(word) || /^[\d.]+(?:[a-z]+|%)$/i.test(word) || /^(?:clamp|min|max|calc)\(.*\d(?:[a-z]|%)/is.test(word);
+const beforeSlash = word => postcss.list.split(word, ['/'])[0] ?? '';
 
 /**
  * The fixed sizes in px that a font size can be: itself, both ends of a `clamp()`, each length in a `min()` or
- * `max()`. NaN for one no step can stand for (`11pt`, `small`, a sum of fixed lengths). A size that follows its
+ * `max()`. NaN for one that hides its step (`11pt`, `small`, a sum of fixed lengths: write the step). A size that follows its
  * surroundings (`em`, `%`, a variable, a sum with `vw` in it) has none.
  */
 function fixedSizes(size) {
   const call = /^(clamp|min|max|calc)\((.*)\)$/is.exec(size);
   if (!call) {
-    if (/^(?:(?:xx?|xxx)-)?(?:small|large)$|^medium$/i.test(size)) return [NaN];
+    if (sizeWord.test(size)) return [NaN];
     const [, amount, unit] = absoluteLength.exec(size) ?? [];
     if (!unit) return [];
     const px = { px: 1, rem: 16 }[unit.toLowerCase()] ?? NaN;
@@ -69,20 +73,25 @@ function fixedSizes(size) {
 function typeIssues(prop, value) {
   if (!/^font(?:-size|-weight)?$/.test(prop)) return [];
   const clean = value.replace(/\s*!important$/, '').trim();
-  const words = prop === 'font' ? postcss.list.space(clean) : [clean];
-  const weight = prop === 'font-size' ? undefined : words.find(word => fontWeight.test(word));
-  // In the shorthand, the size is the first word after the style and weight, and ends at the line height.
-  const size = prop === 'font-weight' ? '' : words.find(word => prop === 'font-size' || !fontStyle.test(word) && !fontWeight.test(word)) ?? '';
+  let weight = prop === 'font-weight' ? clean : undefined;
+  let size = prop === 'font-size' ? clean : '';
+  if (prop === 'font') {
+    // Style and weight come first, then the size, which a line height may follow after a slash.
+    const words = postcss.list.space(clean);
+    size = words.map(beforeSlash).find(isSize) ?? '';
+    const lead = words.findIndex(word => word.includes('/') || isSize(word) || !fontStyle.test(word) && !fontWeight.test(word) && !word.startsWith('var('));
+    weight = (lead < 0 ? words : words.slice(0, lead)).find(word => fontWeight.test(word));
+  }
   return [
-    ...(fixedSizes(postcss.list.split(size, ['/'])[0] ?? '').some(step => step !== 0 && !typeSizes.has(step)) ? [sizeMessage] : []),
-    ...(weight && !typeWeights.has(weight) ? [weightMessage] : []),
+    ...(fixedSizes(size).some(step => step !== 0 && !typeSizes.has(step)) ? [sizeMessage] : []),
+    ...(weight && fontWeight.test(weight) && !typeWeights.has(weight) ? [weightMessage] : []),
   ];
 }
 
-/** How far a declaration scales what it draws: `scale()`, `scaleX()`, `scale3d()` or the `scale` property. */
+/** The numbers a declaration scales by: in `scale()`, `scaleX()`, `scale3d()` or the `scale` property. A sum or a variable is not read. */
 function scalesOf(prop, value) {
-  const args = prop === 'scale' ? [value.split(/\s+/)] : prop === 'transform' ? [...value.matchAll(/scale(?:x|y|3d)?\(([^)]*)\)/gi)].map(([, list]) => list.split(',')) : [];
-  return args.flat().map(arg => arg.trim()).filter(arg => /^[\d.]+%?$/.test(arg)).map(arg => parseFloat(arg) / (arg.endsWith('%') ? 100 : 1));
+  const args = prop === 'scale' ? postcss.list.space(value) : prop === 'transform' ? [...value.matchAll(/scale(?:x|y|3d)?\(([^()]*)\)/gi)].flatMap(([, list]) => list.split(',')) : [];
+  return args.map(arg => arg.trim()).filter(arg => /^[+-]?[\d.]+(?:e[+-]?\d+)?%?$/i.test(arg)).map(arg => Math.abs(parseFloat(arg)) / (arg.endsWith('%') ? 100 : 1));
 }
 
 /** Whether a rule, or one it is nested in, draws a pressed control. */
