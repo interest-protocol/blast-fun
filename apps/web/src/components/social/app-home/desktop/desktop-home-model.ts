@@ -3,7 +3,7 @@
  * per lane on every device), the hotkeys a key press runs, the tab order, the portfolio figures the
  * header's balance and its drawer show, and the header's latest buy.
  */
-import { exactDecimal, exactText } from "@blast/core/lib/exact-amount.ts";
+import { exactDecimal, exactText, numShortExact } from "@blast/core/lib/exact-amount.ts";
 import { atomsValue, HIDDEN_AMOUNT, MINUS } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -221,7 +221,7 @@ export function portfolioMove(pct: number | null): DesktopMove | null {
   return { amount: `${amount}%`, dir: rounded === 0 ? "flat" : pct > 0 ? "up" : "down" };
 }
 
-function balanceDollars(total: number): string {
+export function balanceDollars(total: number): string {
   return total > 0 && total < 0.005 ? "<$0.01" : MONEY.format(total);
 }
 
@@ -292,16 +292,16 @@ export function coinGain(coin: PortfolioCoin): DesktopPortfolioCoin["gain"] {
   // A rounded dollar delta may disagree with the sign or size of the exact return.
   const over = coinOver(coin);
   if (over?.dollars != null) {
-    return { dir: over.dir, pct: over.pct, amount: sheetValue(over.dollars) };
+    return { dir: over.dir, pct: gainPct(over.pct), amount: gainValue(over.dollars) };
   }
   const pnl = gainDollars(coin, cost);
   if (pnl === null) return null;
   // Dollars rounded to nothing prove no direction without a percent.
   if (!over && pnl === 0) return null;
   const dir = gainDirection(over, pnl);
-  const amount = pnl === 0 && dir !== "flat" ? "<$0.01" : sheetValue(Math.abs(pnl));
+  const amount = pnl === 0 && dir !== "flat" ? "<$0.01" : gainValue(Math.abs(pnl));
   if (!over) return { amount, dir };
-  return { amount, dir, pct: dir === over.dir ? over.pct : `${dir === "up" ? "+" : MINUS}<0.1%` };
+  return { amount, dir, pct: dir === over.dir ? gainPct(over.pct) : `${dir === "up" ? "+" : MINUS}<0.1%` };
 }
 
 /**
@@ -320,6 +320,21 @@ function gainNote(coin: PortfolioCoin): string {
   if (Number(coin.basis_usd) === 0) return "You paid nothing for this, so there is no gain to measure.";
   return "There is no gain to show for this coin yet.";
 }
+
+/** A figure read beside others is short from $10K: "$84.2K", "$1.12M". */
+function shortValue(usd: number): string | null {
+  return usd >= 10_000 ? "$" + numShortExact(exactDecimal(usd.toFixed(2))!) : null;
+}
+
+/** What a portfolio is worth, as one of several facts on a card. */
+export function worthDollars(total: number): string {
+  return shortValue(total) ?? balanceDollars(total);
+}
+
+const gainValue = (usd: number) => shortValue(usd) ?? sheetValue(usd);
+
+/** Over 100% the tenths no longer say anything: "+1,245%". */
+const gainPct = (pct: string) => pct.replace(/(\d{3})\.\d%$/, "$1%");
 
 /** A holding's dollars as the sheet shows them; under half a cent reads <$0.01, never $0.00. */
 function sheetValue(usd: number): string {

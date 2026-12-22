@@ -1385,10 +1385,17 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --ink: var(--on-art);
   --ink-2: var(--on-art);
   --muted: var(--on-art-muted);
+  --c-ink-2: var(--on-art);
   --seg-edge: var(--c-seg-edge);
+  --toolbar-field-edge: var(--c-seg-edge);
   --c-seg-track: #151519;
   --c-seg-edge: #26262c;
   --c-selection: #29292f;
+  --c-fill: var(--c-selection);
+  --board-tint-8: rgba(255, 255, 255, 0.08);
+  --board-violet-ink: #c9beff;
+  --board-cyan-ink: #9be5f7;
+  --warn: var(--on-art-warn);
 }
 
 /*

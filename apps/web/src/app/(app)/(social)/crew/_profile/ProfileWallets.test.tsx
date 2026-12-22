@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import { installTestDom, waitFor } from "../../../../../../test/fixtures/social/test-dom.ts";
+import { PROFILE_PNL } from "../../../../../../test/fixtures/social/profile/pnl-fixtures.ts";
+import { PORTFOLIO } from "../../../../../../test/fixtures/workspace/parity-fixtures.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+
+const { document } = installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
+const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
+const { QueryProvider } = await import("#web/lib/query/provider.tsx");
+const { createTestQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
+const { HeaderExtrasProvider } = await import("#web/components/blast-ui/header-extras.tsx");
+const { ProfileView } = await import("./ProfileView.tsx");
+
+/** The wallets behind someone else's profile: which are shown, and what choosing one changes. */
+
+const noop = () => undefined;
+const router = { bfcacheId: "profile-wallets-test", back: noop, forward: noop, refresh: noop, push: noop, replace: noop, prefetch: noop };
+const wallet = (digit: string) => "0x" + digit.repeat(64);
+const total = (total_usd: string) => ({ ...PROFILE_PNL, assets: [], totals: { total_usd, realized_usd: total_usd, unrealized_usd: "0.00" } });
+
+/** Mounts `/@kai` for a visitor; each wallet made what `made` says. */
+async function visit(t: TestContext, made: Record<string, string>, { shares = true } = {}) {
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const reads: URL[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://127.0.0.1");
+    reads.push(url);
+    const address = /^\/api\/social\/wallets\/(0x[0-9a-f]{64})(\/trades)?$/.exec(url.pathname);
+    if (address?.[2]) return Response.json({ address: address[1], scope: "indexed_blast_trades", market_through: "10", receipts_through: "10", trades: [], next: null });
+    if (address) return Response.json({ address: address[1], callsign: "kai", coins: [], pnl: total(made[address[1]!]!) });
+    if (url.searchParams.has("callsign")) return Response.json({
+      wallets: Object.keys(made).map(() => ({ wallet: null, callsign: "kai", buys: 1, sells: 1, wins: 0, losses: 0 })), trades: [], publicWallets: Object.keys(made), next: null,
+    });
+    if (url.searchParams.has("wallet")) return Response.json({ wallets: [], trades: [], next: null });
+    return new Response(null, { status: 404 });
+  });
+  client.setQueryData(queryKeys.profiles.read("kai", "portfolio"), { ...PORTFOLIO, wallet_sync: PROFILE_PNL.wallet_sync, coins: [] });
+  client.setQueryData(queryKeys.profiles.read("kai", "pnl"), total("-170.00"));
+  const host = document.body.appendChild(document.createElement("div"));
+  host.setAttribute("data-blast-ui", "");
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); });
+  const profile = { callsign: "kai", display_name: "Kai", avatar_url: null, x_handle: null, verified: false, private: false, portfolio_public: shares };
+  await act(async () => root.render(<AppRouterContext value={router}><PathnameContext value="/@kai"><QueryProvider client={client}>
+    <HeaderExtrasProvider><ProfileView nowMs={1} profile={profile} /></HeaderExtrasProvider>
+  </QueryProvider></PathnameContext></AppRouterContext>));
+  const settle = () => act(async () => settleQueries(client));
+  await settle();
+  const press = async (label: RegExp) => {
+    const target = [...host.querySelectorAll<HTMLElement>("button, [role='tab']")].find(one => label.test(one.textContent ?? ""));
+    assert.ok(target, `a button for ${label}`);
+    await act(async () => target.click());
+    await settle();
+  };
+  return { host, client, reads, settle, press, record: () => host.querySelector('[aria-label="Trading record"]')!.textContent! };
+}
+
+test("several wallets open together, each with what it made; choosing one turns the whole page to it", async (t) => {
+  const [a, b] = [wallet("a"), wallet("b")];
+  const { host, client, reads, settle, press, record } = await visit(t, { [a]: "80.00", [b]: "-250.00" });
+  const wallets = () => host.querySelector('[aria-label="Wallets"]')?.textContent ?? "";
+  assert.match(wallets(), /2 wallets.*0xaaaa….*\+\$80.*0xbbbb….*−\$250/);
+  assert.match(record(), /−\$170\.00/, "all of them together first");
+  await press(/^0xaaaa/);
+  assert.match(record(), /\+\$80\.00/);
+  assert.equal([...host.querySelectorAll('[aria-label="Wallets"] [aria-pressed="true"]')].map(one => one.textContent).join(), "0xaaaa…aaaa");
+  reads.length = 0;
+  await press(/^Trades$/);
+  assert.deepEqual([...new Set(reads.filter(url => url.pathname.endsWith("/trades")).map(url => url.pathname.split("/").at(-2)))], [a], "the trades are the chosen wallet's alone");
+  // It was unlinked while the page was open: the page goes back to what is still theirs.
+  await act(async () => { client.setQueryData(queryKeys.profiles.read("kai", "wallets"), [b]); });
+  await settle();
+  assert.match(record(), /−\$170\.00/);
+  assert.equal(host.querySelector('[aria-label="Wallets"]'), null, "one wallet has nothing to switch");
+  assert.match(host.querySelector('[aria-label="Wallet"]')!.textContent!, /0xbbbb/);
+  assert.doesNotMatch(host.textContent!, /0xaaaa/);
+});
+
+test("more wallets than fit stay one press away, with search", async (t) => {
+  const many = Object.fromEntries([..."123456789"].map(digit => [wallet(digit), digit + ".00"]));
+  const { host, press, reads } = await visit(t, many);
+  assert.match(host.querySelector('[aria-label="Wallets"]')!.textContent!, /9 wallets.*6 more/);
+  assert.equal(new Set(reads.filter(url => /\/wallets\/0x[0-9a-f]+$/.test(url.pathname)).map(url => url.pathname)).size, 3, "the rest read only when the list opens");
+  await press(/6 more/);
+  const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "the wallet list");
+  assert.equal(dialog.querySelectorAll('[data-slot="data-row"]').length, 9);
+  await act(async () => [...dialog.querySelectorAll("button")].find(one => one.textContent === "0x9999…9999")!.click());
+  assert.match(host.querySelector('[aria-label="Wallets"]')!.textContent!, /0x9999/, "the chosen one joins the row");
+});
+
+test("an account that does not share its portfolio names no wallet", async (t) => {
+  const { host, reads } = await visit(t, { [wallet("a")]: "80.00" }, { shares: false });
+  assert.equal(host.querySelector('[aria-label="Wallets"], [aria-label="Wallet"]'), null);
+  assert.equal(reads.some(url => url.searchParams.has("callsign") || url.pathname.includes("/wallets/")), false);
+});
+

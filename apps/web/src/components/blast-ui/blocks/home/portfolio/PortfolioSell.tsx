@@ -41,8 +41,10 @@ export function useCardSell(name: string, control: QuickSellControl | undefined,
   </KitButton>;
 }
 
-export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, slippagePct, out, compact, card, belowQuote }: QuickSellControl & Readonly<{
+export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, slippagePct, out, compact, card, belowQuote, size = "sm" }: QuickSellControl & Readonly<{
   name: string;
+  /** `md` beside another full action, as in a position's sheet. */
+  size?: "sm" | "md";
   compact?: boolean;
   /** Lane rows place the quote directly over this button. */
   belowQuote?: boolean;
@@ -68,7 +70,7 @@ export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, sl
           title={disabledReason}
           disabled={busy || disabled}
           render={(
-            <KitButton className={styles.sellTrigger} data-card={card || undefined} data-compact={compact || undefined} size={compact ? "xs" : "sm"}
+            <KitButton className={styles.sellTrigger} data-card={card || undefined} data-compact={compact || undefined} size={compact ? "xs" : size}
               status={busy ? "busy" : undefined} variant={compact ? "default" : "line"}>
               <span className={styles.sellLabel}>Sell</span>
             </KitButton>

@@ -1,102 +1,166 @@
 "use client";
 
-import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useMemo, useState, type ReactNode } from "react";
+import { NO_VALUE } from "@blast/core/web/format.ts";
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import { CoinMark } from "../../CoinMark.tsx";
+import { DataList, DataRow, ListSwitch } from "../../DataList.tsx";
 import { EmptyState } from "../../EmptyState.tsx";
-import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
-import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
-import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ProfileListEnd, ProfilePositionHead, ProfilePositionRow } from "./ProfileBoard.tsx";
-import type { DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
+import { SearchIcon } from "../../Icons.tsx";
+import { useListContent } from "../../list-restoration.ts";
+import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
+import { KitButton } from "../../kit/KitButton.tsx";
+import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
+import { useBefore } from "../home/use-before.ts";
+import { rowFigure } from "./pnl-model.ts";
+import { assetPath, assetReturn, byResult } from "./trade-result.ts";
 
 export type Position = DesktopPortfolioCoin & {
   usd: number | null;
   small: boolean;
   /** Blast checked who is behind the coin. */
   verified?: boolean;
-  /** The full coin type, copied from the row's short address. */
+  /** The full coin type, copied beside the ticker. */
   coinType?: string;
 };
 
+type Asset = SocialPnl["assets"][number];
+
 const PAGE = 20;
+const VIEWS = [{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }] as const;
+type View = (typeof VIEWS)[number]["value"];
+const COLUMNS = { open: ["Coin", "Value · PnL"], closed: ["Coin", "PnL"] } as const;
+const SIGN: Readonly<Record<DeltaDir, string>> = { up: "+", down: "−", flat: "" };
+
+function matching<T extends Readonly<{ symbol: string; name?: string }>>(rows: readonly T[], query: string) {
+  const term = query.toLowerCase().trim();
+  return term ? rows.filter(row => (row.symbol + " " + (row.name ?? "")).toLowerCase().includes(term)) : rows;
+}
+
+/** The holdings worth a row first, dearest on top, then the dust. */
 function split(coins: readonly Position[]) {
-  const big: Position[] = [];
-  const small: Position[] = [];
-  for (const coin of coins) {
-    (coin.small ? small : big).push(coin);
-  }
-  big.sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1));
-  return { big, small };
+  const big = coins.filter(coin => !coin.small).sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1));
+  return { big, small: coins.filter(coin => coin.small) };
 }
 
-function PositionSearch({ query = "", onChange }: Readonly<{ query?: string; onChange?: (text: string) => void }>) {
-  return <FieldBox size="md" className={toolbar.control}>
-    <SearchIcon />
-    <FieldBoxInput aria-label="Search positions" type="search" placeholder="Search positions"
-      disabled={!onChange} value={query} onChange={(event) => onChange?.(event.currentTarget.value)} />
-  </FieldBox>;
+/**
+ * A coin they no longer hold. A tracked amount is capped at the current holding, so a zero needs a
+ * reconciled coin before it proves an exit, even when another coin has missing history.
+ */
+function sold(asset: Asset) {
+  return asset.tracked_balance === "0" && asset.unrealized_usd === "0.00" && asset.total_usd !== null;
 }
 
-export function PositionListSkeleton({ action = false }: Readonly<{ action?: boolean }>) {
-  return <>
-    <PositionSearch />
-    <ProfilePositionHead action={action} />
-    <SkeletonRows label="Loading positions" count={3} />
-  </>;
+/** A coin type copies from its ticker. Core coins (SUI, USDC…) read by name alone, as in the Swap picker. */
+export function coinCopy(coinType: string | null | undefined, symbol: string) {
+  return coinType && !coreCoin(coinType) ? { value: coinType, label: `Copy the ${symbol} coin address` } : undefined;
 }
 
-/** The page's rows under their column labels. */
-function PositionRows({ page, action, onOpen }: Readonly<{ page: readonly Position[]; action?: (coin: DesktopPortfolioCoin) => ReactNode; onOpen?: (coin: Position) => void }>) {
-  if (!page.length) return null;
-  const open = (coin: Position) => onOpen && (() => onOpen(coin));
-  return <>
-    <ProfilePositionHead action={!!action} />
-    {page.map((coin) => <ProfilePositionRow action={action?.(coin)} coin={coin} coinType={coin.coinType} holding={coin.amount} key={coin.key} onOpen={open(coin)} verified={coin.verified} />)}
-  </>;
+/** The gain under the value, moving with the price. A dash keeps its line when the cost is not known. */
+function Gain({ coin }: Readonly<{ coin: Position }>) {
+  const { gain } = coin;
+  const text = gain ? `${SIGN[gain.dir]}${gain.amount}${gain.pct ? ` · ${gain.pct}` : ""}` : null;
+  const before = useBefore({ tick: gain?.tick, change: text === null ? null : { text }, marketCap: null });
+  if (gain && text) return <Delta before={before.change} dir={gain.dir} digits flash text={text} tick={gain.tick ?? 0} />;
+  return <span title={coin.gainMissing?.note}>{coin.gainMissing?.text ?? NO_VALUE}</span>;
 }
 
-/** The list itself: the rows this page shows, then its own end. */
-export function PositionList({ coins, action, onOpen, empty, hideSmallBalances, onHideSmallBalancesChange }: Readonly<{
+function OpenRow({ coin, action, onOpen }: Readonly<{ coin: Position; action?: ReactNode; onOpen?: (coin: Position) => void }>) {
+  return <DataRow
+    action={action}
+    copy={coinCopy(coin.coinType, coin.symbol)}
+    href={coin.href}
+    mark={<CoinMark showInitial size={40} coin={{ key: coin.toneKey ?? coin.key, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.logo }} />}
+    name={coin.symbol}
+    note={<Gain coin={coin} />}
+    onOpen={onOpen && (() => onOpen(coin))}
+    sub={quantity(coin)}
+    title={coin.name}
+    value={coin.value || NO_VALUE}
+    verified={coin.verified}
+  />;
+}
+
+/** How much they hold, without the ticker the row already leads with. */
+function quantity({ amount, symbol }: Position) {
+  return amount?.endsWith(symbol) ? amount.slice(0, -symbol.length).trim() : amount;
+}
+
+function ClosedRow({ asset, action }: Readonly<{ asset: Asset; action?: ReactNode }>) {
+  const { text, tone } = rowFigure(asset.total_usd);
+  const change = assetReturn(asset);
+  return <DataRow
+    action={action}
+    copy={coinCopy(asset.coin_type, asset.symbol)}
+    href={assetPath(asset)}
+    mark={<CoinMark showInitial size={40} coin={{ key: asset.coin_type, coinType: asset.coin_type, symbol: asset.symbol, iconUrl: asset.icon_url }} />}
+    name={asset.symbol}
+    note={change}
+    noteTone={tone}
+    sub={asset.invested_usd ? "Cost " + rowFigure(asset.invested_usd).text.replace("+", "") : "Sold out"}
+    tone={tone}
+    value={text}
+  />;
+}
+
+type ListState = Readonly<{ view: View; query: string; shown: number }>;
+const START: ListState = { view: "open", query: "", shown: PAGE };
+
+type ListProps = Readonly<{
   coins: readonly Position[];
-  action?: (coin: DesktopPortfolioCoin) => ReactNode;
+  /** Every coin traded since launch with its result: the ones no longer held are the Closed rows. */
+  closed?: readonly Asset[];
+  pending?: boolean;
+  /** Sell on your rows, the PnL card on someone else's. */
+  action?: (coin: Position) => ReactNode;
+  closedAction?: (asset: Asset) => ReactNode;
   /** Opens a position's sheet from its row (yours). */
   onOpen?: (coin: Position) => void;
   empty: ReactNode;
   hideSmallBalances: boolean;
   onHideSmallBalancesChange: (hidden: boolean) => void;
-}>) {
-  const [shown, setShown] = useState(PAGE);
-  const [query, setQuery] = useState("");
-  useListContent("profile:positions", { shown, query }, saved => {
-    setShown(saved.shown);
-    setQuery(saved.query);
-  }, { restoreOnMount: true });
-  const { big, small } = useMemo(() => split(coins.filter((coin) =>
-    (coin.symbol + " " + coin.name).toLowerCase().includes(query.toLowerCase().trim()))), [coins, query]);
-  if (coins.length === 0) return <>{empty}</>;
-  const expanded = !hideSmallBalances || Boolean(query.trim());
-  const showSmall = small.length > 0 && !query.trim();
-  const visible = expanded ? [...big, ...small] : big;
-  const page = visible.slice(0, shown);
-  return (
-    <>
-      <PositionSearch query={query} onChange={(text) => {
-        setQuery(text);
-        setShown(PAGE);
-      }} />
-      {!page.length && query.trim() ? <EmptyState icon={<SearchIcon />} title="No matching positions"
-        action={<KitButton size="sm" onClick={() => setQuery("")}>Clear search</KitButton>} /> : null}
-      <PositionRows action={action} onOpen={onOpen} page={page} />
-      {visible.length > shown || showSmall ? (
-        <ProfileListEnd>
-          {visible.length > shown ? <KitButton onClick={() => setShown(shown + PAGE)} size="sm" variant="line">Show more</KitButton> : null}
-          {showSmall
-            ? <KitButton onClick={() => onHideSmallBalancesChange(!hideSmallBalances)} size="sm" variant="text">{hideSmallBalances ? "Show" : "Hide"} {small.length} small</KitButton>
-            : null}
-        </ProfileListEnd>
-      ) : null}
-    </>
-  );
+}>;
+
+/** "Show more", and the small balances kept out of the way. */
+function End({ more, dust, folded, onFold }: Readonly<{ more?: () => void; dust: number; folded: boolean; onFold: (hidden: boolean) => void }>) {
+  return <>
+    {more ? <KitButton onClick={more} size="sm" variant="line">Show more</KitButton> : null}
+    {dust ? <KitButton onClick={() => onFold(!folded)} size="sm" variant="text">{folded ? "Show" : "Hide"} {dust} small</KitButton> : null}
+  </>;
+}
+
+/** What someone holds and what they sold out of, in one frame: the switch moves nothing under it. */
+export function PositionList({ coins, closed = [], pending = false, action, closedAction, onOpen, empty, hideSmallBalances: folded, onHideSmallBalancesChange }: ListProps) {
+  const [{ view, query, shown }, set] = useState(START);
+  const change = (next: Partial<ListState>) => set(current => ({ ...current, shown: PAGE, ...next }));
+  useListContent("profile:positions", { view, shown, query }, saved => set({ ...START, ...saved }), { restoreOnMount: true });
+  const searching = Boolean(query.trim());
+  const { big, small } = useMemo(() => split(matching(coins, query)), [coins, query]);
+  const exits = useMemo(() => byResult(matching(closed.filter(sold), query)), [closed, query]);
+  // Both views keep the same columns, so the switch moves no figure.
+  const acts = pending ? Boolean(action) : coins.some(coin => action?.(coin)) || exits.some(asset => closedAction?.(asset));
+  const list = (total: number, dust: number, none: ReactNode) => ({
+    label: "Positions",
+    columns: COLUMNS[view],
+    action: acts,
+    pending,
+    search: { placeholder: "Search positions", value: query, onChange: pending ? undefined : (text: string) => change({ query: text }) },
+    filter: <ListSwitch aria-label="Positions shown" items={VIEWS} value={view} onValueChange={next => change({ view: next })} />,
+    empty: searching ? <EmptyState compact icon={<SearchIcon />} title="No matching positions" action={<KitButton size="sm" onClick={() => change({ query: "" })}>Clear search</KitButton>} /> : none,
+    end: total > shown || dust ? <End dust={dust} folded={folded} more={total > shown ? () => set({ view, query, shown: shown + PAGE }) : undefined} onFold={onHideSmallBalancesChange} /> : undefined,
+  });
+  if (view === "closed") return <DataList {...list(exits.length, 0, <EmptyState compact title="No closed positions" />)}
+    items={exits.slice(0, shown)} itemKey={asset => asset.coin_type} row={asset => <ClosedRow action={closedAction?.(asset)} asset={asset} />} />;
+  // A search looks through everything held, small balances too.
+  const held = folded && !searching ? big : [...big, ...small];
+  return <DataList {...list(held.length, searching ? 0 : small.length, empty)}
+    items={held.slice(0, shown)} itemKey={coin => coin.key} row={coin => <OpenRow action={action?.(coin)} coin={coin} onOpen={onOpen} />} />;
+}
+
+/** The same frame before the first read. */
+export function PositionListSkeleton({ action = false }: Readonly<{ action?: boolean }>) {
+  return <DataList action={action} columns={COLUMNS.open} items={[]} itemKey={String} label="Positions" pending row={() => null}
+    search={{ placeholder: "Search positions" }}
+    filter={<ListSwitch aria-label="Positions shown" disabled items={VIEWS} value="open" onValueChange={() => {}} />} />;
 }

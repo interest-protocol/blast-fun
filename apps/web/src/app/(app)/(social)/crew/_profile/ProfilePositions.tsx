@@ -1,100 +1,100 @@
 "use client";
 
 import { useState } from "react";
-import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
+import type { PnlAsset, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { DiagnosticCode, DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { diagnosticMessage } from "#web/lib/errors.ts";
-import { ProfileBalance, PublicBalance } from "./ProfileBalance";
+import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { PnlCardButton } from "#web/components/blast-ui/blocks/profile/PnlCardButton.tsx";
+import { canCreatePnlCard, pnlFigure } from "#web/components/blast-ui/blocks/profile/pnl-model.ts";
+import { PositionCards } from "#web/components/blast-ui/blocks/profile/PositionCards.tsx";
+import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { PositionSheet } from "#web/components/blast-ui/blocks/profile/PositionSheet.tsx";
-import { pnlFigure } from "#web/components/blast-ui/blocks/profile/pnl-model.ts";
+import { assetReturn } from "#web/components/blast-ui/blocks/profile/trade-result.ts";
+import { PortfolioSell } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { encodeTradeAction } from "#web/components/social/coins/swap-model.ts";
-import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { PortfolioSell } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
-import { ActivityError, EmptyActivity, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
-import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
-import type { Portfolio } from "#web/components/social/app-home/portfolio/index.ts";
-import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
-import { PositionCards } from "#web/components/blast-ui/blocks/profile/PositionCards.tsx";
-import type { Loadable } from "#web/components/social/profile/use-profile-data.ts";
-import { PositionList, PositionListSkeleton } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
-import { position, useMarkedHoldings, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
+import { usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
+import { diagnosticMessage } from "#web/lib/errors.ts";
+import type { Holdings, OwnPortfolio, ProfileRead } from "./use-profile-read.ts";
 
-export type PositionPortfolio = Pick<Portfolio, "coins" | "positions" | "hidden" | "retryHoldings" | "quickSell" | "holdingsMessage"> & Partial<Pick<Portfolio, "state" | "address">>;
-
-function SellPosition({ name, control, size = "sm" }: Readonly<{ name: string; control: ReturnType<Portfolio["quickSell"]>; size?: "sm" | "md" }>) {
+function SellPosition({ name, control, size = "sm" }: Readonly<{ name: string; control: ReturnType<OwnPortfolio["quickSell"]>; size?: "sm" | "md" }>) {
   const run = useShellActions();
   const { swapCoin, ...sell } = control;
-  if (!swapCoin || sell.disabled || sell.busy) return <PortfolioSell name={name} {...sell} />;
+  if (!swapCoin || sell.disabled || sell.busy) return <PortfolioSell name={name} size={size} {...sell} />;
   return <KitButton size={size} variant="line" onClick={() => run("openTrade", encodeTradeAction({ side: "sell", coin: swapCoin }))}>Sell</KitButton>;
 }
 
-type OwnerHoldings = Readonly<{ portfolio?: PositionPortfolio; callsign: string; pnl: Loadable<SocialPnl> }>;
-
-export function OwnPositions(props: OwnerHoldings) {
-  const { portfolio } = props;
-  const summary = portfolio?.state?.status === "ready" ? portfolio.state.summary : null;
-  return <>
-    {portfolio?.address ? <ProfileBalance summary={summary} address={portfolio.address} hidden={portfolio.hidden} pnl={props.pnl} callsign={props.callsign} /> : null}
-    <WalletPositions {...props} />
-  </>;
+/** The card carries the row's own figure: what this coin made since launch. */
+function coinCard(asset: PnlAsset | undefined, callsign: string | undefined) {
+  if (!asset || !callsign || !canCreatePnlCard(asset)) return null;
+  return <PnlCardButton icon label={`PnL card for ${asset.symbol}`} snapshot={() => ({
+    callsign, asset, figures: asset, period: "Since launch", returnText: assetReturn(asset), wallet: true,
+  })} />;
 }
 
 /** Lifetime realized PnL on one coin, from the trading record; omitted when unknown. */
-function realizedOf(pnl: Loadable<SocialPnl>, coinType: string) {
-  const asset = pnl.status === "ready" ? pnl.value.assets.find(item => item.coin_type === coinType) : undefined;
-  if (!asset?.realized_usd) return null;
-  const figure = pnlFigure(asset.realized_usd);
-  return { text: figure.text, tone: figure.tone };
+function realizedOf(record: SocialPnl | undefined, coinType: string) {
+  const asset = record?.assets.find(item => item.coin_type === coinType);
+  return asset?.realized_usd ? pnlFigure(asset.realized_usd) : null;
 }
 
-function WalletPositions({ portfolio, callsign, pnl }: OwnerHoldings) {
+const FAILED = "Positions could not load.";
+
+/** Why there is no row, in the list's own frame. */
+function emptyHoldings(holdings: Holdings, own: boolean) {
+  if (holdings.status === "none" && own) return <EmptyState compact title="Connect a wallet to see positions." />;
+  if (holdings.status === "syncing") return <EmptyState compact role="status" title="Syncing positions…" />;
+  if (holdings.status === "error") return <ActivityError title={FAILED} retry={holdings.retry}>
+    <DiagnosticCode generic={FAILED} message={holdings.message ?? diagnosticMessage(FAILED)} />
+  </ActivityError>;
+  return <EmptyActivity title="No open positions" />;
+}
+
+/**
+ * What the chosen wallets hold, and what they sold out of. Your row opens the position and sells
+ * from the header's wallet. Anyone else's goes to the coin and offers its PnL card.
+ */
+export function ProfilePositions({ read, callsign, hidden, trade }: Readonly<{
+  read: Pick<ProfileRead, "pnl" | "holdings">;
+  /** Whose cards these are; a wallet with no account has none. */
+  callsign?: string;
+  hidden: boolean;
+  /** Your own page: the header wallet that can sell, and whether it is among the wallets shown. */
+  trade?: Readonly<{ portfolio?: OwnPortfolio; shown: boolean }>;
+}>) {
   const preferences = usePositionPreferences();
   // The sheet keeps its coin through the closing motion; `open` drops first.
   const [opened, setOpened] = useState<{ key: string; open: boolean } | null>(null);
-  if (!portfolio) return <ProfileListNote>Connect a wallet to see positions.</ProfileListNote>;
-  if (portfolio.positions === "unavailable") return <ProfileListNote>
-    <DiagnosticText message={portfolio.holdingsMessage ?? diagnosticMessage("Positions unavailable.")} /> <KitButton size="xs" variant="text" onClick={portfolio.retryHoldings}>Try again</KitButton>
-  </ProfileListNote>;
-  if (portfolio.positions === "pending" || !portfolio.coins) return <PositionListSkeleton action />;
-  const coins = portfolio.coins;
-  const rows = coins.map((coin) => position(coin, portfolio.hidden));
+  const { holdings } = read;
+  const record = read.pnl.status === "ready" ? read.pnl.value : undefined;
+  const assets = new Map(record?.assets.map(asset => [asset.coin_type, asset]));
+  const rows = holdings.status === "ready" ? holdings.rows : [];
+  const portfolio = trade?.shown ? trade.portfolio : undefined;
+  const sellable = new Set(portfolio?.coins?.map(coin => coin.coin_type));
+  const sell = (key: string, name: string, size?: "md") => portfolio && sellable.has(key)
+    ? <SellPosition control={portfolio.quickSell(key)} name={name} size={size} /> : null;
+  const card = (coinType: string) => hidden ? null : coinCard(assets.get(coinType), callsign);
   const shown = opened ? rows.find(row => row.key === opened.key) : undefined;
-  const source = opened ? coins.find(coin => coin.coin_type === opened.key) : undefined;
   return <>
     <PositionList {...preferences}
-      action={(coin) => <SellPosition name={coin.symbol} control={portfolio.quickSell(coin.key)} />}
-      onOpen={(coin) => setOpened({ key: coin.key, open: true })}
+      action={coin => trade ? sell(coin.key, coin.symbol) : card(coin.key)}
+      closed={hidden ? [] : record?.assets}
+      closedAction={asset => card(asset.coin_type)}
       coins={rows}
-      empty={<EmptyState icon={<HelmetMark />} title="No open positions"><KitButtonLink href={HOME_PATH} size="sm" variant="line">Explore coins</KitButtonLink></EmptyState>}
-    />
+      empty={emptyHoldings(holdings, !!trade)}
+      onOpen={trade && (coin => setOpened({ key: coin.key, open: true }))}
+      pending={holdings.status === "loading"} />
     {shown && opened ? <PositionSheet
-      coin={shown}
+      coin={{ ...shown, href: shown.href ?? coinPagePath(shown.key) }}
       open={opened.open}
       onClose={() => setOpened({ ...opened, open: false })}
       onClosed={() => setOpened(null)}
-      realized={portfolio.hidden || !source ? null : realizedOf(pnl, source.coin_type)}
-      sell={<SellPosition name={shown.symbol} control={portfolio.quickSell(shown.key)} size="md" />}
-      share={!portfolio.hidden && pnl.status === "ready" && source ? <PositionCards callsign={callsign} coins={coins} pnl={pnl.value} coinType={source.coin_type} /> : null}
+      realized={hidden ? null : realizedOf(record, shown.key)}
+      sell={sell(shown.key, shown.symbol, "md")}
+      share={!hidden && callsign && record && holdings.status === "ready" ? <PositionCards callsign={callsign} coins={holdings.sources} pnl={record} coinType={shown.key} /> : null}
     /> : null}
-  </>;
-}
-
-export function PublicPositions({ name, portfolio, retry, hidden = false }: Readonly<{ name: string; retry?: () => void; hidden?: boolean; portfolio: Loadable<SocialPortfolio> }>) {
-  const preferences = usePositionPreferences();
-  const snapshot = portfolio.status === "ready" ? portfolio.value : null;
-  const sync = snapshot?.wallet_sync?.status;
-  const { summary, coins } = useMarkedHoldings(sync === "ready" ? snapshot : null, hidden);
-  if (sync === "syncing") return <ProfileListNote>Syncing their positions…</ProfileListNote>;
-  if (portfolio.status === "error" || snapshot?.coins === null || (snapshot && sync !== "ready")) return <ActivityError title="Their positions could not load." retry={retry}>
-    <DiagnosticCode generic="Their positions could not load."
-      message={(portfolio.status === "error" && portfolio.message) || diagnosticMessage("Their positions could not load.")} />
-  </ActivityError>;
-  if (!snapshot?.coins) return <PositionListSkeleton />;
-  return <>
-    {summary ? <PublicBalance summary={summary} snapshot={snapshot} /> : null}
-    <PositionList {...preferences} coins={coins} empty={<EmptyActivity title={name + " has no other coins."} />} />
   </>;
 }

@@ -1,121 +1,59 @@
 "use client";
 
-import { TradeCardButton } from "#web/components/blast-ui/blocks/leaderboard/TradeCardButton.tsx";
-import { SaleHourContext } from "#web/components/blast-ui/blocks/leaderboard/card-session.ts";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { queryKeys } from "#web/lib/query/keys.ts";
-import { PresaleHeader, PresaleListSkeleton } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
-import { ActivityError, EmptyActivity, ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { SaleRow, TradeStats, SaleGraph } from "#web/components/blast-ui/blocks/profile/TradeResults.tsx";
-import styles from "#web/components/blast-ui/blocks/profile/TradeResults.module.css";
+import { useMemo, useState, type ReactNode } from "react";
+import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { TradeList } from "#web/components/blast-ui/blocks/profile/TradeList.tsx";
+import { matchingTrades, TRADE_VIEWS, type TradeView } from "#web/components/blast-ui/blocks/profile/trade-rows.ts";
+import { ListSwitch } from "#web/components/blast-ui/DataList.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
-import { profileSales, walletSales } from "#web/components/social/profile/profile-sales.ts";
-import { saleHour, saleHourEnd } from "#web/components/social/profile/sale-hour.ts";
+import { useTradeFeed } from "#web/components/social/profile/use-trade-feed.ts";
+import { MoreRows } from "./MoreRows.tsx";
+import type { ProfileWallets } from "./use-profile-wallets.ts";
 
-function SaleHistory({ coin, symbol, at }: Readonly<{ coin: string; symbol: string; at: number }>) {
-  const end = saleHourEnd(at);
-  const history = useQuery({
-    queryKey: queryKeys.profiles.saleHour(coin, end),
-    queryFn: ({ signal }) => saleHour(coin, end, signal),
-    retry: false,
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
-  }, useAppQueryClient());
-  if (history.isFetching && history.data === undefined) {
-    return <SkeletonRegion className={styles.replay} label={`Loading ${symbol} chart`}>
-      <SkeletonBox className={styles.pendingChart} />
-    </SkeletonRegion>;
-  }
-  const action = history.isError ? "Retry chart" : "Show chart";
-  return <SaleGraph points={history.data} symbol={symbol} action={action}
-    request={history.isFetching ? undefined : () => void history.refetch()} />;
+/** Coin icons the record already carries, so a trade's mark needs no read of its own. */
+export function assetIcons(pnl: Pick<SocialPnl, "assets"> | undefined): ReadonlyMap<string, string | null> {
+  return new Map(pnl?.assets.map(asset => [asset.coin_type, asset.icon_url]));
 }
 
-type SalesRead = Readonly<{ key: readonly unknown[]; read: (before: string | null, signal: AbortSignal) => ReturnType<typeof profileSales> }>;
-
-function useSales({ key, read }: SalesRead, enabled: boolean) {
-  return useInfiniteQuery({
-    enabled,
-    queryKey: key,
-    initialPageParam: null as string | null,
-    queryFn: ({ pageParam, signal }) => read(pageParam, signal),
-    getNextPageParam: page => page.next,
-    gcTime: 0,
-    refetchOnMount: "always",
-    retry: false,
-  }, useAppQueryClient());
+/** What a trades list shows: a search over coins and one switch, kept while its rows change. */
+export function useTradeFilter(ready: boolean) {
+  const [view, setView] = useState<TradeView>("all");
+  const [query, setQuery] = useState("");
+  return {
+    view, query,
+    active: view !== "all" || query.trim() !== "",
+    search: { placeholder: "Search trades", value: query, onChange: ready ? setQuery : undefined },
+    filter: <ListSwitch aria-label="Trades shown" items={TRADE_VIEWS} value={view} onValueChange={setView} />,
+  };
 }
 
-export function SalesSkeleton() {
-  return <PresaleListSkeleton label="Loading sales" />;
+/** A search or a switch that leaves no row, for any of the profile's lists. */
+export const noMatches = (what: string) => <EmptyState compact icon={<SearchIcon />} role="status" title={"No matching " + what} />;
+
+export const AMOUNTS_HIDDEN = <EmptyState compact title="Amounts hidden" />;
+
+/** The list's own frame with no trade in it: still reading, or hidden on this device. */
+export function TradesFrame({ pending = false, empty }: Readonly<{ pending?: boolean; empty?: ReactNode }>) {
+  const { search, filter } = useTradeFilter(false);
+  return <TradeList rows={[]} nowMs={0} pending={pending} search={search} filter={filter} empty={empty} />;
 }
 
-function Sales({ query, nowMs, avatar, first }: Readonly<{ first?: FirstPage; avatar?: string | null; query: ReturnType<typeof useSales>; nowMs: number }>) {
+/** Every buy and sale of the chosen wallets as one list, with what each sale made. */
+export function ProfileTrades({ wallets, pnl, nowMs, hidden }: Readonly<{ wallets: ProfileWallets; pnl?: SocialPnl; nowMs: number; hidden: boolean }>) {
+  const { scope, pending } = wallets;
+  const icons = useMemo(() => assetIcons(pnl), [pnl]);
+  const { feed, rows, results } = useTradeFeed(scope, !hidden && !pending, icons);
   const now = useNow(nowMs, 30_000);
-  if (query.isPending) return <SalesSkeleton />;
-  if (query.isError && !query.data) return <ActivityError title="Sales unavailable" retry={() => void query.refetch()} />;
-  const pages = first ? [first, ...query.data.pages.slice(1)] : query.data.pages;
-  const asOf = Math.max(now, pages[0]?.asOfMs ?? now);
-  const rows = pages.flatMap(page => page.trades);
-  if (!rows.length && !query.hasNextPage) return <EmptyActivity title="No public sales yet">Sales appear here when the purchase cost is known.</EmptyActivity>;
-  return <section aria-label="Sales">
-    <SaleHourContext.Provider value={saleHour}>
-    <div className={styles.feed}>
-      {rows.length > 0 && <PresaleHeader title="Sales" detail="Realized PnL" />}
-      {rows.map(sale => <SaleRow key={sale.position} sale={sale} nowMs={asOf}
-        card={sale.wallet === null && sale.callsign ? <TradeCardButton t={sale} p={{
-          callsign: sale.callsign, avatarUrl: avatar ?? sale.avatarUrl, wallet: null, rank: 0, pnlUsd: null,
-        }} /> : null}
-        chart={<SaleHistory coin={sale.coin} symbol={sale.symbol} at={sale.timestampMs} />} />)}
-    </div>
-    </SaleHourContext.Provider>
-    {query.hasNextPage ? <ProfileListEnd>
-      <KitButton size="sm" disabled={query.isFetching} loading={query.isFetchingNextPage} loadingLabel="Loading more sales" onClick={() => void query.fetchNextPage()}>{query.isFetchNextPageError ? "Retry" : "Show more"}</KitButton>
-    </ProfileListEnd> : null}
-  </section>;
-}
-
-/** Refresh attribution on the first page only. Never replay a long sales cursor on a timer. */
-export function useProfileSales(callsign: string, enabled: boolean) {
-  return useQuery({
-    queryKey: queryKeys.profiles.read(callsign, "sales"),
-    queryFn: ({ signal }) => profileSales(callsign, null, signal),
-    enabled, gcTime: 0, retry: false, refetchOnMount: "always", refetchOnWindowFocus: "always",
-    refetchInterval: 60_000,
-  }, useAppQueryClient());
-}
-
-type FirstPage = Awaited<ReturnType<typeof profileSales>>;
-
-function AccountSales({ callsign, first, avatar, nowMs }: Readonly<{
-  callsign: string; first: FirstPage; avatar?: string | null; nowMs: number;
-}>) {
-  const query = useSales({
-    key: [...queryKeys.profiles.read(callsign, "sales"), "pages", first.next],
-    read: (before, signal) => before === null ? Promise.resolve(first) : profileSales(callsign, before, signal),
-  }, true);
-  return <>
-    <TradeStats scores={first.wallets} />
-    <Sales query={query} first={first} nowMs={nowMs} avatar={avatar} />
-  </>;
-}
-
-export function ProfileSales({ callsign, query, avatar, nowMs }: Readonly<{
-  callsign: string; query: ReturnType<typeof useProfileSales>; avatar?: string | null; nowMs: number;
-}>) {
-  if (query.isError) return <ActivityError title="Sales unavailable" retry={() => void query.refetch()} />;
-  if (!query.isSuccess || !query.isFetchedAfterMount) return <SalesSkeleton />;
-  return <AccountSales callsign={callsign} first={query.data} nowMs={nowMs} avatar={avatar} />;
-}
-
-/** A wallet page's sales and its counts: the profile's list, read by address. */
-export function WalletTrades({ address, nowMs }: Readonly<{ address: string; nowMs: number }>) {
-  const query = useSales({ key: queryKeys.wallets.read(address, "sales"), read: (before, signal) => walletSales(address, before, signal) }, true);
-  return <>
-    {query.isSuccess && <TradeStats scores={query.data.pages[0]?.wallets ?? []} />}
-    <Sales query={query} nowMs={nowMs} />
-  </>;
+  const loading = pending || (scope.length > 0 && feed.isPending);
+  const { view, query, active, search, filter } = useTradeFilter(!loading && !hidden);
+  const shown = matchingTrades(rows, view, query);
+  return <TradeList rows={shown} results={results} nowMs={now} pending={loading && !hidden} search={search} filter={filter}
+    empty={hidden ? AMOUNTS_HIDDEN
+      : wallets.failed ? <ActivityError title="Trades could not load" retry={wallets.retry} />
+      : feed.isError && !feed.data ? <ActivityError title="Trades could not load" retry={() => void feed.refetch()} />
+      : active ? noMatches("trades") : <EmptyActivity title="No trades yet" />}
+    end={feed.hasNextPage ? <MoreRows query={feed} /> : undefined} />;
 }

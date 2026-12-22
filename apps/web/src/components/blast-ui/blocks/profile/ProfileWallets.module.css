@@ -1,0 +1,41 @@
+.wallets { min-width: 0; margin-block-start: 1rem; }
+.wallets h2 { margin: 0 0 .25rem; font-size: .8125rem; line-height: 1.25rem; font-weight: 600; color: var(--muted); }
+.lines { display: grid; gap: .125rem; padding: .25rem; border-radius: var(--rd-l); background: var(--card); }
+.line { position: relative; display: flex; align-items: center; gap: .25rem; min-width: 0; min-block-size: 2.75rem; padding-inline: .5rem; border-radius: var(--rd-m); font-size: .875rem; line-height: 1.25rem; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.line .pick { padding: 0; color: inherit; font: inherit; text-align: start; white-space: nowrap; }
+/* The press covers the row; copy keeps its own. */
+.pick::after { content: ""; position: absolute; inset: 0; border-radius: var(--rd-m); }
+.line .pick:focus-visible { outline: none; }
+.line:has(.pick:focus-visible) { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
+.line .copy { position: relative; z-index: 1; }
+.line[data-on] { background: var(--track); }
+.line:has(.pick:active) { background: var(--board-tint-10); }
+.total { margin-inline-start: auto; color: var(--muted); }
+.total[data-tone="up"] { color: var(--up); }
+.total[data-tone="down"] { color: var(--down); }
+.line[data-more] { color: var(--ink-2); }
+.line[data-more] .pick { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.line > svg { flex: none; inline-size: 1rem; block-size: 1rem; color: var(--muted); margin-inline-end: .25rem; }
+.line[data-more] svg { flex: none; inline-size: .875rem; block-size: .875rem; }
+.line[data-more="phone"], .short { display: none; }
+
+@media (hover: hover) and (pointer: fine) {
+  .line:not([data-on]):hover { background: var(--board-tint-6); }
+}
+@media (forced-colors: active) {
+  .line[data-on] { outline: .125rem solid Highlight; outline-offset: -.125rem; }
+}
+
+/* One row of chips on the phone: all of them, the chosen one, and the rest behind one press. */
+@container profile (width < 46rem) {
+  .wallets { margin-block-start: .75rem; }
+  .wallets h2, .full, .line[data-rest] { display: none; }
+  .lines { display: flex; }
+  .line { flex: 0 1 auto; }
+  .line[data-more], .line[data-more="phone"] { display: flex; flex: 0 0 auto; margin-inline-start: auto; }
+  .short { display: inline; }
+}
+/* The smallest phones keep the address and its copy whole; what it made is in the picker. */
+@container profile (width < 21rem) {
+  .total { display: none; }
+}

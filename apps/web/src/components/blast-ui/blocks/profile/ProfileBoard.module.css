@@ -7,7 +7,8 @@
 .identity { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-self: start; }
 .identity > * { grid-column: 1 / -1; }
 .portrait { grid-area: 1 / 1; place-self: start; }
-.acts { grid-area: 1 / 2; display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; margin-block-start: .5rem; }
+.acts { display: flex; align-items: center; gap: .5rem; margin-block-start: .75rem; }
+.acts > :not(.sr) { flex: 1 1 auto; min-width: 0; }
 .identity .doors { display: flex; flex-wrap: wrap; background: var(--card); border-radius: var(--rd-l); padding: .25rem; margin-block-start: 1rem; }
 .identity .doors a {
   flex: 1 1 auto;
@@ -42,9 +43,7 @@
   .identity { grid-template-columns: auto minmax(0,1fr); column-gap: .75rem; align-items: center; }
   .portrait { align-self: center; }
   .identity .who { grid-area: 1 / 2; margin: 0; }
-  .identity .acts { grid-area: auto / 1 / auto / -1; margin: 0; }
-  .identity .stats { gap: 0 .5rem; }
-  .identity .stats a { min-height: 2.75rem; padding-inline: 0; }
+  .meta { margin-block-start: .25rem; }
   .wrap .content > section[aria-label="Profile tools"] { scroll-margin-block-start: 9rem; }
 }
 /* Home's lane selector sits one gap above the shell bar. Keep the contextual
@@ -78,7 +77,7 @@
   }
 }
 @container profile (min-width: 46rem) {
-  .wrap { grid-template-columns: clamp(14rem, 26%, 17rem) minmax(0, 1fr); column-gap: 4%; }
+  .wrap { grid-template-columns: clamp(15.5rem, 26%, 17rem) minmax(0, 1fr); column-gap: 4%; }
   .identity { display: flex; flex-direction: column; padding-inline-start: .5rem; }
   .portrait { margin-block-end: 1rem; }
   .identity .doors { display: grid; margin-block-start: 1.5rem; }
@@ -94,90 +93,97 @@
 }
 
 /* ---------- identity ---------- */
+[data-blast-ui] .kit .portrait :global(.k-av) { --k-s: 5.5rem; font-size: 2rem; }
 
 .who { min-width: 0; margin-block-start: .5rem; }
 .name { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-family: var(--display); font-size: 1.5rem; font-weight: 700; line-height: 1.75rem; min-width: 0; }
 .name > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .name svg { flex: 0 0 auto; width: 1.25rem; height: 1.25rem; color: var(--pink-accent); }
-.handle { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.125rem; font-size: 0.875rem; color: var(--muted); min-width: 0; }
+.handle { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-block-size: 1.5rem; font-size: 0.875rem; color: var(--muted); min-width: 0; }
 .handle > span:first-child { min-width: 0; overflow-wrap: anywhere; }
-.handle a { display: inline-grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; color: var(--ink-2); }
-.handle a svg { width: 0.8125rem; height: 0.8125rem; }
-.bio { margin: 0.5rem 0 0; max-width: 62ch; font-size: 0.9375rem; line-height: 1.25rem; color: var(--ink-2); overflow-wrap: anywhere; }
-
-/* The counts: one 2.75rem row, each figure a link to its list. */
-.stats { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; margin-top: 0.25rem; min-height: 2.75rem; font-size: 0.8125rem; color: var(--muted); }
-.stats a, .stats > span { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.75rem 0; color: var(--muted); text-decoration: none; white-space: nowrap; }
-.stats > span:only-of-type { padding-block: 0; }
+/* Their thesis reads as a statement, in ink, right under the name. */
+.thesis { min-width: 0; margin-block-start: .75rem; max-width: 62ch; font-size: 1rem; line-height: 1.5rem; color: var(--ink); overflow-wrap: anywhere; }
+/* Where else to find them, and who follows them: one line where it fits. */
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; min-width: 0; margin-block-start: .5rem; }
+.links, .stats { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; min-width: 0; font-size: .875rem; line-height: 1.25rem; }
+.links a, .stats a, .stats > span { display: inline-flex; align-items: center; gap: .25rem; min-height: 2rem; min-width: 0; text-decoration: none; }
+.links a { gap: .25rem; color: var(--ink-2); font-weight: 600; overflow-wrap: anywhere; }
+.links a:hover, .stats a:hover { text-decoration: underline; }
+.links svg { flex: none; width: .875rem; height: .875rem; }
+.stats a, .stats > span { color: var(--muted); white-space: nowrap; }
+/* A finger gets 44px without spreading the lines apart. */
+@media (pointer: coarse) {
+  .meta a { position: relative; }
+  .meta a::after { content: ""; position: absolute; inset: -.375rem 0; }
+}
 .stats b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-
 @media (max-width: 47.5rem) {
-  .kit .claim { padding: .5rem .5rem .5rem 1rem; }
-  .kit .claim a, .kit .recTop > :not(.recText) button[aria-haspopup="dialog"], .kit .recTop > button[aria-haspopup="dialog"] { min-height: 2.75rem; }
   .name { font-size: 1.25rem; }
 }
 
 /* ---------- the record ---------- */
-.record { min-width: 0; }
+.record { min-width: 0; container: record / inline-size; }
 .record .recTop {
-  position: relative; isolation: isolate; min-height: 0;
-  padding: 1rem; border-radius: var(--rd-l);
-  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+  position: relative; isolation: isolate; box-sizing: border-box; min-block-size: 11.75rem;
+  padding: 1rem 1.5rem; border-radius: var(--rd-l);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; gap: .25rem 1.5rem;
+}
 .recordArt { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: var(--rd-l); z-index: -1; }
-.recTop > div, .recText { min-width: 0; }
-.recTop > button { flex-shrink: 0; }
-.lab { display: flex; align-items: center; gap: 0.125rem; min-height: 1.5rem; font-size: 0.9375rem; font-weight: 600; color: var(--on-art); }
-.big { margin-top: 0.125rem; font-family: var(--display); font-size: 3rem; font-weight: 700; line-height: 3.25rem; letter-spacing: -0.03125rem; font-variant-numeric: tabular-nums; }
-.big[data-tone="up"] { color: var(--on-art-up); }
-.big[data-tone="down"] { color: var(--on-art-down); }
+.lab { grid-area: 1 / 1; align-self: center; display: flex; align-items: center; min-block-size: 2.5rem; font-size: .9375rem; line-height: 1.25rem; font-weight: 600; color: var(--on-art); }
+.recControls { grid-area: 1 / 2; display: flex; align-items: center; justify-content: flex-end; gap: .5rem; min-block-size: 2.5rem; }
+.recText { grid-area: 2 / 1; align-self: center; min-width: 0; }
+.recText:last-child { grid-column: 1 / -1; }
+.big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; font-family: var(--display); font-size: 3rem; font-weight: 700; line-height: 3.25rem; letter-spacing: -0.03125rem; font-variant-numeric: tabular-nums; color: var(--on-art); }
 /* The return reads with the headline, one step down: same colour, never split from its sign. */
-.change { display: inline-block; margin-left: 0.5rem; font-size: 1.25rem; line-height: 1.75rem; font-weight: 650; letter-spacing: 0; white-space: nowrap; }
-.second { margin-top: 0.5rem; font-size: 1rem; line-height: 1.5rem; color: var(--on-art-muted); font-variant-numeric: tabular-nums; }
-/* The row may wrap between the two figures, never inside one: a split amount is unreadable. */
-.second > span { display: inline-block; max-width: 100%; }
+.change { font-size: 1.25rem; line-height: 1.75rem; letter-spacing: 0; white-space: nowrap; }
+.record [data-tone="up"] { color: var(--on-art-up); }
+.record [data-tone="down"] { color: var(--on-art-down); }
+/* The row may wrap between two figures, never inside one: a split amount is unreadable. */
+.second { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; margin-block-start: .25rem; font-size: 1rem; line-height: 1.5rem; color: var(--on-art-muted); font-variant-numeric: tabular-nums; }
+.second > span { white-space: nowrap; }
 .second b { color: var(--on-art); font-weight: 600; }
 /* A range with no figure says why in the headline's place, at reading size. */
-.recStatus { margin: 0.5rem 0 0; max-width: 34ch; font-size: 1rem; line-height: 1.5rem; font-weight: 500; color: var(--on-art); }
-.flag { margin-top: 0.5rem; }
-.note { margin: 0.5rem 0 0; font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); }
+.recStatus { margin: 0; max-width: 34ch; font-size: 1rem; line-height: 1.5rem; font-weight: 500; color: var(--on-art); }
+.recNote { margin: .25rem 0 0; font-size: .8125rem; line-height: 1.25rem; color: var(--on-art-muted); }
+
+/* What made the figure: three coins, or the days of a range. */
+.aside { grid-area: 2 / 2; align-self: center; inline-size: 100%; min-inline-size: 13rem; display: grid; gap: .125rem; font-variant-numeric: tabular-nums; }
+.bestTitle { font-size: .8125rem; line-height: 1.25rem; font-weight: 500; color: var(--on-art-muted); }
+.best { display: flex; align-items: center; gap: .5rem; min-width: 0; min-block-size: 1.75rem; font-size: .875rem; line-height: 1.25rem; font-weight: 600; }
+.best > [data-coin-mark] { flex: none; }
+.best > b { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--on-art); }
+.chart { display: block; inline-size: 100%; block-size: 5rem; overflow: visible; color: var(--on-art-muted); }
+.chartZero { stroke: var(--on-art-muted); opacity: .5; }
+.chartDay { fill: transparent; }
 
 /* Only shown when something is owed. */
-.claim { box-sizing: border-box; display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; margin-top: 0.5rem; padding: 0 0.75rem; border-radius: var(--rd-l); font-size: 0.9375rem; font-weight: 500; color: var(--ink); background: var(--card); }
-.claim b { font-variant-numeric: tabular-nums; }
-.claimSpace { flex: 1 1 8rem; overflow-wrap: anywhere; }
+.claim { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-block-size: 2.25rem; font-size: .875rem; line-height: 1.25rem; color: var(--on-art-muted); }
+.claim b { display: block; color: var(--on-art); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-@media (max-width: 47.5rem) {
+/* A narrow card stacks the same parts: the figure, its line, then a band of what made it. */
+@container record (width < 38rem) {
+  .record .recTop { min-block-size: 14rem; padding: 1rem; grid-template-rows: auto 1fr auto; row-gap: .5rem; }
+  .recText { grid-column: 1 / -1; }
   .big { font-size: 2.5rem; line-height: 2.75rem; }
+  .big[data-long] { font-size: 2rem; }
+  .second { align-content: flex-start; min-block-size: 2.5rem; font-size: .875rem; line-height: 1.25rem; }
+  .aside { grid-area: 3 / 1 / auto / -1; min-inline-size: 0; min-block-size: 2.75rem; display: flex; align-items: center; gap: .5rem; }
+  .aside:has(.best) > .bestTitle { display: none; }
+  .best { flex: 1 1 0; flex-wrap: wrap; gap: 0 .25rem; font-size: .875rem; }
+  [data-blast-ui] .best > [data-coin-mark] { display: none; }
+  .best > b { flex: 1 0 100%; font-weight: 500; color: var(--on-art-muted); }
+  .chart { block-size: 2.75rem; }
+  .aside:has(.claim) > .best { display: none; }
+  .claim { flex: 1; }
+}
+@container record (width < 19rem) {
+  .big { font-size: 2rem; line-height: 2.5rem; }
 }
 
-/* ---------- the sections ---------- */
-.tabs { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0; }
-.tabs > * { min-width: 0; }
-.sectionTitle { margin: 0; font-size: 1.25rem; font-weight: 650; line-height: 1.5rem; color: var(--ink); }
-
-/* A position: mark, what it is, what it is worth, and Sell. */
-.rowMain { flex: 1 1 min(4rem, 32%); min-width: 0; min-height: 4rem; display: flex; flex-direction: column; justify-content: center; color: inherit; text-decoration: none; }
-.rowMain b { color: var(--ink); line-height: 1.25rem; font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
-.rowMain b:only-child { min-height: 2.5rem; }
-.rowMain > span { line-height: 1.25rem; font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.fig { min-height: 2.5rem; flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.fig > b, .fig > .explain { font-size: 0.9375rem; font-weight: 600; line-height: 1.25rem; }
-.fig > span { font-size: 0.8125rem; line-height: 1.25rem; }
-/* Gain unavailable on a priced position. */
-.explain { min-width: 2.75rem; min-height: 2.75rem; display: flex; align-items: flex-start; justify-content: flex-end; padding-block-start: .125rem; text-align: right; cursor: help; color: inherit; text-decoration: underline dotted; text-underline-offset: 0.1875rem; }
-.none { color: var(--muted); font-weight: 500; }
-.rowAct { flex: 0 0 4rem; display: flex; justify-content: flex-end; align-items: center; }
-/*
- * A row with a coin address puts the short address on a quiet third line under the name, in the
- * name's own column, so it starts at the ticker. The mark, the figures and Sell centre on the whole
- * stack, all three lines, not on the first two. Its 44px touch area grows out of flow (`CopyName`),
- * so the row grows by that one text line.
- */
-.row[data-typed] { padding-block: 0.5rem; }
-.rowStack { flex: 1 1 min(4rem, 32%); min-width: 0; display: flex; flex-direction: column; }
-.rowStack > .rowMain { flex: none; min-height: 2.5rem; }
-.rowType { display: flex; min-width: 0; white-space: nowrap; font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 760px), (pointer: coarse) {
+  .lab, .recControls { min-block-size: 44px; }
+}
 
 /* The list's own end: "Show more", and the small balances the board folds away. */
 .listEnd { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3.25rem; }
@@ -187,56 +193,19 @@
 /* ---------- the phone ---------- */
 /*
  * At 390 the board steps the cards down to the kit's `m` padding and the marks down a size, and the
- * row keeps what you paid instead of how much you hold. The kit's own rules are
+ * row keeps its place. The kit's own rules are
  * `[data-blast-ui] .k-card` (0,2,0), and Next may order this sheet either side of them, so these
  * carry a third selector rather than relying on the cascade's order (#381).
  */
 @media (max-width: 47.5rem) {
-  [data-blast-ui] .kit :global(.k-card) { padding: 1rem; }
-  [data-blast-ui] .kit :global(.k-card.list) { padding: 0.25rem; }
+  [data-blast-ui] .kit :global(.k-card:not([data-slot="data-list"])) { padding: 1rem; }
   [data-blast-ui] .kit .portrait :global(.k-av) { --k-s: 3.5rem; font-size: 1.25rem; }
-  [data-blast-ui] .kit .row :global(.k-tile) { --k-s: 2rem; }
-  .rowMain b { font-size: .9375rem; }
-  .hold { display: none; }
 }
 
-.big, .second, .fig { overflow-wrap: anywhere; min-width: 0; }
-.fig { flex-shrink: 1; white-space: normal; max-width: 46%; }
-.tabs, .claim { flex-wrap: wrap; }
-.wrap[aria-busy] .walletTools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem; padding: .25rem .75rem; font-size: .8125rem; color: var(--muted); }
-
-/* An owner's row opens its position: the name is the button, and its hit area covers the row. */
-.row[data-opens] { position: relative; }
-.rowOpen { align-items: flex-start; }
-.rowOpen::after { content: ""; position: absolute; inset: 0; border-radius: var(--rd-l); }
-.rowOpen:focus-visible { outline: none; }
-.rowOpen:focus-visible::after { outline: 0.125rem solid var(--focus-color); outline-offset: -0.125rem; }
-/* Sell and the address copy press on their own; the rest of the address line still opens the row. */
-.row[data-opens] :is(.rowAct, .rowType > button) { position: relative; z-index: 1; }
-.row[data-opens]:active { background: var(--track); }
-
-/* Column labels: the rows' own geometry, so the right edge of the label is the right edge of the figures. */
-.headFig { display: flex; gap: var(--history-gap); }
-
-/* Keep the first receipt above the phone bars. Stats and actions wrap independently. */
+/* Keep the first row above the phone bars. */
 @container profile (width < 46rem) {
-  .wrap:has([role="tabpanel"]) { row-gap: .5rem; padding-block-start: .5rem; }
-  .content:has([role="tabpanel"]) { gap: .5rem; }
-  .identity:has(.stats) { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: .5rem; }
-  .identity:has(.stats) .who { grid-column-end: -1; }
-  .identity .stats { grid-area: 3 / 1 / 4 / 3; margin-top: 0; min-width: 0; }
-  .identity .stats + .acts { grid-area: 3 / 3; justify-content: end; }
-  .identity .bio { grid-row: 2; margin-top: .25rem; }
-  .record .recTop { gap: .5rem; padding: .75rem; }
-  .record .recTop:has(> button) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 .5rem; }
-  .recTop:has(> button) .recText { display: contents; }
-  .recTop:has(> button) .recText > :not(.lab) { grid-column: 1 / -1; }
-  .recTop > button { grid-area: 1 / 2; }
-  .record .big { font-size: 2rem; line-height: 2.25rem; }
-  .record .second { margin-top: .25rem; font-size: .8125rem; line-height: 1.25rem; }
-  .record .flag { margin-top: .25rem; }
-}
-@container profile (width < 20rem) {
-  .identity .stats { grid-column-end: -1; }
-  .identity .stats + .acts { grid-area: 4 / 1 / 5 / -1; justify-content: start; }
+  .wrap:has([role="tabpanel"]) { row-gap: .75rem; padding-block-start: .5rem; }
+  .content:has([role="tabpanel"]) { gap: .75rem; }
+  .identity :is(.thesis, .meta, .acts) { grid-column: 1 / -1; }
+  .thesis { margin-block-start: .5rem; }
 }

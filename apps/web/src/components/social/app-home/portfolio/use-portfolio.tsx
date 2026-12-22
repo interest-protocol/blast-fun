@@ -66,6 +66,7 @@ import {
   unsold,
   walletBalances,
   presaleFundsNote,
+  type HeldCoins,
   type LivePrices,
   type SellPlan,
   type Ticks,
@@ -541,7 +542,7 @@ function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | null, bo
 }
 
 /** Live USD prices for SUI and the held coins, on the tab's shared price stream (no polling). */
-export function usePortfolioPrices(portfolio: SocialPortfolio | null, dockQuote = false): LivePrices {
+export function usePortfolioPrices(portfolio: HeldCoins | null, dockQuote = false): LivePrices {
   const wanted = portfolioPriceCoins(portfolio, coinKey, dockQuote).filter((type) => displayPriceCoinSchema.safeParse(type).success);
   const subscriptionKey = wanted.join("|");
   const quotes = useMemo(() => portfolioQuotes(subscriptionKey), [subscriptionKey]);
@@ -553,11 +554,11 @@ export function usePortfolioPrices(portfolio: SocialPortfolio | null, dockQuote 
 // same wallet starts at snapshot prices until the first new frame arrives.
 function portfolioQuotes(subscriptionKey: string) {
   let prices: LivePrices = new Map();
-  let snapshot: SocialPortfolio | null = null;
+  let snapshot: HeldCoins | null = null;
   let changed = () => {};
   /** Prices the stream stopped confirming. They clear the figure until a price returns or the wallet is read again. */
   const lapsed = new Set<string>();
-  function refreshed(portfolio: SocialPortfolio | null) {
+  function refreshed(portfolio: HeldCoins | null) {
     if (portfolio === snapshot) return;
     snapshot = portfolio;
     if (!lapsed.size) return;

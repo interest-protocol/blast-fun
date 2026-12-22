@@ -317,7 +317,7 @@ export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>
         <p className={styles.msg}>Changing your call sign changes your profile URL. Previous links will still work.</p>
       </> : null}
       <div className={styles.field}>
-        <label htmlFor="edit-profile-bio">Bio</label>
+        <label htmlFor="edit-profile-bio">Thesis</label>
         <TextArea
           aria-describedby="edit-profile-bio-hint"
           aria-invalid={badBio || undefined}
@@ -325,6 +325,7 @@ export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>
           disabled={!ready || saving}
           id="edit-profile-bio"
           onChange={(event) => setProfileText("bio", event.currentTarget.value)}
+          placeholder="What are you trading, and why?"
           resize="none"
           rows={2}
           value={bio}

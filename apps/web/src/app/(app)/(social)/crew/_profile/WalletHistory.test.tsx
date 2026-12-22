@@ -9,7 +9,10 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import { WalletHistory } from "./WalletHistory.tsx";
 
-test("a hidden market takes precedence over an earlier successful wallet response", async () => {
+const cutKey = (address: string, list: "trades" | "routed-trades", checkpoint: string) => [...queryKeys.wallets.read(address, list), checkpoint];
+const pages = (...all: { next: string | null }[]) => ({ pages: all, pageParams: all.map((_page, index) => index ? all[index - 1]!.next : null) });
+
+test("a refused market takes precedence over an earlier successful wallet response", async () => {
   const client = createTestQueryClient();
   const address = "0x" + "1".repeat(64);
   const queryKey = queryKeys.wallets.read(address, "trades");
@@ -20,9 +23,9 @@ test("a hidden market takes precedence over an earlier successful wallet respons
     queryFn: async () => { throw new QueryRefusal("not_found", { httpStatus: 404 }); },
   }));
   assert.deepEqual(client.getQueryData(queryKey), cached);
-  const page = renderToStaticMarkup(withQueryClient(client, <WalletHistory address={address} />));
-  assert.match(page, /Trade history unavailable/);
-  assert.doesNotMatch(page, /Older trades|No indexed|data-empty-state/);
+  const page = renderToStaticMarkup(withQueryClient(client, <WalletHistory address={address} nowMs={1} />));
+  assert.match(page, /Trades could not load/);
+  assert.doesNotMatch(page, /No trades yet|Show more|Try again/);
   client.clear();
 });
 
@@ -60,15 +63,13 @@ test("route coverage follows the cursor across empty pages, overlaps and the exc
 test("an empty page with a cursor is not a finished history", () => {
   const client = createTestQueryClient();
   const address = "0x" + "1".repeat(64);
-  const queryKey = queryKeys.wallets.read(address, "trades");
   const render = (next: string | null) => {
-    client.setQueryData(queryKey, { pages: [{ trades: [], next }], pageParams: [null] });
-    return renderToStaticMarkup(withQueryClient(client, <WalletHistory address={address} />));
+    client.setQueryData(queryKeys.wallets.read(address, "trades"), pages({ trades: [], next } as never));
+    return renderToStaticMarkup(withQueryClient(client, <WalletHistory address={address} nowMs={1} />));
   };
-  assert.match(render("older"), /No matches yet/);
-  const settled = render(null);
-  assert.match(settled, /data-empty-state=.*?<svg.*?No Blast trades this period/s);
-  assert.doesNotMatch(settled, /Older trades/);
+  assert.match(render("older"), /Show more/, "the older page is one press away");
+  assert.doesNotMatch(render(null), /Show more/);
+  assert.match(render(null), /data-empty-state=.*?<svg.*?No trades yet/s);
   client.clear();
 });
 
@@ -81,22 +82,18 @@ function range(through: number, digest: string, next: number) {
       payer, recipient: "0x" + "0".repeat(64), input: asset, output: asset, net_gas_mist: "7" }] };
 }
 
-test("the public month opens combined receipts while other histories remain opt-in", () => {
+test("one list waits for both of its sources, and says when one of them is missing", async () => {
   const client = createTestQueryClient();
-  const head = range(20, "example", 18);
-  const route = { ...head, next: null };
-  const seed = (key: readonly unknown[], page: unknown) => client.setQueryData(key, { pages: [page], pageParams: [null] });
-  seed([...queryKeys.wallets.read(payer, "routed-trades"), "20", "month"], route);
-  const render = (month: boolean) => renderToStaticMarkup(withQueryClient(client,
-    <WalletHistory address={payer} month={month} cut="20" start={start} end={start + 20} />));
-  const early = render(true);
-  assert.match(early, /Loading trades/);
-  assert.doesNotMatch(early, /Load more/);
-  seed([...queryKeys.wallets.read(payer, "trades"), "20"], { trades: [], next: null });
-  assert.doesNotMatch(render(true), /Loading trades/);
-  assert.match(render(true), /Swap coverage/);
-  assert.doesNotMatch(render(true), /Load 30 days|Older swaps/);
-  assert.match(render(false), /No Blast trades this period/);
+  const sync = { checkpoint: "20", as_of_ms: start + 20 };
+  const render = () => renderToStaticMarkup(withQueryClient(client, <WalletHistory address={payer} nowMs={start + 20} sync={sync} />));
+  const head = range(20, "C".repeat(44), 18);
+  client.setQueryData(cutKey(payer, "routed-trades", "20"), pages({ ...head, next: null } as never));
+  assert.match(render(), /aria-label="Loading trades"/);
+  assert.ok(!render().includes("suiscan"), "a swap never stands alone while the Blast trades are on their way");
+  client.setQueryData(cutKey(payer, "trades", "20"), pages({ trades: [], next: null } as never));
+  assert.doesNotMatch(render(), /Loading trades|Show more|missing/);
+  client.setQueryData(cutKey(payer, "routed-trades", "20"), pages({ ...head, skipped: 1, next: null } as never));
+  assert.match(render(), /Some swaps from other apps are missing\./);
   client.clear();
 });
 
@@ -146,7 +143,8 @@ test("a verified public receipt is present in the server markup behind the devic
   const html = renderToStaticMarkup(withQueryClient(client, <WalletView address={payer} initial={Promise.resolve(null)}
     month={seed.month} receipts={JSON.stringify(seed.receipts)} nowMs={end} />));
   assert.match(html, /hidden="" data-wallet-preview=""/);
-  assert.match(html, /Swap coverage/);
+  assert.match(html, /Realized/, "the month the server read is behind the same guard");
+  assert.ok(html.indexOf("data-wallet-preview") < html.indexOf("Realized"));
   assert.ok(html.includes("suiscan.xyz/mainnet/tx/" + row.digest));
   assert.doesNotMatch(html, /Loading trades/);
   client.clear();
@@ -157,16 +155,15 @@ test("combined scrolling buffers older direct trades until the swap cursor catch
   const trade = { id: "1", kind: "trade_buy", digest: "B".repeat(44), timestamp_ms: String(start + 12),
     coin_type: asset.coin_type, symbol: "COIN", coin_atoms: "10", decimals: 0, quote_type: "0x2::sui::SUI",
     quote_symbol: "SUI", quote_decimals: 9, quote_atoms: "10", usd_value: null, venue: null, settlement: "wallet" };
-  client.setQueryData([...queryKeys.wallets.read(payer, "trades"), "20"],
-    { pages: [{ ...direct, trades: [trade] }], pageParams: [null] });
-  const key = [...queryKeys.wallets.read(payer, "routed-trades"), "20", "month"];
+  client.setQueryData(cutKey(payer, "trades", "20"), pages({ ...direct, trades: [trade] } as never));
+  const key = cutKey(payer, "routed-trades", "20");
   const head = range(20, row.digest, 18);
   const render = () => renderToStaticMarkup(withQueryClient(client,
-    <WalletHistory address={payer} month cut="20" start={start} end={end} />));
+    <WalletHistory address={payer} nowMs={end} sync={{ checkpoint: "20", as_of_ms: end }} />));
   assert.ok(!render().includes(trade.digest));
   const empty = { ...head, trades: [], skipped: 1, next: payer + ".20.cursor" };
   client.setQueryData(key, { pages: [empty], pageParams: [null] });
-  assert.match(render(), /Load more/);
+  assert.match(render(), /Show more/);
   assert.ok(!render().includes(trade.digest));
   client.setQueryData(key, { pages: [empty, head], pageParams: [null, empty.next] });
   assert.ok(!render().includes(trade.digest));
@@ -176,7 +173,7 @@ test("combined scrolling buffers older direct trades until the swap cursor catch
   assert.ok(html.includes(row.digest));
   assert.ok(html.indexOf(row.digest) < html.indexOf(tail.trades[0]!.digest));
   assert.ok(html.indexOf(tail.trades[0]!.digest) < html.indexOf(trade.digest));
-  assert.doesNotMatch(html, /Load more/);
+  assert.doesNotMatch(html, /Show more/);
   client.clear();
 });
 

@@ -4,8 +4,10 @@ import { useShellPrefs, setShellPref } from "#web/components/blast-ui/use-shell-
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { Position } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
+import { useMemo } from "react";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
-import { holdingUsd, portfolioCoinOf } from "../app-home/desktop/desktop-home-model.ts";
+import type { SocialWalletPage } from "@blast/core/web/contracts/wallet-page.ts";
+import { holdingUsd, portfolioCoinOf, worthDollars } from "../app-home/desktop/desktop-home-model.ts";
 import { priceOf, usePortfolioPrices } from "../app-home/portfolio/use-portfolio";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { shellPortfolioSummary } from "../use-shell-portfolio";
@@ -20,12 +22,39 @@ export function position(coin: PortfolioCoin, hidden: boolean): Position {
   return { ...view, coinType: coin.coin_type, verified: knownDeployer(coin), small: !hidden && isSmallBalance(coin.balance, coin.decimals ?? null, coin.coin_type), cost: coin.basis_complete ? view.cost : null, gainMissing: missing, usd: hidden ? null : holdingUsd(coin) };
 }
 
+const NO_COINS: readonly PortfolioCoin[] = [];
+
 /** The value and rows must use the same snapshot and the same live marks. */
 export function useMarkedHoldings(snapshot: SocialPortfolio | null, hidden = false) {
   const prices = usePortfolioPrices(snapshot);
   const state = snapshot && !hidden ? liveSummary({ status: "ready", summary: shellPortfolioSummary(snapshot, new Map()) }, snapshot, prices, coinKey) : null;
-  const coins = (snapshot?.coins ?? []).map(coin => position(liveCoin(coin, priceOf(prices, coin)), hidden));
-  return { summary: state?.status === "ready" ? state.summary : null, coins };
+  const live = (snapshot?.coins ?? NO_COINS).map(coin => liveCoin(coin, priceOf(prices, coin)));
+  return { summary: state?.status === "ready" ? state.summary : null, live, coins: live.map(coin => position(coin, hidden)) };
+}
+
+/**
+ * A wallet's coins arrive without their cost. The trading record knows it, and it holds for a coin
+ * whose whole balance the record followed.
+ */
+function withCost({ coins, pnl }: Pick<SocialWalletPage, "coins" | "pnl">) {
+  const assets = new Map(pnl.assets.map(asset => [asset.coin_type, asset]));
+  return coins && coins.map(coin => {
+    const asset = assets.get(coin.coin_type);
+    if (!asset?.basis_usd || asset.tracked_balance !== coin.balance) return coin;
+    return { ...coin, basis_usd: asset.basis_usd, basis_usd_exact: asset.basis_usd, basis_complete: true };
+  });
+}
+
+/** One wallet's holdings, at the same live prices as an account's. */
+export function useWalletHoldings(page: SocialWalletPage | undefined, hidden = false) {
+  const held = useMemo(() => page ? { coins: withCost(page) as PortfolioCoin[] | null } : null, [page]);
+  const prices = usePortfolioPrices(held);
+  const live = (held?.coins ?? NO_COINS).map(coin => liveCoin(coin, priceOf(prices, coin)));
+  const values = live.flatMap(coin => holdingUsd(coin) ?? []);
+  return {
+    live, coins: live.map(coin => position(coin, hidden)),
+    worth: hidden || !held?.coins || (live.length > 0 && !values.length) ? null : worthDollars(values.reduce((total, value) => total + value, 0)),
+  };
 }
 
 export function usePositionPreferences() {

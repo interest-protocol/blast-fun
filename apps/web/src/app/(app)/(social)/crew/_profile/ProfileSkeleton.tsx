@@ -1,4 +1,6 @@
-import { ProfileScreen, type ProfileScreenProfile } from "./ProfileScreen";
+import { ProfileScreen, type ProfileScreenProfile } from "./ProfileScreen.tsx";
+import { LOADING_READ } from "./use-profile-read.ts";
+import { PENDING_WALLETS } from "./use-profile-wallets.ts";
 
 /** The owner's range switch, on All, so the record card keeps its controls from the first frame. */
 const loadingPeriod = { range: "all" as const, setRange: () => {}, result: { status: "loading" as const }, retry: () => {} };
@@ -10,8 +12,11 @@ export function ProfileSkeleton({ callsign, nowMs, own, profile }: Readonly<{
   own: boolean | null;
   profile?: ProfileScreenProfile;
 }>) {
+  const yours = own === true;
+  // Someone who shares no portfolio has no wallet line, so none is held for them.
+  const wallets = yours || !profile || (profile.portfolio_public && !profile.private) ? PENDING_WALLETS : { ...PENDING_WALLETS, pending: false };
   return <ProfileScreen
-    data={{ own: own === true, pnl: { status: "loading" }, period: own === true ? loadingPeriod : undefined }}
+    data={{ own: yours, read: yours ? { ...LOADING_READ, period: loadingPeriod } : LOADING_READ, wallets }}
     loading
     nowMs={nowMs}
     onEdit={() => {}}
