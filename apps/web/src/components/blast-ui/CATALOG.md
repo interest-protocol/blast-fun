@@ -1424,6 +1424,7 @@ Page through already-loaded rows too.
 | `coin-holders-wallets` | Individual wallets and grouped accounts | both |
 | `coin-holders-dev-unread` | The dev's line before its balance is read | both |
 | `coin-holders-dev-sold` | The dev holds none | both |
+| `coin-holders-dev-long` | A long ticker beside the dev's balance | both |
 | `coin-holders-changed` | Wallet balances moved between pages | both |
 | `coin-holders-more-pending` | Loading another page | both |
 | `coin-holders-more-retry` | Retry the next page | both |

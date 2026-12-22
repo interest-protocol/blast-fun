@@ -2155,7 +2155,6 @@
 }
 .devHolding {
   justify-content: space-between;
-  flex-wrap: wrap;
   gap: 0 1rem;
   padding: .25rem var(--row-inset);
   color: var(--ink-2);
@@ -2165,8 +2164,11 @@
 .devHolding strong, .devHolding [data-copy-value] { color: var(--ink); font-weight: 600; }
 .devHolding strong { white-space: nowrap; }
 .devHolding > div > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.devHolding > div:first-child { flex: none; }
 .devHolding > div:last-child { min-block-size: 2rem; }
+/* One line, or always two: a long ticker is cut, so the rows below never move when the balance arrives. */
 @container (max-width: 32rem) {
+  .devHolding { flex-wrap: wrap; }
   .devHolding > div { inline-size: 100%; }
   .devHolding > div:first-child { justify-content: space-between; }
   .devHolding > div:last-child strong { margin-inline-start: auto; }

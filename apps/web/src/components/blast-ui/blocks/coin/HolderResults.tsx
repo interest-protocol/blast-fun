@@ -18,12 +18,12 @@ import type { HolderTag, HolderTagSeen, HolderThesis, MarketCapSupply } from "./
 import { HoldersTape } from "./HoldersTape.tsx";
 import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 
-/** `balance: null` is a balance not read yet. */
+/** `balance: null` is a balance not known: not read yet, or its last read failed or is too old to show. */
 type DevHolding = Readonly<{ address: string; symbol: string } & ({ balance: null } | { balance: bigint; decimals: number; share: number | null })>;
 
 function DevAmount({ dev }: Readonly<{ dev: DevHolding }>) {
   const { amountsHidden } = useShellPrefs();
-  if (dev.balance === null) return <div><span aria-hidden="true">—</span><span className="sr">Not read yet</span></div>;
+  if (dev.balance === null) return <div><span aria-hidden="true">—</span><span className="sr">Balance not available</span></div>;
   const amount = atomsGrouped(dev.balance, dev.decimals);
   return <div>{amountsHidden ? HIDDEN_AMOUNT : <CopyValue label="dev balance" value={amount}>
     {compactBalance(amount)}
