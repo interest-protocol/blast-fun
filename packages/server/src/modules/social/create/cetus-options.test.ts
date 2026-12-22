@@ -23,9 +23,18 @@ const base = parsePresaleRuntimeIdentity(presaleIdentityFixture(), { production:
 const identity = { ...base, venues: { cetus: { ...base.venues.cetus!, globalConfig: { objectId: configId, initialSharedVersion: "42" } } } };
 const object = { objectId: configId, type: `${pkg}::config::GlobalConfig`, owner: { $kind: "Shared", Shared: { initialSharedVersion: "42" } }, content: configBytes };
 
-function client() {
+/** An adapter package as the node serves it, published against this version of Cetus. The configuration above requires 14. */
+const adapterLinkedTo = (version: string) => ({ objectBcs: bcs.Object.serialize({
+  data: { Package: { id: "0xad", version: "1", moduleMap: new Map(), typeOriginTable: [], linkageTable: new Map([[pkg, { upgradedId: "0xc1", upgradedVersion: version }]]) } },
+  owner: { Immutable: true }, previousTransaction: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi", storageRebate: "0",
+}).toBytes() });
+
+/** Each adapter package is read once per process, so a test about its version names its own. */
+const adapter = (packageId: string) => ({ ...identity, presale: { ...identity.presale, migrators: { ...identity.presale.migrators, packageId } } });
+
+function client(config: object = object, linkedTo = "14") {
   const node = new SuiGrpcClient({ network: "mainnet", baseUrl: "https://example.invalid" });
-  mock.method(node.core, "getObject", async () => ({ object }));
+  mock.method(node.core, "getObject", async ({ objectId }: { objectId: string }) => ({ object: objectId === configId ? config : adapterLinkedTo(linkedTo) }));
   mock.method(node.core, "getDynamicObjectField", async () => ({ object: { objectId: managerId, type: "0x157468379cfe5616c063ae39a889dd184ad48350d3e08f8d9b4ade22b8e3fb61::factory::PermissionPairManager", content: managerBytes } }));
   return node;
 }
@@ -58,7 +67,9 @@ test("Cetus distinguishes unsupported quotes from failed or malformed chain read
   const node = client();
   mock.method(node.core, "getDynamicField", async () => { throw new Error("RPC unavailable"); });
   assert.equal(await readCreateCetusTiers(node, identity), null);
-  assert.deepEqual(await readCreateCetusTiers(node, { ...identity, venues: {} }), {});
+  // A deployment without Cetus lists each quote with no tier: an answer with no quote at all means the adapter is too old.
+  const absent = Object.values((await readCreateCetusTiers(node, { ...identity, venues: {} }))!);
+  assert.ok(absent.length > 0 && absent.every((tiers) => tiers.length === 0));
   mock.method(node.core, "getDynamicField", async () => ({ dynamicField: { value: { type: "u32", bcs: bcs.u32().serialize(200).toBytes() } } }));
   assert.equal(await readCreateCetusTiers(node, identity), null);
   for (const malformed of [
@@ -67,9 +78,19 @@ test("Cetus distinguishes unsupported quotes from failed or malformed chain read
     { ...object, owner: { $kind: "Shared", Shared: { initialSharedVersion: "43" } } },
     { ...object, content: configBytes.slice(0, 20) },
   ]) {
-    mock.method(node.core, "getObject", async () => ({ object: malformed }));
-    assert.equal(await readCreateCetusTiers(node, identity), null);
+    assert.equal(await readCreateCetusTiers(client(malformed), identity), null);
   }
+});
+
+test("Cetus is offered only while the deployed adapter is as new as Cetus requires", async () => {
+  const tiersWhenLinkedTo = async (version: string, packageId: string) => {
+    const node = client(object, version);
+    mock.method(node.core, "getDynamicField", async () => ({ dynamicField: { value: { type: "0x2::vec_set::VecSet<u32>", bcs: bcs.vector(bcs.u32()).serialize([200]).toBytes() } } }));
+    return readCreateCetusTiers(node, adapter(packageId));
+  };
+  assert.deepEqual(await tiersWhenLinkedTo("13", "0xa13"), {}, "closed, which is not the same as unreadable");
+  assert.deepEqual((await tiersWhenLinkedTo("14", "0xa14"))?.[CREATE_SUI_QUOTE_TYPE], [[200, 10_000]]);
+  assert.deepEqual((await tiersWhenLinkedTo("15", "0xa15"))?.[CREATE_SUI_QUOTE_TYPE], [[200, 10_000]]);
 });
 
 test("Cetus rejects stale fees, unsupported quotes and unavailable configuration", () => {
@@ -102,10 +123,10 @@ for (const stage of ["initial reads", "quote fanout"] as const) {
       });
     }
     let completed = false;
-    const owner = readCreateCetusTiers(node, identity).then((value) => { completed = true; return value; });
+    const owner = readCreateCetusTiers(node, adapter(stage === "initial reads" ? "0xa1" : "0xa2")).then((value) => { completed = true; return value; });
     try {
       await new Promise<void>((resolve) => setImmediate(resolve));
-      assert.equal(started, stage === "initial reads" ? 2 : PRESALE_QUOTES.length);
+      assert.equal(started, stage === "initial reads" ? 3 : PRESALE_QUOTES.length);
       assert.equal(completed, false, "a null fallback must not release still-running SDK siblings");
       rejectSibling(new Error("synthetic final sibling failure"));
       assert.equal(await owner, null);
