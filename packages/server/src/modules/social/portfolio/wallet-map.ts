@@ -99,27 +99,38 @@ const coverage = z.object({
 const FUNDING = 100_000_000n;
 /** The indexer's `CROWD`: a send that paid more wallets than this at once is a payout and funds nobody. */
 const CROWD = 4;
-/** The indexer looks for a first funder among a wallet's 50 oldest transactions. Most wallets need only the first few. */
-const OLDEST = [10, 40];
+/** The indexer's `PAGE`: it looks for a first funder among a wallet's 50 oldest transactions, and judges none that has
+ * more than 50 balance changes or commands. */
+const PAGE = 50;
+/** An index may scan part of its range and answer with a short page. Ask on, but not forever. */
+const READS = 3;
+
+/** The payment that gave a wallet its first SUI. */
+function fundingRow(address: string, tx: Transaction) {
+  if (tx.balanceChanges.length > PAGE || tx.transaction.commands.length > PAGE) return undefined;
+  const paid = paymentRows(tx).filter(row => row.coinType === SUI_COIN_TYPE);
+  return paid.length > CROWD ? undefined : paid.find(row => row.to === address && BigInt(row.amount) >= FUNDING);
+}
 
 /**
  * Who sent a wallet its first SUI, or undefined while these transactions leave it open. The full node prunes checkpoints,
  * so only a genesis-covered index can say, and only before the wallet acted or got SUI any other way. Coins it was sent
- * before that prove nothing and are skipped.
+ * before that prove nothing and are skipped. The payment comes first: a sponsor whose gas ate what it was paid shows no gain.
  */
 function firstFunding(address: string, transactions: readonly { Transaction?: Transaction; FailedTransaction?: Failed }[]) {
   for (const { Transaction: tx, FailedTransaction: failed } of transactions) {
+    const paid = tx && fundingRow(address, tx);
+    if (paid) return [paid];
     const { sender, balanceChanges } = tx ?? failed ?? { sender: "", balanceChanges: [] };
-    const gained = amounts(balanceChanges).some(change =>
+    const settled = sender === address || balanceChanges.length > PAGE || amounts(balanceChanges).some(change =>
       change.address === address && change.coinType === SUI_COIN_TYPE && change.amount > 0n);
-    if (sender !== address && !gained) continue;
-    const paid = tx ? paymentRows(tx).filter(row => row.coinType === SUI_COIN_TYPE) : [];
-    return paid.length > CROWD ? [] : paid.filter(row => row.to === address && BigInt(row.amount) >= FUNDING);
+    if (settled) return [];
   }
   return undefined;
 }
 
-function initialFunding(archive: Archive) {
+/** `start` counts one more call against the node budget, and refuses it when the budget is spent. */
+function initialFunding(archive: Archive, start: () => void) {
   const ranges = createReadCache<boolean>(60_000, 1);
   return async (address: string, signal: AbortSignal) => {
     await ranges.read("affectedAddress", async () => {
@@ -132,17 +143,19 @@ function initialFunding(archive: Archive) {
       return true;
     });
     let after: string | undefined;
-    for (const limit of OLDEST) {
+    let left = PAGE;
+    for (let reads = 0; reads < READS; reads++) {
+      if (reads) start();
       const page = await archive.core.listTransactions({
-        filter: { affectedAddress: address }, order: "ascending", limit, after, include: INCLUDE, signal,
+        filter: { affectedAddress: address }, order: "ascending", limit: left, after, include: INCLUDE, signal,
       });
       const rows = firstFunding(address, page.transactions);
-      if (rows) return walletMapPage.parse({ rows, next: null });
-      if (!page.hasNextPage) break;
-      if (!page.transactions.length || !page.endCursor || page.endCursor === after) throw new SocialRouteError("service_unavailable");
+      left -= page.transactions.length;
+      if (rows || left <= 0 || !page.hasNextPage) return walletMapPage.parse({ rows: rows ?? [], next: null });
+      if (!page.endCursor || page.endCursor === after) break;
       after = page.endCursor;
     }
-    return walletMapPage.parse({ rows: [], next: null });
+    throw new SocialRouteError("service_unavailable");
   };
 }
 
@@ -175,14 +188,18 @@ async function load(node: Node, address: string, q: Exclude<Query, { direction: 
 /** Bound distinct misses even without Redis. A shared lookup outlives any one caller. */
 export function walletMapReader(node: Node, limit: number, now = Date.now,
   archive: Archive = new SuiGraphQLClient({ network: "mainnet", url: "https://graphql.mainnet.sui.io/graphql" })): Read {
-  const first = initialFunding(archive);
   let starts: number[] = [];
   let active = 0;
-  return async (address, query) => {
+  const start = () => {
     const time = now();
-    starts = starts.filter(start => time - start < 1000);
-    if (active >= limit || starts.length >= limit) throw new SocialRouteError("service_unavailable");
+    starts = starts.filter(at => time - at < 1000);
+    if (starts.length >= limit) throw new SocialRouteError("service_unavailable");
     starts.push(time);
+  };
+  const first = initialFunding(archive, start);
+  return async (address, query) => {
+    if (active >= limit) throw new SocialRouteError("service_unavailable");
+    start();
     active++;
     try {
       const signal = AbortSignal.timeout(6000);

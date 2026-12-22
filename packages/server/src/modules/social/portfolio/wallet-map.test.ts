@@ -124,7 +124,9 @@ test("initial funding requires complete archive coverage and a direct first tran
   let requests = 0;
   const funding = (amount: string) => payment({ sender: peer, balanceChanges: [{ address: peer, amount: "-" + (BigInt(amount) + 4n), coinType: SUI_COIN_TYPE },
     { address, amount, coinType: SUI_COIN_TYPE }] }, peer);
-  let pages: object[][] = [[]];
+  let pages: object[][] = [[], []];
+  let limit = 50;
+  let cursor = (at: number) => String(at + 1);
   const archive = {
     query: async () => {
       checks++;
@@ -134,17 +136,28 @@ test("initial funding requires complete archive coverage and a direct first tran
     core: { listTransactions: async (options: Record<string, unknown>) => {
       requests++;
       const at = Number(options.after ?? 0);
-      assert.deepEqual(options, { filter: { affectedAddress: address }, order: "ascending", limit: [10, 40][at], after: at ? String(at) : undefined,
+      assert.deepEqual(options, { filter: { affectedAddress: address }, order: "ascending", limit, after: at ? String(at) : undefined,
         include: { transaction: true, balanceChanges: true, effects: true }, signal: options.signal });
-      return { hasNextPage: true, endCursor: String(at + 1), transactions: pages[at] };
+      limit -= pages[at]!.length;
+      return { hasNextPage: true, endCursor: cursor(at), transactions: pages[at] };
     } },
   } as unknown as Parameters<typeof walletMapReader>[3];
   const read = walletMapReader(node({}), 100, Date.now, archive);
-  const first = () => read(address, { direction: "first" });
+  const first = () => {
+    limit = 50;
+    requests = 0;
+    return read(address, { direction: "first" });
+  };
   await assert.rejects(first());
   assert.equal(requests, 0);
   earliest = 0;
-  await assert.rejects(first(), "a page that promises more and holds nothing");
+  pages = [[], [], [], []];
+  await assert.rejects(first(), "pages that promise more and hold nothing");
+  assert.equal(requests, 3);
+  cursor = () => "1";
+  await assert.rejects(first(), "a cursor that does not move");
+  assert.equal(requests, 2);
+  cursor = at => String(at + 1);
   const found = async (...page: object[]) => { pages = [page]; return oldest(); };
   const oldest = async () => (await first() as { rows: { from: string; amount: string }[] }).rows.map(({ from, amount }) => [from, amount]);
   const real = { Transaction: funding("100000000") };
@@ -162,13 +175,38 @@ test("initial funding requires complete archive coverage and a direct first tran
     ...Array.from({ length: others }, (_, n) => ({ address: "0x" + String(n).padStart(64, "0"), amount: "100000000", coinType: SUI_COIN_TYPE }))] }, peer) });
   assert.deepEqual(await found(batch(3)), [[peer, "100000000"]], "four wallets at once");
   assert.deepEqual(await found(batch(4)), [], "five is a payout and funds nobody");
-  // Ten sends that decide nothing: the rest of the indexer's 50 is read, and no more.
-  const quiet = Array.from({ length: 10 }, () => failed(third));
-  pages = [quiet, [real]];
+  // The sponsor paid exactly in gas what it was sent, so its balance never moved. It was paid all the same.
+  assert.deepEqual(await found({ Transaction: payment({ sender: peer, effects: { gasUsed: { ...gasUsed, computationCost: "99999998" } },
+    balanceChanges: [{ address: peer, amount: "-100000000", coinType: SUI_COIN_TYPE }] }) }), [[peer, "100000000"]]);
+  // The indexer judges no transaction it reads only in part: more than 50 balance changes end the search, more than 50
+  // commands are no payment.
+  const crowd = (length: number) => failed(third, ...Array.from({ length }, (_, n) => ({ address: "0x" + String(n).padStart(64, "0"), amount: "1", coinType: coin })));
+  assert.deepEqual(await found(crowd(50), real), [[peer, "100000000"]]);
+  assert.deepEqual(await found(crowd(51), real), []);
+  const long = (length: number) => ({ Transaction: { ...funding("100000000"),
+    transaction: { gasData: { owner: peer }, commands: Array.from({ length }, () => ({ $kind: "TransferObjects" })) } } });
+  assert.deepEqual(await found(long(50)), [[peer, "100000000"]]);
+  assert.deepEqual(await found(long(51)), []);
+  // A short page is not the end of the indexer's 50: the read goes on with what is left of them, and no further.
+  const quiet = (length: number) => Array.from({ length }, () => failed(third));
+  pages = [quiet(10), [], [...quiet(39), real]];
   assert.deepEqual(await oldest(), [[peer, "100000000"]]);
-  pages = [quiet, quiet, [real]];
-  requests = 0;
+  assert.equal(requests, 3);
+  pages = [quiet(10), quiet(40), [real]];
   assert.deepEqual(await oldest(), []);
   assert.equal(requests, 2);
   assert.equal(checks, 2);
+});
+
+test("every further page of a first funder read spends the node budget", async () => {
+  let requests = 0;
+  const archive = {
+    query: async () => ({ data: { chainIdentifier: "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S",
+      serviceConfig: { availableRange: { first: { sequenceNumber: 0 } } } } }),
+    core: { listTransactions: async () => ({ hasNextPage: true, endCursor: String(++requests), transactions: [] }) },
+  } as unknown as Parameters<typeof walletMapReader>[3];
+  const read = walletMapReader(node({ getBalance: async () => ({ balance: { balance: "1" } }) }), 2, () => 0, archive);
+  await assert.rejects(read(address, { direction: "first" }));
+  assert.equal(requests, 2, "the third page is refused");
+  await assert.rejects(read(peer, { coin }), "and nothing is left for another wallet");
 });
