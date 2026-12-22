@@ -257,6 +257,9 @@ test("a trade keeps its coin's move when the one the read knew leaves the day, a
   const buys = (atMs: number) => ({ tapeTrades: { "24h": { buys: 1, sells: 0, atMs } } });
   assert.ok(move(curve, NOW + 240_000, buys(NOW + 120_000)), "yesterday's trade had left by the count, so its buy is new");
   assert.equal(move(curve, NOW + 240_000, buys(NOW + 30_000)), undefined, "this count may still hold yesterday's");
+  const minutes = (atMs: number) => ({ tapeTrades: { "5m": { buys: 1, sells: 0, atMs } } });
+  const sixLeft = { ...curve, last_trade_ms: NOW - day + 360_000 };
+  assert.ok(move(sixLeft, NOW + 380_000, minutes(NOW + 310_000)), "five minutes that began after the read cannot hold yesterday's");
   const pool = coin("q", { venue: "cetus", last_trade_ms: null, live_inputs: inputs, dex_volume: { usd: "0.00", usd_complete: true }, dex_swaps: { scope: "cetus_bluefin", count: 0, market_checkpoint: 100, to_ms: NOW } });
   const sum = (checkpoint: number) => ({ dayVolume: { usd: "50.00", complete: true, checkpoint, atMs: NOW + 1_000 } });
   assert.ok(move(pool, NOW + 2_000, sum(101)));
