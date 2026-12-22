@@ -38,7 +38,7 @@ export function PhoneCoverGuide() {
   return <div className={cx("cr-cover-guide")}>
     <span>{`JPG, PNG or WebP, up to ${SALE_COVER_MAX_BYTES / 1_000_000} MB · at least ${minWidth} × ${minHeight} px`}</span>
     <details>
-      <DisclosureSummary>Cover recommendations</DisclosureSummary>
+      <DisclosureSummary inline>Cover recommendations</DisclosureSummary>
       <span>{`${width} × ${height} px (3:1). Keep logos and text inside the safe area.`}</span>
     </details>
   </div>;
