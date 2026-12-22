@@ -153,7 +153,7 @@ function grouped(at: number, groups: number[][], funded = false): CoinLinks {
 }
 
 test("a day that lands during a newer drag waits, so the slider stays under the finger and the newer day is the one chosen", async t => {
-  const { act, host, render, move, press, letGo } = await mount(t);
+  const { host, render, move, press, letGo } = await mount(t);
   const chosen: (number | null)[] = [];
   const live = grouped(NOW_MS, [[1, 4]]);
   const screen = (links: CoinLinks | null, last = LAST) => {
