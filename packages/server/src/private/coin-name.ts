@@ -11,6 +11,8 @@ import type { PrivateHandlers } from "./handler.ts";
 
 /** A name changes hands at most once a year, but the shared cache keeps nothing longer than ten seconds. */
 const NAME_SHARE_MS = 10_000;
+/** A name's own link: short, so a name checked as free just before it is bought opens the coin right after. */
+const LINK_SHARE_MS = 2_000;
 
 type Key = Readonly<{ name: string } | { coinKey: string }>;
 
@@ -49,13 +51,13 @@ export async function sharedCoinName(key: Key, share?: ReturnType<typeof publicR
   const { name } = await (share ?? publicReadCache("market"))(
     "name" in key ? `coin-name:n:${key.name}` : `coin-name:c:${key.coinKey}`,
     () => load(key),
-    NAME_SHARE_MS,
+    "name" in key ? LINK_SHARE_MS : NAME_SHARE_MS,
   );
   return { offer: offer(), name };
 }
 
 /**
- * Public: which coin a name points at, or which name a coin has. It never reads
+ * Public: which coin a name points at, or the name that stands for a coin. It never reads
  * the caller, so a 200 is shared at the edge like any public social read.
  * A `/coin/<name>` link costs one cached read while rendering; a coin page
  * reads its own name once from the browser, shared at the edge.

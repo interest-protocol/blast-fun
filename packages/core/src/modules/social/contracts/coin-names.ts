@@ -15,8 +15,9 @@ import { promotionCoinKeySchema, promotionSponsorship } from "./promotions.ts";
  *
  * The rules, all Jose's:
  *
- * - **First paid wins.** One name per coin and one coin per name. A buyer
- *   holds the name for the two minutes they need to sign.
+ * - **First paid wins.** A name opens one coin; a coin can hold many names
+ *   (2026-12-22), and anyone can buy them. A buyer holds the name for the two
+ *   minutes they need to sign.
  * - **50 USDC for one year** (`COIN_NAME_DEFAULT_*`, overridable by
  *   configuration). When the year ends the name is free again.
  * - **It starts with the coin's own ticker.** `x69`, `x69army` for X69, never
@@ -99,15 +100,13 @@ export const COIN_NAME_REFUSALS = [
   ...COIN_NAME_ISSUES,
   /** Someone else holds or owns this name. */
   "name_taken",
-  /** This coin already has a name, or someone is paying for one right now. */
-  "coin_named",
   /** Too many open or walked-away holds. */
   "too_many_holds",
-  /** Too many people started paying for this coin's name and walked away in the last hour. */
+  /** This buyer started paying for this coin's names and walked away too often in the last hour. */
   "coin_busy",
   /** This buyer paid for a name earlier and that payment is still confirming; nothing new is charged meanwhile. */
   "payment_pending",
-  /** This buyer's payment arrived after their hold ran out and someone else took the name or the coin: a refund is owed. */
+  /** This buyer's payment arrived after their hold ran out and someone else took the name: a refund is owed. */
   "paid_name_taken",
   /** We do not know this coin, or it is a Test SUI launch. */
   "unknown_coin",
@@ -176,8 +175,8 @@ export const coinNamesList = z.strictObject({
 
 /**
  * The public read: the live name and its coin, or null when `:key` has none;
- * and what a name costs today, null while names are closed. The coin page
- * shows the name, or the Get a name control when the coin has none.
+ * and what a name costs today, null while names are closed. A coin with many
+ * names answers with the one that stands for it (`readLiveCoinName`).
  */
 export const coinNameRead = z.strictObject({
   offer: coinNameOffer.nullable(),

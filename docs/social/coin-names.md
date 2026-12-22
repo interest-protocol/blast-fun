@@ -12,7 +12,10 @@ on the [docs site](https://docs.blast.fun/launchpad/coin-names/).
 
 ## Rules
 
-- First paid wins. A coin can have one name and a name can point to one coin.
+- First paid wins. A name opens one coin. A coin can hold many names (Jose,
+  2026-12-22): `x69`, `x69army` and `x69grind` can all open X69, each bought on
+  its own for its own year. Anyone can buy one for any coin, not only its
+  creator. The coin page shows the shortest name, then the oldest.
   The name is held for the buyer while they sign (two minutes, extended to the
   payment's own window).
 - Lowercase letters and digits, 1 to 20 characters, never starting with `0x`.
@@ -36,7 +39,7 @@ on the [docs site](https://docs.blast.fun/launchpad/coin-names/).
   no route refunds money.
 - An operator can grant a name without payment (`action: "assign"`: name, coin,
   owner wallet, days and a note). The grant skips the price and the ticker rule
-  but not one-name-per-coin and one-coin-per-name. The row is `paid` with a zero
+  but not one-coin-per-name. The row is `paid` with a zero
   price, no digest and `assigned_by` set to the note. The admin website's
   **Coin names** page (admin-acl) has both actions.
 
@@ -67,7 +70,8 @@ paid in USDC:
 
 Before a new purchase the server looks at the buyer's lapsed orders from the
 last day: a paid one whose name is still free becomes that name instead of a
-second charge, and one still confirming answers `payment_pending`. The button
+second charge, and one still confirming answers `payment_pending`. The claim
+checks for a payment on its way once more under its lock. The button
 signs only when the order's price equals the price the buyer was shown.
 
 Holds cost nothing, so they are bounded: two open per buyer, three walked-away
@@ -81,8 +85,9 @@ not count.
 ## Reads and latency
 
 `GET /api/launchpad/coin-names/:key` takes a name or a coin key. It returns the
-live name and today's offer. The backend caches it for 10 seconds through the
-shared public read cache, and the edge shares it like any public social read.
+live name and today's offer. The backend caches a coin key for 10 seconds and a
+name for 2 (so a link opens right after it is bought) through the shared public
+read cache, and the edge shares it like any public social read.
 
 - A coin page opened by its normal key makes no server-side name read. With
   `NEXT_PUBLIC_BLAST_COIN_NAMES=1` the browser makes one edge-cached read per

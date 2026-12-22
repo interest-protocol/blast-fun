@@ -21,7 +21,7 @@ test("only a paid order is a bought name; a held one asks to press Pay again wit
 
 test("every refusal reads as one short sentence", () => {
   assert.equal(coinNameIssueText("not_ticker", "x69"), "Start with x69.");
-  assert.equal(coinNameRefusalText("name_taken", "X69"), "Someone else has this name.");
+  assert.equal(coinNameRefusalText("name_taken", "X69"), "This name is taken.");
   assert.equal(coinNameRefusalText("cannot_pay", "X69"), "Not enough USDC in your Blast wallet.");
   assert.equal(coinNameRefusalText("reserved", "X69"), "That name is reserved.");
 });
