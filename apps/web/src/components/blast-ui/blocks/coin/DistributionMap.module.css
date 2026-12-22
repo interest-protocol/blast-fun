@@ -1,5 +1,7 @@
 .frame { container-type: inline-size; min-inline-size: 0; }
 .summary { font-size: .8125rem; color: var(--muted); }
+/* About now, so it steps aside while the map shows a past day. */
+.summary[data-past] { visibility: hidden; }
 .switch { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block-end: 1rem; }
 .view, .inspect, .plot { display: grid; min-inline-size: 0; gap: .75rem; align-content: start; }
 .view { grid-template-columns: minmax(0,1fr); color: var(--ink); font-variant-numeric: tabular-nums; }

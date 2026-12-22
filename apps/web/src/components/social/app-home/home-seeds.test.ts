@@ -71,13 +71,14 @@ test("the 24h trade opt-in has separate phone, desktop and legacy cache entries"
     assert.deepEqual(url.searchParams.getAll("community_only"), ["1"]);
     assert.deepEqual(url.searchParams.getAll("hide_zero_trades"), ["1"]);
   }
+  const asksFor = { "1m": ["minute_change"], "5m": ["window_open"], "1h": [], "6h": ["window_open"], "24h": [] };
   for (const window of ["1m", "5m", "1h", "6h", "24h"] as const) {
     for (const sort of ["trending", "volume", "newest", "marketCap", "gainers"]) {
       const query = trendingQuery(window, sort, 12);
       const url = new URL(discoverQuery(query, true).queryKey[4], seed);
       assert.equal(url.searchParams.get("community_only"), "1");
       assert.equal(url.searchParams.get("daily_gainers"), window === "24h" && sort === "trending" ? "1" : null);
-      assert.equal(url.searchParams.get("minute_change"), window === "1m" ? "1" : null);
+      assert.deepEqual(["minute_change", "window_open"].filter((name) => url.searchParams.get(name) === "1"), asksFor[window]);
     }
   }
   const rows = Array.from({ length: 12 }, (_, i) => coin(i));

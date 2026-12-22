@@ -4,6 +4,10 @@
 /* Side by side only when the box holding the view is wide enough (a dialog, a narrow tab column). */
 .frame { container-type: inline-size; }
 
+/* Another day is on its way: what still shows is the last one. */
+.head, .trailHead, .well, .diagram, .side { transition: opacity var(--t2) var(--ease-std); }
+.frame[aria-busy="true"] :is(.head, .trailHead, .well, .diagram, .side) { opacity: .5; }
+
 .view {
   display: grid;
   gap: .75rem 1rem;
@@ -16,6 +20,10 @@
 /* 1st read: the largest group's share in its own colour, then how much of it was sold.
    The bar and its key are the map's legend. */
 .head { min-block-size: 7.5rem; }
+/* Narrow, the key takes two lines or three by the day: three are kept, so the slider under the map stays under the finger. */
+@container (width < 47.5rem) {
+  .frame[data-days] .head { min-block-size: 10.5rem; }
+}
 .trailHead { min-block-size: 5rem; align-content: center; }
 .head {
   display: grid;
@@ -65,7 +73,8 @@
 .keys li { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
 .keys b { font-weight: 600; color: var(--ink-2); }
 .updated { white-space: nowrap; }
-.head[data-open] .updated { font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.trailHead > .updated { grid-column: 1 / -1; }
+:is(.head[data-open], .trailHead) > .updated { font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 @container (min-width: 47.5rem) {
   .view {
@@ -585,6 +594,8 @@
   min-block-size: 2.75rem;
 }
 .mapNav > :first-child { flex: 1 1 8rem; }
+/* Group activity is about now. It keeps its place while a past day shows. */
+.mapNav[data-past] > :nth-child(2) { visibility: hidden; }
 .holdersBody { margin-block-start: .5rem; }
 
 .mapColumn {
@@ -847,7 +858,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 1rem;
+  gap: .25rem 1rem;
 }
 .trailHead .back {
   color: var(--ink);
@@ -900,7 +911,7 @@
 .trailShare > div > span:last-child { grid-column: 2; }
 .groupName { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 0 .5rem; align-items: center; font-weight: 600; color: var(--ink); }
 @container (width < 47.5rem) {
-  .trailHead { gap: .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .trailHead { gap: .25rem .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .trailHead .back span { max-inline-size: 4.25rem; overflow: hidden; text-overflow: ellipsis; }
   .trailHead .back { font-size: .9375rem; gap: .25rem; }
   .trailShare { font-size: .9375rem; }

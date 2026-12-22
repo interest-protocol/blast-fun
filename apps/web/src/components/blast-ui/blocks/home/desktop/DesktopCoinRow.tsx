@@ -170,7 +170,7 @@ function RowFigures({ coin, before, pop, tick }: Readonly<{ coin: DesktopCoin; b
     <span aria-hidden="true" className="num lr-end" data-cap={coin.marketCap} data-change={Boolean(coin.change)}>
       {/* A figure nobody knows yet shows nothing: a dash or "New" in a number column reads as broken. */}
       {coin.marketCap ? <span className={clsx("lr-mc", coin.standout?.marketCap && standout.emphasis)}><RollText before={pop ? undefined : before.marketCap} text={coin.marketCap} tick={tick} /></span> : null}
-      {coin.change ? <Delta before={pop ? undefined : before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.emphasis)} digits dir={coin.change.dir} flash text={coin.change.text} tick={tick} /> : null}
+      {coin.change ? <Delta before={pop ? undefined : before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.emphasis)} digits dir={coin.change.dir} flash period={coin.change.period} text={coin.change.text} tick={tick} /> : null}
     </span>
   );
 }
@@ -216,14 +216,14 @@ function tradingFigures(activity: DesktopCoin["activity"]) {
 }
 
 function TradingDetails({ coin }: { coin: DesktopCoin }) {
-  const { spark, sparkTrend, sparkPeriod } = coin;
+  const { spark, sparkTrend, sparkPeriod, sparkSpan = sparkPeriod } = coin;
   const chart = hasSpark(spark) ? <Sparkline values={spark} trend={sparkTrend} form="table" /> : null;
   const figures = tradingFigures(coin.activity);
   // A short window can fall back to the day chart or a live trail. Keep that line outside the totals.
   const separate = chart && (!figures || sparkPeriod !== figures.volume.window);
   return <>
     {separate && <section className={styles.details}>
-      <h3><ScheduleIcon name="next" />{sparkPeriod && sparkPeriod !== "Live" ? `Chart · ${sparkPeriod}` : "Live chart"}</h3>
+      <h3><ScheduleIcon name="next" />{sparkPeriod && sparkPeriod !== "Live" ? `Chart · ${sparkSpan}` : "Live chart"}</h3>
       {chart}
     </section>}
     {!chart && !coin.presale && <div>Chart<b>Awaiting history</b></div>}

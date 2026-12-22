@@ -63,7 +63,6 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
   const wallet = accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null;
   const showWallet = () => { if (!switchingWallet) openWallet(); };
   const unread = useUnreadNotifications().count > 0;
-  const [over, setOver] = useState<HTMLDivElement | null>(null);
   const signIn = useOpenSignIn();
   return <>
     <PhoneHeader
@@ -77,7 +76,7 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
       wallet={wallet} walletOpen={walletOpen}
     />
     {children}
-    <div className={styles.over} ref={setOver}>
+    <div className={styles.over}>
       {pill}
       <PhoneTabBar
         current={current} homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}
@@ -86,7 +85,7 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
           actionsRef={profile}
           wallets={<HomeWalletSwitcher activeWallet={activeWallet} closeProfile={() => profile.current?.close()} />}
           portfolio={wallet ? { wallet, onWallet: showWallet } : undefined}
-          container={over} notificationsHref={NOTIFICATIONS_PATH} unread={unread}
+          notificationsHref={NOTIFICATIONS_PATH} unread={unread}
           onOpenChange={(open) => { if (open) warmProfile(); }}
           onQuickBuySettings={() => run("openQuickBuy")}
           onSignIn={accountState === "guest" ? signIn : undefined}

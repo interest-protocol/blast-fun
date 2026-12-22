@@ -36,8 +36,8 @@ test("one hop loads every direct page and balance without expanding recipients",
   document.body.append(host);
   const root = createRoot(host);
   t.after(async () => { await act(async () => root.unmount()); host.remove(); client.clear(); });
-  function Screen({ checkpoint = links.checkpoint }: { checkpoint?: number }) {
-    const view = useWalletTrail({ ...links, checkpoint }, [owner], { funding: "0", sent: "1" }, true);
+  function Screen({ checkpoint = links.checkpoint, live = true }: { checkpoint?: number; live?: boolean }) {
+    const view = useWalletTrail({ ...links, checkpoint }, [owner], { funding: "0", sent: "1" }, live);
     return <button data-partial={String(view.partial)} disabled={view.loading || view.checking}>
       {view.members.length}/{view.missing}/{String(view.balance)}
     </button>;
@@ -51,6 +51,8 @@ test("one hop loads every direct page and balance without expanding recipients",
   assert.equal(host.textContent, "13/0/12");
   assert.equal(calls.length, 15);
   assert.equal(calls.filter(url => url.includes("cursor=AA%2BB%2F")).length, 1);
+  await act(async () => root.render(withQueryClient(client, <Screen live={false} />)));
+  assert.equal(host.textContent, "1/1/0", "a view that reads nothing live shows nothing live that was read before");
 });
 
 test("funders come from the archive, and a cursor cycle is partial rather than an endless scan", async t => {

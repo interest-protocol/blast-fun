@@ -60,7 +60,8 @@ Jose decided these. Change one only with a new word from Jose, and replace the r
 | A coin page looks the same for everyone. The creator's tools are one panel at the bottom | 2026-11-28 |
 | Quick amounts are 25%, 50%, 75% and Max of what you pay with | 2026-12-11 |
 | On a phone, a screen's only list sits straight on the page with no card behind it | 2026-12-22 |
-| Home's phone controls match in every theme: filters, switches, lane pill and tab bar share one fill, `--home-control`, and one chosen fill, `--home-control-on` | 2026-12-22 |
+| Phone controls match on every page and theme: filters, switches, quiet buttons, Swap's fields, the lane pill and the tab bar share one fill, `--home-control`, and one chosen fill, `--home-control-on` | 2026-12-22 |
+| A phone page has one left edge, `--page-gutter`: the coin page's cards, tabs and Buy start on it and only the chart bleeds past it. A sheet's words start where its title and button start | 2026-12-22 |
 | A trade form is open: no box around what you pay or what you get ([below](#trade-ticket-composition)) | 2026-12-22 |
 | The pink helmet means launched on Blast, the check means verified, the bolt means buy | 2026-12-09 |
 | The coin chart shows people, not wallet types | 2026-11-25 |
@@ -687,6 +688,11 @@ Keep financial updates and expiry times live. Skip background feedback with
 cannot flash on dismissal. CSS loops resume in place. Mark finite playback
 clocks with `data-playback-clock` to pause them too. Apply this rule to menus that dim the page,
 including the phone Profile menu. Leave popovers without a scrim active.
+
+On a phone, a menu longer than a few rows is a bottom sheet (`KitMenuSheet`),
+never a box in a corner: full width, in thumb reach, pulled down to close. Put
+short names two to a row so the list fits without scrolling. A row that unfolds
+stays where it was tapped.
 
 ## Mandatory interface acceptance rules
 

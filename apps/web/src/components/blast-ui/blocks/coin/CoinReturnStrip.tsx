@@ -19,9 +19,10 @@ export function CoinReturnStrip({ active, onRange, external = false }: Readonly<
   external?: boolean;
   onRange?: (next: ReturnWindow) => void;
 }>) {
-  const returns = useContext(CoinPageRanges);
+  const ranges = useContext(CoinPageRanges);
   const { amountsHidden } = useShellPrefs();
-  if (!returns) return null;
+  if (!ranges) return null;
+  const returns = ranges.partialDay ? { ...ranges, "24h": undefined } : ranges;
   return <div role="group" aria-label="Price returns" data-coin-returns="" className={styles.returns}>
     {RETURN_WINDOWS.map(range => {
       const bps = amountsHidden ? null : returns[range];

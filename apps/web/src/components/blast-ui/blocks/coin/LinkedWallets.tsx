@@ -74,7 +74,7 @@ function MapViews({ read, units, sources, initial, onShown }: MapProps) {
       <Seg aria-label="Wallet evidence" value={view} onValueChange={change} size="sm"
         items={[{ value: "links", label: "Links" }, { value: "sources", label: "Distributions" }]} />
       {view === "links" && snapshot && snapshot.positions.length > 0 && !failed &&
-        <span className={sourceStyles.summary}>Recipients hold {share(held, snapshot.originalSupply)} of launch supply · {snapshot.coverage.status === "partial" ? "Partial history" : "Sample"}</span>}
+        <span className={sourceStyles.summary} data-past={onPastDay(read) || undefined}>Recipients hold {share(held, snapshot.originalSupply)} of launch supply · {snapshot.coverage.status === "partial" ? "Partial history" : "Sample"}</span>}
     </div>}
     {/* Out of sight it keeps what is open and stops reading. */}
     <Activity mode={view === "links" && sources.active !== false ? "visible" : "hidden"}><Ownership read={read} units={units} initial={initial} onShown={onShown} /></Activity>
@@ -82,8 +82,12 @@ function MapViews({ read, units, sources, initial, onShown }: MapProps) {
   </div>;
 }
 
+/** Whether the reader has the map on a past day: what is about now steps aside. */
+const onPastDay = ({ days }: LinksRead) => days !== undefined && days.day !== null;
+
 function Ownership({ read, units, initial, onShown }: BodyProps) {
-  if (read.links) return <LinkedHolders links={read.links} units={{ ...units, mainnet: read.mainnet }} updatedAt={read.updatedAt} names={read.names} dev={read.dev} initial={initial} onShown={onShown} />;
+  const links = read.days?.links ?? read.links;
+  if (links) return <LinkedHolders links={links} units={{ ...units, mainnet: read.mainnet }} updatedAt={read.updatedAt} names={read.names} dev={read.dev} initial={initial} onShown={onShown} days={read.days} />;
   if (read.uncovered) return <EmptyState title="Connected wallets aren’t available for this coin yet" />;
   if (read.failed) {
     return <EmptyState role="alert" title="Connected wallets couldn’t load" action={<KitButton size="lg" onClick={read.retry}>Retry</KitButton>} />;
@@ -115,8 +119,13 @@ export function LinkedWalletsOverlay({ read, units, trigger, open: held, onOpenC
 }>) {
   const phone = usePhoneLayout();
   const [own, setOwn] = useState(false);
+  function change(next: boolean) {
+    // It opens on now, whatever day it was left on.
+    if (!next) read.days?.choose(null);
+    (onOpenChange ?? setOwn)(next);
+  }
   const body = <LinksBody read={read} units={units} />;
-  return <KitSheet open={held ?? own} onOpenChange={onOpenChange ?? setOwn}>
+  return <KitSheet open={held ?? own} onOpenChange={change}>
     {trigger}
     {phone
       ? <KitSheetPopup finalFocus={finalFocus}><KitSheetHeader title={read.distributions ? "Wallet map" : "Connected wallets"} />{body}</KitSheetPopup>
@@ -176,7 +185,7 @@ export function HoldersMapSwitch({ view, onView, read, units, children, balances
   const balancesOnly = balances && read.uncovered && !read.failed && !read.pending && sample &&
     !sample.failed && !sample.pending && !sample.snapshot;
   return <>
-    <div ref={ref} className={styles.mapNav}>
+    <div ref={ref} className={styles.mapNav} data-past={onPastDay(read) || undefined}>
       <Seg aria-label="Holders view" size="lg" tight items={VIEWS} value={view} onValueChange={onView} />
       {view === "map" && activity}
     </div>

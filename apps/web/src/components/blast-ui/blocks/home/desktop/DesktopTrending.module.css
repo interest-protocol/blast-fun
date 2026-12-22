@@ -78,7 +78,7 @@
   .buyDock [data-form="desktop"] > span { display: none; }
 }
 
-@container trending-coin-title (width < 14rem) {
+@container trending-coin-title (width < 18rem) {
   .buyDock[data-sell] [data-form="desktop"] { min-inline-size: 0; }
   .buyDock[data-sell] [data-form="desktop"] > span { display: none; }
 }
@@ -249,6 +249,7 @@
   color: var(--muted);
 }
 .stage { grid-row: 2; }
+.moved { display: block; }
 :global([data-blast-ui]) .withStats :global(.tr-sp) {
   align-items: center;
   justify-content: center;
@@ -270,13 +271,14 @@
   --t-hold: minmax(4.5rem, .9fr);
   --t-price: minmax(6rem, 1fr);
   --t-liq: minmax(5rem, 1fr);
+  --t-st: repeat(3, minmax(3.75rem, .75fr));
 }
 :global([data-blast-ui]) .withStats.noLiq { --t-liq: ; }
 
 @container (width > 740px) {
   .withStats.withStats.withStats.withStats {
     --tr: 2rem minmax(0, 3fr) var(--t-sp) minmax(6rem, 1fr) minmax(4.25rem, .8fr) var(--t-c2)
-      minmax(5.25rem, 1fr) var(--t-hold) var(--t-price) var(--t-liq) minmax(4rem, .8fr) repeat(3, minmax(3.75rem, .75fr));
+      minmax(5.25rem, 1fr) var(--t-hold) var(--t-price) var(--t-liq) minmax(4rem, .8fr) var(--t-st);
   }
   :global([data-blast-ui]) .withStats.withStats :global(.tr-hd) :global(.tr-tx) { display: flex; }
   :global([data-blast-ui]) .withStats.withStats :global(.tr-n.tr-tx) { display: flex; }
@@ -309,6 +311,12 @@
   :global([data-blast-ui]) .withStats.withStats.withStats :global(.tr-hold) { display: none; }
   :global([data-blast-ui]) .withStats .inlineHolders:not(:empty) { display: inline-flex; }
   :global([data-blast-ui]) .withStats .bylineSort { display: inline-flex; }
+}
+/* Net and Dev give the coin its name and ticker back, which a 900 px window cut to a letter. They stay while
+   the list is sorted by one of them, so its arrow is there to see and to undo. */
+@container (740px < width <= 860px) {
+  :global([data-blast-ui]) .withStats:not(:has(.sideStat[aria-sort$="scending"])) { --t-st: minmax(3.75rem, .75fr); }
+  :global([data-blast-ui]) .withStats:not(:has(.sideStat[aria-sort$="scending"])) .sideStat { display: none; }
 }
 /* A narrow desktop list keeps the selected change beside the cap. */
 @container (640px < width <= 740px) {

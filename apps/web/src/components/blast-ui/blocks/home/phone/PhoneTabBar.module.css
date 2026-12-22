@@ -35,21 +35,6 @@
   background: var(--home-control-on);
 }
 
-/* The whole bar is one stacking context. Lift it past the menu scrim (44)
-   but let taps outside Profile reach the scrim, including taps on nested icons. */
-[data-blast-ui] .bar:has(> [data-header-profile][aria-expanded="true"]) {
-  z-index: 45;
-  pointer-events: none;
-}
-
-[data-blast-ui] .bar:has(> [data-header-profile][aria-expanded="true"]) :not([data-header-profile]) {
-  pointer-events: none;
-}
-
-[data-blast-ui] .bar:has(> [data-header-profile][aria-expanded="true"]) > .tab[aria-current="page"] {
-  background: transparent;
-}
-
 @media (prefers-contrast: more) {
   [data-blast-ui] .bar.bar { box-shadow: inset 0 0 0 1.5px var(--muted); }
 }

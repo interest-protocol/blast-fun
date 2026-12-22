@@ -48,7 +48,7 @@ const SALE_TYPE = `0x${"12".repeat(32)}::sale::SALE`;
 const OUTSIDE_TYPE = `0x${"34".repeat(32)}::outside::OUTSIDE`;
 const MARKED_TYPE = INDEXED_POOL_COINS.find((coin) => coin.symbol === "WAL")!.coinType;
 const MARK = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
-const UNTRACKED_TYPE = "0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG";
+const UNTRACKED_TYPE = "0x3a304c7feba2d819ea57c3542d68439ca2c386ba02159c740f7b406e592c62ea::haedal::HAEDAL";
 const SALE_ID = `0x${"24".repeat(32)}`;
 const UNAVAILABLE_SALE_ID = `0x${"42".repeat(32)}`;
 registerHooks({
@@ -95,7 +95,7 @@ registerHooks({
               if (coinType === ${JSON.stringify(SUI_COIN_TYPE)}) return { kind: "generic", coinType, name: "Sui", symbol: "SUI" };
               if (coinType === ${JSON.stringify(OUTSIDE_TYPE)}) return { kind: "generic", coinType, name: "Outside", symbol: "OUT", iconUrl: "https://example.com/outside.png", postQuantum: ${JSON.stringify(MARK)} };
               if (coinType === ${JSON.stringify(MARKED_TYPE)}) return { kind: "generic", coinType, name: "Walrus", symbol: "WAL", postQuantum: ${JSON.stringify(MARK)} };
-              if (coinType === ${JSON.stringify(UNTRACKED_TYPE)}) return { kind: "generic", coinType, name: "sudeng", symbol: "HIPPO" };
+              if (coinType === ${JSON.stringify(UNTRACKED_TYPE)}) return { kind: "generic", coinType, name: "Haedal", symbol: "HAEDAL" };
               return { kind: "not-found", coinType };
             },
           });
@@ -325,11 +325,10 @@ test("a known coin without a tracked market says it has no chart yet and offers 
     for (const [flag, buttons] of [["true", 1], ["false", 0]] as const) {
       process.env.BLAST_TRADING_ENABLED = flag;
       const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(UNTRACKED_TYPE)))));
-      assert.match(dom.querySelector("h1")?.textContent ?? "", /sudeng/);
-      assert.ok(dom.querySelector('h1 [aria-label="Verified community"]'));
-      assert.equal(dom.querySelector("[data-coin-type-tag] code")?.textContent, "0x8993…b87b::SUDENG");
+      assert.equal(dom.querySelector("h1")?.textContent, "$HAEDAL");
+      assert.equal(dom.querySelector("[data-coin-type-tag] code")?.textContent, "0x3a30…62ea::HAEDAL");
       assert.match(dom.querySelector("[data-empty-state]")?.textContent ?? "", /^No price or chart yet/);
-      assert.equal(dom.querySelectorAll('button[aria-label="Buy HIPPO"]').length, buttons, `trading ${flag}`);
+      assert.equal(dom.querySelectorAll('button[aria-label="Buy HAEDAL"]').length, buttons, `trading ${flag}`);
     }
   } finally {
     if (previous === undefined) delete process.env.BLAST_TRADING_ENABLED;

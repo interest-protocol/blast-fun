@@ -105,7 +105,7 @@ export function tickerMovers(views: readonly HomeCoinView[], limit = TICKER_MOVE
     symbol: view.symbol,
     href: view.href,
     logo: view.logo,
-    change: view.change && { text: view.change.text, dir: view.change.dir },
+    change: view.change,
   }));
 }
 
@@ -267,6 +267,7 @@ export function trendingQuery(window: TrendingWindow, sort: string, limit: numbe
     ...(window === "1m" && { minuteChange: true }),
     // Money moves only the list Home opens on, never an order the trader picked.
     ...(selected === "trending" && { promoted: true }),
+    ...((window === "5m" || window === "6h") && { windowOpen: true }),
     ...(window === "24h" && selected === "trending" ? { dailyGainers: true } : {}),
     ...(hideZeroTrades && window === "24h" && order === "trending" ? { hideZeroTrades: true } : {}),
   };

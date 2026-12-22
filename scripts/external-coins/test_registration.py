@@ -53,6 +53,27 @@ class RegistrationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 changes([self.coin | {"indexFromCheckpoint": 1}], root, root)
 
+    def test_a_pin_that_lists_the_coin_without_a_market_takes_the_registration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/PORTFOLIO).mkdir(parents=True)
+            core = root/PORTFOLIO/"core-coins.ts"
+            row = '  { symbol: "' + self.coin["symbol"] + '", coinType: "' + self.coin["coinType"] + '"%s },\n'
+            source = "export const CORE_COINS = [\n%s] as const;\n"
+            with patch("registration.index_changes", return_value={}):
+                core.write_text(source % (row % ""))
+                pinned = changes([self.coin], root, root)[core]
+                self.assertIn("...EXTERNAL_COINS,", pinned)
+                self.assertNotIn(self.coin["coinType"], pinned)
+                # The stale row goes from a pin that already reads the shared catalog too.
+                core.write_text(source % ("  ...EXTERNAL_COINS,\n" + row % ""))
+                pinned = changes([self.coin], root, root)[core]
+                self.assertNotIn(self.coin["coinType"], pinned)
+                self.assertEqual(pinned.count("...EXTERNAL_COINS,"), 1)
+                core.write_text(source % (row % ', poolKey: "cetus:0x1"'))
+                with self.assertRaises(ValueError):
+                    changes([self.coin], root, root)
+
     def test_refuse_non_loopback_fixture(self):
         with self.assertRaises(ValueError):
             postgres("postgres://postgres:x@other:5432/mission_control_test", "", disposable=True)
@@ -68,6 +89,23 @@ class RegistrationTests(unittest.TestCase):
         for extra in [row, row | {"tx_slot": 2, "digest": "other"}, row | {"checkpoint": 11}]:
             with self.assertRaises(ValueError):
                 history(coin, [row, extra], 11)
+
+    def test_a_listing_without_a_backfill_starts_at_its_checkpoint(self):
+        coin = {**self.coin, "indexFromCheckpoint": 9, "trackingStartedAtMs": 1704067200000}
+        coin.pop("additionalTapePool", None)
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Archive(Path(tmp))
+            for time, start in (("2024-01-01T00:00:00Z", 9), ("2024-01-01T00:00:01Z", 0)):
+                with patch.object(archive, "query", return_value={"checkpoint": {"timestamp": time}}):
+                    self.assertEqual(archive.start(coin), start)
+        swap = dict(pool=coin["poolKey"][6:], before_sqrt_price="10", after_sqrt_price="11",
+                    amount_in="1000", amount_out="99", fee_amount="1", atob=True, ref_amount="0")
+        row = dict(checkpoint=10, tx_slot=1, event_slot=0, swap=swap, timestamp="2024-01-01T00:05:00Z",
+                   sender="0x"+"1"*64, digest="first", fx=(200000000, 1704067199))
+        self.assertEqual(len(history(coin, [row], 11, 9)), 1)
+        for start, checkpoint in ((0, 10), (9, 8)):
+            with self.assertRaises(ValueError):
+                history(coin, [row | {"checkpoint": checkpoint}], 11, start)
 
     def test_same_checkpoint_oracle_order(self):
         coin = self.coin.copy()

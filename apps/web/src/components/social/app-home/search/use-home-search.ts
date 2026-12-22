@@ -24,7 +24,7 @@ import { liveFigures } from "../app-home-model.ts";
 import { homeCoinView, type HomeCoinView } from "../home-coin-view.ts";
 import { trendingPageOptions } from "../use-trending-page.ts";
 import { useTrendingRead } from "../use-trending-read.ts";
-import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCoinCards, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm, showsHot } from "./search-panel-model.ts";
+import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCoinCards, listedCoinRow, livePicks, panelGroups, personRow, pickedListing, postMatches, postRow, recentRows, searchTerm, showsHot } from "./search-panel-model.ts";
 
 const HOT_WINDOW = "24h";
 /** What the strip watches until Search first opens. An entry without data on the real key would keep the Top 10's streamed seed out (`fillSeeds`). */
@@ -117,6 +117,17 @@ function useCoinResults(coins: readonly HomeCoinView[], coinQuery: string, found
   return shown.map((match) => ("home" in match ? homeCoinRow(match.home) : listedCoinRow(match.found, match.href, marketFor(match.found))));
 }
 
+/** The picked rows on screen. A coin on Home brings its live figures, and the others share the coin rows' market read. */
+function useRecentRows(picks: readonly SearchPanelRow[], coins: readonly HomeCoinView[], topic: SearchTopic, shown: boolean): SearchPanelRow[] {
+  const homeRows = useMemo(() => coins.map(homeCoinRow), [coins]);
+  const asked = useMemo(() => {
+    const onHome = new Set(homeRows.map((row) => row.key));
+    return recentRows(picks, topic).flatMap((pick) => (onHome.has(pick.key) ? [] : pickedListing(pick) ?? []));
+  }, [picks, homeRows, topic]);
+  const { marketFor } = useListedMarkets(asked, shown);
+  return livePicks(picks, homeRows, marketFor);
+}
+
 /**
  * The Hot strip: the day's Trending order on every screen, from the read the Top 10 already holds. A coin the
  * screen itself lists brings its live figures.
@@ -166,10 +177,11 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
   const posts = usePostResults(open, wantPosts, term, nowMs);
   const people = read.answer ? peopleForViewer(read.answer.people, viewer.callsign).map(personRow) : [];
   const { hot, hotPending, hotRetry } = useHotCoins(coins, open, showsHot(term, topic), nowMs);
+  const recents = useRecentRows(picks, coins, topic, open && term === "");
   const groups = panelGroups({
     raw,
     topic,
-    recents: livePicks(picks, coins.map(homeCoinRow)),
+    recents,
     coins: coinRows,
     people: wantPeople ? people : [],
     posts: posts.rows,

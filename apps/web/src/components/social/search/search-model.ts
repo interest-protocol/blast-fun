@@ -164,6 +164,8 @@ export function listedMarketBatches(listed: readonly SearchCoinListing[]): strin
 }
 
 export type SearchMarket = Partial<Pick<HomeCoin, "price_usd">> & Pick<HomeCoin, "coin_type" | "presale_id" | "mobile_market" | "change_24h_bps" | "change_24h_from_ms">;
+/** With the time its figures are from: nothing refreshes an open answer, so its move covers no more than it did then. */
+export type DatedMarket = SearchMarket & Pick<HomeCoin, "launched_ms"> & { readonly readAtMs: number };
 
 /** Search can show only a current, exact match. Shared Home reads can keep an
  * earlier price on a partial response, even when its timestamp is unknown. */

@@ -13,7 +13,7 @@ import { COIN_POST_QUANTUM_LABEL, CoinPostQuantumMark } from "../../../CoinPostQ
 import { useCallback, type MouseEvent } from "react";
 
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
-import { Delta } from "../../../kit/Delta.tsx";
+import { Delta, type Move } from "../../../kit/Delta.tsx";
 import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
@@ -52,7 +52,7 @@ export type SearchPanelRow = Readonly<{
   /** The whole row read out ("Snowball, SNOW, market cap $52.1K, +8.1%"). */
   label: string;
   /** A coin's right column: its market cap (or price) and 24 h move, either may be missing. */
-  figures?: Readonly<{ value: string; change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null }>;
+  figures?: Readonly<{ value: string; change: Move | null }>;
   /** A post's age ("2m"). */
   ago?: string;
 }>;
@@ -158,7 +158,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
                   {row.figures ? (
                     <span className="sr-v num">
                       <span>{row.figures.value}</span>
-                      {row.figures.change ? <Delta dir={row.figures.change.dir} text={row.figures.change.text} /> : null}
+                      {row.figures.change ? <Delta dir={row.figures.change.dir} period={row.figures.change.period} text={row.figures.change.text} /> : null}
                     </span>
                   ) : null}
                   {row.ago ? <span className="sr-ago num">{row.ago}</span> : null}
