@@ -577,7 +577,7 @@ export function SaleMarket({
         if (market?.pool) return <PooledSaleChart key={`${market.pool.venue}:${market.pool.id}`} sale={sale} market={market}
           pool={market.pool} opening={opening} extras={extras} activity={lastTrade} content={content} />;
         const pending = marketQuery.isPending && isMigratorVenue(sale.venue);
-        const price = <MarketPriceRow coinHeader={!!content} price={NO_VALUE} cap={null} reserveCurrency={sale.quote_symbol} activity={lastTrade} timing={{ pending }}
+        const price = <MarketPriceRow coinHeader={!!content} price={NO_VALUE} cap={null} reserveCurrency={content ? undefined : sale.quote_symbol} activity={lastTrade} timing={{ pending }}
           facts={content && <SaleHeaderFacts content={content} market={null} price={null} />} />;
         const chart = pending ? <CompactChartLoading controls={opening} />
           : <SalePriceChart embedded={!!content} sale={sale} trade={null} enabled={!marketQuery.isPending} windows={windows} note={extras.note} />;
