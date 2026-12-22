@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { ReactNode } from "react";
+
 import type { ShellViewer } from "../../../shell-viewer.ts";
 import { JSDOM } from "jsdom";
 
@@ -17,8 +19,9 @@ window.matchMedia = (() => ({ matches: false, addEventListener() {}, removeEvent
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { PhoneProfileMenu } = await import("./PhoneProfileMenu.tsx");
+const { WalletDisclosure } = await import("../desktop/DesktopHeader.tsx");
 
-async function open(props: Readonly<{ viewer?: ShellViewer; profileHref?: string; unread?: boolean; notificationsHref?: string; onSignIn?: () => void }>) {
+async function open(props: Readonly<{ viewer?: ShellViewer; profileHref?: string; unread?: boolean; notificationsHref?: string; onSignIn?: () => void; wallets?: ReactNode }>) {
   const mount = window.document.querySelector("[data-blast-ui]")!.appendChild(window.document.createElement("div"));
   const root = createRoot(mount);
   await act(async () => root.render(<PhoneProfileMenu notificationsHref="/notifications" onQuickBuySettings={() => undefined} open profileHref="/@kai" {...props} />));
@@ -136,14 +139,17 @@ test("the identity row is the way to the profile, so no Profile row repeats it",
   await act(async () => root.unmount());
 });
 
-test("the menu is a sheet: a scrim behind it, and opening a folded row holds its height", async () => {
-  const { menu, root } = await open({});
+test("the menu is a sheet: a scrim behind it, and a row that unfolds holds the sheet's height until it folds", async () => {
+  const { menu, root } = await open({ wallets: <WalletDisclosure collapsed count={3} label="@kai" mark={null}>Slush</WalletDisclosure> });
   assert.ok(menu.classList.contains("k-sheet"));
   assert.ok(menu.querySelector(":scope > .k-grab"), "the pull handle");
   assert.ok(window.document.querySelector(".k-scrim"));
-  const folded = menu.appendChild(window.document.createElement("button"));
-  folded.setAttribute("aria-expanded", "false");
-  await act(async () => folded.click());
-  assert.equal((menu as HTMLElement).style.getPropertyValue("--sheet-hold"), "0px", "jsdom lays nothing out");
+  Object.defineProperty(menu, "offsetHeight", { value: 508 });
+  const held = () => (menu as HTMLElement).style.getPropertyValue("--sheet-hold");
+  const wallets = [...menu.querySelectorAll<HTMLElement>("[aria-expanded]")].find(row => row.textContent?.startsWith("Wallets"))!;
+  await act(async () => wallets.click());
+  assert.equal(held(), "508px");
+  await act(async () => wallets.click());
+  assert.equal(held(), "", "folded: a turned phone gets the whole height");
   await act(async () => root.unmount());
 });

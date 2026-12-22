@@ -17,6 +17,7 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { KitMenuSheet, KitMenuSheetPopup, KitSheet, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { type ServiceHealthView, StatusDetails, StatusIcon } from "../../../ServiceStatus.tsx";
 import { AudioMenu } from "../../../AudioMenu.tsx";
+import { BlastMenuTrigger } from "../../../BlastMenu.tsx";
 import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
 import { LEADERBOARD_PATH, profileCallsignOf, profileSectionNavigate, SETTINGS_PATH } from "../../../nav.ts";
 import { LeaderboardIcon, SoundIcon } from "../../../kit/icons.tsx";
@@ -70,9 +71,9 @@ export function PhoneProfileMenu({ actionsRef, wallets, service, portfolio, view
   }
   return <>
     <KitMenuSheet actionsRef={actionsRef} onOpenChange={(next) => onOpenChange?.(next)} open={open}>
-      <Menu.Trigger ref={trigger} aria-label={onSignIn ? "Profile menu" : ownProfileLabel(unread)} className={className} data-header-profile="">
+      <BlastMenuTrigger ref={trigger} aria-label={onSignIn ? "Profile menu" : ownProfileLabel(unread)} className={className} data-header-profile="">
         {face}
-      </Menu.Trigger>
+      </BlastMenuTrigger>
       <KitMenuSheetPopup aria-label="Profile menu" aria-describedby={!onSignIn && viewer?.callsign ? identityId : undefined} className={clsx("m-pm", styles.sheet)}>
         <ProfileEntry identityId={identityId} onSignIn={onSignIn} portfolio={portfolio} profileHref={profileHref} viewer={viewer} />
         {!onSignIn && wallets}

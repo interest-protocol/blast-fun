@@ -21,7 +21,7 @@ export function FullProfileMenuExample() {
   return <HomeMenus><LaunchesScreenExample menuOpen profile={<PhoneProfileMenu
     notificationsHref="#notifications" onQuickBuySettings={none} profileHref="/@kaimoreno" service={online} unread viewer={viewer}
     portfolio={{ wallet: { value: "$14,251", today: { text: "+1%", dir: "up" } }, onWallet: none }}
-    wallets={<WalletDisclosure collapsed count={3} label="@kai_on_x" mark={null}><WalletMenuFrame state="slush-active" /></WalletDisclosure>}
+    wallets={<WalletDisclosure collapsed count={3} label="@kai_on_x" mark={null}><WalletMenuFrame state="x-active" /></WalletDisclosure>}
   />} /></HomeMenus>;
 }
 

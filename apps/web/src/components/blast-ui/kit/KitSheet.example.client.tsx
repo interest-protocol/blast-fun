@@ -3,7 +3,8 @@
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { KitMenuSheet, KitMenuSheetPopup, KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "./KitSheet.tsx";
 import { KitButton } from "./KitButton.tsx";
-import { KitMenuItem, KitMenuTrigger } from "./KitPopover.tsx";
+import { KitMenuItem } from "./KitPopover.tsx";
+import { BlastMenuTrigger } from "../BlastMenu.tsx";
 
 // As on the board, a wallet sheet opens with focus on its main action.
 const focusDone = () => document.querySelector<HTMLElement>("#ws-sheet .k-btn");
@@ -38,7 +39,7 @@ export function DepositSheetExample() {
 export function MenuSheetExample() {
   return (
     <KitMenuSheet defaultOpen>
-      <KitMenuTrigger render={<KitButton>Menu</KitButton>} />
+      <BlastMenuTrigger render={<KitButton>Menu</KitButton>} />
       <KitMenuSheetPopup aria-label="Example menu">
         <KitMenuItem>Leaderboard</KitMenuItem>
         <KitMenuItem>Settings</KitMenuItem>

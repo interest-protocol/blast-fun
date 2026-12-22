@@ -151,7 +151,7 @@ function followVisualViewport(node: HTMLDivElement | null) {
 /**
  * A phone menu drawn as the bottom sheet, for a list of places and settings: the scrim, handle and
  * pull-down of {@link KitSheet} with a menu's roles and arrow keys. Takes Base UI `Menu.Root` props; open
- * it with a `KitMenuTrigger` and fill {@link KitMenuSheetPopup} with menu rows.
+ * it with a `BlastMenuTrigger` and fill {@link KitMenuSheetPopup} with menu rows.
  */
 export function KitMenuSheet({ actionsRef, ...props }: ComponentProps<typeof Menu.Root>) {
   const own = useRef<Menu.Root.Actions | null>(null);
@@ -185,8 +185,12 @@ export function KitMenuSheetPopup({ className, children, ...popup }: Readonly<{
           data-kit=""
           onClickCapture={holdHeight}
           ref={setSheet}
-          // A menu takes focus on its first frame, which a hidden sheet cannot: only the way out hides it.
-          render={(attrs, state) => <div {...attrs} aria-hidden={state.transitionStatus === "ending" || undefined} />}
+          // A menu takes focus on its first frame, which a hidden sheet cannot: only the way out hides it,
+          // and `inert` keeps a quick Enter from choosing a row that is leaving.
+          render={(attrs, state) => {
+            const leaving = state.transitionStatus === "ending";
+            return <div {...attrs} inert={leaving} aria-hidden={leaving || undefined} />;
+          }}
         >
           <span aria-hidden="true" className="k-grab" />
           {children}
@@ -200,10 +204,12 @@ export function KitMenuSheetPopup({ className, children, ...popup }: Readonly<{
  * The sheet stands on the bottom edge, so a row that unfolds would push itself up the screen as it is
  * tapped. Hold the sheet's height instead: the row stays, its content opens below and the rest scrolls.
  */
-function holdHeight(event: MouseEvent<HTMLElement>) {
-  if (event.target instanceof Element && event.target.closest('[aria-expanded="false"]')) {
-    event.currentTarget.style.setProperty("--sheet-hold", event.currentTarget.offsetHeight + "px");
-  }
+function holdHeight({ currentTarget: sheet, target }: MouseEvent<HTMLElement>) {
+  const row = target instanceof Element ? target.closest("[aria-expanded]") : null;
+  if (row === null) return;
+  // A sheet that already scrolls is as tall as the screen lets it be: there is nothing to hold.
+  const hold = row.getAttribute("aria-expanded") === "false" && sheet.scrollHeight <= sheet.clientHeight;
+  sheet.style.setProperty("--sheet-hold", hold ? sheet.offsetHeight + "px" : "");
 }
 
 type KitSheetHeaderProps = Readonly<{

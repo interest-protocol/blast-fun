@@ -9,10 +9,18 @@ export async function checkModalFocus(page, id) {
     assert.equal(await menu.evaluate(el => getComputedStyle(el).animationPlayState), 'running');
     assert.match(await page.locator('.k-scrim').evaluate(el => getComputedStyle(el).backdropFilter), /saturate/);
     const icons = await menu.locator('.m-pm-i > svg').evaluateAll(nodes => nodes.map(el => getComputedStyle(el).color));
-    assert.equal(new Set(icons).size, 1, 'Every menu icon shares the accent');
+    const accent = await menu.evaluate(el => {
+      const probe = el.appendChild(document.createElement('i'));
+      probe.style.color = 'var(--pink-accent)';
+      const { color } = getComputedStyle(probe);
+      probe.remove();
+      return color;
+    });
+    assert.deepEqual([...new Set(icons)], [accent], 'Every menu icon takes the accent');
+    await atRest(menu);
     const sheet = await menu.evaluate(el => {
       const { left, right, bottom } = el.getBoundingClientRect();
-      return { left, right: innerWidth - right, bottom: innerHeight - bottom, scrolls: el.scrollHeight > el.clientHeight };
+      return { left, right: innerWidth - right, bottom: Math.round(innerHeight - bottom), scrolls: el.scrollHeight > el.clientHeight };
     });
     assert.deepEqual(sheet, { left: 8, right: 8, bottom: 8, scrolls: false }, 'Profile is a sheet across the bottom that fits without scrolling');
     const home = page.locator('[data-shell-tabbar] [aria-label="Home"]');
@@ -30,12 +38,15 @@ export async function checkModalFocus(page, id) {
     const menu = page.getByRole('menu', { name: 'Profile menu' });
     const wallets = menu.getByRole('menuitem', { name: /^Wallets/ });
     await wallets.waitFor();
+    await atRest(menu);
     const fits = await menu.evaluate(el => el.scrollHeight <= el.clientHeight && [...el.querySelectorAll('.t')].every(name => name.scrollWidth <= name.clientWidth));
     assert.ok(fits, 'Every row shows whole without scrolling');
     const before = (await wallets.boundingBox()).y;
     await wallets.click();
     await menu.getByRole('menuitem', { name: /^Copy .+ address$/ }).first().waitFor();
     assert.ok(Math.abs((await wallets.boundingBox()).y - before) < 1, 'Opening Wallets leaves its row where it was tapped');
+    await wallets.click();
+    assert.ok(Math.abs((await wallets.boundingBox()).y - before) < 1, 'Folding Wallets leaves its row there too');
   }
   if (id === 'sheet-stack') {
     await page.getByLabel('Filter activity').click();
@@ -79,4 +90,9 @@ export async function checkModalFocus(page, id) {
   assert.equal(await arrival.evaluate(animation => animation.playState), 'finished');
   assert.equal(await page.locator('[data-home-live-trade]').isVisible(), true);
   assert.equal(await trigger.evaluate(el => document.activeElement === el), true);
+}
+
+/** The sheet slides up from below: measure it once it stands on the bottom edge. */
+async function atRest(sheet) {
+  await sheet.page().waitForFunction(el => Math.abs(innerHeight - el.getBoundingClientRect().bottom - 8) < 0.5, await sheet.elementHandle());
 }
