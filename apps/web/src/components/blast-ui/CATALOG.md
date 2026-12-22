@@ -2647,9 +2647,9 @@ One Claims section: a collapsed row that says what is inside before it opens.
 | `claims-delivery` | Automatic and failed deliveries | both |
 | `claims-folded` | Collapsed section with nothing to claim | both |
 
-### CoinSheet
+### CoinResultSheet
 
-[blocks/profile/CoinSheet.tsx](blocks/profile/CoinSheet.tsx) · examples [blocks/profile/CoinSheet.example.tsx](blocks/profile/CoinSheet.example.tsx) · `/dev/ui#blocks/profile/CoinSheet`
+[blocks/profile/CoinResultSheet.tsx](blocks/profile/CoinResultSheet.tsx) · examples [blocks/profile/CoinResultSheet.example.tsx](blocks/profile/CoinResultSheet.example.tsx) · `/dev/ui#blocks/profile/CoinResultSheet`
 
 What a row of coins opens (a position, a trade): one figure first, how it went under it, the facts behind it, then what to do next.
 

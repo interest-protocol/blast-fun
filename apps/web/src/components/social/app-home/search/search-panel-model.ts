@@ -13,8 +13,8 @@ import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchM
 import { changeView, type HomeCoinView } from "../home-coin-view.ts";
 
 /**
- * Home's search panel, as the board (V60) builds it: with nothing typed, Recent (picked rows),
- * Trending (Home's coins), People and Posts; with a term, Coins, People and Posts. All shows 4
+ * Home's search panel, as the board (V60) builds it: with nothing typed, the Hot strip (the day's
+ * Trending), Recent (picked rows), People and Posts; with a term, Coins, People and Posts. All shows 4
  * coins and 3 of the rest, one topic up to 8. Empty groups drop out. Pure, so each rule is tested
  * without a DOM.
  */
@@ -94,8 +94,7 @@ export const HOT_COINS_MAX = 8;
 
 /**
  * The Hot strip's cards: Home's coins in the order Home ranks them, each with the line and
- * figures its row already carries. Shown with nothing typed, in place of the Trending rows,
- * so one set of coins is never drawn twice.
+ * figures its row already carries.
  */
 export function hotCoinCards(coins: readonly HomeCoinView[], limit: number = HOT_COINS_MAX): HotCoinCard[] {
   const seen = new Set<string>();
@@ -128,11 +127,11 @@ export function hotCoinCards(coins: readonly HomeCoinView[], limit: number = HOT
 }
 
 /**
- * The strip's cards: Home's coins, and only on a topic whose coin rows they stand in for. With a
- * term typed the results are the answer, and on People or Posts a coin card belongs to neither.
+ * Where the Hot strip shows. With a term typed the results are the answer, and on People or Posts a
+ * coin card belongs to neither.
  */
-export function hotCards(term: string, topic: SearchTopic, coins: readonly HomeCoinView[]): readonly HotCoinCard[] {
-  return term === "" && (topic === "all" || topic === "coins") ? hotCoinCards(coins) : [];
+export function showsHot(term: string, topic: SearchTopic): boolean {
+  return term === "" && (topic === "all" || topic === "coins");
 }
 
 /** Match by immutable identifiers. A unit price never fills the market cap column. */
@@ -209,8 +208,6 @@ export type PanelInput = Readonly<{
   coins: readonly SearchPanelRow[];
   people: readonly SearchPanelRow[];
   posts: readonly SearchPanelRow[];
-  /** The strip's cards. They draw the same coins the Trending rows would, so only one of the two shows. */
-  hot?: readonly HotCoinCard[];
 }>;
 
 /** Match the original input before searchTerm strips a leading @ or $. Wallets stay out of saved picks. */
@@ -234,8 +231,8 @@ export function coinRowLimit(topic: SearchTopic): number {
   return topic === "all" ? 4 : 8;
 }
 
-/** The groups in the board's order and sizes. */
-export function panelGroups({ raw, topic, recents, coins, people, posts, hot = [] }: PanelInput): SearchPanelGroup[] {
+/** The groups in the board's order and sizes. Coins answer a term; with none typed the Hot strip shows them. */
+export function panelGroups({ raw, topic, recents, coins, people, posts }: PanelInput): SearchPanelGroup[] {
   const term = searchTerm(raw);
   const all = topic === "all";
   const limit = coinRowLimit(topic);
@@ -244,9 +241,7 @@ export function panelGroups({ raw, topic, recents, coins, people, posts, hot = [
     const recent = recents.filter((row) => all || (topic === "coins" && row.key.startsWith("c:")) || (topic === "people" && row.key.startsWith("p:")));
     groups.push({ id: "recent", title: "Recent", rows: recent.slice(0, 3) });
   }
-  // `hot` is non-empty only where the cards replace these rows, so its own emptiness is the test.
-  const showCoins = (all || topic === "coins") && hot.length === 0;
-  if (showCoins) groups.push({ id: "coins", title: term ? "Coins" : "Trending", rows: coins.slice(0, limit) });
+  if (term && (all || topic === "coins")) groups.push({ id: "coins", title: "Coins", rows: coins.slice(0, limit) });
   if (all || topic === "people") groups.push({ id: "people", title: "People", rows: withWallet(raw, people).slice(0, all ? 3 : limit) });
   if (all || topic === "posts") groups.push({ id: "posts", title: "Theses", rows: posts.slice(0, all ? 3 : limit) });
   return groups.filter((group) => group.rows.length);
@@ -254,7 +249,7 @@ export function panelGroups({ raw, topic, recents, coins, people, posts, hot = [
 
 /**
  * Each option's id ("group/key"), in the order the highlight walks them: the Hot cards first,
- * where they show, then the rows. A coin can sit under Recent and Trending at once, so the group
+ * where they show, then the rows. A coin can sit under Hot and Recent at once, so the group
  * is part of the id.
  */
 export function panelRowIds(groups: readonly SearchPanelGroup[], hot: readonly HotCoinCard[] = []): string[] {

@@ -599,9 +599,9 @@ test("a counted zero fills the Holders cell, an unread count leaves it empty", a
   assert.equal(cell(1).getAttribute("title"), "Holders: no reading yet");
 });
 
-// Every desktop card draws every stat row (board 2026-12-09). A figure nobody knows leaves its cell
-// empty with the reason as the cell's hover title, as a Trending row does; the cap row keeps its dash.
-test("every desktop card draws the same stat rows, an empty cell where a figure is unknown", async (t) => {
+// Every desktop card keeps every stat cell's place (board 2026-12-09). A figure nobody knows goes with its
+// word and leaves the reason as the cell's hover title, as a Trending row does; the cap row keeps its dash.
+test("every desktop card keeps the same stat cells, and a word only over a figure", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
@@ -613,18 +613,24 @@ test("every desktop card draws the same stat rows, an empty cell where a figure 
     <ul data-variant="trending">{coins.map((coin, index) => <DesktopCoinCard coin={coin} key={index} quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} />)}</ul>
     <ul data-variant="graduating">{coins.map((coin, index) => <DesktopCoinCard coin={coin} key={index} quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} variant="graduating" />)}</ul>
   </>));
-  for (const [variant, labels] of [["trending", "Vol 24h,Vol 5m,Txns 24h,Holders,Top 10,Dev"], ["graduating", "Holders,Vol 24h,Dev holds"]] as const) {
-    for (const card of container.querySelectorAll(`ul[data-variant="${variant}"] > li`)) {
-      assert.equal([...card.querySelectorAll(".cell > .label")].map((label) => label.textContent).join(","), labels, `${variant} rows`);
-    }
-  }
-  const blank = container.querySelector('ul[data-variant="trending"] > li:last-child')!;
-  // Each empty cell shows nothing, and says why to a pointer (title) and a screen reader (hidden text).
   const shown = (value: Element) => {
     const copy = value.cloneNode(true) as Element;
     for (const hidden of copy.querySelectorAll(".vh")) hidden.remove();
     return copy.textContent;
   };
+  for (const [variant, labels] of [["trending", "Vol 24h,Vol 5m,Txns 24h,Holders,Top 10,Dev"], ["graduating", "Holders,Vol 24h,Dev holds"]] as const) {
+    for (const card of container.querySelectorAll(`ul[data-variant="${variant}"] > li`)) {
+      const names = labels.split(",");
+      const cells = [...card.querySelectorAll(".cell")];
+      assert.equal(cells.length, names.length, `${variant} cells`);
+      cells.forEach((cell, index) => {
+        const value = shown(cell.querySelector(".value")!);
+        assert.equal(cell.querySelector(".label")!.textContent, value ? names[index] : "", `${variant} ${names[index]}`);
+      });
+    }
+  }
+  const blank = container.querySelector('ul[data-variant="trending"] > li:last-child')!;
+  // Each empty cell shows nothing, and says why to a pointer (title) and a screen reader (hidden text).
   assert.deepEqual([...blank.querySelectorAll(".cell > .value")].map(shown), ["", "", "", "", "", ""]);
   assert.deepEqual([...blank.querySelectorAll(".cell")].map((cell) => Boolean(cell.getAttribute("title"))), [true, true, true, true, true, true]);
   // With no trade count read, the card cannot claim the coin has no trades.

@@ -188,6 +188,21 @@ function recordAside({ waiting, value, slice, failed }: ReturnType<typeof record
   }))} />;
 }
 
+/** What is owed to you, one tap from claiming it. */
+function claimRow(owed: string | null, onClaim?: MouseEventHandler<HTMLAnchorElement>) {
+  return owed ? <ProfileClaimRow total={owed}
+    action={<KitButtonLink id="profile-record-claim" href="#claims" onClick={onClaim} size="sm" variant="primary">Claim</KitButtonLink>} /> : null;
+}
+
+/** Share, then the range. The switch keeps the card's edge, so a range with nothing to share does not move it. */
+function recordControls(share: ReactNode, period?: RecordPeriod) {
+  if (!period) return share;
+  return <>
+    {share}
+    <Seg aria-label="PnL range" className={toolbar.control} fit tight touch items={PNL_PERIODS} value={period.range} onValueChange={period.setRange} />
+  </>;
+}
+
 const SCOPE = "Trades in Blast coins since Blast launched. Gas isn’t counted.";
 
 /**
@@ -212,9 +227,6 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, callsign, clai
   /** This account does not share its results. */
   withheld?: boolean;
 }>) {
-  const owed = hidden ? null : claimText(claimable, subcent);
-  const claim = owed ? <ProfileClaimRow total={owed}
-    action={<KitButtonLink id="profile-record-claim" href="#claims" onClick={onClaim} size="sm" variant="primary">Claim</KitButtonLink>} /> : null;
   const selected = period && period.range !== "all" ? period : undefined;
   const record = recordState(pnl, hidden, period);
   const share = !hidden && callsign ? cardAction(record, callsign, wallet) : null;
@@ -228,11 +240,7 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, callsign, clai
     second={hidden ? null : breakdown(record, Boolean(selected), worth)}
     status={quiet ? null : unavailableStatus(record, withheld, selected)}
     note={hidden ? null : recordNote(record, selected?.retry ?? retry)}
-    // The switch keeps the card's edge, so a range with nothing to share does not move it.
-    controls={period || share ? <>
-      {share}
-      {period ? <Seg aria-label="PnL range" className={toolbar.control} fit tight touch items={PNL_PERIODS} value={period.range} onValueChange={period.setRange} /> : null}
-    </> : null}
-    aside={hidden ? null : recordAside(record, claim)}
+    controls={recordControls(share, period)}
+    aside={hidden ? null : recordAside(record, claimRow(claimText(claimable, subcent), onClaim))}
   />;
 }

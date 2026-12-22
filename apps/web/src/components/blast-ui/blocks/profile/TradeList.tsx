@@ -15,7 +15,7 @@ import { useDevicePrefs } from "../../device-prefs.ts";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { IntentLink } from "../../NavigationLink.tsx";
 import { TransactionLink } from "../../TransactionLink.tsx";
-import { CoinSheet, SheetResult, type SheetFact } from "./CoinSheet.tsx";
+import { CoinResultSheet, SheetResult, type SheetFact } from "./CoinResultSheet.tsx";
 import { coinCopy } from "./coin-copy.ts";
 import { assetAmount, assetSymbol, coinAmount, quantity, quoteAmount, saleFigures, tradeFigures, type Fill, type SaleResult, type TradeRow } from "./trade-rows.ts";
 import { utc } from "./wallet-research.ts";
@@ -81,7 +81,7 @@ function TradeSheet({ row, result, nowMs, open, onClose, onClosed }: Readonly<{
   const url = explorerTransactionUrl(explorer, row.digest);
   const { value, under } = tradeFigures(row);
   const made = saleFigures(result);
-  return <CoinSheet
+  return <CoinResultSheet
     title={row.coin.symbol}
     mark={<CoinMark showInitial size={55} coin={{ key: row.coin.type, coinType: row.coin.type, symbol: row.coin.symbol, iconUrl: row.coin.icon }} />}
     label={row.side + " " + since(row.at, nowMs)}

@@ -93,19 +93,19 @@ test("session restoration goes from the shared skeleton directly to owner contro
   assert.match(container.textContent ?? "", /KSTL/);
   assert.equal(container.querySelector('[aria-label="Loading positions"]'), null);
   assert.match(container.textContent ?? "", /−\$170.00/);
-  assert.ok([...container.querySelectorAll("button")].some(button => button.textContent === "PnL by coin"), "PnL by coin opens from the wallet card");
+  assert.ok([...container.querySelectorAll("button")].some(button => button.textContent === "PnL card"), "the PnL card opens from the record");
   assert.equal(client.getQueryState(queryKeys.me.presales()), undefined);
   // Everything is public: the wallet card has no visitors switch and no private-account line.
   assert.doesNotMatch(container.textContent ?? "", /Visitors see portfolio|Hidden from visitors/);
   const action = (label: string) => [...container.querySelectorAll("button")].find(button => button.textContent === label);
-  const preview = action("View as public");
+  const preview = action("Preview");
   assert.ok(preview);
   await act(async () => preview.click());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)); });
   assert.match(container.textContent ?? "", /Kai/);
   // The public view: everyone sees the record, never the owner's controls or holdings.
   assert.doesNotMatch(container.textContent ?? "", /KSTL|Sell|Created|Edit/);
-  assert.match(container.textContent ?? "", /PnL · All time/);
+  assert.match(container.textContent ?? "", /PnL/);
   assert.equal(container.querySelector("#profile-link-history"), null);
   const exit = action("Exit preview");
   assert.ok(exit);

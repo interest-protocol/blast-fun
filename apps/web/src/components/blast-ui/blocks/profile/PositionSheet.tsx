@@ -5,7 +5,7 @@ import { NO_VALUE } from "@blast/core/web/format.ts";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
-import { CoinSheet, SheetNote, SheetResult, type SheetFact } from "./CoinSheet.tsx";
+import { CoinResultSheet, SheetNote, SheetResult, type SheetFact } from "./CoinResultSheet.tsx";
 import type { Position } from "./PositionList.tsx";
 
 type SheetCoin = DesktopPortfolioCoin & Pick<Position, "coinType">;
@@ -47,7 +47,7 @@ export function PositionSheet({ coin, open, onClose, onClosed, realized, share, 
   /** The quick Sell, as on the row. */
   sell?: ReactNode;
 }>) {
-  return <CoinSheet
+  return <CoinResultSheet
     title={`$${coin.symbol}`}
     mark={<CoinMark showInitial size={55} coin={{ key: coin.toneKey ?? coin.key, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.logo ?? null }} />}
     label="Value"

@@ -41,6 +41,16 @@ export function useCardSell(name: string, control: QuickSellControl | undefined,
   </KitButton>;
 }
 
+/** What the sale is held to: the wallet it leaves, the coin it pays, and how far the price may move. */
+function sellTerms({ from, out, slippagePct }: Readonly<{ from?: string; out?: PayCoin; slippagePct?: number }>) {
+  const slippage = slippagePct === undefined ? undefined : `${slippagePct}%`;
+  return [
+    from && { label: "From", value: from, said: `From ${from}` },
+    slippage && out && { label: "Payout", value: out, said: `To ${out}` },
+    slippage && { label: "Max slippage", value: slippage, said: `${slippage} max slippage` },
+  ].filter((term) => typeof term === "object");
+}
+
 export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, slippagePct, out, compact, card, belowQuote, from, size = "sm" }: QuickSellControl & Readonly<{
   name: string;
   /** The wallet it sells from and what that holds, where the row adds up several. */
@@ -54,9 +64,8 @@ export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, sl
   card?: boolean;
 }>) {
   const label = `Sell ${name}`;
-  const slippage = slippagePct === undefined ? undefined : `${slippagePct}%`;
-  const payout = slippage && out;
-  const terms = [from && `From ${from}`, payout && `To ${payout}`, slippage && `${slippage} max slippage`].filter(Boolean).join(" · ");
+  const terms = sellTerms({ from, out, slippagePct });
+  const said = terms.map((term) => term.said).join(" · ");
   return (
     <BlastMenu
       anchored
@@ -82,15 +91,13 @@ export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, sl
         />
       )}
     >
-      {terms ? (
+      {terms.length ? (
         <div aria-hidden="true" className={styles.sellTerms}>
-          {from ? <div><span>From</span><strong>{from}</strong></div> : null}
-          {payout ? <div><span>Payout</span><strong>{payout}</strong></div> : null}
-          {slippage ? <div><span>Max slippage</span><strong>{slippage}</strong></div> : null}
+          {terms.map((term) => <div key={term.label}><span>{term.label}</span><strong>{term.value}</strong></div>)}
         </div>
       ) : null}
       {SELL_PRESETS.map((pct) => (
-        <BlastMenuItem aria-label={`Sell ${shareOf(pct, name)}${terms ? `. ${terms}.` : ""}`} className={clsx(kitSlots.menuItem, styles.sellPreset)} key={pct} onClick={() => onSell(pct)}>
+        <BlastMenuItem aria-label={`Sell ${shareOf(pct, name)}${said ? `. ${said}.` : ""}`} className={clsx(kitSlots.menuItem, styles.sellPreset)} key={pct} onClick={() => onSell(pct)}>
           {pct === 100 ? "Max" : `${pct}%`}
         </BlastMenuItem>
       ))}

@@ -292,7 +292,7 @@ export function coinGain(coin: PortfolioCoin): DesktopPortfolioCoin["gain"] {
   // A rounded dollar delta may disagree with the sign or size of the exact return.
   const over = coinOver(coin);
   if (over?.dollars != null) {
-    return { dir: over.dir, pct: gainPct(over.pct), amount: gainValue(over.dollars) };
+    return { dir: over.dir, pct: over.pct, amount: gainValue(over.dollars) };
   }
   const pnl = gainDollars(coin, cost);
   if (pnl === null) return null;
@@ -301,7 +301,7 @@ export function coinGain(coin: PortfolioCoin): DesktopPortfolioCoin["gain"] {
   const dir = gainDirection(over, pnl);
   const amount = pnl === 0 && dir !== "flat" ? "<$0.01" : gainValue(Math.abs(pnl));
   if (!over) return { amount, dir };
-  return { amount, dir, pct: dir === over.dir ? gainPct(over.pct) : `${dir === "up" ? "+" : MINUS}<0.1%` };
+  return { amount, dir, pct: dir === over.dir ? over.pct : `${dir === "up" ? "+" : MINUS}<0.1%` };
 }
 
 /**
@@ -333,9 +333,6 @@ export function worthDollars(total: number): string {
 }
 
 const gainValue = (usd: number) => shortValue(usd) ?? sheetValue(usd);
-
-/** Over 100% the tenths no longer say anything: "+1,245%". */
-const gainPct = (pct: string) => pct.replace(/(\d{3})\.\d%$/, "$1%");
 
 /** A holding's dollars as the sheet shows them; under half a cent reads <$0.01, never $0.00. */
 function sheetValue(usd: number): string {
