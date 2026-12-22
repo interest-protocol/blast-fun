@@ -314,13 +314,16 @@ test("an unavailable presale lookup does not turn a possible sale into a 404", a
   await assert.rejects(pageStatus(UNAVAILABLE_SALE_ID), { message: "Coin read unavailable" });
 });
 
-test("a known coin without a tracked market offers Buy while trading is on", async () => {
+test("a known coin without a tracked market says it has no chart yet and offers Buy while trading is on", async () => {
   const previous = process.env.BLAST_TRADING_ENABLED;
   try {
     for (const [flag, buttons] of [["true", 1], ["false", 0]] as const) {
       process.env.BLAST_TRADING_ENABLED = flag;
       const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(UNTRACKED_TYPE)))));
-      assert.equal(dom.querySelector("h1")?.textContent, "sudeng");
+      assert.match(dom.querySelector("h1")?.textContent ?? "", /sudeng/);
+      assert.ok(dom.querySelector('h1 [aria-label="Verified community"]'));
+      assert.equal(dom.querySelector("[data-coin-type-tag] code")?.textContent, "0x8993…b87b::SUDENG");
+      assert.match(dom.querySelector("[data-empty-state]")?.textContent ?? "", /^No price or chart yet/);
       assert.equal(dom.querySelectorAll('button[aria-label="Buy HIPPO"]').length, buttons, `trading ${flag}`);
     }
   } finally {
