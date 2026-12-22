@@ -66,15 +66,8 @@
   font-weight: 600;
 }
 
-.transaction[data-ui-button] {
-  --control-height: 2.75rem;
-  --control-pad: 0rem;
-  display: flex;
-  justify-content: flex-start;
-  inline-size: 100%;
-}
-
-.transaction > svg {
-  inline-size: 1rem;
-  block-size: 1rem;
+[data-blast-ui] .transaction.transaction {
+  --px: 0;
+  --fs: .8125rem;
+  --ic: 1rem;
 }

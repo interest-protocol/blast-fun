@@ -3,7 +3,7 @@ import type { TradeSettlement } from "../trade/trade-kit.ts";
 import { useTradeSideRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { CoinQuote } from "#web/components/blast-ui/blocks/coin/CoinQuote.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { FieldBoxInput, Presets } from "#web/components/blast-ui/kit/Field.tsx";
+import { FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { CoinTradeCard, SlippageChoices, TradeBalance, TradeCoin, TradeDock, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
@@ -15,7 +15,8 @@ import { NO_VALUE } from "@blast/core/web/format.ts";
 import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
 import { EASE_OUT, T2 } from "#web/components/blast-ui/motion-tokens.ts";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 
 import { SkeletonLine, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -32,7 +33,7 @@ import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import type { WalletCoinView } from "./coin-model";
 import styles from "./coins.module.css";
 import { CoinChip } from "./CoinChip";
-import { FlipIcon, KnowCheckIcon } from "./CoinPickerIcons";
+import { FlipIcon } from "./CoinPickerIcons";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { sideInFocus, flipLabel, sideWords } from "./swap-side-words.ts";
 import { quoteDiagnostic, canTrade, coinQuoteFacts, costSentence, ENTER_AMOUNT_LINE, FINDING_PRICE, flippedField, progressVerb, quoteWithUsd, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradeAction, tradeTitle, txRows, txSummary, type SwapWalletFee, type TxRow } from "./swap-model";
@@ -41,7 +42,7 @@ import { useTradeQuoteQuery } from "../trade/trade-quote-query.ts";
 import { tradeQuoteReader, type TradeQuoteRequester } from "../trades/trades-client.ts";
 import { estimateReads, usdPriceText, type TradeRouteFinder } from "../trade/trade-estimate.ts";
 import { TRADE_QUOTE_SHOWN_REFRESH_MS, tradeRequestKey, type TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
-import { exactMaxAmount, tokenAmountAtoms, selectedSellPreset, sellPresetAmount, SELL_PRESETS, typedAmount, type TradeAmount } from "../trade/trade-ticket.ts";
+import { exactMaxAmount, tokenAmountAtoms, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../trade/trade-ticket.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "./use-wallet-coin-balance";
@@ -675,7 +676,7 @@ function SwapFooter({ controls, itemized, walletFee, slippageBps, sessionPending
   useUncoveredNotice(controls.scope, quiet ? null : noticeKind(controls));
   const notice = <>
     <TradeLine quiet={quiet} cancelled={cancelled} cost={cost} costId={`${id}-cost`} message={quoteError} noticeId={`${id}-notice`} review={review} symbols={[inCoin.symbol, outCoin.symbol]} warning={warning} />
-    {retryBalance ? <Button onClick={retryBalance} size="sm" variant="secondary">Retry balance</Button> : null}
+    {retryBalance ? <KitButton onClick={retryBalance} size="xs">Retry balance</KitButton> : null}
   </>;
   if (itemized) {
     return <CoinQuote id={quoteId} facts={coinQuoteFacts({ inCoin, outCoin, quote, walletFee, slippageBps })}
@@ -737,16 +738,13 @@ function CoinPagePair({ controls, payLabel, onPreset }: Readonly<{
       amount={<AmountInput id={id} field={field} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} />}
       coin={<CoinChip coin={inCoin} disabled={locked} aria-label={`Change sell token (${inCoin.symbol})`} onClick={() => onPick("in")} side="in" />}
       usd={<><UsdFigure text={panels.inUsd} />{(field.mode === "all") ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}</>}
-      presets={<Presets surface="toolbar" aria-label="Amount presets" options={PRESET_OPTIONS} value={selectedSellPreset(field, inCoin) ?? undefined}
-        disabled={locked || !balanceKnown} onPick={onPreset} />} />
+      presets={<AmountPresets selected={selectedSellPreset(field, inCoin)} disabled={locked || !balanceKnown} onPick={onPreset} />} />
     <TradePanel kind="receive" label="You get" value={panels.out.text} muted={panels.out.muted} pending={panels.out.pending}
       balance={<TradeBalance pending={outReading} {...balanceParts(panels.outBalance, outCoin.symbol)} />}
       coin={<CoinChip coin={outCoin} disabled={locked} aria-label={`Change receive token (${outCoin.symbol})`} onClick={() => onPick("out")} side="out" />}
       usd={panels.outUsd === null || panels.outUsd === NO_VALUE ? null : panels.outUsd} />
   </TradePair>;
 }
-
-const PRESET_OPTIONS = SELL_PRESETS.map(([value, label]) => ({ value, label }));
 
 /** A panel balance ("6,396.63\u00a0JOEY") as the card's figure and unit; null keeps the slot empty. */
 function balanceParts(text: string | null, symbol: string) {
@@ -959,24 +957,31 @@ function TradeLine({ quiet, message, cancelled, cost, costId, noticeId, symbols,
   );
 }
 
+function actionStatus(successful: boolean, busy: boolean | undefined) {
+  if (successful) return "done";
+  return busy ? "busy" : "idle";
+}
+
 /** The action stays focusable while a quote or transaction is in flight and while success is shown. */
 function SwapAction({ cta, successful, pending, onPress, sessionPending, waiting, describedBy }: Readonly<{ waiting: boolean; sessionPending?: boolean; cta: ReturnType<typeof swapCta>; successful: boolean; pending: boolean; onPress: () => void; describedBy: string | undefined }>) {
   const busy = !successful && (cta.busy || cta.quoting || sessionPending || waiting);
   return (
     <>
-      <Button
+      <KitButton
         aria-describedby={describedBy}
         aria-busy={busy || undefined}
-        className={clsx(styles.tradeButton, successful && styles.tradeDone)}
+        aria-disabled={!cta.enabled}
+        block
         data-trade=""
-        disabled={successful || !cta.enabled}
-        focusableDisabled={successful || waiting || cta.busy}
+        disabled={!cta.enabled && !successful && !waiting && !cta.busy}
         onClick={onPress}
-        size="lg"
+        size="xl"
+        status={actionStatus(successful, cta.busy)}
         variant="primary"
+        wrap
       >
         <SwapActionLabel cta={cta} quoting={cta.quoting === true || waiting} sessionPending={sessionPending} successful={successful} />
-      </Button>
+      </KitButton>
       <span className="sr" role="status">{successful ? "Swap successful." : pending ? PENDING_LINE : ""}</span>
     </>
   );
@@ -999,10 +1004,9 @@ function BalanceLine({ id, pending, text, symbol }: Readonly<{ id?: string; pend
 /** A side's coin chip: the coin, and a press that opens the picker for that side (the shared trigger and its chevron). */
 
 function SwapActionLabel({ cta, quoting, sessionPending, successful }: Readonly<{ cta: ReturnType<typeof swapCta>; quoting: boolean; sessionPending?: boolean; successful: boolean }>) {
-  if (successful) return <span className={styles.tradeSuccess}><KnowCheckIcon />Successful</span>;
+  if (successful) return "Successful";
   if (sessionPending) return <LoadingIndicator label="Restoring session…">Swap</LoadingIndicator>;
   // The action keeps its name; the ring takes its place after 300 ms, and only assistive technology hears the operation.
   if (quoting) return <LoadingIndicator label={FINDING_PRICE}>{cta.label}</LoadingIndicator>;
-  if (cta.busy) return <><span className={styles.spin} />{cta.label}</>;
   return cta.label;
 }

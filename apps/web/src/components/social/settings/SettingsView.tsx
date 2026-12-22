@@ -13,7 +13,7 @@ import { useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } f
 
 import { EXPLORER_NAMES } from "@blast/core/lib/explorer.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { Button, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { HomeAppearanceMenu, PaletteName } from "#web/components/blast-ui/controls.ts";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
@@ -209,9 +209,9 @@ function WalletRow({ wallet, onUnlink, unavailable }: Readonly<{
       </span>
       <div className={styles.walletActions}>
         {wallet.kind !== "embedded" && onUnlink ? (
-          <Button aria-label={`Unlink ${walletNoun(name)} ${shortWallet(wallet.address)}`} size="md" variant="ghost" onClick={() => onUnlink(wallet)}>
+          <KitButton aria-label={`Unlink ${walletNoun(name)} ${shortWallet(wallet.address)}`} variant="text" onClick={() => onUnlink(wallet)}>
             Unlink
-          </Button>
+          </KitButton>
         ) : null}
       </div>
     </div>
@@ -289,7 +289,7 @@ export function SettingsView(input: SettingsViewProps) {
       <TransactionSettings props={props} busy={busy} />
 
       {mode === "error" ? (
-        <EmptyState action={<Button onClick={props.onRetry} size="sm">Try again</Button>} framed role="alert" title={<>Your settings couldn&rsquo;t load</>}>
+        <EmptyState action={<KitButton onClick={props.onRetry} size="xs">Try again</KitButton>} framed role="alert" title={<>Your settings couldn&rsquo;t load</>}>
           {props.errorMessage ?? diagnosticMessage("Nothing was changed. Check your connection, then try again.")}
         </EmptyState>
       ) : null}
@@ -342,7 +342,7 @@ function TransactionSettings({ props, busy }: Readonly<{ props: SettingsViewProp
 /** An account-stored setting: its control once read, sign-in for a visitor, else unavailable. */
 function AccountOnly({ props, children }: Readonly<{ props: SettingsViewProps; children: (settings: SocialSettingsResponse) => ReactNode }>) {
   if (props.mode === "account" && props.settings) return children(props.settings);
-  if (props.mode === "visitor" || props.mode === "no-account") return <Button onClick={props.onSignIn} size="sm" variant="ghost">Sign in</Button>;
+  if (props.mode === "visitor" || props.mode === "no-account") return <KitButton onClick={props.onSignIn} size="xs" variant="text">Sign in</KitButton>;
   return <span className={styles.unavailable}>Unavailable</span>;
 }
 

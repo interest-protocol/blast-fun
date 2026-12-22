@@ -9,6 +9,7 @@ const PUBLIC = new Map([
   ["/format.js", ["format.js", "text/javascript"]],
   ["/lightweight-charts.mjs", ["lightweight-charts.mjs", "text/javascript"]],
   ["/tokens.css", ["tokens.css", "text/css"]],
+  ["/kit.css", ["kit.css", "text/css"]],
   ["/controls.css", ["controls.css", "text/css"]],
   ["/page-header.css", ["page-header.css", "text/css"]],
   ["/empty-state.css", ["empty-state.css", "text/css"]],

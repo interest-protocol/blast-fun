@@ -5,7 +5,8 @@ import clsx from "clsx";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { REFERRAL_INVITEES_PATH, referralInviteesSchema, type ReferralInvitee } from "@blast/core/modules/social/referrals/contracts.ts";
-import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { RouteLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -45,22 +46,22 @@ function InviteeRow({ person }: Readonly<{ person: ReferralInvitee }>) {
   if (person.callsign) {
     return (
       <li>
-        <ButtonLink className={styles.person} href={profilePath(person.callsign)} prefetch={false} size="lg" variant="nav">
+        <RouteLink className={styles.person} href={profilePath(person.callsign)} prefetch={false}>
           {identity}
           <ChevronIcon />
           <NavPending />
-        </ButtonLink>
+        </RouteLink>
       </li>
     );
   }
   if (person.x_handle) {
     return (
       <li>
-        <ButtonLink className={styles.person} href={`https://x.com/${encodeURIComponent(person.x_handle)}`} prefetch={false} rel="noopener noreferrer" size="lg" target="_blank" variant="nav">
+        <RouteLink className={styles.person} href={`https://x.com/${encodeURIComponent(person.x_handle)}`} prefetch={false} rel="noopener noreferrer" target="_blank">
           {identity}
           <span className="sr"> (opens X in a new tab)</span>
           <ExternalIcon />
-        </ButtonLink>
+        </RouteLink>
       </li>
     );
   }
@@ -153,7 +154,7 @@ export function InviteesList({ callsign, getAccessToken }: Readonly<{
         ) : null}
         {list.isError ? (
           <EmptyState
-            action={<Button loading={list.isFetching} loadingLabel="Retrying invites" onClick={(event) => void (list.isFetchNextPageError ? loadMore(event.currentTarget) : list.refetch())}>Try again</Button>}
+            action={<KitButton loading={list.isFetching} loadingLabel="Retrying invites" onClick={(event) => void (list.isFetchNextPageError ? loadMore(event.currentTarget) : list.refetch())}>Try again</KitButton>}
             compact
             role="alert"
             title={INVITEES_UNAVAILABLE}
@@ -163,19 +164,18 @@ export function InviteesList({ callsign, getAccessToken }: Readonly<{
         ) : null}
         {list.hasNextPage || requestedMore ? (
           <div className={styles.footer}>
-            <Button
+            <KitButton
               aria-disabled={!canLoadMore}
-              focusableDisabled
               loading={list.isFetchingNextPage}
               loadingLabel="Loading more invites"
               onClick={(event) => {
                 if (canLoadMore) void loadMore(event.currentTarget);
               }}
-              size="lg"
-              variant="ghost"
+              size="xl"
+              variant="text"
             >
               {list.hasNextPage ? "Load more" : "All invites loaded"}
-            </Button>
+            </KitButton>
           </div>
         ) : null}
       </div>

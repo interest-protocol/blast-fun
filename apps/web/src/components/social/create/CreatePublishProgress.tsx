@@ -1,10 +1,8 @@
 "use client";
 
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useCallback, useEffect, useState } from "react";
 
-import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { SheetCta } from "#web/components/blast-ui/Sheet.tsx";
 import { CheckIcon } from "./create-icons";
 import type { CreateState } from "./create-store";
@@ -78,9 +76,14 @@ function launchCopy(state: CreateState, stage: number, published: boolean, pause
   return { heading: resuming ? "Pick up where you left off." : TITLES[stage] ?? "Ready for liftoff.", detail };
 }
 
+function publishLabel(stage: number, waiting: boolean) {
+  if (waiting) return stage >= 3 ? "Finalizing coin" : "Publishing on Sui";
+  return stage === 3 ? "Retry finalization" : "Resume publishing";
+}
+
 function PublishFooter({ state, stage, onRetry }: Readonly<{ state: CreateState; stage: number; onRetry?: () => void }>) {
   if (state.publishedPresaleId) return <SheetCta className={cx(createSlots.launchAction)}>
-    <IntentLink className={actionClasses.widePrimary} href={`/presale/${state.publishedPresaleId}`}>View presale <span aria-hidden="true">↗</span></IntentLink>
+    <KitButtonLink block href={`/presale/${state.publishedPresaleId}`} intent size="xl" variant="primary">View presale</KitButtonLink>
   </SheetCta>;
   const waiting = state.publishProgress !== null && state.publishError === null;
   const off = state.publish.available ? null : publishOffLine(state.publish.reasons, state.publishError === null);
@@ -89,8 +92,8 @@ function PublishFooter({ state, stage, onRetry }: Readonly<{ state: CreateState;
     {waiting ? <p className={cx("snote")}>{stage >= 3 ? "No wallet approval needed. Saving your presale’s images and links." : "Follow your wallet’s prompts. Each step waits for confirmation."}</p>
       : state.publishError !== null ? <p className={cx("snote")}>Your progress is saved.</p> : null}
     {off ? <p className={cx("cr-soon")}>{off}</p> : null}
-    <ButtonBase look="widePrimary" disabled={waiting || !onRetry || off !== null} onClick={onRetry}>
-      {waiting ? <><span aria-hidden="true" className={cx("cr-launch-spinner")} />{stage >= 3 ? "Finalizing coin" : "Publishing on Sui"}</> : stage === 3 ? "Retry finalization" : "Resume publishing"}
-    </ButtonBase>
+    <KitButton block disabled={waiting || !onRetry || off !== null} onClick={onRetry} size="xl" status={waiting ? "busy" : "idle"} variant="primary">
+      {publishLabel(stage, waiting)}
+    </KitButton>
   </SheetCta>;
 }

@@ -136,7 +136,7 @@
 }
 .candleContext { overflow-wrap: anywhere; }
 
-.exactTrigger { grid-area: 1 / 2; justify-self: end; --control-hover: transparent; }
+.exactTrigger { grid-area: 1 / 2; justify-self: end; }
 .exactLayer { z-index: 1100; }
 .exactValues {
   max-inline-size: min(20rem, calc(100vw - 2rem));
@@ -203,9 +203,21 @@
 @media (prefers-reduced-motion: reduce) {
   .walletRipple { display: none; }
 }
-.walletMark[data-ui-button] {
+.walletMark {
   position: absolute;
+  display: grid;
+  place-items: center;
+  min-block-size: 1.5rem;
+  border-radius: var(--rd-s);
+  font: 600 .75rem/1rem var(--font);
   pointer-events: auto;
+}
+.walletMark:focus-visible { outline: .125rem solid var(--focus-color, var(--ink)); }
+@media (hover: hover) and (pointer: fine) {
+  .walletMark:not([aria-disabled="true"]):hover { outline: 1px solid var(--hair-2); }
+}
+@media (pointer: coarse) {
+  .walletMark { min-block-size: 44px; }
 }
 .walletGlyphs {
   display: flex;

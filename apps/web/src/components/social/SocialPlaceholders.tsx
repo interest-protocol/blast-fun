@@ -1,4 +1,4 @@
-import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { MissingPageMarker } from "#web/components/blast-ui/shell-missing-page.tsx";
 import { NotFoundPanel } from "#web/components/blast-ui/NotFoundPanel.tsx";
@@ -23,7 +23,7 @@ export function SocialNotFound() {
 export function SocialProfileUnavailable({ callsign }: Readonly<{ callsign: string }>) {
   return (
     <EmptyState
-      action={<ButtonLink href={`/@${callsign}`} prefetch={false} size="sm">Try again</ButtonLink>}
+      action={<KitButtonLink href={`/@${callsign}`} prefetch={false} size="xs">Try again</KitButtonLink>}
       className={styles.missing}
       framed
       role="alert"

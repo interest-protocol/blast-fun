@@ -1,5 +1,4 @@
 "use client";
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import { CETUS_MOVED_NOTE } from "#web/lib/cetus-paused.ts";
 import { downloadBlob } from "#web/lib/download-blob.ts";
 import { quoteDisplaySymbol } from "./quote-coins";
@@ -11,7 +10,7 @@ import { SOCIAL_ERROR_MESSAGES } from "@blast/core/web/contracts/errors.ts";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { CREATE_LOGO_MAX_BYTES, CREATE_QUOTE_TYPE, type CreateFeePolicy, type CreatePublishAvailability, type CreateQuotePrice } from "@blast/core/web/contracts/create.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
@@ -337,7 +336,7 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
           else setGeneration((value) => value + 1);
         }}
         onPublish={onPublish}
-        signIn={<SignInLink className="btn btn-primary btn-sm" />}
+        signIn={<SignInLink variant="primary" />}
         state={viewState}
       />}
       {listReview ? (
@@ -360,7 +359,7 @@ function SeparateDraftNotice({ disposition, error, accountId, activeOperation, o
     : "This draft saves to your account. Retained browser backups are kept separate and unchanged.";
   return <p role="status">
     {error ?? copy}
-    {" "}<Button variant="secondary" size="sm" className={actionClasses.smallQuiet} disabled={activeOperation} onClick={onReview} type="button">Review browser draft</Button>
+    {" "}<KitButton size="xs" disabled={activeOperation} onClick={onReview}>Review browser draft</KitButton>
   </p>;
 }
 

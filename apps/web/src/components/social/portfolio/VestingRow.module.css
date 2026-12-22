@@ -39,6 +39,6 @@
   .balances > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.25rem 0.75rem; }
   .balances dd { margin: 0; }
   .action { grid-column: 1 / -1; grid-row: 3; justify-self: stretch; }
-  .row .action > :global(.btn) { flex: 1; width: 100%; max-width: none; min-height: max(44px, 2.75rem); }
+  .row .action > :global(.k-btn) { flex: 1; }
   .progress { grid-row: 4; }
 }

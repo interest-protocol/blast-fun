@@ -54,7 +54,7 @@ test("with no USDC, a held coin funds the presale with one clear swap-and-buy ac
   const type = async (value: string) => act(async () => { const input = container.querySelector<HTMLInputElement>("input")!; setInputValue(input, value); input.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   await type("25");
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
-  const buy = () => container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')!;
+  const buy = () => container.querySelector<HTMLButtonElement>('.k-btn.pri')!;
   assert.equal(buy().textContent, "Swap & contribute");
   assert.equal(buy().disabled, false);
   assert.match(container.textContent!, /You contribute 49.75 USDC/);
@@ -96,7 +96,7 @@ test("SUI can be paid directly at full precision or bought with WAL; switching c
     <CommitPanel sale={sale} viewer={{ ...KAI, suiUsd: null, quoteCoin: "SUI", quoteBalance: 50, quoteUsd: null }} walletCoins={[SUI, WAL]} walletAddress={WALLET_ADDRESS} walletFee="sponsored" blockers={[]} nowMs={STORY_NOW} onBlast={async (input) => { sent.push(input); return { ok: true }; }} onDeposit={() => assert.fail("no deposit")} inline purchase compact />
   </SocialViewerProvider>)));
   const field = () => container.querySelector<HTMLInputElement>("input")!;
-  const buy = () => container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')!;
+  const buy = () => container.querySelector<HTMLButtonElement>('.k-btn.pri')!;
   const type = async (value: string) => act(async () => { setInputValue(field(), value); field().dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   assert.equal(field().value, "", "the payment amount starts empty");
   await type("25.000000001");
@@ -139,7 +139,7 @@ test("ALON keeps a valid USDC amount, refuses an unsupported route and offers di
     <CommitPanel sale={sale} viewer={{ ...KAI, suiUsd: null, quoteCoin: "SUI", quoteBalance: 50, quoteUsd: null }} walletCoins={[usdc, SUI]} walletAddress={WALLET_ADDRESS} draft={{ coinType: usdc.coinType, amount: "10", why: "" }} blockers={[]} nowMs={ALON_NOW} onBlast={async (input) => { sent.push(input); return { ok: true }; }} onDeposit={() => assert.fail("no deposit")} inline />
   </SocialViewerProvider>)));
   const field = () => container.querySelector<HTMLInputElement>("input")!;
-  const buy = () => container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')!;
+  const buy = () => container.querySelector<HTMLButtonElement>('.k-btn.pri')!;
   assert.equal(field().value, "10");
   assert.equal(buy().disabled, true);
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });

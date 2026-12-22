@@ -14,7 +14,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { keepPreviousData, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
 import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
@@ -118,7 +119,7 @@ function MemberRowsSkeleton() {
 function ReadError({ retry, pending, title = "Competitions couldn’t load" }: Readonly<{ retry: () => void; pending: boolean; title?: string }>) {
   return (
     <EmptyState
-      action={<Button loading={pending} loadingLabel="Retrying competitions" onClick={retry} size="sm">Try again</Button>}
+      action={<KitButton loading={pending} loadingLabel="Retrying competitions" onClick={retry} size="xs">Try again</KitButton>}
       framed
       role="alert"
       title={title}
@@ -265,7 +266,7 @@ function DirectoryResults({ onPage, page, period, query }: Readonly<{
   const announcement = isPlaceholderData ? "Loading competitions" : count > 0 ? `Page ${page}, ${count} competitions` : "";
   return (
     <>
-      {isError ? <EmptyState action={<Button onClick={retry} size="sm">Try again</Button>} compact role="alert" title="Couldn’t refresh competitions" /> : null}
+      {isError ? <EmptyState action={<KitButton onClick={retry} size="xs">Try again</KitButton>} compact role="alert" title="Couldn’t refresh competitions" /> : null}
       {isPlaceholderData
         ? <DirectoryPending />
         : <DirectoryEvents competitions={data.competitions} nowMs={data.as_of_ms ?? query.dataUpdatedAt} period={period} />}

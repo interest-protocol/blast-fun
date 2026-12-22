@@ -39,7 +39,4 @@
 .msg:empty { display: none; }
 /* OA-44: the gate's `.msg { margin-top: 3px }` on a field's hint (the save error below the fields is not one). */
 .field .msg { margin-top: 0.1875rem; }
-.spin { width: 1.0625rem; height: 1.0625rem; border-radius: 62.4375rem; border: 0.125rem solid currentColor; border-right-color: transparent; opacity: .9; animation: spin .7s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 1.6s; } }
 .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

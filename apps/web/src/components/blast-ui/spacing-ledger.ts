@@ -44,14 +44,6 @@ export const SPACING_LEDGER: readonly LedgerEntry[] = [
   },
   {
     file: "src/components/blast-ui/AppShell.module.css",
-    media: "",
-    selector: ".rail .navItem.navItem[data-ui-button]",
-    property: "--control-pad",
-    value: "calc((3rem - 1.125rem) / 2)",
-    reason: "Centres the rail's 18px icons in its 48px rows.",
-  },
-  {
-    file: "src/components/blast-ui/AppShell.module.css",
     media: "phone",
     selector: ".topbar .mark",
     property: "width",

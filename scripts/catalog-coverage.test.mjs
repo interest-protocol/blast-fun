@@ -61,3 +61,16 @@ test('a story may stop borrowing a variant its own component still shows, never 
   // The component's own examples cannot vouch for a variant they just dropped.
   assert.match(catalogIssues(fixture, own, own.replace('tone="up"', ''), path => path === fixture ? own.replace('tone="up"', '') : '')[0], /Badge tone=up/);
 });
+
+test('a variant leaves the catalog once its component stops offering it, and not before', () => {
+  const imported = 'import { Badge } from "./Badge.tsx"; ' + example;
+  const issues = component => catalogIssues(fixture, imported, imported.replace('tone="up"', ''), path => path === file ? component : '');
+  assert.deepEqual(issues(src.replace('"up" | ', '')), []);
+  assert.match(issues(src)[0], /Badge tone=up/);
+  // Named, shared and narrowed props are read through; another type's field of the same name is not this one's.
+  assert.deepEqual(issues('type Tone = "down" | "flat"; type Look = Readonly<{ tone?: Tone }>; export function Badge({ tone }: Look & { id: string }) { return <span/>; }'), []);
+  assert.match(issues('type Row = { tone: "quiet" }; ' + src)[0], /Badge tone=up/);
+  assert.match(issues('type Row = { tone: "quiet" }; export function Badge(props: BadgeProps) { return <span/>; }')[0], /Badge tone=up/);
+  // A value list kept in another file proves nothing either way.
+  assert.match(issues('import type { Tone } from "./tones.ts"; export function Badge(props: { tone: Tone }) { return <span/>; }')[0], /Badge tone=up/);
+});

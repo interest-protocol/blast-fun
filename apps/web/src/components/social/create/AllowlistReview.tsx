@@ -1,9 +1,7 @@
 "use client";
 
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
-import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
@@ -94,8 +92,8 @@ function ReviewActions({ busy, invalid, onAccept, onClose, saved }: Readonly<{
   busy: boolean; invalid: boolean; onAccept(): void; onClose(): void; saved: boolean;
 }>) {
   return <SheetCta className={cx(createSlots.action)}>
-    {invalid || saved ? null : <ButtonBase look="primary" disabled={busy} onClick={onAccept}>{busy ? <LoadingIndicator label="Uploading allowlist">Accept allowlist</LoadingIndicator> : "Accept allowlist"}</ButtonBase>}
-    <ButtonBase className={invalid ? actionClasses.primary : actionClasses.quiet} disabled={busy} onClick={onClose}>{invalid ? "Back to upload" : saved ? "Done" : "Cancel"}</ButtonBase>
+    {invalid || saved ? null : <KitButton disabled={busy} loading={busy} loadingLabel="Uploading allowlist" onClick={onAccept} variant="primary">Accept allowlist</KitButton>}
+    <KitButton disabled={busy} onClick={onClose} variant={invalid ? "primary" : "default"}>{invalid ? "Back to upload" : saved ? "Done" : "Cancel"}</KitButton>
   </SheetCta>;
 }
 

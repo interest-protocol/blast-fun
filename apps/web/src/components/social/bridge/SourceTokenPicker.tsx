@@ -4,7 +4,9 @@ import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 
-import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -89,7 +91,7 @@ export function SourceTokenPicker({ chain, token, disabled, sdk, onChange }: Pro
       >
         <div className={styles.tokenHeading}>
           <SheetHeading id={titleId} title="Choose a token" />
-          <IconButton aria-label="Close token picker" className={styles.tokenClose} onClick={() => setOpen(false)} size="touch"><CloseIcon /></IconButton>
+          <IconButton aria-label="Close token picker" className={styles.tokenClose} onClick={() => setOpen(false)} size="lg"><CloseIcon /></IconButton>
         </div>
         <TextField aria-label="Search tokens" autoComplete="off" onChange={(event) => setSearch(event.currentTarget.value)} placeholder="Search name or address" ref={input} size="lg" type="search" value={search} />
         <div className={styles.tokenList}>
@@ -99,12 +101,13 @@ export function SourceTokenPicker({ chain, token, disabled, sdk, onChange }: Pro
             const duplicate = !option.native && (symbols.get(option.symbol.toLowerCase()) ?? 0) > 1;
             return (
               <div className={styles.tokenRow} key={option.mayan}>
-                <Button
+                <KitButton
                   aria-pressed={selected}
                   className={styles.tokenOption}
                   onClick={() => { onChange(option); setOpen(false); }}
                   size="lg"
-                  variant="ghost"
+                  start
+                  variant="text"
                 >
                   <TokenMark token={option} />
                   <span className={styles.tokenText} data-ui-label="">
@@ -112,11 +115,9 @@ export function SourceTokenPicker({ chain, token, disabled, sdk, onChange }: Pro
                     {subtitle ? <small>{subtitle}</small> : null}
                   </span>
                   {selected ? <CheckIcon strong /> : null}
-                </Button>
+                </KitButton>
                 {duplicate ? (
-                  <div className={styles.tokenCopy}>
-                    <CopyAddress copyLabel="Copy contract address" value={option.mayan} />
-                  </div>
+                  <CopyAddress copyLabel="Copy contract address" value={option.mayan} />
                 ) : null}
               </div>
             );
@@ -124,10 +125,10 @@ export function SourceTokenPicker({ chain, token, disabled, sdk, onChange }: Pro
         </div>
         {loading ? <SkeletonLine label="Loading tokens" /> : null}
         {catalog.isError && !catalog.isFetching ? (
-          <EmptyState action={<Button onClick={() => { void catalog.refetch(); }} size="sm">Try again</Button>} compact role="alert" title={<DiagnosticText message={TOKENS_FAILED_TEXT} />} />
+          <EmptyState action={<KitButton onClick={() => { void catalog.refetch(); }} size="xs">Try again</KitButton>} compact role="alert" title={<DiagnosticText message={TOKENS_FAILED_TEXT} />} />
         ) : null}
         {catalog.isSuccess && !catalog.isFetching && options.length === 0 ? <EmptyState compact icon={<SearchIcon />} role="status" title="No tokens found"
-          action={search.trim() && <Button onClick={() => { setSearch(""); input.current?.focus(); }}>Clear search</Button>}>
+          action={search.trim() && <KitButton onClick={() => { setSearch(""); input.current?.focus(); }}>Clear search</KitButton>}>
           Try another network or search by token address.
         </EmptyState> : null}
       </Sheet>

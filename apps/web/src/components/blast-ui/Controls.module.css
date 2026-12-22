@@ -1,24 +1,21 @@
-/* Only this module owns shared-control geometry. !important protects the contract
+/* The disclosure, the older fields and the checkbox. !important protects the contract
    while legacy page selectors are being retired; callers own layout, not these rules.
    Values are the System board's ("Shared library — one set of parts", 2026-10-27);
    sizes the System board leaves out come from the Topbar, Rail and page boards. */
 .button,.input,.fieldGroup,.checkbox {
   --control-focus:var(--focus-color,var(--ink));
-  --control-accent:var(--action,var(--pink-ink));
-  --control-on-accent:var(--on-action,#fff);
   --control-height:2.5rem;
   --control-radius:var(--rd-m);
   box-sizing:border-box;
   border-radius:var(--control-radius) !important;
 }
-/* Small 32 / 9, Medium 40 / 10, Large 52 / 14; the top bar's chips 36 / 10. Fields: 40 / 10 and the forms' 44 / 12. */
-:is(.button,.input,.fieldGroup)[data-ui-size="xs"] { --control-height:1.75rem; --control-radius:var(--rd-s); }
+/* A disclosure is 32, 36 (the top bar's), 40 or 52px tall. A field is 40, or 44 in a form. */
 :is(.button,.input,.fieldGroup)[data-ui-size="sm"] { --control-height:2rem; --control-radius:0.5rem; }
-:is(.button,.input,.fieldGroup)[data-ui-size="chip"] { --control-height:2.25rem; }
+.button[data-ui-size="chip"] { --control-height:2.25rem; }
 .button[data-ui-size="lg"] { --control-height:3.25rem; --control-radius:var(--rd-l); }
 :is(.input,.fieldGroup)[data-ui-size="lg"] { --control-height:2.75rem; --control-radius:0.75rem; }
 
-/* ---------- Button ---------- */
+/* ---------- Disclosure (kit/DisclosureButton.tsx) ---------- */
 .button {
   --control-pad:1rem;
   --control-pad-start:var(--control-pad);
@@ -34,66 +31,29 @@
   box-shadow:var(--control-shadow);
   transition:background var(--t1) ease-out,color var(--t1) ease-out,transform var(--t1) var(--ease-std);
 }
-.button[data-ui-size="xs"] { --control-pad:0.75rem; font-size:0.8125rem; }
 .button[data-ui-size="sm"] { --control-pad:0.75rem; font-size:0.8125rem; }
 .button[data-ui-size="chip"] { --control-pad:0.75rem; --control-icon:1.125rem; font-size:0.8125rem; }
 .button[data-ui-size="lg"] { --control-pad:1.5rem; font-size:1rem; }
-.button[data-ui-size="glyph"] {
-  --control-height:1.5rem; --control-pad:0; --control-pad-block:0;
-  font-size:0.75rem; line-height:1rem;
-}
 
-/* Primary: the action fill with its lit top edge; the glow grows with the control (36 → 8/20, 40 → 10/24) and the System board's 32 and 52 carry none. */
-.button[data-ui-variant="primary"] { background:var(--action-fill,var(--control-accent)); color:var(--control-on-accent); box-shadow:var(--control-action-shadow); }
-.button[data-ui-variant="primary"]:where([data-ui-size="xs"],[data-ui-size="sm"],[data-ui-size="lg"]) { box-shadow:var(--control-action-inset); }
-.button[data-ui-variant="primary"]:where([data-ui-size="chip"]) { --control-pad:1rem; box-shadow:var(--control-action-inset),0 0.5rem 1.25rem -0.625rem var(--control-action-glow); }
-.button[data-ui-variant="positive"] { background:var(--positive-action); color:var(--on-positive-action); box-shadow:var(--control-action-shadow); }
 .button[data-ui-variant="ghost"] { background:transparent; color:var(--muted); box-shadow:none; }
-.button[data-ui-variant="ghost"][data-ui-size="glyph"] { color:inherit; }
-/* Ink: an owner-approved emphasis that is not the context's action (a branded method like "Continue with X", Follow). */
-.button[data-ui-variant="ink"] { background:var(--ink); color:var(--card); box-shadow:none; }
-.button[data-ui-variant="segment"] { --control-radius:var(--rd-s); background:transparent; color:var(--muted); box-shadow:none; }
-.button[data-ui-variant="segment"]:is([aria-pressed="true"],[aria-selected="true"]) { background:var(--thumb); color:var(--ink); box-shadow:none; }
-.button[data-ui-variant="danger"] { background:var(--down-soft); color:var(--down); box-shadow:none; }
 /* Picker (the System board's coin picker): a pill on the control fill around a 28px coin, 15px label, 14px chevron. */
 .button[data-ui-variant="picker"] { --control-radius:62.4375rem; background:var(--hair); box-shadow:inset 0 0 0 1px var(--hair-2); font-size:0.9375rem; }
-/*
- * Nav (Rail board): a rail row, 42px with 12px padding and gap, 11px corners, 15px
- * text at 500 and a 20px glyph, muted until open or current. Current is the rows'
- * neutral fill, lit edge and pink glyph. `size="lg"` is the avatar row: a 34px
- * avatar row with 8/10 padding, 10px gap and 12px corners, in ink.
- */
-.button[data-ui-variant="nav"] {
-  --control-height:2.5rem; --control-radius:0.75rem; --control-pad:0.75rem; --control-gap:0.75rem; --control-icon:1.25rem;
-  justify-content:flex-start; background:transparent; color:var(--muted); box-shadow:none; font:500 0.9375rem/1.25rem var(--font); text-align:start;
-}
-.button[data-ui-variant="nav"][aria-expanded="true"] { background:var(--chip); color:var(--ink); }
-.button[data-ui-variant="nav"]:is([aria-current="page"],[data-current]) { background:var(--chip); box-shadow:inset 0 1px 0 var(--card-lit); color:var(--ink); font-weight:600; }
-.button[data-ui-variant="nav"]:is([aria-current="page"],[data-current]) > :is(svg,.leadingIcon) { color:var(--pink); }
-.button[data-ui-variant="nav"][data-ui-size="lg"] { --control-height:3rem; --control-radius:0.75rem; --control-pad:0.75rem; --control-pad-block:0.5rem; --control-gap:0.5rem; color:var(--ink); font-size:0.875rem; }
-/* The rail's short-window rhythm (OA-36): 40px rows. */
-@media (max-height:760px) { .button[data-ui-variant="nav"]:not([data-ui-size="lg"]) { --control-height:2.5rem; } }
 
 .button > svg { flex:none; width:var(--control-icon); height:var(--control-icon); }
 .button.iconButton { align-items:center !important; justify-content:center !important; width:var(--control-height) !important; min-width:var(--control-height) !important; height:var(--control-height); padding:0 !important; }
-/* Touch (icon-only; the Mobile board's header icons): a 44px square, never under 44, with a 20px glyph and 10px corners. */
-.button.iconButton[data-ui-size="touch"] { --control-height:max(44px, 2.75rem); --control-icon:1.25rem; }
 .iconButton > svg { flex:none; width:var(--control-icon) !important; height:var(--control-icon) !important; max-width:var(--control-icon) !important; max-height:var(--control-icon) !important; }
 
 /*
  * Dropdown triggers (System board): menu, select, coin picker and disclosure share
- * one trigger with the chevron built in. The label side keeps 14px and the chevron
- * side 12px at 40; 32 and 36 triggers take 12/10 and 12/12 with a 14px chevron;
- * the ghost disclosure is 8px each side with a 6px gap.
+ * one trigger with the chevron built in. Both
+ * sides keep 12px; 32 and 36 triggers take a 14px chevron, and a ghost one 8px sides.
  */
 :where(.button[data-ui-disclosure]:not([data-ui-icon])) { min-width:0; max-width:100%; }
 .button[data-ui-disclosure]:not([data-ui-icon]) { --control-pad-start:0.75rem; --control-pad-end:0.75rem; }
-.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-size="xs"] { --control-pad-start:0.75rem; --control-pad-end:0.25rem; --control-gap:0.25rem; --control-chevron:0.875rem; }
 .button[data-ui-disclosure]:not([data-ui-icon])[data-ui-size="sm"] { --control-pad-start:0.75rem; --control-pad-end:0.75rem; --control-gap:0.5rem; --control-chevron:0.875rem; }
 .button[data-ui-disclosure]:not([data-ui-icon])[data-ui-size="chip"] { --control-pad-start:0.75rem; --control-pad-end:0.75rem; --control-gap:0.5rem; --control-chevron:0.875rem; }
 .button[data-ui-disclosure]:not([data-ui-icon])[data-ui-variant="ghost"] { --control-pad-start:0.5rem; --control-pad-end:0.5rem; --control-gap:0.5rem; }
 .button[data-ui-disclosure]:not([data-ui-icon])[data-ui-variant="picker"] { --control-pad-start:0.25rem; --control-pad-end:0.75rem; --control-gap:0.5rem; --control-chevron:0.875rem; }
-.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-variant="nav"] { --control-pad-start:var(--control-pad); --control-pad-end:var(--control-pad); --control-chevron:1rem; }
 /* A plain disclosure (`chevron={false}`, Home's Filters) keeps the label side's inset at both ends; at 36 its glyph is 15px (Main board: 84px wide). */
 .button[data-ui-disclosure="plain"]:not([data-ui-icon])[data-ui-size] { --control-pad-end:var(--control-pad-start); }
 .button[data-ui-disclosure="plain"]:not([data-ui-icon])[data-ui-size="chip"] { --control-icon:0.9375rem; }
@@ -108,7 +68,7 @@
 .disclosureIcon > svg { display:block; width:100% !important; height:100% !important; transform:none !important; }
 /* An icon-only disclosure keeps the 16px glyph at every size. */
 .button[data-ui-icon] > .disclosureIcon { --control-chevron:1rem; }
-.button:is([data-ui-variant="secondary"],[data-ui-variant="picker"],[data-ui-variant="nav"]) > .disclosureIcon { color:var(--muted); }
+.button:is([data-ui-variant="secondary"],[data-ui-variant="picker"]) > .disclosureIcon { color:var(--muted); }
 .button[aria-expanded="true"] > .disclosureIcon,
 [data-ui-disclosure][aria-expanded="true"] > :global(.ws-dtl) > .disclosureIcon { transform:rotate(180deg); }
 .summary { list-style:none; justify-content:space-between; }
@@ -145,19 +105,17 @@ details[open] > .summary > .disclosureIcon { transform:rotate(180deg); }
   background-color:var(--control-surface); box-shadow:inset 0 0 0 1px var(--hair-2),inset 0 1px 0 var(--control-highlight); font-weight:600;
 }
 .selectField > .selectInput[data-ui-size="lg"] { padding-inline:0.75rem 2.5rem !important; }
-.selectField > .selectInput:is([data-ui-size="xs"],[data-ui-size="sm"]) { padding-inline:0.75rem 2rem !important; font-size:0.8125rem; }
-.selectField > .selectInput[data-ui-size="xs"] { padding-block:0; }
+.selectField > .selectInput[data-ui-size="sm"] { padding-inline:0.75rem 2rem !important; font-size:0.8125rem; }
 .selectField > .disclosureIcon { position:absolute; inset-inline-end:0.75rem; top:50%; transform:translateY(-50%); pointer-events:none; color:var(--muted); }
-.selectField:has(> .selectInput:is([data-ui-size="xs"],[data-ui-size="sm"])) > .disclosureIcon { --control-chevron:0.875rem; inset-inline-end:0.75rem; }
+.selectField:has(> .selectInput[data-ui-size="sm"]) > .disclosureIcon { --control-chevron:0.875rem; inset-inline-end:0.75rem; }
 .selectField:has(> :disabled) > .disclosureIcon { color:var(--faint); }
 .input:disabled { color:var(--muted); background:var(--track); cursor:not-allowed; }
 .textarea { width:100%; min-height:5.5rem; resize:vertical; }
 .textarea[data-ui-resize="none"] { resize:none; }
 /*
- * Field group (System board): a prefix, icon, input, suffix or Max share one frame.
+ * Field group (System board): a prefix, icon, input or suffix share one frame.
  * The frame is 40 / 10 with 12px sides (the search field) or, sized `lg`, the forms'
- * 44 / 12 with a 14px start. A trailing action is the board's Max: 32 / 8 with 10px
- * sides, inset evenly from the frame's end. Without a size the frame follows its input.
+ * 44 / 12 with a 14px start. Without a size the frame follows its input.
  */
 .fieldGroup {
   --field-pad-start:0.75rem; --field-pad-end:0.75rem;
@@ -173,12 +131,8 @@ details[open] > .summary > .disclosureIcon { transform:rotate(180deg); }
 }
 .fieldGroup[data-ui-field-variant="amount"] .input { min-height:0; padding:0; width:100%; }
 .fieldGroup[data-ui-size="lg"] { --field-pad-start:0.75rem; --field-pad-end:0.75rem; }
-.fieldGroup:has(> .button:not(.iconButton):last-child) { --field-pad-end:max(0.25rem, calc((var(--control-height) - 2rem) / 2)); }
 :where(.fieldGroup) > :where(svg) { flex:none; width:0.9375rem; height:0.9375rem; color:var(--muted); }
 :where(.fieldGroup) > :where([aria-hidden="true"]) { flex:none; color:var(--muted); }
-.fieldGroup > .button { margin-block:0.25rem; }
-.fieldGroup > .button:not(.iconButton) { --control-height:2rem; --control-radius:0.5rem; --control-pad-start:0.75rem; --control-pad-end:0.75rem; font-size:0.8125rem; }
-.fieldGroup > .button[data-ui-variant="secondary"] { background:var(--hair-2); box-shadow:none; }
 .input[aria-invalid="true"],.fieldGroup:has(.input[aria-invalid="true"]) { background:color-mix(in srgb, var(--down) 5%, transparent); box-shadow:inset 0 0 0 1px var(--down); }
 /* Focus: buttons take an attached ring; a field's edge is drawn inside it, so focus never floats off. */
 .button:focus-visible { outline:0.125rem solid var(--control-focus) !important; outline-offset:0 !important; box-shadow:none !important; }
@@ -226,26 +180,14 @@ label:has(> .checkbox:disabled) { color:var(--faint); cursor:not-allowed; }
 @media (hover:hover) and (pointer:fine) {
   .button:not(:disabled,[aria-disabled="true"]):hover { background:var(--control-hover,var(--hair-2)); }
   .button[data-ui-variant="ghost"]:not(:disabled,[aria-disabled="true"]):hover { color:var(--ink); }
-  .button[data-ui-variant="ghost"][data-ui-size="glyph"]:not(:disabled,[aria-disabled="true"]):hover { background:transparent; color:inherit; outline:1px solid var(--hair-2); }
-  .button[data-ui-variant="nav"]:not(:disabled,[aria-disabled="true"]):hover { background:var(--chip); color:var(--ink); }
   .button[data-ui-variant="picker"]:not(:disabled,[aria-disabled="true"]):hover { background:var(--hair-2); }
-  .button[data-ui-variant="primary"]:not(:disabled,[aria-disabled="true"]):hover { background:var(--action-press,var(--pink-press)); }
-  .button[data-ui-variant="positive"]:not(:disabled,[aria-disabled="true"]):hover { background:var(--positive-action-hover); }
-  .button[data-ui-variant="danger"]:not(:disabled,[aria-disabled="true"]):hover { background:var(--down); color:var(--card); }
-  .button[data-ui-variant="ink"]:not(:disabled,[aria-disabled="true"]):hover { background:var(--ink); opacity:.86; }
   label:hover > .checkbox:not(:disabled,:checked) { box-shadow:inset 0 0 0 1.5px var(--control-focus); }
 }
 @media (pointer:coarse) {
   .fieldGroup { --control-height:44px; }
   .button { min-height:44px !important; }
-  .button[data-ui-size="glyph"] { min-height:max(44px, 2.75rem) !important; }
   .button.iconButton { width:44px !important; min-width:44px !important; }
   .button[data-ui-size="lg"] { min-height:var(--control-coarse-height,52px) !important; }
-  .button.iconButton[data-ui-size="lg"] { width:52px !important; min-width:52px !important; }
-  /* Touch is already a target; it stays square as the phone root grows it past 44. */
-  .button.iconButton[data-ui-size="touch"] { width:var(--control-height) !important; min-width:var(--control-height) !important; }
-  /* A chip icon (the header's bell, search, rail toggle) is the Mobile board's 44px header icon on touch: a 20px glyph. */
-  .button.iconButton[data-ui-size="chip"] svg { width:20px; height:20px; }
   /* 16px text so iOS never zooms into a field, whatever its size. */
   .input,.input[data-ui-size],.fieldGroup .input[data-ui-size],.selectField > .selectInput[data-ui-size] { font-size:16px; }
   .input[data-ui-size] { --control-height:44px; }

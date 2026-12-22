@@ -463,7 +463,7 @@
   .aside { display: none; }
   .aboutCover { aspect-ratio: 2 / 1; }
   .byline { gap: .5rem; }
-  .creator > a:global([data-ui-size]) { --control-height: max(44px, 2.75rem); }
+  .creator > a { min-block-size: max(44px, 2.75rem); }
   .identity small { font-size: 0.8125rem; }
   .identity:has(.identityActions:not(:empty)) { grid-template-columns: auto minmax(0, 1fr); }
   .identityActions { grid-column: 2; }
@@ -495,7 +495,8 @@
   .chartFoot > .priceChange { font-size: .9375rem; font-weight: 600; }
   /* One 44 px row each, on every phone width, so the pair never splits differently from one phone to the next. */
   .chartFoot > .byline { padding: 0; flex-direction: column; align-items: flex-start; gap: 0; }
-  .chartFoot > .byline :global([data-ui-size]) { --control-height: max(44px, 2.75rem); --control-pad-start: 0; --control-pad-end: 0; color: var(--ink-2); }
+  .chartFoot > .byline { --address-inset: 0; --address-outset: 0; --address-ink: var(--ink-2); }
+  .chartFoot > .byline button { min-block-size: max(44px, 2.75rem); }
   /* The move and holder's line read under the chart here, so the price row's copies step aside and it keeps one line. */
   .marketChart > .marketPriceRow .priceChange, .marketChart > .marketPriceRow .holderLine { display: none; }
   .layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; grid-template-areas: "market" "details"; }
@@ -770,8 +771,7 @@
 .terminalHeader .marketStats .stats > div { grid-column: auto; padding: 0; }
 .headerStats .stats dt { white-space: nowrap; }
 .headerStats .stats dd { font-size: .875rem; margin-top: .125rem; }
-.headerMetadata { --copy-hover: var(--ink); grid-area: metadata; display: flex; flex-wrap: wrap; align-items: center; column-gap: .5rem; font-size: .75rem; color: var(--muted); }
-.headerMetadata :global([data-ui-size]) { --control-height: 2rem; --control-pad-start: 0; --control-pad-end: 0; }
+.headerMetadata { --copy-hover: var(--ink); --address-inset: 0; --address-outset: 0; grid-area: metadata; display: flex; flex-wrap: wrap; align-items: center; column-gap: .5rem; font-size: .75rem; color: var(--muted); }
 .headerMetadata :global([data-copy-value]) { font-size: inherit; }
 .headerMetadata :global([data-copy-value]) { align-items: center; }
 .createdDate { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
@@ -884,7 +884,7 @@
  */
 .tapeRow { min-block-size: 3rem; padding-inline: var(--row-inset); font-size: .9375rem; border-radius: var(--rd-m); }
 .tapeRow .rank { font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.tapeRow .holderCopy { flex: none; margin-inline-start: -.25rem; }
+[data-blast-ui] .tapeRow .holderCopy { margin-inline-start: -.25rem; }
 .tapeRow .who button:not(.walletTags) > span:first-child { order: 1; flex: none; color: var(--ink-2); }
 .tapeRow .who { min-inline-size: 0; display: flex; align-items: center; gap: .5rem; }
 /* Keep long figures inside their columns. */
@@ -1112,11 +1112,7 @@
   .mobilePosition button [data-dir="up"] { color: var(--up); }
   .mobilePosition button [data-dir="down"] { color: var(--down); }
   .holderGrid .extraDetails { display: none; }
-  .holderGrid .who :global([data-ui-size]) {
-    --control-pad-start: .25rem;
-    --control-pad-end: .25rem;
-    margin-inline: 0;
-  }
+  .holderGrid .who { --address-inset: .25rem; --address-outset: 0; }
   .holderGrid .holderThesis { padding: .25rem .25rem 1rem; }
 }
 @container coin-activity (width < 21rem) {
@@ -1262,13 +1258,6 @@
   .page[data-coin-page] .terminalHeader .headerMetadata { align-self: center; justify-content: start; min-block-size: 0; }
   .page[data-coin-page] .terminalHeader .headerMetadata .creator { min-inline-size: 0; white-space: nowrap; }
   .page[data-coin-page] .stage { order: -2; }
-  @media (pointer: fine) {
-    .page[data-coin-page] .terminalHeader .headerMetadata :global([data-ui-size]) { --control-height: 1.75rem; }
-    .page[data-coin-page] .terminalHeader .headerMetadata button { min-block-size: 1.75rem; }
-    .page[data-coin-page] .terminalHeader .headerMetadata .projectLink {
-      inline-size: 1.75rem; block-size: 1.75rem; min-inline-size: 1.75rem; min-block-size: 1.75rem;
-    }
-  }
   .page[data-coin-page] .headerPrice { grid-area: price; display: flex; align-items: center; margin: .25rem 0 0; }
   .page[data-coin-page] .headerPrice .marketPriceRow { inline-size: 100%; }
   .page[data-coin-page] .headerPrice .marketPrice {
@@ -1655,30 +1644,18 @@
 .projectActions { display: inline-flex; align-items: center; gap: .5rem; }
 .projectActions:empty { display: none; }
 .projectActions :global([data-feel-follow]) { min-inline-size: 5.5rem; }
-.page[data-coin-page] .headerMetadata .addresses button {
-  --control-pad-start: .25rem;
-  --control-pad-end: .25rem;
-}
 .details > button { align-self: flex-start; }
-.addresses { column-gap: 1rem; }
+.addresses { column-gap: 1rem; --address-inset: .25rem; --address-outset: 0; --address-ink: var(--ink-2); }
 .addresses .creator { max-inline-size: 100%; flex-wrap: nowrap; gap: .25rem; }
-.page[data-coin-page] .addresses button {
-  --control-pad-start: var(--row-inset);
-  --control-pad-end: var(--row-inset);
-  color: var(--ink-2);
-  white-space: nowrap;
-  margin-inline: 0;
-}
 .marketStats dt [data-copy-value] { margin-block: -.25rem; }
 .addresses button > span:last-child { order: -1; }
 .coinActions { gap: .5rem; margin-inline-start: auto; flex-wrap: wrap; }
 .coinActions:empty, .addresses:empty { display: none; }
 .coinActions :global([data-feel-follow]) { min-inline-size: 6rem; }
 @media (hover: hover) and (pointer: fine) {
-  .addresses button:hover, .coinActions .projectLink:hover { color: var(--ink); }
+  .coinActions .projectLink:hover { color: var(--ink); }
 }
-.addresses button:active, .coinActions .projectLink:active { color: var(--pink-text); }
-.page[data-coin-page] .headerMetadata .projectLink { min-inline-size: 2rem; min-block-size: 2rem; }
+.coinActions .projectLink:active { color: var(--pink-text); }
 @media (pointer: coarse), (max-width: 760px) {
   .coinActions :global([data-feel-follow]) { height: 2.75rem; }
   .page[data-coin-page] .headerMetadata .projectLink { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
@@ -1718,7 +1695,8 @@
   }
   .page[data-coin-page] .headerMetadata .stage { display: none; }
   .headerMetadata .addresses { justify-content: space-between; inline-size: 100%; gap: 0 .5rem; }
-  .headerMetadata .addresses button, .page[data-coin-page] .headerMetadata .projectLink { color: var(--ink); }
+  .headerMetadata .addresses { --address-ink: var(--ink); }
+  .page[data-coin-page] .headerMetadata .projectLink { color: var(--ink); }
   .headerMetadata .coinActions { inline-size: 100%; margin-inline-start: -.75rem; flex: 1 1 100%; }
   .headerMetadata .coinActions .projectLink svg { width: 1.125rem; height: 1.125rem; }
   .headerMetadata .coinActions :global([data-feel-follow]) { margin-inline-start: auto; }
@@ -1970,7 +1948,7 @@
 }
 @container coin-activity (width < 21rem) {
   .holderGrid .who[data-tagged] { gap: 0; }
-  .holderGrid .who[data-tagged] :global([data-ui-size]) { --control-pad-end: 0; }
+  .holderGrid .who[data-tagged] .walletTags { margin-inline-start: -.25rem; }
   .holderGrid .holderName { gap: .25rem; }
 }
 .vested { display: inline-flex; gap: .125rem; align-items: center; flex: none; color: var(--ink-2); font-size: .75rem; }
@@ -2018,8 +1996,8 @@
  * line and the glyph trails them.
  */
 .legend > div { min-block-size: 2rem; }
-.legend dt [data-ui-button] { margin-inline-start: calc(-1 * var(--row-inset)); }
-.legend dt [data-ui-button] > span[aria-hidden="true"] { order: 1; }
+.legend dt { --address-outset: calc(-1 * var(--row-inset)) 0; }
+.legend dt button > span[aria-hidden="true"] { order: 1; }
 @media (pointer: coarse), (max-width: 760px) {
   .legend > div { min-block-size: 2.75rem; }
 }
@@ -2124,7 +2102,8 @@
   @media (max-width: 359px) {
     .page[data-coin-page] .chartActions .headerMetadata,
     .chartActions .headerMetadata .projectActions { column-gap: .25rem; }
-    .page[data-coin-page] .chartActions .addresses button { --control-pad-start: 0; --control-pad-end: 0; min-inline-size: 2.75rem; }
+    .chartActions .addresses { --address-inset: 0; }
+    .page[data-coin-page] .chartActions .addresses button { min-inline-size: 2.75rem; }
   }
   .chartActions .headerMetadata button { min-block-size: 44px; }
   .chartActions .headerMetadata .coinAddress { max-inline-size: 100%; }

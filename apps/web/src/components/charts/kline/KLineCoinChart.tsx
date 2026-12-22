@@ -10,7 +10,7 @@ import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
 import { MINUS } from "@blast/core/web/format.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
@@ -895,9 +895,9 @@ function LatestButton({ away, priceRange, onLatest }: Readonly<{ away: Signal<nu
   const axis = priceAxis ?? timeAxis;
   if (axis === null) return null;
   return <div className={styles.latest} {...dyn({ insetInlineEnd: axis + 8 })}>
-    <Button variant="ink" size="sm" onClick={onLatest} aria-label={priceAxis === null ? "Back to the newest bar" : "Reset chart view"}>
+    <KitButton variant="ink" size="xs" onClick={onLatest} aria-label={priceAxis === null ? "Back to the newest bar" : "Reset chart view"}>
       {priceAxis === null ? "Latest" : "Reset"}
-    </Button>
+    </KitButton>
   </div>;
 }
 

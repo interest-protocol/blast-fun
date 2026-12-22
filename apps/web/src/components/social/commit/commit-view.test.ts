@@ -256,7 +256,7 @@ test("§11: each lifecycle's line is the reference's words", () => {
 
 test("§11: the footer link is quiet beside a primary action and a full-width button alone — the gate's rule", () => {
   // Driven in the acceptance gate: a pending sale renders `a.sheet-link` next
-  // to "Notify me", every other state `a.btn.btn-line.btn-lg.btn-block`.
+  // to "Notify me", every other state a full-width line button.
   // `FEATURE-MAP-R3.md` §11 and `R3-DELTA.md` §11 both state the reverse; the
   // gate wins (OA-23) and the conflict is in the ticket's record.
   assert.equal(saleFooterLinkStyle("pending"), "quiet");
