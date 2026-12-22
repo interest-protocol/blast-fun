@@ -1089,6 +1089,23 @@ The coin after an amount as its 16px logo: the coin's own icon, a known quote's 
 | `coin-bond-estimate` | Trade preview | both |
 | `coin-bond-filled` | Filled | both |
 
+### BoostForm
+
+[blocks/coin/BoostForm.tsx](blocks/coin/BoostForm.tsx) · examples [blocks/coin/BoostForm.example.tsx](blocks/coin/BoostForm.example.tsx) · `/dev/ui#blocks/coin/BoostForm`
+
+Paying for a coin's boost on Trending (`contracts/promotions.ts`).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `boost-form` | A new boost | both |
+| `boost-form-more` | Boosted already: add a day | both |
+| `boost-form-signed-out` | Signed out | both |
+| `boost-form-paying` | Waiting for the wallet | both |
+| `boost-form-short` | Not enough SUI | both |
+| `boost-form-unconfirmed` | Paid, but the answer never came: only checks, never pays again | both |
+| `boost-form-closed` | Someone else paid for the next day first | both |
+| `boost-form-paid` | Paid | both |
+
 ### ChartIndicatorsMenu
 
 [blocks/coin/ChartIndicatorsMenu.tsx](blocks/coin/ChartIndicatorsMenu.tsx) · examples [blocks/coin/ChartIndicatorsMenu.example.tsx](blocks/coin/ChartIndicatorsMenu.example.tsx) · `/dev/ui#blocks/coin/ChartIndicatorsMenu`
@@ -1218,22 +1235,6 @@ Reserve the market and execution columns without a quote, account or action.
 | `coin-project-links` | Project links | both |
 | `coin-project-links-share` | Project links with share card and short link | both |
 
-### CoinNameControl
-
-[blocks/coin/CoinNameControl.tsx](blocks/coin/CoinNameControl.tsx) · examples [blocks/coin/CoinNameControl.example.tsx](blocks/coin/CoinNameControl.example.tsx) · `/dev/ui#blocks/coin/CoinNameControl`
-
-A coin's names beside its creator (`contracts/coin-names.ts`): the button that buys one (a coin can hold many), and the name that stands for the coin, its link copied in one press.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `coin-name-control` | Coin without a name: Get a name | both |
-| `coin-name-control-open` | Get a name, open | both |
-| `coin-name-control-pending` | Reading the coin's name | both |
-| `coin-name-control-named` | Coin with a name: get another, or copy its link | both |
-| `coin-name-control-long` | Coin whose shortest name is the longest allowed | both |
-| `coin-name-control-closed` | Names closed: only the link | both |
-| `coin-name-demo-nogas` | NOGAS: try the whole purchase (nothing is paid) | both |
-
 ### CoinNameForm
 
 [blocks/coin/CoinNameForm.tsx](blocks/coin/CoinNameForm.tsx) · examples [blocks/coin/CoinNameForm.example.tsx](blocks/coin/CoinNameForm.example.tsx) · `/dev/ui#blocks/coin/CoinNameForm`
@@ -1268,6 +1269,26 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | `coin-reading` | Cost still being read | both |
 | `coin-rereading` | Balance read again after a trade | both |
 | `coin-wallets` | Held across two wallets | both |
+
+### CoinPromotions
+
+[blocks/coin/CoinPromotions.tsx](blocks/coin/CoinPromotions.tsx) · examples [blocks/coin/CoinPromotions.example.tsx](blocks/coin/CoinPromotions.example.tsx) · `/dev/ui#blocks/coin/CoinPromotions`
+
+A coin page's Promote card: everything money buys for a coin, open to anyone.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-promotions` | Nothing bought yet | both |
+| `coin-promotions-live` | Boosted, with a name: both can be paid for again | both |
+| `coin-promotions-ahead` | Boosted, and the next day is paid for too | both |
+| `coin-promotions-full` | All four spots are taken by other coins | both |
+| `coin-promotions-confirming` | The reader paid, and the answer is not in yet | both |
+| `coin-promotions-pending` | Reading both | both |
+| `coin-promotions-boost-only` | A coin that can't have a name | both |
+| `coin-promotions-name-only` | Boosts closed | both |
+| `coin-promotions-boost-open` | Boost, open | both |
+| `coin-promotions-name-open` | Get a name, open | both |
+| `coin-name-demo-nogas` | NOGAS: try the whole name purchase (nothing is paid) | both |
 
 ### CoinQuote
 
@@ -1630,6 +1651,31 @@ The market cap stays in USD.
 | `coin-currency-toolbar` | On the desktop chart toolbar (36 px) | desktop |
 | `coin-no-rate` | USD unavailable | both |
 
+### PromoteLink
+
+[blocks/coin/PromoteLink.tsx](blocks/coin/PromoteLink.tsx) · examples [blocks/coin/PromoteLink.example.tsx](blocks/coin/PromoteLink.example.tsx) · `/dev/ui#blocks/coin/PromoteLink`
+
+In a coin's header: the way down to the page's Promote card (`CoinPromotions`), and the coin's own short link, copied in one press.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `promote-link` | Coin without a name | both |
+| `promote-link-named` | Coin with a name: copy its link | both |
+| `promote-link-long` | Coin whose shortest name is the longest allowed | both |
+
+### PurchaseStatus
+
+[blocks/coin/PurchaseStatus.tsx](blocks/coin/PurchaseStatus.tsx) · examples [blocks/coin/PurchaseStatus.example.tsx](blocks/coin/PurchaseStatus.example.tsx) · `/dev/ui#blocks/coin/PurchaseStatus`
+
+The one line under what is being bought (`CoinNameForm`, `BoostForm`), its height held for two lines.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `purchase-status` | Good to go | both |
+| `purchase-status-fix` | Something for the buyer to fix | both |
+| `purchase-status-failed` | Failed, with its code | both |
+| `purchase-status-paid` | Paid | both |
+
 ### SellBurnTag
 
 [blocks/coin/SellBurnTag.tsx](blocks/coin/SellBurnTag.tsx) · examples [blocks/coin/SellBurnTag.example.tsx](blocks/coin/SellBurnTag.example.tsx) · `/dev/ui#blocks/coin/SellBurnTag`
@@ -1843,11 +1889,11 @@ Independent filters for coins in this wallet and recent buys by followed traders
 
 [blocks/home/PaidMark.tsx](blocks/home/PaidMark.tsx) · examples [blocks/home/PaidMark.example.tsx](blocks/home/PaidMark.example.tsx) · `/dev/ui#blocks/home/PaidMark`
 
-A sibling of the stretched link.
+The tag on a boosted coin, a sibling of the stretched link.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `paid-mark` | Tap Paid to explain the placement | both |
+| `paid-mark` | Tap Boosted to explain the placement | both |
 | `paid-trending-desktop` | Trending with a paid second place and an expired third place | desktop |
 | `paid-trending-phone` | Trending with a paid second place and an expired third place | phone |
 

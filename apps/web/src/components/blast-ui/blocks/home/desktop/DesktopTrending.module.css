@@ -120,6 +120,12 @@
   .inlineHolders:not(:empty) { display: inline-flex; }
 }
 
+/* A boosted coin's second line: the ticker, its age while there is room, then the tag, at the height of every other row. */
+.coinSub:has(.beside) { display: flex; align-items: center; gap: .5rem; }
+.identity.beside { min-inline-size: 0; block-size: 1lh; overflow: hidden; text-overflow: ellipsis; white-space: normal; }
+.beside + button { margin-block: -.25rem; }
+.beside + button:focus-visible { outline-offset: -.25rem; }
+
 @container (max-width: 640px) {
   .inlineRecentVolume { display: block; min-inline-size: 0; }
 }

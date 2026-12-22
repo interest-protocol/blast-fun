@@ -33,12 +33,12 @@ export function useTrendingPosition(key: string, fallback: number | undefined) {
   return { rank, paid: paid && rank !== 1 };
 }
 
-/** A sibling of the stretched link. Tapping Paid explains the mark without navigating. */
+/** The tag on a boosted coin, a sibling of the stretched link. Tapping it explains the mark without navigating. */
 export function PaidMark() {
   return <KitPopover>
-    <KitPopoverTrigger aria-label="Paid" className={styles.mark}>
-      Paid
+    <KitPopoverTrigger aria-label="Boosted" className={styles.mark}>
+      Boosted
     </KitPopoverTrigger>
-    <KitPopoverNote align="start">Someone paid to promote this coin on Trending. First place is always earned.</KitPopoverNote>
+    <KitPopoverNote align="start">Someone paid to boost this coin on Trending. First place is always earned.</KitPopoverNote>
   </KitPopover>;
 }

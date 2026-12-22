@@ -91,7 +91,7 @@ read cache, and the edge shares it like any public social read.
 
 - A coin page opened by its normal key makes no server-side name read. With
   `NEXT_PUBLIC_BLAST_COIN_NAMES=1` the browser makes one edge-cached read per
-  page view to show the name or the Get a name button.
+  page view, for the name in the header and the Promote card's row.
 - A `/coin/<name>` link costs one cached read while the page renders (shared by
   the metadata and the page). With the flag off, a non-key path is a plain 404.
 - The availability check runs 400 ms after the buyer stops typing.

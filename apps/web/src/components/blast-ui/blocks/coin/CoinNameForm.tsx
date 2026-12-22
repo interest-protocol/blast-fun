@@ -5,15 +5,12 @@ import { KitButton } from "../../kit/KitButton.tsx";
 import { FieldGroup, TextField } from "../../kit/FormFields.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
 import { Disclosure } from "../../Disclosure.tsx";
-import { DiagnosticText } from "../../DiagnosticText.tsx";
-import { AlertCircleIcon, CheckIcon } from "../../Icons.tsx";
-import styles from "./CoinNameForm.module.css";
+import { PurchaseStatus, type PurchaseStatusLine } from "./PurchaseStatus.tsx";
+import styles from "./purchase-form.module.css";
 import { COIN_NAME_RULES_URL } from "./coin-name-text.ts";
 
 /** `unchecked`: the check failed, so Pay stays on and the server checks the name when paying. */
 export type CoinNameAvailability = "checking" | "available" | "taken" | "unchecked" | null;
-
-type Status = Readonly<{ tone: "ink" | "warn" | "down" | "up"; text: string }>;
 
 /**
  * Buying a coin's name (`contracts/coin-names.ts`). First the name itself, large,
@@ -64,7 +61,7 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
           onChange={(event) => onName(event.currentTarget.value.toLowerCase().replace(/[^a-z0-9]/g, ""))} />
       </span>
     </FieldGroup>
-    <StatusLine id={`${id}-status`} input={input} status={status} />
+    <PurchaseStatus id={`${id}-status`} input={input} status={status} />
     <p className={styles.money}>{bought
       ? "Free for anyone to buy after it ends."
       : `For ${length}. Blast pays the network fee.`}</p>
@@ -91,7 +88,7 @@ function actionLabel({ bought, busy, step, checking, signedIn, price }: Readonly
 
 function statusOf({ problem, availability, error, bought }: Readonly<{
   problem: string; availability: CoinNameAvailability; error: string; bought: Readonly<{ until: string }> | null;
-}>): Status | null {
+}>): PurchaseStatusLine | null {
   if (bought) return { tone: "up", text: `Yours until ${bought.until}.` };
   if (error) return { tone: "down", text: error };
   if (problem) return { tone: "warn", text: problem };
@@ -99,15 +96,4 @@ function statusOf({ problem, availability, error, bought }: Readonly<{
   if (availability === "available") return { tone: "ink", text: "Available." };
   if (availability === "unchecked") return { tone: "ink", text: "Couldn’t check this name. Paying checks it first." };
   return null;
-}
-
-/**
- * The one line under the name, its height held for two lines. A to-do is a
- * label for the field, so pressing it puts the cursor back in the name.
- */
-function StatusLine({ id, input, status }: Readonly<{ id: string; input: string; status: Status | null }>) {
-  const icon = status?.tone === "warn" || status?.tone === "down" ? <AlertCircleIcon /> : status?.tone === "up" ? <CheckIcon /> : null;
-  const body = status ? <>{icon}<span>{status.tone === "down" ? <DiagnosticText message={status.text} /> : status.text}</span></> : null;
-  if (status?.tone === "warn") return <label id={id} htmlFor={input} role="status" className={styles.status} data-tone="warn">{body}</label>;
-  return <p id={id} role="status" className={styles.status} data-tone={status?.tone}>{body}</p>;
 }

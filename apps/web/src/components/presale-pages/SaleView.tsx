@@ -5,7 +5,7 @@ import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
-import { coinPromotionSlot } from "#web/components/social/coin-promotion-slot.tsx";
+import { CoinPromoteLink, LiveCoinPromotions, type PromotedCoin } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { isTestQuoteType } from "#web/lib/test-launches.ts";
@@ -20,7 +20,6 @@ import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
-import { coinNameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
@@ -208,13 +207,13 @@ function SaleIdentityMeta({ detail }: Readonly<{ detail: SocialPresaleDetail }>)
   return <span className={cx("sale-meta")}>
     <SaleCreator creator={detail.creator} />
     <CoinTypeTag coinType={detail.presale.sale_token} />
-    {coinNameSlot(saleNameCoin(detail.presale))}
+    <CoinPromoteLink coin={promotedSale(detail.presale)} />
   </span>;
 }
 
-/** A presale's name is keyed by its presale id, the key its page reads, from the first day of the raise. */
-function saleNameCoin(sale: SocialPresaleDetail["presale"]) {
-  return { key: sale.presale_id, symbol: sale.symbol, coinType: sale.sale_token || undefined, iconUrl: sale.icon_url };
+/** What the Promote card sells for a presale: keyed by its presale id, the key its page reads, from the first day of the raise. */
+function promotedSale(sale: SocialPresaleDetail["presale"]): PromotedCoin {
+  return { key: sale.presale_id, symbol: sale.symbol, coinType: sale.sale_token || undefined, iconUrl: sale.icon_url, quoteType: sale.quote_type, quoteSymbol: sale.quote_symbol };
 }
 
 /** The "…" menu also holds the watchlist action on a compact phone header. */
@@ -362,10 +361,9 @@ function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleD
     <span className={coinStyles.addresses}>
       <SaleCreator coinHeader creator={detail.creator} />
       <span className={coinStyles.coinAddress}><CoinTypeTag inline coinType={sale.sale_token} /></span>
-      {coinNameSlot(saleNameCoin(sale))}
+      <CoinPromoteLink coin={promotedSale(sale)} />
     </span>
     <CoinProjectLinks links={links}>
-      {coinPromotionSlot({ coinKey: sale.presale_id, quoteType: sale.quote_type, quoteSymbol: sale.quote_symbol })}
       {editable ? <>
         <CoverButton details={details} sale={sale} />
         <IconButton aria-haspopup="dialog" aria-label="Edit details" onClick={() => setEditing(true)} size="sm" title="Edit details" hit><PencilIcon /></IconButton>
@@ -1581,6 +1579,7 @@ function TradingSale(props: TradingProps) {
       <div className={coinStyles.details} id="coin-details" tabIndex={-1}>
         {phone && supported && <SaleRewards coinType={sale.sale_token} source={sale} />}
         <PresaleDetails {...props} metadata={details.metadata} />
+        <LiveCoinPromotions coin={promotedSale(sale)} />
       </div>
     </div>
     </CoinPositionProvider>
@@ -1761,6 +1760,7 @@ export function SaleView({
           {position}
           {board}
           {detail.presale.phase === "pending" ? <SaleAccessCard detail={detail} /> : null}
+          <LiveCoinPromotions coin={promotedSale(sale)} />
           <LifecycleBar commit={commit} detail={detail} now={now} />
         </div>
       </div>
