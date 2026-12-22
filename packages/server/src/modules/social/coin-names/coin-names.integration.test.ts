@@ -10,6 +10,7 @@ import { COIN_NAME_DEFAULT_PRICE_UNITS, COIN_NAME_HOLD_MS } from "@blast/core/mo
 import {
   assignCoinName,
   claimCoinName,
+  markCoinNameRefunded,
   readBuyerCoinNames,
   readLiveCoinName,
   readOwnLapsedCoinNames,
@@ -28,6 +29,7 @@ const RIVAL = `0x${"e5".repeat(32)}::x69::X69`;
 const DIGEST = "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3";
 const SECOND_DIGEST = "FsMBsvGs7J1dcVsTnWnwh3iPHaDPF8QnXKvz6E9pADKL";
 const THIRD_DIGEST = "7vQ2mD4rKc9XbTn3WfHs6LpYgJ8uZaEe5RkNdMtBxCw1";
+const FOURTH_DIGEST = "3kLm8pQrStUvWxYz2aBcDeFgHiJ4nNoP5qRsTuVw6XyZ";
 
 /**
  * Coin names over a disposable database, as `blast_web`: first paid wins, one
@@ -154,6 +156,22 @@ test("coin names: anyone can buy one coin several names, and the shortest stands
     await web.query("UPDATE presale_sponsor_reservations SET state = 'executed', effects_status = 'success', gas_used = 1 WHERE id = $1::uuid", [slow]);
     const landed = await again("x69slow");
     assert.ok(landed.status === "paid" && landed.order.order_id === slow);
+    // A paid order whose name is free gets the name, never a refund.
+    const lost = await hold("x69lost", OTHER, paidAt);
+    await web.query(
+      `INSERT INTO presale_sponsor_reservations
+         (id, privy_did, sender, presale_id, intent, pool_reservation_id, tx_bytes, digest, gas_budget, expires_at, pool_deadline, state)
+       VALUES ($1::uuid, 'did:privy:coin-names-test', $2, NULL, 'coin_name', '2', '\\x01'::bytea, $3, 1000, $4, $4, 'submitted')`,
+      [lost, OTHER, FOURTH_DIGEST, paidAt],
+    );
+    await run((orders) => sweepCoinNames(orders, lapsed));
+    const taker = await run((orders) => assignCoinName(orders, { name: "x69lost", coinKey: CURVE, owner: BUYER, days: 30, assignedBy: "0xop", now: lapsed }));
+    await web.query("UPDATE presale_sponsor_reservations SET state = 'executed', effects_status = 'success', gas_used = 1 WHERE id = $1::uuid", [lost]);
+    assert.equal(taker.status, "granted");
+    await run((orders) => revokeCoinName(orders, { id: taker.status === "granted" ? taker.order.order_id : "", reason: "Test", now: lapsed }));
+    const refund = () => run((orders) => markCoinNameRefunded(orders, { id: lost, note: "1 USDC", now: lapsed }));
+    assert.equal(await refund(), null);
+    assert.equal((await readLiveCoinName(reader, { name: "x69lost" }, lapsed))?.coinKey, CURVE);
     // Losing one leaves the others: the next shortest stands for the coin.
     await run((orders) => revokeCoinName(orders, { id: short, reason: "Test", now: paidAt }));
     assert.equal((await readLiveCoinName(reader, { coinKey: CURVE }, paidAt))?.name, "x69army");
