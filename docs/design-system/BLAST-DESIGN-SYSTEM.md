@@ -59,7 +59,7 @@ Jose decided these. Change one only with a new word from Jose, and replace the r
 | A funded presale that ended is a coin: same row, same figures | 2026-11-28 |
 | A coin page looks the same for everyone. The creator's tools are one panel at the bottom | 2026-11-28 |
 | Quick amounts are 25%, 50%, 75% and Max of what you pay with | 2026-12-11 |
-| On a phone, a screen's only list sits straight on the page with no card behind it | 2026-12-22 |
+| On a phone, a screen's only list or form sits straight on the page with no card behind it | 2026-12-22 |
 | Phone controls match on every page and theme: filters, switches, quiet buttons, Swap's fields, the lane pill and the tab bar share one fill, `--home-control`, and one chosen fill, `--home-control-on` | 2026-12-22 |
 | A phone page has one left edge, `--page-gutter`: the coin page's cards, tabs and Buy start on it and only the chart bleeds past it. A sheet's words start where its title and button start | 2026-12-22 |
 | A trade form is open: no box around what you pay or what you get ([below](#trade-ticket-composition)) | 2026-12-22 |
@@ -158,7 +158,7 @@ where it stands now.
   - **Fade cards** are the default for content on the page (2026-12-12).
     The heading and body share one surface with a soft highlight at the top.
     The fill blends into the page below. Use the same treatment on phones
-    and desktop, except for a phone screen's only list. See [Fade cards](#fade-cards).
+    and desktop, except for a phone screen's only list or form. See [Fade cards](#fade-cards).
   - The top bar is a translucent material.
 - **Spacing** is on the 8-point scale (2026-12-09): 4 micro (an icon and its
   label, a track's inset), 8 compact (related controls), 12 inside a component
@@ -445,7 +445,7 @@ inset shadow or pseudo-element, name the change in task it communicates.
 Remove it if spacing alone communicates that change. Controls, selected states,
 focus rings, validation and boundaries of floating surfaces keep their cues.
 
-Launch uses one fade card. Identity leads into configuration with 32px of space.
+Launch uses one fade card; on a phone the form sits on the page. Identity leads into configuration with 32px of space.
 One 1px theme hairline starts the financial review, with 24px before costs and
 at least 16px before the action. The review owns the line in loading, collapsed
 and expanded states. Increase its contrast when requested.

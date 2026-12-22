@@ -52,6 +52,7 @@ function contrast(a: string, b: string): number {
 function reached(selector: string): readonly string[] {
   const all = [...HOME_PALETTES.dark, ...HOME_PALETTES.light];
   const rest = selector.replace(/^(\[data-blast-ui\])+/, "");
+  if (rest === '[data-theme="dark"][data-applied-palette]') return HOME_PALETTES.dark;
   if (rest === "" || rest === "[data-applied-palette]") return all;
   if (rest === '[data-applied-palette]:not([data-applied-palette="blast"])') return all.filter((palette) => palette !== "blast");
   if (!/^(:is\()?\[data-applied-palette="[^\]]+"\](, \[data-applied-palette="[^\]]+"\])*\)?$/.test(rest)) return [];
@@ -64,7 +65,7 @@ function palettes(): Map<string, Map<string, string>> {
   postcss.parse(read("src/components/blast-ui/blast-ui.css")).walkRules((rule) => {
     if (rule.parent?.type !== "root") return;
     for (const selector of rule.selectors) {
-      const weight = selector.split("[data-blast-ui]").length + Number(selector.includes("[data-applied-palette")) + Number(selector.includes(":not("));
+      const weight = selector.split("[data-blast-ui]").length + Number(selector.includes("[data-applied-palette")) + Number(selector.includes(":not(")) + Number(selector.includes("[data-theme="));
       rules.push({ weight, palettes: reached(selector), rule });
     }
   });
@@ -165,6 +166,22 @@ test("in every palette a chosen toolbar button stands out from a resting one, an
     for (const sign of ["--up", "--down"]) {
       const ratio = contrast(colour(values, sign), chosen);
       assert.ok(ratio >= 4.5, `${palette}: ${sign} on ${chosen} is ${ratio.toFixed(2)}:1`);
+    }
+  }
+});
+
+// Invites' Copy and a presale's star were near-black grey in every dark theme, beside controls in the theme's own colour.
+test("in every dark palette a raised button is mixed from the palette, stands on its card and carries its words", () => {
+  const drawn = palettes();
+  for (const palette of HOME_PALETTES.dark) {
+    const values = drawn.get(palette)!;
+    for (const name of ["--c-btn-hi", "--c-btn-lo", "--c-track", "--c-track-hi", "--board-progress-track"]) {
+      assert.doesNotMatch(values.get(name)!, /#/, `${name} is taken from the palette`);
+      const fill = colour(values, name);
+      const surface = colour(values, "--raised");
+      assert.ok(contrast(fill, "#000000") > contrast(surface, "#000000"), `${palette}: ${name} ${fill} is lighter than the surface under it, ${surface}`);
+      const ratio = contrast(colour(values, "--ink"), fill);
+      assert.ok(ratio >= 4.5, `${palette}: --ink on ${name} ${fill} is ${ratio.toFixed(2)}:1`);
     }
   }
 });
