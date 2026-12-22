@@ -22,7 +22,7 @@ test("only a ⚡ that signs waits for the signing wallet", () => {
   assert.match(signing, /data-unavailable="true"/);
   assert.match(signing, /data-wallet-pending="true"/);
   assert.match(signing, /aria-describedby="wallet-wait"/);
-  assert.match(signing, /title="Loading your Blast wallet"/);
+  assert.match(signing, /title="Loading your Blast wallet\. Quick buy 2 SUI of Cat"/);
   const join = render(false);
   assert.doesNotMatch(join, /data-unavailable|aria-describedby/);
   assert.match(join, /title="Quick buy 2 SUI of Cat"/);
@@ -81,7 +81,7 @@ test("a desktop ⚡ describes its Shift line and never falls back to the browser
   host.remove();
 });
 
-test("every Buy writes a short amount and the coin's mark on one line, and still says the exact buy", () => {
+test("every Buy writes a short amount and the coin's mark, and still says the exact buy", () => {
   for (const form of ["desktop", "phone", "phone-post", "phone-card"] as const) {
     for (const [amount, words] of [["0.01", "Buy with"], ["25", "Buy 25"], ["123456789.123456", "Buy 123M"]] as const) {
       const label = `Quick buy ${amount} USDC of Cat`;
@@ -91,6 +91,10 @@ test("every Buy writes a short amount and the coin's mark on one line, and still
       assert.ok(html.includes(`aria-label="${label}"`));
     }
   }
+  // When another coin pays, "Buy with" the preset's coin would be false.
+  const routed = renderToStaticMarkup(<QuickBuy amount="0.01" coin="SUI" form="phone" label="Quick buy 0.01 SUI of Cat, paid with another coin." routed />);
+  assert.equal(routed.replace(/<[^>]+>/g, "").trim(), "Buy");
+  assert.doesNotMatch(routed, /<img/);
   const unset = renderToStaticMarkup(<QuickBuy amount="" coin="SUI" disabled form="desktop" label="Quick buy: set an amount first" />);
   assert.equal(unset.replace(/<[^>]+>/g, ""), "Buy");
   assert.doesNotMatch(unset, /<img/);

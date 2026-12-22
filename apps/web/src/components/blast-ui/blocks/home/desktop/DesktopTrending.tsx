@@ -338,7 +338,7 @@ function TrendingQuickBuy({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
   if (!quickBuy) return null;
   return (
     <span className={clsx(styles.buyDock, styles.paired)} data-sell={quickSell ? "" : undefined}>
-      <QuickBuy amount={quickBuy.amount ?? ""} coin={quickBuy.coin} busy={row.busy ?? false} disabled={!quickBuy.amount || (!quickBuy.enough && !quickBuy.routes)} form="desktop"
+      <QuickBuy amount={quickBuy.amount ?? ""} coin={quickBuy.coin} routed={!quickBuy.enough && quickBuy.routes} busy={row.busy ?? false} disabled={!quickBuy.amount || (!quickBuy.enough && !quickBuy.routes)} form="desktop"
         label={quickBuyLabel(quickBuy, coin.name)} onClick={(event) => onQuickBuy(coin, event.shiftKey)} signs={quickBuy.signs} presale={Boolean(coin.presale)}
         tip={quickBuyTip(quickBuy, true)} />
       {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}

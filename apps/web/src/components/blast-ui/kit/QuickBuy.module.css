@@ -9,15 +9,18 @@
   flex: 0 0 auto;
 }
 
-/* As wide as the longest amount ("Buy 99.9K"), so a preset never changes the button's size or its line. */
 .words {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  min-inline-size: 6.5em;
   white-space: nowrap;
 }
+
+/* As wide as the longest words ("Buy 99.9M", 5.2em), the mark and the desktop's bolt, so no preset changes the button's size or line. */
+.in:where(:has(> .words)),
+.card .words { min-inline-size: calc(5.2em + 1.125rem); }
+.in:where([data-form="desktop"]:has(> .words)) { min-inline-size: calc(5.2em + 2.25rem); }
 
 .mark {
   flex: 0 0 auto;

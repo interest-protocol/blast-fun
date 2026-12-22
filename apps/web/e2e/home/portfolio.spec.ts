@@ -583,12 +583,15 @@ test("desktop: a busy Buy and an unaffordable Buy keep their face beside Sell", 
     await page.keyboard.press("Enter");
     await assertEventually(async () => (await buy.textContent()) === words, "preset on the buy button");
   };
+  const size = () => buy.evaluate((button: HTMLElement) => [button.offsetWidth, button.offsetHeight].join("x"));
   // Unaffordable: the amount is more SUI than the wallet holds.
   await setAmount("999999999", "Buy 999M");
+  const widest = await size();
   await card.hover({ position: { x: 12, y: 12 } });
   await assertEventually(async () => (await buy.getAttribute("data-unavailable")) === "true", "the Buy reads as unaffordable");
   await steadyBuy(page, buy, "an unaffordable Buy");
   await setAmount("0.01", "Buy with");
+  assert.equal(await size(), widest, "no preset changes the button's size");
 
   // Busy: the wallet holds the signature, so the Buy stays in flight.
   await card.hover({ position: { x: 12, y: 12 } });

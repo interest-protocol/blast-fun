@@ -89,7 +89,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
 
   const sell = useCardSell(coin.name, quickSell, pinned);
   const bolt = quickBuy ? (
-    <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough && !quickBuy.routes} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} presale={Boolean(coin.presale)} onIntent={quickBuy.onIntent}
+    <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} routed={!quickBuy.enough && quickBuy.routes} disabled={!quickBuy.enough && !quickBuy.routes} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} presale={Boolean(coin.presale)} onIntent={quickBuy.onIntent}
       onClick={() => {
         if (!busy) onQuickBuy(coin);
       }} />

@@ -77,7 +77,7 @@ export type DesktopPortfolioCoin = Readonly<{
    * funds). `amount` and `coin` put what it spends on the button, as the board does ("⚡ Buy 5 SUI").
    * Left out for the wallet's own SUI and USDC: they are cash, so that row swaps instead.
    */
-  buy?: Readonly<{ label: string; amount?: string; coin?: PayCoin; busy?: boolean; disabled?: boolean; signs?: boolean; tip?: QuickBuyTip }>;
+  buy?: Readonly<{ label: string; amount?: string; coin?: PayCoin; routed?: boolean; busy?: boolean; disabled?: boolean; signs?: boolean; tip?: QuickBuyTip }>;
   sellBusy?: boolean;
   sellOut?: PayCoin;
   sellDisabled?: boolean;
@@ -527,7 +527,7 @@ function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioC
   return (
     <span className={clsx("pf-a", tradeStyles.portfolio)}>
       <PortfolioSell busy={coin.sellBusy} disabled={coin.sellDisabled} name={coin.name} onSell={(pct) => portfolio.onSell(coin.key, pct)} slippagePct={portfolio.sellSlippagePct} out={coin.sellOut} />
-      <QuickBuy amount={buy.amount} busy={buy.busy} coin={buy.coin} disabled={buy.disabled} form="desktop" label={buy.label}
+      <QuickBuy amount={buy.amount} busy={buy.busy} coin={buy.coin} routed={buy.routed} disabled={buy.disabled} form="desktop" label={buy.label}
         onClick={() => portfolio.onBuy(coin.key)} signs={buy.signs} tip={buy.tip} />
     </span>
   );

@@ -25,12 +25,14 @@ export type QuickBuyProps = Readonly<{
    */
   form: "phone-card" | "phone" | "phone-post" | "desktop";
   /**
-   * The exact amount one tap spends ("0.01"). The button writes it short ("Buy 1.2K"), and only the coin below 1
+   * The exact amount one tap spends ("0.01"). The button writes it short ("Buy 1.2K"), and below 1 only the coin
    * ("Buy with" and its mark). Omit for the Posts tab's "Buy" button (`hp-qb`).
    */
   amount?: string;
-  /** The coin it pays with, shown as its mark. */
+  /** The coin the amount is in, shown as its mark. */
   coin?: PayCoin;
+  /** The wallet is short of `coin` and another coin may pay, so below 1 the button says only "Buy". */
+  routed?: boolean;
   /** What the tap does, with the exact amount and coin, e.g. "Quick buy 10 SUI of Paper Moon". */
   label: string;
   /** A buy in flight: the content hides and the spinner turns. Further taps should be ignored. */
@@ -63,7 +65,7 @@ const AMOUNT_BUTTON_VARIANTS = {
  * The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its press a CSS
  * `:active` scale. Phone cards keep their size while LoadingIndicator covers the amount.
  */
-export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, presale = false, tip, belowQuote, onClick, onIntent }: QuickBuyProps) {
+export function QuickBuy({ form, amount, coin, label, busy = false, disabled, routed = false, signs = false, presale = false, tip, belowQuote, onClick, onIntent }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
   const warm = wait || disabled || busy ? undefined : onIntent;
   useEffect(() => signs && warm ? idleCode(warm) : undefined, [signs, warm]);
@@ -79,8 +81,8 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, si
       title={title}
       type="button"
     >
-      {form === "phone-card" ? <CardAmount amount={amount} coin={coin} busy={busy} presale={presale} /> : <>
-        <QuickBuyContent amount={amount} coin={coin} form={form} />
+      {form === "phone-card" ? <CardAmount amount={amount} coin={coin} routed={routed} busy={busy} presale={presale} /> : <>
+        <QuickBuyContent amount={amount} coin={coin} routed={routed} form={form} />
         <Spinner />
       </>}
     </ActionButton>
@@ -93,38 +95,40 @@ function quickBuyClass(form: QuickBuyProps["form"], amount: string | undefined) 
   return form === "phone-card" ? clsx(variant, styles.card) : clsx(kitSlots.quickBuy, variant, styles.button);
 }
 
-/** Desktop uses a styled tip. Phone keeps the title. Both announce the wallet wait first. */
+/** Desktop uses a styled tip. Phone keeps the title. Both say the wallet wait first, then what the press spends. */
 function useQuickBuyTip(form: QuickBuyProps["form"], label: string, tip: QuickBuyTip | undefined, wait: ReturnType<typeof useQuickBuyWait>) {
   const hintId = useId();
-  if (form !== "desktop") return { title: wait?.text ?? label, description: wait?.id };
-  const shown: QuickBuyTip = wait ? { say: wait.text } : tip ?? { say: label };
+  if (form !== "desktop") return { title: wait ? `${wait.text}. ${label}` : label, description: wait?.id };
+  const spends: QuickBuyTip = tip ?? { say: label };
+  const shown: QuickBuyTip = wait ? { say: wait.text, hint: spends.say } : spends;
   const hint = shown.hint ? <span hidden id={hintId}>{shown.hint}</span> : null;
   return { shown, hint, description: wait?.id ?? (hint ? hintId : undefined) };
 }
 
-function CardAmount({ amount, coin, busy, presale }: Pick<QuickBuyProps, "amount" | "coin" | "busy" | "presale">) {
+function CardAmount({ amount, coin, routed, busy, presale }: Pick<QuickBuyProps, "amount" | "coin" | "routed" | "busy" | "presale">) {
   return <span><LoadingIndicator label={presale ? "Opening presale" : "Buying"} loading={busy}>
-    <BuyWords amount={amount} coin={coin} />
+    <BuyWords amount={amount} coin={coin} routed={routed} />
   </LoadingIndicator></span>;
 }
 
-function QuickBuyContent({ amount, coin, form }: Pick<QuickBuyProps, "amount" | "coin" | "form">) {
+function QuickBuyContent({ amount, coin, routed, form }: Pick<QuickBuyProps, "amount" | "coin" | "routed" | "form">) {
   const desktop = form === "desktop";
 
   return (
     <span className={styles.in} data-form={desktop ? "desktop" : "phone"}>
       {amount === undefined ? <>{desktop ? <Bolt /> : <PostBolt />}Buy</> : <>
         {desktop ? <Bolt /> : null}
-        <BuyWords amount={amount} coin={coin} />
+        <BuyWords amount={amount} coin={coin} routed={routed} />
       </>}
     </span>
   );
 }
 
-/** "Buy 25" or, below 1, "Buy with", then the pay coin's mark: one line at one size, whatever the amount (Jose, 2026-12-22). */
-function BuyWords({ amount, coin }: Pick<QuickBuyProps, "amount" | "coin">) {
-  const pay = amount ? coin : undefined;
+/** "Buy 25" or, below 1, "Buy with", then the coin's mark: one line at one size, whatever the amount (Jose, 2026-12-22). */
+function BuyWords({ amount, coin, routed }: Pick<QuickBuyProps, "amount" | "coin" | "routed">) {
   const short = amount ? buyAmountText(amount) : null;
+  // Another coin may pay, so without a figure the mark would name the wrong one.
+  const pay = amount && (short || !routed) ? coin : undefined;
   const words = short ?? (pay ? "with" : "");
   return (
     <span className={styles.words}>

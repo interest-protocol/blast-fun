@@ -267,7 +267,7 @@
 }
 [data-phone-home] .wrap .actions {
   position:absolute; bottom:0; right:.25rem; padding:0; z-index:2;
-  grid-template-columns: minmax(44px, 3.9375rem) minmax(4.5rem, auto);
+  grid-template-columns: minmax(44px, 3.9375rem) auto;
 }
 [data-phone-home] .wrap .row .tile {
   zoom:1; width:2.5rem; height:2.5rem; justify-content:center; align-items:center;
@@ -285,7 +285,7 @@
 [data-phone-home] .wrap .row :global(.k-row-main):has(.copy):not(:has([data-press])) { margin-inline-end:var(--trade-width); }
 @container phone-coin (width < 21rem) {
   [data-phone-home] .wrap .actions,
-  [data-phone-home] .wrap .row { --trade-width:7.5rem; }
+  [data-phone-home] .wrap .row { --trade-width:8.25rem; }
 }
 @container phone-coin (width < 24rem) {
   /* Keep the symbol, Copy and Paid in place before and after wallet verification. */
@@ -312,7 +312,7 @@
 [data-density="focus"] .wrap .actions { bottom:0; }
 [data-density="focus"] .wrap .row .figures:global(.lr-end) { top:.0625rem; }
 @container phone-coin (width < 21rem) {
-  [data-phone-home] .wrap .actions { grid-template-columns:44px minmax(4rem,auto); }
+  [data-phone-home] .wrap .actions { grid-template-columns:44px auto; }
   [data-phone-home] .wrap .row :global(.k-row-main) { margin-inline-end:6rem; }
 }
 [data-phone-home] .row .copy svg { width:.8125rem; height:.8125rem; }

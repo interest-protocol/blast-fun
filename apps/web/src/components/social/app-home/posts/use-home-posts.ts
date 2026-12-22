@@ -240,7 +240,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
         busy: buys.busy.has(homeCoinKey(coin.row)),
         signs: buy.pill.signs,
         tip: quickBuyTip(buy.pill, true),
-        ...(buy.pill.amount ? { amount: buy.pill.amount, coin: buy.pill.coin } : {}),
+        ...(buy.pill.amount ? { amount: buy.pill.amount, coin: buy.pill.coin, routed: !buy.pill.enough && buy.pill.routes } : {}),
       } : null,
     };
     return { live, view };

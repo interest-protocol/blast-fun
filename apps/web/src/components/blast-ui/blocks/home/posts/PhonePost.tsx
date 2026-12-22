@@ -35,7 +35,7 @@ export function PhonePost({ post, handlers }: Readonly<{ post: PostView; handler
       actions={<PhoneActions handlers={handlers} post={post} />}
       buy={post.quickBuy ? <>
         {sell}
-        <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="phone-post"
+        <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} routed={post.quickBuy.routed} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="phone-post"
           label={post.quickBuy.label} onClick={() => handlers.onBuy(post.id)} signs={post.quickBuy.signs} />
       </> : null}
       after={post.open && post.replies ? <PostRepliesRegion form="phone" handlers={handlers} id={post.id} replies={post.replies} /> : null}

@@ -125,11 +125,13 @@
 }
 
 @container quick-trade-row (width < 16rem) {
-  .row [data-form="desktop"] > :is(span, img) { display: none; }
+  .row [data-form="desktop"] { min-inline-size: 0; }
+  .row [data-form="desktop"] > span { display: none; }
 }
 
 @container quick-trade-card (width < 9rem) {
-  .card [data-form="desktop"] > :is(span, img) { display: none; }
+  .card [data-form="desktop"] { min-inline-size: 0; }
+  .card [data-form="desktop"] > span { display: none; }
 }
 
 /*
@@ -191,7 +193,6 @@
 
 [data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb) {
   grid-column: 2;
-  min-inline-size: 3.75rem;
   max-inline-size: 100%;
   font-variant-numeric: tabular-nums;
 }
@@ -207,7 +208,7 @@
 }
 
 @media (width < 22.5rem) {
-  [data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb) { min-inline-size: 3.25rem; padding-inline: .125rem; }
+  [data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb) { padding-inline: .125rem; }
 }
 
 [data-phone-home] .phoneActions.phoneActions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true]) { color:var(--up); }

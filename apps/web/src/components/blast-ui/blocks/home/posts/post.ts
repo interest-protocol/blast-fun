@@ -77,7 +77,7 @@ export type PostView = Readonly<{
   shared: boolean;
   /** The one-tap buy; null hides it (no route to buy, or the pay coin's own post). */
   quickSell?: QuickSellControl;
-  quickBuy: Readonly<{ label: string; busy: boolean; amount?: string; coin?: PayCoin; disabled?: boolean; signs?: boolean; tip?: QuickBuyTip }> | null;
+  quickBuy: Readonly<{ label: string; busy: boolean; amount?: string; coin?: PayCoin; routed?: boolean; disabled?: boolean; signs?: boolean; tip?: QuickBuyTip }> | null;
   /** Additional consecutive trades for this coin, excluding the visible lead trade. */
   moreTrades?: Readonly<{ count: number; buys: number; open: boolean }>;
   /** The text is shown in full and the replies (when available) are open. */

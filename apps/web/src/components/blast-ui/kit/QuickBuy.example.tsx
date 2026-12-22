@@ -48,7 +48,7 @@ const examples: KitExample[] = [
         <QuickBuy form="phone" label="Buy Paper Moon" />
         <QuickBuy form="desktop" label="Buy Paper Moon" />
         <QuickBuy amount="25" coin="USDC" form="desktop" label="Quick buy 25 USDC of Paper Moon" />
-        <QuickBuy amount="0.5" form="desktop" label="Quick buy 0.5 SUI of Paper Moon" />
+        <QuickBuy amount="0.5" coin="SUI" routed form="desktop" label="Quick buy 0.5 SUI of Paper Moon" />
         <QuickBuy amount="10" coin="SUI" form="phone" label="Buy 10 SUI · Review the Kelp presale" presale />
         <QuickBuyDock place="table">
           <QuickBuy amount="1" coin="SUI" form="desktop" label="Quick buy 1 SUI of Paper Moon" />
