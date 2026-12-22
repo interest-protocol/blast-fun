@@ -1,4 +1,4 @@
-import { claimCount, type ClaimCount } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
+import { claimCount, type ClaimCount } from "#web/components/blast-ui/blocks/profile/claim-count.ts";
 import type { CreatorEarningsRead } from "./use-creator-earnings";
 
 /** How many creator earnings can be claimed now: collectible fees, launch leftovers and unlocked allocations. */

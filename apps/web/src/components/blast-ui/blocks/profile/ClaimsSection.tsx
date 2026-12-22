@@ -6,18 +6,8 @@ import { DisclosureSummary } from "../../kit/DisclosureButton.tsx";
 import { Chip } from "../../kit/Chip.tsx";
 import { Tag } from "../../kit/Tag.tsx";
 import { SkeletonLine, SkeletonText } from "../../Skeleton.tsx";
+import { claimCount, type ClaimCount } from "./claim-count.ts";
 import styles from "./Claims.module.css";
-
-/**
- * How many things can be claimed now: `undefined` while the reads are pending, `"unknown"` when
- * nothing was found but a read failed or left rows out, so a 0 would be a guess.
- */
-export type ClaimCount = number | "unknown" | undefined;
-
-/** A claim that was found counts even when a read is missing; a 0 needs every read to have answered. */
-export function claimCount(found: number, complete: boolean): number | "unknown" {
-  return found > 0 || complete ? found : "unknown";
-}
 
 /**
  * What each Claims section has ready to claim, so the page can say it once at the top.

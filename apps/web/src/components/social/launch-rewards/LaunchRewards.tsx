@@ -3,7 +3,8 @@
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { CreatorCapRow } from "#web/components/blast-ui/blocks/profile/CreatorCaps.tsx";
-import { claimCount, ClaimsSection, type ClaimCount, ClaimsTallyProvider, useClaimsPartsTotal, useClaimsReport, useHasClaimsTally } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
+import { claimCount, type ClaimCount } from "#web/components/blast-ui/blocks/profile/claim-count.ts";
+import { ClaimsSection, ClaimsTallyProvider, useClaimsPartsTotal, useClaimsReport, useHasClaimsTally } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
 import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { watchClaimSettlement } from "#web/components/social/claim/claim-settlement.ts";
@@ -443,12 +444,18 @@ function useListedRights(answeredRows: ReadonlyMap<string, CreatorRow>) {
   return { rows, listed };
 }
 
+/** What the section can claim now: nothing yet while a first read is pending, and a 0 only once every page was read. */
+function rightsReady({ rows, failure, pending, moreFailure, more }: ReturnType<typeof useCreatorRightsReads>): ClaimCount {
+  if (rows.length === 0 && pending) return undefined;
+  return claimCount(rows.length, failure === null && moreFailure === null && !more);
+}
+
 function CreatorRights({ reads, claims }: Readonly<{ reads: ReturnType<typeof useCreatorRightsReads>; claims: Claims | null }>) {
   const { rows, failure, pending, moreFailure, loadingMore, more, retry, lists } = reads;
   // Only every read answering empty means there is nothing to claim.
   if (rows.length === 0 && failure === null && !pending && !more) return null;
   return (
-    <ClaimsSection id="caps" title={LISTS.rights.title} ready={rows.length === 0 && pending ? undefined : claimCount(rows.length, failure === null && moreFailure === null && !more)}>
+    <ClaimsSection id="caps" title={LISTS.rights.title} ready={rightsReady(reads)}>
       <p className={styles.note}>{LISTS.rights.note}</p>
       {rows.map((row) => <CreatorRight key={row.launchId} row={row} claims={claims} wallet={reads.address} />)}
       {rows.length === 0 && failure === null && pending ? <CreatorRightsSkeleton label={LISTS.rights.loading} /> : null}
