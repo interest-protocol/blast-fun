@@ -1121,7 +1121,7 @@
               "maximum": 10000
             }
           ],
-          "description": "Bonding progress; 10000 once ready to migrate or migrated; null for a coin without a curve or with an unknown target."
+          "description": "Bonding progress; 10000 once ready to migrate or migrated; a raising presale's fill (raised over target, at most 10000); null for any other coin without a curve or with an unknown target."
         },
         "known_deployer": {
           "type": "boolean"

@@ -128,8 +128,11 @@ type SelectedSale = Readonly<{
   lifecycle: string;
 }>;
 
+/** The presales not trading yet that a Discover read lists: Trending's (`presaleScopeSql`), or only the ones `raising` now (`raisingPresaleSql`). */
+type ScopedPresales = Readonly<{ clockMs: number; fromMs: number; raising: boolean }>;
+
 export type SaleScope =
-  | Readonly<{ kind: "discover"; almost?: TradedCurves; progress?: CurveProgress; appNew?: { filtered: boolean }; launched?: Readonly<{ fromMs: number; allRecent?: boolean }>; presales?: Readonly<{ clockMs: number; fromMs: number }>; curves?: TradedCurves }>
+  | Readonly<{ kind: "discover"; almost?: TradedCurves; progress?: CurveProgress; appNew?: { filtered: boolean }; launched?: Readonly<{ fromMs: number; allRecent?: boolean }>; presales?: ScopedPresales; curves?: TradedCurves }>
   | Readonly<{ kind: "selected"; coins: readonly SelectedSale[]; restrictActivity: boolean }>
   | Readonly<{ kind: "all"; includeStandalone?: boolean }>
   | Readonly<{ kind: "ids"; presaleIds: readonly string[]; includeStandalone?: boolean }>;
@@ -173,13 +176,23 @@ export const PRESALE_SAVERS = "social_presale_savers";
  * saved it, since creating a sale is free; a live one; and one that ended or
  * was funded inside the window, whose last commits are still traction.
  */
-function presaleScopeSql(alias: string, presales: Readonly<{ clockMs: number; fromMs: number }>, params: Params): string {
+function presaleScopeSql(alias: string, presales: ScopedPresales, params: Params): string {
   const now = `${params.add(presales.clockMs)}::bigint`;
   const from = `${params.add(presales.fromMs)}::bigint`;
   return `(${alias}.presale_id IS NOT NULL AND (
         (${alias}.lifecycle = 'open' AND ${alias}.start_ms > ${now} AND ${alias}.start_ms <= ${now} + ${HOME_UPCOMING_SALE_MS})
         OR (${alias}.lifecycle = 'pending' AND EXISTS (SELECT 1 FROM ${PRESALE_SAVERS} sv WHERE sv.presale_id = ${alias}.presale_id))
         OR (${alias}.lifecycle IN ('open', 'funded') AND ${alias}.start_ms <= ${now} AND ${alias}.end_ms > ${from})))`;
+}
+
+/**
+ * The presales on Launches: open and started, or waiting for their pool once the target is reached. How long ago
+ * one ended does not matter: until it trades, the lanes are where its backers find it.
+ */
+function raisingPresaleSql(alias: string, clockMs: number, params: Params): string {
+  const now = `${params.add(clockMs)}::bigint`;
+  return `(${alias}.presale_id IS NOT NULL AND ${alias}.start_ms <= ${now} AND (${alias}.lifecycle = 'funded'
+        OR (${alias}.lifecycle = 'open' AND (${alias}.end_ms > ${now} OR ${alias}.total_commitments >= ${alias}.raise_target))))`;
 }
 
 /**
@@ -209,7 +222,8 @@ function discoverSourcesSql(scope: Extract<SaleScope, { kind: "discover" }>, par
 
 export function scopedHomeCoinsSql(scope: SaleScope, params: Params): string {
   if (scope.kind === "discover") {
-    const listed = scope.presales ? `(p.lifecycle = 'migrated' OR ${presaleScopeSql("p", scope.presales, params)})` : "p.lifecycle = 'migrated'";
+    const presales = scope.presales && (scope.presales.raising ? raisingPresaleSql("p", scope.presales.clockMs, params) : presaleScopeSql("p", scope.presales, params));
+    const listed = presales ? `(p.lifecycle = 'migrated' OR ${presales})` : "p.lifecycle = 'migrated'";
     return `(SELECT p.* FROM ${discoverSourcesSql(scope, params)} p
       WHERE ${listed} AND p.quote_type IS DISTINCT FROM ${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text)`;
   }

@@ -21,7 +21,12 @@ import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HO
  * and coins that already migrated. Bonding also applies the existing dust
  * checks. Its default source reads 40 candidates before the market-cap dust check and shows up to 20.
  *
- * No presale not trading yet appears; a coin whose presale finished and
+ * A presale raising now is a lane row too (Jose, 2026-12-17): open and
+ * started, or past its end with its target reached, waiting for its pool. Its
+ * `progress_bps` is its fill (raised over target, at most 10000), so it sits
+ * in `new` under the cut and in `graduating` from it; its `sale` carries the
+ * raise and `curve` is null. An upcoming, pending, failed or cancelled sale is
+ * on no lane; a coin whose presale finished and
  * migrated is a normal coin in `graduated`. Each row is a Discover
  * `HomeCoin` (with `curve` and the live inputs) plus the row facts below.
  *
@@ -158,7 +163,7 @@ export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
   volume_usd: usdSchema.describe("Priced trade volume in the window (curve trades for a filling curve, DEX swaps for a graduated coin)."),
   volume_5m: homeRecentVolumeSchema.optional().describe("Covered trading volume from the first whole minute in the last five minutes through the committed market checkpoint."),
   last_trade_ms: z.xor([z.null(), feedItemDefinitions.millis]).describe("The coin's newest visible buy or sell, in the window or before it; null without one, or when none is in the window and the coin's newest 50 trades are all tiny."),
-  progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; null for a coin without a curve or with an unknown target."),
+  progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; a raising presale's fill (raised over target, at most 10000); null for any other coin without a curve or with an unknown target."),
   known_deployer: z.boolean(),
   hot: z.boolean().optional().describe("The coin is getting attention right now: `HOT_GATE` passed on its last five minutes (buyers, dollars, trades, pace against its own hour, and trades per buyer). Absent from older servers, and then no row is hot."),
   links: appHomeLinksSchema,

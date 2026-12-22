@@ -219,7 +219,7 @@ function factsSql(scope: SaleScope, params: Params, options: HomeFactsOptions = 
   const trackedCoinStarts = params.add([...TRACKING_STARTS.values()]);
   // Only Trending's presales carry savers. `OFFSET 0` keeps the lateral a subquery, so the view's
   // grouping runs per sale on its index instead of over every watchlist row.
-  const savers = scope.kind === "discover" && scope.presales ? {
+  const savers = scope.kind === "discover" && scope.presales && !scope.presales.raising ? {
     columns: ", sv.savers, sv.gained_1h AS savers_1h, sv.gained_24h AS savers_24h",
     join: `LEFT JOIN LATERAL (
     SELECT s.savers, s.gained_1h, s.gained_24h FROM ${PRESALE_SAVERS} s WHERE p.presale_id IS NOT NULL AND p.lifecycle <> 'migrated' AND s.presale_id = p.presale_id OFFSET 0
@@ -284,7 +284,7 @@ function factsSql(scope: SaleScope, params: Params, options: HomeFactsOptions = 
   ${savers.join}`;
 }
 
-assertChainReadThroughViews(factsSql({ kind: "discover", presales: { clockMs: 0, fromMs: 0 }, curves: { fromMs: 0, toMs: 0, marketCheckpoint: 0, kinds: [] } }, new Params(), {
+assertChainReadThroughViews(factsSql({ kind: "discover", presales: { clockMs: 0, fromMs: 0, raising: false }, curves: { fromMs: 0, toMs: 0, marketCheckpoint: 0, kinds: [] } }, new Params(), {
   includeLiveInputs: true,
   includeRollingChange: true,
   includePostQuantum: true,
@@ -959,8 +959,11 @@ export type HomeReadContext = Readonly<{
   includeCurve?: boolean;
   includeRecentBuys?: boolean;
   includeRecentBuyUsd?: boolean;
-  /** Trending lists presales not trading yet and live curves traded in the window (`HOME_PRESALES_PARAM`, Trending's sorts only). */
-  includePresales?: boolean;
+  /**
+   * Trending lists presales not trading yet and live curves traded in the window (`HOME_PRESALES_PARAM`, Trending's
+   * sorts only). `"raising"` adds only the presales Launches shows, and no curve.
+   */
+  includePresales?: boolean | "raising";
   /** Carry `HomeCoin.trader_stats` on trading coins (`HOME_TRADER_STATS_PARAM`); never while trades are hidden. */
   includeTraderStats?: boolean;
   /** Each coin's last good holder health, served when a page's read misses `HOLDER_HEALTH_BUDGET_MS`; without it a miss drops the page's trader stats. */
@@ -1087,8 +1090,9 @@ export async function assembleCoins(
   const { candidates, span, bounds, kinds, actors, context } = input;
   const ids = candidates.map(({ facts }) => facts.presale_id ?? facts.coin_type);
   const presaleIds = candidates.flatMap(({ facts }) => facts.presale_id === null ? [] : [facts.presale_id]);
+  // A sale not trading yet has no price to value a supply with.
   const missingSupply = candidates.flatMap(({ facts }) =>
-    facts.presale_id !== null && facts.total_supply === null && !input.presaleSupplies?.has(facts.presale_id) ? [facts.presale_id] : []);
+    facts.presale_id !== null && !isPresaleNotTrading(facts) && facts.total_supply === null && !input.presaleSupplies?.has(facts.presale_id) ? [facts.presale_id] : []);
   const trading = candidates.map((candidate) => candidate.facts).filter((facts) => facts.lifecycle === "migrated");
   const needsTrackedMarket = trading.some((facts) => facts.tracked_pool_only && (
     facts.total_supply === null ||
@@ -1379,7 +1383,7 @@ export const APP_GRADUATING_BASE = "app_graduating";
 export type HomeBaseStage = HomeStage | typeof APP_GRADUATING_BASE | "app_new" | "app_new_filtered" | "app_graduating_filtered";
 const isNewBase = (stage: HomeBaseStage) => stage === "new" || stage === "app_new" || stage === "app_new_filtered";
 /** Presales, and live curves traded in the window, join the whole list only: the Graduating curves never hold one. */
-const basePresales = (stage: HomeBaseStage, context: HomeReadContext) => baseSetOf(stage) === "all" && Boolean(context.includePresales);
+const basePresales = (stage: HomeBaseStage, context: HomeReadContext) => baseSetOf(stage) === "all" && (context.includePresales ?? false);
 
 /** The key a {@link HomeDiscoverBase} is shared under: only what changes its contents. */
 export function homeDiscoverBaseKey(window: HomeTrendingWindow, stage: HomeBaseStage, context: HomeReadContext): string {
@@ -1402,6 +1406,8 @@ async function readBoundsAndAsOf(db: ReadableDatabase, nowMs: number): Promise<r
 function discoverScope(window: HomeTrendingWindow, stage: HomeBaseStage, context: HomeReadContext, kinds: readonly string[], bounds: HomeBounds) {
   const span = homeSpan(window, bounds);
   const tradeKinds = kinds.filter((kind) => kind === "trade_buy" || kind === "trade_sell");
+  const presales = basePresales(stage, context);
+  const raising = presales === "raising";
   const scope: SaleScope = {
     kind: "discover",
     // Graduating ranks the curves traded in the last 24 hours first, whatever the window.
@@ -1412,10 +1418,10 @@ function discoverScope(window: HomeTrendingWindow, stage: HomeBaseStage, context
     // New's widest age: the age filter then narrows the same base (`passesFilters`).
     ...(stage === "new" ? { launched: { fromMs: bounds.clockMs - HOME_NEW_SPAN_MS } } : {}),
     ...(stage === "app_new" || stage === "app_new_filtered" ? { appNew: { filtered: stage === "app_new_filtered" } } : {}),
-    ...(basePresales(stage, context) ? {
-      presales: { clockMs: bounds.clockMs, fromMs: span.fromMs },
+    ...(presales ? {
+      presales: { clockMs: bounds.clockMs, fromMs: span.fromMs, raising },
       // Live curves join Trending only once traded in the window, so the per-coin reads stay off the idle thousand (#71).
-      ...(tradeKinds.length > 0 ? { curves: { fromMs: span.fromMs, toMs: span.toMs, marketCheckpoint: bounds.marketCheckpoint, kinds: tradeKinds } } : {}),
+      ...(tradeKinds.length > 0 && !raising ? { curves: { fromMs: span.fromMs, toMs: span.toMs, marketCheckpoint: bounds.marketCheckpoint, kinds: tradeKinds } } : {}),
     } : {}),
   };
   return { span, scope };

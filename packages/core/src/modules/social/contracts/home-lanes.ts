@@ -71,6 +71,8 @@ const share = z.number().int().min(0).max(10_000);
 const signedUsd = z.string().max(41).regex(/^-?(0|[1-9][0-9]*)(\.[0-9]{1,2})?$/);
 /** A window's curve flow: [buyers, sellers, net buy USD]; each null when the coin has no curve. */
 const flowStats = z.tuple([tally.nullable(), tally.nullable(), signedUsd.nullable()]);
+/** Raise-coin atoms. */
+const atoms = z.string().max(40).regex(/^(0|[1-9][0-9]*)$/);
 const CURVE_STAGES = ["opening_round", "live", "migration_ready", "migrated"] as const;
 type CurveStage = (typeof CURVE_STAGES)[number];
 
@@ -153,6 +155,7 @@ const quote = z.union([
  * One coin of a lane: `i` its id in this lane (stable while it stays), the fields a row and a grid card
  * show, and `s` its numbers. `launch` is left out when `pool` is its curve (`homeLaneLaunchId`). `q` is an index into `CREATE_QUOTES`, or the quote itself for any other.
  * `cl` is the curve's stage at the read (null without a curve), `g` when it graduated, `kd` 1 when the deployer is known.
+ * `r` is a raising presale's sale: [raised, target, backers, start, end] (`born` is then its opening).
  */
 export const homeLaneCoinSchema = z.object({
   i: z.number().int().min(0).max(65_535),
@@ -173,6 +176,7 @@ export const homeLaneCoinSchema = z.object({
   pool: z.string().regex(POOL_KEY).nullable(),
   launch: objectId.optional(),
   sale: objectId.optional(),
+  r: z.tuple([atoms, atoms, tally, ms, ms]).optional(),
   q: quote,
   cl: z.enum(CURVE_STAGES).nullable(),
   s: homeLaneStatSchema,
@@ -258,15 +262,23 @@ function readObservations(coin: AppHomeCoin, window: HomeWindow): HomeLaneObserv
   };
 }
 
+/** When it graduated: a curve's first pool, or the launch of the pool a presale raised for. */
+function graduatedMs(coin: AppHomeCoin): number | null | undefined {
+  return coin.graduated_ms ?? (coin.presale_id !== null && coin.lifecycle === "migrated" ? coin.launched_ms : null);
+}
+
 /** A read row as a lane coin (`k` 0 for market figures; observations carry their own checkpoints). */
 export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow, clockMs: number): HomeLaneCoin {
   const icon = coin.icon_url && /^https:\/\/\S+$/.test(coin.icon_url) && coin.icon_url.length <= 256 ? coin.icon_url : undefined;
+  const raising = coin.lifecycle === "migrated" ? null : coin.sale;
+  const graduated = graduatedMs(coin);
   return {
     i, coin: coin.coin_type, sym: truncate(coin.symbol, 32), name: truncate(coin.name, 64),
     ...(icon ? { icon } : {}), ...(coin.verified_team ? { v: 1 as const } : {}), ...(coin.known_deployer ? { kd: 1 as const } : {}), f: coin.hot ? 1 as const : 0 as const,
     dec: coin.decimals, x: truncate(coin.lifecycle, 32), venue: truncate(coin.venue, 32), tr: coin.tradable,
-    born: coin.launched_ms, ...(coin.graduated_ms ? { g: coin.graduated_ms } : {}),
+    born: coin.launched_ms ?? raising?.start_ms ?? null, ...(graduated ? { g: graduated } : {}),
     pool: coin.pool_key ?? null, ...(coin.launch_id && coin.pool_key !== `blast_curve:${coin.launch_id}` ? { launch: coin.launch_id } : {}), ...(coin.presale_id ? { sale: coin.presale_id } : {}),
+    ...(raising ? { r: [raising.raised, raising.raise_target, Math.min(raising.participants, TALLY_MAX), raising.start_ms, raising.end_ms] } : {}),
     q: quoteOf(coin), cl: curveStage(coin.curve?.lifecycle),
     s: {
       k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: coin.market_cap_usd, c: coin.change_24h_bps,
