@@ -40,7 +40,6 @@ export const queryKeys = {
     curveLaunch: (network: string, coinType: string) => [ROOT, "public", "workspace-curve-launch", network, coinType] as const,
     curvePool: (launchId: string) => [ROOT, "public", "workspace-curve-pool", launchId] as const,
   },
-  projectLinks: (network: string, coinType: string, presaleId: string | null) => [ROOT, "public", "project-links", network, coinType, presaleId] as const,
 
   /** `GET /api/social/happening`: the live tape, Today on Blast, the right column. */
   happening: () => [ROOT, "public", "happening"] as const,

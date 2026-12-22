@@ -7,8 +7,7 @@ import { readV1 } from "@blast/core/modules/launchpad-contract/v1.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import type { CoinAsset, CoinRecord } from "./coin-reads";
-import { coinSummaryQuery, marketReads } from "./coin-summary";
+import { coinSummaryQuery, marketReads, type CoinAsset, type CoinRecord } from "./coin-summary";
 
 const CURVE_POOL = "blast_curve:";
 

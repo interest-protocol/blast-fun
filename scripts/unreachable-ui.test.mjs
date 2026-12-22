@@ -37,3 +37,12 @@ test("a test, a catalog example or a dev page does not keep a component alive", 
     "test/fixtures/old.tsx": 'import "../../src/components/Old.tsx";',
   })), ["src/components/Old.tsx"]);
 });
+
+test("importing a component's types does not keep the component, only a file of types", () => {
+  assert.deepEqual(unreachableFiles(app({
+    "src/components/Home.tsx": 'import "./Home.module.css"; import "./Chart"; import type { Props } from "./Old.tsx"; export type { Row } from "./row-types.ts";',
+    "src/components/Old.tsx": 'import "./Old.module.css";\nexport type Props = {};\nexport function Old() {}',
+    "src/components/Old.module.css": "",
+    "src/components/row-types.ts": "export type Row = {};",
+  })), ["src/components/Old.module.css", "src/components/Old.tsx"]);
+});

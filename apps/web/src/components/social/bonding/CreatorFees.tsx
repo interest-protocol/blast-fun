@@ -20,7 +20,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
-import type { FeeUnits } from "#web/components/launchpad/fees/FeesView.tsx";
+import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { ClaimButton, useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { claimPathSupports, creatorCapsClaimTarget, launchClaimTarget } from "#web/components/social/claim/claims.ts";

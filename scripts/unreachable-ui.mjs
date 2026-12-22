@@ -19,6 +19,7 @@ export const KEPT = new Set([
   // The saved-layout route still validates old Blast mode layouts; its codec's tests drive it through this store.
   "src/components/social/blast-mode/workspace/model.ts",
   // Sound effects are off, not gone: `FeelProvider` keeps their saved settings for when they return.
+  "src/components/blast-feel/feel-cues.ts",
   "src/components/blast-feel/feel-mount.ts",
   "src/components/blast-feel/feel-synth.ts",
   "src/components/blast-feel/sound-mix.ts",
@@ -36,21 +37,32 @@ function resolver(known) {
   };
 }
 
-/**
- * `sources`: path in `apps/web` → text. Every quoted project path counts as a use, so `import()`, `new URL(...)`,
- * `composes` and `@import` are all followed; a path only a comment quotes keeps its file, which errs on the safe side.
- */
-export function unreachableFiles(sources) {
+const TYPE_IMPORT = /\b(?:import|export)\s+type\b[^;"']*?\bfrom\s*["'][^"']+["']/g;
+const RUNS = /^export (?:default|async|function|const|let|class|enum)\b/m;
+
+function reachable(sources, textOf) {
   const resolve = resolver(sources);
   const live = new Set([...sources.keys()].filter(isEntry));
   for (const file of live) {
-    for (const [, specifier] of sources.get(file).matchAll(/["'`]((?:#web\/|\.{1,2}\/)[^"'`\s]+)["'`]/g)) {
+    for (const [, specifier] of textOf(file).matchAll(/["'`]((?:#web\/|\.{1,2}\/)[^"'`\s]+)["'`]/g)) {
       const target = resolve(file, specifier);
       if (target) live.add(target);
     }
   }
+  return live;
+}
+
+/**
+ * `sources`: path in `apps/web` → text. Every quoted project path counts as a use, so `import()`, `new URL(...)`,
+ * `composes` and `@import` are all followed; a path only a comment quotes keeps its file, which errs on the safe side.
+ * `import type` keeps a file of types, never one that runs: a component is not used because its props are.
+ */
+export function unreachableFiles(sources) {
+  const named = reachable(sources, (file) => sources.get(file));
+  const runs = reachable(sources, (file) => sources.get(file).replace(TYPE_IMPORT, ""));
+  const live = (file) => runs.has(file) || (named.has(file) && /\.tsx?$/.test(file) && !RUNS.test(sources.get(file)));
   return [...sources.keys()].filter((file) => /^src\/.*\.(?:tsx?|css)$/.test(file)
-    && !live.has(file) && !TEST.test(file) && !CATALOG.test(file) && !KEPT.has(file)).sort();
+    && !live(file) && !TEST.test(file) && !CATALOG.test(file) && !KEPT.has(file)).sort();
 }
 
 export function webSources() {

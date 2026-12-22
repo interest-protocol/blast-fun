@@ -110,14 +110,3 @@ test("OA-31: only real controls press — rows reused on a div (a pending sale) 
     assert.ok(keys(selector).every((key) => /^(?:a|button|\[role="menuitem(?:radio)?"\])\.mitem\b/.test(key)), selector);
   }
 });
-
-test("#614: the tab bar leaves a shared Button's press to the shared control", () => {
-  // These classes sit on Button, IconButton or DisclosureButton; Controls.module.css owns their press (.97, a .7 dip under reduced motion).
-  const shared = { "social/blast-mode/workspace/panels/PanelChrome.module.css": [".tab:active"] } as const;
-  for (const [name, selectors] of Object.entries(shared)) {
-    const rules = sheets.find((sheet) => sheet.name === name)!.rules;
-    for (const selector of selectors) {
-      assert.deepEqual(rules.filter((rule) => split(rule.selector).flatMap(keys).includes(selector) && /transform|opacity/.test(rule.body)).map((rule) => rule.selector), [], `${name}: ${selector}`);
-    }
-  }
-});
