@@ -58,7 +58,10 @@ function openTokens(sale: Sale): string | null {
   const min = inCoin(sale, sale.min_commitment_usd, sale.min_commitment_atoms);
   const cap = inCoin(sale, sale.wallet_cap_usd, sale.wallet_cap_atoms);
   if (price === null || min === null) return null;
-  return cap === null ? `≈\u00a0${tokensOf(min, price)}\u00a0${sale.symbol} or more` : `≈\u00a0${tokensOf(min, price)} to ${tokensOf(cap, price)}\u00a0${sale.symbol}`;
+  const from = tokensOf(min, price);
+  if (cap === null) return `≈\u00a0${from}\u00a0${sale.symbol} or more`;
+  const to = tokensOf(cap, price);
+  return `≈\u00a0${from === to ? from : `${from} to ${to}`}\u00a0${sale.symbol}`;
 }
 
 function openAccess(sale: Sale): SaleAccess {

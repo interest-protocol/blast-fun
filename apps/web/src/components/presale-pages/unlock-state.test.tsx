@@ -11,7 +11,7 @@ import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 
 const base = fixtureDetail("mrdn");
 
-test("every lifecycle stage has its own state line, and trading is the coin page with no unfinished tail", () => {
+test("the state line speaks only when the figures cannot, and trading is the coin page with no unfinished tail", () => {
   const lines = new Map<string, string>();
   for (const phase of ["pending", "open", "closed", "funded", "cancelled", "trading"] as const) {
     const detail = { ...base, presale: { ...base.presale, phase } };
@@ -24,13 +24,25 @@ test("every lifecycle stage has its own state line, and trading is the coin page
     }
     assert.equal(notice?.getAttribute("role"), "status", phase);
     assert.doesNotMatch(notice!.textContent!, /Unlocks/, phase);
-    lines.set(phase, [...notice!.querySelectorAll("[data-notice]")].map((part) => part.textContent).join(" · "));
+    lines.set(phase, notice!.textContent!);
   }
-  assert.match(lines.get("pending")!, /^Opens .* · Then trades on Cetus$/);
-  assert.match(lines.get("open")!, /^Opened .* · Closes .* · Then trades on Cetus$/);
-  assert.match(lines.get("closed")!, /^Closed .* · The result settles on chain shortly\.$/);
-  assert.match(lines.get("funded")!, /^Funded · Claims open when trading starts on Cetus$/);
-  assert.equal(lines.get("cancelled"), "The target was missed. Everyone can claim a full refund.");
+  assert.deepEqual(Object.fromEntries(lines), {
+    pending: "",
+    open: "",
+    closed: "The result settles on chain shortly.",
+    funded: "Claims open when trading starts.",
+    cancelled: "The target was missed. Everyone can claim a full refund.",
+  });
+});
+
+test("a running sale's milestone reaches screen readers alone; the bar shows it to everyone else", () => {
+  const notice = (fill_bps: number, raised_atoms: string) => {
+    const detail = { ...base, presale: { ...base.presale, fill_bps, raised_atoms, raised_usd: String(Number(raised_atoms) / 1e6) } };
+    const line = new JSDOM(renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />)).window.document.querySelector(".sale-notice")!;
+    return { text: line.textContent, hidden: line.classList.contains("sr-only") };
+  };
+  assert.deepEqual(notice(9_992, "249800000000"), { text: "", hidden: true });
+  assert.deepEqual(notice(16_400, "410000000000"), { text: "Oversubscribed", hidden: true });
 });
 
 test("only confirmed sales reserve the board while holdings wait for lifecycle data", () => {
@@ -40,10 +52,10 @@ test("only confirmed sales reserve the board while holdings wait for lifecycle d
   const listed = new JSDOM(renderToStaticMarkup(<SaleSkeleton listed />)).window.document;
   assert.equal(listed.querySelector("[data-page-return]"), null);
   assert.ok(sale.querySelector(".sale-head .sale-cover"));
-  assert.equal(sale.querySelector("[data-sale-content], .sale-notice"), null);
+  assert.equal(sale.querySelector("[data-sale-content], .sale-raise"), null);
   const known = new JSDOM(renderToStaticMarkup(<SaleSkeleton listed={false} />)).window.document;
-  assert.equal(known.querySelectorAll(".sale-raise .sale-tiles > span").length, 4);
-  assert.ok(known.querySelector(".sale-notice"));
+  assert.equal(known.querySelectorAll(".sale-raise .sale-facts > span").length, 3);
+  assert.ok(known.querySelector(".sale-raise .sale-raise-time"));
   const portfolio = new JSDOM(renderToStaticMarkup(<PendingPanel label="Loading your holdings" />)).window.document;
   const pending = portfolio.querySelector('[role="status"][aria-label="Loading your holdings"]');
   assert.equal(pending?.getAttribute("aria-busy"), "true");
