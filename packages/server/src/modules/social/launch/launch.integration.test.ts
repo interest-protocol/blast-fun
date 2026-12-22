@@ -3382,11 +3382,11 @@ test("an old creation that landed and was recorded through /published ends adopt
       } };
     } } } as unknown as Parameters<typeof resolveSupersededPlan>[0];
     await sweepSupersededPlans(webWrites(web), (row, signal) => resolveSupersededPlan(client, row, signal), THIS_DEPLOYMENT);
-    const { rows } = await admin.query("SELECT digest, outcome, landed, next_check_at FROM social_launch_superseded_plans WHERE draft_id = $1 ORDER BY superseded_at", [id]);
+    const { rows } = await admin.query("SELECT digest, outcome, landed, next_check_at IS NOT NULL AS again FROM social_launch_superseded_plans WHERE draft_id = $1 ORDER BY superseded_at", [id]);
     assert.deepEqual(rows, [
-      { digest: landed, outcome: "adopted", landed: { coin_type: COIN, launch_id: launchId, ticket_id: null, requested_first_buy: 20 }, next_check_at: null },
-      { digest: unsigned, outcome: "void", landed: null, next_check_at: null },
-    ]);
+      { digest: landed, outcome: "adopted", landed: { coin_type: COIN, launch_id: launchId, ticket_id: null, requested_first_buy: 20 }, again: false },
+      { digest: unsigned, outcome: "void", landed: null, again: true },
+    ], "the unsigned one went void just now, so it is asked about once more");
   }));
 
 test("bytes that do not parse are recorded with no fence, and a string that is no digest is skipped", { skip }, () =>
