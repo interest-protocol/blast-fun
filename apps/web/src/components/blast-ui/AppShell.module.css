@@ -190,9 +190,6 @@
 .navItem:is([aria-current="page"], [data-current]) { background: var(--nav-on); box-shadow: var(--nav-on-edge); }
 .navItem:is([aria-current="page"], [data-current]) > svg { color: var(--pink); stroke-width: 2.2; }
 .rail .navItem:is([aria-current="page"], [data-current]) > svg { color: var(--ink); }
-/* The rail's actions are the shared nav Button, drawn as the places' rows. */
-.rail .navItem.navItem[data-ui-button] { --control-height: var(--rail-row); --control-radius: var(--rd-l); --control-pad: calc((3rem - 1.125rem) / 2); --control-gap: 0.75rem; --control-icon: 1.125rem; color: inherit; font-size: 0.875rem; font-weight: 500; }
-/* The shared Button rows take an attached ring (`Controls.module.css`); the links match it. */
 .navItem:focus-visible { outline: 0.125rem solid var(--focus-color, var(--ink)); outline-offset: 0; }
 
 /* Pending (`NavPending`): a pressed item reads as current while its page loads, and the item it leaves lets go. */
@@ -340,7 +337,6 @@
   transition: opacity var(--t4) var(--ease-io), transform var(--t4) var(--ease-io), visibility 0s linear var(--t4);
 }
 
-.asideExpand { flex: none; width: max(44px, 2.75rem) !important; height: max(44px, 2.75rem) !important; }
 .asideMini > :not(.asideExpand) { min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .asideMini > :not(.asideExpand) > * { flex-shrink: 0; }
 
@@ -437,7 +433,7 @@
   /* The helmet lives at the top of the rail on wider screens. */
   .topbar .brand { display: none; }
   /* The rail carries Search and the bell on wider screens. */
-  .topbar .searchTool, .topbar .nb { display: none; }
+  [data-blast-ui] .topbar :is(.searchTool, .nb) { display: none; }
   /* A coin page's terminal fills the width, so its top bar spans it too. */
   .shell:has(:global([data-coin-page])) .topbar { padding-inline: 1rem; }
 }
@@ -516,12 +512,9 @@
 .walletMove svg { width: 1.25rem; height: 1.25rem; color: var(--pink); }
 .walletMove:active { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) { .walletMove:hover { background: var(--track); } }
-.balanceAction { width: 100%; min-height: max(44px, 2.75rem); }
-.balanceDescription + .balanceAction { margin-top: 1rem; }
+[data-blast-ui] .balanceDescription + .balanceAction { margin-top: 1rem; }
 /* On a phone the popover spans the screen with even 16px sides instead of hanging off the chip's right edge. */
 @media (max-width: 760px) { .balancePopup { width: calc(100vw - 2rem); } }
-.topbar .topbarSignin:global(.btn) { height: 2.25rem; padding-inline: 1rem; font-size: 0.8125rem; letter-spacing: 0; }
-/* The top bar's chip height beside the bell; 44px on phones and touch screens. */
 /* The account ball: 36px, the trader's face on a lit ball. */
 .topbarAvatar {
   display: grid;
@@ -541,7 +534,6 @@
 .topbarAvatar[data-current],
 .topbarAvatar[aria-expanded="true"] { box-shadow: var(--ball-edge), 0 0 0 0.1875rem color-mix(in srgb, var(--ink) 12%, transparent); }
 .accountBalance:active { opacity: .7; }
-.nb { position: relative; }
 .notificationHalo {
   position: absolute;
   inset: -0.25rem;
@@ -581,7 +573,6 @@
 @media (hover: hover) {
   .navItem:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
   .rail .navItem:is([aria-current="page"], [data-current]):hover { background-color: var(--ink-tint-16); }
-  .rail .navItem.navItem[data-ui-button]:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
   .accountBalance:not([role="status"]):hover { background: var(--chip); }
   .topbarAvatar:not([role="status"]):hover { box-shadow: var(--ball-edge), 0 0 0 0.1875rem color-mix(in srgb, var(--ink) 8%, transparent); }
   .mitem:not([aria-disabled="true"], :disabled):hover { background: var(--chip); }
@@ -610,6 +601,7 @@
 @keyframes blast-shell-rail-in { from { opacity: 0; } }
 @keyframes blast-shell-aside-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes blast-shell-account-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes soften-edge { from { opacity: 0; } to { opacity: 1; } }
 
 .topbarAvatar:not([role="status"]), .topbarSignin, .accountBalance:not([aria-busy], [role="status"]) { animation: blast-shell-account-in var(--t2) var(--ease); }
 
@@ -650,6 +642,19 @@
   .phoneChrome > :global([data-shell-topbar]) {
     margin-inline: calc(-1 * var(--page-gutter));
   }
+  /* The header's soft edge comes with the scroll. At rest it would dim and blur the page's first line.
+     Presales scrolls inside the shell, and an opaque header has no soft edge: both keep the kit's. */
+  @supports (animation-timeline: scroll()) {
+    .shell:not(:has(:global(.presale-discovery))) > .phoneChrome > :global([data-shell-topbar])::before {
+      opacity: 0;
+      animation: soften-edge linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0 1.5rem;
+    }
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+      .shell:not(:has(:global(.presale-discovery))) > .phoneChrome > :global([data-shell-topbar])::before { opacity: 1; animation: none; }
+    }
+  }
   .shell:has(:global(.presale-discovery)) .phoneChrome > :global([data-shell-topbar]) { grid-column: 1; grid-row: 1; }
   .shell:has(:global(.presale-discovery)) .phoneChrome ~ .main { padding-bottom: calc(var(--shell-phone-nav-height) + 1rem); }
 
@@ -682,10 +687,10 @@
   .topbar .brand { margin: 0; padding: 0; }
   .topbar .mark { width: 2.0625rem; height: 1.375rem; }
   .topbarTools { margin-inline-start: auto; }
-  .topbar .topbarTools .topbarTool { --control-height: max(44px, 2.75rem); }
+  [data-blast-ui] .topbar .topbarTools .topbarTool { --s: max(44px, 2.75rem); --ic: 1.25rem; }
   /* Keep the tap targets around the bare bell and avatar. */
-  .topbar .nb[data-ui-size] { --control-height: max(44px, 2.75rem); --control-radius: 50%; margin-inline-start: 0.5rem; color: var(--ink-2); }
-  .topbar .nb[data-ui-size], .topbar button.topbarAvatar[aria-haspopup] { background: transparent; box-shadow: none; }
+  [data-blast-ui] .topbar .nb.nb { --s: max(44px, 2.75rem); --ic: 1.25rem; margin-inline-start: 0.5rem; border-radius: 50%; }
+  .topbar button.topbarAvatar[aria-haspopup] { background: transparent; box-shadow: none; }
   /* Search lives in the tab bar; the pill sits beside the bell (a coin page shows its own).
      A coin page hides the tab bar, so its header keeps Search. */
   .shell:not(:has([data-coin-page])) .topbar .searchTool { display: none; }
@@ -693,7 +698,7 @@
   .topbar .balancePlaceholder { width: 4.5rem; }
   .shell:has([data-coin-page]) .topbar .accountBalance { display: none; }
   .topbar .topbarSignin { margin-left: 0.5rem; }
-  .topbar .topbarSignin:global(.btn) { min-height: max(44px, 2.75rem); }
+  .topbar .topbarSignin { min-height: max(44px, 2.75rem); }
   .accountMessage { order: 1; flex-basis: 100%; padding-bottom: 0.25rem; }
 
   .pageWallet { display: flex; align-items: center; gap: 0.5rem; margin-inline-start: auto; max-width: 100%; }
@@ -787,7 +792,7 @@
 
 @media (max-width: 360px) {
   /* A visitor's row fits one line at 320px: Sign in takes the chip's 12px sides, flush after the bell. */
-  .shell .topbar .topbarSignin:global(.btn) { margin-left: 0; padding-inline: 0.75rem; }
+  .shell .topbar .topbarSignin { margin-left: 0; }
 }
 
 /* Increase Contrast (OA-31): the menus and the tab bar get a defined edge (their glass is solid, blast-ui.css). */
@@ -811,10 +816,6 @@
   /* One gutter for the page column and the bar above it, so the two edges are the same edge. */
   .shell:has(:global([data-coin-page])) { --shell-page-inline: var(--home-gutter-left); }
   .shell:has(:global([data-coin-page])) .main { padding-inline: var(--shell-page-inline) var(--home-gutter-right); }
-}
-@media (max-width: 760px) {
-  .shell:has(:global([data-coin-page])) { --shell-page-inline: .5rem; }
-  .shell:has(:global([data-coin-page])) .main { padding-inline: var(--shell-page-inline); }
 }
 
 .headerActions {
@@ -859,7 +860,6 @@
 .topbar .headerAccount .accountBalance b > .balanceCompact { min-inline-size: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
 
 .topbar .headerAccount .topbarAvatar {
-  --control-height: var(--header-action-height);
   inline-size: var(--header-action-height);
   block-size: var(--header-action-height);
 }
@@ -879,7 +879,6 @@
 
 @media (max-width: 760px) {
   .headerActions { --header-action-height: max(44px, 2.75rem); --header-balance-width: clamp(6.75rem, 37vw, 10.5rem); margin-inline-start: 0.5rem; }
-  .topbar .headerAccount .topbarSignin:global(.btn) { grid-column: 1 / -1; }
   .tabAvatar { --header-action-height: 1.5rem; }
   .topbar .headerAccount .accountBalance { --control-pad-start: 0.5rem; --control-pad-end: 0.5rem; --control-gap: 0.25rem; }
 }

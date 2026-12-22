@@ -2,37 +2,41 @@ import { dirname, relative, resolve } from 'node:path';
 import legacy from './shared-controls-legacy.json' with { type: 'json' };
 
 const nativeControls = new Set(['button', 'input', 'textarea', 'select']);
-const primitives = /components\/blast-ui\/(Button|ButtonBase|Checkbox|TextField|Segmented|kit\/[A-Z]\w*)\.tsx$/;
+const primitives = /components\/blast-ui\/(ButtonBase|Checkbox|TextField|Segmented|kit\/[A-Z]\w*)\.tsx$/;
 
 function importedControls(body) {
-  const controlNames = new Set(['Button','ButtonBase','ButtonLink','IconButton','DisclosureButton','DisclosureSummary','Checkbox','TextField','TextArea','SelectField','FieldGroup']);
-  const buttons = new Set(['Button', 'ButtonBase', 'IconButton']);
-  const chevrons = new Set(['ChevronIcon']);
+  const names = {
+    controls: new Set(['KitButton','KitButtonLink','ButtonBase','IconButton','IconButtonLink','DisclosureButton','DisclosureSummary','Checkbox','TextField','TextArea','SelectField','FieldGroup']),
+    // A chevron in one of these is always a disclosure; in a labelled button only when it says it opens something.
+    iconButtons: new Set(['ButtonBase', 'IconButton']),
+    labelledButtons: new Set(['button', 'KitButton']),
+    chevrons: new Set(['ChevronIcon']),
+  };
   for (const node of body) {
-    if (node.type === 'ImportDeclaration') recordAliases(node, controlNames, buttons, chevrons);
+    if (node.type === 'ImportDeclaration') recordAliases(node, names);
   }
-  return { controlNames, buttons, chevrons };
+  return names;
 }
 
-function recordAliases(node, controlNames, buttons, chevrons) {
-  const icons = /blast-ui\/Icons(\.tsx)?$/.test(node.source.value);
-  const controls = /(?:blast-ui|\.)\/(Button|ButtonBase|Checkbox|TextField)(\.tsx)?$/.test(node.source.value);
+function recordAliases(node, { controls, iconButtons, labelledButtons, chevrons }) {
+  const shared = /\/(?:KitButton|IconButton|DisclosureButton|ButtonBase|Checkbox|TextField|FormFields)(?:\.tsx)?$/.test(node.source.value);
   for (const { imported, local } of node.specifiers.filter(specifier => specifier.type === 'ImportSpecifier')) {
-    if (icons && /^(Chevron|Chev).*Icon$/.test(imported.name)) chevrons.add(local.name);
     if (/^(Chevron|Chev).*(Icon)?$/.test(imported.name)) chevrons.add(local.name);
-    if (controls && controlNames.has(imported.name)) controlNames.add(local.name);
-    if (controls && buttons.has(imported.name)) buttons.add(local.name);
+    if (!shared) continue;
+    for (const names of [controls, iconButtons, labelledButtons]) {
+      if (names.has(imported.name)) names.add(local.name);
+    }
   }
 }
 
-function isDisclosureChevron(node, buttons, chevrons) {
+function isDisclosureChevron(node, { iconButtons, labelledButtons, chevrons }) {
   if (!chevrons.has(node.name.name)) return false;
   for (let parent = node.parent; parent; parent = parent.parent) {
     if (parent.type !== 'JSXElement') continue;
     const opening = parent.openingElement;
     const name = opening.name.type === 'JSXIdentifier' ? opening.name.name : '';
-    const expanded = opening.attributes.some(attr => ['aria-expanded', 'aria-haspopup'].includes(attr.name?.name));
-    if (name === 'summary' || name.endsWith('Trigger') || buttons.has(name) || (name === 'button' && expanded)) return true;
+    const expandable = opening.attributes.some(attr => ['aria-expanded', 'aria-haspopup'].includes(attr.name?.name));
+    if (name === 'summary' || name.endsWith('Trigger') || iconButtons.has(name) || (labelledButtons.has(name) && expandable)) return true;
   }
   return false;
 }
@@ -176,7 +180,7 @@ export const sharedControls = {
   meta: {
     type: 'problem', schema: [],
     messages: {
-      native: 'Use the shared Button/IconButton, Checkbox, TextField/TextArea or SelectField. Existing native-control counts may only decrease; specialized adapters require a documented exception.',
+      native: 'Use the shared KitButton/IconButton, Checkbox, TextField/TextArea or SelectField. Existing native-control counts may only decrease; specialized adapters require a documented exception.',
       style: 'Shared controls own geometry and focus. Use a size/variant and a layout class instead of inline styles.',
       disclosure: 'Use DisclosureButton for an expandable chevron control; it owns glyph size, inset and expansion direction.',
       boundary: 'UI primitives must not import feature, data or transaction logic. Pass presentation props and callbacks.',
@@ -189,19 +193,19 @@ export const sharedControls = {
     const native = [];
     const example = /\.example(\.[\w-]+)*\.tsx$/.test(file);
     const inPrimitive = primitives.test(file);
-    const { controlNames, buttons, chevrons } = importedControls(context.sourceCode.ast.body);
+    const names = importedControls(context.sourceCode.ast.body);
     return {
       JSXOpeningElement(node) {
         const name = node.name.type === 'JSXIdentifier' ? node.name.name : null;
         // A UI primitive cannot import `lib/`, so its own fields are checked by `AssignmentPattern` and its call sites here.
         if (!example && !inPrimitive && isDecimalField(node, context) && !readsCommaDecimal(node, context)) context.report({ node, messageId: 'decimal' });
-        if (!inPrimitive && isDisclosureChevron(node, buttons, chevrons)) context.report({ node, messageId: 'disclosure' });
+        if (!inPrimitive && isDisclosureChevron(node, names)) context.report({ node, messageId: 'disclosure' });
         // Select migration is complete; a legacy allowance cannot reintroduce browser arrows.
         if (name === 'select' && !inPrimitive) { context.report({ node, messageId: 'native' }); return; }
         if (nativeControls.has(name) && !inPrimitive) {
           native.push(node);
         }
-        if (controlNames.has(name)) {
+        if (names.controls.has(name)) {
           const style = node.attributes.find(attr => attr.name?.name === 'style');
           if (style) context.report({ node: style, messageId: 'style' });
         }

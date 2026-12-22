@@ -23,7 +23,7 @@ const theme = 'Define theme values and modes only in blast-ui.css.';
 const control = 'Use a shared component from blast-ui/kit.';
 const rawColor = /#(?:[a-f\d]{3,4}|[a-f\d]{6}|[a-f\d]{8})\b|\b(?:rgba?|hsla?|hwb|(?:ok)?l(?:ab|ch)|color(?:-mix)?|light-dark|device-cmyk)\(/i;
 const appearance = /color|background|border|shadow|outline|fill|stroke|gradient|decoration|caret|filter/i;
-const kitClass = /(?:^|\s|\.)(?:btn(?:-[\w-]+)?|k-(?:btn|field|sw|switch|seg|check|ib|ico-btn|ibtn|qbuy|chip|sheet|dialog|tooltip|popover))(?=\s|$|[.:)])/;
+const kitClass = /(?:^|\s|\.)(?:btn(?:-[\w-]*)?|icon-btn|k-(?:btn|field|sw|switch|seg|check|ib|ico-btn|ibtn|qbuy|chip|sheet|dialog|tooltip|popover))(?=\s|$|[.:)])/;
 const role = /^(?:button|switch|checkbox|radio|textbox|combobox|tab|tablist|slider|spinbutton|searchbox)$/;
 const radiusMessage = 'Use a shared --rd-* corner, circle or pill.';
 const sharedRadius = /^(?:0|50%|62\.4375rem|var\(--rd-[\w-]+\))$/;
@@ -129,13 +129,13 @@ function restricted(file, specifier) {
   const target = specifier.startsWith('.') ? path.join(path.dirname(file), specifier) :
     path.normalize(specifier.replace(/^#web\//, 'apps/web/src/'));
   return /^@(?:base-ui\/react|radix-ui\/react-)/.test(target) ||
-    target.startsWith(ui) && /^(?:Button|ButtonBase|TextField|Checkbox|Segmented|Sheet|Popover|Tooltip|kit\/ActionButton|Controls\.module\.css)(?:\.[jt]sx?)?$/.test(target.slice(ui.length));
+    target.startsWith(ui) && /^(?:ButtonBase|TextField|Checkbox|Segmented|Sheet|Popover|Tooltip|kit\/ActionButton|Controls\.module\.css)(?:\.[jt]sx?)?$/.test(target.slice(ui.length));
 }
 
 function jsIssues(file, code, tokens, report) {
   const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true);
   const internal = (file.startsWith(kit) && !file.includes('.example.')) ||
-    file === ui + 'Button.tsx' || file === ui + 'ButtonBase.tsx';
+    file === ui + 'ButtonBase.tsx';
   const imports = new Set();
   const flag = (node, message, value) => report(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, message, value);
 

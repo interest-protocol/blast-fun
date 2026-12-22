@@ -50,7 +50,7 @@ async function mount(t: TestContext, answer: Answer, held = [WAL]) {
   </SocialViewerProvider>)));
   await render(WALLET_ADDRESS);
   const field = () => container.querySelector<HTMLInputElement>("input")!;
-  const buy = () => container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')!;
+  const buy = () => container.querySelector<HTMLButtonElement>('.k-btn.pri')!;
   const type = (value: string) => act(async () => { setInputValue(field(), value); field().dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   const text = () => container.textContent ?? "";
   const retry = () => [...container.querySelectorAll("button")].find((button) => /^(Try again|Refresh quote)$/.test(button.textContent ?? ""));

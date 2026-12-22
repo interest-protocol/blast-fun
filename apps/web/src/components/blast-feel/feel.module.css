@@ -4,7 +4,7 @@
  * deliberate changes recorded in §6:
  *
  *  - the charge glow is not scoped to Blast mode, so every Blast button shows
- *    it (the gate's `#bm .btn.feel-charging` is invisible anywhere else);
+ *    it (it is invisible anywhere else);
  *  - under `prefers-reduced-motion: reduce` the layer is switched off rather
  *    than shortened: no ball is ever created, and the glow has no transition.
  */
@@ -39,7 +39,6 @@
 }
 
 /* Keep the charge glow painted at a fixed size; rungs change its opacity. */
-.charging.charging { position: relative; }
 /* Presale holds use the four default rungs. The first uses the zero fallback. */
 .charging[data-charge-level="1"] { --feel-level: 1; }
 .charging[data-charge-level="2"] { --feel-level: 2; }
@@ -54,6 +53,8 @@
   opacity: calc(.3 + var(--feel-level, 0) * .175);
   transition: opacity 0.22s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
+/* The glow is the button's own size: it takes back the wider ::after the kit lays over a button for a finger. */
+:global([data-blast-ui]) .charging.charging::after { inset: 0; width: auto; height: auto; transform: none; }
 
 @media (prefers-reduced-motion: reduce) {
   /* The ball is never created under reduced motion; this is belt and braces

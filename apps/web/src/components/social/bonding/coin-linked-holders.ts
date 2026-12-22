@@ -9,6 +9,7 @@ import type { RoutedRead } from "@blast/core/modules/launchpad-contract/read.ts"
 import type { V1Answer } from "@blast/core/modules/launchpad-contract/v1.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
+import { dayKey, isDayMap, keptDays, pastDays, type DayRange, type MapDays } from "#web/components/blast-ui/blocks/coin/map-days.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
@@ -71,6 +72,42 @@ export function coveredLinks(answer: RoutedRead<V1Answer<CoinLinks>>): CoinLinks
   throw new Error("Linked holders unavailable");
 }
 
+/**
+ * The past days of an open map, chosen by its reader. A day is over, so it is read once and never polled; the
+ * live read goes on, so now is there at once on the way back.
+ */
+function useMapDays(coinType: string, expected: ExpectedDeployment | null, live: CoinLinks | null, shown: boolean): MapDays | undefined {
+  const [choice, setChoice] = useState<Readonly<{ coin: string; day: number }> | null>(null);
+  const day = choice?.coin === coinType ? choice.day : null;
+  // Each live answer can come from another engine: a day the slider offered stays while the coin does.
+  const [offered, offer] = useState<Readonly<{ coin: string; range: DayRange }> | null>(null);
+  const before = offered?.coin === coinType ? offered.range : null;
+  const range = keptDays(before, live && pastDays(live));
+  if (range && range !== before) offer({ coin: coinType, range });
+  const dependencies = useMemo(() => browserMarketDependencies(expected), [expected]);
+  const read = useQuery({
+    enabled: shown && day !== null,
+    queryKey: ["blast", "public", "past-coin-links", expected?.network ?? null, coinType, day] as const,
+    queryFn: async () => {
+      const links = day === null ? null : coveredLinks(await readCoinLinks(coinType, dependencies, dayKey(day)));
+      if (!links || day === null || !isDayMap(links, day)) throw new Error("Past map unavailable");
+      return links;
+    },
+    staleTime: Infinity,
+    retry: false,
+    refetchOnWindowFocus: false,
+    // The day before stays, dimmed, until the next one lands.
+    placeholderData: previous => previous?.coin === coinType ? previous : undefined,
+  }, useAppQueryClient());
+  if (!range) return undefined;
+  return {
+    ...range, day, choose: next => setChoice(next === null ? null : { coin: coinType, day: next }),
+    // Offline, the read waits: the day before must not stand in for this one meanwhile.
+    links: day === null || read.isPaused ? null : read.data ?? null,
+    pending: day !== null && read.isFetching, failed: read.isPaused || (read.isError && !read.isFetching), retry: () => void read.refetch(),
+  };
+}
+
 export function useCoinLinks(coinType: string, expected: ExpectedDeployment | null, enabled: boolean, creator: string | null = null, mapShown = false, poll = enabled): LinksRead {
   const dependencies = useMemo(() => browserMarketDependencies(expected), [expected]);
   const read = useQuery({
@@ -103,9 +140,11 @@ export function useCoinLinks(coinType: string, expected: ExpectedDeployment | nu
     retry: () => void sample.refetch(),
   } : undefined;
   const dev = canonicalAddress(creator);
-  const named = useMemo(() => namedWallets(read.data, dev), [read.data, dev]);
+  const days = useMapDays(coinType, expected, read.data ?? null, mapShown);
+  const mapped = days?.links ?? read.data;
+  const named = useMemo(() => namedWallets(mapped, dev), [mapped, dev]);
   const names = useLinkedNames(named, mapShown);
-  return { mainnet: expected?.network === "mainnet", distributions, links: read.data ?? null, names, dev, updatedAt: read.dataUpdatedAt || null, pending: read.isPending && (enabled || read.isFetching), failed: read.isError, uncovered: read.data === null, retry: () => void read.refetch() };
+  return { mainnet: expected?.network === "mainnet", distributions, links: read.data ?? null, days, names, dev, updatedAt: read.dataUpdatedAt || null, pending: read.isPending && (enabled || read.isFetching), failed: read.isError, uncovered: read.data === null, retry: () => void read.refetch() };
 }
 
 /**

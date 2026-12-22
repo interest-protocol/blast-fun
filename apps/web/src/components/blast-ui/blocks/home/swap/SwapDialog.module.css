@@ -117,7 +117,7 @@
 }
 
 @media (pointer: coarse) {
-  [data-blast-ui] .pickerScopes button {
+  [data-blast-ui] :is(.pickerScopes, .baseCoins) button {
     min-block-size: 2.75rem;
   }
 }
@@ -164,7 +164,7 @@
   color: var(--muted);
 }
 
-[data-blast-ui] .dialog .slippageInput {
+[data-blast-ui] .dialog .slippageInput.slippageInput {
   inline-size: 5.25rem;
   gap: 0.25rem;
 }
@@ -178,7 +178,7 @@
     position: fixed;
     z-index: 60;
     inset: calc(var(--swap-viewport-top, 0rem) + var(--swap-viewport-height, 100dvh) / 2) auto auto 50%;
-    max-inline-size: calc(100vw - 1rem);
+    max-inline-size: calc(100vw - 2 * var(--page-gutter));
     padding: 1rem 0.75rem 0.75rem;
     border-radius: var(--rd-l, 0.75rem);
     display: flex;
@@ -262,6 +262,24 @@
     padding-inline: 0.5rem;
   }
 
+  /* With the keyboard open on a short phone the whole step scrolls, so results always keep room. */
+  [data-blast-ui] .dialog .picker {
+    margin: -0.25rem -0.5rem 0;
+    padding: 0.25rem 0.5rem 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* The list bleeds by its rows' own padding, so headings, cards and logos start under the search field's edge. */
+  [data-blast-ui] .dialog .pickList {
+    flex-basis: 9rem;
+    flex-shrink: 0;
+    /* At its top a swipe down reaches the search field again; the step itself still stops at its own ends. */
+    overscroll-behavior: auto;
+    margin-inline: -0.5rem;
+    padding-inline: 0;
+  }
+
   [data-blast-ui] .dialog :global(.sw-gh svg) {
     inline-size: 0.875rem;
     block-size: 0.875rem;
@@ -272,6 +290,7 @@
   }
 
   [data-blast-ui] .dialog :global(.sw-row) {
+    padding-inline: 0.5rem;
     inline-size: 100%;
     text-align: start;
   }

@@ -12,13 +12,13 @@ function lint(code, filename = 'apps/web/src/components/NewFeature.tsx') {
   }], { filename });
 }
 test('new features across the app must reuse controls; layout composition remains free', () => {
-  assert.equal(lint('const x = <div><Button size="sm">Save</Button><Checkbox /><TextField /></div>').length, 0);
+  assert.equal(lint('const x = <div><KitButton size="sm">Save</KitButton><Checkbox /><TextField /></div>').length, 0);
   assert.equal(lint('const x = <div><button>Save</button><input /><textarea /><select /></div>').length, 4);
-  assert.equal(lint('const x = <Button style={{borderRadius:0}}>Save</Button>').at(0).messageId, 'style');
-  assert.equal(lint('import {Button as Action} from \"#web/components/blast-ui/Button.tsx\"; const x = <Action style={{borderRadius:0}}>Save</Action>').at(0).messageId, 'style');
+  assert.equal(lint('const x = <KitButton style={{borderRadius:0}}>Save</KitButton>').at(0).messageId, 'style');
+  assert.equal(lint('import {KitButton as Action} from "#web/components/blast-ui/kit/KitButton.tsx"; const x = <Action style={{borderRadius:0}}>Save</Action>').at(0).messageId, 'style');
 });
 test('native elements belong in the shared primitive; feature imports do not', () => {
-  const filename = 'apps/web/src/components/blast-ui/Button.tsx';
+  const filename = 'apps/web/src/components/blast-ui/ButtonBase.tsx';
   assert.equal(lint('const x = <button />', filename).length, 0);
   assert.equal(lint('import x from "#web/modules/social/transaction";', filename).at(0).messageId, 'boundary');
   assert.equal(lint('import x from "../social/queries";', filename).at(0).messageId, 'boundary');
@@ -27,11 +27,13 @@ test('native elements belong in the shared primitive; feature imports do not', (
 
 test('workspace disclosures use the shared chevron including aliased imports', () => {
   const file = 'apps/web/src/components/social/blast-mode/workspace/Example.tsx';
-  const handBuilt = 'import {Button as Action} from "#web/components/blast-ui/Button.tsx"; import {ChevronIcon as Arrow} from "#web/components/blast-ui/Icons.tsx"; const x = <Action aria-expanded={true}>Details<Arrow /></Action>';
+  const handBuilt = 'import {KitButton as Action} from "#web/components/blast-ui/kit/KitButton.tsx"; import {ChevronIcon as Arrow} from "#web/components/blast-ui/Icons.tsx"; const x = <Action aria-expanded={true}>Details<Arrow /></Action>';
   assert.equal(lint(handBuilt, file).at(0)?.messageId, 'disclosure');
   assert.equal(lint('const x = <IconButton aria-label="Details"><ChevronIcon /></IconButton>', file).at(0)?.messageId, 'disclosure');
   assert.equal(lint('const x = <DisclosureButton aria-label="Details" iconOnly aria-expanded={true} />', file).length, 0);
   assert.equal(lint('const x = <IconButton aria-label="Next"><ArrowRightIcon /></IconButton>', file).length, 0);
+  // A labelled button may point the way on; only one that opens something is a disclosure.
+  assert.equal(lint('const x = <KitButton onClick={next}>Continue<ChevronIcon /></KitButton>', file).length, 0);
 });
 
 test('select and disclosure geometry cannot be bypassed elsewhere in the website', () => {

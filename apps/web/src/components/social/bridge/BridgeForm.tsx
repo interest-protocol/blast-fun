@@ -12,7 +12,7 @@ import type { Quote } from "@mayanfinance/swap-sdk";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
@@ -881,20 +881,20 @@ function ActionButton({ label, pending, disabled, describedBy, onPress, busyText
   ref: RefObject<HTMLButtonElement | null>;
 }>) {
   return (
-    <Button
+    <KitButton
       aria-describedby={describedBy}
-      className={styles.action}
-      disabled={disabled}
-      focusableDisabled
+      aria-disabled={disabled}
+      block
       loading={pending !== null}
       loadingLabel={pending ?? busyText}
       onClick={onPress}
       ref={ref}
-      size="lg"
+      size="xl"
       variant="primary"
+      wrap
     >
       {label}
-    </Button>
+    </KitButton>
   );
 }
 
@@ -985,7 +985,7 @@ function SendPresets({ amount, balance, busy, onAmount, token }: Readonly<{
   onAmount: (amount: string) => void;
   token: SourceToken;
 }>) {
-  if (balance === undefined) return <AmountPresets disabled onPick={() => undefined} />;
+  if (balance === undefined) return <AmountPresets />;
   const figure = (preset: SellPreset) => presetField(balance, token, preset);
   return <AmountPresets
     disabled={busy || figure("max") === "0"}
@@ -1044,7 +1044,7 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
       </div>
       <div className={styles.amountPresets}>
         {balanceFailed ? (
-          <Button disabled={busy} aria-label="Try again, balance" onClick={onRetryBalance} size="sm" variant="ghost">Try again</Button>
+          <KitButton disabled={busy} aria-label="Try again, balance" onClick={onRetryBalance} size="xs" variant="text">Try again</KitButton>
         ) : <SendPresets amount={amount} balance={balance} busy={busy} onAmount={onAmount} token={token} />}
       </div>
     </div>

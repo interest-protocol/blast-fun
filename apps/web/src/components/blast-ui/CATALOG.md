@@ -143,7 +143,7 @@ A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), a
 
 [CopyButton.tsx](CopyButton.tsx) · examples [CopyButton.example.tsx](CopyButton.example.tsx) · `/dev/ui#CopyButton`
 
-`variant`: `ghost` (default) is the quiet glyph with an optional label; `secondary` is the filled chip that reads "Copy" with no glyph (Settings board), keeping the glyph only when it has no label; `primary` is the context's one action with its glyph (Invite).
+`variant`: `text` (default) is the quiet glyph with an optional label; `default` is the filled chip that reads "Copy" with no glyph, keeping the glyph only when it has no label; `primary` is the context's one action with its glyph (Invite).
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -578,13 +578,14 @@ The board's coloured change figure (`k-delta`): green up, red down, muted flat, 
 
 [kit/DisclosureButton.tsx](kit/DisclosureButton.tsx) · examples [kit/DisclosureButton.example.tsx](kit/DisclosureButton.example.tsx) · `/dev/ui#kit/DisclosureButton`
 
-The shared trigger owns the chevron for menus, panels and quote details.
+Popup/collapsible adapters supply aria-expanded; the shared control owns its chevron.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `disclosure-row` | Clickable row | both |
 | `disclosure-expanded` | Expanded | both |
 | `disclosure-collapsed` | Collapsed | both |
+| `disclosure-native` | Opens a details element | both |
 
 ### Field
 
@@ -685,6 +686,7 @@ The board's labelled action (`.k-btn`).
 | --- | --- | --- |
 | `kitbutton-launch` | Primary link with hotkey (Launch) | desktop |
 | `kitbutton-line` | Line, extra small, with hotkey (Swap) | desktop |
+| `kitbutton-reload` | Load a page that failed again | both |
 | `kitbutton-variants` | Default, primary, line, text | both |
 | `kitbutton-xl-done` | Extra large with icon (Done) | phone |
 | `kitbutton-busy` | Busy | both |
@@ -724,6 +726,7 @@ A phone bottom sheet: modal, focus-trapped, closes on the scrim, Escape or a pul
 | Example | Title | Frame |
 | --- | --- | --- |
 | `sheet-deposit` | Deposit sheet | phone |
+| `sheet-menu` | Menu as a bottom sheet | phone |
 
 ### KitSkeleton
 
@@ -1488,8 +1491,22 @@ The whole view: headline, map and groups.
 | `linked-check-row-uncovered` | Checks row for a coin the engine does not cover: no row | both |
 | `linked-wallets-overlay` | The map behind a button | both |
 | `holders-map-switch` | Holders tab on Map | both |
+| `holders-map-days` | Holders tab on Map for a coin with past days | both |
+| `holders-map-past` | Holders tab on Map on a past day | both |
+| `holders-map-past-failed` | Holders tab on Map, a past day that couldn't load | both |
 | `holders-map-loading` | Holders tab on Map while reading | both |
 | `holders-map-uncovered` | Holders tab on Map for a coin the engine does not cover | both |
+
+### MapDay
+
+[blocks/coin/MapDay.tsx](blocks/coin/MapDay.tsx) · examples [blocks/coin/MapDay.example.tsx](blocks/coin/MapDay.example.tsx) · `/dev/ui#blocks/coin/MapDay`
+
+Picks the day the map shows, from the coin's first day to now.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `map-day-now` | The map's date slider on now | both |
+| `map-day-past` | On a past day | both |
 
 ### MapRing
 
@@ -2168,11 +2185,13 @@ Home's list on the phone: the rows (or the grid of cards), the "loading more" sp
 
 [blocks/home/phone/PhoneProfileMenu.tsx](blocks/home/phone/PhoneProfileMenu.tsx) · examples [blocks/home/phone/PhoneProfileMenu.example.tsx](blocks/home/phone/PhoneProfileMenu.example.tsx) · `/dev/ui#blocks/home/phone/PhoneProfileMenu`
 
-Keep sound available to guests without exposing private profile links.
+The Profile tab's menu, as a sheet from the bottom edge like Swap and the wallet: it spans the screen, covers the tab bar and pulls down to close.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `phone-profile-menu` | Profile menu open, as on the board | phone |
+| `phone-profile-menu` | Profile sheet over Home | phone |
+| `phone-profile-menu-full` | Profile sheet with every row, wallets folded | phone |
+| `phone-profile-menu-guest` | Profile sheet for a guest | phone |
 
 ### PhoneQuickBuySheet
 

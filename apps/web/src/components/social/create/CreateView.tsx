@@ -6,7 +6,7 @@ import clsx from "clsx";
 import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 
 import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
@@ -129,7 +129,7 @@ export function CreateView({
       <div aria-label={STEP_LABEL[state.step]} className={cx("cr-body")} data-create-step={state.step} role="group" tabIndex={-1}>
         {/* A draft that could not load replaces the step (as Launch does): no blank form to fill and nothing to continue. */}
         {state.phase === "error" ? (
-          <EmptyState action={<Button onClick={onRetry} size="sm">Try again</Button>} framed role="alert" title="Your draft couldn’t load">
+          <EmptyState action={<KitButton onClick={onRetry} size="xs">Try again</KitButton>} framed role="alert" title="Your draft couldn’t load">
             <DiagnosticCode generic={DRAFT_NOT_LOADED} message={state.errorMessage ?? diagnosticMessage(DRAFT_NOT_LOADED)} />
           </EmptyState>
         ) : (

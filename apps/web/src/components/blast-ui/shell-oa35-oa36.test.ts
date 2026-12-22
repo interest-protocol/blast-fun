@@ -132,6 +132,6 @@ test("the account menu ends in an 18px faint chevron", () => {
   assert.equal(find(shell, ".mitem.acctMe > svg:last-child"), "width: 18px; height: 18px; color: var(--faint); flex: none;");
 });
 
-test("Mobile board (#594): a visitor's top bar stays one row at 320px: Sign in takes the chip's 12px sides, flush after the bell", () => {
-  has(find(shell, ".shell .topbar .topbarSignin:global(.btn)", "(max-width: 360px)"), "margin-left: 0; padding-inline: 12px;");
+test("Mobile board (#594): a visitor's top bar stays one row at 320px: Sign in sits flush after the bell", () => {
+  has(find(shell, ".shell .topbar .topbarSignin", "(max-width: 360px)"), "margin-left: 0;");
 });

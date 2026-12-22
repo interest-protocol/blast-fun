@@ -230,6 +230,14 @@ test("R3-13-AC-8: the ball sits below any open sheet (80) and the toasts (90), a
   assert.match(ball, /position: fixed;/);
 });
 
+test("the charge glow keeps the button's own size under a finger, where the kit lays a wider ::after over it", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("./feel.module.css", import.meta.url), "utf8");
+  // One step more specific than the kit's `[data-blast-ui] .k-btn::after`, and it undoes each thing that rule sets.
+  const glow = /:global\(\[data-blast-ui\]\) \.charging\.charging::after \{([^}]*)\}/.exec(css)?.[1] ?? "";
+  for (const reset of [/inset: 0;/, /width: auto;/, /height: auto;/, /transform: none;/]) assert.match(glow, reset);
+});
+
 type FakeEl = {
   rect: { left: number; top: number; width: number; height: number; bottom: number };
   fills: { parentElement: FakeEl | null; animated: unknown[] }[];

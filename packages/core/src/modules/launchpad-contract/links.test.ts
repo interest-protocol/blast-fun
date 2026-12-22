@@ -60,6 +60,8 @@ test("a proof's time is optional, so the engine can add it without breaking this
 test("the path takes only a canonical coin type", () => {
   assert.equal(coinLinksPath(COIN), `/v1/coins/${COIN}/links`);
   assert.throws(() => coinLinksPath("0x2::sui"));
+  assert.equal(coinLinksPath(COIN, "2026-12-15"), `/v1/coins/${COIN}/links?day=2026-12-15`);
+  assert.throws(() => coinLinksPath(COIN, "2026-02-30"));
 });
 
 /** blast-infra tests/fixtures/links/slice2-sample.json, verbatim: its contract test keeps the route's answer equal to it. */
@@ -84,6 +86,10 @@ test("blast-infra's slice 2 sample parses: its kinds, services, funders, Medium 
   assert.ok(links.inflows.some((inflow) => inflow.fromService !== null), "the sample has an inflow from a service");
   assert.equal(typeof links.inflowsTruncated, "boolean");
   assert.notEqual(links.possibleShareBps, null);
+  assert.equal(links.pastFromMs, null, "an engine from before past maps names none");
+  const dated = two();
+  dated.coverage.past_from_ms = 1_790_000_000_000;
+  assert.equal(parseCoinLinks(TWO_COIN, dated).pastFromMs, 1_790_000_000_000);
   const long = two();
   long.holders.find((holder: Loose) => holder.service !== null).service.name = "x".repeat(80);
   long.links[0].kind = "transfer_v2";

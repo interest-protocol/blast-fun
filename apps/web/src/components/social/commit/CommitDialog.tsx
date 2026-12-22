@@ -1,7 +1,6 @@
 "use client";
 
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useId, useRef } from "react";
@@ -274,9 +273,9 @@ export function SaleDialog({ open, onRequestClose, onClosed, detail, nowMs, foll
         {saleDialogLine(detail, nowMs)}
       </p>
       {detail.presale.phase === "pending" && notify ? (
-        <ButtonBase aria-pressed={notify.on} look="widePrimary" onClick={notify.toggle}>
+        <KitButton aria-pressed={notify.on} block onClick={notify.toggle} size="xl" variant={notify.on ? "default" : "primary"}>
           {notify.on ? "Notifying" : "Notify me"}
-        </ButtonBase>
+        </KitButton>
       ) : null}
       {quiet ? (
         <Link className={styles.sheetLink} href={href} onClick={onRequestClose}>
@@ -284,9 +283,7 @@ export function SaleDialog({ open, onRequestClose, onClosed, detail, nowMs, foll
           <Chevron />
         </Link>
       ) : (
-        <Link className={actionClasses.wideOutline} href={href} onClick={onRequestClose}>
-          Open the presale page
-        </Link>
+        <KitButtonLink block href={href} onClick={onRequestClose} size="xl">Open the presale page</KitButtonLink>
       )}
     </Sheet>
   );

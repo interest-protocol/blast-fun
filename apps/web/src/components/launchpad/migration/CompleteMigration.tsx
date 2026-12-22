@@ -4,7 +4,7 @@ import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { StatusText } from "../primitives/StatusText";
 import type { SignerKind } from "../transaction/action-machine";
@@ -71,7 +71,7 @@ function SettlementNote({ state, controls }: Readonly<{ state: MigrationFlowStat
         <>
           <Caution>{settlement.message}</Caution>
           <div className={styles.actions}>
-            <Button onClick={controls.checkAgain}>Check again</Button>
+            <KitButton onClick={controls.checkAgain}>Check again</KitButton>
           </div>
         </>
       );
@@ -94,10 +94,10 @@ function MigrationBlocked({ state, action, controls }: Readonly<{ state: Migrati
       <SettlementNote state={state} controls={controls} />
       {state.settlement.status === "checking" ? null : (
         <div className={styles.actions}>
-          <Button variant="primary" className={styles.primary} size="lg" onClick={controls.submit}>
+          <KitButton variant="primary" className={styles.primary} size="xl" onClick={controls.submit}>
             Review again
-          </Button>
-          <Button onClick={controls.cancel}>Cancel</Button>
+          </KitButton>
+          <KitButton onClick={controls.cancel}>Cancel</KitButton>
         </div>
       )}
     </>
@@ -112,9 +112,9 @@ function MigrationFailed({ state, action, controls }: Readonly<{ state: Migratio
       <SettlementNote state={state} controls={controls} />
       {state.settlement.status === "checking" ? null : (
         <div className={styles.actions}>
-          <Button variant="primary" className={styles.primary} size="lg" onClick={controls.submit}>
+          <KitButton variant="primary" className={styles.primary} size="xl" onClick={controls.submit}>
             Review again
-          </Button>
+          </KitButton>
         </div>
       )}
     </>
@@ -136,11 +136,11 @@ function MigrationAmbiguous({ action, controls }: Readonly<{ action: Extract<Mig
         </p>
       )}
       <div className={styles.actions}>
-        <Button variant="primary" className={styles.primary} size="lg" onClick={controls.recheck}>
+        <KitButton variant="primary" className={styles.primary} size="xl" onClick={controls.recheck}>
           Check again
-        </Button>
+        </KitButton>
         {/* Only a settled transaction may be left: an unresolved one could still migrate the launch. */}
-        {action.reason === "evidence-missing" ? <Button onClick={controls.acknowledge}>Back</Button> : null}
+        {action.reason === "evidence-missing" ? <KitButton onClick={controls.acknowledge}>Back</KitButton> : null}
       </div>
     </>
   );
@@ -154,9 +154,9 @@ function Phase({ state, signerKinds, controls }: Readonly<{ state: MigrationFlow
         <>
           {action.notice ? <Caution>{action.notice.message}</Caution> : null}
           <div className={styles.actions}>
-            <Button variant="primary" className={styles.primary} size="lg" onClick={controls.submit}>
+            <KitButton variant="primary" className={styles.primary} size="xl" onClick={controls.submit}>
               Complete migration
-            </Button>
+            </KitButton>
           </div>
         </>
       );
@@ -166,11 +166,11 @@ function Phase({ state, signerKinds, controls }: Readonly<{ state: MigrationFlow
 
           <div className={styles.actions}>
             {signerKinds.map((kind) => (
-              <Button key={kind} onClick={() => controls.chooseSigner(kind)}>
+              <KitButton key={kind} onClick={() => controls.chooseSigner(kind)}>
                 {SIGNER_LABEL[kind]}
-              </Button>
+              </KitButton>
             ))}
-            <Button onClick={controls.cancel}>Cancel</Button>
+            <KitButton onClick={controls.cancel}>Cancel</KitButton>
           </div>
         </>
       );
@@ -194,9 +194,9 @@ function Phase({ state, signerKinds, controls }: Readonly<{ state: MigrationFlow
         <>
           <p className={styles.message}>{action.message}</p>
           <div className={styles.actions}>
-            <Button variant="primary" className={styles.primary} size="lg" onClick={controls.submit}>
+            <KitButton variant="primary" className={styles.primary} size="xl" onClick={controls.submit}>
               Review again
-            </Button>
+            </KitButton>
           </div>
         </>
       );
@@ -273,9 +273,9 @@ export function MigrationUnavailable({ venue, reason }: Readonly<{ venue: string
       <Intro venue={venue} />
       <p className={styles.message}>{reason}</p>
       <div className={styles.actions}>
-        <Button variant="primary" className={styles.primary} size="lg" disabled>
+        <KitButton variant="primary" className={styles.primary} size="xl" disabled>
           Complete migration
-        </Button>
+        </KitButton>
       </div>
     </section>
   );
@@ -345,10 +345,10 @@ function ApprovalReview({ action, controls }: Readonly<{ action: Extract<Migrati
         ))}
       </dl>
       <div className={styles.actions}>
-        <Button variant="primary" className={styles.primary} size="lg" onClick={() => controls.approve(action.review.id)}>
+        <KitButton variant="primary" className={styles.primary} size="xl" onClick={() => controls.approve(action.review.id)}>
           {action.changes.length > 0 ? "Approve the updated review" : "Approve and sign"}
-        </Button>
-        <Button onClick={controls.cancel}>Cancel</Button>
+        </KitButton>
+        <KitButton onClick={controls.cancel}>Cancel</KitButton>
       </div>
     </>
   );

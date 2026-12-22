@@ -102,7 +102,7 @@ test("compact details and message modals preserve the form, draft, and purchase 
     field.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   });
   assert.equal(container.querySelector("textarea")!.getAttribute("aria-invalid"), "true");
-  assert.equal(container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')!.disabled, true);
+  assert.equal(container.querySelector<HTMLButtonElement>('.k-btn.pri')!.disabled, true);
 });
 
 test("ALON with nullable USD valuations and TSUI 10 reaches an actionable exact-atom payment form", async (t) => {
@@ -120,7 +120,7 @@ test("ALON with nullable USD valuations and TSUI 10 reaches an actionable exact-
   await typeAmount(container, "10.000000001");
   const amount = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]');
   assert.equal(amount?.value, "10.000000001");
-  const buy = container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]');
+  const buy = container.querySelector<HTMLButtonElement>('.k-btn.pri');
   assert.ok(buy && !buy.disabled);
   assert.doesNotMatch(container.textContent!, /Loading presale terms|USDC|\$/);
   await act(async () => buy.click());
@@ -223,7 +223,7 @@ test("an unavailable restored payment stays selected with its amount until the u
   assert.equal(container.querySelector("select"), null);
   assert.ok(container.querySelector('[aria-label="Pay with WAL"]'));
   assert.match(container.textContent!, /Payment coin unavailable.*Choose another coin/);
-  assert.equal(container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')?.disabled, true);
+  assert.equal(container.querySelector<HTMLButtonElement>('.k-btn.pri')?.disabled, true);
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Pay with WAL"]')!.click());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 80)); });
   const direct = [...container.querySelectorAll<HTMLElement>('[aria-label="Quick choices"] button')].find(option => option.textContent === sui.symbol);
@@ -234,7 +234,7 @@ test("an unavailable restored payment stays selected with its amount until the u
   await typeAmount(container, "25");
   assert.equal(container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.value, "25");
   assert.doesNotMatch(container.textContent!, /Payment coin unavailable|enter an amount/);
-  assert.equal(container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')?.disabled, false);
+  assert.equal(container.querySelector<HTMLButtonElement>('.k-btn.pri')?.disabled, false);
 });
 
 test("Buy keeps untouched estimates empty, discloses its terms, and sends exact atoms with an explicit action", async (t) => {
@@ -260,7 +260,7 @@ test("Buy keeps untouched estimates empty, discloses its terms, and sends exact 
     Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(amount, "10.000000001");
     amount.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   });
-  const buy = container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')!;
+  const buy = container.querySelector<HTMLButtonElement>('.k-btn.pri')!;
   assert.equal(buy.textContent, "Buy allocation · 10.000000001 TSUI");
   assert.equal(buy.disabled, false);
   assert.match(container.querySelector(".allocation")!.textContent!, /≈ 90,000 ALON.*100% at current funding/s);
@@ -285,7 +285,7 @@ test("a purchase hands its receipt only to its still-visible submitting surface"
   </SocialViewerProvider>);
   await act(async () => root.render(render(true)));
   await typeAmount(container, "10");
-  await act(async () => container.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('.k-btn.pri')!.click());
   assert.ok(confirm);
   const receipt = { presaleId: ALON_ID, symbol: "ALON", amount: "10", currency: "TSUI", digest: "mock", href: null };
   await act(async () => { confirm!(receipt); });

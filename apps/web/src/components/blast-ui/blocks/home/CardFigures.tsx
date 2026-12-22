@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
+import { shortPeriod } from "#web/lib/home-window.ts";
 import { Delta, RollText } from "../../kit/Delta.tsx";
 import { NoFigure } from "../../kit/Figures.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
@@ -21,11 +22,6 @@ import styles from "./CardFigures.module.css";
  * change, and the volume line. Empty pieces drop out (no zero holders, no empty volume); market cap
  * and change are required, so a confirmed zero shows and a missing read keeps its explained dash.
  */
-
-/** "24 hours" → "24h", "5 minutes" → "5m": the change's window beside its figure. */
-function shortPeriod(period: string | undefined): string {
-  return (period ?? "24 hours").replace(/ minutes?$/, "m").replace(/ hours?$/, "h").replace(/ days?$/, "d");
-}
 
 /**
  * The activity under the headline: every figure the coin has, with an empty volume left out. A

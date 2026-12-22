@@ -12,7 +12,7 @@ import type { CreateDraft } from "@blast/core/web/contracts/create.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { pctText } from "@blast/core/modules/social/create/model.ts";
 import { SplitBar } from "#web/components/blast-ui/SplitBar.tsx";
-import { DisclosureButton, DisclosureSummary, type ControlSize } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -64,7 +64,7 @@ export type CrInProps = Readonly<{
   className?: string;
   /** The input's id, for a visible `<label htmlFor>` naming it. */
   id?: string;
-  size?: ControlSize;
+  size?: "md" | "lg";
   /** The id of help text under the field, read with the field. */
   describedBy?: string;
 }>;

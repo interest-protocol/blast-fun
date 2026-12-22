@@ -1,7 +1,8 @@
 "use client";
 import clsx from "clsx";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
-import { Button, IconButton } from "./Button";
+import { KitButton } from "./kit/KitButton.tsx";
+import { IconButton } from "./kit/IconButton.tsx";
 
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { CheckIcon, CopyIcon } from "./Icons";
@@ -67,12 +68,12 @@ export function CopyLabel({ copied, children, done = COPIED, center = false }: R
 }
 
 /**
- * `variant`: `ghost` (default) is the quiet glyph with an optional label; `secondary` is
- * the filled chip that reads "Copy" with no glyph (Settings board), keeping the glyph only
+ * `variant`: `text` (default) is the quiet glyph with an optional label; `default` is
+ * the filled chip that reads "Copy" with no glyph, keeping the glyph only
  * when it has no label; `primary` is the context's one action with its glyph (Invite).
- * `size`: xs 28 (default), sm 32, chip 36, md 40.
+ * `size`: xs 32 (default), sm 36, md 40, as the kit's buttons.
  */
-export function CopyButton({ onCopy, label, title = label, children, className, disabled = false, variant = "ghost", size = "xs", failureMessage = "Copying is blocked here. Select the address instead.", tabIndex, stopPropagation = false, icon, tip }: Readonly<{
+export function CopyButton({ onCopy, label, title = label, children, className, disabled = false, variant = "text", size = "xs", failureMessage = "Copying is blocked here. Select the address instead.", tabIndex, stopPropagation = false, icon, tip }: Readonly<{
   onCopy: CopyAction;
   /** What is copied, when the copy glyph would not say it: a link icon for a page's address. Turns into the check the same way. */
   icon?: ReactNode;
@@ -84,8 +85,8 @@ export function CopyButton({ onCopy, label, title = label, children, className, 
   className?: string;
   disabled?: boolean;
   failureMessage?: string;
-  variant?: "ghost" | "secondary" | "primary";
-  size?: "xs" | "sm" | "chip" | "md";
+  variant?: "text" | "default" | "primary";
+  size?: "xs" | "sm" | "md";
   /** -1 inside a composite widget (a listbox option) whose own keyboard model owns focus. */
   tabIndex?: number;
   /** Inside a pressable row (a listbox option that picks on click, and on iOS on mouseup): the press stops here. */
@@ -93,12 +94,18 @@ export function CopyButton({ onCopy, label, title = label, children, className, 
 }>) {
   const { copied, copy } = useCopy(onCopy, failureMessage);
   const stopHere = stopPropagation ? stopPress : undefined;
-  const Control = children === undefined ? IconButton : Button;
-  const glyph = children === undefined || variant !== "secondary";
-  const control = <Control variant={variant} size={size} aria-label={copied ? COPIED : label} className={className} data-copied={copied || undefined} disabled={disabled} onClick={(event) => { stopHere?.(event); void copy(); }} onMouseUp={stopHere} tabIndex={tabIndex} title={tip ? undefined : copied ? COPIED : hoverExcerpt(title)} type="button">
-    {glyph ? <CopyGlyph copied={copied} icon={icon} /> : null}
-    {children === undefined ? null : <CopyLabel copied={copied}>{children}</CopyLabel>}
-  </Control>;
+  const glyph = <CopyGlyph copied={copied} icon={icon} />;
+  const props = {
+    size, className, disabled, tabIndex,
+    "aria-label": copied ? COPIED : label,
+    "data-copied": copied || undefined,
+    title: tip ? undefined : copied ? COPIED : hoverExcerpt(title),
+    onClick: (event: SyntheticEvent) => { stopHere?.(event); void copy(); },
+    onMouseUp: stopHere,
+  };
+  const control = children === undefined
+    ? <IconButton {...props} tone={variant === "text" ? "muted" : "raised"}>{glyph}</IconButton>
+    : <KitButton {...props} icon={variant === "default" ? undefined : glyph} variant={variant}><CopyLabel copied={copied}>{children}</CopyLabel></KitButton>;
   return (
     <>
       {tip ? <HoverTip say={tip}>{control}</HoverTip> : control}

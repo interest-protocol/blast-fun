@@ -11,7 +11,8 @@ import {
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
 import { Combobox } from "#web/components/blast-ui/ComboboxParts.ts";
-import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 import clsx from "clsx";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -428,7 +429,7 @@ export function TokenPickerBody({
             {...copyType.inputProps}
           />
           {copyType.hint}
-          {query ? <Combobox.Clear keepMounted render={<IconButton size="xs" aria-label="Clear coin search" title="Clear coin search" />} tabIndex={0}><CloseIcon /></Combobox.Clear> : null}
+          {query ? <Combobox.Clear keepMounted render={<IconButton size="xs" aria-label="Clear coin search" title="Clear coin search"><CloseIcon /></IconButton>} tabIndex={0} /> : null}
         </FieldGroup>
         <PickerQuickChoices
           allowPresales={allowPresales}
@@ -493,9 +494,9 @@ export function TokenPickerBody({
             setCursor={setCursor}
           />
           {failed || ownedFailed ? (
-            <Button onClick={() => setRevision((value) => value + 1)} size="sm">
+            <KitButton onClick={() => setRevision((value) => value + 1)} size="xs">
               Try again
-            </Button>
+            </KitButton>
           ) : null}
           <PickerEmpty
             catalogPending={loading}
@@ -783,7 +784,7 @@ function PickerMore({
       {ownedReady &&
       owned?.data &&
       owned.data.total > owned.data.coins.length ? (
-        <Button
+        <KitButton
           disabled={owned.data.page !== ownedPage}
           onClick={() => {
             setOwnedPage(ownedPage + 1);
@@ -791,27 +792,27 @@ function PickerMore({
           }}
         >
           Load more holdings
-        </Button>
+        </KitButton>
       ) : null}
       {!listHoldings && listedCount > limit ? (
-        <Button onClick={() => setLimit((value) => value + 20)}>
+        <KitButton onClick={() => setLimit((value) => value + 20)}>
           Load more holdings
-        </Button>
+        </KitButton>
       ) : null}
       {/* The server's next page first: its Blast coins join the ones above the curated catalog, so no row already shown moves. */}
       {!loading && remote?.nextCursor ? (
-        <Button
+        <KitButton
           onClick={() => {
             setCursor(remote.nextCursor ?? null);
             setLimit((value) => value + 20);
           }}
         >
           Load more supported coins
-        </Button>
+        </KitButton>
       ) : !loading && supportedCount > limit ? (
-        <Button onClick={() => setLimit((value) => value + 20)}>
+        <KitButton onClick={() => setLimit((value) => value + 20)}>
           Load more supported coins
-        </Button>
+        </KitButton>
       ) : null}
     </>
   );

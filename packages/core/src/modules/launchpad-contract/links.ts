@@ -162,6 +162,8 @@ export type CoinLinks = Readonly<{
   history: LinkHistory | null;
   /** Snapshot holders have wallet receipts only. None means no evidence, null a legacy read. */
   balanceHistory: "full" | "none" | "snapshot" | null;
+  /** The earliest moment this coin's map can be read as of (`day` in `readCoinLinks`); null when it has no past maps. */
+  pastFromMs: number | null;
   holders: readonly LinkedHolder[];
   clusters: readonly HolderCluster[];
   links: readonly HolderLink[];
@@ -194,7 +196,8 @@ function openObject(value: unknown, field: string, keys: readonly string[], opti
 /** A slice 2 key an older engine leaves out. */
 const absent = (value: unknown): value is null | undefined => value === null || value === undefined;
 
-const omitted = (value: unknown, field: string): number => absent(value) ? 0 : parseCount(value, field);
+const optionalCount = (value: unknown, field: string): number | null => absent(value) ? null : parseCount(value, field);
+const omitted = (value: unknown, field: string): number => optionalCount(value, field) ?? 0;
 const rowsOf = (value: unknown): number => Array.isArray(value) ? value.length : 0;
 
 /** A canonical coin type, generics included (an LP coin can move between holders). */
@@ -249,7 +252,7 @@ function mappedHolder(value: unknown, field: string, mapped: ReadonlyMap<string,
 
 /** Digest and position: never both null (a committed plain transfer has no digest, crawled history no position). */
 function located(body: Record<string, unknown>, field: string): Pick<LinkProof, "digest" | "txSlot"> {
-  const at = { digest: digest(body.digest, `${field}.digest`), txSlot: absent(body.tx_slot) ? null : parseCount(body.tx_slot, `${field}.tx_slot`) };
+  const at = { digest: digest(body.digest, `${field}.digest`), txSlot: optionalCount(body.tx_slot, `${field}.tx_slot`) };
   if (at.digest === null && at.txSlot === null) throw new ContractViolation(field, "names a digest or a position");
   return at;
 }
@@ -259,7 +262,7 @@ function proof(value: unknown, field: string): LinkProof {
   return {
     ...located(body, field),
     checkpoint: parseCount(body.checkpoint, `${field}.checkpoint`),
-    timestampMs: absent(body.timestamp_ms) ? null : parseCount(body.timestamp_ms, `${field}.timestamp_ms`),
+    timestampMs: optionalCount(body.timestamp_ms, `${field}.timestamp_ms`),
   };
 }
 
@@ -311,7 +314,7 @@ function coins(value: unknown): ReadonlyMap<string, LinkCoin> {
     const field = `coins[${type}]`;
     coinTypeOf(type, field);
     const body = openObject(meta, field, ["symbol", "decimals"]);
-    const decimals = absent(body.decimals) ? null : parseCount(body.decimals, `${field}.decimals`);
+    const decimals = optionalCount(body.decimals, `${field}.decimals`);
     // Beyond what any amount here can use: read as unknown, so the row falls back to its ticker.
     return [type, { symbol: text(body.symbol, `${field}.symbol`, 32), decimals: decimals !== null && decimals <= 30 ? decimals : null }] as const;
   }));
@@ -369,7 +372,7 @@ function history(value: unknown): LinkHistory | null {
     complete: parseCount(body.complete, "coverage.history.complete"),
     partial: parseCount(body.partial, "coverage.history.partial"),
     pending: parseCount(body.pending, "coverage.history.pending"),
-    asOfMs: absent(body.as_of) ? null : parseCount(body.as_of, "coverage.history.as_of"),
+    asOfMs: optionalCount(body.as_of, "coverage.history.as_of"),
   };
 }
 
@@ -476,7 +479,7 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
   const linkedShareBps = parseAtomic(answer.linked_share_bps, "linked_share_bps");
   const linked = clusters.reduce((sum, cluster) => sum + cluster.balance, 0n);
   if (linkedShareBps !== share(linked, liveSupply)) throw new ContractViolation("linked_share_bps", "is floor(clustered balance × 10000 ÷ live_supply)");
-  const coverage = openObject(answer.coverage, "coverage", ["holders", "changes_per_holder", "dust_floor"], ["edges_per_holder", "balance_history", "history", "wallet_evidence"]);
+  const coverage = openObject(answer.coverage, "coverage", ["holders", "changes_per_holder", "dust_floor"], ["edges_per_holder", "balance_history", "past_from_ms", "history", "wallet_evidence"]);
   const source = balanceHistory(coverage.balance_history);
   const snapshot = !absent(coverage.wallet_evidence) && flag(coverage.wallet_evidence, "coverage.wallet_evidence");
   if (snapshot && (source !== "none" || coverage.changes_per_holder !== 0 || absent(coverage.history))) {
@@ -492,7 +495,7 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
     liveSupply,
     linkedShareBps,
     possibleShareBps: absent(answer.possible_share_bps) ? null : parseAtomic(answer.possible_share_bps, "possible_share_bps"),
-    possibleWallets: absent(answer.possible_wallets) ? null : parseCount(answer.possible_wallets, "possible_wallets"),
+    possibleWallets: optionalCount(answer.possible_wallets, "possible_wallets"),
     serviceShareBps: absent(answer.service_share_bps) ? null : parseAtomic(answer.service_share_bps, "service_share_bps"),
     mediumGroups: groups,
     inflows: inflows(answer.inflows, mapped),
@@ -502,6 +505,7 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
     coins: coins(answer.coins),
     history: history(coverage.history),
     balanceHistory: snapshot ? "snapshot" : source,
+    pastFromMs: optionalCount(coverage.past_from_ms, "coverage.past_from_ms"),
     holders,
     clusters,
     links,
@@ -510,12 +514,14 @@ export function parseCoinLinks(coinType: string, body: unknown): CoinLinks {
   };
 }
 
-export function coinLinksPath(coinType: string): string {
+/** `day`: a past UTC day (`YYYY-MM-DD`), a parameter of this app's own relay (`/api/launchpad/market`). */
+export function coinLinksPath(coinType: string, day?: string): string {
   if (!COIN_TYPE.test(coinType)) throw new Error("coin_type must be a canonical coin type");
-  return `/v1/coins/${coinType}/links`;
+  if (day !== undefined && !z.iso.date().safeParse(day).success) throw new Error("day must be a date");
+  return `/v1/coins/${coinType}/links${day === undefined ? "" : `?day=${day}`}`;
 }
 
-/** Reads a coin's possibly linked holders from blast-infra, validated, with its provenance. */
-export function readCoinLinks(coinType: string, dependencies: MarketDataDependencies): Promise<RoutedRead<V1Answer<CoinLinks>>> {
-  return readV1("market", coinLinksPath(coinType), (body) => parseCoinLinks(coinType, body), dependencies);
+/** Reads a coin's possibly linked holders from blast-infra, validated, with its provenance: now, or when `day` ended. */
+export function readCoinLinks(coinType: string, dependencies: MarketDataDependencies, day?: string): Promise<RoutedRead<V1Answer<CoinLinks>>> {
+  return readV1("market", coinLinksPath(coinType, day), (body) => parseCoinLinks(coinType, body), dependencies);
 }

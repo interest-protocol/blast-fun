@@ -1,3 +1,4 @@
+import { KitReloadLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { VestingReadError } from "@blast/core/modules/vesting/errors.ts";
 import type { Metadata } from "next";
@@ -42,7 +43,7 @@ export default async function VestingPage({ params }: Props) {
     notFound();
   return (
     <EmptyState
-      action={<a className="btn btn-line" href={`/vesting/${scheduleId}`}>Retry</a>}
+      action={<KitReloadLink href={`/vesting/${scheduleId}`}>Try again</KitReloadLink>}
       framed
       role="alert"
       heading={1}

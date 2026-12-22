@@ -80,6 +80,6 @@
 .empty { margin: 0; font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
 
 @media (max-width: 760px) {
-  .card { margin: 0 .5rem; padding: 1rem; background: var(--card); box-shadow: none; border-radius: var(--rd-l); }
+  .card { margin: 0 var(--coin-chart-heading-inset, .5rem); padding: 1rem; background: var(--card); box-shadow: none; border-radius: var(--rd-l); }
 }
 @media (prefers-reduced-motion: reduce) { .row summary::after { transition: none; } }

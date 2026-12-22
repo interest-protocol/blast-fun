@@ -126,6 +126,7 @@ function HolderRowView({ symbol, row, tags, smartRule, columns, hidden, observe,
     <td className={clsx(styles.cRank, styles.rank)}>
       <span>{row.rank}</span>
       <KitButton variant="text" size="lg" aria-expanded={open} aria-label={label} title={thesis ? "Thesis" : undefined} onClick={toggle}>
+        {/* eslint-disable-next-line blast-ui/shared-controls -- the rank is the label, and the chevron turns by row: right for details, down for a thesis. DisclosureButton only points down. */}
         {row.rank}<ChevronIcon aria-hidden="true" />
       </KitButton>
     </td>

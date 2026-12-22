@@ -26,3 +26,27 @@
   max-height: calc(100% - var(--blast-space-4) * 2);
   overscroll-behavior: contain;
 }
+
+/* Under the finger the sheet follows at once; the kit's slide is for opening and closing. */
+.viewport > :global(.k-sheet)[data-dragging],
+.menuPlace > .menuSheet[data-dragging] { transition: none; }
+
+/* A menu places its box by its trigger, inline. A sheet's box is the whole screen: Base UI
+   then also locks the page behind it on touch. Presses beside the sheet reach the scrim. */
+.menuPlace {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 60;
+  transform: none !important;
+  pointer-events: none;
+}
+.menuPlace > .menuSheet.menuSheet {
+  gap: .125rem;
+  max-height: min(var(--sheet-hold, 100dvh), 100dvh - 3rem - max(.5rem, env(safe-area-inset-bottom, 0px)) - env(safe-area-inset-top, 0px));
+  pointer-events: auto;
+}
+.menuPlace > .menuSheet.menuSheet[data-starting-style] { transform: translateY(calc(100% + .5rem + max(.5rem, env(safe-area-inset-bottom, 0px)))); }
+@media (prefers-reduced-motion: reduce) {
+  .menuPlace > .menuSheet.menuSheet[data-starting-style] { transform: none; opacity: 0; }
+}
+.menuSheet > * { flex-shrink: 0; }

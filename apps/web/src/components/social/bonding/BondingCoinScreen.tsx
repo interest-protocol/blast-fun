@@ -42,6 +42,7 @@ import { indexedHistoryCue, useIndexedPoolSolid } from "#web/components/social/c
 import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coins/use-shared-coin-tape.ts";
 import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/social/coins/IndexedPoolTrades.tsx";
 
+import { movePeriod, shortPeriod } from "#web/lib/home-window.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useCoinTabTitle } from "#web/modules/launchpad-coin/use-coin-tab-title.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
@@ -50,8 +51,7 @@ import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailT
 import { traderProfileKey } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { loadTraderProfiles } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { PostFollow } from "#web/components/social/post/PostFollow.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
@@ -274,10 +274,13 @@ function circulatingSupply(view: View): MarketCapSupply | null {
   return atoms === null || view.memeDecimals === null ? null : { atoms, decimals: view.memeDecimals };
 }
 
-/** The 24h price change, from the coin's live stats: undefined while it is still read, null when there is none. */
-function dayPriceChange(changeBps: number | null | undefined): PriceMoveLabel | null | undefined {
+/**
+ * The 24h price change, from the coin's live stats: undefined while it is still read, null when there is none.
+ * `period` is what it covers: less than the day for an older coin we began to record today.
+ */
+function dayPriceChange(changeBps: number | null | undefined, period: string): PriceMoveLabel | null | undefined {
   if (changeBps == null) return changeBps;
-  return { value: <>{formatChange(changeBps)} <span>24h<span className="sr"> price</span></span></>, direction: priceDirection(changeBps) };
+  return { value: <>{formatChange(changeBps)} <span>{period}<span className="sr"> price</span></span></>, direction: priceDirection(changeBps) };
 }
 
 /**
@@ -351,9 +354,9 @@ function CoinOrdersLink({ currency, price, ...props }: Omit<Parameters<typeof us
   return useCoinOrdersLink({ ...props, quoteUsd: currency?.rate ?? null, quotePerToken });
 }
 
-function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, coinType = null, quoteType, facts }: Readonly<{
+function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, dayPeriod = "24h", coinType = null, quoteType, facts }: Readonly<{
   units: PriceUnits | null; read: ChartPriceRead | null; tradeId?: string | null; activity?: ReactNode; showCurrency?: boolean;
-  changeBps?: number | null; coinType?: string | null; quoteType?: string | null; facts?: ReactNode;
+  changeBps?: number | null; dayPeriod?: string; coinType?: string | null; quoteType?: string | null; facts?: ReactNode;
 }>) {
   const price = read?.price;
   const last = useLastPrice(price);
@@ -366,7 +369,7 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
   return <MarketPriceRow coinHeader delayed={delayed} priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : NO_VALUE}
     reserve={price == null && last != null && units ? <PriceValue units={units} price={last} tradeId={null} /> : null}
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
-    cap={cap} change={cap ? dayPriceChange(changeBps) : null} facts={facts} holder={<>
+    cap={cap} change={cap ? dayPriceChange(changeBps, dayPeriod) : null} facts={facts} holder={<>
       <HolderLine coinType={coinType} capUsd={capUsd} units={units} />
       <CoinOrdersLink coinType={coinType} quoteType={quoteType} capUsd={capUsd} units={units} currency={currency} price={price} />
     </>}
@@ -381,11 +384,12 @@ function PoolTerminal({ price, venue, streamed, streamJoining, returns, ...panel
 }> & Omit<Parameters<typeof CoinTerminal>[0], "price">) {
   const read = price.read?.price != null ? price.read : null;
   const changeBps = useHomeDayChange(price.coinType, streamed, price.units, read, streamJoining);
+  const dayPeriod = useDayPeriod(price.coinType, streamed);
   return <CoinTerminal {...panel} price={<>
       {venue && !read && <span className={styles.emptyVenue}><DexIdentity venue={venue} size={18} /></span>}
-      <MarketPrice {...price} changeBps={changeBps} />
+      <MarketPrice {...price} changeBps={changeBps} dayPeriod={dayPeriod} />
     </>}
-    returns={{ ...returns, "24h": changeBps ?? undefined }} />;
+    returns={{ ...returns, "24h": changeBps ?? undefined, partialDay: dayPeriod !== "24h" }} />;
 }
 
 /** Liquidity, the day's volume, holders and the all-time high, under the cap on a desktop coin page, from reads the page already makes. */
@@ -767,10 +771,10 @@ function AboutCard({ details, view }: Readonly<{ details: LaunchPageDetails | nu
 function AboutLinks({ links }: Readonly<{ links: LaunchPageDetails["links"] }>) {
   return <div className={styles.links}>
     {links.map((link) => (
-      <ButtonLink href={link.url} key={link.label} rel="noopener noreferrer" size="sm" target="_blank">
+      <KitButtonLink href={link.url} key={link.label} rel="noopener noreferrer" size="xs" target="_blank">
         {link.label === "Telegram" ? <TelegramIcon /> : null}
         {link.label}
-      </ButtonLink>
+      </KitButtonLink>
     ))}
   </div>;
 }
@@ -786,7 +790,7 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
       {page.confirmed && <RecentCoins coinType={view.identity.coinType} quoteType={view.identity.quoteType} symbol={view.identity.symbol}
         iconUrl={view.identity.iconUrl || details?.iconUrl || null} />}
     </>}
-    {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<ButtonLink href={`/coin/${page.launchId}`}>Reload</ButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
+    {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<KitButtonLink href={`/coin/${page.launchId}`}>Reload</KitButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
     {!marketCatchingUp && (page.curve.state === "stale" || page.coin.state === "stale" || page.venue?.state === "stale") ? <p className={styles.notice} role="status">Market data is delayed. Trading availability follows the latest chain read.</p> : null}
     {page.conflict && !marketCatchingUp ? <p className={styles.notice} role="status">The index is catching up with this launch. Trading follows its current chain state.</p> : null}
   </>;
@@ -999,9 +1003,9 @@ function CoinHeaderMetadata({ page, view, details, expected, share, risk }: Read
     <span className={styles.addresses}>
       <CreatorByline page={page} callsign={callsign} handle={paid && !separate ? assigned : undefined} />
       {view.identity.coinType && <CoinAddress coinType={view.identity.coinType} />}
-      {paid && assigned && (separate || callsign) && <ButtonLink href={`https://x.com/${encodeURIComponent(assigned)}`}
+      {paid && assigned && (separate || callsign) && <KitButtonLink href={`https://x.com/${encodeURIComponent(assigned)}`}
         aria-label={`X fee recipient at launch @${assigned}`} title="Fee recipient at launch" prefetch={false}
-        rel="noopener noreferrer" size="sm" target="_blank" variant="ghost"><XLogo />Fees @{assigned}</ButtonLink>}
+        rel="noopener noreferrer" size="xs" target="_blank" variant="text"><XLogo />Fees @{assigned}</KitButtonLink>}
       {coinNameSlot(view, details)}
     </span>
     <CoinProjectLinks links={details?.links ?? []} share={share} risk={risk} />
@@ -1171,6 +1175,12 @@ function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | nul
   if (!prices.usd) return coin.change_24h_bps;
   const repriced = coinAtPrice(coin, { coin_type: coin.coin_type, usd_price: prices.price(price.price), as_of_ms: asOf });
   return repriced.change_24h_bps ?? coin.change_24h_bps;
+}
+
+/** What that move covers, "24h" or less. The stream only sends full days. */
+function useDayPeriod(coinType: string | null, streamed: LiveCoinStats | null): string {
+  const { coin, stats, asOf } = useHomeCoin(coinType, streamed);
+  return shortPeriod(coin && asOf !== undefined && stats?.changeBps == null ? movePeriod(coin, "24h", asOf) : undefined);
 }
 
 /**
@@ -1559,6 +1569,9 @@ function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps, major: bo
   };
 }
 
+/** A coin whose holders are not counted reads back none, which would say nobody holds it. Its vestings keep their own tab. */
+const NO_HOLDERS = { holders: null, holderSummary: undefined };
+
 export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false, postQuantum }: Readonly<{
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; decimals: number;
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean; postQuantum?: string;
@@ -1606,7 +1619,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 overview={<LegacyOverview untracked={!holderMap} homeMarket={homeMarket} major={major} venue={venue} />}
                 activity={<>
                   <LegacyPhoneChecks show={graduated} {...checkProps} />
-                  <CoinTradingActivity key={coinType} {...activity} holderMap={holderMap}
+                  <CoinTradingActivity key={coinType} {...activity} {...(holderMap ? { holderMap } : NO_HOLDERS)}
                     trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} entering={cue?.fresh ? cue.cursor : null} />} />
                 </>}
               />

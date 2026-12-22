@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { listedCoins, listedMarketBatches } from "../../search/search-model.ts";
+import { listedCoins, listedMarketBatches, type DatedMarket } from "../../search/search-model.ts";
 import type { PostView } from "../../post/post-model.ts";
 import type { HomeCoinView } from "../home-coin-view.ts";
 import {
@@ -13,6 +13,7 @@ import {
   homeCoinRow,
   hotCoinCards,
   livePicks,
+  pickedListing,
   panelGroups,
   panelRowIds,
   personRow,
@@ -107,7 +108,7 @@ test("a checked team's mark comes from Home or the search service, never from a 
   const listed = { key: "joey", coinType: "joey", symbol: "JOEY", name: "Joey", price: null, iconUrl: null, presaleId: null, changePct: null };
   assert.equal(listedCoinRow({ ...listed, verifiedTeam: true }, "/coin/joey").verified, true);
   assert.equal(listedCoinRow(listed, "/coin/joey").verified, false);
-  assert.equal(livePicks([homeCoinRow({ ...SNOW, verified: true })], [])[0]!.verified, false);
+  assert.equal(livePicks([homeCoinRow({ ...SNOW, verified: true })], [], () => undefined)[0]!.verified, false);
 });
 
 test("a quantum mark set by the server shows on Home's rows and on found ones", () => {
@@ -124,7 +125,7 @@ test("a quantum mark set by the server shows on Home's rows and on found ones", 
 test("a coin row carries its live market cap and move; without figures it has no right column", () => {
   const row = homeCoinRow(SNOW);
   assert.equal(row.key, `c:${SNOW.address}`);
-  assert.equal(row.label, "Snowball, SNOW, market cap $52.1K, +8.1%");
+  assert.equal(row.label, "Snowball, SNOW, market cap $52.1K, +8.1% over 24 hours");
   assert.deepEqual(row.figures, { value: "$52.1K", change: { text: "+8.1%", dir: "up", bps: 810 } });
   assert.equal(homeCoinRow(MOON).figures, undefined);
 });
@@ -196,11 +197,29 @@ test("picks: newest first, five kept, no figures stored, unreadable entries drop
   assert.deepEqual(readPicks(store({ [PICKS_KEY]: "not json" })), []);
 });
 
-test("a picked coin shows Home's live figures when Home has it", () => {
+test("a picked coin shows Home's live figures, or the market read's when Home does not list it", () => {
   const stale = rememberPick(store(), [], homeCoinRow(SNOW))[0]!;
   const live = homeCoinRow({ ...SNOW, marketCap: "$60K" });
-  assert.equal(livePicks([stale], [live])[0]!.figures?.value, "$60K");
-  assert.equal(livePicks([stale], [])[0]!.figures, undefined);
+  assert.equal(livePicks([stale], [live], () => undefined)[0]!.figures?.value, "$60K");
+  assert.equal(livePicks([stale], [], () => undefined)[0]!.figures, undefined);
+  const market = (coinType: string): DatedMarket => ({
+    coin_type: coinType, presale_id: null, change_24h_bps: 340, launched_ms: null, readAtMs: 0,
+    mobile_market: { market_cap_usd: "479000" } as DatedMarket["mobile_market"],
+  });
+  const read = livePicks([stale], [], () => market(SNOW.address))[0]!;
+  assert.equal(read.figures?.value, "$479K");
+  assert.equal(read.figures?.change?.text, "+3.4%");
+  assert.equal(livePicks([stale], [], () => market("0xother::snow::SNOW"))[0]!.figures, undefined);
+});
+
+test("a picked coin's market is asked for as its search result's was", () => {
+  const picked = (coinType: string, href: string) => pickedListing({ ...homeCoinRow(coin("C", "C", { address: coinType, href })) })!;
+  const sale = `0x${"7".repeat(64)}`;
+  assert.deepEqual(listedMarketBatches([picked("0x9::nimbus::NIMBUS", `/presale/${sale}`)]), [[sale]]);
+  assert.deepEqual(listedMarketBatches([picked("0x9::moon::MOON", "/coin/0x9::moon::MOON")]), [["0x9::moon::MOON"]]);
+  // HAEDAL is in our catalog without a pool, and the search service can still know its market.
+  const haedal = CORE_COINS.find((listed) => listed.symbol === "HAEDAL")!.coinType;
+  assert.deepEqual(listedMarketBatches([picked(haedal, `/coin/${haedal}`)]), [[haedal]]);
 });
 
 test("the coins read gets a whole coin type as written, since the exact lookup matches its case", () => {
@@ -272,9 +291,12 @@ test("two JOEYs use their own market cap or no figure, never the other coin or t
   const coinType = "0x" + "ab".repeat(32) + "::joey::JOEY";
   const second = "0x" + "cd".repeat(32) + "::joey::JOEY";
   const joey = { coinType, key: coinType, symbol: "JOEY", name: "Joey", price: 0.00000152, iconUrl: null, presaleId: null, changePct: null };
-  const market = { coin_type: coinType, presale_id: null, mobile_market: { market_cap_usd: "16700.00", change_1h_bps: null }, change_24h_bps: 150 };
+  const market = { coin_type: coinType, presale_id: null, mobile_market: { market_cap_usd: "16700.00", change_1h_bps: null }, change_24h_bps: 150, launched_ms: null, readAtMs: 3 * 3_600_000 + 1 };
   const row = listedCoinRow(joey, "/coin/one", market);
-  assert.match(row.label, /market cap.*16.*7.*over 24h/);
+  assert.match(row.label, /market cap.*16.*7.*over 24 hours/);
+  const threeHours = listedCoinRow(joey, "/coin/one", { ...market, change_24h_from_ms: 1 });
+  assert.equal(threeHours.figures?.change?.period, "3h", "a coin recorded for three hours has no day behind its move");
+  assert.match(threeHours.label, /over 3 hours$/);
   assert.doesNotMatch(row.label, /0\.00000152/);
   assert.equal(listedCoinRow({ ...joey, coinType: second }, "/coin/two", market).figures, undefined);
   assert.equal(listedCoinRow({ ...joey, presaleId: second }, "/coin/two", market).figures, undefined);

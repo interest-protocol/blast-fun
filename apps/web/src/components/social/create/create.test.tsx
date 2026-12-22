@@ -472,11 +472,9 @@ test("a recipient's wallet label gains \" wallet\" only when it doesn't already 
 });
 
 test("disabled words, the current step and the switch's off edge stay readable", () => {
-  const ui = readFileSync(new URL("../../blast-ui/blast-ui.css", import.meta.url), "utf8");
   const controls = readFileSync(new URL("../../blast-ui/Controls.module.css", import.meta.url), "utf8");
   const create = readFileSync(new URL("./create.module.css", import.meta.url), "utf8");
   // Muted on the track: 4.77:1 light, 5.85:1 dark; faint was 2.18:1 and 2.81:1.
-  assert.match(ui, /\.btn-primary\[disabled\] \{ background: var\(--track\); color: var\(--muted\);/);
   assert.match(controls, /\.button:disabled \{ background:var\(--track\); color:var\(--muted\);/);
   // The current step is ink with the page colour inside and no edge, never pink.
   assert.match(create, /\[data-active="true"\] \.cr-launch-step-icon \{ background: var\(--ink\); color: var\(--bg\); border-color: transparent; \}/);
@@ -584,7 +582,7 @@ const SUI_PRICE = { usd_price: "3.42", as_of_ms: NOW - 60_000 };
 
 test("R3-42-AC-1: the Raise card's first field is Raised in, a button naming the coin, with the gate's help line for each coin", () => {
   const usdc = view(ready({ draft: filledSample(), quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE], step: "raise" }));
-  assert.match(usdc, /<button aria-haspopup="dialog" aria-label="Raised in USDC\. Change"[^>]*data-cr-quote="" data-f="quote_type"[^>]*data-ui-disclosure=""[^>]*class="[^"]*cr-quote[^"]*"[^>]*>/);
+  assert.match(usdc, /<button aria-haspopup="dialog" aria-label="Raised in USDC\. Change"[^>]*data-cr-quote="" data-f="quote_type"[^>]*class="[^"]*cr-quote[^"]*"[^>]*data-ui-disclosure=""[^>]*>/);
   assert.match(words(usdc), /Raised in USDC Buyers paying in SUI are swapped to USDC for them\./);
   const sui = view(ready({ draft: { ...filledSample(), quote_type: CREATE_SUI_QUOTE_TYPE, target: 120_000, wallet_cap: 7_300, min_commitment: 3, max_wallets: 40_000 }, quotes: [CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE], step: "raise" }));
   assert.match(sui, /aria-label="Raised in SUI\. Change"/);

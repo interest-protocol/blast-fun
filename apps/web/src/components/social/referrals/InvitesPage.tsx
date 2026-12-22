@@ -7,7 +7,7 @@ import { callSocialApi } from "#web/components/social/social-api.ts";
 import { unwrapApiResult, VIEWER_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { DiagnosticCode, DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
@@ -40,7 +40,7 @@ export function InvitesPage({ embedded = false, pending = false }: Readonly<{ em
   } else if (!signedIn) {
     content = <EmptyState action={<SignInLink variant="primary" />} framed title="Sign in to see your invites" />;
   } else if (callsign === null) {
-    content = <EmptyState action={<ButtonLink href="/sign-in?next=%2Finvites" variant="primary">Finish setup</ButtonLink>} framed title="Finish setting up your account" />;
+    content = <EmptyState action={<KitButtonLink href="/sign-in?next=%2Finvites" variant="primary">Finish setup</KitButtonLink>} framed title="Finish setting up your account" />;
   } else {
     content = <InviteSections callsign={callsign} getAccessToken={getAccessToken ?? noToken} />;
   }
@@ -92,7 +92,7 @@ function InviteLink({ callsign, getAccessToken }: Readonly<{
     if (link.isError) {
       return (
         <EmptyState
-          action={<Button loading={link.isFetching} loadingLabel="Retrying invite link" onClick={() => void link.refetch()}>Try again</Button>}
+          action={<KitButton loading={link.isFetching} loadingLabel="Retrying invite link" onClick={() => void link.refetch()}>Try again</KitButton>}
           framed
           role="alert"
           title={LINK_UNAVAILABLE}
@@ -157,8 +157,8 @@ function LinkControls({ url, onCopy = noCopy, onShare }: Readonly<{ url: string 
         value={url}
       /> : <SkeletonBox className={styles.linkFieldSkeleton} />}
       <div className={styles.linkActions}>
-        <CopyButton disabled={!url} label="Copy invite link" onCopy={onCopy} size="md" variant="secondary">Copy</CopyButton>
-        <Button disabled={!url} onClick={onShare} variant="primary">Share link</Button>
+        <CopyButton disabled={!url} label="Copy invite link" onCopy={onCopy} size="md" variant="default">Copy</CopyButton>
+        <KitButton disabled={!url} onClick={onShare} variant="primary">Share link</KitButton>
       </div>
     </div>
   );
@@ -184,13 +184,13 @@ function ReferralStatementView({ callsign, getAccessToken }: Readonly<{
     return (
       <EmptyState
         action={
-          <Button
+          <KitButton
             loading={summary.isFetching}
             loadingLabel="Retrying referral payments"
             onClick={() => void summary.refetch()}
           >
             Try again
-          </Button>
+          </KitButton>
         }
         framed
         role="alert"

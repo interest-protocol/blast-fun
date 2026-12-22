@@ -78,34 +78,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ----- the presets ----- */
-
-.presets {
-  display: flex;
-  justify-content: flex-end;
-  margin-inline-start: auto;
-  gap: 0.125rem;
-  margin-inline-end: -0.5rem;
-}
-.preset {
-  min-width: 2.75rem;
-  min-height: max(44px, 2.75rem);
-  padding-inline: 0.5rem;
-  border-radius: var(--r-button);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--muted);
-  transition: background var(--t2) var(--ease-std), color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std);
-}
-@media (hover: hover) {
-  .preset:hover:not([disabled], [aria-pressed="true"]) { background: var(--hair); color: var(--ink); }
-}
-.preset[aria-pressed="true"] {
-  background: var(--hair-2);
-  color: var(--ink);
-}
-.preset:active:not([disabled]) { transform: scale(.97); }
-
 /* ----- the terms ----- */
 
 .terms {
@@ -195,9 +167,6 @@
 }
 
 .note[data-commit-pending] { overflow-wrap: anywhere; }
-
-/* The one primary action fills its column at the trade forms' one size: 48px, also on touch. The shared Button owns the rest. */
-[data-blast-ui] .primary.primary { --control-height: 48px; --control-coarse-height: 48px; --control-radius: var(--rd-m); font-size: 0.9375rem; width: 100%; }
 
 /* ----- the dialog around it (§11) ----- */
 
@@ -337,7 +306,7 @@
 
 /* A press under reduced motion dips instead of scaling (OA-31). */
 @media (prefers-reduced-motion: reduce) {
-  .preset:active:not([disabled]), .sheetLink:active { transform: none; opacity: .7; }
+  .sheetLink:active { transform: none; opacity: .7; }
 }
 
 @media (max-width: 760px) {
@@ -386,8 +355,6 @@
 .compact .estimate { font-size: 1.375rem; }
 .compact .allocationHeading small, .compact .purchaseFooter p { font-size: 0.75rem; }
 .compact .purchaseFooter { padding-top: 0.5rem; gap: 0.5rem; }
-/* A legacy `.btn` placeholder (the coin sheet's loading state) keeps the primary's height; shared Buttons own theirs. */
-[data-blast-ui] .purchaseFooter > button:not([data-ui-button]) { min-height: 3.25rem; height: auto; padding-block: 0.875rem; line-height: 1.4; }
 .disclosure { padding: 0.25rem 0; font-size: 0.875rem; }
 .disclosure summary { display: flex; align-items: center; gap: 0.5rem; min-height: max(44px, 2.75rem); cursor: pointer; font-weight: 600; list-style: none; }
 .disclosure summary::-webkit-details-marker { display: none; }
@@ -400,8 +367,7 @@
 .optional summary { font-weight: 400; flex-wrap: wrap; }
 .optional summary > span { font-size: 0.875rem; }
 .optional .whybox { margin-top: 0.75rem; }
-.purchaseBody .presets > span { display: grid; place-items: center; }
-.purchaseBody .presets > span, .purchaseBody > .disclosure[aria-hidden] { pointer-events: none; }
+.purchaseBody > .disclosure[aria-hidden] { pointer-events: none; }
 @media (max-width: 380px) {
   .purchase .amtInput { font-size: 2rem; }
   .purchase .estimate { font-size: 1.625rem; }

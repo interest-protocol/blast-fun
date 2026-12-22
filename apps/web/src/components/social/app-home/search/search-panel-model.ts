@@ -1,3 +1,4 @@
+import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import { communityMarks } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { realCoinsFirst } from "@blast/core/modules/social/trades/search-order.ts";
 import { ago, shortAddress } from "@blast/core/web/format.ts";
@@ -9,7 +10,8 @@ import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from 
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
-import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, teamInCatalog, type SearchCoin, type SearchCoinListing, type SearchMarket } from "../../search/search-model.ts";
+import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, teamInCatalog, type DatedMarket, type SearchCoin, type SearchCoinListing } from "../../search/search-model.ts";
+import { movePeriod, shorterPeriod } from "#web/lib/home-window.ts";
 import { changeView, type HomeCoinView } from "../home-coin-view.ts";
 
 /**
@@ -90,7 +92,7 @@ export function homeCoinRow(coin: HomeCoinView): SearchPanelRow {
     face: { kind: "coin", symbol: coin.symbol, src: coin.logo, toneKey: coin.address },
     name: coin.name,
     sub: coin.symbol,
-    label: [coin.name, coin.symbol, value ? `market cap ${value}` : null, coin.change?.text].filter(Boolean).join(", "),
+    label: [coin.name, coin.symbol, value ? `market cap ${value}` : null, coin.change ? `${coin.change.text} over ${coin.changePeriod}` : null].filter(Boolean).join(", "),
     ...(value || coin.change ? { figures: { value: value ?? "", change: coin.change } } : {}),
   };
 }
@@ -141,10 +143,12 @@ export function showsHot(term: string, topic: SearchTopic): boolean {
 }
 
 /** Match by immutable identifiers. A unit price never fills the market cap column. */
-export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string, market?: SearchMarket): SearchPanelRow {
+export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string, market?: DatedMarket): SearchPanelRow {
   const match = market && matchesListing(coin, market) ? market : null;
   const cap = searchMarketCap(match);
-  const change = changeView(match?.change_24h_bps ?? null);
+  const move = changeView(match?.change_24h_bps ?? null);
+  const period = match ? shorterPeriod(match, "24h", match.readAtMs) : undefined;
+  const change = move && { ...move, ...(period && { period }) };
   const type = coin.coinType ?? coin.key;
   return {
     key: `c:${type}`,
@@ -155,7 +159,7 @@ export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string
     face: { kind: "coin", symbol: coin.symbol, src: coin.iconUrl, toneKey: type },
     name: coin.name,
     sub: coin.symbol,
-    label: [coin.name, coin.symbol, cap ? `market cap ${cap}` : null, change ? `${change.text} ${match?.change_24h_from_ms ? "since first price" : "over 24h"}` : null].filter(Boolean).join(", "),
+    label: [coin.name, coin.symbol, cap ? `market cap ${cap}` : null, match && change ? `${change.text} over ${movePeriod(match, "24h", match.readAtMs)}` : null].filter(Boolean).join(", "),
     ...(cap || change ? { figures: { value: cap ?? "", change } } : {}),
   };
 }
@@ -238,16 +242,20 @@ export function coinRowLimit(topic: SearchTopic): number {
   return topic === "all" ? 4 : 8;
 }
 
+/** The picked rows a topic shows. */
+export function recentRows(picks: readonly SearchPanelRow[], topic: SearchTopic): SearchPanelRow[] {
+  return picks
+    .filter((row) => topic === "all" || (topic === "coins" && row.key.startsWith("c:")) || (topic === "people" && row.key.startsWith("p:")))
+    .slice(0, 3);
+}
+
 /** The groups in the board's order and sizes. Coins answer a term; with none typed the Hot strip shows them. */
 export function panelGroups({ raw, topic, recents, coins, people, posts }: PanelInput): SearchPanelGroup[] {
   const term = searchTerm(raw);
   const all = topic === "all";
   const limit = coinRowLimit(topic);
   const groups: SearchPanelGroup[] = [];
-  if (!term) {
-    const recent = recents.filter((row) => all || (topic === "coins" && row.key.startsWith("c:")) || (topic === "people" && row.key.startsWith("p:")));
-    groups.push({ id: "recent", title: "Recent", rows: recent.slice(0, 3) });
-  }
+  if (!term) groups.push({ id: "recent", title: "Recent", rows: recentRows(recents, topic) });
   if (term && (all || topic === "coins")) groups.push({ id: "coins", title: "Coins", rows: coins.slice(0, limit) });
   if (all || topic === "people") groups.push({ id: "people", title: "People", rows: withWallet(raw, people).slice(0, all ? 3 : limit) });
   if (all || topic === "posts") groups.push({ id: "posts", title: "Theses", rows: posts.slice(0, all ? 3 : limit) });
@@ -301,7 +309,7 @@ export function readPicks(storage: PickStorage | null): SearchPanelRow[] {
   }
 }
 
-/** Puts `row` first (once) and keeps five. Figures are not kept: they are drawn live when the coin is on Home. */
+/** Puts `row` first (once) and keeps five. Figures are not kept: they are read live. */
 export function rememberPick(storage: PickStorage | null, picks: readonly SearchPanelRow[], row: SearchPanelRow): SearchPanelRow[] {
   if (!/^[cp]:/.test(row.key)) return [...picks];
   const label = row.key.startsWith("c:") ? `${row.name}, ${row.sub}` : row.label;
@@ -315,12 +323,34 @@ export function rememberPick(storage: PickStorage | null, picks: readonly Search
   return next;
 }
 
-/** Recent rows with a coin's live figures when Home shows it. */
-export function livePicks(picks: readonly SearchPanelRow[], homeRows: readonly SearchPanelRow[]): SearchPanelRow[] {
+const SALE_PAGE = presalePath("");
+
+/**
+ * A picked coin as the coins route lists one, so its figures are read and matched the same way. A pick does not say
+ * whether only our catalog knew the coin, so its market is always asked for.
+ */
+export function pickedListing(pick: SearchPanelRow): SearchCoinListing | null {
+  if (pick.face.kind !== "coin") return null;
+  const coinType = pick.key.slice(2);
+  return {
+    key: coinType, coinType, name: pick.name, symbol: pick.sub, iconUrl: pick.face.src ?? null, usdPrice: null,
+    // A sale coin's page is its sale's, and its market is read by that id.
+    presaleId: pick.href.startsWith(SALE_PAGE) ? pick.href.slice(SALE_PAGE.length) : null,
+  };
+}
+
+/** Recent rows with a coin's live figures: Home's when it shows the coin, else from the market read. */
+export function livePicks(
+  picks: readonly SearchPanelRow[],
+  homeRows: readonly SearchPanelRow[],
+  marketFor: (coin: SearchCoinListing) => DatedMarket | undefined,
+): SearchPanelRow[] {
   const live = new Map(homeRows.map((row) => [row.key, row]));
-  return picks.map((pick) => live.get(pick.key) ?? {
-    ...pick,
-    verified: false, verifiedCommunity: false, postQuantum: undefined,
-    ...(pick.key.startsWith("c:") && communityMarks(pick.key.slice(2))),
+  return picks.map((pick) => {
+    const onHome = live.get(pick.key);
+    if (onHome) return onHome;
+    const listing = pickedListing(pick);
+    if (listing) return listedCoinRow(listing, pick.href, marketFor(listing));
+    return { ...pick, verified: false, verifiedCommunity: false, postQuantum: undefined };
   });
 }

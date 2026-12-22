@@ -9,8 +9,8 @@ import clsx from "clsx";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
 
 import { Spinner } from "#web/components/blast-ui/kit/Spinner.tsx";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { LaunchPair } from "#web/components/blast-ui/blocks/launch/LaunchPair.tsx";
@@ -114,7 +114,8 @@ function PairSearch({ form, onClose, search }: Readonly<{ form: Form; onClose: (
           const name = createQuoteOf(quote)?.name;
           const selected = quote === form.state.draft.quote_type;
           return (
-            <Button
+            <BoardAction
+              surface="plain"
               aria-label={name && name !== symbol ? `${symbol} ${name}` : symbol}
               aria-pressed={selected}
               className={styles.coin}
@@ -124,17 +125,16 @@ function PairSearch({ form, onClose, search }: Readonly<{ form: Form; onClose: (
                 onClose();
               }}
               title={name}
-              variant="picker"
             >
               <QuoteMark size={34} symbol={symbol} />
               <span className={styles.coinTicker}>{symbol}</span>
               {selected && <span className={styles.pairCheck} aria-hidden="true"><CheckIcon strong /></span>}
-            </Button>
+            </BoardAction>
           );
         })}
         {matches.length === 0 && (
           <EmptyState className={styles.pickerNone} compact icon={<SearchIcon />} role="status" title="No matching coins"
-            action={query.trim() && <Button onClick={() => { setQuery(""); search.current?.focus(); }}>Clear search</Button>}>
+            action={query.trim() && <KitButton onClick={() => { setQuery(""); search.current?.focus(); }}>Clear search</KitButton>}>
             {query.trim() ? null : "Available pairs will appear here."}
           </EmptyState>
         )}
@@ -260,7 +260,8 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
       <div className={styles.identity}>
         <fieldset className={styles.settings} disabled={locked}>
           <div className={clsx(cx("cr-logo-col"), styles.logoCol)}>
-            <KitButton
+            <BoardAction
+              surface="plain"
               aria-label={logoLabel}
               aria-describedby={logoError ? "cr-error-logo" : undefined}
               aria-invalid={Boolean(logoError) || undefined}
@@ -271,14 +272,13 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
               data-f="logo"
               disabled={state.saveConflict || Boolean(state.logoPreview)}
               onClick={() => file.current?.click()}
-              variant="text"
             >
               {logo ? <CoinMark draft={draft} logo={logo} size="s112" /> : <span className={styles.uploadLabel}><UploadIcon />Upload logo<span>Required</span></span>}
               {state.logoPreview && <span className={styles.uploading}><Spinner /></span>}
               {logo && !state.logoPreview && <span aria-hidden="true" className={clsx(cx("cr-logo-badge"), styles.upload)}>
                 <UploadIcon />
               </span>}
-            </KitButton>
+            </BoardAction>
             <FileField
               accept="image/png,image/jpeg,image/webp,image/gif"
               disabled={state.saveConflict}
@@ -302,13 +302,13 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
           </div>
         </fieldset>
         <div className={styles.links}>
-          <Button aria-controls={descriptionId} aria-expanded={state.descriptionOpen} className={styles.description}
+          <KitButton aria-controls={descriptionId} aria-expanded={state.descriptionOpen} className={styles.description} size="lg"
             onClick={() => {
               launchStore.set({ descriptionOpen: !state.descriptionOpen });
               if (!state.descriptionOpen) revealControl(descriptionId);
-            }} variant="ghost">
+            }} variant="text">
             {draft.description || links.some(link => draft[link.path]) ? <CheckIcon aria-hidden="true" /> : <PlusIcon aria-hidden="true" />}Description &amp; links
-          </Button>
+          </KitButton>
         </div>
       </div>
       <Collapse id={descriptionId} open={state.descriptionOpen} data-advanced-panel="">
@@ -440,10 +440,9 @@ function LaunchGuidance({ form, locked, message }: Readonly<{ form: Form; locked
   if (!reason || reason === message) return null;
   if (!visible.length || locked) return <span>{reason}</span>;
   return (
-    <Button className={styles.guidance} variant="ghost" onClick={() => reviewLaunch(visible)}>
-      <AlertCircleIcon aria-hidden="true" />
+    <KitButton icon={<AlertCircleIcon aria-hidden="true" />} onClick={() => reviewLaunch(visible)} size="lg" variant="text" wrap>
       {reason}
-    </Button>
+    </KitButton>
   );
 }
 
@@ -542,7 +541,7 @@ function PaymentAction({ form, payment }: Readonly<{ form: Form; payment: Launch
       </KitButton>
       <div className={styles.note} id={id} role="status">
         {state.receipt?.unconfirmed && !locked && (
-          <Button className={styles.guidance} variant="ghost" onClick={() => launchStore.set({ receipt: undefined })}>Check launch progress</Button>
+          <KitButton size="lg" variant="text" onClick={() => launchStore.set({ receipt: undefined })}>Check launch progress</KitButton>
         )}
         <LaunchGuidance form={form} locked={locked} message={message} />
         {issues.length === 0 && <span className="sr-only">Launching locks the curve and pool.</span>}
