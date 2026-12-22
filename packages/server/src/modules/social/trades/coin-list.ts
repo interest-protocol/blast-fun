@@ -10,7 +10,7 @@ import { readTradeCoins, TRADE_PRICES_SQL } from "./coins.ts";
 import { BLAST_LAUNCH_COINS, TEST_SUI_COIN_TYPES_SQL, TEST_SUI_LAUNCH_TYPES } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { readDexVolumes } from "@blast/server/modules/social/home/dex-volume.ts";
 import { readHomeBounds } from "@blast/server/modules/social/home/sql.ts";
-import { optionalWithinBudget } from "@blast/server/modules/social/optional-source.ts";
+import { optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { postQuantumCoinSql, verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
@@ -24,6 +24,7 @@ import {
   type SocialTradeCoin,
   type SocialTradeCoinPage,
 } from "@blast/core/modules/social/contracts/trades.ts";
+import { realCoinsFirst } from "@blast/core/modules/social/trades/search-order.ts";
 import { SHOWN_PRESALES, liveSaleSql } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
@@ -184,7 +185,7 @@ function single(url: URL, name: string): string | null {
   return socialSingle(url.searchParams, name);
 }
 
-/** The list query from a URL: `q`, `cursor`, `limit`, `include_launch` and `sort`, each at most once. */
+/** The list query from a URL: `q`, `cursor`, `limit` and `include_launch`, each at most once. A `sort` it does not know is ignored, as before. */
 export function parseTradeCoinListQuery(url: URL): TradeCoinListQuery {
   const rawQ = single(url, "q");
   let q: string | null = null;
@@ -197,7 +198,7 @@ export function parseTradeCoinListQuery(url: URL): TradeCoinListQuery {
   const limit = socialParameter(z.string().regex(/^[1-9][0-9]?$/).transform(Number).pipe(z.number().max(SOCIAL_TRADE_COINS_MAX_LIMIT)).nullable().transform((value) => value ?? SOCIAL_TRADE_COINS_MAX_LIMIT), rawLimit, "limit");
   const rawCursor = single(url, "cursor");
   const includeLaunch = socialParameter(z.literal("1").nullable(), single(url, "include_launch"), "include_launch") !== null;
-  const byVolume = socialParameter(z.literal("volume").nullable(), single(url, "sort"), "sort") !== null;
+  const byVolume = url.searchParams.get("sort") === "volume";
   return { q, cursor: rawCursor === null ? null : decodeTradeCoinCursor(rawCursor), limit, ...(includeLaunch && { includeLaunch }), ...(byVolume && { byVolume }) };
 }
 
@@ -285,12 +286,11 @@ const RANKED_MATCHES_MAX = 200;
 const RANKED_VOLUME_BUDGET_MS = 1_000;
 
 /**
- * Global Search's one page: the ecosystem coins the search names, at most half of it, then launches and sales
- * together. A coin Blast vouches for leads, then a full ticker or name, then the most traded in 24 hours, as Home
- * counts it. So volume never lifts a copy over a checked coin, and the page is cut only after the order.
+ * Global Search's one page: ecosystem coins, launches and sales together, the most traded in 24 hours first as Home
+ * counts it, with real coins above their copies (`realCoinsFirst`). It is cut only after the order.
  */
 async function readRankedPage(db: ReadableDatabase, text: string, limit: number, nowMs: number): Promise<SocialTradeCoinPage> {
-  const ecosystem = ecosystemSearchCoins(text).slice(0, Math.floor(limit / 2));
+  const ecosystem = ecosystemSearchCoins(text);
   const contains = likePattern(text);
   const isType = text.startsWith("0x");
   const [launches, sales, prices] = await Promise.all([
@@ -300,26 +300,26 @@ async function readRankedPage(db: ReadableDatabase, text: string, limit: number,
   ]);
   const found = [...launches.rows.map(wireLaunchCoin), ...sales.rows.map((row) => wireSaleCoin(row, nowMs))].filter((coin) => coin !== null);
   const listed = new Set(found.map((coin) => coin.coin_type));
-  const leading = ecosystem.filter((coin) => !listed.has(coin.coinType)).map((coin) => wireEcosystemCoin(coin, prices));
   const volumes = await readDayVolumes(db, found, nowMs);
-  return { coins: [...leading, ...found.sort(rankedOrder(text, volumes)).slice(0, limit - leading.length)], next_cursor: null };
-}
-
-function rankedOrder(text: string, volumes: ReadonlyMap<string, number>): (a: SocialTradeCoin, b: SocialTradeCoin) => number {
-  const known = (coin: SocialTradeCoin) => coin.verified_team === true || coreCoin(coin.coin_type) !== undefined;
-  const full = (coin: SocialTradeCoin) => coin.symbol.toLowerCase() === text || coin.name.toLowerCase() === text;
-  const volume = (coin: SocialTradeCoin) => volumes.get(coin.coin_type) ?? 0;
-  return (a, b) => Number(known(b)) - Number(known(a)) || Number(full(b)) - Number(full(a)) || volume(b) - volume(a);
+  const volumeOf = (coin: SocialTradeCoin) => volumes.get(coin.coin_type) ?? 0;
+  const byVolume = [
+    ...ecosystem.filter((coin) => !listed.has(coin.coinType)).map((coin) => wireEcosystemCoin(coin, prices)),
+    ...found.sort((a, b) => volumeOf(b) - volumeOf(a)),
+  ];
+  const ranked = realCoinsFirst(byVolume, text, (coin) => ({ symbol: coin.symbol, name: coin.name, coinType: coin.coin_type, verified: coin.verified_team }));
+  return { coins: ranked.slice(0, limit), next_cursor: null };
 }
 
 /** Each coin's dollars traded in 24 hours, as Home shows them; empty when the read is late, fails or orders nothing. */
 async function readDayVolumes(db: ReadableDatabase, coins: readonly SocialTradeCoin[], nowMs: number): Promise<ReadonlyMap<string, number>> {
   if (coins.length < 2) return new Map();
   const asked = coins.map(({ coin_type }) => ({ coin_type, tracked_pool_only: false }));
-  return optionalWithinBudget("trade_coin_volumes", async () => {
-    const read = await readDexVolumes(db, asked, "24h", await readHomeBounds(db, nowMs), ["trade_buy", "trade_sell"]);
+  return withinBudget("trade_coin_volumes", (lapsed) => optionalSource("trade_coin_volumes", async () => {
+    const bounds = await readHomeBounds(db, nowMs);
+    lapsed.throwIfAborted();
+    const read = await readDexVolumes(db, asked, "24h", bounds, ["trade_buy", "trade_sell"]);
     return new Map([...read].map(([coinType, { volume }]) => [coinType, Number(volume.usd ?? 0)]));
-  }, RANKED_VOLUME_BUDGET_MS, new Map());
+  }, new Map<string, number>()), RANKED_VOLUME_BUDGET_MS, new Map());
 }
 
 function wireSaleCoin(row: CoinRow, nowMs: number): SocialTradeCoin | null {

@@ -342,8 +342,9 @@ test("search finds a graduated Blast coin by name, ticker and exact type", { ski
     // A copy whose id sorts first, and a checked coin that only contains the term.
     const made = [await launched("0a", "JOEY", 950), await launched("0b", "NOTJOEY", 960)];
     await admin.query("INSERT INTO social_coin_trust (coin_type, verified_by, verified_at_ms, note) VALUES ($1, 'ops.a', 5, 'ranked')", [made[1]]);
-    assert.deepEqual((await ranked("?q=Joey")).map((coin) => coin.coin_type), [made[1], coinType, made[0]], "checked first, then the original over its copy");
-    assert.deepEqual((await ranked("?q=Joey&limit=1")).map((coin) => coin.coin_type), [made[1]]);
+    assert.deepEqual((await ranked("?q=Joey")).map((coin) => coin.coin_type), [coinType, made[0], made[1]], "the full matches, the original over its copy, then the checked coin");
+    assert.deepEqual((await ranked("?q=oey")).map((coin) => coin.coin_type), [made[1], coinType, made[0]], "no full match: the checked coin leads");
+    assert.deepEqual((await ranked("?q=Joey&limit=1")).map((coin) => coin.coin_type), [coinType]);
     for (const table of ["social_coin_trust", "pools", "coins"]) await admin.query(`DELETE FROM ${table} WHERE coin_type = ANY($1::text[])`, [made]);
     await admin.query("UPDATE blast_infra_fixture.presales SET sale_name = 'Sui sale' WHERE sale_token = ANY($1::text[])", [[SALE_A, SALE_B]]);
     await admin.query("UPDATE coins SET metadata = jsonb_set(metadata, '{name}', to_jsonb($2::text)) WHERE coin_type = $1", [coinType, "Sui Joey"]);
