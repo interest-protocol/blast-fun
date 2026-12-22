@@ -1819,6 +1819,10 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 [data-blast-ui]:is([data-applied-palette="daylight"], [data-applied-palette="ethereum"], [data-applied-palette="bitcoin"]) {
   & :is(.gc-qb, .lg-qb) { --c-pink-text: color-mix(in srgb, var(--home-accent) 45%, white); }
   & .gc-img > .k-spark { --c-up: var(--on-art-up); --c-down: var(--on-art-down); --c-muted: var(--on-art-muted); }
+  /* A big buy pops as words on solid green, and a light palette's green is deep. Without motion it has no fill. */
+  @media (prefers-reduced-motion: no-preference) {
+    & .hm-pop[data-tier="big"] { color: #fff; }
+  }
 }
 [data-blast-ui][data-blast-ui][data-applied-palette="ethereum"] {
   --picker-accent: #233fbe;

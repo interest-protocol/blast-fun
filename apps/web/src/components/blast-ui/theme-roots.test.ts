@@ -140,9 +140,11 @@ test("the Buy and the price line on a coin's picture are light in every light th
   assert.ok(bolt, "every light theme lifts the bolt");
   // A trade that lands on the picture writes on the page's own ground, so the lift stops at the line.
   assert.match(block, /& \.gc-img > \.k-spark \{ --c-up: var\(--on-art-up\); --c-down: var\(--on-art-down\); --c-muted: var\(--on-art-muted\); \}/);
+  assert.match(block, /no-preference\) \{\n    & \.hm-pop\[data-tier="big"\] \{ color: #fff; \}/);
   for (const palette of HOME_PALETTES.light) {
     const values = palettes().get(palette)!;
     assert.ok(contrast(colour(values, bolt), "#0a0a0d") >= 4.5, `${palette}: the bolt`);
+    assert.ok(contrast(colour(values, "--c-up"), "#ffffff") >= 4.5, `${palette}: a big buy's words on its green`);
     for (const ground of ["--card", "--bg"]) {
       const ratio = contrast(colour(values, "--pink-text"), colour(values, ground));
       assert.ok(ratio >= 4.5, `${palette}: progress on ${ground} is ${ratio.toFixed(2)}:1`);
