@@ -98,8 +98,9 @@ export function readableUsdPrice(raw: string): string {
 
 /**
  * A gain's direction and percent over what was paid: the one rule for the coin page and the profile. Pass the cost
- * before its rounding to cents, or a small position reads several points off. Tenths are cut, so a gain never rounds
- * up to a milestone, and a real move under a tenth reads `<0.1%`. Null when nothing was paid.
+ * before its rounding to cents, or a small position reads several points off. Digits are cut, so a gain never rounds
+ * up to a milestone: tenths under 100%, whole percents from there, and `<0.1%` for a real move below a tenth. Null
+ * when nothing was paid.
  */
 export function gainOver(value: Exact, cost: Exact): Readonly<{ dir: "up" | "down" | "flat"; pct: string; move: Exact }> | null {
   const gain = subtractExact(value, cost);
@@ -107,6 +108,7 @@ export function gainOver(value: Exact, cost: Exact): Readonly<{ dir: "up" | "dow
   const ratio = move && divideExact(move, cost, 3);
   if (!move || !ratio) return null;
   if (move.n === 0n) return { move, dir: "flat", pct: "0.0%" };
-  const tenths = ratio.n === 0n ? "<0.1" : groupDigits(fixedExact(shiftExact(ratio, -2), 1));
-  return gain ? { move, dir: "up", pct: `+${tenths}%` } : { move, dir: "down", pct: `−${tenths}%` };
+  const places = atLeastPow10(ratio, 0) ? 0 : 1;
+  const percent = ratio.n === 0n ? "<0.1" : groupDigits(fixedExact(shiftExact(ratio, -2), places, "floor"));
+  return gain ? { move, dir: "up", pct: `+${percent}%` } : { move, dir: "down", pct: `−${percent}%` };
 }

@@ -9,7 +9,7 @@ const HELD = { basis_usd: "120.00", basis_usd_exact: "120", tracked_balance: "10
 
 test("a holder reads the market cap they bought in at and the P&L at today's", () => {
   // Paid $120 for 1% of the supply: in at $12K. At $84K the 1% is worth $840.
-  assert.deepEqual(holderLine(HELD, SUPPLY, "84000"), { value: "$840", basis: "$120", entry: "$12K", pnl: "+$720", percent: "+600.0%", tone: "up" });
+  assert.deepEqual(holderLine(HELD, SUPPLY, "84000"), { value: "$840", basis: "$120", entry: "$12K", pnl: "+$720", percent: "+600%", tone: "up" });
   assert.deepEqual(holderLine(HELD, SUPPLY, "6000"), { value: "$60", basis: "$120", entry: "$12K", pnl: "−$60", percent: "−50.0%", tone: "down" });
   assert.equal(holderLine(HELD, SUPPLY, "12000")?.tone, "flat");
   assert.deepEqual(holderLine(HELD, SUPPLY, "12000.4"), { value: "$120", basis: "$120", entry: "$12K", pnl: "+<$0.01", percent: "+<0.1%", tone: "up" });
@@ -48,7 +48,7 @@ test("a small position uses the same unrounded cost for dollars and percent", ()
   assert.deepEqual([still?.pnl, still?.percent, still?.tone], ["$0", null, "flat"]);
   // A cost under half a cent is still a cost.
   const tiny = holderLine({ ...small, basis_usd: "0.00", basis_usd_exact: "0.0012" }, SUPPLY, "0.24");
-  assert.deepEqual([tiny?.basis, tiny?.pnl, tiny?.percent], ["<$0.01", "+<$0.01", "+100.0%"]);
+  assert.deepEqual([tiny?.basis, tiny?.pnl, tiny?.percent], ["<$0.01", "+<$0.01", "+100%"]);
 });
 
 test("a known cost of $0.00 is shown as under a cent, never as unknown, and no gain is measured from it", () => {
@@ -63,7 +63,7 @@ test("X69: a cost of $0.0042 rounded to $0.00 still has its cost, entry, gain an
   // 510.86 X69 worth $0.0124, up 2.9377 times on what was paid.
   const x69 = { basis_usd: "0.00", basis_usd_exact: "0.004221", tracked_balance: "510857925753" };
   const supply = 10n ** 18n;
-  assert.deepEqual(holderLine(x69, supply, "24273"), { value: "$0.0124", basis: "<$0.01", entry: "$8.3K", pnl: "+$0.01", percent: "+193.7%", tone: "up" });
+  assert.deepEqual(holderLine(x69, supply, "24273"), { value: "$0.0124", basis: "<$0.01", entry: "$8.3K", pnl: "+$0.01", percent: "+193%", tone: "up" });
   // Until the read carries the exact cost, the cost is still known to be under a cent.
   assert.deepEqual(holderLine({ ...x69, basis_usd_exact: undefined }, supply, "24273"),
     { value: "$0.0124", basis: "<$0.01", entry: "—", pnl: "—", percent: null, tone: "flat" });
@@ -72,7 +72,7 @@ test("X69: a cost of $0.0042 rounded to $0.00 still has its cost, entry, gain an
 test("cent rounding cannot distort gains, break-even or losses", () => {
   const small = { ...HELD, basis_usd: "0.02", basis_usd_exact: "0.016" };
   assert.deepEqual(holderLine(small, SUPPLY, "3.4"), {
-    value: "$0.034", basis: "$0.016", entry: "$1.6", pnl: "+$0.018", percent: "+112.5%", tone: "up",
+    value: "$0.034", basis: "$0.016", entry: "$1.6", pnl: "+$0.018", percent: "+112%", tone: "up",
   });
   assert.deepEqual(holderLine(small, SUPPLY, "1.6"), {
     value: "$0.016", basis: "$0.016", entry: "$1.6", pnl: "$0", percent: "0.0%", tone: "flat",

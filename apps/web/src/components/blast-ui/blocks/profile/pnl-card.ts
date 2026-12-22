@@ -56,14 +56,15 @@ export function fitText(text: string, room: number, max: number) {
   return Math.min(max, room / Math.max(1, [...text].reduce((n, c) => n + (/[MW@%]/.test(c) ? 1.07 : .77), 0)));
 }
 
-function identity({ asset, days, period, wallet }: PnlCard, icon?: string) {
+function identity({ address, asset, days, period, wallet }: PnlCard, icon?: string) {
   if (!asset) return `<text x="44" y="98" font-size="36" font-weight="800" letter-spacing=".02em">${wallet ? "WALLET" : "PORTFOLIO"}${days ? " · " + days + "D" : ""}</text>`;
   if (icon && !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(icon)) throw new Error("Use a prepared card image.");
   const image = icon
     ? `<image href="${icon}" x="44" y="59" width="52" height="52" preserveAspectRatio="xMidYMid slice" clip-path="url(#cic)"/>`
     : `<text x="70" y="94" font-size="26" font-weight="800" text-anchor="middle">${escapeSvgText([...asset.symbol][0]?.toUpperCase() ?? "?")}</text>`;
   const name = "$" + asset.symbol.replace(/^\$/, "");
-  const tag = [wallet && "Wallet", days ? days + "D" : period].filter(Boolean).join(" · ");
+  // An address already says it is one wallet.
+  const tag = [wallet && !address && "Wallet", days ? days + "D" : period].filter(Boolean).join(" · ");
   const size = Math.min(36, Math.floor((tag ? 360 : 560) / Math.max(1, [...name].length)));
   return `<rect x="44" y="59" width="52" height="52" rx="26" fill="${pnlPaint.tile}"/>${image}
     <text x="114" y="98" font-size="${size}" font-weight="800" letter-spacing="-.01em">${escapeSvgText(name)}${tag ? `<tspan dx="16" font-size="22" font-weight="700" fill="${pnlPaint.subtle}">${escapeSvgText(tag)}</tspan>` : ""}</text>`;

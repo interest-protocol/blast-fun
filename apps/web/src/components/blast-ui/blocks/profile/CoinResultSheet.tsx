@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { KitSheet, KitSheetHeader, KitSheetPopup } from "../../kit/KitSheet.tsx";
 import { KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
-import styles from "./CoinSheet.module.css";
+import styles from "./CoinResultSheet.module.css";
 
 export type SheetFact = Readonly<{ key: string; label: string; value: ReactNode }>;
 
@@ -12,7 +12,7 @@ export type SheetFact = Readonly<{ key: string; label: string; value: ReactNode 
  * What a row of coins opens (a position, a trade): one figure first, how it went under it, the
  * facts behind it, then what to do next. A sheet on the phone, a dialog on desktop.
  */
-export function CoinSheet({ title, mark, label, value, result, facts, lines, share, actions, open, onClose, onClosed }: Readonly<{
+export function CoinResultSheet({ title, mark, label, value, result, facts, lines, share, actions, open, onClose, onClosed }: Readonly<{
   title: string;
   mark: ReactNode;
   /** What the figure is: "Value", "Bought 2h ago". */
