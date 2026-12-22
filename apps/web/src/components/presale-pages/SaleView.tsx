@@ -209,13 +209,14 @@ function SaleName({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) 
   );
 }
 
-function SaleCreator({ creator }: Readonly<{ creator: SocialPresaleDetail["creator"] }>) {
+/** `coinHeader`: a sale that trades names its creator as every coin page does. */
+function SaleCreator({ creator, coinHeader = false }: Readonly<{ creator: SocialPresaleDetail["creator"]; coinHeader?: boolean }>) {
   if (!creator) return null;
   const { wallet, account } = creator;
   const name = account ? personName(account, "@") : undefined;
   return (
-    <span className={cx("sale-creator")}>
-      <CopyAddress value={wallet} label="Created by" copyLabel="Copy creator wallet address" name={name} />
+    <span className={coinHeader ? coinStyles.creator : cx("sale-creator")}>
+      <CopyAddress value={wallet} label={coinHeader ? "Dev" : "Created by"} copyLabel={`Copy ${coinHeader ? "dev" : "creator"} wallet address`} name={name} />
       {account ? (
         <IconButtonLink
           aria-label={`View profile for ${name}`}
@@ -389,7 +390,7 @@ function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleD
   return <>
     <span className={coinStyles.stage}>Graduated</span>
     <span className={coinStyles.addresses}>
-      <SaleCreator creator={detail.creator} />
+      <SaleCreator coinHeader creator={detail.creator} />
       <span className={coinStyles.coinAddress}><CoinTypeTag inline coinType={sale.sale_token} /></span>
       {coinNameSlot(saleNameCoin(sale))}
     </span>
@@ -1587,7 +1588,7 @@ function TradingSale(props: TradingProps) {
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
           <SaleMarket sale={sale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS}
             header={{ identity, metadata: <SaleCoinMetadata detail={detail} details={details} />,
-              recentCoins: <RecentCoins coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} /> }}
+              recentCoins: <RecentCoins tabs coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} /> }}
             activity={() => <>
               {/* A phone has no side panel: the Checks sit above the activity tabs, as on a bonding coin. */}
               {phone && supported && <SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}

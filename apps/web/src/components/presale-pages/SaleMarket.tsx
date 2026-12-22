@@ -543,7 +543,7 @@ export function SaleMarket({
   const { query, marketQuery, market, live, coin, stats } = useSaleMarketReads(sale);
   useReportListening(live.live);
   // The only copy, so it plays the sound; a phone hides it from sight (screen readers keep it).
-  const lastTrade = <ChartLastTrade placement="headline" playSound />;
+  const lastTrade = <ChartLastTrade placement="headline" playSound showAge />;
   return (
     <SaleMarketView
       header={header}
