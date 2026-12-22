@@ -10,6 +10,7 @@ import { walletCoinBalanceQuery } from "#web/components/social/coins/use-wallet-
 import { portfolioPositionQuery, walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
 import { useSocialViewer, type SocialViewer } from "#web/components/social/SignInGate.tsx";
 import { pollInterval, spreadMs } from "#web/lib/query/polling.ts";
+import { isReadOutage } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPortfolioPosition } from "@blast/core/modules/social/contracts/portfolio-position.ts";
 import { CoinPosition } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
@@ -153,7 +154,10 @@ function canReadHolderPnl(viewer: SocialViewer, amountsHidden: boolean) {
   return viewer.signedIn && !viewer.sessionPending && viewer.getAccessToken !== undefined && !amountsHidden;
 }
 
-/** Keep the phone's exact balance live after its trade sheet closes. A swap form shares this query while open. */
+/**
+ * Keep the phone's exact balance live after its trade sheet closes. A swap form shares this query while open.
+ * As on the rail, the last read stands until a newer one: a refresh or a lost connection never takes the card away.
+ */
 function usePhoneHolderBalance(coinType: string, enabled: boolean) {
   const viewer = useSocialViewer();
   const getAccessToken = viewer.getAccessToken ?? noToken;
@@ -165,14 +169,20 @@ function usePhoneHolderBalance(coinType: string, enabled: boolean) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   }, client);
-  const address = identity.isSuccess && !identity.isFetching ? identity.data.address : null;
+  const address = lastRead(identity)?.address;
   const balance = useQuery({
     ...walletCoinBalanceQuery(address ?? "", coinType, getAccessToken),
     enabled: checkBalance && !!address,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   }, client);
-  return checkBalance && address && balance.isSuccess && !balance.isFetching ? { address, atoms: balance.data.atoms } : null;
+  const atoms = lastRead(balance)?.atoms;
+  return checkBalance && address && atoms !== undefined ? { address, atoms } : null;
+}
+
+/** A refusal ends the last answer. An outage does not. */
+function lastRead<T>({ data, error }: Readonly<{ data: T | undefined; error: unknown }>) {
+  return error && !isReadOutage(error) ? undefined : data;
 }
 
 function normalizedCoin(coinType: string) {

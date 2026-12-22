@@ -251,7 +251,9 @@ test("a phone coin page shows private PnL to current holders with the trade shee
   world.viewer = { signedIn: true, callsign: "phone", getAccessToken: async () => "token" };
   world.reads = 0;
   let atoms = "0";
+  let lost: Promise<never> | null = null;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    if (lost) return lost;
     const { pathname, searchParams } = new URL(String(input), dom.window.location.origin);
     assert.equal(pathname, "/api/social/me/wallet");
     if (searchParams.get("identity") === "1") return Response.json({ address, signer: "wallet", fee: "sponsored", as_of_ms: 1, coins: null });
@@ -287,6 +289,16 @@ test("a phone coin page shows private PnL to current holders with the trade shee
   atoms = "10";
   await act(async () => invalidateAfter(client, { kind: "balances" }));
   await waitFor(() => /^Your position Entry at current supply \$100/.test(container.textContent ?? ""), "the line appears for the second coin after a deposit with the trade sheet closed", 5_000);
+
+  // A dropped connection: the refresh hangs, then fails. The line stays for both.
+  const { promise, reject } = Promise.withResolvers<never>();
+  lost = promise;
+  await act(async () => { void invalidateAfter(client, { kind: "balances" }); });
+  await waitFor(() => client.isFetching() > 0, "the refresh is out");
+  assert.match(container.textContent ?? "", /^Your position Entry at current supply/);
+  reject(new TypeError("Failed to fetch"));
+  await act(async () => settleQueries(client));
+  assert.match(container.textContent ?? "", /^Your position Entry at current supply/);
 });
 
 test("an exited or partially indexed position never stands for the balance on the rail", async () => {
