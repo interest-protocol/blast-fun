@@ -345,15 +345,21 @@ test("promoted coins: anyone can pay for the next day while this one runs", { sk
     const settled = await run((orders) => settlePromotion(orders, { id: claimed.order.promotion_id, digest, spots: 1, now }));
     return settled.status === "paid" ? settled.order : settled.status;
   };
+  const statusOf = (claimed: Awaited<ReturnType<typeof claim>>) => claimed.status === "refused" ? claimed.reason : claimed.status;
   const days = (order: Awaited<ReturnType<typeof pay>>) =>
     typeof order === "string" ? order : [order.started_at_ms, order.ends_at_ms];
   try {
     assert.deepEqual(days(await pay(CURVE, BUYER, DIGEST, at(0))), [at(0).getTime(), at(24).getTime()]);
     assert.equal(await pay(COIN_TYPE, OTHER, SECOND_DIGEST, at(1)), "no_spot", "another coin waits for the spot");
     assert.equal(await pay(CURVE, BUYER, SECOND_DIGEST, at(1)), "changed", "a press that crosses the first payment never buys a second day");
+    const renewal = await claim(CURVE, OTHER, at(1), at(24));
+    assert.equal((await claim(CURVE, OTHER, at(1), at(24))).status, "held", "asking twice returns the first hold");
+    assert.equal(statusOf(await claim(CURVE, OTHER, at(1), null)), "changed", "but not to an older screen, which would sign for a later start");
+    assert.equal(renewal.status, "held");
     assert.deepEqual(days(await pay(CURVE, OTHER, SECOND_DIGEST, at(1), at(24))), [at(24).getTime(), at(48).getTime()],
       "the next day starts when this one ends, whoever pays");
     assert.equal(await pay(CURVE, BUYER, THIRD_DIGEST, at(23), at(48)), "already_promoted", "one day ahead is the most a coin can hold");
+    assert.equal(await pay(CURVE, BUYER, THIRD_DIGEST, at(23), at(24)), "changed", "a screen from before that day learns the new end first");
 
     // One coin, one spot, ending when the last paid day does.
     for (const hour of [2, 30]) {

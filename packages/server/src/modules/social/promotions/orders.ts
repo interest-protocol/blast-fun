@@ -223,11 +223,14 @@ export function recordedPayment(
  * press that crosses the first payment's settling would sell a second day.
  */
 export function openingRefusal(opening: PromotionOpening, spots: number, shownEndMs: number | null, now: Date): PromotionClaimRefusal | null {
+  if (boostedSince(opening, shownEndMs)) return "changed";
   if (opening.coinHeld || !promotionRenewable(opening.coinEndsAtMs, now.getTime())) return "already_promoted";
-  if (opening.coinEndsAtMs !== null && opening.coinEndsAtMs !== shownEndMs) return "changed";
   if (!holdsAvailable(opening)) return "no_spot";
   return opening.coinEndsAtMs === null && opening.taken >= spots ? "no_spot" : null;
 }
+
+/** Whether the coin's paid time ends at another moment than the buyer was shown. A boost that ran out since is no surprise: the new day starts at once. */
+const boostedSince = ({ coinEndsAtMs }: PromotionOpening, shownEndMs: number | null) => coinEndsAtMs !== null && coinEndsAtMs !== shownEndMs;
 
 /** Whether this buyer may open one more hold. */
 export const holdsAvailable = (opening: PromotionOpening) =>
@@ -289,7 +292,7 @@ export type PromotionClaim =
  * a spot that does not exist.
  *
  * A buyer who already holds this coin gets that hold back, so asking twice
- * never opens a second order.
+ * never opens a second order. A screen that shows another end gets `changed`.
  */
 export async function claimPromotionSpot(
   orders: PromotedOrders,
@@ -301,7 +304,7 @@ export async function claimPromotionSpot(
   // `created` is read from inside the lock, never from a look taken before it:
   // two asks from one buyer can both see no hold, and only one of them makes
   // it. The other must not treat that shared hold as its own to give up.
-  if (opening.ownHold) return { status: "held", order: opening.ownHold, created: false };
+  if (opening.ownHold && !boostedSince(opening, request.shownEndMs)) return { status: "held", order: opening.ownHold, created: false };
   const reason = openingRefusal(opening, request.spots, request.shownEndMs, request.now);
   if (reason !== null) return { status: "refused", reason, opening };
   return { status: "held", order: await holdPromotion(orders, request), created: true };
