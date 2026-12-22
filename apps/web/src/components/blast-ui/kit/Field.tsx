@@ -7,7 +7,7 @@ import { AmountFit } from "../AmountFit.tsx";
 import styles from "./Field.module.css";
 
 type FieldLook = {
-  /** `lg` 48 px tall (the default, sheets and forms), `md` 40 (toolbars, popovers), `sm` 32 (inline filters). */
+  /** `lg` 44 px tall (the default, sheets and forms), `md` 40 (toolbars, popovers), `sm` 32 (inline filters). */
   size?: "lg" | "md" | "sm";
   /** `.num`: tabular figures, for amounts. */
   num?: boolean;

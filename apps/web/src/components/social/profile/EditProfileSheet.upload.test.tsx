@@ -38,6 +38,8 @@ async function mount(t: TestContext, { initialOpen = true, autoClose = false, pr
   const fixture = {
     current: profile,
     readFailure: false,
+    /** Holds a read's answer, taken when it was asked, until the test lets it go. */
+    reading: null as Promise<void> | null,
     nameFailure: "none" as Failure,
     coverFailure: "none" as Failure,
     imageFailure: "none" as Failure,
@@ -52,7 +54,9 @@ async function mount(t: TestContext, { initialOpen = true, autoClose = false, pr
       if (path.startsWith("/api/social/callsigns/")) return Response.json({ available: true, reason: null });
       assert.equal(path, PROFILE);
       if (fixture.readFailure) throw new TypeError("fixture read unavailable");
-      return Response.json(fixture.current);
+      const answer = Response.json(fixture.current);
+      await fixture.reading;
+      return answer;
     }
     fixture.writes.push(path);
     fixture.owners.push(new URL(String(input), "http://localhost").searchParams.get("owner"));
@@ -441,4 +445,33 @@ test("a confirmed rename defers navigation through a failed cover upload and ret
   assert.deepEqual(fixture.writes, [PROFILE, COVER, COVER]);
   assert.deepEqual(fixture.owners, ["kaimoreno", "new_pilot", "new_pilot"]);
   assert.equal(fixture.published.at(-1)?.cover_url, NEW_COVER);
+});
+
+test("a slow read neither clears what was typed while it ran nor lands on top of a save", async (t) => {
+  const { fixture, queries, render } = await mount(t, { autoClose: true });
+  const settle = (release: () => void) => act(async () => { release(); await new Promise(resolve => setTimeout(resolve, 5)); });
+  const shownName = () => sheet().querySelector<HTMLInputElement>("#edit-profile-name")!.value;
+  async function reopen() {
+    await render(false);
+    const slow = Promise.withResolvers<void>();
+    fixture.reading = slow.promise;
+    await render(true);
+    return slow.resolve;
+  }
+  fixture.current = { ...EDIT, bio: "Written on another device." };
+  const first = await reopen();
+  await typeName("Kai New");
+  await settle(first);
+  assert.equal(shownName(), "Kai New");
+  assert.equal(sheet().querySelector<HTMLTextAreaElement>("#edit-profile-bio")!.value, "Written on another device.");
+
+  const second = await reopen();
+  await typeName("Kai Newest");
+  await clickSave();
+  await settle(second);
+  await act(async () => motion.finishAll());
+  assert.equal(queries.getQueryData<SocialProfileEdit>(queryKeys.me.profileEdit())?.display_name, "Kai Newest");
+  fixture.readFailure = true;
+  await render(true);
+  assert.equal(shownName(), "Kai Newest");
 });

@@ -29,7 +29,6 @@ export const createSlots = {
   loadingCard: "card cr-card cr-g",
   logo: "cr-logo",
   previewToggle: "cr-preview-toggle",
-  quote: "cr-quote",
   quoteRow: "qp-row",
   quoteSheet: "cr-qsheet",
   segment: "cr-seg",

@@ -82,3 +82,33 @@
 }
 [data-blast-ui] button:is(.avatar, .tile)::after { inset: 0; }
 [data-blast-ui] button:is(.avatar, .tile) svg { width: 1.125rem; height: 1.125rem; }
+
+/* A list row's copy, beside its name: quiet, the same on the phone and on desktop. */
+[data-blast-ui] button.row {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--rd-xs);
+  background: none;
+  color: var(--muted);
+}
+[data-blast-ui] button.row::after { content: ""; position: absolute; inset: -.25rem 0; }
+[data-blast-ui] button.row svg { width: .875rem; height: .875rem; }
+[data-blast-ui] button.row:active { transform: scale(.94); }
+[data-blast-ui] button.row:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .0625rem; }
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] button.row:hover { color: var(--ink); background: var(--board-tint-8); }
+}
+@media (pointer: coarse) {
+  /* 44px each way, reaching over the space after it rather than the name before it. */
+  [data-blast-ui] button.row::after { inset: -.625rem -1rem -.625rem -.25rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] button.row:active { transform: none; opacity: .7; }
+}

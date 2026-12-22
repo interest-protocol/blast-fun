@@ -11,14 +11,17 @@ function followActionLabel(callsign: string, following: boolean, undo: boolean) 
   return following ? `Following @${callsign}. Unfollow` : `Follow @${callsign}`;
 }
 
-function FollowReadStatus({ callsign, failed, onRetry }: Readonly<{ callsign: string; failed: boolean; onRetry?: () => void }>) {
+type FollowSize = "sm" | "lg";
+
+function FollowReadStatus({ callsign, failed, onRetry, size }: Readonly<{ callsign: string; failed: boolean; onRetry?: () => void; size: FollowSize }>) {
   return <KitButton
+    data-main=""
     aria-label={failed ? `Relationship unavailable. Retry status for @${callsign}` : `Checking follow status for @${callsign}`}
     aria-busy={!failed || undefined}
     className={styles.follow}
     disabled={!failed}
     onClick={onRetry}
-    size="sm"
+    size={size}
     variant="line"
   >{failed ? "Retry status" : <SkeletonText>Following</SkeletonText>}</KitButton>;
 }
@@ -34,8 +37,11 @@ export function ProfileFollowView({
   undo = false,
   readFailed = false,
   onRetryRead,
+  size = "sm",
 }: Readonly<{
   callsign: string;
+  /** `lg` where Follow is the page's main action, `sm` on a row. */
+  size?: FollowSize;
   /** A visitor's sign-in link (the control is then that link), or null for a signed-in viewer. */
   signInHref: string | null;
   onSignIn?: (event: MouseEvent) => void;
@@ -48,23 +54,24 @@ export function ProfileFollowView({
 }>) {
   if (signInHref !== null) {
     return (
-      <KitButtonLink className={styles.follow} data-gated="sign-in" href={signInHref} onClick={onSignIn} prefetch={false} size="sm" variant="primary">
+      <KitButtonLink className={styles.follow} data-gated="sign-in" data-main="" href={signInHref} onClick={onSignIn} prefetch={false} size={size} variant="primary">
         Follow<span className="sr"> @{callsign}</span>
       </KitButtonLink>
     );
   }
-  if (following === undefined) return <FollowReadStatus callsign={callsign} failed={readFailed} onRetry={onRetryRead} />;
+  if (following === undefined) return <FollowReadStatus callsign={callsign} failed={readFailed} onRetry={onRetryRead} size={size} />;
   const on = following;
   return (
-    <div>
+    <div data-main="">
       <KitButton
+        block={size === "lg"}
         aria-label={followActionLabel(callsign, on, undo)}
         aria-pressed={on}
         className={styles.follow}
         data-feel-follow=""
         data-state={on ? "following" : "not-following"}
         onClick={onToggle}
-        size="sm"
+        size={size}
         variant={on ? "line" : "primary"}
       >
         {undo ? "Undo" : on ? (

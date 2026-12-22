@@ -44,6 +44,9 @@ test("a range card replays the server line, and falls back to its daily marks wi
   assert.equal(read.status, "7 days");
   assert.equal(cardReplay({ callsign: "nova", figures: PROFILE_PNL.totals }, null, NOW), null, "all time needs the read");
   assert.equal(replayScope({ callsign: "nova", figures: PROFILE_PNL.totals, wallet: true }), null);
+  const asset = PROFILE_PNL.assets[0]!;
+  assert.deepEqual(replayScope({ callsign: "nova", figures: asset, asset }), { coin: asset.coin_type });
+  assert.equal(replayScope({ callsign: "nova", figures: asset, asset, wallet: true }), null, "the replay counts every linked wallet, so one wallet's coin has none");
 });
 
 test("an approximate total replays as the record reads it, ≈ and the skipped coins on the card, its video and PNG", () => {

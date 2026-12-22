@@ -67,6 +67,7 @@ button.row { width: 100%; text-align: start; }
 .side { font-weight: 650; flex: none; }
 .side[data-tone="up"] { color: var(--up); }
 .side[data-tone="down"] { color: var(--down); }
+.side[data-tone="claim"] { color: var(--info); }
 .amount { overflow-wrap: anywhere; }
 .amount, .coin strong { direction: ltr; text-align: right; }
 :global([dir="rtl"]) :is(.amount, .coin strong) { text-align: left; }

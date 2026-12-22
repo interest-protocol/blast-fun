@@ -419,7 +419,7 @@ test("the card keeps the cost's place while it is read, and calls it unavailable
   world.pnl = held("2", { basis_usd_exact: "2" });
   const query = client.getQueryCache().find({ queryKey: ["blast", "me", "portfolio", "position", `0x${"0".repeat(63)}a`, RAIL_COIN] })!;
   await act(async () => query.fetch());
-  await waitFor(() => /\+400\.0%/.test(container.textContent ?? ""), "the cost and percent", 5_000);
+  await waitFor(() => /\+400%/.test(container.textContent ?? ""), "the cost and percent", 5_000);
   // Compared before asserting: a failed `equal` on two DOM nodes diffs the whole page and runs out of memory.
   assert.ok(waiting && card(container) === waiting, "the same card takes the cost, so an open one stays open");
   assert.equal(container.querySelector('[aria-busy="true"]'), null);
@@ -448,7 +448,7 @@ test("the trader's own trade takes the old balance off the card but keeps its pl
   assert.equal(facts(), 3, "every figure keeps its place");
   assert.ok(container.querySelector('[aria-busy="true"]'));
   await render(4n);
-  await waitFor(() => /4 JOEY\$4\+100\.0%/.test(container.textContent ?? ""), "the balance and cost after the trade", 5_000);
+  await waitFor(() => /4 JOEY\$4\+100%/.test(container.textContent ?? ""), "the balance and cost after the trade", 5_000);
   // Compared before asserting: a failed `equal` on two DOM nodes diffs the whole page and runs out of memory.
   assert.ok(open && card() === open, "it is one card throughout");
 });
@@ -480,7 +480,7 @@ test("when the trade panel does not read again, the card reads the balance itsel
   world.pnl = held("2", { balance: "4", basis_usd_exact: "2" });
   await render(null);
   await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
-  await waitFor(() => /4 JOEY\$4\+100\.0%/.test(container.textContent ?? ""), "the card's own read", 6_000);
+  await waitFor(() => /4 JOEY\$4\+100%/.test(container.textContent ?? ""), "the card's own read", 6_000);
   assert.deepEqual(asked, [RAIL_COIN], "one balance, for the wallet the panel named");
 });
 
@@ -495,7 +495,7 @@ test("a position kept in the cache from before the trade is read again when the 
   // Leaving the page cut the read off and put the old answer back, not marked as old.
   client.setQueryData(["blast", "me", "portfolio", "position", `0x${"0".repeat(63)}a`, RAIL_COIN], kept, { updatedAt: Date.now() - 1_000 });
   await render(10n);
-  await waitFor(() => /10 JOEY\$10\+900\.0%/.test(container.textContent ?? ""), "the position read after the trade", 5_000);
+  await waitFor(() => /10 JOEY\$10\+900%/.test(container.textContent ?? ""), "the position read after the trade", 5_000);
   assert.equal(world.reads, 1);
 });
 
@@ -556,7 +556,7 @@ test("a card keeps its place while the price after the trade is on its way, and 
   await render(4n, WALLET, RAIL_COIN, null);
   assert.ok(open && container.querySelector("[data-coin-position]") === open, "waiting for the price");
   await render(4n);
-  await waitFor(() => /4 JOEY\$4\+100\.0%/.test(container.textContent ?? ""), "the card after the trade", 5_000);
+  await waitFor(() => /4 JOEY\$4\+100%/.test(container.textContent ?? ""), "the card after the trade", 5_000);
   await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
   await render(0n);
   assert.ok(!container.querySelector("[data-coin-position]"), "nothing is left to wait for");

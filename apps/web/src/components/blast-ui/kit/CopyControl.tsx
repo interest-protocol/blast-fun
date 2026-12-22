@@ -25,14 +25,16 @@ export type CopyControlProps = Readonly<{
    * a small button reading "Copy", then "Copied" with the check and `data-on` for 1.4 s; no toast.
    */
   variant?: "icon" | "button";
-  size?: "inline" | "avatar" | "tile";
+  /** `inline` belongs to the desktop board. `row` is drawn on every screen, with a finger-sized press on touch. */
+  size?: "inline" | "row" | "avatar" | "tile";
 }>;
 
 /**
  * The board's small inline copy control (`button.lr2-cp`, 22 px, a 34 px hit area): copies
  * `value`, turns into a green check for 1.4 s and announces success. Only an
  * acknowledged clipboard write shows success; a blocked one says so. It never triggers the
- * link around it (the desktop rich row's link covers the row).
+ * link around it (the desktop rich row's link covers the row). On hover it says the whole value,
+ * so a short address or a ticker can be checked before it is copied.
  *
  * The check's hold is a CSS animation, not a timer: each copy bumps `copies`, which remounts
  * the icon and replays it, so there is nothing to clear on unmount.
@@ -59,7 +61,7 @@ export function CopyControl({ value, "aria-label": label, done = "Address copied
         event.stopPropagation();
         void copy();
       }}
-      title={copies ? done : "Copy address"}
+      title={copies ? done : value}
       type="button"
     >
       <span onAnimationEnd={event => { if (event.target === event.currentTarget.lastElementChild) setCopies(0); }} className={styles.icon} data-copied={copies > 0 || undefined} key={copies}>

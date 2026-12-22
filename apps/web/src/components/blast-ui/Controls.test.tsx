@@ -167,7 +167,17 @@ test("System board geometry: disclosure, field, checkbox and switch read the boa
   assert.match(rule(':is(.button,.input,.fieldGroup)[data-ui-size="sm"]'), /--control-height:32px; --control-radius:8px;/);
   assert.match(rule('.button[data-ui-size="chip"]'), /--control-height:36px;/);
   assert.match(rule('.button[data-ui-size="lg"]'), /--control-height:52px; --control-radius:var\(--rd-l\);/);
-  assert.match(rule(':is(.input,.fieldGroup)[data-ui-size="lg"]'), /--control-height:44px; --control-radius:12px;/);
+  // A field is taller in a form and otherwise the same box: one corner, at every size, and the same edge on a picker.
+  assert.equal(rule(':is(.input,.fieldGroup)[data-ui-size="lg"]').trim(), "--control-height:44px;");
+  const picker = rule('.button[data-ui-disclosure][data-ui-variant="field"]');
+  for (const box of [rule(".input"), rule(".fieldGroup"), picker]) {
+    assert.match(box, /background:var\(--control-field\);/);
+    assert.match(box, /box-shadow:var\(--control-field-edge\);/);
+    assert.doesNotMatch(box, /radius/);
+  }
+  assert.match(picker, /--control-height:44px;/);
+  // A tall picker would take the big button's rounder corner.
+  assert.equal(rule('.button[data-ui-disclosure][data-ui-variant="field"][data-ui-size="lg"]').trim(), "--control-height:56px; --control-coarse-height:56px; --control-radius:var(--rd-m);");
   assert.match(rule(".button"), /--control-pad:16px;[\s\S]*font:600 14px\/20px var\(--font\)/);
   assert.match(rule('.button[data-ui-size="sm"]'), /--control-pad:12px; font-size:13px;/);
   assert.match(rule('.button[data-ui-size="lg"]'), /--control-pad:24px; font-size:16px;/);

@@ -293,6 +293,27 @@ export const TelegramIcon = (p: IconProps) => (
     <path d="m21 4-3.2 15.4c-.2 1-.8 1.2-1.7.8l-4.6-3.4-2.2 2.1c-.3.3-.5.5-1 .5l.3-4.7 8.6-7.8c.4-.3-.1-.5-.6-.2L5.9 13.4 1.3 12c-1-.3-1-1 .2-1.5L19.8 3.4c.8-.3 1.6.2 1.2.6z" />
   </LineIcon>
 );
+/** The sites a profile links to: a player, a capsule, and two coins that overlap. */
+export const YouTubeIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <rect height="14" rx="4" width="20" x="2" y="5" />
+    <path d="m10 9 5 3-5 3z" fill="currentColor" />
+  </LineIcon>
+);
+export const PumpFunIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <g transform="rotate(45 12 12)">
+      <path d="M7 12v5a5 5 0 0 0 10 0v-5z" fill="currentColor" />
+      <rect height="20" rx="5" width="10" x="7" y="2" />
+    </g>
+  </LineIcon>
+);
+export const FomoIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <circle cx="8.5" cy="12" r="6" />
+    <circle cx="15.5" cy="12" r="6" />
+  </LineIcon>
+);
 /** A coin's website (Home rows): a globe. */
 export const GlobeIcon = (p: IconProps) => (
   <LineIcon {...p}>

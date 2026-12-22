@@ -72,6 +72,29 @@
           "minLength": 1
         }
       ]
+    },
+    "links": {
+      "description": "Handles by service, as the owner typed them. Present when any is set and requested with ?include_links=1.",
+      "type": "object",
+      "properties": {
+        "telegram": {
+          "type": "string",
+          "pattern": "^[A-Za-z]\\w{3,31}$"
+        },
+        "youtube": {
+          "type": "string",
+          "pattern": "^(?:channel\\/UC[\\w-]{22}|@[A-Za-z0-9][\\w.-]{2,29})$"
+        },
+        "pump": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][\\w.-]{0,63}$"
+        },
+        "fomo": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][\\w.-]{0,31}$"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "required": [
