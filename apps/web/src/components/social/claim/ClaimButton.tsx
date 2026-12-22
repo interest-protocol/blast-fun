@@ -172,8 +172,8 @@ export function usePresaleClaims(path: ClaimPath | undefined, options?: Paramete
   return {
     ...walletClaims(claims, path?.requiresWallet ? wallet : undefined),
     wallet, walletPending: enabled && identity.isPending,
-    /** Asks for the wallet again; null unless its read failed. */
-    retryWallet: enabled && identity.isError ? () => void identity.refetch() : null,
+    /** Asks for the wallet again; null unless its read failed or named none. */
+    retryWallet: enabled && !identity.isPending && wallet === null ? () => void identity.refetch() : null,
     walletRetrying: identity.isFetching,
   };
 }

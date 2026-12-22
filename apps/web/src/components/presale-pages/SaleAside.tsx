@@ -250,7 +250,7 @@ function WalletTokenHolding({ sale, mine, inCoin, committed, presalePrice, claim
   const allocation = exactTokens ?? (tokens === null ? null : exactNumber(tokens));
   const value = sale.price_usd !== null && tokens !== null ? dollarsText(tokens * n(sale.price_usd)) : null;
   const amount = <AllocationAmount amount={allocation} exact={exactTokens !== null} sale={sale} />;
-  if (owedToAnotherWallet(mine)) return <OtherWalletBox />;
+  if (owedToAnotherWallet(sale, mine)) return <OtherWalletBox />;
   if (mine.claimed || mine.claimable_tokens === "0") return <ClaimedTokens claims={claims} sale={sale} mine={mine} amount={amount} value={value} />;
   return (
     <ClaimBox amount={amount} claims={claims} label="Claim tokens" note={dueNote(value, hasOverflowClaim(sale, mine))} sale={sale}
@@ -330,7 +330,7 @@ function OtherWalletBox() {
 
 function BuyerVestingHolding({ sale, mine, claims, refundToastText }: SideBoxContext) {
   if (!mine) return null;
-  const other = owedToAnotherWallet(mine) ? <OtherWalletBox /> : null;
+  const other = owedToAnotherWallet(sale, mine) ? <OtherWalletBox /> : null;
   if (mine.buyer_vesting) return <><VestingSchedule sale={sale} vesting={mine.buyer_vesting} />{other}</>;
   if (other) return other;
   // A claim that held no tokens starts no schedule.
@@ -429,7 +429,7 @@ function RefundBox({ sale, mine, claims, noteId }: Pick<SideBoxContext, "sale" |
         <SaleClaimButton claims={claims} describedBy={claims.available ? undefined : noteId} keepVisible label="Claim refund" target={saleClaimTarget("claim_refund", sale, refund)} />
         {claims.available ? null : <p className={cx("side-note-muted")} id={noteId}>Refunds are claimed here once the sale contract is live on Sui.</p>}
       </> : null}
-      {refunded && owedToAnotherWallet(mine) ? <p className={cx("plain flush")}>Another linked wallet still has a refund here. Switch to it to claim.</p> : null}
+      {mine.claim_wallet_claimed && !mine.claimed ? <p className={cx("plain flush")}>Another linked wallet still has a refund here. Switch to it to claim.</p> : null}
     </div>
   );
 }

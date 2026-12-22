@@ -56,6 +56,9 @@ test("a newly migrated Bluefin sale shows its claimable amount before any price 
   // This wallet has claimed and another linked one has not: the box says so instead of an empty allocation.
   const alreadyClaimed = { ...empty, mine: { ...empty.mine, claim_wallet_claimed: true, claim_wallet_participated: true } };
   assert.equal(text(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={oversubscribed} entry={alreadyClaimed} now={FIXTURE_NOW} />))).trim(), "Another linked wallet still has a claim here. Switch to it to claim.");
+  // The wallet in use backed the sale with too little to be owed anything, and another backed it with more.
+  const dust = { ...empty, mine: { ...empty.mine, claim_wallet_participated: true, claim_wallet_claimed: false, claim_wallet_commitment_atoms: "0", commitment_atoms: "250000000" } };
+  assert.equal(text(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={oversubscribed} entry={dust} now={FIXTURE_NOW} />))).trim(), "Another linked wallet still has a claim here. Switch to it to claim.");
   const otherWallet = { ...empty, mine: { ...empty.mine, claim_wallet_participated: false } };
   assert.doesNotMatch(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={oversubscribed} entry={otherWallet} now={FIXTURE_NOW} />)), /data-claim="claim_tokens"/);
   const vesting = { ...oversubscribed, terms: { ...detail.terms!, buyer_vesting: { cliff_ms: "86400000", duration_ms: "604800000" } } };

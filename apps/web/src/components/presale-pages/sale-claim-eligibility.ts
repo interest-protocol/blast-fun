@@ -16,15 +16,18 @@ export function hasOverflowClaim(sale: Sale, mine: Position) {
     && overflowRefund(sale, mine.claim_wallet_commitment_atoms ?? mine.commitment_atoms) > 0n;
 }
 
-/** Another linked wallet still has a claim: the one in use never backed the sale, or has already claimed. */
-export function owedToAnotherWallet(mine: Position) {
-  return !mine.claimed && (mine.claim_wallet_participated === false || mine.claim_wallet_claimed === true);
+/** Another linked wallet still has a claim: the one in use never backed the sale, has already claimed, or backed it with too little to be owed anything. */
+export function owedToAnotherWallet(sale: Sale, mine: Position) {
+  if (mine.claimed) return false;
+  if (mine.claim_wallet_participated === false || mine.claim_wallet_claimed) return true;
+  const own = mine.claim_wallet_commitment_atoms ?? mine.commitment_atoms;
+  return mine.claimable_tokens === "0" && BigInt(mine.commitment_atoms) > BigInt(own) && !hasOverflowClaim(sale, mine);
 }
 
 /** Whether a launched sale still owes the viewer: a claim here or from another of their wallets, or tokens left in their vesting schedule. */
 export function hasSaleDue(sale: Sale, mine: SocialPresaleViewerEntry["mine"]) {
   if (!mine) return false;
-  if (owedToAnotherWallet(mine)) return true;
+  if (owedToAnotherWallet(sale, mine)) return true;
   if (mine.buyer_vesting) return mine.buyer_vesting.remaining !== "0";
   if (mine.claimed) return false;
   return mine.claimable_tokens === "0" ? hasOverflowClaim(sale, mine) : BigInt(mine.claimable_tokens ?? "0") > 0n;
