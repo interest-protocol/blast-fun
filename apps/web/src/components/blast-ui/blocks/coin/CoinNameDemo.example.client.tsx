@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { coinNameIssue, tickerStem } from "@blast/core/modules/social/contracts/coin-names.ts";
-import { CoinNameControl } from "./CoinNameControl.tsx";
+import { CoinPromotions } from "./CoinPromotions.tsx";
 import { CoinNameForm, type CoinNameAvailability } from "./CoinNameForm.tsx";
 import { coinNameIssueText } from "./coin-name-text.ts";
 
@@ -23,8 +23,11 @@ const TAKEN = new Set(["nogas"]);
 export function CoinNameDemo() {
   const [open, setOpen] = useState(true);
   const [named, setNamed] = useState<string | null>(null);
-  return <CoinNameControl live={named === null ? null : { name: named, url: `https://blast.fun/coin/${named}` }}
-    sale={{ open, onOpenChange: setOpen, children: open ? <DemoForm onBought={(name) => { setNamed(name); setOpen(false); }} /> : null }} />;
+  return <CoinPromotions symbol={NOGAS.symbol} boost={null} name={{
+    live: named === null ? null : { name: named, url: `https://blast.fun/coin/${named}`, until: "18 Dec 2027" },
+    example: "nogas", length: "one year",
+    sale: { price: "50 USDC", open, onOpenChange: setOpen, children: open ? <DemoForm onBought={(name) => { setNamed(name); setOpen(false); }} /> : null },
+  }} />;
 }
 
 function DemoForm({ onBought }: Readonly<{ onBought: (name: string) => void }>) {

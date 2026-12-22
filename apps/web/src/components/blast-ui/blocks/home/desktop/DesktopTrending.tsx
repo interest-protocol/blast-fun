@@ -227,8 +227,8 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
   return (
     <div className="tr-r" data-tr={coin.symbol} role="row">
       <TradeFlash pop={row.pop} />
-      <span className="tr-c0 num" role="cell"><span>{rank}</span>{paid && <PaidMark />}</span>
-      <TrendingCoinCell row={row} onQuickBuy={onQuickBuy} />
+      <span className="tr-c0 num" role="cell">{rank}</span>
+      <TrendingCoinCell boosted={paid} row={row} onQuickBuy={onQuickBuy} />
       <SparkCell row={row} />
       <Figure className="tr-cap" notable={notable?.marketCap} note={row.detailsPending ? "Market cap unavailable" : "No market cap until this coin has a price"} pending={row.detailsPending} text={coin.marketCap}>
         <span className={styles.stage}>{launchStage(coin, row.blast)}</span>
@@ -276,7 +276,7 @@ function LiquidityCell({ row, notable, pending }: Readonly<{ row: DesktopTrendin
   );
 }
 
-function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; onQuickBuy: QuickBuyPress }>) {
+function TrendingCoinCell({ row, boosted, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; boosted: boolean; onQuickBuy: QuickBuyPress }>) {
   const { coin, pop } = row;
   return (
     <span className="tr-c1" role="cell">
@@ -289,7 +289,7 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           <TrendingQuickBuy onQuickBuy={onQuickBuy} row={row} />
         </span>
-        <TrendingByline row={row} />
+        <TrendingByline boosted={boosted} row={row} />
         {/* `RecentVolume` draws nothing for a complete zero, so skip the wrapper too: an empty flex item still takes the row's gap. */}
         {coin.activity?.recentVolume && !coin.activity.recentVolume.zero ? <span className={styles.inlineRecentVolume}><RecentVolume volume={coin.activity.recentVolume} /></span> : null}
       </span>
@@ -298,14 +298,16 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
   );
 }
 
-/** The row's second line: ticker and age, creator, holders where their column is hidden, and "old" for held figures. */
-function TrendingByline({ row }: Readonly<{ row: DesktopTrendingRow }>) {
+/** The row's second line: ticker and age, the Boosted tag (the name above keeps its room), creator, holders where their column is hidden, and "old" for held figures. */
+function TrendingByline({ row, boosted }: Readonly<{ row: DesktopTrendingRow; boosted: boolean }>) {
   const { coin } = row;
   const creator = coin.creator ? <CreatorLine className={styles.rowCreator} creator={coin.creator} />
     : row.detailsPending ? <CreatorPlaceholder className={styles.rowCreator} /> : null;
   return (
     <span className={clsx("k-row-sub", styles.coinSub)}>
-      <span className={styles.identity}>{row.sub}</span>
+      {/* The tag takes room from the age, which steps out whole: the space before its dot is the only break. */}
+      <span className={clsx(styles.identity, boosted && styles.beside)}>{boosted ? row.sub.replace(" · ", " ·\u00a0") : row.sub}</span>
+      {boosted && <PaidMark />}
       <NarrowActivity row={row} />
       {creator}
       <span className={styles.inlineHolders}>

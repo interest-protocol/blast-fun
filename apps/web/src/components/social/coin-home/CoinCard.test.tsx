@@ -300,7 +300,7 @@ test("the held Top 10 keeps its matching disclosures until release", async (t) =
   const link = strip.querySelector("a")!;
   assert.equal(link.dispatchEvent(testEvent("mousedown")), false, "dragging should not focus the link");
   assert.equal(strip.querySelectorAll("a").length, 2, "one focus target per coin");
-  const paidLine = () => strip.querySelector('button[aria-label="Paid"]')!.parentElement!.textContent!;
+  const paidLine = () => strip.querySelector('button[aria-label="Boosted"]')!.parentElement!.textContent!;
   assert.match(paidLine(), /#2.*BETA/);
   await act(async () => {
     current = page(beta, alpha);

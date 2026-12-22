@@ -99,6 +99,8 @@ const REDESIGN_FIGURES = [
   'components/blast-ui/blocks/profile/Claims.module.css .summaryLine b',
   // The wallet map's head: the share linked wallets hold is its first read, larger than the two beside it (2026-12-22).
   'components/blast-ui/blocks/coin/LinkedHolders.module.css .figures dd',
+  // The boost and coin name forms: what is being bought is the form's first read (2026-12-22).
+  'components/blast-ui/blocks/coin/purchase-form.module.css .value',
 ];
 
 function assertRoleFont(body: string, role: (typeof ROLES)[number][2], selector: string) {

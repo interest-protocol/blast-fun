@@ -265,6 +265,8 @@ export function trendingQuery(window: TrendingWindow, sort: string, limit: numbe
   return {
     ...HOME_DEFAULT_QUERY, window, sort: order, limit, presales: true, communityOnly: true,
     ...(window === "1m" && { minuteChange: true }),
+    // Money moves only the list Home opens on, never an order the trader picked.
+    ...(selected === "trending" && { promoted: true }),
     ...((window === "5m" || window === "6h") && { windowOpen: true }),
     ...(window === "24h" && selected === "trending" ? { dailyGainers: true } : {}),
     ...(hideZeroTrades && window === "24h" && order === "trending" ? { hideZeroTrades: true } : {}),
