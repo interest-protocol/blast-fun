@@ -26,11 +26,11 @@ test("the owner route skeleton reserves the counts and the portfolio without inv
   assert.match(html, /following/);
   assert.doesNotMatch(html, /Season Zero.*Crew/);
   // The owner opens on Positions and has a reserved Orders tab.
-  assert.match(html, /aria-busy="true" aria-label="Loading positions" class="k-sk-list"/);
-  assert.match(html, /aria-label="Search positions"[^>]*disabled/);
+  const waiting = html.match(/<[^>]*aria-label="Loading positions"[^>]*>/)?.[0] ?? "";
+  assert.match(waiting, /aria-busy="true"/);
   assert.doesNotMatch(html, /Reading positions/);
   assert.match(html, /href="#theses"/);
-  assert.equal(html.match(/role="tab"/g)?.length, 6);
+  assert.equal(html.match(/role="tab"/g)?.length, 5);
   assert.match(html, />Orders</);
   assert.doesNotMatch(html, /Presale calls|Created|Backed/);
 });

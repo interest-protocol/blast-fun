@@ -648,7 +648,7 @@ test("phone overlays ignore desktop graduation, allow individual lines and reset
   try {
     await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
       <WalletTradesProvider deployer="0x1"><ChartCoin value="demo"><CoinPageRanges value={{}}>
-        <AllTimeHigh value="2"><GraduationLevel value={{ price: "3", target: null }}>
+        <AllTimeHigh value={{ price: "2", usd: null }}><GraduationLevel value={{ price: "3", target: null }}>
         <ChartView compact keepContext
           source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
           state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
@@ -661,7 +661,7 @@ test("phone overlays ignore desktop graduation, allow individual lines and reset
     assert.equal(trigger.textContent, "Overlays", "the phone trigger names the menu in words");
     await act(async () => trigger.click());
     const panel = await waitFor(() => document.querySelector('[role="switch"][aria-label="Dev"]')?.closest('[role="dialog"]'), "Overlays panel");
-    for (const name of ["Dev", "Traders per candle", "Smart Money", "Whale", "Your trades", "Quote high", "Graduation"]) {
+    for (const name of ["Dev", "Traders per candle", "Smart Money", "Whale", "Your trades", "Chart high", "Graduation"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), "false", name);
     }
     const graduation = panel.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Graduation"]')!;

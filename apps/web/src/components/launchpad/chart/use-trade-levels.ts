@@ -6,6 +6,7 @@ import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { indexedPoolPolling, readIndexedPool } from "#web/components/social/coins/indexed-pool-query.ts";
 import { canPriceLevels, LEVEL_WINDOW, withLevelHistory, tradeLevels, type LevelMarket } from "#web/components/charts/kline/trade-levels.ts";
+import { useCirculating } from "./chart-market-cap.ts";
 import { useTraderSwitch } from "./use-trader-groups.ts";
 import { levelStream } from "./level-stream.ts";
 import { atCheckpoint, BEHIND_RETRY_MS } from "../blast-infra-browser.ts";
@@ -36,6 +37,7 @@ export function useTradeLevels({ pool, expected, ...market }: LevelMarket & Read
   expected: ExpectedDeployment | null;
 }>) {
   const { quoteUsd, quoteDecimals, memeDecimals, marketCap } = market;
+  const circulating = useCirculating();
   const saved = useChartPreference("large-trades");
   const savedAverages = useChartPreference("average-levels");
   const [show, setShow] = useState<boolean>();
@@ -57,7 +59,7 @@ export function useTradeLevels({ pool, expected, ...market }: LevelMarket & Read
   const showMarks = marks.on;
   const { history, live, pending } = useLevelHistory(whale.on || smart.on ? pool : null, expected);
   const shown = { Whale: whale.on, "Smart Money": smart.on };
-  const tape = pool && history ? tradeLevels(withLevelHistory(history.trades, history.checkpoint, live), { quoteUsd, quoteDecimals, memeDecimals, marketCap, showMarks }) : null;
+  const tape = pool && history ? tradeLevels(withLevelHistory(history.trades, history.checkpoint, live), { quoteUsd, coins: marketCap ? circulating : 1, quoteDecimals, memeDecimals, marketCap, showMarks }) : null;
   const result = tape && { sample: tape.sample, levels: tape.levels.filter(level => level.group && shown[level.group]) };
   function rememberDisplay(action: (enabled: boolean) => void) {
     return (enabled: boolean) => {

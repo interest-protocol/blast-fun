@@ -27,7 +27,6 @@ export const createSlots = {
   listSheet: "cr-list-sheet",
   loadingCard: "card cr-card cr-g",
   logo: "cr-logo",
-  quote: "cr-quote",
   quoteRow: "qp-row",
   quoteSheet: "cr-qsheet",
   segment: "cr-seg",

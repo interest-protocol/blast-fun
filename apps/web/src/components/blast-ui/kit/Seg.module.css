@@ -79,6 +79,18 @@
   padding-inline: .5rem;
 }
 
+@media (max-width: 760px), (pointer: coarse) {
+  [data-blast-ui] .seg.seg.touch {
+    --h: 2.25rem;
+  }
+
+  /* The gap between two segments answers a press too. */
+  [data-blast-ui] .seg.seg.touch > button::after {
+    right: -.25rem;
+    left: -.25rem;
+  }
+}
+
 [data-desktop-home] .seg:global(.hm-view) { background:var(--track); border-radius: var(--rd-toolbar); padding:var(--tab-inset); }
 [data-desktop-home] .seg:global(.hm-view) :global(.k-thumb) { border-radius: var(--rd-inset); }
 [data-phone-home] .seg.seg[aria-label="View"] { width:5.5rem; min-width:5.5rem; max-width:5.5rem; height:44px; padding:0; border-radius:var(--rd-toolbar); background:var(--home-control); }

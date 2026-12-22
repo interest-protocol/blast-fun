@@ -54,7 +54,7 @@ test("History shares local day boundaries across visits and paged transactions",
 test("Transactions keep token amounts, USD, and missing values in their columns", () => {
   const now = Number(trade.timestamp_ms) + 19 * 3_600_000;
   const row = renderToStaticMarkup(<HistoryRow nowMs={now} event={trade} />);
-  assert.match(row, />19h<.*>Buy<.*class="amount">20<.*>\$9.50</);
+  assert.match(row, />19h<.*>Bought<.*class="amount">20<.*>\$9.50</);
   assert.match(row, /View transaction on/);
   const transfer = renderToStaticMarkup(<HistoryRow nowMs={now} previous={trade.timestamp_ms}
     event={{ ...trade, kind: "transfer_in", counterparty: trade.wallet }} />);

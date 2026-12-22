@@ -1,6 +1,7 @@
 "use client";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
@@ -276,9 +277,9 @@ export function EditDetailsSheet({
         return (
           <div className={styles.field} key={field.key}>
             <label htmlFor={id}>{field.label}</label>
-            <div className={styles.input} data-invalid={error ? "" : undefined}>
+            <FieldBox element="div">
               {field.pre ? <span className={styles.pre}>{field.pre}</span> : null}
-              <input
+              <FieldBoxInput
                 aria-describedby={`${id}-msg`}
                 aria-invalid={error ? true : undefined}
                 autoComplete="off"
@@ -303,7 +304,7 @@ export function EditDetailsSheet({
                   {taglineLength}/{SALE_TAGLINE_MAX}
                 </span>
               ) : null}
-            </div>
+            </FieldBox>
             <span aria-live="polite" className={styles.msg} data-tone={error ? "bad" : undefined} id={`${id}-msg`}>
               {error}
             </span>

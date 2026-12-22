@@ -1,3 +1,6 @@
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
+import { groupDigits } from "@blast/core/web/exact-amount.ts";
 import type { PnlAsset, PnlFigures, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { canCreatePnlCard } from "./pnl-model.ts";
 
@@ -16,12 +19,14 @@ function signedAmount(n: bigint) {
 }
 
 /** Ratio of displayed cents. Zero or sub-cent cost cannot support a percentage. */
+/** A long percent is read at a glance, so it drops its decimals: "+591%". Under 100% they still matter. */
 export function tradeReturn(gain: bigint, invested: bigint) {
   if (invested <= 0n) return null;
   const magnitude = gain < 0n ? -gain : gain;
   const points = (magnitude * 10_000n + invested / 2n) / invested;
   const sign = gain < 0n ? "−" : gain > 0n ? "+" : "";
   if (magnitude > 0n && points === 0n) return sign + "<0.01%";
+  if (points >= 10_000n) return sign + groupDigits(((points + 50n) / 100n).toString()) + "%";
   return sign + signedAmount(points).replace(/\.00$/, "") + "%";
 }
 
@@ -34,6 +39,24 @@ export function portfolioReturn(pnl: SocialPnl) {
     spent += BigInt(asset.invested_usd.replace(".", ""));
   }
   return tradeReturn(BigInt(pnl.totals.total_usd.replace(".", "")), spent);
+}
+
+const cents = (usd: string) => BigInt(usd.replace(".", ""));
+
+/** What each coin made since launch, best first. A coin with no known result has no place in the order. */
+export function byResult(assets: readonly PnlAsset[]) {
+  return assets.filter(asset => asset.total_usd !== null)
+    .sort((a, b) => { const gap = cents(b.total_usd!) - cents(a.total_usd!); return gap > 0n ? 1 : gap < 0n ? -1 : 0; });
+}
+
+/** The return on everything paid for a coin; null when the cost is not known. */
+export function assetReturn(asset: PnlAsset) {
+  return asset.invested_usd && asset.total_usd ? tradeReturn(cents(asset.total_usd), cents(asset.invested_usd)) : null;
+}
+
+/** A coin's own page: a launch by its type, an older presale by its id. */
+export function assetPath(asset: PnlAsset) {
+  return asset.launch_id || !asset.presale_id ? coinPagePath(asset.coin_type) : presalePath(asset.presale_id);
 }
 
 function result(asset: PnlAsset, trade: Trade, open: boolean): TradeResult {

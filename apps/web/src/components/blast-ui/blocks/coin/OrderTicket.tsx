@@ -172,7 +172,7 @@ function DcaFields({ id, dca, locked }: Readonly<{ id: string; dca: DcaTicket; l
       <Switch disabled={locked} aria-labelledby={`${id}-recipient-label`} checked={dca.recipient !== undefined}
         onCheckedChange={on => dca.onRecipient?.(on ? "" : undefined)} />
       {dca.recipient !== undefined && <FieldGroup className={styles.wide} label="Recipient for every trade" htmlFor={`${id}-recipient`}>
-        <FieldBox surface="toolbar">
+        <FieldBox>
           <FieldBoxInput readOnly={locked} id={`${id}-recipient`} value={dca.recipient} placeholder="0x…" autoComplete="off" spellCheck={false}
             onChange={event => dca.onRecipient?.(event.target.value.trim())} />
         </FieldBox>

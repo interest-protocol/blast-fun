@@ -1,5 +1,6 @@
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS } from "@blast/core/web/contracts/accounts.ts";
+import { PROFILE_LINK_KINDS, profileLinkHandle, type ProfileLinkKind, type ProfileLinks } from "@blast/core/web/contracts/profile-links.ts";
 import { PROFILE_COVER_HEIGHT, PROFILE_COVER_WIDTH, PROFILE_PICTURE_TYPES } from "@blast/core/web/contracts/profile-page.ts";
 
 import type { ApiResult } from "#web/components/social/social-api.ts";
@@ -8,6 +9,12 @@ import type { ApiResult } from "#web/components/social/social-api.ts";
  * The edit sheet's rules and copy (OA-14). The server applies the same
  * rules (`profile-edit/route.ts`); these only answer early.
  */
+
+/** The page's Edit button, for the sheet to hand focus back to. */
+export const EDIT_PROFILE_BUTTON = "edit-profile";
+
+/** The field Edit profile opens on. */
+export type ProfileEditField = "name" | "bio" | "links";
 
 export type PictureChange =
   | Readonly<{ kind: "keep" }>
@@ -31,6 +38,28 @@ export function nameCheck(value: string, handle?: string): NameCheck {
   if (length > SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS) return { state: "bad", length, message: `Use at most ${SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS} characters.` };
   if (CONTROL.test(name)) return { state: "bad", length, message: "Use letters, numbers, spaces and punctuation only." };
   return { state: "ok", length, message: handle ? `Your handle stays @${handle}.` : "Your display name doesn't need to be unique." };
+}
+
+/** The links as typed, against the saved ones: what to send (an empty text removes one) and the ones no site would open. */
+export function linkChanges(typed: Readonly<Record<ProfileLinkKind, string>>, saved: ProfileLinks | undefined) {
+  const changes: Partial<Record<ProfileLinkKind, string>> = {};
+  const bad: ProfileLinkKind[] = [];
+  for (const kind of PROFILE_LINK_KINDS) {
+    const text = typed[kind].trim();
+    const before = saved?.[kind] ?? "";
+    // A saved name can look like an address ("pump.fun"), so one left alone is not read again.
+    if (text === before) continue;
+    const handle = text ? profileLinkHandle(kind, text) : "";
+    if (handle === null) bad.push(kind);
+    else if (handle !== before) changes[kind] = handle;
+  }
+  return { bad, changes: Object.keys(changes).length ? changes : undefined };
+}
+
+/** The links a save leaves, for the page to show before the server answers. */
+export function linksAfter(saved: ProfileLinks | undefined, changes: Partial<Record<ProfileLinkKind, string>> | undefined): ProfileLinks | undefined {
+  const links = Object.fromEntries(Object.entries({ ...saved, ...changes }).filter(([, handle]) => handle));
+  return Object.keys(links).length ? links : undefined;
 }
 
 /** What a refused save says. */

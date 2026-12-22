@@ -62,8 +62,6 @@ const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { feedItem, feedPage, FIXTURE_NOW } = await import("../../../test/fixtures/social/feed-fixtures.ts");
 const { FeedList } = await import("./FeedList");
-const { KitButton } = await import("#web/components/blast-ui/kit/KitButton.tsx");
-const { PnlCardDialog } = await import("#web/components/blast-ui/blocks/profile/pnl-card-dialog.ts");
 const { ProfileTabs } = await import("#web/app/(app)/(social)/crew/_profile/ProfileTabs.tsx");
 const { feedItems, feedQuery, restartFeed } = await import("./feed-query");
 
@@ -272,23 +270,27 @@ test("a profile tab keeps its cached empty answer while a stale read refreshes",
   }
 });
 
-test("a profile revisit remembers the selected tab and its answered empty result", async () => {
-  const node = <ProfileTabs callsign="tab-audit" holdings={{ kind: "public", name: "Tab", portfolio: { status: "none" } }} nowMs={FIXTURE_NOW} own={false} />;
-  const noCalls = { calls: [], track_record: { presales_backed: 0, launched: 0, pnl_usd: null }, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } };
-  const first = await mount(node);
-  // Calls includes both the public presale record and the feed-backed posts.
+const profileTabs = (callsign: string) => <ProfileTabs callsign={callsign} hidden={false} loading={false} nowMs={FIXTURE_NOW} own={false}
+  read={{ pnl: { status: "none" }, worth: null, holdings: { status: "none" } }}
+  wallets={{ addresses: [], selected: "", choose() {}, scope: [], pending: false, failed: false, retry() {} }} />;
+const NO_CALLS = { calls: [], track_record: { presales_backed: 0, launched: 0, pnl_usd: null }, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } };
+
+test("a profile opens on Positions; a revisit remembers the selected tab and never calls an unread list empty", async () => {
+  const first = await mount(profileTabs("tab-audit"));
+  assert.equal(button(first.container, "Positions")?.getAttribute("aria-selected"), "true");
   await press(first.container, "Calls");
-  await answer(/\/calls/, json(noCalls));
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 140)));
+  // Calls joins what they backed with what they wrote about it.
+  await answer(/\/calls/, json(NO_CALLS));
+  assert.doesNotMatch(first.container.textContent!, /No calls yet/);
   await answer(/\/items/, json(feedPage({ items: [], next_cursor: null })));
   assert.match(first.container.textContent!, /No calls yet/);
   assert.equal(first.container.querySelectorAll("[data-empty-state]").length, 1);
   await first.unmount();
-  const second = await mount(node, true);
+  const second = await mount(profileTabs("tab-audit"), true);
   try {
     // This test client immediately drops unmounted calls. The fresh feed alone cannot prove both lists empty.
     assert.equal(second.container.querySelector("[data-empty-state]"), null);
-    await answer(/\/calls/, json(noCalls));
+    await answer(/\/calls/, json(NO_CALLS));
     assert.match(second.container.textContent!, /No calls yet/);
     assert.equal(button(second.container, "Calls")?.getAttribute("aria-selected"), "true");
     assert.deepEqual(requests.filter(path => path.includes("/items")), [], "the tab reuses the fresh posts");
@@ -297,222 +299,31 @@ test("a profile revisit remembers the selected tab and its answered empty result
   }
 });
 
-test("Calls keeps a failed read distinct from an empty feed and offers recovery", async () => {
-  const { container, unmount } = await mount(<ProfileTabs callsign="calls-error" holdings={{ kind: "public", name: "Tab", portfolio: { status: "none" } }} nowMs={FIXTURE_NOW} own={false} />);
+test("Calls keeps a failed read distinct from an empty feed, and reads only that one again", async () => {
+  const { container, unmount } = await mount(profileTabs("calls-error"));
   try {
     await press(container, "Calls");
     await answer(/\/items/, json(feedPage({ items: [], next_cursor: null })));
-    assert.doesNotMatch(container.textContent!, /No calls yet|No theses yet/);
     await answer(/\/calls/, json({}, 500));
     assert.match(container.querySelector('[role="alert"]')!.textContent!, /Calls could not load.*Try again/);
-    assert.doesNotMatch(container.textContent!, /No calls yet|No theses yet/);
+    assert.doesNotMatch(container.textContent!, /No calls yet/);
+    requests.length = 0;
+    await press(container, "Try again");
+    assert.equal(requests.length, 1);
+    assert.match(requests[0]!, /\/calls/);
   } finally {
     await unmount();
   }
 });
 
-const wallet = "0x" + "e".repeat(64);
-const profileNode = (callsign: string, publicTrading: boolean) => <ProfileTabs
-  callsign={callsign} publicTrading={publicTrading} trades={{ hidden: false, pnl: { status: "none" } }}
-  record={() => <span>Account overview</span>} holdings={null} nowMs={FIXTURE_NOW} own={false} preview
-/>;
-const salesPage = (callsign: string) => ({
-  wallets: [{ wallet: null, callsign, buys: 1, sells: 0, wins: 0, losses: 0 }], trades: [], publicWallets: [wallet], next: null,
-});
-
-test("public preview shows one record and the same five tabs after a verified address match", async () => {
-  const { PROFILE_PNL } = await import("../../../test/fixtures/social/profile/pnl-fixtures.ts");
-  const { container, unmount } = await mount(profileNode("kai", true));
+test("what loaded stays on screen beside a failed read, which says calls are missing", async () => {
+  const { container, unmount } = await mount(profileTabs("calls-partial"));
   try {
-    await answer(/smart-money/, json(salesPage("kai")));
-    await answer(/wallets/, json({ address: wallet, callsign: "kai", coins: [], pnl: PROFILE_PNL }));
-    for (let i = 0; i < 20 && container.textContent?.includes("Checking wallet"); i++) await settle();
-    assert.equal(container.querySelectorAll('[role="tab"]').length, 5);
-    assert.match(container.textContent!, /Blast PnL/);
-    assert.doesNotMatch(container.textContent!, /Account overview/);
-    assert.equal(container.querySelector('a[href^="/wallet/"]'), null);
-    await press(container, "Cards");
-    assert.match(container.textContent!, /KSTL/);
-    assert.equal(container.querySelectorAll('[role="tabpanel"]').length, 1);
-    await press(container, "Positions");
-    const empty = container.querySelector("[data-empty-state]");
-    assert.match(empty?.textContent ?? "", /No coins in this wallet/);
-    assert.ok(empty?.querySelector("svg"));
-    await act(async () => { client.setQueryData(queryKeys.wallets.read(wallet, "page"), { address: wallet, callsign: null, coins: [], pnl: PROFILE_PNL }); });
-    await settle();
-    assert.match(container.textContent!, /Account overview/);
-    assert.doesNotMatch(container.textContent!, /Blast PnL|KSTL/);
-    assert.equal(container.querySelector("select"), null);
-  } finally {
-    await unmount();
-  }
-});
-
-test("a private profile ignores even a well formed stale address list", async () => {
-  const { container, unmount } = await mount(profileNode("limited", false));
-  try {
-    await answer(/smart-money/, json(salesPage("limited")));
-    assert.match(container.textContent!, /Account overview/);
-    assert.equal(container.querySelector("select"), null);
-    assert.equal(requests.some(url => url.includes(wallet)), false);
-  } finally {
-    await unmount();
-  }
-});
-
-test("owner can open Trades before the wallet list resolves without losing the tab", async () => {
-  const { PROFILE_PNL } = await import("../../../test/fixtures/social/profile/pnl-fixtures.ts");
-  const { container, unmount } = await mount(<PnlCardDialog value={({ card, onClose }) =>
-    <KitButton onClick={onClose}>Close {card.callsign} {card.asset?.symbol}</KitButton>}>
-    <ProfileTabs callsign="solo" publicTrading own record={() => <span data-account>Account overview</span>}
-      trades={{ hidden: false, pnl: { status: "ready", value: PROFILE_PNL } }}
-      holdings={{ kind: "own", callsign: "solo", pnl: { status: "ready", value: PROFILE_PNL } }} nowMs={FIXTURE_NOW} />
-  </PnlCardDialog>);
-  try {
-    const tab = button(container, "Trades");
-    const header = container.querySelector("[data-account]");
-    assert.ok(header);
-    await press(container, "Trades");
-    await answer(/smart-money/, json(salesPage("solo")));
-    assert.ok(container.querySelector('[aria-busy="true"][aria-label="Checking wallet"]'));
-    assert.equal(container.querySelector("[data-empty-state]"), null);
-    await answer(/wallets/, json({ address: wallet, callsign: "solo", coins: [], pnl: PROFILE_PNL }));
-    assert.equal(button(container, "Trades"), tab);
-    assert.equal(tab?.getAttribute("aria-selected"), "true");
-    assert.equal(container.querySelector("[data-account]"), header);
-    assert.doesNotMatch(container.textContent!, /Blast PnL/);
-    assert.equal(container.querySelector('[aria-label="Profile or trading wallet"]'), null);
-    assert.ok(requests.some(url => url.includes(wallet + "/trades?through=" + PROFILE_PNL.wallet_sync.checkpoint)));
-    await press(container, "Cards");
-    await press(container, "KSTL");
-    await press(container, "Close solo KSTL");
-    await press(container, "Positions");
-    assert.equal(container.querySelector("[data-account]"), header);
-    assert.equal(button(container, "Positions")?.getAttribute("aria-selected"), "true");
-    assert.match(container.textContent!, /Connect a wallet to see positions/);
-  } finally {
-    await unmount();
-  }
-});
-
-test("profile keeps navigation during wallet checks and drops a revoked address on refresh", async () => {
-  const other = "0x" + "a".repeat(64);
-  const first = salesPage("several");
-  const { PROFILE_PNL } = await import("../../../test/fixtures/social/profile/pnl-fixtures.ts");
-  const { container, unmount } = await mount(profileNode("several", true));
-  try {
-    await answer(/smart-money/, json({ ...first, wallets: [...first.wallets, ...first.wallets], publicWallets: [wallet, other] }));
-    await press(container, "Launches");
-    assert.match(container.textContent!, /Choose a trading wallet/);
-    assert.equal(container.querySelector("details summary"), null);
-    await press(container, "Trades");
-    const picker = container.querySelector("select")!;
-    async function select(address: string) {
-      await act(async () => {
-        picker.focus();
-        picker.value = address;
-        picker.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-      });
-    }
-    await select(wallet);
-    await answer(/wallets/, json(null, 503));
-    assert.match(container.textContent!, /Retry wallet/);
-    assert.equal(dom.document.activeElement, picker);
-    await select(other);
-    await answer(/wallets/, json({ address: other, callsign: "several", coins: [], pnl: PROFILE_PNL }));
-    assert.match(container.textContent!, /Blast PnL/);
-    assert.equal(dom.document.activeElement, picker);
-    await act(async () => { client.setQueryData(queryKeys.profiles.read("several", "sales"), { ...first, publicWallets: [other] }); });
-    await settle();
-    assert.deepEqual(Array.from(picker.options, item => item.value), ["", other]);
-    await act(async () => { client.setQueryData(queryKeys.profiles.read("several", "sales"), first); });
-    await settle();
-    assert.match(container.textContent!, /Account overview/);
-    assert.deepEqual(Array.from(picker.options, item => item.value), ["", wallet]);
-    assert.doesNotMatch(container.textContent!, /Blast PnL/);
-  } finally {
-    await unmount();
-  }
-});
-
-test("losing the second wallet restores owner controls and keeps one pinned trade interval", async () => {
-  const { PROFILE_PNL } = await import("../../../test/fixtures/social/profile/pnl-fixtures.ts");
-  const other = "0x" + "d".repeat(64);
-  const callsign = "periodowner";
-  const single = salesPage(callsign);
-  function screen(start: number) {
-    const weekly = { period: "1w" as const, start_ms: start, end_ms: start + 604800000, realized_usd: "12.00",
-      unrealized_change_usd: "1.00", total_usd: "13.00", capital_usd: "100.00", daily_usd: [] };
-    return <ProfileTabs callsign={callsign} publicTrading own holdings={null} nowMs={FIXTURE_NOW}
-      period={{ range: "1w", result: { status: "ready", value: weekly }, setRange() {}, retry() {} }}
-      trades={{ hidden: false, pnl: { status: "ready", value: PROFILE_PNL } }}
-      record={(_, pin) => <span>Week {pin?.result.status === "ready" ? pin.result.value.start_ms : start}</span>} />;
-  }
-  const { container, unmount, update } = await mount(screen(100));
-  try {
-    await press(container, "Trades");
-    await answer(/smart-money/, json({ ...single, wallets: [...single.wallets, ...single.wallets], publicWallets: [wallet, other] }));
-    assert.match(container.textContent!, /Trade period unavailable/);
-    const picker = container.querySelector("select")!;
-    await act(async () => {
-      picker.value = wallet;
-      picker.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-    });
-    await answer(/wallets/, json({ address: wallet, callsign, coins: [], pnl: PROFILE_PNL }));
-    assert.match(container.textContent!, /Blast PnL/);
-    await act(async () => { client.setQueryData(queryKeys.profiles.read(callsign, "sales"), single); });
-    await settle();
-    assert.equal(container.querySelector('[aria-label="Profile or trading wallet"]'), null);
-    assert.match(container.textContent!, /Week 100/);
-    await press(container, "+ Swaps");
-    await update(screen(200));
-    assert.match(container.textContent!, /Week 100/);
-    await press(container, "Show latest");
-    assert.match(container.textContent!, /Week 200/);
-  } finally {
-    await unmount();
-  }
-});
-
-test("a public account keeps its priced PnL and pins single-address receipts to the profile cutoff", async () => {
-  const { PROFILE_PNL } = await import("../../../test/fixtures/social/profile/pnl-fixtures.ts");
-  const account = { ...PROFILE_PNL, history_complete: false, totals: { total_usd: null, realized_usd: null, unrealized_usd: null } };
-  const partial = { ...account, assets: account.assets.slice(0, 1), wallet_sync: { ...account.wallet_sync, checkpoint: "9" } };
-  const screen = (checkpoint?: string) => <ProfileTabs callsign="record" publicTrading preview own={false} holdings={null}
-    nowMs={FIXTURE_NOW} trades={{ hidden: false, pnl: checkpoint ? { status: "ready",
-      value: { ...account, wallet_sync: { ...account.wallet_sync, checkpoint } } } : { status: "error" } }}
-    record={snapshot => <span>Profile estimate {snapshot.status === "ready" && snapshot.value.wallet_sync.checkpoint}</span>} />;
-  const { container, unmount, update } = await mount(screen());
-  try {
-    await answer(/smart-money/, json(salesPage("record")));
-    await answer(/wallets/, json({ address: wallet, callsign: "record", coins: [], pnl: partial }));
-    const picker = container.querySelector("select")!;
-    assert.equal(picker.value, wallet);
-    await update(screen("10"));
-    assert.equal(picker.value, "");
-    assert.match(container.textContent!, /Profile estimate/);
-    assert.match(container.textContent!, /Trades for this wallet only/);
-    assert.ok(requests.some(url => url.includes(wallet + "/trades?through=10")));
-    await press(container, "+ Swaps");
-    await update(screen("10"));
-    assert.doesNotMatch(container.textContent!, /Show latest/);
-    await update(screen("11"));
-    assert.match(container.textContent!, /Profile estimate 10/);
-    assert.ok(!requests.some(url => url.includes(wallet + "/trades?through=11")));
-    await press(container, "Show latest");
-    assert.match(container.textContent!, /Profile estimate 11/);
-    assert.ok(requests.some(url => url.includes(wallet + "/trades?through=11")));
-    await act(async () => {
-      picker.value = wallet;
-      picker.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-    });
-    assert.doesNotMatch(container.textContent!, /Profile estimate|Partial history/);
-    assert.match(container.textContent!, /≈.*\+\$80\.00/);
-    assert.ok(requests.some(url => url.includes(wallet + "/trades?through=9")));
-    await act(async () => { client.setQueryData(queryKeys.profiles.read("record", "sales"), { ...salesPage("record"), publicWallets: [] }); });
-    await settle();
-    assert.match(container.textContent!, /Profile estimate/);
-    assert.doesNotMatch(container.textContent!, /Trades for this wallet|Blast PnL/);
+    await press(container, "Calls");
+    await answer(/\/items/, json(feedPage({ items: [feedItem()], next_cursor: null })));
+    await answer(/\/calls/, json({}, 500));
+    assert.equal(container.querySelectorAll('[data-slot="data-row"]').length, 1);
+    assert.match(container.textContent!, /Been using their app for months.*Some calls are missing\./);
   } finally {
     await unmount();
   }

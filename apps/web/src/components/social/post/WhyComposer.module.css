@@ -20,18 +20,7 @@
 .lbl b { font-weight: 600; }
 .counter { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
 .counter.near { color: var(--warn); }
-.whybox textarea {
-  resize: none; min-height: 3.4375rem; padding: 0.75rem 0.875rem; border-radius: var(--r-sm); border: 0;
-  box-shadow: inset 0 0 0 1px var(--hair); background: var(--field); color: var(--ink);
-  font: inherit; font-size: 0.9375rem; line-height: 1.45; outline: none;
-  transition: box-shadow var(--t2) var(--ease-std);
-}
-/* Doubled class: outranks the shell's focus ring (`[data-blast-ui] :is(…):focus-visible`), as the design's rule does. */
-.whybox.whybox textarea:focus { box-shadow: var(--field-focus); }
-.whybox textarea::placeholder { color: var(--faint); }
-.whybox textarea:disabled { opacity: .7; }
-.whybox.err.err textarea { box-shadow: inset 0 0 0 1px var(--down); }
-.whybox.err.err textarea:focus { box-shadow: inset 0 0 0 0.125rem var(--down); }
+.whybox textarea { min-height: 3.5rem; }
 .hint { font-size: 0.75rem; color: var(--down); min-height: 0; }
 .hint:empty { display: none; }
 .actions { display: flex; justify-content: flex-end; gap: 0.5rem; }

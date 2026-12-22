@@ -1069,7 +1069,9 @@ function RaiseCoinField({ form }: Readonly<{ form: Form }>) {
         <DisclosureButton
           aria-haspopup="dialog"
           aria-label={quoteProblem ? "Choose an available raise coin" : `Raised in ${quoteSymbol(draft)}. Change`}
-          className={cx(createSlots.quote)}
+          variant="field"
+          aria-describedby="cr-error-quote_type"
+          aria-invalid={form.shown("quote_type") !== "" || undefined}
           data-cr-quote=""
           data-f="quote_type"
           disabled={quotes.length === 0}

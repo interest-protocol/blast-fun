@@ -13,6 +13,7 @@ import coinMedia from "#web/components/blast-ui/CoinMedia.example.tsx";
 import coinTypeTag from "#web/components/blast-ui/CoinTypeTag.example.tsx";
 import copyAddress from "#web/components/blast-ui/CopyAddress.example.tsx";
 import copyButton from "#web/components/blast-ui/CopyButton.example.tsx";
+import dataList from "#web/components/blast-ui/DataList.example.tsx";
 import dateStamp from "#web/components/blast-ui/DateStamp.example.tsx";
 import disclosure from "#web/components/blast-ui/Disclosure.example.tsx";
 import dockSkeleton from "#web/components/blast-ui/DockSkeleton.example.tsx";
@@ -199,10 +200,9 @@ import blocksLeaderboardTradeCardButton from "#web/components/blast-ui/blocks/le
 import blocksLeaderboardArt from "#web/components/blast-ui/blocks/leaderboard/art.example.tsx";
 import blocksLeaderboardEffects from "#web/components/blast-ui/blocks/leaderboard/effects.example.tsx";
 import blocksLeaderboardTrades from "#web/components/blast-ui/blocks/leaderboard/trades.example.tsx";
-import blocksProfileActiveWalletCard from "#web/components/blast-ui/blocks/profile/ActiveWalletCard.example.tsx";
-import blocksProfileAssetResults from "#web/components/blast-ui/blocks/profile/AssetResults.example.tsx";
 import blocksProfileClaimsLoadError from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.example.tsx";
 import blocksProfileClaimsSection from "#web/components/blast-ui/blocks/profile/ClaimsSection.example.tsx";
+import blocksProfileCoinResultSheet from "#web/components/blast-ui/blocks/profile/CoinResultSheet.example.tsx";
 import blocksProfileCreatorCaps from "#web/components/blast-ui/blocks/profile/CreatorCaps.example.tsx";
 import blocksProfileHistoryRow from "#web/components/blast-ui/blocks/profile/HistoryRow.example.tsx";
 import blocksProfilePnlCardButton from "#web/components/blast-ui/blocks/profile/PnlCardButton.example.tsx";
@@ -214,14 +214,14 @@ import blocksProfilePresaleRows from "#web/components/blast-ui/blocks/profile/Pr
 import blocksProfileProfileBoard from "#web/components/blast-ui/blocks/profile/ProfileBoard.example.tsx";
 import blocksProfileProfileCover from "#web/components/blast-ui/blocks/profile/ProfileCover.example.tsx";
 import blocksProfileProfileFollowView from "#web/components/blast-ui/blocks/profile/ProfileFollowView.example.tsx";
+import blocksProfileProfileLinks from "#web/components/blast-ui/blocks/profile/ProfileLinks.example.tsx";
 import blocksProfileProfileRecordCard from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.example.tsx";
-import blocksProfileReceiptSkeleton from "#web/components/blast-ui/blocks/profile/ReceiptSkeleton.example.tsx";
+import blocksProfileProfileWallets from "#web/components/blast-ui/blocks/profile/ProfileWallets.example.tsx";
+import blocksProfileRecordChart from "#web/components/blast-ui/blocks/profile/RecordChart.example.tsx";
 import blocksProfileRecordGroup from "#web/components/blast-ui/blocks/profile/RecordGroup.example.tsx";
-import blocksProfileTradeResults from "#web/components/blast-ui/blocks/profile/TradeResults.example.tsx";
+import blocksProfileTradeList from "#web/components/blast-ui/blocks/profile/TradeList.example.tsx";
 import blocksProfileVestingHistoryList from "#web/components/blast-ui/blocks/profile/VestingHistoryList.example.tsx";
 import blocksProfileVestingRecord from "#web/components/blast-ui/blocks/profile/VestingRecord.example.tsx";
-import blocksProfileWalletFills from "#web/components/blast-ui/blocks/profile/WalletFills.example.tsx";
-import blocksProfileWalletResearch from "#web/components/blast-ui/blocks/profile/WalletResearch.example.tsx";
 import blocksProfileIdentityActions from "#web/components/blast-ui/blocks/profile/identity-actions.example.tsx";
 import blocksVestingCoinFacts from "#web/components/blast-ui/blocks/vesting/CoinFacts.example.tsx";
 import blocksVestingCoinVesting from "#web/components/blast-ui/blocks/vesting/CoinVesting.example.tsx";
@@ -255,6 +255,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(coinTypeTag, { component: "CoinTypeTag", path: "src/components/blast-ui/CoinTypeTag.tsx", layer: 2 }),
   ...withSource(copyAddress, { component: "CopyAddress", path: "src/components/blast-ui/CopyAddress.tsx", layer: 2 }),
   ...withSource(copyButton, { component: "CopyButton", path: "src/components/blast-ui/CopyButton.tsx", layer: 2 }),
+  ...withSource(dataList, { component: "DataList", path: "src/components/blast-ui/DataList.tsx", layer: 2 }),
   ...withSource(dateStamp, { component: "DateStamp", path: "src/components/blast-ui/DateStamp.tsx", layer: 2 }),
   ...withSource(disclosure, { component: "Disclosure", path: "src/components/blast-ui/Disclosure.tsx", layer: 2 }),
   ...withSource(dockSkeleton, { component: "DockSkeleton", path: "src/components/blast-ui/DockSkeleton.tsx", layer: 2 }),
@@ -441,10 +442,9 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksLeaderboardArt, { component: "art", path: "src/components/blast-ui/blocks/leaderboard/art.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardEffects, { component: "effects", path: "src/components/blast-ui/blocks/leaderboard/effects.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardTrades, { component: "trades", path: "src/components/blast-ui/blocks/leaderboard/trades.tsx", layer: 3 }),
-  ...withSource(blocksProfileActiveWalletCard, { component: "ActiveWalletCard", path: "src/components/blast-ui/blocks/profile/ActiveWalletCard.tsx", layer: 3 }),
-  ...withSource(blocksProfileAssetResults, { component: "AssetResults", path: "src/components/blast-ui/blocks/profile/AssetResults.tsx", layer: 3 }),
   ...withSource(blocksProfileClaimsLoadError, { component: "ClaimsLoadError", path: "src/components/blast-ui/blocks/profile/ClaimsLoadError.tsx", layer: 3 }),
   ...withSource(blocksProfileClaimsSection, { component: "ClaimsSection", path: "src/components/blast-ui/blocks/profile/ClaimsSection.tsx", layer: 3 }),
+  ...withSource(blocksProfileCoinResultSheet, { component: "CoinResultSheet", path: "src/components/blast-ui/blocks/profile/CoinResultSheet.tsx", layer: 3 }),
   ...withSource(blocksProfileCreatorCaps, { component: "CreatorCaps", path: "src/components/blast-ui/blocks/profile/CreatorCaps.tsx", layer: 3 }),
   ...withSource(blocksProfileHistoryRow, { component: "HistoryRow", path: "src/components/blast-ui/blocks/profile/HistoryRow.tsx", layer: 3 }),
   ...withSource(blocksProfilePnlCardButton, { component: "PnlCardButton", path: "src/components/blast-ui/blocks/profile/PnlCardButton.tsx", layer: 3 }),
@@ -456,14 +456,14 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksProfileProfileBoard, { component: "ProfileBoard", path: "src/components/blast-ui/blocks/profile/ProfileBoard.tsx", layer: 3 }),
   ...withSource(blocksProfileProfileCover, { component: "ProfileCover", path: "src/components/blast-ui/blocks/profile/ProfileCover.tsx", layer: 3 }),
   ...withSource(blocksProfileProfileFollowView, { component: "ProfileFollowView", path: "src/components/blast-ui/blocks/profile/ProfileFollowView.tsx", layer: 3 }),
+  ...withSource(blocksProfileProfileLinks, { component: "ProfileLinks", path: "src/components/blast-ui/blocks/profile/ProfileLinks.tsx", layer: 3 }),
   ...withSource(blocksProfileProfileRecordCard, { component: "ProfileRecordCard", path: "src/components/blast-ui/blocks/profile/ProfileRecordCard.tsx", layer: 3 }),
-  ...withSource(blocksProfileReceiptSkeleton, { component: "ReceiptSkeleton", path: "src/components/blast-ui/blocks/profile/ReceiptSkeleton.tsx", layer: 3 }),
+  ...withSource(blocksProfileProfileWallets, { component: "ProfileWallets", path: "src/components/blast-ui/blocks/profile/ProfileWallets.tsx", layer: 3 }),
+  ...withSource(blocksProfileRecordChart, { component: "RecordChart", path: "src/components/blast-ui/blocks/profile/RecordChart.tsx", layer: 3 }),
   ...withSource(blocksProfileRecordGroup, { component: "RecordGroup", path: "src/components/blast-ui/blocks/profile/RecordGroup.tsx", layer: 3 }),
-  ...withSource(blocksProfileTradeResults, { component: "TradeResults", path: "src/components/blast-ui/blocks/profile/TradeResults.tsx", layer: 3 }),
+  ...withSource(blocksProfileTradeList, { component: "TradeList", path: "src/components/blast-ui/blocks/profile/TradeList.tsx", layer: 3 }),
   ...withSource(blocksProfileVestingHistoryList, { component: "VestingHistoryList", path: "src/components/blast-ui/blocks/profile/VestingHistoryList.tsx", layer: 3 }),
   ...withSource(blocksProfileVestingRecord, { component: "VestingRecord", path: "src/components/blast-ui/blocks/profile/VestingRecord.tsx", layer: 3 }),
-  ...withSource(blocksProfileWalletFills, { component: "WalletFills", path: "src/components/blast-ui/blocks/profile/WalletFills.tsx", layer: 3 }),
-  ...withSource(blocksProfileWalletResearch, { component: "WalletResearch", path: "src/components/blast-ui/blocks/profile/WalletResearch.tsx", layer: 3 }),
   ...withSource(blocksProfileIdentityActions, { component: "identity-actions", path: "src/components/blast-ui/blocks/profile/identity-actions.tsx", layer: 3 }),
   ...withSource(blocksVestingCoinFacts, { component: "CoinFacts", path: "src/components/blast-ui/blocks/vesting/CoinFacts.tsx", layer: 3 }),
   ...withSource(blocksVestingCoinVesting, { component: "CoinVesting", path: "src/components/blast-ui/blocks/vesting/CoinVesting.tsx", layer: 3 }),

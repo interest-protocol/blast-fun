@@ -1,32 +1,25 @@
 "use client";
 
-import clsx from "clsx";
-import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { diagnosticMessage } from "#web/lib/errors.ts";
+import type { MouseEventHandler, ReactNode } from "react";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
-import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
-import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
-import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { TagButton } from "#web/components/blast-ui/kit/Tag.tsx";
-import { InfoIcon } from "#web/components/blast-ui/Icons.tsx";
-import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { AssetResults } from "./AssetResults.tsx";
-import type { MouseEventHandler } from "react";
-import { ProfileClaimRow, ProfileRecord } from "./ProfileBoard.tsx";
 import type { PeriodPnl, PeriodPnlEstimate, PnlFigures, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
-
-import styles from "./Profile.module.css";
-import { PnlCardButton } from "./PnlCardButton.tsx";
-import { portfolioReturn, tradeReturn } from "./trade-result.ts";
-import { canCreatePnlCard, cardSkipNote, PNL_PERIODS, pnlFigure, pricedTotals, skipNote, type PnlPeriod } from "./pnl-model.ts";
-import type { PnlCard } from "./pnl-card.ts";
+import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { Loadable } from "#web/lib/query/seed.ts";
-
-/** The range, first and plain; what the figure counts sits behind the info tap. */
-const LABEL = "PnL · All time";
+import { CoinMark } from "../../CoinMark.tsx";
+import { DiagnosticText } from "../../DiagnosticText.tsx";
+import { KitButton, KitButtonLink } from "../../kit/KitButton.tsx";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
+import { Seg } from "../../kit/Seg.tsx";
+import { TagButton } from "../../kit/Tag.tsx";
+import toolbar from "../../kit/Toolbar.module.css";
+import { SkeletonText } from "../../Skeleton.tsx";
+import { PnlCardButton } from "./PnlCardButton.tsx";
+import { ProfileClaimRow, ProfileRecord, RecordBest } from "./ProfileBoard.tsx";
+import { RecordChart } from "./RecordChart.tsx";
+import { byResult, portfolioReturn, tradeReturn } from "./trade-result.ts";
+import { canCreatePnlCard, cardSkipNote, PNL_PERIODS, pnlFigure, pricedTotals, rowFigure, skipNote, type PnlPeriod } from "./pnl-model.ts";
+import type { PnlCard } from "./pnl-card.ts";
 
 /**
  * Money waiting to be taken keeps its cents, so this is not `bxUsdExact`, which drops `.00` from a
@@ -38,7 +31,8 @@ function claimText(total: string | null, subcent?: number): string | null {
   return amount && amount.n > 0n ? `$${groupDigits(fixedExact(amount, 2))}` : null;
 }
 
-type Period = Readonly<{
+/** The range switch and its read. All time comes from the record itself. */
+export type RecordPeriod = Readonly<{
   range: PnlPeriod;
   setRange: (value: PnlPeriod) => void;
   result: Loadable<PeriodPnl & { estimate?: PeriodPnlEstimate }>;
@@ -54,7 +48,7 @@ function periodFigures(figures: PeriodPnl | NonNullable<PeriodPnlEstimate> | nul
   return figures && { total_usd: figures.total_usd, realized_usd: figures.realized_usd, unrealized_usd: figures.unrealized_change_usd };
 }
 
-function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: Period) {
+function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: RecordPeriod) {
   const lifetime = pnl.status === "ready" ? pnl.value : null;
   if (period && period.range !== "all") {
     const { result } = period;
@@ -63,8 +57,8 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: Period)
     const estimate = slice && slice.total_usd === null ? slice.estimate ?? null : null;
     const figures = estimate ?? slice;
     const total = pnlFigure(figures?.total_usd ?? null, hidden);
-    const realized = pnlFigure(figures?.realized_usd ?? null, hidden);
-    const unrealized = pnlFigure(figures?.unrealized_change_usd ?? null, hidden);
+    const realized = rowFigure(figures?.realized_usd ?? null, hidden);
+    const unrealized = rowFigure(figures?.unrealized_change_usd ?? null, hidden);
     return { slice, figures: periodFigures(figures), total, realized, unrealized, syncing: false, waiting: !hidden && result.status === "loading",
       failed: readFailure(result), value: null, excluded: estimate?.excluded ?? [], approximate: estimate !== null,
       untotaled: slice !== null && slice.total_usd === null && estimate === null };
@@ -73,8 +67,8 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: Period)
   const priced = value ? pricedTotals(value) : null;
   const totals = priced?.totals ?? value?.totals;
   const total = pnlFigure(totals?.total_usd ?? null, hidden);
-  const realized = pnlFigure(totals?.realized_usd ?? null, hidden);
-  const unrealized = pnlFigure(totals?.unrealized_usd ?? null, hidden);
+  const realized = rowFigure(totals?.realized_usd ?? null, hidden);
+  const unrealized = rowFigure(totals?.unrealized_usd ?? null, hidden);
   const syncing = value?.wallet_sync.status === "syncing";
   const waiting = !hidden && (pnl.status === "loading" || (syncing && value?.totals.total_usd === null));
   const failed = readFailure(pnl);
@@ -105,11 +99,11 @@ function returnText({ value, slice, approximate, waiting }: ReturnType<typeof re
  * The card for the figure the record shows, never another number (owner rule, 2026-12-18): an approximate total
  * reads "≈" on the card too, with the badge's own words ("Skips BCAT, NPCS and 4 more") on it. No total, no card.
  */
-function shownCard({ value, slice, figures, approximate, excluded }: ReturnType<typeof recordState>, callsign: string): PnlCard | null {
+function shownCard({ value, slice, figures, approximate, excluded }: ReturnType<typeof recordState>, callsign: string, wallet: boolean): PnlCard | null {
   if (!figures || !canCreatePnlCard(figures)) return null;
   const note = approximate ? cardSkipNote(excluded) : undefined;
   if (slice) return {
-    callsign, figures, note,
+    callsign, figures, note, wallet,
     days: slice.period === "1w" ? 7 : 30,
     // The daily marks add up to the exact total, so they draw only that one.
     values: !approximate && slice.daily_usd.every(v => v !== null) ? slice.daily_usd.map(Number) : undefined,
@@ -117,30 +111,13 @@ function shownCard({ value, slice, figures, approximate, excluded }: ReturnType<
   };
   // Whenever the headline shows the figure, syncing or not: the button never comes and goes beside the range switch.
   if (!value?.assets.length) return null;
-  return { callsign, figures, note, returnText: approximate ? null : portfolioReturn(value) };
+  return { callsign, figures, note, wallet, returnText: approximate ? null : portfolioReturn(value) };
 }
 
-function cardAction(record: ReturnType<typeof recordState>, ownerCallsign: string) {
+function cardAction(record: ReturnType<typeof recordState>, callsign: string, wallet: boolean) {
   if (record.waiting) return cardActionPlaceholder();
-  const snapshot = shownCard(record, ownerCallsign);
+  const snapshot = shownCard(record, callsign, wallet);
   return snapshot ? <PnlCardButton snapshot={() => snapshot} /> : null;
-}
-
-function rangeName(range: PnlPeriod) {
-  return range === "1w" ? "7 days" : range === "1m" ? "30 days" : "All time";
-}
-
-function recordLabel(own: boolean, period?: Period) {
-  return own && period ? "PnL · " + rangeName(period.range) : LABEL;
-}
-
-function scopeTip(own: boolean, wallet: boolean) {
-  const where = wallet ? "in this wallet" : "across " + (own ? "all your" : "their") + " linked wallets";
-  const note = "Trades in Blast coins since Blast launched, " + where + ". Gas isn’t counted.";
-  return <KitPopover>
-    <KitPopoverTrigger className={styles.scope} render={<IconButton size="sm" hit aria-label="What this PnL counts"><InfoIcon /></IconButton>} />
-    <KitPopoverNote side="bottom" align="start">{note}</KitPopoverNote>
-  </KitPopover>;
 }
 
 /** The coins an approximate total skips, named on a badge; the reason is one tap away. */
@@ -150,14 +127,16 @@ function excludedFlag({ excluded, approximate }: ReturnType<typeof recordState>)
   const all = shown.length === 1 ? shown[0]! : shown.slice(0, -1).join(", ") + " and " + shown.at(-1);
   const note = excluded.length === 0 ? "Blast can’t price every trade here yet, so this is close but not exact."
     : "Blast can’t price " + all + " yet, so " + (excluded.length === 1 ? "it’s" : "they’re") + " skipped. The real total may be a little different.";
-  return <KitPopover>
+  return <KitPopover key="skips">
     <KitPopoverTrigger render={<TagButton />}>{skipNote(excluded)}</KitPopoverTrigger>
     <KitPopoverNote side="bottom" align="start">{note}</KitPopoverNote>
   </KitPopover>;
 }
 
 /** Why a range has no figure, in the headline's place, instead of an empty card. */
-function unavailableStatus({ untotaled, total }: ReturnType<typeof recordState>, period?: Period) {
+function unavailableStatus({ untotaled, total, value, slice, failed }: ReturnType<typeof recordState>, withheld: boolean, period?: RecordPeriod) {
+  if (withheld) return "This trader keeps their PnL private.";
+  if (!value && !slice && !failed) return "No trading record yet.";
   if (!untotaled || total.text !== NO_VALUE) return null;
   const range = !period || period.range === "all" ? "all-time" : period.range === "1w" ? "7-day" : "30-day";
   return "No " + range + " total: Blast can’t value every trade in this range.";
@@ -169,115 +148,99 @@ function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?:
 }
 
 /** An approximate total reads "≈ +$1.20": the sign says it skips a coin, the tag says which. */
-function headline({ waiting, total, approximate }: ReturnType<typeof recordState>, hidden: boolean) {
-  if (waiting) return <SkeletonText>••••••</SkeletonText>;
-  if (total.text === NO_VALUE) return null;
+function headline({ waiting, total, approximate, untotaled, value, slice }: ReturnType<typeof recordState>, hidden: boolean) {
+  if (waiting) return <SkeletonText>+$0,000.00</SkeletonText>;
+  // Nothing traded is a result: zero, in the place every other result stands. No record is not.
+  if (total.text === NO_VALUE) return untotaled || !(value ?? slice) ? null : "$0.00";
   return approximate && !hidden ? "≈\u00a0" + total.text : total.text;
 }
 
-function periodControls(period: Period | undefined, share: ReturnType<typeof cardAction>) {
-  if (!period) return null;
-  return <div className={styles.range}>
-    <Seg className={toolbar.control} aria-label="Trading PnL period" items={PNL_PERIODS} size="lg" fit value={period.range} onValueChange={period.setRange} />
-    {share}
-  </div>;
-}
-
 /**
- * What you hold now, then what was booked and what is still open. While loading, each part is a
+ * What they hold now, then what was booked and what is still open. While loading, each part is a
  * skeleton of its own shape, so the line wraps where the figures will and nothing below moves.
  */
-function breakdown({ realized, unrealized, waiting }: ReturnType<typeof recordState>, ranged: boolean, worth?: string | null) {
-  const unrealizedLabel = ranged ? "Change in unrealized" : "Unrealized";
-  const parts = waiting
-    ? [worth !== undefined ? "Portfolio $000.00" : null, "Realized −$00.00", unrealizedLabel + " +$00.00"].filter(part => part !== null)
-      .map(part => <span key={part}><SkeletonText>{part}</SkeletonText></span>)
-    : [
-      worth ? <span key="worth">Portfolio <b>{worth}</b></span> : null,
-      realized.text !== NO_VALUE ? <span key="realized">Realized <b>{realized.text}</b></span> : null,
-      unrealized.text !== NO_VALUE ? <span key="unrealized">{unrealizedLabel} <b>{unrealized.text}</b></span> : null,
-    ].filter(part => part !== null);
-  if (parts.length === 0) return null;
-  return parts.flatMap((part, i) => i === 0 ? [part] : [" · ", part]);
+function breakdown(record: ReturnType<typeof recordState>, ranged: boolean, worth: string | null) {
+  const { realized, unrealized, waiting } = record;
+  const open = ranged ? "Unrealized change" : "Unrealized";
+  if (waiting) return ["Portfolio $0,000.00", "Realized +$000.00", open + " +$000.00"].map(part => <span key={part}><SkeletonText>{part}</SkeletonText></span>);
+  const parts = [
+    worth ? <span key="worth">Portfolio <b>{worth}</b></span> : null,
+    realized.text !== NO_VALUE ? <span key="realized">Realized <b>{realized.text}</b></span> : null,
+    unrealized.text !== NO_VALUE ? <span key="unrealized">{open} <b>{unrealized.text}</b></span> : null,
+    excludedFlag(record),
+  ].filter(part => part !== null);
+  return parts.length ? parts : null;
 }
 
-function results(value: SocialPnl | null, owner?: string, waiting = false) {
-  // While the lifetime record loads, its "PnL by coin" row holds its place.
-  if (waiting) return <div aria-hidden="true" className={clsx(styles.results, styles.resultsWait)}><SkeletonText>PnL by coin</SkeletonText></div>;
-  return value?.wallet_sync.status === "ready" && value.assets.length ?
-    <AssetResults owner={owner} assets={value.assets} /> : null;
+/** What made the figure: the days of a range, or the best coins since launch, with what is owed last. */
+function recordAside({ waiting, value, slice, failed }: ReturnType<typeof recordState>, claim: ReactNode) {
+  if (waiting) return <RecordBest trades={[1, 2, 3].map(key => ({ key: String(key), symbol: <SkeletonText>TICKER</SkeletonText>, mark: null, text: <SkeletonText>+$000</SkeletonText>, tone: null }))} />;
+  if (failed) return null;
+  if (slice) return <RecordChart daily={slice.daily_usd} start={slice.start_ms} />;
+  const best = byResult(value?.assets ?? []).filter(asset => pnlFigure(asset.total_usd).tone === "up").slice(0, claim ? 2 : 3);
+  // "No trades yet" needs a record read to its end. A missing total proves nothing.
+  const none = value?.wallet_sync.status === "ready" && value.totals.total_usd !== null && !value.assets.length;
+  if (!best.length && !claim && !none) return null;
+  return <RecordBest claim={claim} trades={best.map(asset => ({
+    key: asset.coin_type, symbol: asset.symbol, tone: "up" as const,
+    mark: <CoinMark showInitial size={22} coin={{ key: asset.coin_type, coinType: asset.coin_type, symbol: asset.symbol, iconUrl: asset.icon_url }} />,
+    text: pnlFigure(asset.total_usd, false, true).text,
+  }))} />;
 }
 
-function recordAvailability(pnl: Loadable<SocialPnl>, period?: Period) {
-  const selected = period && period.range !== "all" ? period : undefined;
-  const missing = !selected || selected.result.status === "none";
-  return {
-    selected,
-    empty: missing && pnl.status === "none",
-    lifetimeOnly: selected && missing && pnl.status === "ready",
-  };
+/** What is owed to you, one tap from claiming it. */
+function claimRow(owed: string | null, onClaim?: MouseEventHandler<HTMLAnchorElement>) {
+  return owed ? <ProfileClaimRow total={owed}
+    action={<KitButtonLink id="profile-record-claim" href="#claims" onClick={onClaim} size="sm" variant="primary">Claim</KitButtonLink>} /> : null;
 }
 
-export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCallsign, claimable, subcent, retry, worth, wallet = false }: Readonly<{
+/** Share, then the range. The switch keeps the card's edge, so a range with nothing to share does not move it. */
+function recordControls(share: ReactNode, period?: RecordPeriod) {
+  if (!period) return share;
+  return <>
+    {share}
+    <Seg aria-label="PnL range" className={toolbar.control} fit tight touch items={PNL_PERIODS} value={period.range} onValueChange={period.setRange} />
+  </>;
+}
+
+const SCOPE = "Trades in Blast coins since Blast launched. Gas isn’t counted.";
+
+/**
+ * How much money this person made, first and largest, for one wallet or all of them. The card is
+ * always here and always one height: no trades reads $0.00, so nothing under it moves.
+ */
+export function ProfileRecordCard({ onClaim, pnl, period, hidden, callsign, claimable = null, subcent, retry, worth = null, wallet = false, withheld = false }: Readonly<{
   onClaim?: MouseEventHandler<HTMLAnchorElement>;
   pnl: Loadable<SocialPnl>;
-  period?: Period;
+  period?: RecordPeriod;
   hidden: boolean;
-  own: boolean;
-  /** Whose record this is: the callsign the shareable card carries. */
-  ownerCallsign: string;
-  /** What is owed and unclaimed, in dollars; null when nothing is owed. */
-  claimable: string | null;
+  /** Whose record this is, on the shareable card. A wallet with no account has none to share. */
+  callsign?: string;
+  /** What is owed to you and unclaimed, in dollars; null when nothing is owed or it is not yours. */
+  claimable?: string | null;
   subcent?: number;
   retry?: () => void;
-  /**
-   * The owner's portfolio value now, as the header shows it ("$3.75"); null while unknown. Left out
-   * for a visitor: what someone holds stays theirs, even when their PnL is public.
-   */
+  /** What the same wallets hold now ("$3.75"); null while unknown. */
   worth?: string | null;
-  /** One wallet's record, on its own page, rather than an account's across its linked wallets. */
+  /** One wallet's record, rather than an account's across its linked wallets. */
   wallet?: boolean;
+  /** This account does not share its results. */
+  withheld?: boolean;
 }>) {
-  const canAct = own && !hidden;
-  const claim = claimText(canAct ? claimable : null, subcent);
-  const claimRow = claim ? (
-    <ProfileClaimRow
-      action={<KitButtonLink id="profile-record-claim" href="#claims" onClick={onClaim} size="sm" variant="primary">Claim</KitButtonLink>}
-      total={claim}
-    />
-  ) : null;
-  const { selected, empty, lifetimeOnly } = recordAvailability(pnl, period);
-  if (own && empty) return claimRow;
+  const selected = period && period.range !== "all" ? period : undefined;
   const record = recordState(pnl, hidden, period);
-  const note = lifetimeOnly ? "Select All to see lifetime PnL." : recordNote(record, selected?.retry ?? retry);
-  const share = !hidden && !wallet && ownerCallsign ? cardAction(record, ownerCallsign) : null;
-  return (
-    <ProfileRecord
-      action={share}
-      range={periodControls(own ? period : undefined, share)}
-      amount={headline(record, hidden)}
-      change={returnText(record, hidden)}
-      claim={claimRow}
-      label={wallet ? "Blast PnL · All time" : recordLabel(own, period)}
-      second={breakdown(record, Boolean(selected), own ? worth : undefined)}
-      {...recordFacts(record, { hidden, note, selected, own, wallet, owner: wallet ? undefined : ownerCallsign })}
-    />
-  );
-}
-
-/** What surrounds the figures: its colour, the left-out coins, why a range has none, and the per-coin results. */
-function recordFacts(record: ReturnType<typeof recordState>, { hidden, note, selected, own, wallet, owner }: Readonly<{
-  hidden: boolean; note: ReturnType<typeof recordNote> | string; selected?: Period; own: boolean; wallet: boolean; owner?: string;
-}>) {
+  const share = !hidden && callsign ? cardAction(record, callsign, wallet) : null;
   const quiet = hidden || record.waiting;
-  return {
-    // Drawn while loading too: the label row keeps its width when the figure arrives.
-    scope: scopeTip(own, wallet),
-    note: hidden ? null : note,
-    status: quiet ? null : unavailableStatus(record, selected),
-    flag: quiet ? null : excludedFlag(record),
-    tone: record.waiting ? null : record.total.tone,
-    // The owner opens PnL by coin from the wallet card, beside Withdraw and Deposit.
-    details: hidden || own ? null : results(record.value, owner, record.waiting && !selected),
-  };
+  return <ProfileRecord
+    label={period ? "PnL" : "PnL · All time"}
+    title={SCOPE}
+    amount={headline(record, hidden)}
+    change={returnText(record, hidden)}
+    tone={record.waiting ? null : record.total.tone}
+    second={hidden ? null : breakdown(record, Boolean(selected), worth)}
+    status={quiet ? null : unavailableStatus(record, withheld, selected)}
+    note={hidden ? null : recordNote(record, selected?.retry ?? retry)}
+    controls={recordControls(share, period)}
+    aside={hidden ? null : recordAside(record, claimRow(claimText(claimable, subcent), onClaim))}
+  />;
 }

@@ -11,8 +11,8 @@ import { BoardAction } from "./BoardAction.tsx";
 type AccessibleName = { "aria-label": string; "aria-labelledby"?: string } | { "aria-labelledby": string; "aria-label"?: string };
 
 type DisclosureButtonProps = Omit<ComponentPropsWithRef<"button">, "style" | "children"> & {
-  /** `ghost`: no fill until it is pointed at. `picker`: a pill around the coin or token it names. */
-  variant?: "secondary" | "ghost" | "picker";
+  /** `ghost`: no fill until it is pointed at. `picker`: a pill around the coin or token it names. `field`: a form's field that opens a picker, full width, 44 px tall or 56 at `lg` for a coin with its name. */
+  variant?: "secondary" | "ghost" | "picker" | "field";
   /** sm 32, chip 36, md 40 (the default), lg 52 px tall; 44 or more under a finger. */
   size?: "sm" | "chip" | "md" | "lg";
   /** Keeps the focus while it is off, for a control that comes back in place. */

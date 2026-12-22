@@ -1,5 +1,6 @@
 import { PositionListSkeleton } from "./PositionList.tsx";
 import { ExamplePositions } from "./PositionList.example.client.tsx";
+import { large } from "./example-pnl.ts";
 /** A coin type in a package of its own, so each example row shows a different short address. */
 const typeOf = (byte: string, name: string) => `0x${byte.repeat(32)}::${name.toLowerCase()}::${name}`;
 const SUI = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
@@ -7,19 +8,19 @@ const coins = [
   { key: "kite", coinType: typeOf("4b", "KITE"), verified: true, symbol: "KITE", name: "Kite", amount: "20 KITE", value: "$52.80", gain: null, usd: 52.8, small: false },
   { key: "tide", coinType: typeOf("7d", "TIDE"), symbol: "TIDE", name: "Tide", amount: "2 TIDE", value: "<$0.01", gain: { amount: "<$0.01", dir: "down" as const, pct: "−46.5%" }, usd: 0.004, small: true },
   { key: "nova", coinType: typeOf("9e", "NOVA"), symbol: "NOVA", name: "Nova", amount: "400 NOVA", value: "", gain: null, usd: null, small: false },
-  // A core coin reads by name alone, as in the Swap picker: no address line.
+  // A core coin reads by name alone, as in the Swap picker: nothing to copy.
   { key: SUI, coinType: SUI, symbol: "SUI", name: "Sui", amount: "12.5 SUI", value: "$41.25", gain: null, usd: 41.25, small: false },
 ];
 const owned = [
-  { key: "meme", coinType: typeOf("a1", "MEME"), verified: true, symbol: "MEME", name: "Meme", amount: "15.3K MEME", value: "$0.03", cost: "$0.01", gain: { amount: "$0.02", dir: "up" as const, pct: "+205.5%" }, usd: 0.03, small: false },
+  { key: "meme", coinType: typeOf("a1", "MEME"), verified: true, symbol: "MEME", name: "Meme", amount: "15.3K MEME", value: "$0.03", cost: "$0.01", gain: { amount: "$0.02", dir: "up" as const, pct: "+205%" }, usd: 0.03, small: false },
   { key: "one", coinType: typeOf("b2", "ONE"), symbol: "ONE", name: "One", amount: "5,170.93 ONE", value: "$1.62", gain: null, gainMissing: { note: "Gain requires a current price and complete cost." }, usd: 1.62, small: false },
   { key: "long", coinType: typeOf("c3", "LONG"), verified: true, symbol: "LONG", name: "Long", amount: "7,572.96 LONG", value: "$0.01", cost: "$0.02", gain: { amount: "$0.01", dir: "down" as const, pct: "−32.0%" }, usd: 0.01, small: false },
   { key: "qcat", coinType: typeOf("d4", "QCAT"), symbol: "QCAT", name: "Qcat", amount: "123 QCAT", value: "", gain: null, gainMissing: { note: "No price yet." }, usd: null, small: false },
 ];
 /** The widest figures a row meets, beside a core coin with a gain, so every value edge and Sell can be compared down to 320 px. */
-const wide = [
-  { key: "whale", coinType: typeOf("e5", "WHALE"), verified: true, symbol: "WHALE", name: "Whale", amount: "88.2M WHALE", value: "$1,212,480.55", cost: "$90,100.00", gain: { amount: "$1,122,380.55", dir: "up" as const, pct: "+1,245.7%" }, usd: 1212480.55, small: false },
-  { key: "swarm", coinType: typeOf("f6", "SWARMNETWORK"), symbol: "SWARMNETWORK", name: "Swarm Network", amount: "1.4M SWARMNETWORK", value: "$3,402.17", cost: "$4,980.00", gain: { amount: "$1,577.83", dir: "down" as const, pct: "−31.7%" }, usd: 3402.17, small: false },
+export const wide = [
+  { key: "whale", coinType: typeOf("e5", "WHALE"), verified: true, symbol: "WHALE", name: "Whale", amount: "88.2M WHALE", value: "$1,212,481", cost: "$90,100", gain: { amount: "$1.12M", dir: "up" as const, pct: "+1,245%" }, usd: 1212480.55, small: false },
+  { key: "swarm", coinType: typeOf("f6", "SWARMNETWORK"), symbol: "SWARMNETWORK", name: "Swarm Network", amount: "1.4M SWARMNETWORK", value: "$3,402", cost: "$4,980", gain: { amount: "$1,578", dir: "down" as const, pct: "−31.7%" }, usd: 3402.17, small: false },
   { key: "kite", coinType: typeOf("4b", "KITE"), verified: true, symbol: "KITE", name: "Kite", amount: "20 KITE", value: "$52.80", cost: "$40.00", gain: { amount: "$12.80", dir: "up" as const, pct: "+32.0%" }, usd: 52.8, small: false },
   { key: SUI, coinType: SUI, symbol: "SUI", name: "Sui", amount: "12.5 SUI", value: "$41.25", cost: "$38.00", gain: { amount: "$3.25", dir: "up" as const, pct: "+8.6%" }, usd: 41.25, small: false },
 ];
@@ -29,7 +30,7 @@ const examples: KitExample[] = [
   { id: "positions-loading", title: "Loading positions", frame: "both", render: () => <PositionListSkeleton action /> },
   { id: "positions-search", title: "Search, small holdings, verified checks and coin addresses", frame: "both", height: 430, render: () => <ExamplePositions coins={coins} /> },
   { id: "positions-owner", title: "Your rows: press one to open the position", frame: "both", height: 430, render: () => <ExamplePositions coins={owned} opens /> },
-  { id: "positions-long-figures", title: "Long figures and tickers: Sell and the values hold their columns at 320 px", frame: "both", height: 430, render: () => <ExamplePositions coins={wide} opens /> },
+  { id: "positions-long-figures", title: "Long figures and tickers: Sell and the values hold their columns at 320 px", frame: "both", height: 430, render: () => <ExamplePositions closed={large.assets} coins={wide} opens /> },
   { id: "positions-empty", title: "No holdings", frame: "both", render: () => <ExamplePositions coins={[]} /> },
 ];
 

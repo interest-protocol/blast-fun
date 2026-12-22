@@ -104,7 +104,7 @@ function EvidenceFields({ draft, update }: Readonly<{ draft: ComposerDraft; upda
                 focusSlot.current = null;
                 input.focus();
               }
-            }} aria-label={"Evidence link " + (index + 1)} placeholder="https://" className={toolbar.field}
+            }} aria-label={"Evidence link " + (index + 1)} placeholder="https://"
               spellCheck={false} aria-invalid={error} aria-describedby={error ? id + slot : undefined} value={link}
               onChange={event => changeLinks(links.map((url, i) => i === index ? event.target.value : url))} />
             <KitButton variant="text" size="lg" aria-label={"Remove link " + (index + 1)} onClick={() => {
@@ -143,7 +143,7 @@ function EditorFields({ draft, creator, onChange }: Pick<EditorProps, "draft" | 
     <div className={styles.editor}>
       {creator && <div className={styles.field}>
         <label className={styles.label} htmlFor={`${id}-kind`}>Post type</label>
-        <SelectField variant="field"
+        <SelectField
           id={`${id}-kind`}
           value={draft.kind}
           onChange={(event) => update({ kind: event.target.value as PostKind })}
@@ -163,7 +163,6 @@ function EditorFields({ draft, creator, onChange }: Pick<EditorProps, "draft" | 
           </span>
         </div>
         <TextArea
-          className={toolbar.field}
           id={`${id}-body`}
           placeholder="What’s your view on this coin?"
           rows={4}

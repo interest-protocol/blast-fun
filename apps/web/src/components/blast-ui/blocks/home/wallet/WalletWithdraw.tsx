@@ -149,7 +149,7 @@ function WithdrawList({ view, onDeposit }: Readonly<{ view: Extract<WalletWithdr
   const results = useRef<HTMLDivElement>(null);
   return (
     <>
-      <FieldBox className={kitSlots.walletSearch} element="div" size="md">
+      <FieldBox className={kitSlots.walletSearch} element="div" size="md" surface="toolbar">
         <SearchIcon />
         <FieldBoxInput
           aria-label="Search your coins"
