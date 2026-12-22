@@ -6,7 +6,7 @@ import { useEffect, useMemo } from "react";
 
 import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { QueryTransientError, retryOnce, unwrapApiResult } from "#web/lib/query/client.ts";
+import { QueryTransientError, keptThroughOutage, retryOnce, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { walletBalanceRevision } from "#web/lib/query/invalidate.ts";
 
@@ -18,7 +18,8 @@ import type { SocialApiOptions } from "../social-api";
 const BALANCE_STALE_MS = 5_000;
 const NETWORK = "mainnet";
 
-type Read = Readonly<{ atoms: bigint; asOfMs: number }>;
+/** `revision`: the trader's confirmed changes this read already counts (`walletBalanceRevision`). */
+type Read = Readonly<{ atoms: bigint; asOfMs: number; revision: number }>;
 
 export type WalletCoinBalance =
   /** `lastAtoms`: the number being read again, which a screen may keep up but never spend from. */
@@ -32,8 +33,8 @@ export function walletCoinBalanceQuery(address: string, coinType: string, getAcc
   return queryOptions({
     queryKey: queryKeys.me.walletBalance(NETWORK, address, canonicalType),
     queryFn: async ({ signal, queryKey, client }): Promise<Read> => {
-      const once = async (): Promise<Read> => {
-        const body = unwrapApiResult(await fetchWalletBalance({ getAccessToken, signal }, canonicalType));
+      const once = async () => {
+        const body = await keptThroughOutage(client, queryKey, async () => unwrapApiResult(await fetchWalletBalance({ getAccessToken, signal }, canonicalType)));
         if (body.address !== address || body.coin_type !== canonicalType) {
           throw new QueryTransientError("The wallet or payment coin changed while its balance was read.");
         }
@@ -47,7 +48,7 @@ export function walletCoinBalanceQuery(address: string, coinType: string, getAcc
         // If a confirm overtook this read, its results may predate the confirm.
         if (revision !== walletBalanceRevision(client) || (!beganInvalidated && invalidated())) continue;
         const kept = client.getQueryData<Read>(queryKey);
-        return kept && kept.asOfMs > read.asOfMs ? kept : read;
+        return { ...(kept && kept.asOfMs > read.asOfMs ? kept : read), revision };
       }
     },
     staleTime: BALANCE_STALE_MS,

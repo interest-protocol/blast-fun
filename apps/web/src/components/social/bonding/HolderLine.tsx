@@ -10,7 +10,7 @@ import { walletCoinBalanceQuery } from "#web/components/social/coins/use-wallet-
 import { portfolioPositionQuery, walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
 import { useSocialViewer, type SocialViewer } from "#web/components/social/SignInGate.tsx";
 import { pollInterval, spreadMs } from "#web/lib/query/polling.ts";
-import { isReadOutage } from "#web/lib/query/client.ts";
+import { walletBalanceRevision } from "#web/lib/query/invalidate.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPortfolioPosition } from "@blast/core/modules/social/contracts/portfolio-position.ts";
 import { CoinPosition } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
@@ -105,7 +105,7 @@ function useAccountPosition(coinType: string, holding: ReturnType<typeof useHeld
     refetchInterval: (query) => positionPoll(atoms, query),
     retry: false,
   }, client);
-  const ready = atoms !== undefined && !isError && data?.coin_type === normalizedCoin(coinType) && data.wallet_sync.status === "ready";
+  const ready = atoms !== undefined && data?.coin_type === normalizedCoin(coinType) && data.wallet_sync.status === "ready";
   const agreed = ready ? agreedPosition(data, address, atoms) : null;
   const mismatch = agreed === "mismatch";
   const asset = mismatch ? null : agreed;
@@ -169,20 +169,17 @@ function usePhoneHolderBalance(coinType: string, enabled: boolean) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   }, client);
-  const address = lastRead(identity)?.address;
+  const address = identity.data?.address;
   const balance = useQuery({
     ...walletCoinBalanceQuery(address ?? "", coinType, getAccessToken),
     enabled: checkBalance && !!address,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   }, client);
-  const atoms = lastRead(balance)?.atoms;
-  return checkBalance && address && atoms !== undefined ? { address, atoms } : null;
-}
-
-/** A refusal ends the last answer. An outage does not. */
-function lastRead<T>({ data, error }: Readonly<{ data: T | undefined; error: unknown }>) {
-  return error && !isReadOutage(error) ? undefined : data;
+  const last = balance.data;
+  // The trader's own trade made the last read wrong, and the read after it failed: no number until one works.
+  const outdated = balance.error !== null && last?.revision !== walletBalanceRevision(client);
+  return checkBalance && address && last && !outdated ? { address, atoms: last.atoms } : null;
 }
 
 function normalizedCoin(coinType: string) {
