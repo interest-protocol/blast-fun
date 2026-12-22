@@ -188,7 +188,7 @@ export function KitMenuSheetPopup({ className, children, ...popup }: Readonly<{
           // A menu takes focus on its first frame, which a hidden sheet cannot: only the way out hides it,
           // and `inert` keeps a quick Enter from choosing a row that is leaving.
           render={(attrs, state) => {
-            const leaving = state.transitionStatus === "ending";
+            const leaving = !state.open && state.transitionStatus === "ending";
             return <div {...attrs} inert={leaving} aria-hidden={leaving || undefined} />;
           }}
         >

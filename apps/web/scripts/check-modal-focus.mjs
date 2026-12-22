@@ -33,6 +33,16 @@ export async function checkModalFocus(page, id) {
     await menu.waitFor({ state: 'detached' });
     await page.locator('[data-header-profile]:focus').waitFor();
     assert.equal(await page.locator('[data-modal-background]').count(), 0);
+    await trigger.click();
+    await atRest(menu);
+    // In one step in the page, so a slow runner cannot miss the short way out.
+    await menu.evaluate(async (el, button) => {
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      while (!el.inert) await new Promise(requestAnimationFrame);
+      button.click();
+    }, await trigger.elementHandle());
+    await atRest(menu);
+    assert.ok(await menu.evaluate(el => el.contains(document.activeElement)), 'Reopening on the way out puts focus back in the menu');
   }
   if (id === 'phone-profile-menu-full') {
     const menu = page.getByRole('menu', { name: 'Profile menu' });
