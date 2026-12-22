@@ -272,6 +272,8 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
         if (error instanceof PresaleRouteError && (error.code === "budget_exceeded" || error.code === "rate_limited")) {
           throw new SocialRouteError("rate_limited", { extra: error.extra, retryAfterSeconds: error.retryAfterSeconds ?? undefined });
         }
+        // The simulation's verdict (`move_abort`), not an outage.
+        if (error instanceof PresaleRouteError && error.code === "dry_run_failed") throw new SocialRouteError("dry_run_failed", { extra: error.extra });
         throw error;
       });
       if (plan.kind === "publish_coin") await approveCoin(sponsoredCoinDigest(sponsorship.transaction_bytes));
