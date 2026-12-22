@@ -98,8 +98,8 @@ export function HotCoins({ coins, loading, onOpen, onChoose, title = "Hot", opti
           <span className={styles.identity}>
             <Tile decorative size="sm" src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
             <span className={styles.names}>
-              <b className={styles.name}>
-                {coin.name}
+              <b className={clsx("coinNamed", styles.name)}>
+                <span className="nm">{coin.name}</span>
                 {coin.verified ? <VerifiedMark labelled={false} size="s" tip /> : null}
                 {coin.postQuantum ? <CoinPostQuantumMark size="sm" decorative /> : null}
               </b>

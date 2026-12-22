@@ -67,7 +67,7 @@ async function mount(t: TestContext, coin: SocialTradeCoin, changeBps: number | 
   const quote = { presale_id: coin.presale_id, coin_type: coin.coin_type, price_usd: "0.0031", change_24h_bps: changeBps };
   const key = coinsByIdsQuery([coin.presale_id ?? coin.coin_type], "24h", 1, "market").queryKey;
   if (cap) {
-    queries.setQueryData([...key], { coins: [{ ...quote, lifecycle: "migrated", price_as_of_ms: 1000, mobile_market: { market_cap_usd: cap, change_1h_bps: null } }] });
+    queries.setQueryData([...key], { as_of: { ...ANSWER.as_of, timestamp_ms: Date.now() }, coins: [{ ...quote, lifecycle: "migrated", price_as_of_ms: 1000, mobile_market: { market_cap_usd: cap, change_1h_bps: null } }] });
   } else {
     queries.setQueryData([...key], { coins: [] });
     queries.setQueryData(queryKeys.prices.history(`coin:${coin.coin_type}`, "24h"), { ...quote, points: [] });

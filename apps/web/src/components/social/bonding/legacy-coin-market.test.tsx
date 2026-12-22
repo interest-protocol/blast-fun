@@ -1060,8 +1060,8 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   assert.doesNotMatch(container.textContent ?? "", /—/);
   // An older coin we started to record today: the move stays, without a day it does not cover.
   const { queryKey } = coinsByIdsQuery([coin.coinType], "24h", undefined, "row");
-  await act(async () => { client.setQueryData(queryKey, (read) => read && { ...read, coins: read.coins.map((row) => ({ ...row, change_24h_from_ms: now - 3_600_000 })) }); });
-  await waitFor(() => /% 1h price$/.test(change()?.textContent ?? ""), "the hour the move covers");
+  await act(async () => { client.setQueryData(queryKey, (read) => read && { ...read, coins: read.coins.map((row) => ({ ...row, change_24h_from_ms: now - 3 * 3_600_000 })) }); });
+  await waitFor(() => /% 3h price$/.test(change()?.textContent ?? ""), "the three hours the move covers");
   assert.equal(daily?.textContent, "1D");
   assert.ok(container.querySelector("[data-day-return]"), "the coin's own tab among the recent coins keeps the move");
 });
