@@ -42,7 +42,27 @@ test("the app layout has its own 404, and nothing below it draws another", () =>
   assert.deepEqual(files, ["not-found.tsx"]);
 });
 
-test("with the app shell off, every page the app layout holds has one header and one main landmark", async () => {
+// Each of these is a whole page or a shell. A page inside one that drew its own would nest two landmarks.
+test("only a shell or a whole page draws the main landmark", () => {
+  const src = new URL("../", import.meta.url);
+  const drawn = readdirSync(src, { recursive: true }).map(String)
+    .filter((name) => name.endsWith(".tsx") && !/\.(test|example|dev)\.tsx$|\/example-/.test(name) && readFileSync(new URL(name, src), "utf8").includes("<main"));
+  assert.deepEqual(drawn.sort(), [
+    "app/(app)/layout.tsx",
+    "app/(mission-control)/card/[id]/page.tsx",
+    "app/(mission-control)/card/pnl/[id]/page.tsx",
+    "app/error.tsx",
+    "app/global-error.tsx",
+    "app/not-found.tsx",
+    "components/blast-ui/AppShell.tsx",
+    "components/blast-ui/TelegramPanel.tsx",
+    "components/launchpad/LaunchpadShell.tsx",
+    "components/legal/LegalPage.tsx",
+    "components/social/profile/WalletStart.tsx",
+  ]);
+});
+
+test("with the app shell off, a page inside the app layout has one header and one main landmark", async () => {
   const social = process.env.BLAST_SOCIAL_ENABLED;
   const [{ default: AppLayout }, { default: Missing }, { default: Tools }, { default: Settings }, { default: Presales }, { default: SignIn }, { default: PageError }, { default: ToolError }] = await Promise.all([
     import("./(app)/layout.tsx"), import("./(app)/not-found.tsx"), import("./presale/(tools)/not-found.tsx"),
@@ -63,6 +83,7 @@ test("with the app shell off, every page the app layout holds has one header and
       assert.equal(html.match(/<main/g)?.length, 1, name);
       assert.equal(html.match(/aria-label="Blast home"/g)?.length, 1, name);
       assert.doesNotMatch(html, /href="\/launch"/, "Launch does not exist while the shell is off");
+      if (name === "Missing" || name === "Tools") assert.match(html, /Off the board/, name);
     }
     assert.equal(Tools, Missing);
     process.env.BLAST_SOCIAL_ENABLED = "true";

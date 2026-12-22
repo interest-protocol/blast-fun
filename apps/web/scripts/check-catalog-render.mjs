@@ -315,10 +315,14 @@ async function checkFrameTheme(page, id) {
 
 const switchStories = new Set(['switch-on', 'switch-sound-sm', 'switch-settings']);
 
-/** A switch that is on stands out from its own track in every palette: 3:1, WCAG's floor for a control's parts. */
+/**
+ * A switch that is on stands out from its own track in every palette: 3:1, WCAG's floor for a control's parts.
+ * The kit draws the phone's switch and the desktop's from separate rules, so both widths are measured.
+ */
 async function checkSwitch(page, id) {
   if (!switchStories.has(id)) return;
-  for (const forcedColors of ['none', 'active']) {
+  for (const [width, forcedColors] of [[390, 'none'], [390, 'active'], [1440, 'none'], [1440, 'active']]) {
+    await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ forcedColors, reducedMotion: 'reduce' });
     const faint = await page.locator('[role="switch"][aria-checked="true"]').first().evaluate((control, palettes) => {
       const root = control.closest('[data-blast-ui]');
@@ -331,13 +335,15 @@ async function checkSwitch(page, id) {
       };
       return palettes.flatMap(([theme, palette]) => {
         Object.assign(root.dataset, { theme, appliedPalette: palette });
-        const track = light(getComputedStyle(control, '::before').backgroundColor);
+        const fill = getComputedStyle(control, '::before');
+        if (fill.opacity !== '1') return [palette + ' draws no fill'];
+        const track = light(fill.backgroundColor);
         const knob = light(getComputedStyle(control.querySelector('.k-th')).backgroundColor);
         const ratio = Math.max(track, knob) / Math.min(track, knob);
         return ratio < 3 ? [palette + ' ' + ratio.toFixed(2) + ':1'] : [];
       });
     }, Object.entries(HOME_PALETTES).flatMap(([theme, names]) => names.map(name => [theme, name])));
-    if (faint.length) throw new Error('A switch that is on fades into its track (' + forcedColors + '): ' + faint.join(', '));
+    if (faint.length) throw new Error('A switch that is on fades into its track (' + width + 'px, forced colours ' + forcedColors + '): ' + faint.join(', '));
   }
   await page.emulateMedia({ forcedColors: null, reducedMotion: null });
 }
