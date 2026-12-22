@@ -1,6 +1,6 @@
 import { coreCoin } from "../portfolio/core-coins.ts";
 
-/** What a search result is ranked by. `verified`: it wears a check, for its team or its community. */
+/** What a search result is ranked by. `verified`: the search service says its team was checked. */
 export type RankedCoin = Readonly<{ symbol: string; name: string; coinType: string; verified?: boolean }>;
 
 /** Ours: how many unmarked catalog coins (USDC, WAL, suiUSDT…) stand above the launches, so "su" is not a page of them. */
@@ -15,7 +15,8 @@ const CATALOG_ABOVE_LAUNCHES = 2;
  * 3. The other coins that wear a check, then two more from the catalog.
  * 4. The launches, then what is left of the catalog. A copy still brings the coin it copies above it.
  *
- * Within each, coins keep the order given, by 24-hour volume. So volume never lifts a copy over the real coin.
+ * Within each, coins keep the order given: launches by 24-hour volume, catalog coins as the catalog lists them,
+ * because we do not count most of their trading. So volume never lifts a copy over the real coin.
  */
 export function realCoinsFirst<Coin>(coins: readonly Coin[], term: string, read: (coin: Coin) => RankedCoin): Coin[] {
   if (!term) return [...coins];
@@ -23,9 +24,11 @@ export function realCoinsFirst<Coin>(coins: readonly Coin[], term: string, read:
     const { symbol, name, coinType, verified = false } = read(coin);
     const ticker = symbol.toLowerCase();
     const texts = [ticker, name.toLowerCase()];
+    const listed = coreCoin(coinType);
     return {
-      coin, ticker, verified,
-      real: verified || coreCoin(coinType) !== undefined,
+      coin, ticker,
+      verified: verified || (listed !== undefined && wearsCheck(listed)),
+      real: verified || listed !== undefined,
       full: texts.includes(term),
       starts: texts.some((text) => text.startsWith(term)),
     };
@@ -44,4 +47,9 @@ export function realCoinsFirst<Coin>(coins: readonly Coin[], term: string, read:
   for (const launch of launches) add([...originalsOf(launch.ticker), launch]);
   add(real);
   return [...ordered].map((row) => row.coin);
+}
+
+/** The catalog's own checks: a team or a community Blast verified. */
+function wearsCheck(coin: NonNullable<ReturnType<typeof coreCoin>>): boolean {
+  return ("verifiedTeam" in coin && coin.verifiedTeam) || ("verifiedCommunity" in coin && coin.verifiedCommunity);
 }

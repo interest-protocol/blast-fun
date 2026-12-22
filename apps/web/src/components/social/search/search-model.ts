@@ -126,7 +126,7 @@ function inCatalogAs(coin: (typeof CORE_COINS)[number], term: string): boolean {
 
 /** A listed coin as `realCoinsFirst` ranks it. */
 export function rankedListing(coin: Pick<SearchCoinListing, "symbol" | "name" | "coinType" | "verifiedTeam">): RankedCoin {
-  return { symbol: coin.symbol, name: coin.name, coinType: coin.coinType, verified: coin.verifiedTeam === true || isVerifiedCommunity(coin.coinType) };
+  return { symbol: coin.symbol, name: coin.name, coinType: coin.coinType, verified: coin.verifiedTeam };
 }
 
 function searchIdentity(coin: SocialTradeCoin) {
