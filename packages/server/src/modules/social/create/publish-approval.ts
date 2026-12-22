@@ -81,8 +81,8 @@ export async function readDraftPublications(db: ReadableDatabase, draftId: strin
   return rows.map((row) => row.digest);
 }
 
-export async function readSaleOfCoins(db: ReadableDatabase, coins: readonly string[]): Promise<string | null> {
-  const { rows } = await db.read<{ presale_id: string }>("SELECT presale_id FROM chain_read_v1.presales WHERE sale_token = ANY($1::text[]) LIMIT 1", [coins]);
+export async function readSaleOfCoin(db: ReadableDatabase, coin: string): Promise<string | null> {
+  const { rows } = await db.read<{ presale_id: string }>("SELECT presale_id FROM chain_read_v1.presales WHERE sale_token = $1 LIMIT 1", [coin]);
   return rows[0]?.presale_id ?? null;
 }
 
