@@ -1774,7 +1774,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --glass-ground: var(--card);
   --toolbar-action: var(--raised);
   --toolbar-hover: var(--track);
-  --toolbar-selected: var(--thumb);
+  /* Mixed from the card, not from the track: an open portfolio or the coin you are on writes a gain or a loss on it. */
+  --toolbar-selected: color-mix(in srgb, var(--ink) 12%, var(--card));
 }
 
 [data-blast-ui] {
@@ -1808,12 +1809,16 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --up: #046a43;
   --down: #b81d3e;
 }
+/* The four palettes with the lightest chosen fill need a lighter red to stay readable on it. */
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="dracula"], [data-applied-palette="cobalt2"], [data-applied-palette="one-dark"], [data-applied-palette="solarized-dark"]) {
+  --down: #ffa3b1;
+}
 
 /* The Buy on a coin's picture is dark glass in every theme, and so is the desktop picture under its price line.
    A light palette's own colours are too deep for either. */
 [data-blast-ui]:is([data-applied-palette="daylight"], [data-applied-palette="ethereum"], [data-applied-palette="bitcoin"]) {
-  & :is(.gc-img, .lg-qb) { --c-pink-text: color-mix(in srgb, var(--home-accent) 45%, white); }
-  & .gc-img { --c-up: var(--on-art-up); --c-down: var(--on-art-down); }
+  & :is(.gc-qb, .lg-qb) { --c-pink-text: color-mix(in srgb, var(--home-accent) 45%, white); }
+  & .gc-img > .k-spark { --c-up: var(--on-art-up); --c-down: var(--on-art-down); --c-muted: var(--on-art-muted); }
 }
 [data-blast-ui][data-blast-ui][data-applied-palette="ethereum"] {
   --picker-accent: #233fbe;
@@ -1828,6 +1833,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --raised: #dce1ff;
   --track: #d4dbff;
   --thumb: #b7c3ff;
+  --toolbar-selected: var(--thumb);
   --ink: #101943;
   --ink-2: #303e75;
   --muted: #3c4881;

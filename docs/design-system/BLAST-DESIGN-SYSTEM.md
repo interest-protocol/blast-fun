@@ -479,7 +479,8 @@ hand-rolls them.
 - **Segmented controls** use `Seg` for one choice and `SegTabs` for panels.
   Keep `SegmentedLinks` for URL navigation and `Segmented` for existing content-sized rows.
   - All share the opaque `--seg-track` surface, a single 1px `--seg-edge` and a solid `--thumb` selection. Keep a distinct keyboard focus ring.
-  - A palette mixes `--thumb` from its own `--track`, and the two stay at least 1.2:1 apart.
+  - A palette mixes `--thumb` from its own `--track`, and the two stay at least 1.2:1 apart. A count on the chosen option is `--ink-2`; `--muted` is too pale there.
+  - A chosen toolbar button uses `--toolbar-selected`, mixed from the card. Gains and losses are written on it, and they stay at least 4.5:1.
   - Use visible labels for stages and periods. Home's List and Grid icons each need an accessible name and a tooltip.
   - Keep the existing button and link behavior in compatibility rows.
   - `tabs` gives a tablist with roving focus and arrow keys.
