@@ -18,20 +18,29 @@ function displayBucket(start: number, source: CandleInterval, interval?: CandleI
  * value it traded at and a day the quote coin moved shows in the coin's dollar price.
  *
  * `now` is what one quote coin is worth on this scale today: its USD price, times `coins` when the scale is a market
- * cap. The newest bar uses it, so the chart ends on the page's own figure. A bar that opened at the last close opens
- * at that close's dollar value, so its colour is the dollar move.
+ * cap. The last bar that traded and those after it use it, so the chart ends on the page's own figure. A bar that
+ * opened at the last close opens at that close's dollar value, so its colour is the dollar move.
  */
 export function dollarBars(bars: readonly Bar[], now: number, coins: number | null): readonly Bar[] {
-  const rates = barRates(bars);
+  const rates = coins ? barRates(bars) : [];
+  const last = bars.findLastIndex((bar) => bar.volume > 0);
   const drawn: Bar[] = [];
   for (const [index, bar] of bars.entries()) {
-    const own = index < bars.length - 1 && coins && rates[index] ? rates[index]! * coins : now;
-    const open = index > 0 && bar.open === bars[index - 1]!.close ? drawn[index - 1]!.close : bar.open * own;
-    const close = bar.close * own;
-    drawn.push({
-      timestamp: bar.timestamp, open, close, volume: bar.volume,
-      high: Math.max(bar.high * own, open, close), low: Math.min(bar.low * own, open, close),
-    });
+    const rate = index < last ? rates[index] : undefined;
+    const own = coins && rate ? rate * coins : now;
+    const { timestamp, volume } = bar;
+    const value = bar.close * own;
+    if (volume === 0) {
+      drawn.push(flatBar(timestamp, value));
+      continue;
+    }
+    // A carried open is no trade of this bar. A high or low that only the open reached is worth what the open is.
+    const carried = index > 0 && bar.open === bars[index - 1]!.close ? drawn[index - 1]!.close : null;
+    const worth = (price: number) => carried !== null && price === bar.open ? carried : price * own;
+    const open = worth(bar.open);
+    // Rates divided out of volumes differ in their last digits. That is not a move.
+    const close = Math.abs(value - open) < open * 1e-9 ? open : value;
+    drawn.push({ timestamp, open, high: Math.max(worth(bar.high), open, close), low: Math.min(worth(bar.low), open, close), close, volume });
   }
   return drawn;
 }

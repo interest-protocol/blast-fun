@@ -2,35 +2,43 @@ import { createContext, useEffect, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { highestPrice, type KeyLevel } from "#web/components/charts/kline/key-levels.ts";
-import { barRates, tradedRate } from "#web/components/charts/kline/bar-rates.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readChartSnapshot, type ChartPoolRead, type ChartSnapshot, type ChartSource } from "./chart-client";
-import { chartRequest, pageTruncated, type ChartCandle, type ChartControls } from "./chart-model";
+import type { DrawnSeries } from "./chart-geometry.ts";
+import { chartRequest, pageTruncated, type ChartControls } from "./chart-model";
 
 /** Daily candles cover a coin's whole life in one page (a page holds years of days). */
 const LIFETIME: ChartControls = { range: "all", interval: "1d" };
 
-/** The highest price in the quote coin and the highest in dollars: they can fall on different days when the quote coin moves. */
-export type LifetimeHigh = Required<Pick<KeyLevel, "price" | "usd">>;
+/** The highest price, in quote atoms per coin atom, and the daily candles it is from. */
+export type LifetimeHigh = Required<Pick<KeyLevel, "price" | "history">>;
 
 /**
- * The highest price in a lifetime read, in quote atoms per coin atom. A pool that failed, or a page cut short
- * by its limit, cannot prove a lifetime high, so the answer is null rather than the high of what arrived.
+ * The highest price in a lifetime read. A pool that failed, or a page cut short by its limit, cannot prove a
+ * lifetime high, so the answer is null rather than the high of what arrived.
  */
 export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number): LifetimeHigh | null {
   const request = chartRequest(LIFETIME, now);
-  const candles: ChartCandle[] = [];
-  for (const [, read] of snapshot.pools) {
-    if (read.section.state === "empty") continue;
-    if ((read.section.state !== "available" && read.section.state !== "stale") || !read.page || pageTruncated(read.page, request)) return null;
-    candles.push(...read.page.candles);
+  const history: DrawnSeries[] = [];
+  for (const [, { section, page }] of snapshot.pools) {
+    if (section.state === "empty") continue;
+    if ((section.state !== "available" && section.state !== "stale") || !page || pageTruncated(page, request)) return null;
+    if (page.candles.length) history.push({ source: page.source, page });
   }
-  const price = highestPrice(candles.map((candle) => candle.high));
-  if (!price) return null;
-  candles.sort((left, right) => left.bucketStart - right.bucketStart);
-  // Each day's high is worth what the quote coin was worth that day, as its bar on the chart.
-  const rates = barRates(candles.map((candle) => ({ volume: Number(candle.volumeQuote), rate: tradedRate(candle) })));
-  return { price, usd: rates[0] ? Math.max(...candles.map((candle, index) => Number(candle.high) * rates[index]!)) : null };
+  const price = highestPrice(history.flatMap(({ page }) => page.candles.map((candle) => candle.high)));
+  return price ? { price, history } : null;
+}
+
+/** The high with a live price in its newest day. The same object when that day already reached it. */
+export function raisedHigh(known: LifetimeHigh, price: string): LifetimeHigh {
+  const newest = known.history.at(-1);
+  const day = newest?.page.candles.at(-1);
+  if (!newest || !day || highestPrice([day.high, price]) === day.high) return known;
+  const candles = [...newest.page.candles.slice(0, -1), { ...day, high: price }];
+  return {
+    price: highestPrice([known.price, price]) ?? known.price,
+    history: [...known.history.slice(0, -1), { ...newest, page: { ...newest.page, candles } }],
+  };
 }
 
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
@@ -97,7 +105,8 @@ export function useRaiseAllTimeHigh(coinType: string | null, price: string | nul
     const key = allTimeHighKey(coinType);
     const known = client.getQueryData<LifetimeHigh | null>(key);
     // Only a proven lifetime high is raised: a missing or unprovable one stays unknown.
-    if (known && highestPrice([known.price, price]) !== known.price) client.setQueryData(key, { ...known, price });
+    const raised = known && raisedHigh(known, price);
+    if (raised !== known) client.setQueryData(key, raised);
   }, [client, coinType, price]);
 }
 

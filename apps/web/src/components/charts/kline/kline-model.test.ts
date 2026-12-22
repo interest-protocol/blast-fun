@@ -50,8 +50,32 @@ test("a bar whose trades partly had no dollar price takes the last whole rate", 
   const rates = (...bars: Bar[]) => dollarBars([...bars, priced(99, 1)], 9, 1).slice(0, -1).map(({ close }) => close);
   assert.deepEqual(rates(priced(0, 1), priced(1, 1, .2), priced(2, 1, .5)), [.5, .5, .5], "history before the first dollar price");
   assert.deepEqual(rates(priced(0, 1, .5), priced(1, 1, .3), priced(2, 1, .52)), [.5, .5, .52], "one bar counted short");
-  assert.deepEqual(rates(priced(0, 1, .5), { ...priced(1, 1), volume: 0 }, priced(2, 1, .3)), [.5, .5, .3], "a real fall across a quiet stretch");
+  assert.deepEqual(rates(priced(0, 1, 1), priced(1, 1, .8), priced(2, 1, 1)), [1, 1, 1], "a fifth of one bar's dollars missing");
+  assert.deepEqual(rates(priced(0, 1, 9), { ...priced(1, 1), volume: 0 }, priced(2, 1, 6)), [9, 9, 6], "a real fall across a quiet stretch");
+  assert.deepEqual(rates(priced(0, 1, 8.5), priced(1, 1), priced(2, 1, 8.8)), [8.5, 8.5, 8.8], "whole rates each side of a bar without one");
   assert.deepEqual(rates(priced(0, 1), priced(1, 1)), [9, 9], "no dollar price at all");
+});
+
+test("live trades without a dollar price never move a closed bar", () => {
+  const history = [priced(0, 1, .5), priced(1, 1.1, .52, 1)];
+  const first = dollarBars([...history, priced(2, 1.2, undefined, 1.1)], .55, 1);
+  const second = dollarBars([...history, priced(2, 1.2, undefined, 1.1), priced(3, 1.3, undefined, 1.2)], .55, 1);
+  assert.equal(barChanges(first, second).kind, "update", "a new bar joins without a redraw");
+  const ticked = dollarBars([...history, priced(2, 1.2, undefined, 1.1), priced(3, 1.3, undefined, 1.2)], .56, 1);
+  assert.deepEqual(barChanges(second, ticked), { kind: "update", bars: [ticked[3]], kept: ticked });
+});
+
+test("a high the bar only inherited from its open is worth what the open was", () => {
+  const [, fell] = dollarBars([priced(0, 10, 1), priced(1, 7, 1.2, 10), priced(2, 7, 1.2)], 1.2, 1);
+  assert.deepEqual([fell!.open, fell!.high, fell!.low].map((value) => Number(value.toFixed(4))), [10, 10, 8.4]);
+  const [, traded] = dollarBars([priced(0, 10, 1), { ...priced(1, 7, 1.2, 10), high: 11 }, priced(2, 7, 1.2)], 1.2, 1);
+  assert.equal(Number(traded!.high.toFixed(4)), 13.2, "a high that traded counts at its own time's rate");
+});
+
+test("quiet Live seconds stay flat at the price now, and rounding is no move", () => {
+  const quiet = [priced(0, 1, 1.1), ...[1, 2].map((at) => ({ ...priced(at, 1), volume: 0 }))];
+  assert.deepEqual(dollarBars(quiet, 1.2, 1).map(({ open, close }) => [open, close]), [[1.2, 1.2], [1.2, 1.2], [1.2, 1.2]]);
+  assert.deepEqual(dollarBars([priced(0, 1, .3 / .1), priced(1, 1)], 3, 1).map(barTone), ["flat", "flat"]);
 });
 
 test("Live shows a quiet coin's last close from before the window as a flat bar at its start", () => {

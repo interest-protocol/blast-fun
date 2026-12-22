@@ -8,22 +8,28 @@ export function tradedRate({ volumeUsd, volumeQuote }: Pick<ChartCandle, "volume
   return volumeUsd && volumeQuote ? Number(volumeUsd) / Number(shiftDecimal(volumeQuote.toString(), -quoteDecimals)) || undefined : undefined;
 }
 
-/** A rate under this share of both its neighbours' is a sum some trades are missing from, not a move in the quote coin. */
-const PARTLY_PRICED = .7;
+/** A bar whose rate is under this share of its neighbours' missed the dollars of some trades. A smaller gap can be a real move. */
+const WHOLE = .9;
 
 /**
- * Each bar's own USD per quote coin. Some trades have no dollar price, so a bar that traded beside one without any, or
- * reads far under both its neighbours, may count them short. Those bars and untraded ones hold the last whole rate, and bars
- * before the first take the first. Undefined throughout when no bar has one.
+ * Each bar's own USD per quote coin. The dollars of a trade can be missing, which makes its bar's rate too low, so a bar
+ * well under both its neighbours is left out, as is one beside a bar without any dollars and well under either. Those,
+ * and bars without trades, hold the last rate known, so a closed bar keeps its value while the quote coin ticks; bars
+ * before the first take the first. Undefined when none is known.
  */
 export function barRates(bars: readonly TradedBar[]): (number | undefined)[] {
-  const newest = bars.at(-1);
-  const whole = bars.map(({ rate }, index) => {
-    // Live trades arrive before their dollar price, so a newest bar without one says nothing about the bar before it.
-    const beside = [bars[index - 1], bars[index + 1]].flatMap((bar) => bar && bar.volume > 0 && (bar.rate || bar !== newest) ? [bar.rate ?? 0] : []);
-    if (!rate || beside.includes(0)) return undefined;
-    return beside.length === 2 && beside.every((other) => rate < other * PARTLY_PRICED) ? undefined : rate;
+  const traded = bars.flatMap(({ volume, rate }, index) => volume > 0 ? [{ index, rate }] : []);
+  const priced = traded.flatMap(({ index, rate }, place) => rate ? [{ index, rate, place }] : []);
+  const rates = new Map<number, number>();
+  priced.forEach(({ index, rate, place }, at) => {
+    const before = priced[at - 1];
+    const after = priced[at + 1];
+    const underBefore = before !== undefined && rate < before.rate * WHOLE;
+    const underAfter = after !== undefined && rate < after.rate * WHOLE;
+    const besideUnpriced = place > (before?.place ?? -1) + 1 || (after !== undefined && after.place > place + 1);
+    const short = besideUnpriced ? underBefore || underAfter : underBefore && underAfter;
+    if (!short) rates.set(index, rate);
   });
-  let held = whole.find((rate) => rate !== undefined);
-  return whole.map((rate) => held = rate ?? held);
+  let held = rates.values().next().value;
+  return bars.map((_, index) => held = rates.get(index) ?? held);
 }
