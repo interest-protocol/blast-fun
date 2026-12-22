@@ -459,21 +459,19 @@ test("phone: Trending's list end reads ten more rows while the read holds more",
   await assertEventually(() => windowOf(asked.at(-1)) === "1h" && (asked.at(-1)?.get("limit") ?? "10") === "10", () => `a new window at ten rows; asked ${asked.map(String).join(" | ")}`);
 });
 
-test("phone: Quick Buy shows when SUI is short in list and grid views", async (t) => {
+test("phone: Quick Buy offers another coin when SUI is short, in list and grid views", async (t) => {
   const { page, row } = await openHome(t, {
     frame: "phone",
     signedIn: true,
     cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amount: "200", pay: "sui" })) },
   });
-  const button = row("MOON").locator('button[data-unavailable="true"]');
-  await button.waitFor({ timeout: 30_000 });
-  assert.equal(await button.textContent(), "Buy 200");
-  await page.getByRole("radio", { name: "Show as grid" }).tap();
-  const gridBuy = row("MOON").getByRole("button", { name: /^You have 140\.10 SUI, this buy needs 200/ });
-  await gridBuy.getByText("Buy 200", { exact: true }).waitFor();
-  assert.equal(await gridBuy.getAttribute("data-unavailable"), "true");
-  await gridBuy.tap();
-  await page.locator(".k-toast-text").filter({ hasText: "Not enough SUI." }).waitFor();
+  const buy = row("MOON").getByRole("button", { name: "Quick buy 200 SUI of Paper Moon, paid with another coin. You have 140.10 SUI." });
+  for (const view of ["list", "grid"]) {
+    await page.getByRole("radio", { name: `Show as ${view}` }).tap();
+    await buy.waitFor({ timeout: 30_000 });
+    assert.equal(await buy.innerText(), "Buy 200", view);
+    assert.equal(await buy.getAttribute("data-unavailable"), null, view);
+  }
 });
 
 test("phone: the Quick Buy sheet applies its currency and amount to curve and graduated coins", async (t) => {
