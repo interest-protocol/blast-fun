@@ -10,7 +10,7 @@ import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 
-import { Delta } from "../../../kit/Delta.tsx";
+import { Delta, type Move } from "../../../kit/Delta.tsx";
 import { LiveRollText } from "../../../kit/LiveRollText.tsx";
 import { FigurePlaceholder, NoFigure } from "../../../kit/Figures.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
@@ -49,8 +49,8 @@ export type TrendingColumn = "price" | "c1" | "c2" | "vol" | "mc" | "liq" | "hol
 const LIST_STAT_SPOKEN: Readonly<Record<ListStat, string>> = { net: "Net buy", top10: "Top 10 holders' share", dev: "Dev share" };
 
 /** A move over one window. `note` is set only when there is no move to show, and says why. */
-/** `period`: what the move covers when that is less than its column's window ("3h"), drawn under it. */
-export type TrendingChange = Readonly<{ text: string; dir: "up" | "down" | "flat"; say: string; note?: string; period?: string }>;
+/** Its `period` is drawn under the move: the column has no room beside it. */
+export type TrendingChange = Move & Readonly<{ say: string; note?: string }>;
 
 export type DesktopTrendingRow = Readonly<{
   watch?: Readonly<{ key: string; ref: (node: HTMLElement | null) => (() => void) | undefined }>;

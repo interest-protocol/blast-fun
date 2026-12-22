@@ -14,6 +14,7 @@ import { parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import type { HotCoinCard } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
+import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
 import { coinQuantity, priceText, PUBLIC_PREFERRED_COINS, type WalletCoinView } from "../../coins/coin-model.ts";
 import { ECOSYSTEM_COIN_VIEWS, pickerFigures, pickerMatch, pickerQuery, tradableCoinView } from "../../coins/swap-model.ts";
 
@@ -23,7 +24,7 @@ export type SwapMarket = Readonly<{
   column: AppHomeColumn;
   marketCap: string | null;
   price: string | null;
-  change: Readonly<{ text: string; dir: SwapDir }> | null;
+  change: Move | null;
   verified?: boolean;
   /** The coin's line over the change's window, for the Hot cards. */
   spark?: readonly number[];

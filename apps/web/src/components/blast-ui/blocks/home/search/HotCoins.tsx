@@ -7,7 +7,7 @@ import Link from "next/link";
 import { CoinPostQuantumMark } from "../../../CoinPostQuantumMark.tsx";
 import type { MouseEvent, ReactNode } from "react";
 
-import { Delta } from "../../../kit/Delta.tsx";
+import { Delta, type Move } from "../../../kit/Delta.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
@@ -36,7 +36,7 @@ export type HotCoinCard = Readonly<{
   sparkTrend?: "up" | "down" | "flat";
   /** The card's figure: market cap, already formatted. */
   value: string | null;
-  change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
+  change: Move | null;
   /** The whole card read out ("Snowball, SNOW, market cap $52.1K, up 8.1% today"). */
   label: string;
 }>;
@@ -111,7 +111,7 @@ export function HotCoins({ coins, loading, onOpen, onChoose, title = "Hot", opti
           </span>
           <span className={styles.figures}>
             <span className={clsx("num", styles.value)}>{coin.value ?? ""}</span>
-            {coin.change ? <Delta dir={coin.change.dir} text={coin.change.text} /> : null}
+            {coin.change ? <Delta dir={coin.change.dir} period={coin.change.period} text={coin.change.text} /> : null}
           </span>
         </Card>
       ))}

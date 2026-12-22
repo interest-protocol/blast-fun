@@ -56,7 +56,7 @@ function WellFigure({ coin }: Readonly<{ coin: PostCoin }>) {
 function WellChange({ coin, change }: Readonly<{ coin: PostCoin; change: NonNullable<PostCoin["change"]> }>) {
   return (
     <Delta before={coin.before?.change} className={coin.standout?.change && change.dir === "up" ? standout.emphasis : undefined}
-      digits dir={change.dir} text={change.text} tick={coin.tick} />
+      digits dir={change.dir} period={change.period} text={change.text} tick={coin.tick} />
   );
 }
 

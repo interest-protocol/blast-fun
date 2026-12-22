@@ -10,9 +10,10 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { ago, short, shortQty } from "@blast/core/lib/format.ts";
 import type { SaleRaise } from "#web/components/blast-ui/blocks/home/sale-raise.ts";
 import { readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
-import { movePeriod, shortPeriod } from "#web/lib/home-window.ts";
+import { movePeriod, shorterPeriod } from "#web/lib/home-window.ts";
 import { ANY, LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
+import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
 import { hasSpark } from "#web/components/blast-ui/kit/sparkline-data.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/CoinActivity.tsx";
@@ -40,7 +41,7 @@ export type HomeCoinView = Readonly<{
   holders: number | null;
   holderChange?: RecentHolderChange;
   /** The move as shown, with the basis points it was drawn from, so a caller can rank by it. */
-  change: Readonly<{ text: string; dir: "up" | "down" | "flat"; bps: number }> | null;
+  change: Move & Readonly<{ bps: number }> | null;
   changeMissing: "no-trades" | "no-baseline";
   changePeriod: string;
   age: string | null;
@@ -371,8 +372,8 @@ function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefi
 type SparkLine = Pick<HomeCoinView, "spark" | "sparkPeriod" | "sparkSpan">;
 
 function dayLine(row: AppHomeCoin, spark: readonly number[], nowMs: number): SparkLine {
-  const sparkSpan = shortPeriod(movePeriod(row, "24h", nowMs));
-  return { spark, sparkPeriod: "24h", ...(sparkSpan === "24h" ? {} : { sparkSpan }) };
+  const sparkSpan = shorterPeriod(row, "24h", nowMs);
+  return { spark, sparkPeriod: "24h", ...(sparkSpan && { sparkSpan }) };
 }
 
 /** For sparse markets the indexed opening and closing marks can survive without intraday buckets. */
@@ -556,8 +557,9 @@ export function comparableMove(row: AppHomeCoin, figures: LiveFigures, traded: b
 function changeFields(row: AppHomeCoin, figures: LiveFigures, nowMs: number, traded: boolean | null): Pick<HomeCoinView, "change" | "changeMissing" | "changePeriod" | "young"> {
   const window = figures.changeWindow;
   const change = changeView(comparableMove(row, figures, traded));
+  const period = shorterPeriod(row, window, nowMs);
   return {
-    change,
+    change: change && period ? { ...change, period } : change,
     changeMissing: traded === false ? "no-trades" : "no-baseline",
     changePeriod: change ? movePeriod(row, window, nowMs) : SPOKEN_WINDOW[window],
     young: isNewInWindow(row.launched_ms, nowMs, window),

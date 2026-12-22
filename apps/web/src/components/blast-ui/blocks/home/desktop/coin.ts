@@ -3,6 +3,7 @@ import type { SellReturn } from "@blast/core/modules/social/contracts/trader-pro
 import { sellReturnLabel } from "../../../sell-return.ts";
 import { atLeastPow10, exactDecimal, exactNumber } from "@blast/core/lib/exact-amount.ts";
 import { readableUsd, readableUsdPrice } from "../../../../../lib/market-format.ts";
+import type { Move } from "../../../kit/Delta.tsx";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { QuickBuyTip } from "../../../kit/QuickBuy.tsx";
 import { bondingPercent } from "../../../kit/Tile.tsx";
@@ -33,7 +34,7 @@ export type DesktopCoin = Readonly<{
   marketCap: string | null;
   holders?: number | null;
   holderChange?: RecentHolderChange;
-  change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
+  change: Move | null;
   /** How long ago it launched, short ("3m", "2h", "1d"). */
   age: string | null;
   /**

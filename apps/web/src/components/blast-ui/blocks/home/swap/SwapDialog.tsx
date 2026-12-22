@@ -13,7 +13,7 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
-import { Delta } from "../../../kit/Delta.tsx";
+import { Delta, type Move } from "../../../kit/Delta.tsx";
 import { AmountField, AmountOutput, FieldBox, FieldBoxIcon, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
 import { CoinCaretIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { FlipButton } from "../../../kit/IconButton.tsx";
@@ -88,7 +88,7 @@ export type SwapDialogView = Readonly<{
   /** "You sell" when the pay coin is the one traded away, else "You pay". */
   payLabel: string;
   /** The bought coin's live price and change, under the title. */
-  price: Readonly<{ text: string; change: Readonly<{ text: string; dir: SwapDir }> | null }> | null;
+  price: Readonly<{ text: string; change: Move | null }> | null;
   picker: SwapPicker | null;
   /** `balance` and `usd` are null when unknown: a skeleton while the balance is read, else nothing (never a dash). */
   pay: Readonly<{ coin: SwapCoin; amount: string; balance: string | null; balancePending?: boolean; usd: string | null }>;
@@ -193,7 +193,7 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
               {view.price ? (
                 <>
                   <span>{view.price.text}</span>
-                  {view.price.change ? <Delta dir={view.price.change.dir} text={view.price.change.text} /> : null}
+                  {view.price.change ? <Delta dir={view.price.change.dir} period={view.price.change.period} text={view.price.change.text} /> : null}
                 </>
               ) : null}
             </p>

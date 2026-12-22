@@ -6,14 +6,19 @@ export const SPOKEN_WINDOW: Readonly<Record<HomeTrendingWindow, string>> = { "1m
 
 /** "24 hours" → "24h", "5 minutes" → "5m": a period beside its figure. */
 export function shortPeriod(period: string = SPOKEN_WINDOW["24h"]): string {
-  return period.replace(/ minutes?$/, "m").replace(/ hours?$/, "h").replace(/ days?$/, "d");
+  return period.replace(/ minutes?/, "m").replace(/ hours?/, "h").replace(/ days?/, "d");
 }
 
 const HOUR = 3_600_000;
 
+/** In whole hours, except where that would read as another window: "3 hours", but "1 hour 55 minutes". */
 function elapsed(ms: number): string {
-  const hours = Math.min(24, Math.floor(ms / HOUR));
-  return hours > 0 ? countWords(hours, "hour", "hours") : countWords(Math.max(1, Math.floor(ms / 60_000)), "minute", "minutes");
+  const minutes = Math.max(1, Math.floor(ms / 60_000));
+  if (minutes < 60) return countWords(minutes, "minute", "minutes");
+  const hours = Math.min(24, Math.floor(minutes / 60));
+  const whole = countWords(hours, "hour", "hours");
+  const rest = minutes % 60;
+  return rest > 0 && (hours === 1 || hours === 6) ? `${whole} ${countWords(rest, "minute", "minutes")}` : whole;
 }
 
 /**
@@ -24,4 +29,10 @@ export function movePeriod(coin: Pick<HomeCoin, "change_24h_from_ms" | "launched
   const from = coin.change_24h_from_ms;
   const shorter = window === "24h" && from != null && (coin.launched_ms == null || from - coin.launched_ms >= 24 * HOUR);
   return shorter ? elapsed(nowMs - from) : SPOKEN_WINDOW[window];
+}
+
+/** "3h" when a move over `window` covers less than the window says, for the figure to show beside itself. */
+export function shorterPeriod(coin: Parameters<typeof movePeriod>[0], window: HomeTrendingWindow, nowMs: number): string | undefined {
+  const covered = movePeriod(coin, window, nowMs);
+  return covered === SPOKEN_WINDOW[window] ? undefined : shortPeriod(covered);
 }
