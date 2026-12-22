@@ -465,8 +465,10 @@ defines the response. Choose one query per request.
 
 Wallet and profile queries default to `outcome=win`. Set `outcome=loss` for
 losses or `outcome=all` for all verified sales, including break-even sales.
-The first profile page with `outcome=all` may also return `publicWallets`.
-These addresses passed public portfolio and attribution checks on the primary.
+The first profile page with `outcome=all` may also return `publicWallets`, the
+scored wallets, and `accountWallets`, every wallet the account shows publicly
+now, traded or not. `accountWallets` can be longer than `wallets`. These addresses
+passed public portfolio and attribution checks on the primary.
 Account sales still carry null addresses. Read each wallet’s trades endpoint
 for timestamped buys and sells.
 Each wallet has buy, sell, win and loss counts. Unknown and break-even

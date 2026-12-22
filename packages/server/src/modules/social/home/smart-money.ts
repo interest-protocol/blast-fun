@@ -3,7 +3,8 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { ACTIVITY_ID_PATTERN } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { isSocialCallsign } from "@blast/core/modules/social/contracts/accounts.ts";
-import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
+import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
+import { namedWalletsOfSql, sharedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { BLAST_LAUNCH_COINS, TEST_SUI_LAUNCH_TYPES } from "../read-model/blast-launch-coins.ts";
 import { parseChartTradesQuery } from "./chart-trades.ts";
@@ -104,6 +105,14 @@ function walletScores(mode: Query["mode"]) {
         FROM scores ${order})`;
 }
 
+/**
+ * The wallets linked to the account behind a callsign, found by the account's own links. Asking the owners
+ * view for an account instead ranks every linked wallet there is.
+ */
+function addressesOfCallsignSql(callsign: string) {
+  return addressesOfAccountsSql(`ARRAY(SELECT account_id FROM social_account_callsigns WHERE callsign=${callsign})`);
+}
+
 function actorSql(mode: Query["mode"]) {
   if (mode === "leaderboard") return "SELECT DISTINCT actor FROM social_smart_positions WHERE sells > 0";
   if (mode === "profile" || mode === "wallet") return "SELECT actor FROM requested";
@@ -116,7 +125,7 @@ function statement(query: Query) {
   const cards = profile || mode === "wallet";
   const limit = cards ? 30 : 300;
   const source = profile
-    ? "SELECT w.address AS actor FROM social_wallet_owners w JOIN social_account_callsigns c USING (account_id) WHERE c.callsign = $1"
+    ? `SELECT address AS actor FROM (${addressesOfCallsignSql("$1")}) linked`
     : "SELECT $1::text AS actor";
   const candidates = mode === "leaderboard" ? "" : candidateSql(query, cards, limit);
   return `SELECT * FROM (WITH
@@ -206,26 +215,36 @@ type Candidates = {
 };
 type Identity = Pick<SmartMoneyScore, "callsign" | "avatarUrl"> & { actor: string };
 
+/** $2 a callsign: every wallet the account of that name shows publicly now, traded or not. */
+const LISTED_WALLETS_SQL = `SELECT s.address, s.callsign, NULL, true
+  FROM (${sharedWalletsOfSql(`ARRAY(SELECT address FROM (${addressesOfCallsignSql("$2")}) linked)`)}) s WHERE s.callsign=$2`;
+
 // Only page actors go to the primary. A stale replica cannot release a revoked
 // wallet, old callsign or avatar. Profile membership is checked again there too.
 async function publish(primary: ReadableDatabase, page: Candidates, query: Query): Promise<SmartMoneyPage> {
   const actors = new Map([...page.wallets, ...page.trades].map((row) => [row.wallet, row.firstMs]));
   const identities = new Map<string, Identity>();
-  if (actors.size) {
-    const { rows } = await primary.read<Identity>(
+  const profile = query.mode === "profile" && query.outcome === "all" && !query.before;
+  const accountWallets: string[] = [];
+  if (actors.size || profile) {
+    // One statement, so an unlink never leaves a wallet in one list and out of the other.
+    const { rows } = await primary.read<Identity & { listed: boolean }>(
       `SELECT * FROM (WITH actors AS MATERIALIZED (
          SELECT * FROM jsonb_to_recordset($1::jsonb) AS r(actor text, first_ms bigint)
        ), named AS MATERIALIZED (${namedWalletsOfSql("ARRAY(SELECT actor FROM actors)")})
-       SELECT h.actor, i.callsign, i.avatar_url AS "avatarUrl"
+       SELECT h.actor, i.callsign, i.avatar_url AS "avatarUrl", false AS listed
        FROM actors h LEFT JOIN named n ON n.address=h.actor
        LEFT JOIN social_accounts a ON a.account_id=n.account_id
        LEFT JOIN social_account_identities i ON i.account_id=n.account_id
        WHERE (${NAMED}) AND i.callsign IS NOT NULL AND ($2::text IS NULL OR EXISTS (
          SELECT 1 FROM social_account_callsigns c WHERE c.account_id=n.account_id AND c.callsign=$2))
-       ) AS visible`,
+       ) AS visible${profile ? ` UNION ALL ${LISTED_WALLETS_SQL}` : ""}`,
       [JSON.stringify(Array.from(actors, ([actor, first_ms]) => ({ actor, first_ms }))), query.callsign ?? null],
     );
-    for (const row of rows) identities.set(row.actor, row);
+    for (const { listed, ...row } of rows) {
+      if (listed) accountWallets.push(row.actor);
+      else identities.set(row.actor, row);
+    }
   }
   function visible<T extends { wallet: string; firstMs: string }>({ wallet, firstMs, ...rest }: T) {
     void firstMs; // Only the primary needs this sharing boundary.
@@ -236,7 +255,6 @@ async function publish(primary: ReadableDatabase, page: Candidates, query: Query
   const wallets = page.wallets.flatMap(visible);
   // Only release current, primary-confirmed names. Never attach an address to
   // an individual account sale or to a leaderboard entry.
-  const profile = query.mode === "profile" && query.outcome === "all" && !query.before;
   const publicWallets = profile ? page.wallets
     .filter(row => identities.get(row.wallet)?.callsign === query.callsign)
     .map(row => row.wallet) : undefined;
@@ -245,6 +263,7 @@ async function publish(primary: ReadableDatabase, page: Candidates, query: Query
     checkpoint: page.checkpoint,
     wallets,
     ...(publicWallets ? { publicWallets } : {}),
+    ...(profile ? { accountWallets: accountWallets.sort() } : {}),
     trades: page.trades.flatMap(visible),
     // A profile cursor can identify a sale by a wallet just unlinked on the primary.
     next: query.mode === "chart" || wallets.length === page.wallets.length ? page.next : null,
