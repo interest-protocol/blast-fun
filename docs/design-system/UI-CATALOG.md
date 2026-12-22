@@ -41,7 +41,14 @@ Label fixture replays separately from live observations.
    running server. `CATALOG_ONLY=id,id` reruns a few frames and
    `CATALOG_SKIP_BUILD=1` reuses the last build. A frame fails if it does not
    mount or hydrate, or throws. Never edit generated files.
-5. Show the same task before and after at the same width, with the same data.
+5. For a change to a shared part, token or stylesheet, compare the whole catalog.
+   Build it on the base and on your branch, serve both, and run
+   `BEFORE=<origin> AFTER=<origin> npm run catalog:compare -w @blast/web`. It
+   photographs every frame at its widths in both themes, lists the ones that look
+   different and saves those pairs outside the repository. Look at each pair and
+   explain it in the PR. No approved pictures are stored, so none can go stale.
+   `COMPARE_SAME=1` fails on any difference, for a change nobody should see.
+6. Show the same task before and after at the same width, with the same data.
    Name the relevant DP numbers, observable change, tradeoff and regression
    test. Mark outstanding cases explicitly.
 

@@ -5,43 +5,21 @@
 // server (`next dev` works, slowly). CATALOG_SKIP_BUILD=1 reuses the last catalog build. Pages may only
 // reach that origin. A frame fails if it does not mount, does not hydrate or throws an uncaught error.
 import { spawn, spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from '@typescript/typescript6';
 import { chromium } from 'playwright-core';
-import { literalProperty } from './catalog-source.mjs';
+import { catalogExamples } from './catalog-source.mjs';
 import { checkModalFocus } from './check-modal-focus.mjs';
 import { checkLaunchStory, launchStates } from './check-launch-stories.mjs';
 import { checkMarketStory } from './check-market-stories.mjs';
 import { HOME_PALETTES } from '../src/components/blast-ui/prefs.ts';
 
 const web = fileURLToPath(new URL('../', import.meta.url));
-const files = [
-  ...readdirSync(join(web, 'src/components/blast-ui'), { recursive: true })
-    .map(String).filter(name => name.endsWith('.example.tsx')).sort().map(name => 'src/components/blast-ui/' + name),
-  'src/app/dev/ui/screens/screens.dev.tsx',
-];
-
-// Every object literal with a literal id and frame is an example (the catalog generator requires both).
-function examplesIn(path) {
-  const found = [];
-  const visit = node => {
-    if (ts.isObjectLiteralExpression(node)) {
-      const id = literalProperty(node, 'id');
-      const frame = literalProperty(node, 'frame');
-      if (id && frame) found.push({ id, width: frame === 'phone' ? 390 : 1440 });
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(ts.createSourceFile(path, readFileSync(join(web, path), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX));
-  return found;
-}
-
 // CATALOG_ONLY=id,id reruns a few frames; the required-state checks below still see every id.
 const only = process.env.CATALOG_ONLY ? new Set(process.env.CATALOG_ONLY.split(',').map(id => id.trim())) : null;
-const all = files.flatMap(examplesIn);
+const all = catalogExamples(web).map(({ id, frame }) => ({ id, width: frame === 'phone' ? 390 : 1440 }));
 const ids = new Set(all.map(item => item.id));
 if (ids.size !== all.length) throw new Error('Two catalog examples share an id');
 // CATALOG_SHARD=K/N mounts every Nth frame, starting with the Kth, so CI can split the catalog across runners.

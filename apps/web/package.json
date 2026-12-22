@@ -32,7 +32,8 @@
     "test:live-probe": "node --test scripts/live-probe/*.test.mjs",
     "test:partner-live": "node --test --test-concurrency=1 scripts/partner-api-live/*.test.mjs",
     "defillama:publish": "node --env-file-if-exists=.env.local --no-warnings --experimental-strip-types scripts/defillama-publish.ts",
-    "catalog:check": "node scripts/check-catalog-render.mjs"
+    "catalog:check": "node scripts/check-catalog-render.mjs",
+    "catalog:compare": "node scripts/compare-catalog.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

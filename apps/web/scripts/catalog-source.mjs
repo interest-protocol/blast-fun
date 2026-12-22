@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import ts from "@typescript/typescript6";
 
 export function unwrap(node) {
@@ -26,4 +28,26 @@ export function literalProperty(object, name) {
   const property = object.properties.find((item) => ts.isPropertyAssignment(item) && (ts.isIdentifier(item.name) || ts.isStringLiteral(item.name)) && item.name.text === name);
   const value = property && unwrap(property.initializer);
   return value && (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) ? value.text : null;
+}
+
+/** Every example in the catalog: each object with a literal id and frame, which the generator requires. `web` is the app's folder. */
+export function catalogExamples(web) {
+  const files = [
+    ...readdirSync(join(web, "src/components/blast-ui"), { recursive: true })
+      .map(String).filter((name) => name.endsWith(".example.tsx")).sort().map((name) => "src/components/blast-ui/" + name),
+    "src/app/dev/ui/screens/screens.dev.tsx",
+  ];
+  return files.flatMap((path) => {
+    const found = [];
+    function visit(node) {
+      if (ts.isObjectLiteralExpression(node)) {
+        const id = literalProperty(node, "id");
+        const frame = literalProperty(node, "frame");
+        if (id && frame) found.push({ id, frame });
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(ts.createSourceFile(path, readFileSync(join(web, path), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX));
+    return found;
+  });
 }
