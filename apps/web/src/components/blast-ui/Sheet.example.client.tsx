@@ -21,8 +21,8 @@ export function SheetStack() {
   return (
     <>
       <PriceUpdate />
-      <SheetButton label="Activity">
-        <SheetButton label="Price">
+      <SheetButton label="Filter activity">
+        <SheetButton label="Filter by price">
           <PriceUpdate />
         </SheetButton>
       </SheetButton>

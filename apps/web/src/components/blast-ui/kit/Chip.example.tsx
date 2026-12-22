@@ -1,7 +1,7 @@
+import clsx from "clsx";
 import type { KitExample } from "./catalog/example.ts";
 import { Chip, ChipGroup } from "./Chip.tsx";
 import styles from "./Chip.example.module.css";
-import { Glass } from "./Glass.tsx";
 
 const scopes = [
   { value: "all", label: "All" },
@@ -37,13 +37,13 @@ const examples: KitExample[] = [
     frame: "phone",
     height: 160,
     render: () => (
-      <Glass className={styles.sheet} weight="thick">
+      <div className={clsx("k-glass-thick", styles.sheet)}>
         <ChipGroup
           aria-label="Sort by"
           className={styles.wrap}
           options={sorts}
         />
-      </Glass>
+      </div>
     ),
   },
   {

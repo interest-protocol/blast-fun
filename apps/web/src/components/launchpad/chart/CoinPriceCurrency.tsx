@@ -13,15 +13,15 @@ export function CoinPriceCurrencyProvider({ quoteType, quoteSymbol, children }: 
   children: ReactNode;
 }>) {
   // The quote's live rate: the page's dollar figures move with each SUI or USDC tick.
-  const { rate, pending: reading } = useQuoteUsdState(quoteType, { live: true });
+  const { rate, pending: reading, late } = useQuoteUsdState(quoteType, { live: true });
   const [selected, setCurrency] = useState<Currency>("usd");
   // USD holds while the first rate read is out; only a read that ends with no rate falls back to the quote coin.
   const currency = rate || reading ? selected : "quote";
   const pending = currency === "usd" && !rate;
   const value = useMemo<CoinPriceCurrency>(() => ({
-    currency, setCurrency, quoteType, quoteSymbol, rate, pending, reading,
+    currency, setCurrency, quoteType, quoteSymbol, rate, pending, reading, late,
     unit: currency === "usd" ? "USD" : quoteSymbol,
     quoteUsd: currency === "usd" ? rate : null,
-  }), [currency, quoteType, quoteSymbol, rate, pending, reading]);
+  }), [currency, quoteType, quoteSymbol, rate, pending, reading, late]);
   return <CurrencyContext value={value}>{children}</CurrencyContext>;
 }

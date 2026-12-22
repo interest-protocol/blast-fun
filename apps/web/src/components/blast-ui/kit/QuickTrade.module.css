@@ -139,6 +139,10 @@
  * with a hairline edge. On touch the kit centres a 44 px hit area on each button.
  */
 [data-blast-ui] .actions.actions {
+  /* A lone Buy sits where a paired one does, not on the text line of a block. */
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
   inset: .5rem .5rem auto auto;
   opacity: 1;
   pointer-events: auto;
@@ -161,6 +165,12 @@
   font-weight: 500;
 }
 [data-blast-ui] .actions.actions > :global(.k-btn) { border-radius: 62.4375rem; }
+/* A dark ring inside a white one, so the keyboard's place shows on any picture in any theme, also while pointed at or open. */
+[data-blast-ui] .pair.actions.actions > :is(:global(.k-qbuy.ct-bolt), :global(.k-btn)):focus-visible {
+  outline: .125rem solid var(--on-art);
+  outline-offset: .125rem;
+  box-shadow: 0 0 0 .125rem var(--art-ground);
+}
 /* A Buy that cannot fire (unaffordable, disabled or in flight) keeps the chip face on press. */
 [data-blast-ui] .actions.actions > :global(.k-qbuy.ct-bolt):is(:disabled, [aria-disabled="true"], [aria-busy="true"], [data-unavailable]):active { background: var(--art-85); }
 
@@ -221,12 +231,12 @@
 }
 
 [data-desktop-home] .dock > :global(.lr-qbo) > :global(.k-qbuy):not([data-unavailable]) {
-  --trade-accent-20:var(--home-up-26);
-  --trade-accent-28:var(--home-up-32);
-  color:var(--up); background:var(--home-up-13); box-shadow:inset 0 0 0 1px var(--buy-edge);
+  --trade-accent-20:var(--home-up-hover);
+  --trade-accent-28:var(--home-up-press);
+  color:var(--up); background:var(--home-up-rest); box-shadow:inset 0 0 0 1px var(--buy-edge);
 }
 [data-desktop-home] .dock > :global(.lr-qbo) > :global(.k-btn) {
-  color:var(--down); background:var(--home-down-13); box-shadow:inset 0 0 0 1px var(--sell-edge);
+  color:var(--down); background:var(--home-down-rest); box-shadow:inset 0 0 0 1px var(--sell-edge);
 }
 [data-density=focus] .dock > :global(.k-qbo.row.lr-qbo) { bottom:.25rem; }
 @media (prefers-reduced-motion:no-preference) {
@@ -235,8 +245,8 @@
 @keyframes quote-in { from { transform:translateY(.375rem); } }
 
 [data-desktop-home] .dock > :global(.lr-qbo) > :global(.k-btn) {
-  --trade-accent-20:var(--home-down-26);
-  --trade-accent-28:var(--home-down-32);
+  --trade-accent-20:var(--home-down-hover);
+  --trade-accent-28:var(--home-down-press);
 }
 [data-desktop-home] .dock > :global(.lr-qbo) > :global(.k-qbuy)[data-unavailable] { background:var(--track); }
 [data-desktop-home] .dock:is(:hover, :focus-within, :has([aria-expanded=true],[aria-busy=true])) [data-signals] {

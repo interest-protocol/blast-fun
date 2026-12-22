@@ -47,7 +47,7 @@ export default async function CatalogFrame({ params, searchParams }: Props) {
     <div
       className={clsx(geist.variable, geistMono.variable, bricolage.variable, styles.frame)}
       data-blast-ui=""
-      data-applied-palette={theme === "light" ? "daylight" : "blast"}
+      data-applied-palette={theme === "light" ? "sui-coins" : "blast"}
       data-theme={theme}
       data-theme-setting={theme}
       data-catalog-frame=""

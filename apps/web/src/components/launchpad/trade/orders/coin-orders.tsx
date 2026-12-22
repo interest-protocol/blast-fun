@@ -3,6 +3,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { CoinOrdersPlacement, useHasOrdersPlace } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
+import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { requestTradeMode } from "#web/components/blast-ui/blocks/coin/coin-trade-visibility.ts";
 import { OrdersCard, type OrderRowView } from "#web/components/blast-ui/blocks/coin/OrdersCard.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -41,7 +42,8 @@ export function useCoinOrdersLink({ coinType: pageCoin, quoteType, capUsd, quote
   const cap = Number(capUsd);
   const perToken = Number(quotePerToken);
   const usd = quoteUsd === null ? null : Number(quoteUsd);
-  const live = placed && coinType !== null && Boolean(quoteType) && units !== null && cap > 0 && perToken > 0;
+  const rateLate = useCoinPriceCurrency()?.late === true;
+  const live = placed && !rateLate && coinType !== null && Boolean(quoteType) && units !== null && cap > 0 && perToken > 0;
   const quoteSymbol = units?.quoteSymbol ?? "";
   const quoteDecimals = units?.quoteDecimals ?? 0;
   useEffect(() => {

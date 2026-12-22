@@ -1,5 +1,4 @@
 import type { KitExample } from "./catalog/example.ts";
-import { Glass } from "./Glass.tsx";
 import styles from "./IconButton.example.module.css";
 import { IconButton, IconButtonLink } from "./IconButton.tsx";
 import { BellIcon, FiltersIcon, SortIcon, SoundIcon } from "./icons.tsx";
@@ -13,7 +12,7 @@ const examples: KitExample[] = [
     height: 100,
     render: () => (
       <div className={styles.headerEnd}>
-        <Glass dock="md">
+        <div className="k-glass k-dock">
           <IconButtonLink
             aria-label="Notifications"
             hit
@@ -22,7 +21,7 @@ const examples: KitExample[] = [
           >
             <BellIcon />
           </IconButtonLink>
-        </Glass>
+        </div>
       </div>
     ),
   },

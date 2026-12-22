@@ -16,7 +16,7 @@ export function FollowingEmpty({ why, onAll }: Readonly<{ why: "none" | "quiet";
   const run = useShellActions();
   if (why === "none") return <HomeEmpty title="You’re not following anyone yet"
     action={<KitButton onClick={() => run("openSearch", "people")} size="lg" variant="primary">Find traders</KitButton>} />;
-  return <HomeEmpty title="No recent buys" action={<KitButton onClick={onAll} size="lg" variant="primary">All coins</KitButton>} />;
+  return <HomeEmpty title="No recent buys from people you follow" action={<KitButton onClick={onAll} size="lg" variant="primary">All coins</KitButton>} />;
 }
 
 export function LaunchEmpty({ personal, home, column, filtered }: Readonly<{

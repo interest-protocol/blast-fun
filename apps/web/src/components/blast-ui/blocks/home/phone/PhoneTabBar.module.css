@@ -1,4 +1,4 @@
-/* The board's inline layout on the phone tab bar: the floating glass bar and its five slots,
+/* The board's inline layout on the phone tab bar: the floating bar and its five slots,
    and the current page marker. Inline style outranks kit.css on the board, so the
    rules carry the root attribute and a doubled class to do the same. */
 [data-blast-ui] .bar.bar {
@@ -11,10 +11,8 @@
   height: 60px;
   padding: 4px;
   border-radius: var(--rd-toolbar);
-  background: var(--home-glass-fill);
+  background: var(--home-control);
   box-shadow: var(--home-glass-edge);
-  -webkit-backdrop-filter: var(--home-glass-filter);
-  backdrop-filter: var(--home-glass-filter);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center;
@@ -24,8 +22,8 @@
 
 /* Keep the icon centered inside the touch target. */
 [data-blast-ui] .tab.tab {
-  height: 48px;
-  border-radius: var(--rd-m, 0.5rem);
+  height: 52px;
+  border-radius: var(--rd-s);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -34,10 +32,10 @@
 
 [data-blast-ui] .tab.tab[aria-current="page"] {
   color: var(--ink);
-  background: var(--thumb);
+  background: var(--home-control-on);
 }
 
-/* Glass makes the whole bar a stacking context. Lift it past the menu scrim (44)
+/* The whole bar is one stacking context. Lift it past the menu scrim (44)
    but let taps outside Profile reach the scrim, including taps on nested icons. */
 [data-blast-ui] .bar:has(> [data-header-profile][aria-expanded="true"]) {
   z-index: 45;
@@ -50,4 +48,12 @@
 
 [data-blast-ui] .bar:has(> [data-header-profile][aria-expanded="true"]) > .tab[aria-current="page"] {
   background: transparent;
+}
+
+@media (prefers-contrast: more) {
+  [data-blast-ui] .bar.bar { box-shadow: inset 0 0 0 1.5px var(--muted); }
+}
+@media (forced-colors: active) {
+  [data-blast-ui] .bar.bar { outline: 1px solid CanvasText; outline-offset: -1px; }
+  [data-blast-ui] .tab.tab[aria-current="page"]:not(:focus-visible) { outline: 1px solid Highlight; outline-offset: -3px; }
 }

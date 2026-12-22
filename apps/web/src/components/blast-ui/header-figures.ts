@@ -12,11 +12,15 @@ function figure(value: number | bigint, tight = false) {
   return (value >= 1_000_000 ? compact : whole).format(value);
 }
 
+/** A balance under 100 keeps up to three figures (2.41, 10.9), cut down as integers: Firefox 111 has no `roundingMode`. */
 export function headerToken(atoms: string | undefined, decimals: number): string {
   if (!atoms || !/^\d+$/.test(atoms)) return "—";
   const balance = BigInt(atoms);
-  const units = balance / 10n ** BigInt(decimals);
-  return balance > 0n && units === 0n ? "<1" : figure(units);
+  const unit = 10n ** BigInt(decimals);
+  if (balance >= 100n * unit) return figure(balance / unit);
+  const steps = balance >= 10n * unit ? 10n : 100n;
+  const cut = balance * steps / unit;
+  return balance > 0n && cut === 0n ? "<0.01" : String(Number(cut) / Number(steps));
 }
 
 export function headerDollars(total: number | null, tight = false): string | null {
