@@ -19,7 +19,7 @@ const source = {
 
 function DevRow({ isError }: Readonly<{ isError: boolean }>) {
   const snapshot = { isError, data: { pages: [page] } } as unknown as Parameters<typeof useDevHolding>[3];
-  return <output>{useDevHolding(source, "0x2::sui::SUI", true, snapshot)?.balance.toString() ?? "none"}</output>;
+  return <output>{useDevHolding(source, "0x2::sui::SUI", true, snapshot, undefined, isError)?.balance.toString() ?? "none"}</output>;
 }
 
 // This fails if one failed read of the holder list takes the dev's row away (the list under it jumps up), if the
