@@ -7,6 +7,7 @@ import type { DesktopCoin, QuickBuySetting, TradePop } from "#web/components/bla
 import type { DesktopTrendingRow, TrendingChange } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
+import { movePeriod, overPeriod } from "#web/lib/home-window.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
 import { changeView, comparableMove, isNewInWindow, marketCapOf, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, tradeCountLabel, tradeSidesLabel, windowHasTrades, windowTrades } from "../home-coin-view";
@@ -57,7 +58,8 @@ export function trendingChange(row: AppHomeCoin, figures: LiveFigures, window: T
   const view = changeView(windowMove(row, figures, window, nowMs));
   if (view) {
     const figure = view.text.replace(/^[+−-]/, "");
-    return { ...view, say: `${view.dir === "flat" ? figure : `${view.dir} ${figure}`} over ${period}` };
+    const move = view.dir === "flat" ? figure : `${view.dir} ${figure}`;
+    return { ...view, say: `${move} ${overPeriod(movePeriod(row, window))}` };
   }
   if (isNewInWindow(row.launched_ms, nowMs, window)) {
     return { text: "New", dir: "flat", say: `New: less than ${period} old`, note: `Launched less than ${period} ago` };

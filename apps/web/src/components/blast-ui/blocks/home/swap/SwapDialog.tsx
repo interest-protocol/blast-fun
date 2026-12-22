@@ -36,6 +36,7 @@ export type SwapCoin = Readonly<{
   name: string;
   logo: string | null;
   verified?: boolean;
+  verifiedCommunity?: boolean;
   /** No logo: the generated art (desktop rows' look) unless a tint is given. */
   tone?: TileTone;
 }>;
@@ -267,7 +268,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
           </span>
         ) : null}
         trailing={get.coin ? (
-          <CoinButton coin={get.coin} off={view.locked} label={`Receive ${get.coin.symbol}. Change coin`} onClick={() => on.onPick("get")} verified={get.coin.verified} />
+          <CoinButton coin={get.coin} off={view.locked} label={`Receive ${get.coin.symbol}. Change coin`} onClick={() => on.onPick("get")} />
         ) : (
           <KitButton aria-haspopup="dialog" className={kitSlots.coinSelect} onClick={() => on.onPick("get")} variant="primary">
             <span>Select coin</span>
@@ -402,7 +403,7 @@ function PickerStep({ picker, feedback, onQuery, onQueryEnter, onTrendingRetry, 
               <BoardAction surface="swapRow" aria-current={row.current} aria-label={row.label} key={row.coin.key} onClick={() => onChoose(row.coin.key, picker.side)}>
                 <CoinFace coin={row.coin} lazy />
                 <span className="k-row-main">
-                  <span className="k-row-title">{row.coin.name}</span>
+                  <span className="k-row-title">{row.coin.name}{row.coin.verified || row.coin.verifiedCommunity ? <> <VerifiedMark labelled={false} /></> : null}</span>
                   <span className="k-row-sub">{row.coin.symbol}</span>
                 </span>
                 <span className="sw-rv num">
@@ -482,12 +483,12 @@ function TrendingPickerFeedback({ feedback, hasRows, onRetry }: Readonly<{
   );
 }
 
-function CoinButton({ coin, label, off, onClick, verified }: Readonly<{ coin: SwapCoin; label: string; off: boolean; onClick: () => void; verified?: boolean }>) {
+function CoinButton({ coin, label, off, onClick }: Readonly<{ coin: SwapCoin; label: string; off: boolean; onClick: () => void }>) {
   return (
     <KitButton aria-disabled={off} aria-haspopup="dialog" aria-label={label} className={kitSlots.swapCoin} onClick={onClick}>
       <CoinFace coin={coin} />
       <span>{coin.symbol}</span>
-      {verified ? <VerifiedMark size="l" /> : null}
+      {coin.verified || coin.verifiedCommunity ? <VerifiedMark community={coin.verifiedCommunity} size="l" /> : null}
       <CoinCaretIcon />
     </KitButton>
   );

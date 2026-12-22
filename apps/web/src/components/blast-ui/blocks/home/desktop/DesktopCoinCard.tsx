@@ -3,6 +3,7 @@
 import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
 
 import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
+import { overPeriod, SINCE_FIRST_PRICE } from "#web/lib/home-window.ts";
 
 import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
@@ -125,7 +126,7 @@ export function cardLabel(coin: DesktopCoin): string {
   if (coin.holders != null) parts.push(holdersLabel(coin.holders));
   if (coin.age) parts.push(`${coin.age} old`);
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
-  if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
+  if (coin.change) parts.push(`${coin.change.text} ${overPeriod(coin.changePeriod, "in")}`);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   if (coin.creator) parts.push(coin.creator.say ?? `by ${coin.creator.name}`);
   if (coin.hot) parts.push("hot");
@@ -225,7 +226,7 @@ function CapRow({ coin, before }: Readonly<{ coin: DesktopCoin; before: Readonly
       {coin.change ? (
         <span aria-hidden="true" className={styles.pill} data-dir={coin.change.dir} data-standout={notableChange || undefined}>
           <Delta before={before.change} digits dir={coin.change.dir} text={coin.change.text} tick={tick} />
-          <span>{shortPeriod(coin.changePeriod)}</span>
+          {coin.changePeriod !== SINCE_FIRST_PRICE && <span>{shortPeriod(coin.changePeriod)}</span>}
         </span>
       ) : <NoFigure className={styles.pill} explain note={missing.note} text={missing.text ?? DASH} />}
     </span>

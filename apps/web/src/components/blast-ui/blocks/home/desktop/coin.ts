@@ -2,6 +2,7 @@ import { saleRaiseWords, type SaleRaise } from "../sale-raise.ts";
 import type { SellReturn } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { sellReturnLabel } from "../../../sell-return.ts";
 import { atLeastPow10, exactDecimal, exactNumber } from "@blast/core/lib/exact-amount.ts";
+import { overPeriod } from "../../../../../lib/home-window.ts";
 import { readableUsd, readableUsdPrice } from "../../../../../lib/market-format.ts";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { QuickBuyTip } from "../../../kit/QuickBuy.tsx";
@@ -222,7 +223,7 @@ export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
   }
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
   if (coin.holders) parts.push(holdersLabel(coin.holders));
-  if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
+  if (coin.change) parts.push(`${coin.change.text} ${overPeriod(coin.changePeriod, "in")}`);
   parts.push(...missingFigureWords(coin));
   if (showAge && coin.age) parts.push(`${coin.age} old`);
   if (coin.presale) parts.push(...saleRaiseWords(coin.presale, coin.progress));

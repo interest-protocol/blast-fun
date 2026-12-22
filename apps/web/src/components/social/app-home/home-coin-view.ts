@@ -10,6 +10,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { ago, short, shortQty } from "@blast/core/lib/format.ts";
 import type { SaleRaise } from "#web/components/blast-ui/blocks/home/sale-raise.ts";
 import { readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
+import { movePeriod } from "#web/lib/home-window.ts";
 import { ANY, LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { hasSpark } from "#web/components/blast-ui/kit/sparkline-data.ts";
@@ -545,10 +546,11 @@ export function comparableMove(row: AppHomeCoin, figures: LiveFigures, traded: b
 /** The move and why it is missing. An untraded coin has no move to show, never "0%". */
 function changeFields(row: AppHomeCoin, figures: LiveFigures, nowMs: number, traded: boolean | null): Pick<HomeCoinView, "change" | "changeMissing" | "changePeriod" | "young"> {
   const window = figures.changeWindow;
+  const change = changeView(comparableMove(row, figures, traded));
   return {
-    change: changeView(comparableMove(row, figures, traded)),
+    change,
     changeMissing: traded === false ? "no-trades" : "no-baseline",
-    changePeriod: SPOKEN_WINDOW[window],
+    changePeriod: change ? movePeriod(row, window) : SPOKEN_WINDOW[window],
     young: isNewInWindow(row.launched_ms, nowMs, window),
   };
 }

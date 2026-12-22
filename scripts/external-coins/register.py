@@ -69,7 +69,9 @@ def run():
         # A rehearsal may reuse checkpoint-pinned pages. A publication always uses fresh inputs.
         with tempfile.TemporaryDirectory(dir=output) as fresh:
             archive = Archive(Path(fresh) if args.publish else output / "archive")
-            batch = [(c, history(c, archive.fetch(c, stop), stop)) for c in coins]
+            starts = [archive.start(c) for c in coins]
+            require(not args.publish or not any(starts), "A coin listed without a backfill has no history to publish")
+            batch = [(c, history(c, archive.fetch(c, stop, first), stop, first)) for c, first in zip(coins, starts)]
     with tempfile.TemporaryDirectory(dir=output) as directory:
         replay = Path(directory) / "batch.json"
         replay.write_text(json.dumps(batch))

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { homeLaneCoinOf } from "@blast/core/modules/social/contracts/home-lanes.ts";
-import { countNoun, missingChange } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import { countNoun, missingChange, rowLabel } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
@@ -403,6 +403,21 @@ test("a DEX count a little behind the read's clock still proves its hour of trad
   // On the unaligned clock too: a count cut 70 s behind begins its first minute 65 s before the hour.
   const lateCut = { ...crossed, dex_swaps: { ...crossed.dex_swaps!, to_ms: unaligned - 70_000 } };
   assert.equal(windowHasTrades(lateCut, liveFigures(lateCut, { window: "1h", nowMs: unaligned }), "1h", unaligned), null);
+});
+
+test("an older coin we started to record today never calls its short move 24 hours", () => {
+  const say = (row: AppHomeCoin) => {
+    const figures = liveFigures(row);
+    const view = homeCoinView(row, figures, { column: "graduated", hot: false, nowMs: NOW });
+    return [view.changePeriod, rowLabel(view, false).match(/\+1\.8% [^,]+/)?.[0], trendingChange(row, figures, "24h", NOW).say];
+  };
+  const today = { change_24h_from_ms: NOW - 3_600_000 };
+  const partial = ["since first price", "+1.8% since first price", "up 1.8% since first price"];
+  const day = ["24 hours", "+1.8% in 24 hours", "up 1.8% over 24 hours"];
+  assert.deepEqual(say(coin("old", { ...today, launched_ms: NOW - 400 * 86_400_000 })), partial);
+  assert.deepEqual(say(coin("undated", { ...today, launched_ms: null })), partial);
+  assert.deepEqual(say(coin("launched", { ...today, launched_ms: NOW - 3_700_000 })), day, "a new coin's day is its whole life");
+  assert.deepEqual(say(coin("tracked", { launched_ms: NOW - 400 * 86_400_000 })), day);
 });
 
 test("an older traded coin with no baseline reports a missing comparison, not no trades", () => {

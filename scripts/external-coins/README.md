@@ -11,7 +11,10 @@ pairs, additional quote currencies and holder indexing require separate support.
 1. Confirm the full coin type, decimals, display metadata and pool order on chain. Set
    `trackingStartedAtMs` to the first swap time on the primary pool. Set `indexFromCheckpoint`
    to the coordinated start of live indexing. The archive reads both pools from inception,
-   even if the secondary traded earlier. Keep holder coverage untracked. Only include approved
+   even if the secondary traded earlier. To list a coin without its past, set
+   `trackingStartedAtMs` to the time of checkpoint `indexFromCheckpoint` instead: the archive
+   then starts there, and there is nothing to publish. Use a past or the current checkpoint,
+   never one hours ahead, so the coin is live at once. Keep holder coverage untracked. Only include approved
    badges. A quantum badge needs the reviewed publication digest.
 2. On the operations host, use isolated worktrees based on infra main and the current dev
    Hints pin. Use the project's capacity checks and one worker. Install the locked web

@@ -4,7 +4,7 @@
  * the V1 swap controller (`useSwapFormControls`); this file only words them as the board draws them.
  */
 import { atomsValue, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { communityMarks, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -124,7 +124,13 @@ export function withRecent(recent: readonly WalletCoinView[], coin: WalletCoinVi
 
 export function swapCoinOf(coin: WalletCoinView, verified = false): SwapCoin {
   const logo = coinBrand(coin.coinType)?.src ?? coin.iconUrl;
-  return { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo, verified };
+  return { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo, verified, verifiedCommunity: communityMarks(coin.coinType)?.verifiedCommunity };
+}
+
+/** What a picker row or card says for the check it draws. */
+function checkWords({ verified, verifiedCommunity }: Pick<SwapCoin, "verified" | "verifiedCommunity">): string {
+  if (verifiedCommunity) return ", Verified community";
+  return verified ? ", verified" : "";
 }
 
 /** The holdings the shell's portfolio read already has (SUI and USDC included), as swap coins. No new request. */
@@ -178,14 +184,15 @@ export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | 
   const market = input.markets.find((each) => each.coin.coin_type === coin.coinType);
   const swapCoin = swapCoinOf(own ?? coin, market?.verified ?? false);
   const current = coin.coinType === input.current;
+  const check = checkWords(swapCoin);
   if (own) {
     const figures = pickerFigures(own, input.hidden);
     const sub = figures.amount === HIDDEN_AMOUNT ? HIDDEN_AMOUNT : `${figures.amount ?? coinQuantity(own.amount)} ${own.symbol}`;
-    return { coin: swapCoin, top: figures.value, sub, dir: "flat", label: `${own.name}, ${own.symbol}, you hold ${figures.value ?? sub}`, current };
+    return { coin: swapCoin, top: figures.value, sub, dir: "flat", label: `${own.name}, ${own.symbol}, you hold ${figures.value ?? sub}${check}`, current };
   }
   const top = market?.marketCap ?? market?.price ?? (coin.price === null ? null : priceText(coin.price));
   const what = market?.marketCap ? "market cap" : "price";
-  return { coin: swapCoin, top, sub: market?.change?.text ?? "", dir: market?.change?.dir ?? "flat", label: top === null ? `${coin.name}, ${coin.symbol}` : `${coin.name}, ${coin.symbol}, ${what} ${top}`, current };
+  return { coin: swapCoin, top, sub: market?.change?.text ?? "", dir: market?.change?.dir ?? "flat", label: `${coin.name}, ${coin.symbol}${top === null ? "" : `, ${what} ${top}`}${check}`, current };
 }
 
 const marketCoin = (market: SwapMarket) => tradableCoinView(market.coin);
@@ -198,20 +205,21 @@ const marketCoin = (market: SwapMarket) => tradableCoinView(market.coin);
 export function hotPickCard(market: SwapMarket, verified: boolean, current: string | null): HotCoinCard {
   const coin = marketCoin(market);
   const value = market.marketCap ?? market.price;
+  const verifiedCommunity = communityMarks(coin.coinType)?.verifiedCommunity;
   return {
     key: coin.coinType,
     name: coin.name,
     symbol: coin.symbol,
     logo: coin.iconUrl ?? null,
     toneKey: coin.coinType,
-    verified,
+    verified: verified || verifiedCommunity,
     current: coin.coinType === current ? true : undefined,
     spark: market.spark,
     sparkTrend: market.sparkTrend,
     value,
     change: market.change,
     label: [coin.name, coin.symbol, value ? `${market.marketCap ? "market cap" : "price"} ${value}` : null, market.change?.text].filter(Boolean).join(", ")
-      + (verified ? ", verified" : ""),
+      + checkWords({ verified, verifiedCommunity }),
   };
 }
 const PICKER_ECOSYSTEM = ECOSYSTEM_COIN_VIEWS.filter((coin) => {

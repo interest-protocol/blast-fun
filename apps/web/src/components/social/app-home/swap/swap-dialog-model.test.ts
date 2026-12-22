@@ -68,6 +68,16 @@ test("picker groups eligible markets by category and keeps base shortcuts separa
   assert.equal(view.groups[0]!.rows[0]!.label, "MOON, MOON, market cap $40.6K");
 });
 
+test("the picker checks the original community coin, not a copy of its ticker", () => {
+  const type = "0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG";
+  const real = { ...market("HIPPO", "+3%"), coin: { ...tradeCoin("HIPPO"), coin_type: type } };
+  const copy = { ...market("HIPPO", "+9%"), coin: { ...tradeCoin("HIPPO"), coin_type: type.replace(/^0x[^:]+/, "0x1") } };
+  const view = pickerView({ side: "get", query: "", current: null, opposite: null, recent: [], held: [], markets: [real, copy], trending: [real, copy], results: null, hidden: false });
+  const label = "HIPPO, HIPPO, market cap $40.6K";
+  assert.deepEqual(view.groups[0]!.rows.map((row) => [!!row.coin.verifiedCommunity, row.label]), [[true, `${label}, Verified community`], [false, label]]);
+  assert.deepEqual(view.hot?.map((card) => [!!card.verified, card.label]), [[true, `${label}, +3%, Verified community`], [false, `${label}, +9%`]]);
+});
+
 test("picker search: results, else the no-match state once the route answered", () => {
   const found = pickerView({ side: "get", query: "sto", current: null, opposite: null, recent: [], held: [], markets: [], trending: [], results: [STONE], hidden: false });
   assert.deepEqual(found.groups.map((g) => [g.title, g.rows.map((r) => r.coin.symbol)]), [["Results", ["STONE"]]]);
