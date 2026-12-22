@@ -9,15 +9,11 @@ import { usePublishWalletTrades } from "#web/components/launchpad/activity/walle
 import { noteOwnTrade, publishChartPrice } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { BondingCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
-import { coinScreenFixture } from "#web/test/fixtures/social/bonding/coin-screen-fixtures.ts";
 
+import { LIVE_COIN_PAGE, POOL_KEY, PROVENANCE } from "./live-coin-page.dev.tsx";
 import styles from "./screens.module.css";
 
-const page = coinScreenFixture("live");
-if (page.curve.state !== "available" || page.source.poolKey === null) throw new Error("The live fixture reads its curve");
-const poolKey = page.source.poolKey;
-const { provenance } = page.curve;
-const start = provenance.checkpoint ?? 0;
+const start = PROVENANCE.checkpoint ?? 0;
 const NO_ROWS: readonly ActivityRow[] = [];
 const LAST_TRADE: Omit<ActivityRow, "timestampMs"> = {
   kind: "curve_buy", source: null, actor: null, lifecycle: null, position: `${start + 1}:1:0:0`, checkpoint: start + 1,
@@ -37,11 +33,11 @@ function LastTradeSource({ latest }: Readonly<{ latest: ActivityRow | null }>) {
  */
 export function CoinPriceRow() {
   const [latest, setLatest] = useState<ActivityRow | null>(null);
-  const publish = (price: string) => publishChartPrice(poolKey, { provenance, poolKey, cursor: null, price });
+  const publish = (price: string) => publishChartPrice(POOL_KEY, { provenance: PROVENANCE, poolKey: POOL_KEY, cursor: null, price });
   const slot = <div className={styles.slot} />;
   return (
     <AppShell signedIn={false} viewer={null} portfolio={{ status: "unavailable" }} signInHref="/sign-in">
-      <BondingCoinScreen activityAnchored page={page} details={null} slots={{
+      <BondingCoinScreen activityAnchored page={LIVE_COIN_PAGE} details={null} slots={{
         activity: <LastTradeSource latest={latest} />, chart: <div className={styles.slot}><ChartLastTrade placement="candle" /></div>, discovery: null, execution: slot, holders: slot,
         market: null, overview: null, theses: null,
       }} />
@@ -49,7 +45,7 @@ export function CoinPriceRow() {
         <KitButton onClick={() => publish("0.0000000168")}>Small price</KitButton>
         <KitButton onClick={() => publish("123456.78901")}>Large price</KitButton>
         <KitButton onClick={() => setLatest({ ...LAST_TRADE, timestampMs: Date.now() })}>Last trade</KitButton>
-        <KitButton onClick={() => noteOwnTrade(page.launchId, start + 1)}>Your trade</KitButton>
+        <KitButton onClick={() => noteOwnTrade(LIVE_COIN_PAGE.launchId, start + 1)}>Your trade</KitButton>
       </div>
     </AppShell>
   );
