@@ -48,6 +48,9 @@ export type TrendingColumn = "price" | "c1" | "c2" | "vol" | "mc" | "liq" | "hol
 
 const LIST_STAT_SPOKEN: Readonly<Record<ListStat, string>> = { net: "Net buy", top10: "Top 10 holders' share", dev: "Dev share" };
 
+/** Top 10 keeps its column in a narrow list, where Net and Dev step aside. */
+const statColumn = (name: ListStat) => clsx("tr-st", name !== "top10" && styles.sideStat);
+
 /** A move over one window. `note` is set only when there is no move to show, and says why. */
 /** Its `period` is drawn under the move: the column has no room beside it. */
 export type TrendingChange = Move & Readonly<{ say: string; note?: string }>;
@@ -154,7 +157,7 @@ function trendingHeads(timeframe: string, other: string, liquidity: boolean): re
     { key: "price", label: "Price", cls: "tr-pr" },
     ...(liquidity ? [{ key: "liq", label: "Liquidity", cls: "tr-liq" } as const] : []),
     { key: "tx", label: "Trades", cls: "tr-tx" },
-    ...LIST_STATS.map((key) => ({ key, label: STAT_WORD[key], cls: "tr-st", spoken: LIST_STAT_SPOKEN[key] })),
+    ...LIST_STATS.map((key) => ({ key, label: STAT_WORD[key], cls: statColumn(key), spoken: LIST_STAT_SPOKEN[key] })),
   ];
 }
 
@@ -421,11 +424,11 @@ function Figure({ text, say, className, note, pending, notable, children }: Read
  * "Sold" in red.
  */
 function StatCell({ name, stat, pending }: Readonly<{ name: ListStat; stat: CoinStat | undefined; pending?: boolean }>) {
-  if (stat?.none) return <span className="tr-n tr-st" role="cell" title={stat.say}><span className="vh">{stat.say}</span></span>;
-  if (!stat) return <span className="tr-n tr-st" role="cell">{pending ? <NoFigure note={`${STAT_WORD[name]} loading`} pending /> : null}</span>;
+  if (stat?.none) return <span className={clsx("tr-n", statColumn(name))} role="cell" title={stat.say}><span className="vh">{stat.say}</span></span>;
+  if (!stat) return <span className={clsx("tr-n", statColumn(name))} role="cell">{pending ? <NoFigure note={`${STAT_WORD[name]} loading`} pending /> : null}</span>;
   const text = stat.sold ? "Sold" : stat.text;
   return (
-    <span className={clsx("tr-n tr-st", styles.stat)} data-old={stat.old || undefined} data-sold={stat.sold || undefined} data-tone={stat.tone} role="cell">
+    <span className={clsx("tr-n", statColumn(name), styles.stat)} data-old={stat.old || undefined} data-sold={stat.sold || undefined} data-tone={stat.tone} role="cell">
       <span aria-hidden="true"><LiveRollText text={text} /></span>
       <span className="vh">{stat.say}</span>
     </span>

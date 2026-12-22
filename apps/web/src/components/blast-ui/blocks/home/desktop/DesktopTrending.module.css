@@ -306,10 +306,11 @@
   :global([data-blast-ui]) .withStats .inlineHolders:not(:empty) { display: inline-flex; }
   :global([data-blast-ui]) .withStats .bylineSort { display: inline-flex; }
 }
-/* Net and Dev give the coin its name and ticker back, which a 900 px window cut to a letter. Top 10 stays. */
+/* Net and Dev give the coin its name and ticker back, which a 900 px window cut to a letter. They stay while
+   the list is sorted by one of them, so its arrow is there to see and to undo. */
 @container (740px < width <= 860px) {
-  :global([data-blast-ui]) .withStats { --t-st: minmax(3.75rem, .75fr); }
-  :global([data-blast-ui]) .withStats :is(:global(.tr-tx) + :global(.tr-st), :global(.tr-st):last-child) { display: none; }
+  :global([data-blast-ui]) .withStats:not(:has(.sideStat[aria-sort$="scending"])) { --t-st: minmax(3.75rem, .75fr); }
+  :global([data-blast-ui]) .withStats:not(:has(.sideStat[aria-sort$="scending"])) .sideStat { display: none; }
 }
 /* A narrow desktop list keeps the selected change beside the cap. */
 @container (640px < width <= 740px) {
