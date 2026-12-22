@@ -34,13 +34,14 @@ export async function checkModalFocus(page, id) {
   if (id === 'sheet-stack') {
     await page.getByRole('button', { name: 'Filter activity' }).click();
     await page.getByRole('button', { name: 'Filter by price' }).click();
-    const dialogs = page.locator('.k-scrim');
+    // Stacked sheets share the first one's scrim, so count the sheets.
+    const dialogs = page.getByRole('dialog', { includeHidden: true });
     await dialogs.nth(1).waitFor();
-    assert.equal(await page.locator('[data-modal-background] .k-scrim').count(), 1);
+    assert.equal(await page.locator('[data-modal-background] [role="dialog"]').count(), 1);
     await page.keyboard.press('Escape');
     await dialogs.nth(1).waitFor({ state: 'detached' });
     assert.equal(await dialogs.count(), 1);
-    assert.equal(await page.locator('[data-modal-background] .k-scrim').count(), 0);
+    assert.equal(await page.locator('[data-modal-background] [role="dialog"]').count(), 0);
     assert.equal(await page.locator('[data-example][data-modal-background]').count(), 1);
     await page.keyboard.press('Escape');
     await dialogs.waitFor({ state: 'detached' });
