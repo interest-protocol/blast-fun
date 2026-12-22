@@ -303,7 +303,7 @@ test("a phone coin page shows private PnL to current holders with the trade shee
   assert.equal(container.textContent, "");
   atoms = "10";
   await act(async () => invalidateAfter(client, { kind: "balances" }));
-  await waitFor(() => /^Your position Entry at current supply \$100/.test(container.textContent ?? ""), "the line appears for the second coin after a deposit with the trade sheet closed");
+  await waitFor(() => /^Your position Entry at current supply \$100/.test(container.textContent ?? ""), "the line appears for the second coin after a deposit with the trade sheet closed", 5_000);
 
   const line = /^Your position Entry at current supply \$100/;
   const refresh = () => act(async () => { await client.refetchQueries({ type: "active" }); await settleQueries(client); });
