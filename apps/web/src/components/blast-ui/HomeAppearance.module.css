@@ -56,7 +56,6 @@
 .mark, .check { display: grid; place-items: center; flex: none; }
 .mark { height: 2rem; }
 .options .mark :is(svg,img) { display: block; width: 1.75rem; height: 1.75rem; object-fit: contain; }
-.options [data-swatch="daylight"] .mark { color: var(--info); }
 .options [data-swatch="blast"] .mark svg { width: 2.25rem; }
 .check {
   position: absolute;

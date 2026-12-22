@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useSyncExternalStore, useState, type ReactNode } from "react";
 import Image from "next/image";
-import { HelmetMark, SunIcon } from "./Icons.tsx";
+import { HelmetMark } from "./Icons.tsx";
 import { CheckIcon } from "./kit/icons.tsx";
 import { HOME_PALETTES, homePalette } from "./prefs.ts";
 import { HomeAppearanceMenu, PaletteName, type Panel } from "./controls.ts";
@@ -16,7 +16,7 @@ import styles from "./HomeAppearance.module.css";
 
 const groups = [
   { title: "Blast", layout: "featured", choices: [
-    ["blast", "Blast Original"], ["daylight", "Daylight"],
+    ["blast", "Blast Original"], ["sui-coins", "Sui Coins", "brand/sui-coins.svg"],
   ] },
   { title: "Chains", layout: "chains", choices: [
     ["sui", "Sui", "coins/sui.svg"], ["solana", "Solana", "chains/solana.svg"],
@@ -36,7 +36,6 @@ for (const group of groups) {
 
 function PaletteMark({ id, src }: { id: string; src?: string }) {
   if (id === "blast") return <HelmetMark />;
-  if (id === "daylight") return <SunIcon />;
   if (src) return <Image alt="" width={28} height={28} src={`/blast-ui/${src}`} unoptimized />;
   return <span className={styles.scale}><i /><i /><i /><i /></span>;
 }
