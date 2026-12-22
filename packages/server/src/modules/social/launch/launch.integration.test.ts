@@ -2853,7 +2853,7 @@ test("every digest a draft lets go of while it may still land is recorded by the
       request(KAI.did, path(draftId, "/publish"), { method: "POST", json: { version, step, creator: KAI.wallet, ...(step === "create_launch" ? { coin: CREATION_COIN } : {}) } }), testClient()));
     const save = async (version: number, first_buy: number) => ok<LaunchDraftResponse>(await routes.draft.PUT(
       request(KAI.did, path(id), { method: "PUT", json: { version, draft: named({ first_buy }) } }), testClient()));
-    const figures = (first_buy: number) => ({ first_buy, quote_type: CREATE_SUI_QUOTE_TYPE, routed: false, venue: "bluefin", pool_fee: 10_000 });
+    const figures = (first_buy: number) => ({ first_buy, quote_type: CREATE_SUI_QUOTE_TYPE, routed: false, venue: "cetus", pool_fee: 10_000 });
 
     // A wallet-fee creation dropped by a first-buy change may still land: open, read again in a minute.
     await publish(id, draft.version, "publish_coin");
