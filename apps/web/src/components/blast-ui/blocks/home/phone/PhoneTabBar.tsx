@@ -7,7 +7,6 @@ import { useIdlePreparation } from "../../../RouteFeedback.tsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import type { ReactNode } from "react";
 
-import { Glass } from "../../../kit/Glass.tsx";
 import { LaunchPlus, TabGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneTabBar.module.css";
 
@@ -26,11 +25,11 @@ export type PhoneTabBarProps = Readonly<{
   profile: ReactNode;
 }>;
 
-/** The floating five-icon navigation bar. Each icon has a 48 px tall touch target. */
+/** The floating five-icon navigation bar, on the same fill as the phone's other controls. Each icon has a 52 px tall touch target. */
 export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHref, onSwap, swapOpen = false, profile }: PhoneTabBarProps) {
   const prefetchLaunch = useIdlePreparation();
   return (
-    <Glass data-shell-tabbar="" aria-label="Main" className={clsx(kitSlots.tabBar, styles.bar)} render={<nav />} weight="thick">
+    <nav data-shell-tabbar="" aria-label="Main" className={styles.bar}>
       <Link aria-current={current === "home" ? "page" : undefined} aria-label="Home" className={clsx(kitSlots.tab, styles.tab)} href={homeHref}>
         <TabGlyph current={current === "home"} kind="home" />
       </Link>
@@ -50,6 +49,6 @@ export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHre
         </Link>
       )}
       {profile}
-    </Glass>
+    </nav>
   );
 }

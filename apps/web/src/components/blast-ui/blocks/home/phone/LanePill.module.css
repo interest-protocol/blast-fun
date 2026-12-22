@@ -46,3 +46,9 @@
   transform: translateX(calc(var(--p) * 100%));
 }
 [data-blast-ui] .pill .lanes.lanes > .lane { display: flex; justify-content: center; padding-inline: 0; }
+@media (prefers-contrast: more) {
+  [data-blast-ui] .pill.pill { box-shadow: inset 0 0 0 1.5px var(--muted); }
+}
+@media (forced-colors: active) {
+  [data-blast-ui] .pill.pill { outline: 1px solid CanvasText; outline-offset: -1px; }
+}

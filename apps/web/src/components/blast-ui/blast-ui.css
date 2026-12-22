@@ -1645,13 +1645,12 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --pink-text: #974500;
   --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
 
-  & :is(footer, nav[data-shell-tabbar].k-glass-thick) {
+  & footer {
     --bg: #090c14;
     --home-glass-fill: #090c14;
     background: #090c14;
     --board-ink-soft: #e2e4e9;
     --thumb: #272c38;
-    --home-control-on: #272c38;
     --c-muted: #c5c6cb;
     --focus-color: #fff;
     --c-ink: #fff;
@@ -1666,7 +1665,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   }
 }
 
-/* Shared Home glass. All three floating controls use the same material.
+/* Shared Home glass. The floating controls use the same material.
    Keep the opaque base for increased contrast and reduced transparency. */
 [data-blast-ui] {
   /* The phone's filters, switches and floating bars: one fill at rest, one for the chosen part. Set on the

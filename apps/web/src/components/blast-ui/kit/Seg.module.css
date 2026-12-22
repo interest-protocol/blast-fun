@@ -81,6 +81,9 @@
 
 [data-desktop-home] .seg:global(.hm-view) { background:var(--track); border-radius: var(--rd-toolbar); padding:var(--tab-inset); }
 [data-desktop-home] .seg:global(.hm-view) :global(.k-thumb) { border-radius: var(--rd-inset); }
-[data-phone-home] .seg.seg[aria-label="View"] { width:5.5rem; min-width:5.5rem; max-width:5.5rem; height:44px; padding:0 .25rem; border-radius:var(--rd-toolbar); background:var(--home-control); }
+[data-phone-home] .seg.seg[aria-label="View"] { width:5.5rem; min-width:5.5rem; max-width:5.5rem; height:44px; padding:0; border-radius:var(--rd-toolbar); background:var(--home-control); }
 [data-phone-home] .seg[aria-label="View"] > button { height:44px; }
-[data-phone-home] .seg.seg[aria-label="View"] > :global(.k-thumb) { top:.25rem; left:.25rem; width:calc(50% - .25rem); height:calc(100% - .5rem); border-radius:var(--rd-s); background:var(--home-control-on); box-shadow:none; }
+[data-phone-home] .seg.seg[aria-label="View"] > :global(.k-thumb) { top:0; left:0; box-sizing:border-box; width:50%; height:100%; padding:.25rem; border-radius:var(--rd-toolbar); background:var(--home-control-on) content-box; box-shadow:none; }
+@media (prefers-contrast: more) {
+  [data-phone-home] .seg.seg[aria-label="View"] > :global(.k-thumb) { outline:1px solid var(--muted); outline-offset:-.25rem; }
+}

@@ -57,6 +57,8 @@
   inset: auto 0 calc(-1 * env(safe-area-inset-bottom, 0px)) 0;
   height: calc(5.25rem + env(safe-area-inset-bottom, 0px));
   background: var(--home-phone-dock-fade);
+  /* A row hidden behind the fade cannot be pressed: its Buy would spend. */
+  pointer-events: auto;
 }
 .screen .over:has(> :global(.m-sub))::before {
   height: calc(9rem + env(safe-area-inset-bottom, 0px));
@@ -93,4 +95,3 @@
 }
 
 .screen .lanes :global(.ln-page.lg-on) { gap:.5rem; }
-.screen :global(.mn-st):has(+ :global(.hp-list)) { padding-bottom:.25rem; }

@@ -284,13 +284,12 @@ Contrast, disabled/busy behavior, keyboard focus and
 financial precision take precedence over surface effects. Increased contrast
 strengthens control boundaries independently of reduced motion/transparency.
 
-Opened surfaces and floating navigation
-use the kit's thick glass material. Menus, popovers (Quick buy and Sound
-included), dialogs (Swap included) and the phone tab bar share the same
+Opened surfaces use the kit's thick glass material. Menus, popovers (Quick buy and Sound
+included) and dialogs (Swap included) share the same
 neutral tint, lit edge and elevation. Keep the existing layout for each role.
 The desktop rail is the exception: it is a flush strip on the page background
-with a stable width on every page. The phone tab bars keep the thick fill and
-edge with the thin 24px blur, since they sit over a scrolling list. The
+with a stable width on every page. The phone's tab bar and lane pill are solid,
+on the fill its other controls share (see [What is settled](#what-is-settled)). The
 material turns opaque, with no blur, under increased contrast or reduced
 transparency.
 
