@@ -377,7 +377,7 @@ test("desktop: a rebound Search shortcut opens the modal and Escape restores the
   await page.keyboard.press("/");
   const swap = page.getByRole("dialog", { name: "Swap", exact: true });
   await page.keyboard.type("5");
-  assert.equal(await swap.getByRole("textbox", { name: "Sell", exact: true }).inputValue(), "5", "typing replaces the preset");
+  assert.equal(await swap.getByRole("textbox", { name: "You pay", exact: true }).inputValue(), "5", "typing replaces the preset");
   assert.equal(await search.count(), 0);
   await page.keyboard.press("Escape");
   await swap.waitFor({ state: "hidden" });

@@ -405,7 +405,9 @@ function dcaTicket(side: OrderSide, market: OrderMarket, state: DcaState, setSta
 type DcaState = Readonly<{ owner?: string; recipient?: string; trades: string; every: string; capOn: boolean; cap: string }>;
 
 function limitSentence(side: OrderSide, draft: Readonly<{ target: number | null; stop: number | null; expiryMs: number }>, amount: string, paySymbol: string, getSymbol: string, swapTo: string | null): string {
-  if (!amount.trim() || draft.target === null) return side === "buy" ? "Set an amount and a market cap to buy at." : "Set an amount and a market cap to sell at.";
+  const typed = amount.trim() !== "";
+  if (draft.target === null) return typed ? `Set a market cap to ${side} at.` : `Set an amount and a market cap to ${side} at.`;
+  if (!typed) return "Enter an amount.";
   const days = spanText(draft.expiryMs);
   if (swapTo) return `Swaps ${amount} ${paySymbol} to ${swapTo} now, then buys if MC falls to ${capText(draft.target)}, within ${days}. Two approvals; holds 0.05 SUI for gas.`;
   const stop = draft.stop === null ? "" : `, or at ${capText(draft.stop)} if it falls`;

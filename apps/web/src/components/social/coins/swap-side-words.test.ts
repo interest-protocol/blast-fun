@@ -21,8 +21,8 @@ test("a side is named only where one coin is the subject", () => {
 test("buying offers the sell, selling offers the buy, and a swap offers neither", () => {
   assert.deepEqual(sideWords("buy"), { payLabel: "You pay", flipWord: "Sell" });
   assert.deepEqual(sideWords("sell"), { payLabel: "You sell", flipWord: "Buy" });
-  // No side to name: the pay box says "Pay" and the flip stays a wordless square.
-  assert.deepEqual(sideWords(null), { payLabel: "Pay", flipWord: null });
+  // No side to name: the pay side says "You pay" and the flip stays a wordless square.
+  assert.deepEqual(sideWords(null), { payLabel: "You pay", flipWord: null });
   assert.equal(sideWords("trade").flipWord, null, "a swap with no side names none");
 });
 

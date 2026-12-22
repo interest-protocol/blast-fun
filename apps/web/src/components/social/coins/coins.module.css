@@ -364,9 +364,9 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 .swapDialog .txDet { padding: 0.75rem 0.875rem; border-radius: var(--r-button); }
 .swapDialog .status { max-width: 18.125rem; align-self: center; font-size: 0.8125rem; line-height: 1.5; }
 .swapDialog .validationSlot .status { max-width: none; }
-/* The board's 54px action with 15px corners. */
-/* A long ticker grows the button a line instead of spilling past it (rule 25); one line stays 54px. */
-[data-blast-ui] .swapDialog [data-trade] { --control-height: 3.375rem; border-radius: 0.9375rem; font-size: 1rem; }
+/* The kit's largest button, as Limit, DCA, Bridge and Withdraw draw it. */
+/* A long ticker grows the button a line instead of spilling past it (rule 25); one line stays 48px. */
+[data-blast-ui] .tradeButton.tradeButton, [data-blast-ui] .swapDialog [data-trade] { --control-height: 3rem; --control-radius: var(--rd-m); font-size: 0.9375rem; }
 .swapDialog .tpBody { gap: 1rem; }
 .swapDialog .tpChips { margin-top: -0.25rem; }
 .swapDialog .tpChip { min-height: 2.25rem; height: 2.25rem; border-radius: var(--r-button); background: var(--raised); box-shadow: none; }

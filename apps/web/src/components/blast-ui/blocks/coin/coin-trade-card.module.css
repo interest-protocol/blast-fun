@@ -10,9 +10,6 @@
   overflow-wrap: anywhere;
 }
 
-/* The action is a pill on every coin. */
-.card [data-ui-variant="primary"] { --control-radius: 62.4375rem; }
-
 /* Market · Limit · DCA keeps its row on every coin, so the amounts start at one height everywhere. */
 .modes { min-block-size: 2.5rem; }
 /* On the desktop the row starts on the same edge as the words under it; a phone spreads it across the sheet. */

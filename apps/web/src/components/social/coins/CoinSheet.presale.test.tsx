@@ -109,7 +109,7 @@ test("a coin selected during presale becomes a swap as soon as fresh wallet meta
   assert.ok(container.querySelector("[data-coin-focus]"), "public migration also updates a coin the wallet does not hold yet");
   await act(async () => root.render(render(true))); await settle();
   assert.ok(container.querySelector('[data-coin-focus]'), "the swap amount field appears without closing or refreshing");
-  assert.match(container.textContent!, /Pay/);
+  assert.match(container.textContent!, /You pay/);
   assert.doesNotMatch(container.textContent!, /Presale purchases are unavailable/);
 });
 

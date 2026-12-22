@@ -319,7 +319,7 @@ test("the swap coin list marks the selected coin with a neutral check", () => {
 
 test("the dock's Swap opens the trade screen on the plain swap's pair: sell USDC, get SUI (the gate's `bxDrawerCoin('trade')`)", () => {
   const html = render([{ kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out }]);
-  assert.match(text(html), /Pay Balance 860 USDC USDC .*Receive Balance 412\.38 SUI — SUI/);
+  assert.match(text(html), /You pay Balance 860 USDC USDC .*You get Balance 412\.38 SUI — SUI/);
   assert.match(button(html), />Swap<\/button>$/);
   assert.match(text(html), /Enter an amount\./);
 });
@@ -380,7 +380,7 @@ test("Swap board: the sheet, the flip and the action keep the board's geometry",
   assert.match(css, /\.swapDialog \.head h2 \{ font-family: var\(--font\); font-size: 22px; font-weight: 650; letter-spacing: -\.02em; line-height: 1\.3; \}/);
   assert.match(css, /\.swapDialog\.screen \{ gap: 16px; \}/);
   assert.match(css, /\.swapFlip \{[^}]*width: 36px; height: 36px; border-radius: 12px; background: var\(--chip\); color: var\(--muted\);/);
-  assert.match(css, /\.swapDialog \[data-trade\] \{ --control-height: 54px; border-radius: 15px; font-size: 16px; \}/);
+  assert.match(css, /\.swapDialog \[data-trade\] \{ --control-height: 48px; --control-radius: var\(--rd-m\); font-size: 15px; \}/);
   assert.match(css, /button\.txSum\[data-ui-button\] \{[^}]*color: var\(--muted\); font-size: 13px; font-weight: 500; \}/);
 });
 

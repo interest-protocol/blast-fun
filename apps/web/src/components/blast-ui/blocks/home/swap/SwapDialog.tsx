@@ -84,6 +84,8 @@ export type SwapPicker = Readonly<{
 export type SwapDialogView = Readonly<{
   /** "Swap", "Buy STONE", "Sell STONE"; "Pay with" or "Select coin" while picking. */
   title: string;
+  /** "You sell" when the pay coin is the one traded away, else "You pay". */
+  payLabel: string;
   /** The bought coin's live price and change, under the title. */
   price: Readonly<{ text: string; change: Readonly<{ text: string; dir: SwapDir }> | null }> | null;
   picker: SwapPicker | null;
@@ -227,7 +229,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
       <AmountField
         aria-describedby={lineId}
         id={payId}
-        label="Sell"
+        label={view.payLabel}
         {...decimalFieldProps(on.onAmount, { locked: view.locked })}
         readOnly={view.locked}
         ref={payRef}
@@ -253,7 +255,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
         className={clsx(kitSlots.swapReceive, styles.receive)}
         fit
         key={get.coin?.key ?? ""}
-        label="You receive"
+        label="You get"
         sub={<Dollars usd={get.usd} />}
         top={get.coin === null && get.quickPicks.length ? (
           <span aria-label="Quick picks" className="sw-hp" role="group">

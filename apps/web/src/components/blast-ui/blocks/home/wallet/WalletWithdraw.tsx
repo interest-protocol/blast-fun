@@ -49,7 +49,7 @@ export type WalletWithdrawRow = Readonly<{
 }>;
 
 export type WithdrawPreset = 25 | 50 | 75 | 100;
-const PRESETS = [25, 50, 75, 100].map((n) => ({ value: String(n) as `${WithdrawPreset}`, label: `${n}%` }));
+const PRESETS = [25, 50, 75, 100].map((n) => ({ value: String(n) as `${WithdrawPreset}`, label: n === 100 ? "Max" : `${n}%` }));
 
 export type WalletWithdrawView =
   | Readonly<{
@@ -65,9 +65,8 @@ export type WalletWithdrawView =
   | Readonly<{
       step: "form";
       mark: WalletCoinMark;
-      /** "Available 140.1 ". */
+      /** "Available 140.1 SUI". */
       available: string;
-      onMax: () => void;
       amount: string;
       onAmount: (text: string) => void;
       amountBad: boolean;
@@ -124,7 +123,7 @@ function FeeRow({ fee }: Readonly<{ fee: "sponsored" | "wallet" }>) {
   return (
     <div>
       <dt>Network fee</dt>
-      {fee === "sponsored" ? <dd data-g="true">Paid by Blast</dd> : <dd>Paid in SUI</dd>}
+      {fee === "sponsored" ? <dd>Paid by Blast</dd> : <dd>Paid in SUI</dd>}
     </div>
   );
 }
@@ -233,7 +232,7 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
           surface="toolbar"
           value={view.preset === null ? undefined : (String(view.preset) as `${WithdrawPreset}`)}
         /></>}
-        top={<span className="num ws-bl">{view.available}<BoardAction surface="walletLink" aria-disabled={held || undefined} onClick={view.onMax}>Max</BoardAction></span>}
+        top={<span className="num">{view.available}</span>}
         trailing={
           <KitButton aria-disabled={held || undefined} aria-label={`${view.mark.symbol}. Change coin`} className={kitSlots.walletCoin} onClick={view.onChange}>
             <Mark mark={view.mark} size={28} />

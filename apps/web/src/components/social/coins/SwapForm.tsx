@@ -695,7 +695,7 @@ export function SwapForm(props: SwapFormProps) {
   }
   return (
     <div className={styles.tradeBody} ref={scope}>
-      <SwapPair balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} receiveLabel={props.persistent ? "You get" : "Receive"} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels}
+      <SwapPair balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels}
         presets={presets} />
       {footer}
     </div>
@@ -814,8 +814,8 @@ function swapDirection(input: WalletCoinView, output: WalletCoinView, focus: str
   return { ...sideWords(action), direction: inline && action !== "trade" ? action : null };
 }
 
-function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, flipWord, receiveLabel, id, field, inCoin, outCoin, locked, onField, inputRef, onPick, panels, flip, presets }: Readonly<{
-  balancePending: boolean; inBalanceShown: boolean; outReading: boolean; payLabel: string; flipWord?: string | null; receiveLabel: string; id: string; field: TradeAmount; inCoin: WalletCoinView; outCoin: WalletCoinView; locked: boolean;
+function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, flipWord, id, field, inCoin, outCoin, locked, onField, inputRef, onPick, panels, flip, presets }: Readonly<{
+  balancePending: boolean; inBalanceShown: boolean; outReading: boolean; payLabel: string; flipWord?: string | null; id: string; field: TradeAmount; inCoin: WalletCoinView; outCoin: WalletCoinView; locked: boolean;
   onField: (next: TradeAmount) => void; inputRef: RefObject<HTMLInputElement | null>; onPick: (side: "in" | "out") => void;
   panels: ReturnType<typeof swapPanels>; flip: () => void; presets: ReactNode;
 }>) {
@@ -860,7 +860,7 @@ function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, flipWo
         </div>
         <div aria-live="polite" className={styles.amt} data-panel="">
           <div className={styles.amtTop}>
-            <span className={styles.lbl}>{receiveLabel}</span>
+            <span className={styles.lbl}>You get</span>
             <BalanceLine pending={outReading} symbol={outCoin.symbol} text={panels.outBalance} />
           </div>
           <div className={styles.amtRow}>
@@ -943,7 +943,7 @@ function SwapAction({ cta, successful, pending, onPress, sessionPending, waiting
       <Button
         aria-describedby={describedBy}
         aria-busy={busy || undefined}
-        className={successful ? styles.tradeDone : undefined}
+        className={clsx(styles.tradeButton, successful && styles.tradeDone)}
         data-trade=""
         disabled={successful || !cta.enabled}
         focusableDisabled={successful || waiting || cta.busy}
