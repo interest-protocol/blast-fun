@@ -1,9 +1,8 @@
 "use client";
 
 import clsx from "clsx";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 
-import { groupedExact } from "@blast/core/web/exact-amount.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { PRESALE_FEE_MIST, type CreateIssue } from "@blast/core/web/contracts/create.ts";
 import { paymentAmounts } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
@@ -14,17 +13,19 @@ import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 
 import { useWalletCoinBalance } from "../coins/use-wallet-coin-balance";
-import { shortfallText } from "../launch/launch-funding";
+import { HIDDEN_SHORTFALL, shortfallText } from "../launch/launch-funding";
+import { PublishingWalletStatus } from "../PublishingWalletStatus";
 import { authenticatedAction } from "../sign-in-gate";
 import { useSocialViewer } from "../SignInGate";
+import { useActiveWallet } from "../use-active-wallet";
 import { review } from "./create-navigation";
-import { createBlockedReason, publishOffLine } from "./create-review-model";
-import type { CreateState } from "./create-store";
+import { createBlockedReason, PRESALE_FEE_TEXT, publishOffLine } from "./create-review-model";
+import { createStore, type CreateState } from "./create-store";
 import { cx } from "./cx";
 import styles from "./create-panel.module.css";
 
 // The button names the fee: on a phone it is pinned over the lines that do.
-const PUBLISH = `Publish for ${groupedExact({ n: PRESALE_FEE_MIST, scale: 9 }, 2)} SUI`;
+const PUBLISH = `Publish for ${PRESALE_FEE_TEXT}`;
 
 type Props = Readonly<{ state: CreateState; issues: readonly CreateIssue[]; onPublish?: () => void }>;
 
@@ -34,7 +35,11 @@ function useFeeBalance(state: CreateState, enabled: boolean) {
   // A re-read keeps the last figure, so the button does not change back and forth.
   const held = balance.status === "loading" ? balance.lastAtoms ?? null : balance.status === "ready" ? balance.atoms : null;
   // One that could not be read stops nothing: the server checks it before any signature.
-  return { held, short: enabled && held !== null && held < PRESALE_FEE_MIST ? PRESALE_FEE_MIST - held : null };
+  return {
+    held,
+    checking: enabled && held === null && balance.status === "loading" && !balance.retrying,
+    short: enabled && held !== null && held < PRESALE_FEE_MIST ? PRESALE_FEE_MIST - held : null,
+  };
 }
 
 function Payment({ held }: Readonly<{ held: bigint | null | undefined }>) {
@@ -49,11 +54,11 @@ function Payment({ held }: Readonly<{ held: bigint | null | undefined }>) {
   );
 }
 
-/** Why Publish waits. A form with something left to fix opens it on press. */
-function Reason({ id, issues, short, children }: Readonly<{ id: string; issues: readonly CreateIssue[]; short: boolean; children: string }>) {
+/** Why Publish waits. A form with something left to fix opens it on press. The line keeps its place, so the button never moves. */
+function Reason({ id, issues, short, children }: Readonly<{ id: string; issues: readonly CreateIssue[]; short: boolean; children: ReactNode }>) {
   return (
     <div className={styles.message} data-shortfall={short ? "" : undefined} id={id} role="status">
-      {issues.length ? <KitButton icon={<AlertCircleIcon aria-hidden="true" />} onClick={() => review(issues)} variant="text" wrap>{children}</KitButton> : children}
+      {children && issues.length ? <KitButton icon={<AlertCircleIcon aria-hidden="true" />} onClick={() => review(issues)} variant="text" wrap>{children}</KitButton> : children}
     </div>
   );
 }
@@ -62,22 +67,28 @@ function Reason({ id, issues, short, children }: Readonly<{ id: string; issues: 
  * Review's end: what the presale costs, the balance that pays it, and Publish.
  * With something left to fix, Publish stays disabled and names it; a wallet
  * short of the fee gets Add funds instead. Until the presale contract is on
- * mainnet Publish is off and says why (OA-13).
+ * mainnet Publish is off and says why (OA-13). A publish already started is
+ * followed, and resumed, in its sheet.
  */
 export function CreatePublish({ state, issues, onPublish }: Props) {
   const ids = useId();
   const run = useShellActions();
   const viewer = useSocialViewer();
   const off = state.publish.available ? null : publishOffLine(state.publish.reasons);
-  const blocked = publishBlocked(state, issues, off, onPublish !== undefined);
+  const { amountsHidden } = useShellPrefs();
+  const wallet = useActiveWallet();
+  const started = state.publishLocked;
+  const blocked = !started && publishBlocked(state, issues, off, onPublish !== undefined);
   const paying = viewer.signedIn && off === null;
-  const { held, short } = useFeeBalance(state, paying);
+  const { held, checking, short } = useFeeBalance(state, paying && !started);
   const addFunds = !blocked && short !== null;
-  const action = authenticatedAction(viewer, addFunds ? "Add funds" : PUBLISH, "Sign in", blocked);
-  const reason = publishReason(state, issues, off, blocked, short);
+  const loading = viewer.sessionPending === true || (paying && !blocked && !started && (checking || wallet.isPending));
+  const action = authenticatedAction(viewer, publishLabel(started, addFunds), "Sign in", blocked || (paying && !started && !state.selfAddress));
+  const reason = publishReason(state, issues, off, blocked, short, amountsHidden);
 
   function press() {
     if (!viewer.signedIn) run("openSignIn");
+    else if (started) createStore.set({ reviewOpen: true });
     else if (addFunds) run("openDeposit");
     else if (!blocked) onPublish?.();
   }
@@ -89,13 +100,15 @@ export function CreatePublish({ state, issues, onPublish }: Props) {
         <p className={styles.gas} id={`${ids}-cost`}>The fee is not refunded. Publishing locks these terms.</p>
       </div>
       <div className={clsx(cx("cr-sticky-action"), styles.action)}>
-        {reason ? <Reason id={`${ids}-reason`} issues={off ? [] : issues} short={addFunds}>{reason}</Reason> : null}
+        <Reason id={`${ids}-reason`} issues={off ? [] : issues} short={addFunds}>
+          {reason ?? (paying && !started ? <PublishingWalletStatus identity={wallet} /> : null)}
+        </Reason>
         <KitButton
-          aria-describedby={clsx(reason && `${ids}-reason`, `${ids}-cost`)}
+          aria-describedby={`${ids}-reason ${ids}-cost`}
           block
           disabled={action.disabled}
-          loading={viewer.sessionPending === true}
-          loadingLabel="Restoring session…"
+          loading={loading}
+          loadingLabel={viewer.sessionPending ? "Restoring session…" : "Checking SUI balance…"}
           onClick={press}
           size="xl"
           variant="primary"
@@ -107,13 +120,19 @@ export function CreatePublish({ state, issues, onPublish }: Props) {
   );
 }
 
-function publishReason(state: CreateState, issues: readonly CreateIssue[], off: string | null, blocked: boolean, short: bigint | null): string | null {
+function publishLabel(started: boolean, addFunds: boolean): string {
+  if (started) return "View progress";
+  return addFunds ? "Add funds" : PUBLISH;
+}
+
+function publishReason(state: CreateState, issues: readonly CreateIssue[], off: string | null, blocked: boolean, short: bigint | null, hidden: boolean): string | null {
   if (off) return off;
   if (blocked) return createBlockedReason(state, issues);
-  return short === null ? null : shortfallText(short, 9, "SUI");
+  if (short === null) return null;
+  return hidden ? HIDDEN_SHORTFALL : shortfallText(short, 9, "SUI");
 }
 
 function publishBlocked(state: CreateState, issues: readonly CreateIssue[], off: string | null, publish: boolean): boolean {
-  const busy = state.logoPreview !== null || state.coverPreview !== null || state.allowlistUploading || state.publishLocked;
+  const busy = state.logoPreview !== null || state.coverPreview !== null || state.allowlistUploading;
   return state.phase !== "ready" || issues.length > 0 || off !== null || !publish || busy;
 }

@@ -11,6 +11,9 @@ export function shortfallText(atoms: bigint, decimals: number, symbol: string) {
   return `Add ${roundedShortfall(atoms, decimals)} ${symbol} to continue.`;
 }
 
+/** The same line while balances are hidden: next to a known cost, the missing amount would give the balance away. */
+export const HIDDEN_SHORTFALL = "Add funds to continue.";
+
 /** The address belongs to the signer that attempted this step. */
 export class LaunchFundingError extends PublicError {
   readonly deposit: Readonly<{ address: string; title: string; quoted: boolean }>;

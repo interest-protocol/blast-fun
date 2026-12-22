@@ -1,13 +1,17 @@
 import { quoteDisplaySymbol } from "./quote-coins";
-import type { CreateBuyerVesting, CreateDraft, CreateIssue, CreatePublishBlocker } from "@blast/core/web/contracts/create.ts";
+import { PRESALE_FEE_MIST, type CreateBuyerVesting, type CreateDraft, type CreateIssue, type CreatePublishBlocker } from "@blast/core/web/contracts/create.ts";
 import { VESTING_UNIT_LABEL } from "@blast/core/web/contracts/vesting.ts";
 import { draftQuote, draftTerms, pctText } from "@blast/core/modules/social/create/model.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
+import { groupedExact } from "@blast/core/web/exact-amount.ts";
 import { fieldNumber, ppmPct, utc } from "@blast/core/web/format.ts";
 
 import { draftMoney, draftShort, draftTarget, premiumText } from "./create-money";
 import { walletLabel } from "./create-field-model";
 import type { CreateState } from "./create-store";
+
+/** "10 SUI": what creating a presale costs. */
+export const PRESALE_FEE_TEXT = `${groupedExact({ n: PRESALE_FEE_MIST, scale: 9 }, 2)} SUI`;
 
 /**
  * R3-25: the review's `Links` rows (the design's `crLinkList`): each valid

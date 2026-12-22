@@ -224,7 +224,7 @@ export function CrSwitch({ label, checked, onChange, disabled, controls, path, d
   return <ButtonBase disabled={disabled} data-f={path} aria-describedby={describedBy} aria-controls={controls} aria-checked={checked} aria-label={label} className={cx(createSlots.toggle)} onClick={() => onChange(!checked)} role="switch" />;
 }
 
-export type CoinMarkSize = "s112" | "s72" | "s56" | "s50" | "s46" | "s44" | "";
+export type CoinMarkSize = "s112" | "s72" | "s56" | "s44" | "";
 
 /**
  * The coin's mark (the design's `crMark`): the logo; else a gradient tile

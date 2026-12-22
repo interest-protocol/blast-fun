@@ -51,6 +51,8 @@ export const SOCIAL_ERRORS = {
   creator_x_not_found: { status: 422, retryAfter: false },
   creator_x_unavailable: { status: 503, retryAfter: true },
   logo_upload_unavailable: { status: 503, retryAfter: true },
+  // Sui would reject the transaction, which is not an outage either.
+  dry_run_failed: { status: 422, retryAfter: false },
   // Launch publishing, paid by the creator (owner ruling 2026-12-05): the
   // creating wallet holds too little SUI for the network fee, or too little of
   // the first buy's coin. Neither is an outage, so neither answers 503.
@@ -182,6 +184,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   creator_x_not_found: "We couldn’t find that X account. Check the handle and try again.",
   creator_x_unavailable: "Assigning fees to X is temporarily unavailable. Try again shortly.",
   logo_upload_unavailable: "Logo uploads are not available right now.",
+  dry_run_failed: "This transaction would fail on Sui. Nothing was signed.",
   insufficient_gas: "Add SUI to this wallet to cover the network fee, then retry.",
   insufficient_first_buy: "This wallet holds less than your first buy. Lower it or add funds, then launch again.",
   blast_wallet_missing: "Your Blast wallet is not set up yet.",

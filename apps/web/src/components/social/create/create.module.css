@@ -161,8 +161,6 @@
 :global([data-blast-ui]) .mk > svg { width: 100%; height: 100%; display: block; border-radius: inherit; }
 :global([data-blast-ui]) .mk > img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: inherit; }
 :global([data-blast-ui]) .mk.s44 { width: 2.75rem; height: 2.75rem; border-radius: var(--r-sm); }
-:global([data-blast-ui]) .mk.s46 { width: 2.875rem; height: 2.875rem; border-radius: var(--r-sm); }
-:global([data-blast-ui]) .mk.s50 { width: 3.125rem; height: 3.125rem; border-radius: 0.9375rem; }
 :global([data-blast-ui]) .mk.s56 { width: 3.5rem; height: 3.5rem; border-radius: 1.0625rem; }
 :global([data-blast-ui]) .mk.s72 { width: 4.5rem; height: 4.5rem; border-radius: var(--r-md); }
 :global([data-blast-ui]) .mk.s112 { width: 7rem; height: 7rem; border-radius: inherit; }

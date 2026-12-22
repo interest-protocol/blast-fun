@@ -19,7 +19,7 @@ export function Readiness({ issues, state }: Readonly<{ issues: readonly CreateI
   const todo = loading ? [] : checklistOf(issues).filter(({ open }) => open.length);
   return (
     <div className={cx("cr-ready")}>
-      <span className={todo.length ? undefined : "sr-only"} role="status">{todo.length ? "Complete required fields" : loading ? null : "Ready to publish"}</span>
+      <span className={todo.length ? undefined : "sr-only"} role="status">{todo.length ? "Complete required fields" : loading ? null : "Nothing left to fix"}</span>
       {todo.length ? <ul aria-label="Before publishing" className={cx("cr-checks")}>
         {todo.map(({ section, label, open }) => (
           <li className={cx("todo")} key={section}>

@@ -48,6 +48,7 @@ import { LaunchRefundNotice } from "./LaunchRecoveryNotice";
 import { useQuoteUsd } from "../prices/use-quote-usd";
 import { Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
+import { HIDDEN_SHORTFALL } from "./launch-funding";
 import { launchFieldsLocked, launchFirstBuyLocked, visibleIssues, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
 import { launchBlockedReason } from "./launch-review-model";
 import { paymentAmounts, paymentNumber, requiredBalance, valuation } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
@@ -515,8 +516,10 @@ function PaymentAction({ form, payment }: Readonly<{ form: Form; payment: Launch
   const { state, issues } = form;
   const id = useId();
   const run = useShellActions();
-  const message = state.publishedLaunchId ? null : paymentMessage(state, payment);
+  const { amountsHidden } = useShellPrefs();
   const { locked, fund, retry, loading, label, disabled } = paymentAction(state, payment);
+  const need = fund && amountsHidden ? HIDDEN_SHORTFALL : paymentMessage(state, payment);
+  const message = state.publishedLaunchId ? null : need;
   return (
     <div className={styles.finish}>
       <LaunchRefundNotice state={state} />

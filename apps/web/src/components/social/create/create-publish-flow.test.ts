@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { bcs } from "@mysten/sui/bcs";
 import { TransactionError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
-import { Inputs, Transaction } from "@mysten/sui/transactions";
+import { Inputs, Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { deriveObjectID, fromBase64, toBase64 } from "@mysten/sui/utils";
 
 import { EMPTY_SALE_METADATA } from "@blast/core/modules/social/contracts/sales.ts";
@@ -230,7 +230,9 @@ function fixture(context: TestContext) {
     },
     expired: (step: number) => { expiredAt = step; },
     lose: (step: number) => { lostAt = step; },
-    move: (...coins: string[]) => { for (const coin of coins) versions[coin] = "9"; },
+    move: (coins: readonly string[], version = "9") => { for (const coin of coins) versions[coin] = version; },
+    confirmed,
+    saved: () => JSON.parse([...stored.values()][0]!) as { transactions: Record<string, { bytes: string; digest: string } | undefined>; replaced?: Record<string, string[]> },
     buildFail: (error: Error | undefined) => { buildError = error; },
     omitSponsor: () => { omitSponsorship = true; },
     changeBytes: () => {
@@ -518,20 +520,66 @@ test("a signed step whose fee coin was spent elsewhere asks for a new plan", asy
   const flow = fixture(context);
   flow.lose(3);
   await assert.rejects(publishPresale(flow.input), /could not confirm/);
-  flow.move(FEE_COIN);
+  const dead = flow.saved().transactions.create_presale!;
+  flow.move([FEE_COIN]);
+  flow.lose(3);
+  await assert.rejects(publishPresale(flow.input), /could not confirm/);
+  assert.equal(flow.requested.length, 4, "the spent coin needs a plan of its own");
+  const { transactions: { create_presale: fresh }, replaced } = flow.saved();
+  assert.notEqual(fresh!.digest, dead.digest);
+  assert.ok(TransactionDataBuilder.fromBytes(fromBase64(fresh!.bytes)).inputs.some((held) => held.Object?.ImmOrOwnedObject?.version === "9"));
+  assert.deepEqual(replaced, { create_presale: [dead.digest] });
   assert.equal(await publishPresale(flow.input), address("5a1e"));
-  assert.deepEqual(flow.signed, [1, 2, 3, 3], "the dead transaction is signed again with the new coin");
+  assert.equal(flow.requested.length, 4);
   assert.deepEqual(flow.executed, [1, 2, 3]);
 });
 
+test("a creation that ran where this node could not see it is found again, never paid for twice", async (context) => {
+  const flow = fixture(context);
+  flow.timeout(3);
+  await assert.rejects(publishPresale(flow.input), /could not confirm/);
+  // A node that has not seen the creation shows the fee's coin spent and the rest in place; the cap is gone, so a new plan is refused.
+  const behind = context.mock.method(flow.input.client.core, "getTransaction", async ({ digest }: { digest: string }) => {
+    if (digest === flow.saved().transactions.publish_coin!.digest) return flow.confirmed.get(digest);
+    throw new TransactionError("notFound", digest);
+  });
+  flow.registerExternally();
+  flow.move([FEE_COIN]);
+  const { fetch } = flow.input.api;
+  flow.input.api.fetch = async () => Response.json({ error: { code: "dry_run_failed" } }, { status: 422 });
+  await assert.rejects(publishPresale(flow.input), /Publishing was refused/);
+  behind.mock.restore();
+  flow.input.api.fetch = fetch;
+  assert.equal(await publishPresale(flow.input), address("5a1e"));
+  assert.deepEqual(flow.signed, [1, 2, 3]);
+  assert.deepEqual(flow.executed, [1, 2, 3]);
+});
+
+test("a draft another browser already made a presale from is recorded, not published again", async (context) => {
+  const flow = fixture(context);
+  const { fetch } = flow.input.api;
+  let presale: string | null = null;
+  const recorded: string[] = [];
+  flow.input.api.fetch = async (url, init) => {
+    if (!new URL(String(url), "https://blast.test").pathname.endsWith("/published")) return Response.json({ error: { code: "draft_published", presale_id: presale } }, { status: 409 });
+    recorded.push(JSON.parse(String(init?.body)).presale_id);
+    return fetch(url, init);
+  };
+  await assert.rejects(publishPresale(flow.input), /already on-chain\. Retry in a minute/);
+  presale = address("5a1e");
+  assert.equal(await publishPresale(flow.input), presale);
+  assert.deepEqual(recorded, [presale]);
+  assert.deepEqual(flow.signed, []);
+});
+
 test("a signed step that may still run is sent again, never paid twice", async (context) => {
-  // Nothing moved: it never ran. Everything moved: it may have run where this node cannot see it yet.
-  for (const moved of [[], [FEE_COIN, GAS_COIN]]) {
+  // Nothing moved: it never ran. Everything moved: it may have run where this node cannot see it yet. An older coin: this node is behind.
+  for (const { moved, version } of [{ moved: [] }, { moved: [FEE_COIN, GAS_COIN] }, { moved: [FEE_COIN], version: "5" }]) {
     const flow = fixture(context);
     flow.lose(3);
     await assert.rejects(publishPresale(flow.input), /could not confirm/);
     const saved = [...flow.stored.values()];
-    flow.move(...moved);
+    flow.move(moved, version);
     flow.lose(3);
     await assert.rejects(publishPresale(flow.input), /could not confirm/);
     assert.deepEqual([...flow.stored.values()], saved);

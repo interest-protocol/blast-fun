@@ -8,7 +8,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_START_MAX_AHEAD_MS, CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { utc } from "@blast/core/lib/format.ts";
-import type { SocialMeAccount } from "@blast/core/modules/social/contracts/me.ts";
 import { blankDraft, CREATE_DEFAULT_FEE_POLICY } from "@blast/core/modules/social/create/model.ts";
 
 import { SocialViewerProvider } from "../SignInGate";
@@ -21,7 +20,6 @@ import { QuotePicker } from "./QuoteSheet";
 
 import { createBlockedReason, publishOffLine, reviewGroups, reviewLinks } from "./create-review-model";
 
-import { selfAddressOf } from "./create-screen-model";
 import { readStepHash, stepOf } from "./create-steps";
 import { CreateView } from "./CreateView";
 import { CreateLoading } from "./CreateLoading";
@@ -302,7 +300,7 @@ test("the figures sit on top of Raise, what is left sits above Details' buttons,
   ]);
   assert.doesNotMatch(view(ready({ phase: "loading", step: "details" })), /Before publishing|Ready to publish/, "an empty draft's to-do list never flashes while the draft loads");
   assert.deepEqual(issuesOf(ready({ draft: filledSample() })), []);
-  assert.match(view(ready({ draft: filledSample(), step: "details" })), /<span class="sr-only" role="status">Ready to publish<\/span>/);
+  assert.match(view(ready({ draft: filledSample(), step: "details" })), /<span class="sr-only" role="status">Nothing left to fix<\/span>/);
   const review = publishing(ready({ draft: filledSample(), publish: { available: true } }));
   assert.match(words(review), /Network fees Paid by Blast Presale fee 10 SUI Available balance .*The fee is not refunded\. Publishing locks these terms\. .*Publish for 10 SUI/);
   // An allowlist just read in the browser (no root yet) counts for the form; the chain's checks wait for the server's summary.
@@ -413,16 +411,6 @@ test("Raise's Opens: a scheduled start shows in the field, its help, the close a
   assert.equal(rows(start)["Opens"], `${utc(start)} · ${draft.days} days`);
   assert.equal(rows(start)["Closes"], utc(start + draft.days * DAY));
 });
-
-test("UI-20: the creator's own fee row shows the Blast wallet, else Slush, else any linked wallet", () => {
-  const account = (wallets: SocialMeAccount["wallets"]) => ({ wallets }) as SocialMeAccount;
-  assert.equal(selfAddressOf(account([{ address: addr("e1"), kind: "external", linked_at_ms: 1 }, { address: addr("51"), kind: "slush", linked_at_ms: 2 }])), addr("51"));
-  assert.equal(selfAddressOf(account([{ address: addr("51"), kind: "slush", linked_at_ms: 2 }, { address: addr("b1"), kind: "embedded", linked_at_ms: 3 }])), addr("b1"));
-  assert.equal(selfAddressOf(account([])), null);
-  assert.equal(selfAddressOf(null), null);
-  assert.ok(blankDraft().fee_recipients[0]!.self);
-});
-
 
 test("Publish is disabled for incomplete drafts and says why once; a complete one can publish with no checkbox", () => {
   const open = { publish: { available: true } as const };

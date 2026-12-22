@@ -8,13 +8,12 @@ import { normalizeStructTag, toBase64 } from "@mysten/sui/utils";
 import { match } from "ts-pattern";
 import { z } from "zod";
 
-import { groupedExact } from "@blast/core/web/exact-amount.ts";
 import { presaleAbortMessage, presaleExecutionMessage } from "@blast/core/modules/presale/abort-messages.ts";
-import { CREATE_PUBLISH_BLOCKERS, PRESALE_FEE_MIST, savedPublishPackageSchema, type CreatePublishStep } from "@blast/core/web/contracts/create.ts";
+import { CREATE_PUBLISH_BLOCKERS, savedPublishPackageSchema, type CreatePublishStep } from "@blast/core/web/contracts/create.ts";
 import { readSponsoredBytes } from "#web/lib/sui-signing.ts";
 import { cannotRun, findPublishedCurrency, findTransaction, readPublishProgress, savedTransactionFields, sendPublishTransaction, type ConfirmedTransaction, type PublishSigner, type TransactionResult } from "#web/components/social/publish-transaction.ts";
 import { recordPublished, requestPublish, type CreateApiOptions } from "./create-client.ts";
-import { publishOffLine } from "./create-review-model.ts";
+import { PRESALE_FEE_TEXT, publishOffLine } from "./create-review-model.ts";
 import { isEmptyPublishCheckpoint, publishStorageKey } from "./create-publish-storage.ts";
 
 type PublishStep = CreatePublishStep["kind"];
@@ -31,6 +30,8 @@ const checkpointSchema = z.strictObject({
     register_currency: savedTransactionSchema.optional(),
     create_presale: savedTransactionSchema.optional(),
   }),
+  /** Digests of signed steps a new plan replaced. One may still turn out to have run. */
+  replaced: z.partialRecord(z.enum(["publish_coin", "register_currency", "create_presale"]), z.array(z.string())).optional(),
 });
 type SavedTransaction = z.infer<typeof savedTransactionSchema>;
 type PublishCheckpoint = z.infer<typeof checkpointSchema>;
@@ -49,28 +50,21 @@ type PublishInput = Readonly<{
   onConfirmed?(step: PublishStep, digest: string): void;
 }>;
 
+/** The draft's presale was already created, from a browser that never recorded it. */
+class PresaleExists extends Error {
+  readonly presaleId: string;
+  constructor(presaleId: string) {
+    super("This draft already has a presale.");
+    this.presaleId = presaleId;
+  }
+}
+
 /** Each transaction is saved before broadcasting; retries reuse its digest. */
 export async function publishPresale(input: PublishInput): Promise<string> {
-  const checkpoint = loadPublishProgress(input);
-  const publication = await confirmPublishStep(input, checkpoint, "publish_coin");
-  const core = checkpoint.transactions.publish_coin?.presale_package?.core_original_package_id;
-  if (!core) throw new PublicError("This coin belongs to an earlier deployment.");
-  const coin = readPresaleCoinPublication(publication, { core: { originalPackageId: core } });
-  if (coin.sealedTreasuryCap.owner !== input.creator) throw new PublicError("The publication did not deliver the sealed treasury cap to your wallet.");
-
-  const currency = await ensureCurrencyRegistration(input, checkpoint, coin);
-  const { objectId, version, digest } = coin.sealedTreasuryCap;
-
-  const presale = await confirmPublishStep(input, checkpoint, "create_presale", {
-    coin_type: coin.saleTokenType,
-    sealed_treasury_cap: { object_id: objectId, version, digest },
-    currency,
+  const presaleId = await createPresale(input).catch((error: unknown) => {
+    if (error instanceof PresaleExists) return error.presaleId;
+    throw error;
   });
-  const originalPackageId = checkpoint.transactions.create_presale?.presale_package?.original_package_id;
-  const presaleType = `${originalPackageId}::blast_presale::Presale<${coin.saleTokenType},`;
-  const presaleId = requireCreatedObject(presale, (type) =>
-    normalizeStructTag(type).startsWith(presaleType),
-  );
 
   input.api.signal?.throwIfAborted();
   input.progress("4 of 4 · Finalizing coin");
@@ -87,6 +81,28 @@ export async function publishPresale(input: PublishInput): Promise<string> {
     // Publication is already recorded; storage cleanup cannot undo it.
   }
   return presaleId;
+}
+
+/** The three signed steps, up to the presale's id. */
+async function createPresale(input: PublishInput): Promise<string> {
+  const checkpoint = loadPublishProgress(input);
+  const publication = await confirmPublishStep(input, checkpoint, "publish_coin");
+  const core = checkpoint.transactions.publish_coin?.presale_package?.core_original_package_id;
+  if (!core) throw new PublicError("This coin belongs to an earlier deployment.");
+  const coin = readPresaleCoinPublication(publication, { core: { originalPackageId: core } });
+  if (coin.sealedTreasuryCap.owner !== input.creator) throw new PublicError("The publication did not deliver the sealed treasury cap to your wallet.");
+
+  const currency = await ensureCurrencyRegistration(input, checkpoint, coin);
+  const { objectId, version, digest } = coin.sealedTreasuryCap;
+
+  const presale = await confirmPublishStep(input, checkpoint, "create_presale", {
+    coin_type: coin.saleTokenType,
+    sealed_treasury_cap: { object_id: objectId, version, digest },
+    currency,
+  });
+  const identity = checkpoint.transactions.create_presale?.presale_package ?? checkpoint.transactions.publish_coin?.presale_package;
+  const presaleType = `${identity?.original_package_id}::blast_presale::Presale<${coin.saleTokenType},`;
+  return requireCreatedObject(presale, (type) => normalizeStructTag(type).startsWith(presaleType));
 }
 
 async function ensureCurrencyRegistration(
@@ -127,15 +143,11 @@ async function confirmPublishStep(
   input.api.signal?.throwIfAborted();
   input.progress(stepLabel(step));
 
-  let saved = checkpoint.transactions[step];
-  const existing = saved ? await findTransaction(input.client, saved.digest) : null;
+  const existing = await findStep(input.client, checkpoint, step);
+  const saved = checkpoint.transactions[step];
   // The fee's coin was spent elsewhere before this step reached Sui: ask for a fresh plan instead of sending dead bytes again.
-  if (saved && !existing && await cannotRun(input.client, saved)) {
-    delete checkpoint.transactions[step];
-    savePublishProgress(input, checkpoint);
-    saved = undefined;
-  }
-  const result = existing ?? (await signAndSubmit(input, checkpoint, step, saved, coin));
+  if (saved && !existing && await cannotRun(input.client, saved)) replaceStep(input, checkpoint, step);
+  const result = existing ?? (await signAndSubmit(input, checkpoint, step, checkpoint.transactions[step], coin));
 
   return match(result)
     .with({ $kind: "Transaction" }, ({ Transaction: transaction }) => {
@@ -151,6 +163,27 @@ async function confirmPublishStep(
       );
     })
     .exhaustive();
+}
+
+/** The step's transaction on Sui: the saved one, or one a new plan replaced that ran after all. */
+async function findStep(client: ClientWithCoreApi, checkpoint: PublishCheckpoint, step: PublishStep): Promise<TransactionResult | null> {
+  const saved = checkpoint.transactions[step];
+  const found = saved ? await findTransaction(client, saved.digest) : null;
+  if (found) return found;
+  for (const digest of checkpoint.replaced?.[step] ?? []) {
+    const earlier = await findTransaction(client, digest);
+    if (earlier?.$kind === "Transaction") return earlier;
+  }
+  return null;
+}
+
+/** Sets a signed step aside for a new plan. Its digest stays until the presale is recorded. */
+function replaceStep(input: PublishInput, checkpoint: PublishCheckpoint, step: PublishStep): void {
+  const saved = checkpoint.transactions[step];
+  if (!saved) return;
+  checkpoint.replaced = { ...checkpoint.replaced, [step]: [...(checkpoint.replaced?.[step] ?? []), saved.digest] };
+  delete checkpoint.transactions[step];
+  savePublishProgress(input, checkpoint);
 }
 
 async function signAndSubmit(
@@ -172,10 +205,7 @@ async function signAndSubmit(
       checkpoint.transactions[step] = prepared;
       savePublishProgress(input, checkpoint);
     },
-    drop: () => {
-      delete checkpoint.transactions[step];
-      savePublishProgress(input, checkpoint);
-    },
+    drop: () => replaceStep(input, checkpoint, step),
   });
 }
 
@@ -218,6 +248,7 @@ async function prepareTransaction(
       throw new PublicError("The server returned an invalid publish plan.", { code: "invalid_response", requestId });
     })
     .with({ status: "refused" }, ({ code, error, requestId }) => {
+      if (code === "draft_published" && typeof error.presale_id === "string") throw new PresaleExists(error.presale_id);
       throw new PublicError(publishRefusal(code, error), { code, requestId, reason: error.reason });
     })
     .with({ status: "error" }, ({ requestId, code, httpStatus }) => {
@@ -260,8 +291,10 @@ function publishRefusal(code: string, error: Readonly<Record<string, unknown>>):
     case "publish_unavailable":
       return publishOffLine(CREATE_PUBLISH_BLOCKERS.filter((reason) => Array.isArray(error.reasons) && error.reasons.includes(reason)), false);
     case "insufficient_balance":
-      return `Your wallet needs ${groupedExact({ n: PRESALE_FEE_MIST, scale: 9 }, 2)} SUI for the presale fee. Add SUI, then retry.`;
+      return `Your wallet needs ${PRESALE_FEE_TEXT} for the presale fee. Add SUI, then retry.`;
     case "draft_published":
+      // Created, but not in our index yet: the next try finds it and records it.
+      if (error.presale_id === null) return "This draft’s presale is already on-chain. Retry in a minute to finish it.";
       return "This presale is already published. Return to Create to start a new one.";
     case "rate_limited":
     case "budget_exceeded":
