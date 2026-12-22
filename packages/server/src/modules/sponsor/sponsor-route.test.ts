@@ -817,6 +817,16 @@ test("UI-14 withdraw: the sponsor pays after the daily budgets are exhausted", a
   assert.equal(row.presaleId, null);
 });
 
+test("the public route refuses a payment only the server may build, in the body it accepts as a withdrawal", async () => {
+  const h = harness();
+  const body = { sender: SENDER, transaction_kind_bytes: await withdrawKind() };
+  for (const intent of ["trade", "bridge_out", "promote", "coin_name"]) {
+    await assertError(await h.route(post({ ...body, intent }), testClient()), "invalid_request");
+  }
+  assert.equal(h.reservations.rows.length, 0);
+  assert.equal((await h.route(post({ ...body, intent: "withdraw" }), testClient())).status, 200);
+});
+
 test("UI-14 withdraw: a presale_id, another sender, or a kind beyond a coin transfer is refused", async () => {
   const h = harness();
   const encodedKind = await withdrawKind();

@@ -1,4 +1,3 @@
-import { testClient } from "../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -15,18 +14,14 @@ import { createPresaleDeploymentGate } from "@blast/core/modules/presale/deploym
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { kindOf, OTHER_WALLET } from "../../../../core/test/fixtures/modules/sponsor/fixtures.ts";
 import {
-  assertError,
   CAP,
   CLOCK,
   DID,
   fixtureChain,
-  harness,
   identity,
   MemoryLimiter,
   memoryReservations,
-  post,
   SPONSOR,
-  sponsorBody,
 } from "../../../test/fixtures/modules/sponsor/route-fixtures.ts";
 import { createSponsorService } from "./service.ts";
 import { expireUnsubmittedCreation, KeyedSponsorRefusal, type SponsorReservationState } from "./reservations.ts";
@@ -114,13 +109,6 @@ test("a bridge transfer the bridge route did not build is never sponsored", asyn
   const s = service();
   await assert.rejects(s.sponsor.sponsor(await bridgeRequest("77777777-7777-4777-8777-777777777777")), refusedAs("target_not_allowed"));
   assert.equal(s.reservations.rows.length, 0);
-
-  const h = harness();
-  await assertError(
-    await h.route(post(await sponsorBody({ intent: "bridge_out", presale_id: null })), testClient()),
-    "invalid_request",
-  );
-  assert.equal(h.reservations.reserved().length, 0);
 });
 
 test("a durable reservation id atomically retains bytes and replays without another reservation or budget count", async (t) => {
