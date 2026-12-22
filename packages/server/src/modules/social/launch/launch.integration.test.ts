@@ -2853,7 +2853,7 @@ test("every digest a draft lets go of while it may still land is recorded by the
       request(KAI.did, path(draftId, "/publish"), { method: "POST", json: { version, step, creator: KAI.wallet, ...(step === "create_launch" ? { coin: CREATION_COIN } : {}) } }), testClient()));
     const save = async (version: number, first_buy: number) => ok<LaunchDraftResponse>(await routes.draft.PUT(
       request(KAI.did, path(id), { method: "PUT", json: { version, draft: named({ first_buy }) } }), testClient()));
-    const figures = (first_buy: number) => ({ first_buy, quote_type: CREATE_SUI_QUOTE_TYPE, routed: false });
+    const figures = (first_buy: number) => ({ first_buy, quote_type: CREATE_SUI_QUOTE_TYPE, routed: false, venue: "bluefin", pool_fee: 10_000 });
 
     // A wallet-fee creation dropped by a first-buy change may still land: open, read again in a minute.
     await publish(id, draft.version, "publish_coin");
@@ -3449,7 +3449,7 @@ test("a replaced sponsored step keeps the reservation that paid for it", { skip 
   }));
 
 test("a coin published for Cetus launches on Bluefin while Cetus is closed, and its Cetus creation is replaced once", { skip }, () =>
-  withDatabase(async ({ admin, routes: make, png }) => {
+  withDatabase(async ({ admin, web, routes: make, png }) => {
     let cetus: LaunchRules["cetus_tiers"] = RULES.cetus_tiers;
     let status: "pending" | "confirmed" = "pending";
     let revocable = false;
@@ -3551,6 +3551,18 @@ test("a coin published for Cetus launches on Bluefin while Cetus is closed, and 
     assert.deepEqual(await pool(wide.id), ["bluefin", 20_000]);
     await admin.query("UPDATE social_launch_drafts SET coin_type = $2, published_launch_id = $3, published_at = now() WHERE draft_id = $1", [landed.id, COIN, OBJECT("1a")]);
     assert.deepEqual(await pool(landed.id), ["cetus", 10_000]);
+
+    // A Cetus creation that landed unseen just before the move is the launch: the draft shows its pool again.
+    // The test deployment admits one fee on both venues, so the one the move changed is written here.
+    status = "pending";
+    const unseen = await published(0x2a7);
+    cetus = {};
+    assert.deepEqual(venueOf(await publish(unseen.id, unseen.version, "create_launch")), ["bluefin"]);
+    await admin.query("UPDATE social_launch_drafts SET body = jsonb_set(body, '{pool_fee}', '20000') WHERE draft_id = $1", [unseen.id]);
+    await admin.query("UPDATE social_launch_superseded_plans SET next_check_at = now() WHERE digest = $1", [unseen.digest]);
+    const launchedOnCetus = { coin_type: COIN, launch_id: OBJECT("1b"), ticket_id: null };
+    await sweepSupersededPlans(webWrites(web), async ({ digest }) => digest === unseen.digest ? { status: "landed", landed: launchedOnCetus } : { status: "not_found" }, THIS_DEPLOYMENT);
+    assert.deepEqual([(await read(unseen.id)).published_launch_id, ...await pool(unseen.id)], [OBJECT("1b"), "cetus", 10_000]);
   }));
 
 test("a launch that needs its creation digest never leaves an open creation behind", { skip }, () =>

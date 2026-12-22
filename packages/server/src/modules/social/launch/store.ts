@@ -789,7 +789,7 @@ export async function pruneSupersededPlans(social: ModuleTransaction<"social">, 
   await social.write(SUPERSEDED, PRUNE_SQL, [draftId, step]);
 }
 
-/** The figures a superseded `create_launch` is remembered by: the first buy it would have made, in which quote, and whether it swapped. */
+/** The figures a superseded `create_launch` is remembered by: the first buy it would have made, in which quote, whether it swapped, and the pool it graduates to. */
 export function creationFigures(body: unknown, saved: LaunchStepPlan, firstBuy?: number): Readonly<Record<string, string | number | boolean | null>> {
   const stored = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
   const amount = firstBuy ?? stored.first_buy;
@@ -797,6 +797,8 @@ export function creationFigures(body: unknown, saved: LaunchStepPlan, firstBuy?:
     first_buy: typeof amount === "number" || typeof amount === "string" ? amount : null,
     quote_type: typeof stored.quote_type === "string" ? stored.quote_type : null,
     routed: saved.routeExpiresAtMs !== undefined,
+    venue: typeof stored.venue === "string" ? stored.venue : null,
+    pool_fee: typeof stored.pool_fee === "number" ? stored.pool_fee : null,
   };
 }
 
@@ -1033,8 +1035,8 @@ const UNABANDON_SQL = `UPDATE ${TABLE} SET abandoned_at = NULL, coin_type = $3, 
     AND NOT EXISTS (SELECT 1 FROM ${TABLE} held WHERE held.coin_type = $3 AND held.draft_id <> $1)
   RETURNING ${COLUMNS}`;
 
-/** Owner ruling 8: an adopted launch's draft shows the first buy that executed, not the later change that never did. */
-const RESTORE_FIRST_BUY_SQL = `UPDATE ${TABLE} SET body = jsonb_set(body, '{first_buy}', $3::jsonb), updated_at = clock_timestamp()
+/** Owner ruling 8: an adopted launch's draft shows what executed, not the later change that never did. */
+const RESTORE_CREATION_SQL = `UPDATE ${TABLE} SET body = body || $3::jsonb, updated_at = clock_timestamp()
   WHERE draft_id = $1 AND account_id = $2 RETURNING ${COLUMNS}`;
 
 const safeCoinType = (coinType: string | null): string | null => {
@@ -1137,25 +1139,32 @@ async function attach(social: ModuleTransaction<"social">, decision: "launch" | 
   return draft;
 }
 
+/** What an executed creation was built with and its draft now holds otherwise: the first buy, and the pool when the draft moved venue after it (`setLaunchPool`). */
+function executedChanges(figures: AdoptableRow["figures"], body: Record<string, unknown>): Readonly<{ first_buy?: number; venue?: string; pool_fee?: number }> {
+  const executed = finiteAmount(figures?.first_buy);
+  const { venue, pool_fee } = figures ?? {};
+  const pool = typeof venue === "string" && typeof pool_fee === "number" && (venue !== body.venue || pool_fee !== body.pool_fee) ? { venue, pool_fee } : {};
+  return executed !== null && executed !== finiteAmount(body.first_buy) ? { first_buy: executed, ...pool } : pool;
+}
+
 /**
  * Marks a creation adopted on a draft already recorded as its launch, restores
- * the first buy it executed when the draft now holds another (owner ruling 8,
- * keeping the draft's in `landed.requested_first_buy`), and voids the draft's
+ * the first buy and pool it executed when the draft now holds others (owner
+ * ruling 8, keeping the draft's first buy in `landed.requested_first_buy`), and voids the draft's
  * other open creations. Why this digest was replaced does not matter: the
  * amount may have changed after it. `reads` is what the caller's node answered
  * for the others. Answers the draft as it now reads.
  */
 async function adoptCreation(social: ModuleTransaction<"social">, current: RawRow, history: AdoptableRow, landed: LandedPlan, reads: CreationReads = new Map()): Promise<RawRow> {
-  const executed = finiteAmount(history.figures?.first_buy);
   const body = (typeof current.body === "object" && current.body !== null ? current.body : {}) as Record<string, unknown>;
   const requested = finiteAmount(body.first_buy);
-  const restored = executed !== null && executed !== requested;
+  const changes = executedChanges(history.figures, body);
   let row = current;
-  if (restored) {
-    const { rows } = await social.write<RawRow>(TABLE, RESTORE_FIRST_BUY_SQL, [history.draft_id, history.account_id, JSON.stringify(executed)]);
+  if (Object.keys(changes).length > 0) {
+    const { rows } = await social.write<RawRow>(TABLE, RESTORE_CREATION_SQL, [history.draft_id, history.account_id, JSON.stringify(changes)]);
     row = rows[0] ?? row;
   }
-  await markAdopted(social, history.digest, restored && requested !== null ? { ...landed, requested_first_buy: requested } : landed);
+  await markAdopted(social, history.digest, changes.first_buy !== undefined && requested !== null ? { ...landed, requested_first_buy: requested } : landed);
   await voidOpenCreations(social, history.draft_id, history.account_id, history.digest, reads);
   return row;
 }
