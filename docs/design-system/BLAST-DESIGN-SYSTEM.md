@@ -151,8 +151,8 @@ where it stands now.
 
 - **Material.**
   - One surface system for every palette: ground, card, ink and muted. A new
-    visitor gets Blast Original (`#000`, `#0f0f0f`, `#fff`, `#a0a0a0`). Daylight
-    (`#eff2f8`, `#fff`, `#192035`, `#565f74`) is the first light one, and the Theme
+    visitor gets Blast Original (`#000`, `#0f0f0f`, `#fff`, `#a0a0a0`). Sui Coins
+    (`#f8f9fd`, `#fff`, `#1b1b1f`, `#5e5e62`), our first website, is the first light one (Jose, 2026-12-22), and the Theme
     picker offers the rest (`HOME_PALETTES`).
   - **Fade cards** are the default for content on the page (2026-12-12).
     The heading and body share one surface with a soft highlight at the top.
@@ -199,12 +199,15 @@ where it stands now.
   - One primary action, in one flat fill: `--action-fill` with `--on-action`
     text (Jose, 2026-11-14: no gradient). It is the palette's accent: Blast
     pink `#c11665` in Blast Original and
-    blue `#3b55c6` in Daylight. "Pink" in these rules means that accent.
+    blue `#0053db` in Sui Coins. "Pink" in these rules means that accent.
   - Every page root names its palette in `data-applied-palette`, from the
     server's first byte. A root without one shows colours no trader has:
     `theme-roots.test.ts` fails. `/dev/ui` draws Blast Original for dark and
-    Daylight for light.
+    Sui Coins for light.
   - Selection is a neutral thumb or fill.
+  - Never write a palette's accent as a number, see-through ones included: mix
+    it from the token. On a coin's picture or dark glass use the `--on-art-*`
+    colours, because a light theme's own are too deep there.
   - The desktop rail uses the accent for its active icon. The helmet, Launch plus
     and Home’s active tab underline carry the brand accent. Account verification
     uses the ink check. The deployer badge uses a mini pink Blast helmet beside
@@ -476,6 +479,8 @@ hand-rolls them.
 - **Segmented controls** use `Seg` for one choice and `SegTabs` for panels.
   Keep `SegmentedLinks` for URL navigation and `Segmented` for existing content-sized rows.
   - All share the opaque `--seg-track` surface, a single 1px `--seg-edge` and a solid `--thumb` selection. Keep a distinct keyboard focus ring.
+  - A palette mixes `--thumb` from its own `--track`, and the two stay at least 1.2:1 apart. A count on the chosen option is `--ink-2`; `--muted` is too pale there.
+  - A chosen toolbar button uses `--toolbar-selected`, mixed from the card. Gains and losses are written on it, and they stay at least 4.5:1.
   - Use visible labels for stages and periods. Home's List and Grid icons each need an accessible name and a tooltip.
   - Keep the existing button and link behavior in compatibility rows.
   - `tabs` gives a tablist with roving focus and arrow keys.

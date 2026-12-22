@@ -51,7 +51,7 @@
 [data-blast-ui] .action:global(.k-btn)::before { display: none; }
 [data-blast-ui] .filter.filter {
   border-radius: var(--rd-m);
-  background: var(--toolbar-sheen) var(--seg-track);
+  background: var(--toolbar-sheen) var(--raised);
   box-shadow: inset 0 0 0 1px var(--seg-edge);
   color: var(--muted);
 }

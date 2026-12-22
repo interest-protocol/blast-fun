@@ -274,7 +274,7 @@ async function checkFrameTheme(page, id) {
   if (id !== 'appearance' && id !== 'shell-account') return;
   try {
     // First a saved palette of the other theme, then one the frame's own theme would accept.
-    for (const [theme, palette, saved] of [['light', 'daylight', 'dracula'], ['light', 'daylight', 'bitcoin'], ['dark', 'blast', 'bitcoin'], ['dark', 'blast', 'dracula']]) {
+    for (const [theme, palette, saved] of [['light', 'sui-coins', 'dracula'], ['light', 'sui-coins', 'bitcoin'], ['dark', 'blast', 'bitcoin'], ['dark', 'blast', 'dracula']]) {
       await page.evaluate(([setting, name]) => {
         localStorage.setItem('blast.theme', JSON.stringify(setting));
         localStorage.setItem('blast.home.palette', name);

@@ -124,6 +124,11 @@
   font-weight: 400;
   line-height: 1.25rem;
 }
+/* The arrow sits beside the title only: the figure ends where the card's other figures end. The phone centres the card. */
+@media not all and (max-width: 760px) {
+  .curveChecks summary .curveGap { margin-inline-end: calc(-1 * (var(--control-chevron) + .25rem)); }
+  .curveGap strong { margin-inline-start: auto; text-align: end; }
+}
 .curveGap strong { font-size: 1.125rem; font-weight: 650; color: var(--ink); }
 .curveGap[data-state="ok"] strong { color: var(--up); }
 .curveGap[data-state="watch"] strong, .curveComparison[data-state="watch"] strong { color: var(--warn); }

@@ -48,3 +48,11 @@ for (const width of ["phone", "desktop"] as const) for (const palette of ["blast
     assertAccent(look('class="k-btn pri sm" data-header-sign-in="" aria-disabled="true"'));
   });
 }
+
+// The boards write the pinks they need see-through as numbers, so a blue theme drew "2 to claim" in blue on pink.
+test("a kit tint follows the palette its words use", () => {
+  const kit = readFileSync(new URL("./kit.css", import.meta.url), "utf8");
+  assert.deepEqual(kit.match(/rgba\((?:255,\s*76,\s*152|255,\s*128,\s*184),[^)]*\)/g), null);
+  const tint = sheet("./kit.css").find((rule) => rule.selector.endsWith(".k-tag.live"));
+  assert.match(tint?.body ?? "", /background:color-mix\(in srgb,var\(--picker-accent,#FF4C98\) 12%,transparent\)/);
+});

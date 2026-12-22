@@ -9,7 +9,7 @@ import {
 import type { ErrorDiagnostic } from "#web/lib/errors.ts";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { PUBLIC_STALE_MS, QueryRefusal, QueryTransientError, VIEWER_STALE_MS, isReadOutage, retryOnce, unwrapApiResult } from "#web/lib/query/client.ts";
+import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, keptThroughOutage, retryOnce, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys, sortedIds } from "#web/lib/query/keys.ts";
 import {
   PRESALE_COMMIT_FIELDS_HEADER,
@@ -161,7 +161,7 @@ export function walletPnlQuery(getAccessToken: Token, address: string) {
 export function portfolioPositionQuery(getAccessToken: Token, wallet: string, coinType: string) {
   return queryOptions({
     queryKey: queryKeys.me.portfolioPosition(wallet, coinType),
-    queryFn: async ({ signal }) => unwrapApiResult(await fetchPortfolioPosition({ getAccessToken, coinType, signal })),
+    queryFn: ({ client, queryKey, signal }) => keptThroughOutage(client, queryKey, async () => unwrapApiResult(await fetchPortfolioPosition({ getAccessToken, coinType, signal }))),
     staleTime: VIEWER_STALE_MS,
   });
 }
@@ -233,15 +233,7 @@ export function walletIdentityScope(viewer: Readonly<{ sessionIdentity?: string;
 export function walletIdentityQuery(viewer: string, getAccessToken: Token) {
   return queryOptions({
     queryKey: queryKeys.me.walletIdentity(viewer),
-    queryFn: async ({ client, queryKey, signal }) => {
-      try {
-        return unwrapApiResult(await fetchWalletIdentity({ getAccessToken, signal }));
-      } catch (error) {
-        // Screens keep the last signer through an outage. A refusal ends that, so a later outage cannot bring it back.
-        if (error instanceof QueryRefusal && !isReadOutage(error)) client.getQueryCache().find({ queryKey })?.setState({ data: undefined, status: "pending" });
-        throw error;
-      }
-    },
+    queryFn: ({ client, queryKey, signal }) => keptThroughOutage(client, queryKey, async () => unwrapApiResult(await fetchWalletIdentity({ getAccessToken, signal }))),
     staleTime: 5_000,
     retry: retryOnce,
   });

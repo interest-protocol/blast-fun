@@ -3,9 +3,18 @@ import { matchQuery, partialMatchKey, type QueryClient, type QueryFilters, type 
 import { queryKeys } from "./keys";
 
 const balanceRevisions = new WeakMap<QueryClient, number>();
+const balancesChangedAt = new WeakMap<QueryClient, number>();
 
 export function walletBalanceRevision(client: QueryClient): number {
   return balanceRevisions.get(client) ?? 0;
+}
+
+/**
+ * Whether an answer predates the trader's own last change (a trade, a deposit), so it can no longer be true. A screen
+ * that asks renders on every change of the read (`notifyOnChangeProps: "all"`): the change itself starts one.
+ */
+export function predatesOwnChange(client: QueryClient, read: Readonly<{ dataUpdatedAt: number }>): boolean {
+  return read.dataUpdatedAt <= (balancesChangedAt.get(client) ?? -1);
 }
 
 export type ServerChange =
@@ -110,6 +119,7 @@ export async function invalidateAfter(client: QueryClient, change: ServerChange)
   const keys = keysChangedBy(change);
   if (keys.some((key) => partialMatchKey(key, queryKeys.me.wallet()))) {
     balanceRevisions.set(client, walletBalanceRevision(client) + 1);
+    balancesChangedAt.set(client, Date.now());
   }
   await Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey }, { cancelRefetch: false })));
 }
