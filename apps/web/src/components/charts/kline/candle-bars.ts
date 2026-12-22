@@ -150,10 +150,15 @@ export function dollarBars(bars: readonly Bar[], now: number, coins: number | nu
   return barsAt(bars, worth, worth.map((value, index) => index < last ? value : now));
 }
 
+/** Whether the first bar opens at a trade. Live's does, as it builds its bars from trades, unless a close is carried into its window. */
+export function opensAtTrade(sources: readonly DrawnSeries[]): boolean {
+  return sources.every(({ page, carriedClose }) => page.interval === "1s" && !carriedClose);
+}
+
 /**
  * The highest the bars traded at, 0 when none traded. An open can be the close before it, carried in from a time when
  * the quote coin had another rate, so a high that is only such an open does not count. Nor does a quiet bar.
- * `openTraded` says the first bar opens at a trade, not at a close from before the range.
+ * `openTraded` says the first bar opens at a trade, not at a close from before the range: see `opensAtTrade`.
  */
 export function tradedHigh(bars: readonly Bar[], openTraded: boolean): number {
   return bars.reduce((highest, { open, high, close, volume }, index) => {

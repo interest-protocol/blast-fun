@@ -1,7 +1,7 @@
 import { createContext, useEffect, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
-import { barReader, dollarHigh } from "#web/components/charts/kline/candle-bars.ts";
+import { barReader, dollarHigh, opensAtTrade } from "#web/components/charts/kline/candle-bars.ts";
 import { highestPrice, type KeyLevel } from "#web/components/charts/kline/key-levels.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readChartSnapshot, type ChartPoolRead, type ChartSnapshot, type ChartSource } from "./chart-client";
@@ -116,8 +116,7 @@ export function useRaiseDollarHigh(coinType: string | null, drawn: readonly Draw
     const key = allTimeHighKey(coinType);
     const known = client.getQueryData<LifetimeHigh | null>(key);
     if (!known?.usd) return;
-    // Live builds its bars from trades, so its first one opens at a trade.
-    const usd = dollarHigh(readAtoms(drawn), drawn[0]?.page.interval === "1s");
+    const usd = dollarHigh(readAtoms(drawn), opensAtTrade(drawn));
     if (usd && usd > known.usd) client.setQueryData(key, { ...known, usd });
   }, [client, coinType, drawn]);
 }

@@ -49,8 +49,9 @@ test("a new dollar high in the chart's candles stays after its candle leaves the
     return null;
   }
   const root = createRoot(window.document.getElementById("root")!);
-  const after = async (...candles: ReturnType<typeof candle>[]) => {
-    const drawn = [{ source: "venue", page: { source: "venue", interval: "1m", candles } }] as unknown as DrawnSeries[];
+  const after = (...candles: ReturnType<typeof candle>[]) => draw("1m", undefined, candles);
+  const draw = async (interval: string, carriedClose: DrawnSeries["carriedClose"], candles: ReturnType<typeof candle>[]) => {
+    const drawn = [{ source: "venue", carriedClose, page: { source: "venue", interval, candles } }] as unknown as DrawnSeries[];
     await act(async () => root.render(<QueryClientProvider client={client}><Chart drawn={drawn} /></QueryClientProvider>));
     return client.getQueryData(key);
   };
@@ -58,5 +59,8 @@ test("a new dollar high in the chart's candles stays after its candle leaves the
   assert.deepEqual(await after(candle(1, "9", "1"), candle(2, "8", "2")), { price: "10", usd: .016 }, "a dollar high under the high in the quote coin");
   assert.deepEqual(await after(candle(3, "7", "1")), { price: "10", usd: .016 }, "its candle left the range");
   assert.deepEqual(await after(candle(4, "20", null)), { price: "10", usd: .016 }, "no dollar price in the range");
+  const fell = { ...candle(5, "9", "3"), low: "6", close: "6" };
+  assert.deepEqual(await draw("1s", { timestampMs: fell.bucketStart, price: "9" }, [fell]), { price: "10", usd: 6 * .003 }, "Live opened at a close carried in from before");
+  assert.deepEqual(await draw("1s", undefined, [fell]), { price: "10", usd: 9 * .003 }, "Live's whole tape opens at a trade");
   await act(async () => root.unmount());
 });
