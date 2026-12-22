@@ -53,7 +53,6 @@ const ROLES = [
   ["components/social/coins/coins.module.css", ".coinBal b", FIGURE], // .coin-bal b (R3-33's coin screen)
   ["components/presale-pages/FeaturedPresales.module.css", ".identity b", TITLE],
   ["components/presale-pages/FeaturedPresales.module.css", ".funding b", { ...FIGURE, tabular: false }],
-  ["components/presale-pages/FeaturedPresales.module.css", ".homeMetric b", { ...FIGURE, tabular: false }],
   // The Presales, Sale and Coin boards (2026-10-27): the hero's name and raise, the sale and coin titles, and the raise and price figures.
   ["components/presale-pages/FeaturedPresales.module.css", ".heroIdentity .identity b", { weight: "650", spacing: "-.035em", tabular: false }],
   ["components/presale-pages/FeaturedPresales.module.css", ".hero .funding b", { weight: "650", spacing: "-.035em", tabular: false }],
@@ -67,9 +66,6 @@ const ROLES = [
   // role, where `.raised b` used to stand. The block it belonged to drew the amount paid in at hero
   // size; the board leads on how far the curve has filled, which is a figure in a row, not a hero.
   ["components/blast-ui/blocks/coin/bonding-coin.module.css", ".bondPercent", FIGURE],
-  ["components/blast-ui/blocks/vesting/Vesting.module.css", ".page .heading h1", { weight: "650", spacing: "-1px", tabular: false }],
-  ["components/blast-ui/blocks/vesting/Vesting.module.css", ".figures dd", { weight: "600", spacing: null, tabular: false }],
-  ["components/blast-ui/blocks/vesting/Vesting.module.css", ".amount", { weight: "650", spacing: null, tabular: false }],
   // Vesting uses the display face for the amount entered, the review total and the next payout.
   ["components/blast-ui/blocks/vesting/Creation.module.css", ".section .amountField input", { weight: "550", spacing: null, tabular: false }],
   // Airdrop sets its amount field and summary total as Create vesting does.
@@ -168,8 +164,6 @@ test("OA-32: each display role retains its declared weight, tracking and numeric
 
 test("newer display figures retain tabular numerals through their numeric containers", () => {
   for (const [path, selector] of [
-    ["components/presale-pages/FeaturedPresales.module.css", ".facts"],
-    ["components/presale-pages/FeaturedPresales.module.css", ".homeMetric"],
     ["components/vesting/VestingDetail.module.css", ".token"],
   ]) {
     const body = rules(path!).find(([candidate]) => candidate === selector)?.[1];

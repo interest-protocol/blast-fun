@@ -33,8 +33,6 @@
 .progress { grid-row: 3; flex-wrap: wrap; row-gap: 0.375rem; font-size: 0.875rem; }
 .progress b { color: var(--ink); font-size: 0.9375rem; font-weight: 650; }
 .progress .bar { flex: 1 1 10rem; height: 0.5rem; }
-.feedback { grid-column: 1 / -1; }
-.feedback:empty { display: none; }
 @media (max-width: 540px) {
   .identity { grid-column: 1 / -1; }
   .balances { grid-template-columns: minmax(0, 1fr); }
@@ -43,6 +41,4 @@
   .action { grid-column: 1 / -1; grid-row: 3; justify-self: stretch; }
   .row .action > :global(.btn) { flex: 1; width: 100%; max-width: none; min-height: max(44px, 2.75rem); }
   .progress { grid-row: 4; }
-  .feedback { grid-row: 4; }
-  .row:has(.feedback:not(:empty)) .progress { grid-row: 5; }
 }

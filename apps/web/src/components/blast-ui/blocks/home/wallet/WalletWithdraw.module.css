@@ -18,7 +18,3 @@
  */
 .resolved.resolved { min-block-size: 1.25rem; }
 .line.line { min-block-size: 2.5rem; }
-@media (pointer: coarse) {
-  /* As on the bridge: the `inline` copy line takes its 44px floor and this row reserves the height. */
-  .step.step :global(.k-amt-sub) { min-block-size: 2.75rem; }
-}

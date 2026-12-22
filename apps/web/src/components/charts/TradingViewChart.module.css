@@ -8,13 +8,6 @@
   overflow: hidden;
 }
 .canvas {
-  --chart-up: var(--up, var(--blast-light-up));
-  --chart-down: var(--down, var(--blast-light-down));
-  --chart-pink: var(--pink, var(--blast-light-pink));
-  --chart-pink-ink: var(--pink-ink, var(--blast-light-pink-ink));
-  --chart-muted: var(--muted, var(--blast-light-muted));
-  --chart-faint: var(--faint, var(--blast-light-faint));
-  --chart-hair: var(--hair, var(--blast-light-hair));
   width: 100%;
   height: 100%;
 }

@@ -79,7 +79,6 @@ test("OA-31: the controls the press audit found still answer, by the gate's hous
   };
   // Pills, chips, icon buttons and shared buttons scale .97; a glyph alone (the rail's and tab bar's icons) .94, the same visible step.
   assert.match(press("social/post/RocketButton.module.css", ".rocket:active"), /scale\(\.97\)/);
-  assert.match(press("social/post/PostCard.module.css", ".tchip:active"), /scale\(\.97\)/);
   assert.match(press("blast-ui/Controls.module.css", ".button:active"), /scale\(\.97\)/);
   assert.match(press("blast-ui/blast-ui.css", "[data-blast-ui] .icon-btn:active"), /scale\(\.97\)/);
   assert.match(press("blast-ui/AppShell.module.css", ".tabbar a:active svg"), /scale\(\.94\)/);

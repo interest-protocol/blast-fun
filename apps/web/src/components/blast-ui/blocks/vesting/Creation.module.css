@@ -96,24 +96,6 @@
 .disclosure dl {
   margin-top: 0.5rem;
 }
-.selectField {
-  position: relative;
-  display: block;
-}
-.section .selectField select {
-  appearance: none;
-  padding-right: 3rem;
-}
-.selectField > svg {
-  position: absolute;
-  right: 1rem;
-  top: 50%;
-  transform: translateY(-50%) rotate(90deg);
-  width: 1rem;
-  height: 1rem;
-  color: var(--muted);
-  pointer-events: none;
-}
 .segmented {
   width: 100%;
 }
@@ -308,20 +290,6 @@
   margin-left: auto;
 }
 
-.review {
-  gap: 1rem;
-  padding-top: 0;
-}
-.review dl {
-  margin-top: 0;
-}
-.review p {
-  margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
-  color: var(--muted);
-}
-
 .summaryHeading h2 {
   font-size: 1.0625rem;
   font-weight: 650;
@@ -362,13 +330,6 @@
 }
 .bothWallets {
   justify-self: start;
-}
-.utc {
-  display: block;
-  margin-top: 0.25rem;
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 400;
 }
 .releaseRow label:first-of-type { grid-column: 1 / -1; }
 @container (min-width: 32rem) {

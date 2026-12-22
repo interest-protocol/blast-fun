@@ -276,7 +276,6 @@
 .group input[inputmode], .group input:disabled { text-align: end; font-variant-numeric: tabular-nums; }
 .group [data-ui-field] { min-width: 0; }
 .group input[data-f*="recipient"] { text-align: start; }
-.group input[data-f$=".bps"] { text-align: end; }
 .fact { display: flex; justify-content: space-between; gap: .5rem; align-items: center; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
 .fact, .hint { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
 .fact b { color: var(--ink); font-size: .9375rem; }

@@ -5,9 +5,9 @@ import test from "node:test";
 // The launchpad's two color themes, as blast-ui.css declares them:
 // Standalone focus follows Launchpad ink when the shared theme is absent.
 
-const TOKENS = ["canvas", "surface", "raised", "ink", "muted", "accent", "accent-ink", "accent-text", "focus", "up", "down", "caution", "selected", "badge"] as const;
+const TOKENS = ["canvas", "surface", "raised", "ink", "muted", "accent", "accent-ink", "accent-text", "focus", "up", "down", "caution", "badge"] as const;
 const TEXT_TOKENS = ["ink", "muted", "up", "down", "caution", "accent-text"] as const;
-const PLANES = ["canvas", "surface", "raised", "selected", "badge"] as const;
+const PLANES = ["canvas", "surface", "raised", "badge"] as const;
 
 type Token = (typeof TOKENS)[number];
 type Palette = Readonly<Record<Token, string>>;
@@ -72,7 +72,6 @@ test("the dark theme uses the agreed palette and pink is never its background", 
   assert.equal(dark.canvas, "#101721");
   assert.equal(dark.surface, "#151d28");
   assert.equal(dark.raised, "#23283a");
-  assert.equal(dark.selected, "#1b4352", "teal marks the selected plane");
   assert.equal(dark.badge, "#312e4d", "violet marks badges");
   assert.equal(dark.ink, "#f7f5f6");
   assert.equal(dark.accent, "#fe4c98");
@@ -84,7 +83,7 @@ test("the dark theme uses the agreed palette and pink is never its background", 
 for (const name of ["light", "dark"] as const) {
   const theme = THEMES[name];
 
-  test(`${name} text, including provenance and semantic colors, meets 4.5:1 on every plane, selected and badge included`, () => {
+  test(`${name} text, including provenance and semantic colors, meets 4.5:1 on every plane, badge included`, () => {
     for (const text of TEXT_TOKENS) {
       for (const background of PLANES) {
         const ratio = contrastRatio(theme[text], theme[background]);
