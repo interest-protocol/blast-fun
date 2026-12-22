@@ -107,15 +107,22 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   // Filled, refused or sent, a log row was written and the balances may have moved.
   const moved = () => { try { deps.moved(); } catch { /* Read refresh cannot change the execution outcome. */ } };
   moved();
+  // Read while the trade was on its way, a balance can still be the old one: it is read again once the trade settles.
+  const check = followSent(deps, client, result, moved);
   if (result.status === "failed") return refuse(result.code, result.message);
   try { if (result.status === "traded") deps.play({ kind: result.trade.side }); } catch { /* Feedback is best effort. */ }
   const title = tradeTitle(deps, input, result);
-  const { digest } = result.trade;
-  if (result.status === "traded" || digest === null) return settlementResult(result, title);
-  // Read while the trade was on its way, a balance can still be the old one: it is read again once the trade settles.
+  return settlementResult(result, title, input.trackPending ? check : undefined);
+}
+
+/** Hands the shell a check of a trade that was sent and may still settle, one a surface reports as refused included. */
+function followSent(deps: TradeSendDependencies, client: ClientWithCoreApi, result: Exclude<TradeResult, { status: "fee_required" }>, moved: () => void) {
+  const digest = result.trade?.digest ?? null;
+  const open = result.status === "pending" || (result.status === "failed" && result.undecided === true);
+  if (!open || digest === null) return undefined;
   const check = tradeCheck(client, digest, moved);
   deps.follow?.(check);
-  return settlementResult(result, title, input.trackPending ? check : undefined);
+  return check;
 }
 
 function tradeTitle(deps: TradeSendDependencies, input: TradeSendInput, result: Extract<TradeResult, { status: "traded" | "pending" }>): string {

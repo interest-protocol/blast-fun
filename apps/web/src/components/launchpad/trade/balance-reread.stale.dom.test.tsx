@@ -83,9 +83,9 @@ async function mount(controllers?: Controllers) {
   dom.document.body.appendChild(container);
   const root = createRoot(container);
   const shell = { version: 0, changed: () => void invalidateAfter(queries, { kind: "balances" }) };
-  const tree = () => withQueryClient(queries, <BalancesProvider value={shell}>
+  const tree = (open = true) => withQueryClient(queries, <BalancesProvider value={shell}>
     <LaunchpadSignerSourceProvider source={source as never}>
-      <CurveTradeProvider chain={{ client: client as never, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" }} launchId={TRADE_LAUNCH_ID} report={() => {}} controllers={controllers}><Probe /></CurveTradeProvider>
+      <CurveTradeProvider chain={{ client: client as never, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" }} launchId={TRADE_LAUNCH_ID} report={() => {}} controllers={controllers} displayBalances={open}><Probe /></CurveTradeProvider>
     </LaunchpadSignerSourceProvider>
   </BalancesProvider>);
   await act(async () => root.render(tree()));
@@ -101,7 +101,7 @@ async function mount(controllers?: Controllers) {
       await waitFor(() => state.answered >= target, "the late re-read finishes", 4_000);
     });
   };
-  return { queries, state, out, shows, finish, refreshButton, signer, base, rerender: () => act(async () => root.render(tree())), unmount: () => act(() => root.unmount()) };
+  return { queries, state, out, shows, finish, refreshButton, signer, base, rerender: (open = true) => act(async () => root.render(tree(open))), unmount: () => act(() => root.unmount()) };
 }
 
 test("a re-read sent before a trade does not undo the spend when it lands after", async () => {
@@ -169,6 +169,17 @@ test("a trade in another panel of the coin, even one that settles after that pan
   assert.equal(page.out().dataset.generation, "0");
   await act(async () => settle(900));
   await act(async () => { await waitFor(() => page.out().dataset.generation === "1", "the curve is read again", 4_000); });
+  await page.unmount();
+});
+
+test("a closed dialog keeps its last balance drawn and reads nothing for a trade", async () => {
+  const { controllers, settle } = settling();
+  const page = await mount(controllers);
+  await page.rerender(false);
+  const before = page.state.calls;
+  await act(async () => settle(901));
+  assert.equal(page.state.calls, before);
+  assert.deepEqual([page.out().dataset.quote, page.out().dataset.pending], ["100", "false"]);
   await page.unmount();
 });
 

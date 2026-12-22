@@ -158,7 +158,9 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
             play: (cue) => shell.feel.play(cue),
             toast: shell.toast,
             explorer: shell.explorer,
+            // A trade can settle after another account signed in: its balances did not move.
             moved: () => {
+              if (!sameViewer()) return;
               walletReads.clear();
               shell.balances.changed();
             },

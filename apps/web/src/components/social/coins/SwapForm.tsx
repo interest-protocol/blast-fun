@@ -44,6 +44,7 @@ import { TRADE_QUOTE_SHOWN_REFRESH_MS, tradeRequestKey, type TradeQuoteSnapshot 
 import { exactMaxAmount, tokenAmountAtoms, selectedSellPreset, sellPresetAmount, SELL_PRESETS, typedAmount, type TradeAmount } from "../trade/trade-ticket.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "./use-wallet-coin-balance";
 import { usePublishHeldBalance } from "#web/components/launchpad/trade/held-balance.tsx";
 import { OrderTicket } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
@@ -332,6 +333,8 @@ type PendingSwap = Extract<TradeOutcome, { status: "pending" }>;
 /** Recheck only the submitted digest. A new dock press must never resend an unresolved swap. */
 function usePendingSwap(active: boolean, pending: PendingSwap | null, settled: (outcome: "confirmed" | "failed") => void) {
   const finish = useEffectEvent(settled);
+  // The shell can find the swap settled first. The balances move then, so an open form asks again and is told.
+  const ownChanges = useWalletBalanceRevision();
   useEffect(() => {
     const read = pending?.recheck;
     if (!active || !read) return;
@@ -355,7 +358,7 @@ function usePendingSwap(active: boolean, pending: PendingSwap | null, settled: (
       window.removeEventListener("focus", check);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [active, pending]);
+  }, [active, pending, ownChanges]);
 }
 
 function useConfirmedReset(successful: boolean, active: boolean, docked: boolean, clearDraft: () => void) {
@@ -461,12 +464,11 @@ export function useSwapFormControls({
     setFailure(null);
     keys.current.clear();
   };
+  // Finding it settled makes every balance read again (`tradeCheck`), so the form asks for none itself.
   usePendingSwap(active, submitted, status => {
     setSubmitted(null);
     clearDraft();
     estimate.invalidate();
-    refreshBalance();
-    refreshBalance(outCoin.coinType);
     if (status === "failed") setFailure({ key: null, message: "Swap failed on Sui. No swap was made." });
   });
   useConfirmedReset(successful, active, dock !== undefined, clearDraft);

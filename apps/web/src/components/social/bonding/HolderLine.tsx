@@ -9,7 +9,7 @@ import { useHeldCoin, type HeldBalance } from "#web/components/launchpad/trade/h
 import { walletCoinBalanceQuery } from "#web/components/social/coins/use-wallet-coin-balance.ts";
 import { portfolioPositionQuery, walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
 import { useSocialViewer, type SocialViewer } from "#web/components/social/SignInGate.tsx";
-import { recheckFailed } from "#web/lib/query/client.ts";
+import { recheckFailed, retryOnce } from "#web/lib/query/client.ts";
 import { pollInterval, spreadMs } from "#web/lib/query/polling.ts";
 import { walletBalanceRevision } from "#web/lib/query/invalidate.ts";
 import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
@@ -40,9 +40,9 @@ export function HolderLine({ coinType, capUsd, units }: Readonly<{ coinType: str
   const { holding, asset, pending, failed } = useHolderPosition(coinType, supply != null);
   const atoms = holding && !holding.outdated ? holding.atoms : null;
   const position = supply && atoms !== null ? cardPosition(asset ?? (units ? walletOnly(atoms) : null), supply.atoms, capUsd, units) : null;
-  const placeKept = usePlaceKept(holding, pending || failed, position);
+  const placeKept = usePlaceKept(holding, asset, pending || failed, position !== null);
   if (placeKept) return <PositionSummary line={null} balance={units ? undefined : null} />;
-  if (position) return <PositionSummary {...position.card} pending={pending && atoms !== ZERO_ATOMS} />;
+  if (position) return <PositionSummary {...position} pending={pending && atoms !== ZERO_ATOMS} />;
   // Only a holder waits on screen: a viewer whose active wallet has none may hold nothing at all.
   return pending && atoms ? <PendingLine /> : null;
 }
@@ -55,24 +55,27 @@ function cardPosition(position: AccountPosition | null, supplyAtoms: bigint | st
   const line = holderLine(position, supplyAtoms, capUsd);
   if (!line || !position) return null;
   const { elsewhere, transfer, wallets, tracked_balance } = position;
-  return { spread: elsewhere || wallets > 1, card: { line, balance: formatHolding(BigInt(tracked_balance), units, wallets, elsewhere), unknownCost: transfer ? TRANSFER_COST : undefined } };
+  return { line, balance: formatHolding(BigInt(tracked_balance), units, wallets, elsewhere), unknownCost: transfer ? TRANSFER_COST : undefined };
 }
 
 /**
  * Whether a card that was on screen keeps its place while it has nothing to say, a balance, a cost or a price still on
- * its way: for a few seconds, then it goes until they arrive. Selling every token ends it at once, unless some were
- * `spread` to another wallet: then only the position (`unread` until it answers) can say what is left.
+ * its way: for a few seconds, then it goes until they arrive. Selling every token ends it at once, unless some are
+ * `spread` to another wallet: then only the position (`asset`, `unread` until it answers) can say what is left.
  */
-function usePlaceKept(holding: HeldBalance | null, unread: boolean, position: Readonly<{ spread: boolean }> | null): boolean {
+function usePlaceKept(holding: HeldBalance | null, asset: AccountPosition | null, unread: boolean, shown: boolean): boolean {
   const [last, setLast] = useState<"here" | "spread" | null>(null);
-  const none = !holding || (!holding.outdated && holding.atoms === ZERO_ATOMS && !(last === "spread" && unread));
-  const waiting = !position && !none;
-  let shown: typeof last = null;
-  if (position) shown = position.spread ? "spread" : "here";
-  if (!waiting && last !== shown) setLast(shown);
+  const none = !holding || (!holding.outdated && holding.atoms === ZERO_ATOMS && !asset && !(last === "spread" && unread));
+  const waiting = !shown && !none;
+  let next: typeof last = null;
+  // A card drawn from the wallet alone says nothing about the other wallets: what the position last said of them stands.
+  if (shown) next = asset ? heldWhere(asset) : last ?? "here";
+  if (!waiting && last !== next) setLast(next);
   const late = useOverdue(waiting, PLACE_KEPT_MS);
   return waiting && last !== null && !late;
 }
+
+const heldWhere = ({ elsewhere, wallets }: AccountPosition) => elsewhere || wallets > 1 ? "spread" : "here";
 
 /** Whether `waiting` has lasted `afterMs` without a break. */
 function useOverdue(waiting: boolean, afterMs: number): boolean {
@@ -156,7 +159,8 @@ function useAccountPosition(coinType: string, holding: HeldBalance | null, getAc
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     refetchInterval: (query) => positionPoll(atoms, query),
-    retry: false,
+    // One quick retry fits inside the time the card keeps its place.
+    retry: retryOnce,
   }, client);
   const { isError, refetch } = read;
   const data = read.data?.revision === ownChanges ? read.data : undefined;

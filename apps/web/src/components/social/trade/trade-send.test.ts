@@ -17,7 +17,7 @@ import { SOCIAL_TRADES_PATH, socialTradeSettlePath, type SocialTrade, type Socia
 import { fixtureCoinType, fixtureTradeQuote, fixtureWallet, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import type { CommitSigner } from "../commit/commit-flow";
 import { sendTrade, WALLET_NOT_READY, type TradeSendDependencies } from "./trade-send";
-import { followTrade } from "./trade-settlement";
+import { followTrade, tradeCheck } from "./trade-settlement";
 
 /**
  * R3-55 over R3-31: the trade kit's `send`, through the real `runTrade` and
@@ -282,7 +282,7 @@ test("replaying an expired sale with a built digest preserves the reservation", 
 test("a refused trade plays the error cue and says the route's code (R3-27 logs it server-side)", async () => {
   const quote = sellQuote();
   const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: { ...built(quote, "blast", bytesFor(ADDRESS, SPONSOR)), status: "failed", failure_code: "price_moved", transaction_bytes: null } }) });
-  const result = await sendTrade(h.deps, { quote, coins: COINS_SELL, trackPending: true });
+  const result = await sendTrade({ ...h.deps, follow: () => assert.fail("nothing was sent") }, { quote, coins: COINS_SELL, trackPending: true });
   assert.deepEqual(result, { status: "refused", code: "price_moved", message: "That didn’t go through Code: price_moved." });
   assert.deepEqual(h.played, ["error"]);
   assert.deepEqual(h.toasts, []);
@@ -327,29 +327,51 @@ test("sent, and the chain does not show it yet: `Trade sent`, no fill claimed an
   assert.equal(h.moved(), 1);
 });
 
-test("a trade still on its way is looked for until it settles, with nothing on screen to ask, and then the balances are read again", async () => {
+test("a trade still on its way is looked for until it settles, with nothing on screen to ask, and then the balances are read again", async (t) => {
   const quote = buyQuote("blast");
   const pending = built(quote, "blast", bytesFor(ADDRESS, SPONSOR));
   const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: pending }), settled: { ...pending, transaction_bytes: null } });
   const client = h.deps.client();
   let looks = 0;
-  client.core.getTransaction = (async ({ digest }: { digest: string }) => {
+  let cutOff = false;
+  t.mock.method(AbortSignal, "timeout", () => {
+    const cut = new AbortController();
+    setTimeout(() => cut.abort(), 1);
+    return cut.signal;
+  });
+  client.core.getTransaction = (async ({ digest, signal }: { digest: string; signal: AbortSignal }) => {
     looks += 1;
-    if (looks === 1) throw new TypeError("Failed to fetch");
+    if (looks === 1) await new Promise((_, reject) => signal.addEventListener("abort", () => { cutOff = true; reject(signal.reason); }));
     return { $kind: "Transaction", Transaction: { checkpoint: looks === 2 ? null : "100", effects: { status: { success: true }, transactionDigest: digest } } };
   }) as unknown as typeof client.core.getTransaction;
   const followed: Parameters<NonNullable<TradeSendDependencies["follow"]>>[0][] = [];
   await sendTrade({ ...h.deps, client: () => client, follow: (check) => void followed.push(check) }, { quote, coins: COINS_BUY });
   assert.equal(h.moved(), 1);
   await followTrade(followed[0]!, () => true);
-  assert.deepEqual([looks, h.moved()], [3, 2], "a lost connection and a trade no checkpoint holds yet are not the end");
-  // It gives up after a minute of looks, and at once when another account signs in.
+  assert.ok(cutOff);
+  assert.deepEqual([looks, h.moved()], [3, 2], "a look that hangs and a trade no checkpoint holds yet are not the end");
+  // The form and the shell can ask at the same moment: one look answers both.
+  let told = 0;
+  const shared = tradeCheck(client, pending.digest!, () => { told += 1; });
+  assert.deepEqual(await Promise.all([shared(), shared()]), ["confirmed", "confirmed"]);
+  assert.deepEqual([looks, told], [4, 1]);
+  // It gives up after some ten minutes of looks, and at once when another account signs in.
   let asked = 0;
   const pendingCheck = async () => { asked += 1; return "pending" as const; };
   await followTrade(pendingCheck, () => true);
-  assert.equal(asked, 5);
+  assert.equal(asked, 15);
   await followTrade(pendingCheck, () => false);
-  assert.equal(asked, 5);
+  assert.equal(asked, 15);
+});
+
+test("a swap reported as expired after it was sent is refused, and still followed: it may have gone through", async () => {
+  const quote = sellQuote();
+  const trade = built(quote, "blast", bytesFor(ADDRESS, SPONSOR));
+  const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: trade }), settled: { ...trade, status: "failed", failure_code: "expired", transaction_bytes: null } });
+  let followed = 0;
+  const result = await sendTrade({ ...h.deps, follow: () => { followed += 1; } }, { quote, coins: COINS_SELL });
+  assert.equal(result.status, "refused");
+  assert.equal(followed, 1);
 });
 
 test("the pending-sale check only accepts checkpointed effects for the original signed digest", async () => {

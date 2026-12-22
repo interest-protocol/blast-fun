@@ -584,7 +584,7 @@ test("a resumed inline ticket retains its edited amount across wallet loading wi
   assert.equal(input().value, "", "a consumed draft cannot replay on switching back");
 });
 
-for (const outcome of ["pending", "unknown", "failed", "confirmed", "traded"] as const) test(`reopening a docked trade checks settlement without sending twice (${outcome})`, async () => {
+for (const [outcome, found] of [["pending", "reopening"], ["unknown", "reopening"], ["failed", "reopening"], ["confirmed", "reopening"], ["traded", "reopening"], ["confirmed", "the shell"]] as const) test(`a docked trade is checked for settlement without sending twice (${outcome}, found by ${found})`, async () => {
   const inCoin = FIXTURE_COINS[1]!;
   const outCoin = FIXTURE_COINS[0]!;
   const quote = fixtureQuote({ in_coin: inCoin.coinType, out_coin: outCoin.coinType, side: "sell", amount_in: "100000000000" }, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
@@ -623,9 +623,10 @@ for (const outcome of ["pending", "unknown", "failed", "confirmed", "traded"] as
     }
     await act(async () => button.click());
     assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, true);
-    await render(false);
+    if (found === "reopening") await render(false);
     closed = true;
-    await render(true);
+    if (found === "reopening") await render(true);
+    else await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
     assert.equal(trades, 1);
     const unresolved = outcome === "pending" || outcome === "unknown";
     assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, unresolved);

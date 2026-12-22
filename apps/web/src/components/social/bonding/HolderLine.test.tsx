@@ -516,11 +516,33 @@ for (const { name, atoms, shown, first } of [
   await render(null);
   await act(async () => { void invalidateAfter(client, { kind: "trade" }); });
   assert.ok(same(), "waiting for the balance");
-  await render(0n);
+  // For a moment the wallet speaks alone, with nothing to say of the other one.
+  await render(4n);
+  assert.match(container.textContent ?? "", /4 JOEY/);
+  await render(0n, WALLET, RAIL_COIN, null);
   assert.ok(same(), "waiting for the position");
-  await act(async () => position.resolve(held("2", { balance: "20", wallets: [OTHER] })));
+  await act(async () => { position.resolve(held("2", { balance: "20", wallets: [OTHER] })); await settleQueries(client); });
+  assert.ok(same(), "waiting for the price");
+  await render(0n);
   await waitFor(() => /20 JOEY · in another wallet/.test(container.textContent ?? ""), "it speaks again", 5_000);
   assert.ok(same(), "one card throughout");
+});
+
+test("a position read that fails once after a sale is asked again while the card keeps its place", async (t) => {
+  const before = world.pnl;
+  t.after(() => { world.pnl = before; });
+  world.pnl = held("2", { balance: "30", indexed: "10", others: [OTHER] });
+  const { client, container, render } = await mount(true, 10n, "me", { symbol: "JOEY", memeDecimals: 0 });
+  await waitFor(() => /30 JOEY/.test(container.textContent ?? ""), "the card before", 5_000);
+  const open = container.querySelector("[data-coin-position]");
+  const first = Promise.withResolvers<unknown>();
+  world.pnl = first.promise;
+  await act(async () => { void invalidateAfter(client, { kind: "trade" }); });
+  await render(0n);
+  world.pnl = held("2", { balance: "20", wallets: [OTHER] });
+  await act(async () => first.reject(new QueryTransientError("The network is down.")));
+  await waitFor(() => /20 JOEY · in another wallet/.test(container.textContent ?? ""), "the second read", 5_000);
+  assert.ok(open !== null && container.querySelector("[data-coin-position]") === open);
 });
 
 test("a card keeps its place while the price after the trade is on its way, and goes at once when every token is sold", async (t) => {

@@ -119,7 +119,7 @@ export function CurveTradeProvider({
   launchId: string;
   coinIconUrl?: string | null;
   showPendingReceipt?: boolean;
-  /** Headless quick trades need only the fresh balances checked by the transaction adapter. */
+  /** Headless quick trades need only the fresh balances checked by the transaction adapter, and a closed dialog none: its last ones stay drawn. */
   displayBalances?: boolean;
   /** A direct, headless buy uses its fresh transaction read for the receipt too. */
   preflightOnly?: boolean;
@@ -184,7 +184,7 @@ export function CurveTradeProvider({
   // Every change of the trader's own, on this rail or elsewhere, makes the balances read before it wrong.
   const ownChanges = useWalletBalanceRevision();
   const balanceKey = displayBalances ? `${walletIdentity}:${refreshes}:${ownChanges}` : "hidden";
-  const balances = balanceRead?.identity === balanceKey ? balanceRead.value : null;
+  const balances = balanceRead && (!displayBalances || balanceRead.identity === balanceKey) ? balanceRead.value : null;
   const quoteType = launch?.quoteType ?? null;
   const memeType = launch?.memeType ?? null;
   const balancesPending = displayBalances && Boolean(wallet?.identity && balanceRead?.identity !== balanceKey);
