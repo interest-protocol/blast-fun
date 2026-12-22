@@ -922,6 +922,7 @@
   .frame .lists { --t-figure: 3.25rem; }
   .lists .clusters :is(.row, .tieRow), .lists :is(.rowHead, .tieHead) { padding-inline: .5rem; }
   .lists .strength { font-size: .8125rem; }
+  .lists .figure { font-size: .875rem; }
 }
 @container (max-width: 23rem) {
   .lists { --t-figure: 3.75rem; }
