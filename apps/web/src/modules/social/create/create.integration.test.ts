@@ -295,6 +295,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
         quotePrice: async () => null,
         raiseQuotePrice: async () => ({ usd_price: "2", as_of_ms: Date.now() }),
         coinPublication: async () => null,
+        usedCoin: async () => null,
         prepareWalletPublication(transaction, signal) {
           transaction.setGasBudget(20_000_000);
           transaction.setGasPayment([{ objectId: wallet("ee"), version: "1", digest: PUBLISHED_OBJECT_DIGEST }]);
@@ -1023,6 +1024,44 @@ test("the presale fee: 10 SUI to the treasury inside the creation, refused befor
     const other = await refusal(await publish({ step: "publish_coin", presale_fee: "1" }), 400, "invalid_request");
     assert.equal(other.field, "presale_fee");
     await refusal(await publish({ step: "publish_coin", presale_fee }, routesPaying(() => null)), 503, "service_unavailable");
+  }));
+
+test("a draft whose presale was never recorded answers with it instead of publishing another", { skip }, () =>
+  withDatabase(async ({ routesWith, admin }) => {
+    const { did, wallet: creator } = ACCOUNTS.kai;
+    const id = uuid(0xe7);
+    const draft = suiDraft();
+    const coin = `${wallet("c01")}::drft::DRFT`;
+    const asked: string[] = [];
+    let used = false;
+    const routes = routesWith({
+      deployment: () => ({ status: "ready", identity: MAINNET }),
+      authorize: async () => MAINNET,
+      template: coinTemplate,
+      creationPolicy: async () => ({ quotes: [draft.quote_type], witnesses: [normalizeStructTag(`${MAINNET.presale.migrators.originalPackageId}::${draft.venue}::Venue`)] }),
+      usedCoin: async (digest) => {
+        asked.push(digest);
+        return used ? coin : null;
+      },
+    });
+    await ok(await routes.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 0, draft } }), testClient()), 201, "create-draft-response");
+    const publish = () => routes.publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: { version: 1, creator, step: "publish_coin" } }), testClient());
+
+    const plan = await ok<CreatePublishPlan>(await publish(), 200, "create-publish-plan");
+    assert.deepEqual(asked, [], "a first publish reads nothing");
+    // A coin no presale took can be left behind; publishing starts over.
+    await ok(await publish(), 200, "create-publish-plan");
+    assert.deepEqual(asked, [await Transaction.from(plan.steps[0]!.transaction!).getDigest()]);
+
+    used = true;
+    assert.equal((await refusal(await publish(), 409, "draft_published")).presale_id, null, "the indexer has not seen it yet");
+    await admin.query(
+      `INSERT INTO blast_infra_fixture.presales
+        (presale_id, sale_token, quote_type, lifecycle, start_ms, end_ms, raise_target, min_commitment, total_commitments, participants, updated_checkpoint, created_at_ms)
+       VALUES ($1, $2, $3, 'open', 1000, 2000, 1000, 1, 0, 0, 1, 1000)`,
+      [KAI_SALE, coin, draft.quote_type],
+    );
+    assert.equal((await refusal(await publish(), 409, "draft_published")).presale_id, KAI_SALE);
   }));
 
 test("a chain-listed TEST_SUI quote cannot be offered or saved", { skip }, () =>
