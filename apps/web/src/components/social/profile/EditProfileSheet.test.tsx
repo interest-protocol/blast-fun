@@ -19,7 +19,7 @@ import type { ProfileEditDraft } from "./EditProfileSheet";
  * and still stage their change for the save.
  */
 
-const { document } = installTestDom();
+const { document, window } = installTestDom();
 const motion = recordAnimations();
 // React decides at load whether the browser has `input` events (`'oninput' in document`); this one does.
 Object.defineProperty(document, "oninput", { value: null, writable: true, configurable: true });
@@ -201,6 +201,8 @@ test("the bio field explains its limit and an empty draft clears a saved bio", a
 });
 
 test("the links take a name or a pasted address, send only what changed, and say which one no site would open", async (t) => {
+  const shown: unknown[] = [];
+  t.mock.method(window.HTMLElement.prototype, "scrollIntoView", function (this: HTMLElement) { shown.push(this.id); });
   const calls = await mount(t, { ...EDIT, links: { telegram: "kai_old", fomo: "kai" } }, null, undefined, undefined, undefined, "links");
   const field = (kind: string) => sheet().querySelector<HTMLInputElement>("#edit-profile-" + kind)!;
   const type = (kind: string, value: string) => act(async () => {
@@ -208,6 +210,7 @@ test("the links take a name or a pasted address, send only what changed, and say
     field(kind).dispatchEvent(testEvent("input", { bubbles: true }));
   });
   assert.equal(document.activeElement, field("telegram"), "Add links opens the sheet on the first link");
+  assert.deepEqual(shown, ["edit-profile-telegram"], "and brings it into view");
   assert.equal(field("fomo").value, "kai");
 
   await type("youtube", "https://example.com/@kai");
@@ -268,7 +271,7 @@ test("OA-44: a wallet-only account has no X photo; without a picture store the a
   assert.equal(buttonNamed("Use X photo"), null);
   assert.equal(buttonNamed("Remove photo"), null, "nothing to remove");
   assert.equal(sheet().querySelector<HTMLElement>('label[title="Change picture"]'), null);
-  assert.equal([...sheet().querySelectorAll("input")].length, 1, "the name field only, no file field");
+  assert.equal(sheet().querySelector('input[type="file"]'), null, "no file field");
   assert.ok(sheet().textContent.includes("Photo uploads are not available right now."));
 });
 

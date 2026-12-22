@@ -93,6 +93,12 @@ function pictureView(edit: SocialProfileEdit | null, picture: PictureChange, ava
   };
 }
 
+/** The field the sheet opens on. The thesis and the links are below the fold on a phone, so they are brought up. */
+function broughtUp(input: HTMLElement | null, field: ProfileEditField): HTMLElement | null {
+  if (field !== "name") input?.scrollIntoView({ block: "center" });
+  return input;
+}
+
 function useInitialReadyFocus(open: boolean, initial: SocialProfileEdit | null, field: ProfileEditField) {
   const nameInput = useRef<HTMLInputElement>(null);
   const bioInput = useRef<HTMLTextAreaElement>(null);
@@ -103,10 +109,10 @@ function useInitialReadyFocus(open: boolean, initial: SocialProfileEdit | null, 
     if (!open || !initial) return;
     const input = opensOn.current;
     if (input && (document.activeElement === null || document.activeElement === document.body || document.activeElement.getAttribute("role") === "dialog")) {
-      input.focus({ preventScroll: true });
+      broughtUp(input, field)?.focus({ preventScroll: true });
     }
-  }, [open, initial, opensOn]);
-  return { nameInput, bioInput, linkInput, opensOn };
+  }, [open, initial, opensOn, field]);
+  return { nameInput, bioInput, linkInput, initialFocus: () => broughtUp(opensOn.current, field) };
 }
 
 function profileDraftChecks(edit: SocialProfileEdit | null, name: string, bio: string, callsign: string, callsignInput: ReturnType<typeof useCallsignInput>) {
@@ -183,7 +189,7 @@ function useEditSheetViewControls({
     setMessage(null);
   }
 
-  const { nameInput, bioInput, linkInput, opensOn } = useInitialReadyFocus(open, initial, field);
+  const { nameInput, bioInput, linkInput, initialFocus } = useInitialReadyFocus(open, initial, field);
 
   const ready = edit !== null;
   const { nameChanged, callsignChanged, bioChanged, bioLength, badBio, bad, nameMessage, valid } = profileDraftChecks(edit, name, bio, callsign, callsignInput);
@@ -290,13 +296,13 @@ function useEditSheetViewControls({
     if (!picking) event.currentTarget.querySelector("input")?.click();
   };
 
-  return { open, callsign, loadError, onClose, resetDraft, name, bio, setProfileText, links, setLink, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, bioInput, linkInput, opensOn, ready, preview, canUpload, canUseSource, canRemove, bad, canSave, choose, save, picking, coverEditor, openPicker, callsignInput, nameMessage, callsignEditable: edit?.callsign_editable === true };
+  return { open, callsign, loadError, onClose, resetDraft, name, bio, setProfileText, links, setLink, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, bioInput, linkInput, initialFocus, ready, preview, canUpload, canUseSource, canRemove, bad, canSave, choose, save, picking, coverEditor, openPicker, callsignInput, nameMessage, callsignEditable: edit?.callsign_editable === true };
 }
 
 export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>[0]) {
-  const { open, callsign, loadError, onClose, resetDraft, name, bio, setProfileText, links, setLink, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, bioInput, linkInput, opensOn, ready, preview, canUpload, canUseSource, canRemove, bad, canSave, choose, save, picking, coverEditor, openPicker, callsignInput, callsignEditable, nameMessage } = useEditSheetViewControls(props);
+  const { open, callsign, loadError, onClose, resetDraft, name, bio, setProfileText, links, setLink, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, bioInput, linkInput, initialFocus, ready, preview, canUpload, canUseSource, canRemove, bad, canSave, choose, save, picking, coverEditor, openPicker, callsignInput, callsignEditable, nameMessage } = useEditSheetViewControls(props);
   return (
-    <Sheet className={styles.epSheet} initialFocus={() => opensOn.current} labelledBy="edit-profile-title" onClosed={resetDraft} onRequestClose={onClose} open={open}>
+    <Sheet className={styles.epSheet} initialFocus={initialFocus} labelledBy="edit-profile-title" onClosed={resetDraft} onRequestClose={onClose} open={open}>
       <SheetClose onClick={onClose} />
       <SheetHeading id="edit-profile-title" title="Edit profile" />
       {loadError ? (

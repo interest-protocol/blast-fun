@@ -105,7 +105,7 @@ test("session restoration goes from the shared skeleton directly to owner contro
   assert.match(container.textContent ?? "", /Kai/);
   // The public view: everyone sees the record, never the owner's controls or holdings.
   assert.doesNotMatch(container.textContent ?? "", /KSTL|Sell|Created|Edit/);
-  assert.match(container.textContent ?? "", /PnL/);
+  assert.equal(container.querySelector('[aria-label="Trading record"]')?.textContent, "PnL · All timeThis trader keeps their PnL private.");
   assert.equal(container.querySelector("#profile-link-history"), null);
   const exit = action("Exit preview");
   assert.ok(exit);
