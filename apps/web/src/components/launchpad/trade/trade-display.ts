@@ -24,6 +24,7 @@ export function tradePresetAmount(preset: SellPreset, balance: bigint, decimals:
 /** The share of the balance a typed amount is, if it is one of the presets. */
 export function pickedTradePreset(typed: string, balance: bigint | null, decimals: number | null): SellPreset | undefined {
   if (balance === null || decimals === null) return undefined;
-  return typedPreset(typed, (preset) => tradePresetAmount(preset, balance, decimals)) ?? undefined;
+  const parse = (text: string) => parseFormattedAtomic(text, decimals);
+  return typedPreset(typed, parse, (preset) => tradePresetAmount(preset, balance, decimals)) ?? undefined;
 }
 

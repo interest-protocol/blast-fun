@@ -1032,7 +1032,7 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
         ) : (
           <AmountPresets
             disabled={busy || balance === undefined || presetField(balance, token, "max") === "0"}
-            selected={balance === undefined ? null : typedPreset(amount, (preset) => presetField(balance, token, preset))}
+            selected={balance === undefined ? null : typedPreset(amount, (text) => parseBridgeAmount(text, token.decimals).atoms, (preset) => presetField(balance, token, preset))}
             onPick={(preset) => { if (balance !== undefined) onAmount(presetField(balance, token, preset)); }}
           />
         )}

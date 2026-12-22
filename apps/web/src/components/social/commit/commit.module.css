@@ -404,7 +404,7 @@
 .optional summary { font-weight: 400; flex-wrap: wrap; }
 .optional summary > span { font-size: 0.875rem; }
 .optional .whybox { margin-top: 0.75rem; }
-.purchaseBody > .presets > span { display: grid; place-items: center; }
+.purchaseBody .presets > span { display: grid; place-items: center; }
 .purchaseBody .presets > span, .purchaseBody > .disclosure[aria-hidden] { pointer-events: none; }
 @media (max-width: 380px) {
   .purchase .amtInput { font-size: 2rem; }

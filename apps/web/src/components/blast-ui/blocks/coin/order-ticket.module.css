@@ -1,16 +1,15 @@
 /* The Limit and DCA tickets: the market ticket's amount panel, then their own fields, then one sentence and the action. */
-.group { position: relative; display: grid; gap: var(--blast-space-1); }
+/* The label and the cap now share a line; a long pair wraps instead of meeting. */
+[data-blast-ui] .group.group { flex-flow: row wrap; align-items: baseline; justify-content: space-between; gap: var(--blast-space-1) var(--blast-space-2); }
 .group.group > :global(.k-flabel), .setting.setting > :global(.k-flabel), .wide > :global(.k-flabel) { margin: 0; }
-/* The cap now sits on the label's line, right-aligned, so the figure never moves when it changes. */
 .now {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: var(--blast-space-3);
+  margin-inline-start: auto;
   font-size: .8125rem;
   line-height: 1.25rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.group > .cap { flex: 1 0 100%; }
 /* A cap reads as a figure on the ticket, its picks at the end of its line; a cap too long for both sends them under it. */
 .cap {
   --amount-max-size: 1.375rem;
@@ -35,7 +34,6 @@
   font-size: max(1rem, var(--amount-font-size));
   letter-spacing: inherit;
 }
-.cap > :last-child:not(b) { margin-inline-start: auto; }
 .move { flex: none; margin-inline: var(--blast-space-2); font-size: .875rem; letter-spacing: normal; color: var(--muted); }
 .now > .move { margin: 0; font-size: inherit; }
 .move:empty { margin: 0; }

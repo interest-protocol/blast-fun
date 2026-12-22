@@ -186,8 +186,10 @@ test("curve amount presets floor fractional atoms and preserve exact Max and tin
 test("the picked share stays marked while the field holds its amount, and only then", () => {
   const balance = 5_000_000_000_000n;
   for (const preset of ["25", "50", "75", "max"] as const) assert.equal(pickedTradePreset(tradePresetAmount(preset, balance, 9), balance, 9), preset);
-  assert.equal(pickedTradePreset("1250", balance, 9), "25");
-  for (const typed of ["", "0", "1,251"]) assert.equal(pickedTradePreset(typed, balance, 9), undefined);
+  for (const typed of ["1250", "1250.00"]) assert.equal(pickedTradePreset(typed, balance, 9), "25");
+  // 12,50 is refused by the trade, and two atoms make 50% and 75% the same amount.
+  assert.equal(pickedTradePreset("0.000000001", 2n, 9), undefined);
+  for (const typed of ["", "0", "1,251", "12,50"]) assert.equal(pickedTradePreset(typed, balance, 9), undefined);
   assert.equal(pickedTradePreset("0", 0n, 9), undefined);
   assert.equal(pickedTradePreset("1,250", null, 9), undefined);
 });

@@ -82,11 +82,15 @@ export function selectedSellPreset(amount: TradeAmount, coin: SpendCoin): SellPr
   return SELL_PRESETS.find(([value]) => value !== "max" && atoms !== null && atoms > 0n && atoms === tokenAmountAtoms(sellPresetAmount(value, coin), coin))?.[0] ?? null;
 }
 
-/** The preset a typed amount holds: the one whose own figure it is. For fields that keep text only. */
-export function typedPreset(typed: string, figure: (preset: SellPreset) => string): SellPreset | null {
-  const plain = (text: string) => text.replaceAll(",", "");
-  if (!(Number(plain(typed)) > 0)) return null;
-  return SELL_PRESETS.find(([preset]) => plain(figure(preset)) === plain(typed))?.[0] ?? null;
+/**
+ * The preset a typed amount equals, read by the form's own parser. For fields that keep text only.
+ * Two shares of a few atoms can floor to one amount: then neither is marked.
+ */
+export function typedPreset(typed: string, parse: (text: string) => bigint | null, figure: (preset: SellPreset) => string): SellPreset | null {
+  const atoms = parse(typed);
+  if (atoms === null || atoms <= 0n) return null;
+  const equal = SELL_PRESETS.filter(([preset]) => parse(figure(preset)) === atoms);
+  return equal.length === 1 ? equal[0]![0] : null;
 }
 
 const isBase = (coinType: string) => coinType === USDC_COIN_TYPE || coinType === SUI_COIN_TYPE;
