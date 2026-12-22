@@ -155,11 +155,11 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
 
     // The old Following tab, saved or linked, is Trending with its Following chip on. Trending's page is still
     // read: a signed-out visitor sees every coin, and the followed list is the viewer's own browser read.
-    const trendingSeed = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true, communityOnly: true, hideZeroTrades: true, dailyGainers: true }));
+    const trendingSeed = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true, communityOnly: true, hideZeroTrades: true, dailyGainers: true, promoted: true }));
     state.cookie = saved({ top: true, tape: true });
     const inline = screen(await Home({ searchParams: Promise.resolve({ nojs: "1" }) }));
     assert.equal(inline.topSeed, undefined);
-    const topTen = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 10, presales: true, communityOnly: true, hideZeroTrades: true, dailyGainers: true }));
+    const topTen = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 10, presales: true, communityOnly: true, hideZeroTrades: true, dailyGainers: true, promoted: true }));
     assert.deepEqual(state.requests.splice(0).sort(), [newest, topTen].sort());
     state.headers = { "sec-ch-ua-mobile": "?1" };
     await Home({});
@@ -204,7 +204,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     assert.deepEqual(state.requests.splice(0), [withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true, communityOnly: true, hideZeroTrades: true }))]);
     state.cookie = saved({ tab: "trending", trendingWindow: "1h" });
     await Home({});
-    assert.deepEqual(state.requests.splice(0), [withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "1h", sort: "trending", limit: 12, presales: true, communityOnly: true }))], "the 1h page includes quiet community coins");
+    assert.deepEqual(state.requests.splice(0), [withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "1h", sort: "trending", limit: 12, presales: true, communityOnly: true, promoted: true }))], "the 1h page includes quiet community coins");
 
     state.cookie = saved({ tab: "posts" });
     await Home({});

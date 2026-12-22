@@ -1,42 +1,55 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { useCallback, useRef, useState, type ComponentProps } from "react";
+import { skipToken, useQuery } from "@tanstack/react-query";
+import { useState, type ComponentProps } from "react";
 
 import { COIN_NAME_USDC_DECIMALS, coinNameIssue, tickerStem, type CoinNameIssue, type CoinNameOffer, type CoinNameRead, type CoinNameRecord } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
 import type { CoinNameForm, CoinNameAvailability } from "#web/components/blast-ui/blocks/coin/CoinNameForm.tsx";
+import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 
-import { blastWalletSigner } from "../commit/commit-signers.ts";
-import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
-import { useActiveWalletQuery } from "../use-active-wallet.ts";
+import { useServerPayer } from "../use-server-payer.ts";
 import { coinNameIssueText, readCoinName } from "./coin-names-client.ts";
 import { buyCoinName } from "./coin-name-flow.ts";
 
 const NAME_STALE_MS = 30_000;
 
-/** A coin's live name and today's offer: one shared, edge-cached read per coin page. */
-export function useCoinNameRead(coinKey: string) {
+/** A coin's live name and today's offer: one shared, edge-cached read per coin page. Null reads nothing. */
+export function useCoinNameRead(coinKey: string | null) {
   const read = useQuery({
     queryKey: ["coin-name", coinKey],
-    queryFn: async ({ signal }) => unwrapApiResult(await readCoinName(coinKey, signal)),
+    queryFn: coinKey === null ? skipToken : async ({ signal }) => unwrapApiResult(await readCoinName(coinKey, signal)),
     staleTime: NAME_STALE_MS,
+    // Another of the coin's names may take over when this one ends.
+    refetchInterval: ({ state }) => state.status === "success" && untilNextName(state.data),
   }, useAppQueryClient());
-  return { live: read.data?.name ?? null, offer: read.data?.offer ?? null, pending: read.isPending };
+  const name = read.data?.name ?? null;
+  const now = useBoundaryClock(name?.ends_at_ms, read.dataUpdatedAt);
+  return { live: name && name.ends_at_ms > now ? name : null, offer: read.data?.offer ?? null, pending: coinKey !== null && read.isPending };
+}
+
+const DAY_MS = 86_400_000;
+
+/** How long until the read after the live name ends, for a page open when it does; false beyond a day. A shared answer can hold the ended name a few seconds more. */
+function untilNextName(read: CoinNameRead | undefined): number | false {
+  if (!read?.name) return false;
+  const left = read.name.ends_at_ms - Date.now();
+  if (left > DAY_MS) return false;
+  return left > 0 ? left + 1_000 : 15_000;
 }
 
 /** The full link a bought name copies. */
 export const coinNameUrl = (name: string) => `${SITE_ORIGIN}/coin/${name}`;
 
-function priceText(offer: CoinNameOffer) {
+/** "50 USDC". */
+export function coinNamePrice(offer: CoinNameOffer) {
   return `${formatAmountShort(BigInt(offer.price_units), COIN_NAME_USDC_DECIMALS)} USDC`;
 }
 
@@ -44,6 +57,12 @@ function priceText(offer: CoinNameOffer) {
 type Phase = Readonly<{ busy: false; error: string } | { busy: true; step: string } | { busy: false; bought: CoinNameRecord; until: string }>;
 
 const UNTIL = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+/** A name's last day: "18 Dec 2027". */
+export const coinNameUntil = (endsAtMs: number) => UNTIL.format(endsAtMs);
+
+/** "one year". */
+export const termText = (days: number) => days === 365 ? "one year" : `${days} days`;
 
 function useAvailability(name: string, issue: CoinNameIssue | null): CoinNameAvailability {
   const settled = useDebouncedValue(name, 400);
@@ -66,19 +85,15 @@ function useAvailability(name: string, issue: CoinNameIssue | null): CoinNameAva
  * state, and the Privy signer bridge's callback. The money path is `buyCoinName`.
  */
 export function useCoinNamePurchase({ coin, offer }: Readonly<{ coin: ComponentProps<typeof CoinNameForm>["coin"]; offer: CoinNameOffer }>): Readonly<{
-  /** The Privy signer bridge's `onChange`, to mount `PrivyCoinSignerBridge` with; null while Privy is not mounted. */
-  bridge: ((signer: PrivyCoinSigner | null) => void) | null;
+  bridge: ReturnType<typeof useServerPayer>["bridge"];
   form: ComponentProps<typeof CoinNameForm>;
 }> {
   const { key: coinKey, symbol } = coin;
   const queries = useAppQueryClient();
   const viewer = useSocialViewer();
   const openSignIn = useOpenSignIn();
-  const walletQuery = useActiveWalletQuery();
+  const { bridge, payer } = useServerPayer();
   const toast = useToast();
-  const privyMounted = usePrivySessionMounted();
-  const privy = useRef<PrivyCoinSigner | null>(null);
-  const onPrivy = useCallback((signer: PrivyCoinSigner | null) => { privy.current = signer; }, []);
   const [name, setName] = useState(() => tickerStem(symbol).slice(0, 20));
   const [phase, setPhase] = useState<Phase>({ busy: false, error: "" });
   const issue = coinNameIssue(name, symbol);
@@ -89,14 +104,12 @@ export function useCoinNamePurchase({ coin, offer }: Readonly<{ coin: ComponentP
     if (!signedIn) return openSignIn();
     if (phase.busy) return;
     setPhase({ busy: true, step: "Preparing" });
-    const getAccessToken = viewer.getAccessToken;
-    const wallet = await queries.fetchQuery({ ...walletQuery, staleTime: 0 }).catch(() => null);
-    const signer = blastWalletSigner(wallet, (at) => privy.current?.signer(at) ?? null);
-    if (!getAccessToken || !wallet?.address || !signer) {
+    const paying = await payer();
+    if (!paying) {
       return setPhase({ busy: false, error: diagnosticMessage("Your Blast wallet is getting ready. Try again.", { code: "coin_name_wallet_missing" }) });
     }
     const outcome = await buyCoinName({
-      api: { getAccessToken }, address: wallet.address, signer, coinKey, name, symbol, priceUnits: offer.price_units,
+      ...paying, coinKey, name, symbol, offer,
       onStep: (step) => setPhase({ busy: true, step }),
     });
     const landed = "bought" in outcome ? outcome.bought : outcome.earlier;
@@ -113,16 +126,16 @@ export function useCoinNamePurchase({ coin, offer }: Readonly<{ coin: ComponentP
       void queries.invalidateQueries({ queryKey: ["coin-name", coinKey] });
     }
     setPhase("bought" in outcome
-      ? { busy: false, bought: outcome.bought, until: outcome.bought.ends_at_ms === null ? "" : UNTIL.format(outcome.bought.ends_at_ms) }
+      ? { busy: false, bought: outcome.bought, until: outcome.bought.ends_at_ms === null ? "" : coinNameUntil(outcome.bought.ends_at_ms) }
       : { busy: false, error: outcome.error });
   }
 
   const record = "bought" in phase ? phase.bought : null;
   const shown = record?.name ?? name;
   return {
-    bridge: privyMounted ? onPrivy : null,
+    bridge,
     form: {
-      coin, name: shown, availability, price: priceText(offer), days: offer.days, signedIn,
+      coin, name: shown, availability, price: coinNamePrice(offer), days: offer.days, signedIn,
       onName: (next) => { setName(next); if (!phase.busy) setPhase({ busy: false, error: "" }); },
       problem: issue && !record ? coinNameIssueText(issue, tickerStem(symbol)) : "",
       busy: phase.busy, step: phase.busy ? phase.step : "", error: !phase.busy && "error" in phase ? phase.error : "",
