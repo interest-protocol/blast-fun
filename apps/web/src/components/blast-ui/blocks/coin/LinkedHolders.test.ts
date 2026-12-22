@@ -127,15 +127,15 @@ test("a group says which payments joined it, each kind once", () => {
 
 test("history: counted while it reads, partial wallets named, quiet when fresh and whole, dated when old; no verdict over a presale with no history", () => {
   const reading = evidenceFixture({ groups: [], pending: 40 });
-  assert.equal(historyLine(reading), "Wallet history: 40 of 80 read");
+  assert.equal(historyLine(reading), "40 of 80 wallets read");
   assert.equal(linkedHeadline({ ...reading, mediumGroups: [] }), "No links found so far among the top 80 holders");
   assert.equal(linkedHeadline(reading), "No linked groups found so far among the top 80 holders");
   assert.equal(linkedDetail(reading), "40 of 80 wallets read");
   assert.equal(linkedFigure(reading), "\u2014", "unread wallets cannot answer No");
   const old = evidenceFixture();
-  assert.equal(historyLine(old), "6 wallets partly checked");
+  assert.equal(historyLine(old), "6 wallets partly read");
   assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 0 } }), null, "a whole, five-hour-old crawl says nothing");
-  assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 1, asOfMs: old.timestampMs - 50 * 3_600_000 } }), "1 partly checked · read 2d ago");
+  assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 1, asOfMs: old.timestampMs - 50 * 3_600_000 } }), "1 wallet partly read · 2d ago");
   assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 0, asOfMs: old.timestampMs - 50 * 3_600_000 } }), "Wallets read 2d ago");
   const none = presaleNoHistoryFixture();
   assert.equal(linkedHeadline(none), "No holder history for this presale");
@@ -155,7 +155,7 @@ test("no verdict rules out a Bundle while any holder's history is unread, even o
     const seen = history.complete + history.partial;
     assert.equal(linkedFigure(none), "\u2014");
     assert.equal(linkedDetail(none), `${seen} of 4 wallets read`);
-    assert.equal(historyLine(none), `Wallet history: ${seen} of 4 read`);
+    assert.equal(historyLine(none), `${seen} of 4 wallets read`);
     assert.equal(linkedHeadline(none), "No links found so far among the top 4 holders");
     assert.equal(linkedCheckState({ ...read, links: none }), "none");
     assert.equal(bundleFact({ ...read, links: none }), null);
@@ -228,7 +228,7 @@ test("listed wallets show coverage gaps without scoring an unknown history", () 
   const read = { links: snapshot, failed: false, pending: false, retry: () => {}, updatedAt: null };
   assert.equal(linkedCheckState(read), "none");
   assert.equal(bundleFact(read), null);
-  assert.equal(historyLine(snapshot), "Wallet history: 4 of 200 read", "said the same way as on a launched coin");
+  assert.equal(historyLine(snapshot), "4 of 200 wallets read", "said the same way as on a launched coin");
   assert.equal(linkedHeadline(snapshot), "No links found in available receipts");
   assert.equal(linkedHeadline({ ...snapshot, history: null }), "Wallet history unavailable");
   const grouped = { ...snapshot, clusters: [cluster(0, 100n)] };

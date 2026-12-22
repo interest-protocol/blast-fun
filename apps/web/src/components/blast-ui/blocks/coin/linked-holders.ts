@@ -321,20 +321,21 @@ function readProgress({ complete, partial, pending }: LinkHistory): string {
 const HOUR_MS = 3_600_000;
 
 /**
- * How far the wallet history behind the evidence goes, only when it matters: "Wallet history: 140 of 187 read"
+ * How far the wallet history behind the evidence goes, only when it matters: "140 of 187 wallets read"
  * while the crawl runs, "Wallets read 2d ago" once its oldest read is over a day and a half old
  * (it refreshes about daily). Measured from the answer's own time, so the server and browser agree.
  */
 export function historyLine(links: CoinLinks): string | null {
   const { history } = links;
   if (history === null) return null;
-  if (history.pending > 0) return `Wallet history: ${readProgress(history)} read`;
+  if (history.pending > 0) return `${readProgress(history)} wallets read`;
   const hours = history.asOfMs === null ? 0 : Math.floor((links.timestampMs - history.asOfMs) / HOUR_MS);
-  const read = hours < 36 ? null : `read ${Math.floor(hours / 24)}d ago`;
+  const age = hours < 36 ? null : `${Math.floor(hours / 24)}d ago`;
+  if (!history.partial) return age && `Wallets read ${age}`;
   // The oldest payments of a very busy wallet are out of reach, so a link behind them can be missing.
-  if (!history.partial) return read && `Wallets ${read}`;
-  // Short enough to share a phone's line with the map's age, so the slider does not move when a past day loads.
-  return read ? `${history.partial} partly checked · ${read}` : `${countWords(history.partial, "wallet", "wallets")} partly checked`;
+  // Short, to share a phone's line with the map's age: a second line would move the slider under the finger.
+  const partial = `${countWords(history.partial, "wallet", "wallets")} partly read`;
+  return age ? `${partial} · ${age}` : partial;
 }
 
 /** A service holder's line: what it is, and that groups leave it out by rule (not a finding). */
