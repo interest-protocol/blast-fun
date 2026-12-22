@@ -15,6 +15,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 import { Sheet, SheetClose, SheetDock, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { groupedExact } from "@blast/core/web/exact-amount.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
+import { FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { qty } from "@blast/core/web/format.ts";
 import { commitOffLine, type CommitBlocker } from "@blast/core/web/contracts/commit.ts";
 import { USED_ALLOCATION_MESSAGE, allocationLine, balanceLine, coinMoney, commitAmounts, commitPrimary, commitRefusal, commitTerms, conversionLine, sanitizeAmount, toAtoms, walletRoom, type CommitInput, type CommitPrimary, type CommitPayCoin, type CommitSale, type CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
@@ -479,18 +480,17 @@ function PaymentGuidance({ controls }: Readonly<{ controls: ReturnType<typeof us
   return null;
 }
 
-function CommitAmount({ controls }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {
-  const { conversion, balanceLine, balance, payCoin, quoteCoin, swapCoin, routed, paymentChoice, attachAmount, amountId, setTyped, typed, busy, invalidAmount, amountDescribedBy, walletCoinsState, session } = controls;
-  const signedIn = session.signedIn && !session.sessionPending;
-  const balanceCoin = signedIn && balance.status === "ready" ? payCoin : null;
+function CommitAmount({ controls, presets }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls>; presets?: ReactNode }>) {
+  const { conversion, quoteCoin, swapCoin, routed, paymentChoice, attachAmount, amountId, setTyped, typed, busy, invalidAmount, amountDescribedBy } = controls;
   return (
       <div className={styles.amt}>
         <div className={styles.amtTop}>
           <label htmlFor={amountId}>You pay</label>
-          {session.sessionPending || (session.signedIn && walletCoinsState !== "ready") ? <span role="status">{session.sessionPending || walletCoinsState === "loading" ? <SkeletonLine label="Loading coins" status={false} /> : "Coins unavailable. Refresh."}</span> : null}
+          <PayBalance controls={controls} />
         </div>
         <div className={styles.amtRow}>
-          <input
+          <FieldBoxInput
+            line
             aria-describedby={amountDescribedBy === "" ? undefined : amountDescribedBy}
             aria-invalid={invalidAmount ? true : undefined}
             autoComplete="off"
@@ -506,12 +506,20 @@ function CommitAmount({ controls }: Readonly<{ controls: ReturnType<typeof useCo
           {paymentChoice}
         </div>
         <div className={styles.amtFoot}>
-          {routed ? <span>{conversion}</span> : null}
-          {/* Signed out there is no balance to show: the slot stays, empty, never a dash. */}
-          {!signedIn ? <span /> : balance.status !== "ready" ? <PendingBalance balance={balance} /> : <CommitBalance balance={balanceLine} coin={balanceCoin} />}
+          <span>{routed ? conversion : null}</span>
+          {presets}
         </div>
       </div>
   );
+}
+
+/** The pay coin's balance beside the label. Signed out there is none to show. */
+function PayBalance({ controls }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {
+  const { balanceLine, balance, payCoin, walletCoinsState, session } = controls;
+  if (session.sessionPending || (session.signedIn && walletCoinsState === "loading")) return <span role="status"><SkeletonLine label="Loading coins" status={false} /></span>;
+  if (!session.signedIn) return null;
+  if (walletCoinsState !== "ready") return <span role="status">Coins unavailable. Refresh.</span>;
+  return balance.status === "ready" ? <CommitBalance balance={balanceLine} coin={payCoin} /> : <PendingBalance balance={balance} />;
 }
 
 function PendingBalance({ balance }: Readonly<{ balance: WalletCoinBalance }>) {
@@ -558,10 +566,9 @@ export function CommitPanel(props: Parameters<typeof useCommitPanelControls>[0])
 function CommitFields({ controls, compact }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls>; compact?: boolean }>) {
   const { walletFee, payCoin, balance, routed, busy, session, input, setTyped } = controls;
   return <>
-    <CommitAmount controls={controls} />
-    {!compact ? <div aria-label="Amount presets" className={styles.presets} role="group">
+    <CommitAmount controls={controls} presets={compact ? undefined : <div aria-label="Amount presets" className={styles.presets} role="group">
       <AmountPresets walletFee={walletFee} coin={payCoin} routed={routed} busy={busy || (session.signedIn && !session.sessionPending && balance.status !== "ready")} signedIn={session.signedIn && !session.sessionPending} input={input} onPick={setTyped} />
-    </div> : null}
+    </div>} />
     <CommitPayment compact={compact} controls={controls} />
     <CommitEstimates compact={compact} controls={controls} />
     {!compact ? <CommitExtras controls={controls} /> : null}

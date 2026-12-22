@@ -10,7 +10,7 @@ import type { ActionState, FreshReview } from "../transaction/action-machine";
 import type { ActionController } from "../transaction/controller";
 import { LaunchpadSignerProvider } from "../transaction/LaunchpadSignerProvider";
 import { TradeRail, type KnownCoin } from "./TradeRail";
-import { tradePresetAmount } from "./trade-display.ts";
+import { pickedTradePreset, tradePresetAmount } from "./trade-display.ts";
 import type { CurveTradeInput } from "./curve-adapter";
 
 const input: CurveTradeInput = { launchId: "0x1", direction: "buy", amount: "10", slippageBps: 100n };
@@ -66,9 +66,9 @@ test("a copied TEST_SUI ticker does not receive the canonical quote alias", () =
   assert.doesNotMatch(shown.text, /TSUI/);
 });
 
-test("the payment selector shares the amount field and replaces the static unit", () => {
+test("the payment selector sits on the amount's own row and replaces the static unit", () => {
   const { html } = render(editing, { paymentControl: <DisclosureButton aria-label="Pay with TEST_SUI">TEST_SUI</DisclosureButton> });
-  const field = html.slice(html.indexOf('data-ui-field=""'), html.indexOf('class="amt amtOut"'));
+  const field = html.slice(html.indexOf('data-trade-panel="pay"'), html.indexOf('data-trade-panel="receive"'));
   assert.ok(field);
   assert.match(field, /<input/);
   assert.match(field, /aria-label="Pay with TEST_SUI"/);
@@ -183,9 +183,20 @@ test("curve amount presets floor fractional atoms and preserve exact Max and tin
   assert.equal(tradePresetAmount("50", 2n, 9), "0.000000001");
 });
 
-test("both fields show their coin as a mark beside its ticker, on Buy and on Sell", () => {
+test("the picked share stays marked while the field holds its amount, and only then", () => {
+  const balance = 5_000_000_000_000n;
+  for (const preset of ["25", "50", "75", "max"] as const) assert.equal(pickedTradePreset(tradePresetAmount(preset, balance, 9), balance, 9), preset);
+  for (const typed of ["1250", "1250.00"]) assert.equal(pickedTradePreset(typed, balance, 9), "25");
+  // 12,50 is refused by the trade, and two atoms make 50% and 75% the same amount.
+  assert.equal(pickedTradePreset("0.000000001", 2n, 9), undefined);
+  for (const typed of ["", "0", "1,251", "12,50"]) assert.equal(pickedTradePreset(typed, balance, 9), undefined);
+  assert.equal(pickedTradePreset("0", 0n, 9), undefined);
+  assert.equal(pickedTradePreset("1,250", null, 9), undefined);
+});
+
+test("both amounts show their coin as a mark beside its ticker, on Buy and on Sell", () => {
   const pictured = { ...asset, coinType: "0x2::toad::TOAD", iconUrl: "https://cdn.example/toad.png" };
-  const fields = (html: string) => [html.slice(0, html.indexOf('class="amt amtOut')), html.slice(html.indexOf('class="amt amtOut'))];
+  const fields = (html: string) => [html.slice(0, html.indexOf('data-trade-panel="receive"')), html.slice(html.indexOf('data-trade-panel="receive"'))];
   const chip = /data-trade-coin=""[^]*?class="[^"]*ticker[^"]*">[^<]+</;
   const [, gets] = fields(render(editing, { asset: pictured }).html);
   assert.match(gets.match(chip)?.[0] ?? "", /src="https:\/\/cdn\.example\/toad\.png"[^]*>TOAD</);
@@ -199,11 +210,11 @@ test("both fields show their coin as a mark beside its ticker, on Buy and on Sel
 test("before the route read lands, the page's own coin names the field and the action", () => {
   const coin = { coinType: "0x2::toad::TOAD", symbol: "TOAD", iconUrl: "https://cdn.example/toad.png" };
   const { html } = render(editing, { asset: null, coin, reading: true });
-  const gets = html.slice(html.indexOf('class="amt amtOut'));
+  const gets = html.slice(html.indexOf('data-trade-panel="receive"'));
   assert.match(gets, /data-trade-coin=""[^]*?src="https:\/\/cdn\.example\/toad\.png"[^]*?>TOAD</);
   assert.match(html, /<span class="actionLabel">Buy TOAD<\/span>/);
   const sells = render(editing, { asset: null, coin, reading: true, direction: "sell" }).html;
-  assert.match(sells.slice(0, sells.indexOf('class="amt amtOut')), /data-trade-coin=""[^]*?>TOAD</);
+  assert.match(sells.slice(0, sells.indexOf('data-trade-panel="receive"')), /data-trade-coin=""[^]*?>TOAD</);
 });
 
 test("Buy and Sell draw the same rows, so switching sides never moves the button", () => {

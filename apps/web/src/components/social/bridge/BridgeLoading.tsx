@@ -9,7 +9,7 @@ import coinStyles from "../coins/coins.module.css";
 import styles from "./bridge.module.css";
 
 /** The card's own layout, so nothing moves when the chunk or the wallets arrive. */
-export function BridgeLoading() {
+export function BridgeLoading({ reverse }: Readonly<{ reverse: boolean }>) {
   return (
     <SkeletonRegion className={clsx(styles.form, styles.loadingWait)} label="Loading Bridge to Sui">
       <div className={styles.body}>
@@ -20,7 +20,8 @@ export function BridgeLoading() {
             <div className={coinStyles.amtFoot}><SkeletonText>Balance 0.0000</SkeletonText></div>
             <div className={styles.amountPresets}><SkeletonBox className={styles.presetsLoading} /></div>
           </div>
-          <div className={clsx(coinStyles.amt, coinStyles.amtOut)}>
+          {reverse ? <SkeletonBox className={styles.directionLoading} /> : null}
+          <div className={coinStyles.amt}>
             <div className={coinStyles.amtTop}><span><SkeletonText>Estimated on Sui</SkeletonText></span></div>
             <div className={coinStyles.amtRow}><b className={coinStyles.amtVal}><SkeletonText>0</SkeletonText></b></div>
             <div className={clsx(coinStyles.amtFoot, styles.recipient)}><SkeletonText>Your Blast wallet</SkeletonText></div>

@@ -25,16 +25,15 @@
 .ticket {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: 3rem 2.5rem 11.5rem 6rem 1fr 3.25rem;
+  grid-template-rows: 3rem 2.5rem 7.75rem 6rem 7.75rem 48px;
   gap: .75rem 0;
-  block-size: 37.75rem;
 }
 .direction { margin-block: .25rem; }
 .direction:first-child { margin-inline-start: .25rem; }
 .direction:nth-child(2) { margin-inline-end: .25rem; }
 .orderType { grid-column: 1 / -1; inline-size: 65%; }
 .pay, .receive, .submit { grid-column: 1 / -1; }
-.submit { grid-row: -2; border-radius: var(--rd-f); }
+.submit { grid-row: -2; border-radius: var(--rd-m); }
 .action { block-size: 2.75rem; }
 @media (width >= 80rem) {
   .phoneDock { display: none; }

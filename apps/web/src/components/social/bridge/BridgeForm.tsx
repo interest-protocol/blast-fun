@@ -24,6 +24,7 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 
 import { AmountPresets } from "../coins/AmountPresets.tsx";
+import { typedPreset, type SellPreset } from "../trade/trade-ticket.ts";
 import coinStyles from "../coins/coins.module.css";
 
 import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
@@ -977,6 +978,22 @@ function pressAction(kind: BridgeAction["kind"], handlers: PressHandlers): void 
   }
 }
 
+function SendPresets({ amount, balance, busy, onAmount, token }: Readonly<{
+  amount: string;
+  balance: bigint | undefined;
+  busy: boolean;
+  onAmount: (amount: string) => void;
+  token: SourceToken;
+}>) {
+  if (balance === undefined) return <AmountPresets disabled onPick={() => undefined} />;
+  const figure = (preset: SellPreset) => presetField(balance, token, preset);
+  return <AmountPresets
+    disabled={busy || figure("max") === "0"}
+    selected={typedPreset(amount, (text) => parseBridgeAmount(text, token.decimals).atoms, figure)}
+    onPick={(preset) => onAmount(figure(preset))}
+  />;
+}
+
 function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, balanceFailed, balanceLoading, onRetryBalance, busy, chain, sdk, token, onToken, children }: Readonly<{
   id: string;
   amount: string;
@@ -1005,6 +1022,7 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
       <div className={coinStyles.amtRow}>
         <AmountFit value={amount}>
           <TextField
+            line
             aria-describedby={amountNote ? `${id}-amount-note` : undefined}
             aria-invalid={Boolean(amountError) || undefined}
             autoComplete="off"
@@ -1027,12 +1045,7 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
       <div className={styles.amountPresets}>
         {balanceFailed ? (
           <Button disabled={busy} aria-label="Try again, balance" onClick={onRetryBalance} size="sm" variant="ghost">Try again</Button>
-        ) : (
-          <AmountPresets
-            disabled={busy || balance === undefined || presetField(balance, token, "max") === "0"}
-            onPick={(preset) => { if (balance !== undefined) onAmount(presetField(balance, token, preset)); }}
-          />
-        )}
+        ) : <SendPresets amount={amount} balance={balance} busy={busy} onAmount={onAmount} token={token} />}
       </div>
     </div>
   );
@@ -1051,7 +1064,7 @@ function GetPanel({ facts, waiting, refreshing, toIndex, onTo, busy, blastAddres
   const amount = facts?.amount ?? NO_VALUE;
   const value = !facts && waiting ? <SkeletonText>0.0000</SkeletonText> : amount;
   return (
-    <div aria-live="polite" className={clsx(coinStyles.amt, coinStyles.amtOut)}>
+    <div aria-live="polite" className={coinStyles.amt}>
       <div className={coinStyles.amtTop}>
         <span className={coinStyles.lbl}>Estimated on Sui</span>
       </div>

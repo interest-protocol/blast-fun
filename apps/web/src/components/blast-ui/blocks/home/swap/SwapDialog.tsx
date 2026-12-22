@@ -84,6 +84,8 @@ export type SwapPicker = Readonly<{
 export type SwapDialogView = Readonly<{
   /** "Swap", "Buy STONE", "Sell STONE"; "Pay with" or "Select coin" while picking. */
   title: string;
+  /** "You sell" when the pay coin is the one traded away, else "You pay". */
+  payLabel: string;
   /** The bought coin's live price and change, under the title. */
   price: Readonly<{ text: string; change: Readonly<{ text: string; dir: SwapDir }> | null }> | null;
   picker: SwapPicker | null;
@@ -227,34 +229,33 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
       <AmountField
         aria-describedby={lineId}
         id={payId}
-        label="Sell"
+        label={view.payLabel}
         {...decimalFieldProps(on.onAmount, { locked: view.locked })}
         readOnly={view.locked}
         ref={payRef}
-        sub={<Dollars usd={pay.usd} />}
+        sub={<>
+          <Dollars usd={pay.usd} />
+          <Presets
+            aria-label="Spend a share of your balance"
+            disabled={view.locked}
+            onPick={on.onPreset}
+            options={view.presets.map((preset) => ({ value: preset, label: preset }))}
+            surface="toolbar"
+            value={view.preset ?? ""}
+          />
+        </>}
         top={<PayBalance pay={pay} />}
         trailing={(
           <CoinButton coin={pay.coin} off={view.locked} label={`Pay with ${pay.coin.symbol}. Change coin`} onClick={() => on.onPick("pay")} />
         )}
         value={pay.amount}
       />
-      <Presets
-        aria-label="Spend a share of your balance"
-        className={styles.presets}
-        disabled={view.locked}
-        onPick={on.onPreset}
-        options={view.presets.map((preset) => ({ value: preset, label: preset }))}
-        value={view.preset ?? ""}
-      />
-
-      <div className={clsx("sw-flipw", styles.flipRow)}>
-        <FlipButton label="Swap sell and receive coins" off={flip.off} onFlip={on.onFlip} />
-      </div>
+      <FlipButton label="Swap sell and receive coins" off={flip.off} onFlip={on.onFlip} />
       <AmountOutput
         className={clsx(kitSlots.swapReceive, styles.receive)}
         fit
         key={get.coin?.key ?? ""}
-        label="You receive"
+        label="You get"
         sub={<Dollars usd={get.usd} />}
         top={get.coin === null && get.quickPicks.length ? (
           <span aria-label="Quick picks" className="sw-hp" role="group">

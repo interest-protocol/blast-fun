@@ -2,6 +2,7 @@
 
 import type { MouseEvent, ReactNode } from "react";
 
+import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { FieldBox, FieldBoxInput, FieldGroup, Presets } from "#web/components/blast-ui/kit/Field.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
@@ -63,7 +64,7 @@ export type OrderTicketAction = Readonly<{
 /**
  * Limit and DCA under Buy and Sell: the amount (the market ticket's own panel), the trigger in
  * market cap with quick picks, then one sentence that says what happens and the action. On a phone
- * the trade sheet passes `dock` so the action sits on the sheet's edge, as the market ticket's does.
+ * the trade sheet passes `dock`, so both sit on the sheet's edge and scrolling never hides the sentence.
  */
 export function OrderTicket({ id, amount, receive, limit, dca, sentence, failure, action, note, dock }: Readonly<{
   id: string;
@@ -77,26 +78,31 @@ export function OrderTicket({ id, amount, receive, limit, dca, sentence, failure
   failure: string | null;
   action: OrderTicketAction;
   note: string;
-  /** Wraps the action, e.g. in the phone sheet's dock. */
+  /** Wraps the sentence and the action, e.g. in the phone sheet's dock. */
   dock?: (action: ReactNode) => ReactNode;
 }>) {
-  const button = <OrderButton id={id} action={action} />;
+  const close = <div className={styles.close}>
+    <div className={styles.words}>
+      <p id={`${id}-order-does`} className={styles.sentence}>{sentence}</p>
+      {failure && <p role="alert" className={styles.failure}>{failure}</p>}
+    </div>
+    <OrderButton id={id} action={action} />
+  </div>;
   return <div className={styles.ticket} data-order-mode={limit ? "limit" : "dca"}>
     {amount}
     {limit && <LimitFields id={id} limit={limit} receive={receive} />}
     {dca && <DcaFields id={id} dca={dca} locked={action.signing} />}
-    <p className={styles.sentence}>{sentence}</p>
-    {failure && <p role="alert" className={styles.failure}>{failure}</p>}
-    {dock ? dock(button) : button}
     <p className={styles.note}>{note}</p>
+    {dock ? dock(close) : close}
   </div>;
 }
 
 function OrderButton({ id, action }: Readonly<{ id: string; action: OrderTicketAction }>) {
   if (action.signIn) return <KitButtonLink href={action.signIn.href} onClick={action.signIn.onClick} prefetch={false} variant="primary" size="xl">Sign in</KitButtonLink>;
   const why = `${id}-order-why`;
+  const does = `${id}-order-does`;
   return <div className={styles.action}>
-    <KitButton variant="primary" size="xl" wrap data-trade="" aria-describedby={action.problem ? why : undefined}
+    <KitButton variant="primary" size="xl" wrap data-trade="" aria-describedby={action.problem ? `${does} ${why}` : does}
       disabled={!action.ready || action.pending} loading={action.signing} loadingLabel="Opening your wallet…" onClick={action.onPress}>
       {action.verb}
     </KitButton>
@@ -104,44 +110,54 @@ function OrderButton({ id, action }: Readonly<{ id: string; action: OrderTicketA
   </div>;
 }
 
-/** The cap field: "$" leads, the figure, then its move from now trailing, so the field reads "$10,300 −25%". */
-function CapInput({ id, field, label }: Readonly<{ id: string; field: CapField; label?: string }>) {
-  return <FieldBox num end surface="toolbar">
-    <span>$</span>
-    <FieldBoxInput id={id} aria-label={label} inputMode="decimal" autoComplete="off" placeholder="0" value={field.value} {...decimalFieldProps(field.onChange)} />
-    <b className={styles.move} data-direction={field.move?.direction} aria-live="polite">{field.move?.text}</b>
-  </FieldBox>;
+/** A typed cap, open on the ticket: "$", the figure, then its quick picks or its move from now ("$10,300 −25%"). */
+function CapInput({ id, field, picks }: Readonly<{ id: string; field: CapField; picks?: ReactNode }>) {
+  return <div className={styles.cap}>
+    <span aria-hidden="true">$</span>
+    <AmountFit value={field.value || "0"}>
+      <FieldBoxInput line id={id} inputMode="decimal" autoComplete="off" placeholder="0" value={field.value} {...decimalFieldProps(field.onChange)} />
+    </AmountFit>
+    {picks ?? <CapMoveText move={field.move} />}
+  </div>;
+}
+
+function CapMoveText({ move }: Readonly<{ move: CapMove }>) {
+  return <b className={styles.move} data-direction={move?.direction} aria-live="polite">{move?.text}</b>;
 }
 
 function LimitFields({ id, limit, receive }: Readonly<{ id: string; limit: LimitTicket; receive: ReactNode }>) {
   const { stop } = limit;
+  // A pressed pick already says the move.
+  const move = limit.preset === undefined ? limit.target.move : null;
   return <>
     <FieldGroup label={limit.label} htmlFor={`${id}-order-target`} className={styles.group}>
-      <span className={styles.now}>Now {limit.now}</span>
-      <CapInput id={`${id}-order-target`} field={limit.target} />
-      <Presets surface="toolbar" aria-label="Target market cap" options={limit.presets} value={limit.preset} onPick={limit.onPreset} />
+      <span className={styles.now}><CapMoveText move={move} />{move ? " from " : "Now "}{limit.now}</span>
+      <CapInput id={`${id}-order-target`} field={limit.target}
+        picks={<Presets surface="toolbar" aria-label="Target market cap" options={limit.presets} value={limit.preset} onPick={limit.onPreset} />} />
     </FieldGroup>
     {receive}
-    {stop && <div className={styles.toggle}>
-      <span id={`${id}-order-stop-label`}>Stop loss</span>
-      <Switch aria-labelledby={`${id}-order-stop-label`} checked={stop.on} onCheckedChange={stop.onToggle} />
-      {stop.on && <FieldGroup label="Or sell if MC falls to" htmlFor={`${id}-order-stop`} className={styles.wide}>
-        <CapInput id={`${id}-order-stop`} field={stop} />
-      </FieldGroup>}
-    </div>}
-    <FieldGroup label="Expires in" labelId={`${id}-order-expiry`} className={styles.group}>
-      <Presets surface="toolbar" aria-labelledby={`${id}-order-expiry`} options={limit.expiries} value={limit.expiry} onPick={limit.onExpiry} />
-    </FieldGroup>
+    <div className={styles.settings}>
+      {stop && <div className={styles.toggle}>
+        <span id={`${id}-order-stop-label`}>Stop loss</span>
+        <Switch aria-labelledby={`${id}-order-stop-label`} checked={stop.on} onCheckedChange={stop.onToggle} />
+        {stop.on && <FieldGroup label="Or sell if MC falls to" htmlFor={`${id}-order-stop`} className={styles.wide}>
+          <CapInput id={`${id}-order-stop`} field={stop} />
+        </FieldGroup>}
+      </div>}
+      <FieldGroup label="Expires in" labelId={`${id}-order-expiry`} className={styles.setting}>
+        <Presets surface="toolbar" aria-labelledby={`${id}-order-expiry`} options={limit.expiries} value={limit.expiry} onPick={limit.onExpiry} />
+      </FieldGroup>
+    </div>
   </>;
 }
 
 function DcaFields({ id, dca, locked }: Readonly<{ id: string; dca: DcaTicket; locked: boolean }>) {
   const { limit } = dca;
-  return <>
-    <FieldGroup label={dca.countLabel} labelId={`${id}-order-count`} className={styles.group}>
+  return <div className={styles.settings}>
+    <FieldGroup label={dca.countLabel} labelId={`${id}-order-count`} className={styles.setting}>
       <Presets surface="toolbar" num aria-labelledby={`${id}-order-count`} options={dca.counts} value={dca.count} onPick={dca.onCount} />
     </FieldGroup>
-    <FieldGroup label="Every" labelId={`${id}-order-every`} className={styles.group}>
+    <FieldGroup label="Every" labelId={`${id}-order-every`} className={styles.setting}>
       <Presets surface="toolbar" aria-labelledby={`${id}-order-every`} options={dca.intervals} value={dca.interval} onPick={dca.onInterval} />
     </FieldGroup>
     <div className={styles.toggle}>
@@ -163,5 +179,5 @@ function DcaFields({ id, dca, locked }: Readonly<{ id: string; dca: DcaTicket; l
         {dca.recipient && <p className={styles.note}>All proceeds go to {dca.recipient}. This cannot be undone.</p>}
       </FieldGroup>}
     </div>}
-  </>;
+  </div>;
 }

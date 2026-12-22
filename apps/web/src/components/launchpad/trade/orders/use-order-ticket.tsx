@@ -18,7 +18,7 @@ import { useLaunchpadSigners } from "../../transaction/LaunchpadSignerProvider.t
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
 import { parseTradeAmount } from "../amount.ts";
 import { useCoinTradeWallet } from "../CoinTradeSignerProvider.tsx";
-import { tradePresetAmount } from "../trade-display.ts";
+import { pickedTradePreset, tradePresetAmount } from "../trade-display.ts";
 import {
   capText,
   dcaProblem,
@@ -28,6 +28,7 @@ import {
   limitProblem,
   limitReceive,
   limitRequest,
+  missingOrderField,
   moveText,
   orderPayChoice,
   orderSpendable,
@@ -277,7 +278,8 @@ export function useOrderTicket({ id, mode, side, market, balances, payUnit, rece
   const pay = form.pay;
   // After a swap whose order failed, the quote coin is in the wallet: the next press pays with it.
   const { phase, submit } = useSubmitOrder(mode, side, market, form, payChoice.reset);
-  const action = useOrderAction(actionVerb(mode, side), form, phase, submit);
+  const missing = missingOrderField(mode, side, form.limitDraft);
+  const action = useOrderAction(actionVerb(mode, side), form, missing, phase, submit);
   const fee = orderFee();
   const signing = phase.kind === "signing";
   const limit = mode === "limit" ? limitTicket(side, market, form.limit, form.setLimit) : null;
@@ -289,7 +291,7 @@ export function useOrderTicket({ id, mode, side, market, balances, payUnit, rece
     receive: limit && <OrderReceive target={targetCap(form.limit.target, market.cap)} receive={form.swapping ? null : limitReceive(market, form.limitDraft)} later={form.swapping && form.amount !== ""} decimals={get.decimals} unit={receiveUnit} />,
     limit,
     dca: mode === "dca" ? dcaTicket(side, market, form.dca, form.setDca) : null,
-    sentence: orderSentence(mode, side, form, get.symbol, market.quoteSymbol),
+    sentence: missing ?? orderSentence(mode, side, form, get.symbol, market.quoteSymbol),
     failure: phase.kind === "failed" ? phase.message : null,
     action,
     note: `Fills on its own, even with Blast closed.${fee ? ` Blast’s ${fee.feeBps / 100}% fee applies to each fill.` : ""}`,
@@ -297,7 +299,7 @@ export function useOrderTicket({ id, mode, side, market, balances, payUnit, rece
 }
 
 /** The action's state: sign in, waiting on the wallet session, signing, or the one reason it cannot go. */
-function useOrderAction(verb: string, form: ReturnType<typeof useOrderForm>, phase: Phase, submit: () => Promise<void>): OrderTicketAction {
+function useOrderAction(verb: string, form: ReturnType<typeof useOrderForm>, missing: string | null, phase: Phase, submit: () => Promise<void>): OrderTicketAction {
   const wallet = useCoinTradeWallet();
   const gate = useSignInGate();
   const signedIn = wallet?.signedIn ?? gate.signedIn;
@@ -307,7 +309,7 @@ function useOrderAction(verb: string, form: ReturnType<typeof useOrderForm>, pha
     signIn: !signedIn && !pending ? { href: gate.signInHref, onClick: gate.openSignIn } : null,
     pending,
     signing: phase.kind === "signing",
-    problem: form.amount.trim() === "" ? null : form.problem,
+    problem: missing === null ? form.problem : null,
     ready: form.problem === null,
     onPress: () => void submit(),
   };
@@ -329,11 +331,12 @@ function OrderAmount({ id, label, form, decimals, symbol, unit, locked, usdEach 
   return <TradePair>
     <TradePanel kind="pay" label={label} labelFor={`${id}-order-amount`} value={amount}
       balance={balance === null ? null : <TradeBalance figure={compactFigure(String(balance), decimals) ?? "0"} unit={symbol} />}
-      amount={<TextField id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
+      amount={<TextField line id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
         disabled={locked} {...decimalFieldProps(setAmount)} />}
       coin={unit}
       usd={dollarLine(amount, usdEach)}
       presets={<Presets surface="toolbar" aria-label="Amount presets" options={SELL_PRESETS.map(([value, label]) => ({ value, label }))} disabled={!spendable || locked}
+        value={pickedTradePreset(amount, spendable, decimals)}
         onPick={(preset) => spendable !== null && setAmount(tradePresetAmount(preset, spendable, decimals))} />} />
   </TradePair>;
 }
@@ -404,7 +407,7 @@ function dcaTicket(side: OrderSide, market: OrderMarket, state: DcaState, setSta
 type DcaState = Readonly<{ owner?: string; recipient?: string; trades: string; every: string; capOn: boolean; cap: string }>;
 
 function limitSentence(side: OrderSide, draft: Readonly<{ target: number | null; stop: number | null; expiryMs: number }>, amount: string, paySymbol: string, getSymbol: string, swapTo: string | null): string {
-  if (!amount.trim() || draft.target === null) return side === "buy" ? "Set an amount and a market cap to buy at." : "Set an amount and a market cap to sell at.";
+  if (draft.target === null) return ""; // `missingOrderField` speaks for an order without its target.
   const days = spanText(draft.expiryMs);
   if (swapTo) return `Swaps ${amount} ${paySymbol} to ${swapTo} now, then buys if MC falls to ${capText(draft.target)}, within ${days}. Two approvals; holds 0.05 SUI for gas.`;
   const stop = draft.stop === null ? "" : `, or at ${capText(draft.stop)} if it falls`;
@@ -415,7 +418,6 @@ function limitSentence(side: OrderSide, draft: Readonly<{ target: number | null;
 
 function dcaSentence(draft: Readonly<{ side: OrderSide; trades: number; everyMs: number }>, amount: string, paySymbol: string, swapTo: string | null): string {
   const total = Number(amount.replaceAll(",", ""));
-  if (!amount.trim() || !(total > 0)) return draft.side === "buy" ? "Set a total to spread over the buys." : "Set a total to spread over the sells.";
   if (swapTo) return `Swaps ${amount} ${paySymbol} to ${swapTo} now, then buys with it every ${spanText(draft.everyMs)}, ${draft.trades} times. Two approvals; plus ${Number(keeperSui(draft.trades)) / 1e9} SUI for gas.`;
   const each = total / draft.trades;
   const per = each >= 1 ? each.toLocaleString("en-US", { maximumFractionDigits: 2 }) : each.toPrecision(3);
