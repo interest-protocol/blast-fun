@@ -91,8 +91,9 @@ commands ([branches and checks](README.md#branches-and-checks)).
 ## PR reviews
 
 Run affected tests and verify user-facing changes visually on desktop and
-mobile. Iterate until the behavior holds. Get one independent Astra
-review when the change is stable. Fix findings, rerun affected checks and
+mobile. Iterate until the behavior holds. When the change is
+stable, get one independent review from the other company's strongest model:
+in Claude Code, run Astra through Codex; in Codex, run the latest Opus through Claude. Fix findings, rerun affected checks and
 record evidence on the PR. Respect explicit holds, resolve existing review
 threads and merge the tested head once its required checks pass.
 
@@ -107,19 +108,27 @@ Use this policy across Blast repositories, branches and worktrees. It replaces
 older Blast instructions about when to request CodeRabbit. Fetch the target
 branch and read its AGENTS.md. Preserve tests, required checks, independent
 reviews and holds.
-Test first, verify visible changes in the browser and get one independent
-Astra review of the finished change. Fix findings, rerun affected checks and
-merge only when authorized and green. Report a blocker if Astra is
-unavailable. Never invoke Fable without explicit user approval for this task.
+Test first and verify visible changes in the browser. Then get one independent
+local review of the finished change from the other company's strongest model:
+in Claude Code, run Astra through the Codex CLI; in Codex, run the latest Opus (5.6
+today) through the Claude CLI. A different model catches what yours misses, so never use your own
+company's model instead. Give it the diff, not your conclusions, and confirm which
+model answered. If you are that reviewer, answer directly and start no other
+review. Fix findings, rerun affected checks and merge only when authorized
+and green. If that model cannot run, report the review as pending and ask Jose.
+Never invoke Fable without explicit user approval for this task.
+
+CodeRabbit is a second reviewer for complex code, on top of the local review:
 
 - **Required** before merging a large release or release-scale integration
   (including large dev-to-main merges), or a major infrastructure change
   such as replacing ingestion, rewriting settlement across services or migrating
   live state with broad rollback risk. Keep any stricter required gate.
-- **Prioritize one review** for changes to trading behavior, wallet access,
-  signing or transaction execution, smart contracts, and significant backend
-  or database behavior. Judge the behavior even in a small fix or UI diff.
-- **Skip** cosmetic UI, copy, docs, routine fixes and other low-risk work.
+- **Ask once when the code is complex**: trading behavior, wallet access, signing
+  or transaction execution, smart contracts, concurrency, migrations, and
+  significant backend or database behavior. Judge the behavior, not the size of
+  the diff.
+- **Skip** simple code: cosmetic UI, copy, docs, routine fixes and other low-risk work.
   Never book a slot or wait for the bot on these PRs.
 
 Keep PRs draft during iteration. Where automatic review is enabled, include
@@ -130,15 +139,15 @@ suppress automatic runs. Use manual requests only.
 all repos using the same developer seat. Check [Review Usage](https://app.coderabbit.ai/dashboard/review-capacity)
 before requesting. Use the rolling count under Refill rate and recent events,
 including repeats. Reserve the last five for required reviews. At 45 or more,
-or if usage is unknown, defer optional requests and proceed with Astra and
-normal checks. Required gates still apply above target. Never enable or accept
+or if usage is unknown, defer optional requests and proceed with the local review
+and normal checks. Required gates still apply above target. Never enable or accept
 paid overages. Above 300 selected files after filters, split required changes
 and skip optional requests.
 
 **One owner per PR.** Only the chat that opened the PR or its explicitly
 designated successor may request review. Record a unique owner and any handoff
 in the PR description before requesting. If ownership is unclear, stop requests. Before each
-request, finish testing and Astra fixes, freeze pushes, then re-read the live
+request, finish testing and the local review's fixes, freeze pushes, then re-read the live
 head SHA, PR comments, reviews, threads and checks. Reuse automatic, pending
 or completed work. If a request may already have landed, reconcile it first.
 
