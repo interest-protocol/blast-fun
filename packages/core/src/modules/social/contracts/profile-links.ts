@@ -49,9 +49,11 @@ function pathOn(kind: ProfileLinkKind, text: string): string | null {
 
 /** The handle in what a trader typed or pasted: a name, an @name or the profile's address. Null when it is none of them. */
 export function profileLinkHandle(kind: ProfileLinkKind, input: string): string | null {
+  const { handle, page } = PROFILE_LINKS[kind];
   const text = input.trim();
   const path = pathOn(kind, text);
   const name = text.replace(/^@/, "");
-  const handle = path === null ? (kind === "youtube" ? "@" + name : name) : PROFILE_LINKS[kind].page.exec(path)?.[1] ?? "";
-  return PROFILE_LINKS[kind].handle.test(handle) ? handle : null;
+  // YouTube keeps its @, so a bare name is tried both ways.
+  const typed = path === null ? [name, "@" + name] : [page.exec(path)?.[1] ?? ""];
+  return typed.find(value => handle.test(value)) ?? null;
 }

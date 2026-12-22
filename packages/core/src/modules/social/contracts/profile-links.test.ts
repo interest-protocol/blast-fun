@@ -24,5 +24,6 @@ test("a name, an @name and a pasted address all give the same link; another site
   for (const [kind, input, url] of cases) {
     const handle = profileLinkHandle(kind, input);
     assert.equal(handle && profileLinkUrl(kind, handle), url, `${kind}: ${input}`);
+    if (handle) assert.equal(profileLinkHandle(kind, handle), handle, "a saved handle reads back as itself");
   }
 });
