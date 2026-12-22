@@ -97,11 +97,13 @@ function useBoostStatus(coin: PromotedCoin): BoostStatus | "pending" | null {
   const { pending, offer, until, now, onSale, opensAt } = reads;
   // A payment still waiting for its answer keeps the form within reach, to check it.
   const sale = useSale(onSale || payment.open ? offer : null, promotionPrice, (selling, close) => <BoostPurchase coin={coin} offer={selling} sale={reads} payment={payment} onDone={close} />,
-    () => { if (payment.paidUntil) payment.keep(null); });
+    () => { if (payment.paidUntil) payment.seen(); });
   if (pending) return "pending";
-  if (!sale && until === null && opensAt === null) return null;
+  const confirming = payment.open !== null;
+  if (!sale && !confirming && until === null && opensAt === null) return null;
   return {
     sale,
+    confirming,
     // A boost that runs on while sales are closed has no offer to read these from, and shows neither.
     terms: offer ? `${PROMOTION_PLACES} for ${offer.hours} hours` : "",
     more: offer ? `Add ${offer.hours}h` : "",

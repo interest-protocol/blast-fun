@@ -7,7 +7,6 @@ import { deviceStore } from "#web/components/ui-libraries/device-store.ts";
 import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 
 const KEY = "blast.boosts";
-const KEPT_MS = 24 * 3_600_000;
 
 const sentBoost = z.object({
   /** The order its payment was sent for. */
@@ -19,11 +18,9 @@ const sentBoost = z.object({
 export type SentBoost = Readonly<z.infer<typeof sentBoost>>;
 type SentBoosts = Readonly<Record<string, SentBoost>>;
 
-/** Yesterday's payments are over either way, so none is kept longer than a day. */
 function read(): SentBoosts {
   try {
-    const kept = z.record(z.string(), sentBoost).parse(JSON.parse(readBrowserStorage("local", KEY) ?? "{}"));
-    return Object.fromEntries(Object.entries(kept).filter(([, { at }]) => Date.now() - at < KEPT_MS));
+    return z.record(z.string(), sentBoost).parse(JSON.parse(readBrowserStorage("local", KEY) ?? "{}"));
   } catch {
     return {};
   }
@@ -31,19 +28,46 @@ function read(): SentBoosts {
 
 const boosts = deviceStore(read);
 
-/**
- * Keeps on this device the boost a trader (`owner`) just sent a payment for, or
- * drops it with null. It is written before the payment goes out, so a lost
- * answer or a closed tab leaves the order to ask about, never a reason to pay again.
- */
-export function keepSentBoost(owner: string, boost: SentBoost | null): void {
-  const next: Record<string, SentBoost> = { ...read() };
-  if (boost) next[owner] = boost;
-  else delete next[owner];
+function write(next: SentBoosts) {
   writeBrowserStorage("local", KEY, JSON.stringify(next));
   boosts.set(next);
 }
 
-export function useSentBoost(owner: string | null): SentBoost | null {
-  return useSyncExternalStore(boosts.subscribe, () => owner === null ? null : boosts.get()[owner] ?? null, () => null);
+/** Another tab's payment counts here at once, so this one stops offering to pay for the same boost. */
+function subscribe(listener: () => void) {
+  const off = boosts.subscribe(listener);
+  const onStorage = ({ key }: StorageEvent) => {
+    if (key !== null && key !== KEY) return;
+    boosts.hold(read());
+    listener();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    off();
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+/** A payment belongs to the wallet that signed it and the coin it boosts. */
+const slot = (address: string, coinKey: string) => `${address}:${coinKey}`;
+
+export const readSentBoost = (address: string, coinKey: string): SentBoost | null => read()[slot(address, coinKey)] ?? null;
+
+/**
+ * Keeps on this device the boost a wallet is about to send a payment for. It is
+ * written before the payment goes out, so a lost answer or a closed tab leaves
+ * the order to ask about, never a reason to pay again.
+ */
+export function keepSentBoost(address: string, coinKey: string, boost: SentBoost): void {
+  write({ ...read(), [slot(address, coinKey)]: boost });
+}
+
+/** Forgets that order once its end is known; a newer payment, from this tab or another, stays. */
+export function dropSentBoost(address: string, coinKey: string, id: string): void {
+  const key = slot(address, coinKey);
+  write(Object.fromEntries(Object.entries(read()).filter(([other, boost]) => other !== key || boost.id !== id)));
+}
+
+export function useSentBoost(address: string | null, coinKey: string | null): SentBoost | null {
+  return useSyncExternalStore(subscribe, () => address && coinKey ? boosts.get()[slot(address, coinKey)] ?? null : null, () => null);
 }

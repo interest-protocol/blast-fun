@@ -12,7 +12,7 @@ const { createTestQueryClient, withQueryClient, settleQueries } = await import("
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { LiveCoinPromotions } = await import("./LiveCoinPromotions.tsx");
 const { buyPromotion } = await import("./promotion-flow.ts");
-const { keepSentBoost } = await import("./sent-boosts.ts");
+const { dropSentBoost, keepSentBoost } = await import("./sent-boosts.ts");
 
 const HOUR = 3_600_000;
 const key = `0x${"4".repeat(64)}::x69::X69`;
@@ -61,24 +61,25 @@ test("anyone sees whether a coin is boosted and can pay for it, without signing 
 });
 
 const id = "00000000-0000-4000-8000-000000000001";
+const wallet = `0x${"a".repeat(64)}`;
 const order = { promotion_id: id, coin_key: key, price_mist: offer.price_mist, price_version: "test", hours: 24, digest: null, pulled_reason: null };
 
-/** The signed-in card of a trader whose payment went out from this device a moment ago. */
-async function sentCard(t: TestContext, answers: Readonly<{ read: PromotionRead; settle: () => Response }>) {
+/** The signed-in card of a wallet whose payment went out from this device `minutes` ago. */
+async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ read: PromotionRead; settle: () => Response; buy?: () => Response }>) {
   const calls: string[] = [];
-  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    calls.push(url);
-    if (url.endsWith("/settle")) return answers.settle();
-    assert.ok(url.includes("/api/launchpad/promotions/"), "nothing is ordered and no private orders are read");
-    return Response.json(answers.read);
+    if (url.includes("/api/social/me/wallet")) return Response.json({ address: wallet, signer: "privy", fee: "sponsored", coins: [], as_of_ms: 1 });
+    if (url.includes("/api/launchpad/promotions/")) return Response.json(answers.read);
+    calls.push(url.endsWith("/settle") ? "settle" : init?.method === "POST" ? "buy" : "mine");
+    return url.endsWith("/settle") ? answers.settle() : answers.buy!();
   });
-  keepSentBoost(`buyer:${key}`, { id, until: null, at: Date.now() });
+  keepSentBoost(wallet, key, { id, until: null, at: Date.now() - minutes * 60_000 });
   const host = document.createElement("div");
   host.setAttribute("data-blast-ui", "");
   document.body.append(host);
   const root = createRoot(host);
-  t.after(async () => { await act(() => root.unmount()); host.remove(); keepSentBoost(`buyer:${key}`, null); });
+  t.after(async () => { await act(() => root.unmount()); host.remove(); dropSentBoost(wallet, key, id); });
   const client = createTestQueryClient();
   const show = (callsign: string | null) => act(async () => {
     root.render(withQueryClient(client, <AppRouterContext value={{} as never}>
@@ -86,33 +87,46 @@ async function sentCard(t: TestContext, answers: Readonly<{ read: PromotionRead;
     </AppRouterContext>));
   });
   await show("buyer");
-  return { host, show, settles: () => calls.filter((call) => call.endsWith("/settle")).length };
+  const form = () => document.querySelector('section[aria-label="Boost $X69"]');
+  const button = (label: string) => waitFor(() => [...document.querySelectorAll("button")].find((item) => item.textContent === label && !item.disabled), label);
+  return { host, show, calls, form, button };
 }
 
+const paid = () => Response.json({ ...order, state: "paid", started_at_ms: Date.now(), ends_at_ms: Date.now() + 24 * HOUR });
+const noAnswer = () => Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+
 test("a payment whose tab was closed starts its boost on the next visit, even while every spot is taken", async (t) => {
-  const now = Date.now();
-  const { host, settles } = await sentCard(t, {
-    read: { ends_at_ms: null, offer: { ...offer, taken: 4, free_at_ms: now + HOUR } },
-    settle: () => Response.json({ ...order, state: "paid", started_at_ms: now, ends_at_ms: now + 24 * HOUR }),
-  });
+  const { host, calls } = await sentCard(t, 1, { read: { ends_at_ms: null, offer: { ...offer, taken: 4, free_at_ms: Date.now() + HOUR } }, settle: paid });
   await waitFor(() => host.textContent!.includes("BoostedUntil") || null, "the boost it paid for");
-  assert.equal(settles(), 1);
+  assert.deepEqual(calls, ["settle"]);
 });
 
-test("while a payment has no answer it can only be checked, and never by another account", async (t) => {
-  let answer = () => Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
-  const { host, show, settles } = await sentCard(t, { read: { ends_at_ms: null, offer }, settle: () => answer() });
-  await act(() => host.querySelector("button")!.click());
-  const form = () => document.querySelector('section[aria-label="Boost $X69"]');
-  const press = await waitFor(() => [...form()?.querySelectorAll("button") ?? []].find((button) => button.textContent === "Check payment"), "the check");
-  assert.match(form()!.textContent!, /You won’t pay twice/);
-  answer = () => Response.json({ ...order, state: "paid", started_at_ms: Date.now(), ends_at_ms: Date.now() + 24 * HOUR });
-  const before = settles();
-  await act(() => press.click());
+test("while a payment has no answer it can only be checked, and its form closes with its account", async (t) => {
+  let settle = noAnswer;
+  const { show, calls, form, button } = await sentCard(t, 1, { read: { ends_at_ms: null, offer }, settle: () => settle() });
+  const open = await button("Check payment");
+  await act(() => open.click());
+  await waitFor(() => form()?.textContent!.includes("You won’t pay twice") || null, "what is happening");
+  settle = paid;
+  const check = await waitFor(() => [...form()!.querySelectorAll("button")].find((item) => item.textContent === "Check payment" && !item.disabled), "the check");
+  await act(() => check.click());
   await waitFor(() => form()!.textContent!.includes("Paid.") || null, "the paid boost");
-  assert.equal(settles(), before + 1);
+  assert.ok(calls.every((call) => call === "settle"), "nothing was ordered again");
   await show("someone");
-  assert.equal(form(), null, "the form closes with its account");
+  assert.equal(form(), null);
+});
+
+test("an old payment is asked about once more before anyone pays again", async (t) => {
+  let settle = () => Response.json({ ...order, state: "expired", started_at_ms: null, ends_at_ms: null });
+  const { calls, form, button } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: () => settle(), buy: () => assert.fail("nothing is ordered") });
+  const open = await button("Boost 25 SUI");
+  await act(() => open.click());
+  await waitFor(() => form()?.textContent!.includes("we’ll refund it") || null, "what became of the last payment");
+  settle = paid;
+  const pay = await button("Pay 25 SUI");
+  await act(() => pay.click());
+  await waitFor(() => form()!.textContent!.includes("Paid.") || null, "the paid boost");
+  assert.deepEqual(calls, ["settle", "settle"]);
 });
 
 test("the order names the end the buyer was shown, and a boost paid for since comes back with its new end", async (t) => {

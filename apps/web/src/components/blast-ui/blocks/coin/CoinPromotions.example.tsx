@@ -9,6 +9,7 @@ const examples: KitExample[] = [
   { id: "coin-promotions-live", title: "Boosted, with a name: both can be paid for again", frame: "both", render: () => <CoinPromotionsExample boost={{ until: "23 Dec, 17:20" }} name={named("x69")} /> },
   { id: "coin-promotions-ahead", title: "Boosted, and the next day is paid for too", frame: "both", render: () => <CoinPromotionsExample boost={{ until: "24 Dec, 17:20", opens: "23 Dec, 17:20", closed: true }} name={named("x69armyoftheuniverse")} /> },
   { id: "coin-promotions-full", title: "All four spots are taken by other coins", frame: "both", render: () => <CoinPromotionsExample boost={{ opens: "17:20", closed: true }} /> },
+  { id: "coin-promotions-confirming", title: "The reader paid, and the answer is not in yet", frame: "both", render: () => <CoinPromotionsExample boost={{ confirming: true }} /> },
   { id: "coin-promotions-pending", title: "Reading both", frame: "both", render: () => <CoinPromotionsExample boost="pending" name="pending" /> },
   { id: "coin-promotions-boost-only", title: "A coin that can't have a name", frame: "both", render: () => <CoinPromotionsExample name={null} /> },
   { id: "coin-promotions-name-only", title: "Boosts closed", frame: "both", render: () => <CoinPromotionsExample boost={null} /> },

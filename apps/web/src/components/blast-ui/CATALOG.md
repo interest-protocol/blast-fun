@@ -1262,6 +1262,7 @@ A coin page's Promote card: everything money buys for a coin, open to anyone.
 | `coin-promotions-live` | Boosted, with a name: both can be paid for again | both |
 | `coin-promotions-ahead` | Boosted, and the next day is paid for too | both |
 | `coin-promotions-full` | All four spots are taken by other coins | both |
+| `coin-promotions-confirming` | The reader paid, and the answer is not in yet | both |
 | `coin-promotions-pending` | Reading both | both |
 | `coin-promotions-boost-only` | A coin that can't have a name | both |
 | `coin-promotions-name-only` | Boosts closed | both |

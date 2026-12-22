@@ -28,7 +28,7 @@ export function useCoinNameRead(coinKey: string | null) {
     queryFn: coinKey === null ? skipToken : async ({ signal }) => unwrapApiResult(await readCoinName(coinKey, signal)),
     staleTime: NAME_STALE_MS,
     // Another of the coin's names may take over when this one ends.
-    refetchInterval: ({ state }) => state.status === "success" && untilNextName(state.data, state.dataUpdatedAt),
+    refetchInterval: ({ state }) => state.status === "success" && untilNextName(state.data),
   }, useAppQueryClient());
   const name = read.data?.name ?? null;
   const now = useBoundaryClock(name?.ends_at_ms, read.dataUpdatedAt);
@@ -37,11 +37,12 @@ export function useCoinNameRead(coinKey: string | null) {
 
 const DAY_MS = 86_400_000;
 
-/** How long until the read after the live name ends, for a page open when it does; false beyond a day, and once that read is in. */
-function untilNextName(read: CoinNameRead | undefined, readAtMs: number): number | false {
-  const endsAt = read?.name?.ends_at_ms ?? 0;
-  const left = endsAt - Date.now();
-  return readAtMs < endsAt && left < DAY_MS ? Math.max(left, 0) + 1_000 : false;
+/** How long until the read after the live name ends, for a page open when it does; false beyond a day. A shared answer can hold the ended name a few seconds more. */
+function untilNextName(read: CoinNameRead | undefined): number | false {
+  if (!read?.name) return false;
+  const left = read.name.ends_at_ms - Date.now();
+  if (left > DAY_MS) return false;
+  return left > 0 ? left + 1_000 : 15_000;
 }
 
 /** The full link a bought name copies. */
