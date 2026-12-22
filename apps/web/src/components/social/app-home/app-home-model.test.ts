@@ -402,18 +402,20 @@ test("change follows the picked window and names it; volume too", () => {
 });
 
 test("the 5m and 6h moves compare the live price with the open their read measured, while that read is recent", () => {
-  for (const window of ["5m", "6h"] as const) {
-    const row = coin("a", { lifecycle: "migrated", activity: { ...coin("a").activity, window, to_ms: NOW },
+  for (const [window, spanMs, holdMs] of [["5m", 5 * 60_000, 60_000], ["6h", 6 * 3_600_000, 120_000]] as const) {
+    const row = coin("a", { lifecycle: "migrated", price_usd: "0.00001", price_as_of_ms: NOW - spanMs, activity: { ...coin("a").activity, window, from_ms: NOW - spanMs, to_ms: NOW },
       live_inputs: { open_1h_usd: "0.00005", open_window_usd: "0.00001", baselines_until_ms: NOW + 60_000 } });
-    const move = (as_of_ms: number, picked: "5m" | "6h" | "1m" = window) => {
-      const figures = liveFigures(row, { window: picked, price: { coin_type: row.coin_type, usd_price: "0.00002", as_of_ms }, nowMs: as_of_ms });
+    const move = (as_of_ms: number, picked: "5m" | "6h" = window, usd_price = "0.00002") => {
+      const figures = liveFigures(row, { window: picked, price: { coin_type: row.coin_type, usd_price, as_of_ms }, nowMs: as_of_ms });
       return [figures.changeBps, figures.changeWindow];
     };
     assert.deepEqual(move(NOW + 1_000), [10_000, window]);
-    assert.deepEqual(move(NOW + 119_999), [10_000, window], "until the next read can land");
-    assert.equal(move(NOW + 120_000)[1], "24h", "an old open is no longer this window's");
+    assert.deepEqual(move(NOW + 1_000, window, "0.0000099995"), [-1, window], "the smallest fall is a fall, never flat");
+    assert.deepEqual(move(NOW + holdMs - 1), [10_000, window], "until the next read can land");
+    assert.equal(move(NOW + holdMs)[1], "24h", "an old open is no longer this window's");
+    assert.equal(liveFigures(row, { window, nowMs: NOW + 1_000 }).changeWindow, "24h", "a price from before the window says nothing about it");
     assert.equal(move(NOW + 1_000, window === "5m" ? "6h" : "5m")[1], "24h", "rows kept from another window lend it nothing");
-    const young = { ...row, live_inputs: { ...row.live_inputs!, open_window_usd: null } };
+    const young = { ...row, price_as_of_ms: NOW, live_inputs: { ...row.live_inputs!, open_window_usd: null } };
     assert.equal(liveFigures(young, { window, nowMs: NOW + 1_000 }).changeWindow, "24h", "a coin younger than the window has no open");
   }
 });

@@ -27,6 +27,8 @@ test("partial market failures keep observed values without giving them a fresh t
   const kept = retainMarketValues({ coins: [fullDay] }, { coins: [next] });
   assert.deepEqual(kept.coins[0]!.live_inputs, fullDay.live_inputs);
   assert.equal(kept.coins[0]!.change_24h_from_ms, undefined);
+  const opened = retainMarketValues({ coins: [fullDay] }, { coins: [{ ...next, live_inputs: { ...next.live_inputs, open_window_usd: "3" } }] });
+  assert.equal(opened.coins[0]!.live_inputs?.open_window_usd, "3", "a held price keeps the open the new read measured");
   assert.equal(retainMarketValues({ coins: [before] }, { coins: [{ ...missing, coin_type: "different" }] }).coins[0]!.price_usd, null);
   assert.equal(retainMarketValues({ coins: [before] }, { coins: [{ ...missing, lifecycle: "open" }] }).coins[0]!.price_usd, null);
 });
