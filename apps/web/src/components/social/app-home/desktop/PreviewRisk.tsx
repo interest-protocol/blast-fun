@@ -18,7 +18,7 @@ import { HolderRisk } from "#web/components/blast-ui/blocks/home/desktop/Desktop
 import { coinsByIdsQuery } from "../../coin-home/home-client.ts";
 import { hasBondingCurve } from "../home-coin-view.ts";
 import { useCoinLinks } from "../../bonding/coin-linked-holders.ts";
-import { beforeGraduation, currentShare, missesPool, previewChecks, type Preview } from "./preview-checks.ts";
+import { beforeGraduation, currentShare, missesPool, previewChecks, previewHolders, type Preview } from "./preview-checks.ts";
 import { judgedChecks } from "../../bonding/coin-risk.ts";
 import { curveRisk } from "../../bonding/curve-risk.ts";
 
@@ -63,17 +63,24 @@ function detailQuery({ coin, row }: Preview) {
     : coinsByIdsQuery([row.presale_id], "24h", HOME_MAX_HOLDERS, "row");
 }
 
+/** Asks only when the row lacks a figure, but grades with any read the coin page left in the cache: each figure has its own date. */
 function usePreviewDetail(preview: Preview, enabled: boolean) {
   const { coin, row } = preview;
   const needed = !currentShare(coin.stats?.top10) || !row.top_holders.holders.length || missesPool(row);
-  const detail = useQuery({
+  const asking = enabled && needed;
+  const { data, isFetching, refetch } = useQuery({
     ...detailQuery(preview),
-    enabled: enabled && needed, retry: false, refetchOnWindowFocus: false,
+    enabled: asking, retry: false, refetchOnWindowFocus: false,
   }, useAppQueryClient());
-  const found = needed && !detail.isError
-    ? detail.data?.coins.find(item => coinKey(item.coin_type) === coinKey(coin.address)) : undefined;
-  const match = found && !beforeGraduation(row, found) ? found : undefined;
-  return { match, pending: needed && detail.isFetching, missing: needed && !match };
+  const found = data?.coins.find(item => coinKey(item.coin_type) === coinKey(coin.address));
+  const outdated = !!found && beforeGraduation(row, found);
+  // The coin graduated while a cached read still counts as fresh: ask once more, on any request already on its way.
+  const [askedAgain, setAskedAgain] = useState(false);
+  useEffect(() => {
+    if (asking && outdated) void refetch({ cancelRefetch: false }).then(() => setAskedAgain(true));
+  }, [asking, outdated, refetch]);
+  const match = outdated ? undefined : found;
+  return { match, pending: needed && (isFetching || (outdated && !askedAgain)), missing: needed && !match };
 }
 
 /** Mount only in the open preview. Skip pointer flyovers and share the coin page's cached reads without polling. */
@@ -89,16 +96,16 @@ function usePreviewEvidence(props: Preview) {
   const stats = previewChecks(props, detail.match);
   const linked = linkedCheckState(withFewHolders(links, !!stats.holders));
   const unread = failed || detail.missing;
-  return { stats, plan, linked, settled, pending, detailPending: detail.pending, unread };
+  return { stats, holders: previewHolders(props, detail.match), plan, linked, settled, pending, detailPending: detail.pending, unread };
 }
 
 export function PreviewRisk(props: Preview) {
-  const { stats, plan, linked, settled, pending, detailPending, unread } = usePreviewEvidence(props);
+  const { stats, holders, plan, linked, settled, pending, detailPending, unread } = usePreviewEvidence(props);
   const { level } = judgedChecks({ ...stats, curve: plan, ...(unread && { unread: true }) }, linked);
   const waiting = !settled || pending || detailPending || linked === "loading";
-  const share = stats.top10 ?? props.coin.stats?.top10;
-  if (waiting && level !== "extreme") return <HolderRisk level="Checking…" share={share} />;
+  const snapshot = { holders, largest: props.coin.activity?.largest, share: stats.top10 ?? props.coin.stats?.top10 };
+  if (waiting && level !== "extreme") return <HolderRisk level="Checking…" {...snapshot} />;
   const warning = level && plan?.warning?.state === level ? plan.warning : undefined;
-  return <HolderRisk level={level ? RISK_WORD[level] : "Unrated"} share={share}
+  return <HolderRisk level={level ? RISK_WORD[level] : "Unrated"} {...snapshot}
     warning={warning} atGraduation={warning !== plan?.start} />;
 }

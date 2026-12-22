@@ -110,7 +110,7 @@ test("almost no holders is a warning, and an unknown count is not", () => {
   assert.deepEqual([0, 1, 9].map((count) => fewHoldersStat(count)?.text), ["None", "Only 1", "Only 9"]);
   assert.equal(fewHoldersStat(1)?.say, "Only 1 wallet holds this coin");
   assert.deepEqual([10, null, undefined].map(fewHoldersStat), [undefined, undefined, undefined]);
-  const live = { ...stats({}), holders: 25 } as LiveCoinStats;
+  const live = { ...stats({}), holderRead: { holders: 25, atMs: saleCoin().holders_as_of_ms! + 1 } } as LiveCoinStats;
   assert.equal(checkStatsOf({ coin: saleCoin({ holders: 3 }), streamed: null, latest: null, liquidityUsd: null }).holders?.text, "Only 3");
   assert.equal(checkStatsOf({ coin: saleCoin({ holders: 3 }), streamed: live, latest: live, liquidityUsd: null }).holders, undefined, "the live count is newer");
   assert.equal(checkStatsOf({ coin: saleCoin({ holders: 1 }), holders: 40, streamed: null, latest: null, liquidityUsd: null }).holders, undefined, "the page's own count is the one it warns about");
@@ -141,9 +141,10 @@ test("no trades is said only when the newest read counted a whole day and found 
   const read = (activity: Partial<typeof base.activity>) => checkStatsOf({ coin: { ...idle, venue: "bluefin", dex_swaps: swaps(0), activity: { ...idle.activity, latest_ms: at, ...activity } }, streamed: null, latest: null, liquidityUsd: null }).trades;
   assert.equal(read({ claimers: 1 })?.text, "None");
   assert.equal(read({ claimers: 1, buyers: 1 }), undefined);
-  const traded = { ...stats({}), windows: { "24h": { trades: 1 } } } as LiveCoinStats;
+  const traded = { ...stats({}), tradedSinceMs: at - 60_000 } as LiveCoinStats;
   assert.equal(checkStatsOf({ coin: curve, streamed: null, latest: null, liquidityUsd: null }).trades?.text, "None");
   assert.equal(checkStatsOf({ coin: curve, streamed: traded, latest: traded, liquidityUsd: null }).trades, undefined, "a live trade clears it before the next read");
+  assert.equal(checkStatsOf({ coin: curve, streamed: null, latest: { ...traded, tradedSinceMs: at - 2 * day }, liquidityUsd: null }).trades?.text, "None", "a live trade that has left the day");
 });
 
 test("the newest holder count is the one shown and graded", () => {

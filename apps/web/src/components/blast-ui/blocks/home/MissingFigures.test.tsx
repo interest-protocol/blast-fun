@@ -1256,6 +1256,11 @@ test("Home uses the coin page bands and never grades the Dev sold sort value as 
   assert.equal(level(counted(1, 100, at), counted(40, 101, at)), "ok");
   assert.equal(level(idle, { ...idle, holders: 1, holders_as_of_ms: at + 1 }, { live: { holders: null, holdersAtMs: at + 2 } }), "watch", "a frame that could not count dates no older count");
   assert.equal(level(counted(40, 100, at), counted(1, 101, at), { live: { holders: 40, holdersAtMs: at, holdersCheckpoint: 102 } }), "ok");
+  // So does the newest holder list: a read that waited in the cache never beats the row's.
+  const led = (bps: number, from = idle) => ({ ...from, top_holders: { share_bps: null, holders: [{ ...row.top_holders.holders[0]!, share_bps: bps }] } });
+  const largest = (from: Shown["row"], detail: Parameters<typeof previewChecks>[1]) => previewChecks({ coin, row: from }, detail).largest?.value;
+  assert.equal(largest(led(4_000, counted(40, 101, at)), led(300, counted(40, 100, at))), 4_000);
+  assert.equal(largest(led(300, counted(40, 100, at)), led(4_000, counted(40, 101, at))), 4_000);
   const sale = { health: { devBps: 0, devSold: true } };
   assert.equal(level({ ...idle, holders: 4 }, undefined, sale), "watch", "an unmeasured sale hides Low, never a warning");
   assert.equal(level(idle, undefined, sale), null);
@@ -1310,7 +1315,7 @@ test("Home reads a graduated sale's pool once, by the sale page's key, and only 
   });
   const coin = { ...priced, address: sale.coin_type, holders: 40, stats: { top10: { text: "8.3%", value: 830, say: "Top 10" } } };
   type Live = Parameters<typeof PreviewRisk>[0]["live"];
-  const show = (open: boolean, live?: Live) => act(async () => root.render(withQueryClient(client, open && <PreviewRisk coin={coin} row={row} live={live} />)));
+  const show = (open: boolean, live?: Live, shownRow: Parameters<typeof PreviewRisk>[0]["row"] = row) => act(async () => root.render(withQueryClient(client, open && <PreviewRisk coin={coin} row={shownRow} live={live} />)));
   const pass = (ms: number) => act(async () => t.mock.timers.tick(ms));
   const coinReads = () => asked.filter((path) => path === "/api/social/home/coins").length;
   const shown = () => container.querySelector("[data-level]")?.getAttribute("data-level");
@@ -1365,12 +1370,59 @@ test("Home reads a graduated sale's pool once, by the sale page's key, and only 
   assert.equal(shown(), "Unrated");
 
   // The sale page's own read answers, so an open page and the preview never ask twice.
+  const cached = (detail: Partial<typeof sale>) => client.setQueryData(coinsByIdsQuery([sale.presale_id!], "24h", 100, "row").queryKey as readonly unknown[], { coins: [{ ...sale, ...detail }] });
   await show(false);
   const before = coinReads();
-  client.setQueryData(coinsByIdsQuery([sale.presale_id!], "24h", 100, "row").queryKey as readonly unknown[], { coins: [{ ...sale, pool_liquidity: thin }] });
+  cached({ pool_liquidity: thin });
   await show(true);
   await pass(200);
   await settle();
   assert.equal(coinReads(), before);
   assert.equal(shown(), "High");
+
+  // A row that needs no read still heeds a newer one in the cache, and shows the holder count it grades.
+  const whole = {
+    ...row, dex_swaps: { scope: "cetus_bluefin" as const, count: 3, market_checkpoint: 1, to_ms: at },
+    pool_key: thin.pool_key, pool_liquidity: { ...thin, usd: "7500", reserves_as_of_ms: at - 1_000 },
+  };
+  await show(false);
+  await show(true, undefined, whole);
+  await pass(200);
+  await settle();
+  assert.equal(shown(), "High", "the cached read saw the pool last");
+  cached({ holders: 1, holders_as_of_ms: at + 1_000 });
+  await pass(1);
+  assert.equal(shown(), "Medium");
+  assert.match(container.textContent!, /^Holders1Risk/);
+  assert.equal(coinReads(), before);
+
+  // Closed and opened again before the first read lands: a late old answer never replaces the newer one.
+  await show(false);
+  client.clear();
+  const [slow, quick] = [Promise.withResolvers<Response>(), Promise.withResolvers<Response>()];
+  answer = slow;
+  await show(true);
+  await pass(200);
+  await show(false);
+  answer = quick;
+  await show(true);
+  await pass(200);
+  quick.resolve(read({ holders: 1, holders_as_of_ms: at + 2_000 }));
+  slow.resolve(read({ holders: 40, holders_as_of_ms: at + 1_000 }));
+  await settle();
+  await pass(1_000);
+  assert.equal(shown(), "Medium");
+
+  // The coin graduates while a read of its curve still counts as fresh: one more read finds the pool.
+  await show(false);
+  cached({ lifecycle: "live", venue: "blast_curve" });
+  answer = Promise.withResolvers<Response>();
+  const asOf = coinReads();
+  await show(true);
+  await pass(200);
+  assert.equal(shown(), "Checking…");
+  answer.resolve(read({ pool_liquidity: thin }));
+  await settle();
+  assert.equal(shown(), "High");
+  assert.equal(coinReads(), asOf + 1);
 });

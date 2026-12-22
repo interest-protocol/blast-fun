@@ -79,7 +79,8 @@ function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinSc
   }], null);
   client.setQueryData(
     coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey,
-    { coins: [row(coinType, over)], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} },
+    // The page's own count is the newer one: 212, where Home's says 102.
+    { coins: [row(coinType, { holders_as_of_ms: page.coin.provenance.timestampMs! - 1, ...over })], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} },
   );
   if (moves) {
     const market = fixtureCoinMarket({ coin_type: coinType });

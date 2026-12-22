@@ -3,7 +3,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { LiveFigures } from "../app-home-model.ts";
 import type { TraderHealth } from "../trader-stats.ts";
 import type { DesktopCoin } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
-import { checkStatsOf, devCheck, fewHoldersStat, holderReadOf, largestStat, newestHolders, noTradesStat, poolStat, type CheckSource } from "../../bonding/coin-checks.ts";
+import { checkStatsOf, countedAfter, devCheck, fewHoldersStat, holderReadOf, largestStat, newestHolders, noTradesStat, poolStat, type CheckSource } from "../../bonding/coin-checks.ts";
 import type { CheckStats } from "../../bonding/coin-risk.ts";
 import { currentPoolLiquidity, isDexMarket } from "../home-coin-view.ts";
 
@@ -20,12 +20,17 @@ export type Preview = Readonly<{
 type Detail = CheckSource["coin"];
 
 /** The newest holder count on hand; a live frame that could not count leaves the row's own, with the row's own date. */
-function previewHolders({ row, live }: Preview, detail: Detail | undefined): number | null {
+export function previewHolders({ row, live }: Pick<Preview, "row" | "live">, detail?: Detail): number | null {
   return newestHolders(
     { holders: live?.holders ?? null, checkpoint: live?.holdersCheckpoint, atMs: live?.holdersAtMs },
     holderReadOf(row),
-    ...(detail ? [holderReadOf(detail)] : []),
+    detail && holderReadOf(detail),
   );
+}
+
+/** The row's holder list is newer than the coin's own read, which may have waited in the cache. */
+function rowListsLater(row: Preview["row"], detail: Detail): boolean {
+  return row.top_holders.holders.length > 0 && countedAfter(holderReadOf(row), holderReadOf(detail));
 }
 
 /** The pool's dollars from whichever read saw the pool last, the row or the coin's own read of the same pool. */
@@ -47,7 +52,7 @@ export function previewChecks(preview: Preview, detail?: Detail): CheckStats {
     ? devCheck(health) : read.dev;
   return {
     top10,
-    largest: read.largest ?? largestStat(row.top_holders, top10?.excludesServices, dev),
+    largest: detail && !rowListsLater(row, detail) ? read.largest : largestStat(row.top_holders, top10?.excludesServices, dev),
     dev: developer,
     ...(developer?.sold && developer.sellPercent === undefined && { saleUnmeasured: true }),
     snipers: currentShare(coin.stats?.snipers),

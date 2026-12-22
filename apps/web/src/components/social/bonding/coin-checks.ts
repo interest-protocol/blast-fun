@@ -4,6 +4,7 @@ import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
 import { MIGRATOR_VENUES } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { FEW_HOLDERS } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import type { CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import type { HolderRead } from "#web/components/launchpad/coin/frame-evidence.ts";
 import type { LiveCoin, LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { coinStatsOf, top25Stat, traderHealthOf, type TraderHealth } from "#web/components/social/app-home/trader-stats.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
@@ -236,10 +237,7 @@ function devAccountPending(holders: HomeCoin["top_holders"], dev: CheckDev | und
   return dev !== undefined && dev.callsign === undefined && holders.holders.find((holder) => !holder.service)?.actor.type === "account";
 }
 
-/** A holder count and when it was counted. */
-export type HolderRead = Readonly<{ holders: number | null; checkpoint?: number | null; atMs?: number | null }>;
-
-/** A coin read's holder count. Only the indexed snapshot names its own checkpoint. */
+/** A coin read's holder count. Without an indexed snapshot its date is the count's last change, so any later count already knows of it. */
 export function holderReadOf(coin: Pick<HomeCoin, "holders" | "holders_as_of_ms" | "holder_observation" | "holder_baseline_5m">): HolderRead {
   const indexed = coin.holder_observation ?? coin.holder_baseline_5m;
   return indexed
@@ -247,16 +245,16 @@ export function holderReadOf(coin: Pick<HomeCoin, "holders" | "holders_as_of_ms"
     : { holders: coin.holders, atMs: coin.holders_as_of_ms };
 }
 
-function countedAfter(read: HolderRead, other: HolderRead): boolean {
+export function countedAfter(read: HolderRead, other: HolderRead): boolean {
   if (read.checkpoint != null && other.checkpoint != null) return read.checkpoint > other.checkpoint;
   return (read.atMs ?? 0) > (other.atMs ?? 0);
 }
 
 /** The newest known count, so every place that shows or grades it agrees. A read that could not count hides none; the first wins a tie. */
-export function newestHolders(...reads: readonly HolderRead[]): number | null {
+export function newestHolders(...reads: readonly (HolderRead | null | undefined)[]): number | null {
   let newest: HolderRead | null = null;
   for (const read of reads) {
-    if (read.holders !== null && (newest === null || countedAfter(read, newest))) newest = read;
+    if (read && read.holders !== null && (newest === null || countedAfter(read, newest))) newest = read;
   }
   return newest?.holders ?? null;
 }
@@ -340,13 +338,12 @@ export function checkStatsOf({ curve, coin, streamed, latest, devHealth, holders
   const health = unheld ? { ...read, top10Bps: null, top10Missing: true as const } : read;
   // No `pro_traders`: that count rides on Home's lane row, not on a coin read, so Pros draws nothing.
   const stats = coinStatsOf({ pro_traders: undefined }, { window: "24h", health });
-  // The live frame counts a trade before the next read does.
-  const tradedLive = (streamed?.windows["24h"].trades ?? 0) > 0;
   return {
     ...stats,
     liq: poolStat(liquidityUsd),
-    holders: fewHoldersStat(holders ?? streamed?.holders ?? coin.holders),
-    trades: tradedLive ? undefined : noTradesStat([coin]),
+    holders: fewHoldersStat(holders ?? newestHolders(latest?.holderRead, holderReadOf(coin))),
+    // The live frames count a trade before the next read does.
+    trades: noTradesStat([coin], latest?.tradedSinceMs),
     ...(curve && { curve }),
     dev: devCheck(health),
     largest: largestStat(coin.top_holders, coin.trader_stats?.top10_excludes_services === true, dev),

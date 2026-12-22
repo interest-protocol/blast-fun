@@ -1123,6 +1123,7 @@ test("coin stats with a 24h change, as blast-infra sends them, reach the screen'
   const empty = { buyers: null, sellers: null, buys: null, sells: null, trades: null, volumeUsd: null, changeBps: null };
   assert.deepEqual(seen, [{
     poolKey: CURVE, checkpoint: 20, lifecycle: "live", holders: 412, holdersUnavailable: false,
+    holderRead: { holders: 412, checkpoint: 20, atMs: NOW + 20 }, tradedSinceMs: NOW + 20 - 86_400_000,
     fdvUsd: "5230.75", marketCapUsd: "4120.5", progressBps: 7250,
     health: { top10Bps: null, devBps: null, devSold: null, devBoughtBps: null, devSoldBps: null, sniperBps: null, insiderBps: null, bundledBps: null, top25Bps: null, curveBps: null },
     windows: { "5m": empty, "1h": empty, "6h": empty, "24h": empty },

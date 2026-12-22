@@ -572,7 +572,7 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
   return {
     volume,
     ...dex,
-    tradedSinceMs: Math.max(tradedSince(live.stat, provenVolume, "24h"), countedSince(dex, live.stat?.dayVolume, window)),
+    tradedSinceMs: Math.max(live.stat?.tradedSinceMs ?? 0, tradedSince(live.stat, provenVolume, "24h"), countedSince(dex, live.stat?.dayVolume, window)),
     tapeTrades: tape,
     liveTradeWindow: traded || Number(currentFlow?.volumeUsd ?? 0) > 0 || Number(dayVolume?.usd ?? 0) > 0 ? window : null,
   };

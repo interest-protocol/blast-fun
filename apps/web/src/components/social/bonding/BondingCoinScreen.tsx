@@ -18,7 +18,7 @@ import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { communityMarks, coreCoin, SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { checkStatsOf, holderReadOf, newestHolders, type CheckDev, type CheckSource, type HolderRead } from "./coin-checks.ts";
+import { checkStatsOf, holderReadOf, newestHolders, type CheckDev, type CheckSource } from "./coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
 import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
@@ -104,6 +104,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { useLiveListening, useLiveScreen, useReportListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
+import type { HolderRead } from "#web/components/launchpad/coin/frame-evidence.ts";
 import { statsAfterRead, useLiveCoin, type LiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { dayVolume } from "#web/components/social/coin-home/home-model.ts";
 import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
@@ -177,7 +178,8 @@ function coinView(page: CoinPage, tick: Pick<NonNullable<ReturnType<typeof useCo
     return `${atLeastPow10(exact, 4) ? shortFloorExact(exact) : formatAmountShort(value, quoteDecimals)} ${identity.quoteSymbol}`;
   };
   const progress = tick?.progress ?? (curve?.progressBps == null ? null : Math.min(100, Math.max(0, Number(curve.progressBps) / 100)));
-  const holders: HolderRead = { holders: coin?.stats.holders ?? null, checkpoint: page.coin.provenance?.checkpoint };
+  const counted = page.coin.provenance;
+  const holders: HolderRead = { holders: coin?.stats.holders ?? null, checkpoint: counted?.checkpoint, atMs: counted?.timestampMs };
   return { identity, curve, coin, holders, fresh, quoteMark, amount, bondAmount, bondText, lifecycle, venue, inputs, economics, progress, pool, memeDecimals, quoteDecimals };
 
 }
@@ -398,8 +400,8 @@ function CoinHeaderFacts({ view, streamed, graduated, price, tradeId }: Readonly
 
 /** The one holder count this page shows and grades: the newest of the live frame, Home's read and the page's own. */
 function usePageHolders(view: View, streamed: LiveCoinStats | null): number | null {
-  const { holders } = useHomeCoin(view.identity.coinType, streamed);
-  return newestHolders({ holders: streamed?.holders ?? null, checkpoint: streamed?.checkpoint }, holders, view.holders);
+  const { coin } = useHomeCoin(view.identity.coinType, streamed);
+  return newestHolders(streamed?.holderRead, coin && holderReadOf(coin), view.holders);
 }
 
 // The chart close prices both supplies. Before the chart answers, keep the
@@ -1071,8 +1073,7 @@ function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
   const stats = coin ? statsAfterRead(streamed, data?.as_of.checkpoint ?? null) : streamed;
   const pending = Boolean(coinType && (!data || isError || isPlaceholderData || isStale));
   const statsRetry = statsRetrying(data, answeredAt({ dataUpdatedAt, errorUpdatedAt }), openedAt);
-  const holders: HolderRead = coin ? { checkpoint: data?.as_of.checkpoint, ...holderReadOf(coin) } : { holders: null };
-  return { coin, stats, holders, isLoading, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
+  return { coin, stats, isLoading, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
 }
 
 function homeFdvTiming(
@@ -1127,7 +1128,7 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
     /** The skeleton a figure that only this read can answer holds its place with until it lands. */
     figurePending: pending,
     hasVolumeSource: coin !== null || stats?.volumeUsd != null,
-    holders: stats?.holders ?? coin?.holders ?? null,
+    holders: newestHolders(streamed?.holderRead, coin && holderReadOf(coin)),
     fdvUsd,
     supply: legacyChartSupply(source, legacy),
     returns: poolReturns(coin, stats),

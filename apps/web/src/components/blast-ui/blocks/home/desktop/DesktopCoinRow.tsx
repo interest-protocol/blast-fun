@@ -204,9 +204,8 @@ function CoinDetails({ coin, holderId, holderRisk }: { coin: DesktopCoin; holder
     <TradingDetails coin={coin} />
     {holders && <section id={holderId} className={styles.details}>
       <h3><PeopleIcon />Holder snapshot</h3>
-      {coin.holders != null && <div>Holders<b>{coin.holders.toLocaleString("en-US")}</b></div>}
-      {activity?.largest && <div>Largest wallet<b>{activity.largest}</b></div>}
-      {!coin.presale && (holderRisk ?? <HolderRisk level="Unrated" share={stats?.top10} />)}
+      {coin.presale ? <HolderCounts holders={coin.holders} largest={activity?.largest} />
+        : holderRisk ?? <HolderRisk level="Unrated" holders={coin.holders} largest={activity?.largest} share={stats?.top10} />}
       {dev && <div>Dev<b>{dev.sold ? "Sold" : dev.text}{dev.old && " · old"}</b></div>}
     </section>}
   </>;
@@ -278,13 +277,24 @@ function previewDescription({ activity, stats }: DesktopCoin, trading: string) {
   ].filter(Boolean).join(". ");
 }
 
-export function HolderRisk({ level, warning, atGraduation, share }: Readonly<{
+type HolderCountsProps = Readonly<{ holders?: number | null; largest?: string }>;
+
+function HolderCounts({ holders, largest }: HolderCountsProps) {
+  return <>
+    {holders != null && <div>Holders<b>{holders.toLocaleString("en-US")}</b></div>}
+    {largest && <div>Largest wallet<b>{largest}</b></div>}
+  </>;
+}
+
+/** The snapshot's holder lines. The count comes with the level, so the one shown is the one graded. */
+export function HolderRisk({ level, holders, largest, warning, atGraduation, share }: HolderCountsProps & Readonly<{
   level: string;
   warning?: Readonly<{ label: string; value: string }>;
   atGraduation?: boolean;
   share?: NonNullable<DesktopCoin["stats"]>["top10"];
 }>) {
   return <>
+    <HolderCounts holders={holders} largest={largest} />
     <div>Risk<b className={styles.risk} data-level={level}>{level}</b></div>
     {warning && <div>
       <span>{warning.label}{atGraduation && " at graduation"}</span>
