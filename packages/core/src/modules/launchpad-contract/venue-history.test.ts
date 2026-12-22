@@ -305,5 +305,10 @@ test("a coin's candle page keeps true OHLC and integer volume, and refuses a mal
   for (const change of [{ high: "0.0001" }, { trades: 0 }, { volume_quote: "2.5" }, { interval: "1s" }]) {
     assert.throws(() => parseCoinCandlePage(coinType, "1m", { ...wire, candles: [{ ...rows[0], ...change }] }), JSON.stringify(change));
   }
-  assert.throws(() => parseCoinCandlePage(coinType, "1m", { ...wire, candles: [...rows].reverse() }));
+  // Each candle still opens where the last one closed, so only the times are wrong; then only the prices are.
+  const [one, two] = rows as Record<string, unknown>[];
+  assert.doesNotThrow(() => parseCoinCandlePage(coinType, "1m", { ...wire, candles: [one, two] }));
+  for (const second of [{ ...two, bucket_start: one!.bucket_start }, { ...two, open: one!.low }]) {
+    assert.throws(() => parseCoinCandlePage(coinType, "1m", { ...wire, candles: [one, second] }), JSON.stringify(second));
+  }
 });

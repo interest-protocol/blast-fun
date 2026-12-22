@@ -13,7 +13,7 @@ const TEST = /\.(?:test|spec|testing)\.(?:tsx?|mjs)$|^(?:test|e2e)\//;
 const CODE = /\.[cm]?[jt]sx?$/;
 export const isSource = (file) => CODE.test(file) || /\.(?:css|json)$/.test(file);
 /** The catalog and its data: they show live components and are never what makes one live. */
-const CATALOG = /\.example[.-]|\.dev\.tsx$|\/example-|\/kit\/catalog\/|^src\/app\/dev\//;
+const CATALOG = /\.example(?:\.client)?\.tsx$|\.example\.module\.css$|\.example-data\.ts$|\.dev\.tsx$|^src\/components\/blast-ui\/(?:.*\/)?example-[^/]*$|\/kit\/catalog\/|^src\/app\/dev\//;
 /** Kept on purpose, each with its reason. Every other file has to earn its place through a route. */
 export const KEPT = new Set([
   // Read by tests alone.
@@ -32,14 +32,24 @@ export const KEPT = new Set([
 
 const isEntry = (file) => (NEXT_FILE.test(file) || OTHER_ENTRY.test(file)) && !TEST.test(file) && !CATALOG.test(file);
 
-const EXTENSIONS = ["", ".ts", ".tsx", ".js", ".jsx", "/index.ts", "/index.tsx"];
+const ENDINGS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
+const EXTENSIONS = ["", ...ENDINGS, ...ENDINGS.map((ending) => "/index" + ending)];
 
+/** Stands for the part of an `import()` template that is only known when it runs. */
+const ANY = "\0";
+
+/** The files a name opens: one, or every file a template such as `./panels/${name}.tsx` could mean. */
 function resolve(sources, from, specifier) {
   let target = null;
   if (specifier.startsWith("#web/")) target = specifier.slice(5).replace(/^(?!test\/|scripts\/)/, "src/");
   else if (/^\.{1,2}\//.test(specifier)) target = path.posix.join(path.posix.dirname(from), specifier);
-  if (!target) return null;
-  return EXTENSIONS.map((extension) => target + extension).find((file) => sources.has(file)) ?? null;
+  if (!target) return [];
+  if (target.includes(ANY)) {
+    const names = new RegExp(`^${target.split(ANY).map(RegExp.escape).join(".+")}$`);
+    return [...sources.keys()].filter((file) => EXTENSIONS.some((ending) => file.endsWith(ending) && names.test(file.slice(0, file.length - ending.length))));
+  }
+  const file = EXTENSIONS.map((extension) => target + extension).find((candidate) => sources.has(candidate));
+  return file ? [file] : [];
 }
 
 /** `import type`, `export type` and a list whose every name is a `type`: nothing is loaded when the app runs. */
@@ -54,11 +64,35 @@ function typeOnly(node) {
 const DECLARES_TYPES = [ts.SyntaxKind.InterfaceDeclaration, ts.SyntaxKind.TypeAliasDeclaration, ts.SyntaxKind.ModuleDeclaration,
   ts.SyntaxKind.ImportDeclaration, ts.SyntaxKind.ExportDeclaration];
 
+const OPENS = new Set(["import", "require", "require.resolve", "import.meta.resolve"]);
+
+/** `import(x)`, `require(x)` and `new URL(x, import.meta.url)` open a file; any other string is only words. */
+function opened(node) {
+  if (ts.isCallExpression(node)) return OPENS.has(node.expression.getText()) ? node.arguments[0] : undefined;
+  const besideThisFile = ts.isNewExpression(node) && node.expression.getText() === "URL" && node.arguments?.[1]?.getText() === "import.meta.url";
+  return besideThisFile ? node.arguments[0] : undefined;
+}
+
+/** The name in a string, or in a template that starts in a known folder. */
+function nameIn(node) {
+  if (ts.isStringLiteralLike(node)) return node.text;
+  if (!ts.isTemplateExpression(node) || !/^(?:\.{1,2}|#web)\/(?:.*\/)?/.test(node.head.text)) return null;
+  return node.head.text + node.templateSpans.map((span) => ANY + span.literal.text).join("");
+}
+
+/** `@import`, `composes … from`, `@value … from` and `url()`. */
+const CSS_USE = /(?:@import\s+(?:url\(\s*)?|\bfrom\s+|\burl\(\s*)["']?([^"')\s;]+)/g;
+
 /** What a file names: `uses` when it runs, `types` only when it is checked, `computed` paths nobody can follow. */
 function readUses(file, text) {
   if (file.endsWith(".json")) return { uses: [], types: [], computed: [], runs: true };
-  if (!CODE.test(file)) return { uses: [...text.matchAll(/["']([^"'\s]+)["']/g)].map(([, name]) => name), types: [], computed: [], runs: true };
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
+  if (!CODE.test(file)) {
+    const uses = [...text.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(CSS_USE)].map(([, name]) => name);
+    return { uses, types: [], computed: [], runs: true };
+  }
+  // Scripts and the Next config open files by plain paths, so there every string counts.
+  const everyString = !file.startsWith("src/");
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const uses = [], types = [], computed = [];
   const line = (node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
 
@@ -71,10 +105,13 @@ function readUses(file, text) {
       types.push(node.argument.literal?.text ?? "");
       return;
     }
-    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && !ts.isStringLiteralLike(node.arguments[0])) {
-      computed.push(line(node));
+    const target = opened(node);
+    if (target) {
+      const name = nameIn(target);
+      if (name !== null) uses.push(name);
+      else if (ts.isCallExpression(node)) computed.push(line(node));
     }
-    if (ts.isStringLiteralLike(node)) uses.push(node.text);
+    if (everyString && ts.isStringLiteralLike(node)) uses.push(node.text);
     ts.forEachChild(node, visit);
   }
   visit(source);
@@ -85,18 +122,16 @@ function reachable(sources, readsOf, named) {
   const live = new Set([...sources.keys()].filter(isEntry));
   for (const file of live) {
     for (const specifier of named(readsOf(file))) {
-      const target = resolve(sources, file, specifier);
-      if (target) live.add(target);
+      for (const target of resolve(sources, file, specifier)) live.add(target);
     }
   }
   return live;
 }
 
 /**
- * `sources`: path in `apps/web` → text. Every project path in a string counts as a use, so `import()`, `new URL(...)`,
- * `composes` and `@import` are all followed. A type import keeps a file of types, never one that runs: a component is
- * not used because its props are. `computed` lists each `import()` in the app whose path is not a plain string: what it
- * opens cannot be known, so nothing may be called unreachable until it names its file.
+ * `sources`: path in `apps/web` → text. A type import keeps a file of types, never one that runs: a component is not
+ * used because its props are. `computed` lists each `import()` whose folder is not written down: what it opens cannot
+ * be known, so nothing may be called unreachable until it names one.
  */
 export function inspectUi(sources, kept = KEPT) {
   const read = new Map();
@@ -108,8 +143,7 @@ export function inspectUi(sources, kept = KEPT) {
   const named = reachable(sources, readsOf, ({ uses, types }) => [...uses, ...types]);
   const live = (file) => runs.has(file) || (named.has(file) && !readsOf(file).runs);
   return {
-    computed: [...runs].filter((file) => file.startsWith("src/"))
-      .flatMap((file) => readsOf(file).computed.map((line) => `${file}:${line}`)).sort(),
+    computed: [...runs].flatMap((file) => readsOf(file).computed.map((line) => `${file}:${line}`)).sort(),
     unreachable: [...sources.keys()].filter((file) => file.startsWith("src/") && !file.endsWith(".json")
       && !live(file) && !TEST.test(file) && !CATALOG.test(file) && !kept.has(file)).sort(),
   };
@@ -132,7 +166,7 @@ export function webSources() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { computed, unreachable } = inspectUi(webSources());
-  for (const place of computed) console.log(`apps/web/${place} imports a computed path. Name the file, so this check can follow it.`);
+  for (const place of computed) console.log(`apps/web/${place} imports a computed path. Name its folder, so this check can follow it.`);
   if (computed.length === 0) for (const file of unreachable) console.log(`apps/web/${file}`);
   if (computed.length === 0 && unreachable.length) {
     console.log(`${unreachable.length} web files no route can reach. Delete each with its tests and catalog example, or mount it.`);

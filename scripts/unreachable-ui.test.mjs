@@ -80,7 +80,39 @@ test("every way to import only types is a type import, and a component exported 
   assert.deepEqual(home('import { type Props, Old } from "./Old.tsx";'), []);
 });
 
-test("an import of a computed path is reported, since what it opens cannot be known", () => {
-  const { computed } = inspectUi(app({ "src/components/Home.tsx": 'import "./Home.module.css"; import "./Chart";\nimport(`./panels/${name}.tsx`);' }));
-  assert.deepEqual(computed, ["src/components/Home.tsx:2"]);
+test("words that look like a path, and a commented-out stylesheet, keep nothing", () => {
+  const old = { "src/components/Old.tsx": "export function Old() {}", "src/components/Old.css": "" };
+  const home = 'import "./Home.module.css"; import "./Chart";';
+  for (const extra of [
+    { "src/components/Home.tsx": `${home} const label = "./Old.tsx"; type Example = "./Old.tsx";` },
+    { "src/components/Home.module.css": '/* @import "./Old.css"; */ .home::before { content: "./Old.css"; }' },
+  ]) assert.deepEqual(unreachableFiles(app({ ...old, ...extra })), ["src/components/Old.css", "src/components/Old.tsx"]);
+  for (const use of ['@import "./Old.css";', "@import url(./Old.css);", '.home { composes: old from "./Old.css"; }']) {
+    assert.deepEqual(unreachableFiles(app({ ...old, "src/components/Home.module.css": use })), ["src/components/Old.tsx"], use);
+  }
+});
+
+test("a folder opens its index in every extension the app reads", () => {
+  for (const extension of ["ts", "tsx", "js", "jsx", "mjs"]) {
+    const files = { "src/components/Home.tsx": 'import "./Home.module.css"; import "./Chart"; import "./panel";', [`src/components/panel/index.${extension}`]: "" };
+    assert.deepEqual(unreachableFiles(app(files)), [], extension);
+  }
+});
+
+test("a route whose address starts with example is a route, not a catalog example", () => {
+  assert.deepEqual(unreachableFiles(app({
+    "src/app/example-coin/page.tsx": 'import "#web/components/Only.tsx";',
+    "src/components/Only.tsx": "",
+    "src/components/blast-ui/blocks/example-rows.tsx": 'import "../../Old.tsx";',
+    "src/components/Old.tsx": "",
+  })), ["src/components/Old.tsx"]);
+});
+
+test("an import that names its folder keeps every file it could open; one that names nothing is reported, in scripts too", () => {
+  const files = { "src/components/panels/a/One.tsx": "", "src/components/panels/Two.tsx": "", "src/components/Three.tsx": "" };
+  const home = (call) => inspectUi(app({ ...files, "src/components/Home.tsx": `import "./Home.module.css"; import "./Chart";\n${call};` }));
+  assert.deepEqual(home("import(`./panels/${name}.tsx`)"), { computed: [], unreachable: ["src/components/Three.tsx"] });
+  assert.deepEqual(home("import(name)").computed, ["src/components/Home.tsx:2"]);
+  assert.deepEqual(home("import(`${folder}/Two.tsx`)").computed, ["src/components/Home.tsx:2"]);
+  assert.deepEqual(inspectUi(app({ "loadtest/serve.mjs": "await import(route);" })).computed, ["loadtest/serve.mjs:1"]);
 });
