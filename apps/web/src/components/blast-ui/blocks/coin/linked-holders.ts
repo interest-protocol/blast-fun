@@ -180,7 +180,7 @@ export function bundleFact(read: LinksRead): CoinRiskFact | null {
 
 /** How much of the wallet history an unfinished answer read, or null when that is not what it lacks. */
 function howFar({ history }: CoinLinks): string | null {
-  if (history?.pending) return `${readProgress(history)} wallets read`;
+  if (history?.pending) return readProgress(history);
   return history?.partial ? `${history.partial} of ${history.complete + history.partial} partly checked` : null;
 }
 
@@ -312,10 +312,10 @@ function reading(links: CoinLinks): boolean {
   return links.history !== null && links.history.pending > 0;
 }
 
-/** "147 of 200": `watched` leaves out the wallets still waiting, so the whole is counted here. */
+/** "147 of 200 wallets read": `watched` leaves out the wallets still waiting, so the whole is counted here. */
 function readProgress({ complete, partial, pending }: LinkHistory): string {
   const read = complete + partial;
-  return `${read} of ${read + pending}`;
+  return `${read} of ${countWords(read + pending, "wallet", "wallets")} read`;
 }
 
 const HOUR_MS = 3_600_000;
@@ -328,7 +328,7 @@ const HOUR_MS = 3_600_000;
 export function historyLine(links: CoinLinks): string | null {
   const { history } = links;
   if (history === null) return null;
-  if (history.pending > 0) return `${readProgress(history)} wallets read`;
+  if (history.pending > 0) return readProgress(history);
   const hours = history.asOfMs === null ? 0 : Math.floor((links.timestampMs - history.asOfMs) / HOUR_MS);
   const age = hours < 36 ? null : `${Math.floor(hours / 24)}d ago`;
   if (!history.partial) return age && `Wallets read ${age}`;

@@ -134,6 +134,7 @@ test("history: counted while it reads, partial wallets named, quiet when fresh a
   assert.equal(linkedFigure(reading), "\u2014", "unread wallets cannot answer No");
   const old = evidenceFixture();
   assert.equal(historyLine(old), "6 wallets partly read");
+  assert.equal(historyLine({ ...old, history: { ...old.history!, complete: 0, partial: 0, pending: 1 } }), "0 of 1 wallet read");
   assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 0 } }), null, "a whole, five-hour-old crawl says nothing");
   assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 1, asOfMs: old.timestampMs - 50 * 3_600_000 } }), "1 wallet partly read · 2d ago");
   assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 0, asOfMs: old.timestampMs - 50 * 3_600_000 } }), "Wallets read 2d ago");
