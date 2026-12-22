@@ -29,7 +29,7 @@ type Props = Readonly<{
 /**
  * One catalog example alone on the board's page background, at the iframe's
  * width, for the catalog index and the board comparison. The theme comes from
- * `?theme=light|dark` only: BlastUiRoot's stored-preference boot is left out,
+ * `?theme=light|dark` only, in the palette a first visitor gets with it: BlastUiRoot's stored-preference boot is left out,
  * so nothing rewrites `data-theme` after the server renders it. The motion mode
  * is the device's saved one, as in the app, so a check can turn motion off.
  */
@@ -47,6 +47,7 @@ export default async function CatalogFrame({ params, searchParams }: Props) {
     <div
       className={clsx(geist.variable, geistMono.variable, bricolage.variable, styles.frame)}
       data-blast-ui=""
+      data-applied-palette={theme === "light" ? "daylight" : "blast"}
       data-theme={theme}
     >
       <MotionModeBoot />

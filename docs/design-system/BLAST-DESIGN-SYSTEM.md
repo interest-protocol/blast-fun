@@ -150,8 +150,14 @@ Competitions, Swap, phones and the shared library sheet.
   the earlier 34px was a drift. Card section titles are 17/650. Hero figures
   use the display face with tabular numerals.
 - **Colour.**
-  - One primary action: Blast pink `--action` (`#d61b70`) with white text and
-    a subtle depth gradient in both themes. Dark mode presses to `#bf1463`.
+  - One primary action, in one flat fill: `--action-fill` with `--on-action`
+    text (Jose, 2026-11-14: no gradient). It is the palette's accent: Blast
+    pink `#c11665` in Blast Original, the first palette a trader sees, and
+    blue `#3b55c6` in Daylight. "Pink" in these rules means that accent.
+  - Every page root names its palette in `data-applied-palette`, from the
+    server's first byte. A root without one shows colours no trader has:
+    `theme-roots.test.ts` fails. `/dev/ui` draws Blast Original for dark and
+    Daylight for light.
   - Selection is a neutral thumb or fill.
   - The desktop rail uses the accent for its active icon. The helmet, Launch plus
     and Home’s active tab underline carry the brand accent. Account verification
@@ -195,6 +201,10 @@ Competitions, Swap, phones and the shared library sheet.
   Reserve clearance for the dock below sticky actions and the final row.
   Apply the saved palette before first paint on direct visits and navigation.
   A first visit starts in Blast Original. Respect an explicit device setting.
+  A missing page and a failed page keep the shell around them. Only a page
+  outside it (documents, share cards, Telegram pairing) uses `PublicPage`,
+  which carries the same mark, palette and theme menu. Both messages are
+  `EmptyState`'s `page` variant with one primary and one secondary action.
 - **Desktop Home keys.** Q, W and E select the three tabs in order (Launches,
   Trending and Theses by default). For signed-in traders, P toggles Portfolio,
   B edits the buy preset and U switches between SUI and USDC. Hide these

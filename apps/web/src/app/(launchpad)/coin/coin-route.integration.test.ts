@@ -271,8 +271,9 @@ test("unknown URLs serve the app's 404 with a link home", async () => {
     // in the heading's hidden half, since the visible word is the board's.
     assert.equal(doc.querySelector("h1")?.textContent, "Off the board — page not found", path);
     assert.ok(doc.querySelector('main a[href="/"]'), path);
-    // The launchpad sits outside BlastUiRoot, so without this the panel draws with no tokens at all.
-    assert.ok(doc.querySelector("main [data-blast-ui] h1"), `${path}: the panel brings its own token root`);
+    // One token root around the whole page: a second one inside it would drop the reader's palette.
+    assert.equal(doc.querySelectorAll("[data-blast-ui]").length, 1, path);
+    assert.ok(doc.querySelector("[data-blast-ui] main h1"), path);
   }
 });
 

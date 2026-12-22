@@ -87,7 +87,8 @@ function savedPalette() {
   return "blast";
 }
 
-export function HomeAppearance({ active, children }: { active: boolean; children: ReactNode }) {
+/** The theme picker, and the palette on the page root after hydration (`bootShellPrefs` sets the first one). */
+export function HomeAppearance({ children }: { children: ReactNode }) {
   const dark = useIsDark();
   const saved = useSyncExternalStore(watchPalette, savedPalette, () => null);
   const [override, setPalette] = useState<string | null>(null);
@@ -95,12 +96,10 @@ export function HomeAppearance({ active, children }: { active: boolean; children
   const [panel, setPanel] = useState<Panel | null>(null);
   const current = currentPalette(palette, dark);
   useLayoutEffect(() => {
-    if (!active || current === "boot") return;
+    if (current === "boot") return;
     const root = document.querySelector<HTMLElement>("[data-blast-ui]");
-    if (!root) return;
-    root.dataset.appliedPalette = current;
-    return () => { delete root.dataset.appliedPalette; };
-  }, [active, current]);
+    if (root) root.dataset.appliedPalette = current;
+  }, [current]);
   const choose = (id: string) => {
     setPalette(id);
     try { localStorage.setItem(key, id); } catch { /* Keep the session choice. */ }
@@ -109,20 +108,17 @@ export function HomeAppearance({ active, children }: { active: boolean; children
   const phone = usePhoneLayout();
   const content = <PaletteOptions current={current} choose={choose} />;
   const modal = { open: panel === "theme", onOpenChange: (open: boolean) => { if (!open) setPanel(null); } };
-  return <HomeAppearanceMenu value={active ? setPanel : null}>
+  return <HomeAppearanceMenu value={setPanel}>
     <PaletteName value={paletteNames.get(current) ?? null}>{children}</PaletteName>
-    {active && <>
-      <span hidden data-home-palette={current} />
-      {panel === "guide" && <HomeGuide close={() => setPanel(null)} />}
-      {phone ? <KitSheet {...modal}>
-        <KitSheetPopup className={styles.picker}><KitSheetHeader title="Theme" />{content}</KitSheetPopup>
-      </KitSheet> : <KitDialog {...modal}>
-        <KitDialogPopup solid className={styles.picker}>
-          <KitDialogHeader title="Theme" />
-          {content}
-        </KitDialogPopup>
-      </KitDialog>}
-    </>}
+    {panel === "guide" && <HomeGuide close={() => setPanel(null)} />}
+    {phone ? <KitSheet {...modal}>
+      <KitSheetPopup className={styles.picker}><KitSheetHeader title="Theme" />{content}</KitSheetPopup>
+    </KitSheet> : <KitDialog {...modal}>
+      <KitDialogPopup solid className={styles.picker}>
+        <KitDialogHeader title="Theme" />
+        {content}
+      </KitDialogPopup>
+    </KitDialog>}
   </HomeAppearanceMenu>;
 }
 

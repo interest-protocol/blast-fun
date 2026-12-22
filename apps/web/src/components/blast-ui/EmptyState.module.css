@@ -69,9 +69,25 @@
   font-size: 1rem;
   line-height: 1.5rem;
 }
-.page .action { align-self: stretch; }
+/*
+ * `Controls.module.css` owns a control's geometry and sets its height and padding `!important`, so
+ * the only way to a 44px target is its own custom properties.
+ */
+.page .action {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+}
+.page .action :is(a, button) {
+  --control-height: 2.75rem;
+  --control-pad: 1.5rem;
+  font-size: 0.9375rem;
+}
 
 @media (max-width: 760px) {
   .page { gap: 1rem; }
   .page .title { font-size: 1.5rem; line-height: 1.75rem; }
+  .page .action { flex-direction: column; }
 }

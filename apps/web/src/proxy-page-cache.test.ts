@@ -91,7 +91,7 @@ const hasNonce = (answer: Answer) => /'nonce-/.test(answer.csp ?? "");
 /** The site's 404 page, built per visit with a nonce. */
 function notFoundPage(answer: Answer, name: string) {
   assert.equal(answer.status, 404, name);
-  assert.equal(answer.rewrite, `${ORIGIN}/404`, name);
+  assert.equal(answer.rewrite, `${ORIGIN}/off-the-board`, name);
   assert.ok(hasNonce(answer), name);
 }
 let off: Record<string, Answer>;

@@ -200,12 +200,13 @@ function bootShellPrefs(
     // The status bar follows the theme from the first paint too (`syncThemeColor`).
     const scheme = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
     const dark = setting === "dark" || (setting === "system" && scheme?.matches === true);
-    // Direct visits and in-app navigation start with the same palette.
+    // The stored palette, when it suits the theme, else that theme's own: `HomeAppearance` lands on the same one.
+    let palette: string | null = null;
     try {
-      const palette = storage?.getItem("blast.home.palette");
-      if (palette && lightPalettes.includes(palette) !== dark) root.setAttribute("data-initial-palette", palette);
-      else if (!dark) root.setAttribute("data-initial-palette", "daylight");
+      palette = storage?.getItem("blast.home.palette") ?? null;
     } catch { /* Optional storage. */ }
+    if (!palette || lightPalettes.includes(palette) === dark) palette = dark ? "blast" : "daylight";
+    root.setAttribute("data-applied-palette", palette);
     const metas = root.ownerDocument?.querySelectorAll?.('meta[name="theme-color"]') ?? [];
     for (const meta of Array.from(metas) as HTMLMetaElement[]) {
       if (meta.dataset.blastThemeColor === undefined) meta.dataset.blastThemeColor = meta.content;
