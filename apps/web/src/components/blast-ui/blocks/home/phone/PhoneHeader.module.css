@@ -104,7 +104,7 @@
 
 @media (max-width: 360px) {
   .account {
-    --header-money-inline: 7.5rem;
+    --header-money-inline: 7.75rem;
   }
 }
 
@@ -154,6 +154,10 @@
 [data-blast-ui] .bar.bar[data-tape] .account > :global(.mp.num):is(:active, [data-touch-pressed], [aria-expanded="true"]) {
   background-color: var(--chip);
 }
+/* Small phones give the leading inset to the figures, so the longest total keeps its daily change whole. */
+@media (max-width: 360px) {
+  [data-blast-ui] .bar.bar[data-tape] .account > :global(.mp.num) { padding-inline-start: 0; }
+}
 /* Loading holds the figures' place without drawing a box that vanishes when they land. */
 [data-blast-ui] .bar.bar[data-tape] .account > span > [aria-hidden="true"] {
   justify-items: end;
@@ -165,4 +169,8 @@
   width: 1rem;
   height: 1rem;
   color: var(--muted);
+}
+/* The narrowest slot has room for a long pair or the chevron. The figures win, on every page. */
+@media (width <= 21rem) {
+  [data-long-pair] > .chevron { display: none; }
 }

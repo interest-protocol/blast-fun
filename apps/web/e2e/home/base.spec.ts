@@ -463,6 +463,35 @@ test("phone: a long trader name leaves the amount, symbol and balance in view", 
   }
 });
 
+test("phone: the portfolio button looks the same on Home and off it, with its figures whole", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", path: "about:blank" });
+  await page.goto("/dev/ui/frame/phone-header-worst", { waitUntil: "load" });
+  await page.locator('header[data-tape="below"] .mp.num').first().waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  for (const width of [390, 360, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const read = (tape: string) => page.locator(`header[data-tape="${tape}"] .mp.num`).evaluateAll((buttons) => buttons.map((button) => {
+      const style = getComputedStyle(button), box = button.getBoundingClientRect();
+      const mark = button.querySelector("svg")?.getBoundingClientRect();
+      const cut = [...button.querySelectorAll(".mp-v, .mp-d")].some((part) => part.scrollWidth > Math.ceil(part.getBoundingClientRect().width));
+      return {
+        text: button.textContent, cut,
+        look: { fill: style.backgroundColor, shadow: style.boxShadow, height: box.height, right: box.right, chevron: [mark?.x, mark?.width] },
+      };
+    }));
+    const home = await read("below"), pages = await read("");
+    assert.equal(home.length, 2);
+    for (const button of [...home, ...pages]) assert.equal(button.cut, false, `${width}px ${button.text} is whole`);
+    for (const button of home) {
+      assert.deepEqual(pages.find((page) => page.text === button.text)?.look, button.look, `${width}px ${button.text}`);
+      assert.equal(button.look.fill, "rgba(0, 0, 0, 0)");
+      assert.equal(button.look.shadow, "none");
+      // The narrowest slot keeps a long pair whole by dropping its chevron.
+      assert.equal(!!button.look.chevron[1], width > 336, `${width}px chevron`);
+    }
+  }
+});
+
 test("phone: the ticker pill is one 36px line, and a coin symbol wraps only when it cannot fit, never cut", async (t) => {
   const { page } = await openHome(t, { frame: "phone", path: "about:blank" });
   const measure = async (id: string) => {
