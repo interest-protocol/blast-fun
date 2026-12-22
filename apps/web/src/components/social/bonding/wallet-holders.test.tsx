@@ -20,10 +20,10 @@ const source = {
 
 function DevRow({ isError }: Readonly<{ isError: boolean }>) {
   const snapshot = { isError, data: { pages: [page] } } as unknown as Parameters<typeof useDevHolding>[3];
-  return <output>{useDevHolding(source, "0x2::sui::SUI", true, snapshot, undefined, isError)?.balance.toString() ?? "none"}</output>;
+  return <output>{useDevHolding(source, "0x2::sui::SUI", true, snapshot, undefined, isError)?.balance?.toString() ?? "none"}</output>;
 }
 
-// This fails if one failed read of the holder list takes the dev's row away (the list under it jumps up), if the
+// This fails if one failed read of the holder list turns the dev's known balance into a dash, if the
 // node is not asked for the balance at once, if the node's answer leaves on its next failed read, or if the row
 // outlives the app's limit for a figure.
 test("the dev's balance stays through a failed read until it is too old to show", async (t) => {
