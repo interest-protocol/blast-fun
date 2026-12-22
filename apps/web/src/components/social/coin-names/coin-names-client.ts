@@ -1,7 +1,3 @@
-import { bcs } from "@mysten/sui/bcs";
-import { TransactionDataBuilder } from "@mysten/sui/transactions";
-import { fromBase64 } from "@mysten/sui/utils";
-
 import {
   COIN_NAMES_PATH,
   coinNameOrderResponse,
@@ -9,7 +5,6 @@ import {
   coinNameSettleResponse,
   type CoinNameRefusal,
 } from "@blast/core/modules/social/contracts/coin-names.ts";
-import type { SponsoredTransaction } from "@blast/core/modules/presale/contracts/transaction-responses.ts";
 
 import { coinNameIssueText } from "#web/components/blast-ui/blocks/coin/coin-name-text.ts";
 
@@ -33,23 +28,6 @@ export function orderCoinName(api: SocialApiOptions, coinKey: string, name: stri
 
 export function settleCoinName(api: SocialApiOptions, orderId: string) {
   return callSocialApi(api, `${COIN_NAMES_PATH}/${encodeURIComponent(orderId)}/settle`, { method: "POST" }, coinNameSettleResponse);
-}
-
-/**
- * The server's payment bytes, checked before anything is signed: a programmable
- * transaction from this buyer, with gas the sponsor pays. The server built the
- * USDC transfer itself; this only refuses bytes that are not a sponsored
- * payment from this wallet.
- */
-export function coinNameBytes(sponsorship: SponsoredTransaction, sender: string) {
-  try {
-    const bytes = fromBase64(sponsorship.transaction_bytes);
-    const { V1: data } = bcs.TransactionData.parse(bytes);
-    if (!data || data.sender !== sender || !data.kind.ProgrammableTransaction || data.gasData.owner === sender) return null;
-    return { bytes, digest: TransactionDataBuilder.getDigestFromBytes(bytes) };
-  } catch {
-    return null;
-  }
 }
 
 /** A refusal from the buying route, in the buyer's words. */

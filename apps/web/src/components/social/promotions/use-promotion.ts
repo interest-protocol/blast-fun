@@ -1,0 +1,239 @@
+"use client";
+
+import { skipToken, useQuery, type QueryClient } from "@tanstack/react-query";
+import { useState, type ComponentProps } from "react";
+
+import { PROMOTION_RENEW_MS, promotionRenewable, type PromotionOffer, type PromotionRead, type PromotionRecord } from "@blast/core/modules/social/contracts/promotions.ts";
+import type { BoostForm } from "#web/components/blast-ui/blocks/coin/BoostForm.tsx";
+import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
+import { diagnosticMessage } from "#web/lib/errors.ts";
+import { unwrapApiResult } from "#web/lib/query/client.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+
+import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
+import { useActiveWallet } from "../use-active-wallet.ts";
+import { useServerPayer } from "../use-server-payer.ts";
+import { buyPromotion, PROMOTION_PLACES, promotionPrice, promotionTime, readMyPromotions, readPromotion, settledPromotion } from "./promotion-flow.ts";
+import { dropSentBoost, keepSentBoost, readSentBoost, useSentBoost } from "./sent-boosts.ts";
+
+const HOUR_MS = 3_600_000;
+const PROMOTION_STALE_MS = 60_000;
+/** This answer is about the trader, not the coin, so every coin page shares one read. */
+const MINE_STALE_MS = 5 * 60_000;
+/** A payment with no answer is asked about this often, for this long: well past the two minutes a wallet has to sign. */
+const CHECK_EVERY_MS = 30_000;
+const CHECK_FOR_MS = 10 * 60_000;
+/** After that, for a day the server can only grant once a spot opens. */
+const CHECK_LATE_MS = 5 * 60_000;
+
+/** The offer a test buyer gets before the sale is open to everyone; read only then. */
+function useMyPromotions(wanted: boolean) {
+  const { callsign, getAccessToken, sessionIdentity, sessionPending, signedIn, signingOut } = useSocialViewer();
+  const enabled = wanted && signedIn && !sessionPending && !signingOut && !!callsign && !!getAccessToken;
+  const read = useQuery({
+    queryKey: queryKeys.me.promotions(callsign, sessionIdentity),
+    queryFn: enabled ? async ({ signal }) => unwrapApiResult(await readMyPromotions({ getAccessToken, signal })) : skipToken,
+    staleTime: MINE_STALE_MS,
+    retry: false,
+  }, useAppQueryClient());
+  return { offer: enabled ? read.data?.offer ?? null : null, updatedAt: read.dataUpdatedAt, loading: enabled && read.isLoading };
+}
+
+const publicKey = (coinKey: string | null) => ["coin-promotion", coinKey];
+
+/**
+ * A coin's boost: whether it runs and until when, and whether a day can be
+ * bought now. One public, edge-shared read per coin page; null reads nothing.
+ */
+export function usePromotion(coinKey: string | null) {
+  const read = useQuery({
+    queryKey: publicKey(coinKey),
+    queryFn: coinKey === null ? skipToken : async ({ signal }) => unwrapApiResult(await readPromotion(coinKey, signal)),
+    staleTime: PROMOTION_STALE_MS,
+  }, useAppQueryClient());
+  const mine = useMyPromotions(read.isSuccess && read.data.offer === null);
+  const offer = read.data?.offer ?? mine.offer;
+  const endsAt = read.data?.ends_at_ms ?? 0;
+  const turns = [offer?.free_at_ms ?? 0, endsAt - PROMOTION_RENEW_MS, endsAt].sort((a, b) => a - b);
+  const now = useBoundaryClock((clock) => turns.find((at) => at > clock), Math.max(read.dataUpdatedAt, mine.updatedAt));
+
+  return { pending: coinKey !== null && (read.isPending || mine.loading), offer, now, ...saleNow(offer, endsAt, now) };
+}
+
+/** Until when the coin is boosted, and whether a day is on sale at `now` or when the next one is. */
+function saleNow(offer: PromotionOffer | null, endsAt: number, now: number) {
+  const until = endsAt > now ? endsAt : null;
+  if (offer === null || offer.spots === 0) return { until, onSale: false, opensAt: null };
+  if (until !== null) {
+    const onSale = promotionRenewable(until, now);
+    return { until, onSale, opensAt: onSale ? null : until - PROMOTION_RENEW_MS };
+  }
+  const opensAt = offer.free_at_ms && offer.free_at_ms > now ? offer.free_at_ms : null;
+  return { until, onSale: opensAt === null, opensAt };
+}
+
+/**
+ * The boost this wallet sent a payment for from this device, and what became of
+ * it. Mounted with the card, so an order whose answer was lost, or whose tab was
+ * closed, is asked about whatever is on sale. While it is `open` nothing more
+ * can be paid.
+ */
+export function useBoostPayment(coinKey: string | null) {
+  const queries = useAppQueryClient();
+  const { getAccessToken } = useSocialViewer();
+  const address = useActiveWallet(coinKey !== null).wallet?.address ?? null;
+  const sent = useSentBoost(address, coinKey);
+  const queryKey = queryKeys.me.promotion(sent?.id);
+  const ask = sent && address && coinKey && getAccessToken ? async ({ signal }: Readonly<{ signal: AbortSignal }>) => {
+    const record = await settledPromotion({ getAccessToken, signal }, sent.id);
+    if (record.state === "paid") showEnd(queries, coinKey, record.ends_at_ms);
+    else if (!isWaiting(record)) {
+      // It ran out, or Blast took it down: nothing left to say, and the coin's shown end may be gone too.
+      dropSentBoost(address, coinKey, sent.id);
+      void queries.invalidateQueries({ queryKey: publicKey(coinKey) });
+    }
+    return record;
+  } : null;
+  const settle = useQuery({
+    queryKey,
+    queryFn: ask ?? skipToken,
+    staleTime: ({ state }) => isWaiting(state.data) ? CHECK_EVERY_MS : Infinity,
+    retry: false,
+    refetchInterval: ({ state }) => {
+      if (!sent || !isWaiting(state.data)) return false;
+      return Date.now() - sent.at < CHECK_FOR_MS ? CHECK_EVERY_MS : CHECK_LATE_MS;
+    },
+  }, queries);
+
+  const waiting = sent !== null && isWaiting(settle.data);
+  // Long after the wallet's time ran out the server still has no payment for it: buying opens again, and asks once more first.
+  const lost = waiting && settle.data !== undefined && settle.dataUpdatedAt - sent.at > CHECK_FOR_MS;
+  return {
+    open: waiting && !lost ? sent : null,
+    /** The payment that never got an answer. */
+    lost: lost ? sent : null,
+    paidUntil: settle.data?.state === "paid" ? settle.data.ends_at_ms : null,
+    checking: settle.isFetching,
+    /** What the server says now; null when it gives no answer. */
+    check: async () => ask && queries.fetchQuery({ queryKey, queryFn: ask, staleTime: 0, retry: false }).catch(() => null),
+    /** The buyer has seen what they paid for. */
+    seen: () => { if (address && coinKey && sent) dropSentBoost(address, coinKey, sent.id); },
+  };
+}
+
+export type BoostPayment = ReturnType<typeof useBoostPayment>;
+
+const isWaiting = (record: PromotionRecord | undefined) => record === undefined || record.state === "held" || record.state === "expired";
+
+/** The shared public answer can be a minute behind an end the server just gave this trader. */
+function showEnd(queries: QueryClient, coinKey: string, endsAtMs: number | null) {
+  if (endsAtMs === null) return;
+  queries.setQueryData<PromotionRead>(publicKey(coinKey), (shown) => shown && { ...shown, ends_at_ms: Math.max(endsAtMs, shown.ends_at_ms ?? 0) });
+}
+
+type Purchase = Readonly<{
+  coin: ComponentProps<typeof BoostForm>["coin"];
+  offer: PromotionOffer;
+  sale: ReturnType<typeof usePromotion>;
+  payment: BoostPayment;
+  onDone: () => void;
+}>;
+
+/** The boost form's props through signing in, paying and the paid state. The money path is `buyPromotion`. */
+export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Purchase): Readonly<{
+  bridge: ReturnType<typeof useServerPayer>["bridge"];
+  form: ComponentProps<typeof BoostForm>;
+}> {
+  const openSignIn = useOpenSignIn();
+  const { signedIn, sessionPending } = useSocialViewer();
+  const account = signedIn && !sessionPending;
+  const { bridge, pay, step, error } = usePayBoost({ coin, offer, sale, payment });
+  const { open, paidUntil } = payment;
+  const closed = step || open || paidUntil ? "" : closedText(sale);
+  const until = open ? open.until : sale.until;
+  return {
+    bridge,
+    form: {
+      coin,
+      price: promotionPrice(offer),
+      hours: offer.hours,
+      places: PROMOTION_PLACES,
+      // The end once this is paid; while nothing can be bought, the end the coin has.
+      until: until === null ? null : promotionTime(closed ? until : until + offer.hours * HOUR_MS, sale.now),
+      bought: paidUntil === null ? null : promotionTime(paidUntil, sale.now),
+      signedIn: account,
+      step: step || (open && payment.checking ? "Confirming" : ""),
+      unconfirmed: open !== null,
+      closed,
+      error: error || paymentText(payment),
+      onPay: () => {
+        if (!account) openSignIn();
+        else void (open ? payment.check() : pay());
+      },
+      onDone,
+    },
+  };
+}
+
+/** One press of Pay: the order, the wallet, the payment. What became of it is `useBoostPayment`'s. */
+function usePayBoost({ coin, offer, sale, payment }: Omit<Purchase, "onDone">) {
+  const queries = useAppQueryClient();
+  const { bridge, payer } = useServerPayer();
+  const [phase, setPhase] = useState({ step: "", error: "" });
+
+  const fail = (message: string, code: string) => setPhase({ step: "", error: diagnosticMessage(message, { code }) });
+
+  async function pay() {
+    if (phase.step) return;
+    const onStep = (step: string) => setPhase({ step, error: "" });
+    onStep("Preparing");
+    let unpaid: string | undefined;
+    if (payment.lost) {
+      const last = await payment.check();
+      if (!last) return fail("Couldn’t check your last payment. Try again.", "promotion_settle_unavailable");
+      if (last.state === "paid") return onStep("");
+      if (isWaiting(last)) unpaid = payment.lost.id;
+    }
+    const paying = await payer();
+    if (!paying) return fail("Your Blast wallet is getting ready. Try again.", "promotion_wallet_missing");
+    // Another tab paid, or saw this payment through, or the card did not know this wallet yet: show what is true now, sell nothing.
+    if (readSentBoost(paying.address, coin.key)?.id !== unpaid) {
+      void queries.invalidateQueries({ queryKey: publicKey(coin.key) });
+      return onStep("");
+    }
+    let sent = "";
+    const outcome = await buyPromotion({
+      ...paying, coinKey: coin.key, offer, shownEndMs: sale.until, onStep,
+      onSend: (id) => {
+        sent = id;
+        keepSentBoost(paying.address, coin.key, { id, until: sale.until, at: Date.now() });
+      },
+    });
+    if (!("error" in outcome)) {
+      void queries.invalidateQueries({ queryKey: queryKeys.me.promotion(outcome.sent) });
+      return onStep("");
+    }
+    if (sent) dropSentBoost(paying.address, coin.key, sent);
+    if (outcome.endsAtMs) showEnd(queries, coin.key, outcome.endsAtMs);
+    else void queries.invalidateQueries({ queryKey: publicKey(coin.key) });
+    setPhase({ step: "", error: outcome.error });
+  }
+
+  return { bridge, pay, ...phase };
+}
+
+/** What to say about a payment whose result is not known. */
+function paymentText({ open, checking, lost }: BoostPayment): string {
+  if (open && !checking) return diagnosticMessage("Still confirming your payment. You won’t pay twice.", { code: "promotion_pending" });
+  if (lost) return diagnosticMessage("No boost came from your last payment. If SUI left your wallet, we’ll refund it.", { code: "promotion_not_paid" });
+  return "";
+}
+
+/** Why nothing can be bought while the form is open, and when it can be again; empty while it can. */
+function closedText({ onSale, until, opensAt, now }: Purchase["sale"]): string {
+  if (onSale) return "";
+  if (opensAt === null) return "Boosts aren’t on sale right now.";
+  const opens = promotionTime(opensAt, now);
+  return until === null ? `All spots are taken. Next one opens ${opens}.` : `You can add more from ${opens}.`;
+}

@@ -326,14 +326,14 @@ test("desktop: daily Top 10 drags and continues forward from #10 to #1", async t
   await setReducedMotion(true);
 });
 
-test("desktop: the first Paid click after scrolling opens the disclosure", async t => {
+test("desktop: the first Boosted click after scrolling opens the disclosure", async t => {
   const { page } = await openHome(t, { frame: "desktop", reducedMotion: true });
   await waitForDesktopToolbar(page);
   const coins = POPULATED.map((coin, i) => i === 1 ? { ...coin, promoted_until_ms: Date.now() + 60_000 } : coin);
   await page.route(/\/api\/social\/home(\?|$)/, route => route.fulfill({ json: homePage(coins) }));
   await page.getByRole("button", { name: "Top 10", exact: true }).click();
   const rankings = page.getByRole("navigation", { name: "Top 10 trending coins" });
-  const paid = rankings.getByRole("button", { name: "Paid", exact: true });
+  const paid = rankings.getByRole("button", { name: "Boosted", exact: true });
   const before = (await paid.boundingBox())!;
   await rankings.hover();
   await page.mouse.wheel(48, 0);
@@ -342,5 +342,5 @@ test("desktop: the first Paid click after scrolling opens the disclosure", async
   // The wheel plugin still owns mouse presses until the gesture ends.
   await page.waitForFunction(node => !node.classList.contains("is-wheel-dragging"), await rankings.elementHandle());
   await paid.click();
-  await page.getByText("Someone paid to promote this coin", { exact: false }).waitFor();
+  await page.getByText("Someone paid to boost this coin", { exact: false }).waitFor();
 });
