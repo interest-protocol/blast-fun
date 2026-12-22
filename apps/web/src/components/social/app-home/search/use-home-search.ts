@@ -18,7 +18,7 @@ import { createSearchClient } from "../../search/search-client.ts";
 import { listedCoins, pricedCoins, searchGroups } from "../../search/search-model.ts";
 import { useSocialViewer } from "../../SignInGate.tsx";
 import type { HomeCoinView } from "../home-coin-view.ts";
-import { coinSearchQuery, homeCoinMatches, homeCoinRow, hotCards, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm } from "./search-panel-model.ts";
+import { coinSearchQuery, homeCoinMatches, homeCoinRow, hotCards, knownCoinsFirst, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm } from "./search-panel-model.ts";
 
 /** Typing settles this long before a read, as the app's search sheet (the CDN answers repeated terms). */
 const DEBOUNCE_MS = 90;
@@ -105,7 +105,7 @@ function useCoinResults(coins: readonly HomeCoinView[], coinQuery: string, found
   const foundRows = searchGroups("x", null, [], null, pricedCoins(listed, [])).flatMap((group) => group.rows)
     .flatMap(row => row.kind === "coin" && row.href
       ? [listedCoinRow(row.coin, row.href, marketFor(row.coin))] : []);
-  return [...homeRows, ...foundRows];
+  return knownCoinsFirst([...homeRows, ...foundRows], coinQuery.toLowerCase());
 }
 
 function usePostResults(open: boolean, wantPosts: boolean, term: string, nowMs: number) {

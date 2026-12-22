@@ -60,6 +60,20 @@ test("a tracked coin opens from exact search before the API catalog catches up",
   assert.deepEqual(listedCoins("faith", [{ ...api, coin_type: "other" }]).map((coin) => coin.coinType), [coinType, "other"]);
 });
 
+test("a coin the route lists without a tracked market still opens its page", () => {
+  for (const [term, name, symbol, coinType] of [
+    ["hippo", "sudeng", "HIPPO", "0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG"],
+    ["ns", "SuiNS", "NS", "0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178::ns::NS"],
+  ] as const) {
+    const api = { coin_type: coinType, name, symbol, decimals: 9, presale_id: null, icon_url: null, usd_price: null };
+    // By ticker, and by the whole coin type.
+    for (const raw of [term, coinType]) {
+      const [row] = searchGroups(raw, null, [], null, pricedCoins(listedCoins(raw, [api]), []))[0]!.rows;
+      assert.equal(row?.kind === "coin" ? row.href : null, `/coin/${encodeURIComponent(coinType)}`);
+    }
+  }
+});
+
 test("a JustOneSui search result opens the indexed coin page", () => {
   const coinType = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
   const listing = listedCoins("JustOneSui", [{

@@ -1,4 +1,4 @@
-import { communityMarks } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { communityMarks, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { ago, shortAddress } from "@blast/core/web/format.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
@@ -39,6 +39,29 @@ export function homeCoinMatches(coins: readonly HomeCoinView[], term: string): H
     || (term.length >= 4 && term.startsWith("0x") && coin.address.toLowerCase().startsWith(term)));
   const lead = (coin: HomeCoinView) => (coin.symbol.toLowerCase().startsWith(term) ? 0 : 1);
   return hit.sort((a, b) => lead(a) - lead(b));
+}
+
+/**
+ * With a term typed, a catalog coin goes ahead of the rest when its ticker is the term or another
+ * row carries the same ticker. Anyone can launch a coin with a known ticker, and Enter opens the
+ * first row. The other rows keep their order.
+ */
+export function knownCoinsFirst(rows: readonly SearchPanelRow[], term: string): readonly SearchPanelRow[] {
+  if (!term) return rows;
+  const uses = new Map<string, number>();
+  for (const row of rows) {
+    const ticker = row.sub.toLowerCase();
+    uses.set(ticker, (uses.get(ticker) ?? 0) + 1);
+  }
+  const known: SearchPanelRow[] = [];
+  const rest: SearchPanelRow[] = [];
+  for (const row of rows) {
+    const ticker = row.sub.toLowerCase();
+    const contested = ticker === term || uses.get(ticker) !== 1;
+    const group = contested && coreCoin(row.key.slice(2)) ? known : rest;
+    group.push(row);
+  }
+  return [...known, ...rest];
 }
 
 export function homeCoinRow(coin: HomeCoinView): SearchPanelRow {

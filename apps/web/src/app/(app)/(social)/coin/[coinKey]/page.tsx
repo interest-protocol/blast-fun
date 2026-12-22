@@ -17,6 +17,7 @@ import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 
 import { BondingCoinScreen, LegacyCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
 import { CompactChartLoading } from "#web/components/launchpad/chart/CoinChart.tsx";
+import { BuyKnownCoin } from "#web/components/social/coins/BuyKnownCoin.tsx";
 import { PoolChart } from "#web/components/social/coins/PoolChartEntry.tsx";
 import { type ChartControls, allChartInterval, CHART_CONTROLS_COOKIE, linkedInterval, DEFAULT_CHART_CONTROLS, parseChartControls, parseLiveChartControls, linkedRange, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
 import { CoinLive } from "#web/components/launchpad/coin/CoinLive.tsx";
@@ -43,7 +44,7 @@ import { coinShareIdentity, coinShareMetadata } from "#web/modules/launchpad-coi
 import { activityAnchor } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { FreshLaunch } from "@blast/core/modules/launchpad-coin/fresh-types.ts";
 import type { CoinPageTransfer } from "@blast/core/modules/launchpad-coin/transfer.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 // This server instance always targets the same configured market relay.
 const activityFees = { retryAt: 0 };
@@ -248,9 +249,11 @@ async function resolveScreen(params: Params, searchParams: SearchParams | undefi
 async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string }>, { trading }: LaunchFlags, searchParams?: SearchParams) {
   const poolCoin = indexedPoolCoin(coin.coinType);
   if (!poolCoin) {
+    const known = coreCoin(coin.coinType);
     return (
       <>
         <PageHeader title={<span className="ticker">{coin.name}</span>} sub={<Ticker symbol={coin.symbol} />}
+          actions={known && <BuyKnownCoin coinType={known.coinType} decimals={known.decimals} iconUrl={known.logoUrl} name={known.name} symbol={known.symbol} />}
           timing={{ "data-timed-page": "coin", "data-timing-state": "settled" }} />
         <CoinTypeTag coinType={coin.coinType} />
       </>

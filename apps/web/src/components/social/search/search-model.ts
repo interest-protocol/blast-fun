@@ -6,7 +6,7 @@ import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { readableUsdWhole } from "#web/lib/market-format.ts";
 import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import { INDEXED_POOL_COINS, indexedPoolCoin, communityMarks, coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { INDEXED_POOL_COINS, indexedPoolCoin, communityMarks, coinDisplayAlias, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { isSuiAddress, isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
@@ -290,6 +290,7 @@ export function searchHref(row: Extract<SearchRow, { kind: "presale" | "person" 
 
 function searchCoinHref(coin: SearchCoin): string | null {
   if (coin.presaleId) return presalePath(coin.presaleId);
-  if (coin.coinType && indexedPoolCoin(coin.coinType)) return coinPagePath(coin.coinType);
+  // A catalog coin has a page with or without a market here. Leaving its row out would list only the copies of its ticker.
+  if (coin.coinType && coreCoin(coin.coinType)) return coinPagePath(coin.coinType);
   return coin.launchId ? coinPagePath(coin.coinType ?? coin.launchId) : null;
 }
