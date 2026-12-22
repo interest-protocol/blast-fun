@@ -7,6 +7,7 @@ import { CoinHolderServices, SaleHolderServices, SaleHolderTableServices } from 
 import * as Launch from "./Launch.dev.tsx";
 import * as Markets from "./Markets.dev.tsx";
 import { NotificationsRetry, NotificationsScreen } from "./Notifications.dev.tsx";
+import { PageError } from "./PageError.dev.tsx";
 import * as Presale from "./Presale.dev.tsx";
 import styles from "./screens.module.css";
 
@@ -81,6 +82,10 @@ export const screenExamples: readonly CatalogExample[] = [
   ...screen("Presale", "Presale.dev.tsx", [
     { id: "presale-raise-catalog", title: "Presale raise, every quote coin", frame: "desktop", height: 900, render: () => <Presale.Catalog /> },
     { id: "presale-raise-short-list", title: "Presale raise, six quote coins", frame: "desktop", height: 900, render: () => <Presale.ShortList /> },
+  ]),
+  ...screen("PageError", "PageError.dev.tsx", [
+    { id: "page-error", title: "A page that failed in the browser", frame: "both", height: 760, render: () => <PageError /> },
+    { id: "page-error-reference", title: "A page that failed on the server", frame: "both", height: 760, render: () => <PageError reference /> },
   ]),
   ...screen("Notifications", "Notifications.dev.tsx", [
     { id: "notifications-new-this-visit", title: "Notifications, new this visit", frame: "phone", height: 844, render: () => <NotificationsScreen state="new-this-visit" /> },

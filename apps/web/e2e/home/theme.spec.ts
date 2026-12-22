@@ -329,16 +329,20 @@ async function checkThemeControls(page: Page, options: Locator, id: string) {
 for (const frame of ["desktop", "phone"] as const) {
   test(`Home themes keep every target still and persist a light chain on ${frame}`, async (t) => {
     const { page } = await openHome(t, { frame, reducedMotion: true });
-    await page.locator("[data-applied-palette]").waitFor();
-    if (frame === "phone") {
-      await page.locator("[data-header-profile]:visible").click();
-      await page.getByText("Theme", { exact: true }).click();
-    } else {
-      await page.getByRole("button", { name: "Home settings" }).click();
-      await page.getByRole("menuitem", { name: "Theme", exact: true }).click();
-    }
     const options = page.locator("[data-swatch]");
-    await options.first().waitFor();
+    const openPicker = async () => {
+      // Hydration sets this attribute; the server's markup already names a palette.
+      await page.locator("html[data-blast-motion]").waitFor({ state: "attached" });
+      if (frame === "phone") {
+        await page.locator("[data-header-profile]:visible").click();
+        await page.getByText("Theme", { exact: true }).click();
+      } else {
+        await page.getByRole("button", { name: "Home settings" }).click();
+        await page.getByRole("menuitem", { name: "Theme", exact: true }).click();
+      }
+      await options.first().waitFor();
+    };
+    await openPicker();
     assert.deepEqual(await options.evaluateAll(items => items.map(item => item.getAttribute("data-swatch"))), themes);
     const layout = () => options.evaluateAll(items => items.map(el => {
       const { x, y, width, height } = el.getBoundingClientRect();
@@ -370,7 +374,19 @@ for (const frame of ["desktop", "phone"] as const) {
     }
     await page.keyboard.press("Escape");
     await options.first().waitFor({ state: "hidden" });
+    // The first paint after a reload is already the saved theme, and hydration leaves it alone.
+    await page.addInitScript(() => {
+      const seen = new Set<string>();
+      Object.assign(window, { seenPalettes: seen });
+      new MutationObserver(() => {
+        const root = document.querySelector<HTMLElement>("[data-blast-ui]");
+        if (root?.querySelector("header")) seen.add(`${root.dataset.theme} ${root.dataset.appliedPalette}`);
+      }).observe(document, { attributes: true, childList: true, subtree: true });
+    });
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.locator('[data-initial-palette="bitcoin"][data-applied-palette="bitcoin"]').waitFor();
+    // The open picker has read the saved palette, so every write that hydration makes has happened.
+    await openPicker();
+    assert.equal(await page.locator('[data-swatch][aria-pressed="true"]').getAttribute("data-swatch"), "bitcoin");
+    assert.deepEqual(await page.evaluate(() => [...(window as unknown as { seenPalettes: Set<string> }).seenPalettes]), ["light bitcoin"]);
   });
 }

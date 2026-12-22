@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useSyncExternalStore, useState, type ReactNode
 import Image from "next/image";
 import { HelmetMark, SunIcon } from "./Icons.tsx";
 import { CheckIcon } from "./kit/icons.tsx";
-import { LIGHT_HOME_PALETTES } from "./prefs.ts";
+import { HOME_PALETTES, homePalette } from "./prefs.ts";
 import { HomeAppearanceMenu, PaletteName, type Panel } from "./controls.ts";
 import { KitButton } from "./kit/KitButton.tsx";
 import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "./kit/KitDialog.tsx";
@@ -66,12 +66,6 @@ function PaletteOptions({ current, choose }: { current: string; choose: (id: str
   </div>;
 }
 
-function currentPalette(palette: string | null, dark: boolean) {
-  if (palette === null) return "boot";
-  if (LIGHT_HOME_PALETTES.includes(palette) === !dark) return palette;
-  return dark ? "blast" : "daylight";
-}
-
 const key = "blast.home.palette";
 
 function watchPalette(update: () => void) {
@@ -80,49 +74,45 @@ function watchPalette(update: () => void) {
 }
 
 function savedPalette() {
+  // A catalog frame shows the theme its address names, never the reader's own.
+  if (document.querySelector("[data-blast-ui][data-catalog-frame]")) return "blast";
   try {
-    const saved = localStorage.getItem(key);
-    if (saved && paletteNames.has(saved)) return saved;
-  } catch { /* Storage is optional. */ }
-  return "blast";
+    return localStorage.getItem(key) ?? "blast";
+  } catch { return "blast"; /* Storage is optional. */ }
 }
 
-export function HomeAppearance({ active, children }: { active: boolean; children: ReactNode }) {
+/** The theme picker, and the palette on the page root after hydration (`bootShellPrefs` sets the first one). */
+export function HomeAppearance({ children }: { children: ReactNode }) {
   const dark = useIsDark();
   const saved = useSyncExternalStore(watchPalette, savedPalette, () => null);
   const [override, setPalette] = useState<string | null>(null);
   const palette = override ?? saved;
   const [panel, setPanel] = useState<Panel | null>(null);
-  const current = currentPalette(palette, dark);
+  const current = palette === null ? "boot" : homePalette(palette, dark);
   useLayoutEffect(() => {
-    if (!active || current === "boot") return;
+    if (current === "boot") return;
     const root = document.querySelector<HTMLElement>("[data-blast-ui]");
-    if (!root) return;
-    root.dataset.appliedPalette = current;
-    return () => { delete root.dataset.appliedPalette; };
-  }, [active, current]);
+    if (root) root.dataset.appliedPalette = current;
+  }, [current]);
   const choose = (id: string) => {
     setPalette(id);
     try { localStorage.setItem(key, id); } catch { /* Keep the session choice. */ }
-    applyTheme(LIGHT_HOME_PALETTES.includes(id) ? "light" : "dark");
+    applyTheme(HOME_PALETTES.light.includes(id) ? "light" : "dark");
   };
   const phone = usePhoneLayout();
   const content = <PaletteOptions current={current} choose={choose} />;
   const modal = { open: panel === "theme", onOpenChange: (open: boolean) => { if (!open) setPanel(null); } };
-  return <HomeAppearanceMenu value={active ? setPanel : null}>
+  return <HomeAppearanceMenu value={setPanel}>
     <PaletteName value={paletteNames.get(current) ?? null}>{children}</PaletteName>
-    {active && <>
-      <span hidden data-home-palette={current} />
-      {panel === "guide" && <HomeGuide close={() => setPanel(null)} />}
-      {phone ? <KitSheet {...modal}>
-        <KitSheetPopup className={styles.picker}><KitSheetHeader title="Theme" />{content}</KitSheetPopup>
-      </KitSheet> : <KitDialog {...modal}>
-        <KitDialogPopup solid className={styles.picker}>
-          <KitDialogHeader title="Theme" />
-          {content}
-        </KitDialogPopup>
-      </KitDialog>}
-    </>}
+    {panel === "guide" && <HomeGuide close={() => setPanel(null)} />}
+    {phone ? <KitSheet {...modal}>
+      <KitSheetPopup className={styles.picker}><KitSheetHeader title="Theme" />{content}</KitSheetPopup>
+    </KitSheet> : <KitDialog {...modal}>
+      <KitDialogPopup solid className={styles.picker}>
+        <KitDialogHeader title="Theme" />
+        {content}
+      </KitDialogPopup>
+    </KitDialog>}
   </HomeAppearanceMenu>;
 }
 

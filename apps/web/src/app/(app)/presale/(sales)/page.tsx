@@ -21,11 +21,7 @@ export async function generateMetadata({ searchParams }: Readonly<{ searchParams
 // The section's code loads only while the feed is on, so flags off changes nothing.
 export default async function PresalesPage({ searchParams }: Readonly<{ searchParams: SearchParams }>) {
   if (!(await requestLaunchFlags()).social) {
-    return (
-      <main>
-        <PageHeader title="Presales" />
-      </main>
-    );
+    return <PageHeader title="Presales" />;
   }
   const { PresalesListPage } = await loadPresaleComponents();
   return <PresalesListPage searchParams={searchParams} />;

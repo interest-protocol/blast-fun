@@ -13,6 +13,8 @@ export type MissionControlRouteDecision =
 
 /** The social feed's home page (`src/app/(app)/(social)/feed`): `/` shows it while the social feed is on. */
 export const SOCIAL_ENTRY = SOCIAL_PAGE_PATHS.feed;
+/** The page every unknown address is rewritten to: the one Blast 404 inside the app shell. */
+export const MISSING_PAGE = "/off-the-board";
 // Vercel Cron calls these with CRON_SECRET; they keep running while hidden.
 const MAINTENANCE_API_PREFIX = "/api/mission-control/maintenance/";
 const CARD_PAGE = /^\/card\/[0-9a-f-]{36}$/i;
@@ -92,7 +94,7 @@ export function decideMissionControlRoute(
 
 function isPublicPage(pathname: string): boolean {
   // The fixed 404 target must reach the App Router even when the rewrite re-enters the proxy.
-  return pathname === "/404" || pathname === "/privacy" || pathname === "/terms" ||
+  return pathname === MISSING_PAGE || pathname === "/404" || pathname === "/privacy" || pathname === "/terms" ||
     PUBLIC_PAGE_NAMESPACES.some((prefix) => isWithin(pathname, prefix));
 }
 

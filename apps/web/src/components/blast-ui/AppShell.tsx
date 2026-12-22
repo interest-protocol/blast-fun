@@ -598,7 +598,7 @@ function ShellFrame({
   const wallet = { pathname, hidden: prefs.amountsHidden, portfolio, onRetry: onRetryPortfolio, actions };
 
   return (
-    <HomeAppearance active>
+    <HomeAppearance>
     <DesktopNotifications value={
       <NotificationsIconLink
         hotkey={homeKeys?.notifications}

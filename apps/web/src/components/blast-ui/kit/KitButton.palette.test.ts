@@ -26,21 +26,25 @@ function painted(width: keyof typeof WIDTHS, palette: string, attributes: string
   return { fill: winner("background"), text: winner("color") };
 }
 
-const ACCENT = { fill: "var(--home-accent)", text: "var(--home-on-accent)" };
+/** The palette's accent, with or without the kit's own fallback for a page outside a theme root. */
+function assertAccent({ fill, text }: ReturnType<typeof painted>) {
+  assert.match(fill, /^var\(--action-fill[,)]/);
+  assert.match(text, /^var\(--on-action[,)]/);
+}
 
 // The palette's accent outranked the kit's disabled grey, so an action nobody could press looked ready.
 for (const width of ["phone", "desktop"] as const) for (const palette of ["blast", "dracula"]) {
   test(`a primary action that cannot be pressed is grey: ${width}, ${palette}`, () => {
     const look = (attributes: string) => painted(width, palette, attributes);
-    assert.deepEqual(look('class="k-btn pri xl"'), ACCENT);
+    assertAccent(look('class="k-btn pri xl"'));
     for (const blocked of ["disabled", 'aria-disabled="true"']) {
       const { fill, text } = look(`class="k-btn pri xl" ${blocked}`);
       assert.match(fill, /^var\(--c-fill/);
       assert.match(text, /^var\(--c-muted/);
     }
     // Working, done, and Sign in while the session is read are not refusals.
-    assert.deepEqual(look('class="k-btn pri xl" disabled aria-disabled="true" aria-busy="true"'), ACCENT);
-    assert.deepEqual(look('class="k-btn pri xl is-ok" aria-disabled="true"'), ACCENT);
-    assert.deepEqual(look('class="k-btn pri sm" data-header-sign-in="" aria-disabled="true"'), ACCENT);
+    assertAccent(look('class="k-btn pri xl" disabled aria-disabled="true" aria-busy="true"'));
+    assertAccent(look('class="k-btn pri xl is-ok" aria-disabled="true"'));
+    assertAccent(look('class="k-btn pri sm" data-header-sign-in="" aria-disabled="true"'));
   });
 }
