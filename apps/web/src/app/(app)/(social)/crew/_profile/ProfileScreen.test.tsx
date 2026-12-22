@@ -140,6 +140,42 @@ test("Share copies the link where there is no share sheet and says so in place, 
   }
 });
 
+test("a profile leads out to every place its owner linked, and only its owner is offered to add them", async () => {
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const edits: unknown[] = [];
+  const show = (own: boolean, profile: object) => act(async () => root.render(
+    <AppRouterContext value={router}><PathnameContext value="/@kai"><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
+      <QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "token"}>
+        <ProfileScreen data={{ own, ...LOADING }} nowMs={0} onEdit={(field) => { edits.push(field); }} onShare={noop} profile={{ ...KAI, ...profile }} />
+      </SocialViewerProvider></QueryProvider>
+    </PresetPrefsProvider></PathnameContext></AppRouterContext>,
+  ));
+  const add = () => [...host.querySelectorAll("button")].find((button) => button.textContent === "Add links");
+  const out = () => [...host.querySelectorAll('[aria-labelledby="profile-name"] a[target="_blank"]')].map((link) => [link.textContent, link.getAttribute("href")]);
+  try {
+    await show(false, {});
+    assert.equal(add(), undefined);
+    await show(true, {});
+    await act(async () => add()!.click());
+    assert.deepEqual(edits, ["links"]);
+    await show(true, { x_handle: "kai_x", links: { telegram: "kai_tg", youtube: "@kai", pump: "kai_pump", fomo: "kai" } });
+    assert.equal(add(), undefined);
+    assert.deepEqual(out(), [
+      ["@kai_x", "https://x.com/kai_x"],
+      ["Telegram", "https://t.me/kai_tg"],
+      ["YouTube", "https://www.youtube.com/@kai"],
+      ["Pump.fun", "https://pump.fun/profile/kai_pump"],
+      ["Fomo", "https://fomo.family/profile/kai"],
+    ]);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    client.clear();
+  }
+});
+
 test("failed account verification in Calls stays stopped until explicit retry", async t => {
   const { WalletView } = await import("./WalletView.tsx");
   const { settleQueries } = await import("#web/lib/query/test-client.ts");

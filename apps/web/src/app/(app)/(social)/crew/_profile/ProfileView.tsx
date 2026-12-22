@@ -12,6 +12,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialProfileEdit } from "@blast/core/web/contracts/profile-page.ts";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 
+import type { ProfileEditField } from "#web/components/social/profile/edit-profile.ts";
 import { EditProfileSheet, type ProfilePreview } from "#web/components/social/profile/EditProfileSheet.tsx";
 import { ProfileScreen, type ProfileScreenProfile } from "./ProfileScreen.tsx";
 import { shareProfile } from "#web/components/social/profile/share-profile.tsx";
@@ -34,10 +35,10 @@ const noToken = async () => null;
 function useEditedProfile(profile: ProfileScreenProfile, own: boolean): {
   confirmed: ProfileScreenProfile;
   shown: ProfileScreenProfile;
-  setEdited: (edited: Pick<SocialProfileEdit, "display_name" | "avatar_url" | "bio" | "cover_url">) => void;
+  setEdited: (edited: Pick<SocialProfileEdit, "display_name" | "avatar_url" | "bio" | "links" | "cover_url">) => void;
   setPreview: (preview: ProfilePreview | null) => void;
 } {
-  const [edited, setEdited] = useState<Pick<SocialProfileEdit, "display_name" | "avatar_url" | "bio" | "cover_url"> | null>(null);
+  const [edited, setEdited] = useState<Pick<SocialProfileEdit, "display_name" | "avatar_url" | "bio" | "links" | "cover_url"> | null>(null);
   const [preview, setPreview] = useState<ProfilePreview | null>(null);
   const confirmed = edited && own ? { ...profile, ...edited } : profile;
   const shown = preview && own ? { ...confirmed, ...preview } : confirmed;
@@ -71,6 +72,7 @@ export function ProfileView({
   useRecordVisit(pending || own ? null : { kind: "profile", key: profile.callsign });
   const [previewing, setPreviewing] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [editField, setEditField] = useState<ProfileEditField>("name");
   const { confirmed, shown, setEdited, setPreview } = useEditedProfile(profile, own);
   const api = { getAccessToken: viewer.getAccessToken ?? noToken };
   const share = (sheet: boolean) => shareProfile(profile.callsign, shown.display_name, sheet);
@@ -85,7 +87,10 @@ export function ProfileView({
   if (previewing) return <VisitorPreview exit={() => setPreviewing(false)} nowMs={nowMs} onShare={share} profile={confirmed} />;
   return <OwnerProfile
     nowMs={nowMs}
-    onEdit={() => setEditing(true)}
+    onEdit={(field = "name") => {
+      setEditField(field);
+      setEditing(true);
+    }}
     onPreview={() => setPreviewing(true)}
     onShare={share}
     profile={shown}
@@ -95,11 +100,12 @@ export function ProfileView({
       api={api}
       avatarUrl={shown.avatar_url}
       callsign={profile.callsign}
+      field={editField}
       onClose={() => setEditing(false)}
       onPreview={setPreview}
       onReopen={() => setEditing(true)}
       onSaved={(edit) => {
-        setEdited({ display_name: edit.display_name, avatar_url: edit.avatar_url, bio: edit.bio, cover_url: edit.cover_url });
+        setEdited({ display_name: edit.display_name, avatar_url: edit.avatar_url, bio: edit.bio, links: edit.links, cover_url: edit.cover_url });
         const callsignChanged = edit.callsign && edit.callsign !== profile.callsign;
         // Refresh the shell only for details carried by `me`.
         if (callsignChanged || edit.display_name !== confirmed.display_name || edit.avatar_url !== confirmed.avatar_url) {
@@ -178,6 +184,6 @@ function VisitorPreview({ exit, profile, ...screen }: Omit<ScreenProps, "onEdit"
   return <SocialViewerProvider signedIn={false}>
     <ProfileScreen {...screen} profile={seen ?? profile} data={{
       own: false, preview: true, onPreview: exit, hidden, ...(seen ? { wallets, read } : unseen),
-    }} onEdit={exit} />
+    }} onEdit={() => exit()} />
   </SocialViewerProvider>;
 }

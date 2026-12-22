@@ -6,6 +6,7 @@ import { toast as sonner } from "sonner";
 import type { SocialProfileEdit } from "@blast/core/modules/social/contracts/profile-page.ts";
 
 import { installTestDom, setInputValue, recordAnimations, testEvent, type TestElement } from "../../../../test/fixtures/social/test-dom.ts";
+import type { ProfileEditField } from "./edit-profile.ts";
 import type { ProfileEditDraft } from "./EditProfileSheet";
 
 /**
@@ -34,7 +35,7 @@ const EDIT: SocialProfileEdit = { display_name: "Kai Moreno", picture: "upload",
 
 type Calls = { saves: ProfileEditDraft[]; closes: number };
 
-async function mount(t: TestContext, initial: SocialProfileEdit | null = EDIT, avatarUrl: string | null = null, onSave?: (draft: ProfileEditDraft) => Promise<string | null>, loadError?: string, onReopen?: () => void): Promise<Calls> {
+async function mount(t: TestContext, initial: SocialProfileEdit | null = EDIT, avatarUrl: string | null = null, onSave?: (draft: ProfileEditDraft) => Promise<string | null>, loadError?: string, onReopen?: () => void, field?: ProfileEditField): Promise<Calls> {
   const calls: Calls = { saves: [], closes: 0 };
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
@@ -46,6 +47,7 @@ async function mount(t: TestContext, initial: SocialProfileEdit | null = EDIT, a
         <EditSheetView
           avatarUrl={avatarUrl}
           callsign="kaimoreno"
+          field={field}
           initial={initial}
           loadError={loadError}
           onClose={() => void calls.closes++}
@@ -196,6 +198,29 @@ test("the bio field explains its limit and an empty draft clears a saved bio", a
   assert.equal(save()!.hasAttribute("disabled"), false);
   await click(save());
   assert.deepEqual(calls.saves, [{ name: null, picture: { kind: "keep" }, bio: "" }]);
+});
+
+test("the links take a name or a pasted address, send only what changed, and say which one no site would open", async (t) => {
+  const calls = await mount(t, { ...EDIT, links: { telegram: "kai_old", fomo: "kai" } }, null, undefined, undefined, undefined, "links");
+  const field = (kind: string) => sheet().querySelector<HTMLInputElement>("#edit-profile-" + kind)!;
+  const type = (kind: string, value: string) => act(async () => {
+    setInputValue(field(kind), value);
+    field(kind).dispatchEvent(testEvent("input", { bubbles: true }));
+  });
+  assert.equal(document.activeElement, field("telegram"), "Add links opens the sheet on the first link");
+  assert.equal(field("fomo").value, "kai");
+
+  await type("youtube", "https://example.com/@kai");
+  assert.equal(field("youtube").getAttribute("aria-invalid"), "true");
+  assert.equal(sheet().querySelector("#" + field("youtube").getAttribute("aria-describedby"))?.textContent, "Use your YouTube name or a link to your profile there.");
+  assert.equal(save()!.hasAttribute("disabled"), true);
+
+  await type("youtube", "https://www.youtube.com/@kai/videos");
+  await type("telegram", "");
+  await type("pump", " @kai_pump ");
+  assert.equal(save()!.hasAttribute("disabled"), false);
+  await click(save());
+  assert.deepEqual(calls.saves, [{ name: null, picture: { kind: "keep" }, links: { telegram: "", youtube: "@kai", pump: "kai_pump" } }]);
 });
 
 test("Enter that confirms an IME character, in Safari too, does not save the name; a plain Enter does", async (t) => {

@@ -14,12 +14,14 @@ import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CopyLabel, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
-import { PencilIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { PencilIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { PnlCardDialog } from "#web/components/blast-ui/blocks/profile/pnl-card-dialog.ts";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { ProfileBoard, ProfileIdentity, ProfileMenu, ProfilePhoneMenu } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { ProfileLinks } from "#web/components/blast-ui/blocks/profile/ProfileLinks.tsx";
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
+import type { ProfileEditField } from "#web/components/social/profile/edit-profile.ts";
 import { ProfileCrewCard } from "#web/components/social/profile/ProfileCrewCard.tsx";
 import { mutualsLine } from "#web/components/social/profile/profile-model.ts";
 import { openProfileTool, useProfileTool } from "#web/components/social/profile/profile-tool.ts";
@@ -36,6 +38,9 @@ import { WalletChoice } from "./WalletChoice.tsx";
 
 /** A Share press: `sheet` offers the device's share sheet; the answer says whether the link was copied instead. */
 export type ShareAction = (sheet: boolean) => ShareOutcome | Promise<ShareOutcome> | void;
+
+/** Opens Edit profile, at one of its fields when the press was about that one. */
+export type EditAction = (field?: ProfileEditField) => void;
 
 const CardSheet = lazy(() => import("#web/components/social/profile/PnlCardSheet.tsx"));
 
@@ -77,11 +82,11 @@ function Actions({ preview, own, callsign, onEdit, onShare, onPreview }: Readonl
   preview?: boolean;
   own: boolean;
   callsign: string;
-  onEdit: () => void;
+  onEdit: EditAction;
   onShare: ShareAction;
 }>) {
   return <>
-    {own ? <KitButton aria-label="Edit profile" className={toolbar.action} onClick={onEdit} size="lg" variant="line">Edit</KitButton>
+    {own ? <KitButton aria-label="Edit profile" className={toolbar.action} onClick={() => onEdit()} size="lg" variant="line">Edit</KitButton>
       : preview ? <KitButton className={toolbar.action} data-main="" onClick={onPreview} size="lg" variant="line">Exit preview</KitButton>
       : <ProfileFollow callsign={callsign} size="lg" />}
     <ShareButton onShare={onShare} />
@@ -89,11 +94,13 @@ function Actions({ preview, own, callsign, onEdit, onShare, onPreview }: Readonl
   </>;
 }
 
-/** Their X account, by name. */
-function XLink({ handle }: Readonly<{ handle: string }>) {
-  return <a aria-label={`@${handle} on X (opens in a new tab)`} href={`https://x.com/${encodeURIComponent(handle)}`} rel="noopener noreferrer" target="_blank">
-    <XLogo /><span>@{handle}</span>
-  </a>;
+/** Where else to find them. Yours offers the ones you can add until you add one. */
+function linksOf({ x_handle, links }: ProfileScreenProfile, own: boolean, onEdit: EditAction) {
+  const add = own && !links;
+  return x_handle || links || add ? <>
+    <ProfileLinks links={links} x={x_handle} />
+    {add ? <KitButton icon={<PlusIcon />} onClick={() => onEdit("links")} size="sm" variant="line">Add links</KitButton> : null}
+  </> : null;
 }
 
 /** Who they and you both follow. */
@@ -103,17 +110,17 @@ function Mutuals({ callsign }: Readonly<{ callsign: string }>) {
 }
 
 /** Their thesis, in their words. Yours is one press away until you write it, once we know you have none. */
-function thesisOf({ bio }: ProfileScreenProfile, own: boolean, loading: boolean, onEdit: () => void) {
+function thesisOf({ bio }: ProfileScreenProfile, own: boolean, loading: boolean, onEdit: EditAction) {
   if (bio) return bio;
   if (own && loading && bio === undefined) return <SkeletonText>One or two short lines on what you buy, and why</SkeletonText>;
-  return own ? <KitButton icon={<PencilIcon />} onClick={onEdit} size="sm" variant="line">Add your thesis</KitButton> : null;
+  return own ? <KitButton icon={<PencilIcon />} onClick={() => onEdit("bio")} size="sm" variant="line">Add your thesis</KitButton> : null;
 }
 
 function Identity({ data, tool, loading, onEdit, onShare, profile }: Readonly<{
-  data: ProfileScreenData; tool: ReturnType<typeof useProfileTool>; loading: boolean; onEdit: () => void; onShare: ShareAction; profile: ProfileScreenProfile;
+  data: ProfileScreenData; tool: ReturnType<typeof useProfileTool>; loading: boolean; onEdit: EditAction; onShare: ShareAction; profile: ProfileScreenProfile;
 }>) {
   const { own, preview, onPreview, wallets, hidden = false } = data;
-  const { callsign, x_handle } = profile;
+  const { callsign } = profile;
   const warm = use(WarmAccountSettingsContext);
   const squatting = isUnverifiedAnsem(profile);
   const name = personName(profile);
@@ -122,7 +129,7 @@ function Identity({ data, tool, loading, onEdit, onShare, profile }: Readonly<{
     avatar={<AvatarBall decorative name={name || callsign} size="xl" src={profile.avatar_url} toneKey={callsign} />}
     doors={own ? <ProfileMenu callsign={callsign} current={tool} onOpen={openProfileTool} warm={warm} /> : null}
     handle={callsign}
-    links={x_handle ? <XLink handle={x_handle} /> : null}
+    links={linksOf(profile, own, onEdit)}
     mark={profile.verified && !squatting ? <AccountCheck /> : null}
     name={loading ? name || "…" : name}
     stats={<>
@@ -146,7 +153,7 @@ export function ProfileScreen({ profile, data, nowMs, onEdit, onShare, sheet, lo
   profile: ProfileScreenProfile;
   data: ProfileScreenData;
   nowMs: number;
-  onEdit: () => void;
+  onEdit: EditAction;
   onShare: ShareAction;
   sheet?: ReactNode;
   loading?: boolean;

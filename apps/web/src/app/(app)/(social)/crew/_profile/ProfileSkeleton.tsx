@@ -21,6 +21,7 @@ export function ProfileSkeleton({ callsign, nowMs, own, profile }: Readonly<{
     nowMs={nowMs}
     onEdit={() => {}}
     onShare={() => {}}
-    profile={profile ?? { callsign, display_name: null, avatar_url: null, x_handle: null, verified: false, private: false, portfolio_public: false }}
+    // Until the account is known, an empty set of links offers nothing to add.
+    profile={profile ?? { callsign, display_name: null, avatar_url: null, links: {}, x_handle: null, verified: false, private: false, portfolio_public: false }}
   />;
 }

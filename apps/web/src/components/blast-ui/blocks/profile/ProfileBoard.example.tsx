@@ -2,7 +2,6 @@ import Link from "next/link";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { ActivityError, EmptyActivity, ProfileBoard, ProfileMenu, ProfilePhoneMenu, ProfileIdentity, ProfileRecord, RecordBest } from "./ProfileBoard.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
-import { XLogo } from "../../Icons.tsx";
 import type { KitExample } from "../../kit/catalog/example.ts";
 import { AvatarBall } from "../../kit/AvatarBall.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
@@ -10,6 +9,7 @@ import { Tile } from "../../kit/Tile.tsx";
 import { EXAMPLE_AVATAR } from "../home/example-avatar.ts";
 import { large } from "./example-pnl.ts";
 import { ExamplePositions } from "./PositionList.example.client.tsx";
+import { ProfileLinks } from "./ProfileLinks.tsx";
 import { wide } from "./PositionList.example.tsx";
 import { ExampleWallets } from "./ProfileWallets.example.client.tsx";
 import { ExampleRecord } from "./ProfileRecordCard.example.client.tsx";
@@ -18,9 +18,10 @@ const WALLET = `0x${"3c".repeat(32)}`;
 const avatar = <AvatarBall decorative name="Kai" size="xl" toneKey="kai" />;
 const button = (label: string) => <KitButton className={toolbar.action} size="lg" variant="line">{label}</KitButton>;
 const stats = <><Link href="/crew/kai/followers"><b>128</b> followers</Link><Link href="/crew/kai/following"><b>12</b> following</Link></>;
-const x = <a href="https://x.com"><XLogo /><span>@kai_trades</span></a>;
+const x = <ProfileLinks x="kai_trades" />;
+const everywhere = <ProfileLinks links={{ telegram: "kai_moreno", youtube: "@kai", pump: "kai", fomo: "kai" }} x="kai_trades" />;
 const thesis = "Launchpad coins under $1M with real holders. I hold winners and cut fast.";
-const own = { avatar, handle: "kai", name: "Kai", links: x, stats, thesis,
+const own = { avatar, handle: "kai", name: "Kai", links: everywhere, stats, thesis,
   actions: <>{button("Edit")}{button("Share")}{button("Preview")}</>, doors: <ProfileMenu callsign="kai" current={null} /> };
 const owner = <ProfileIdentity {...own} wallets={<ExampleWallets count={7} />} />;
 const visit = <><KitButton data-main="" size="lg" variant="primary">Follow</KitButton>{button("Share")}</>;
