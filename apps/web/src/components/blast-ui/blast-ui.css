@@ -930,9 +930,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --gold-14: rgba(244,192,99, 0.14);
   --gold-22: rgba(244,192,99, 0.22);
   --gold-glow-55: rgba(255,200,80, 0.55);
-  --ground-fade-0: rgba(var(--c-bg-rgb, 10, 10, 13), 0);
-  --ground-fade-68: rgba(var(--c-bg-rgb,10,10,13),.68);
-  --ground-fade-90: rgba(var(--c-bg-rgb, 10, 10, 13), 0.9);
   --info-tint-9: color-mix(in srgb, var(--info) 9%, transparent);
   --tab-inactive: color-mix(in srgb, var(--ink-2) 32%, var(--muted));
   --tab-hover: color-mix(in srgb, var(--ink-2), var(--ink) 65%);
@@ -1663,7 +1660,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --pink-text: #974500;
   --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
 
-  & :is(footer, nav[data-shell-tabbar].k-glass-thick) {
+  & footer {
     --bg: #090c14;
     --home-glass-fill: #090c14;
     background: #090c14;
@@ -1683,14 +1680,28 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   }
 }
 
-/* Shared Home glass. All three floating controls use the same material.
+/* Shared Home glass. The floating controls use the same material.
    Keep the opaque base for increased contrast and reduced transparency. */
 [data-blast-ui] {
+  /* The phone's filters, switches and floating bars: one fill at rest, one for the chosen part. Set on the
+     root, so a bar made of glass (which re-tints --track) still gets the page's own colour. */
+  --home-control: var(--track);
+  --home-control-on: color-mix(in srgb, var(--ink) 10%, var(--track));
+  /* A stage's own colour, pulled toward the ink so the chosen name reads at 4.5:1 on that fill in every palette. */
+  --home-lane-new: color-mix(in srgb, var(--info) 70%, var(--ink));
+  --home-lane-bonding: color-mix(in srgb, var(--pink-text) 70%, var(--ink));
+  --home-lane-graduated: color-mix(in srgb, var(--warn) 70%, var(--ink));
   --home-toolbar-mask: linear-gradient(var(--mask-opaque) 80%, rgb(0 0 0 / 74%) 84%, rgb(0 0 0 / 21%) 94%, transparent);
   --home-dock-mask: linear-gradient(transparent, rgb(0 0 0 / 26%) 7%, rgb(0 0 0 / 76%) 16%,
       rgb(0 0 0 / 52%) 36%, rgb(0 0 0 / 78%) 73%, var(--mask-opaque) 85%);
-  --home-phone-tabs-mask: linear-gradient(rgb(0 0 0 / 90%), rgb(0 0 0 / 35%) 55%, transparent);
-  --home-phone-dock-mask: linear-gradient(to top, var(--mask-opaque), rgb(0 0 0 / 88%) 45%, rgb(0 0 0 / 72%) 91%, transparent);
+  /* The page colour fading out under the phone's tabs row and behind its floating bars. The lanes fade is
+     solid past the lane pill's foot. */
+  --home-phone-tabs-fade: linear-gradient(color-mix(in srgb, var(--bg) 90%, transparent),
+    color-mix(in srgb, var(--bg) 35%, transparent) 55%, transparent);
+  --home-phone-dock-fade: linear-gradient(to top, var(--bg) 30%,
+    color-mix(in srgb, var(--bg) 72%, transparent) 91%, transparent);
+  --home-phone-lanes-fade: linear-gradient(to top, var(--bg) 67%,
+    color-mix(in srgb, var(--bg) 72%, transparent) 91%, transparent);
   --home-glass-fill: var(--raised);
   --home-glass-filter: none;
   --home-glass-edge: inset 0 0 0 1px var(--hair-2);
@@ -1708,6 +1719,9 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
     }
   }
 }
+
+/* The kit puts 8px between touch segments; the phone's two-part View switch has none, held or not. */
+[data-blast-ui] [data-phone-home] .k-seg[aria-label="View"] { --gap: 0px; }
 
 [data-blast-ui] :is([data-desktop-home], [data-phone-home]) :is(.lr-hot, .lr2-hot, .gc-hot, .lg-hot) {
   box-shadow: none;

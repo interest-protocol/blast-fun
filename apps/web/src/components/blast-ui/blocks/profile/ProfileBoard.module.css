@@ -53,24 +53,25 @@
     .wrap:has(> .phoneMenu) { padding-block-end: 4rem; }
     .phoneMenu { display: contents; }
     .phoneMenu::before {
+      /* It takes the tap too: a Sell under it is out of sight. */
       content: "";
       position: fixed;
-      pointer-events: none;
       z-index: 34;
       inset: auto 0 0;
       height: calc(var(--shell-phone-nav-height, 0px) + 5.5rem);
-      background: linear-gradient(180deg, var(--ground-fade-0), var(--ground-fade-90) 1.5rem, var(--bg) 2rem);
+      background: var(--home-phone-lanes-fade);
     }
     .wrap .phoneMenu nav:first-child {
       position: fixed;
       z-index: 35;
       inset-inline: max(.75rem, env(safe-area-inset-left, 0px)) max(.75rem, env(safe-area-inset-right, 0px));
       bottom: calc(var(--shell-phone-nav-height, 0px) + .5rem);
-      border-radius: var(--rd-f);
-      background: var(--c-seg-track);
-      box-shadow: inset 0 0 0 1px var(--c-seg-edge);
+      border-radius: var(--rd-toolbar);
+      background: var(--home-control);
+      box-shadow: var(--home-glass-edge);
     }
-    .wrap .phoneMenu nav:first-child a { border-radius: var(--rd-f); }
+    .wrap .phoneMenu nav:first-child a { border-radius: var(--rd-s); }
+    .wrap .phoneMenu nav:first-child a[aria-current] { background: var(--home-control-on); }
     .wrap:has(> .phoneMenu) :is(.content, .identity) :is(a, button, summary, input, select, [tabindex]) {
       scroll-margin-block-end: calc(var(--shell-phone-nav-height, 0px) + 4.5rem);
     }

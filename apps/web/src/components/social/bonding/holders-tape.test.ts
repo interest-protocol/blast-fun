@@ -375,6 +375,9 @@ test("dev balance follows the newest disclosed wallet across address and account
     const latest = launcherPage(pages, currentAccountRows(pages, 30), "dev");
     assert.deepEqual(indexedDevBalance("dev", [], latest), { at: 20, balance: 40n });
   }
+  // A failed refresh keeps the public address row and withholds the account's wallet.
+  const failed = [raw, named].map(each => ({ ...each, isError: true }));
+  assert.equal(launcherPage(failed, currentAccountRows(failed, 30), "dev"), raw.data);
   const withheld = page(holder({ actor: named.data.holders[0]!.actor }), 25);
   const pages = [raw, named, withheld];
   assert.equal(launcherPage(pages, currentAccountRows(pages, 30), "dev"), raw.data);

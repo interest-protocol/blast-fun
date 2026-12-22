@@ -32,7 +32,7 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--(card-pin|fade-start|fade-end|home-board-fill|tabs-min|search-min)$/, "layout"],
   // The height every coin tab shares, a share of the screen.
   [/^--activity-block$/, "layout"],
-  [/^--(card-heading-height|coin-heading-height|coin-history-height|phone-(history|status)-height|launch-height|plot-height)$/, "size"],
+  [/^--(coin-heading-height|coin-history-height|phone-(history|status)-height|launch-height|plot-height)$/, "size"],
   // The shared list's row, its mark and its one action column.
   [/^--list-(row|mark|action)$/, "size"],
   // The width of the "$" before a typed market cap.
