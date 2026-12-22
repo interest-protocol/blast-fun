@@ -414,7 +414,7 @@ test("the card keeps the cost's place while it is read, and calls it unavailable
   world.pnl = held("2", { basis_usd_exact: "2" });
   const query = client.getQueryCache().find({ queryKey: ["blast", "me", "portfolio", "position", `0x${"0".repeat(63)}a`, RAIL_COIN] })!;
   await act(async () => query.fetch());
-  await waitFor(() => /\+400\.0%/.test(container.textContent ?? ""), "the cost and percent", 5_000);
+  await waitFor(() => /\+400%/.test(container.textContent ?? ""), "the cost and percent", 5_000);
   // Compared before asserting: a failed `equal` on two DOM nodes diffs the whole page and runs out of memory.
   assert.ok(waiting && card(container) === waiting, "the same card takes the cost, so an open one stays open");
   assert.equal(container.querySelector('[aria-busy="true"]'), null);
