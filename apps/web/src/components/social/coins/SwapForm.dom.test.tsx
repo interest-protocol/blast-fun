@@ -676,8 +676,9 @@ for (const side of ["buy", "sell"] as const) {
   test(`inline ${side} keeps the action and cost rows mounted while refreshing a quote`, async (t) => {
     // A short window: the pinned action covers the line above it.
     const elements = dom.window.HTMLElement.prototype;
+    let formTop = 0;
     t.mock.method(elements, "getBoundingClientRect", function (this: HTMLElement) {
-      return new dom.window.DOMRect(0, this.matches("[data-trade-notice]") ? 420 : 400, 300, 40);
+      return new dom.window.DOMRect(0, formTop + (this.matches("[data-trade-notice]") ? 420 : 400), 300, 40);
     });
     const cleared: (string | null)[] = [];
     t.mock.method(elements, "scrollIntoView", function (this: HTMLElement) { cleared.push(this.textContent); });
@@ -734,6 +735,13 @@ for (const side of ["buy", "sell"] as const) {
         assert.doesNotMatch(container.textContent!, /for at least/);
         assert.match(container.textContent!, /Exchange rate.*Price impact.*Max slippage.*Route/);
       }
+      formTop = dom.window.innerHeight;
+      for (const amount of ["1", "12"]) {
+        await render(amount);
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 350)); });
+      }
+      assert.match(container.textContent!, /High price impact/);
+      assert.equal(cleared.length, 1, "a warning never pulls back a trader who scrolled away");
     } finally {
       await act(async () => root.unmount());
       client.clear();

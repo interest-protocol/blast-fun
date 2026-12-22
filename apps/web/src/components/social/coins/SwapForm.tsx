@@ -650,8 +650,11 @@ function useUncoveredNotice(scope: RefObject<HTMLDivElement | null>, kind: Notic
     if (kind === null) return;
     const notice = scope.current?.querySelector("[data-trade-notice]");
     const action = scope.current?.querySelector("[data-trade-action]");
-    if (!notice || !action || notice.getBoundingClientRect().bottom <= action.getBoundingClientRect().top + 1) return;
-    notice.scrollIntoView({ block: "nearest" });
+    if (!notice || !action) return;
+    const actionTop = action.getBoundingClientRect().top;
+    const covered = notice.getBoundingClientRect().bottom > actionTop + 1;
+    // A trader who scrolled away keeps their place.
+    if (covered && actionTop < window.innerHeight) notice.scrollIntoView({ block: "nearest" });
   }, [scope, kind]);
 }
 
