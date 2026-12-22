@@ -232,18 +232,18 @@ function CapRow({ coin, before }: Readonly<{ coin: DesktopCoin; before: Readonly
   );
 }
 
-type Cell = Readonly<{ key: string; label: string; value: ReactNode; say?: string; tone?: "up" | "down" | "sold"; old?: boolean; notable?: boolean }>;
+type Cell = Readonly<{ key: string; label: string; value: ReactNode; say?: string; tone?: "up" | "down" | "sold"; old?: boolean; notable?: boolean; empty?: boolean }>;
 
 /**
- * One labelled figure: the word above, the value below. A missing one leaves the value empty with its
- * reason as the hover title, as a Trending row does; a pending one shows a placeholder.
+ * One labelled figure: the word above, the value below. A missing one keeps its place without its word
+ * and says why as the hover title and to a screen reader; a pending one shows a placeholder.
  */
 function StatCells({ cells, old }: Readonly<{ cells: readonly Cell[]; old: boolean }>) {
   return (
     <span className={clsx("num", styles.stats)} data-old={old || undefined}>
       {cells.map((cell) => (
         <span className={styles.cell} data-old={cell.old || undefined} key={cell.key} title={cell.say}>
-          <span aria-hidden="true" className={styles.label}>{cell.label}</span>
+          <span aria-hidden="true" className={styles.label}>{cell.empty ? null : cell.label}</span>
           <span className={styles.value} data-standout={cell.notable || undefined} data-tone={cell.tone}>{cell.value}</span>
         </span>
       ))}
@@ -272,13 +272,15 @@ function emptyReason(say: string | undefined, waiting: boolean | undefined, miss
   return say ?? (waiting ? undefined : missing);
 }
 
+/** A figure still on the way, or one the read never gave: its cell is `empty`. */
+function missingFigure(reason: string | undefined, waiting: boolean | undefined, missing: string): Pick<Cell, "value" | "say" | "empty"> {
+  const say = emptyReason(reason, waiting, missing);
+  return { value: figure(null, waiting, say), say, empty: !waiting };
+}
+
 /** A trader stat from the read (`coin.stats`), with its reason when it has no figure. */
-function statFigure(stat: CoinStat | undefined, pending: boolean | undefined, missing: string, soldWord = "Sold"): Pick<Cell, "value" | "say" | "tone" | "old"> {
-  if (!stat || stat.none) {
-    const waiting = pending && !stat;
-    const say = emptyReason(stat?.say, waiting, missing);
-    return { value: figure(null, waiting, say), say };
-  }
+function statFigure(stat: CoinStat | undefined, pending: boolean | undefined, missing: string, soldWord = "Sold"): Pick<Cell, "value" | "say" | "tone" | "old" | "empty"> {
+  if (!stat || stat.none) return missingFigure(stat?.say, pending && !stat, missing);
   if (stat.sold) return { value: figure(soldWord, false, stat.say), say: stat.say, tone: "sold" };
   return { value: figure(stat.text, false, stat.say), say: stat.say, tone: stat.tone, old: stat.old };
 }
@@ -290,25 +292,23 @@ function statFigure(stat: CoinStat | undefined, pending: boolean | undefined, mi
  * (`volume.text` null) leaves the cell empty with its reason. `shownVolume` stays the rule for the
  * inline lines, where a zero simply goes.
  */
-function volumeFigure(activity: CoinActivityView | undefined, pending: boolean | undefined, onFirstBuy: FirstBuyPress | undefined): Pick<Cell, "value" | "say"> {
+function volumeFigure(activity: CoinActivityView | undefined, pending: boolean | undefined, onFirstBuy: FirstBuyPress | undefined): Pick<Cell, "value" | "say" | "empty"> {
   if (activity?.firstBuy) return { value: <FirstBuyCue className={styles.firstBuy} press={onFirstBuy} /> };
   const counted = activity?.volume.text ?? null;
   // With no activity read the volume is unknown, not zero.
   const window = activity?.volume.window ?? "24h";
-  const missing = activity ? `No ${window} volume yet` : `Vol ${window}: no reading yet`;
   // A counted figure is in the card's link label already; a missing one says why here.
-  const label = counted ? activity?.volume.label : emptyReason(activity?.volume.label, pending && !activity, missing);
-  return { value: figure(counted, pending && !activity, counted ? undefined : label), say: label };
+  if (counted) return { value: figure(counted, false), say: activity?.volume.label };
+  return missingFigure(activity?.volume.label, pending && !activity, activity ? `No ${window} volume yet` : `Vol ${window}: no reading yet`);
 }
 
 /**
  * A plain figure with its own label; an empty one says why, naming the figure (`missing`). `spoken` is
  * what is read aloud; undefined says nothing.
  */
-function lineFigure(line: Readonly<{ text?: string; label?: string }> | undefined, waiting: boolean | undefined, spoken: string | undefined, missing: string): Pick<Cell, "value" | "say"> {
+function lineFigure(line: Readonly<{ text?: string; label?: string }> | undefined, waiting: boolean | undefined, spoken: string | undefined, missing: string): Pick<Cell, "value" | "say" | "empty"> {
   if (line?.text) return { value: figure(line.text, false, spoken), say: line.label };
-  const say = emptyReason(line?.label, waiting, missing);
-  return { value: figure(null, waiting, say), say };
+  return missingFigure(line?.label, waiting, missing);
 }
 
 /**
@@ -321,12 +321,13 @@ function lineFigure(line: Readonly<{ text?: string; label?: string }> | undefine
  * label, so nothing to say means nothing to draw. The List's byline count is the exception — it
  * stands in for the hidden `Holders` column, so it draws a zero as that column would.
  */
-function holdersFigure(coin: DesktopCoin): Pick<Cell, "value" | "say"> {
+function holdersFigure(coin: DesktopCoin): Pick<Cell, "value" | "say" | "empty"> {
   const counted = coin.holders ?? null;
   const waiting = Boolean(coin.statsPending) && counted === null;
   const say = counted === null ? emptyReason(undefined, waiting, "Holders: no reading yet") : undefined;
   return {
     say,
+    empty: counted === null && !waiting,
     value: (
       <span className={styles.holders} data-holder-count={counted ?? undefined}>
         {counted !== null && coin.holderChange ? <HolderIcon /> : null}

@@ -343,9 +343,11 @@ const WINDOW_LINE_POINTS = 6;
  * 24h line. The read's points cover the day; a shorter window draws its own line only when the read
  * holds enough points inside it (`WINDOW_LINE_POINTS`), else the whole day's line stands in with
  * its own period, then the screen's observed trail, else there is no line. The live price, when it
- * is newer than the read, ends whichever line was chosen, and the window ends at it.
+ * is newer than the read, ends whichever line was chosen, and the window ends at it. A coin nobody
+ * traded for a day has no line, as it has no move.
  */
 function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefined, nowMs: number): Pick<HomeCoinView, "spark" | "sparkPeriod"> {
+  if (figures.quiet) return {};
   const window = figures.changeWindow;
   const last = row.spark.at(-1);
   const price = Number(figures.priceUsd);
@@ -446,17 +448,23 @@ export function trackedTrades(row: AppHomeCoin, window: HomeTrendingWindow): num
  * (curve trades plus Cetus and Bluefin swaps), else the live tape while it is fresh, else the
  * read's tracked count. The read is the fallback when the tape lapses after a quiet minute, so the
  * figure holds instead of vanishing. A DEX coin has no tracked fallback (`trackedTrades`): without its
- * covered count it shows the live pool tape while that is fresh, a live number, then nothing.
+ * covered count it shows the live pool tape while that is fresh, a live number, then nothing. A curve
+ * whose day read counted nothing had none.
  */
-export function windowTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTrades" | "dexTradeSides" | "tapeTrades">, window: HomeTrendingWindow): WindowTrades | null {
+export function windowTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTrades" | "dexTradeSides" | "tapeTrades" | "quiet">, window: HomeTrendingWindow): WindowTrades | null {
   if (figures.dexTrades !== null) {
     const sides = figures.dexTradeSides;
     return { total: figures.dexTrades, ...(sides && { buys: sides.buys, sells: sides.sells }) };
   }
   const tape = figures.tapeTrades;
   if (tape) return { total: tape.buys + tape.sells, buys: tape.buys, sells: tape.sells };
-  const tracked = trackedTrades(row, window);
+  const tracked = trackedTrades(row, window) ?? (quietCurveDay(row, figures, window) ? 0 : null);
   return tracked === null ? null : { total: tracked };
+}
+
+/** The day read of a curve nobody traded counted nothing: a known zero, not a missing figure. */
+function quietCurveDay(row: AppHomeCoin, figures: Pick<LiveFigures, "quiet">, window: HomeTrendingWindow): boolean {
+  return figures.quiet === true && window === "24h" && row.activity.window === "24h" && row.activity.events === 0 && !isDexMarket(row);
 }
 
 /**
@@ -508,8 +516,10 @@ function previewStats(row: AppHomeCoin, window: HomeTrendingWindow): Pick<CoinAc
 /** The activity line. A coin nobody has ever traded has only the `First buy` cue: no zero volume, swaps or sides. */
 function activityView(row: AppHomeCoin, figures: LiveFigures, nowMs: number, firstBuy: boolean): CoinActivityView {
   if (firstBuy) return { volume: figures.volume, firstBuy: true };
+  const { volume } = figures;
+  const untraded = volume.text === null && quietCurveDay(row, figures, volume.window);
   return {
-    volume: figures.volume,
+    volume: untraded ? { ...volume, text: "$0", label: `No trades in the last ${SPOKEN_WINDOW[volume.window]}` } : volume,
     recentVolume: recentVolumeView(figures.recentVolume, nowMs),
     liquidity: poolLiquidityView(row),
     tradeSides: tradeSidesView(row, figures),

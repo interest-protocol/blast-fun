@@ -94,7 +94,7 @@ function CardActivity({ coin }: { coin: PhoneCoin }) {
     {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
     <div className={styles.activity}>
       <span>{coin.holders != null && <>Holders<strong>{holdersText(coin.holders)}</strong></>}</span>
-      <span>{volume && <>Vol {volume.window}<strong>{volume.text}</strong></>}</span>
+      <span>{volume?.text && <>Vol {volume.window}<strong>{volume.text}</strong></>}</span>
       <span>{tradeSides && <>Buy / Sell<strong aria-label={tradeSides.label}>
         <span className={styles.buys}>{tradeSides.buys}</span> <span className={styles.sells}>{tradeSides.sells}</span>
       </strong></>}</span>

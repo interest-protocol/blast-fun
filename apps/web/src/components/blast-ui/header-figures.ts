@@ -4,6 +4,9 @@ import { portfolioValue, type PortfolioSummaryState } from "./portfolio.ts";
 const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0, roundingMode: "trunc" });
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3, roundingMode: "trunc" });
 
+/** Up to three figures of a small balance, cut down: 2.41, 10.9. */
+const small = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 3, roundingMode: "trunc" });
+
 /** Floor before abbreviating large holdings. Never round up into the next unit. */
 const short = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 0, roundingMode: "trunc" });
 
@@ -15,8 +18,10 @@ function figure(value: number | bigint, tight = false) {
 export function headerToken(atoms: string | undefined, decimals: number): string {
   if (!atoms || !/^\d+$/.test(atoms)) return "—";
   const balance = BigInt(atoms);
-  const units = balance / 10n ** BigInt(decimals);
-  return balance > 0n && units === 0n ? "<1" : figure(units);
+  const unit = 10n ** BigInt(decimals);
+  if (balance >= 100n * unit) return figure(balance / unit);
+  const hundredths = balance * 100n / unit;
+  return balance > 0n && hundredths === 0n ? "<0.01" : small.format(Number(hundredths) / 100);
 }
 
 export function headerDollars(total: number | null, tight = false): string | null {

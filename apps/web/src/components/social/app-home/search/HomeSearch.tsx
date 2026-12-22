@@ -17,7 +17,6 @@ export type HomeSearchProps = Readonly<{
   hotkey?: string;
   /** Home's coin views with live figures (every lane and Trending). */
   coins: readonly HomeCoinView[];
-  coinsPending?: boolean;
   /** The page clock, for post ages. */
   nowMs: number;
   /** The Hotkeys panel's key and opener, for the shortcut guide in Search. */
@@ -47,7 +46,7 @@ const noSubscribe = () => () => {};
 const isMac = () => /Mac|iP/.test(navigator.platform || navigator.userAgent);
 
 /** Home Search with keyboard navigation and locally remembered recent picks. */
-export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs, helpKey, onHotkeys }: HomeSearchProps) {
+export function HomeSearch({ external, hotkey = "/", coins, nowMs, helpKey, onHotkeys }: HomeSearchProps) {
   const listId = `sr-list-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [raw, setRaw] = useState("");
   const [opened, setOpen] = useState<boolean>();
@@ -57,7 +56,7 @@ export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs,
   const [litId, setLitId] = useState<string | null>(null);
   const [picks, setPicks] = useState<readonly SearchPanelRow[]>(() => external ? readPicks(storage()) : []);
   const mac = useSyncExternalStore(noSubscribe, isMac, () => false);
-  const { groups, hot, loading, typed, settled, coinsFailed, error, retry } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
+  const { groups, hot, hotPending, loading, typed, settled, coinsFailed, error, retry } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
   // Enter pressed before the answer for the typed term is in: the row it was pressed on opens once the answer lands
   // (null: the top row, whichever that becomes), not the old term's row and not one the pointer crosses meanwhile.
   const enterHeld = useRef<Readonly<{ rowId: string | null }>>(undefined);
@@ -140,7 +139,7 @@ export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs,
         setLitId(null);
         enterHeld.current = undefined;
       }}>
-      <SearchPanel error={error} onRetry={retry} active={lit} groups={groups} helpKey={helpKey} hot={hot} hotPending={coinsPending} listId={listId} loading={loading} onActive={setActive}
+      <SearchPanel error={error} onRetry={retry} active={lit} groups={groups} helpKey={helpKey} hot={hot} hotPending={hotPending} listId={listId} loading={loading} onActive={setActive}
         onHotkeys={onHotkeys ? () => {
           helpRequested.current = true;
           setOpen(false);

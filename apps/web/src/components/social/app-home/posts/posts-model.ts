@@ -205,9 +205,9 @@ export function groupTrades(posts: readonly HomePost[], expanded: ReadonlySet<st
 
 const TRADED_ROWS = 4;
 
-/** The rail's "Most traded": the coins with the most trades in the board's window, most first (at most four). */
-export function mostTraded<T extends Readonly<{ row: Readonly<{ activity: Readonly<{ events: number }> }> }>>(coins: Iterable<T>): readonly T[] {
-  return [...coins].filter(({ row }) => row.activity.events > 0)
-    .sort((a, b) => b.row.activity.events - a.row.activity.events)
+/** The rail's "Most traded": the coins with the most trades (`tradesOf`), most first (at most four). */
+export function mostTraded<T>(coins: Iterable<T>, tradesOf: (coin: T) => number): readonly T[] {
+  return [...coins].filter((coin) => tradesOf(coin) > 0)
+    .sort((a, b) => tradesOf(b) - tradesOf(a))
     .slice(0, TRADED_ROWS);
 }

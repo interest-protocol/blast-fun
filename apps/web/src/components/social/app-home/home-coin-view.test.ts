@@ -171,6 +171,28 @@ test("the price chart adds the latest price after its history and ignores an old
   assert.deepEqual(homeCoinView(row, liveFigures(row, { price: { ...tick, as_of_ms: NOW - 3_000 } }), ctx).spark, read.spark);
 });
 
+test("a coin nobody traded for a day has no line, as it has no move; its first trade brings both back", () => {
+  const inputs = { circulating_supply: "1000000000000000000", open_24h_usd: "0.000025", open_24h_until_ms: NOW + 60_000, baselines_until_ms: NOW + 60_000 };
+  const from = { change_24h_from_ms: NOW - 86_400_000, live_inputs: inputs, last_trade_ms: NOW - 40 * 3_600_000 };
+  const day = { ...coin("q").activity, events: 0, buyers: 0, sellers: 0 };
+  const draw = (over: Parameters<typeof coin>[1]) => {
+    const row = coin("q", { ...from, ...over });
+    const view = homeCoinView(row, liveFigures(row, { nowMs: NOW }), { column: "new", hot: false, nowMs: NOW });
+    return [view.spark, view.change?.text];
+  };
+  const curve = { venue: "blast_curve", activity: day };
+  const pool = { lifecycle: "migrated", venue: "cetus", curve: null, last_trade_ms: null, activity: day };
+  const spark = [[NOW - 7_200_000, "0.000025"], [NOW - 3_600_000, "0.000022"], [NOW - 60_000, "0.00002"]];
+  assert.deepEqual(draw(curve), [undefined, undefined], "SUI's own move is not the coin's");
+  assert.deepEqual(draw({ ...curve, spark }), [undefined, undefined]);
+  assert.deepEqual(draw({ ...pool, spark, dex_swaps: { scope: "cetus_bluefin", count: 0, market_checkpoint: 1, to_ms: NOW } }), [undefined, undefined]);
+  assert.deepEqual(draw({ ...curve, last_trade_ms: NOW - 60_000 }), [[0.000025, 0.00002], "+1.8%"]);
+  const quiet = coin("q", { ...from, ...curve, volume_usd: null });
+  const { activity } = homeCoinView(quiet, liveFigures(quiet, { nowMs: NOW }), { column: "new", hot: false, nowMs: NOW });
+  assert.deepEqual([activity?.volume.text, activity?.volume.label, activity?.trades?.text], ["$0", "No trades in the last 24 hours", "0"], "a complete count of nothing is a zero, not a gap");
+  assert.deepEqual(draw({ ...pool, spark, dex_swaps: { scope: "cetus_bluefin", count: 4, market_checkpoint: 1, to_ms: NOW } })[0], [0.000025, 0.000022, 0.00002]);
+});
+
 test("a lane placeholder cannot confirm nobody traded", () => {
   const quiet = coin("quiet", { last_trade_ms: null, change_24h_bps: null });
   const activity = {

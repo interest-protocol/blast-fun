@@ -221,6 +221,7 @@
 }
 
 .label {
+  min-block-size: 1rem;
   overflow: hidden;
   color: var(--muted);
   font-size: .75rem;

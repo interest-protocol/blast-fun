@@ -1,8 +1,9 @@
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
+import { HOME_PAGE_DEFAULT } from "@blast/core/modules/social/contracts/home.ts";
 import { peopleForViewer, type SocialSearchResponse } from "@blast/core/web/contracts/search.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 
@@ -17,8 +18,13 @@ import { useListedMarkets } from "../../search/use-listed-markets.ts";
 import { createSearchClient } from "../../search/search-client.ts";
 import { listedCoins, SEARCH_COINS_ASKED } from "../../search/search-model.ts";
 import { useSocialViewer } from "../../SignInGate.tsx";
-import type { HomeCoinView } from "../home-coin-view.ts";
+import { discoverRows, followingColumn } from "../app-home-following.ts";
+import { liveFigures } from "../app-home-model.ts";
+import { homeCoinView, type HomeCoinView } from "../home-coin-view.ts";
+import { trendingPageOptions } from "../use-trending-page.ts";
 import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCards, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm } from "./search-panel-model.ts";
+
+const HOT_WINDOW = "24h";
 
 /** Typing settles this long before a read, as the app's search sheet (the CDN answers repeated terms). */
 const DEBOUNCE_MS = 90;
@@ -30,7 +36,7 @@ export type HomeSearchInput = Readonly<{
   raw: string;
   open: boolean;
   topic: SearchTopic;
-  /** Home's coins with their live figures: Trending with nothing typed, the first matches with a term. */
+  /** Home's coins with their live figures: the first matches for a typed term. */
   coins: readonly HomeCoinView[];
   picks: readonly SearchPanelRow[];
   nowMs: number;
@@ -107,6 +113,20 @@ function useCoinResults(coins: readonly HomeCoinView[], coinQuery: string, found
   return shown.map((match) => ("home" in match ? homeCoinRow(match.home) : listedCoinRow(match.found, match.href, marketFor(match.found))));
 }
 
+/**
+ * The Hot strip: the day's Trending order on every screen, from the read the Top 10 already holds. A coin the
+ * screen itself lists brings its live figures.
+ */
+function useHotCoins(coins: readonly HomeCoinView[], open: boolean, nowMs: number) {
+  const { data, isPending } = useQuery(trendingPageOptions(HOT_WINDOW, "trending", HOME_PAGE_DEFAULT, open), useAppQueryClient());
+  const trending = useMemo(() => {
+    const listed = new Map(coins.map((coin) => [coin.address, coin]));
+    return discoverRows(data?.coins ?? []).map((row) => listed.get(row.coin_type)
+      ?? homeCoinView(row, liveFigures(row, { window: HOT_WINDOW, nowMs }), { column: followingColumn(row), hot: true, nowMs }));
+  }, [coins, data, nowMs]);
+  return { trending, isPending };
+}
+
 function usePostResults(open: boolean, wantPosts: boolean, term: string, nowMs: number) {
   const queries = useAppQueryClient();
   const viewer = useSocialViewer();
@@ -127,7 +147,7 @@ function usePostResults(open: boolean, wantPosts: boolean, term: string, nowMs: 
 }
 
 /** Reuse Home's figures and batch market reads for matches outside Home. */
-export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; loading: boolean; typed: boolean; settled: boolean; coinsFailed: boolean; error?: string; retry?: () => void }> {
+export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; hotPending: boolean; loading: boolean; typed: boolean; settled: boolean; coinsFailed: boolean; error?: string; retry?: () => void }> {
   const viewer = useSocialViewer();
   const { term, coinQuery, wants, read, settled, failed, retry } = useSearchReads(raw, open, topic);
   const { people: wantPeople, coins: wantCoins, posts: wantPosts } = wants;
@@ -136,8 +156,9 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
 
   const posts = usePostResults(open, wantPosts, term, nowMs);
   const people = read.answer ? peopleForViewer(read.answer.people, viewer.callsign).map(personRow) : [];
-  // With nothing typed the strip carries Home's coins; the Trending rows stand down so they are not drawn twice.
-  const hot = useMemo(() => hotCards(term, topic, coins), [term, topic, coins]);
+  // With nothing typed the strip carries Trending; its rows stand down so they are not drawn twice.
+  const { trending, isPending: hotPending } = useHotCoins(coins, open, nowMs);
+  const hot = useMemo(() => hotCards(term, topic, trending), [term, topic, trending]);
   const groups = panelGroups({
     raw,
     topic,
@@ -151,7 +172,7 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
   const retrySearch = searchRecovery(failed, retry, posts.failed, posts.refetch);
   const failure = failed ? read.error : posts.failed ? posts.error : null;
   const error = failure instanceof PublicError ? failure.message : undefined;
-  return { groups, hot, error, retry: retrySearch, loading: waiting && groups.length === 0 && hot.length === 0, typed: term !== "", settled, coinsFailed: read.coinsFailed };
+  return { groups, hot, hotPending, error, retry: retrySearch, loading: waiting && groups.length === 0 && hot.length === 0, typed: term !== "", settled, coinsFailed: read.coinsFailed };
 }
 
 function searchRecovery(failed: boolean, retry: () => void, postsFailed: boolean, refetchPosts: () => Promise<unknown>) {

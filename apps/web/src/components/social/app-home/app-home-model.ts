@@ -300,6 +300,8 @@ export type LiveFigures = Readonly<{
   /** The move over `changeWindow` (the picked window when known, else 24 h), in basis points. */
   changeBps: number | null;
   changeWindow: HomeTrendingWindow;
+  /** Nobody traded it for a day: its USD price only followed its quote, so it has no move and no line. */
+  quiet?: true;
   volume: MarketVolume;
   /** Every trade in the selected window (curve trades plus Cetus and Bluefin swaps), when DEX coverage exists for it. */
   dexTrades: number | null;
@@ -409,6 +411,9 @@ function minuteMove(row: AppHomeCoin, figures: Figures, live: LiveInputs) {
   return row.mobile_market?.change_1m_bps;
 }
 
+/** The hour's open rolls every five minutes; the read that brings the new one can land up to a minute later. */
+const HOUR_OPEN_GRACE_MS = 60_000;
+
 /** The move over the picked window: the stream's, else the read's minute or hour comparison, else the 24 h move labelled 24h. */
 function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Readonly<{ changeBps: number | null; changeWindow: HomeTrendingWindow }> {
   const window = live.window ?? "24h";
@@ -420,7 +425,7 @@ function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Rea
   const minute = window === "1m" ? minuteMove(row, figures, live) : null;
   if (minute != null) return { changeBps: minute, changeWindow: "1m" };
   const until = row.live_inputs?.baselines_until_ms;
-  const hourIsCurrent = until === undefined ? figures.asOfMs === row.price_as_of_ms : figures.asOfMs !== null && figures.asOfMs < until;
+  const hourIsCurrent = until === undefined ? figures.asOfMs === row.price_as_of_ms : figures.asOfMs !== null && figures.asOfMs < until + HOUR_OPEN_GRACE_MS;
   if (window === "1h" && hourIsCurrent) {
     const open = Number(row.live_inputs?.open_1h_usd ?? 0);
     const price = Number(figures.priceUsd ?? 0);
@@ -513,7 +518,7 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   const figures = marketFigures(row, live);
   const recentRead = newerVolume(recentVolumeOf(row.volume_5m), recentVolumeOf(live.rank?.metrics.volume_5m));
   const recentVolume = newerVolume(recentRead, live.stat?.recentVolume);
-  // A coin quiet for a day shows no move in any window, whatever a stream says: that would be its quote's drift.
+  // A coin quiet for a day shows no move and no line in any window, whatever a stream says: that would be its quote's drift.
   // A coin's first trade after a quiet day shows its move at once: the stream's trade count or a newer 5 min volume proves it.
   const volume = windowVolume(row, live, recentVolume);
   // A newer count of trades in a window inside the day (DEX swaps or the tape) is proof of a trade. So is DEX
@@ -524,7 +529,7 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
     || (swaps?.count === 0 && Number(recentVolume?.usd ?? 0) > 0 && recentVolume!.atMs > swaps.to_ms);
   const quiet = !tradedSince && quietForDay(row, Math.max(row.activity.to_ms, live.nowMs ?? 0));
   const health = traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, live.nowMs, live.feedLive === false, row);
-  return { ...figures, changeBps: quiet ? null : figures.changeBps, ...holderFigures(row, live), ...volume, recentVolume, health };
+  return { ...figures, ...(quiet && { changeBps: null, quiet }), ...holderFigures(row, live), ...volume, recentVolume, health };
 }
 
 function rankHasNewerDexRead(rank: LiveInputs["rank"], read: AppHomeCoin["dex_swaps"]): rank is NonNullable<LiveInputs["rank"]> {

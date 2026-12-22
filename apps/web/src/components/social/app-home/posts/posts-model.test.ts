@@ -90,10 +90,11 @@ test("open, shared and fresh follow the tab's state", () => {
 });
 
 test("the rail: the most traded coins on Launches, most trades first, at most four, none without a trade", () => {
-  const coin = (symbol: string, events: number) => ({ row: { symbol, activity: { events } } });
+  const coin = (symbol: string, trades: number) => ({ symbol, trades });
+  const tradesOf = ({ trades }: { trades: number }) => trades;
   const rows = [coin("A", 3), coin("B", 0), coin("C", 40), coin("D", 7), coin("E", 1), coin("F", 12)];
-  assert.deepEqual(mostTraded(rows).map(({ row }) => row.symbol), ["C", "F", "D", "A"]);
-  assert.deepEqual(mostTraded([coin("B", 0)]), []);
+  assert.deepEqual(mostTraded(rows, tradesOf).map(({ symbol }) => symbol), ["C", "F", "D", "A"]);
+  assert.deepEqual(mostTraded([coin("B", 0)], tradesOf), []);
 });
 
 test("pins show only while pinnable, and new posts count from the newest unpinned row", () => {

@@ -870,6 +870,9 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --art-ground: #18181e;
   /* Pink words on dark art glass (a grid card's HOT pill): the glass is dark in both themes, so the pink is too. */
   --art-pink: #ff80b8;
+  /* The same for a price line over the picture's dark foot. */
+  --art-up: #3fd38b;
+  --art-down: #ff6b7e;
   --bg-tint-94: color-mix(in srgb, var(--bg) 94%, transparent);
   --black-60: rgba(0,0,0, 0.6);
   --board-tile-bg: var(--c-fill-hi, #232329);
@@ -1289,6 +1292,14 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 @media (prefers-reduced-motion: no-preference) {
   [data-blast-ui] [data-ui-row] { transition: background-color var(--t1) var(--ease-std); }
 }
+
+/* A coin picture keeps its dark foot and dark Buy chip in both themes, so its price line and bolt do too. */
+[data-blast-ui] :is(.gc-sp, .lg-img > .k-spark) {
+  --c-up: var(--art-up);
+  --c-down: var(--art-down);
+  --c-muted: var(--on-art-muted);
+}
+[data-blast-ui] .gc-qb { --c-pink-text: var(--art-pink); }
 
 /* Shared controls on fixed dark card artwork, independent of the page theme. */
 [data-blast-ui] .k-on-art {

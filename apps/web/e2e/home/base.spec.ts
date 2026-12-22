@@ -578,7 +578,7 @@ for (const frame of FRAMES) {
         await sheet.waitFor({ state: "hidden" });
         await chip.click();
       } else {
-        await page.getByText("No recent buys", { exact: true }).waitFor();
+        await page.getByText("No recent buys from people you follow", { exact: true }).waitFor();
         await page.getByRole("button", { name: "All coins", exact: true }).click();
       }
       await home.row("PICO").waitFor();

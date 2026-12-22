@@ -35,8 +35,8 @@ import { reactionErrorMessage } from "../../viewer-state-client";
 import { useViewerStateStore } from "../../ViewerState";
 import { appHomeQuery } from "../app-home-client";
 import { statKey } from "../app-home-live";
-import { LAUNCHES_WINDOW, type QuickPay } from "../app-home-model";
-import { homeCoinView, listStandouts } from "../home-coin-view";
+import { LAUNCHES_WINDOW, liveFigures, type LiveFigures, type QuickPay } from "../app-home-model";
+import { homeCoinView, listStandouts, windowTrades } from "../home-coin-view";
 import { rowBuy, rowSell } from "../phone-home-model";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { useQuickBuyState, type HomeController } from "../use-home-controller";
@@ -101,6 +101,11 @@ function useBoardCoins(): ReadonlyMap<string, BoardCoin> {
     }
     return rows;
   }, [board]);
+}
+
+/** Every trade in the day, the count the Top 10 and the coin's own row show. */
+function dayTrades(row: AppHomeCoin, figures: LiveFigures): number {
+  return windowTrades(row, figures, HOME_DEFAULT_WINDOW)?.total ?? 0;
 }
 
 /** The "N new posts" pill: counts newer For You posts on Home's freshness signal, while the tab shows. */
@@ -208,7 +213,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
 
   const coins = useBoardCoins();
   // The rail's most traded coins on Launches: the board's own counts, no extra read.
-  const tradedRows = useMemo(() => mostTraded(new Set([...coins.values()])), [coins]);
+  const tradedRows = useMemo(() => mostTraded(new Set(coins.values()), ({ row }) => dayTrades(row, liveFigures(row))), [coins]);
   const onScreen = useMemo(() => {
     const rows = new Set<AppHomeCoin>(tradedRows.map(({ row }) => row));
     for (const item of items) {
@@ -251,11 +256,11 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
   };
   const traded: RailCoin[] = tradedRows.map((coin) => {
     const { live: { marketCap, change, standout }, view } = market(coin);
-    const trades = coin.row.activity.events;
+    const trades = dayTrades(coin.row, figuresOf(coin.row));
     return {
-      key: coin.row.coin_type, symbol: view.symbol, logo: view.logo, toneKey: coin.row.coin_type, href: view.href, trades, window: coin.row.activity.window, marketCap, change,
+      key: coin.row.coin_type, symbol: view.symbol, logo: view.logo, toneKey: coin.row.coin_type, href: view.href, trades, window: HOME_DEFAULT_WINDOW, marketCap, change,
       ...(standout ? { standout } : {}),
-      label: [view.symbol, `${tradesWords(trades)} in ${coin.row.activity.window}`, marketCap ? `market cap ${marketCap}` : null, change?.text ?? null].filter(Boolean).join(", "),
+      label: [view.symbol, `${tradesWords(trades)} in ${HOME_DEFAULT_WINDOW}`, marketCap ? `market cap ${marketCap}` : null, change?.text ?? null].filter(Boolean).join(", "),
     };
   });
 
