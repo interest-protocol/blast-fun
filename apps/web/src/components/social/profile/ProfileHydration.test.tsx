@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 
 const { document } = installTestDom();
+Object.defineProperty(document, "oninput", { value: null, configurable: true });
+const motion = recordAnimations();
 const { act } = await import("react");
-const { hydrateRoot } = await import("react-dom/client");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime.js");
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime.js");
 const { renderToString } = await import("react-dom/server");
@@ -25,6 +27,28 @@ const { PresetPrefsProvider } = await import("#web/components/blast-ui/use-prese
 const profile = { callsign: "kai", display_name: "Kai", avatar_url: null, x_handle: null, verified: false, private: false, portfolio_public: true };
 const router = { bfcacheId: "hydration-test", push() {}, replace() {}, refresh() {}, prefetch() {}, back() {}, forward() {} };
 
+const address = "0x" + "a".repeat(64);
+const account = {
+  ...profile, account_id: "kai", kind: "new" as const, privacy: "private" as const, sharing_since_ms: null,
+  onboarding: { shown: true, completed: true },
+  wallets: [{ address, kind: "embedded" as const, linked_at_ms: 1 }],
+};
+
+/** The signed-in shell around `/@kai`, before and after the session is back. */
+function page(client: ReturnType<typeof createTestQueryClient>, pending = false) {
+  return (
+    <AppRouterContext value={router}><PathnameContext value="/@kai"><QueryProvider client={client}>
+      <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
+      <SocialAccountContext value={{ status: pending ? "loading" : "ready", account: pending ? null : account, refresh() {} }}>
+        <SocialViewerProvider getAccessToken={async () => "test"} signedIn={!pending} sessionPending={pending} callsign={pending ? null : "kai"}>
+          <HeaderExtrasProvider><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><ProfileView nowMs={0} profile={profile} /></ShellPortfolioProvider></HeaderExtrasProvider>
+        </SocialViewerProvider>
+      </SocialAccountContext>
+      </PresetPrefsProvider>
+    </QueryProvider></PathnameContext></AppRouterContext>
+  );
+}
+
 test("session restoration goes from the shared skeleton directly to owner controls and Created, then fills crew and counts", async (t) => {
   t.mock.method(globalThis, "fetch", (input: RequestInfo | URL) =>
     String(input).includes("/api/social/profiles/kai?include_bio=1")
@@ -32,15 +56,10 @@ test("session restoration goes from the shared skeleton directly to owner contro
       : new Promise<Response>(() => {}));
   const client = createTestQueryClient();
   client.setQueryData(queryKeys.me.presales(true), { created: [], positions: [], watchlist: [], coins: [], vestings: [] });
-  const address = "0x" + "a".repeat(64);
-  const account = {
-    ...profile, account_id: "kai", kind: "new" as const, privacy: "private" as const, sharing_since_ms: null,
-    onboarding: { shown: true, completed: true },
-    wallets: [{ address, kind: "embedded" as const, linked_at_ms: 1 }],
-  };
   const snapshot = { ...PORTFOLIO, wallet_sync: PROFILE_PNL.wallet_sync };
   const summary = [...queryKeys.me.portfolioRead(), "wallet", address];
   const full = [...queryKeys.me.portfolioRead(undefined, false), "wallet", address];
+  const tree = (pending: boolean) => page(client, pending);
   const container = document.createElement("div");
   document.body.append(container);
   container.innerHTML = renderToString(tree(true));
@@ -48,19 +67,6 @@ test("session restoration goes from the shared skeleton directly to owner contro
   let root: ReturnType<typeof hydrateRoot>;
   await act(async () => { root = hydrateRoot(container, tree(true), { onRecoverableError: (error) => hydrationErrors.push(error) }); });
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  function tree(pending: boolean) {
-    return (
-      <AppRouterContext value={router}><PathnameContext value="/@kai"><QueryProvider client={client}>
-        <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
-        <SocialAccountContext value={{ status: pending ? "loading" : "ready", account: pending ? null : account, refresh() {} }}>
-          <SocialViewerProvider getAccessToken={async () => "test"} signedIn={!pending} sessionPending={pending} callsign={pending ? null : "kai"}>
-            <HeaderExtrasProvider><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><ProfileView nowMs={0} profile={profile} /></ShellPortfolioProvider></HeaderExtrasProvider>
-          </SocialViewerProvider>
-        </SocialAccountContext>
-        </PresetPrefsProvider>
-      </QueryProvider></PathnameContext></AppRouterContext>
-    );
-  }
   async function render(pending: boolean) {
     await act(async () => root.render(tree(pending)));
   }
@@ -134,4 +140,47 @@ test("session restoration goes from the shared skeleton directly to owner contro
   });
   assert.equal(history.getAttribute("aria-current"), "page");
   assert.equal(client.getQueryState(queryKeys.me.accountHistory(address))?.fetchStatus, "fetching");
+});
+
+test("a save on its way outlives a preview, and a refused one comes back with its draft", async (t) => {
+  let answer: ((response: Response) => void) | undefined;
+  let signal: AbortSignal | null | undefined;
+  t.mock.method(globalThis, "fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "PUT") {
+      signal = init.signal;
+      return new Promise<Response>(resolve => { answer = resolve; });
+    }
+    if (String(input).includes("/api/social/me/profile")) return Promise.resolve(Response.json({ callsign: "kai", display_name: "Kai", picture: "none", avatar_url: null, source_avatar_url: null, upload_available: true }));
+    return new Promise<Response>(() => {});
+  });
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  await act(async () => root.render(page(client)));
+  const press = async (label: string) => {
+    const button = [...document.querySelectorAll("button")].find(({ textContent }) => textContent?.trim() === label);
+    assert.ok(button, label);
+    await act(async () => { button.focus(); button.click(); });
+    await act(async () => motion.finishAll());
+  };
+  const telegram = () => document.querySelector<HTMLInputElement>("#edit-profile-telegram");
+  await press("Add links");
+  await act(async () => {
+    setInputValue(telegram()!, "kai_moreno");
+    telegram()!.dispatchEvent(testEvent("input", { bubbles: true }));
+  });
+  await press("Save");
+  assert.ok(container.querySelector('a[href="https://t.me/kai_moreno"]'), "the page shows the link at once");
+  assert.equal(document.activeElement?.textContent, "Edit", "the pressed button is gone, so focus lands on Edit");
+
+  await press("Preview");
+  assert.equal(signal?.aborted, false);
+  await act(async () => { answer!(Response.json({ error: { code: "blocked_term" } }, { status: 422 })); await new Promise(resolve => setTimeout(resolve, 5)); });
+  await act(async () => motion.finishAll());
+  assert.equal(telegram()?.value, "kai_moreno");
+  assert.match(document.querySelector('[role="dialog"]')?.textContent ?? "", /a word that is not allowed/);
+  assert.equal(container.querySelector('a[href="https://t.me/kai_moreno"]'), null, "the page takes the refused link back");
 });

@@ -84,18 +84,20 @@ export function ProfileView({
     <PageBack header />
     <VisitorProfile nowMs={nowMs} onShare={share} profile={shown} />
   </>;
-  if (previewing) return <VisitorPreview exit={() => setPreviewing(false)} nowMs={nowMs} onShare={share} profile={confirmed} />;
-  return <OwnerProfile
-    nowMs={nowMs}
-    onEdit={(field = "name") => {
-      setEditField(field);
-      setEditing(true);
-    }}
-    onPreview={() => setPreviewing(true)}
-    onShare={share}
-    profile={shown}
-    trading={trading}
-    sheet={<EditProfileSheet
+  const screen = { nowMs, onShare: share };
+  // The editor stays through a preview, so a save on its way still lands and a refused one keeps its draft.
+  return <>
+    {previewing ? <VisitorPreview {...screen} exit={() => setPreviewing(false)} profile={confirmed} /> : <OwnerProfile
+      {...screen}
+      onEdit={(field = "name") => {
+        setEditField(field);
+        setEditing(true);
+      }}
+      onPreview={() => setPreviewing(true)}
+      profile={shown}
+      trading={trading}
+    />}
+    <EditProfileSheet
       key={profile.callsign}
       api={api}
       avatarUrl={shown.avatar_url}
@@ -103,9 +105,13 @@ export function ProfileView({
       field={editField}
       onClose={() => setEditing(false)}
       onPreview={setPreview}
-      onReopen={() => setEditing(true)}
+      onReopen={() => {
+        setPreviewing(false);
+        setEditing(true);
+      }}
       onSaved={(edit) => {
         setEdited({ display_name: edit.display_name, avatar_url: edit.avatar_url, bio: edit.bio, links: edit.links, cover_url: edit.cover_url });
+        void client.invalidateQueries({ queryKey: queryKeys.profiles.read(profile.callsign, "preview") });
         const callsignChanged = edit.callsign && edit.callsign !== profile.callsign;
         // Refresh the shell only for details carried by `me`.
         if (callsignChanged || edit.display_name !== confirmed.display_name || edit.avatar_url !== confirmed.avatar_url) {
@@ -117,8 +123,8 @@ export function ProfileView({
         }
       }}
       open={editing}
-    />}
-  />;
+    />
+  </>;
 }
 
 type ScreenProps = Omit<ComponentProps<typeof ProfileScreen>, "data" | "loading">;
@@ -156,8 +162,8 @@ function VisitorProfile(screen: Omit<ScreenProps, "onEdit">) {
 }
 
 /**
- * Your page as others see it. It mounts only the public readers: your balances and the editor
- * never enter it. The page keeps its frame while the public answer is on its way.
+ * Your page as others see it. It mounts only the public readers: your balances never enter it.
+ * The page keeps its frame while the public answer is on its way.
  */
 function VisitorPreview({ exit, profile, ...screen }: Omit<ScreenProps, "onEdit"> & Readonly<{ exit: () => void }>) {
   const { callsign } = profile;

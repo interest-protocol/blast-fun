@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, use, type ReactNode } from "react";
+import { lazy, use } from "react";
 import clsx from "clsx";
 
 import { personName } from "@blast/core/web/format.ts";
@@ -21,7 +21,7 @@ import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { ProfileBoard, ProfileIdentity, ProfileMenu, ProfilePhoneMenu } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { ProfileLinks } from "#web/components/blast-ui/blocks/profile/ProfileLinks.tsx";
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
-import type { ProfileEditField } from "#web/components/social/profile/edit-profile.ts";
+import { EDIT_PROFILE_BUTTON, type ProfileEditField } from "#web/components/social/profile/edit-profile.ts";
 import { ProfileCrewCard } from "#web/components/social/profile/ProfileCrewCard.tsx";
 import { mutualsLine } from "#web/components/social/profile/profile-model.ts";
 import { openProfileTool, useProfileTool } from "#web/components/social/profile/profile-tool.ts";
@@ -86,7 +86,7 @@ function Actions({ preview, own, callsign, onEdit, onShare, onPreview }: Readonl
   onShare: ShareAction;
 }>) {
   return <>
-    {own ? <KitButton aria-label="Edit profile" className={toolbar.action} onClick={() => onEdit()} size="lg" variant="line">Edit</KitButton>
+    {own ? <KitButton aria-label="Edit profile" className={toolbar.action} id={EDIT_PROFILE_BUTTON} onClick={() => onEdit()} size="lg" variant="line">Edit</KitButton>
       : preview ? <KitButton className={toolbar.action} data-main="" onClick={onPreview} size="lg" variant="line">Exit preview</KitButton>
       : <ProfileFollow callsign={callsign} size="lg" />}
     <ShareButton onShare={onShare} />
@@ -149,13 +149,12 @@ function Identity({ data, tool, loading, onEdit, onShare, profile }: Readonly<{
  * A profile, in the order a trader asks: how much they made, on what, and what they hold now.
  * Yours and anyone else's are one layout; a menu page of yours takes the place of the figures.
  */
-export function ProfileScreen({ profile, data, nowMs, onEdit, onShare, sheet, loading = false }: Readonly<{
+export function ProfileScreen({ profile, data, nowMs, onEdit, onShare, loading = false }: Readonly<{
   profile: ProfileScreenProfile;
   data: ProfileScreenData;
   nowMs: number;
   onEdit: EditAction;
   onShare: ShareAction;
-  sheet?: ReactNode;
   loading?: boolean;
 }>) {
   const { own, portfolio, read, wallets, hidden = false } = data;
@@ -178,7 +177,6 @@ export function ProfileScreen({ profile, data, nowMs, onEdit, onShare, sheet, lo
           portfolio={portfolio} read={read} wallets={wallets} />
       </div>
     </PnlCardDialog>
-    {sheet}
   </ProfileBoard>;
 }
 

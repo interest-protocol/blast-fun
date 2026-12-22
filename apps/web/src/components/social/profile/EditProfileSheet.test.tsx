@@ -203,7 +203,7 @@ test("the bio field explains its limit and an empty draft clears a saved bio", a
 test("the links take a name or a pasted address, send only what changed, and say which one no site would open", async (t) => {
   const shown: unknown[] = [];
   t.mock.method(window.HTMLElement.prototype, "scrollIntoView", function (this: HTMLElement) { shown.push(this.id); });
-  const calls = await mount(t, { ...EDIT, links: { telegram: "kai_old", fomo: "kai" } }, null, undefined, undefined, undefined, "links");
+  const calls = await mount(t, { ...EDIT, links: { telegram: "kai_old", pump: "pump.fun", fomo: "kai" } }, null, undefined, undefined, undefined, "links");
   const field = (kind: string) => sheet().querySelector<HTMLInputElement>("#edit-profile-" + kind)!;
   const type = (kind: string, value: string) => act(async () => {
     setInputValue(field(kind), value);
@@ -212,11 +212,15 @@ test("the links take a name or a pasted address, send only what changed, and say
   assert.equal(document.activeElement, field("telegram"), "Add links opens the sheet on the first link");
   assert.deepEqual(shown, ["edit-profile-telegram"], "and brings it into view");
   assert.equal(field("fomo").value, "kai");
+  assert.equal(field("pump").getAttribute("aria-invalid"), null, "a saved name that reads like an address is left alone");
 
   await type("youtube", "https://example.com/@kai");
   assert.equal(field("youtube").getAttribute("aria-invalid"), "true");
-  assert.equal(sheet().querySelector("#" + field("youtube").getAttribute("aria-describedby"))?.textContent, "Use your YouTube name or a link to your profile there.");
+  assert.equal(sheet().querySelector("#" + field("youtube").getAttribute("aria-describedby"))?.textContent, "YouTube: use your name there or a link to your profile.");
   assert.equal(save()!.hasAttribute("disabled"), true);
+
+  await type("telegram", "two words");
+  assert.equal(sheet().querySelector("#edit-profile-links-msg")?.textContent, "Telegram and YouTube: use your name there or a link to your profile.");
 
   await type("youtube", "https://www.youtube.com/@kai/videos");
   await type("telegram", "");

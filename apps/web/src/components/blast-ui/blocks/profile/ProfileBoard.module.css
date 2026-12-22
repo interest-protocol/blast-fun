@@ -111,8 +111,9 @@
 .links a:hover, .stats a:hover { text-decoration: underline; }
 .links svg { flex: none; width: .875rem; height: .875rem; }
 .stats a, .stats > span { color: var(--muted); white-space: nowrap; }
-/* A finger gets 44px without spreading the lines apart. */
+/* A finger gets 44px in the space around a line, and two lines keep theirs apart. */
 @media (pointer: coarse) {
+  .meta, .links, .stats { row-gap: .75rem; }
   .meta a { position: relative; }
   .meta a::after { content: ""; position: absolute; inset: -.375rem 0; }
 }

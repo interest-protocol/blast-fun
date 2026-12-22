@@ -35,7 +35,7 @@ test("the identity, with its crew number and wallets, stays the same through eve
       <AppRouterContext value={router}><PathnameContext value="/@kai"><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
         <QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "token"}>
           {/* The real editor sheet is keyed by call sign, as ProfileView passes it. */}
-          <ProfileScreen data={{ own: true, ...LOADING }} nowMs={0} onEdit={noop} onShare={noop} profile={KAI} sheet={<span key="kai" />} />
+          <ProfileScreen data={{ own: true, ...LOADING }} nowMs={0} onEdit={noop} onShare={noop} profile={KAI} />
         </SocialViewerProvider></QueryProvider>
       </PresetPrefsProvider></PathnameContext></AppRouterContext>,
     ));
@@ -77,7 +77,7 @@ test("a menu page opens at the top and Profile keeps its place; nothing scrolls 
     await act(async () => root.render(
       <AppRouterContext value={router}><PathnameContext value="/@kai"><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
         <QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "token"}>
-          <ProfileScreen data={{ own: true, ...LOADING }} nowMs={0} onEdit={noop} onShare={noop} profile={{ ...KAI, cover_url: "https://media.blast.fun/social-covers/kai.webp" }} sheet={<span key="kai" />} />
+          <ProfileScreen data={{ own: true, ...LOADING }} nowMs={0} onEdit={noop} onShare={noop} profile={{ ...KAI, cover_url: "https://media.blast.fun/social-covers/kai.webp" }} />
         </SocialViewerProvider></QueryProvider>
       </PresetPrefsProvider></PathnameContext></AppRouterContext>,
     ));
@@ -117,7 +117,7 @@ test("Share copies the link where there is no share sheet and says so in place, 
     await act(async () => root.render(
       <AppRouterContext value={router}><PathnameContext value="/@kai"><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
         <QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "token"}>
-          <ProfileScreen data={{ own: false, ...LOADING }} nowMs={0} onEdit={noop} onShare={onShare} profile={KAI} sheet={<span key="kai" />} />
+          <ProfileScreen data={{ own: false, ...LOADING }} nowMs={0} onEdit={noop} onShare={onShare} profile={KAI} />
         </SocialViewerProvider></QueryProvider>
       </PresetPrefsProvider></PathnameContext></AppRouterContext>,
     ));

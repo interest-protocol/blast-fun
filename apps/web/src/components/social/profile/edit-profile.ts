@@ -10,6 +10,9 @@ import type { ApiResult } from "#web/components/social/social-api.ts";
  * rules (`profile-edit/route.ts`); these only answer early.
  */
 
+/** The page's Edit button, for the sheet to hand focus back to. */
+export const EDIT_PROFILE_BUTTON = "edit-profile";
+
 /** The field Edit profile opens on. */
 export type ProfileEditField = "name" | "bio" | "links";
 
@@ -42,9 +45,13 @@ export function linkChanges(typed: Readonly<Record<ProfileLinkKind, string>>, sa
   const changes: Partial<Record<ProfileLinkKind, string>> = {};
   const bad: ProfileLinkKind[] = [];
   for (const kind of PROFILE_LINK_KINDS) {
-    const handle = typed[kind].trim() ? profileLinkHandle(kind, typed[kind]) : "";
+    const text = typed[kind].trim();
+    const before = saved?.[kind] ?? "";
+    // A saved name can look like an address ("pump.fun"), so one left alone is not read again.
+    if (text === before) continue;
+    const handle = text ? profileLinkHandle(kind, text) : "";
     if (handle === null) bad.push(kind);
-    else if (handle !== (saved?.[kind] ?? "")) changes[kind] = handle;
+    else if (handle !== before) changes[kind] = handle;
   }
   return { bad, changes: Object.keys(changes).length ? changes : undefined };
 }
