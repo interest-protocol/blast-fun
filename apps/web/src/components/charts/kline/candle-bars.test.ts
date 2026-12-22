@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dollarBars, dollarHigh, type Bar } from "./candle-bars.ts";
+import { dollarBars, dollarHigh, tradedHigh, type Bar } from "./candle-bars.ts";
 import { barChanges, barTone, foldTrades } from "./kline-model.ts";
 
 /** One bar of several trades, with the dollars per quote coin its volume gives. */
@@ -81,4 +81,12 @@ test("the dollar high counts each bar's trades at its own rate, never an open ca
   assert.equal(dollarHigh([priced(0, 5, 1, 10)], false), 5, "a range whose first bar opens at a close from before it");
   assert.equal(dollarHigh([{ ...priced(0, 10), volume: 0 }, priced(1, 7, 1.2, 10)], false), 7 * 1.2, "a close carried into a quiet range");
   assert.equal(dollarHigh([priced(0, 3)], true), null, "no dollar price in any day");
+});
+
+test("the high on screen is a trade's or the price now, never a quiet bar repriced since", () => {
+  const live = dollarBars([{ ...priced(0, 10), volume: 0 }, priced(1, 7, 1.2, 10)], 1.2, 1);
+  assert.equal(tradedHigh(live, true), 7 * 1.2, "a close carried into Live from before the quote coin rose");
+  assert.equal(tradedHigh(dollarBars([priced(0, 9, 1, 12), priced(1, 9, 1)], 1, 1), true), 12, "Live's first second opened at a trade");
+  assert.equal(tradedHigh(dollarBars([priced(0, 7, 1)], 1.5, 1), true), 10.5, "the price now, above every trade");
+  assert.equal(tradedHigh([{ ...priced(0, 10), volume: 0 }], true), 0, "nothing traded");
 });

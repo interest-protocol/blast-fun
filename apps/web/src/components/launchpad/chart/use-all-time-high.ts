@@ -116,7 +116,8 @@ export function useRaiseDollarHigh(coinType: string | null, drawn: readonly Draw
     const key = allTimeHighKey(coinType);
     const known = client.getQueryData<LifetimeHigh | null>(key);
     if (!known?.usd) return;
-    const usd = dollarHigh(readAtoms(drawn), false);
+    // Live builds its bars from trades, so its first one opens at a trade.
+    const usd = dollarHigh(readAtoms(drawn), drawn[0]?.page.interval === "1s");
     if (usd && usd > known.usd) client.setQueryData(key, { ...known, usd });
   }, [client, coinType, drawn]);
 }

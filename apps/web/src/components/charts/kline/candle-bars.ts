@@ -151,17 +151,20 @@ export function dollarBars(bars: readonly Bar[], now: number, coins: number | nu
 }
 
 /**
- * The highest the bars traded at in dollars, each at its own time's price. Null when none has a dollar price. An open
- * can be the close before it, carried in from a time with another rate, so a high that is only such an open counts for
- * nothing here. The first bar's open is a trade when the bars start at the launch, and may be carried in otherwise.
+ * The highest the bars traded at, 0 when none traded. An open can be the close before it, carried in from a time when
+ * the quote coin had another rate, so a high that is only such an open does not count. Nor does a quiet bar.
+ * `openTraded` says the first bar opens at a trade, not at a close from before the range.
  */
-export function dollarHigh(bars: readonly Bar[], fromLaunch: boolean): number | null {
-  const rates = barRates(bars);
-  if (!rates.length) return null;
-  return bars.reduce((highest, bar, index) => {
-    if (bar.volume === 0) return highest;
-    const carried = index > 0 ? bar.open === bars[index - 1]!.close : !fromLaunch;
-    const price = carried && bar.high === bar.open ? bar.close : bar.high;
-    return Math.max(highest, price * rates[index]!);
+export function tradedHigh(bars: readonly Bar[], openTraded: boolean): number {
+  return bars.reduce((highest, { open, high, close, volume }, index) => {
+    if (volume === 0) return highest;
+    const carried = index > 0 ? open === bars[index - 1]!.close : !openTraded;
+    return Math.max(highest, carried && high === open ? close : high);
   }, 0);
+}
+
+/** The highest the bars traded at in dollars, each at its own time's price. Null when none has a dollar price. */
+export function dollarHigh(bars: readonly Bar[], openTraded: boolean): number | null {
+  const rates = barRates(bars);
+  return rates.length ? tradedHigh(barsAt(bars, rates, rates), openTraded) : null;
 }

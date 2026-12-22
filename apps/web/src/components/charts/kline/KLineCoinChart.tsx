@@ -22,7 +22,7 @@ import {
   barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
-import { barReader, dollarBars } from "./candle-bars.ts";
+import { barReader, dollarBars, tradedHigh } from "./candle-bars.ts";
 import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
@@ -487,7 +487,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     return () => { current.removeIndicator({ id: BLAST_CONTINUITY }); };
   }, [interval, migrationAt]);
 
-  const keyNames = useKeyLevelLines(chart, bars, { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }, theme);
+  const keyNames = useKeyLevelLines(chart, bars, interval, { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }, theme);
   const markerTop = tradeMarkerInset(bubbleInset, 0, priceHeight - floor, signalHitSize(mobile));
   const { levels, hiddenCount } = useSizedLevels(minTrade.value, units, hiddenPeople);
   const [signalStore] = useState(createSignalStore);
@@ -602,12 +602,14 @@ type PlotUnits = Readonly<{ memeDecimals: number | null; quoteDecimals: number |
 type LevelScale = PlotUnits & Readonly<{ marketCap: boolean; dollar: boolean; precision: number }>;
 
 /** ATH, graduation and the other key levels as labelled lines across the plot; returns their names for the trade labels to avoid. */
-function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }: LevelScale, theme: number) {
+function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], interval: CandleInterval, { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }: LevelScale, theme: number) {
   const keyLevels = useContext(KeyLevels);
-  // The highest candle on screen, as one number, so a live trade that leaves it unchanged redraws no level.
-  const barsHigh = useMemo(() => bars.reduce((high, bar) => Math.max(high, bar.high), Number.NEGATIVE_INFINITY), [bars]);
+  // The highest trade on screen, as one number, so a live trade that leaves it unchanged redraws no level.
+  // Live builds its bars from trades, so its first one opens at a trade.
+  const barsHigh = useMemo(() => tradedHigh(bars, interval === "1s"), [bars, interval]);
+  const anchor = bars[0]?.timestamp;
   const levelLines = useMemo(() => {
-    if (memeDecimals === null || barsHigh === Number.NEGATIVE_INFINITY) return [];
+    if (memeDecimals === null || anchor === undefined) return [];
     const scale = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
     const format = (value: number) => marketCap ? marketCapLabel(value) : `${dollar ? "$" : ""}${value.toFixed(precision)}`;
     return keyLevels.flatMap(({ id, price, usd, note }) => {
@@ -617,8 +619,7 @@ function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], 
       const label = note ? `${KEY_LEVEL_LABELS[id]} · ${note}` : KEY_LEVEL_LABELS[id];
       return Number.isFinite(value) && value > 0 ? [{ id, value, text: { label, value: format(value) } }] : [];
     });
-  }, [keyLevels, barsHigh, memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision]);
-  const anchor = bars[0]?.timestamp;
+  }, [keyLevels, barsHigh, anchor, memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision]);
   useLayoutEffect(() => {
     const current = chart.current;
     if (!current) return;
