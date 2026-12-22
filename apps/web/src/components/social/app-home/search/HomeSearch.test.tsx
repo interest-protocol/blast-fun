@@ -79,6 +79,13 @@ async function heldEnter(answer: readonly object[]): Promise<string[]> {
   await press("ArrowDown");
   await press("Enter");
   assert.deepEqual(opened, [], "Enter waits for the answer");
+  // The pointer crosses the first row meanwhile: that must not move what Enter was pressed on.
+  await act(async () => {
+    for (const type of ["pointermove", "mousemove", "mouseover"]) {
+      document.querySelector("[role=option]")!.dispatchEvent(new window.MouseEvent(type, { bubbles: true }));
+    }
+  });
+  assert.equal(document.querySelector('[role=option][aria-selected="true"]')?.getAttribute("href"), "/coin/CAT");
   await waitFor(() => asked, "the coins read");
   await act(async () => land());
   // Opening a row closes the panel, and its rows go with it.

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { listedCoins, listedMarketBatches } from "../../search/search-model.ts";
 import type { PostView } from "../../post/post-model.ts";
 import type { HomeCoinView } from "../home-coin-view.ts";
@@ -84,6 +85,12 @@ test("a coin on Home keeps the check the search service gave it", () => {
   const jo = { ...joey, coin_type: `0x${"2".padStart(64, "0")}::coin::COIN`, launch_id: `0x${"2".padStart(64, "0")}`, name: "Joker", symbol: "JOKER", verified_team: false };
   const rows = coinMatches([coin("JOEY", "Joey", { address: joey.coin_type })], listedCoins("jo", [jo, joey], 20), "jo");
   assert.deepEqual(rows.map((row) => "home" in row ? [row.home.symbol, row.home.verified] : [row.found.symbol]), [["JOEY", true], ["JOKER"]]);
+});
+
+test("a coin only Home has wears the check our catalog gives its team", () => {
+  const listed = CORE_COINS.find((row) => row.symbol === "MANIFEST")!;
+  const [row] = coinMatches([coin(listed.symbol, listed.name, { address: listed.coinType })], [], "man");
+  assert.equal(row && "home" in row && row.home.verified, true);
 });
 
 test("a whole coin type finds that coin alone, in its own letter case", () => {

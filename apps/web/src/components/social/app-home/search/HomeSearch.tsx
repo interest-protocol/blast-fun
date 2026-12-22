@@ -58,8 +58,9 @@ export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs,
   const [picks, setPicks] = useState<readonly SearchPanelRow[]>(() => external ? readPicks(storage()) : []);
   const mac = useSyncExternalStore(noSubscribe, isMac, () => false);
   const { groups, hot, loading, typed, settled, coinsFailed, error, retry } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
-  // Enter pressed before the answer for the typed term is in: it opens the lit row once the answer lands, not the old term's row.
-  const enterHeld = useRef(false);
+  // Enter pressed before the answer for the typed term is in: the row it was pressed on opens once the answer lands
+  // (null: the top row, whichever that becomes), not the old term's row and not one the pointer crosses meanwhile.
+  const enterHeld = useRef<Readonly<{ rowId: string | null }>>(undefined);
   const helpRequested = useRef(false);
   // The Hot cards are the listbox's first options, so they lead the sequence the arrow keys walk.
   const rowIds = panelRowIds(groups, hot);
@@ -69,22 +70,23 @@ export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs,
   const topicKeys = Object.fromEntries(SEARCH_TOPICS.map((value, n) => [value, `${mac ? "⌥" : "Alt "}${n + 1}`])) as Record<SearchTopic, string>;
 
   // As a press on the row: the link navigates and the row is remembered.
-  const openLit = () => document.getElementById(searchOptionId(listId, lit))?.click();
-  const openHeld = useEffectEvent(() => {
+  const openRow = (index: number) => document.getElementById(searchOptionId(listId, index))?.click();
+  const openHeld = useEffectEvent((rowId: string | null) => {
     // A failed coins read can leave only a copy of the coin asked for, and the answer can push out the row the
     // trader had moved to. Either way they pick from what is shown.
-    const picked = litId === null || rowIds.includes(litId);
-    if (!coinsFailed && picked) openLit();
+    const index = rowId === null ? 0 : rowIds.indexOf(rowId);
+    if (!coinsFailed && index >= 0) openRow(index);
   });
   useEffect(() => {
     // A closed panel drops the held Enter: reopening later must not open a row on its own.
     if (!open) {
-      enterHeld.current = false;
+      enterHeld.current = undefined;
       return;
     }
     if (!settled || !enterHeld.current) return;
-    enterHeld.current = false;
-    openHeld();
+    const { rowId } = enterHeld.current;
+    enterHeld.current = undefined;
+    openHeld(rowId);
   }, [settled, open]);
 
   const openChange = (next: boolean) => {
@@ -96,7 +98,7 @@ export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs,
   };
   const pickTopic = (next: SearchTopic) => {
     // A held Enter was for the topic it was pressed in.
-    enterHeld.current = false;
+    enterHeld.current = undefined;
     setTopic(next);
     setLitId(null);
     document.querySelector<HTMLInputElement>(`[aria-controls="${listId}"]`)?.focus();
@@ -117,8 +119,8 @@ export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs,
     if (isEnterSubmit(event)) {
       event.preventDefault();
       // With nothing typed the rows on screen are the answer; a list that lands later must not take the press.
-      if (settled || (!typed && count > 0)) openLit();
-      else enterHeld.current = true;
+      if (settled || (!typed && count > 0)) openRow(lit);
+      else enterHeld.current = { rowId: litId };
     }
   };
 
@@ -134,7 +136,7 @@ export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs,
       onQueryChange={(text) => {
         setRaw(text);
         setLitId(null);
-        enterHeld.current = false;
+        enterHeld.current = undefined;
       }}>
       <SearchPanel error={error} onRetry={retry} active={lit} groups={groups} helpKey={helpKey} hot={hot} hotPending={coinsPending} listId={listId} loading={loading} onActive={setActive}
         onHotkeys={onHotkeys ? () => {
@@ -142,7 +144,7 @@ export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs,
           setOpen(false);
         } : undefined}
         onClear={() => {
-          enterHeld.current = false;
+          enterHeld.current = undefined;
           setRaw("");
           pickTopic(topic);
         }}

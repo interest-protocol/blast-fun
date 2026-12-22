@@ -67,7 +67,9 @@ export function isVerifiedCommunity(coinType: string | undefined): boolean {
 }
 
 /** Blast's own first launches: the catalog, not the search service, says their team was checked. */
-const teamInCatalog = (coinType: string): boolean => blastV1Coin(coinType)?.verifiedTeam === true;
+export function teamInCatalog(coinType: string): boolean {
+  return blastV1Coin(coinType)?.verifiedTeam === true;
+}
 
 /** Coins shown with nothing typed, and with a term (the gate's `slice(0, qq ? 5 : 3)`). */
 export const SEARCH_COINS_SUGGESTED = 3;
@@ -121,7 +123,7 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
 function inCatalogAs(coin: (typeof CORE_COINS)[number], term: string): boolean {
   const ticker = coin.symbol.toLowerCase();
   if (ticker === term || coin.name.toLowerCase() === term) return true;
-  return term !== "" && ticker.startsWith(term) && isVerifiedCommunity(coin.coinType);
+  return term !== "" && ticker.startsWith(term) && (isVerifiedCommunity(coin.coinType) || teamInCatalog(coin.coinType));
 }
 
 /** A listed coin as `realCoinsFirst` ranks it. */

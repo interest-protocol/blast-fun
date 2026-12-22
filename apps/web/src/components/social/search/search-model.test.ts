@@ -390,12 +390,14 @@ test("typing the start of SUI shows SUI first, then a launch with that ticker", 
   assert.deepEqual(listedCoins("sui", [launch], 20).map((coin) => coin.symbol).slice(0, 1), ["SUI"]);
 });
 
-test("a team the catalog checked keeps its mark when the service leaves it out, or has no answer", () => {
+test("a team the catalog checked is found from its first letters, with its mark, whatever the service answers", () => {
   for (const coin of CORE_COINS.filter((row) => "verifiedTeam" in row && row.verifiedTeam)) {
     const answer = { coin_type: coin.coinType, name: coin.name, symbol: coin.symbol, decimals: 9, presale_id: null, icon_url: null, usd_price: null };
     for (const found of [[], [answer]]) {
-      const listed = listedCoins(coin.symbol, found).find((row) => row.coinType === coin.coinType);
-      assert.equal(listed?.verifiedTeam, true, coin.symbol);
+      for (const term of [coin.symbol, coin.symbol.slice(0, 3)]) {
+        const listed = listedCoins(term, found).find((row) => row.coinType === coin.coinType);
+        assert.equal(listed?.verifiedTeam, true, term);
+      }
     }
   }
 });

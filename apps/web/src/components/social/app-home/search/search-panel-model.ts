@@ -9,7 +9,7 @@ import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from 
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
-import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, type SearchCoin, type SearchCoinListing, type SearchMarket } from "../../search/search-model.ts";
+import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, teamInCatalog, type SearchCoin, type SearchCoinListing, type SearchMarket } from "../../search/search-model.ts";
 import { changeView, type HomeCoinView } from "../home-coin-view.ts";
 
 /**
@@ -58,14 +58,18 @@ export function coinMatches(coins: readonly HomeCoinView[], found: readonly Sear
   for (const listing of found) {
     const home = onHome.get(listing.coinType);
     const href = searchCoinHref(listing);
-    // Some Home rows do not know the team was checked; the service does.
-    if (home) matches.set(listing.coinType, { home: { ...home, verified: home.verified || listing.verifiedTeam === true } });
+    if (home) matches.set(listing.coinType, { home: withTeam(home, listing.verifiedTeam) });
     else if (href) matches.set(listing.coinType, { found: listing, href });
   }
   for (const coin of homeMatches) {
-    if (!matches.has(coin.address)) matches.set(coin.address, { home: coin });
+    if (!matches.has(coin.address)) matches.set(coin.address, { home: withTeam(coin) });
   }
   return realCoinsFirst([...matches.values()], term, (match) => rankedListing("found" in match ? match.found : homeListing(match.home)));
+}
+
+/** Some Home rows do not know the coin's team was checked: the search service or our catalog does. */
+function withTeam(coin: HomeCoinView, checked = false): HomeCoinView {
+  return { ...coin, verified: coin.verified || checked || teamInCatalog(coin.address) };
 }
 
 const homeListing = (coin: HomeCoinView) => ({ symbol: coin.symbol, name: coin.name, coinType: coin.address, verifiedTeam: coin.verified });
