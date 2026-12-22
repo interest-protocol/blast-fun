@@ -63,6 +63,53 @@ function Reason({ id, issues, short, children }: Readonly<{ id: string; issues: 
   );
 }
 
+/** What Publish waits for, and what the payment lines may show. */
+function usePublishGate({ state, issues, onPublish }: Props) {
+  const viewer = useSocialViewer();
+  const off = state.publish.available ? null : publishOffLine(state.publish.reasons);
+  const started = state.publishLocked;
+  const blocked = !started && publishBlocked(state, issues, off, onPublish !== undefined);
+  const paying = viewer.signedIn && off === null;
+  const { held, checking, short } = useFeeBalance(state, paying && !started);
+  return { off, started, blocked, paying, held, checking, short, addFunds: !blocked && short !== null };
+}
+
+type PublishGate = ReturnType<typeof usePublishGate>;
+
+/** Publish, or the one step that comes before it: signing in, adding funds, or the publish already started. */
+function PublishButton({ state, gate, walletPending, describedBy, onPublish }: Readonly<{
+  state: CreateState; gate: PublishGate; walletPending: boolean; describedBy: string; onPublish?: () => void;
+}>) {
+  const run = useShellActions();
+  const viewer = useSocialViewer();
+  const { started, blocked, addFunds } = gate;
+  const paysNow = gate.paying && !started;
+  const loading = viewer.sessionPending === true || (paysNow && !blocked && (gate.checking || walletPending));
+  const action = authenticatedAction(viewer, publishLabel(started, addFunds), "Sign in", blocked || (paysNow && !state.selfAddress));
+
+  function press() {
+    if (!viewer.signedIn) run("openSignIn");
+    else if (started) createStore.set({ reviewOpen: true });
+    else if (addFunds) run("openDeposit");
+    else if (!blocked) onPublish?.();
+  }
+
+  return (
+    <KitButton
+      aria-describedby={describedBy}
+      block
+      disabled={action.disabled}
+      loading={loading}
+      loadingLabel={viewer.sessionPending ? "Restoring session…" : "Checking SUI balance…"}
+      onClick={press}
+      size="xl"
+      variant="primary"
+    >
+      {viewer.sessionPending ? PUBLISH : action.label}
+    </KitButton>
+  );
+}
+
 /**
  * Review's end: what the presale costs, the balance that pays it, and Publish.
  * With something left to fix, Publish stays disabled and names it; a wallet
@@ -72,27 +119,11 @@ function Reason({ id, issues, short, children }: Readonly<{ id: string; issues: 
  */
 export function CreatePublish({ state, issues, onPublish }: Props) {
   const ids = useId();
-  const run = useShellActions();
-  const viewer = useSocialViewer();
-  const off = state.publish.available ? null : publishOffLine(state.publish.reasons);
   const { amountsHidden } = useShellPrefs();
   const wallet = useActiveWallet();
-  const started = state.publishLocked;
-  const blocked = !started && publishBlocked(state, issues, off, onPublish !== undefined);
-  const paying = viewer.signedIn && off === null;
-  const { held, checking, short } = useFeeBalance(state, paying && !started);
-  const addFunds = !blocked && short !== null;
-  const loading = viewer.sessionPending === true || (paying && !blocked && !started && (checking || wallet.isPending));
-  const action = authenticatedAction(viewer, publishLabel(started, addFunds), "Sign in", blocked || (paying && !started && !state.selfAddress));
+  const gate = usePublishGate({ state, issues, onPublish });
+  const { off, started, blocked, paying, held, short, addFunds } = gate;
   const reason = publishReason(state, issues, off, blocked, short, amountsHidden);
-
-  function press() {
-    if (!viewer.signedIn) run("openSignIn");
-    else if (started) createStore.set({ reviewOpen: true });
-    else if (addFunds) run("openDeposit");
-    else if (!blocked) onPublish?.();
-  }
-
   return (
     <section aria-label="Publishing" className={styles.publishing}>
       <div className={styles.finish}>
@@ -103,18 +134,7 @@ export function CreatePublish({ state, issues, onPublish }: Props) {
         <Reason id={`${ids}-reason`} issues={off ? [] : issues} short={addFunds}>
           {reason ?? (paying && !started ? <PublishingWalletStatus identity={wallet} /> : null)}
         </Reason>
-        <KitButton
-          aria-describedby={`${ids}-reason ${ids}-cost`}
-          block
-          disabled={action.disabled}
-          loading={loading}
-          loadingLabel={viewer.sessionPending ? "Restoring session…" : "Checking SUI balance…"}
-          onClick={press}
-          size="xl"
-          variant="primary"
-        >
-          {viewer.sessionPending ? PUBLISH : action.label}
-        </KitButton>
+        <PublishButton describedBy={`${ids}-reason ${ids}-cost`} gate={gate} onPublish={onPublish} state={state} walletPending={wallet.isPending} />
       </div>
     </section>
   );

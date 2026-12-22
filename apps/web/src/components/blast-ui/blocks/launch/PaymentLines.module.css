@@ -20,5 +20,5 @@
   overflow-wrap: anywhere;
 }
 .line dd > span[title] { display: inline-flex; align-items: center; gap: .25rem; }
-.line[data-total] { margin-top: .375rem; }
+.line[data-total] { margin-top: .5rem; }
 .line[data-total], .line[data-total] dd { color: var(--ink); font-size: .9375rem; font-weight: 700; }
