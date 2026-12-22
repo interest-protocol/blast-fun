@@ -139,8 +139,10 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     if (!chosen && fitted.range === "all") fit(snapshotTrades(snapshot), fitted);
     commit(fitted, false);
   });
-  const load = useEffectEvent(async (checkpoint: number | null) => {
+  const load = useEffectEvent(async (checkpoint: number | null, supersedes: boolean) => {
     recoveryCheckpoint.current = checkpoint;
+    // `refetch` joins a read still in flight, and one lost in a dead network never settles.
+    if (supersedes) await client.cancelQueries({ queryKey, exact: true });
     const result = await query.refetch({ cancelRefetch: false });
     if (result.error) throw result.error;
     if (!result.data) throw new PublicError(PRICE_HISTORY_UNAVAILABLE, { code: "service_unavailable" });
@@ -167,7 +169,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     const client = new ChartStream({
       pools: [poolKey], ...(coinType ? { coin: coinType } : {}), expected: null, migration: () => null,
       request: () => chartTailRequest(controls, Date.now()),
-      load: async (_, at) => chartReadAtLeast(await load(at), plotted),
+      load: async (_, at, supersedes) => chartReadAtLeast(await load(at, supersedes), plotted),
       pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false,
       onSection: (_, section) => {
         if (stream.current !== client) return;

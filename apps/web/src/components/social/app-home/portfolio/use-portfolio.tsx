@@ -7,7 +7,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { displayPriceCoinSchema, type DisplayPriceFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { displayPriceCoinSchema } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS, type PortfolioCoin, type SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
@@ -24,6 +24,7 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { statKey } from "../app-home-live";
 import type { Positions } from "../LaunchFilters";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
+import type { StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
 import { usePortfolioSales } from "./use-portfolio-sales.tsx";
 import type { SellJob } from "./SellRunner";
 import { publicErrorMessage } from "#web/lib/errors.ts";
@@ -544,6 +545,7 @@ export function usePortfolioPrices(portfolio: SocialPortfolio | null, dockQuote 
   const wanted = portfolioPriceCoins(portfolio, coinKey, dockQuote).filter((type) => displayPriceCoinSchema.safeParse(type).success);
   const subscriptionKey = wanted.join("|");
   const quotes = useMemo(() => portfolioQuotes(subscriptionKey), [subscriptionKey]);
+  useEffect(() => quotes.refreshed(portfolio), [quotes, portfolio]);
   return useSyncExternalStore(quotes.subscribe, quotes.read, quotes.read);
 }
 
@@ -551,6 +553,20 @@ export function usePortfolioPrices(portfolio: SocialPortfolio | null, dockQuote 
 // same wallet starts at snapshot prices until the first new frame arrives.
 function portfolioQuotes(subscriptionKey: string) {
   let prices: LivePrices = new Map();
+  let snapshot: SocialPortfolio | null = null;
+  let changed = () => {};
+  /** Prices the stream stopped confirming. They clear the figure until a price returns or the wallet is read again. */
+  const lapsed = new Set<string>();
+  function refreshed(portfolio: SocialPortfolio | null) {
+    if (portfolio === snapshot) return;
+    snapshot = portfolio;
+    if (!lapsed.size) return;
+    const next = new Map(prices);
+    for (const type of lapsed) next.delete(type);
+    lapsed.clear();
+    prices = next;
+    changed();
+  }
   function subscribe(notify: () => void) {
     if (!subscriptionKey) return () => {};
     const priceCoins = subscriptionKey.split("|");
@@ -574,13 +590,18 @@ function portfolioQuotes(subscriptionKey: string) {
       times.clear();
       notify();
     };
-    const receive = (frame: DisplayPriceFrame) => {
+    const receive = (frame: StreamPriceFrame) => {
       const next = withFrame(prices, subscribed, frame, times);
+      for (const { coin_type } of frame.prices) lapsed.delete(coinKey(coin_type) ?? coin_type);
+      for (const type of frame.removed ?? []) lapsed.delete(type);
+      for (const type of frame.lapsed ?? []) if (subscribed.has(type)) lapsed.add(type);
       if (next === prices) return;
       prices = next;
       notify();
     };
     prices = new Map();
+    lapsed.clear();
+    changed = notify;
     const subscription = tabMarketStream()?.subscribe({
       pools: [], priceCoins, expected: null,
       listener: { state: (state) => { if (state !== "live") resetLegacy(); }, prices: receive },
@@ -588,12 +609,12 @@ function portfolioQuotes(subscriptionKey: string) {
     const timer = setInterval(expire, 5_000);
     return () => { clearInterval(timer); subscription?.stop(); };
   }
-  return { subscribe, read: () => prices };
+  return { subscribe, refreshed, read: () => prices };
 }
 
-function withFrame(previous: LivePrices, priceCoins: ReadonlySet<string>, frame: DisplayPriceFrame, times: Map<string, number>): LivePrices {
+function withFrame(previous: LivePrices, priceCoins: ReadonlySet<string>, frame: StreamPriceFrame, times: Map<string, number>): LivePrices {
   let next: Map<string, number | null> | null = null;
-  for (const type of frame.removed ?? []) {
+  for (const type of [...frame.removed ?? [], ...frame.lapsed ?? []]) {
     if (!priceCoins.has(type) || previous.get(type) === null) continue;
     times.delete(type);
     next ??= new Map(previous);

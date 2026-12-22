@@ -129,12 +129,12 @@ test("the tab gets refused, with the wait, while the socket is off, refused, or 
 
   // A named refusal is no first frame: three framed 4401s still back off, and the frame never reaches listeners.
   const named = harness(async () => GRANT);
-  for (let i = 0; i < 3; i++) {
+  for (const told of [["error", undefined], ["error", undefined], ["refused", String(BACKOFF)]]) {
     const { events } = named.open();
     await settle();
     named.sockets.at(-1)!.onmessage!({ data: 'event: close\ndata: {"code":4401}\n\n' });
     named.sockets.at(-1)!.onclose!({ code: 1005 });
-    assert.deepEqual(events, [["error", undefined]]);
+    assert.deepEqual(events, [told]);
   }
   const denied = named.open();
   await settle();
@@ -292,14 +292,11 @@ test("a ticket that does not answer in time is a failure toward the backoff", as
   await assert.rejects(fetchLiveTicket(5), { name: "TimeoutError" });
   // A timeout is a throw, which the source counts.
   const throwing = harness(async () => { throw new DOMException("timed out", "TimeoutError"); });
-  for (let i = 0; i < 3; i++) {
+  for (const told of ["error", "error", "refused"]) {
     const { events } = throwing.open();
     await settle();
-    assert.deepEqual(events, [["error", undefined]]);
+    assert.deepEqual(events.map(([type]) => type), [told], "three timeouts back off");
   }
-  const { events } = throwing.open();
-  await settle();
-  assert.deepEqual(events.map(([type]) => type), ["refused"], "three timeouts back off");
 });
 
 // This fails if the caller's hello deadline, firing while the ticket request still hangs, is not counted.
@@ -322,14 +319,16 @@ test("a caller's deadline during a hung ticket request is a failure toward the b
   assert.equal(changed.state.failures, 0);
 });
 
-test("transient failures allow a single earlier retry, slow down on continued failure and reset on data", async () => {
-  for (const [jitter, waits] of [[0, [4, 12, 30, 60, 60]], [1, [12, 24, 45, 90, 90]]] as const) {
+test("transient failures allow a single earlier retry, slow down on continued failure and reset on data", async (t) => {
+  // The site answers the ticket but the gateway does not: 10,000 tabs ask 400 times a second at the slowest wait.
+  for (const [jitter, waits] of [[0, [4, 8, 20, 20, 20]], [1, [12, 16, 30, 30, 30]]] as const) {
     let calls = 0;
     let broken = true;
+    const response = () => new Response(null, { status: 502 });
+    t.mock.method(globalThis, "fetch", async () => response());
     const tab = harness(async () => {
       calls++;
-      if (broken) throw new TypeError("network interrupted");
-      return GRANT;
+      return broken ? fetchLiveTicket() : GRANT;
     }, false, () => jitter);
     tab.open();
     await settle();
@@ -360,6 +359,33 @@ test("transient failures allow a single earlier retry, slow down on continued fa
     tab.open();
     await settle();
     assert.equal(tab.sockets.length, 2, "a later ordinary drop starts fresh");
+  }
+});
+
+// This fails if a tab whose own network was down for a minute waits longer than 3 s to try again, or a dead edge gets that pace for ever.
+test("while nothing answers the ticket, the tab tries every 1 to 3 s, after 30 tries every 3 to 7 s, and the first answer opens the socket", async (t) => {
+  for (const [jitter, seconds, later] of [[0, 1, 3], [1, 3, 7]] as const) {
+    let down = true;
+    t.mock.method(globalThis, "fetch", async () => {
+      if (down) throw new TypeError("Failed to fetch");
+      return Response.json({ ...GRANT, ticket: `t.${"a".repeat(43)}` });
+    });
+    const tab = harness(() => fetchLiveTicket(), false, () => jitter);
+    for (let i = 0; i < 2; i++) {
+      tab.open();
+      await settle();
+    }
+    for (let i = 0; i < 32; i++) {
+      const { events } = tab.open();
+      await settle();
+      const wait = (i < 30 ? seconds : later) * 1_000;
+      assert.deepEqual(events, [["refused", String(wait)]]);
+      tab.advance(wait);
+    }
+    down = false;
+    const back = tab.open();
+    await settle();
+    assert.deepEqual([back.events, tab.sockets.length], [[], 1]);
   }
 });
 

@@ -3,18 +3,18 @@
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
+import type { StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
 import {
   displayPriceCoinSchema,
   MARKET_STREAM_BUDGET,
   type DisplayPrice,
-  type DisplayPriceFrame,
   type MarketTradeCue,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 
 /** Receipt stamp and direction from a confirmed trade event. */
 export type HomeTrade = Readonly<{ at: number; direction: 1 | -1 }>;
-type Observation = (DisplayPrice | { removed: true }) & Readonly<{ checkpoint: number }>;
+type Observation = (DisplayPrice | { removed: true } | { lapsed: true }) & Readonly<{ checkpoint: number }>;
 
 /**
  * The coins a Home list streams prices for, up to the requested number of migrated coins on the page. Sticky,
@@ -53,7 +53,7 @@ export function useHomePrices(coins: readonly Pick<HomeCoin, "lifecycle" | "coin
   useEffect(() => {
     if (!subscriptionKey) return;
     const priceCoins = subscriptionKey.split("|");
-    const receive = (frame: DisplayPriceFrame) => setLatest((previous) => observeFrame(previous, priceCoins, frame));
+    const receive = (frame: StreamPriceFrame) => setLatest((previous) => observeFrame(previous, priceCoins, frame));
     const subscription = tabMarketStream()?.subscribe({
       pools: [],
       priceCoins,
@@ -70,7 +70,7 @@ export function useHomePrices(coins: readonly Pick<HomeCoin, "lifecycle" | "coin
 export function observeFrame(
   previous: ReadonlyMap<string, Observation>,
   priceCoins: readonly string[],
-  { checkpoint, prices, removed }: DisplayPriceFrame,
+  { checkpoint, prices, removed, lapsed }: StreamPriceFrame,
 ): ReadonlyMap<string, Observation> {
   const next = new Map(priceCoins.flatMap((type) => {
     const price = previous.get(type);
@@ -90,6 +90,11 @@ export function observeFrame(
     next.set(coin, { checkpoint, removed: true });
     changed = true;
   }
+  for (const coin of lapsed ?? []) {
+    if (checkpoint < (next.get(coin)?.checkpoint ?? 0)) continue;
+    next.set(coin, { checkpoint, lapsed: true });
+    changed = true;
+  }
   return changed ? next : previous;
 }
 
@@ -102,6 +107,8 @@ export function newerHomePrice(
   if (coin.lifecycle !== "migrated" || !latest.size) return undefined;
   const type = coinKey(coin.coin_type);
   const price = type ? latest.get(type) : undefined;
+  // The stream stopped after this checkpoint: only a read made later is newer than what it last said.
+  if (price && "lapsed" in price) return checkpoint > price.checkpoint ? undefined : null;
   const marketCheckpoint = coin.live_inputs?.price_checkpoint;
   if (!price || price.checkpoint < (marketCheckpoint ?? checkpoint)) return undefined;
   // Null actively clears the snapshot. Undefined leaves the read in control.
