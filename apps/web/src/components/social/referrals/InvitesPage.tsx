@@ -18,7 +18,7 @@ import { TextArea } from "#web/components/blast-ui/TextField.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
-import { BackBar } from "../profile/BackBar.tsx";
+import { BackBar } from "#web/components/blast-ui/PageBack.tsx";
 import { SignInLink, useSocialViewer } from "../SignInGate";
 import { InviteesList } from "./InviteesList.tsx";
 import { MonthlyReferrals } from "./MonthlyReferrals.tsx";
@@ -47,7 +47,7 @@ export function InvitesPage({ embedded = false, pending = false }: Readonly<{ em
 
   return (
     <article aria-labelledby="invites-title">
-      {embedded ? null : <BackBar href={callsign ? profilePath(callsign) : "/"} label={callsign ? "Profile" : "Home"} pageHead={false} />}
+      {embedded ? null : <BackBar href={callsign ? profilePath(callsign) : "/"} label={callsign ? "Profile" : "Home"} />}
       <PageHeader title="Invites" titleId="invites-title" />
       {content}
     </article>

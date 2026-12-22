@@ -339,7 +339,7 @@
 :global([data-blast-ui]) .cr-hero.has-cover .cr-hero-id { position: absolute; left: 1.125rem; right: 1.125rem; bottom: 1rem; color: var(--on-pink); text-shadow: 0 1px 0.375rem var(--scrim); }
 :global([data-blast-ui]) .cr-hero.has-cover .mk { box-shadow: 0 0 0 0.25rem var(--scrim); }
 :global([data-blast-ui]) .cr-hero-id .t { min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
-:global([data-blast-ui]) .cr-hero-id .t b { font-family: var(--display); font-size: 1.625rem; font-weight: 650; letter-spacing: -.03em; overflow-wrap: break-word; }
+:global([data-blast-ui]) .cr-hero-id .t b { font-family: var(--display); font-size: 1.5rem; font-weight: 650; letter-spacing: -.03em; overflow-wrap: break-word; }
 :global([data-blast-ui]) .cr-hero-id .t span { font-size: 0.8125rem; }
 /* A missing value is the muted dash, never a placeholder that reads as data. */
 :global([data-blast-ui]) .cr-none { color: var(--muted); font-weight: 400; }
@@ -580,7 +580,7 @@
 :global([data-blast-ui]) .cr-launch-seal { position: absolute; z-index: 5; top: 7.375rem; left: calc(50% - 1.25rem); display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border: 0.1875rem solid var(--card); border-radius: 50%; background: var(--ink); color: var(--card); box-shadow: 0 0.1875rem 0.625rem var(--hair-2); animation: crLaunchArrive 400ms var(--ease) both; }
 :global([data-blast-ui]) .cr-launch-seal svg { width: 1.25rem; height: 1.25rem; }
 :global([data-blast-ui]) .cr-launch-copy { text-align: center; width: 100%; }
-:global([data-blast-ui]) .cr-launch-title { margin: 0; font-family: var(--display); font-size: clamp(1.625rem, 5vw, 2.125rem); line-height: 1.08; font-weight: 700; letter-spacing: -.035em; text-wrap: balance; }
+:global([data-blast-ui]) .cr-launch-title { margin: 0; font-family: var(--display); font-size: clamp(1.5rem, 5vw, 2rem); line-height: 1.08; font-weight: 700; letter-spacing: -.035em; text-wrap: balance; }
 :global([data-blast-ui]) .cr-launch-title:focus { outline: none; box-shadow: none; }
 :global([data-blast-ui]) .cr-launch-copy p { margin: 0.625rem 0 0; font-size: 0.875rem; line-height: 1.45; color: var(--muted); text-wrap: balance; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .cr-launch-list { width: 100%; display: flex; flex-direction: column; gap: 0.5rem; }

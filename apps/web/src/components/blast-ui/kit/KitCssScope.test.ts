@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import postcss, { type Rule } from "postcss";
 
-import { rules } from "../../../../test/fixtures/css-cascade.ts";
+import { higher, rules, specificity, type Specificity } from "../../../../test/fixtures/css-cascade.ts";
+import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
 /**
  * Two fingerprints of a stray brace in a design board.
@@ -39,7 +41,7 @@ test("every rule in kit.css is scoped, and no keyframe step is", () => {
   const all = selectors();
   assert.ok(all.length > 1000, `only ${all.length} rules parsed out of kit.css; the file looks truncated`);
 
-  const loose = all.filter((one) => !one.startsWith(ROOT) && !STEP.test(one) && !one.startsWith(":where("));
+  const loose = all.filter((one) => !one.startsWith(ROOT) && !one.startsWith(`html :where(${ROOT})`) && !STEP.test(one) && !one.startsWith(":where("));
   assert.deepEqual(
     loose.slice(0, 8),
     [],
@@ -64,4 +66,34 @@ test("Home skeletons wait 300ms before revealing at both breakpoint tiers", () =
     assert.match(body, /animation:k-sk-reveal 0s var\(--loading-delay,300ms\) both/);
   }
   assert.equal((CSS.match(/@keyframes k-sk-reveal\{from\{visibility:hidden\}to\{visibility:visible\}\}/g) ?? []).length, 2);
+});
+
+// A shared button drawn inside a kit page came out light and grey: the kit's defaults for a bare element outranked
+// the button's own class, so the same component looked right on one page and wrong on the next.
+test("the kit's defaults for a bare button, link or field lose to any class and beat the app's own defaults", () => {
+  installTestDom();
+  const sheet = (css: string) => {
+    const found: Rule[] = [];
+    postcss.parse(css).walkRules((rule) => { if (rule.parent?.type !== "rule" && !STEP.test(rule.selector)) found.push(rule); });
+    return found;
+  };
+  const app = sheet(readFileSync(new URL("../blast-ui.css", import.meta.url), "utf8"));
+  const kit = sheet(CSS);
+  const heaviest = (from: readonly Rule[], element: Element, property: string): Specificity => from
+    .filter((rule) => rule.some((node) => node.type === "decl" && node.prop === property))
+    .flatMap((rule) => rule.selectors.filter((one) => !/::|:hover|:focus|:active/.test(one) && element.matches(one)).map(specificity))
+    .reduce((best, next) => (higher(next, best) > 0 ? next : best), [0, 0, 0]);
+  for (const [markup, properties] of [
+    ["<button>Buy</button>", ["font", "color", "border", "background", "padding", "cursor"]],
+    ["<a href='/'>Coin</a>", ["color", "text-decoration"]],
+    ["<input>", ["font"]],
+  ] as const) {
+    document.body.innerHTML = `<div data-blast-ui><div data-kit>${markup}</div></div>`;
+    const element = document.querySelector("[data-kit] > *")!;
+    for (const property of properties) {
+      const weight = heaviest(kit, element, property);
+      assert.ok(higher(weight, [0, 1, 0]) < 0, `${markup} ${property} outranks a class: ${weight.join()}`);
+      assert.ok(higher(weight, heaviest(app, element, property)) > 0, `${markup} ${property} loses to blast-ui.css: ${weight.join()}`);
+    }
+  }
 });

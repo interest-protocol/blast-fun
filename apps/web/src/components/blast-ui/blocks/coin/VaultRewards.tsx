@@ -54,7 +54,7 @@ function PayoutRules({ units, vault, leftover }: Readonly<{ units: FeeUnits; vau
 function RewardsCard({ units, vault, holders, creator }: Readonly<{ units: FeeUnits; vault: Vault; holders: boolean; creator: boolean }>) {
   // A creator with a share of fees is a main row; a creator without one only has a leftover balance.
   const creatorRow = creator && (!holders || vault.creator > ZERO);
-  return <section className={styles.creatorFees} aria-label="Pool rewards">
+  return <section className={styles.creatorFees} data-coin-surface="" aria-label="Pool rewards">
     <div className={styles.creatorTitle}>
       <h2><span><CollectIcon /></span>{holders ? "Holder rewards" : "Creator fees"}</h2>
       {holders && vault.holders > ZERO && <span className={styles.rewardShare}><strong>{bpsPercent(vault.holders)}</strong> of fees</span>}

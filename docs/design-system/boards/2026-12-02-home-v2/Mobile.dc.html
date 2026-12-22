@@ -33,7 +33,7 @@ sc-for,sc-if{display:contents}
 
 .press{transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .15s cubic-bezier(.23,1,.32,1),box-shadow .15s cubic-bezier(.23,1,.32,1),color .15s cubic-bezier(.23,1,.32,1),filter .15s cubic-bezier(.23,1,.32,1),opacity .15s cubic-bezier(.23,1,.32,1)}
 .press:active{transform:scale(.97)}
-.tab.press:active{transform:scale(.95)}
+.tab.press:active{transform:scale(.97)}
 .hit{position:relative}
 /* The pad is centred rather than pinned to the control's sides. `inset:-4px 0` also sets
    left:0 and right:0, so the 44px width floor further down this sheet — the one every .k-ib and
@@ -180,7 +180,7 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .flt-ck>i>svg{width:16px;height:16px;transition:transform .16s cubic-bezier(.23,1,.32,1);transform:scale(.6)}
 .flt-ck[aria-checked="true"]>i>svg{transform:none}
 .flt-ck>i{transition:background-color .15s cubic-bezier(.23,1,.32,1),box-shadow .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
-.flt-ck:active>i{transform:scale(.92)}
+.flt-ck:active>i{transform:scale(.94)}
 @media (prefers-reduced-motion:reduce){.flt-ck>i,.flt-ck>i>svg{transition:none}.flt-ck:active>i{transform:none;opacity:.7} }
 .flt-ck[aria-checked="true"]>i{background:var(--c-pink-ink,#FF4C98);box-shadow:none;color:#FFFFFF}
 .flt-ck:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px;border-radius:var(--rd-s)}
@@ -1024,7 +1024,7 @@ i.hm-pop{font-style:normal}
 .lg-mcl>b{font-weight:600;color:var(--c-up,#3FD38B)}
 .lg-qb{position:absolute;top:4px;right:4px;z-index:1;width:44px;height:44px;margin:0;padding:0;border:0;display:flex;align-items:center;justify-content:center;background:transparent;color:var(--c-ink,#F5F5F7);cursor:pointer;-webkit-tap-highlight-color:transparent}
 .lg-qb>span{width:32px;height:32px;border-radius:var(--rd-s);display:flex;align-items:center;justify-content:center;background:rgba(10,10,13,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);transition:transform .16s cubic-bezier(.23,1,.32,1)}
-.lg-qb:active>span{transform:scale(.9)}
+.lg-qb:active>span{transform:scale(.94)}
 .lg-qb>span>svg{width:16px;height:16px;color:var(--c-warn,#F4C063)}
 .lg-qb[aria-busy="true"]>span{opacity:.6}
 /* Over coin artwork the ring is two-tone and drawn around the glass, which can fill the whole button: a page-colour
@@ -1130,7 +1130,7 @@ button.mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-
 .k-head.rf-hd .k-title{font-size:17px;line-height:24px;justify-content:center}
 .rf-x{position:relative;flex:0 0 auto;width:36px;height:36px;padding:0;border:0;border-radius:var(--rd-m);display:inline-flex;align-items:center;justify-content:center;color:var(--c-ink,#F5F5F7);background:var(--c-fill,#1D1D23);cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .15s linear}
 .rf-x::after{content:"";position:absolute;inset:-4px}
-.rf-x:active{transform:scale(.94)}
+.rf-x:active{transform:scale(.97)}
 .rf-x:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 .k-sheet .rf-rc>div{min-height:36px}
 .wl-tot{padding:12px 0 8px}

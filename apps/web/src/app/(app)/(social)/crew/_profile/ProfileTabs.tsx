@@ -16,6 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import { walletPageQuery } from "#web/components/social/profile/wallet-page-client.ts";
 import { loadableOf, type Loadable } from "#web/lib/query/seed.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { OwnPositions, PublicPositions, type PositionPortfolio } from "./ProfilePositions.tsx";
@@ -95,7 +96,7 @@ function ProfileReceipts({ address, pnl, pin, refresh, period }: Pick<Props, "pe
   if (slice && slice.start_ms >= end) return <ProfileListNote>Trades unavailable for this period</ProfileListNote>;
   return <>
     <details className={research.receipts}>
-      <summary>{shortAddress(address)} · {receiptDay(end)} {utc(end).slice(11, 16)} UTC · Fees</summary>
+      <DisclosureSummary inline>{shortAddress(address)} · {receiptDay(end)} {utc(end).slice(11, 16)} UTC · Fees</DisclosureSummary>
       {refresh && <KitButton size="sm" variant="text" onClick={refresh}>Show latest</KitButton>}
       <div>{utc(end)}</div>
       <div>Trades for this wallet only · Profile PnL across wallets</div>
@@ -248,7 +249,7 @@ export function ProfileTabs(props: Props) {
 function AccountSalesDetails({ callsign, sales, trades, nowMs }: Props & { sales: Sales }) {
   const [open, setOpen] = useState(false);
   return <details className={research.extra} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>Profile sales · All time</summary>
+    <DisclosureSummary inline>Profile sales · All time</DisclosureSummary>
     {open && <ProfileSales callsign={callsign} query={sales} avatar={trades?.avatar} nowMs={nowMs} />}
   </details>;
 }

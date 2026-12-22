@@ -19,6 +19,7 @@ import { useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.t
 import { WalletLaunches } from "#web/components/launchpad/discovery/WalletLaunches.tsx";
 import { LaunchRewards, type CreatorAccountRead, type CreatorWalletRead } from "#web/components/social/launch-rewards/LaunchRewards.tsx";
 import { PositionsList, VestingsList } from "#web/components/social/portfolio/HoldingsLists.tsx";
+import { claimCount } from "#web/components/blast-ui/blocks/profile/claim-count.ts";
 import { ClaimsSection, ClaimsSummary, ClaimsTallyProvider, WaitingAmounts } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Claims.module.css";
 
@@ -123,7 +124,7 @@ function ClaimsVesting({ data, nowMs, claims, organize }: Readonly<{ data: Claim
   const ready = holdings?.vestings.filter(row => vestingView(row, data.hidden, nowMs, claims).right.kind === "claim") ?? [];
   const known = organize && holdings !== null && !data.holdingsFailed;
   const listClasses = { list: styles.pfList, row: styles.posRow };
-  return <ClaimsSection id="presale" title="Presale claims" ready={known ? positions.length + ready.length : data.holdingsFailed ? 0 : undefined}>
+  return <ClaimsSection id="presale" title="Presale claims" ready={known || data.holdingsFailed ? claimCount(positions.length + ready.length, known) : undefined}>
     {positions.length ? <PositionsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} positions={positions} /> : null}
     {ready.length ? <VestingsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} vestings={ready} /> : null}
     {known && positions.length === 0 && ready.length === 0 ? <EmptyState compact heading={3} icon={<WalletIcon />} title="No presale claims ready">Locked allocations unlock below.</EmptyState> : null}

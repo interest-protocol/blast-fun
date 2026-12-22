@@ -3,7 +3,8 @@
   align-items: baseline;
   max-width: 100%;
   min-width: 0;
-  padding: 0.25rem 0;
+  /* No padding: the figure sits on its row like the plain text beside it. The ::after below is what widens the target. */
+  padding: 0;
   border: 0;
   background: none;
   color: inherit;

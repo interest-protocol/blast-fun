@@ -21,7 +21,7 @@ import type { PeriodPnl, PeriodPnlEstimate, PnlFigures, SocialPnl } from "@blast
 import styles from "./Profile.module.css";
 import { PnlCardButton } from "./PnlCardButton.tsx";
 import { portfolioReturn, tradeReturn } from "./trade-result.ts";
-import { canCreatePnlCard, cardSkipNote, pnlFigure, pricedTotals, skipNote } from "./pnl-model.ts";
+import { canCreatePnlCard, cardSkipNote, PNL_PERIODS, pnlFigure, pricedTotals, skipNote, type PnlPeriod } from "./pnl-model.ts";
 import type { PnlCard } from "./pnl-card.ts";
 import type { Loadable } from "#web/lib/query/seed.ts";
 
@@ -38,14 +38,12 @@ function claimText(total: string | null, subcent?: number): string | null {
   return amount && amount.n > 0n ? `$${groupDigits(fixedExact(amount, 2))}` : null;
 }
 
-type Range = "1w" | "1m" | "all";
 type Period = Readonly<{
-  range: Range;
-  setRange: (value: Range) => void;
+  range: PnlPeriod;
+  setRange: (value: PnlPeriod) => void;
   result: Loadable<PeriodPnl & { estimate?: PeriodPnlEstimate }>;
   retry: () => void;
 }>;
-const ranges = [{ value: "1w", label: "1W" }, { value: "1m", label: "1M" }, { value: "all", label: "All" }] as const;
 
 function readFailure(read: Loadable<unknown>) {
   return read.status === "error" ? read.message ?? diagnosticMessage("Trading record unavailable.") : null;
@@ -128,7 +126,7 @@ function cardAction(record: ReturnType<typeof recordState>, ownerCallsign: strin
   return snapshot ? <PnlCardButton snapshot={() => snapshot} /> : null;
 }
 
-function rangeName(range: Range) {
+function rangeName(range: PnlPeriod) {
   return range === "1w" ? "7 days" : range === "1m" ? "30 days" : "All time";
 }
 
@@ -180,7 +178,7 @@ function headline({ waiting, total, approximate }: ReturnType<typeof recordState
 function periodControls(period: Period | undefined, share: ReturnType<typeof cardAction>) {
   if (!period) return null;
   return <div className={styles.range}>
-    <Seg className={toolbar.control} aria-label="Trading PnL period" items={ranges} size="lg" fit value={period.range} onValueChange={period.setRange} />
+    <Seg className={toolbar.control} aria-label="Trading PnL period" items={PNL_PERIODS} size="lg" fit value={period.range} onValueChange={period.setRange} />
     {share}
   </div>;
 }

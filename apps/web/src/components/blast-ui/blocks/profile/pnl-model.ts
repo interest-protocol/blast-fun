@@ -2,6 +2,10 @@ import { atLeastPow10, exactDecimal, fixedExact, groupDigits, groupedExact, numS
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import type { PnlFigures, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 
+/** The periods a trader's PnL is read over, on a profile and on a wallet page alike. */
+export const PNL_PERIODS = [{ value: "1w", label: "1W" }, { value: "1m", label: "1M" }, { value: "all", label: "All" }] as const;
+export type PnlPeriod = (typeof PNL_PERIODS)[number]["value"];
+
 export function canCreatePnlCard(figures: PnlFigures): boolean {
   return [figures.realized_usd, figures.unrealized_usd, figures.total_usd].every((value) => value !== null && pnlFigure(value).text !== NO_VALUE);
 }

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { BackBar } from "#web/components/social/profile/BackBar.tsx";
+import { BackBar } from "#web/components/blast-ui/PageBack.tsx";
 
 export default function VestingLayout({ children }: Readonly<{ children: ReactNode }>) {
-  return <><BackBar href="/vesting" label="Vesting" pageHead={false} />{children}</>;
+  return <><BackBar href="/vesting" label="Vesting" />{children}</>;
 }

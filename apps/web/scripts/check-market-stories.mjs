@@ -29,9 +29,9 @@ async function checkPopup(row, popup) {
 async function checkHome(page) {
   await page.mouse.move(1, 1);
   assert.deepEqual(await page.locator('.lane-h').allTextContents(), ['New', 'Bonding', 'Graduated']);
-  await checkType(page, '.lane-h', 18, 640);
+  await checkType(page, '.lane-h', 18, 650);
   await checkType(page, '.lr-mc', 18, 550);
-  await checkType(page, '.lr2-l1 > b', 16, 635);
+  await checkType(page, '.lr2-l1 > b', 16, 650);
   const fades = await page.locator('.lane-hd[data-stage]').evaluateAll(nodes =>
     nodes.map(node => {
       const style = getComputedStyle(node, '::before');
@@ -89,7 +89,7 @@ async function selectLane(page, name) {
 async function checkPhone(page) {
   // Resize and navigate in sequence. Each step uses the same phone screen.
   await checkPhoneWidth(page, 390);
-  await checkType(page, '.lr-tk', 14, 635);
+  await checkType(page, '.lr-tk', 14, 650);
   await checkPhoneWidth(page, 320);
   await checkPhoneWidth(page, 430);
   await selectLane(page, 'Bonding');

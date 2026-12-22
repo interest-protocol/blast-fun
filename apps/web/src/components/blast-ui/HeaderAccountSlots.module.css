@@ -30,11 +30,11 @@
   align-content: center;
   overflow: hidden;
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
+  /* Beside Retry the slot can be narrower than the words: they take a second line, and the code its own. */
   line-height: 1;
-  white-space: nowrap;
 }
-.headerWalletFeedback > span { overflow: hidden; text-overflow: ellipsis; }
+.headerWalletFeedback > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .wallet .value {
   min-inline-size: 0;

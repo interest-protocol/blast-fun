@@ -5,43 +5,22 @@
 // server (`next dev` works, slowly). CATALOG_SKIP_BUILD=1 reuses the last catalog build. Pages may only
 // reach that origin. A frame fails if it does not mount, does not hydrate or throws an uncaught error.
 import { spawn, spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from '@typescript/typescript6';
 import { chromium } from 'playwright-core';
-import { literalProperty } from './catalog-source.mjs';
+import { catalogExamples } from './catalog-source.mjs';
 import { checkModalFocus } from './check-modal-focus.mjs';
 import { checkLaunchStory, launchStates } from './check-launch-stories.mjs';
 import { checkMarketStory } from './check-market-stories.mjs';
 import { HOME_PALETTES } from '../src/components/blast-ui/prefs.ts';
 
 const web = fileURLToPath(new URL('../', import.meta.url));
-const files = [
-  ...readdirSync(join(web, 'src/components/blast-ui'), { recursive: true })
-    .map(String).filter(name => name.endsWith('.example.tsx')).sort().map(name => 'src/components/blast-ui/' + name),
-  'src/app/dev/ui/screens/screens.dev.tsx',
-];
-
-// Every object literal with a literal id and frame is an example (the catalog generator requires both).
-function examplesIn(path) {
-  const found = [];
-  const visit = node => {
-    if (ts.isObjectLiteralExpression(node)) {
-      const id = literalProperty(node, 'id');
-      const frame = literalProperty(node, 'frame');
-      if (id && frame) found.push({ id, width: frame === 'phone' ? 390 : 1440 });
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(ts.createSourceFile(path, readFileSync(join(web, path), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX));
-  return found;
-}
-
 // CATALOG_ONLY=id,id reruns a few frames; the required-state checks below still see every id.
 const only = process.env.CATALOG_ONLY ? new Set(process.env.CATALOG_ONLY.split(',').map(id => id.trim())) : null;
-const all = files.flatMap(examplesIn);
+const examples = catalogExamples(web);
+const all = examples.map(({ id, frame }) => ({ id, width: frame === 'phone' ? 390 : 1440 }));
 const ids = new Set(all.map(item => item.id));
 if (ids.size !== all.length) throw new Error('Two catalog examples share an id');
 // CATALOG_SHARD=K/N mounts every Nth frame, starting with the Kth, so CI can split the catalog across runners.
@@ -264,7 +243,7 @@ async function checkGuestHeader(page, id) {
   }
 }
 
-const vestingCharts = new Set(examplesIn('src/components/blast-ui/blocks/vesting/VestingChart.example.tsx').map(item => item.id));
+const vestingCharts = new Set(examples.filter(({ path }) => path === 'src/components/blast-ui/blocks/vesting/VestingChart.example.tsx').map(({ id }) => id));
 
 async function checkVestingChart(page, id) {
   if (!vestingCharts.has(id)) return;
@@ -349,6 +328,33 @@ async function checkSwitch(page, id) {
   await page.emulateMedia({ forcedColors: null, reducedMotion: null });
 }
 
+const titleTop = page => page.locator('[data-page-head]').evaluate(node => getComputedStyle(node).paddingTop);
+
+/** Boxes that only a browser can measure, by the frame that shows them. Each answers what is wrong, or nothing. */
+const layoutChecks = {
+  // Beside Retry, Home's header leaves the message this much between 761 and 992px. The box a browser reports for
+  // words is 2px taller than their line on each side.
+  'profile-account-error': page => page.locator('[data-header-wallet]').evaluate(node => {
+    node.style.cssText = 'inline-size: 6.625rem; block-size: 2.25rem';
+    const words = document.createRange();
+    words.selectNodeContents(node.firstChild);
+    const text = words.getBoundingClientRect(), box = node.getBoundingClientRect();
+    const fits = text.left >= box.left - .5 && text.right <= box.right + .5 && text.top >= box.top - 2.5 && text.bottom <= box.bottom + 2.5;
+    return fits ? '' : 'The account message is cut beside Retry';
+  }),
+  'disclosure-inline': page => page.locator('summary[data-ui-disclosure="inline"]').first().evaluate(node => {
+    const { paddingLeft, paddingRight } = getComputedStyle(node);
+    return paddingLeft === '0px' && paddingRight === '0px' ? '' : 'An inline row is not flush with its text: ' + paddingLeft + ' ' + paddingRight;
+  }),
+  'return-title': async page => await titleTop(page) === '0px' ? '' : 'The title keeps its own space under a Back row',
+  'return-title-screen': async page => await titleTop(page) === '0px' ? '' : 'The title of a wrapped screen keeps its own space under a Back row',
+};
+
+async function checkLayout(page, id) {
+  const problem = await layoutChecks[id]?.(page);
+  if (problem) throw new Error(problem);
+}
+
 async function worker() {
   const page = await browser.newPage({ serviceWorkers: 'block' });
   page.setDefaultTimeout(10000);
@@ -383,6 +389,7 @@ async function worker() {
       await checkModalFocus(page, id);
       await checkFrameTheme(page, id);
       await checkSwitch(page, id);
+      await checkLayout(page, id);
       if (launchStates.has(id)) {
         await checkLaunchStory(page, id);
         await page.goto(frameUrl(id, { theme: 'light' }), { waitUntil: 'domcontentloaded' });

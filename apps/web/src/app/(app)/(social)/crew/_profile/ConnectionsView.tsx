@@ -17,7 +17,7 @@ import type { ConnectionAccount, ConnectionTab } from "@blast/core/web/contracts
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useViewerFollowsYou, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
-import { BackBar } from "#web/components/social/profile/BackBar.tsx";
+import { BackBar } from "#web/components/blast-ui/PageBack.tsx";
 import { ProfileFollow } from "./ProfileFollow.tsx";
 import { Avatar } from "#web/components/social/profile/parts.tsx";
 import { useIsOwnProfile } from "#web/components/social/profile/use-profile-data.ts";
@@ -46,7 +46,7 @@ export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProf
   const hidden = [query.error, counts.error].some((error) => error instanceof PublicError && error.code === "not_found");
   const label = activeTab === "followers" ? "Followers" : "Following";
   return <>
-    <BackBar href={`/@${profile.callsign}`} label={`@${profile.callsign}`} pageHead={false} />
+    <BackBar href={`/@${profile.callsign}`} label={`@${profile.callsign}`} />
     <PageHeader title={label} sub={personName(profile, "@")} />
     <section className={clsx("card", styles.panel)} aria-label={`${profile.callsign} connections`}>
       <ConnectionTabs callsign={profile.callsign} tab={activeTab} counts={hidden ? undefined : counts.data} countsLoading={!hidden && counts.isLoading} prefetch={prefetch} select={(selected) => {

@@ -83,7 +83,7 @@
 .hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: center; gap: 1.75rem; min-width: 0; padding: 0.875rem 1.625rem 0.875rem 0.875rem; color: var(--ink); text-decoration: none; transition: transform 160ms var(--ease-std); }
 /* Over the shared card: the board's 26px corner. */
 :global([data-blast-ui]) .catalogFeatured .hero { border-radius: 1.625rem; }
-.hero:active:not(:focus-visible) { transform: scale(.985); transition-duration: 100ms; }
+.hero:active:not(:focus-visible) { transform: scale(.99); transition-duration: 100ms; }
 :global([data-blast-ui]) .hero:focus-visible { outline: 0.125rem solid var(--focus-color, var(--ink)); outline-offset: -0.1875rem; }
 .heroCover { display: block; width: 100%; aspect-ratio: 3 / 1; border-radius: 1.125rem; }
 .heroCover img { object-fit: cover; }
@@ -91,7 +91,7 @@
 .heroBody { display: flex; flex-direction: column; gap: 0.875rem; min-width: 0; }
 .heroIdentity { display: flex; align-items: center; gap: 0.875rem; min-width: 0; }
 .heroIdentity .identity { flex: 1; gap: 0.25rem; }
-.heroIdentity .identity b { font-family: var(--display); font-size: 1.875rem; font-weight: 650; line-height: 1; letter-spacing: -.035em; }
+.heroIdentity .identity b { font-family: var(--display); font-size: 1.75rem; font-weight: 650; line-height: 1; letter-spacing: -.035em; }
 /* A verified sale's name with the coin mark after it: the name keeps its two-line clamp, the mark never shrinks. */
 .identity > .heroName { display: flex; align-items: center; gap: 0.5rem; min-width: 0; color: inherit; font-size: inherit; }
 .heroName b { min-width: 0; }
@@ -104,7 +104,7 @@
 /* The raise in its coin: a 26px mark, the 34/650 figure and its target, 10px apart, 4px below the story. */
 .hero .funding { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 0.25rem 0.625rem; margin-top: 0.25rem; font-variant-numeric: tabular-nums; }
 .hero .funding > :first-child { align-self: center; }
-.hero .funding b { font-family: var(--display); font-size: 2.125rem; font-weight: 650; line-height: 1.1; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.hero .funding b { font-family: var(--display); font-size: 2rem; font-weight: 650; line-height: 1.1; letter-spacing: -.035em; overflow-wrap: anywhere; }
 .hero .funding > .muted { color: var(--muted); font-size: 0.875rem; }
 :global([data-blast-ui]) .hero .progress { display: block; height: 0.625rem; margin: 0; border-radius: 62.4375rem; background: var(--track); }
 :global([data-blast-ui]) .hero .progress i { border-radius: 62.4375rem; background: linear-gradient(90deg, var(--pink), var(--pink-text)); }
@@ -117,7 +117,7 @@
   :global([data-blast-ui]) .catalogFeatured .hero { border-radius: var(--r-md); }
   .heroBody { padding: 0 0.625rem; }
   .heroIdentity .identity b { font-size: 1.5rem; }
-  .hero .funding b { font-size: 1.625rem; }
+  .hero .funding b { font-size: 1.5rem; }
 }
 @media (max-width: 760px) {
   .heroCover { aspect-ratio: 2 / 1; }

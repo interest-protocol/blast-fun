@@ -12,7 +12,7 @@
   flex-wrap: wrap;
 }
 .page .heading h1 {
-  font: 650 2.125rem/2.5rem var(--display);
+  font: 650 2.25rem/2.5rem var(--display);
   letter-spacing: -1px;
   margin: 0;
 }
@@ -95,11 +95,11 @@
   overflow-wrap: anywhere;
 }
 .address {
-  font: 0.6875rem/1.25rem var(--mono);
+  font: 0.75rem/1.25rem var(--mono);
   overflow-wrap: anywhere;
 }
 .amount {
-  font: 650 1.625rem/2rem var(--display);
+  font: 650 1.5rem/2rem var(--display);
   margin: 0.75rem 0;
   overflow-wrap: anywhere;
 }
@@ -205,7 +205,7 @@
     grid-template-columns: 1fr;
   }
   .page .heading h1 {
-    font-size: 1.875rem;
+    font-size: 2rem;
   }
 }
 @media (max-width: 600px) {

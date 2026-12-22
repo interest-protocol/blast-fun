@@ -27,12 +27,76 @@ const kitClass = /(?:^|\s|\.)(?:btn(?:-[\w-]+)?|k-(?:btn|field|sw|switch|seg|che
 const role = /^(?:button|switch|checkbox|radio|textbox|combobox|tab|tablist|slider|spinbutton|searchbox)$/;
 const radiusMessage = 'Use a shared --rd-* corner, circle or pill.';
 const sharedRadius = /^(?:0|50%|62\.4375rem|var\(--rd-[\w-]+\))$/;
-const native = /^(?:button|input|textarea|select|dialog)$/;
+const native = /^(?:button|input|textarea|select|dialog|summary)$/;
+const typeSizes = new Set([12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32, 36, 40, 48]);
+const typeWeights = new Set(['400', '500', '550', '600', '650', '700']);
+const sizeMessage = 'Use a size from the type scale: ' + [...typeSizes].join(' ') + ' px. Nothing under 12.';
+const pressMessage = 'Press a control to scale(.97), a full-width row or card to .99 and a bare glyph to .94.';
+const weightMessage = 'Use a weight from the type scale: ' + [...typeWeights].join(' ') + '.';
 
 function hasColor(value, prop) {
   const clean = value.replace(/url\([^)]*\)/gi, '');
   return rawColor.test(clean) || (appearance.test(prop) || prop.startsWith('--')) &&
     clean.split(/[\s,()]+/).some(word => Object.hasOwn(colors, word.toLowerCase()));
+}
+
+const fontStyle = /^(?:normal|italic|oblique|small-caps|(?:ultra-|extra-|semi-)?(?:condensed|expanded))$/i;
+const fontWeight = /^(?:\d+|bold(?:er)?|lighter)$/i;
+const absoluteLength = /^([\d.]+)(px|rem|pt|pc|in|cm|mm|q)$/i;
+const sizeWord = /^(?:(?:xx?|xxx)-)?(?:small|large)$|^medium$/i;
+/** A word of the `font` shorthand that is its size: a length, a named size, or a function with a length in it. */
+const isSize = word => sizeWord.test(word) || /^[\d.]+(?:[a-z]+|%)$/i.test(word) || /^(?:clamp|min|max|calc)\(.*\d(?:[a-z]|%)/is.test(word);
+const beforeSlash = word => postcss.list.split(word, ['/'])[0] ?? '';
+
+/**
+ * The fixed sizes in px that a font size can be: itself, both ends of a `clamp()`, each length in a `min()` or
+ * `max()`. NaN for one that hides its step (`11pt`, `small`, a sum of fixed lengths: write the step). A size that follows its
+ * surroundings (`em`, `%`, a variable, a sum with `vw` in it) has none.
+ */
+function fixedSizes(size) {
+  const call = /^(clamp|min|max|calc)\((.*)\)$/is.exec(size);
+  if (!call) {
+    if (sizeWord.test(size)) return [NaN];
+    const [, amount, unit] = absoluteLength.exec(size) ?? [];
+    if (!unit) return [];
+    const px = { px: 1, rem: 16 }[unit.toLowerCase()] ?? NaN;
+    return [Math.round(amount * px * 100) / 100];
+  }
+  const parts = postcss.list.comma(call[2]);
+  if (call[1].toLowerCase() === 'clamp') return [parts[0], parts.at(-1)].flatMap(fixedSizes);
+  if (call[1].toLowerCase() !== 'calc') return parts.flatMap(fixedSizes);
+  const terms = call[2].split(/[\s()+*/-]+/).filter(term => term && !/^[\d.]+$/.test(term));
+  return terms.every(term => absoluteLength.test(term)) ? [NaN] : [];
+}
+
+/** The size and weight a declaration sets, when they are off the scale. */
+function typeIssues(prop, value) {
+  if (!/^font(?:-size|-weight)?$/.test(prop)) return [];
+  const clean = value.replace(/\s*!important$/, '').trim();
+  let weight = prop === 'font-weight' ? clean : undefined;
+  let size = prop === 'font-size' ? clean : '';
+  if (prop === 'font') {
+    // Style and weight come first, then the size, which a line height may follow after a slash.
+    const words = postcss.list.space(clean);
+    size = words.map(beforeSlash).find(isSize) ?? '';
+    const lead = words.findIndex(word => word.includes('/') || isSize(word) || !fontStyle.test(word) && !fontWeight.test(word) && !word.startsWith('var('));
+    weight = (lead < 0 ? words : words.slice(0, lead)).find(word => fontWeight.test(word));
+  }
+  return [
+    ...(fixedSizes(size).some(step => step !== 0 && !typeSizes.has(step)) ? [sizeMessage] : []),
+    ...(weight && fontWeight.test(weight) && !typeWeights.has(weight) ? [weightMessage] : []),
+  ];
+}
+
+/** The numbers a declaration scales by: in `scale()`, `scaleX()`, `scale3d()` or the `scale` property. A sum or a variable is not read. */
+function scalesOf(prop, value) {
+  const args = prop === 'scale' ? postcss.list.space(value) : prop === 'transform' ? [...value.matchAll(/scale(?:x|y|3d)?\(([^()]*)\)/gi)].flatMap(([, list]) => list.split(',')) : [];
+  return args.map(arg => arg.trim()).filter(arg => /^[+-]?[\d.]+(?:e[+-]?\d+)?%?$/i.test(arg)).map(arg => Math.abs(parseFloat(arg)) / (arg.endsWith('%') ? 100 : 1));
+}
+
+/** Whether a rule, or one it is nested in, draws a pressed control. */
+function isPressed(rule) {
+  return Boolean(rule) && (/:active/.test(rule.selector ?? '') || isPressed(rule.parent));
 }
 
 function cssIssues(file, code, tokens, report) {
@@ -56,6 +120,8 @@ function cssIssues(file, code, tokens, report) {
       flag('Choose a shared shadow or font token.');
     }
     if (/^border.*radius$/.test(prop) && !sharedRadius.test(value)) flag(radiusMessage);
+    for (const message of typeIssues(prop, value)) flag(message);
+    if (scalesOf(prop, value).some(size => ![.94, .97, .99, 1].includes(size)) && isPressed(decl.parent)) flag(pressMessage);
   });
 }
 
@@ -156,8 +222,19 @@ function jsIssues(file, code, tokens, report) {
     if (!sharedRadius.test(radius)) flag(value, radiusMessage, radius);
   }
 
+  /** A size or weight written in a `style` attribute. A number is px, as React reads it. */
+  function checkStyleType(node) {
+    const prop = { fontSize: 'font-size', fontWeight: 'font-weight', font: 'font' }[node.name.text];
+    if (!prop) return;
+    const value = node.initializer;
+    const text = ts.isStringLiteralLike(value) ? value.text : ts.isNumericLiteral(value) ? value.text + (prop === 'font-size' ? 'px' : '') : null;
+    for (const message of text === null ? [] : typeIssues(prop, text)) flag(value, message, node.name.text + ': ' + text);
+  }
+
   function checkAttribute(node) {
     const name = node.name.text;
+    const style = name === 'style' && node.initializer && ts.isJsxExpression(node.initializer) ? node.initializer.expression : undefined;
+    if (style && ts.isObjectLiteralExpression(style)) style.properties.filter(ts.isPropertyAssignment).forEach(checkStyleType);
     if (name === 'data-theme') flag(node, theme, name);
     if (!internal && /^data-ui-(?:input|button|switch|field|select|variant)$/.test(name)) flag(node, variant, name);
   }

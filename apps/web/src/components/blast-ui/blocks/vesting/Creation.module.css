@@ -93,11 +93,6 @@
   font-size: 0.75rem;
   min-width: 0;
 }
-.disclosure summary {
-  color: var(--muted);
-  cursor: pointer;
-  padding: 0.5rem 0;
-}
 .disclosure dl {
   margin-top: 0.5rem;
 }
@@ -224,7 +219,7 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  font: 600 1.625rem/2rem var(--display);
+  font: 600 1.5rem/2rem var(--display);
   letter-spacing: -1px;
   margin-top: 1rem;
   overflow-wrap: anywhere;
@@ -277,7 +272,7 @@
     font-size: 0.75rem;
   }
   .summaryAmount {
-    font-size: 1.5625rem;
+    font-size: 1.5rem;
   }
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { freshWalletRead, type ReceiptSeed } from "#web/components/social/profile/wallet-snapshot.ts";
@@ -25,7 +26,8 @@ import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PositionList, PositionListSkeleton } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { position, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
 import { ActivityError, EmptyActivity, ProfileBoard, ProfileIdentity, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { WalletResults, WalletSummary, type ResearchPeriod } from "#web/components/blast-ui/blocks/profile/WalletResearch.tsx";
+import { WalletResults, WalletSummary } from "#web/components/blast-ui/blocks/profile/WalletResearch.tsx";
+import type { PnlPeriod } from "#web/components/blast-ui/blocks/profile/pnl-model.ts";
 import research from "#web/components/blast-ui/blocks/profile/WalletResearch.module.css";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -92,7 +94,7 @@ export function ActivityTabs({ section, select, children, orders }: Activity & R
 
 type RecordProps = Readonly<{ receipts?: ReceiptSeed; readAt?: number; month?: WalletInterval; address: string; nowMs: number; page: Loadable<SocialWalletPage>; retry: () => void }>;
 type PanelProps = RecordProps & Readonly<{
-  section: Section; period: ResearchPeriod; pnl?: Omit<SocialPnl, "period">;
+  section: Section; period: PnlPeriod; pnl?: Omit<SocialPnl, "period">;
   start?: number | null; failed: boolean; hidden: boolean; pin: () => void;
 }>;
 
@@ -112,7 +114,7 @@ function WalletPanel({ receipts, section, address, hidden, nowMs, page, retry, p
     {section === "positions" && <WalletHoldings coins={coins} hidden={hidden} retry={retry} />}
     {pnl && (section === "cards" ? <WalletResults pnl={pnl} cards period={period} address={address} /> :
       <details className={research.extra}>
-        <summary>PnL by coin</summary>
+        <DisclosureSummary inline>PnL by coin</DisclosureSummary>
         <WalletResults pnl={pnl} cards={false} period={period} />
       </details>)}
   </>;
@@ -149,7 +151,7 @@ function WalletRecord(props: RecordProps) {
   </div>;
 }
 
-function useWalletInterval({ address, nowMs, month }: Pick<RecordProps, "address" | "nowMs" | "month">, period: ResearchPeriod, ready: boolean) {
+function useWalletInterval({ address, nowMs, month }: Pick<RecordProps, "address" | "nowMs" | "month">, period: PnlPeriod, ready: boolean) {
   const hydrated = useHydrated();
   return useQuery({
     queryKey: queryKeys.wallets.read(address, period === "all" ? "1m" : period),
@@ -168,7 +170,7 @@ function useWalletInterval({ address, nowMs, month }: Pick<RecordProps, "address
 // Only the matching interval can use the server's receipt seed. Other
 // periods and inline profile reads wait for device visibility as before.
 function useReceiptInterval({ address, nowMs, month, readAt, receipts }: Pick<RecordProps, "address" | "nowMs" | "month" | "readAt" | "receipts">,
-  period: ResearchPeriod, ready: boolean) {
+  period: PnlPeriod, ready: boolean) {
   const hydrated = useHydrated();
   const interval = useWalletInterval({ address, nowMs: readAt ?? nowMs, month }, period, hydrated && ready);
   const slice = (hydrated || receipts) && period !== "all" && interval.isSuccess ? interval.data : undefined;
@@ -181,7 +183,7 @@ export const publicWalletPeriod = "1m";
 export function useWalletContent({ address, nowMs, page, retry, month, receipts, readAt }: RecordProps, section: Section, inline = false) {
   const hidden = useAmountsHidden();
   const initialPeriod = inline ? "all" : publicWalletPeriod;
-  const [period, setPeriod] = useState<ResearchPeriod>(initialPeriod);
+  const [period, setPeriod] = useState<PnlPeriod>(initialPeriod);
   // A later public identity check must never restart an older receipt cursor.
   const [pinned, setPinned] = useState<SocialWalletPage["pnl"]>();
   const [previous, setPrevious] = useState(address);
@@ -206,7 +208,7 @@ export function useWalletContent({ address, nowMs, page, retry, month, receipts,
 function SaleHistory({ address, nowMs }: Readonly<{ address: string; nowMs: number }>) {
   const [open, setOpen] = useState(false);
   return <details className={research.extra} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>Sale PnL · Latest settled sales</summary>
+    <DisclosureSummary inline>Sale PnL · Latest settled sales</DisclosureSummary>
     {open && <WalletTrades address={address} nowMs={nowMs} />}
   </details>;
 }

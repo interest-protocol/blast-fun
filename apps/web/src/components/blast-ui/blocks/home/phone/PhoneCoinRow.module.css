@@ -80,7 +80,7 @@
 [data-blast-ui] .row .figures > :global(.lr-mc) {
   font-size: .9375rem;
   line-height: 1.25rem;
-  font-weight: 565;
+  font-weight: 550;
   letter-spacing: -.025em;
 }
 [data-blast-ui] .row .figures > :global(.k-delta) {

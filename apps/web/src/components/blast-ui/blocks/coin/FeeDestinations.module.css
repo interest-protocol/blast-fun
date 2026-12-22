@@ -20,6 +20,6 @@
 .asset dt { gap: .5rem; }
 .asset dt::before { content: ""; inline-size: .5625rem; block-size: .5625rem; border-radius: 50%; background: var(--part); flex: none; }
 .totals dd { margin-inline-start: auto; flex-wrap: wrap; max-width: 100%; justify-content: flex-end; font-weight: 600; }
-.asset dd > span:first-child { color: var(--ink-2); font-weight: 450; }
+.asset dd > span:first-child { color: var(--ink-2); font-weight: 400; }
 .value { overflow-wrap: anywhere; }
 .totals .burn { border-top: 1px solid var(--hair); padding-block-start: 1rem; margin-block-start: 1.5rem; }

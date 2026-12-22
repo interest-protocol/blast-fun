@@ -173,6 +173,7 @@ A compact date or time label; hover shows the exact UTC timestamp and a press co
 | `disclosure-mounted` | Keep content mounted | both |
 | `disclosure-flush` | Flush with the card's rows | both |
 | `disclosure-quiet` | Secondary facts in a card | both |
+| `disclosure-inline` | Quiet line among text | both |
 
 ### DockSkeleton
 
@@ -293,6 +294,8 @@ The one Blast 404, for every route that can miss: the root layout's catch-all, t
 | `return-coin` | Coin from Trending | desktop |
 | `return-phone` | Phone return to Launches | phone |
 | `return-profile` | Connections to profile | both |
+| `return-title` | Above a page title | both |
+| `return-title-screen` | Above a screen that starts with its title | both |
 
 ### PageHeader
 
@@ -2646,6 +2649,7 @@ One Claims section: a collapsed row that says what is inside before it opens.
 | `claims-summary-ready` | Ready to claim, then collapsed sections | both |
 | `claims-summary-pending` | Checking, before the reads answer | both |
 | `claims-summary-none` | Nothing to claim | both |
+| `claims-summary-unknown` | Nothing found, but a read failed | both |
 | `claims-queued` | Waiting for delivery | both |
 | `claims-delivery` | Automatic and failed deliveries | both |
 | `claims-folded` | Collapsed section with nothing to claim | both |

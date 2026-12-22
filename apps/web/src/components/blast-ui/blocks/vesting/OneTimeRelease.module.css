@@ -33,7 +33,7 @@
   justify-content: flex-start;
   gap: .75rem;
   margin: 1rem 0 .75rem;
-  font: 750 clamp(2rem, 3vw, 2.5rem)/3rem var(--font);
+  font: 700 clamp(2rem, 3vw, 2.5rem)/3rem var(--font);
   letter-spacing: -.04em;
   color: var(--ink);
 }

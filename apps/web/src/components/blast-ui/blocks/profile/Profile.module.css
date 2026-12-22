@@ -2,11 +2,6 @@
 
 .page { display: flex; flex-direction: column; }
 
-/* ---------- back bar (§10.1) ---------- */
-.backbar { display: flex; align-items: center; gap: 0.5rem; height: max(44px, 2.75rem); margin: 1.5rem 0 0.75rem; }
-/* Above a page title (Invites board): a 28px link 26px under the top bar, 8px over the title. */
-.backbar.overTitle { height: auto; margin: var(--page-title-top, 1.5rem) 0 0.5rem; }
-
 /* The crew card row: "Quasar card" over its season and number, View card at the end. */
 .crewCard { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 1rem; }
 .crewCardDetails { display: flex; flex-direction: column; flex: 1 1 10rem; min-width: 0; line-height: 1.25rem; }

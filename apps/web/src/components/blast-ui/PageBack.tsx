@@ -31,6 +31,13 @@ export function BackLink({ href, label, onClick, header = false }: Destination &
   </RouteLink>;
 }
 
+/** The Back row above a page title, at one distance from both on every page. `label` starts with @ for a page that belongs to that person. */
+export function BackBar({ href, label }: Destination) {
+  return <div className={styles.bar} data-back-bar="">
+    <PageBack parent={{ href, label }} fixedParent={label.startsWith("@")} />
+  </div>;
+}
+
 export function PageBack({ parent, header = false, fixedParent = false }: Readonly<{
   parent?: Destination; header?: boolean; fixedParent?: boolean;
 }>) {

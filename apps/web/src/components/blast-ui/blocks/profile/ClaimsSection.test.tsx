@@ -6,10 +6,11 @@ const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ClaimsSection, ClaimsSummary, ClaimsTallyProvider } = await import("./ClaimsSection.tsx");
+const { claimCount } = await import("./claim-count.ts");
 
 afterEach(() => { document.body.innerHTML = ""; });
 
-async function render(ready: Readonly<Record<string, number | undefined>>) {
+async function render(ready: Readonly<Record<string, ReturnType<typeof claimCount> | undefined>>) {
   const container = document.createElement("div");
   document.body.append(container);
   await act(async () => createRoot(container).render(
@@ -32,9 +33,30 @@ test("the claim tally waits for section reports and pending reads before showing
   assert.match(complete.querySelector('[aria-live="polite"]')!.textContent!, /Nothing to claim right now/);
 });
 
+test("a read that failed is never a zero: the line, and that row, say it was not checked", async () => {
+  const container = await render({ presale: 0, fees: claimCount(0, false) });
+  assert.match(container.querySelector('[aria-live="polite"]')!.textContent!, /Some claims haven’t been checked/);
+  assert.doesNotMatch(container.textContent!, /Nothing to claim/);
+  assert.deepEqual([...container.querySelectorAll("summary")].map((row) => row.textContent), ["presale0 to claim", "feesNot checked"]);
+});
+
+test("a claim that was found counts even when another read failed", async () => {
+  assert.equal(claimCount(2, false), 2);
+  const container = await render({ presale: claimCount(2, false), fees: "unknown" });
+  assert.match(container.querySelector('[aria-live="polite"]')!.textContent!, /2 ready to claim/);
+  assert.match(container.textContent!, /feesNot checked/);
+});
+
 test("a known claim remains visible while other sections are pending", async () => {
   const container = await render({ presale: 1, fees: undefined });
   assert.match(container.textContent!, /1 ready to claim/);
+});
+
+test("with nothing to claim, the top line says it once and each row only shows its 0", async () => {
+  const container = await render({ fees: 0, earnings: 0 });
+  assert.equal(container.textContent!.match(/Nothing to claim/g)?.length, 1);
+  const rows = [...container.querySelectorAll("summary")].map((row) => row.textContent);
+  assert.ok(rows.length >= 2 && rows.every((row) => /0 to claim$/.test(row!)), JSON.stringify(rows));
 });
 
 test("one section ready: the line says how many and the section's header says where, with no chip repeating it", async () => {

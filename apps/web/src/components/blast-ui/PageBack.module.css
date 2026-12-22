@@ -1,3 +1,5 @@
+/* Above a page title: 8px over it. The title drops its own top padding (PageHeader.module.css). */
+.bar { display: flex; margin-block: var(--page-title-top, 1.5rem) .5rem; }
 .link {
   display: inline-flex;
   align-items: center;

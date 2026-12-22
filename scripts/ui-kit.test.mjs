@@ -21,9 +21,31 @@ test('new pages use kit components and consume theme tokens', () => {
   assert.deepEqual(scan('<button/>', 'apps/web/src/components/blast-ui/kit/KitButton.tsx'), []);
 });
 
+test('type stays on the scale: sizes, fluid sizes and weights, alone or in the shorthand', () => {
+  const type = declaration => scan('.a { ' + declaration + '; }', sheet).map(({ message }) => /size|weight/.exec(message)[0]);
+  for (const good of [
+    'font-size:.875rem', 'font-size:14px', 'font-size:inherit', 'font-size:.92em', 'font-size:var(--text-sm)', 'font-size:clamp(1rem, 5vw, 1.5rem)',
+    'font:600 1.5rem/1.75rem var(--display)', 'font:inherit', 'font:.75rem/1.25rem var(--mono)', 'font-weight:650', 'font-weight:inherit', 'font-weight:var(--strong)',
+    'font-size:clamp(1rem, calc(1vw + 8px), 1.5rem)', 'font-size:min(1rem, 4vw)', 'font:600 1em/19px var(--font)', 'font:italic 500 1rem / 11px var(--font)', 'font-size:calc(1em - 1px)',
+    'font:1rem / 1 var(--font)', 'font:var(--strong) 1rem/1.5 var(--font)', 'font:600 var(--text-sm) / 1.4 var(--font)',
+  ]) assert.deepEqual(type(good), [], good);
+  for (const small of ['font-size:.6875rem', 'font-size:11px', 'font-size:13.5px', 'font-size:clamp(.625rem, 5vw, 1.5rem)', 'font:600 1.625rem/2rem var(--display)', 'font:500 clamp(1rem, 4vw, 1.3rem)/1 var(--font)',
+    'font-size:max(1rem, 19px)', 'font-size:calc(1rem + 3px)', 'font-size:11PX', 'font-size:9pt', 'font-size:small', 'font:italic 500 11px/1rem var(--font)',
+    'font:var(--strong) 11px/1.5 var(--font)', 'font:600 calc(1rem + 3px)/1 var(--font)']) {
+    assert.deepEqual(type(small), ['size'], small);
+  }
+  for (const odd of ['font-weight:565', 'font-weight:bold', 'font-weight:800 !important', 'font:450 1rem/1.5rem var(--font)', 'font:italic 565 var(--text-sm)/1 var(--font)']) assert.deepEqual(type(odd), ['weight'], odd);
+  assert.deepEqual(type('font:750 11px/1rem var(--font)'), ['size', 'weight']);
+  const inline = style => scan('<p style={{ ' + style + ' }} />').map(({ message }) => /size|weight/.exec(message)[0]);
+  assert.deepEqual(inline('fontSize: 10, fontWeight: 565'), ['size', 'weight']);
+  assert.deepEqual(inline('fontSize: "11px"'), ['size']);
+  assert.deepEqual(inline('fontSize: 14, fontWeight: 600, color: "inherit"'), []);
+  assert.deepEqual(scan('<text fontSize="54" />; const chart = { fontSize: 11 };'), [], 'artwork and chart settings are not text styles');
+});
+
 test('native controls, copied classes and ARIA stand-ins fail even inside blocks', () => {
   for (const code of [
-    '<button />', '<input type="radio" />', '<textarea/>', '<select/>', '<dialog />',
+    '<button />', '<input type="radio" />', '<textarea/>', '<select/>', '<dialog />', '<details><summary>Fees</summary></details>',
     '<div role={"switch"}/>', '<div role="tablist"/>', '<span className="k-btn pri"/>',
     '<div className={clsx("k-sw", active)}/>', 'React.createElement("button")',
   ]) assert.ok(scan(code, 'apps/web/src/components/blast-ui/blocks/new/Page.tsx').length, code);
@@ -125,6 +147,14 @@ test('createElement counts each restricted identifier and member use', () => {
     assert.equal(scan(before + call, page, before).length, 1);
   }
   assert.deepEqual(scan('React.createElement(Card); createElement("div")'), []);
+});
+
+test('a press has three sizes: a control, a wide row or card, a bare glyph', () => {
+  const press = rule => scan(rule, sheet).some(({ message }) => /scale\(\.97\)/.test(message));
+  for (const good of ['.a:active { transform: scale(.97); }', '.row:active { transform: scale(0.99); }', '.a:active svg { transform: translateY(-8px) scale(.94); }', '.a:active { transform: none; }', '.a:hover { transform: scale(1.05); }',
+    '.a:active { transform: scale(var(--press)); }', '.a:active { scale: .97; }', '.a:active { transform: scale(1); }', '.a:active { scale: calc(.97 * 2 / 2); }', '.a:active { transform: scaleX(-1); }']) assert.equal(press(good), false, good);
+  for (const odd of ['.a:active { transform: scale(.92); }', '.a:active:not(:disabled) { transform: scale(.985); }', '.a:active > i { transform: scale(.9); }',
+    '.a:active { transform: scale( .8 ); }', '.a:active { scale: .8; }', '.a:active { scale: 1 90%; }', '.a:active { transform: scaleX(.8); }', '.a:active { scale: +.8; }', '.a:active { transform: scale(8e-1); }', '.a { &:active { transform: scale(.8); } }', '.a:active { svg { transform: scale(.8); } }']) assert.equal(press(odd), true, odd);
 });
 
 test('inline radius values follow the same scale as CSS', () => {

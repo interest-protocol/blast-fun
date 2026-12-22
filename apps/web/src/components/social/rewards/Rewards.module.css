@@ -57,7 +57,7 @@
 .fig { display: flex; flex-direction: column; gap: 0.1875rem; min-width: 0; padding: 1.125rem 1.5rem 1.25rem; }
 .fig + .fig { border-left: 1px solid var(--hair); }
 .fig span { font-size: 0.75rem; font-weight: 500; color: var(--muted); }
-.fig b { font-size: 1.1875rem; font-weight: 650; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.fig b { font-size: 1.25rem; font-weight: 650; letter-spacing: -.025em; overflow-wrap: anywhere; }
 .fig em { font-size: 0.75rem; font-style: normal; color: var(--muted); }
 .coins { padding: 1.3125rem 1.3125rem 0.5rem; }
 
@@ -92,7 +92,7 @@
 .side { padding: 1.125rem; display: flex; flex-direction: column; gap: 0.75rem; }
 :global([data-blast-ui]) .side:global(.card) { background: linear-gradient(180deg, color-mix(in srgb, var(--pink) 7%, transparent), transparent 60%), var(--card); }
 .sideH { margin: 0; font-size: 0.9375rem; font-weight: 650; color: var(--ink); }
-.sideFig { font-family: var(--display); font-size: 1.875rem; font-weight: 650; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sideFig { font-family: var(--display); font-size: 1.75rem; font-weight: 650; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .sideSub { margin-top: -0.5rem; font-size: 0.8125rem; color: var(--muted); }
 .sideLast { display: grid; grid-template-columns: 2.125rem minmax(0, 1fr); align-items: center; gap: 0.625rem; padding-top: 0.875rem; box-shadow: 0 -1px 0 var(--hair); color: var(--ink); }
 .sideLast > :first-child { border-radius: 0.625rem; }
@@ -132,7 +132,7 @@
   box-shadow: var(--sh-1);
 }
 .section .fig span { line-height: 1.125rem; }
-.section .fig b { font-size: 1.3125rem; line-height: 1.75rem; }
+.section .fig b { font-size: 1.25rem; line-height: 1.75rem; }
 .section .fig em { line-height: 1.125rem; overflow-wrap: anywhere; }
 .section .coins { padding: 0.9375rem 1rem 0.5rem; }
 .section .lh { padding: 0.1875rem 0.5rem 0.625rem; }

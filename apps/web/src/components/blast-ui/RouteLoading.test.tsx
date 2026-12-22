@@ -31,7 +31,7 @@ test("Telegram reserves the account details and action without offering a connec
 test("the pending wallet reserves its trading record and trades without account actions or follower counts", () => {
   const html = renderToStaticMarkup(<WalletLoading />);
   const selected = JSDOM.fragment(html).querySelector('[aria-label="PnL period"] [aria-checked="true"]');
-  assert.equal(selected?.textContent, "30D");
+  assert.equal(selected?.textContent, "1M");
   assert.match(html, /Loading wallet PnL/);
   assert.match(html, /Loading trades/);
   assert.match(html, /<article inert="" aria-busy="true"/);

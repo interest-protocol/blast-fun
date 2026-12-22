@@ -25,6 +25,8 @@ const largest = (bps: number): CoinStat => ({ text: `${Math.floor(bps / 100)}%`,
 const row = (doc: Document, label: string) =>
   [...doc.querySelectorAll('[aria-labelledby="coin-checks"] dt')].find((one) => one.textContent === label)?.parentElement?.textContent;
 
+/** A figure's parts, and the pieces of each part that may not be cut. */
+const parts = (doc: Document) => [...doc.querySelectorAll('[data-check="dev"] dd > span:first-child > span')].map((part) => [...part.children].map((piece) => piece.textContent));
 const badge = (doc: Document) => doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.textContent;
 const verdict = badge;
 
@@ -120,7 +122,7 @@ test("a two-part Dev figure breaks only at its dot", () => {
   const stats: CheckStats = { top10: { text: "1.0%", value: 100, say: "" }, dev: { text: "Holds 34.8% · sold", value: 3_480, say: "The dev holds 34.8% and has sold" } };
   const doc = new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />)).window.document;
   assert.equal(row(doc, "Dev"), "DevHolds 34.8% · soldThe dev holds 34.8% and has sold");
-  assert.deepEqual([...doc.querySelectorAll('[data-check="dev"] dd > span:not(:last-child)')].map((part) => part.textContent), ["Holds 34.8%", "· sold"]);
+  assert.deepEqual(parts(doc), [["Holds 34.8%"], ["·", "sold"]]);
   assert.equal(badge(doc), "High risk");
 });
 
@@ -128,7 +130,7 @@ test("a two-part Dev figure breaks only at its dot", () => {
 test("the selling part may also break before \"of buy\"", () => {
   const stats: CheckStats = { dev: { text: "Holds 0% · sold 100% of buy", value: 0, sellPercent: 100, sold: true, say: "" } };
   const doc = new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />)).window.document;
-  assert.deepEqual([...doc.querySelectorAll('[data-check="dev"] dd > span:not(:last-child)')].map((part) => part.textContent), ["Holds 0%", "· sold 100%", "of buy"]);
+  assert.deepEqual(parts(doc), [["Holds 0%"], ["·", "sold 100%", "of buy"]]);
   assert.equal(badge(doc), "High risk");
 });
 

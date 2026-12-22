@@ -51,6 +51,10 @@ bleeds the fill outward instead of indenting the content:
 page, list every element a `:hover` rule fills whose inline padding is under
 6px (the Claims thread's CSSOM probe), then hover each one.
 
+A press has three sizes: a control shrinks to `scale(.97)`, a full-width row or
+a card to `.99`, and a bare glyph in a target that stays still to `.94`. With
+reduced motion it dips to 70% opacity instead. The lint rejects other sizes.
+
 For grouped controls on dark artwork, use `IconButton tone="overlay"`.
 Keep the full 44px target with a circular inset highlight and focus ring.
 Check both themes in the browser. Move from the background to each control,
@@ -149,6 +153,21 @@ Competitions, Swap, phones and the shared library sheet.
   face (32/650 at 36px on phones), as the System board's type scale draws them;
   the earlier 34px was a drift. Card section titles are 17/650. Hero figures
   use the display face with tabular numerals.
+
+  | Job | Size (px) |
+  | --- | --- |
+  | Labels, captions, dense rows | 12, 13 |
+  | Body and controls | 14, 15, 16 |
+  | Section and card titles | 17, 18, 20 |
+  | Figures and sheet titles | 22, 24, 28 |
+  | Page titles, hero figures | 32, 36, 40, 48 |
+
+  Weights are 400, 500, 550, 600, 650 and 700. Nothing a trader reads is under
+  12px. `npm run lint:ui` fails on a new size or weight outside the scale, a
+  fluid size's ends included. Three things sit outside it because they are
+  pictures, not text: initials in an avatar, the small count of zeros in a
+  price, and the 404 and launch artwork. Old values left in the presale and
+  trade styles move with the next change to those screens.
 - **Colour.**
   - One primary action, in one flat fill: `--action-fill` with `--on-action`
     text (Jose, 2026-11-14: no gradient). It is the palette's accent: Blast
@@ -253,6 +272,9 @@ Competitions, Swap, phones and the shared library sheet.
   - Your profile is Created · Backed · Activity; someone else's is Backed ·
     Activity. A backed row carries its thesis on one line.
   - A rail destination, your own profile included, has no back bar.
+    Every other page under one draws `BackBar` over its title, at one distance on every page.
+  - A trader's PnL periods read 1W, 1M and All on a profile and on a wallet page (`PNL_PERIODS`).
+  - A page says "nothing" once. On Claims the top line says it and each section shows a muted 0.
   - A popover has one leading action, and its Close is a ghost button
     (Service status: Refresh, then Close).
   - Search that finds people but no coin says "No coins match “term”." above
@@ -816,7 +838,9 @@ import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
   owns direction. Features must not supply or rotate another chevron or resize
   its glyph. Browser geometry assertions verify the inset; the workspace lint
   guard rejects imported chevrons inside expandable controls throughout the website, including aliases and nested labels.
-  Native `<details>` uses `DisclosureSummary` to retain browser keyboard and toggle behavior.
+  Native `<details>` uses `DisclosureSummary` to retain browser keyboard and toggle behavior: a full row
+  for a section, `inline` for a quiet line among text. The lint rejects a bare `<summary>`, which brings
+  the browser's own triangle.
   Coin rail names use shared Buttons with action-specific accessible labels;
   recorded buyers use overlapping avatars beside the price. Do not repeat
   Open/Show captions or a separate plus column.

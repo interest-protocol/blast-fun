@@ -115,7 +115,7 @@
 @media (max-width: 47.5rem) {
   .kit .claim { padding: .5rem .5rem .5rem 1rem; }
   .kit .claim a, .kit .recTop > :not(.recText) button[aria-haspopup="dialog"], .kit .recTop > button[aria-haspopup="dialog"] { min-height: 2.75rem; }
-  .name { font-size: 1.3125rem; }
+  .name { font-size: 1.25rem; }
 }
 
 /* ---------- the record ---------- */

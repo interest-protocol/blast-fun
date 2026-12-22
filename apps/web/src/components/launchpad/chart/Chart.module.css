@@ -255,21 +255,6 @@
   max-width: 100%;
 }
 
-.tableDetails[open] > summary {
-  margin-bottom: 8px;
-}
-
-.tableDetails summary {
-  min-height: 2.75rem;
-  display: list-item;
-  align-content: center;
-  color: var(--lp-accent-text);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 24px;
-  cursor: pointer;
-}
-
 .compactHead {
   padding-inline: var(--coin-chart-heading-inset, 0);
   display: flex;

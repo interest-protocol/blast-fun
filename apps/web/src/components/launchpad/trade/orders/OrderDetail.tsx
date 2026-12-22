@@ -13,6 +13,7 @@ import { useActiveTradeSigner } from "../CoinTradeSignerProvider.tsx";
 import { cancelOpenOrder, useRefreshOrders } from "./use-orders.ts";
 import { spanText } from "./order-math.ts";
 import { useMarketFigures } from "./order-store.ts";
+import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -285,7 +286,7 @@ function Result(props: DetailProps) {
     <Market {...execution} />
     {order.active && <Cancel address={address} order={order} reserved={reserved} />}
     {fills.length > 0 && <details className={styles.extra}>
-      <summary>All {fills.length} {buy ? "buys" : "sales"}</summary>
+      <DisclosureSummary inline>All {fills.length} {buy ? "buys" : "sales"}</DisclosureSummary>
       {fills.map((fill, i) => <div key={fill.digest} className={styles.execution} data-selected={selected === i}>
         <KitButton variant="text" size="lg" onClick={() => select(i)} aria-pressed={selected === i}>
           <span>{i + 1}</span><span>{stamp(fill.at)}<small>{priceText(fill.value)} {quote.symbol}</small></span>
@@ -295,7 +296,7 @@ function Result(props: DetailProps) {
       </div>)}
     </details>}
     <details className={styles.extra}>
-      <summary>Order details</summary>
+      <DisclosureSummary inline>Order details</DisclosureSummary>
       <div>Placed {stamp(order.created.timestamp)}<Tx digest={order.created.txnDigest} /></div>
       <div>Recipient <b>{recipient ?? "Unknown"}</b></div>
       <div>Allocated <b>{atomsGrouped(order.allocation, input.decimals)} {input.symbol}</b></div>

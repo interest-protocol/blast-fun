@@ -122,7 +122,7 @@
     -webkit-touch-callout: none;
     transition: transform var(--t1) var(--ease);
   }
-  .navigation .trigger:active { background: var(--hair); transform: scale(.98); }
+  .navigation .trigger:active { background: var(--hair); transform: scale(.99); }
 }
 @media (prefers-reduced-motion: reduce) {
   .navigation .trigger { transition: none; }

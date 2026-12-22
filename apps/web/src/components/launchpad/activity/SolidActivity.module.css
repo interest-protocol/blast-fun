@@ -23,7 +23,7 @@
   padding-inline: .1875rem;
   background: var(--chip);
 }
-.commitLabel { font-size: .6875rem; }
+.commitLabel { font-size: .75rem; }
 .fill {
   position: absolute;
   inset: 0;

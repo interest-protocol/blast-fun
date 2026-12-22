@@ -490,14 +490,20 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
 
 /**
  * A row's figure. A two-part figure ("Holds 34.8% · sold") breaks only at its dot, so a narrow
- * phone puts the second part on a line of its own rather than cutting a number in two.
+ * phone puts the second part on a line of its own, without the dot, rather than cutting a number in two.
  */
 function CheckValue({ text }: Readonly<{ text: string }>) {
   const parts = text.split(" \u00b7 ");
   if (parts.length === 1) return text;
   // "sold 100% of buy" may also break before "of buy": one unbreakable run overflows a half-width cell at 320.
-  return parts.map((part, i) => <Fragment key={part}>{i > 0 && " "}<span className={styles.checkPart}>{i > 0 && "\u00b7 "}{part.split(" of ")[0]}</span>
-    {part.includes(" of ") && <> <span className={styles.checkPart}>of {part.split(" of ").slice(1).join(" of ")}</span></>}</Fragment>);
+  return <span className={styles.checkParts}>{parts.map((part, i) => {
+    const [figure, ...basis] = part.split(" of ");
+    return <Fragment key={part}>{i > 0 && " "}<span>
+      {i > 0 && <><span className={styles.checkDot}>{"\u00b7"}</span>{" "}</>}
+      <span className={styles.checkPart}>{figure}</span>
+      {basis.length > 0 && <> <span className={styles.checkPart}>of {basis.join(" of ")}</span></>}
+    </span></Fragment>;
+  })}</span>;
 }
 
 /** The Top 25 share under Top 10's bar. A read that has no figure yet keeps the line with a dash. */

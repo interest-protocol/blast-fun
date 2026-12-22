@@ -18,7 +18,7 @@ import { RewardRoundsProvider } from "#web/components/social/rewards/RewardsPage
 import { ClaimsView, type ClaimsMode } from "./ClaimsView";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
-import { BackBar } from "#web/components/social/profile/BackBar.tsx";
+import { BackBar } from "#web/components/blast-ui/PageBack.tsx";
 
 const noToken = async () => null;
 
@@ -46,7 +46,7 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
 
   return (
     <>
-      {embedded ? null : <BackBar href={viewer.callsign ? profilePath(viewer.callsign) : "/"} label={viewer.callsign ? "Profile" : "Home"} pageHead={false} />}
+      {embedded ? null : <BackBar href={viewer.callsign ? profilePath(viewer.callsign) : "/"} label={viewer.callsign ? "Profile" : "Home"} />}
       <PageHeader title="Claims" />
       {mode === "visitor" ? <SignIn /> : null}
       <RewardRoundsProvider meta={rewards.meta}><ClaimsView

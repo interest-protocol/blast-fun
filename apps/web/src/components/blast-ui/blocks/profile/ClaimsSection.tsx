@@ -6,15 +6,15 @@ import { DisclosureSummary } from "../../kit/DisclosureButton.tsx";
 import { Chip } from "../../kit/Chip.tsx";
 import { Tag } from "../../kit/Tag.tsx";
 import { SkeletonLine, SkeletonText } from "../../Skeleton.tsx";
+import { claimCount, type ClaimCount } from "./claim-count.ts";
 import styles from "./Claims.module.css";
 
 /**
- * How many things a Claims section has ready to claim, per section, so the page can say it once
- * at the top. A section reports `undefined` while its reads are pending and leaves the tally when
- * it unmounts. Keys with a `:` are parts of one section (a linked wallet's launch fees) and only
+ * What each Claims section has ready to claim, so the page can say it once at the top.
+ * A section reports its `ClaimCount` and leaves the tally when it unmounts. Keys with a `:` are parts of one section (a linked wallet's launch fees) and only
  * add up into that section's badge, never into the page total on their own.
  */
-type Tally = Readonly<{ counts: ReadonlyMap<string, number | undefined>; report: (key: string, ready: number | undefined | null) => void }>;
+type Tally = Readonly<{ counts: ReadonlyMap<string, ClaimCount>; report: (key: string, ready: ClaimCount | null) => void }>;
 
 const TallyContext = createContext<Tally | null>(null);
 const NO_TALLY: Tally = { counts: new Map(), report: () => undefined };
@@ -29,8 +29,8 @@ export function useHasClaimsTally(): boolean {
 }
 
 export function ClaimsTallyProvider({ children }: Readonly<{ children: ReactNode }>) {
-  const [counts, setCounts] = useState<ReadonlyMap<string, number | undefined>>(new Map());
-  const report = useCallback((key: string, ready: number | undefined | null) => {
+  const [counts, setCounts] = useState<ReadonlyMap<string, ClaimCount>>(new Map());
+  const report = useCallback((key: string, ready: ClaimCount | null) => {
     setCounts((current) => {
       if (ready === null) {
         if (!current.has(key)) return current;
@@ -47,7 +47,7 @@ export function ClaimsTallyProvider({ children }: Readonly<{ children: ReactNode
 }
 
 /** Report `ready` under `key` while mounted. */
-export function useClaimsReport(key: string, ready: number | undefined) {
+export function useClaimsReport(key: string, ready: ClaimCount) {
   const { report } = useTally();
   useEffect(() => {
     report(key, ready);
@@ -55,12 +55,17 @@ export function useClaimsReport(key: string, ready: number | undefined) {
   useEffect(() => () => report(key, null), [key, report]);
 }
 
+/** The number in a count that has one. */
+function known(ready: ClaimCount): number {
+  return typeof ready === "number" ? ready : 0;
+}
+
 /** The sum of every part reported under `prefix`: undefined while any part is pending, or when none reported. */
-export function useClaimsPartsTotal(prefix: string): number | undefined {
+export function useClaimsPartsTotal(prefix: string): ClaimCount {
   const { counts } = useTally();
-  const parts = [...counts].filter(([key]) => key.startsWith(prefix));
-  if (parts.length === 0 || parts.some(([, ready]) => ready === undefined)) return undefined;
-  return parts.reduce((sum, [, ready]) => sum + (ready ?? 0), 0);
+  const parts = [...counts].filter(([key]) => key.startsWith(prefix)).map(([, ready]) => ready);
+  if (parts.length === 0 || parts.includes(undefined)) return undefined;
+  return claimCount(parts.reduce<number>((sum, ready) => sum + known(ready), 0), !parts.includes("unknown"));
 }
 
 /** The page's sections in their order on the page, with the words the top line uses. */
@@ -86,18 +91,20 @@ function openSection(key: string) {
 
 /**
  * The first thing on Claims: how many claims are ready, and where. Each chip opens its section.
- * The first render precedes the sections' reports. Wait for a result before showing a zero.
+ * It says there is nothing only once every section has answered: the first render precedes their
+ * reports, and a failed read is not a zero.
  */
 export function ClaimsSummary() {
   const { counts } = useTally();
   const sections = SECTIONS.filter(({ key }) => counts.has(key));
   const pending = !sections.length || sections.some(({ key }) => counts.get(key) === undefined);
-  const ready = sections.map((section) => ({ ...section, ready: counts.get(section.key) ?? 0 })).filter((section) => section.ready > 0);
+  const unknown = sections.some(({ key }) => counts.get(key) === "unknown");
+  const ready = sections.map((section) => ({ ...section, ready: known(counts.get(section.key)) })).filter((section) => section.ready > 0);
   const total = ready.reduce((sum, section) => sum + section.ready, 0);
   return (
     <div aria-live="polite" className={styles.summary} data-ready={total > 0 ? "" : undefined}>
       <p className={styles.summaryLine}>
-        {total > 0 ? <><b className="num">{total}</b> <span>ready<span className={styles.summarySuffix}> to claim</span></span></> : pending ? <SkeletonLine label="Checking your claims" status={false} /> : "Nothing to claim right now"}
+        {total > 0 ? <><b className="num">{total}</b> <span>ready<span className={styles.summarySuffix}> to claim</span></span></> : <EmptyTally pending={pending} unknown={unknown} />}
       </p>
       {/* One section ready: the line already says how many, and its own header says where. */}
       {ready.length > 1 ? (
@@ -113,13 +120,18 @@ export function ClaimsSummary() {
   );
 }
 
+/** The top line while no claim has been found. */
+function EmptyTally({ pending, unknown }: Readonly<{ pending: boolean; unknown: boolean }>) {
+  if (pending) return <SkeletonLine label="Checking your claims" status={false} />;
+  return unknown ? "Some claims haven’t been checked" : "Nothing to claim right now";
+}
+
 /**
  * One Claims section: a collapsed row that says what is inside before it opens. `ready` is how
- * many things can be claimed now (`undefined` while pending) and shows as a pink count; a section
- * with nothing to claim says so. `count` is for a section that only lists (schedules, history):
- * a muted number. `id` names the section for the top line, which counts every section with `ready`.
+ * many things can be claimed now and shows as a pink count, a muted 0, or "Not checked" when a
+ * read failed. `count` is for a section that only lists (schedules, history): a muted number. `id` names the section for the top line, which counts every section with `ready`.
  */
-export function ClaimsSection({ id, title, ready, count, children }: Readonly<{ id: string; title: string; ready?: number; count?: number; children: ReactNode }>) {
+export function ClaimsSection({ id, title, ready, count, children }: Readonly<{ id: string; title: string; ready?: ClaimCount; count?: number; children: ReactNode }>) {
   const claimable = ready !== undefined || id in CLAIMABLE;
   return (
     <details className={clsx("card", styles.fold)} id={sectionId(id)}>
@@ -137,14 +149,16 @@ export function ClaimsSection({ id, title, ready, count, children }: Readonly<{ 
 
 const CLAIMABLE: Readonly<Record<string, true>> = Object.fromEntries(SECTIONS.map(({ key }) => [key, true]));
 
-function Report({ id, ready }: Readonly<{ id: string; ready: number | undefined }>) {
+function Report({ id, ready }: Readonly<{ id: string; ready: ClaimCount }>) {
   useClaimsReport(id, ready);
   return null;
 }
 
-function ReadyBadge({ ready }: Readonly<{ ready: number | undefined }>) {
+function ReadyBadge({ ready }: Readonly<{ ready: ClaimCount }>) {
   if (ready === undefined) return <span className={styles.foldCount}><SkeletonText>Checking</SkeletonText></span>;
-  if (ready === 0) return <span className={styles.foldCount}>Nothing to claim</span>;
+  if (ready === "unknown") return <span className={clsx(styles.foldCount, styles.foldUnknown)}>Not checked</span>;
+  // The top line already says there is nothing to claim; a row repeats only its number.
+  if (ready === 0) return <span className={styles.foldCount}>0<span className="sr"> to claim</span></span>;
   return <Tag variant="live">{`${ready}\u00a0to claim`}</Tag>;
 }
 

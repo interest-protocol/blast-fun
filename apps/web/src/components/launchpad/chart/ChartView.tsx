@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { TradersMenu, type KeyLine } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
 import { useTradeLevels, LevelControls } from "./use-trade-levels.ts";
 import { ChartPriceStatus } from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.tsx";
+import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { ChartLastTrade } from "./ChartLastTrade.tsx";
 import { useCandleTrade } from "./chart-trade-context.ts";
 import { PoolCandleChart } from "#web/components/charts/PoolCandleChart.tsx";
@@ -184,7 +185,7 @@ function CandleTable({ page, label, source, quoteUsd }: Readonly<{ page: ChartCa
   ];
   return (
     <details className={styles.tableDetails}>
-      <summary>View {label} chart values</summary>
+      <DisclosureSummary inline>View {label} chart values</DisclosureSummary>
       <DataTable
         caption={`${label} candles, ${page.interval} intervals, oldest first`}
         columns={columns}
