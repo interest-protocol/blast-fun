@@ -232,7 +232,7 @@ export type CoinMarkSize = "s112" | "s72" | "s56" | "s50" | "s46" | "s44" | "";
  * tile with an image icon.
  */
 export function CoinMark({ draft, logo, size }: Readonly<{ draft: Pick<CreateDraft, "name">; logo: string | null; size: CoinMarkSize }>) {
-  // One gradient id per mark: the page draws the right column twice (beside the step, and under it below 1220px).
+  // One gradient id per mark: a page can draw more than one.
   const gradient = useId();
   // Local files can contain raw animation until the server returns the sanitized poster.
   const mode = useMotionMode();

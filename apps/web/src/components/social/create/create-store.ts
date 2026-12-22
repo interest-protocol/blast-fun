@@ -28,10 +28,8 @@ import { cetusPaused, CETUS_PAUSED_CHOOSE, CETUS_PAUSED_PUBLISHING, offeredCetus
 export { restoreGuestDraft } from "./guest-draft-storage.ts";
 
 /**
- * The Create page's state, shared by the form (the page column) and its live
- * preview (the right column's card, a separate route slot), so both read one
- * draft: an external store, one per browser tab. The page loads and saves
- * it; the preview only reads it.
+ * The Create page's state: an external store, one per browser tab. The page
+ * loads and saves the draft; its steps, sheets and fixes all read this one.
  */
 export type CreatePhase = "loading" | "ready" | "error" | "visitor";
 export type GuestDisposition = "review" | "adopted" | "keep_current" | "separate";
