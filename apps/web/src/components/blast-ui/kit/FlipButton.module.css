@@ -17,4 +17,5 @@
 }
 @media (max-width: 760px) {
   [data-blast-ui] .row.row { block-size: 3rem; }
+  [data-blast-ui] .flip.flip.flip { background: var(--home-control); }
 }
