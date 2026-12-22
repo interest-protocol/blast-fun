@@ -617,6 +617,7 @@
 @keyframes blast-shell-rail-in { from { opacity: 0; } }
 @keyframes blast-shell-aside-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes blast-shell-account-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes soften-edge { from { opacity: 0; } to { opacity: 1; } }
 
 .topbarAvatar:not([role="status"]), .topbarSignin, .accountBalance:not([aria-busy], [role="status"]) { animation: blast-shell-account-in var(--t2) var(--ease); }
 
@@ -656,6 +657,19 @@
   .shell > .phoneChrome { display: contents; }
   .phoneChrome > :global([data-shell-topbar]) {
     margin-inline: calc(-1 * var(--page-gutter));
+  }
+  /* The header's soft edge comes with the scroll. At rest it would dim and blur the page's first line.
+     Presales scrolls inside the shell, and an opaque header has no soft edge: both keep the kit's. */
+  @supports (animation-timeline: scroll()) {
+    .shell:not(:has(:global(.presale-discovery))) > .phoneChrome > :global([data-shell-topbar])::before {
+      opacity: 0;
+      animation: soften-edge linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0 1.5rem;
+    }
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+      .shell:not(:has(:global(.presale-discovery))) > .phoneChrome > :global([data-shell-topbar])::before { opacity: 1; animation: none; }
+    }
   }
   .shell:has(:global(.presale-discovery)) .phoneChrome > :global([data-shell-topbar]) { grid-column: 1; grid-row: 1; }
   .shell:has(:global(.presale-discovery)) .phoneChrome ~ .main { padding-bottom: calc(var(--shell-phone-nav-height) + 1rem); }
@@ -818,10 +832,6 @@
   /* One gutter for the page column and the bar above it, so the two edges are the same edge. */
   .shell:has(:global([data-coin-page])) { --shell-page-inline: var(--home-gutter-left); }
   .shell:has(:global([data-coin-page])) .main { padding-inline: var(--shell-page-inline) var(--home-gutter-right); }
-}
-@media (max-width: 760px) {
-  .shell:has(:global([data-coin-page])) { --shell-page-inline: .5rem; }
-  .shell:has(:global([data-coin-page])) .main { padding-inline: var(--shell-page-inline); }
 }
 
 .headerActions {

@@ -80,7 +80,7 @@
 /* Catalog example only: the phone sheet's dock, a sticky band on the card. */
 .dock { position: sticky; inset-block-end: 0; padding-block: .75rem 1rem; background: var(--card); }
 /* Every word and figure keeps the market ticket's cost-row inset, so switching Market and Limit keeps one left edge. */
-.group, .setting, .toggle, .words, .ticket > .note, .action > .note { padding-inline: var(--blast-space-3); }
+.group, .setting, .toggle, .words, .ticket > .note, .action > .note { padding-inline: var(--ticket-inset, var(--blast-space-3)); }
 /* Touch: the figure answers the same 44px as the choices beside it. */
 @media (max-width: 760px), (pointer: coarse) {
   .ticket { gap: var(--blast-space-3); }

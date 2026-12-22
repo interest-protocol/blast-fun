@@ -2,6 +2,8 @@
 .chip {
   flex: none;
 }
+/* On a phone the field already has the resting fill, so the chip on it takes the chosen one. */
+@media (max-width: 760px) { [data-blast-ui] .chip.chip { background: var(--home-control-on); } }
 
 /* Read aloud, never seen: absolute, so it takes no room in the field's row. */
 .status {

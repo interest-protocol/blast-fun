@@ -1,7 +1,7 @@
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { QuickBuyTip } from "../../../kit/QuickBuy.tsx";
 import type { AvatarTone } from "../../../kit/AvatarBall.tsx";
-import type { DeltaDir } from "../../../kit/Delta.tsx";
+import type { Move } from "../../../kit/Delta.tsx";
 import type { QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import type { Standouts } from "../desktop/coin.ts";
 
@@ -31,7 +31,7 @@ export type PostCoin = Readonly<{
   marketCap: string | null;
   /** Price as shown, only when the market cap is unknown (a coin without a known supply). */
   price: string | null;
-  change: Readonly<{ text: string; dir: DeltaDir }> | null;
+  change: Move | null;
   /** The live update count: its parity replays the digits' roll. */
   tick?: number;
   /** The figures shown before this update; their changed digits roll in. */
@@ -99,7 +99,7 @@ export type PostHandlers = Readonly<{
 }>;
 
 /** The rail's "Most traded" row: a coin on Launches and how many trades it had in the window. */
-export type RailCoin = Readonly<{ key: string; symbol: string; logo: string | null; toneKey: string; href: string; trades: number; window: string; marketCap: string | null; change: Readonly<{ text: string; dir: DeltaDir }> | null; standout?: Standouts | undefined; label: string }>;
+export type RailCoin = Readonly<{ key: string; symbol: string; logo: string | null; toneKey: string; href: string; trades: number; window: string; marketCap: string | null; change: Move | null; standout?: Standouts | undefined; label: string }>;
 
 /** "Rocket, 41". */
 export function rocketWords(count: number): string {
@@ -118,7 +118,7 @@ export function replyWords(count: number, form: "desktop" | "phone" = "desktop")
  */
 export function coinWords(coin: PostCoin, form: "desktop" | "phone", tickerFirst = false): string {
   const figure = coin.marketCap ? `market cap ${coin.marketCap}` : coin.price ? `price ${coin.price}` : null;
-  const change = coin.change ? (form === "desktop" || tickerFirst ? `${coin.change.text} in 24 hours` : coin.change.text) : null;
+  const change = coin.change ? (form === "desktop" || tickerFirst ? `${coin.change.text} in ${coin.change.period ?? "24 hours"}` : coin.change.text) : null;
   const names = tickerFirst ? [coin.symbol, coin.name] : [form === "phone" ? coin.name : null, coin.symbol];
   return [...names, figure, change].filter(Boolean).join(", ");
 }

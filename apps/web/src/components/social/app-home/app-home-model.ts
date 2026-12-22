@@ -413,8 +413,8 @@ function minuteMove(row: AppHomeCoin, figures: Figures, live: LiveInputs) {
   return row.mobile_market?.change_1m_bps;
 }
 
-/** The hour's open rolls every five minutes; the read that brings the new one can land up to a minute later. */
-const HOUR_OPEN_GRACE_MS = 60_000;
+/** The hour's open rolls every five minutes. The read that brings the new one was seen to land 87 seconds later. */
+const HOUR_OPEN_GRACE_MS = 120_000;
 
 /** The move over the picked window: the stream's, else the read's minute or hour comparison, else the 24 h move labelled 24h. */
 function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Readonly<{ changeBps: number | null; changeWindow: HomeTrendingWindow }> {

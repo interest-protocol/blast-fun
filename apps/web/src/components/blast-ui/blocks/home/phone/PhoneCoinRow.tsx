@@ -71,7 +71,7 @@ function rowClass(lane: PhoneLane, enter?: number, arrival?: number) {
 function TrendingFacts({ coin, blast, id }: Readonly<{ coin: PhoneCoin; blast: boolean; id: string }>) {
   return <span className="vh" id={id}>
     {coin.holders ? holdersLabel(coin.holders) : null} {launchStage(coin, blast)}
-    {coin.sparkPeriod && hasSpark(coin.spark) ? ` Trend ${coin.sparkPeriod}` : null}
+    {coin.sparkPeriod && hasSpark(coin.spark) ? ` Trend ${coin.sparkSpan ?? coin.sparkPeriod}` : null}
   </span>;
 }
 
@@ -236,7 +236,7 @@ function useFigures(coin: PhoneCoin, tradeVisible: boolean) {
   return {
     // A market cap or rise at the top of its lane is bold (`laneStandouts`).
     marketCap: coin.marketCap ? <span className={coin.standout?.marketCap ? standout.emphasis : undefined}><RollText before={tradeVisible ? undefined : before.marketCap} text={coin.marketCap} tick={tick} /></span> : null,
-    change: coin.change ? <Delta before={tradeVisible ? undefined : before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.emphasis : undefined} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
+    change: coin.change ? <Delta before={tradeVisible ? undefined : before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.emphasis : undefined} digits dir={coin.change.dir} hidden period={coin.change.period} text={coin.change.text} tick={tick} /> : null,
   };
 }
 

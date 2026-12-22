@@ -67,7 +67,8 @@ export type FieldBoxProps = FieldLook & {
    * which must not sit inside a label.
    */
   element?: "label" | "div";
-  surface?: "default" | "toolbar";
+  /** `toolbar` on a page's tools; `phone` in a form that takes the phone's control fill and keeps the kit's look wider. */
+  surface?: "default" | "toolbar" | "phone";
   /** The input with its leading icon, prefix (`<span>$</span>`), trailing key chip, coin or button, in reading order. */
   children: ReactNode;
   /** Layout only (flex basis, width). */
@@ -91,7 +92,7 @@ export function FieldBox({
 }: FieldBoxProps) {
   const Element = element;
   return (
-    <Element className={fieldClasses({ size, num, mono, end }, clsx(surface === "toolbar" && styles.toolbar, className))}>
+    <Element className={fieldClasses({ size, num, mono, end }, clsx(surface === "toolbar" && styles.toolbar, surface === "phone" && styles.phone, className))}>
       {children}
     </Element>
   );

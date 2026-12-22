@@ -30,4 +30,18 @@ export const EXTERNAL_COINS = [
     postQuantum: "ByN9BCxtGcUCd1Gn9a6rVYTN6nzCheUrksNyydQu1gKq",
     indexFromCheckpoint: 358_309_130,
   },
+  {
+    symbol: "HIPPO",
+    name: "sudeng",
+    decimals: 9,
+    category: "Sui ecosystem",
+    coinType: "0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG",
+    logoUrl: "https://statics.noodles.fi/logo/12367217475693369235.png",
+    poolKey: "cetus:0xb785e6eed355c1f8367c06d2b0cb9303ab167f8359a129bb003891ee54c6fce0",
+    // An old coin listed without its past: tracking starts at the checkpoint below.
+    trackingStartedAtMs: 1_797_965_982_837,
+    holderCoverage: "untracked",
+    verifiedCommunity: true,
+    indexFromCheckpoint: 358_830_000,
+  },
 ] as const;

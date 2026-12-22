@@ -4,7 +4,7 @@
  * the V1 swap controller (`useSwapFormControls`); this file only words them as the board draws them.
  */
 import { atomsValue, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { communityMarks, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -14,6 +14,7 @@ import { parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import type { HotCoinCard } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
+import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
 import { coinQuantity, priceText, PUBLIC_PREFERRED_COINS, type WalletCoinView } from "../../coins/coin-model.ts";
 import { ECOSYSTEM_COIN_VIEWS, pickerFigures, pickerMatch, pickerQuery, tradableCoinView } from "../../coins/swap-model.ts";
 
@@ -23,7 +24,7 @@ export type SwapMarket = Readonly<{
   column: AppHomeColumn;
   marketCap: string | null;
   price: string | null;
-  change: Readonly<{ text: string; dir: SwapDir }> | null;
+  change: Move | null;
   verified?: boolean;
   /** The coin's line over the change's window, for the Hot cards. */
   spark?: readonly number[];
@@ -124,7 +125,13 @@ export function withRecent(recent: readonly WalletCoinView[], coin: WalletCoinVi
 
 export function swapCoinOf(coin: WalletCoinView, verified = false): SwapCoin {
   const logo = coinBrand(coin.coinType)?.src ?? coin.iconUrl;
-  return { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo, verified };
+  return { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo, verified, verifiedCommunity: communityMarks(coin.coinType)?.verifiedCommunity };
+}
+
+/** What a picker row or card says for the check it draws. */
+function checkWords({ verified, verifiedCommunity }: Pick<SwapCoin, "verified" | "verifiedCommunity">): string {
+  if (verifiedCommunity) return ", Verified community";
+  return verified ? ", verified" : "";
 }
 
 /** The holdings the shell's portfolio read already has (SUI and USDC included), as swap coins. No new request. */
@@ -172,20 +179,26 @@ function otherMarkets(markets: readonly SwapMarket[], held: readonly WalletCoinV
   return markets.filter(({ coin }) => !isBaseCoin(coin.coin_type) && !owned.has(coin.coin_type));
 }
 
+/** A move with what it covers when that is less than a day: "+1.2% 3h". */
+const moveText = (change: Move | null | undefined): string => [change?.text, change?.period].filter(Boolean).join(" ");
+
 /** One picker row: what you hold (worth over amount), else the market cap or price over the day's move. */
 export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | "markets" | "hidden" | "current">): SwapPickRow {
   const own = input.held.find((each) => each.coinType === coin.coinType && each.atoms > 0n);
   const market = input.markets.find((each) => each.coin.coin_type === coin.coinType);
   const swapCoin = swapCoinOf(own ?? coin, market?.verified ?? false);
   const current = coin.coinType === input.current;
+  const check = checkWords(swapCoin);
   if (own) {
     const figures = pickerFigures(own, input.hidden);
     const sub = figures.amount === HIDDEN_AMOUNT ? HIDDEN_AMOUNT : `${figures.amount ?? coinQuantity(own.amount)} ${own.symbol}`;
-    return { coin: swapCoin, top: figures.value, sub, dir: "flat", label: `${own.name}, ${own.symbol}, you hold ${figures.value ?? sub}`, current };
+    return { coin: swapCoin, top: figures.value, sub, dir: "flat", label: `${own.name}, ${own.symbol}, you hold ${figures.value ?? sub}${check}`, current };
   }
   const top = market?.marketCap ?? market?.price ?? (coin.price === null ? null : priceText(coin.price));
   const what = market?.marketCap ? "market cap" : "price";
-  return { coin: swapCoin, top, sub: market?.change?.text ?? "", dir: market?.change?.dir ?? "flat", label: top === null ? `${coin.name}, ${coin.symbol}` : `${coin.name}, ${coin.symbol}, ${what} ${top}`, current };
+  const sub = moveText(market?.change);
+  const label = [coin.name, coin.symbol, top && `${what} ${top}`, sub].filter(Boolean).join(", ") + check;
+  return { coin: swapCoin, top, sub, dir: market?.change?.dir ?? "flat", label, current };
 }
 
 const marketCoin = (market: SwapMarket) => tradableCoinView(market.coin);
@@ -198,20 +211,21 @@ const marketCoin = (market: SwapMarket) => tradableCoinView(market.coin);
 export function hotPickCard(market: SwapMarket, verified: boolean, current: string | null): HotCoinCard {
   const coin = marketCoin(market);
   const value = market.marketCap ?? market.price;
+  const verifiedCommunity = communityMarks(coin.coinType)?.verifiedCommunity;
   return {
     key: coin.coinType,
     name: coin.name,
     symbol: coin.symbol,
     logo: coin.iconUrl ?? null,
     toneKey: coin.coinType,
-    verified,
+    verified: verified || verifiedCommunity,
     current: coin.coinType === current ? true : undefined,
     spark: market.spark,
     sparkTrend: market.sparkTrend,
     value,
     change: market.change,
-    label: [coin.name, coin.symbol, value ? `${market.marketCap ? "market cap" : "price"} ${value}` : null, market.change?.text].filter(Boolean).join(", ")
-      + (verified ? ", verified" : ""),
+    label: [coin.name, coin.symbol, value ? `${market.marketCap ? "market cap" : "price"} ${value}` : null, moveText(market.change)].filter(Boolean).join(", ")
+      + checkWords({ verified, verifiedCommunity }),
   };
 }
 const PICKER_ECOSYSTEM = ECOSYSTEM_COIN_VIEWS.filter((coin) => {
