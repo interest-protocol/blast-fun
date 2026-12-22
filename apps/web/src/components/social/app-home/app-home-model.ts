@@ -320,8 +320,6 @@ export type LiveFigures = Readonly<{
   asOfMs: number | null;
   /** Holder health and money flow (`traderHealthOf`); empty until the feed carries them. */
   health?: TraderHealth;
-  /** When the live frame behind `health` measured it (`healthTime`); absent when only the read answers. */
-  healthAtMs?: number;
 }>;
 
 export type LiveInputs = Readonly<{
@@ -464,11 +462,6 @@ function datedHolders(holders: number | null, atMs: number | null, checkpoint?: 
   return { holders, ...(atMs && { holdersAtMs: atMs }), ...(checkpoint !== undefined && { holdersCheckpoint: checkpoint }) };
 }
 
-/** A frame does not date its shares, and its market figures or its holder count can move on alone: the earlier of the two is safe. */
-function healthTime({ atMs, holdersAtMs }: LiveStat): number {
-  return Math.min(atMs || Infinity, holdersAtMs ?? Infinity);
-}
-
 function holderFigures(row: AppHomeCoin, live: LiveInputs): DatedHolders & Pick<LiveFigures, "holderChange"> {
   const stat = live.stat;
   const indexed = row.holder_baseline_5m;
@@ -531,7 +524,7 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
     || (swaps?.count === 0 && Number(recentVolume?.usd ?? 0) > 0 && recentVolume!.atMs > swaps.to_ms);
   const quiet = !tradedSince && quietForDay(row, Math.max(row.activity.to_ms, live.nowMs ?? 0));
   const health = traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, live.nowMs, live.feedLive === false, row);
-  return { ...figures, changeBps: quiet ? null : figures.changeBps, ...holderFigures(row, live), ...volume, recentVolume, health, ...(live.stat && { healthAtMs: healthTime(live.stat) }) };
+  return { ...figures, changeBps: quiet ? null : figures.changeBps, ...holderFigures(row, live), ...volume, recentVolume, health };
 }
 
 function rankHasNewerDexRead(rank: LiveInputs["rank"], read: AppHomeCoin["dex_swaps"]): rank is NonNullable<LiveInputs["rank"]> {

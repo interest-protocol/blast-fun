@@ -1266,25 +1266,33 @@ test("Home uses the coin page bands and never grades the Dev sold sort value as 
   assert.equal(largest(led(300), led(4_000, readAt(at + 1))), 4_000);
   assert.equal(largest(led(4_000), led(300, readAt(later))), 300);
   assert.equal(largest(led(300), led(4_000, readAt(at - 60_000))), 300, "a read that waited in the cache");
-  assert.equal(level(led(200), led(1_100, readAt(at + 1)), { live: { holders: 40, healthAtMs: at + 2 } }), "risk", "a frame has no holder list, so it leaves the read's");
+  assert.equal(level(led(200), led(1_100, readAt(at + 1)), { live: { holders: 40 } }), "risk", "a frame has no holder list, so it leaves the read's");
 
-  // Top 10 and Dev have one more date: the live frame's, or that of the read a row still holds them from.
+  // Top 10 and Dev from two reads: the later one wins, dated by the read a row still holds them from.
   const stats = (top10_bps: number, dev = { bps: 0, sold: false }) => ({ top10_bps, net_usd: null, dev });
   const topped = (bps: number, to_ms: number) => ({ ...readAt(to_ms), trader_stats: stats(bps) });
-  const framed = { live: { holders: 40, healthAtMs: at + 5 } };
-  assert.equal(level(idle, topped(4_100, at + 6), framed), "risk");
-  assert.equal(level(idle, topped(4_100, at - 60_000), framed), "ok");
-  const high = { coin: { ...coin, stats: { top10: { text: "41.0%", value: 4_100, say: "Top 10" } } }, ...framed };
-  assert.equal(level(idle, topped(1_100, at + 6), high), "risk", "the read may repeat a share from before the frame");
-  assert.equal(level(idle, { ...topped(1_100, later), traderStatsAsOfMs: at + 4 }, high), "risk", "a later read that still holds an older share");
-  assert.equal(level(idle, topped(1_100, later), high), "ok");
+  const high = { ...coin, stats: { top10: { text: "41.0%", value: 4_100, say: "Top 10" } } };
+  const fromRead = { health: { fromRead: { top10: true, dev: true } as const } };
+  assert.equal(level(idle, topped(4_100, later), fromRead), "risk");
+  assert.equal(level(idle, topped(4_100, at - 60_000), fromRead), "ok");
+  assert.equal(level(idle, topped(1_100, later), { ...fromRead, coin: high }), "ok");
+  assert.equal(level(idle, topped(1_100, at + 6), { ...fromRead, coin: high }), "risk", "too close to tell");
+  assert.equal(level(idle, { ...topped(1_100, later), traderStatsAsOfMs: at }, { ...fromRead, coin: high }), "risk", "a later read that still holds an older share");
+  // No frame dates its shares, so between a frame and a read the one that warns more stands, whichever came last.
+  for (const to_ms of [at - 60_000, later]) {
+    assert.equal(level(idle, topped(4_100, to_ms)), "risk");
+    assert.equal(level(idle, topped(1_100, to_ms), { coin: high }), "risk");
+  }
 
-  // Only a frame measures how much the dev sold, so a later read of the same sale keeps it.
-  const sold = { ...framed, health: { devBps: 200, devSold: true, devBoughtBps: "500", devSoldBps: "300" } };
-  const devRead = (bps: number) => ({ ...readAt(later), trader_stats: stats(830, { bps, sold: true }) });
+  // Only a frame measures how much the dev sold: a read that saw less of the sale never clears it.
+  const sold = { health: { devBps: 200, devSold: true, devBoughtBps: "500", devSoldBps: "300" } };
+  const devRead = (bps: number, soldAny = true) => ({ ...readAt(later), trader_stats: stats(830, { bps, sold: soldAny }) });
   assert.equal(level(idle, undefined, sold), "risk");
-  assert.equal(level(idle, devRead(200), sold), "risk");
-  assert.equal(level(idle, devRead(100), sold), null, "it sold more since, and nobody measured how much");
+  for (const detail of [devRead(200), devRead(100), devRead(450, false)]) assert.equal(level(idle, detail, sold), "risk");
+  assert.equal(level(idle, devRead(1_300), sold), "risk", "a larger holding");
+  const unsold = { health: { devBps: 200, devSold: false } };
+  assert.equal(level(idle, devRead(200, false), unsold), "ok");
+  assert.equal(level(idle, devRead(100), unsold), null, "the dev sold since, and nobody measured how much");
   const sale = { health: { devBps: 0, devSold: true } };
   assert.equal(level({ ...idle, holders: 4 }, undefined, sale), "watch", "an unmeasured sale hides Low, never a warning");
   assert.equal(level(idle, undefined, sale), null);

@@ -95,7 +95,7 @@ function poolBand(usd: number): RiskState | undefined {
   return usd < THIN_POOL_USD.medium ? "watch" : undefined;
 }
 
-type ShareKey = keyof typeof CHECK_BANDS;
+export type ShareKey = keyof typeof CHECK_BANDS;
 
 function holdingBand(key: ShareKey, stat: CoinStat): RiskState {
   const band = CHECK_BANDS[key];
@@ -115,6 +115,16 @@ function devBand(stat: CoinStat): RiskState | undefined {
 
 function shareBand(key: ShareKey, stat: CoinStat): RiskState | undefined {
   return key === "dev" ? devBand(stat) : holdingBand(key, stat);
+}
+
+/** Of two readings of one share, the one that warns more. A sale nobody measured hides Low, so it warns more than Low does. */
+export function worseShare(key: ShareKey, first: CoinStat, second: CoinStat): CoinStat {
+  const rank = (stat: CoinStat): number => {
+    const state = stat.unbanded ? undefined : shareBand(key, stat);
+    return state ? RISK_RANK[state] : 0.5;
+  };
+  const lead = rank(second) - rank(first) || second.value - first.value;
+  return lead > 0 ? second : first;
 }
 
 /**
