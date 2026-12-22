@@ -882,6 +882,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --board-shadow-80: rgba(0, 0, 0, calc(0.8 * var(--c-sh, 1)));
   --board-shadow-85: rgba(0, 0, 0, calc(0.85 * var(--c-sh, 1)));
   --board-tint-10: rgba(var(--c-fg-rgb, 255, 255, 255), 0.1);
+  --board-tint-12: rgba(var(--c-fg-rgb, 255, 255, 255), 0.12);
   --board-tint-14: rgba(var(--c-fg-rgb, 255, 255, 255), 0.14);
   --board-tint-16: rgba(var(--c-fg-rgb, 255, 255, 255), 0.16);
   --board-tint-20: rgba(var(--c-fg-rgb, 255, 255, 255), 0.2);
