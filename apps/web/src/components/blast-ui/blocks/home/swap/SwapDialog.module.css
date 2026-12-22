@@ -7,11 +7,13 @@
   gap: 0.75rem;
   overflow: auto;
   overscroll-behavior: contain;
+  /* The title, both amounts and the settings start on one edge. */
+  --amount-inset: 0.5rem;
 }
 
 [data-blast-ui] .head {
   flex: none;
-  padding: 0 0.5rem 0 0.75rem;
+  padding: 0 0.5rem;
 }
 
 /* Reserve one line for the buy price through direction changes and late price data. */
@@ -41,10 +43,6 @@
   background: var(--k-tile-bg);
 }
 
-[data-blast-ui] .presets {
-  margin-block: 0.5rem 0.25rem;
-}
-
 .receive {
   --amount-max-size: 2.25rem;
 }
@@ -57,7 +55,7 @@
 }
 
 .foot {
-  padding: 12px 8px 0;
+  padding: 1rem 0.5rem 0;
 }
 
 /* Quote, refusal, and validation copy share the same space. */
@@ -157,10 +155,6 @@
   --k-r: 50%;
 }
 
-[data-blast-ui] .dialog .flipRow {
-  block-size: 2.75rem;
-}
-
 .slippage {
   display: flex;
   align-items: center;
@@ -206,22 +200,13 @@
     gap: 0.5rem;
   }
 
-  [data-blast-ui] .dialog :global(.k-x),
-  [data-blast-ui] .dialog :global(.sw-flip) {
+  [data-blast-ui] .dialog :global(.k-x) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     inline-size: 2.75rem;
     block-size: 2.75rem;
-    border-radius: var(--rd-m, 0.5rem);
-  }
-
-  [data-blast-ui] .dialog :global(.k-amt) {
-    display: grid;
-    gap: 0.5rem;
-    padding: 0.75rem;
-    border-radius: var(--rd-m, 0.5rem);
-    background-color: var(--chip);
+    border-radius: var(--rd-m);
   }
 
   [data-blast-ui] .dialog :global(.k-amt-top),
@@ -266,15 +251,6 @@
 
   [data-blast-ui] .dialog :global(.sw-hp) {
     display: none;
-  }
-
-  [data-blast-ui] .dialog .flipRow {
-    display: grid;
-    place-items: center;
-  }
-
-  [data-blast-ui] .dialog :global(.sw-flip) {
-    background: var(--board-fill-high);
   }
 
   [data-blast-ui] .dialog :global(.sw-flip[aria-disabled="true"]) {

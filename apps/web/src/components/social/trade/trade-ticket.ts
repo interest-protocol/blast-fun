@@ -82,6 +82,13 @@ export function selectedSellPreset(amount: TradeAmount, coin: SpendCoin): SellPr
   return SELL_PRESETS.find(([value]) => value !== "max" && atoms !== null && atoms > 0n && atoms === tokenAmountAtoms(sellPresetAmount(value, coin), coin))?.[0] ?? null;
 }
 
+/** The preset a typed amount holds: the one whose own figure it is. For fields that keep text only. */
+export function typedPreset(typed: string, figure: (preset: SellPreset) => string): SellPreset | null {
+  const plain = (text: string) => text.replaceAll(",", "");
+  if (!(Number(plain(typed)) > 0)) return null;
+  return SELL_PRESETS.find(([preset]) => plain(figure(preset)) === plain(typed))?.[0] ?? null;
+}
+
 const isBase = (coinType: string) => coinType === USDC_COIN_TYPE || coinType === SUI_COIN_TYPE;
 export function tradeSide(inType: string, outType: string): SocialTradeSide {
   if (isBase(inType) !== isBase(outType)) return isBase(inType) ? "buy" : "sell";

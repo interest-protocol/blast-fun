@@ -47,7 +47,7 @@ import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.ts
 import { useWalletCoinBalance, type WalletCoinBalance } from "../coins/use-wallet-coin-balance.ts";
 import { useCaptureViewerScope, useSocialViewer } from "../SignInGate.tsx";
 import { sendSponsored, signExactly } from "../sponsored-transaction.ts";
-import { sellPresetAtoms } from "../trade/trade-ticket.ts";
+import { sellPresetAtoms, typedPreset, type SellPreset } from "../trade/trade-ticket.ts";
 import { useWalletSession } from "../WalletSession.tsx";
 
 import { BridgeDirection } from "./BridgeDirection.tsx";
@@ -636,7 +636,7 @@ function BridgeOutStatus({ action, form, id, inFlight, signedIn }: Readonly<{
 
 function BridgeOutSource({ form }: { form: BridgeOutView }) {
   const id = useId();
-  const { sender, amount, amountError, locked, from, input, edit, setAmount, setFrom, balanceLabel, balance, short } = form;
+  const { sender, amount, amountError, locked, from, edit, setAmount, setFrom, balanceLabel, short } = form;
   const amountNote = amountError ?? (short ? `Not enough ${from} to send.` : undefined);
   return (
     <div className={coinStyles.amt}>
@@ -648,6 +648,7 @@ function BridgeOutSource({ form }: { form: BridgeOutView }) {
       <div className={coinStyles.amtRow}>
         <AmountFit value={amount}>
           <TextField
+            line
             aria-describedby={amountNote ? `${id}-note` : undefined}
             aria-invalid={Boolean(amountError) || undefined}
             autoComplete="off"
@@ -675,14 +676,19 @@ function BridgeOutSource({ form }: { form: BridgeOutView }) {
         {!amountError && balanceLabel !== null ? <span>{balanceLabel}</span> : null}
       </div>
       <div className={styles.amountPresets}>
-        {balance.status === "unavailable" && balance.retry ? <Button disabled={locked} onClick={balance.retry} size="sm" variant="ghost">Refresh balance</Button> : (
-          <AmountPresets disabled={locked || balance.status !== "ready" || balance.atoms === ZERO_ATOMS} onPick={(preset) => {
-            if (balance.status === "ready") edit(() => setAmount(decimal(sellPresetAtoms(preset, { atoms: balance.atoms, decimals: input.decimals }).toString(), input.decimals)));
-          }} />
-        )}
+        <BridgeOutPresets form={form} />
       </div>
     </div>
   );
+}
+
+function BridgeOutPresets({ form }: { form: BridgeOutView }) {
+  const { amount, balance, edit, input, locked, setAmount } = form;
+  if (balance.status === "unavailable" && balance.retry) return <Button disabled={locked} onClick={balance.retry} size="sm" variant="ghost">Refresh balance</Button>;
+  if (balance.status !== "ready") return <AmountPresets disabled onPick={() => undefined} />;
+  const { atoms } = balance;
+  const figure = (preset: SellPreset) => decimal(sellPresetAtoms(preset, { atoms, decimals: input.decimals }).toString(), input.decimals);
+  return <AmountPresets disabled={locked || atoms === ZERO_ATOMS} selected={typedPreset(amount, figure)} onPick={(preset) => edit(() => setAmount(figure(preset)))} />;
 }
 
 function BridgeOutDestination({ action, chooseChain, form, wallets }: {
@@ -695,7 +701,7 @@ function BridgeOutDestination({ action, chooseChain, form, wallets }: {
   const { kind, label } = info;
   const [native, usdc] = info.tokens;
   return (
-    <div className={clsx(coinStyles.amt, coinStyles.amtOut)}>
+    <div className={coinStyles.amt}>
       <div className={styles.sourceRow}>
         <ChainChoice side="To" chain={chain} disabled={locked} onChange={(next) => edit(() => chooseChain(next))} />
         {source.current ? (

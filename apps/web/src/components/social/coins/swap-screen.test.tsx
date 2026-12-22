@@ -353,40 +353,33 @@ test("Swap hides TSUI and its known presales from rows and quick choices", () =>
   assert.match(text(html), /\bSUI\b/);
 });
 
-test("the amount box's top line holds the balance chip's height before the balance arrives", () => {
+test("an amount is open on its form, and its top line holds the balance chip's height before the balance arrives", () => {
   const css = readFileSync(new URL("./coins.module.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  // The chip is a 12px line (17.6px) plus 6px of padding: 23.6px. Without this the box grows 6px when the balance lands.
-  assert.match(css, /\.amt\[data-ui-field-variant="amount"\] > \.amtTop \{ min-height: 24px; \}/);
-  // Lines with no chip (the rail's "You get", the Swap board's plain balances) keep their own height.
-  assert.doesNotMatch(css, /^\.amtTop \{[^}]*min-height/m);
+  const rules = [...css.matchAll(/^([^{}@]*\.amt(?![\w-])[^{}]*)\{([^}]*)\}/gm)];
+  assert.ok(rules.length > 0);
+  for (const [, selector, body] of rules) assert.doesNotMatch(body!, /background|box-shadow|border/, selector);
+  // The chip is a 12px line (17.6px) plus 6px of padding: 23.6px. Without this the form grows 6px when the balance lands.
+  assert.match(css, /^\.amtTop \{[^}]*min-height: 24px/m);
+  // The shared line alone shows that it is being typed; a rule here would hide it.
+  assert.doesNotMatch(css, /\.amtRow[^{}]*input[^{}]*\{[^}]*(outline|box-shadow|background)/);
 });
 
-test("on touch the amount keeps its size at rest, quick amounts sit 8px apart and the trade rail's balance chip target clears its neighbours", () => {
+test("on touch the amount keeps its size at rest and every quick amount is a 44px target", () => {
   const css = readFileSync(new URL("./coins.module.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const touch = [...css.matchAll(/@media \(pointer: coarse\) \{([^@]*)\}/g)].map((block) => block[1]).find((block) => block?.includes(".amtRow")) ?? "";
   // The shared touch input rule sets 16px at (0,3,0); the amount outranks it without waiting for focus.
   assert.match(touch, /\[data-blast-ui\] \.amtRow\.amtRow input \{ font-size: max\(16px, var\(--amount-font-size, 34px\)\); \}/);
   assert.doesNotMatch(touch, /\.amtRow input:focus/);
-  // 44px target: 38px less the chip's height above it (inside the 16px padding), 6px below; 6px + 8px clear = the 14px row gap.
-  assert.match(touch, /\.swapDialog \.amt\[data-ui-field-variant="amount"\] \{ row-gap: 14px; \}/);
-  // (0,3,1) outranks the workspace's coarse CopyValue target, (0,2,1), whatever the stylesheet order.
-  assert.match(touch, /\.swapDialog \.amtTop \[data-copy-value\]::after \{ top: min\(0px, calc\(100% - 38px\)\); bottom: -6px; \}/);
+  assert.match(touch, /\.presets \.preset[^{]*\{ min-height: 44px; \}/);
   assert.match(css, /:global\(\.sale-trade-panel\) \.amtRow \{ --amount-max-size: 30px; \}/);
-  assert.match(touch, /\.swapDialog \.presets \{ gap: 8px; \}/);
 });
 
-test("Swap board: the sheet, its boxes, the flip, the presets and the action keep the board's geometry", () => {
+test("Swap board: the sheet, the flip and the action keep the board's geometry", () => {
   const css = readFileSync(new URL("./coins.module.css", import.meta.url), "utf8");
   assert.match(css, /\.sheet\.sheet:has\(> \.swapDialog\) \{\s*--sheet-px: 20px;\s*width: min\(460px, 100%\);\s*padding: 20px var\(--sheet-px\);\s*border-radius: 26px;\s*\}/);
   assert.match(css, /\.swapDialog \.head h2 \{ font-family: var\(--font\); font-size: 22px; font-weight: 650; letter-spacing: -\.02em; line-height: 1\.3; \}/);
   assert.match(css, /\.swapDialog\.screen \{ gap: 16px; \}/);
-  assert.match(css, /\.swapDialog \.tradeBody \{ --trade-gap: 6px; \}/);
-  assert.match(css, /\.swapDialog \.amt \{ padding: 16px; gap: 6px; border-radius: 18px; \}/);
-  assert.match(css, /\.flipSlot \{[^}]*margin: 0 0 2px;/);
   assert.match(css, /\.swapFlip \{[^}]*width: 36px; height: 36px; border-radius: 12px; background: var\(--chip\); color: var\(--muted\);/);
-  assert.match(css, /\.swapDialog \.presets \{ gap: 6px; \}/);
-  assert.match(css, /\.swapPair > \.presets \{ margin-block: 2px 8px; \}/);
-  assert.match(css, /\.swapDialog \.preset \{ height: 36px; border-radius: var\(--r-button\); font-size: 13px; background: var\(--chip\); box-shadow: none; \}/);
   assert.match(css, /\.swapDialog \[data-trade\] \{ --control-height: 54px; border-radius: 15px; font-size: 16px; \}/);
   assert.match(css, /button\.txSum\[data-ui-button\] \{[^}]*color: var\(--muted\); font-size: 13px; font-weight: 500; \}/);
 });

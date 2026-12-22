@@ -24,6 +24,7 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 
 import { AmountPresets } from "../coins/AmountPresets.tsx";
+import { typedPreset } from "../trade/trade-ticket.ts";
 import coinStyles from "../coins/coins.module.css";
 
 import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
@@ -1005,6 +1006,7 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
       <div className={coinStyles.amtRow}>
         <AmountFit value={amount}>
           <TextField
+            line
             aria-describedby={amountNote ? `${id}-amount-note` : undefined}
             aria-invalid={Boolean(amountError) || undefined}
             autoComplete="off"
@@ -1030,6 +1032,7 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
         ) : (
           <AmountPresets
             disabled={busy || balance === undefined || presetField(balance, token, "max") === "0"}
+            selected={balance === undefined ? null : typedPreset(amount, (preset) => presetField(balance, token, preset))}
             onPick={(preset) => { if (balance !== undefined) onAmount(presetField(balance, token, preset)); }}
           />
         )}
@@ -1051,7 +1054,7 @@ function GetPanel({ facts, waiting, refreshing, toIndex, onTo, busy, blastAddres
   const amount = facts?.amount ?? NO_VALUE;
   const value = !facts && waiting ? <SkeletonText>0.0000</SkeletonText> : amount;
   return (
-    <div aria-live="polite" className={clsx(coinStyles.amt, coinStyles.amtOut)}>
+    <div aria-live="polite" className={coinStyles.amt}>
       <div className={coinStyles.amtTop}>
         <span className={coinStyles.lbl}>Estimated on Sui</span>
       </div>

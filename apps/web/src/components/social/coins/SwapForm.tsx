@@ -3,7 +3,7 @@ import type { TradeSettlement } from "../trade/trade-kit.ts";
 import { useTradeSideRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { CoinQuote } from "#web/components/blast-ui/blocks/coin/CoinQuote.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { Presets } from "#web/components/blast-ui/kit/Field.tsx";
+import { FieldBoxInput, Presets } from "#web/components/blast-ui/kit/Field.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { CoinTradeCard, SlippageChoices, TradeBalance, TradeCoin, TradeDock, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
@@ -695,7 +695,7 @@ export function SwapForm(props: SwapFormProps) {
   }
   return (
     <div className={styles.tradeBody} ref={scope}>
-      <SwapPair directional={false} balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} receiveLabel={props.persistent ? "You get" : "Receive"} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels}
+      <SwapPair balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} receiveLabel={props.persistent ? "You get" : "Receive"} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels}
         presets={presets} />
       {footer}
     </div>
@@ -737,6 +737,7 @@ function AmountInput({ id, field, inCoin, inputRef, locked, onField }: Readonly<
   id: string; field: TradeAmount; inCoin: WalletCoinView; inputRef: RefObject<HTMLInputElement | null>; locked: boolean; onField: (next: TradeAmount) => void;
 }>) {
   return <TextField
+    line
     aria-describedby={`${id}-in-usd${(field.mode === "all") ? ` ${id}-mode` : ""}`}
     autoComplete="off"
     data-coin-focus=""
@@ -813,8 +814,8 @@ function swapDirection(input: WalletCoinView, output: WalletCoinView, focus: str
   return { ...sideWords(action), direction: inline && action !== "trade" ? action : null };
 }
 
-function SwapPair({ directional, balancePending, inBalanceShown, outReading, payLabel, flipWord, receiveLabel, id, field, inCoin, outCoin, locked, onField, inputRef, onPick, panels, flip, presets }: Readonly<{
-  directional: boolean; balancePending: boolean; inBalanceShown: boolean; outReading: boolean; payLabel: string; flipWord?: string | null; receiveLabel: string; id: string; field: TradeAmount; inCoin: WalletCoinView; outCoin: WalletCoinView; locked: boolean;
+function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, flipWord, receiveLabel, id, field, inCoin, outCoin, locked, onField, inputRef, onPick, panels, flip, presets }: Readonly<{
+  balancePending: boolean; inBalanceShown: boolean; outReading: boolean; payLabel: string; flipWord?: string | null; receiveLabel: string; id: string; field: TradeAmount; inCoin: WalletCoinView; outCoin: WalletCoinView; locked: boolean;
   onField: (next: TradeAmount) => void; inputRef: RefObject<HTMLInputElement | null>; onPick: (side: "in" | "out") => void;
   panels: ReturnType<typeof swapPanels>; flip: () => void; presets: ReactNode;
 }>) {
@@ -827,7 +828,8 @@ function SwapPair({ directional, balancePending, inBalanceShown, outReading, pay
           </div>
           <div className={styles.amtRow}>
             <AmountFit value={field.typed}>
-              <input
+              <FieldBoxInput
+                line
                 aria-describedby={`${id}-in-usd${(field.mode === "all") ? ` ${id}-mode` : ""}`}
                 autoComplete="off"
                 data-coin-focus=""
@@ -847,17 +849,16 @@ function SwapPair({ directional, balancePending, inBalanceShown, outReading, pay
             <span className={clsx(panels.out.pending && styles.pending)} id={`${id}-in-usd`}><UsdFigure text={panels.inUsd} /></span>
             {/* The selected Max chip shows whole-balance mode; the field names it to screen readers only. */}
             {(field.mode === "all") ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}
-            {directional && presets}
+            {presets}
           </div>
         </div>
-        {!directional && presets}
-        {!directional && <div className={styles.flipSlot}>
+        <div className={styles.flipSlot}>
           <ButtonBase aria-label={flipLabel(flipWord, inCoin.symbol, outCoin.symbol)} className={styles.swapFlip} data-flip="" data-worded={flipWord ? "" : undefined} disabled={locked} onClick={flip} title="Flip">
             <span className={styles.swapFlipIcon} data-flip-icon=""><FlipIcon /></span>
             {flipWord ? <span aria-hidden="true">{flipWord}</span> : null}
           </ButtonBase>
-        </div>}
-        <div aria-live="polite" className={clsx(styles.amt, styles.amtOut)} data-panel="">
+        </div>
+        <div aria-live="polite" className={styles.amt} data-panel="">
           <div className={styles.amtTop}>
             <span className={styles.lbl}>{receiveLabel}</span>
             <BalanceLine pending={outReading} symbol={outCoin.symbol} text={panels.outBalance} />

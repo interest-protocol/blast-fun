@@ -21,6 +21,8 @@ type SegLook = {
   float?: boolean;
   /** Segments padded to their labels, for many short labels in one row (a chart's 1m to 1w intervals). */
   tight?: boolean;
+  /** Words at the end of a form's line, a fill under the picked one only, as `Presets` draws them with `surface="toolbar"`. */
+  plain?: boolean;
   /** `.in-glass`: kept for existing glass layouts. The segment surface is opaque in all contexts. */
   inGlass?: boolean;
   /** Layout only (flex basis, margins). */
@@ -95,6 +97,7 @@ function segClasses({
   fit = false,
   float = false,
   tight = false,
+  plain = false,
   inGlass = false,
   className,
 }: SegLook) {
@@ -105,6 +108,7 @@ function segClasses({
     fit && "fit",
     float && "float",
     tight && styles.tight,
+    plain && styles.plain,
     inGlass && "in-glass",
     className,
   );
@@ -134,6 +138,7 @@ export function Seg<V extends string>({
   fit,
   float,
   tight,
+  plain,
   inGlass,
   className,
   ...props
@@ -147,7 +152,7 @@ export function Seg<V extends string>({
   return (
     <RadioGroup
       {...props}
-      className={segClasses({ size, fit, float, tight, inGlass, className })}
+      className={segClasses({ size, fit, float, tight, plain, inGlass, className })}
       data-i={index}
       data-n={items.length}
       onValueChange={(next) => { if (!items.some((item) => item.value === next && item.disabled)) select(next as V); }}

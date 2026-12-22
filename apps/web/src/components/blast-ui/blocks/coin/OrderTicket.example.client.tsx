@@ -3,9 +3,10 @@
 import { useState, type ReactNode } from "react";
 
 import { Presets } from "#web/components/blast-ui/kit/Field.tsx";
-import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
+import { TradeBalance, TradeCoin, TradePair, TradePanel } from "./CoinTradeCard.tsx";
 import styles from "./order-ticket.module.css";
 import { OrderTicket, type DcaTicket, type LimitTicket } from "./OrderTicket.tsx";
 
@@ -14,14 +15,20 @@ type Story = "limit-buy" | "limit-sell" | "dca" | "signed-out" | "problem" | "si
 const HOUR = String(3_600_000);
 const WEEK = String(7 * 24 * 3_600_000);
 
-/** The pay panel the trade rail passes in, cut down to the kit's own field. */
-function Amount({ label }: Readonly<{ label: string }>) {
-  const [amount, setAmount] = useState("10");
-  return <FieldGroup variant="amount">
-    <label htmlFor="story-order-amount">{label}</label>
-    <TextField id="story-order-amount" value={amount} inputMode="decimal" autoComplete="off" {...decimalFieldProps(setAmount)} />
-    <Presets surface="toolbar" aria-label="Amount presets" options={[{ value: "25", label: "25%" }, { value: "50", label: "50%" }, { value: "100", label: "Max" }]} onPick={() => setAmount("10")} />
-  </FieldGroup>;
+const SUI = { key: "0x2::sui::SUI", symbol: "SUI", iconUrl: null, round: true };
+const JOEY = { key: "joey", symbol: "JOEY", iconUrl: null, round: true };
+const SHARES = [["25", "25%"], ["50", "50%"], ["75", "75%"], ["100", "Max"]].map(([value, label]) => ({ value: value!, label: label! }));
+
+/** The pay panel the trade rail passes in. */
+function Amount({ label, sell }: Readonly<{ label: string; sell: boolean }>) {
+  const [amount, setAmount] = useState(sell ? "1,200,000" : "10");
+  return <TradePair>
+    <TradePanel kind="pay" label={label} labelFor="story-order-amount" value={amount}
+      balance={<TradeBalance figure={sell ? "2.4M" : "140.1"} unit={sell ? "JOEY" : "SUI"} />}
+      amount={<TextField line id="story-order-amount" value={amount} inputMode="decimal" autoComplete="off" {...decimalFieldProps(setAmount)} />}
+      coin={<TradeCoin coin={sell ? JOEY : SUI} />} usd="≈ $32.00"
+      presets={<Presets surface="toolbar" aria-label="Amount presets" options={SHARES} onPick={() => undefined} />} />
+  </TradePair>;
 }
 
 function useLimit(sell: boolean): LimitTicket {
@@ -69,7 +76,7 @@ const SENTENCES = {
 
 const VERBS = { limit: "Place limit buy", sell: "Place limit sell", dca: "Start DCA" };
 const LABELS = { limit: "You pay", sell: "You sell", dca: "Total to spend" };
-const GETS = { limit: "≈ 970K JOEY at your target", sell: "≈ 19.6 SUI at your target", dca: null };
+const GETS = { limit: "≈ 970K", sell: "≈ 19.6", dca: null };
 
 function action(story: Story, kind: keyof typeof VERBS) {
   return {
@@ -92,8 +99,8 @@ export function OrderTicketExample({ story }: Readonly<{ story: Story }>) {
   const gets = GETS[kind];
   return <OrderTicket
     id="story"
-    amount={<Amount label={LABELS[kind]} />}
-    receive={gets && <p className="num">{gets}</p>}
+    amount={<Amount label={LABELS[kind]} sell={kind === "sell"} />}
+    receive={gets && <TradePanel kind="receive" label="You get at your target" balance={null} value={gets} coin={<TradeCoin coin={kind === "sell" ? SUI : JOEY} />} />}
     limit={kind === "dca" ? null : limit}
     dca={kind === "dca" ? dca : null}
     sentence={SENTENCES[kind]}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 
 import { startPrivy, usePrivySession, usePrivySourceWallets, type PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 import { usePreparePrivyWalletPicker } from "#web/components/auth/privy-wallet-picker.ts";
@@ -9,11 +9,10 @@ import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
 
 import { useBalancesContext } from "../coins/balances.tsx";
 
-import { MAYAN_BRIDGE_OUT_DEV_ORIGIN } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
 
 import { CHAINS, displayAmount } from "./bridge-model.ts";
 import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
-import { useBridgeOutEnabled } from "./bridge-context.tsx";
+import { useBridgeReverse } from "./bridge-context.tsx";
 import { alignEvmChain, evmChainId, explorerLink, readEvmChain, wrongEvmChain, type BridgeRow, type Eip1193, type EvmWallet, type SolanaWallet } from "./bridge-sdk.ts";
 import { BridgeForm, type BridgeWallets } from "./BridgeForm.tsx";
 import { BridgeOutForm } from "./BridgeOutForm.tsx";
@@ -174,8 +173,9 @@ function useSourceChoice<W extends Readonly<{ disconnect(): void | Promise<void>
  */
 export default function BridgeCard(props: BridgeCardProps) {
   const { source, failed } = useBridgeStartup();
+  const reverse = useBridgeReverse(props.reverseEnabled);
   // `BridgeScreen`'s boundary says the card could not load and offers a retry, which starts Privy again.
-  if (!source) return failed ? <BridgeStartupFailure /> : <BridgeLoading />;
+  if (!source) return failed ? <BridgeStartupFailure /> : <BridgeLoading reverse={reverse} />;
   return <BridgeReady {...props} source={source} />;
 }
 
@@ -196,10 +196,6 @@ function BridgeStartupFailure(): never {
   throw new Error("Privy did not start for Bridge to Sui.");
 }
 
-const subscribeOrigin = () => () => undefined;
-const noReverse = () => false;
-const devOrigin = () => window.location.origin === MAYAN_BRIDGE_OUT_DEV_ORIGIN;
-
 function BridgeReady(props: BridgeCardProps & Readonly<{ source: PrivySourceWallets }>) {
   const { form, outgoing, reverse, onFlip } = useBridgeCard(props);
   return outgoing && reverse
@@ -219,9 +215,7 @@ export function useBridgeCard({ blastAddress, signedIn, onSignIn, reverseEnabled
   const sdk = useMemo(() => mayanSdk(), []);
   const [outgoing, setOutgoing] = useState(false);
   const [chain, chooseChain] = useState<BridgeChain>(BRIDGE_CHAINS[0]);
-  const dev = useSyncExternalStore(subscribeOrigin, devOrigin, noReverse);
-  const configured = useBridgeOutEnabled();
-  const reverse = (configured && dev) || reverseEnabled === true;
+  const reverse = useBridgeReverse(reverseEnabled);
   const restoreFlipFocus = useRef(false);
   const flipRef = useCallback((button: HTMLButtonElement | null) => {
     if (!button || !restoreFlipFocus.current) return;

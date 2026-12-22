@@ -1,4 +1,4 @@
-import { sellPresetAtoms, type SellPreset } from "#web/components/social/trade/trade-ticket.ts";
+import { sellPresetAtoms, typedPreset, type SellPreset } from "#web/components/social/trade/trade-ticket.ts";
 import { amtExact } from "@blast/core/web/exact-amount.ts";
 import { parseFormattedAtomic } from "./amount.ts";
 import type { QuoteAsset } from "./quote-asset.ts";
@@ -19,5 +19,11 @@ export function compactTradeText(text: string, asset: Readonly<{ symbol: string;
 export function tradePresetAmount(preset: SellPreset, balance: bigint, decimals: number): string {
   const coin = { atoms: balance, decimals };
   return atomsGrouped(sellPresetAtoms(preset, coin), decimals);
+}
+
+/** The share of the balance a typed amount is, if it is one of the presets. */
+export function pickedTradePreset(typed: string, balance: bigint | null, decimals: number | null): SellPreset | undefined {
+  if (balance === null || decimals === null) return undefined;
+  return typedPreset(typed, (preset) => tradePresetAmount(preset, balance, decimals)) ?? undefined;
 }
 

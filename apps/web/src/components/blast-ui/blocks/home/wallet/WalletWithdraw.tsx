@@ -224,7 +224,15 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         label="Send"
         {...decimalFieldProps(view.onAmount, { locked: held })}
         readOnly={held}
-        sub={<><span>{view.usd}</span>{from ? <CopyAddress className={uiSlots.number} copyLabel="Copy the sending wallet address" inline label="From" name={from.name} value={from.address} /> : null}</>}
+        // What they set, not what they are: a share of the coin you hold.
+        sub={<><span>{view.usd}</span><Presets
+          aria-label="Send a share of your balance"
+          disabled={held}
+          onPick={(value) => view.onPreset(Number(value) as WithdrawPreset)}
+          options={PRESETS}
+          surface="toolbar"
+          value={view.preset === null ? undefined : (String(view.preset) as `${WithdrawPreset}`)}
+        /></>}
         top={<span className="num ws-bl">{view.available}<BoardAction surface="walletLink" aria-disabled={held || undefined} onClick={view.onMax}>Max</BoardAction></span>}
         trailing={
           <KitButton aria-disabled={held || undefined} aria-label={`${view.mark.symbol}. Change coin`} className={kitSlots.walletCoin} onClick={view.onChange}>
@@ -235,14 +243,7 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         }
         value={view.amount}
       />
-      {/* What they set, not what they are: a share of the coin you hold. */}
-      <Presets
-        aria-label="Send a share of your balance"
-        disabled={held}
-        onPick={(value) => view.onPreset(Number(value) as WithdrawPreset)}
-        options={PRESETS}
-        value={view.preset === null ? undefined : (String(view.preset) as `${WithdrawPreset}`)}
-      />
+      {from ? <CopyAddress className={clsx(uiSlots.number, styles.from)} copyLabel="Copy the sending wallet address" inline label="From" name={from.name} value={from.address} /> : null}
       <FieldBox className={kitSlots.walletRecipient} element="div">
         <FieldBoxInput
           aria-describedby={WITHDRAW_FIELD.line}

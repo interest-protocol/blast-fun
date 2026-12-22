@@ -18,7 +18,7 @@ import { useLaunchpadSigners } from "../../transaction/LaunchpadSignerProvider.t
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
 import { parseTradeAmount } from "../amount.ts";
 import { useCoinTradeWallet } from "../CoinTradeSignerProvider.tsx";
-import { tradePresetAmount } from "../trade-display.ts";
+import { pickedTradePreset, tradePresetAmount } from "../trade-display.ts";
 import {
   capText,
   dcaProblem,
@@ -329,11 +329,12 @@ function OrderAmount({ id, label, form, decimals, symbol, unit, locked, usdEach 
   return <TradePair>
     <TradePanel kind="pay" label={label} labelFor={`${id}-order-amount`} value={amount}
       balance={balance === null ? null : <TradeBalance figure={compactFigure(String(balance), decimals) ?? "0"} unit={symbol} />}
-      amount={<TextField id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
+      amount={<TextField line id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
         disabled={locked} {...decimalFieldProps(setAmount)} />}
       coin={unit}
       usd={dollarLine(amount, usdEach)}
       presets={<Presets surface="toolbar" aria-label="Amount presets" options={SELL_PRESETS.map(([value, label]) => ({ value, label }))} disabled={!spendable || locked}
+        value={pickedTradePreset(amount, spendable, decimals)}
         onPick={(preset) => spendable !== null && setAmount(tradePresetAmount(preset, spendable, decimals))} />} />
   </TradePair>;
 }

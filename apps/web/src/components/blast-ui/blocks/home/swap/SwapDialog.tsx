@@ -231,25 +231,24 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
         {...decimalFieldProps(on.onAmount, { locked: view.locked })}
         readOnly={view.locked}
         ref={payRef}
-        sub={<Dollars usd={pay.usd} />}
+        sub={<>
+          <Dollars usd={pay.usd} />
+          <Presets
+            aria-label="Spend a share of your balance"
+            disabled={view.locked}
+            onPick={on.onPreset}
+            options={view.presets.map((preset) => ({ value: preset, label: preset }))}
+            surface="toolbar"
+            value={view.preset ?? ""}
+          />
+        </>}
         top={<PayBalance pay={pay} />}
         trailing={(
           <CoinButton coin={pay.coin} off={view.locked} label={`Pay with ${pay.coin.symbol}. Change coin`} onClick={() => on.onPick("pay")} />
         )}
         value={pay.amount}
       />
-      <Presets
-        aria-label="Spend a share of your balance"
-        className={styles.presets}
-        disabled={view.locked}
-        onPick={on.onPreset}
-        options={view.presets.map((preset) => ({ value: preset, label: preset }))}
-        value={view.preset ?? ""}
-      />
-
-      <div className={clsx("sw-flipw", styles.flipRow)}>
-        <FlipButton label="Swap sell and receive coins" off={flip.off} onFlip={on.onFlip} />
-      </div>
+      <FlipButton label="Swap sell and receive coins" off={flip.off} onFlip={on.onFlip} />
       <AmountOutput
         className={clsx(kitSlots.swapReceive, styles.receive)}
         fit

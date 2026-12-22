@@ -18,7 +18,7 @@ import clsx from "clsx";
 import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
-import { compactTradeText, tradePresetAmount } from "./trade-display.ts";
+import { compactTradeText, pickedTradePreset, tradePresetAmount } from "./trade-display.ts";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -423,6 +423,7 @@ function CurvePay<Input extends TradeInput>({ id, amount, amountAsset, state, co
   return <TradePanel kind="pay" label={amount.buying ? "You pay" : "You sell"} labelFor={`${id}-amount`} value={state.input.amount}
     balance={<AmountHelp id={`${id}-help`} amount={amount} asset={amountAsset} />}
     amount={<TextField
+      line
       id={`${id}-amount`}
       value={state.input.amount}
       placeholder="0"
@@ -610,6 +611,7 @@ function TradeAmountPresets<Input extends TradeInput>({ ready, amount, state, co
   controller: ActionController<Input>;
 }>) {
   return <Presets surface="toolbar" aria-label="Amount presets" options={amountOptions}
+    value={pickedTradePreset(state.input.amount, amount.balance, amount.decimals)}
     disabled={!ready || !amount.editable || amount.balance === null} onPick={(preset) => {
     if (amount.balance === null || amount.decimals === null) return;
     controller.edit({ ...state.input, amount: tradePresetAmount(preset, amount.balance, amount.decimals) });
