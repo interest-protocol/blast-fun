@@ -67,7 +67,9 @@ test("Cetus distinguishes unsupported quotes from failed or malformed chain read
   const node = client();
   mock.method(node.core, "getDynamicField", async () => { throw new Error("RPC unavailable"); });
   assert.equal(await readCreateCetusTiers(node, identity), null);
-  assert.deepEqual(await readCreateCetusTiers(node, { ...identity, venues: {} }), {});
+  // A deployment without Cetus lists each quote with no tier: an answer with no quote at all means the adapter is too old.
+  const absent = Object.values((await readCreateCetusTiers(node, { ...identity, venues: {} }))!);
+  assert.ok(absent.length > 0 && absent.every((tiers) => tiers.length === 0));
   mock.method(node.core, "getDynamicField", async () => ({ dynamicField: { value: { type: "u32", bcs: bcs.u32().serialize(200).toBytes() } } }));
   assert.equal(await readCreateCetusTiers(node, identity), null);
   for (const malformed of [

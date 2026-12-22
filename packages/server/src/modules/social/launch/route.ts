@@ -266,11 +266,11 @@ function storedDraftOf(row: LaunchDraftRow, rules: LaunchRules): LaunchDraft {
  * names no venue. It keeps its pool fee where Bluefin has it, else takes the
  * highest (as the page does for an editable draft).
  *
- * Closed means no quote is listed at all, as `readCetusTiers` answers for an
- * adapter older than Cetus requires. Bytes built on that adapter abort for
- * good, which is what lets `savedPlan` and `creationSpent` drop them. A quote
- * Cetus alone does not take keeps an empty list and may return, so it moves
- * nothing, and neither do tiers that could not be read (`null`).
+ * Closed means no quote is listed at all, which `readCetusTiers` answers only
+ * for an adapter older than Cetus requires. Bytes built on that adapter abort
+ * for good, which is what lets `savedPlan` replace them. A quote Cetus alone
+ * does not take keeps an empty list and may return, so it moves nothing, and
+ * neither do tiers that could not be read (`null`).
  */
 function launchableVenue(draft: LaunchDraft, rules: LaunchRules): LaunchDraft {
   if (draft.venue !== "cetus" || rules.cetus_tiers === null || Object.keys(rules.cetus_tiers).length > 0) return draft;
@@ -739,7 +739,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     // An amount the rules refuse is stored and answered with its issue, the
     // way every other save is; publishing is what refuses to build on it.
     const creation = stored.publication.steps.create_launch ?? null;
-    const status = creation ? await creationSpent(context, stored, creation, hasLeftVenue(stored, rulesNow)) : null;
+    const status = creation ? await creationSpent(context, stored, creation) : null;
     if (creation && !status) return null;
     const changed = await context.transaction(
       (social) => changeLaunchFirstBuy(social, context.account!.account_id, stored.draftId, version, draft.first_buy, creation, stored.creationStamp,
@@ -781,17 +781,16 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    *
    * A draft with an X fee assignment or post-quantum publication needs the
    * creation digest for on-chain verification. Keep it until the node proves
-   * the transaction cannot succeed, or its venue has closed (`venueLeft`,
-   * `launchableVenue`), where it can only abort.
+   * the transaction cannot succeed.
    *
    * Answers how the spent plan stands, for its superseded record: `failed`
    * cannot land, `pending` (a wallet-fee plan) still may. Null when it is not
    * spent and must stay.
    */
-  async function creationSpent(context: Context, stored: LaunchDraftRow, creation: LaunchStepPlan, venueLeft: boolean): Promise<"failed" | "pending" | null> {
+  async function creationSpent(context: Context, stored: LaunchDraftRow, creation: LaunchStepPlan): Promise<"failed" | "pending" | null> {
     const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
     const publication = stored.publication!;
-    const needsDigest = !venueLeft && (stored.creatorX !== null || publication.postQuantum !== undefined);
+    const needsDigest = stored.creatorX !== null || publication.postQuantum !== undefined;
     const status = await dependencies.publicationStatus(creation, publication.creator, accountKey, !needsDigest);
     if (status === "failed") return "failed";
     return !needsDigest && status === "pending" && publication.fee === "wallet" ? "pending" : null;

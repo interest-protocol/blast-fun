@@ -2687,7 +2687,7 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
     // A plan built without quotes is never the answer to a routed request: once it cannot be revoked, the request is refused.
     balances[balanceKey(KAI.wallet, usdc)] = 100_000_000n;
     // Nor when another tab stores it while the routed one is being built.
-    let unrouted: LaunchPublishPlan | null = null;
+    let unrouted!: LaunchPublishPlan;
     otherTab = async () => { unrouted = await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin })); };
     const beaten = await refusal(await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId() }), 400, "invalid_request");
     assert.deepEqual([beaten.field, beaten.reason], ["first_buy_quote_id", "plan_already_built"]);
@@ -3503,19 +3503,18 @@ test("a coin published for Cetus launches on Bluefin while Cetus is closed, and 
     cetus = RULES.cetus_tiers;
     assert.deepEqual(await pool(stuck.id), ["bluefin", 10_000]);
 
-    // A post-quantum launch is verified by its creation digest, and moves all the same, with a smaller first buy too.
-    const postQuantum = async (tag: number) => {
-      const draft = await published(tag);
-      await admin.query(`UPDATE social_launch_drafts SET publication = publication || jsonb_build_object('postQuantum', $2::jsonb) WHERE draft_id = $1`,
-        [draft.id, JSON.stringify({ worker: MIRA.wallet, fee_mist: "10000000", handoff: { digest: freshDigest() } })]);
-      cetus = {};
-      return draft;
-    };
-    const verified = await postQuantum(0x2a2);
-    assert.deepEqual(venueOf(await publish(verified.id, verified.version, "create_launch")), ["bluefin"]);
-    const lowered = await postQuantum(0x2a6);
-    const { version: loweredVersion } = await save(lowered.id, lowered.version, { venue: "cetus", first_buy: 1 });
-    assert.deepEqual(venueOf(await publish(lowered.id, loweredVersion, "create_launch")), ["bluefin"]);
+    // A page opened before Cetus closed can lower the first buy too.
+    const lowered = await published(0x2a6);
+    cetus = {};
+    const { version } = await save(lowered.id, lowered.version, { venue: "cetus", first_buy: 1 });
+    assert.deepEqual(venueOf(await publish(lowered.id, version, "create_launch")), ["bluefin"]);
+
+    // A post-quantum launch is verified by its creation digest, and moves all the same.
+    const postQuantum = await published(0x2a2);
+    await admin.query(`UPDATE social_launch_drafts SET publication = publication || jsonb_build_object('postQuantum', $2::jsonb) WHERE draft_id = $1`,
+      [postQuantum.id, JSON.stringify({ worker: MIRA.wallet, fee_mist: "10000000", handoff: { digest: freshDigest() } })]);
+    cetus = {};
+    assert.deepEqual(venueOf(await publish(postQuantum.id, postQuantum.version, "create_launch")), ["bluefin"]);
 
     // Bytes the sponsor may still submit are kept; once revoked they are replaced. Bytes that landed are never replaced.
     const sponsored = await published(0x2a3, "sponsored");

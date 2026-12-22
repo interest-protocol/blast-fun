@@ -35,7 +35,8 @@ async function linkedCetusVersion(client: ClientWithCoreApi, adapterPackageId: s
 
 /**
  * Read the deployed venue's registered fees AND its per-quote reservation
- * permissions. No tier at all while Cetus requires a newer package than the
+ * permissions, each quote with the tiers it can use (none for a deployment
+ * without Cetus). No quote at all while Cetus requires a newer package than the
  * deployed adapter is linked to: every Cetus call would abort
  * (`config::checked_package_version`, as from v16 on 2026-12-11). An adapter
  * upgrade the deployment names brings the tiers back by itself.
@@ -46,7 +47,7 @@ export function readCreateCetusTiers(client: ClientWithCoreApi, identity: Presal
 
 async function readCetusTiers(client: ClientWithCoreApi, identity: PresaleRuntimeIdentity, quotes: readonly CreateQuote[]): Promise<CreateCetusTiers> {
   const cetus = identity.venues.cetus;
-  if (!cetus) return {};
+  if (!cetus) return Object.fromEntries(quotes.map(({ quote_type }) => [quote_type, []]));
   const signal = AbortSignal.timeout(5_000);
   const [{ object: config }, { object: manager }, adapterVersion] = await settledAll([
     client.core.getObject({ objectId: cetus.globalConfig.objectId, include: { content: true }, signal }),
