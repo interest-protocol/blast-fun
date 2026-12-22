@@ -26,3 +26,16 @@
   max-height: calc(100% - var(--blast-space-4) * 2);
   overscroll-behavior: contain;
 }
+
+/* A menu's sheet sits on the viewport's bottom edge; the menu's own anchor box draws nothing. */
+.menuPlace { display: contents; }
+.menuPlace > .menuSheet.menuSheet {
+  position: fixed;
+  gap: .125rem;
+  max-height: min(var(--sheet-hold, 100dvh), 100dvh - 3.5rem);
+}
+.menuPlace > .menuSheet.menuSheet[data-starting-style] { transform: translateY(calc(100% + 1rem)); }
+@media (prefers-reduced-motion: reduce) {
+  .menuPlace > .menuSheet.menuSheet[data-starting-style] { transform: none; opacity: 0; }
+}
+.menuSheet > * { flex-shrink: 0; }

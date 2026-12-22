@@ -7,29 +7,35 @@ export async function checkModalFocus(page, id) {
     const trigger = page.locator('[data-header-profile]');
     assert.equal(await trigger.evaluate(el => getComputedStyle(el).animationPlayState), 'paused');
     assert.equal(await menu.evaluate(el => getComputedStyle(el).animationPlayState), 'running');
-    assert.match(await page.locator('.m-pm-scrim').evaluate(el => getComputedStyle(el).backdropFilter), /saturate/);
-    const face = trigger.locator(':scope > span').first();
-    assert.equal(await face.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
-    const accent = await face.evaluate(el => getComputedStyle(el).outlineColor);
-    const icons = await menu.locator('[role="menuitem"] > svg').evaluateAll(nodes => nodes.map(el => getComputedStyle(el).color));
-    assert.deepEqual(icons, Array(await menu.getByRole('menuitem').count()).fill(accent), 'Each phone menu icon should match the Profile ring');
-    const onTop = await trigger.evaluate(el => {
-      const { x, y, width, height } = el.getBoundingClientRect();
-      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    assert.match(await page.locator('.k-scrim').evaluate(el => getComputedStyle(el).backdropFilter), /saturate/);
+    const icons = await menu.locator('.m-pm-i > svg').evaluateAll(nodes => nodes.map(el => getComputedStyle(el).color));
+    assert.equal(new Set(icons).size, 1, 'Every menu icon shares the accent');
+    const sheet = await menu.evaluate(el => {
+      const { left, right, bottom } = el.getBoundingClientRect();
+      return { left, right: innerWidth - right, bottom: innerHeight - bottom, scrolls: el.scrollHeight > el.clientHeight };
     });
-    assert.ok(onTop, 'The backdrop covers the active Profile tab');
+    assert.deepEqual(sheet, { left: 8, right: 8, bottom: 8, scrolls: false }, 'Profile is a sheet across the bottom that fits without scrolling');
     const home = page.locator('[data-shell-tabbar] [aria-label="Home"]');
-    assert.equal(await home.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
-    const launch = page.locator('[data-shell-tabbar] [data-header-launch]');
-    assert.deepEqual(await launch.evaluate(el => {
-      const { filter, opacity } = getComputedStyle(el);
-      return [filter, opacity];
-    }), ['none', '1'], 'Opening Profile should keep the bar in full color');
+    const covered = await home.evaluate(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return !el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    });
+    assert.ok(covered, 'The sheet covers the tab bar');
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'detached' });
-    assert.equal(await face.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
-    assert.equal(await home.evaluate(el => getComputedStyle(el).pointerEvents), 'auto');
+    await page.locator('[data-header-profile]:focus').waitFor();
     assert.equal(await page.locator('[data-modal-background]').count(), 0);
+  }
+  if (id === 'phone-profile-menu-full') {
+    const menu = page.getByRole('menu', { name: 'Profile menu' });
+    const wallets = menu.getByRole('menuitem', { name: /^Wallets/ });
+    await wallets.waitFor();
+    const fits = await menu.evaluate(el => el.scrollHeight <= el.clientHeight && [...el.querySelectorAll('.t')].every(name => name.scrollWidth <= name.clientWidth));
+    assert.ok(fits, 'Every row shows whole without scrolling');
+    const before = (await wallets.boundingBox()).y;
+    await wallets.click();
+    await menu.getByRole('menuitem', { name: /^Copy .+ address$/ }).first().waitFor();
+    assert.ok(Math.abs((await wallets.boundingBox()).y - before) < 1, 'Opening Wallets leaves its row where it was tapped');
   }
   if (id === 'sheet-stack') {
     await page.getByLabel('Filter activity').click();

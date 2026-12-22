@@ -731,9 +731,6 @@ html :where([data-blast-ui]) input:where([data-kit], [data-kit] *){font:inherit}
 @media (hover:hover) and (pointer:fine){[data-blast-ui] .mn-lanes>.k-chip[aria-checked="false"]:not(:disabled,[aria-disabled="true"]):hover{background-color:rgba(var(--c-fg-rgb,255,255,255),.08);color:var(--c-ink-3,#B4B4BB)}}
 [data-blast-ui] .mn-lanes>.k-chip[aria-checked]:not(:disabled,[aria-disabled="true"]):is(:active,[data-touch-pressed]){background-color:rgba(var(--c-fg-rgb,255,255,255),.14);transform:none;opacity:1;transition:none}
 @media (max-width:359px){[data-blast-ui] .m-sub>.mn-lanes>.k-chip{grid-template-columns:auto auto;justify-content:center;column-gap:4px;padding:0}}
-[data-blast-ui] .m-pm-scrim{position:absolute;z-index:44;inset:0;border:0;padding:0;background:rgba(0,0,0,calc(.3*var(--c-scrim,1)));cursor:default;animation:k-fade-in .18s cubic-bezier(.23,1,.32,1) both}
-@media (prefers-reduced-motion:reduce){[data-blast-ui] .m-pm-scrim{animation-duration:.12s}}
-[data-blast-ui] .m-pm{position:absolute;z-index:45;right:12px;bottom:80px;width:236px;padding:4px;border-radius:var(--rd-f);display:flex;flex-direction:column;gap:2px;transform-origin:100% 100%;animation:m-pm-in .18s cubic-bezier(.23,1,.32,1)}
 [data-blast-ui] .m-pm-i{display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;border:0;border-radius:calc(var(--rd-f) - 4px);background:transparent;font:inherit;font-size:16px;font-weight:600;color:var(--c-ink,#F5F5F7);text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 [data-blast-ui] .m-pm-i>svg{flex:0 0 auto;color:var(--c-ink-3,#B4B4BB)}
 [data-blast-ui] .m-pm-i>.t{flex:1 1 auto;text-align:left}
@@ -752,8 +749,6 @@ html :where([data-blast-ui]) input:where([data-kit], [data-kit] *){font:inherit}
 [data-blast-ui] button:where([data-kit], [data-kit] *).mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-align:left;cursor:pointer}
 [data-blast-ui] .acc-face{width:100%;height:100%;border-radius:inherit;display:block;object-fit:cover}
 [data-blast-ui] .m-pf[aria-expanded="true"]{color:var(--c-ink,#F5F5F7)!important}
-@keyframes m-pm-in{from{opacity:0;transform:scale(.94) translateY(6px)}}
-@media (prefers-reduced-motion:reduce){[data-blast-ui] .m-pm{animation:none}}
 [data-blast-ui] .hf{overflow:visible}
 [data-blast-ui] .hf path{transform-box:fill-box;transform-origin:50% 100%;animation:hf-o 1.1s ease-in-out infinite alternate}
 [data-blast-ui] .hf .hf-m{animation-name:hf-m;animation-duration:.9s;animation-delay:-.35s}

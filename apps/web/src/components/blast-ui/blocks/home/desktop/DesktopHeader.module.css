@@ -132,6 +132,8 @@
   color: var(--ink);
 }
 .wallets [data-ui-label] > :first-child { flex: none; }
+/* In the phone's Profile sheet the icon matches the rows around it. */
+[data-blast-ui] .wallets .sheetMark.sheetMark { inline-size: 1.25rem; block-size: 1.25rem; color: var(--pink-accent); }
 .current > svg { inline-size: 1rem; block-size: 1rem; }
 .current {
   display: flex;
