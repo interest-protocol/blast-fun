@@ -29,6 +29,9 @@ const { createRoot } = await import("react-dom/client");
 const { LaunchpadSignerSourceProvider } = await import("../transaction/LaunchpadSignerProvider");
 const { CurveTradeProvider, useCurveTrade } = await import("./CurveTradeProvider");
 const { BALANCE_STALE_MS } = await import("./curve-trade-provider-model");
+const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { invalidateAfter } = await import("#web/lib/query/invalidate.ts");
+const { BalancesProvider } = await import("#web/components/social/coins/balances.tsx");
 
 const realNow = Date.now;
 let skew = 0;
@@ -46,21 +49,26 @@ function Probe() {
   );
 }
 
+type Controllers = NonNullable<Parameters<typeof CurveTradeProvider>[0]["controllers"]>;
+
 function latch() {
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = () => resolve(); });
   return { held, release };
 }
 
-async function mount() {
+async function mount(controllers?: Controllers) {
+  const queries = createTestQueryClient();
   const fixture = createTradeFixtureChain();
   const base = fixtureWalletSigner();
   /* `answer` is captured when the read is SENT, so a held read returns what the chain said then. */
-  const state = { value: 100n, hold: null as null | ReturnType<typeof latch>, answered: 0 };
+  const state = { value: 100n, hold: null as null | ReturnType<typeof latch>, answered: 0, calls: 0 };
   const core = new Proxy(fixture.client.core, { get(target, key, receiver) {
     const value = Reflect.get(target, key, receiver) as unknown;
-    if (key !== "getBalance") return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+    if (typeof value !== "function") return value;
+    if (key !== "getBalance") return (...args: unknown[]) => { state.calls += 1; return (value as (...a: unknown[]) => unknown).apply(target, args); };
     return async () => {
+      state.calls += 1;
       const answer = state.value;
       const hold = state.hold;
       if (hold) await hold.held;
@@ -74,11 +82,12 @@ async function mount() {
   const container = dom.document.createElement("div");
   dom.document.body.appendChild(container);
   const root = createRoot(container);
-  const tree = () => (
+  const shell = { version: 0, changed: () => void invalidateAfter(queries, { kind: "balances" }) };
+  const tree = () => withQueryClient(queries, <BalancesProvider value={shell}>
     <LaunchpadSignerSourceProvider source={source as never}>
-      <CurveTradeProvider chain={{ client: client as never, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" }} launchId={TRADE_LAUNCH_ID} report={() => {}}><Probe /></CurveTradeProvider>
+      <CurveTradeProvider chain={{ client: client as never, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" }} launchId={TRADE_LAUNCH_ID} report={() => {}} controllers={controllers}><Probe /></CurveTradeProvider>
     </LaunchpadSignerSourceProvider>
-  );
+  </BalancesProvider>);
   await act(async () => root.render(tree()));
   const out = () => container.querySelector("output")!;
   const refreshButton = () => container.querySelector<HTMLButtonElement>('button[data-role="refresh"]')!;
@@ -92,7 +101,7 @@ async function mount() {
       await waitFor(() => state.answered >= target, "the late re-read finishes", 4_000);
     });
   };
-  return { state, out, shows, finish, refreshButton, signer, base, rerender: () => act(async () => root.render(tree())), unmount: () => act(() => root.unmount()) };
+  return { queries, state, out, shows, finish, refreshButton, signer, base, rerender: () => act(async () => root.render(tree())), unmount: () => act(() => root.unmount()) };
 }
 
 test("a re-read sent before a trade does not undo the spend when it lands after", async () => {
@@ -109,6 +118,30 @@ test("a re-read sent before a trade does not undo the spend when it lands after"
   await page.shows("50");
   await page.finish(held);
   assert.equal(page.out().dataset.quote, "50", "a re-read sent before the trade overwrote the spend and showed the old balance");
+  await page.unmount();
+});
+
+test("the trader's own change blanks the balance and reads it once, whether this rail or another screen made it", async () => {
+  let settle: (keys: readonly string[], checkpoint: null) => void = () => {};
+  const still = { phase: "editing", input: { launchId: TRADE_LAUNCH_ID, direction: "buy", amount: "", slippageBps: 100n }, attempt: 0, notice: null };
+  const idle = { getState: () => still, subscribe: () => () => {}, onInvalidate: () => () => {} };
+  const page = await mount({ buy: { ...idle, onInvalidate: (listener: typeof settle) => { settle = listener; return () => {}; } }, sell: idle } as never);
+  const oneRead = page.state.calls;
+  const afterChange = async (change: () => void, atoms: bigint) => {
+    const before = page.state.calls;
+    const held = latch();
+    page.state.hold = held;
+    page.state.value = atoms;
+    await act(async () => { change(); await waitFor(() => page.out().dataset.pending === "true", "the old balance goes", 4_000); });
+    assert.equal(page.out().dataset.quote, "unknown");
+    page.state.hold = null;
+    await page.finish(held);
+    await page.shows(String(atoms));
+    return page.state.calls - before;
+  };
+  // As many calls to the node as opening the rail made: a trade is announced twice, by the rail and then by the shell.
+  assert.equal(await afterChange(() => settle([], null), 50n), oneRead, "a trade on this rail");
+  assert.equal(await afterChange(() => void invalidateAfter(page.queries, { kind: "balances" }), 80n), oneRead, "a deposit, or a swap in the drawer");
   await page.unmount();
 });
 

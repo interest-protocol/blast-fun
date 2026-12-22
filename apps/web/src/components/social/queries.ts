@@ -10,6 +10,7 @@ import type { ErrorDiagnostic } from "#web/lib/errors.ts";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, keptThroughOutage, retryOnce, unwrapApiResult } from "#web/lib/query/client.ts";
+import { readPastOwnChange } from "#web/lib/query/invalidate.ts";
 import { queryKeys, sortedIds } from "#web/lib/query/keys.ts";
 import {
   PRESALE_COMMIT_FIELDS_HEADER,
@@ -161,7 +162,7 @@ export function walletPnlQuery(getAccessToken: Token, address: string) {
 export function portfolioPositionQuery(getAccessToken: Token, wallet: string, coinType: string) {
   return queryOptions({
     queryKey: queryKeys.me.portfolioPosition(wallet, coinType),
-    queryFn: ({ client, queryKey, signal }) => keptThroughOutage(client, queryKey, async () => unwrapApiResult(await fetchPortfolioPosition({ getAccessToken, coinType, signal }))),
+    queryFn: ({ client, queryKey, signal }) => keptThroughOutage(client, queryKey, () => readPastOwnChange(client, async () => unwrapApiResult(await fetchPortfolioPosition({ getAccessToken, coinType, signal })))),
     staleTime: VIEWER_STALE_MS,
   });
 }

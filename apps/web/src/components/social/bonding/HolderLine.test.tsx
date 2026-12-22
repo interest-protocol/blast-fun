@@ -427,6 +427,40 @@ test("the card keeps the cost's place while it is read, and calls it unavailable
   await waitFor(() => /Cost unavailable/.test(unknown.container.textContent ?? ""), "a read with no cost", 5_000);
 });
 
+test("the trader's own trade takes the old balance off the card but keeps its place, until the rail reads the new one", async (t) => {
+  const before = world.pnl;
+  t.after(() => { world.pnl = before; });
+  const { client, container, render } = await mount(true, 10n, "me", { symbol: "JOEY", memeDecimals: 0 });
+  const card = () => container.querySelector("[data-coin-position]");
+  const facts = () => card()?.querySelectorAll("dd").length;
+  await waitFor(() => /10 JOEY.*\$100/.test(container.textContent ?? ""), "the card before the trade", 5_000);
+  const open = card();
+  // The sell of 6 settles: the rail blanks its number while it reads again.
+  world.pnl = held("2", { balance: "4", basis_usd_exact: "2" });
+  await render(null);
+  await act(async () => { await invalidateAfter(client, { kind: "trade" }); await settleQueries(client); });
+  assert.doesNotMatch(container.textContent ?? "", /10 JOEY/, "the balance from before the trade");
+  assert.equal(facts(), 3, "every figure keeps its place");
+  assert.ok(container.querySelector('[aria-busy="true"]'));
+  await render(4n);
+  await waitFor(() => /4 JOEY\$4\+100\.0%/.test(container.textContent ?? ""), "the balance and cost after the trade", 5_000);
+  // Compared before asserting: a failed `equal` on two DOM nodes diffs the whole page and runs out of memory.
+  assert.ok(open && card() === open, "it is one card throughout");
+});
+
+test("a card whose new balance never arrives gives up its place", async (t) => {
+  const { client, container, render } = await mount(true, 10n, "me", { symbol: "JOEY", memeDecimals: 0 });
+  await waitFor(() => /10 JOEY.*\$100/.test(container.textContent ?? ""), "the card before the trade", 5_000);
+  await render(null);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await act(async () => { void invalidateAfter(client, { kind: "trade" }); t.mock.timers.tick(1); });
+  await act(async () => { t.mock.timers.tick(7_000); });
+  assert.ok(container.querySelector("[data-coin-position]"), "still waiting");
+  await act(async () => { t.mock.timers.tick(1_500); });
+  // Not `equal` with null: on a failure that prints the whole page.
+  assert.ok(!container.querySelector("[data-coin-position]"), "the card still waits");
+});
+
 test("a balance the index has not caught up with waits for its one retry before the cost is called unavailable", async (t) => {
   const before = world.pnl;
   t.after(() => { world.pnl = before; });

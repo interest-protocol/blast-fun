@@ -102,7 +102,7 @@ export function useHasOrdersPlace(): boolean {
   return useContext(OrdersHost) !== undefined;
 }
 
-/** The card's figures while the cost is read: the balance and value are known, the rest keeps its place. */
+/** The card's figures while the cost is read: they keep their place. */
 const READING = {
   percent: <SkeletonRegion inline label="Reading your cost"><SkeletonText>+00.0%</SkeletonText></SkeletonRegion>,
   basis: <SkeletonText>$00.00</SkeletonText>,
@@ -114,25 +114,28 @@ const READING = {
 /**
  * `unknownCost` names why the cost is unknown, when the position says (tokens received by transfer).
  * `pending`: the cost is still being read, so the card draws its place and says nothing about it.
+ * A null `line`: the holding itself is being read, so every figure keeps its place; `balance` is then undefined, or null
+ * on a page that never names it.
  */
 export function CoinPosition({ line, label, balance, unknownCost, pending = false, children }: Readonly<{
-  line: HolderLine; balance: string | null; label: string; unknownCost?: string; pending?: boolean; children: ReactNode;
+  line: HolderLine | null; balance: string | null | undefined; label: string; unknownCost?: string; pending?: boolean; children: ReactNode;
 }>) {
   const host = useContext(PositionHost);
   const phone = usePhoneLayout();
   if (host === undefined) return children;
   if (!host) return null;
   const heading = <>{phone && label === "Your position" ? "You hold" : label}
-    {balance && <span className={styles.positionBalance}> {balance}</span>}</>;
-  const figures = pending ? READING : line.basis === null ? null : line;
+    {balance !== null && <span className={styles.positionBalance}> {balance ?? <SkeletonText>00.0M COIN</SkeletonText>}</span>}</>;
+  const value = line?.value ?? <SkeletonText>$00.00</SkeletonText>;
+  const figures = pending || !line ? READING : line.basis === null ? null : line;
   if (!figures) return createPortal(
     <section data-coin-surface="" className={styles.positionCard} data-coin-position="" data-value-only="" aria-label={label}>
       <h2>{heading}</h2>
-      <span className={styles.positionValue}><strong>{line.value}</strong></span>
+      <span className={styles.positionValue}><strong>{value}</strong></span>
       <span className={styles.unknownCost}>{unknownCost ?? "Cost unavailable"}</span>
     </section>, host);
   const headline = <span className={styles.positionValue}>
-    <strong>{line.value}</strong>
+    <strong>{value}</strong>
     <span className={styles.priceChange} data-direction={figures.tone}>{figures.percent}</span>
   </span>;
   const facts = <dl>
@@ -144,8 +147,8 @@ export function CoinPosition({ line, label, balance, unknownCost, pending = fals
     <details data-coin-surface="" className={styles.positionCard} data-coin-position="">
       <summary>
         <span>{heading}</span>
-        <strong>{line.value}</strong>
-        <span className={styles.priceChange} data-direction={figures.tone}>{pending ? figures.percent : <>{figures.pnl}{figures.percent && ` · ${line.percent}`}</>}</span>
+        <strong>{value}</strong>
+        <span className={styles.priceChange} data-direction={figures.tone}>{figures === READING ? figures.percent : <>{figures.pnl}{figures.percent && ` · ${figures.percent}`}</>}</span>
       </summary>
       {facts}
     </details>

@@ -12,6 +12,7 @@ import type { OutcomeReport } from "@blast/core/modules/launchpad-telemetry/cont
 import type { ActionController } from "../transaction/controller";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
+import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useBalancesContext } from "#web/components/social/coins/balances.tsx";
@@ -154,7 +155,9 @@ export function CurveTradeProvider({
   const [refreshes, setRefreshes] = useState(0);
   const nextRefresh = useRef(0);
   const [balanceRead, setBalanceRead] = useState<Readonly<{ identity: string; value: Balances }> | null>(null);
-  const balanceKey = displayBalances ? `${walletIdentity}:${refreshes}` : "hidden";
+  // Every change of the trader's own, on this rail or elsewhere, makes the balances read before it wrong.
+  const ownChanges = useWalletBalanceRevision();
+  const balanceKey = displayBalances ? `${walletIdentity}:${refreshes}:${ownChanges}` : "hidden";
   const balances = balanceRead?.identity === balanceKey ? balanceRead.value : null;
   const balancesPending = displayBalances && Boolean(wallet?.identity && balanceRead?.identity !== balanceKey);
   usePublishHeldBalance(curve.status === "ok" ? curve.curve.launch.memeType : null, balances?.meme ?? null, displayBalances ? wallet?.address : null);
@@ -277,7 +280,7 @@ export function CurveTradeProvider({
     };
   }, [chain, deployment, launchId, refreshes, signers, balanceKey, displayBalances, preflightOnly]);
 
-  // A completed trade invalidates every affected read: this rail refreshes its own, the page the rest.
+  // A completed trade invalidates every affected read: this rail reads its own again (`ownChanges`), the page the rest.
   const invalidateRef = useRef(onInvalidate);
   const balancesRef = useRef(shellBalances);
   useEffect(() => {
@@ -288,14 +291,13 @@ export function CurveTradeProvider({
     const stops = (["buy", "sell"] as const).map((key) =>
       controllers[key].onInvalidate((keys, checkpoint) => {
         if (checkpoint !== null) noteOwnTrade(launchId, checkpoint);
-        if (displayBalances) refresh();
         invalidateRef.current?.(keys);
         void invalidateAfter(queries, { kind: "trade" }).catch(() => {});
         void Promise.resolve().then(() => balancesRef.current.changed()).catch(() => {});
       }),
     );
     return () => stops.forEach((stop) => stop());
-  }, [controllers, displayBalances, refresh, queries, launchId]);
+  }, [controllers, queries, launchId]);
 
   // Diagnostics from each controller's state changes; completion, and a completed Buy's verified
   // outcome, only from the completed event.

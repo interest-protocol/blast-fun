@@ -1259,6 +1259,7 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | `coin-untracked` | Unknown cost basis | both |
 | `coin-transfer` | Tokens received by transfer | both |
 | `coin-reading` | Cost still being read | both |
+| `coin-rereading` | Balance read again after a trade | both |
 | `coin-wallets` | Held across two wallets | both |
 
 ### CoinQuote
