@@ -60,7 +60,7 @@ test("a catalog coin takes a market from the settings until the catalog tracks o
   const untracked = CORE_COINS.find((coin) => !indexedPoolCoin(coin.coinType))!;
   const row = { ...pair, coinType: untracked.coinType, symbol: untracked.symbol, decimals: untracked.decimals };
   assert.deepEqual(previewMarkets(JSON.stringify([row])), [{ ...row, quote: SUI_POOL_QUOTE, preview: true }]);
-  assert.deepEqual(exactPoolRegistration(JSON.stringify(row)), { ...row, quote: SUI_POOL_QUOTE });
+  assert.throws(() => previewMarkets(JSON.stringify([{ ...row, decimals: row.decimals + 1 }])), /Invalid BLAST_PREVIEW_MARKETS_JSON/);
   // SUI's own market is quoted in USDC, outside the SUI pool list.
   assert.deepEqual(previewMarkets(JSON.stringify([{ ...row, coinType: SUI_COIN_TYPE }])), []);
 });

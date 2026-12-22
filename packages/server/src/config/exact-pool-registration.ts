@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { COIN_TYPE, SUI_OBJECT_ID_SOURCE } from "@blast/core/lib/sui/ids.ts";
-import { indexedPoolCoin, isStandalonePool, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, indexedPoolCoin, isStandalonePool, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 const cetus = z.string().regex(new RegExp("^cetus:" + SUI_OBJECT_ID_SOURCE + "$"));
 const registration = z.strictObject({
@@ -19,8 +19,8 @@ export function exactPoolRegistration(raw: string | undefined) {
   if (!raw?.trim()) return undefined;
   try {
     const coin = registration.parse(JSON.parse(raw));
-    // The catalog takes over once it tracks the coin's market, even if the temporary setting is still present.
-    if (indexedPoolCoin(coin.coinType)) return undefined;
+    // The catalog takes over at release, even if the temporary setting is still present.
+    if (coreCoin(coin.coinType)) return undefined;
     if (coin.poolKey !== coin.additionalTapePool && !isStandalonePool(coin.poolKey)
       && (!coin.additionalTapePool || !isStandalonePool(coin.additionalTapePool))) {
       return { ...coin, quote: SUI_POOL_QUOTE };
@@ -43,7 +43,7 @@ export function previewMarkets(raw: string | undefined, exact?: ReturnType<typeo
   if (!raw?.trim()) return [];
   try {
     const pairs = marketPairs.parse(JSON.parse(raw));
-    // A catalog coin without a tracked market is still pending: its page has no chart yet.
+    // A catalog coin without a tracked market is still pending. The catalog's decimals stand.
     const pending = pairs.filter((pair) => !indexedPoolCoin(pair.coinType));
     const registrations = exact ? [...pairs, exact] : pairs;
     const keys = registrations.flatMap(pair => "additionalTapePool" in pair && pair.additionalTapePool
@@ -51,6 +51,7 @@ export function previewMarkets(raw: string | undefined, exact?: ReturnType<typeo
     const unique = new Set(registrations.map(pair => pair.coinType)).size === registrations.length
       && new Set(keys).size === keys.length;
     if (unique && pending.length <= MAX_PENDING_MARKETS && pending.every(pair => !isStandalonePool(pair.poolKey) &&
+      (coreCoin(pair.coinType)?.decimals ?? pair.decimals) === pair.decimals &&
       (!("additionalTapePool" in pair) || !pair.additionalTapePool || !isStandalonePool(pair.additionalTapePool)))) {
       return pending.map((pair) => ({ ...pair, quote: SUI_POOL_QUOTE, preview: true as const }));
     }
