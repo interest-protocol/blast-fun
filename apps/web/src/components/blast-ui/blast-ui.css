@@ -1749,6 +1749,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   animation-name: none;
   filter: none;
 }
+/* The phone card writes the same progress as a figure and a bar. Its grey to pink steps are Blast's own, and too pale to read on a light card. */
+[data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) span[data-ring]:not([data-gold]) { --ring: var(--pink-text); }
 [data-blast-ui][data-applied-palette] header a[aria-label="Blast home"] svg path {
   fill: var(--pink);
 }
@@ -1760,7 +1762,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   box-shadow: var(--control-action-inset), 0 0 0 0.25rem var(--bg), 0 0.625rem 1.375rem -0.5rem var(--control-action-glow);
 }
 [data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) {
-  --thumb: color-mix(in srgb, var(--ink) 12%, var(--card));
+  --thumb: color-mix(in srgb, var(--ink) 10%, var(--track));
   --c-selection: var(--thumb);
   --card-ground: var(--card);
   --card-sheen: none;
@@ -1772,7 +1774,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --glass-ground: var(--card);
   --toolbar-action: var(--raised);
   --toolbar-hover: var(--track);
-  --toolbar-selected: var(--thumb);
+  /* Mixed from the card, not from the track: an open portfolio or the coin you are on writes a gain or a loss on it. */
+  --toolbar-selected: color-mix(in srgb, var(--ink) 12%, var(--card));
 }
 
 [data-blast-ui] {
@@ -1806,7 +1809,21 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --up: #046a43;
   --down: #b81d3e;
 }
+/* The four palettes with the lightest chosen fill need a lighter red to stay readable on it. */
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="dracula"], [data-applied-palette="cobalt2"], [data-applied-palette="one-dark"], [data-applied-palette="solarized-dark"]) {
+  --down: #ffa3b1;
+}
 
+/* The Buy on a coin's picture is dark glass in every theme, and so is the desktop picture under its price line.
+   A light palette's own colours are too deep for either. */
+[data-blast-ui]:is([data-applied-palette="daylight"], [data-applied-palette="ethereum"], [data-applied-palette="bitcoin"]) {
+  & :is(.gc-qb, .lg-qb) { --c-pink-text: color-mix(in srgb, var(--home-accent) 45%, white); }
+  & .gc-img > .k-spark { --c-up: var(--on-art-up); --c-down: var(--on-art-down); --c-muted: var(--on-art-muted); }
+  /* A big buy pops as words on solid green, and a light palette's green is deep. Without motion it has no fill. */
+  @media (prefers-reduced-motion: no-preference) {
+    & .hm-pop[data-tier="big"] { color: #fff; }
+  }
+}
 [data-blast-ui][data-blast-ui][data-applied-palette="ethereum"] {
   --picker-accent: #233fbe;
   --picker-on-accent: #ffffff;
@@ -1820,6 +1837,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --raised: #dce1ff;
   --track: #d4dbff;
   --thumb: #b7c3ff;
+  --toolbar-selected: var(--thumb);
   --ink: #101943;
   --ink-2: #303e75;
   --muted: #3c4881;
@@ -1839,7 +1857,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --down: #a01138;
 
   & .lane-col h3 { color: #21399d; }
-  & span[data-ring]:not([data-gold]) { --ring: var(--pink-text); }
 }
 
 [data-blast-ui][data-applied-palette] .tab-ln-c svg { color: inherit; }

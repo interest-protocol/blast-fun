@@ -48,25 +48,107 @@ function contrast(a: string, b: string): number {
   return (high! + .05) / (low! + .05);
 }
 
-// `check-catalog-render.mjs` measures the drawn switch: its knob takes the same colour as these words.
-test("in every palette the words on a primary button stand out from the accent", () => {
-  const own = new Map<string, Map<string, string>>();
+/** The palettes a page root's selector reaches, or none when it names something else as well. */
+function reached(selector: string): readonly string[] {
+  const all = [...HOME_PALETTES.dark, ...HOME_PALETTES.light];
+  const rest = selector.replace(/^(\[data-blast-ui\])+/, "");
+  if (rest === "[data-applied-palette]") return all;
+  if (rest === '[data-applied-palette]:not([data-applied-palette="blast"])') return all.filter((palette) => palette !== "blast");
+  if (!/^(:is\()?\[data-applied-palette="[^\]]+"\](, \[data-applied-palette="[^\]]+"\])*\)?$/.test(rest)) return [];
+  return all.filter((palette) => rest.includes(`"${palette}"`));
+}
+
+/** Every token as `blast-ui.css` leaves it in each palette: the heavier selector wins, then the later rule. */
+function palettes(): Map<string, Map<string, string>> {
+  const rules: { weight: number; palettes: readonly string[]; rule: postcss.Rule }[] = [];
   postcss.parse(read("src/components/blast-ui/blast-ui.css")).walkRules((rule) => {
+    if (rule.parent?.type !== "root") return;
     for (const selector of rule.selectors) {
-      const palette = /^(?:\[data-blast-ui\])+\[data-applied-palette="([\w-]+)"\]$/.exec(selector)?.[1];
-      if (!palette) continue;
-      const values = own.get(palette) ?? new Map<string, string>();
-      own.set(palette, values);
-      rule.each((node) => { if (node.type === "decl") values.set(node.prop, node.value); });
+      const weight = selector.split("[data-blast-ui]").length + (selector.includes(":not(") ? 1 : 0);
+      rules.push({ weight, palettes: reached(selector), rule });
     }
   });
-  const all = [...HOME_PALETTES.dark, ...HOME_PALETTES.light];
-  assert.deepEqual([...own.keys()].sort(), [...all].sort(), "the stylesheet and the picker name the same palettes");
-  for (const palette of all) {
-    const values = own.get(palette)!;
-    const accent = values.get("--home-accent") ?? values.get("--pink-ink");
-    const on = values.get("--home-on-accent") ?? values.get("--on-pink");
-    assert.ok(accent && on, `${palette} names its accent and what sits on it`);
+  const drawn = new Map([...HOME_PALETTES.dark, ...HOME_PALETTES.light].map((palette) => [palette as string, new Map<string, string>()]));
+  for (const { palettes: names, rule } of rules.sort((a, b) => a.weight - b.weight)) {
+    for (const name of names) rule.each((node) => { if (node.type === "decl") drawn.get(name)!.set(node.prop, node.value); });
+  }
+  return drawn;
+}
+
+/** A hex colour with `share` of another mixed in, as `color-mix(in srgb, ...)` does. */
+function mix(ink: string, share: number, ground: string): string {
+  const parts = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  const over = parts(ground);
+  return `#${parts(ink).map((part, i) => Math.round(part * share + over[i]! * (1 - share)).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** The `#rrggbb` a token or a value comes to in one palette. */
+function colour(values: Map<string, string>, value: string): string {
+  if (value === "white") return "#ffffff";
+  if (/^#[\da-f]{3}$/i.test(value)) return value.replaceAll(/[\da-f]/gi, "$&$&");
+  if (/^#[\da-f]{6}$/i.test(value)) return value;
+  const token = /^(?:var\()?(--[\w-]+)\)?$/.exec(value)?.[1];
+  if (token) {
+    const next = values.get(token);
+    assert.ok(next, `${token} is set`);
+    return colour(values, next);
+  }
+  const [, ink, share, ground] = /^color-mix\(in srgb,\s*(\S+) (\d+)%,\s*(\S+)\)$/.exec(value) ?? [];
+  assert.ok(ink && share && ground, `${value} is a colour this test can read`);
+  return mix(colour(values, ink), Number(share) / 100, colour(values, ground));
+}
+
+// `check-catalog-render.mjs` measures the drawn switch: its knob takes the same colour as these words.
+test("in every palette the words on a primary button stand out from the accent", () => {
+  for (const [palette, values] of palettes()) {
+    const accent = colour(values, values.has("--home-accent") ? "--home-accent" : "--pink-ink");
+    const on = colour(values, values.has("--home-on-accent") ? "--home-on-accent" : "--on-pink");
     assert.ok(contrast(accent, on) >= 4.5, `${palette}: ${on} on ${accent} is ${contrast(accent, on).toFixed(2)}:1`);
   }
+});
+
+// Mixed from the card, Daylight's chosen option was 1.01:1 against its own track: only the weight of the words told them apart.
+test("in every palette the chosen option stands out from its track, and its words from it", () => {
+  for (const [palette, values] of palettes()) {
+    const chosen = colour(values, "--thumb");
+    const track = colour(values, values.get("--seg-track") ?? "--track");
+    assert.ok(contrast(chosen, track) >= 1.2, `${palette}: ${chosen} on ${track} is ${contrast(chosen, track).toFixed(2)}:1`);
+    for (const words of ["--ink", "--ink-2"]) {
+      const ratio = contrast(colour(values, words), chosen);
+      assert.ok(ratio >= 4.5, `${palette}: ${words} on the chosen option is ${ratio.toFixed(2)}:1`);
+    }
+  }
+});
+
+// The open portfolio button and the coin you are on write a gain or a loss on the toolbar's chosen fill.
+test("in every palette a gain and a loss read on the toolbar's chosen fill", () => {
+  for (const [palette, values] of palettes()) {
+    const chosen = colour(values, "--toolbar-selected");
+    for (const sign of ["--up", "--down"]) {
+      const ratio = contrast(colour(values, sign), chosen);
+      assert.ok(ratio >= 4.5, `${palette}: ${sign} on ${chosen} is ${ratio.toFixed(2)}:1`);
+    }
+  }
+});
+
+// In light themes the bolt on a card's dark Buy was deep blue on black, and a phone card's "17%" was pale pink on white.
+test("the Buy and the price line on a coin's picture are light in every light theme, and progress takes the theme's colour", () => {
+  const css = read("src/components/blast-ui/blast-ui.css");
+  const light = HOME_PALETTES.light.map((palette) => `[data-applied-palette="${palette}"]`).join(", ");
+  const block = css.slice(css.indexOf(`[data-blast-ui]:is(${light}) {\n  & :is(.gc-qb, .lg-qb)`)).split("\n}")[0]!;
+  const bolt = /& :is\(\.gc-qb, \.lg-qb\) \{ --c-pink-text: (.+); \}/.exec(block)?.[1];
+  assert.ok(bolt, "every light theme lifts the bolt");
+  // A trade that lands on the picture writes on the page's own ground, so the lift stops at the line.
+  assert.match(block, /& \.gc-img > \.k-spark \{ --c-up: var\(--on-art-up\); --c-down: var\(--on-art-down\); --c-muted: var\(--on-art-muted\); \}/);
+  assert.match(block, /no-preference\) \{\n    & \.hm-pop\[data-tier="big"\] \{ color: #fff; \}/);
+  for (const palette of HOME_PALETTES.light) {
+    const values = palettes().get(palette)!;
+    assert.ok(contrast(colour(values, bolt), "#0a0a0d") >= 4.5, `${palette}: the bolt`);
+    assert.ok(contrast(colour(values, "--c-up"), "#ffffff") >= 4.5, `${palette}: a big buy's words on its green`);
+    for (const ground of ["--card", "--bg"]) {
+      const ratio = contrast(colour(values, "--pink-text"), colour(values, ground));
+      assert.ok(ratio >= 4.5, `${palette}: progress on ${ground} is ${ratio.toFixed(2)}:1`);
+    }
+  }
+  assert.deepEqual(css.match(/.*data-ring.*--ring.*/g), ['[data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) span[data-ring]:not([data-gold]) { --ring: var(--pink-text); }']);
 });
