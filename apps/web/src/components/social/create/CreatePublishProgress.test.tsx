@@ -191,7 +191,7 @@ test("a refused publish on the paused sheet says what failed; only the note says
     publishError: "No allowed raise coin is available right now. Code: publish_unavailable.",
   });
   const text = paused.textContent!;
-  assert.equal(paused.querySelector(".snote")!.textContent, "Your progress is saved.");
+  assert.equal(paused.querySelector(".snote")!.textContent, "Your progress is saved. The 10 SUI presale fee is paid once, when the presale is created.", "a publish that resumes still says what it costs");
   assert.equal(text.match(/saved\b/gi)?.length, 1, "the banner and the off line leave the saved point to the note");
   // The scene has no caption and the paused sheet no subtitle: the banner, the note and the button say what happens next.
   assert.equal(paused.querySelector(".cr-launch-scene-label"), null);
