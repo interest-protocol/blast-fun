@@ -156,6 +156,50 @@ test("fits() has no client term and judges the shared tables after removals", ()
   for (const client of clients) client.sub.stop();
 });
 
+test("a reader that names a higher topic limit lets one gateway hold that many pools, less eight, and an older one 192", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { relay, sockets, join, ops } = harness();
+  for (let tab = 0; tab < 192; tab++) join(`pool=${key(100 + tab)}`);
+  assert.equal(relay.fits([A], []), false, "192 until the reader says more");
+  sockets[0]!.receive({ type: "hello", protocol: 1, provenance: provenance(1), max_topics: 300 });
+  sockets[0]!.receive({ type: "pong" });
+  const newer = Array.from({ length: 100 }, (_, index) => {
+    assert.equal(relay.admits([key(292 + index)], []), true, `pool ${index + 193}`);
+    return join(`pool=${key(292 + index)}`);
+  });
+  for (let pool = 0; pool < 292; pool++) sockets[0]!.receive(snapshot(key(100 + pool), 10));
+  assert.equal(relay.admits([A], []), false, "a 293rd pool");
+  assert.equal(relay.admits([key(100)], []), true, "a pool it holds already");
+  sockets[0]!.drop();
+  t.mock.timers.tick(400);
+  sockets[1]!.receive({ type: "hello", protocol: 1, provenance: provenance(1) });
+  // An older reader takes 200: it is asked for the 192 pools of the oldest tabs, and the other tabs reconnect.
+  assert.deepEqual(ops(sockets[1]!).flatMap(({ topics }) => topics), [...Array.from({ length: 192 }, (_, pool) => `pool:${key(100 + pool)}`), "activity"]);
+  assert.ok(newer.every(({ events }) => events.at(-1)?.event === "resync"));
+  assert.equal(relay.admits([key(100)], []), true, "a pool it still holds");
+  assert.equal(relay.admits([A], []), false);
+});
+
+test("a reader that names a low topic limit is not sent more, and one with no room at all keeps nobody out once it has some", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const low = harness();
+  low.join(`pool=${A}`);
+  low.sockets[0]!.receive({ type: "hello", protocol: 1, provenance: provenance(1), max_topics: 20 });
+  const pools = Array.from({ length: 12 }, (_, index) => key(100 + index));
+  assert.equal(low.relay.fits(pools.slice(1), []), true);
+  assert.equal(low.relay.fits(pools, []), false, "20 less eight");
+
+  const none = harness();
+  const browser = none.join(`pool=${A}`);
+  none.sockets[0]!.receive({ type: "hello", protocol: 1, provenance: provenance(1), max_topics: 4 });
+  assert.equal(browser.events.at(-1)?.event, "resync");
+  assert.equal(none.relay.admits([A], []), true, "only a new hello can tell");
+  const back = none.join(`pool=${A}`);
+  none.hello(none.sockets[1]!);
+  none.sockets[1]!.receive(snapshot(A, 10));
+  assert.equal(back.events.at(-1)?.data.state, "live");
+});
+
 test("a pool added while the upstream reconnects is subscribed on the next hello and fences", (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
   const { sockets, join, hello, seen, ops } = harness();

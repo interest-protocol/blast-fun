@@ -406,6 +406,55 @@ test("a socket swapping pools on a full table keeps the topics within budget; la
   for (const tab of [lane, ...tabs]) tab.sub.stop();
 });
 
+test("a reader with room for fewer topics costs the lanes their pools before any coin page", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, topics, publish } = harness();
+  const lanes = join();
+  const limit = (socket: Socket, max_topics?: number) => {
+    socket.receive({ type: "hello", protocol: 1, provenance: provenance(1), max_topics });
+    socket.receive({ type: "pong", activity_checkpoint: 3 });
+  };
+  limit(sockets[0]!, 300);
+  publish(membership(1, Array.from({ length: 20 }, (_, n) => n)));
+  lanes.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
+  const pools = Array.from({ length: 192 }, (_, n) => poolOf(5_000 + n));
+  const pages = Array.from({ length: 8 }, (_, n) => {
+    const tab = join();
+    tab.sub.set({ pools: pools.slice(24 * n, 24 * n + 24), priceCoins: [], presale: null });
+    return tab;
+  });
+  sockets[0]!.onclose!({} as Parameters<NonNullable<RelaySocket["onclose"]>>[0]);
+  t.mock.timers.tick(400);
+  limit(sockets[1]!);
+  assert.deepEqual(topics(sockets[1]!, "subscribe").filter((topic) => topic.startsWith("pool:")), pools.map((pool) => `pool:${pool}`));
+  assert.equal(pages.some((page) => page.frames("resync").length), false);
+  for (const tab of [lanes, ...pages]) tab.sub.stop();
+});
+
+test("a reader with room for one pool costs only the newest page that holds another, and the lanes their share of it", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, topics, publish } = harness();
+  const limit = (socket: Socket, max_topics: number) => {
+    socket.receive({ type: "hello", protocol: 1, provenance: provenance(1), max_topics });
+    socket.receive({ type: "pong", activity_checkpoint: 3 });
+  };
+  const lanes = join();
+  limit(sockets[0]!, 300);
+  publish(membership(1, [0, 1]));
+  lanes.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
+  const shared = join();
+  shared.sub.set({ pools: [poolOf(0)], priceCoins: [], presale: null });
+  const newest = join();
+  newest.sub.set({ pools: [poolOf(1)], priceCoins: [], presale: null });
+  const quiet = join();
+  sockets[0]!.onclose!({} as Parameters<NonNullable<RelaySocket["onclose"]>>[0]);
+  t.mock.timers.tick(400);
+  limit(sockets[1]!, 9);
+  assert.deepEqual([newest, shared, quiet, lanes].map((tab) => tab.frames("resync").length), [1, 0, 0, 0]);
+  assert.deepEqual(topics(sockets[1]!, "subscribe").filter((topic) => topic.startsWith("pool:")), [`pool:${poolOf(0)}`]);
+  for (const tab of [lanes, shared, quiet]) tab.sub.stop();
+});
+
 test("lanes that want every pool take at most 96 of the 192 topics; coin pages keep the other 96", (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
   const { sockets, join, hello, publish } = harness();

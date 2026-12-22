@@ -8,7 +8,8 @@ import { POOL_KEY } from "./venues.ts";
 /**
  * One browser stream covers a coin page's curve and venue pool, or the app Home's shown rows
  * (the web's `APP_HOME_LIVE_ROWS`: at most 24 pools, so each shown row's `coin_stats` reaches it).
- * `maxTopics` stays under the reader's 200 topics per connection, leaving room for `feed` and `activity`.
+ * `maxTopics` is the relay's limit until its reader's hello names a higher one (`max_topics`): an older
+ * reader takes 200 topics per connection, `feed` and `activity` included.
  */
 export const MARKET_STREAM_BUDGET = Object.freeze({
   maxPoolsPerClient: 24,
