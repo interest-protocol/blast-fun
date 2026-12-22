@@ -640,11 +640,13 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
  * proves the hour, whatever the read's clock. On a read of another window (Trending's second column) a
  * DEX coin has no count of its own for the picked window: the stream's tallies, or for a coin with no
  * Blast pool the 5 min volume its read or rank carries, are its only proof. A curve's 5 min volume counts
- * trades its trade time skips as tiny, so it proves nothing for a curve. `sinceRead` is a trade proven elsewhere.
+ * trades its trade time skips as tiny, so it proves nothing for a curve. `sinceRead`, a trade
+ * the read missed, has no slack: a fresh count may already say it left the window.
  */
 function tradedIn(stat: LiveStat | undefined, recent: LiveStat["recentVolume"], window: HomeTrendingWindow, nowMs: number, sinceRead: number): boolean {
-  const since = Math.max(sinceRead, tradedSince(stat, recent, window));
-  return since > 0 && since > nowMs - HOME_WINDOW_MS[window] - TAPE_TRADES_FRESH_MS;
+  const start = nowMs - HOME_WINDOW_MS[window];
+  const since = tradedSince(stat, recent, window);
+  return (since > 0 && since > start - TAPE_TRADES_FRESH_MS) || (sinceRead > 0 && sinceRead > start);
 }
 
 /** The latest time a dated tally of `window` or shorter proves a trade at or after; 0 when none counted one. */
