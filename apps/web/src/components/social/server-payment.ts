@@ -23,7 +23,7 @@ export async function payServerOrder({ api, address, signer, sponsorship, onStep
   const bytes = serverPaymentBytes(sponsorship, normalizeSuiAddress(address));
   if (!bytes) return diagnosticMessage("The payment didn’t match your wallet. Nothing was sent.", { code: "invalid_response" });
   onStep("Approve in your wallet");
-  const signed = await signExactly(signer, bytes);
+  const signed = await signExactly(signer, bytes, api.signal);
   if (signed.status !== "signed") {
     return signed.reason === "rejected" ? "Payment cancelled. Nothing was sent." : diagnosticMessage("Your wallet couldn’t sign. Nothing was sent.", { code: signed.reason });
   }

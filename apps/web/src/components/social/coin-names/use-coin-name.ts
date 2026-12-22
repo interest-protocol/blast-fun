@@ -6,6 +6,7 @@ import { useState, type ComponentProps } from "react";
 import { COIN_NAME_USDC_DECIMALS, coinNameIssue, tickerStem, type CoinNameIssue, type CoinNameOffer, type CoinNameRead, type CoinNameRecord } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
 import type { CoinNameForm, CoinNameAvailability } from "#web/components/blast-ui/blocks/coin/CoinNameForm.tsx";
+import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
@@ -26,8 +27,20 @@ export function useCoinNameRead(coinKey: string | null) {
     queryKey: ["coin-name", coinKey],
     queryFn: coinKey === null ? skipToken : async ({ signal }) => unwrapApiResult(await readCoinName(coinKey, signal)),
     staleTime: NAME_STALE_MS,
+    // Another of the coin's names may take over when this one ends.
+    refetchInterval: ({ state }) => untilNameEnds(state.data),
   }, useAppQueryClient());
-  return { live: read.data?.name ?? null, offer: read.data?.offer ?? null, pending: coinKey !== null && read.isPending };
+  const name = read.data?.name ?? null;
+  const now = useBoundaryClock(name?.ends_at_ms, read.dataUpdatedAt);
+  return { live: name && name.ends_at_ms > now ? name : null, offer: read.data?.offer ?? null, pending: coinKey !== null && read.isPending };
+}
+
+const DAY_MS = 86_400_000;
+
+/** How long until the live name ends, for a page open when it does; false beyond a day. */
+function untilNameEnds(read: CoinNameRead | undefined): number | false {
+  const left = (read?.name?.ends_at_ms ?? 0) - Date.now();
+  return left > 0 && left < DAY_MS ? left + 1_000 : false;
 }
 
 /** The full link a bought name copies. */
@@ -94,7 +107,7 @@ export function useCoinNamePurchase({ coin, offer }: Readonly<{ coin: ComponentP
       return setPhase({ busy: false, error: diagnosticMessage("Your Blast wallet is getting ready. Try again.", { code: "coin_name_wallet_missing" }) });
     }
     const outcome = await buyCoinName({
-      ...paying, coinKey, name, symbol, priceUnits: offer.price_units,
+      ...paying, coinKey, name, symbol, offer,
       onStep: (step) => setPhase({ busy: true, step }),
     });
     const landed = "bought" in outcome ? outcome.bought : outcome.earlier;

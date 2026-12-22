@@ -36,6 +36,9 @@ export function settlePromotion(api: SocialApiOptions, id: string) {
   return callSocialApi(api, PROMOTION_SETTLE_PATH.replace(":promotion_id", encodeURIComponent(id)), { method: "POST" }, promotionRecord);
 }
 
+/** "#2 to #5": the places a boost can hold. The first is never sold. */
+export const promotionPlaces = ({ spots }: Pick<PromotionOffer, "spots">) => spots === 1 ? "#2" : `#2 to #${spots + 1}`;
+
 /** "25 SUI". */
 export const promotionPrice = (offer: Pick<PromotionOffer, "price_mist">) => `${atomsText(offer.price_mist, 9)} SUI`;
 
@@ -59,17 +62,26 @@ export function promotionRefusalText(reason: PromotionRefusal, opens?: string): 
   }
 }
 
-/** Where a purchase ended: the day bought, or one sentence (with its code) on why not. `endsAtMs`: the coin was boosted since the screen read it, until then. */
-export type PromotionOutcome = Readonly<{ paid: PromotionRecord } | { error: string; endsAtMs?: number }>;
+/**
+ * Where a purchase ended: the day bought, or one sentence (with its code) on why
+ * not. `unconfirmed`: the order whose payment may still land; until its outcome
+ * is known the buyer can only check it, never pay for another. `endsAtMs`: the
+ * coin was boosted since the screen read it, until then.
+ */
+export type PromotionOutcome = Readonly<{ paid: PromotionRecord } | { error: string; unconfirmed?: string; endsAtMs?: number }>;
 
 const failed = (message: string, diagnostic: Parameters<typeof diagnosticMessage>[1]): PromotionOutcome =>
   ({ error: diagnosticMessage(message, diagnostic) });
 
-/** Only `paid` is a day. An unsettled order says to press Pay again: that settles it and never charges twice. */
-export function promotionOutcome(record: PromotionRecord): PromotionOutcome {
+const unconfirmed = (id: string, code: string): PromotionOutcome => ({ ...failed("Still confirming your payment. You won’t pay twice.", { code }), unconfirmed: id });
+
+/** Asks the server about an order already paid for. Only `paid` is a day. An order whose hold ran out may be tried again: a new one first looks for the old payment. */
+export async function confirmPromotion(api: SocialApiOptions, id: string): Promise<PromotionOutcome> {
+  const record = await pollSettlement(() => settlePromotion(api, id), ({ state }) => state === "held");
+  if (!record) return unconfirmed(id, "promotion_settle_unavailable");
   if (record.state === "paid") return { paid: record };
-  if (record.state === "held" || record.state === "expired") return failed("Still confirming. Press Pay again to check; you won’t pay twice.", { code: "promotion_pending" });
-  return failed("The payment didn’t go through. Try again.", { code: "promotion_not_paid" });
+  if (record.state === "held") return unconfirmed(id, "promotion_pending");
+  return failed("No payment arrived. Try again; you won’t pay twice.", { code: "promotion_not_paid" });
 }
 
 /**
@@ -91,7 +103,8 @@ export async function buyPromotion({ api, address, signer, coinKey, offer, shown
   const order = await callSocialApi(api, PROMOTIONS_PATH, { method: "POST", body: { coin_key: coinKey, ends_at_ms: shownEndMs } }, buyResponse);
   if (order.status !== "ok") return failed("Couldn’t start the payment. Try again.", order);
   const answer = order.body;
-  if (!("status" in answer)) return promotionOutcome(answer);
+  // An earlier payment of this buyer's: the day it bought, or an order that may still be paid.
+  if (!("status" in answer)) return answer.state === "paid" ? { paid: answer } : unconfirmed(answer.promotion_id, "promotion_pending");
   if (answer.status === "refused") {
     const opens = answer.free_at_ms === undefined ? undefined : promotionTime(answer.free_at_ms, Date.now());
     return { ...failed(promotionRefusalText(answer.reason, opens), { code: `promotion_${answer.reason}` }), ...(answer.ends_at_ms && { endsAtMs: answer.ends_at_ms }) };
@@ -100,7 +113,5 @@ export async function buyPromotion({ api, address, signer, coinKey, offer, shown
     return failed("The price changed. Check it and press Pay again. Nothing was sent.", { code: "promotion_price_changed" });
   }
   const unpaid = await payServerOrder({ api, address, signer, sponsorship: answer.sponsorship, onStep });
-  if (unpaid !== null) return { error: unpaid };
-  const record = await pollSettlement(() => settlePromotion(api, answer.promotion_id), ({ state }) => state === "held");
-  return record ? promotionOutcome(record) : failed("Couldn’t confirm the payment yet. Press Pay again to check; you won’t pay twice.", { code: "promotion_settle_unavailable" });
+  return unpaid === null ? confirmPromotion(api, answer.promotion_id) : { error: unpaid };
 }

@@ -1,4 +1,4 @@
-import type { CoinNameRecord, CoinNameSettleResponse } from "@blast/core/modules/social/contracts/coin-names.ts";
+import type { CoinNameOffer, CoinNameRecord, CoinNameSettleResponse } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import type { SocialApiOptions } from "../social-api.ts";
@@ -33,11 +33,11 @@ export async function buyCoinName(request: Readonly<{
   coinKey: string;
   name: string;
   symbol: string;
-  /** The price the buyer was shown, in USDC base units: the signed payment must be exactly this. */
-  priceUnits: string;
+  /** What the buyer was shown: the order must charge and last exactly this. */
+  offer: Pick<CoinNameOffer, "price_units" | "days">;
   onStep: (step: string) => void;
 }>): Promise<CoinNameOutcome> {
-  const { api, address, signer, coinKey, name, symbol, priceUnits, onStep } = request;
+  const { api, address, signer, coinKey, name, symbol, offer, onStep } = request;
   const order = await orderCoinName(api, coinKey, name);
   if (order.status !== "ok") return failed("Couldn’t start the payment. Try again.", order);
   const answer = order.body;
@@ -46,7 +46,7 @@ export async function buyCoinName(request: Readonly<{
     return { ...failed(`Your earlier payment went through and bought ${answer.name}. Press Pay to buy this one.`, { code: "coin_name_earlier_paid" }), earlier: answer };
   }
   if (!("status" in answer) || answer.status === "refused") return coinNameOutcome(answer, symbol);
-  if (answer.price_units !== priceUnits) return failed("The price changed. Check it and press Pay again. Nothing was sent.", { code: "coin_name_price_changed" });
+  if (answer.price_units !== offer.price_units || answer.days !== offer.days) return failed("The price changed. Check it and press Pay again. Nothing was sent.", { code: "coin_name_price_changed" });
   const unpaid = await payServerOrder({ api, address, signer, sponsorship: answer.sponsorship, onStep });
   if (unpaid !== null) return { error: unpaid };
   const record = await pollSettlement(() => settleCoinName(api, answer.order_id), (current) => !("status" in current) && current.state === "held");

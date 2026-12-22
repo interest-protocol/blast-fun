@@ -20,7 +20,7 @@ export function CoinPromotionsExample({ symbol = "X69", boost, name, opened = nu
   const until = typeof boost === "object" && boost?.until ? "24 Dec, 17:20" : null;
   return <CoinPromotions symbol={symbol}
     boost={boost === null || boost === "pending" ? boost : {
-      until: null, hours: 24, opens: null, sale: sale("boost", "25 SUI", <BoostFormExample until={until} onDone={() => setOpen(null)} />),
+      until: null, terms: "#2 to #5 for 24 hours", more: "Add 24h", opens: null, sale: sale("boost", "25 SUI", <BoostFormExample until={until} onDone={() => setOpen(null)} />),
       ...boost, ...(boost && "closed" in boost && boost.closed ? { sale: null } : {}),
     }}
     name={name === null || name === "pending" ? name : {

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { ChartLineIcon, LinkIcon } from "../../Icons.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
+import { KitDialogHeader } from "../../kit/KitDialog.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../kit/KitSheet.tsx";
 import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
@@ -17,7 +17,10 @@ type Sale = Readonly<{ /** "25 SUI". */ price: string; open: boolean; onOpenChan
 export type BoostStatus = Readonly<{
   /** Set while the coin is boosted: when its paid time ends. */
   until: string | null;
-  hours: number;
+  /** What a boost gives: "#2 to #5 for 24 hours". */
+  terms: string;
+  /** The button on a coin already boosted: "Add 24h". */
+  more: string;
   /** While nothing can be bought: when it can be again. */
   opens: string | null;
   sale: Sale | null;
@@ -53,18 +56,18 @@ export function CoinPromotions({ symbol, boost, name }: Readonly<{
   </section>;
 }
 
-function BoostRow({ symbol, boost: { until, hours, opens, sale } }: Readonly<{ symbol: string; boost: BoostStatus }>) {
+function BoostRow({ symbol, boost: { until, terms, more, opens, sale } }: Readonly<{ symbol: string; boost: BoostStatus }>) {
   const boosted = until !== null;
   return <Row icon={<ChartLineIcon />} boosted={boosted} title={boosted ? "Boosted" : "Trending boost"}
-    detail={boostDetail({ until, hours, opens })}
-    action={sale && <SaleSheet sale={sale} label={boosted ? `Add ${hours}h` : "Boost"} title={`Boost $${symbol}`} />} />;
+    detail={boostDetail({ until, terms, opens })}
+    action={sale && <SaleSheet sale={sale} label={boosted ? more : "Boost"} title={`Boost $${symbol}`} />} />;
 }
 
 /** What the coin has, or what a boost gives; then, while nothing can be bought, when it can be again. */
-function boostDetail({ until, hours, opens }: Pick<BoostStatus, "until" | "hours" | "opens">): ReactNode {
+function boostDetail({ until, terms, opens }: Pick<BoostStatus, "until" | "terms" | "opens">): ReactNode {
   if (until !== null) return <>Until {until}{opens && <span>Add more from {opens}</span>}</>;
   if (opens) return <>All spots are taken<span>Next one opens {opens}</span></>;
-  return `#2 to #5 for ${hours} hours`;
+  return terms;
 }
 
 function NameRow({ name: { live, example, length, sale } }: Readonly<{ name: CoinNameStatus }>) {
@@ -82,18 +85,15 @@ function Row({ icon, title, detail, action, boosted = false }: Readonly<{ icon: 
   </div>;
 }
 
-/** The button carries the price; the form opens in a sheet on phones and a dialog on desktop. */
+/** The button carries the price; the form opens in a sheet on phones and a dialog on desktop. One popup for both, so turning the phone keeps a payment on screen. */
 function SaleSheet({ sale, label, title }: Readonly<{ sale: Sale; label: string; title: string }>) {
   const phone = usePhoneLayout();
   return <KitSheet open={sale.open} onOpenChange={sale.onOpenChange}>
     <KitSheetTrigger render={<KitButton size="md" className={styles.buy} />}><span className={styles.label}>{label} <span className={styles.price}>{sale.price}</span></span></KitSheetTrigger>
-    {phone ? <KitSheetPopup>
-      <KitSheetHeader title={title} />
+    <KitSheetPopup formLayout={phone ? "sheet" : "wideDialog"}>
+      {phone ? <KitSheetHeader title={title} /> : <KitDialogHeader title={title} />}
       {sale.children}
-    </KitSheetPopup> : <KitDialogPopup>
-      <KitDialogHeader title={title} />
-      {sale.children}
-    </KitDialogPopup>}
+    </KitSheetPopup>
   </KitSheet>;
 }
 

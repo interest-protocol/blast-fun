@@ -1079,11 +1079,12 @@ Paying for a coin's boost on Trending (`contracts/promotions.ts`).
 | Example | Title | Frame |
 | --- | --- | --- |
 | `boost-form` | A new boost | both |
-| `boost-form-last` | The last free spot | both |
 | `boost-form-more` | Boosted already: add a day | both |
 | `boost-form-signed-out` | Signed out | both |
 | `boost-form-paying` | Waiting for the wallet | both |
 | `boost-form-short` | Not enough SUI | both |
+| `boost-form-unconfirmed` | Paid, but the answer never came: only checks, never pays again | both |
+| `boost-form-closed` | Someone else paid for the next day first | both |
 | `boost-form-paid` | Paid | both |
 
 ### ChartIndicatorsMenu

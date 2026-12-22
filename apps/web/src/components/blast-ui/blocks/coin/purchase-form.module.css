@@ -5,7 +5,7 @@
  * keeps its height through typing, checking, paying, failing and the bought state, so
  * nothing moves under the buyer's finger.
  */
-.form { display: grid; justify-items: start; gap: 1rem; min-width: 0; inline-size: 100%; max-inline-size: 28rem; }
+.form { display: grid; justify-items: start; gap: 1rem; min-width: 0; inline-size: 100%; max-inline-size: 29.5rem; }
 .form > * { min-width: 0; max-inline-size: 100%; }
 
 .name { inline-size: 100%; gap: 0.25rem; }

@@ -1557,6 +1557,11 @@ function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps, major: bo
   };
 }
 
+/** Home lists every tracked coin but the majors, so only those can be promoted. */
+function listedPromotions(major: boolean, coin: PromotedCoin) {
+  return major ? { link: null, card: null } : { link: <CoinPromoteLink coin={coin} />, card: <LiveCoinPromotions coin={coin} /> };
+}
+
 export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false, postQuantum }: Readonly<{
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; decimals: number;
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean; postQuantum?: string;
@@ -1574,11 +1579,10 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const activity = usePoolActivity(coinType, symbol, { trades, units });
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
-  // Home lists every tracked coin but the majors; names are for coins launched on Blast.
-  const promoted: PromotedCoin | null = major ? null : { key: coinType, symbol, coinType, iconUrl: logoUrl ?? null, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true };
+  const promotions = listedPromotions(major, { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true });
   const metadata = <>
     <PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />
-    {promoted && <CoinPromoteLink coin={promoted} />}
+    {promotions.link}
   </>;
   const mark = <CoinIdentityMarks coinName={name} verified={verified} community={verifiedCommunity} postQuantum={postQuantum ?? homeMarket.postQuantum ?? communityMarks(coinType)?.postQuantum} />;
   const checkProps = { coinType, live, units: { symbol, decimals, iconUrl: logoUrl, circulating: homeMarket.supply?.atoms } };
@@ -1615,7 +1619,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
       </WalletTradesProvider>
       {trade == null ? null : <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol}
         {...tradeChecks} />}
-      <LegacyMarketDetails promotions={promoted && <LiveCoinPromotions coin={promoted} />} market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
+      <LegacyMarketDetails promotions={promotions.card} market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
     </div>
     </CoinPositionProvider>
   </div></CoinOpenedAtProvider>;

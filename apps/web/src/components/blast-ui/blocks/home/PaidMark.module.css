@@ -20,3 +20,7 @@
 
 [data-blast-ui] .mark:is(:hover, [data-popup-open]) { background: var(--gold-14); }
 [data-blast-ui] .mark:focus-visible { outline: .125rem solid var(--ink); }
+/* A finger gets 44 px of height. The controls on the line below come later, so they stay on top of it. */
+@media (pointer: coarse) {
+  [data-blast-ui] .mark::after { content: ""; position: absolute; inset: -.625rem 0; }
+}

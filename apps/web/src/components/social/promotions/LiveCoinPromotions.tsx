@@ -12,8 +12,9 @@ import { PrivyCoinSignerBridge } from "#web/components/social/coins/signers.tsx"
 import { areCoinNamesEnabled } from "#web/lib/site.ts";
 import { isTestQuoteSymbol, isTestQuoteType } from "#web/lib/test-launches.ts";
 import { coinNamePrice, coinNameUntil, coinNameUrl, termText, useCoinNamePurchase, useCoinNameRead } from "../coin-names/use-coin-name.ts";
-import { promotionPrice, promotionTime } from "./promotion-flow.ts";
-import { usePromotion, usePromotionPurchase } from "./use-promotion.ts";
+import { useSocialViewer } from "../SignInGate.tsx";
+import { promotionPlaces, promotionPrice, promotionTime } from "./promotion-flow.ts";
+import { usePromotion, usePromotionPurchase, usePromotionRecovery } from "./use-promotion.ts";
 
 /**
  * A coin whose page has a Promote card, at every stage: a raising presale, a
@@ -32,10 +33,11 @@ export type PromotedCoin = Readonly<{
   listed?: boolean;
 }>;
 
-/** The keys to read, null for what this coin cannot have: a test launch no boost, a listed coin or a ticker without letters no name. */
+/** The keys to read, null for what this coin cannot have: a test launch gets neither, a listed coin or a ticker without letters no name. */
 function promotionKeys(coin: PromotedCoin) {
+  if (isTestQuoteType(coin.quoteType) || isTestQuoteSymbol(coin.quoteSymbol)) return { boost: null, name: null };
   return {
-    boost: isTestQuoteType(coin.quoteType) || isTestQuoteSymbol(coin.quoteSymbol) ? null : coin.key,
+    boost: coin.key,
     name: areCoinNamesEnabled() && !coin.listed && tickerStem(coin.symbol) !== "" ? coin.key : null,
   };
 }
@@ -45,6 +47,22 @@ function promotionKeys(coin: PromotedCoin) {
  * (`CoinPromotions`, `BoostForm`, `CoinNameForm`), which carry the examples.
  */
 export function LiveCoinPromotions({ coin }: Readonly<{ coin: PromotedCoin }>) {
+  return <OwnedPromotions key={useOwner(coin.key)} coin={coin} />;
+}
+
+/** Changes with the coin and with the account, so an open form, its offer and its payment never pass to another. Signing in keeps them. */
+function useOwner(coinKey: string): number {
+  const { callsign, sessionIdentity } = useSocialViewer();
+  const viewer = sessionIdentity ?? callsign;
+  const [owner, setOwner] = useState({ coinKey, viewer, turn: 0 });
+  const changed = owner.coinKey !== coinKey || (viewer !== null && owner.viewer !== null && owner.viewer !== viewer);
+  if (changed) setOwner({ coinKey, viewer, turn: owner.turn + 1 });
+  else if (viewer !== null && owner.viewer === null) setOwner({ ...owner, viewer });
+  return owner.turn;
+}
+
+function OwnedPromotions({ coin }: Readonly<{ coin: PromotedCoin }>) {
+  usePromotionRecovery(promotionKeys(coin).boost);
   const boost = useBoostStatus(coin);
   const name = useNameStatus(coin);
   return <CoinPromotions symbol={coin.symbol} boost={boost} name={name} />;
@@ -53,9 +71,10 @@ export function LiveCoinPromotions({ coin }: Readonly<{ coin: PromotedCoin }>) {
 /** The header's Promote link and the coin's short link. Nothing while the page has no Promote card. */
 export function CoinPromoteLink({ coin }: Readonly<{ coin: PromotedCoin }>) {
   const keys = promotionKeys(coin);
-  const { offer, until } = usePromotion(keys.boost);
-  const { live } = useCoinNameRead(keys.name);
-  if (keys.name === null && !offer && until === null) return null;
+  const { until, onSale, opensAt } = usePromotion(keys.boost);
+  const { live, offer, pending } = useCoinNameRead(keys.name);
+  const boost = until !== null || onSale || opensAt !== null;
+  if (!boost && !live && !offer && !pending) return null;
   return <PromoteLink name={live && { name: live.name, url: coinNameUrl(live.name) }} />;
 }
 
@@ -75,7 +94,9 @@ function useBoostStatus(coin: PromotedCoin): BoostStatus | "pending" | null {
   if (!sale && until === null && opensAt === null) return null;
   return {
     sale,
-    hours: offer?.hours ?? 24,
+    // A boost that runs on while sales are closed has no offer to read these from, and shows neither.
+    terms: offer ? `${promotionPlaces(offer)} for ${offer.hours} hours` : "",
+    more: offer ? `Add ${offer.hours}h` : "",
     until: until === null ? null : promotionTime(until, now),
     opens: sale || opensAt === null ? null : promotionTime(opensAt, now),
   };

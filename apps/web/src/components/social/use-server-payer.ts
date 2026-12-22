@@ -5,6 +5,7 @@ import { useCallback, useRef } from "react";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
+import { accountSwitchSignal } from "./account-selection.ts";
 import { blastWalletSigner } from "./commit/commit-signers.ts";
 import type { PrivyCoinSigner } from "./coins/signers.tsx";
 import { useSocialViewer } from "./SignInGate.tsx";
@@ -21,11 +22,13 @@ export function useServerPayer() {
   return {
     /** The Privy signer bridge's `onChange`, to mount `PrivyCoinSignerBridge` with; null while Privy is not mounted. */
     bridge: privyMounted ? onPrivy : null,
-    /** Null while the wallet or its signer is not ready. */
+    /** Null while the wallet or its signer is not ready. `api.signal` ends with the account that pressed, so a switch while its wallet asks sends nothing. */
     async payer() {
+      const signal = accountSwitchSignal;
       const wallet = await queries.fetchQuery({ ...walletQuery, staleTime: 0 }).catch(() => null);
       const signer = blastWalletSigner(wallet, (at) => privy.current?.signer(at) ?? null);
-      return getAccessToken && wallet?.address && signer ? { api: { getAccessToken }, address: wallet.address, signer } : null;
+      if (signal.aborted) return null;
+      return getAccessToken && wallet?.address && signer ? { api: { getAccessToken, signal }, address: wallet.address, signer } : null;
     },
   };
 }
