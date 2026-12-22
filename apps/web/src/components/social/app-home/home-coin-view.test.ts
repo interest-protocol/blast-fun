@@ -171,6 +171,106 @@ test("the price chart adds the latest price after its history and ignores an old
   assert.deepEqual(homeCoinView(row, liveFigures(row, { price: { ...tick, as_of_ms: NOW - 3_000 } }), ctx).spark, read.spark);
 });
 
+test("a coin nobody traded for a day has no line, as it has no move; its first trade brings both back", () => {
+  const inputs = { circulating_supply: "1000000000000000000", open_24h_usd: "0.000025", open_24h_until_ms: NOW + 60_000, baselines_until_ms: NOW + 60_000 };
+  const from = { change_24h_from_ms: NOW - 86_400_000, live_inputs: inputs, last_trade_ms: NOW - 40 * 3_600_000 };
+  const day = { ...coin("q").activity, events: 0, buyers: 0, sellers: 0 };
+  const draw = (over: Parameters<typeof coin>[1]) => {
+    const row = coin("q", { ...from, ...over });
+    const view = homeCoinView(row, liveFigures(row, { nowMs: NOW }), { column: "new", hot: false, nowMs: NOW });
+    return [view.spark, view.change?.text];
+  };
+  const curve = { venue: "blast_curve", activity: day };
+  const pool = { lifecycle: "migrated", venue: "cetus", curve: null, last_trade_ms: null, activity: day };
+  const spark = [[NOW - 7_200_000, "0.000025"], [NOW - 3_600_000, "0.000022"], [NOW - 60_000, "0.00002"]];
+  assert.deepEqual(draw(curve), [undefined, undefined], "SUI's own move is not the coin's");
+  assert.deepEqual(draw({ ...curve, spark }), [undefined, undefined]);
+  assert.deepEqual(draw({ ...pool, spark, dex_swaps: { scope: "cetus_bluefin", count: 0, market_checkpoint: 1, to_ms: NOW } }), [undefined, undefined]);
+  assert.deepEqual(draw({ ...curve, last_trade_ms: NOW - 60_000 }), [[0.000025, 0.00002], "+1.8%"]);
+  assert.deepEqual(draw({ ...pool, spark, dex_swaps: { scope: "cetus_bluefin", count: 4, market_checkpoint: 1, to_ms: NOW } })[0], [0.000025, 0.000022, 0.00002]);
+});
+
+test("a curve's full day without a trade is a zero on every surface, a row without that read says nothing", () => {
+  const day = { ...coin("q").activity, events: 0, buyers: 0, sellers: 0 };
+  const base = { checkpoint: 9, atMs: NOW + 1_000, lifecycle: null, marketCapUsd: null, changeBps: null, holders: null, holdersAtMs: null, progressBps: null, windows: {} };
+  const zero = (over: Parameters<typeof coin>[1], live?: object) => {
+    const row = coin("q", { venue: "blast_curve", last_trade_ms: null, volume_usd: null, activity: day, ...over });
+    const figures = liveFigures(row, { nowMs: NOW + 1_000, ...(live && { stat: { ...base, ...live } as never }) });
+    const { activity } = homeCoinView(row, figures, { column: "new", hot: false, nowMs: NOW + 1_000 });
+    return [activity?.volume.text, figures.volume.usd, activity?.trades?.text];
+  };
+  assert.deepEqual(zero({}), ["$0", "0", "0"], "the figure filters, the table and the card share");
+  assert.deepEqual(zero({ activity: { ...day, from_ms: 0, to_ms: 0 } }), [null, null, undefined], "a row from the lanes has no day behind it");
+  assert.deepEqual(zero({ activity: { ...day, from_ms: NOW - 3_600_000 } }), [null, null, undefined], "nor has an hour's read");
+  assert.deepEqual(zero({ activity: { ...day, scope: "followed" } }), [null, null, undefined], "nor has the count of the people followed");
+  const volume = (usd: string, complete: boolean) => ({ dayVolume: { usd, complete, checkpoint: 9, atMs: NOW + 1_000 } });
+  assert.deepEqual(zero({}, volume("0.00", true)), ["$0", "0", "0"], "a complete zero from the stream says the same");
+  assert.deepEqual(zero({}, volume("0.00", false)), [null, null, undefined], "a partial zero leaves trades out");
+  const flow = { windows: { "24h": { changeBps: null, volumeUsd: "0.50", atMs: NOW + 1_000 } } };
+  assert.deepEqual(zero({}, flow), [null, null, undefined], "part of a sum is not nothing");
+  // 250 buys of $0.008: too small to count as trades, but $2 all the same.
+  const dust = [{ coin_type: "0x2::sui::SUI", symbol: "SUI", decimals: 9, atoms: "1000000000", usd: "2.00", usd_complete: true }];
+  assert.deepEqual(zero({ activity: { ...day, bought: dust } }).slice(0, 2), ["$2", "2"], "the coin's own sum stands");
+});
+
+test("the first live trade after a quiet day keeps the coin's move and line once its count lapses", () => {
+  const inputs = { circulating_supply: "1000000000000000000", open_24h_usd: "0.000025", open_24h_until_ms: NOW + 48 * 3_600_000, baselines_until_ms: NOW + 48 * 3_600_000 };
+  const row = coin("q", {
+    venue: "blast_curve", last_trade_ms: NOW - 40 * 3_600_000, volume_usd: null, change_24h_from_ms: NOW - 86_400_000, live_inputs: inputs,
+    activity: { ...coin("q").activity, events: 0, buyers: 0, sellers: 0 },
+  });
+  const atMs = NOW + 1_000;
+  const stat = {
+    checkpoint: 9, atMs, lifecycle: null, marketCapUsd: "22000", changeBps: 1_000, holders: null, holdersAtMs: null, progressBps: null, windows: {},
+    dayVolume: { usd: "12.00", complete: true, checkpoint: 9, atMs }, tapeTrades: { "24h": { buys: 1, sells: 0, atMs } },
+  };
+  const at = (nowMs: number, live: object | null = stat) => {
+    const view = homeCoinView(row, liveFigures(row, { nowMs, ...(live && { stat: live as never }) }), { column: "new", hot: false, nowMs });
+    return [Boolean(view.change), Boolean(view.spark), view.activity?.volume.text, view.activity?.trades?.text];
+  };
+  assert.deepEqual(at(NOW + 1_000, null), [false, false, "$0", "0"]);
+  assert.deepEqual(at(NOW + 2_000), [true, true, "$12", "1"]);
+  assert.deepEqual(at(NOW + 62_000), [true, true, "$12", undefined], "the count lapsed, the trade did not");
+  assert.deepEqual(at(NOW + 86_400_000 + 2_000).slice(0, 2), [false, false], "a day later it is quiet again");
+  // A buy without a dollar value is a trade too: its move outlives the count as well.
+  const unpriced = { ...stat, dayVolume: undefined };
+  assert.deepEqual(at(NOW + 62_000, unpriced), [true, true, null, undefined]);
+  // A tally six hours on still holds the one trade. It says when it was counted, not that anyone traded again.
+  const later = { ...stat, dayVolume: undefined, tapeTrades: { "24h": { buys: 1, sells: 0, atMs: NOW + 6 * 3_600_000 } } };
+  assert.deepEqual(at(NOW + 7 * 3_600_000, later).slice(0, 2), [true, true]);
+  assert.deepEqual(at(NOW + 25 * 3_600_000, later).slice(0, 2), [false, false], "the trade itself can be no newer than a day");
+  // The pool's own frames keep the time once the minute that held the buy is empty again.
+  const emptied = { ...stat, dayVolume: undefined, tapeTrades: { "1m": { buys: 0, sells: 0, atMs: NOW + 240_000 } }, tradedSinceMs: NOW + 60_000 };
+  assert.deepEqual(at(NOW + 240_000, emptied).slice(0, 2), [true, true]);
+  // Trades under a cent and a price-only frame dated after them are no trade since the read.
+  assert.deepEqual(at(NOW + 62_000, { ...stat, tapeTrades: undefined }).slice(0, 2), [false, false], "a curve's volume alone");
+  assert.deepEqual(at(NOW + 62_000, { ...stat, dayVolume: undefined, tapeTrades: undefined, windows: { "24h": { changeBps: 1_000, volumeUsd: "12.00", atMs } } }).slice(0, 2), [false, false], "an older sum under a newer price");
+});
+
+test("a trade keeps its coin's move when the one the read knew leaves the day, and a sum the read outdates does not", () => {
+  const day = 86_400_000;
+  const inputs = { circulating_supply: "1000000000000000000", open_24h_usd: "0.000025", open_24h_until_ms: NOW + 2 * day, baselines_until_ms: NOW + 2 * day };
+  const stat = (over: object) => ({ checkpoint: 9, atMs: NOW, lifecycle: null, marketCapUsd: null, changeBps: null, holders: null, holdersAtMs: null, progressBps: null, windows: {}, ...over });
+  const move = (row: AppHomeCoin, nowMs: number, over: object) =>
+    homeCoinView(row, liveFigures(row, { nowMs, stat: stat(over) as never }), { column: "new", hot: false, nowMs }).change?.text;
+  const curve = coin("q", { venue: "blast_curve", last_trade_ms: NOW - day + 60_000, live_inputs: inputs });
+  const buys = (atMs: number) => ({ tapeTrades: { "24h": { buys: 1, sells: 0, atMs } } });
+  assert.ok(move(curve, NOW + 240_000, buys(NOW + 120_000)), "yesterday's trade had left by the count, so its buy is new");
+  assert.equal(move(curve, NOW + 240_000, buys(NOW + 30_000)), undefined, "this count may still hold yesterday's");
+  const minutes = (atMs: number) => ({ tapeTrades: { "5m": { buys: 1, sells: 0, atMs } } });
+  const sixLeft = { ...curve, last_trade_ms: NOW - day + 360_000 };
+  assert.ok(move(sixLeft, NOW + 380_000, minutes(NOW + 310_000)), "five minutes that began after the read cannot hold yesterday's");
+  // A buy five seconds after the read has left the hour an hour and 35 seconds on, as the hour's own count says.
+  const later = NOW + 3_635_000;
+  const counts = { "1h": { buys: 0, sells: 0, atMs: later }, "24h": { buys: 1, sells: 0, atMs: later } };
+  const idle = { ...curve, last_trade_ms: NOW - 2 * day };
+  assert.equal(liveFigures(idle, { window: "1h", nowMs: later, stat: stat({ tapeTrades: counts }) as never }).liveTradeWindow, null);
+  const pool = coin("q", { venue: "cetus", last_trade_ms: null, live_inputs: inputs, dex_volume: { usd: "0.00", usd_complete: true }, dex_swaps: { scope: "cetus_bluefin", count: 0, market_checkpoint: 100, to_ms: NOW } });
+  const sum = (checkpoint: number) => ({ dayVolume: { usd: "50.00", complete: true, checkpoint, atMs: NOW + 1_000 } });
+  assert.ok(move(pool, NOW + 2_000, sum(101)));
+  assert.equal(move(pool, NOW + 2_000, sum(99)), undefined, "the read already saw past that checkpoint");
+});
+
 test("a lane placeholder cannot confirm nobody traded", () => {
   const quiet = coin("quiet", { last_trade_ms: null, change_24h_bps: null });
   const activity = {

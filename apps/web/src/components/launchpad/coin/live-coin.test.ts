@@ -138,4 +138,5 @@ test("a holder count and the proof of a trade outlive the frames that say nothin
   assert.equal(next(1, { windows: { "24h": { trades: 0, volume_usd: "0" } } }).tradedSinceMs, 0);
   assert.equal(next(1, { volume_5m: { usd: "2", usd_complete: true } }).tradedSinceMs, at + 1 - 300_000);
   assert.equal(next(1, { pool_key: `blast_curve:0x${"1".repeat(64)}`, volume_5m: { usd: "2", usd_complete: true } }).tradedSinceMs, 0, "a curve's 5 min volume counts tiny trades");
+  assert.equal(next(1, { pool_key: `blast_curve:0x${"1".repeat(64)}`, windows: { "1m": { volume_usd: "0.02" } } }).tradedSinceMs, 0, "and so does its volume in every window");
 });

@@ -52,7 +52,11 @@
 .rankStrip a:is(:hover,:focus-visible) { background:var(--raised); box-shadow:inset 0 0 0 1px var(--pink-line); }
 .rankInfo { display:grid; min-width:0; gap:.125rem; }
 .rankInfo b, .rankInfo > span > span { overflow:hidden; text-overflow:ellipsis; }
-.rankInfo b { padding-inline-end:2rem; color:var(--ink); font-size:.875rem; font-weight:600; }
+.rankInfo b { color:var(--ink); font-size:.875rem; font-weight:600; }
+.rankInfo > .rankName { align-items:baseline; }
+.rankName > :global(.k-delta) { flex:none; }
+/* The paid mark sits over the card's top corner. */
+.rankName[data-paid] { padding-inline-end:2rem; }
 .rankInfo > span { display:flex; gap:.5rem; font-size:.75rem; min-width:0; font-variant-numeric:tabular-nums; }
 @media (max-width:760px) {
   .rankings { margin:.25rem .5rem; }

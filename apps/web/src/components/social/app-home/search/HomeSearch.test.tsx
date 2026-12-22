@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
 
+import { HOME_PAGE_DEFAULT, type HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
 import { installTestDom, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
@@ -14,6 +15,7 @@ const { SocialViewerProvider } = await import("../../SignInGate");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { HomeSearch } = await import("./HomeSearch.tsx");
+const { trendingPageOptions } = await import("../use-trending-page.ts");
 
 const router = { push: () => undefined, replace: () => undefined, prefetch: () => undefined } as unknown as AppRouterInstance;
 const id = (n: number) => `0x${String(n).padStart(64, "0")}`;
@@ -100,4 +102,78 @@ test("Enter held for a row opens that row, wherever the answer puts it", async (
 
 test("Enter held for a row the answer pushes out opens nothing", async () => {
   assert.deepEqual(await heldEnter([3, 4, 5, 6].map((n) => found(`CATX${n}`, n))), []);
+});
+
+test("without Trending the panel never offers the screen's own coins as it, and a failed read can be asked again", async () => {
+  const key = trendingPageOptions("24h", "trending", HOME_PAGE_DEFAULT).queryKey;
+  const empty = { coins: [], total: 0, page: 1, pages: 1, next_cursor: null, clock_ms: 1, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } };
+  for (const answer of ["pending", "empty", "failed"] as const) {
+    let asked = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (!/\/home\?/.test(String(input instanceof Request ? input.url : input))) return Response.json({}, { status: 503 });
+      asked += 1;
+      return answer === "pending" ? new Promise(() => {}) : Response.json({}, { status: 400 });
+    }) as typeof fetch;
+    const queries = createTestQueryClient({ queries: { gcTime: 60_000, retry: false } });
+    if (answer === "empty") queries.setQueryData(key, empty as unknown as HomeCoinsPage);
+    const container = document.body.appendChild(document.createElement("div"));
+    container.setAttribute("data-blast-ui", "");
+    const root = createRoot(container);
+    close = async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      queries.clear();
+    };
+    const draw = (open: boolean) => act(async () => root.render(withQueryClient(queries,
+      <AppRouterContext value={router}><SocialViewerProvider callsign={null} signedIn={false}>
+        <HomeSearch key={String(open)} {...(open && { external: { opener: null, onClosed: () => undefined } })} coins={[homeCoin("DEAD", 1)]} nowMs={0} />
+      </SocialViewerProvider></AppRouterContext>)));
+    if (answer !== "empty") {
+      await draw(false);
+      assert.equal(queries.getQueryState(key), undefined, "a closed Search leaves the Top 10's streamed seed its place");
+    }
+    await draw(true);
+    if (answer === "failed") {
+      const retry = await waitFor(() => [...document.querySelectorAll("button")].find((button) => button.textContent === "Try again"), "the retry");
+      assert.match(document.body.textContent ?? "", /Trending couldn’t load/);
+      const before = asked;
+      await act(async () => retry.click());
+      await waitFor(() => asked > before, "a second read");
+    }
+    assert.ok(![...document.querySelectorAll("[role=option]")].some((option) => option.textContent?.includes("DEAD")), `${answer}: a Launches coin is not Trending`);
+    await close();
+    close = undefined;
+  }
+});
+
+test("Hot is the day's Trending order on every screen, not the lanes the screen itself lists", async () => {
+  globalThis.fetch = (async () => Response.json({}, { status: 503 })) as typeof fetch;
+  const queries = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  const traded = (symbol: string, n: number) => ({
+    ...found(symbol, n), launch_id: null, venue: "cetus", lifecycle: "migrated", curve: null, sale: null, quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 },
+    price_as_of_ms: 0, change_24h_bps: 120, fdv_usd: null, holders: null, holders_as_of_ms: null, launched_ms: null, spark: [], live_inputs: null,
+    activity: { scope: "pool", window: "24h", from_ms: 0, to_ms: 1, latest_ms: 1, events: 3, buyers: 2, sellers: 1, backers: 0, claimers: 0, bought: [], sold: [], committed: [] },
+  });
+  queries.setQueryData(trendingPageOptions("24h", "trending", HOME_PAGE_DEFAULT).queryKey, {
+    coins: [traded("LOFI", 7), traded("CATNIP", 2)], total: 2, page: 1, pages: 1, next_cursor: null, clock_ms: 1, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 },
+  } as unknown as HomeCoinsPage);
+  const container = document.body.appendChild(document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
+  const root = createRoot(container);
+  close = async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    queries.clear();
+  };
+  await act(async () => root.render(withQueryClient(queries,
+    <AppRouterContext value={router}><SocialViewerProvider callsign={null} signedIn={false}>
+      <HomeSearch external={{ opener: null, onClosed: () => undefined }} coins={[homeCoin("DEAD", 1), homeCoin("CATNIP", 2)]} nowMs={0} />
+    </SocialViewerProvider></AppRouterContext>)));
+  const cards = await waitFor(() => {
+    const options = [...document.querySelectorAll("[role=option]")].map((option) => option.textContent ?? "");
+    return options.length ? options : null;
+  }, "the Hot cards");
+  assert.match(cards[0]!, /LOFI/);
+  assert.match(cards[1]!, /CATNIP.*\$52\.1K/, "a coin the screen lists keeps its live figures");
+  assert.ok(!cards.some((card) => card.includes("DEAD")), "a coin only the lanes list is not Hot");
 });

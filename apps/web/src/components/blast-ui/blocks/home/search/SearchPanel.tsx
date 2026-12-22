@@ -82,6 +82,8 @@ export type SearchPanelProps = Readonly<{
   /** What is moving right now, shown as cards above the suggestions while nothing is typed. */
   hot?: readonly HotCoinCard[];
   hotPending?: boolean;
+  /** The cards could not be read: how to ask again, and whether the server said to wait first. */
+  hotRetry?: Readonly<{ waiting: boolean; run: () => void }>;
   /** A hot card was opened: remember it and close, as a result row does. */
   onOpenHot?: (coin: HotCoinCard, event: MouseEvent<HTMLAnchorElement>) => void;
   /** The keyboard shortcut and action for opening Hotkeys. */
@@ -104,11 +106,11 @@ function SearchFeedback({ topic, typed, onClear, onRetry, error }: Pick<SearchPa
 /** The option id of row `index`, for `aria-activedescendant`. */
 export const searchOptionId = (listId: string, index: number) => `${listId}-o-${index}`;
 
-function searchStatus({ typed, topic, hot, hotPending, groups, loading }: Pick<SearchPanelProps, "typed" | "topic" | "hot" | "hotPending" | "groups" | "loading">) {
+function searchStatus({ typed, topic, hot, hotPending, hotRetry, groups, loading }: Pick<SearchPanelProps, "typed" | "topic" | "hot" | "hotPending" | "hotRetry" | "groups" | "loading">) {
   // The cards are results too: a strip of them is never "nothing matched".
   const shownHot = typed ? [] : hot ?? [];
   const waitingForHot = hotPending && !typed && (topic === "all" || topic === "coins") && !shownHot.length;
-  const none = !waitingForHot && !loading && shownHot.length === 0 && groups.every((group) => group.rows.length === 0);
+  const none = !waitingForHot && !hotRetry && !loading && shownHot.length === 0 && groups.every((group) => group.rows.length === 0);
   return { shownHot, waitingForHot, none };
 }
 
@@ -118,17 +120,19 @@ function searchStatus({ typed, topic, hot, hotPending, groups, loading }: Pick<S
  * nothing matched, and the key legend with the Shortcuts button. Focus stays in the field (a
  * combobox): the lit row is `aria-selected` and named by the field's `aria-activedescendant`.
  */
-export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, typed, onClear, onRetry, error, loading, hot, hotPending, onOpenHot, helpKey, onHotkeys }: SearchPanelProps) {
+export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, typed, onClear, onRetry, error, loading, hot, hotPending, hotRetry, onOpenHot, helpKey, onHotkeys }: SearchPanelProps) {
   const activeId = searchOptionId(listId, active);
   const scrollToOption = useCallback((node: HTMLAnchorElement | null) => {
     if (node?.id === activeId) node.scrollIntoView?.({ block: "nearest" });
   }, [activeId]);
-  const { shownHot, waitingForHot, none } = searchStatus({ typed, topic, hot, hotPending, groups, loading });
+  const { shownHot, waitingForHot, none } = searchStatus({ typed, topic, hot, hotPending, hotRetry, groups, loading });
   let n = shownHot.length;
   return (
     <div className={styles.panel}>
       <SegTabs hotkeyPlacement="below" tight aria-label="Topics" className={kitSlots.searchTabs} size="sm" value={topic} onValueChange={onTopic}
         items={SEARCH_TOPICS.map((value) => ({ value, label: SEARCH_TOPIC_LABEL[value], hotkey: topicKeys[value] }))} />
+      {hotRetry ? <EmptyState row role="alert" title="Trending couldn’t load"
+        action={<KitButton aria-disabled={hotRetry.waiting || undefined} onClick={hotRetry.run} size="sm">Try again</KitButton>} /> : null}
       <div aria-busy={loading || waitingForHot || undefined} aria-label={typed ? "Results" : "Suggestions"} className={clsx("sr-list", styles.results)} id={listId} role="listbox">
         {shownHot.length || waitingForHot ? (
           <HotCoins loading={waitingForHot} coins={shownHot} onOpen={onOpenHot} option={{

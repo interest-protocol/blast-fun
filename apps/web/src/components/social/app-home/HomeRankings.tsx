@@ -9,8 +9,10 @@ import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
 import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { shortQty } from "@blast/core/lib/format.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import { Delta } from "#web/components/blast-ui/kit/Delta.tsx";
 import { liveFigures, type LiveInputs } from "./app-home-model.ts";
-import { windowTrades } from "./home-coin-view.ts";
+import { windowMove } from "./desktop/trending-rows.ts";
+import { changeView, windowTrades } from "./home-coin-view.ts";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import { HOME_PAGE_DEFAULT } from "@blast/core/modules/social/contracts/home.ts";
 
@@ -92,7 +94,7 @@ function HomeRankings({ trading, nowMs, live }: Rankings) {
       <div className={styles.rankStrip}>
         <PaidTrending until={shown.promoted} nowMs={Math.max(nowMs, page.promotionClock)}>
           {shown.leaders.map(({ coin, rank }) => (
-            <Leader key={rank} coin={coin} rank={rank} metrics={shown.metrics.get(homeCoinKey(coin))} />
+            <Leader key={rank} coin={coin} rank={rank} nowMs={nowMs} metrics={shown.metrics.get(homeCoinKey(coin))} />
           ))}
         </PaidTrending>
         {shown === latest && <RankingStatus page={page} pending={pending} />}
@@ -123,9 +125,11 @@ function StripSkeleton() {
   </span>;
 }
 
-function Leader({ coin, rank, metrics }: { coin: AppHomeCoin; rank: number; metrics: LiveInputs["rank"] }) {
+function Leader({ coin, rank, nowMs, metrics }: { coin: AppHomeCoin; rank: number; nowMs: number; metrics: LiveInputs["rank"] }) {
   const paid = usePaidCoin(homeCoinKey(coin));
   const figures = liveFigures(coin, { window: "24h", rank: metrics });
+  // The day's move leads this order (`dailyGainers`), so the card shows it beside the name.
+  const change = changeView(windowMove(coin, figures, "24h", nowMs));
   const volume = figures.volume;
   const trades = windowTrades(coin, figures, "24h")?.total;
   return <span className={styles.rankItem} data-rank={rank}>
@@ -135,7 +139,10 @@ function Leader({ coin, rank, metrics }: { coin: AppHomeCoin; rank: number; metr
       <span {...cardTiming}>#{rank}</span>
       <Tile size="sm" symbol={coin.symbol} toneKey={coin.coin_type} src={coin.icon_url} face decorative />
       <span className={styles.rankInfo}>
-        <b dir="auto"><Ticker bare symbol={coin.symbol} /></b>
+        <span className={styles.rankName} data-paid={paid || undefined}>
+          <b dir="auto"><Ticker bare symbol={coin.symbol} /></b>
+          {change && <Delta dir={change.dir} text={change.text} />}
+        </span>
         <span>
           {volume.text && <span aria-label={volume.label}>Vol {volume.text}</span>}
           {trades != null && trades > 0 && <span>{shortQty(trades)} {trades === 1 ? "trade" : "trades"}</span>}
