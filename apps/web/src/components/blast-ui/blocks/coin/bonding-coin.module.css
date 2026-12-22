@@ -1167,7 +1167,9 @@
     align-items: center;
     gap: .5rem;
   }
-  .tradeDock > .dockVerdict { background: var(--home-control); }
+  /* Only a verdict is a button: the empty and pending slots stay unboxed. Medium takes the amber that reads on this fill. */
+  .tradeDock > .verdict.dockVerdict { background: var(--home-control); }
+  .tradeDock > .verdict[data-state="watch"] { color: var(--home-lane-graduated); }
   .page[data-coin-page] .tradeDock:has(> .dockVerdict) { grid-template-columns: 5.5rem repeat(2, minmax(0, 1fr)); }
 
   .details[id] { scroll-margin-block-start: 5rem; }

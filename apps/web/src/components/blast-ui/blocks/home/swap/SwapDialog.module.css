@@ -164,7 +164,7 @@
   color: var(--muted);
 }
 
-[data-blast-ui] .dialog .slippageInput {
+[data-blast-ui] .dialog .slippageInput.slippageInput {
   inline-size: 5.25rem;
   gap: 0.25rem;
 }
@@ -262,8 +262,18 @@
     padding-inline: 0.5rem;
   }
 
+  /* With the keyboard open on a short phone the whole step scrolls, so results always keep room. */
+  [data-blast-ui] .dialog .picker {
+    margin: -0.25rem -0.5rem 0;
+    padding: 0.25rem 0.5rem 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   /* The list bleeds by its rows' own padding, so headings, cards and logos start under the search field's edge. */
   [data-blast-ui] .dialog .pickList {
+    flex-basis: 9rem;
+    flex-shrink: 0;
     margin-inline: -0.5rem;
     padding-inline: 0;
   }

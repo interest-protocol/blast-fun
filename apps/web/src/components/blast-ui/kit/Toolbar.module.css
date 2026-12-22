@@ -34,6 +34,11 @@
   color: var(--ink);
   border-radius: var(--rd-m);
 }
+/* An unready button keeps the kit's quiet words and edge in either order. */
+[data-blast-ui] .action:global(.k-btn):is(:disabled, [aria-disabled=true]) {
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--seg-edge);
+}
 [data-blast-ui] select.action { cursor: pointer; font-weight: 550; }
 [data-blast-ui] select.action option { background: var(--card); color: var(--ink); }
 @media (max-width: 760px), (pointer: coarse) {
