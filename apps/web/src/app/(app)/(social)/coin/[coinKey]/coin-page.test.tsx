@@ -24,7 +24,7 @@ import type { CoinActionSlots } from "#web/components/launchpad/coin/CoinSlots.t
 import { isRedirectError } from "next/dist/client/components/redirect-error.js";
 import { getURLFromRedirectError } from "next/dist/client/components/redirect.js";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { COIN_FIXTURE } from "../../../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { FOREIGN_OBJECT_ID, startCoinFixtureServer, type CoinFixtureServer } from "../../../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixture-server.ts";
 import { BLAST_INFRA_KEY_HEADER } from "@blast/core/modules/read-routing/blast-infra.ts";
@@ -46,6 +46,8 @@ const shareRate = import.meta.resolve("#web/modules/launchpad-coin/share-rate.ts
 const SALE_TYPE = `0x${"12".repeat(32)}::sale::SALE`;
 // In the coin catalog, with no pool Blast tracks.
 const OUTSIDE_TYPE = `0x${"34".repeat(32)}::outside::OUTSIDE`;
+const MARKED_TYPE = INDEXED_POOL_COINS.find((coin) => coin.symbol === "WAL")!.coinType;
+const MARK = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
 const UNTRACKED_TYPE = "0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG";
 const SALE_ID = `0x${"24".repeat(32)}`;
 const UNAVAILABLE_SALE_ID = `0x${"42".repeat(32)}`;
@@ -91,7 +93,8 @@ registerHooks({
               if (coinType === ${JSON.stringify(COIN_FIXTURE.coinType)}) return { kind: "launch", coinType, launchId: ${JSON.stringify(COIN_FIXTURE.launchId)} };
               if (coinType === ${JSON.stringify(SALE_TYPE)}) return { kind: "presale", coinType, presaleId: ${JSON.stringify(SALE_ID)} };
               if (coinType === ${JSON.stringify(SUI_COIN_TYPE)}) return { kind: "generic", coinType, name: "Sui", symbol: "SUI" };
-              if (coinType === ${JSON.stringify(OUTSIDE_TYPE)}) return { kind: "generic", coinType, name: "Outside", symbol: "OUT", iconUrl: "https://example.com/outside.png", postQuantum: "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L" };
+              if (coinType === ${JSON.stringify(OUTSIDE_TYPE)}) return { kind: "generic", coinType, name: "Outside", symbol: "OUT", iconUrl: "https://example.com/outside.png", postQuantum: ${JSON.stringify(MARK)} };
+              if (coinType === ${JSON.stringify(MARKED_TYPE)}) return { kind: "generic", coinType, name: "Walrus", symbol: "WAL", postQuantum: ${JSON.stringify(MARK)} };
               if (coinType === ${JSON.stringify(UNTRACKED_TYPE)}) return { kind: "generic", coinType, name: "sudeng", symbol: "HIPPO" };
               return { kind: "not-found", coinType };
             },
@@ -338,7 +341,7 @@ test("a coin outside the catalog keeps its own picture and quantum mark, and off
   const markup = renderToStaticMarkup(await CoinPage(params(encodeURIComponent(OUTSIDE_TYPE))));
   const dom = JSDOM.fragment(markup);
   assert.match(dom.querySelector("[data-coin-identity] img")?.getAttribute("src") ?? "", /outside\.png/);
-  assert.match(dom.querySelector("h1 a.coinPostQuantumLink")?.getAttribute("href") ?? "", /6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L$/);
+  assert.match(dom.querySelector("h1 a.coinPostQuantumLink")?.getAttribute("href") ?? "", new RegExp(`${MARK}$`));
   assert.match(dom.querySelector("[data-empty-state]")?.textContent ?? "", /^No price or chart yet/);
   assert.equal(dom.querySelector('button[aria-label^="Buy"]'), null);
 });
@@ -556,6 +559,11 @@ test("FAITH shows the community mark and a Cetus chart without a deployer badge"
   assert.equal(dom.querySelector('[aria-label="Known deployer"]'), null);
   assert.ok(dom.querySelector('section[aria-label="Price chart"]'));
   assert.equal(marketDexName(dom), "Cetus");
+});
+
+test("a tracked coin's quantum mark is in the first markup, before any market read", async () => {
+  const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(MARKED_TYPE)))));
+  assert.equal(dom.querySelector("h1 a.coinPostQuantumLink")?.getAttribute("href")?.endsWith(MARK), true);
 });
 
 test("POP and QCAT show community checks and QCAT links to its publication", async () => {

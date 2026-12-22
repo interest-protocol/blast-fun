@@ -116,6 +116,9 @@ test("a quantum mark set by the server shows on Home's rows and on found ones", 
   assert.equal(homeCoinRow(SNOW).postQuantum, undefined);
   const listed = { key: "joey", coinType: "joey", symbol: "JOEY", name: "Joey", price: null, iconUrl: null, presaleId: null, changePct: null };
   assert.equal(listedCoinRow({ ...listed, postQuantum }, "/coin/joey").postQuantum, postQuantum);
+  // Only the search service knows the mark yet: Home's live row takes it.
+  const [row] = coinMatches([SNOW], [{ ...listed, name: "Snowball", symbol: "SNOW", coinType: SNOW.address, usdPrice: null, postQuantum }], "snow");
+  assert.equal(row && "home" in row && row.home.postQuantum, postQuantum);
 });
 
 test("a coin row carries its live market cap and move; without figures it has no right column", () => {

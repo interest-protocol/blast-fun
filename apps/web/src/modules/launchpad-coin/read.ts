@@ -7,10 +7,20 @@ import {
   readSharedCoinObjectPage,
   readSharedCoinTypePage,
 } from "#web/lib/backend-api/coin-page.ts";
+import { withinMarketTimeout } from "#web/modules/launchpad-coin/initial-market.ts";
 
 // Metadata and the page share one backend read for the request.
 const readObject = cache(readCoinObjectPageFromBackend);
 const readType = cache(readCoinTypePageFromBackend);
+
+// How long a tracked coin's page waits for its quantum mark. A late mark still comes with the coin's market.
+const MARK_BUDGET_MS = 150;
+
+/** The mark an operator gave a tracked outside coin, read here so the header is complete at first paint. */
+export async function readPostQuantumMark(coinType: string): Promise<string | undefined> {
+  const identity = await withinMarketTimeout(readType(coinType), MARK_BUDGET_MS).catch(() => null);
+  return identity?.kind === "generic" ? identity.postQuantum : undefined;
+}
 
 export function parseCoinRouteKey(value: string): CoinPageKey | null {
   // Next can pass percent-encoded params to the page and decoded params to metadata.
