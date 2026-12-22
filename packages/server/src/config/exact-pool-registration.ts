@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { COIN_TYPE, SUI_OBJECT_ID_SOURCE } from "@blast/core/lib/sui/ids.ts";
-import { coreCoin, isStandalonePool, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, indexedPoolCoin, isStandalonePool, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 const cetus = z.string().regex(new RegExp("^cetus:" + SUI_OBJECT_ID_SOURCE + "$"));
 const registration = z.strictObject({
@@ -43,13 +43,15 @@ export function previewMarkets(raw: string | undefined, exact?: ReturnType<typeo
   if (!raw?.trim()) return [];
   try {
     const pairs = marketPairs.parse(JSON.parse(raw));
-    const pending = pairs.filter((pair) => !coreCoin(pair.coinType));
+    // A catalog coin without a tracked market is still pending. The catalog's decimals stand.
+    const pending = pairs.filter((pair) => !indexedPoolCoin(pair.coinType));
     const registrations = exact ? [...pairs, exact] : pairs;
     const keys = registrations.flatMap(pair => "additionalTapePool" in pair && pair.additionalTapePool
       ? [pair.poolKey, pair.additionalTapePool] : [pair.poolKey]);
     const unique = new Set(registrations.map(pair => pair.coinType)).size === registrations.length
       && new Set(keys).size === keys.length;
     if (unique && pending.length <= MAX_PENDING_MARKETS && pending.every(pair => !isStandalonePool(pair.poolKey) &&
+      (coreCoin(pair.coinType)?.decimals ?? pair.decimals) === pair.decimals &&
       (!("additionalTapePool" in pair) || !pair.additionalTapePool || !isStandalonePool(pair.additionalTapePool)))) {
       return pending.map((pair) => ({ ...pair, quote: SUI_POOL_QUOTE, preview: true as const }));
     }

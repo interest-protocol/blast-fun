@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { INDEXED_POOL_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { CORE_COINS, INDEXED_POOL_COINS, indexedPoolCoin, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { exactPoolRegistration, previewMarkets } from "./exact-pool-registration.ts";
 import { activeCetusPool } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 
@@ -53,6 +54,15 @@ test("preview markets use only primary SUI pools and retire when cataloged", () 
   assert.equal(markets(batch.slice(0, 8)).length, 8);
   assert.throws(() => markets(batch), /Invalid BLAST_PREVIEW_MARKETS_JSON/);
   assert.throws(() => previewMarkets("bad input"), /Invalid BLAST_PREVIEW_MARKETS_JSON/);
+});
+
+test("a catalog coin takes a market from the settings until the catalog tracks one", () => {
+  const untracked = CORE_COINS.find((coin) => !indexedPoolCoin(coin.coinType))!;
+  const row = { ...pair, coinType: untracked.coinType, symbol: untracked.symbol, decimals: untracked.decimals };
+  assert.deepEqual(previewMarkets(JSON.stringify([row])), [{ ...row, quote: SUI_POOL_QUOTE, preview: true }]);
+  assert.throws(() => previewMarkets(JSON.stringify([{ ...row, decimals: row.decimals + 1 }])), /Invalid BLAST_PREVIEW_MARKETS_JSON/);
+  // SUI's own market is quoted in USDC, outside the SUI pool list.
+  assert.deepEqual(previewMarkets(JSON.stringify([{ ...row, coinType: SUI_COIN_TYPE }])), []);
 });
 
 test("one preview registration supplies the primary market and exact history, without pool aliases", () => {
