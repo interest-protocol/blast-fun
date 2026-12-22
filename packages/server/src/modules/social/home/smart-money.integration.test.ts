@@ -74,8 +74,10 @@ test(
       const page = await read();
       assert.equal(page.wallets[0].wallet, null);
       assert.equal(page.publicWallets, undefined);
+      assert.equal(page.accountWallets, undefined);
       assert.deepEqual((await read("callsign=maya&outcome=all")).publicWallets, [activityWallets.public]);
-      assert.equal((await read("callsign=maya&outcome=all&before=" + page.next)).publicWallets, undefined);
+      const older = await read("callsign=maya&outcome=all&before=" + page.next);
+      assert.deepEqual([older.publicWallets, older.accountWallets], [undefined, undefined]);
       assert.equal(page.wallets[0].callsign, "maya");
       assert.equal(page.wallets[0].smart, true);
       // Every wallet with positive net is listed, best first; only a named one carries a callsign.
@@ -137,6 +139,12 @@ test(
         [callsign, activityWallets.private],
       );
       await moveWallet("maya");
+      // A wallet that never traded is still one of the account's.
+      const untraded = hex(198);
+      await admin.query(
+        "INSERT INTO social_account_wallets(address,account_id,verified_at) SELECT $1,account_id,now()-interval '1 day' FROM social_accounts WHERE callsign='maya'",
+        [untraded],
+      );
       await admin.query("UPDATE social_smart_trades SET actor=$1 WHERE activity_id='900:2:0:0'", [activityWallets.private]);
       // Freeze the read-side snapshot while the owner revokes sharing on the primary.
       await withTransaction(
@@ -148,12 +156,23 @@ test(
           const both = await fromSnapshot("callsign=maya");
           assert.equal(both.wallets.length, 2);
           const publicWallets = async () => (await fromSnapshot("callsign=maya&outcome=all")).publicWallets;
+          const accountWallets = async (callsign = "maya") => (await fromSnapshot(`callsign=${callsign}&outcome=all`)).accountWallets;
           assert.deepEqual(await publicWallets(), [activityWallets.public, activityWallets.private].sort());
+          assert.deepEqual(await accountWallets(), [activityWallets.public, activityWallets.private, untraded].sort());
           assert.ok(both.next?.endsWith(",900:2:0:0"));
           await moveWallet("private");
           const partial = await fromSnapshot("callsign=maya");
           assert.equal(partial.wallets.length, 1);
           assert.deepEqual(await publicWallets(), [activityWallets.public]);
+          assert.deepEqual(await accountWallets(), [activityWallets.public, untraded].sort());
+          // An account that began sharing after its trades has no score, yet its wallet is public now.
+          assert.deepEqual(await accountWallets("late"), [activityWallets.late]);
+          // Neither a private account nor a link dated ahead names a wallet.
+          assert.deepEqual(await accountWallets("private"), []);
+          const link = (date: string) => admin.query(`UPDATE social_account_wallets SET verified_at=${date} WHERE address=$1`, [untraded]);
+          await link("now()+interval '1 day'");
+          assert.deepEqual(await accountWallets(), [activityWallets.public]);
+          await link("now()-interval '1 day'");
           assert.equal(partial.trades.length, 29);
           assert.equal(partial.next, null);
           const named = (rows: readonly { callsign: string | null }[]) => rows.filter((row) => row.callsign !== null).length;
@@ -163,6 +182,7 @@ test(
           assert.deepEqual(sale.trades.map((trade) => [trade.wallet, trade.callsign]), [[activityWallets.private, null]]);
           await admin.query("UPDATE social_accounts SET portfolio_public=false");
           assert.deepEqual(await publicWallets(), []);
+          assert.deepEqual(await accountWallets(), []);
           assert.equal((await stale.read("SELECT 1 FROM social_accounts WHERE portfolio_public LIMIT 1")).rows.length, 1);
           const revoked = await fromSnapshot("callsign=maya");
           assert.deepEqual([revoked.wallets, revoked.trades, revoked.next], [[], [], null]);
@@ -185,6 +205,8 @@ test(
       await admin.query("UPDATE social_accounts SET portfolio_public=true");
       await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1", [CREATE_TEST_SUI_QUOTE_TYPE]);
       assert.deepEqual((await read()).wallets, []);
+      const unscored = await read("callsign=maya&outcome=all");
+      assert.deepEqual([unscored.wallets, unscored.publicWallets, unscored.accountWallets], [[], [], [activityWallets.public, untraded].sort()]);
       await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint=2");
       assert.equal((await request("callsign=maya")).status, 503);
     } finally {
