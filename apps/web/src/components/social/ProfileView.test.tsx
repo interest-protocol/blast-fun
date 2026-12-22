@@ -134,8 +134,8 @@ test("a holding row tells real coins apart: Blast's check after the ticker, and 
   // Copy stands beside the name's own button, never inside it, so a tap copies without opening the position.
   assert.doesNotMatch(verified, /<button[^>]*aria-haspopup="dialog"[^>]*>(?:(?!<\/button>).)*Copy the KITE/s);
   assert.doesNotMatch(list(kite), /Known deployer/);
-  // A core coin reads by name, as in the Swap picker.
-  assert.doesNotMatch(list({ ...kite, key: "sui", symbol: "SUI", coinType: "0x2::sui::SUI" }), /Copy the/);
+  // Every row copies, SUI and Blast's own V1 coins too: a missing icon reads as a broken row.
+  assert.match(list({ ...kite, key: "sui", symbol: "SUI", coinType: "0x2::sui::SUI" }), /Copy the SUI coin address/);
 });
 
 test("a holding carries Home's verified rule: Blast's team check, or one of Blast's own V1 coins", () => {
@@ -193,7 +193,7 @@ test("a coin without a dollar value is skipped and named, with an approximate to
   assert.match(all, /PnL card/);
   const week = { period: "1w" as const, start_ms: 0, end_ms: 1, realized_usd: null, unrealized_change_usd: null, total_usd: null, capital_usd: null, daily_usd: [] };
   const empty = record(period("1w", { status: "ready", value: week }));
-  assert.match(empty, /No 7-day total: Blast can’t value every trade in this range\./);
+  assert.match(empty, /No 7-day total: some trades have no price\./);
   assert.doesNotMatch(empty, /Skips|≈|170\.00|PnL card/, "no total, no card");
   const estimate = { total_usd: "4.20", realized_usd: "5.00", unrealized_change_usd: "-0.80", excluded: ["QSUI"] };
   const approx = record(period("1w", { status: "ready", value: { ...week, estimate } }));

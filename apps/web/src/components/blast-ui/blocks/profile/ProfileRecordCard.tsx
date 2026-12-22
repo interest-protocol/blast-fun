@@ -139,7 +139,7 @@ function unavailableStatus({ untotaled, total, value, slice, failed }: ReturnTyp
   if (!value && !slice && !failed) return "No trading record yet.";
   if (!untotaled || total.text !== NO_VALUE) return null;
   const range = !period || period.range === "all" ? "all-time" : period.range === "1w" ? "7-day" : "30-day";
-  return "No " + range + " total: Blast can’t value every trade in this range.";
+  return "No " + range + " total: some trades have no price.";
 }
 
 function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?: () => void) {

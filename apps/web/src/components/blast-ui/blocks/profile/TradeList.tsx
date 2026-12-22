@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { ago, NO_VALUE } from "@blast/core/web/format.ts";
-import { venueName } from "@blast/core/lib/format.ts";
+import { cents, venueName } from "@blast/core/lib/format.ts";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -31,6 +31,12 @@ function since(at: number, nowMs: number) {
 type Line = (key: string, label: string, value: ReactNode) => SheetFact;
 const line: Line = (key, label, value) => ({ key, label, value });
 
+/** The dollars, only when the sheet's headline does not already say them: unknown, or shortened ("$1.25K"). */
+function worthLines(usd: string | null): SheetFact[] {
+  if (usd === null) return [line("usd", "Worth then", "No price at the time")];
+  return Number(usd) >= 1_000 ? [line("usd", "Worth then", cents(Number(usd)))] : [];
+}
+
 function fillLines(fill: Fill): SheetFact[] {
   const buy = fill.kind === "trade_buy";
   // A gross amount is the trade's own, before fees. A wallet amount is what moved in the wallet.
@@ -38,7 +44,7 @@ function fillLines(fill: Fill): SheetFact[] {
   return [
     line("coins", buy ? "Bought" : "Sold", coinAmount(fill, true) ?? NO_VALUE),
     line("quote", (buy ? "Paid" : "Received") + gross, quoteAmount(fill, true) ?? NO_VALUE),
-    line("usd", "Worth then", fill.usd_value === null ? "No price at the time" : "$" + fill.usd_value),
+    ...worthLines(fill.usd_value),
     line("venue", "Traded on", fill.venue ? venueName(fill.venue) : "Unknown"),
   ];
 }

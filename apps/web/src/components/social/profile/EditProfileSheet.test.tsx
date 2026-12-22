@@ -306,6 +306,8 @@ test("social accounts can edit their saved callsign", async (t) => {
   const field = sheet().querySelector("#blast-callsign") as TestElement & { type: string };
   assert.ok(field);
   field.type = "text";
+  const line = () => sheet().querySelector("#blast-callsign-message")!.textContent;
+  assert.equal(line(), "", "the call sign you already have needs no comment");
   t.mock.method(globalThis, "fetch", async () => Response.json({ available: true, reason: null }));
   await act(async () => {
     setInputValue(field, "new_pilot");
@@ -313,6 +315,7 @@ test("social accounts can edit their saved callsign", async (t) => {
   });
   assert.equal(save()!.hasAttribute("disabled"), true);
   await act(async () => new Promise((resolve) => setTimeout(resolve, 460)));
+  assert.equal(line(), "Available. Your old links still work.");
   await click(save());
   assert.deepEqual(calls.saves, [{ name: null, picture: { kind: "keep" }, callsign: "new_pilot" }]);
 });
