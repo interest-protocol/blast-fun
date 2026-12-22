@@ -100,7 +100,7 @@ export type CheckSource = Readonly<{
 export type CheckDev = Readonly<{ address: string | null; callsign?: string | null }>;
 
 /** Whether a holder row is the dev: its wallet, or the account that wallet belongs to. */
-function isDev(holder: HomeCoin["top_holders"]["holders"][number], dev: CheckDev | undefined): boolean {
+export function isDev(holder: HomeCoin["top_holders"]["holders"][number], dev: CheckDev | undefined): boolean {
   if (!dev) return false;
   const { actor } = holder;
   if (actor.type === "address") return dev.address !== null && actor.address === dev.address;

@@ -4,7 +4,7 @@ import type { LiveFigures } from "../app-home-model.ts";
 import { coinStatsOf, traderHealthOf, type ReadTraderStats, type TraderHealth } from "../trader-stats.ts";
 import type { HeldTraderStats } from "../../coin-home/market-refresh.ts";
 import type { DesktopCoin } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
-import { checkStatsOf, devCheck, fewHoldersStat, holderReadOf, largestStat, newestHolders, noTradesStat, poolStat, type CheckSource } from "../../bonding/coin-checks.ts";
+import { checkStatsOf, devCheck, fewHoldersStat, holderReadOf, isDev, largestStat, newestHolders, noTradesStat, poolStat, type CheckDev, type CheckSource } from "../../bonding/coin-checks.ts";
 import { worseShare, type CheckStats, type ShareKey } from "../../bonding/coin-risk.ts";
 import type { CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { currentPoolLiquidity, isDexMarket } from "../home-coin-view.ts";
@@ -79,6 +79,21 @@ function drawnDev(health: TraderHealth | undefined): CoinStat | undefined {
   return devCheck(health);
 }
 
+/** Ours: two counts of one wallet can differ by a small trade between them. */
+const SAME_WALLET_BPS = 10;
+
+/**
+ * Whom Largest holder leaves out. Home names the launcher, and the Dev row grades today's dev: they are one wallet
+ * while the launcher's listed share is that read's Dev figure. A launcher that passed the coin on holds it like
+ * anyone else, so it stays in, as on the coin page.
+ */
+function devOf(read: Pick<Detail, "top_holders" | "trader_stats">, launcher: CheckDev | undefined): CheckDev | undefined {
+  const held = read.top_holders.holders.find((holder) => isDev(holder, launcher))?.share_bps;
+  if (held == null) return launcher;
+  const dev = read.trader_stats?.dev?.bps;
+  return dev != null && Math.abs(held - dev) <= SAME_WALLET_BPS ? launcher : undefined;
+}
+
 /** The pool's dollars from whichever read saw the pool last, the row or the coin's own read of the same pool. */
 function poolUsd(row: Preview["row"], detail: Detail | undefined): string | undefined {
   const own = currentPoolLiquidity(row);
@@ -91,13 +106,13 @@ function poolUsd(row: Preview["row"], detail: Detail | undefined): string | unde
 /** The list's "Dev sold" sorting value is not a share. Grade only the measured holding and sales. */
 export function previewChecks(preview: Preview, detail?: Detail): CheckStats {
   const { coin, row, live } = preview;
-  const dev = row.creator ?? undefined;
-  const read: CheckStats = detail ? checkStatsOf({ coin: detail, dev, streamed: null, latest: null, liquidityUsd: null }) : {};
+  const launcher = row.creator ?? undefined;
+  const read: CheckStats = detail ? checkStatsOf({ coin: detail, dev: devOf(detail, launcher), streamed: null, latest: null, liquidityUsd: null }) : {};
   const dated = (stat: CoinStat | undefined) => detail && { stat, atMs: sharesAtMs(detail) };
   const top10 = previewShare("top10", preview, currentShare(coin.stats?.top10), dated(currentShare(read.top10)));
   const developer = previewShare("dev", preview, drawnDev(preview.health), dated(read.dev));
   // No frame carries the holder list, so the row's is always its read's.
-  const rowLargest = { stat: largestStat(row.top_holders, top10?.excludesServices, dev), atMs: row.activity.to_ms };
+  const rowLargest = { stat: largestStat(row.top_holders, top10?.excludesServices, devOf(row, launcher)), atMs: row.activity.to_ms };
   return {
     top10,
     largest: newestShare("largest", rowLargest, detail && { stat: read.largest, atMs: detail.activity.to_ms }),
