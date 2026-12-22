@@ -9,7 +9,7 @@ import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from 
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
-import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, teamInCatalog, type SearchCoin, type SearchCoinListing, type SearchMarket } from "../../search/search-model.ts";
+import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, teamInCatalog, type DatedMarket, type SearchCoin, type SearchCoinListing } from "../../search/search-model.ts";
 import { movePeriod, shorterPeriod } from "#web/lib/home-window.ts";
 import { changeView, type HomeCoinView } from "../home-coin-view.ts";
 
@@ -136,11 +136,11 @@ export function showsHot(term: string, topic: SearchTopic): boolean {
 }
 
 /** Match by immutable identifiers. A unit price never fills the market cap column. */
-export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string, market: SearchMarket | undefined, nowMs: number): SearchPanelRow {
+export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string, market?: DatedMarket): SearchPanelRow {
   const match = market && matchesListing(coin, market) ? market : null;
   const cap = searchMarketCap(match);
   const move = changeView(match?.change_24h_bps ?? null);
-  const period = match ? shorterPeriod(match, "24h", nowMs) : undefined;
+  const period = match ? shorterPeriod(match, "24h", match.readAtMs) : undefined;
   const change = move && { ...move, ...(period && { period }) };
   const type = coin.coinType ?? coin.key;
   return {
@@ -151,7 +151,7 @@ export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string
     face: { kind: "coin", symbol: coin.symbol, src: coin.iconUrl, toneKey: type },
     name: coin.name,
     sub: coin.symbol,
-    label: [coin.name, coin.symbol, cap ? `market cap ${cap}` : null, match && change ? `${change.text} over ${movePeriod(match, "24h", nowMs)}` : null].filter(Boolean).join(", "),
+    label: [coin.name, coin.symbol, cap ? `market cap ${cap}` : null, match && change ? `${change.text} over ${movePeriod(match, "24h", match.readAtMs)}` : null].filter(Boolean).join(", "),
     ...(cap || change ? { figures: { value: cap ?? "", change } } : {}),
   };
 }
