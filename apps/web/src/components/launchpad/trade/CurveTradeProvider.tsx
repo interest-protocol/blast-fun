@@ -1,5 +1,6 @@
 "use client";
 
+import type { QueryClient } from "@tanstack/react-query";
 import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { normalizeSuiAddress } from "@mysten/sui/utils";
@@ -15,7 +16,6 @@ import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
-import { useBalancesContext } from "#web/components/social/coins/balances.tsx";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import { usePublishHeldBalance } from "./held-balance.tsx";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
@@ -30,7 +30,7 @@ import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
 import { readCurve, type CurveRead } from "./curve-read";
 import { tradeLedger, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
 
-import { reportCurveToAnalytics, createCurveTradeControllers, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances } from "./curve-trade-provider-model";
+import { reportCurveToAnalytics, createCurveTradeControllers, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances, type Controllers } from "./curve-trade-provider-model";
 import { noteOwnTrade } from "../chart/chart-live-price";
 
 type Balances = Readonly<{ quote: bigint; meme: bigint }> | null;
@@ -58,6 +58,26 @@ export type CurveTradeSession = Readonly<{
 }>;
 
 const Session = createContext<CurveTradeSession | null>(null);
+
+/** The wallet's spendable quote and launch coin, from the node. */
+async function readBalances(chain: LaunchpadChain, owner: string, { quoteType, memeType }: Readonly<{ quoteType: string; memeType: string }>) {
+  const [quote, coin] = await Promise.all([
+    chain.client.core.getBalance({ owner, coinType: quoteType }),
+    chain.client.core.getBalance({ owner, coinType: memeType }),
+  ]);
+  return { quote: BigInt(quote.balance.balance), meme: BigInt(coin.balance.balance) };
+}
+
+/**
+ * Tells every balance on the page about each settled trade, for the controllers' whole life: a trade can settle after
+ * its dialog has gone, and the balances moved all the same.
+ */
+function announceTrades(queries: QueryClient, controllers: Controllers): Controllers {
+  for (const side of ["buy", "sell"] as const) {
+    controllers[side].onInvalidate(() => void invalidateAfter(queries, { kind: "trade" }).catch(() => {}));
+  }
+  return controllers;
+}
 
 export function useCurveTrade(): CurveTradeSession {
   const session = use(Session);
@@ -117,7 +137,6 @@ export function CurveTradeProvider({
   const signers = useLaunchpadSigners();
   const queries = useAppQueryClient();
   const captureToast = useCaptureSignerToast(signers);
-  const shellBalances = useBalancesContext();
   const wallet = useCoinTradeWallet();
   const walletIdentity = wallet?.identity ?? "standalone";
   const [deployment] = useState(() => defineBlastDeployment(chain.manifest));
@@ -126,7 +145,7 @@ export function CurveTradeProvider({
     curve: initialCurve ?? { status: "reading" },
     generation: 0,
   });
-  const [controllers] = useState(() => provided ?? createCurveTradeControllers({
+  const [controllers] = useState(() => announceTrades(queries, provided ?? createCurveTradeControllers({
     canSubmit: expectedWalletAddress === undefined ? canSubmit : () => {
       const address = signers.current()?.address;
       return Boolean(address && normalizeSuiAddress(address) === normalizeSuiAddress(expectedWalletAddress) && canSubmit?.() !== false);
@@ -149,7 +168,7 @@ export function CurveTradeProvider({
         if (delivered && status === "confirmed") confirmationToasts.set(digest, show);
       };
     },
-  }));
+  })));
   const [gated] = useState(() => gateWhileUnresolved(controllers));
   const [trades] = useState(() => ledger ?? tradeLedger());
   const [refreshes, setRefreshes] = useState(0);
@@ -159,8 +178,11 @@ export function CurveTradeProvider({
   const ownChanges = useWalletBalanceRevision();
   const balanceKey = displayBalances ? `${walletIdentity}:${refreshes}:${ownChanges}` : "hidden";
   const balances = balanceRead?.identity === balanceKey ? balanceRead.value : null;
+  const launch = curve.status === "ok" ? curve.curve.launch : null;
+  const quoteType = launch?.quoteType ?? null;
+  const memeType = launch?.memeType ?? null;
   const balancesPending = displayBalances && Boolean(wallet?.identity && balanceRead?.identity !== balanceKey);
-  usePublishHeldBalance(curve.status === "ok" ? curve.curve.launch.memeType : null, balances?.meme ?? null, displayBalances ? wallet?.address : null);
+  usePublishHeldBalance(memeType, balances?.meme ?? null, displayBalances ? wallet?.address : null);
   const [direction, setDirection] = useState<TradeDirection>("buy");
   const [completed, setCompleted] = useState<CurveTradeSession["completed"]>({});
   const refresh = useCallback(() => {
@@ -212,14 +234,10 @@ export function CurveTradeProvider({
     const key = currentKey.current;
     /* A promise chain, not an async function: the React Compiler does not support an async IIFE
        inside a hook, and the gate refuses it. */
-    void Promise.all([
-      chain.client.core.getBalance({ owner: signer.address, coinType: read.curve.launch.quoteType }),
-      chain.client.core.getBalance({ owner: signer.address, coinType: read.curve.launch.memeType }),
-    ]).then(([quote, coin]) => {
+    void readBalances(chain, signer.address, read.curve.launch).then((value) => {
       /* Written under the key already in use, so the number updates in place instead of going
          unknown and taking the balance line, the presets and the warning with it. */
-      setBalanceRead((previous) => previous?.identity !== key ? previous
-        : { identity: key, value: { quote: BigInt(quote.balance.balance), meme: BigInt(coin.balance.balance) } });
+      setBalanceRead((previous) => previous?.identity !== key ? previous : { identity: key, value });
     }).catch(() => {
       /* Keep the number we have. A read that failed has not disproved it, and a wifi hiccup on
          return must not empty a rail that was working. The press still checks for real. */
@@ -250,54 +268,49 @@ export function CurveTradeProvider({
     };
   }, [displayBalances, rereadBalances, wallet?.identity]);
 
-  // The curve (and, once a wallet is connected, its balances) read fresh from the node.
+  // The curve, read fresh from the node.
   useEffect(() => {
     if (preflightOnly) return;
     let current = true;
-    void readCurve(chain.client, deployment, launchId, Date.now()).then(async (read) => {
-      if (!current) return;
-      setCurveRead({ curve: read, generation: refreshes });
-      if (!displayBalances) return;
-      setBalanceRead(null);
-      const signer = signers.current();
-      // No curve or no signer means no balance to read: it settles as unknown, so no wallet skeleton waits forever.
-      if (!signer || read.status !== "ok") {
-        setBalanceRead({ identity: balanceKey, value: null });
-        return;
-      }
-      try {
-        const [quote, coin] = await Promise.all([
-          chain.client.core.getBalance({ owner: signer.address, coinType: read.curve.launch.quoteType }),
-          chain.client.core.getBalance({ owner: signer.address, coinType: read.curve.launch.memeType }),
-        ]);
-        if (current) setBalanceRead({ identity: balanceKey, value: { quote: BigInt(quote.balance.balance), meme: BigInt(coin.balance.balance) } });
-      } catch {
-        if (current) setBalanceRead({ identity: balanceKey, value: null });
-      }
+    void readCurve(chain.client, deployment, launchId, Date.now()).then((read) => {
+      if (current) setCurveRead({ curve: read, generation: refreshes });
     });
     return () => {
       current = false;
     };
-  }, [chain, deployment, launchId, refreshes, signers, balanceKey, displayBalances, preflightOnly]);
+  }, [chain, deployment, launchId, refreshes, walletIdentity, preflightOnly]);
 
-  // A completed trade invalidates every affected read: this rail reads its own again (`ownChanges`), the page the rest.
-  const invalidateRef = useRef(onInvalidate);
-  const balancesRef = useRef(shellBalances);
+  // The wallet's balances, read on their own: a change made elsewhere never risks the curve on screen.
+  const curveAnswered = curve.status !== "reading";
   useEffect(() => {
-    balancesRef.current = shellBalances;
+    if (preflightOnly || !displayBalances || !curveAnswered) return;
+    let current = true;
+    const signer = signers.current();
+    // No curve or no signer means no balance to read: it settles as unknown, so no wallet skeleton waits forever.
+    const read = signer && quoteType && memeType ? readBalances(chain, signer.address, { quoteType, memeType }).catch(() => null) : Promise.resolve(null);
+    void read.then((value) => {
+      if (current) setBalanceRead({ identity: balanceKey, value });
+    });
+    return () => {
+      current = false;
+    };
+  }, [chain, signers, balanceKey, curveAnswered, quoteType, memeType, displayBalances, preflightOnly]);
+
+  // A completed trade moves the curve too, so this rail reads it again; the page reads the rest.
+  const invalidateRef = useRef(onInvalidate);
+  useEffect(() => {
     invalidateRef.current = onInvalidate;
-  }, [onInvalidate, shellBalances]);
+  }, [onInvalidate]);
   useEffect(() => {
     const stops = (["buy", "sell"] as const).map((key) =>
       controllers[key].onInvalidate((keys, checkpoint) => {
         if (checkpoint !== null) noteOwnTrade(launchId, checkpoint);
+        if (displayBalances) refresh();
         invalidateRef.current?.(keys);
-        void invalidateAfter(queries, { kind: "trade" }).catch(() => {});
-        void Promise.resolve().then(() => balancesRef.current.changed()).catch(() => {});
       }),
     );
     return () => stops.forEach((stop) => stop());
-  }, [controllers, queries, launchId]);
+  }, [controllers, displayBalances, refresh, launchId]);
 
   // Diagnostics from each controller's state changes; completion, and a completed Buy's verified
   // outcome, only from the completed event.

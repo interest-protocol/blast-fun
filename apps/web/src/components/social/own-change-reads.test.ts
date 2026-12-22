@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
+import { walletCoinBalanceQuery } from "./coins/use-wallet-coin-balance.ts";
 import { portfolioPositionQuery } from "./queries.ts";
 
 const WALLET = `0x${"a".repeat(64)}`;
@@ -24,5 +25,19 @@ test("a position read the trader's own trade overtook is read again before it an
   await t.waitFor(() => assert.equal(asked.length, 2));
   asked[1]!("4");
   assert.equal((await read).balance, "4");
+  client.clear();
+});
+
+test("a balance read after the trade wins over the kept one, whatever the servers' clocks say", async (t) => {
+  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  let answer = { atoms: "10", as_of_ms: 2_000 };
+  t.mock.method(globalThis, "fetch", async () => Response.json({ address: WALLET, coin_type: COIN, ...answer }));
+  const read = async () => (await client.fetchQuery({ ...walletCoinBalanceQuery(WALLET, COIN, async () => "token"), staleTime: 0, gcTime: 60_000 })).atoms;
+  assert.equal(await read(), 10n);
+  // Two servers, two clocks: an older answer never replaces a newer one while nothing of the trader's changed.
+  answer = { atoms: "9", as_of_ms: 1_000 };
+  assert.equal(await read(), 10n);
+  await invalidateAfter(client, { kind: "trade" });
+  assert.equal(await read(), 9n);
   client.clear();
 });

@@ -30,7 +30,7 @@ const { LaunchpadSignerSourceProvider } = await import("../transaction/Launchpad
 const { CurveTradeProvider, useCurveTrade } = await import("./CurveTradeProvider");
 const { BALANCE_STALE_MS } = await import("./curve-trade-provider-model");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
-const { invalidateAfter } = await import("#web/lib/query/invalidate.ts");
+const { invalidateAfter, walletBalanceRevision } = await import("#web/lib/query/invalidate.ts");
 const { BalancesProvider } = await import("#web/components/social/coins/balances.tsx");
 
 const realNow = Date.now;
@@ -121,13 +121,20 @@ test("a re-read sent before a trade does not undo the spend when it lands after"
   await page.unmount();
 });
 
-test("the trader's own change blanks the balance and reads it once, whether this rail or another screen made it", async () => {
-  let settle: (keys: readonly string[], checkpoint: null) => void = () => {};
+/** Stand-ins for the trade controllers, and the moment one of their trades settles. */
+function settling() {
+  const heard = new Set<(keys: readonly string[], checkpoint: null) => void>();
   const still = { phase: "editing", input: { launchId: TRADE_LAUNCH_ID, direction: "buy", amount: "", slippageBps: 100n }, attempt: 0, notice: null };
   const idle = { getState: () => still, subscribe: () => () => {}, onInvalidate: () => () => {} };
-  const page = await mount({ buy: { ...idle, onInvalidate: (listener: typeof settle) => { settle = listener; return () => {}; } }, sell: idle } as never);
-  const oneRead = page.state.calls;
-  const afterChange = async (change: () => void, atoms: bigint) => {
+  const buy = { ...idle, onInvalidate: (listener: Parameters<typeof heard.add>[0]) => { heard.add(listener); return () => void heard.delete(listener); } };
+  return { controllers: { buy, sell: idle } as never, settle: () => heard.forEach((listener) => listener([], null)) };
+}
+
+test("the trader's own change blanks the balance and reads it once, whether this rail or another screen made it", async () => {
+  const { controllers, settle } = settling();
+  const page = await mount(controllers);
+  const opening = page.state.calls;
+  const callsAfter = async (change: () => void, atoms: bigint) => {
     const before = page.state.calls;
     const held = latch();
     page.state.hold = held;
@@ -139,10 +146,19 @@ test("the trader's own change blanks the balance and reads it once, whether this
     await page.shows(String(atoms));
     return page.state.calls - before;
   };
-  // As many calls to the node as opening the rail made: a trade is announced twice, by the rail and then by the shell.
-  assert.equal(await afterChange(() => settle([], null), 50n), oneRead, "a trade on this rail");
-  assert.equal(await afterChange(() => void invalidateAfter(page.queries, { kind: "balances" }), 80n), oneRead, "a deposit, or a swap in the drawer");
+  assert.equal(await callsAfter(settle, 50n), opening, "a trade here reads the curve and both balances, as opening the rail did");
+  assert.equal(await callsAfter(() => void invalidateAfter(page.queries, { kind: "balances" }), 80n), 2, "a deposit, or a swap in the drawer, reads the two balances and leaves the curve alone");
   await page.unmount();
+});
+
+test("a settled trade is announced once, and still is after its dialog has gone", async () => {
+  const { controllers, settle } = settling();
+  const page = await mount(controllers);
+  await act(async () => settle());
+  assert.equal(walletBalanceRevision(page.queries), 1);
+  await page.unmount();
+  settle();
+  assert.equal(walletBalanceRevision(page.queries), 2);
 });
 
 test("a re-read sent for one wallet is not written to another", async () => {

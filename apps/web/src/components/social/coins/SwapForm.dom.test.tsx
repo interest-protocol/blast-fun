@@ -23,7 +23,7 @@ const { CoinSheet } = await import("./CoinSheet");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { TokenPickerBody } = await import("./TokenPicker");
 const { HeldBalanceProvider, useHeldCoin } = await import("#web/components/launchpad/trade/held-balance.tsx");
-const { invalidateAfter } = await import("#web/lib/query/invalidate.ts");
+const { invalidateAfter, walletBalanceRevision } = await import("#web/lib/query/invalidate.ts");
 
 for (const ending of ["reset", "dismiss", "unmount", "pending"] as const) {
   test(`a confirmed swap settles on the button: ${ending}`, async () => {
@@ -630,6 +630,9 @@ for (const outcome of ["pending", "unknown", "failed", "confirmed", "traded"] as
     const unresolved = outcome === "pending" || outcome === "unknown";
     assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, unresolved);
     assert.equal(reset, !unresolved);
+    // The swap settled after its send had stopped waiting: every balance read before that is outdated, on the whole page.
+    const learnedHere = outcome === "confirmed" || outcome === "failed";
+    assert.equal(walletBalanceRevision(client), learnedHere ? 1 : 0);
   } finally {
     await act(async () => root.unmount());
     client.clear();

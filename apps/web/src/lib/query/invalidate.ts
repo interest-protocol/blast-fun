@@ -1,4 +1,4 @@
-import { matchQuery, notifyManager, partialMatchKey, type QueryClient, type QueryFilters, type QueryKey } from "@tanstack/react-query";
+import { matchQuery, partialMatchKey, type QueryClient, type QueryFilters, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "./keys";
 
@@ -137,8 +137,7 @@ export async function invalidateAfter(client: QueryClient, change: ServerChange)
   if (keys.some((key) => partialMatchKey(key, queryKeys.me.wallet()))) {
     balanceRevisions.set(client, walletBalanceRevision(client) + 1);
     balancesChangedAt.set(client, Date.now());
-    // On a later task, as the reads tell their screens: a trade and the shell's own refresh after it are one change on screen.
-    notifyManager.schedule(() => balanceListeners.get(client)?.forEach((listener) => listener()));
+    balanceListeners.get(client)?.forEach((listener) => listener());
   }
   await Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey }, { cancelRefetch: false })));
 }

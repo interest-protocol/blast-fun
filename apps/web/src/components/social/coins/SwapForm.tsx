@@ -43,6 +43,7 @@ import { estimateReads, usdPriceText, type TradeRouteFinder } from "../trade/tra
 import { TRADE_QUOTE_SHOWN_REFRESH_MS, tradeRequestKey, type TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
 import { exactMaxAmount, tokenAmountAtoms, selectedSellPreset, sellPresetAmount, SELL_PRESETS, typedAmount, type TradeAmount } from "../trade/trade-ticket.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
+import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "./use-wallet-coin-balance";
 import { usePublishHeldBalance } from "#web/components/launchpad/trade/held-balance.tsx";
@@ -303,7 +304,9 @@ function useSwapInputBalance(trading: CoinSheetTrading, selectedCoin: WalletCoin
   const refresh = (coinType?: string) => {
     if (walletAddress) void refreshWalletCoinBalance(queries, walletAddress, coinType ?? inCoin.coinType);
   };
-  return { inCoin, line, balanceKnown: known, usesExactBalance, balanceStatus: status, atoms: needsBalance ? null : tokenAmountAtoms(field, inCoin), retryBalance: retry, refreshBalance: refresh };
+  // The trader's own swap settled: every balance on the page read before it is wrong.
+  const balancesMoved = () => void invalidateAfter(queries, { kind: "trade" }).catch(() => {});
+  return { inCoin, line, balanceKnown: known, usesExactBalance, balanceStatus: status, atoms: needsBalance ? null : tokenAmountAtoms(field, inCoin), retryBalance: retry, refreshBalance: refresh, balancesMoved };
 }
 
 /**
@@ -431,7 +434,7 @@ export function useSwapFormControls({
   const locked = busy || successful || pending;
   const [failure, setFailure] = useState<Failure | null>(null);
   const balance = useSwapInputBalance(trading, selectedCoin, field, active);
-  const { inCoin, balanceKnown, usesExactBalance, balanceStatus, atoms, retryBalance, refreshBalance } = balance;
+  const { inCoin, balanceKnown, usesExactBalance, balanceStatus, atoms, retryBalance, refreshBalance, balancesMoved } = balance;
   const { read: outRead, line: outLine } = useSwapSideBalance(trading, outCoin, active);
   const inPrice = useSwapSidePrice(inCoin, active);
   const outPrice = useSwapSidePrice(outCoin, active);
@@ -465,8 +468,7 @@ export function useSwapFormControls({
     setSubmitted(null);
     clearDraft();
     estimate.invalidate();
-    refreshBalance();
-    refreshBalance(outCoin.coinType);
+    balancesMoved();
     if (status === "failed") setFailure({ key: null, message: "Swap failed on Sui. No swap was made." });
   });
   useConfirmedReset(successful, active, dock !== undefined, clearDraft);
