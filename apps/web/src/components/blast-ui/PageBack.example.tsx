@@ -13,6 +13,8 @@ const examples: KitExample[] = [
     render: () => <PageBack parent={{ href: "/@raven", label: "@raven" }} fixedParent /> },
   { id: "return-title", title: "Above a page title", frame: "both",
     render: () => <><BackBar href="/@raven" label="@raven" /><PageHeader title="Followers" sub="128" /></> },
+  { id: "return-title-screen", title: "Above a screen that starts with its title", frame: "both",
+    render: () => <><BackBar href="/competitions" label="Competitions" /><div><PageHeader title="Competition" /></div></> },
 ];
 
 export default examples;

@@ -30,7 +30,15 @@ export function literalProperty(object, name) {
   return value && (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) ? value.text : null;
 }
 
-/** Every example in the catalog: each object with a literal id and frame, which the generator requires. `web` is the app's folder. */
+function numericProperty(object, name) {
+  const property = object.properties.find((item) => ts.isPropertyAssignment(item) && ts.isIdentifier(item.name) && item.name.text === name);
+  return property && ts.isNumericLiteral(property.initializer) ? Number(property.initializer.text) : undefined;
+}
+
+/**
+ * Every example in the catalog: each object with a literal id and frame, which the generator requires.
+ * `path` is its file and `height` the frame's height, when it names one. `web` is the app's folder.
+ */
 export function catalogExamples(web) {
   const files = [
     ...readdirSync(join(web, "src/components/blast-ui"), { recursive: true })
@@ -43,7 +51,7 @@ export function catalogExamples(web) {
       if (ts.isObjectLiteralExpression(node)) {
         const id = literalProperty(node, "id");
         const frame = literalProperty(node, "frame");
-        if (id && frame) found.push({ id, frame });
+        if (id && frame) found.push({ id, frame, path, height: numericProperty(node, "height") });
       }
       ts.forEachChild(node, visit);
     }

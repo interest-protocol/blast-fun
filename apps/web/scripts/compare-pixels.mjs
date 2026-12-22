@@ -1,5 +1,5 @@
-/** A colour channel may drift this much between two paints of the same frame (antialiasing). */
-const DRIFT = 12;
+/** A colour channel may drift this much between two paints. Less than the smallest step between two of our surfaces. */
+const DRIFT = 2;
 
 /** How many pixels two RGB pictures differ by. Every pixel, when the sizes differ. */
 export function countChanged(a, b) {

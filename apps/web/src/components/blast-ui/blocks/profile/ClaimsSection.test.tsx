@@ -5,11 +5,11 @@ import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts"
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { ClaimsSection, ClaimsSummary, ClaimsTallyProvider } = await import("./ClaimsSection.tsx");
+const { claimCount, ClaimsSection, ClaimsSummary, ClaimsTallyProvider } = await import("./ClaimsSection.tsx");
 
 afterEach(() => { document.body.innerHTML = ""; });
 
-async function render(ready: Readonly<Record<string, number | undefined>>) {
+async function render(ready: Readonly<Record<string, ReturnType<typeof claimCount> | undefined>>) {
   const container = document.createElement("div");
   document.body.append(container);
   await act(async () => createRoot(container).render(
@@ -30,6 +30,20 @@ test("the claim tally waits for section reports and pending reads before showing
   }
   const complete = await render({ presale: 0, fees: 0 });
   assert.match(complete.querySelector('[aria-live="polite"]')!.textContent!, /Nothing to claim right now/);
+});
+
+test("a read that failed is never a zero: the line, and that row, say it was not checked", async () => {
+  const container = await render({ presale: 0, fees: claimCount(0, false) });
+  assert.match(container.querySelector('[aria-live="polite"]')!.textContent!, /Some claims haven’t been checked/);
+  assert.doesNotMatch(container.textContent!, /Nothing to claim/);
+  assert.deepEqual([...container.querySelectorAll("summary")].map((row) => row.textContent), ["presale0 to claim", "feesNot checked"]);
+});
+
+test("a claim that was found counts even when another read failed", async () => {
+  assert.equal(claimCount(2, false), 2);
+  const container = await render({ presale: claimCount(2, false), fees: "unknown" });
+  assert.match(container.querySelector('[aria-live="polite"]')!.textContent!, /2 ready to claim/);
+  assert.match(container.textContent!, /feesNot checked/);
 });
 
 test("a known claim remains visible while other sections are pending", async () => {
