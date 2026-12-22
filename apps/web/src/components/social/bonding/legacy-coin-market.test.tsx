@@ -893,7 +893,7 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   assert.equal(retained.getAttribute("data-timing-as-of"), String(home.as_of.timestamp_ms));
 });
 
-test("tracked listings have a holder map without a V1 graduation badge", async (t) => {
+test("coins with counted holders have a list and a map, and the others no Holders tab", async (t) => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -914,10 +914,14 @@ test("tracked listings have a holder map without a V1 graduation badge", async (
     await act(async () => root.render(withQueryClient(client, screen)));
     assert.equal(container.querySelector("[data-page-return]"), null);
     seen.push([kind, /Graduated/.test(container.textContent ?? "")]);
-    const holders = container.querySelector<HTMLButtonElement>('[role="tab"][id$="-holders"]')!;
-    await act(async () => holders.click());
-    const views = container.querySelector('[aria-label="Holders view"]');
-    assert.equal(views?.textContent ?? null, kind === "ecosystem" ? null : "ListMap");
+    const holders = container.querySelector<HTMLButtonElement>('[role="tab"][id$="-holders"]');
+    if (kind === "ecosystem") {
+      assert.equal(holders, null, "an uncounted coin never says it has no holders");
+      assert.equal(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Trades");
+    } else {
+      await act(async () => holders!.click());
+      assert.equal(container.querySelector('[aria-label="Holders view"]')?.textContent, "ListMap");
+    }
     await act(async () => root.unmount());
     client.clear();
   }

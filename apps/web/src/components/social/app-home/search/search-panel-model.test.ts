@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { listedCoins, listedMarketBatches } from "../../search/search-model.ts";
+import { listedCoins, listedMarketBatches, type DatedMarket } from "../../search/search-model.ts";
 import type { PostView } from "../../post/post-model.ts";
 import type { HomeCoinView } from "../home-coin-view.ts";
 import {
@@ -107,7 +107,7 @@ test("a checked team's mark comes from Home or the search service, never from a 
   const listed = { key: "joey", coinType: "joey", symbol: "JOEY", name: "Joey", price: null, iconUrl: null, presaleId: null, changePct: null };
   assert.equal(listedCoinRow({ ...listed, verifiedTeam: true }, "/coin/joey").verified, true);
   assert.equal(listedCoinRow(listed, "/coin/joey").verified, false);
-  assert.equal(livePicks([homeCoinRow({ ...SNOW, verified: true })], [])[0]!.verified, false);
+  assert.equal(livePicks([homeCoinRow({ ...SNOW, verified: true })], [], () => undefined)[0]!.verified, false);
 });
 
 test("a quantum mark set by the server shows on Home's rows and on found ones", () => {
@@ -196,11 +196,19 @@ test("picks: newest first, five kept, no figures stored, unreadable entries drop
   assert.deepEqual(readPicks(store({ [PICKS_KEY]: "not json" })), []);
 });
 
-test("a picked coin shows Home's live figures when Home has it", () => {
+test("a picked coin shows Home's live figures, or the market read's when Home does not list it", () => {
   const stale = rememberPick(store(), [], homeCoinRow(SNOW))[0]!;
   const live = homeCoinRow({ ...SNOW, marketCap: "$60K" });
-  assert.equal(livePicks([stale], [live])[0]!.figures?.value, "$60K");
-  assert.equal(livePicks([stale], [])[0]!.figures, undefined);
+  assert.equal(livePicks([stale], [live], () => undefined)[0]!.figures?.value, "$60K");
+  assert.equal(livePicks([stale], [], () => undefined)[0]!.figures, undefined);
+  const market = (coinType: string): DatedMarket => ({
+    coin_type: coinType, presale_id: null, change_24h_bps: 340, launched_ms: null, readAtMs: 0,
+    mobile_market: { market_cap_usd: "479000" } as DatedMarket["mobile_market"],
+  });
+  const read = livePicks([stale], [], () => market(SNOW.address))[0]!;
+  assert.equal(read.figures?.value, "$479K");
+  assert.equal(read.figures?.change?.text, "+3.4%");
+  assert.equal(livePicks([stale], [], () => market("0xother::snow::SNOW"))[0]!.figures, undefined);
 });
 
 test("the coins read gets a whole coin type as written, since the exact lookup matches its case", () => {

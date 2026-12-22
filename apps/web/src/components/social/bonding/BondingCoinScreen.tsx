@@ -1617,7 +1617,8 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 overview={<LegacyOverview untracked={!holderMap} homeMarket={homeMarket} major={major} venue={venue} />}
                 activity={<>
                   <LegacyPhoneChecks show={graduated} {...checkProps} />
-                  <CoinTradingActivity key={coinType} {...activity} holderMap={holderMap}
+                  {/* An uncounted coin's holders read comes back empty, which would say nobody holds it. */}
+                  <CoinTradingActivity key={coinType} {...activity} holders={holderMap ? activity.holders : null} holderMap={holderMap}
                     trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} entering={cue?.fresh ? cue.cursor : null} />} />
                 </>}
               />
