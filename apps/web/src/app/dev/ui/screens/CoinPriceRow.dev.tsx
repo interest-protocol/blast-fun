@@ -18,6 +18,10 @@ const poolKey = page.source.poolKey;
 const { provenance } = page.curve;
 const start = provenance.checkpoint ?? 0;
 const NO_ROWS: readonly ActivityRow[] = [];
+const LAST_TRADE: Omit<ActivityRow, "timestampMs"> = {
+  kind: "curve_buy", source: null, actor: null, lifecycle: null, position: `${start + 1}:1:0:0`, checkpoint: start + 1,
+  digest: "example", amounts: { quote: 987_654_321_000n, meme: 1n },
+};
 
 function LastTradeSource({ latest }: Readonly<{ latest: ActivityRow | null }>) {
   usePublishWalletTrades(NO_ROWS, latest);
@@ -42,10 +46,7 @@ export function CoinPriceRow() {
       <div className={styles.slot}>
         <KitButton onClick={() => publish("0.0000000168")}>Small price</KitButton>
         <KitButton onClick={() => publish("12345.678901")}>Wide price</KitButton>
-        <KitButton onClick={() => setLatest({
-          kind: "curve_buy", source: null, actor: null, lifecycle: null, position: `${start + 1}:1:0:0`, checkpoint: start + 1,
-          digest: "example", timestampMs: Date.now(), amounts: { quote: 987_654_321_000n, meme: 1n },
-        })}>Last trade</KitButton>
+        <KitButton onClick={() => setLatest({ ...LAST_TRADE, timestampMs: Date.now() })}>Last trade</KitButton>
         <KitButton onClick={() => noteOwnTrade(page.launchId, start + 1)}>Your trade</KitButton>
       </div>
     </AppShell>

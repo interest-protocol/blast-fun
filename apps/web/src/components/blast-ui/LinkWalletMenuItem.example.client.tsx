@@ -2,13 +2,16 @@
 
 import type { ReactNode } from "react";
 
+import { PhoneProfileMenu } from "./blocks/home/phone/PhoneProfileMenu.tsx";
 import { KitButton } from "./kit/KitButton.tsx";
 import { KitMenu, KitMenuPopup, KitMenuTrigger } from "./kit/KitPopover.tsx";
 import styles from "./LinkWalletMenuItem.example.module.css";
+import { usePhoneLayout } from "./use-shell-prefs.ts";
 import { WalletMenuFrame } from "./WalletMenuFrame.example.client.tsx";
 
-/** An open kit menu around the wallet rows, as the account menu holds them. */
+/** The wallet rows where a trader meets them: in the account menu on a desktop, in the profile sheet on a phone. */
 export function WalletRowsExample({ children }: Readonly<{ children: ReactNode }>) {
+  if (usePhoneLayout()) return <PhoneProfileMenu open profileHref="/profile/kaimoreno" wallets={children} />;
   return (
     <div className={styles.frame}>
       <KitMenu defaultOpen>
