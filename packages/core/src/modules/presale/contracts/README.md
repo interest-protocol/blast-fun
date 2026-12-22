@@ -22,7 +22,7 @@ Both presale workflows build against this folder:
 | `errors.ts` | Every error code, with its HTTP status, `Retry-After` flag (CL-23), and one body type |
 | `routes.ts` | `PRESALE_ROUTES` and `PRESALE_TOPICS`: each route's query parameters, schemas, and error codes; `PresaleSchemaTypes`, which gives the one type of each schema |
 | `examples.ts` | `PRESALE_EXAMPLES`: one typed example per schema, for tests, fixtures, and the mock client |
-| `variants.ts` | `PRESALE_VARIANTS`: typed payloads for every branch the examples do not reach, such as a migrated or cancelled projection, a replayed `lifecycle` without its projection (CL-26), `fast: null`, a failed transfer, and every sponsor intent |
+| `variants.ts` | `PRESALE_VARIANTS`: typed payloads for every branch the examples do not reach, such as a migrated or cancelled projection, a replayed `lifecycle` without its projection (CL-26), and every sponsor intent |
 | `validate.ts` | `createPresaleValidator()`: Ajv 8 (draft 2020-12) over `schemas/`. It is Node only, and `ajv` is a dev dependency; import it in tests and tooling only |
 | `schemas/` | One JSON Schema per payload, `schemas/errors/` one per error code, and `defs.schema.json` for shared definitions |
 | `schema-branches.ts` | Test support: every branch in `schemas/`, and the ones a payload reaches. A branch is an `anyOf`/`oneOf` alternative or a member of a multi-value `enum`; the four enums tied to SDK lists are exempt |
@@ -34,7 +34,7 @@ Each schema's `$id` is `https://blast-v2.invalid/presale/contracts/<path under s
 
 - **u64 values (CL-11).** Every on-chain u64 is an unsigned decimal string. That covers atoms, bps, `participants`, `leaf_count`, `number`, `index`, `next_round`, and `max_participants`.
 - **JSON integers.** Only these fields are JSON integers: `*_ms`, every checkpoint, `tick_spacing`, and off-chain counts (`entry_count`, `claimed_count`, `claimed_wallets`, `remaining_wallets`, `eta_seconds`, row numbers).
-- **Fee rates.** `fee_bps` is Circle's rate, possibly fractional (`"1.3"`). `gas_used` is net MIST and may be negative.
+- **Gas.** `gas_used` is net MIST and may be negative.
 - **Addresses** are `0x` plus 64 lowercase hex characters.
 - **Hex values without `0x` (CL-15).** Allowlist and reward roots, the reward `manifest_digest`, and proof entries are 64 lowercase hex characters without `0x`. Sui transaction digests are base58.
 - **Coin types** are canonical.
@@ -81,11 +81,10 @@ wire schema keeps its broader base64 pattern. The route still verifies the
 signature cryptographically and enforces its 16 KiB body limit separately.
 Ajv remains in dev tooling, and the generated JSON artifacts retain their bytes.
 
-`allowlist-request.ts`, `sponsor-request.ts`, and `bridge-transfer-request.ts`
-complete the seven published request contracts. Types are inferred from Zod;
+`allowlist-request.ts` and `sponsor-request.ts` complete the six published
+request contracts. Types are inferred from Zod;
 generation preserves the published references and the sponsor conditional layout.
-Submission schemas retain stricter runtime checks, including canonical base64,
-positive u64 bridge amounts, and source-specific transaction hashes. The shared
+Submission schemas retain stricter runtime checks, such as canonical base64. The shared
 `address`, `digest`, `base64`, `coin_type`, and `uint` definitions are generated
 from `primitives.ts`; the remaining definitions stay hand-authored. Independent
 Ajv tests compare wire acceptance across valid examples and malformed payloads.

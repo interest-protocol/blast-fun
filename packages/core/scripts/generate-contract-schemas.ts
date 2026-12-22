@@ -8,7 +8,6 @@ import {
   allowlistBindRequestSchema,
   allowlistCreateRequestSchema,
 } from "../src/modules/presale/contracts/allowlist-request.ts";
-import { bridgeTransferRequestSchema } from "../src/modules/presale/contracts/bridge-transfer-request.ts";
 import { executeRequestSchema } from "../src/modules/presale/contracts/execute-request.ts";
 import { outcomeRequestSchema } from "../src/modules/presale/contracts/outcome-request.ts";
 import {
@@ -76,11 +75,6 @@ import {
   blastWorkspaceSetupSchema,
 } from "../src/modules/social/contracts/blast-workspace.ts";
 import {
-  socialBridgeWithdrawQuoteSchema,
-  socialBridgeWithdrawRequestSchema,
-  socialBridgeWithdrawalSchema,
-} from "../src/modules/social/contracts/bridge-withdraw.ts";
-import {
   createDraftPageSchema,
   createDraftRequestSchema,
   createDraftResponseSchema,
@@ -88,11 +82,6 @@ import {
   createRecipientSchema,
   createPublishPlanSchema,
 } from "../src/modules/social/contracts/create.ts";
-import {
-  socialDepositBridgeSchema,
-  socialDepositRequestSchema,
-  socialDepositSchema,
-} from "../src/modules/social/contracts/deposits.ts";
 import {
   socialFeedNewResponseSchema,
   socialFeedPageSchema,
@@ -351,7 +340,6 @@ for (const [name, schema] of [
   ["account-settings-request", accountSettingsSchema],
   ["allowlist-bind-request", allowlistBindRequestSchema],
   ["allowlist-create-request", allowlistCreateRequestSchema],
-  ["bridge-transfer-request", bridgeTransferRequestSchema],
   ["execute-request", executeRequestSchema],
   ["outcome-request", outcomeRequestSchema],
   ["sponsor-request", sponsorRequestSchema],
@@ -424,17 +412,11 @@ const socialContracts = {
   "blast-workspace-request": blastWorkspaceRequestSchema,
   "blast-workspace-response": blastWorkspaceResponseSchema,
   "blast-workspace-setup": blastWorkspaceSetupSchema,
-  "bridge-withdraw-quote-response": socialBridgeWithdrawQuoteSchema,
-  "bridge-withdraw-request": socialBridgeWithdrawRequestSchema,
-  "bridge-withdraw-response": socialBridgeWithdrawalSchema,
   "callsign-availability-response": socialCallsignAvailabilitySchema,
   "create-draft": createDraftSchema,
   "create-draft-page": createDraftPageSchema,
   "create-draft-request": createDraftRequestSchema,
   "create-draft-response": createDraftResponseSchema,
-  "deposit-bridge-response": socialDepositBridgeSchema,
-  "deposit-request": socialDepositRequestSchema,
-  "deposit-response": socialDepositSchema,
   "feed-item": socialFeedItemSchema,
   "feed-new-response": socialFeedNewResponseSchema,
   "feed-page": socialFeedPageSchema,

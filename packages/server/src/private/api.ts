@@ -21,7 +21,6 @@ import { SHARE_IMAGE_HANDLERS } from "./share-images.ts";
 import { SOCIAL_CLAIMS_HANDLERS } from "./social-claims.ts";
 import { SOCIAL_COINS_HANDLERS } from "./social-coins.ts";
 import { SOCIAL_CREATE_HANDLERS } from "./social-create.ts";
-import { SOCIAL_DEPOSITS_HANDLERS } from "./social-deposits.ts";
 import { SOCIAL_DISCOVERY_HANDLERS } from "./social-discovery.ts";
 import { SOCIAL_HOME_HANDLERS } from "./social-home.ts";
 import { SOCIAL_INTENTS_HANDLERS } from "./social-intents.ts";
@@ -58,7 +57,6 @@ export const PRIVATE_HANDLER_FAMILIES: readonly PrivateHandlers[] = [
   SOCIAL_CLAIMS_HANDLERS,
   SOCIAL_COINS_HANDLERS,
   SOCIAL_CREATE_HANDLERS,
-  SOCIAL_DEPOSITS_HANDLERS,
   SOCIAL_DISCOVERY_HANDLERS,
   SOCIAL_HOME_HANDLERS,
   SOCIAL_INTENTS_HANDLERS,

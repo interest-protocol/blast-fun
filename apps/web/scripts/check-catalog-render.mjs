@@ -332,13 +332,14 @@ const titleTop = page => page.locator('[data-page-head]').evaluate(node => getCo
 
 /** Boxes that only a browser can measure, by the frame that shows them. Each answers what is wrong, or nothing. */
 const layoutChecks = {
-  // Beside Retry, Home's header leaves the message this much between 761 and 992px.
+  // Beside Retry, Home's header leaves the message this much between 761 and 992px. The box a browser reports for
+  // words is 2px taller than their line on each side.
   'profile-account-error': page => page.locator('[data-header-wallet]').evaluate(node => {
-    node.style.inlineSize = '6.625rem';
+    node.style.cssText = 'inline-size: 6.625rem; block-size: 2.25rem';
     const words = document.createRange();
     words.selectNodeContents(node.firstChild);
     const text = words.getBoundingClientRect(), box = node.getBoundingClientRect();
-    const fits = text.left >= box.left - .5 && text.right <= box.right + .5 && text.top >= box.top - .5 && text.bottom <= box.bottom + .5;
+    const fits = text.left >= box.left - .5 && text.right <= box.right + .5 && text.top >= box.top - 2.5 && text.bottom <= box.bottom + 2.5;
     return fits ? '' : 'The account message is cut beside Retry';
   }),
   'disclosure-inline': page => page.locator('summary[data-ui-disclosure="inline"]').first().evaluate(node => {

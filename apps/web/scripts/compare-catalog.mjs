@@ -40,7 +40,13 @@ const shots = examples
 const total = shots.length;
 const different = [], moving = [], failed = [];
 
-const browser = await chromium.launch({ executablePath: CHROME_BIN });
+// Only the two catalogs resolve. Blocking the rest with page.route would also turn off the browser's cache, and every
+// picture would load the same 129 files again.
+const hosts = [BEFORE, AFTER].map(url => new URL(url).hostname);
+const browser = await chromium.launch({
+  executablePath: CHROME_BIN,
+  args: ['--host-resolver-rules=' + ['MAP * ~NOTFOUND', ...hosts.map(host => 'EXCLUDE ' + host)].join(', ')],
+});
 
 async function photograph({ page, origin }, { id, width, height, theme }) {
   await page.setViewportSize({ width, height });
@@ -73,12 +79,7 @@ async function compare(sites, shot) {
 async function work() {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   await context.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'));
-  const origins = [BEFORE, AFTER].map(url => new URL(url).origin);
-  await context.route('**/*', route => {
-    const url = new URL(route.request().url());
-    return origins.includes(url.origin) || url.protocol === 'data:' || url.protocol === 'blob:' ? route.continue() : route.abort();
-  });
-  const sites = await Promise.all(origins.map(async origin => ({ origin, page: await context.newPage() })));
+  const sites = await Promise.all([BEFORE, AFTER].map(async url => ({ origin: new URL(url).origin, page: await context.newPage() })));
   for (let shot; (shot = shots.shift());) {
     try { await compare(sites, shot); } catch (error) { failed.push(`${shot.id}@${shot.width}-${shot.theme}: ${error.message.split('\n')[0]}`); }
   }

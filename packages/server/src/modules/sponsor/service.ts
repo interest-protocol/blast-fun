@@ -15,7 +15,6 @@ import {
   toBase64,
 } from "@mysten/sui/utils";
 
-import { suiBurnIds } from "@blast/core/modules/presale/bridge/sui-burn.ts";
 import type { SponsorResponse } from "@blast/core/modules/presale/contracts/web-api.ts";
 import type { PresaleDeploymentGate } from "@blast/core/modules/presale/deployment/service.ts";
 import type { PresaleEmbeddedWallets } from "@blast/server/modules/presale/embedded-wallets/service.ts";
@@ -39,7 +38,6 @@ import type {
 } from "./chain.ts";
 import {
   evaluateSponsorPolicy,
-  evaluateBridgeWithdrawPolicy,
   evaluateWithdrawPolicy,
   parseSwapTargets,
   referencedRewardRounds,
@@ -403,10 +401,10 @@ export type SponsorKindRequest = SponsorTarget &
   }>;
 
 /** `accountKey` is `sponsorAccountKey(caller)`. */
-export type RecoverBridgeWithdrawal = Readonly<{ reservationId: string; accountKey: string; sender: string }>;
+export type RecoverSponsorship = Readonly<{ reservationId: string; accountKey: string; sender: string }>;
 
 /** Only authenticated server workflows supply this durable identity, never the public HTTP sponsor route. */
-async function recoverBridgeReservation(reservations: SponsorReservationStore, request: RecoverBridgeWithdrawal, intent: KeyedSponsorIntent): Promise<SponsorResponse | null> {
+async function recoverReservation(reservations: SponsorReservationStore, request: RecoverSponsorship, intent: KeyedSponsorIntent): Promise<SponsorResponse | null> {
   if (!reservations.completed) throw new PresaleRouteError("service_unavailable");
   const retained = await reservations.completed(request.reservationId);
   if (!retained) {
@@ -423,8 +421,7 @@ async function recoverBridgeReservation(reservations: SponsorReservationStore, r
 
 export type PresaleSponsorService = Readonly<{
   /** Recover first bytes before fresh balance, object, fee or deployment checks. Caller already proves the wallet. */
-  recoverBridgeWithdrawal(request: RecoverBridgeWithdrawal): Promise<SponsorResponse | null>;
-  recoverBridgeOut(request: RecoverBridgeWithdrawal): Promise<SponsorResponse | null>;
+  recoverBridgeOut(request: RecoverSponsorship): Promise<SponsorResponse | null>;
   sponsorBridgeOut(request: Extract<SponsorKindRequest, { intent: "bridge_out" }>): Promise<SponsorResponse>;
   /**
    * A promoted coin's payment, built by the promotions route from the order it
@@ -433,10 +430,10 @@ export type PresaleSponsorService = Readonly<{
    * a buyer who asks twice gets the first answer instead of a second payment.
    * The withdrawal policy still checks the bytes. In-process only.
    */
-  recoverPromote(request: RecoverBridgeWithdrawal): Promise<SponsorResponse | null>;
+  recoverPromote(request: RecoverSponsorship): Promise<SponsorResponse | null>;
   sponsorPromote(request: Extract<SponsorKindRequest, { intent: "promote" }>): Promise<SponsorResponse>;
   /** A coin name's USDC payment (`contracts/coin-names.ts`), built and keyed exactly like a promotion's. In-process only. */
-  recoverCoinName(request: RecoverBridgeWithdrawal): Promise<SponsorResponse | null>;
+  recoverCoinName(request: RecoverSponsorship): Promise<SponsorResponse | null>;
   sponsorCoinName(request: Extract<SponsorKindRequest, { intent: "coin_name" }>): Promise<SponsorResponse>;
   /**
    * Steps 3 to 12 of the route below; throws its `PresaleRouteError`s. Every
@@ -527,14 +524,13 @@ export function createSponsorService(
 ): PresaleSponsorService {
   const sponsor = sponsorKind(dependencies);
   return Object.freeze({
-    recoverBridgeWithdrawal: (request: RecoverBridgeWithdrawal) => recoverBridgeReservation(dependencies.reservations, request, "bridge_withdraw"),
-    recoverBridgeOut: (request: RecoverBridgeWithdrawal) => recoverBridgeReservation(dependencies.reservations, request, "bridge_out"),
+    recoverBridgeOut: (request: RecoverSponsorship) => recoverReservation(dependencies.reservations, request, "bridge_out"),
     sponsorBridgeOut: (request: Extract<SponsorKindRequest, { intent: "bridge_out" }>) =>
       sponsor(request, { ipCounted: true, serverBuilt: true }),
-    recoverPromote: (request: RecoverBridgeWithdrawal) => recoverBridgeReservation(dependencies.reservations, request, "promote"),
+    recoverPromote: (request: RecoverSponsorship) => recoverReservation(dependencies.reservations, request, "promote"),
     sponsorPromote: (request: Extract<SponsorKindRequest, { intent: "promote" }>) =>
       sponsor(request, { ipCounted: true, serverBuilt: true }),
-    recoverCoinName: (request: RecoverBridgeWithdrawal) => recoverBridgeReservation(dependencies.reservations, request, "coin_name"),
+    recoverCoinName: (request: RecoverSponsorship) => recoverReservation(dependencies.reservations, request, "coin_name"),
     sponsorCoinName: (request: Extract<SponsorKindRequest, { intent: "coin_name" }>) =>
       sponsor(request, { ipCounted: true, serverBuilt: true }),
     sponsor: (request: SponsorKindRequest) =>
@@ -553,13 +549,12 @@ type PolicyInputs = Readonly<{
   presalePackageId: string;
   vaultPackageId: string;
   migratorsPackageId: string;
-  burnIds: ReturnType<typeof suiBurnIds> | null;
   /** The commit route built this commit from a sealed quote (`sponsorServerCommit`). */
   serverBuilt: boolean;
   signal: AbortSignal | undefined;
 }>;
 
-/** A keyed bridge withdrawal's retained answer, recovered before any external work. */
+/** A keyed request's retained answer, recovered before any external work. */
 async function retainedReservation(
   dependencies: PresaleSponsorServiceDependencies,
   request: SponsorKindRequest,
@@ -568,12 +563,12 @@ async function retainedReservation(
   if (!recoversByKey(request.intent) || !dependencies.reservations.completed || !dependencies.reservations.beginBudgetAttempt || !dependencies.reservations.budgetAttempt || !dependencies.reservations.refuseBudgetAttempt)
     throw new PresaleRouteError("service_unavailable");
   // The route bound this id to immutable facts before external work.
-  return recoverBridgeReservation(dependencies.reservations, { reservationId: request.reservationId, accountKey: sponsorAccountKey(request.caller), sender: request.sender }, request.intent);
+  return recoverReservation(dependencies.reservations, { reservationId: request.reservationId, accountKey: sponsorAccountKey(request.caller), sender: request.sender }, request.intent);
 }
 
 /** Step 5: the intent's target policy. Server-built kinds (`trusted`, and `sponsorServerCommit`'s) never reach the public route. */
 async function policyDecision(inputs: PolicyInputs) {
-  const { body, kind, burnIds } = inputs;
+  const { body, kind } = inputs;
   if (!namesPresale(body.intent) && body.presaleId !== null) {
     return refusal(`intent ${body.intent} names no presale`);
   }
@@ -588,10 +583,6 @@ async function policyDecision(inputs: PolicyInputs) {
       return inputs.serverBuilt && body.reservationId && Number.isFinite(body.validBeforeMs)
         ? { allowed: true as const }
         : refusal("the Mayan bridge must build and record the transaction");
-    case "bridge_withdraw":
-      return burnIds
-        ? evaluateBridgeWithdrawPolicy({ kind, sender: body.sender, ids: burnIds })
-        : refusal("the identity names no Sui CCTP V2 burn");
     case "withdraw":
       return evaluateWithdrawPolicy({ kind, sender: body.sender });
     case "presale":
@@ -825,9 +816,7 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
     const presalePackageId = normalizeSuiAddress(identity.presale.packageId);
     const vaultPackageId = normalizeSuiAddress(identity.presale.vault.packageId);
     const migratorsPackageId = normalizeSuiAddress(identity.presale.migrators.packageId);
-    const burnIds =
-      sponsorPolicyKind(body.intent) === "bridge_withdraw" ? suiBurnIds(identity.cctp) : null;
-    const decision = await policyDecision({ dependencies, body, kind, config, presalePackageId, vaultPackageId, migratorsPackageId, burnIds, serverBuilt: options.serverBuilt === true, signal });
+    const decision = await policyDecision({ dependencies, body, kind, config, presalePackageId, vaultPackageId, migratorsPackageId, serverBuilt: options.serverBuilt === true, signal });
     if (!decision.allowed) await refuseTarget(dependencies, body.intent, decision.reason, clock);
 
     // Step 6 here refuses early, before simulation; the claim rechecks it under the account's lock (Q-001).

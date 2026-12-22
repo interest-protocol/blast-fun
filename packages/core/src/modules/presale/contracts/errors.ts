@@ -33,7 +33,6 @@ export const PRESALE_ERRORS = {
   root_mismatch: { status: 409, retryAfter: false },
   not_eligible: { status: 404, retryAfter: false },
   allowlist_unknown: { status: 404, retryAfter: false },
-  bridge_unavailable: { status: 503, retryAfter: true },
   invalid_settings: { status: 400, retryAfter: false },
   no_visitor: { status: 422, retryAfter: false },
   // the shared route kit, on every presale web route
@@ -86,7 +85,6 @@ export type AllowlistTooLargeError = ErrorBody<"allowlist_too_large">;
 export type RootMismatchError = ErrorBody<"root_mismatch">;
 export type NotEligibleError = ErrorBody<"not_eligible">;
 export type AllowlistUnknownError = ErrorBody<"allowlist_unknown">;
-export type BridgeUnavailableError = ErrorBody<"bridge_unavailable">;
 export type InvalidSettingsError = ErrorBody<"invalid_settings">;
 export type NoVisitorError = ErrorBody<"no_visitor">;
 export type RateLimitedError = ErrorBody<"rate_limited">;
@@ -120,7 +118,6 @@ export type PresaleErrorBodies = EveryCode<{
   root_mismatch: RootMismatchError;
   not_eligible: NotEligibleError;
   allowlist_unknown: AllowlistUnknownError;
-  bridge_unavailable: BridgeUnavailableError;
   invalid_settings: InvalidSettingsError;
   no_visitor: NoVisitorError;
   rate_limited: RateLimitedError;
@@ -163,7 +160,6 @@ export const PRESALE_ERROR_MESSAGES: Readonly<Record<PresaleErrorCode, string>> 
   root_mismatch: "The allowlist root does not match the presale.",
   not_eligible: "This wallet is not on the allowlist.",
   allowlist_unknown: "The presale's allowlist is not known.",
-  bridge_unavailable: "The bridge is temporarily unavailable.",
   invalid_settings: "The settings are invalid.",
   no_visitor: "No visitor session was found.",
   rate_limited: "Too many requests. Try again later.",

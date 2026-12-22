@@ -28,9 +28,10 @@ async function railOn(t: import("node:test").TestContext, phone: boolean, direct
   </LaunchpadSignerProvider>));
   const held = container.querySelector("[data-coin-trade] div.held[aria-hidden='true'][inert]");
   const docked = container.querySelector("[data-coin-trade][data-trade-dock] [role='tabpanel'] > .dock button")?.textContent ?? null;
+  const pinned = container.querySelector("[data-coin-trade] [role='tabpanel'] > [data-trade-action] button")?.textContent ?? null;
   await act(async () => root.unmount());
   container.remove();
-  return { held, docked };
+  return { held, docked, pinned };
 }
 
 test("Sell holds Buy's payment notice on desktop only: the phone sheet has its own fixed height", async (t) => {
@@ -43,4 +44,11 @@ test("on a phone both sides dock the action on the sheet's bottom edge; desktop 
   assert.match((await railOn(t, true, "buy")).docked ?? "", /Buy/, "phone Buy");
   assert.match((await railOn(t, true, "sell")).docked ?? "", /Sell/, "phone Sell");
   assert.equal((await railOn(t, false, "buy")).docked, null, "desktop Buy");
+});
+
+// On 2026-12-22 the bottom bar covered Buy on a laptop window under 700px tall, so a trader had to scroll to press it.
+test("off a phone both sides pin the action, so a short window never hides it", async (t) => {
+  assert.match((await railOn(t, false, "buy")).pinned ?? "", /Buy/, "desktop Buy");
+  assert.match((await railOn(t, false, "sell")).pinned ?? "", /Sell/, "desktop Sell");
+  assert.equal((await railOn(t, true, "buy")).pinned, null, "the phone docks it instead");
 });

@@ -142,9 +142,14 @@ export function TradeCoin({ coin }: Readonly<{ coin: Parameters<typeof CoinMark>
   );
 }
 
-/** The card's primary action; on a phone it docks to the sheet's bottom edge while the card scrolls under it. */
-export function TradeDock({ docked, children }: Readonly<{ docked: boolean; children: ReactNode }>) {
-  return docked ? <div className={styles.dock}>{children}</div> : children;
+/**
+ * The card's primary action, always in reach: on a phone it docks to the sheet's bottom edge while the card scrolls
+ * under it, and elsewhere it sticks to the bottom of whatever scrolls. A tall step, such as a review, is not `pinned`:
+ * it scrolls with the card.
+ */
+export function TradeDock({ docked, pinned = true, children }: Readonly<{ docked: boolean; pinned?: boolean; children: ReactNode }>) {
+  if (docked) return <div className={styles.dock}>{children}</div>;
+  return pinned ? <div className={styles.action} data-trade-action="">{children}</div> : children;
 }
 
 const SLIPPAGE_STEPS = [50, 100, 200] as const;

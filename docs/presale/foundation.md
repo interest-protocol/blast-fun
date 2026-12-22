@@ -60,8 +60,6 @@ The buckets live in `packages/core/src/lib/web-security/rate-limits.ts`, registr
 | `presale_sponsor_exec` | account | 100 / UTC day |
 | `presale_allowlist` | account or API key | 20 / hour |
 | `presale_proof` | IP | 120 / min |
-| `presale_bridge_quote` | IP | 60 / min |
-| `presale_bridge_register` | IP | 20 / 10 min |
 | `presale_receipt` | IP | 60 / min |
 | `presale_settings` | account | 30 / 10 min |
 | `presale_reward_proof` | IP | 120 / min |

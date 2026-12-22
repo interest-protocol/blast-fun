@@ -119,6 +119,18 @@ test("the row reserves its slot, updates from the terminal, pins, removes and sw
   assert.equal(fetch.mock.callCount(), 0);
 });
 
+test("a browser that blocks storage still shows the coin being viewed", async (t) => {
+  const client = createTestQueryClient();
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  t.mock.method(window.Storage.prototype, "setItem", () => { throw new Error("Storage is blocked"); });
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("Unseeded read"); });
+  await act(async () => root.render(<QueryProvider client={client}><SocialAccountContext value={session("blocked")}>
+    <CoinPageRanges value={{ "24h": 840 }}><RecentCoins {...first} tabs /></CoinPageRanges>
+  </SocialAccountContext></QueryProvider>));
+  assert.equal(document.querySelector('nav[aria-label="Recent coins"] li a')?.textContent?.includes("ONE"), true);
+});
+
 test("switching coins keeps fresh moves while a different batch loads, then trusts its answer", async (t) => {
   const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
   const user = session("switch");
