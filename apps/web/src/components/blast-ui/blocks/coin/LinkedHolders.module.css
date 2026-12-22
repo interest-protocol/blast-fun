@@ -858,7 +858,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 1rem;
+  gap: .25rem 1rem;
 }
 .trailHead .back {
   color: var(--ink);
@@ -911,7 +911,7 @@
 .trailShare > div > span:last-child { grid-column: 2; }
 .groupName { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 0 .5rem; align-items: center; font-weight: 600; color: var(--ink); }
 @container (width < 47.5rem) {
-  .trailHead { gap: .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .trailHead { gap: .25rem .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .trailHead .back span { max-inline-size: 4.25rem; overflow: hidden; text-overflow: ellipsis; }
   .trailHead .back { font-size: .9375rem; gap: .25rem; }
   .trailShare { font-size: .9375rem; }
