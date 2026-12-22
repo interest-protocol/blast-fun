@@ -1227,35 +1227,58 @@ test("Home uses the coin page bands and never grades the Dev sold sort value as 
 
   // The coin page and the preview warn on the same facts. A lane's row lacks a graduated coin's swaps
   // and pool, so the preview reads the coin for them.
-  const { missesPool } = await import("../../../social/app-home/desktop/preview-checks.ts");
-  const clean = { ...priced, holders: 40, stats: { top10: { text: "8.3%", value: 830, say: "Top 10" } } };
+  const { beforeGraduation, missesPool } = await import("../../../social/app-home/desktop/preview-checks.ts");
+  const coin = { ...priced, stats: { top10: { text: "8.3%", value: 830, say: "Top 10" } } };
   const at = row.activity.to_ms;
-  const swaps = (count: number) => ({ scope: "cetus_bluefin" as const, count, market_checkpoint: 1, to_ms: at });
-  const quiet = swaps(0);
-  const idle = { ...row, activity: { ...row.activity, latest_ms: null } };
-  const pool = { chain: "sui" as const, pool_key: "cetus:pool", usd: "913", reserves_as_of_ms: 1 };
+  const day = 86_400_000;
+  const swaps = (count: number, to_ms = at) => ({ scope: "cetus_bluefin" as const, count, market_checkpoint: 1, to_ms });
+  const idle = { ...row, holders: 40, holders_as_of_ms: at, activity: { ...row.activity, latest_ms: null, buyers: 0, sellers: 0 } };
+  const pool = (usd: string, reserves_as_of_ms = at) => ({ chain: "sui" as const, pool_key: "cetus:pool", usd, reserves_as_of_ms });
   type Shown = Parameters<typeof previewChecks>[0];
-  const level = (coin: Shown["coin"], from: Shown["row"], detail?: Parameters<typeof previewChecks>[1], live: Partial<Shown> = {}) => judgedChecks(previewChecks({ coin, row: from, ...live }, detail), "none").level;
-  assert.equal(level(clean, idle), "ok");
-  assert.equal(level({ ...clean, holders: 9 }, idle), "watch");
-  assert.equal(level(clean, idle, { ...idle, dex_swaps: quiet }), "watch");
-  assert.equal(level(clean, { ...idle, launched_ms: null, opened_ms: null }, { ...idle, launched_ms: null, opened_ms: null, dex_swaps: quiet }), "ok", "an unknown age proves no quiet day");
-  assert.equal(level(clean, { ...idle, dex_swaps: quiet }, { ...idle, dex_swaps: swaps(1) }), "ok", "the coin's own read saw a trade");
-  assert.equal(level(clean, { ...idle, last_trade_ms: at - 60_000 }, { ...idle, dex_swaps: quiet }), "ok", "the row saw a trade");
-  assert.equal(level(clean, idle, { ...idle, dex_swaps: quiet }, { traded: true }), "ok", "the live feed saw a trade");
-  // The newer holder count decides, whichever read has it.
-  const emptied = { ...idle, holders: 1, holders_as_of_ms: at };
-  assert.equal(level(clean, idle, emptied, { holdersAtMs: at - 1 }), "watch");
-  assert.equal(level(clean, idle, emptied, { holdersAtMs: at + 1 }), "ok");
-  assert.equal(level({ ...clean, holders: 4 }, idle, undefined, { health: { devBps: 0, devSold: true } }), "watch", "an unmeasured sale hides Low, never a warning");
-  assert.equal(level(clean, idle, undefined, { health: { devBps: 0, devSold: true } }), null);
-  assert.equal(level(clean, idle, { ...idle, pool_liquidity: pool }), "risk");
-  assert.equal(level(clean, { ...idle, pool_key: pool.pool_key }, { ...idle, pool_liquidity: pool }), "risk");
-  assert.equal(level(clean, { ...idle, pool_key: "bluefin:pool" }, { ...idle, pool_liquidity: pool }), "ok", "another pool's dollars");
+  const level = (from: Shown["row"], detail?: Parameters<typeof previewChecks>[1], more: Partial<Shown> = {}) => judgedChecks(previewChecks({ coin, row: from, ...more }, detail), "none").level;
+  assert.equal(level(idle), "ok");
+
+  // The newest day decides: a trade an older read counted may have left the day since.
+  assert.equal(level(idle, { ...idle, dex_swaps: swaps(0) }), "watch");
+  assert.equal(level({ ...idle, dex_swaps: swaps(1, at - 120_000) }, { ...idle, dex_swaps: swaps(0) }), "watch");
+  assert.equal(level({ ...idle, dex_swaps: swaps(0) }, { ...idle, dex_swaps: swaps(1, at - 120_000) }), "watch");
+  assert.equal(level({ ...idle, dex_swaps: swaps(0, at - 120_000) }, { ...idle, dex_swaps: swaps(1) }), "ok");
+  assert.equal(level({ ...idle, last_trade_ms: at - 60_000 }, { ...idle, dex_swaps: swaps(0) }), "ok", "the row saw a trade");
+  assert.equal(level(idle, { ...idle, dex_swaps: swaps(0) }, { live: { holders: 40, tradedSinceMs: at - 60_000 } }), "ok", "the live feed saw a trade");
+  assert.equal(level(idle, { ...idle, dex_swaps: swaps(0) }, { live: { holders: 40, tradedSinceMs: at - day - 120_000 } }), "watch", "a live count that has left the day");
+  const unborn = { ...idle, launched_ms: null, opened_ms: null };
+  assert.equal(level({ ...unborn, last_trade_ms: at - 2 * day }, { ...unborn, dex_swaps: swaps(0) }), "ok", "an unknown age proves no quiet day, as on the coin page");
+
+  // The newest holder count decides, each with its own date, by checkpoint where both have one.
+  const counted = (holders: number, market_checkpoint: number, as_of_ms: number) => ({ ...idle, holders, holders_as_of_ms: as_of_ms, holder_observation: { holders, market_checkpoint, as_of_ms } });
+  assert.equal(level(idle, undefined, { live: { holders: 9, holdersAtMs: at + 1 } }), "watch");
+  assert.equal(level(counted(40, 100, at), counted(1, 101, at)), "watch");
+  assert.equal(level(counted(1, 100, at), counted(40, 101, at)), "ok");
+  assert.equal(level(idle, { ...idle, holders: 1, holders_as_of_ms: at + 1 }, { live: { holders: null, holdersAtMs: at + 2 } }), "watch", "a frame that could not count dates no older count");
+  assert.equal(level(counted(40, 100, at), counted(1, 101, at), { live: { holders: 40, holdersAtMs: at, holdersCheckpoint: 102 } }), "ok");
+  const sale = { health: { devBps: 0, devSold: true } };
+  assert.equal(level({ ...idle, holders: 4 }, undefined, sale), "watch", "an unmeasured sale hides Low, never a warning");
+  assert.equal(level(idle, undefined, sale), null);
+
+  // The pool's newest dollars, and only that pool's.
+  const inPool = { ...idle, pool_key: "cetus:pool" };
+  assert.equal(level(idle, { ...idle, pool_liquidity: pool("913") }), "risk");
+  assert.equal(level({ ...inPool, pool_liquidity: pool("7500", at - 120_000) }, { ...idle, pool_liquidity: pool("913") }), "risk");
+  assert.equal(level({ ...inPool, pool_liquidity: pool("7500") }, { ...idle, pool_liquidity: pool("913", at - 120_000) }), "ok");
+  assert.equal(level({ ...idle, pool_key: "bluefin:pool" }, { ...idle, pool_liquidity: pool("913") }), "ok", "another pool's dollars");
   assert.equal(missesPool(idle), true);
-  assert.equal(missesPool({ ...idle, dex_swaps: quiet, pool_liquidity: pool, pool_key: pool.pool_key }), false);
-  assert.equal(missesPool({ ...idle, venue: "blast_curve" }), false);
+  assert.equal(missesPool({ ...inPool, dex_swaps: swaps(0), pool_liquidity: pool("7500") }), false);
   assert.equal(missesPool({ ...idle, lifecycle: "migrated", venue: "momentum" }), false, "no read covers its pool");
+
+  // A live frame closes the curve before any read names the pool (`closedCurve`).
+  const curve = { lifecycle: "live" as const, progress_bps: 9_000, quote_remaining: "1" };
+  const bonding = { ...idle, venue: "blast_curve", curve };
+  const graduated = { ...bonding, lifecycle: "migrated", pool_key: null, curve: { ...curve, lifecycle: "migrated" as const, progress_bps: 10_000 } };
+  assert.equal(missesPool(bonding), false);
+  assert.equal(missesPool(graduated), true);
+  assert.equal(beforeGraduation(graduated, bonding), true);
+  assert.equal(beforeGraduation(graduated, { ...inPool, lifecycle: "migrated" }), false);
+  assert.equal(level(graduated, { ...inPool, pool_liquidity: pool("913") }), "risk");
 });
 
 test("Home reads a graduated sale's pool once, by the sale page's key, and only for a preview that stays open", async t => {
@@ -1268,18 +1291,33 @@ test("Home reads a graduated sale's pool once, by the sale page's key, and only 
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const asked: string[] = [];
-  t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
-    asked.push(new URL(String(url), "https://blast.test").pathname);
-    return Response.json({}, { status: 404 });
-  });
   const sale = fixtureMarket(40);
   const row = { ...sale, last_trade_ms: null };
+  const at = row.holders_as_of_ms!;
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: at });
+  const asked: string[] = [];
+  let answer = Promise.withResolvers<Response>();
+  t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
+    const { pathname, searchParams } = new URL(String(url), "https://blast.test");
+    asked.push(pathname);
+    // Linked wallets do not cover this coin, so they never hold its level back.
+    if (pathname !== "/api/social/home/coins") return Response.json({ error: { code: "not_found", message: "no such coin" } }, { status: 404 });
+    assert.deepEqual(searchParams.getAll("presale"), [sale.presale_id]);
+    return answer.promise;
+  });
+  const read = (detail: Partial<typeof sale>) => Response.json({
+    coins: [{ ...sale, ...detail }], missing: [], clock_ms: at, window: "24h", as_of: { checkpoint: 1, timestamp_ms: at, lag_ms: 0 },
+  });
   const coin = { ...priced, address: sale.coin_type, holders: 40, stats: { top10: { text: "8.3%", value: 830, say: "Top 10" } } };
-  const show = (open: boolean) => act(async () => root.render(withQueryClient(client, open && <PreviewRisk coin={coin} row={row} />)));
+  type Live = Parameters<typeof PreviewRisk>[0]["live"];
+  const show = (open: boolean, live?: Live) => act(async () => root.render(withQueryClient(client, open && <PreviewRisk coin={coin} row={row} live={live} />)));
   const pass = (ms: number) => act(async () => t.mock.timers.tick(ms));
   const coinReads = () => asked.filter((path) => path === "/api/social/home/coins").length;
+  const shown = () => container.querySelector("[data-level]")?.getAttribute("data-level");
+  /** Runs the reads already answered until the preview has its grade. */
+  const settle = async () => {
+    for (let turn = 0; turn < 200 && shown() === "Checking…"; turn++) await act(async () => { t.mock.timers.tick(1); await new Promise(setImmediate); });
+  };
 
   await show(true);
   await pass(199);
@@ -1287,19 +1325,52 @@ test("Home reads a graduated sale's pool once, by the sale page's key, and only 
   await pass(1_000);
   assert.deepEqual(asked, [], "a preview that closes at once asks for nothing");
 
+  // The read is on its way: nothing is graded until it lands, and the pool it finds is thin.
   await show(true);
   await pass(200);
-  await pass(1);
   assert.equal(coinReads(), 1);
-  assert.ok(container.querySelector('[data-level="Unrated"]'), "an unread pool is never Low");
+  assert.equal(shown(), "Checking…");
+  const thin = { chain: "sui" as const, pool_key: `bluefin:0x${"a".repeat(64)}`, usd: "913", reserves_as_of_ms: at };
+  answer.resolve(read({ pool_liquidity: thin }));
+  await settle();
+  assert.equal(shown(), "High");
+
+  // Opened again, it grades from the same read. A live count newer than a slow read's stands.
+  await show(false);
+  await show(true);
+  await pass(200);
+  await settle();
+  assert.equal(coinReads(), 1);
+  assert.equal(shown(), "High");
+  await show(false);
+  client.clear();
+  answer = Promise.withResolvers<Response>();
+  const live = { holders: 40, holdersAtMs: at + 2_000 };
+  await show(true, live);
+  await pass(200);
+  answer.resolve(read({ holders: 1, holders_as_of_ms: at + 1_000 }));
+  await settle();
+  assert.equal(shown(), "Low");
+  await show(true, { ...live, holdersAtMs: at });
+  assert.equal(shown(), "Medium", "the read counted one holder after that frame");
+
+  // A read that fails is never Low.
+  await show(false);
+  client.clear();
+  answer = Promise.withResolvers<Response>();
+  await show(true);
+  await pass(200);
+  answer.resolve(Response.json({}, { status: 404 }));
+  await settle();
+  assert.equal(shown(), "Unrated");
 
   // The sale page's own read answers, so an open page and the preview never ask twice.
   await show(false);
-  const pool = { chain: "sui" as const, pool_key: "bluefin:pool", usd: "913", reserves_as_of_ms: 1 };
-  client.setQueryData(coinsByIdsQuery([sale.presale_id!], "24h", 100, "row").queryKey as readonly unknown[], { coins: [{ ...sale, pool_liquidity: pool }] });
+  const before = coinReads();
+  client.setQueryData(coinsByIdsQuery([sale.presale_id!], "24h", 100, "row").queryKey as readonly unknown[], { coins: [{ ...sale, pool_liquidity: thin }] });
   await show(true);
   await pass(200);
-  await pass(1);
-  assert.equal(coinReads(), 1);
-  assert.ok(container.querySelector('[data-level="High"]'));
+  await settle();
+  assert.equal(coinReads(), before);
+  assert.equal(shown(), "High");
 });

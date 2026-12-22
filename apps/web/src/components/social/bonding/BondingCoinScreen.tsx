@@ -18,7 +18,7 @@ import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { communityMarks, coreCoin, SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { checkStatsOf, type CheckDev, type CheckSource } from "./coin-checks.ts";
+import { checkStatsOf, holderReadOf, newestHolders, type CheckDev, type CheckSource, type HolderRead } from "./coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
 import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
@@ -177,7 +177,8 @@ function coinView(page: CoinPage, tick: Pick<NonNullable<ReturnType<typeof useCo
     return `${atLeastPow10(exact, 4) ? shortFloorExact(exact) : formatAmountShort(value, quoteDecimals)} ${identity.quoteSymbol}`;
   };
   const progress = tick?.progress ?? (curve?.progressBps == null ? null : Math.min(100, Math.max(0, Number(curve.progressBps) / 100)));
-  return { identity, curve, coin, fresh, quoteMark, amount, bondAmount, bondText, lifecycle, venue, inputs, economics, progress, pool, memeDecimals, quoteDecimals };
+  const holders: HolderRead = { holders: coin?.stats.holders ?? null, checkpoint: page.coin.provenance?.checkpoint };
+  return { identity, curve, coin, holders, fresh, quoteMark, amount, bondAmount, bondText, lifecycle, venue, inputs, economics, progress, pool, memeDecimals, quoteDecimals };
 
 }
 type View = ReturnType<typeof coinView>;
@@ -384,19 +385,21 @@ function PoolTerminal({ price, venue, streamed, streamJoining, returns, ...panel
 }
 
 /** Liquidity, the day's volume, holders and the all-time high, under the cap on a desktop coin page, from reads the page already makes. */
-function CoinHeaderFacts({ view, stats, streamed, graduated, price, tradeId }: Readonly<{
-  view: View; stats: LiveCoinStats | null; streamed: LiveCoinStats | null; graduated: boolean;
+function CoinHeaderFacts({ view, streamed, graduated, price, tradeId }: Readonly<{
+  view: View; streamed: LiveCoinStats | null; graduated: boolean;
   price: string | null | undefined; tradeId: string | null;
 }>) {
   const coinType = view.identity.coinType;
   const market = useHomeCoinMarket(graduated && !view.pool ? null : coinType, streamed);
-  const facts = marketFacts(market, shownHolders(stats, view.coin?.stats.holders), poolFacts(view), null);
+  const holders = usePageHolders(view, streamed);
+  const facts = marketFacts(market, holders, poolFacts(view), null);
   return <CoinHeaderFactRow facts={facts} coinType={coinType} price={price} high={market.recordedHigh} tradeId={tradeId} />;
 }
 
-/** The live holder count once a frame carries one; otherwise the read's, so a frame without holders hides no count. */
-function shownHolders(stats: LiveCoinStats | null, read: number | null | undefined): number | null {
-  return stats?.holders ?? read ?? null;
+/** The one holder count this page shows and grades: the newest of the live frame, Home's read and the page's own. */
+function usePageHolders(view: View, streamed: LiveCoinStats | null): number | null {
+  const { holders } = useHomeCoin(view.identity.coinType, streamed);
+  return newestHolders({ holders: streamed?.holders ?? null, checkpoint: streamed?.checkpoint }, holders, view.holders);
 }
 
 // The chart close prices both supplies. Before the chart answers, keep the
@@ -409,13 +412,10 @@ function useDisplayedFdv(view: View, close: ChartPriceUpdate | null) {
   return quoted && rate ? exactText(multiplyExact(quoted, rate)) : null;
 }
 
-/**
- * `stats` is the coin's live `coin_stats`, newer than the page's read: its holder count moves on each trade.
- * `streamed` is every frame, so the 24h volume Home shows takes the newest one over Home's read.
- */
-function ProgressFacts({ view, tradeId, stats, streamed, displayedFdv, inHeader = false }: Readonly<{ view: View; tradeId: string | null; stats: LiveCoinStats | null; streamed: LiveCoinStats | null; displayedFdv: string | null; inHeader?: boolean }>) {
-  const { coin, venue, lifecycle } = view;
-  const holders = shownHolders(stats, coin?.stats.holders);
+/** `streamed` is every live frame: the holders and 24h volume take the newest one over the reads. */
+function ProgressFacts({ view, tradeId, streamed, displayedFdv, inHeader = false }: Readonly<{ view: View; tradeId: string | null; streamed: LiveCoinStats | null; displayedFdv: string | null; inHeader?: boolean }>) {
+  const { venue, lifecycle } = view;
+  const holders = usePageHolders(view, streamed);
   const market = useHomeCoinMarket(view.identity.coinType, streamed);
   // The same five the graduated page reads, so one coin does not describe itself two ways as it
   // crosses.
@@ -885,7 +885,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const currency = useCoinPriceCurrency();
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
   const share = currency?.reading ? null : shareModel(page, view, details, price?.price, currency?.rate);
-  const risk = useCoinRisk(share, page, view, stats, live, graduated, expected);
+  const risk = useCoinRisk(share, page, view, live, graduated, expected);
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = useHeaderFactsShown(chart);
   return <LiveCurveView value={view}>
@@ -903,7 +903,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
         identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
           share={share} risk={risk} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId ? livePriceCursor(price) : null}
-          facts={inHeader ? <CoinHeaderFacts view={view} stats={stats} streamed={live.stats} graduated={graduated} price={price?.price} tradeId={tradeId} /> : null}
+          facts={inHeader ? <CoinHeaderFacts view={view} streamed={live.stats} graduated={graduated} price={price?.price} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
           quoteType={view.identity.quoteType} activity={recent} />}
         foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}{coinNameSlot(view, details)}</span>} />
@@ -1034,7 +1034,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
   const overview = graduated
     ? <><GraduatedMarketOverview displayedFdv={displayedFdv} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} inHeader={inHeader} />{pressure}</>
     : view.curve && view.inputs ? <section className={styles.curveMetrics} aria-label="Launch progress">
-        <div className={styles.marketStats}><ProgressFacts displayedFdv={displayedFdv} view={view} tradeId={tradeId} stats={stats} streamed={streamed} inHeader={inHeader} /></div>
+        <div className={styles.marketStats}><ProgressFacts displayedFdv={displayedFdv} view={view} tradeId={tradeId} streamed={streamed} inHeader={inHeader} /></div>
         {pressure}
         <div className={styles.progressCard}><RaiseProgress view={view} tradeId={tradeId} /></div>
       </section> : pressure;
@@ -1071,7 +1071,8 @@ function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
   const stats = coin ? statsAfterRead(streamed, data?.as_of.checkpoint ?? null) : streamed;
   const pending = Boolean(coinType && (!data || isError || isPlaceholderData || isStale));
   const statsRetry = statsRetrying(data, answeredAt({ dataUpdatedAt, errorUpdatedAt }), openedAt);
-  return { coin, stats, isLoading, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
+  const holders: HolderRead = coin ? { checkpoint: data?.as_of.checkpoint, ...holderReadOf(coin) } : { holders: null };
+  return { coin, stats, holders, isLoading, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
 }
 
 function homeFdvTiming(
@@ -1126,7 +1127,7 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
     /** The skeleton a figure that only this read can answer holds its place with until it lands. */
     figurePending: pending,
     hasVolumeSource: coin !== null || stats?.volumeUsd != null,
-    holders: shownHolders(stats, coin?.holders),
+    holders: stats?.holders ?? coin?.holders ?? null,
     fdvUsd,
     supply: legacyChartSupply(source, legacy),
     returns: poolReturns(coin, stats),
@@ -1280,9 +1281,10 @@ function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed, display
   // Until the chart answers, prefer live statistics, then trades and the pool read.
   // Home's row is older than all three on a coin being traded, so it is the last resort, not the first.
   const fdv = displayedFdv ?? stats?.fdvUsd ?? (tick ? tick.trade.fdvUsd : view.pool?.fdvUsd) ?? market.fdvUsd ?? null;
+  const holders = usePageHolders(view, streamed);
   // Three figures fit above Trade on a phone. Keep holders next to volume and liquidity.
   const phone = usePhoneLayout();
-  return <MarketOverview facts={withoutHeaderFacts(marketFacts(market, shownHolders(stats, view.coin?.stats.holders), poolFacts(view), fdv, phone), inHeader)}
+  return <MarketOverview facts={withoutHeaderFacts(marketFacts(market, holders, poolFacts(view), fdv, phone), inHeader)}
     timing={market} tradeId={tradeId} />;
 }
 
@@ -1348,7 +1350,7 @@ function useBondingCheckSource(snapshot: View, page: CoinPage, poolKey: string |
   const dev = useCheckDev(page, view);
   const curve = curveChecks(view, page, useCoinPriceCurrency()?.rate);
   const fallback: CheckStats | undefined = curve?.warning ? { curve, unread: true } : undefined;
-  const holders = shownHolders(statsAfterRead(live.stats, coinPageMarket(page, snapshot).checkpoint), view.coin?.stats.holders);
+  const holders = usePageHolders(view, live.stats);
   const source = coin ? { coin, curve, streamed: stats, latest: live.stats, devHealth: live.devHealth, holders, liquidityUsd: rowFigures(coin, stats).liquidityUsd, dev, statsRetry } : null;
   return { source, fallback, loading: isLoading };
 }
@@ -1408,16 +1410,15 @@ function BondingCheckVerdict({ view, page, poolKey, expected }: Readonly<{
  * Tokenomics' burn. It makes the panel's own linked-wallets read, once and without polling, so a
  * card shared before the panel is on screen still counts Bundle.
  */
-function useCoinRisk(share: CoinShareModel | null, page: CoinPage, view: View, stats: LiveCoinStats | null, { stats: streamed, devHealth }: LiveCoin, graduated: boolean, expected: ExpectedDeployment | null): CoinRiskModel | null {
+function useCoinRisk(share: CoinShareModel | null, page: CoinPage, view: View, { stats: streamed, devHealth }: LiveCoin, graduated: boolean, expected: ExpectedDeployment | null): CoinRiskModel | null {
   const { coin, stats: checked, statsRetry } = useHomeCoin(view.identity.coinType, streamed);
   const dev = useCheckDev(page, view);
+  const holders = usePageHolders(view, streamed);
   const read = useCoinLinks(view.identity.coinType ?? "", expected, Boolean(view.identity.coinType), null, false, false);
   if (!share) return null;
   const curve = curveChecks(view, page);
   if (!coin && !curve?.warning) return null;
   const liquidity = coin ? rowFigures(coin, checked).liquidityUsd : null;
-  // One count for the figure on the card and the warning about it.
-  const holders = shownHolders(stats, view.coin?.stats.holders);
   const figures: CheckStats = coin
     ? checkStatsOf({ coin, curve, streamed: checked, latest: streamed, devHealth, holders, liquidityUsd: liquidity, dev, statsRetry })
     : { curve, unread: true };

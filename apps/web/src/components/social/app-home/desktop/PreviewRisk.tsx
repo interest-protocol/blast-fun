@@ -18,7 +18,7 @@ import { HolderRisk } from "#web/components/blast-ui/blocks/home/desktop/Desktop
 import { coinsByIdsQuery } from "../../coin-home/home-client.ts";
 import { hasBondingCurve } from "../home-coin-view.ts";
 import { useCoinLinks } from "../../bonding/coin-linked-holders.ts";
-import { currentShare, missesPool, previewChecks, type Preview } from "./preview-checks.ts";
+import { beforeGraduation, currentShare, missesPool, previewChecks, type Preview } from "./preview-checks.ts";
 import { judgedChecks } from "../../bonding/coin-risk.ts";
 import { curveRisk } from "../../bonding/curve-risk.ts";
 
@@ -70,8 +70,9 @@ function usePreviewDetail(preview: Preview, enabled: boolean) {
     ...detailQuery(preview),
     enabled: enabled && needed, retry: false, refetchOnWindowFocus: false,
   }, useAppQueryClient());
-  const match = needed && !detail.isError
+  const found = needed && !detail.isError
     ? detail.data?.coins.find(item => coinKey(item.coin_type) === coinKey(coin.address)) : undefined;
+  const match = found && !beforeGraduation(row, found) ? found : undefined;
   return { match, pending: needed && detail.isFetching, missing: needed && !match };
 }
 

@@ -521,7 +521,7 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
 
 // This fails if a quiet curve coin's page shows no 24h move while Home has one, if that move ignores the live price,
 // or if Home's move outlasts a newer streamed one.
-test("a quiet bonding coin shows Home's 24h move at the live price until the stream sends a newer one", async (t) => {
+test("a quiet bonding coin shows Home's newer 24h move and holder count until the stream sends newer ones", async (t) => {
   const page = coinScreenFixture("live");
   assert.ok(page.curve.state === "available");
   const read = page.curve;
@@ -537,7 +537,7 @@ test("a quiet bonding coin shows Home's 24h move at the live price until the str
   const homeAt = read.provenance.checkpoint! + 1;
   client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey, {
     coins: [{
-      ...fixtureMarket(), presale_id: null, coin_type: coinType, price_as_of_ms: homePriceAt, change_24h_bps: 800,
+      ...fixtureMarket(), presale_id: null, coin_type: coinType, price_as_of_ms: homePriceAt, change_24h_bps: 800, holders: 1,
       // The day opened at $0.002 a coin (a pool price of 1 at $2 a SUI); the open holds for five minutes.
       live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: "0.002", baselines_until_ms: Date.now() + 300_000 },
     }], missing: [], clock_ms: Date.now(), window: "24h",
@@ -573,13 +573,17 @@ test("a quiet bonding coin shows Home's 24h move at the live price until the str
     </AppRouterContext>,
   ));
   const row = () => container.querySelector('[class*="marketPrice"]')?.textContent ?? "";
-  const frame = (checkpoint: number, market: Record<string, unknown>) => act(async () => {
+  const frame = (checkpoint: number, market: Record<string, unknown>, more?: Record<string, unknown>) => act(async () => {
     for (const listener of listeners) {
       listener.state("live");
-      listener.stats?.({ type: "coin_stats", coin: coinType, pool_key: CURVE_POOL_KEY, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, market });
+      listener.stats?.({ type: "coin_stats", coin: coinType, pool_key: CURVE_POOL_KEY, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, market, ...more });
     }
   });
   await waitFor(() => /\+8\.00%/.test(row()), "Home's 24h move", 5_000);
+  // The figure and the warning about it are one count, whichever read is the newer.
+  const text = () => container.textContent ?? "";
+  assert.match(text(), /Holders1(?!\d)/);
+  assert.match(text(), /Only 1/);
   // A chart seed older than Home cannot revalue its move. A newer $0.0022 observation can.
   const publish = (timestampMs: number, checkpoint: number) => act(async () => publishChartPrice(CURVE_POOL_KEY, {
     provenance: { ...read.provenance, checkpoint, timestampMs }, poolKey: CURVE_POOL_KEY, cursor: null, price: "1.1",
@@ -591,8 +595,11 @@ test("a quiet bonding coin shows Home's 24h move at the live price until the str
   // The stream has no trade a day back for a quiet coin: its frame carries no move, and Home's stands.
   await frame(homeAt + 1, { change_24h_bps: null });
   assert.match(row(), /\+10\.00%/);
-  await frame(homeAt + 2, { change_24h_bps: "1250" });
+  assert.match(text(), /Only 1/, "a frame that counted no holders hides no count");
+  await frame(homeAt + 2, { change_24h_bps: "1250" }, { holders: 40 });
   await waitFor(() => /\+12\.50%/.test(row()), "the newer streamed move", 5_000);
+  assert.match(text(), /Holders40/);
+  assert.doesNotMatch(text(), /Only 1/);
 });
 
 test("the market cap leads in USD whichever currency the price line shows", async (t) => {

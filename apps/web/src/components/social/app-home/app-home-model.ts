@@ -311,6 +311,9 @@ export type LiveFigures = Readonly<{
   holders: number | null;
   /** When `holders` was counted, so a screen with a second read of the coin can keep the newer count. */
   holdersAtMs?: number;
+  holdersCheckpoint?: number;
+  /** The live feed proves a trade at or after this time; 0 when it counted none. */
+  tradedSinceMs?: number;
   holderChange?: RecentHolderChange;
   recentVolume?: LiveStat["recentVolume"];
   progressBps: number | null;
@@ -436,27 +439,30 @@ function hasNewerHolders(stat: LiveStat | undefined, read: { as_of_ms: number; m
 }
 
 /** Compare holder observations independently of prices. */
-function holdersOf(row: AppHomeCoin, { metric, stat }: LiveInputs): Pick<LiveFigures, "holders" | "holdersAtMs"> {
+function holdersOf(row: AppHomeCoin, { metric, stat }: LiveInputs): DatedHolders {
   const observation = row.holder_observation;
   if (observation) {
-    return hasNewerHolders(stat, observation) ? datedHolders(stat.holders, stat.holdersAtMs) : datedHolders(observation.holders, observation.as_of_ms);
+    return hasNewerHolders(stat, observation) ? datedHolders(stat.holders, stat.holdersAtMs, stat.holdersCheckpoint)
+      : datedHolders(observation.holders, observation.as_of_ms, observation.market_checkpoint);
   }
   const readAt = row.holders_as_of_ms ?? 0;
   const metricAt = metric?.market?.interval_end_ms ?? 0;
   const hasMetric = metric?.holders != null && metricAt >= readAt;
   const newestAt = hasMetric ? metricAt : readAt;
   // Only an individually dated observation can replace a dated count.
-  if (stat && (stat.holdersAtMs ?? 0) > newestAt) return datedHolders(stat.holders, stat.holdersAtMs);
+  if (stat && (stat.holdersAtMs ?? 0) > newestAt) return datedHolders(stat.holders, stat.holdersAtMs, stat.holdersCheckpoint);
   if (stat?.holders != null && newestAt === 0) return datedHolders(stat.holders, null);
   return datedHolders(hasMetric ? metric.holders ?? null : row.holders, newestAt);
 }
 
+type DatedHolders = Pick<LiveFigures, "holders" | "holdersAtMs" | "holdersCheckpoint">;
+
 /** A holder count and when it was counted; an undated one says only the count. */
-function datedHolders(holders: number | null, atMs: number | null): Pick<LiveFigures, "holders" | "holdersAtMs"> {
-  return atMs ? { holders, holdersAtMs: atMs } : { holders };
+function datedHolders(holders: number | null, atMs: number | null, checkpoint?: number): DatedHolders {
+  return { holders, ...(atMs && { holdersAtMs: atMs }), ...(checkpoint !== undefined && { holdersCheckpoint: checkpoint }) };
 }
 
-function holderFigures(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "holders" | "holdersAtMs" | "holderChange"> {
+function holderFigures(row: AppHomeCoin, live: LiveInputs): DatedHolders & Pick<LiveFigures, "holderChange"> {
   const stat = live.stat;
   const indexed = row.holder_baseline_5m;
   const streamed = stat?.holderBaseline5m;
@@ -468,7 +474,7 @@ function holderFigures(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "h
   const newer = hasNewerHolders(stat, snapshot);
   const holders = newer ? stat.holders : snapshot.holders;
   const observedAt = newer ? stat.holdersAtMs : snapshot.as_of_ms;
-  const counted = datedHolders(holders, observedAt);
+  const counted = datedHolders(holders, observedAt, newer ? stat.holdersCheckpoint : snapshot.market_checkpoint);
   if (holders === null || (newer && (stat.holdersSinceCheckpoint ?? 0) > snapshot.market_checkpoint)) return counted;
   const count = holders - snapshot.holders_at_start;
   return {
@@ -538,7 +544,7 @@ function currentTapeTrades(row: AppHomeCoin, live: LiveInputs, window: HomeTrend
   return nowMs - tape.atMs < TAPE_TRADES_FRESH_MS ? tape : undefined;
 }
 
-function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat["recentVolume"]): Pick<LiveFigures, "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "tapeTrades"> {
+function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat["recentVolume"]): Pick<LiveFigures, "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "tapeTrades" | "tradedSinceMs"> {
   const window = live.window ?? HOME_DEFAULT_WINDOW;
   const rank = live.rank?.window === window ? live.rank : undefined;
   const sameWindow = row.activity.window === window;
@@ -560,10 +566,13 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
   // The stream's exact roll emptied a 1m or 5m window: the frame's trade tallies predate that and prove nothing now.
   const emptied = rolledEmpty(currentFlow, live.nowMs);
   const tape = emptied ? undefined : currentTapeTrades(row, live, window);
-  const traded = !emptied && ((tape && tape.buys + tape.sells > 0) || tradedIn(live.stat, row.venue === "blast_curve" ? undefined : recentVolume, window, Math.max(row.activity.to_ms, live.nowMs ?? 0)));
+  const provenVolume = row.venue === "blast_curve" ? undefined : recentVolume;
+  const traded = !emptied && ((tape && tape.buys + tape.sells > 0) || tradedIn(live.stat, provenVolume, window, Math.max(row.activity.to_ms, live.nowMs ?? 0)));
+  const dex = dexSwapFigures(dexRead, rank, newerDexRank);
   return {
     volume,
-    ...dexSwapFigures(dexRead, rank, newerDexRank),
+    ...dex,
+    tradedSinceMs: Math.max(tradedSince(live.stat, provenVolume, "24h"), countedSince(dex, live.stat?.dayVolume, window)),
     tapeTrades: tape,
     liveTradeWindow: traded || Number(currentFlow?.volumeUsd ?? 0) > 0 || Number(dayVolume?.usd ?? 0) > 0 ? window : null,
   };
@@ -579,20 +588,30 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
  * trades its trade time skips as tiny, so it proves nothing for a curve.
  */
 function tradedIn(stat: LiveStat | undefined, recent: LiveStat["recentVolume"], window: HomeTrendingWindow, nowMs: number): boolean {
-  const from = nowMs - HOME_WINDOW_MS[window] - TAPE_TRADES_FRESH_MS;
-  if (recent && Number(recent.usd ?? 0) > 0 && recent.atMs - HOME_WINDOW_MS["5m"] > from) return true;
-  if (!stat) return false;
-  return HOME_TRENDING_WINDOWS.some((each) => {
-    if (HOME_WINDOW_MS[each] > HOME_WINDOW_MS[window]) return false;
-    const flow = stat.windows[each];
-    const tape = stat.tapeTrades?.[each];
-    const counted = [
+  const since = tradedSince(stat, recent, window);
+  return since > 0 && since > nowMs - HOME_WINDOW_MS[window] - TAPE_TRADES_FRESH_MS;
+}
+
+/** The latest time a dated tally of `window` or shorter proves a trade at or after; 0 when none counted one. */
+function tradedSince(stat: LiveStat | undefined, recent: LiveStat["recentVolume"], window: HomeTrendingWindow): number {
+  const starts = HOME_TRENDING_WINDOWS.filter((each) => HOME_WINDOW_MS[each] <= HOME_WINDOW_MS[window]).flatMap((each) => {
+    const flow = stat?.windows[each];
+    const tape = stat?.tapeTrades?.[each];
+    return [
       // A lane frame can carry an older window over without its own date, so only a dated tally counts.
-      flow?.atMs != null && Number(flow.volumeUsd ?? 0) > 0 ? flow.atMs : null,
-      tape && tape.buys + tape.sells > 0 ? tape.atMs : null,
+      flow?.atMs != null && Number(flow.volumeUsd ?? 0) > 0 ? flow.atMs - HOME_WINDOW_MS[each] : 0,
+      tape && tape.buys + tape.sells > 0 ? tape.atMs - HOME_WINDOW_MS[each] : 0,
     ];
-    return counted.some((at) => at !== null && at - HOME_WINDOW_MS[each] > from);
   });
+  return Math.max(recent && Number(recent.usd ?? 0) > 0 ? recent.atMs - HOME_WINDOW_MS["5m"] : 0, ...starts);
+}
+
+/** As `tradedSince`, from the window's DEX count and the stream's day volume. */
+function countedSince(dex: Pick<LiveFigures, "dexTrades" | "dexAsOfMs">, day: LiveStat["dayVolume"], window: HomeTrendingWindow): number {
+  return Math.max(
+    dex.dexTrades && dex.dexAsOfMs !== null ? dex.dexAsOfMs - HOME_WINDOW_MS[window] : 0,
+    day && Number(day.usd ?? 0) > 0 ? day.atMs - HOME_WINDOW_MS["24h"] : 0,
+  );
 }
 
 function dexSwapFigures(

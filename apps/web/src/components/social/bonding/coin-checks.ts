@@ -1,5 +1,6 @@
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { quietForDay } from "@blast/core/modules/social/contracts/app-home.ts";
+import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
 import { MIGRATOR_VENUES } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { FEW_HOLDERS } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import type { CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
@@ -235,6 +236,31 @@ function devAccountPending(holders: HomeCoin["top_holders"], dev: CheckDev | und
   return dev !== undefined && dev.callsign === undefined && holders.holders.find((holder) => !holder.service)?.actor.type === "account";
 }
 
+/** A holder count and when it was counted. */
+export type HolderRead = Readonly<{ holders: number | null; checkpoint?: number | null; atMs?: number | null }>;
+
+/** A coin read's holder count. Only the indexed snapshot names its own checkpoint. */
+export function holderReadOf(coin: Pick<HomeCoin, "holders" | "holders_as_of_ms" | "holder_observation" | "holder_baseline_5m">): HolderRead {
+  const indexed = coin.holder_observation ?? coin.holder_baseline_5m;
+  return indexed
+    ? { holders: indexed.holders, checkpoint: indexed.market_checkpoint, atMs: indexed.as_of_ms }
+    : { holders: coin.holders, atMs: coin.holders_as_of_ms };
+}
+
+function countedAfter(read: HolderRead, other: HolderRead): boolean {
+  if (read.checkpoint != null && other.checkpoint != null) return read.checkpoint > other.checkpoint;
+  return (read.atMs ?? 0) > (other.atMs ?? 0);
+}
+
+/** The newest known count, so every place that shows or grades it agrees. A read that could not count hides none; the first wins a tie. */
+export function newestHolders(...reads: readonly HolderRead[]): number | null {
+  let newest: HolderRead | null = null;
+  for (const read of reads) {
+    if (read.holders !== null && (newest === null || countedAfter(read, newest))) newest = read;
+  }
+  return newest?.holders ?? null;
+}
+
 /** The Holders warning: only when almost nobody holds the coin. An unknown count warns of nothing. */
 export function fewHoldersStat(holders: number | null | undefined): CoinStat | undefined {
   if (holders == null || holders >= FEW_HOLDERS) return undefined;
@@ -246,33 +272,40 @@ const DAY_MS = 86_400_000;
 /** The venues whose every swap the read counts (`dex_swaps`), and the curve. A pool elsewhere may trade unseen. */
 const COUNTED_VENUES: readonly string[] = ["blast_curve", ...MIGRATOR_VENUES];
 
-export type TradedRead = Parameters<typeof quietForDay>[0] & Pick<HomeCoin, "launched_ms" | "opened_ms">;
+export type TradedRead = Omit<Parameters<typeof quietForDay>[0], "last_trade_ms">
+  & Pick<HomeCoin, "launched_ms" | "opened_ms"> & Readonly<{ last_trade_ms?: number | null }>;
 
-/** A coin read with the time of its last trade. `activity.latest_ms` alone also moves when a presale backer claims. */
-export function withLastTrade(coin: HomeCoin): TradedRead {
-  const { buyers, sellers, latest_ms } = coin.activity;
-  return { ...coin, last_trade_ms: buyers + sellers > 0 ? latest_ms : null };
-}
-
-function tradedInDay(read: TradedRead, at: number): boolean {
-  if (read.last_trade_ms !== null && read.last_trade_ms > at - DAY_MS) return true;
-  return read.activity.window === "24h" && (read.dex_swaps?.count ?? 0) > 0;
-}
-
-/** A read that counted a whole day of a coin at least that old and found no trade. An unknown age proves nothing. */
-function provesQuietDay(read: TradedRead, at: number): boolean {
-  const born = read.launched_ms ?? read.opened_ms ?? read.last_trade_ms;
-  return COUNTED_VENUES.includes(read.venue) && born !== null && born <= at - DAY_MS && quietForDay(read, at);
+/** The read proves a trade at or after this time; 0 when it saw none. `activity.latest_ms` also moves when a presale backer claims, so it proves none. */
+function tradedSince({ activity, dex_swaps, last_trade_ms }: TradedRead): number {
+  const window = HOME_WINDOW_MS[activity.window];
+  return Math.max(
+    last_trade_ms ?? 0,
+    activity.buyers + activity.sellers > 0 ? activity.to_ms - window : 0,
+    dex_swaps?.count ? dex_swaps.to_ms - window : 0,
+  );
 }
 
 /**
- * The 24h trades warning, from every read the screen has of one coin: only when one proves nobody
- * traded for a day and none saw a trade. A coin younger than that has not had its day yet, and a
- * venue whose swaps are not all counted proves nothing.
+ * When the read's day ended, if it counted that whole day and found no trade in a coin at least that old;
+ * else 0. A coin with an unknown launch date may be younger, so it proves nothing.
  */
-export function noTradesStat(...reads: readonly TradedRead[]): CoinStat | undefined {
-  const at = Math.max(...reads.map((read) => read.activity.to_ms));
-  if (reads.some((read) => tradedInDay(read, at)) || !reads.some((read) => provesQuietDay(read, at))) return undefined;
+function quietDayEnd(read: TradedRead): number {
+  const { activity, dex_swaps, venue } = read;
+  const end = venue === "blast_curve" ? activity.to_ms : dex_swaps?.to_ms;
+  const born = read.launched_ms ?? read.opened_ms;
+  if (end === undefined || born === null || born > end - DAY_MS) return 0;
+  if (!COUNTED_VENUES.includes(venue) || activity.buyers + activity.sellers > 0) return 0;
+  return quietForDay({ ...read, last_trade_ms: read.last_trade_ms ?? null }, end) ? end : 0;
+}
+
+/**
+ * The 24h trades warning, from every read the screen has of one coin. The newest quiet day decides: a
+ * trade counted by an older read may have left the day since, so only one inside that day clears it.
+ * `liveSinceMs` is the live feed's own proof of a trade (`LiveFigures`).
+ */
+export function noTradesStat(reads: readonly TradedRead[], liveSinceMs = 0): CoinStat | undefined {
+  const quietUntil = Math.max(...reads.map(quietDayEnd));
+  if (quietUntil === 0 || Math.max(liveSinceMs, ...reads.map(tradedSince)) >= quietUntil - DAY_MS) return undefined;
   return { text: "None", value: 0, say: "No trades in the last 24 hours" };
 }
 
@@ -280,9 +313,9 @@ export function noTradesStat(...reads: readonly TradedRead[]): CoinStat | undefi
 export function poolStat(liquidityUsd: string | null | undefined): CoinStat | undefined {
   const usd = Number(liquidityUsd);
   if (liquidityUsd == null || !Number.isFinite(usd)) return undefined;
-  // $4,999 is a warning and $5,000 is not, so it never rounds up to read "$5K".
+  // $4,999 is a warning and $5,000 is not, so it reads in full instead of rounding up to "$5K".
   const rounded = readableUsd(liquidityUsd);
-  const text = usd < THIN_POOL_USD.medium && rounded === readableUsd(`${THIN_POOL_USD.medium}`) ? readableUsd(`${THIN_POOL_USD.medium - 100}`) : rounded;
+  const text = usd < THIN_POOL_USD.medium && rounded === readableUsd(`${THIN_POOL_USD.medium}`) ? `$${Math.floor(usd).toLocaleString("en-US")}` : rounded;
   return { text, value: usd, say: "Pool liquidity" };
 }
 
@@ -313,7 +346,7 @@ export function checkStatsOf({ curve, coin, streamed, latest, devHealth, holders
     ...stats,
     liq: poolStat(liquidityUsd),
     holders: fewHoldersStat(holders ?? streamed?.holders ?? coin.holders),
-    trades: tradedLive ? undefined : noTradesStat(withLastTrade(coin)),
+    trades: tradedLive ? undefined : noTradesStat([coin]),
     ...(curve && { curve }),
     dev: devCheck(health),
     largest: largestStat(coin.top_holders, coin.trader_stats?.top10_excludes_services === true, dev),
