@@ -251,8 +251,8 @@ const PRICE_ROW = {
 };
 
 // Pool prices count atoms (9 decimals in SUI, 6 in this coin), so each is a thousandth of itself in SUI, then times $2.
-const SMALL_PRICE = ['Small price', '$0.0₁₀336'];
-const LARGE_PRICE = ['Large price', '$246.91'];
+const SMALL_PRICE = ['Small price', '$0.0₁₀336', '$0.0336'];
+const LARGE_PRICE = ['Large price', '$246.91', '$246.91B'];
 
 /** SUI at $2, so the row leads with a market cap and the price sits beside it, as on the live site. */
 async function priceQuoteCoin(route) {
@@ -268,6 +268,7 @@ async function priceQuoteCoin(route) {
 async function checkPriceRow(page) {
   const play = name => page.getByRole('button', { name, exact: true }).evaluate(button => button.click());
   const price = page.locator(PRICE_ROW.price + ' strong:not([aria-hidden])');
+  const cap = page.locator(PRICE_ROW.quote + ' strong:not([aria-hidden])');
   const held = page.locator(PRICE_ROW.price + ' strong[aria-hidden="true"]');
   const trade = page.locator('[data-solid-activity="buy"]');
   // Two frames on, so a move the step causes has been laid out.
@@ -279,7 +280,7 @@ async function checkPriceRow(page) {
     });
     return { ...Object.fromEntries(boxes), scroll: Math.round(scrollY) };
   }, PRICE_ROW);
-  const checkAt = async (width, step, figure) => {
+  const checkAt = async (width, step, figure, capFigure) => {
     const at = width + 'px, ' + step;
     await page.setViewportSize({ width, height: 800 });
     await page.reload({ waitUntil: 'load' });
@@ -294,12 +295,12 @@ async function checkPriceRow(page) {
     assert.ok([waiting.quote, waiting.price, waiting.header].every(([, height]) => height > 0), 'The header is not drawn at ' + at + ' ' + JSON.stringify(waiting));
     await play(step);
     await price.filter({ hasNotText: '—' }).waitFor();
-    assert.equal(await price.innerText(), figure, at);
+    assert.deepEqual([await cap.innerText(), await price.innerText()], [capFigure, figure], at);
     assert.deepEqual(await measure(), waiting, 'The first price moves the page at ' + at);
     assert.equal(await trade.count(), 0, 'A trade shows before one lands');
     await play('Last trade');
     await trade.filter({ hasText: '+987.65 SUI' }).waitFor();
-    assert.equal(await price.innerText(), figure, 'The last trade changes the price at ' + at);
+    assert.deepEqual([await cap.innerText(), await price.innerText()], [capFigure, figure], 'The last trade changes the price at ' + at);
     assert.deepEqual(await measure(), waiting, 'The last trade moves the page at ' + at);
     await play('Your trade');
     await price.filter({ hasText: /^—$/ }).waitFor();

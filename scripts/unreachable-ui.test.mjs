@@ -56,6 +56,7 @@ test("a test and its helpers, a catalog example or a dev page do not keep a comp
     "src/app/dev/ui/page.dev.tsx": 'import "../../../components/Old.tsx";',
     "test/fixtures/old.tsx": 'import "../../src/components/Old.tsx";',
     "e2e/lib/old.ts": 'import "../../src/components/Old.tsx";',
+    "next.config.ts": 'const alias = { privy: "./e2e/lib/old.ts" };',
   })), ["src/components/Old.tsx"]);
 });
 
@@ -112,6 +113,11 @@ test("an import that names its folder keeps every file it could open; one that n
   const files = { "src/components/panels/a/One.tsx": "", "src/components/panels/Two.tsx": "", "src/components/Three.tsx": "" };
   const home = (call) => inspectUi(app({ ...files, "src/components/Home.tsx": `import "./Home.module.css"; import "./Chart";\n${call};` }));
   assert.deepEqual(home("import(`./panels/${name}.tsx`)"), { computed: [], unreachable: ["src/components/Three.tsx"] });
+  assert.deepEqual(home('import(`./panels/Two${small ? ".small" : ""}.tsx`)').unreachable, ["src/components/Three.tsx", "src/components/panels/a/One.tsx"]);
+  for (const call of ['new URL(("./Three.tsx"), import.meta.url)', 'import("./Three.tsx" as string)']) {
+    assert.deepEqual(home(call), { computed: [], unreachable: ["src/components/panels/Two.tsx", "src/components/panels/a/One.tsx"] }, call);
+  }
+  assert.deepEqual(home("new URL(name, import.meta.url)").computed, ["src/components/Home.tsx:2"]);
   assert.deepEqual(home("import(name)").computed, ["src/components/Home.tsx:2"]);
   assert.deepEqual(home("import(`${folder}/Two.tsx`)").computed, ["src/components/Home.tsx:2"]);
   assert.deepEqual(inspectUi(app({ "loadtest/serve.mjs": "await import(route);" })).computed, ["loadtest/serve.mjs:1"]);

@@ -45,7 +45,7 @@ function resolve(sources, from, specifier) {
   else if (/^\.{1,2}\//.test(specifier)) target = path.posix.join(path.posix.dirname(from), specifier);
   if (!target) return [];
   if (target.includes(ANY)) {
-    const names = new RegExp(`^${target.split(ANY).map(RegExp.escape).join(".+")}$`);
+    const names = new RegExp(`^${target.split(ANY).map(RegExp.escape).join(".*")}$`);
     return [...sources.keys()].filter((file) => EXTENSIONS.some((ending) => file.endsWith(ending) && names.test(file.slice(0, file.length - ending.length))));
   }
   const file = EXTENSIONS.map((extension) => target + extension).find((candidate) => sources.has(candidate));
@@ -73,8 +73,9 @@ function opened(node) {
   return besideThisFile ? node.arguments[0] : undefined;
 }
 
-/** The name in a string, or in a template that starts in a known folder. */
-function nameIn(node) {
+/** The name in a string, or in a template that starts in a known folder; brackets and `as` around it change nothing. */
+function nameIn(wrapped) {
+  const node = ts.skipOuterExpressions(wrapped);
   if (ts.isStringLiteralLike(node)) return node.text;
   if (!ts.isTemplateExpression(node) || !/^(?:\.{1,2}|#web)\/(?:.*\/)?/.test(node.head.text)) return null;
   return node.head.text + node.templateSpans.map((span) => ANY + span.literal.text).join("");
@@ -109,7 +110,7 @@ function readUses(file, text) {
     if (target) {
       const name = nameIn(target);
       if (name !== null) uses.push(name);
-      else if (ts.isCallExpression(node)) computed.push(line(node));
+      else if (!everyString || ts.isCallExpression(node)) computed.push(line(node));
     }
     if (everyString && ts.isStringLiteralLike(node)) uses.push(node.text);
     ts.forEachChild(node, visit);
@@ -122,7 +123,8 @@ function reachable(sources, readsOf, named) {
   const live = new Set([...sources.keys()].filter(isEntry));
   for (const file of live) {
     for (const specifier of named(readsOf(file))) {
-      for (const target of resolve(sources, file, specifier)) live.add(target);
+      // The Next config swaps in an end-to-end stub for one run; what only that stub opens, no trader can.
+      for (const target of resolve(sources, file, specifier)) if (!TEST.test(target)) live.add(target);
     }
   }
   return live;
@@ -130,7 +132,7 @@ function reachable(sources, readsOf, named) {
 
 /**
  * `sources`: path in `apps/web` → text. A type import keeps a file of types, never one that runs: a component is not
- * used because its props are. `computed` lists each `import()` whose folder is not written down: what it opens cannot
+ * used because its props are. `computed` lists each `import()`, and in the app each `new URL()`, whose folder is not written down: what it opens cannot
  * be known, so nothing may be called unreachable until it names one.
  */
 export function inspectUi(sources, kept = KEPT) {
