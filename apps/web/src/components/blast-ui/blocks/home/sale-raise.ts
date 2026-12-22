@@ -10,7 +10,7 @@ export type SaleRaise = Readonly<{ raised: string; target: string; backers: numb
 
 /**
  * What a presale row says to assistive tech after its name: "presale, 42% raised, $4.2K of $10K, 12 backers, 6h left".
- * `withBackers` is false where the row's own meta line already says them.
+ * `withBackers` is false where the row's own meta line already says them (it says nothing for none).
  */
 export function saleRaiseWords(presale: SaleRaise, progress: number | null, withBackers = true): readonly string[] {
   return [

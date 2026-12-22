@@ -63,7 +63,8 @@ export function appHomeBaseReads(context: HomeReadContext, filters: AppHomeFilte
  * a curve. Listed while open and started, and past its end only when it reached its target or is
  * funded, waiting for its pool. Its progress is its fill (raised over target, at most 10,000) and its
  * age its opening. Upcoming, pending, failed and cancelled sales are on no lane; a migrated one is a
- * coin in Graduated. Its commits are not trades, so its volume is zero for the filters and the row.
+ * coin in Graduated. Its commits are not trades, so its volume is zero for the filters and the row, and
+ * its savers are Trending's, never read here.
  */
 export function raisingSales({ candidates, bounds: { clockMs } }: ColumnBase): readonly Candidate[] {
   return candidates.flatMap((candidate) => {
@@ -74,7 +75,7 @@ export function raisingSales({ candidates, bounds: { clockMs } }: ColumnBase): r
     const startMs = Number(facts.start_ms);
     const raising = startMs <= clockMs && (clockMs < Number(facts.end_ms) || raised >= target);
     if (target === 0n || (facts.lifecycle === "open" && !raising)) return [];
-    return [{ ...candidate, inputs: { ...candidate.inputs, volume: 0 }, progressBps: raised >= target ? 10_000 : Number(raised * 10_000n / target), launchedMs: startMs }];
+    return [{ ...candidate, sale: undefined, inputs: { ...candidate.inputs, volume: 0 }, progressBps: raised >= target ? 10_000 : Number(raised * 10_000n / target), launchedMs: startMs }];
   });
 }
 

@@ -771,11 +771,19 @@ test("a presale's row says its fill is raised, never bonding, and names its back
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const sale = { ...bare, age: null, holders: null, progress: 42, activity: undefined, presale: { raised: "$42K", target: "$100K", backers: 12, clock: "6h left" } };
   const ring = () => container.querySelector("svg[role=img]")?.getAttribute("aria-label");
-  await act(async () => root.render(<PhoneCoinRow coin={{ ...sale, links: {} }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
-  const link = container.querySelector("a[aria-labelledby]")!;
-  const spoken = link.getAttribute("aria-labelledby")!.split(" ").map((id) => document.getElementById(id)?.textContent).join(" ");
-  assert.equal(spoken.match(/12 backers/g)?.length, 1);
-  assert.match(spoken, /42% raised.*6h left/);
+  const phoneName = async (backers: number) => {
+    await act(async () => root.render(<PhoneCoinRow coin={{ ...sale, presale: { ...sale.presale, backers }, links: {} }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
+    return container.querySelector("a[aria-labelledby]")!.getAttribute("aria-labelledby")!.split(" ").map((id) => {
+      const part = document.getElementById(id)!.cloneNode(true) as Element;
+      part.querySelectorAll("[aria-hidden=true]").forEach((hidden) => hidden.remove());
+      return part.textContent;
+    }).join(" ");
+  };
+  for (const [backers, words] of [[0, "0 backers"], [1, "1 backer"], [12, "12 backers"]] as const) {
+    const spoken = await phoneName(backers);
+    assert.deepEqual(spoken.match(/\d+ backers?/g), [words]);
+    assert.match(spoken, /42% raised.*6h left/);
+  }
   assert.equal(ring(), "Raised 42%");
   await act(async () => root.render(<DesktopCoinRow coin={sale} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
   assert.match(container.querySelector("a[aria-label]")!.getAttribute("aria-label")!, /42% raised, \$42K of \$100K, 12 backers, 6h left/);

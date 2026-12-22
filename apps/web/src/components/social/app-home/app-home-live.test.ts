@@ -10,7 +10,7 @@ import { homeLaneCoinOf, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView
 import { liveCoinStats, newerStats, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import {
   advanceLifecycle, exclusiveLanes, GRADUATED_ARRIVAL_MS, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat, noteHomeTrade, reconcileHomeTrade,
-  resumedTrail, rowPool, statArrival, streamHealth, trackPoolFeed, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
+  resumedTrail, rowPool, statArrival, streamHealth, trackPoolFeed, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat, withLiveRaises,
 } from "./app-home-live.ts";
 import { liveFigures, memoizeFigures } from "./app-home-model.ts";
 import { rowBuy } from "./phone-home-model.ts";
@@ -369,6 +369,11 @@ test("a presale's furthest raise wins between a filtered read and the live lanes
   const lanes = exclusiveLanes({ new: [live], graduating: [at("65")], graduated: [] });
   assert.deepEqual([lanes.new, lanes.graduating?.map((row) => row.sale?.raised)], [[], ["65"]]);
   assert.deepEqual(liveBoard({ new: [live], graduating: [at("65")], graduated: [] }, [], new Map(), NOW).graduating.map((row) => row.sale?.raised), ["65"]);
+
+  const funded = at("100", { lifecycle: "funded" });
+  const filtered = { new: [], graduating: [at("65")], graduated: [] };
+  const later = (columns: Parameters<typeof withLiveRaises>[0]) => liveBoard(columns, [], new Map(), sale.end_ms + 1, { graduating: true }).graduating.map((row) => row.sale?.raised);
+  assert.deepEqual([later(filtered), later(withLiveRaises(filtered, { new: [], graduating: [funded], graduated: [] }))], [[], ["100"]], "a filtered answer from before the sale filled keeps its row");
 
   const board = (row: AppHomeCoin, nowMs: number) => liveBoard({ new: row.progress_bps! < 5_000 ? [row] : [], graduating: row.progress_bps! < 5_000 ? [] : [row], graduated: [] }, [], new Map(), nowMs);
   assert.deepEqual([board(at("45"), sale.end_ms - 1).new.length, board(at("45"), sale.end_ms).new.length], [1, 0]);

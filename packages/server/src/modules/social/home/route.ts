@@ -198,7 +198,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     const filterKey = appHomeFilterParams(filters).toString();
     const key = JSON.stringify([window, hiddenKinds, ...(includeLiveMetrics ? [HOME_LIVE_METRICS_PARAM] : []),
       ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : []), ...(filterKey ? [filterKey] : [])]);
-    return [key, sharedLoad(dependencies.shared, `app.home:v3:${key}`, load, now)];
+    return [key, sharedLoad(dependencies.shared, `app.home:v4:${key}`, load, now)];
   };
   return Object.freeze({
     DISCOVER: kit.route({ name: SOCIAL_HOME_ROUTE, ...publicRead }, async (ctx) => {

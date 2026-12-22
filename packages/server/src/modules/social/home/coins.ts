@@ -219,7 +219,7 @@ function factsSql(scope: SaleScope, params: Params, options: HomeFactsOptions = 
   const trackedCoinStarts = params.add([...TRACKING_STARTS.values()]);
   // Only Trending's presales carry savers. `OFFSET 0` keeps the lateral a subquery, so the view's
   // grouping runs per sale on its index instead of over every watchlist row.
-  const savers = scope.kind === "discover" && scope.presales ? {
+  const savers = scope.kind === "discover" && scope.presales && !scope.presales.raising ? {
     columns: ", sv.savers, sv.gained_1h AS savers_1h, sv.gained_24h AS savers_24h",
     join: `LEFT JOIN LATERAL (
     SELECT s.savers, s.gained_1h, s.gained_24h FROM ${PRESALE_SAVERS} s WHERE p.presale_id IS NOT NULL AND p.lifecycle <> 'migrated' AND s.presale_id = p.presale_id OFFSET 0

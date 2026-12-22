@@ -264,7 +264,7 @@ function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string
     <span className="vh" id={id}>
       {coin.marketCap ? <>, market cap <span>{coin.marketCap}</span></> : null}
       {change ? <>, <span>{change}</span></> : null}
-      {coin.presale ? <span>{`, ${saleRaiseWords(coin.presale, coin.progress, false).join(", ")}`}</span>
+      {coin.presale ? <span>{`, ${saleRaiseWords(coin.presale, coin.progress, !coin.presale.backers).join(", ")}`}</span>
         : !showAge && coin.progress !== null ? <span>{`, Bonding ${bondingPercent(coin.progress)}%`}</span> : null}
       {tail.length ? <span>{`, ${tail.join(", ")}`}</span> : null}
     </span>
