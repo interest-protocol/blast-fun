@@ -75,3 +75,42 @@ test("a coin page refreshes at once on its own coin's identity change, and on no
     globalThis.fetch = beforeFetch;
   }
 });
+
+test("the timed page read waits for a network, and then runs once even on a live screen", async (t) => {
+  const { LiveScreen, useReportListening } = await import("./LiveScreen.tsx");
+  let tick = () => {};
+  t.mock.method(window, "setInterval", (run: () => void) => { tick = run; return 1; });
+  let network = false;
+  let asked = 0;
+  const stalled = Promise.withResolvers<void>();
+  t.mock.method(globalThis, "fetch", async () => {
+    asked += 1;
+    if (!network) await stalled.promise;
+    return new Response(null);
+  });
+  let refreshes = 0;
+  const router = { bfcacheId: "test", back() {}, forward() {}, refresh() { refreshes += 1; }, hmrRefresh() {}, push() {}, replace() {}, prefetch: async () => {} };
+  function Stream({ live }: { live: boolean }) {
+    useReportListening(live);
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  const show = (live: boolean) => act(async () => root.render(
+    <AppRouterContext value={router}>
+      <LiveScreen enabled><Stream live={live} /><CoinLive launchId={`0x${"a1".repeat(32)}`} coinType={null} tradable={false} refreshMs={30_000} restWhileListening /></LiveScreen>
+    </AppRouterContext>,
+  ));
+  await show(false);
+  tick();
+  tick();
+  assert.equal(asked, 1, "a stalled connection holds one question");
+  await act(async () => stalled.reject(new TypeError("Failed to fetch")));
+  assert.equal(refreshes, 0, "with no network the page is left alone");
+  network = true;
+  await show(true);
+  await act(async () => tick());
+  assert.equal(refreshes, 1, "the read it missed runs once the network is back");
+  await act(async () => tick());
+  assert.equal(refreshes, 1, "a live screen then rests again");
+  await act(async () => root.unmount());
+});
