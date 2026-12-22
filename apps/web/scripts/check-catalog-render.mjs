@@ -15,6 +15,7 @@ import { literalProperty } from './catalog-source.mjs';
 import { checkModalFocus } from './check-modal-focus.mjs';
 import { checkLaunchStory, launchStates } from './check-launch-stories.mjs';
 import { checkMarketStory } from './check-market-stories.mjs';
+import { HOME_PALETTES } from '../src/components/blast-ui/prefs.ts';
 
 const web = fileURLToPath(new URL('../', import.meta.url));
 const files = [
@@ -292,19 +293,53 @@ async function checkAccountMenu(page, width) {
 async function checkFrameTheme(page, id) {
   if (id !== 'appearance' && id !== 'shell-account') return;
   try {
-    for (const [theme, palette, other] of [['light', 'daylight', 'dracula'], ['dark', 'blast', 'bitcoin']]) {
+    // First a saved palette of the other theme, then one the frame's own theme would accept.
+    for (const [theme, palette, saved] of [['light', 'daylight', 'dracula'], ['light', 'daylight', 'bitcoin'], ['dark', 'blast', 'bitcoin'], ['dark', 'blast', 'dracula']]) {
       await page.evaluate(([setting, name]) => {
         localStorage.setItem('blast.theme', JSON.stringify(setting));
         localStorage.setItem('blast.home.palette', name);
-      }, [theme === 'light' ? 'dark' : 'light', other]);
+      }, [theme === 'light' ? 'dark' : 'light', saved]);
       await page.goto(frameUrl(id, { theme }), { waitUntil: 'domcontentloaded' });
       await hydrated(page);
-      const root = await page.locator('[data-blast-ui]').first().evaluate(node => [node.dataset.theme, node.dataset.appliedPalette]);
+      const root = await page.locator('[data-blast-ui]').first().evaluate(async node => {
+        // Hydration first renders the server's palette; the saved one, if anything reads it, lands before the next frame.
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        return [node.dataset.theme, node.dataset.appliedPalette];
+      });
       if (root.join() !== [theme, palette].join()) throw new Error('The ' + theme + ' frame turned ' + root.join(' '));
     }
   } finally {
     await page.evaluate(() => ['blast.theme', 'blast.home.palette'].forEach(key => localStorage.removeItem(key)));
   }
+}
+
+const switchStories = new Set(['switch-on', 'switch-sound-sm', 'switch-settings']);
+
+/** A switch that is on stands out from its own track in every palette: 3:1, WCAG's floor for a control's parts. */
+async function checkSwitch(page, id) {
+  if (!switchStories.has(id)) return;
+  for (const forcedColors of ['none', 'active']) {
+    await page.emulateMedia({ forcedColors, reducedMotion: 'reduce' });
+    const faint = await page.locator('[role="switch"][aria-checked="true"]').first().evaluate((control, palettes) => {
+      const root = control.closest('[data-blast-ui]');
+      const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const light = color => {
+        canvas.fillStyle = color;
+        canvas.fillRect(0, 0, 1, 1);
+        const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map(c => c / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+        return .2126 * r + .7152 * g + .0722 * b + .05;
+      };
+      return palettes.flatMap(([theme, palette]) => {
+        Object.assign(root.dataset, { theme, appliedPalette: palette });
+        const track = light(getComputedStyle(control, '::before').backgroundColor);
+        const knob = light(getComputedStyle(control.querySelector('.k-th')).backgroundColor);
+        const ratio = Math.max(track, knob) / Math.min(track, knob);
+        return ratio < 3 ? [palette + ' ' + ratio.toFixed(2) + ':1'] : [];
+      });
+    }, Object.entries(HOME_PALETTES).flatMap(([theme, names]) => names.map(name => [theme, name])));
+    if (faint.length) throw new Error('A switch that is on fades into its track (' + forcedColors + '): ' + faint.join(', '));
+  }
+  await page.emulateMedia({ forcedColors: null, reducedMotion: null });
 }
 
 async function worker() {
@@ -340,6 +375,7 @@ async function worker() {
       await checkToolbarFeedback(page, id);
       await checkModalFocus(page, id);
       await checkFrameTheme(page, id);
+      await checkSwitch(page, id);
       if (launchStates.has(id)) {
         await checkLaunchStory(page, id);
         await page.goto(frameUrl(id, { theme: 'light' }), { waitUntil: 'domcontentloaded' });

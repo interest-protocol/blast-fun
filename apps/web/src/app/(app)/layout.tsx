@@ -29,7 +29,8 @@ export default async function AppLayout({
   const nonce = requestHeaders.get("x-nonce");
   const { social, trading } = await requestLaunchFlags();
   if (!social) {
-    return <PublicPage nonce={nonce}>{children}</PublicPage>;
+    // As in the app shell, the layout owns the page's <main>.
+    return <PublicPage nonce={nonce}><main>{children}</main></PublicPage>;
   }
 
   const { presale: config, presaleDeployment, bridge, bridgeOut } = webConfig();

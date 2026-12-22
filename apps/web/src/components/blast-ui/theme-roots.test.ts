@@ -48,7 +48,8 @@ function contrast(a: string, b: string): number {
   return (high! + .05) / (low! + .05);
 }
 
-test("in every palette a switch that is on, and the words on a primary button, stand out from the accent", () => {
+// `check-catalog-render.mjs` measures the drawn switch: its knob takes the same colour as these words.
+test("in every palette the words on a primary button stand out from the accent", () => {
   const own = new Map<string, Map<string, string>>();
   postcss.parse(read("src/components/blast-ui/blast-ui.css")).walkRules((rule) => {
     for (const selector of rule.selectors) {
@@ -68,8 +69,4 @@ test("in every palette a switch that is on, and the words on a primary button, s
     assert.ok(accent && on, `${palette} names its accent and what sits on it`);
     assert.ok(contrast(accent, on) >= 4.5, `${palette}: ${on} on ${accent} is ${contrast(accent, on).toFixed(2)}:1`);
   }
-  const kit = read("src/components/blast-ui/kit/kit.css");
-  const knobs = [...kit.matchAll(/\[aria-checked="true"\]>\.k-sw \.k-th\{([^}]*)translateX\(16px\)/g)].map(([, body]) => body!);
-  assert.equal(knobs.length, 2, "the phone and desktop boards");
-  for (const body of knobs) assert.match(body, /--c-knob:var\(--on-action[,)]/);
 });

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -33,28 +33,42 @@ test("an unknown address and an unknown coin draw the same 404 inside the app sh
   assert.equal(decideMissionControlRoute("/swap", true, true), "render-not-found");
   assert.equal(decideMissionControlRoute(MISSING_PAGE, true, true), "allow");
   assert.match(source(`./(app)/(social)${MISSING_PAGE}/page.tsx`), /notFound\(\)/);
-  assert.match(source("./(app)/(social)/not-found.tsx"), /<SocialNotFound \/>/);
 });
 
-test("a presale 404 has a page around it whether the app shell is on or off", async () => {
+// Next draws the nearest not-found file above the segment that throws. Without one beside the app layout, a
+// `notFound()` from the social layout fell through to the root page, header and all, inside the app layout's.
+test("the app layout has its own 404, and nothing below it draws another", () => {
+  const files = readdirSync(new URL("./(app)/", import.meta.url), { recursive: true }).map(String).filter((name) => name.endsWith("not-found.tsx"));
+  assert.deepEqual(files, ["not-found.tsx"]);
+});
+
+test("with the app shell off, every page the app layout holds has one header and one main landmark", async () => {
   const social = process.env.BLAST_SOCIAL_ENABLED;
-  const [{ default: Sales }, { default: Tools }, { PublicPage }] = await Promise.all([
-    import("./(app)/presale/(sales)/not-found.tsx"), import("./presale/(tools)/not-found.tsx"), import("#web/components/PublicPage.tsx"),
+  const [{ default: AppLayout }, { default: Missing }, { default: Tools }, { default: Settings }, { default: Presales }, { default: SignIn }, { default: PageError }, { default: ToolError }] = await Promise.all([
+    import("./(app)/layout.tsx"), import("./(app)/not-found.tsx"), import("./presale/(tools)/not-found.tsx"),
+    import("./(app)/settings/page.tsx"), import("./(app)/presale/(sales)/page.tsx"), import("./(app)/sign-in/page.tsx"),
+    import("./(app)/error.tsx"), import("./presale/(tools)/error.tsx"),
   ]);
-  // The layout itself is read, not run: importing it loads the whole app.
-  assert.match(source("./(app)/layout.tsx"), /if \(!social\) \{\s*return <PublicPage nonce=\{nonce\}>\{children\}<\/PublicPage>;/);
+  const params = { searchParams: Promise.resolve({}) };
+  const failure = { error: new Error("no"), retry() {} };
   try {
-    for (const NotFoundPage of [Sales, Tools]) {
-      process.env.BLAST_SOCIAL_ENABLED = "false";
-      const off = renderToStaticMarkup(<PublicPage nonce={null}>{await NotFoundPage()}</PublicPage>);
-      assert.match(off, /data-applied-palette="blast"/);
-      assert.match(off, /<main>[\s\S]*Off the board/);
-      assert.doesNotMatch(off, /href="\/launch"/, "Launch does not exist while the shell is off");
-      process.env.BLAST_SOCIAL_ENABLED = "true";
-      const on = renderToStaticMarkup(await NotFoundPage());
-      assert.doesNotMatch(on, /<main/, "the shell owns the landmark");
-      assert.match(on, /href="\/launch"/);
+    process.env.BLAST_SOCIAL_ENABLED = "false";
+    const pages = {
+      Missing: await Missing(), Tools: await Tools(), Settings: await Settings(), Presales: await Presales(params), SignIn: await SignIn(params),
+      PageError: <PageError {...failure} />, ToolError: <ToolError {...failure} />, "a page with no landmark of its own": <p>Vesting</p>,
+    };
+    for (const [name, page] of Object.entries(pages)) {
+      const html = renderToStaticMarkup(await AppLayout({ children: page, rail: null, banner: null }));
+      assert.match(html, /data-applied-palette="blast"/, name);
+      assert.equal(html.match(/<main/g)?.length, 1, name);
+      assert.equal(html.match(/aria-label="Blast home"/g)?.length, 1, name);
+      assert.doesNotMatch(html, /href="\/launch"/, "Launch does not exist while the shell is off");
     }
+    assert.equal(Tools, Missing);
+    process.env.BLAST_SOCIAL_ENABLED = "true";
+    const on = renderToStaticMarkup(await Missing());
+    assert.doesNotMatch(on, /<main/, "the shell owns the landmark");
+    assert.match(on, /href="\/launch"/);
   } finally {
     if (social === undefined) delete process.env.BLAST_SOCIAL_ENABLED;
     else process.env.BLAST_SOCIAL_ENABLED = social;
