@@ -5,7 +5,7 @@ import type { ComponentProps } from "react";
 
 function position(line: ComponentProps<typeof CoinPosition>["line"], orders = false, balance = "1,877 JOEY", unknownCost?: string, pending = false) {
   return <CoinPositionProvider>
-    <CoinPosition line={line} label="Your JOEY position" balance={balance} unknownCost={unknownCost} pending={pending}>{line.value}</CoinPosition>
+    <CoinPosition line={line} label="Your JOEY position" balance={line ? balance : undefined} unknownCost={unknownCost} pending={pending}>{line?.value}</CoinPosition>
     {orders && <CoinOrdersPlacement><OrdersExample state="open" /></CoinOrdersPlacement>}
     <CoinPositionSlot />
   </CoinPositionProvider>;
@@ -18,6 +18,7 @@ const examples: KitExample[] = [
   { id: "coin-untracked", title: "Unknown cost basis", frame: "both", render: () => position({ value: "$90", basis: null }) },
   { id: "coin-transfer", title: "Tokens received by transfer", frame: "both", render: () => position({ value: "$90", basis: null }, false, "1,877 JOEY", "Cost unknown · transferred in") },
   { id: "coin-reading", title: "Cost still being read", frame: "both", render: () => position({ value: "$90", basis: null }, false, "1,877 JOEY", undefined, true) },
+  { id: "coin-rereading", title: "Balance read again after a trade", frame: "both", render: () => position(null) },
   { id: "coin-wallets", title: "Held across two wallets", frame: "both", render: () => position({ value: "$180", basis: "$120", entry: "$16.2K", pnl: "+$60", percent: "+50.0%", tone: "up" }, false, "6.03M JOEY · 2 wallets") },
 ];
 

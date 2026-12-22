@@ -40,6 +40,17 @@ function subscribeOwnTrades(changed: () => void): () => void {
   return () => ownTradeListeners.delete(changed);
 }
 
+/** Calls `settled` after each of the viewer's own trades on `launchId`, wherever on the page it was made. Returns the unsubscribe. */
+export function onOwnTrade(launchId: string, settled: () => void): () => void {
+  let last = ownTrades.get(launchId);
+  return subscribeOwnTrades(() => {
+    const now = ownTrades.get(launchId);
+    if (now === last) return;
+    last = now;
+    settled();
+  });
+}
+
 /** The launch whose pool `poolKey` prices, for `useChartPrice` calls below the one that names it. */
 export const ChartPriceLaunch = createContext<Readonly<{ poolKey: string | null; launchId: string }> | null>(null);
 
