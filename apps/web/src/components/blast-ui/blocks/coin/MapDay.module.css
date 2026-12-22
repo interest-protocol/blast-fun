@@ -11,8 +11,8 @@
 .label {
   font-size: .9375rem;
   font-weight: 600;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
   color: var(--ink);
 }
 

@@ -86,10 +86,8 @@ function MapViews({ read, units, sources, initial, onShown }: MapProps) {
 const onPastDay = ({ days }: LinksRead) => days !== undefined && days.day !== null;
 
 function Ownership({ read, units, initial, onShown }: BodyProps) {
-  const past = read.days?.links;
-  const links = past ?? read.links;
-  // An open wallet's live receipts and balances are from after a past day, so only that day's own answer shows.
-  if (links) return <LinkedHolders links={links} units={{ ...units, mainnet: read.mainnet && !past }} updatedAt={read.updatedAt} names={read.names} dev={read.dev} initial={initial} onShown={onShown} days={read.days} />;
+  const links = read.days?.links ?? read.links;
+  if (links) return <LinkedHolders links={links} units={{ ...units, mainnet: read.mainnet }} updatedAt={read.updatedAt} names={read.names} dev={read.dev} initial={initial} onShown={onShown} days={read.days} />;
   if (read.uncovered) return <EmptyState title="Connected wallets aren’t available for this coin yet" />;
   if (read.failed) {
     return <EmptyState role="alert" title="Connected wallets couldn’t load" action={<KitButton size="lg" onClick={read.retry}>Retry</KitButton>} />;

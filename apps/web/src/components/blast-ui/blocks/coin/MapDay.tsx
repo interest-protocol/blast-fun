@@ -11,8 +11,11 @@ import styles from "./MapDay.module.css";
 export function MapDay({ first, last, day, failed, retry, pick }: Pick<MapDays, "first" | "last" | "day" | "failed" | "retry"> & Readonly<{ pick: DayPick }>) {
   const now = last + 1;
   const { held, focused, hold, press, focus, release } = pick;
-  const at = (held ? held.day : day) ?? now;
-  const label = dayLabel(at, now);
+  const picked = held ? held.day : day;
+  const live = picked === null;
+  const at = picked ?? now;
+  const date = dayLabel(at, now);
+  const label = `${date} UTC`;
   const row = useRef<HTMLDivElement>(null);
   const focusSlider = () => row.current?.querySelector("input")?.focus({ preventScroll: true });
   // A view that took another's place while the slider had focus keeps the keyboard where it was.
@@ -26,14 +29,14 @@ export function MapDay({ first, last, day, failed, retry, pick }: Pick<MapDays, 
     retry();
   };
   return <div ref={row} className={styles.row}>
-    {failed && held === null && <p role="alert" className={styles.failed}>{label} couldn’t load <KitButton size="sm" variant="line" onClick={again}>Retry</KitButton></p>}
-    <span className={styles.label} title={at === now ? undefined : `The end of ${label}, UTC`}>{at === now ? "Past days" : label}</span>
-    <RangeSlider aria-label="Map date" aria-valuetext={at === now ? "Now" : `End of ${label}, UTC`} min={first} max={now} step={1} value={at}
-      onFocus={() => focus(true)} onBlur={() => focus(false)} onPointerDown={() => press(true)}
+    {failed && held === null && <p role="alert" className={styles.failed}>{date} couldn’t load <KitButton size="sm" variant="line" onClick={again}>Retry</KitButton></p>}
+    <span className={styles.label} title={live ? undefined : `The end of ${label}`}>{live ? "Past days" : label}</span>
+    <RangeSlider aria-label="Map date" aria-valuetext={live ? "Now" : `End of ${label}`} min={first} max={now} step={1} value={at}
+      onFocus={() => focus(true)} onBlur={() => focus(false)} onPointerDown={event => press(event.pointerId)}
       onChange={event => {
         const next = Number(event.target.value);
         hold({ day: next === now ? null : next });
       }} />
-    <KitButton variant={at === now ? "text" : "line"} size="sm" aria-pressed={at === now} onClick={() => release(null)}>Now</KitButton>
+    <KitButton variant={live ? "text" : "line"} size="sm" aria-pressed={live} onClick={() => release(null)}>Now</KitButton>
   </div>;
 }

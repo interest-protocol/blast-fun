@@ -33,6 +33,18 @@ export function dayLabel(day: number, today: number) {
   return (date.getUTCFullYear() === new Date(today * DAY_MS).getUTCFullYear() ? monthDay : fullDate).format(date);
 }
 
+/** The days to offer after one more live map. A late one, or one that names none, takes no day back. */
+export function keptDays(before: DayRange | null, next: DayRange | null): DayRange | null {
+  if (!before || !next) return next ?? before;
+  if (next.first === before.first && next.last <= before.last) return before;
+  return { first: next.first, last: Math.max(before.last, next.last) };
+}
+
+/** Whether a map is one of `day`'s, not a live one from an engine that knows no past. */
+export function isDayMap({ balanceHistory, pastFromMs, timestampMs }: Pick<CoinLinks, "balanceHistory" | "pastFromMs" | "timestampMs">, day: number) {
+  return balanceHistory === "full" && pastFromMs !== null && dayNumber(pastFromMs) <= day && dayNumber(timestampMs) <= day;
+}
+
 /** The past days a live map offers: from the coin's first to the last one over. Null for a coin with none, or launched today. */
 export function pastDays({ pastFromMs, timestampMs }: Pick<CoinLinks, "pastFromMs" | "timestampMs">): DayRange | null {
   if (pastFromMs === null) return null;

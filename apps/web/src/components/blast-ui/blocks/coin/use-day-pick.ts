@@ -14,27 +14,37 @@ export type DayPick = ReturnType<typeof useDayPick>;
 export function useDayPick(choose: ((day: number | null) => void) | undefined) {
   /** Its day, null being now. */
   const [held, hold] = useState<Readonly<{ day: number | null }> | null>(null);
-  const [pressed, press] = useState(false);
+  /** The pointer that holds the thumb. */
+  const [pressed, setPressed] = useState<number | null>(null);
   const [focused, focus] = useState(false);
   const release = (day: number | null) => {
     hold(null);
     choose?.(day);
   };
+  // A second finger neither takes the thumb nor lets it go.
+  const press = (pointer: number) => setPressed(first => first ?? pointer);
   const settle = useEffectEvent(release);
   useEffect(() => {
-    if (!pressed) return;
-    const up = () => press(false);
+    if (pressed === null) return;
+    const drop = () => setPressed(null);
+    const up = (event: PointerEvent) => {
+      if (event.pointerId === pressed) drop();
+    };
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
+    window.addEventListener("blur", drop);
     return () => {
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
+      window.removeEventListener("blur", drop);
+      // Out of sight, nobody hears the pointer let go.
+      drop();
     };
   }, [pressed]);
   useEffect(() => {
-    if (held === null || pressed) return;
+    if (held === null || pressed !== null) return;
     const timer = setTimeout(settle, REST_MS, held.day);
     return () => clearTimeout(timer);
   }, [held, pressed]);
-  return { held, busy: pressed || held !== null, focused, hold, press, focus, release };
+  return { held, busy: pressed !== null || held !== null, focused, hold, press, focus, release };
 }

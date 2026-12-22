@@ -73,7 +73,8 @@
 .keys li { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
 .keys b { font-weight: 600; color: var(--ink-2); }
 .updated { white-space: nowrap; }
-.head[data-open] .updated { font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.trailHead > .updated { grid-column: 1 / -1; }
+:is(.head[data-open], .trailHead) > .updated { font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 @container (min-width: 47.5rem) {
   .view {

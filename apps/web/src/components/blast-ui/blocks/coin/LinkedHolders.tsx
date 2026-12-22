@@ -1079,17 +1079,19 @@ function useLinkedView(links: CoinLinks, past: boolean, held: boolean): Readonly
   return { view, onBusy: setBusy };
 }
 
+/** The age of what is shown, whatever the slider asks for: a late indexer or a cached answer is older than this browser's
+ * read. `today` is set while a past day shows: the day it is now. */
+function mapAge(links: CoinLinks, updatedAt: number | null, today: number | null) {
+  if (today !== null) return <span className={styles.updated}>As of {dayLabel(dayNumber(links.timestampMs), today)} UTC</span>;
+  return updatedAt === null ? null : <Updated at={Math.min(updatedAt, links.timestampMs)} />;
+}
+
 /** First read: what the largest group holds and has sold. The bar under them is the whole supply in the map's
  * colours, and its key is the map's legend, so the figures and the picture explain each other. */
-function Headline({ links, units, series, updatedAt, today, children }: Readonly<{
-  links: CoinLinks; units: LinkedUnits; series: ReadonlyMap<number, string>; updatedAt: number | null; children?: ReactNode;
-  /** Set while a past day shows: the day it is now. */
-  today: number | null;
+function Headline({ links, units, series, age, children }: Readonly<{
+  links: CoinLinks; units: LinkedUnits; series: ReadonlyMap<number, string>; age: ReactNode; children?: ReactNode;
 }>) {
-  // The age of what is shown: a late indexer or a cached answer is older than this browser's read.
-  const updated = today !== null ? <span className={styles.updated}>As of {dayLabel(dayNumber(links.timestampMs), today)} UTC</span>
-    : updatedAt === null ? null : <Updated at={Math.min(updatedAt, links.timestampMs)} />;
-  if (children) return <div className={styles.head} data-open="">{children}{updated}</div>;
+  if (children) return <div className={styles.head} data-open="">{children}{age}</div>;
   const figures = headlineFigures(links, units);
   const split = supplySplit(links, series);
   const history = historyLine(links);
@@ -1103,7 +1105,7 @@ function Headline({ links, units, series, updatedAt, today, children }: Readonly
         {split.keys.map(({ tones, label, held }) => <li key={label}><SupplyKey tones={tones} />{label} <b>{held}</b></li>)}
         {salesKnown(links) && <li><RingKey />Lit ring: unsold</li>}
       </ul> : links.holders.length ? <span>Supply unavailable</span> : null}
-      <span className={styles.age}>{history ? <span>{history}</span> : null}{updated}</span>
+      <span className={styles.age}>{history ? <span>{history}</span> : null}{age}</span>
     </div>
   </div>;
 }
@@ -1278,6 +1280,7 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
   const pick = useDayPick(days?.choose);
   const { view: { shown, past, fresh, placed }, onBusy } = useLinkedView(displayed, links === days?.links, pick.busy);
   const { frame, calendar, today } = calendarOf(days, past, pick);
+  const age = mapAge(shown, updatedAt, today);
   const series = useMemo(() => seriesByCluster(shown), [shown]);
   const transform = useRef<ZoomTransform>(zoomIdentity);
   const side = useRef<HTMLDivElement>(null);
@@ -1312,13 +1315,13 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
   const settings = useLayers(shown, group, service ? null : openWallet);
   const tools = { links: shown, units, names, dev, filter, onFilter, past, onFind: (address: string) => open({ kind: "wallet", address }) };
   if (settings.expanded) return <ReadTime value={readAt}><div {...frame}>
-    <TrailView key={settings.scope} tools={tools} calendar={calendar} links={shown} units={units} names={names} dev={dev} group={group}
+    <TrailView key={settings.scope} tools={tools} calendar={calendar} age={calendar && age} links={shown} units={units} names={names} dev={dev} group={group}
       back={close} focusBack={focusBack} onCenter={center => show({ target: shareTarget(shown, group, center) })} color={openCluster ? series.get(openCluster.id) : undefined}
       {...settings} mapColumn={mapColumn} side={side} />
   </div></ReadTime>;
 
   return <ReadTime value={readAt}><div {...frame}><div className={styles.view}>
-    <Headline links={shown} units={units} series={series} updatedAt={updatedAt} today={today}>
+    <Headline links={shown} units={units} series={series} age={age}>
       {service ? <BackButton label="Map" focus={focusBack} onBack={close} /> : null}
     </Headline>
     <div ref={mapColumn} className={styles.mapColumn}>
@@ -1368,8 +1371,8 @@ type TrailProps = Omit<GroupProps, "member" | "onMember"> & Readonly<{
   onCenter: (center?: string) => void;
   mapColumn: RefObject<HTMLDivElement | null>; side: RefObject<HTMLDivElement | null>;
   tools: Omit<ComponentProps<typeof MapTools>, "rows" | "target" | "wallet">;
-  /** The map's date slider, for a coin with past days. */
-  calendar: ReactNode;
+  /** The map's date slider and the day it shows, for a coin with past days. */
+  calendar: ReactNode; age: ReactNode;
 }>;
 
 /** The wallets opened from the first one. A past day's answer is all there is to a trail, so it goes back to the last wallet that answer names. */
@@ -1475,7 +1478,8 @@ type ServiceFunded = "listed" | "filtered" | null;
 /** The open group's or wallet's trail: every payment read, the ones this view lists, and what the filter leaves of those. */
 function useShownTrail({ links, units, dev, group, roots, layers, tools }: TrailProps, center: string | undefined, all: boolean) {
   const active = center ? WALLET_LAYERS : layers;
-  const view = useWalletTrail(links, center ? [center] : roots, active, units.mainnet === true, center ? undefined : sharedWallet(group));
+  // An open wallet's live receipts and balances are from after a past day, so only that day's own answer shows.
+  const view = useWalletTrail(links, center ? [center] : roots, active, units.mainnet === true && !tools.past, center ? undefined : sharedWallet(group));
   const listed = center && !all ? keyWallets(view, dev) : view;
   const { filter } = tools;
   const { decimals } = coinInfo(filter.coin || links.coin, units, links);
@@ -1500,6 +1504,7 @@ function TrailView(props: TrailProps) {
       {step ? <BackButton key={center} label={previous ? walletLabel(previous, dev) : groupName(links, group)} focus onBack={() => focus()} />
         : <BackButton key={center ?? "group"} label="Map" focus={props.focusBack} onBack={props.back} />}
       <TrailShare view={view} links={links} units={units} center={center} group={group} dev={dev} color={props.color} />
+      {props.age}
     </div>
     <div ref={mapColumn} className={styles.mapColumn}>
       <MapTools {...tools} rows={view.rows} wallet={Boolean(center)} target={shareTarget(links, group, center)} />
