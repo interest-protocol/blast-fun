@@ -24,6 +24,8 @@ const MINE_STALE_MS = 5 * 60_000;
 /** A payment with no answer is asked about this often, for this long: well past the two minutes a wallet has to sign. */
 const CHECK_EVERY_MS = 30_000;
 const CHECK_FOR_MS = 10 * 60_000;
+/** After that, for a day the server can only grant once a spot opens. */
+const CHECK_LATE_MS = 5 * 60_000;
 
 /** The offer a test buyer gets before the sale is open to everyone; read only then. */
 function useMyPromotions(wanted: boolean) {
@@ -98,7 +100,10 @@ export function useBoostPayment(coinKey: string | null) {
     queryFn: ask ?? skipToken,
     staleTime: ({ state }) => isWaiting(state.data) ? CHECK_EVERY_MS : Infinity,
     retry: false,
-    refetchInterval: ({ state }) => sent && isWaiting(state.data) && Date.now() - sent.at < CHECK_FOR_MS ? CHECK_EVERY_MS : false,
+    refetchInterval: ({ state }) => {
+      if (!sent || !isWaiting(state.data)) return false;
+      return Date.now() - sent.at < CHECK_FOR_MS ? CHECK_EVERY_MS : CHECK_LATE_MS;
+    },
   }, queries);
 
   const waiting = sent !== null && isWaiting(settle.data);
@@ -183,16 +188,20 @@ function usePayBoost({ coin, offer, sale, payment }: Omit<Purchase, "onDone">) {
     if (phase.step) return;
     const onStep = (step: string) => setPhase({ step, error: "" });
     onStep("Preparing");
+    let unpaid: string | undefined;
     if (payment.lost) {
       const last = await payment.check();
       if (!last) return fail("Couldn’t check your last payment. Try again.", "promotion_settle_unavailable");
       if (last.state === "paid") return onStep("");
+      if (isWaiting(last)) unpaid = payment.lost.id;
     }
     const paying = await payer();
     if (!paying) return fail("Your Blast wallet is getting ready. Try again.", "promotion_wallet_missing");
-    // A payment the card had not seen yet, from another tab or before it knew this wallet: the card shows that one now.
-    const kept = readSentBoost(paying.address, coin.key);
-    if (kept && kept.id !== payment.lost?.id) return onStep("");
+    // Another tab paid, or saw this payment through, or the card did not know this wallet yet: show what is true now, sell nothing.
+    if (readSentBoost(paying.address, coin.key)?.id !== unpaid) {
+      void queries.invalidateQueries({ queryKey: publicKey(coin.key) });
+      return onStep("");
+    }
     let sent = "";
     const outcome = await buyPromotion({
       ...paying, coinKey: coin.key, offer, shownEndMs: sale.until, onStep,

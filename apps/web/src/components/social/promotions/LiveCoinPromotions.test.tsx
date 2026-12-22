@@ -65,7 +65,7 @@ const wallet = `0x${"a".repeat(64)}`;
 const order = { promotion_id: id, coin_key: key, price_mist: offer.price_mist, price_version: "test", hours: 24, digest: null, pulled_reason: null };
 
 /** The signed-in card of a wallet whose payment went out from this device `minutes` ago. */
-async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ read: PromotionRead; settle: () => Response; buy?: () => Response }>) {
+async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ read: PromotionRead; settle: () => Response | Promise<Response>; buy?: () => Response }>) {
   const calls: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -131,6 +131,35 @@ test("a payment sent from another tab stops this one from paying for the same bo
   await waitFor(() => form()!.textContent!.includes("You won’t pay twice") || null, "the other tab's payment");
   await show("someone");
   assert.equal(form(), null, "another account never sees it");
+});
+
+test("a payment another tab saw through while this one asks about it sells nothing more", async (t) => {
+  let settle: () => Response | Promise<Response> = expired;
+  const { calls, form, button } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: () => settle(), buy: () => assert.fail("nothing is ordered") });
+  const open = await button("Boost 25 SUI");
+  await act(() => open.click());
+  await waitFor(() => form()?.textContent!.includes("we’ll refund it") || null, "what became of the last payment");
+  const answer = Promise.withResolvers<Response>();
+  settle = () => answer.promise;
+  const pay = await button("Pay 25 SUI");
+  await act(() => pay.click());
+  await waitFor(() => calls.length === 2 || null, "the question");
+  localStorage.setItem("blast.boosts", "{}");
+  await act(() => window.dispatchEvent(Object.assign(new window.Event("storage"), { key: "blast.boosts" })));
+  await button("Pay 25 SUI");
+  answer.resolve(paid());
+  assert.deepEqual(calls, ["settle", "settle"]);
+});
+
+test("a payment this browser could not write down is still there when the page comes back", async (t) => {
+  const setItem = t.mock.method(Object.getPrototypeOf(localStorage) as Storage, "setItem", () => { throw new Error("QuotaExceededError"); });
+  const { host, show, button } = await sentCard(t, 1, { read: { ends_at_ms: null, offer: null }, settle: noAnswer });
+  await button("Check payment");
+  await show(null);
+  assert.ok(!host.textContent!.includes("Check payment"));
+  await show("buyer");
+  await button("Check payment");
+  setItem.mock.restore();
 });
 
 test("an old payment is asked about once more before anyone pays again", async (t) => {

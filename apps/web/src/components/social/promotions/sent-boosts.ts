@@ -28,18 +28,23 @@ function read(): SentBoosts {
 
 const boosts = deviceStore(read);
 
+let unsaved = false;
+
+/** What the device holds, with what a full or blocked storage could not take: that lives as long as the page. */
+const current = (): SentBoosts => unsaved ? { ...read(), ...boosts.get() } : read();
+
 function write(next: SentBoosts) {
-  writeBrowserStorage("local", KEY, JSON.stringify(next));
+  unsaved = !writeBrowserStorage("local", KEY, JSON.stringify(next));
   boosts.set(next);
 }
 
 /** Another tab's payment counts here at once, or when this page comes back, so it stops offering to pay for the same boost. */
 function subscribe(listener: () => void) {
-  boosts.hold(read());
+  boosts.hold(current());
   const off = boosts.subscribe(listener);
   const onStorage = ({ key }: StorageEvent) => {
     if (key !== null && key !== KEY) return;
-    boosts.hold(read());
+    boosts.hold(current());
     listener();
   };
   window.addEventListener("storage", onStorage);
@@ -54,7 +59,7 @@ const slot = (address: string, coinKey: string) => `${address}:${coinKey}`;
 
 /** What this device holds right now, which the card then shows too. */
 export function readSentBoost(address: string, coinKey: string): SentBoost | null {
-  const kept = read();
+  const kept = current();
   boosts.set(kept);
   return kept[slot(address, coinKey)] ?? null;
 }
@@ -65,13 +70,13 @@ export function readSentBoost(address: string, coinKey: string): SentBoost | nul
  * the order to ask about, never a reason to pay again.
  */
 export function keepSentBoost(address: string, coinKey: string, boost: SentBoost): void {
-  write({ ...read(), [slot(address, coinKey)]: boost });
+  write({ ...current(), [slot(address, coinKey)]: boost });
 }
 
 /** Forgets that order once its end is known; a newer payment, from this tab or another, stays. */
 export function dropSentBoost(address: string, coinKey: string, id: string): void {
   const key = slot(address, coinKey);
-  write(Object.fromEntries(Object.entries(read()).filter(([other, boost]) => other !== key || boost.id !== id)));
+  write(Object.fromEntries(Object.entries(current()).filter(([other, boost]) => other !== key || boost.id !== id)));
 }
 
 export function useSentBoost(address: string | null, coinKey: string | null): SentBoost | null {
