@@ -45,6 +45,10 @@
 @media (hover: hover) and (pointer: fine) {
   .person:hover .identity b, .counts a:hover { text-decoration: underline; }
 }
+/* The people are a phone screen's only list, so they sit on the page. */
+@media (max-width: 760px) {
+  [data-blast-ui] .panel.panel:global(.card) { padding: 0; border-radius: 0; background: none; outline: none; }
+}
 @media (max-width: 407px) {
   .row, .person { gap: 0.5rem; }
   .rowAction :global(.k-btn.sm), .buttonSkeleton, .you { width: 7rem; min-width: 7rem; }
