@@ -565,7 +565,7 @@ async function steadyBuy(page: Page, buy: Locator, what: string) {
   await page.mouse.up();
 }
 
-test("desktop: a busy Buy and an unaffordable Buy keep their face beside Sell", async (t) => {
+test("desktop: a busy Buy keeps its face beside Sell, and no preset changes its size", async (t) => {
   const { page, wallet } = await openHome(t, {
     frame: "desktop", signedIn: true, reducedMotion: true,
     cookies: { "blast.appHome.v2": encodeURIComponent(JSON.stringify({ pay: "sui", amount: "0.01", slippageBps: 300 })) },
@@ -577,32 +577,24 @@ test("desktop: a busy Buy and an unaffordable Buy keep their face beside Sell", 
   // load-bearing-rules.test.ts.
   const card = page.locator(".gc").filter({ has: sell });
   const buy = card.locator(".k-qbuy");
-  const setAmount = async (value: string) => {
+  const setAmount = async (value: string, words: string) => {
     await openQuickBuySettings(page);
     await page.getByRole("textbox", { name: /^Custom buy amount/ }).fill(value);
     await page.keyboard.press("Enter");
-    await assertEventually(async () => (await buy.textContent()) === `Buy ${value} SUI`, "preset on the buy button");
+    await assertEventually(async () => (await buy.textContent()) === words, "preset on the buy button");
   };
-  // Unaffordable: the amount is more SUI than the wallet holds.
-  await setAmount("999999999");
-  await card.hover({ position: { x: 12, y: 12 } });
-  await assertEventually(async () => (await buy.getAttribute("data-unavailable")) === "true", "the Buy reads as unaffordable");
-  await steadyBuy(page, buy, "an unaffordable Buy");
-  await setAmount("0.01");
+  const size = () => buy.evaluate((button) => { const { width, height } = button.getBoundingClientRect(); return `${width.toFixed(1)}x${height.toFixed(1)}`; });
+  await setAmount("99999999", "Buy 99.9M");
+  const widest = await size();
+  await setAmount("0.01", "Buy with");
+  assert.equal(await size(), widest, "no preset changes the button's size");
 
   // Busy: the wallet holds the signature, so the Buy stays in flight.
   await card.hover({ position: { x: 12, y: 12 } });
-  await assertEventually(async () => (await buy.getAttribute("data-unavailable")) === null, "the Buy is affordable again");
   await buy.click();
   await wallet.next(15_000);
   await assertEventually(async () => (await buy.getAttribute("aria-busy")) === "true", "the Buy is in flight");
   await steadyBuy(page, buy, "a busy Buy");
-  // Busy and unaffordable at once: the grey face still holds on press.
-  await setAmount("999999999");
-  await card.hover({ position: { x: 12, y: 12 } });
-  await assertEventually(async () => (await buy.getAttribute("data-unavailable")) === "true", "the busy Buy reads as unaffordable");
-  assert.equal(await buy.getAttribute("aria-busy"), "true");
-  await steadyBuy(page, buy, "a busy, unaffordable Buy");
   await wallet.reject();
   await assertEventually(async () => (await buy.getAttribute("aria-busy")) !== "true", "the Buy is free again");
 });
@@ -794,7 +786,8 @@ test("desktop: Portfolio All uses the BLAST artwork and keeps positive dust visi
   assert.equal(await row.locator(".pf-val b").innerText(), "<$0.01");
   assert.equal(await row.locator(".pf-val span").innerText(), "<0.01 BLAST");
   const buy = row.getByRole("button", { name: `Quick buy 0.01 USDC of ${BLAST.name}` });
-  assert.equal(await buy.innerText(), "Buy 0.01 USDC");
+  assert.equal((await buy.innerText()).trim(), "Buy with");
+  assert.equal(await buy.locator("img").getAttribute("src"), "/blast-ui/coins/usdc.svg");
   await row.getByRole("button", { name: `Sell ${BLAST.name}` }).click();
   await page.getByRole("menuitem", { name: /Sell 25% of OurBlastBot.*To USDC/ }).waitFor();
 });

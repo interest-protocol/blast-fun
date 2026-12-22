@@ -161,7 +161,7 @@ for (const frame of FRAMES) {
     const pill = post.getByRole("button", { name: /^Quick buy/ });
     const amount = (await pill.getAttribute("aria-label"))?.split(" ")[2];
     assert.ok(amount);
-    assert.equal(await pill.innerText(), frame === "phone" ? `Buy ${amount}` : amount);
+    assert.equal((await pill.innerText()).trim(), `Buy ${amount}`);
     assert.equal(await pill.locator("img").getAttribute("src"), "/blast-ui/coins/sui.svg");
     await pill.click();
     const request = await posts.wallet.next(15_000);
