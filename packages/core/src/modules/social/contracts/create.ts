@@ -44,9 +44,10 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  *   another sale is `409 draft_published`.
  * - `POST /api/social/me/drafts/{id}/publish`: the publish plan, or
  *   `409 publish_unavailable` with the reasons publishing is off.
- *   `publish_coin` for a draft whose presale was created but never recorded is
- *   `409 draft_published` with its `presale_id` (null until it is indexed), so
- *   a second browser records that one instead of paying for another.
+ *   `publish_coin` and `create_presale` for a draft whose presale was created
+ *   but never recorded are `409 draft_published` with its `presale_id` (null
+ *   until it is indexed), so a second browser records that one instead of
+ *   paying for another.
  *   `presale_fee` is the fee the creator agreed to (`PRESALE_FEE_MIST`), sent
  *   with every step: the presale's own transaction then pays it, so a sale
  *   that is not created costs nothing. `409 insufficient_balance` when the

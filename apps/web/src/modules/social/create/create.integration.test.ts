@@ -1062,6 +1062,14 @@ test("a draft whose presale was never recorded answers with it instead of publis
       [KAI_SALE, coin, draft.quote_type],
     );
     assert.equal((await refusal(await publish(), 409, "draft_published")).presale_id, KAI_SALE);
+    // Two browsers that both made a coin: the second is stopped before it pays.
+    const second = { version: 1, creator, step: "create_presale", coin: { coin_type: `${wallet("c02")}::drft::DRFT`, sealed_treasury_cap: SEALED_TREASURY_CAP, currency: { object_id: wallet("cc"), initial_shared_version: "12" } } };
+    const create = await routes.publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: second }), testClient());
+    assert.equal((await refusal(create, 409, "draft_published")).presale_id, KAI_SALE);
+    // Nothing left to fix is asked of a draft that is already on-chain.
+    await ok(await routes.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 1, draft: { ...draft, name: "" } } }), testClient()), 200, "create-draft-response");
+    const incomplete = await routes.publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: { version: 2, creator, step: "publish_coin" } }), testClient());
+    assert.equal((await refusal(incomplete, 409, "draft_published")).presale_id, KAI_SALE);
   }));
 
 test("a chain-listed TEST_SUI quote cannot be offered or saved", { skip }, () =>
