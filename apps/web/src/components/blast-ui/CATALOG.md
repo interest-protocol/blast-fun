@@ -724,6 +724,7 @@ A phone bottom sheet: modal, focus-trapped, closes on the scrim, Escape or a pul
 | Example | Title | Frame |
 | --- | --- | --- |
 | `sheet-deposit` | Deposit sheet | phone |
+| `sheet-menu` | Menu as a bottom sheet | phone |
 
 ### KitSkeleton
 
@@ -2159,11 +2160,13 @@ Home's list on the phone: the rows (or the grid of cards), the "loading more" sp
 
 [blocks/home/phone/PhoneProfileMenu.tsx](blocks/home/phone/PhoneProfileMenu.tsx) · examples [blocks/home/phone/PhoneProfileMenu.example.tsx](blocks/home/phone/PhoneProfileMenu.example.tsx) · `/dev/ui#blocks/home/phone/PhoneProfileMenu`
 
-Keep sound available to guests without exposing private profile links.
+The Profile tab's menu, as a sheet from the bottom edge like Swap and the wallet: it spans the screen, covers the tab bar and pulls down to close.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `phone-profile-menu` | Profile menu open, as on the board | phone |
+| `phone-profile-menu` | Profile sheet over Home | phone |
+| `phone-profile-menu-full` | Profile sheet with every row, wallets folded | phone |
+| `phone-profile-menu-guest` | Profile sheet for a guest | phone |
 
 ### PhoneQuickBuySheet
 
