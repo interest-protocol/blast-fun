@@ -63,7 +63,7 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
     return (
       <>
         <h2 className="vh">Theses</h2>
-        <div className={clsx("hp-list", styles.phoneList, thesis.flat, fadeCard.surface)}>
+        <div className={clsx("hp-list", styles.phoneList, thesis.flat)}>
           <div aria-label="Theses" role="tabpanel">
             <div aria-live="polite" className="np-dock">{pill}</div>
             {list}
