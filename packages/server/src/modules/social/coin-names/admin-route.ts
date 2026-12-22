@@ -65,7 +65,7 @@ async function list(pool: Pool): Promise<Response> {
        FROM mission_control_coin_name o
        LEFT JOIN presale_sponsor_reservations r ON r.id = o.id AND r.intent = 'coin_name'
       ORDER BY ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'revoked') AND o.refunded_at IS NULL) IS TRUE) DESC,
-               o.created_at DESC
+               (o.state = 'paid') DESC, o.created_at DESC
       LIMIT 200`,
   );
   return publicJson({

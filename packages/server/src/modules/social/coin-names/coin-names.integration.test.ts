@@ -150,6 +150,7 @@ test("coin names: anyone can buy one coin several names, and the shortest stands
     const again = (name: string) => run((orders) => claimCoinName(orders, { name, coinKey: CURVE, buyer: BUYER, ...price, now: lapsed }));
     assert.deepEqual(await again("x69slow"), { status: "refused", reason: "payment_pending" });
     assert.deepEqual(await again("x69other"), { status: "refused", reason: "payment_pending" });
+    // Refused before anything lapsed: the hold is still there, and it settles once the payment lands.
     await web.query("UPDATE presale_sponsor_reservations SET state = 'executed', effects_status = 'success', gas_used = 1 WHERE id = $1::uuid", [slow]);
     const landed = await again("x69slow");
     assert.ok(landed.status === "paid" && landed.order.order_id === slow);
