@@ -274,6 +274,8 @@
   [data-blast-ui] .dialog .pickList {
     flex-basis: 9rem;
     flex-shrink: 0;
+    /* At its top a swipe down reaches the search field again; the step itself still stops at its own ends. */
+    overscroll-behavior: auto;
     margin-inline: -0.5rem;
     padding-inline: 0;
   }
