@@ -1,4 +1,5 @@
 import { ACCOUNT_HISTORY_PATH, accountHistorySchema, type HistoryEvent, type AccountHistory } from "@blast/core/web/contracts/account-history.ts";
+import { csvLine } from "#web/lib/csv.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { callSocialApi, type SocialApiOptions } from "../social-api.ts";
 
@@ -7,18 +8,12 @@ export async function historyPage(options: SocialApiOptions, before: string | nu
   return unwrapApiResult(await callSocialApi(options, path, { method: "GET" }, accountHistorySchema));
 }
 
-function csvCell(value: string | null) {
-  const raw = value ?? "";
-  const safe = /^[\s\uFEFF]*[=+@-]/u.test(raw) ? "'" + raw : raw;
-  return '"' + safe.replaceAll('"', '""') + '"';
-}
-
 function row(event: HistoryEvent, coverage: string) {
-  return [
+  return csvLine([
     new Date(Number(event.timestamp_ms)).toISOString(), event.kind, event.wallet, event.symbol,
     event.coin_type, event.coin_atoms, event.decimals?.toString() ?? null, event.quote_type, event.quote_atoms, event.quote_decimals?.toString() ?? null, event.quote_symbol ?? null,
     event.refund_atoms, event.usd_value, event.venue, event.digest, event.counterparty ?? null, event.settlement ?? null, event.transfers_from ?? "Unavailable", coverage, event.id,
-  ].map(csvCell).join(",");
+  ]);
 }
 
 /** Build only complete exports. Discard all pages on a refusal, an account switch or a repeated cursor. */
@@ -36,7 +31,7 @@ export async function historyCsv(read: (before: string | null) => Promise<Accoun
     const through = page.transfers_through ?? "Unavailable";
     coverage ??= through;
     if (coverage !== through) throw new Error("Transfer coverage changed");
-    chunks.push(...page.events.map((event) => row(event, through) + "\r\n"));
+    chunks.push(...page.events.map((event) => row(event, through)));
     cursor = page.next;
   } while (cursor !== null);
   return new Blob(chunks, { type: "text/csv;charset=utf-8" });

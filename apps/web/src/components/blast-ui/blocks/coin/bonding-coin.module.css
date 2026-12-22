@@ -1310,6 +1310,7 @@
   .page[data-coin-page] .headerPrice .marketPrice > :global([data-chart-last-trade="headline"]) {
     flex-wrap: nowrap; min-block-size: 1.125rem; white-space: nowrap;
   }
+  .page[data-coin-page] .headerPrice [data-chart-last-trade="headline"] > [data-solid-activity] { white-space: nowrap; }
   @container (width < 44rem) {
     .page[data-coin-page] .terminalHeader {
       grid-template-columns: 2.5rem minmax(0, 1fr);

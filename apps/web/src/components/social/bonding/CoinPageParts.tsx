@@ -3,7 +3,9 @@
 import { detailCoins } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
-import { Activity, Fragment, useId, useState, type ReactNode, type Ref } from "react";
+import { Activity, Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { WHOLE_MAP } from "#web/components/blast-ui/blocks/coin/map-view.ts";
+import { useMapLocation } from "./map-location.ts";
 import { GroupVisits } from "./GroupVisits.tsx";
 import { CurrentMap } from "./CurrentMap.tsx";
 import { useCoinLinks, useInView } from "./coin-linked-holders.ts";
@@ -529,13 +531,23 @@ type HolderMap = Readonly<{
 }>;
 
 /** Holders stays mounted across tab changes. Keep the chosen view, but stop map reads while away. */
-function HoldersWithMap({ coinType, expected, units, dev, active, children }: HolderMap & Readonly<{
-  active: boolean; children: ReactNode;
+function HoldersWithMap({ coinType, expected, units, dev, active, location: { arrival, show }, children }: HolderMap & Readonly<{
+  active: boolean; location: ReturnType<typeof useMapLocation>; children: ReactNode;
 }>) {
-  const [view, setView] = useState<HoldersView>("list");
+  // List or Map as pressed since the reader arrived. Back or Forward to another address lets that one decide again.
+  const [chosen, setChosen] = useState<Readonly<{ visit: number; view: HoldersView }> | null>(null);
+  const own = chosen?.visit === arrival.id ? chosen.view : null;
+  const view = own ?? (arrival.view ? "map" : "list");
   const shown = active && view === "map";
   const read = useCoinLinks(coinType, expected, shown, dev, shown);
-  return <HoldersMapSwitch view={view} onView={setView} read={read} units={units}
+  // A shared map sits under the chart, so its link goes to it once. After List or Map is pressed the page is the reader's.
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (arrival.view && arrival.link) top.current?.scrollIntoView({ block: "start" }); }, [arrival]);
+  function choose(next: HoldersView) {
+    setChosen({ visit: arrival.id, view: next });
+    show(next === "map" ? WHOLE_MAP : null);
+  }
+  return <HoldersMapSwitch ref={top} view={view} onView={choose} read={read} units={units} arrival={own ? { id: arrival.id, view: null } : arrival} onShown={show}
     activity={shown && expected && read.links?.coin === coinType && read.links.balanceHistory !== "snapshot" && !read.failed
       ? <GroupVisits links={read.links} expected={expected} units={units} /> : null}
     balances={shown ? <CurrentMap key={coinType} coinType={coinType} units={units} /> : null}>{children}</HoldersMapSwitch>;
@@ -567,12 +579,22 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   const [tab, setTab] = useState<ActivityTab>(defaultTab);
   const id = useId();
   const [visited, setVisited] = useState(() => new Set([defaultTab]));
+  const location = useMapLocation();
+  const { arrival } = location;
+  const [arrived, setArrived] = useState(0);
+  const mapNamed = Boolean(arrival.view && holderMap);
   function activate(key: ActivityTab) {
     if (coin) setVisited(previous => previous.has(key) ? previous : new Set(previous).add(key));
     setTab(key);
   }
+  // An address that names a map opens the tab the map is in, whichever tab the page opens on.
+  if (arrival.id !== arrived) {
+    setArrived(arrival.id);
+    if (mapNamed) activate("holders");
+  }
   function select(key: ActivityTab) {
     activate(key);
+    if (holderMap) location.front(key === "holders");
     if (visitKey) saveListContent(visitKey, key);
   }
   function showVestings() {
@@ -580,11 +602,15 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
     document.getElementById(id + "-vestings")?.focus({ preventScroll: true });
   }
   const panels = {
-    holders: holderMap ? <HoldersWithMap {...holderMap} active={tab === "holders"}>{holders}</HoldersWithMap> : holders,
+    holders: holderMap ? <HoldersWithMap {...holderMap} active={tab === "holders"} location={location}>{holders}</HoldersWithMap> : holders,
     posts, top, vestings,
     trades: <TradeListRequested value={!coin || visited.has("trades")}>{trades}</TradeListRequested>,
   };
   const tabs = ACTIVITY_TABS.filter(([key]) => key === "trades" || panels[key] != null);
+  // The tab the address asked for is this visit's choice, saved before the last one or the route's default is put back.
+  useLayoutEffect(() => {
+    if (mapNamed && visitKey) saveListContent(visitKey, "holders");
+  }, [arrival, mapNamed, visitKey]);
   // Keep the tab through a remount or reload of this visit. A new entry uses the route default.
   useListContent(visitKey, tab, saved => {
     if (tabs.some(([key]) => key === saved)) activate(saved);
