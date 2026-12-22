@@ -32,15 +32,15 @@ export async function checkModalFocus(page, id) {
     assert.equal(await page.locator('[data-modal-background]').count(), 0);
   }
   if (id === 'sheet-stack') {
-    await page.getByLabel('Filter activity').click();
-    await page.getByLabel('Filter by price').click();
-    const dialogs = page.locator('[data-sheet-scrim]');
+    await page.getByRole('button', { name: 'Filter activity' }).click();
+    await page.getByRole('button', { name: 'Filter by price' }).click();
+    const dialogs = page.locator('.k-scrim');
     await dialogs.nth(1).waitFor();
-    assert.equal(await page.locator('[data-modal-background] [data-sheet-scrim]').count(), 1);
+    assert.equal(await page.locator('[data-modal-background] .k-scrim').count(), 1);
     await page.keyboard.press('Escape');
     await dialogs.nth(1).waitFor({ state: 'detached' });
     assert.equal(await dialogs.count(), 1);
-    assert.equal(await page.locator('[data-modal-background] [data-sheet-scrim]').count(), 0);
+    assert.equal(await page.locator('[data-modal-background] .k-scrim').count(), 0);
     assert.equal(await page.locator('[data-example][data-modal-background]').count(), 1);
     await page.keyboard.press('Escape');
     await dialogs.waitFor({ state: 'detached' });
