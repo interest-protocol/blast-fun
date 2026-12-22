@@ -1,6 +1,7 @@
 import type { SuiClientTypes } from "@mysten/sui/client";
 import { SuiGraphQLClient } from "@mysten/sui/graphql";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
+import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { z } from "zod";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { COIN_TYPE, isSuiAddress } from "@blast/core/lib/sui/ids.ts";
@@ -24,6 +25,7 @@ type Node = Pick<SuiGrpcClient["core"], "getBalance" | "listTransactions">;
 type Read = (address: string, query: Query) => Promise<{ balance: string } | WalletMapPage>;
 type Transaction = Pick<SuiClientTypes.Transaction<{ balanceChanges: true; effects: true; transaction: true }>,
   "sender" | "balanceChanges" | "digest" | "checkpoint" | "timestampMs" | "effects" | "transaction">;
+type Failed = Pick<Transaction, "sender" | "balanceChanges">;
 const INCLUDE = { transaction: true, balanceChanges: true, effects: true } as const;
 
 /** The framework calls a plain send is made of: splitting, joining and sending the signer's own coins and address
@@ -49,6 +51,10 @@ export function simpleSend(commands: readonly SuiClientTypes.TransactionCommand[
   });
 }
 
+const amounts = (changes: Transaction["balanceChanges"]) => changes.map(({ coinType, address, amount }) => ({
+  coinType: normalizeStructTag(coinType), address: normalizeSuiAddress(address), amount: BigInt(amount),
+}));
+
 /** What each address gained or lost, by coin, with the gas payer's fee put back: a sponsor's fee is not a payment. */
 function netChanges({ balanceChanges, effects, transaction }: Transaction) {
   const { computationCost, storageCost, storageRebate } = effects.gasUsed;
@@ -57,8 +63,8 @@ function netChanges({ balanceChanges, effects, transaction }: Transaction) {
     const owners = net.get(coin) ?? new Map<string, bigint>();
     net.set(coin, owners.set(owner, (owners.get(owner) ?? 0n) + amount));
   };
-  for (const { coinType, address, amount } of balanceChanges) add(coinType, address, BigInt(amount));
-  if (transaction.gasData.owner) add(SUI_COIN_TYPE, transaction.gasData.owner, BigInt(computationCost) + BigInt(storageCost) - BigInt(storageRebate));
+  for (const { coinType, address, amount } of amounts(balanceChanges)) add(coinType, address, amount);
+  if (transaction.gasData.owner) add(SUI_COIN_TYPE, normalizeSuiAddress(transaction.gasData.owner), BigInt(computationCost) + BigInt(storageCost) - BigInt(storageRebate));
   return net;
 }
 
@@ -91,19 +97,26 @@ const coverage = z.object({
 
 /** The indexer's `SUI_DUST`: less than 0.1 SUI is change or dust, and anyone can send dust to a new wallet. */
 const FUNDING = 100_000_000n;
-const FIRST_PAGE = 10;
+/** The indexer's `CROWD`: a send that paid more wallets than this at once is a payout and funds nobody. */
+const CROWD = 4;
+/** The indexer looks for a first funder among a wallet's 50 oldest transactions. Most wallets need only the first few. */
+const OLDEST = [10, 40];
 
-// The full node prunes checkpoints. Only a genesis-covered index can establish who first sent a wallet SUI, and only
-// before the wallet acted or got SUI any other way. Coins it was sent before that prove nothing and are skipped.
-function firstFunding(address: string, transactions: readonly { Transaction?: Transaction; FailedTransaction?: Pick<Transaction, "sender"> }[]) {
+/**
+ * Who sent a wallet its first SUI, or undefined while these transactions leave it open. The full node prunes checkpoints,
+ * so only a genesis-covered index can say, and only before the wallet acted or got SUI any other way. Coins it was sent
+ * before that prove nothing and are skipped.
+ */
+function firstFunding(address: string, transactions: readonly { Transaction?: Transaction; FailedTransaction?: Failed }[]) {
   for (const { Transaction: tx, FailedTransaction: failed } of transactions) {
-    if (failed?.sender === address) return [];
-    if (!tx) continue;
-    const paid = paymentRows(tx).find(row => row.to === address && row.coinType === SUI_COIN_TYPE);
-    if (paid) return BigInt(paid.amount) >= FUNDING ? [paid] : [];
-    if (tx.sender === address || tx.balanceChanges.some(change => change.address === address && change.coinType === SUI_COIN_TYPE && BigInt(change.amount) > 0n)) return [];
+    const { sender, balanceChanges } = tx ?? failed ?? { sender: "", balanceChanges: [] };
+    const gained = amounts(balanceChanges).some(change =>
+      change.address === address && change.coinType === SUI_COIN_TYPE && change.amount > 0n);
+    if (sender !== address && !gained) continue;
+    const paid = tx ? paymentRows(tx).filter(row => row.coinType === SUI_COIN_TYPE) : [];
+    return paid.length > CROWD ? [] : paid.filter(row => row.to === address && BigInt(row.amount) >= FUNDING);
   }
-  return [];
+  return undefined;
 }
 
 function initialFunding(archive: Archive) {
@@ -118,12 +131,18 @@ function initialFunding(archive: Archive) {
       }`, signal }));
       return true;
     });
-    const page = await archive.core.listTransactions({
-      filter: { affectedAddress: address }, order: "ascending", limit: FIRST_PAGE, include: INCLUDE, signal,
-    });
-    if (page.hasNextPage && !page.transactions.length) throw new SocialRouteError("service_unavailable");
-    const rows = firstFunding(address, page.transactions);
-    return walletMapPage.parse({ rows, next: null });
+    let after: string | undefined;
+    for (const limit of OLDEST) {
+      const page = await archive.core.listTransactions({
+        filter: { affectedAddress: address }, order: "ascending", limit, after, include: INCLUDE, signal,
+      });
+      const rows = firstFunding(address, page.transactions);
+      if (rows) return walletMapPage.parse({ rows, next: null });
+      if (!page.hasNextPage) break;
+      if (!page.transactions.length || !page.endCursor || page.endCursor === after) throw new SocialRouteError("service_unavailable");
+      after = page.endCursor;
+    }
+    return walletMapPage.parse({ rows: [], next: null });
   };
 }
 
@@ -189,7 +208,7 @@ export function createWalletMapRoute(kit: SocialRouteKit, read: Read, shared?: S
       if (!isSuiAddress(address) || !query || searchParams.size !== Object.keys(query).length) {
         throw new SocialRouteError("invalid_parameter");
       }
-      const key = "wallet-map:v1:" + address + ":" + JSON.stringify(query);
+      const key = "wallet-map:v2:" + address + ":" + JSON.stringify(query);
       return ctx.json(await cache.read(key, sharedLoad(shared, key, () => read(address, query))));
     },
   );

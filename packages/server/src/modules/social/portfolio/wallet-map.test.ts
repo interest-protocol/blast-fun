@@ -65,6 +65,8 @@ test("a payment follows the indexer's rules: a sponsored send counts, its fee an
   // A sponsor can end up ahead when old storage is freed. That is a refund, never money from the sender.
   assert.deepEqual(paid(payment({ effects: { gasUsed: { ...gasUsed, storageRebate: "25" } }, balanceChanges: [{ address, amount: "-9", coinType: coin },
     { address: peer, amount: "9", coinType: coin }, { address: third, amount: "20", coinType: SUI_COIN_TYPE }] }, third)), [[peer, coin, "9"]]);
+  // Short and padded names are the same coin and the same wallet.
+  assert.deepEqual(paid(payment({ balanceChanges: [{ address, amount: "-13", coinType: "0x2::sui::SUI" }, { address: peer, amount: "9", coinType: "0x2::sui::SUI" }] })), sui);
   const swap = [{ address, amount: "-13", coinType: SUI_COIN_TYPE }, { address: peer, amount: "9", coinType: SUI_COIN_TYPE },
     { address: peer, amount: "-5", coinType: coin }];
   assert.deepEqual(paid(payment({ balanceChanges: swap })), [], "the receiver paid in another coin");
@@ -122,7 +124,7 @@ test("initial funding requires complete archive coverage and a direct first tran
   let requests = 0;
   const funding = (amount: string) => payment({ sender: peer, balanceChanges: [{ address: peer, amount: "-" + (BigInt(amount) + 4n), coinType: SUI_COIN_TYPE },
     { address, amount, coinType: SUI_COIN_TYPE }] }, peer);
-  let transactions: object[] = [];
+  let pages: object[][] = [[]];
   const archive = {
     query: async () => {
       checks++;
@@ -131,26 +133,42 @@ test("initial funding requires complete archive coverage and a direct first tran
     },
     core: { listTransactions: async (options: Record<string, unknown>) => {
       requests++;
-      assert.deepEqual(options.filter, { affectedAddress: address });
-      assert.equal(options.limit, 10);
-      assert.equal(options.order, "ascending");
-      return { hasNextPage: true, transactions };
+      const at = Number(options.after ?? 0);
+      assert.deepEqual(options, { filter: { affectedAddress: address }, order: "ascending", limit: [10, 40][at], after: at ? String(at) : undefined,
+        include: { transaction: true, balanceChanges: true, effects: true }, signal: options.signal });
+      return { hasNextPage: true, endCursor: String(at + 1), transactions: pages[at] };
     } },
   } as unknown as Parameters<typeof walletMapReader>[3];
-  const read = walletMapReader(node({}), 10, Date.now, archive);
+  const read = walletMapReader(node({}), 100, Date.now, archive);
   const first = () => read(address, { direction: "first" });
   await assert.rejects(first());
   assert.equal(requests, 0);
   earliest = 0;
   await assert.rejects(first(), "a page that promises more and holds nothing");
-  const found = async (...page: object[]) => { transactions = page; return (await first() as { rows: { from: string; amount: string }[] }).rows.map(({ from, amount }) => [from, amount]); };
+  const found = async (...page: object[]) => { pages = [page]; return oldest(); };
+  const oldest = async () => (await first() as { rows: { from: string; amount: string }[] }).rows.map(({ from, amount }) => [from, amount]);
   const real = { Transaction: funding("100000000") };
   assert.deepEqual(await found(real), [[peer, "100000000"]]);
   assert.deepEqual(await found({ Transaction: funding("99999999") }, real), [], "dust names nobody, and the wallet already holds SUI after it");
   assert.deepEqual(await found({ Transaction: payment({ sender: third, balanceChanges: [{ address: third, amount: "-1", coinType: coin },
     { address, amount: "1", coinType: coin }] }, third) }, real), [[peer, "100000000"]], "a coin sent first proves nothing about who funded it");
   assert.deepEqual(await found({ Transaction: { ...funding("100000000"), transaction: { gasData: { owner: peer }, commands: [{ $kind: "Publish" }] } } }, real), [], "SUI out of a contract");
-  assert.deepEqual(await found({ FailedTransaction: { sender: address } }, real), [], "the wallet acted first");
-  assert.deepEqual(await found({ FailedTransaction: { sender: third } }, real), [[peer, "100000000"]]);
+  const failed = (sender: string, ...balanceChanges: object[]) => ({ FailedTransaction: { sender, balanceChanges } });
+  assert.deepEqual(await found(failed(address), real), [], "the wallet acted first");
+  assert.deepEqual(await found(failed(third), real), [[peer, "100000000"]]);
+  assert.deepEqual(await found(failed(third, { address, amount: "7", coinType: "0x2::sui::SUI" }), real), [], "a refund for a failed transaction it paid for");
+  const batch = (others: number) => ({ Transaction: payment({ sender: peer, balanceChanges: [
+    { address: peer, amount: String(-100_000_000 * (others + 1) - 4), coinType: SUI_COIN_TYPE }, { address, amount: "100000000", coinType: SUI_COIN_TYPE },
+    ...Array.from({ length: others }, (_, n) => ({ address: "0x" + String(n).padStart(64, "0"), amount: "100000000", coinType: SUI_COIN_TYPE }))] }, peer) });
+  assert.deepEqual(await found(batch(3)), [[peer, "100000000"]], "four wallets at once");
+  assert.deepEqual(await found(batch(4)), [], "five is a payout and funds nobody");
+  // Ten sends that decide nothing: the rest of the indexer's 50 is read, and no more.
+  const quiet = Array.from({ length: 10 }, () => failed(third));
+  pages = [quiet, [real]];
+  assert.deepEqual(await oldest(), [[peer, "100000000"]]);
+  pages = [quiet, quiet, [real]];
+  requests = 0;
+  assert.deepEqual(await oldest(), []);
+  assert.equal(requests, 2);
   assert.equal(checks, 2);
 });
