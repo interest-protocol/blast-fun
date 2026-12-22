@@ -42,13 +42,34 @@ function freshFor(asOfMs: number): number {
   return Math.min(PORTFOLIO_PRICE_MAX_AGE_MS, asOfMs + PORTFOLIO_PRICE_MAX_AGE_MS - Date.now());
 }
 
+function clear(entry: Entry, removed = false): void {
+  if (entry.expiry) clearTimeout(entry.expiry);
+  entry.expiry = null;
+  publish(entry, { live: entry.rate.live, usd: null, fresh: false, ...(removed && { removed }) });
+}
+
+/**
+ * The tab went too long without live data. The last rate stands in for the read, which is out of reach too, so
+ * the page keeps its dollar view, marked as delayed, until the app's limit for a price: `left` ms from now.
+ */
+function lapse(entry: Entry, left: number): void {
+  if (left <= 0) {
+    clear(entry);
+    return;
+  }
+  if (entry.expiry) clearTimeout(entry.expiry);
+  entry.expiry = setTimeout(() => clear(entry), left);
+  publish(entry, { live: entry.rate.live, usd: entry.rate.usd, fresh: false });
+}
+
 /** The hub owns checkpoint deadlines. Only a legacy quote uses the local timer and last-rate fallback. */
-function takePrice(entry: Entry, coin: string, { prices, removed, lapsed }: StreamPriceFrame): void {
-  const gone = removed?.includes(coin);
-  if (gone || lapsed?.includes(coin)) {
-    if (entry.expiry) clearTimeout(entry.expiry);
-    entry.expiry = null;
-    publish(entry, { live: entry.rate.live, usd: null, fresh: false, ...(gone && { removed: true }) });
+function takePrice(entry: Entry, coin: string, { prices, removed, lapsed, checkpoint_ms }: StreamPriceFrame): void {
+  if (removed?.includes(coin)) {
+    clear(entry, true);
+    return;
+  }
+  if (lapsed?.includes(coin)) {
+    lapse(entry, checkpoint_ms === undefined ? 0 : freshFor(checkpoint_ms));
     return;
   }
   const price = prices.find((each) => each.coin_type === coin);

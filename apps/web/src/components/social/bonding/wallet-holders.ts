@@ -51,14 +51,13 @@ export function useDevHolding(
 ) {
   const dev = source?.dev;
   const node = dev?.node;
-  const pages = snapshot.isError ? undefined : snapshot.data?.pages;
-  const indexed = dev && indexedDevBalance(dev.address, pages ?? [], accounts);
+  const indexed = dev && indexedDevBalance(dev.address, snapshot.data?.pages ?? [], accounts);
   const fresh = useWalletReadFresh(indexed?.at);
   const verified = useLastVerifiedAt(coin + "/" + dev?.address, fresh && indexed ? indexed.at : 0);
-  // Read exactly one public balance when the dev is outside the snapshot window.
+  // Read exactly one public balance when the dev is outside the snapshot window, or the snapshot fails.
   const wallet = useQuery({
     queryKey: [...queryKeys.public, "launcher-balance", coin, dev?.address, node?.network, node?.baseUrl],
-    enabled: visible && !!node && (!fresh || indexed?.at !== verified),
+    enabled: visible && !!node && (snapshot.isError || !fresh || indexed?.at !== verified),
     queryFn: ({ signal }) => node && dev ? readLauncherBalance(node, dev.address, coin, signal) : null,
     retry: false, staleTime: 0, gcTime: 0, refetchInterval: query => pollInterval(60_000, query),
   }, useAppQueryClient());

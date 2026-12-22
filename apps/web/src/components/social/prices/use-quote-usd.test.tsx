@@ -206,6 +206,30 @@ test("a short drop keeps the streamed rate with no read of its own, and a lapsed
   assert.equal(query().isDisabled(), false);
 });
 
+// This fails if a drop past the stream's own limit takes the page out of its dollar view while the read is out of
+// reach too, or if the last rate outlives the app's limit for a price.
+test("a lapsed rate with no read stands in until it is too old to show", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000_000 });
+  const { listeners, client, container, root } = harness(t);
+  t.mock.method(globalThis, "fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+  const unit = () => container.querySelector("data")?.textContent;
+  await act(async () => root.render(<QueryProvider client={client}>
+    <CoinPriceCurrencyProvider quoteType={CREATE_SUI_QUOTE_TYPE} quoteSymbol="SUI"><PageUnit /></CoinPriceCurrencyProvider>
+  </QueryProvider>));
+  await act(async () => {
+    listeners[0]!.state("live");
+    listeners[0]!.prices?.({ checkpoint: 1, checkpoint_ms: 1_000_000, prices: [{ coin_type: CREATE_SUI_QUOTE_TYPE, usd_price: "3.42", as_of_ms: 1_000_000, fresh_until_ms: 1_060_000 }] });
+    listeners[0]!.state("reconnecting");
+    t.mock.timers.tick(30_000);
+    listeners[0]!.prices?.({ checkpoint: 1, checkpoint_ms: 1_000_000, prices: [], lapsed: [CREATE_SUI_QUOTE_TYPE] });
+  });
+  assert.equal(unit(), "USD settled");
+  await act(async () => t.mock.timers.tick(PORTFOLIO_PRICE_MAX_AGE_MS - 30_000 - 1));
+  assert.equal(unit(), "USD settled");
+  await act(async () => t.mock.timers.tick(1));
+  assert.equal(unit(), "SUI settled");
+});
+
 // This fails if a page shows its quote coin before the first rate read answers (the SUI-then-USD flip),
 // if a failed read leaves the page pending instead of falling back to the quote coin, or if a later poll
 // takes that page back to USD.
