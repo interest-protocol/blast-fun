@@ -17,6 +17,7 @@ import { SOCIAL_TRADES_PATH, socialTradeSettlePath, type SocialTrade, type Socia
 import { fixtureCoinType, fixtureTradeQuote, fixtureWallet, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import type { CommitSigner } from "../commit/commit-flow";
 import { sendTrade, WALLET_NOT_READY, type TradeSendDependencies } from "./trade-send";
+import { followTrade } from "./trade-settlement";
 
 /**
  * R3-55 over R3-31: the trade kit's `send`, through the real `runTrade` and
@@ -326,6 +327,31 @@ test("sent, and the chain does not show it yet: `Trade sent`, no fill claimed an
   assert.equal(h.moved(), 1);
 });
 
+test("a trade still on its way is looked for until it settles, with nothing on screen to ask, and then the balances are read again", async () => {
+  const quote = buyQuote("blast");
+  const pending = built(quote, "blast", bytesFor(ADDRESS, SPONSOR));
+  const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: pending }), settled: { ...pending, transaction_bytes: null } });
+  const client = h.deps.client();
+  let looks = 0;
+  client.core.getTransaction = (async ({ digest }: { digest: string }) => {
+    looks += 1;
+    if (looks === 1) throw new TypeError("Failed to fetch");
+    return { $kind: "Transaction", Transaction: { checkpoint: looks === 2 ? null : "100", effects: { status: { success: true }, transactionDigest: digest } } };
+  }) as unknown as typeof client.core.getTransaction;
+  const followed: Parameters<NonNullable<TradeSendDependencies["follow"]>>[0][] = [];
+  await sendTrade({ ...h.deps, client: () => client, follow: (check) => void followed.push(check) }, { quote, coins: COINS_BUY });
+  assert.equal(h.moved(), 1);
+  await followTrade(followed[0]!, () => true);
+  assert.deepEqual([looks, h.moved()], [3, 2], "a lost connection and a trade no checkpoint holds yet are not the end");
+  // It gives up after a minute of looks, and at once when another account signs in.
+  let asked = 0;
+  const pendingCheck = async () => { asked += 1; return "pending" as const; };
+  await followTrade(pendingCheck, () => true);
+  assert.equal(asked, 5);
+  await followTrade(pendingCheck, () => false);
+  assert.equal(asked, 5);
+});
+
 test("the pending-sale check only accepts checkpointed effects for the original signed digest", async () => {
   const quote = sellQuote();
   const pending = built(quote, "blast", bytesFor(ADDRESS, SPONSOR));
@@ -346,7 +372,10 @@ test("the pending-sale check only accepts checkpointed effects for the original 
   checkpoint = null;
   assert.equal(await result.recheck(), "pending", "effects must have a checkpoint");
   checkpoint = "100";
+  assert.equal(h.moved(), 1);
   assert.equal(await result.recheck(), "failed");
+  assert.equal(await result.recheck(), "failed");
+  assert.equal(h.moved(), 2, "the balances are read once more when the trade settles, and only then");
   assert.equal(h.calls.length, calls, "status checks never resubmit or change the server record");
   assert.equal(h.signed.length, 1);
 });

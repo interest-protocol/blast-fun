@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { fixtureTradeQuote, fixtureWallet, fixtureCoinType, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import type { TradeKit } from "./trade-kit";
 
@@ -68,4 +68,27 @@ test("the shell shares an already submitted quote across panel remounts and publ
   assert.equal((await kit!.send(retry)).status, "refused");
   assert.equal((await kit!.send(retry)).status, "refused");
   assert.equal(creates, 4, "a true refusal permits a later explicit retry");
+});
+
+test("the shell looks for a trade that is still on its way after its panel is done", async (t) => {
+  const quote = fixtureTradeQuote({ side: "buy", in_coin: FIXTURE_USDC, out_coin: fixtureCoinType("KSTL"), amount_in: "100000000" }, { signedIn: true, nowMs: Date.now(), wallet: fixtureWallet("wallet") });
+  const digest = "7Q8jV9wYb3kUuKZ1gkqV7mB5dXo2f4tT6hRrE9sPpNcA";
+  let looks = 0;
+  t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
+    const asked = String(url instanceof Request ? url.url : url);
+    if (asked.includes("fullnode")) { looks += 1; throw new TypeError("Failed to fetch"); }
+    if (asked === "/api/social/me/wallet?identity=1") return Response.json({ ...fixtureWallet("wallet"), coins: null });
+    if (asked === "/api/social/trades" && init?.method === "POST") return Response.json({ trade_id: "00000000-0000-4000-8000-000000000016", status: "failed", side: quote.side, in_coin: quote.in_coin, out_coin: quote.out_coin, amount_in: quote.amount_in, amount_out: quote.amount_out, min_out: quote.min_out, amount_out_filled: null, route_label: quote.route_label, network_fee: quote.network_fee && { payer: quote.network_fee.payer, label: quote.network_fee.label }, reservation_id: null, transaction_bytes: null, digest, expires_at_ms: null, failure_code: "expired", created_at_ms: Date.now(), settled_at_ms: Date.now() });
+    return Response.json({});
+  });
+  const client = createTestQueryClient();
+  let kit: TradeKit;
+  function Host() { kit = useTradeHost({ balances: { version: 0, changed() {} } }).tradeKit; return null; }
+  const container = dom.document.createElement("div"); dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); });
+  await act(async () => root.render(withQueryClient(client, <AppRouterContext value={router}><SocialViewerProvider signedIn callsign="kai"><Host /></SocialViewerProvider></AppRouterContext>)));
+  const sent = await kit!.send({ quote, trackPending: true, coins: { in: { symbol: "USDC", decimals: 6 }, out: { symbol: "KSTL", decimals: 9 } } });
+  assert.equal(sent.status, "pending");
+  await waitFor(() => looks > 0, "the shell asks the chain by itself", 6_000);
 });

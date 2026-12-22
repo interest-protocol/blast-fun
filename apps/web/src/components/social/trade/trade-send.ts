@@ -12,8 +12,8 @@ import type { CommitSigner } from "../commit/commit-flow";
 import { blastWalletSigner } from "../commit/commit-signers";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
 import type { TradeResult, runTrade as RunTrade } from "../trades/trade-flow";
-import type { TradeSendInput, TradeSendResult } from "./trade-kit";
-import { readTradeSettlement } from "./trade-settlement";
+import type { TradeSendInput, TradeSendResult, TradeSettlement } from "./trade-kit";
+import { readTradeSettlement, tradeCheck } from "./trade-settlement";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { SOCIAL_TRADE_BASE_COINS, walletTradeGasBudget, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 import { tradeBalanceMessage } from "./trade-balance";
@@ -57,6 +57,8 @@ export type TradeSendDependencies = Readonly<{
   explorer: SocialExplorer;
   /** The balances moved (or may have): every balance reads again. */
   moved: () => void;
+  /** Keeps checking a trade that was sent and has not settled yet. */
+  follow?: (check: () => Promise<TradeSettlement>) => void;
 }>;
 
 function signerForTrade(wallet: TradeWallet | null, deps: TradeSendDependencies, expectedAddress?: string) {
@@ -103,11 +105,17 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   if (deps.api.signal?.aborted || input.canSubmit?.() === false) return silentResult(result, client, input.trackPending);
   if (result.status === "fee_required") return walletFeeOffer(result, await deps.suiBalance(signer.address), input, refuse);
   // Filled, refused or sent, a log row was written and the balances may have moved.
-  try { deps.moved(); } catch { /* Read refresh cannot change the execution outcome. */ }
+  const moved = () => { try { deps.moved(); } catch { /* Read refresh cannot change the execution outcome. */ } };
+  moved();
   if (result.status === "failed") return refuse(result.code, result.message);
   try { if (result.status === "traded") deps.play({ kind: result.trade.side }); } catch { /* Feedback is best effort. */ }
   const title = tradeTitle(deps, input, result);
-  return settlementResult(result, title, client, input.trackPending);
+  const { digest } = result.trade;
+  if (result.status === "traded" || digest === null) return settlementResult(result, title);
+  // Read while the trade was on its way, a balance can still be the old one: it is read again once the trade settles.
+  const check = tradeCheck(client, digest, moved);
+  deps.follow?.(check);
+  return settlementResult(result, title, input.trackPending ? check : undefined);
 }
 
 function tradeTitle(deps: TradeSendDependencies, input: TradeSendInput, result: Extract<TradeResult, { status: "traded" | "pending" }>): string {
@@ -126,17 +134,13 @@ function tradeTitle(deps: TradeSendDependencies, input: TradeSendInput, result: 
 function silentResult(result: TradeResult, client: ClientWithCoreApi, trackPending?: boolean): TradeSendResult {
   if (result.status === "fee_required") return result;
   if (result.status === "failed") return { status: "refused", code: result.code, message: result.message };
-  return settlementResult(result, result.status === "pending" ? sentToast().title : "Trade confirmed", client, trackPending);
+  const { digest } = result.trade;
+  const recheck = trackPending && digest !== null ? () => readTradeSettlement(client, digest) : undefined;
+  return settlementResult(result, result.status === "pending" ? sentToast().title : "Trade confirmed", recheck);
 }
 
-function settlementResult(
-  result: Extract<TradeResult, { status: "traded" | "pending" }>,
-  title: string,
-  client: ClientWithCoreApi,
-  trackPending?: boolean,
-): TradeSendResult {
+function settlementResult(result: Extract<TradeResult, { status: "traded" | "pending" }>, title: string, recheck?: () => Promise<TradeSettlement>): TradeSendResult {
   const { digest } = result.trade;
   if (result.status === "traded") return { status: "traded", title, digest };
-  if (!trackPending || digest === null) return { status: "pending", title, digest };
-  return { status: "pending", title, digest, recheck: () => readTradeSettlement(client, digest) };
+  return { status: "pending", title, digest, ...(recheck ? { recheck } : {}) };
 }

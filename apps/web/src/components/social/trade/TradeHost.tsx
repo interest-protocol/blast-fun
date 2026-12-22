@@ -26,6 +26,7 @@ import type { TradeRouteFinder } from "./trade-estimate";
 import { walletCoinBalanceQuery } from "../coins/use-wallet-coin-balance";
 import { readViewerWallet } from "../coins/wallet-read";
 import { loadTrade } from "./load-trade";
+import { followTrade } from "./trade-settlement";
 
 /** The browser's route estimate, loaded at the first estimate. */
 const findBrowserRoute: TradeRouteFinder = (request) => import("./trade-estimate").then(({ findBrowserRoute: find }) => find(request));
@@ -161,6 +162,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
               walletReads.clear();
               shell.balances.changed();
             },
+            follow: (check) => void followTrade(check, sameViewer),
           },
           { ...input, canSubmit: () => sameViewer() && input.canSubmit?.() !== false },
         ), (): TradeSendResult => {

@@ -43,7 +43,7 @@ function Probe() {
      completed trade fires, without reaching into the component from outside. */
   return (
     <>
-      <output data-quote={session.balances === null ? "unknown" : String(session.balances.quote)} data-pending={String(session.balancesPending)} />
+      <output data-quote={session.balances === null ? "unknown" : String(session.balances.quote)} data-pending={String(session.balancesPending)} data-curve={session.curve.status} data-generation={session.curveGeneration} />
       <ButtonBase data-role="refresh" onClick={() => session.refresh()} />
     </>
   );
@@ -62,11 +62,11 @@ async function mount(controllers?: Controllers) {
   const fixture = createTradeFixtureChain();
   const base = fixtureWalletSigner();
   /* `answer` is captured when the read is SENT, so a held read returns what the chain said then. */
-  const state = { value: 100n, hold: null as null | ReturnType<typeof latch>, answered: 0, calls: 0 };
+  const state = { value: 100n, hold: null as null | ReturnType<typeof latch>, answered: 0, calls: 0, curveFails: false };
   const core = new Proxy(fixture.client.core, { get(target, key, receiver) {
     const value = Reflect.get(target, key, receiver) as unknown;
     if (typeof value !== "function") return value;
-    if (key !== "getBalance") return (...args: unknown[]) => { state.calls += 1; return (value as (...a: unknown[]) => unknown).apply(target, args); };
+    if (key !== "getBalance") return (...args: unknown[]) => { state.calls += 1; if (state.curveFails) throw new Error("the node is down"); return (value as (...a: unknown[]) => unknown).apply(target, args); };
     return async () => {
       state.calls += 1;
       const answer = state.value;
@@ -123,11 +123,11 @@ test("a re-read sent before a trade does not undo the spend when it lands after"
 
 /** Stand-ins for the trade controllers, and the moment one of their trades settles. */
 function settling() {
-  const heard = new Set<(keys: readonly string[], checkpoint: null) => void>();
+  const heard = new Set<(keys: readonly string[], checkpoint: number | null) => void>();
   const still = { phase: "editing", input: { launchId: TRADE_LAUNCH_ID, direction: "buy", amount: "", slippageBps: 100n }, attempt: 0, notice: null };
   const idle = { getState: () => still, subscribe: () => () => {}, onInvalidate: () => () => {} };
   const buy = { ...idle, onInvalidate: (listener: Parameters<typeof heard.add>[0]) => { heard.add(listener); return () => void heard.delete(listener); } };
-  return { controllers: { buy, sell: idle } as never, settle: () => heard.forEach((listener) => listener([], null)) };
+  return { controllers: { buy, sell: idle } as never, settle: (checkpoint: number | null = null) => heard.forEach((listener) => listener([], checkpoint)) };
 }
 
 test("the trader's own change blanks the balance and reads it once, whether this rail or another screen made it", async () => {
@@ -159,6 +159,28 @@ test("a settled trade is announced once, and still is after its dialog has gone"
   await page.unmount();
   settle();
   assert.equal(walletBalanceRevision(page.queries), 2);
+});
+
+test("a trade in another panel of the coin, even one that settles after that panel closed, reads this panel's curve again", async () => {
+  const { controllers, settle } = settling();
+  const page = await mount();
+  const dialog = await mount(controllers);
+  await dialog.unmount();
+  assert.equal(page.out().dataset.generation, "0");
+  await act(async () => settle(900));
+  await act(async () => { await waitFor(() => page.out().dataset.generation === "1", "the curve is read again", 4_000); });
+  await page.unmount();
+});
+
+test("a curve read that fails after the trade does not hide the balance read after it", async () => {
+  const { controllers, settle } = settling();
+  const page = await mount(controllers);
+  page.state.curveFails = true;
+  page.state.value = 45n;
+  await act(async () => settle());
+  await page.shows("45");
+  assert.equal(page.out().dataset.curve, "unavailable");
+  await page.unmount();
 });
 
 test("a re-read sent for one wallet is not written to another", async () => {
