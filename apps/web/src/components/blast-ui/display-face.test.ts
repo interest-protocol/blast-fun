@@ -78,7 +78,7 @@ const ROLES = [
   ["components/blast-ui/blocks/airdrop/Airdrop.module.css", ".dockTotal", { weight: "600", spacing: null, tabular: false }],
   ["components/blast-ui/blocks/vesting/Creation.module.css", ".summaryAmount", { weight: "600", spacing: "-1px", tabular: false }],
   ["components/vesting/VestingDetail.module.css", ".page .header h1", { weight: "650", spacing: "-0.04em", tabular: false }],
-  ["components/vesting/VestingDetail.module.css", ".claimAmount", { weight: "750", spacing: "-.045em", tabular: false }],
+  ["components/vesting/VestingDetail.module.css", ".claimAmount", { weight: "700", spacing: "-.045em", tabular: false }],
   ["components/vesting/VestingDetail.module.css", ".timeline strong, .timeline > .date", { weight: "700", spacing: "-.035em", tabular: false }],
   ["components/vesting/VestingDetail.module.css", ".nextAmount", { weight: "650", spacing: "-.025em", tabular: false }],
   ["components/vesting/VestingDetail.module.css", ".payout strong", { weight: "700", spacing: "-.035em", tabular: false }],
@@ -87,8 +87,8 @@ const ROLES = [
 
 const TITLE_OVERRIDES = new Map([
   // The Presales board's hero (2026-10-27) restyles the featured card's name and raise; both are roles of their own above.
-  ["components/presale-pages/FeaturedPresales.module.css .heroIdentity .identity b", "font-family: var(--display); font-size: 30px; font-weight: 650; line-height: 1; letter-spacing: -.035em;"],
-  ["components/presale-pages/FeaturedPresales.module.css .hero .funding b", "font-family: var(--display); font-size: 34px; font-weight: 650; line-height: 1.1; letter-spacing: -.035em; overflow-wrap: anywhere;"],
+  ["components/presale-pages/FeaturedPresales.module.css .heroIdentity .identity b", "font-family: var(--display); font-size: 28px; font-weight: 650; line-height: 1; letter-spacing: -.035em;"],
+  ["components/presale-pages/FeaturedPresales.module.css .hero .funding b", "font-family: var(--display); font-size: 32px; font-weight: 650; line-height: 1.1; letter-spacing: -.035em; overflow-wrap: anywhere;"],
   // Purchase and picker headings use the quieter transaction face introduced in #202.
   ["components/social/coins/coins.module.css .flow .head h2", "font-family: var(--font); font-size: 24px; font-weight: 600; line-height: 1.2;"],
   ["components/social/coins/coins.module.css .swapDialog.flow .head h2", "font-family: var(--display); font-size: 23px; font-weight: 700;"],

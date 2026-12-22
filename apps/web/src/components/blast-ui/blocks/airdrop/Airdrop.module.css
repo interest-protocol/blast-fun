@@ -67,7 +67,7 @@
 .summaryHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .summaryHeading h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.02em; }
 .summaryHeading span { color: var(--muted); font-size: 0.75rem; }
-.headline { display: flex; align-items: center; gap: 0.75rem; min-height: 2.25rem; margin: 1rem 0 0; font: 600 1.625rem/2rem var(--display); letter-spacing: -1px; }
+.headline { display: flex; align-items: center; gap: 0.75rem; min-height: 2.25rem; margin: 1rem 0 0; font: 600 1.5rem/2rem var(--display); letter-spacing: -1px; }
 .headline > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 /* One line under the headline in every state, so the card keeps its height: amber needs the trader, red failed. */
 .note { display: flex; align-items: center; gap: 0.25rem; min-height: 1.25rem; margin: 0.25rem 0 0; color: var(--muted); font-size: 0.75rem; line-height: 1.25rem; }

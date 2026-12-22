@@ -12,4 +12,4 @@
 
 /* TextField `display`: a hero value typed in place (a coin name being bought). The second selector
    outranks the coarse-pointer 16px floor in Controls.module.css, which only exists to stop iOS zooming. */
-.display, :global([data-ui-field]) .display[data-ui-input][data-ui-size] { font: 650 1.625rem/2rem var(--display); letter-spacing: -0.02em; color: var(--ink); }
+.display, :global([data-ui-field]) .display[data-ui-input][data-ui-size] { font: 650 1.5rem/2rem var(--display); letter-spacing: -0.02em; color: var(--ink); }

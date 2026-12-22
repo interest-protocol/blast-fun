@@ -28,11 +28,29 @@ const role = /^(?:button|switch|checkbox|radio|textbox|combobox|tab|tablist|slid
 const radiusMessage = 'Use a shared --rd-* corner, circle or pill.';
 const sharedRadius = /^(?:0|50%|62\.4375rem|var\(--rd-[\w-]+\))$/;
 const native = /^(?:button|input|textarea|select|dialog)$/;
+const typeSizes = new Set([12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32, 36, 40, 48]);
+const typeWeights = new Set(['400', '500', '550', '600', '650', '700']);
+const sizeMessage = 'Use a size from the type scale: ' + [...typeSizes].join(' ') + ' px. Nothing under 12.';
+const weightMessage = 'Use a weight from the type scale: ' + [...typeWeights].join(' ') + '.';
 
 function hasColor(value, prop) {
   const clean = value.replace(/url\([^)]*\)/gi, '');
   return rawColor.test(clean) || (appearance.test(prop) || prop.startsWith('--')) &&
     clean.split(/[\s,()]+/).some(word => Object.hasOwn(colors, word.toLowerCase()));
+}
+
+/** The sizes and weight a declaration sets. A fluid size (`clamp()`, `max()`) must start and end on the scale too. */
+function typeIssues(prop, value) {
+  if (!/^font(?:-size|-weight)?$/.test(prop)) return [];
+  const clean = value.replace(/\s*!important$/, '').trim();
+  const weight = prop === 'font-size' ? null : /^(?:(?:italic|normal)\s+)?(\d+|bold(?:er)?|lighter)(?=\s|$)/.exec(clean)?.[1];
+  // In the shorthand, the size ends at the line height or the family.
+  const size = prop === 'font' ? /(?:clamp|max|min|calc)\((?:[^()]|\([^()]*\))*\)|[\d.]+(?:px|rem)\b/.exec(clean)?.[0] : prop === 'font-size' ? clean : '';
+  const steps = [...(size ?? '').matchAll(/(?<![\w.-])([\d.]+)(px|rem)\b/g)].map(([, amount, unit]) => Math.round(amount * (unit === 'rem' ? 16 : 1) * 100) / 100);
+  return [
+    ...(steps.some(step => step && !typeSizes.has(step)) ? [sizeMessage] : []),
+    ...(weight && !typeWeights.has(weight) ? [weightMessage] : []),
+  ];
 }
 
 function cssIssues(file, code, tokens, report) {
@@ -56,6 +74,7 @@ function cssIssues(file, code, tokens, report) {
       flag('Choose a shared shadow or font token.');
     }
     if (/^border.*radius$/.test(prop) && !sharedRadius.test(value)) flag(radiusMessage);
+    for (const message of typeIssues(prop, value)) flag(message);
   });
 }
 

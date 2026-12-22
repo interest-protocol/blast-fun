@@ -288,7 +288,7 @@
   grid-template-columns: 1fr auto;
   grid-template-areas: "word percent" "track track";
   row-gap: .5rem;
-  font-size: .6875rem;
+  font-size: .75rem;
   line-height: .75rem;
 }
 .bondingWord { grid-area: word; color: var(--muted); }

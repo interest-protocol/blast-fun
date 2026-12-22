@@ -85,7 +85,7 @@
   .next { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .5rem; padding-block: 0.5rem; }
   .next:has(> span:last-child) { background: var(--up-soft); padding-inline: .75rem; }
   .next strong { margin: 0; font-size: 1.0625rem; }
-  .next > span:last-child { margin-inline-start: auto; font-size: 1.1875rem; }
+  .next > span:last-child { margin-inline-start: auto; font-size: 1.25rem; }
   .time { gap: .5rem; }
 }
 @container (max-width: 19rem) {

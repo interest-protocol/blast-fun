@@ -19,7 +19,7 @@
 .axis, .book small, .detail small, .extra, .note, .empty, .ticks, .selected {
   font-size: .8125rem;
   color: var(--muted);
-  font-weight: 450;
+  font-weight: 400;
 }
 .note { flex-wrap: wrap; min-height: 2rem; }
 .note strong { color: var(--ink); font-size: .9375rem; }
@@ -49,7 +49,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tag, .status { display: inline-block; vertical-align: middle; font-size: .6875rem; font-weight: 600; line-height: 1.2rem; padding-inline: .375rem; background: var(--raised); color: var(--ink-2); border-radius: var(--rd-xs); }
+.tag, .status { display: inline-block; vertical-align: middle; font-size: .75rem; font-weight: 600; line-height: 1.2rem; padding-inline: .375rem; background: var(--raised); color: var(--ink-2); border-radius: var(--rd-xs); }
 .tag { margin-inline-end: .375rem; }
 .status { justify-self: end; white-space: nowrap; }
 .status:is([data-status="Completed"],[data-status="Filled"],[data-status="Active"]) { color: var(--up); background: var(--up-soft); }

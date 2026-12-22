@@ -170,7 +170,7 @@
 [data-blast-ui] .meta { position: relative; }
 [data-blast-ui] .cue {
   position: absolute; inset-inline-start: 0; top: 0; width: max-content; pointer-events: none;
-  line-height: 1rem; font-weight: 680; font-size: .8125rem; font-variant-numeric: tabular-nums;
+  line-height: 1rem; font-weight: 700; font-size: .8125rem; font-variant-numeric: tabular-nums;
   color: var(--up); white-space: nowrap;
   scale: var(--cue-fit, 1) 1; transform-origin: left center;
 }

@@ -4,7 +4,7 @@
 .form label { gap: .5rem; color: var(--ink-2); font-size: .875rem; font-weight: 600; }
 .field { display: grid; gap: .5rem; min-width: 0; }
 .field > .note:empty { display: none; }
-.form input, .form textarea { width: 100%; font-size: 1rem; font-weight: 450; color: var(--ink); }
+.form input, .form textarea { width: 100%; font-size: 1rem; font-weight: 400; color: var(--ink); }
 .form textarea { line-height: 1.5rem; }
 .identity { display: flex; align-items: center; gap: .75rem; overflow-wrap: anywhere; }
 .identity strong { font-size: 1.0625rem; font-weight: 600; }

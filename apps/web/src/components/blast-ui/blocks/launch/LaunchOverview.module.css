@@ -40,10 +40,10 @@
 }
 @container (max-width: 32rem) {
   .summary { grid-template-columns: 1fr 1.15fr 1fr; font-size: .75rem; }
-  .summary dd { font-size: .9375rem; font-weight: 565; line-height: 1.25rem; }
+  .summary dd { font-size: .9375rem; font-weight: 550; line-height: 1.25rem; }
 }
 @container (max-width: 23rem) {
-  .summary { font-size: .6875rem; grid-template-columns: 1fr 1.1fr 1fr; }
+  .summary { font-size: .75rem; grid-template-columns: 1fr 1.1fr 1fr; }
 }
 @container (width < 18.5rem) {
   .summary dd { font-size: .875rem; }

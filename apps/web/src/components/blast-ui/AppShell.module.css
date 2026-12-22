@@ -493,7 +493,7 @@
 .balanceDescription { margin: 0.25rem 0 0; font-size: 0.75rem; color: var(--muted); }
 .balanceTotal { margin: 0.75rem 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -.035em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .balanceTitle:has(+ .balanceTotal) { font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
-.balanceTitle + .balanceTotal { margin: 0.25rem 0 0; font-size: 1.875rem; font-weight: 700; }
+.balanceTitle + .balanceTotal { margin: 0.25rem 0 0; font-size: 1.75rem; font-weight: 700; }
 .walletToday { margin: 0.125rem 0 0; font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .walletToday[data-tone="up"] { color: var(--up); }
 .walletToday[data-tone="down"] { color: var(--down); }
@@ -852,7 +852,7 @@
 
 .topbar .headerAccount .headerRetry {
   font: inherit;
-  font-size: 0.625rem;
+  font-size: 0.75rem;
   color: var(--ink);
   cursor: pointer;
 }

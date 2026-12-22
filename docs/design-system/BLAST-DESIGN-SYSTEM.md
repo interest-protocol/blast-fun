@@ -149,6 +149,21 @@ Competitions, Swap, phones and the shared library sheet.
   face (32/650 at 36px on phones), as the System board's type scale draws them;
   the earlier 34px was a drift. Card section titles are 17/650. Hero figures
   use the display face with tabular numerals.
+
+  | Job | Size (px) |
+  | --- | --- |
+  | Labels, captions, dense rows | 12, 13 |
+  | Body and controls | 14, 15, 16 |
+  | Section and card titles | 17, 18, 20 |
+  | Figures and sheet titles | 22, 24, 28 |
+  | Page titles, hero figures | 32, 36, 40, 48 |
+
+  Weights are 400, 500, 550, 600, 650 and 700. Nothing a trader reads is under
+  12px. `npm run lint:ui` fails on a new size or weight outside the scale, a
+  fluid size's ends included. Three things sit outside it because they are
+  pictures, not text: initials in an avatar, the small count of zeros in a
+  price, and the 404 and launch artwork. Old values left in the presale and
+  trade styles move with the next change to those screens.
 - **Colour.**
   - One primary action, in one flat fill: `--action-fill` with `--on-action`
     text (Jose, 2026-11-14: no gradient). It is the palette's accent: Blast

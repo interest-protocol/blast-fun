@@ -91,7 +91,7 @@ has no position; `markets-home` holds every coin, so use it for the Sell menu.
 | --- | --- | --- |
 | DP-17, DP-51 | The trade overlay obscured the cap and change. | Both figures stay above the horizontal actions on hover, focus and while Sell is open. The holder count and volume remain readable. |
 | DP-08, DP-36 | Showing the actions could move the next target on a long symbol. | The row reserves space before interaction. Every desktop Home list row stays 72 px tall. Compare `markets-graduated-rows` at 349, 372, 401, 442 and 512 px. Tickers and actions share one line. Holders and volume align below it. The chart shrinks and grouped links fold into More before the ticker shortens. On touch desktops Copy shares the links menu when links exist. In `markets-untraded-row`, First buy cannot intercept Copy or project links. The phone Buy target stays at least 44 px tall. |
-| DP-29, DP-30 | A 20 px heavy title and a hard divider competed with 16 px caps. | The lane fades into the list. Title and cap are 18 px at weights 640 and 550. Desktop tickers stay 16 px. At 390 px, the cap goes from 14 to 15 px, the ticker stays 14 px and standard rows stay 64 px tall. |
+| DP-29, DP-30 | A 20 px heavy title and a hard divider competed with 16 px caps. | The lane fades into the list. Title and cap are 18 px at weights 650 and 550. Desktop tickers stay 16 px. At 390 px, the cap goes from 14 to 15 px, the ticker stays 14 px and standard rows stay 64 px tall. |
 
 On phones, watch the metadata rotation long enough to see both holders and
 volume. Check compact screens separately. At 320 px the cap uses the existing

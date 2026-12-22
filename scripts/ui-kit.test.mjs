@@ -21,6 +21,19 @@ test('new pages use kit components and consume theme tokens', () => {
   assert.deepEqual(scan('<button/>', 'apps/web/src/components/blast-ui/kit/KitButton.tsx'), []);
 });
 
+test('type stays on the scale: sizes, fluid sizes and weights, alone or in the shorthand', () => {
+  const type = declaration => scan('.a { ' + declaration + '; }', sheet).map(({ message }) => /size|weight/.exec(message)[0]);
+  for (const good of [
+    'font-size:.875rem', 'font-size:14px', 'font-size:inherit', 'font-size:.92em', 'font-size:var(--text-sm)', 'font-size:clamp(1rem, 5vw, 1.5rem)',
+    'font:600 1.5rem/1.75rem var(--display)', 'font:inherit', 'font:.75rem/1.25rem var(--mono)', 'font-weight:650', 'font-weight:inherit', 'font-weight:var(--strong)',
+  ]) assert.deepEqual(type(good), [], good);
+  for (const small of ['font-size:.6875rem', 'font-size:11px', 'font-size:13.5px', 'font-size:clamp(.625rem, 5vw, 1.5rem)', 'font:600 1.625rem/2rem var(--display)', 'font:500 clamp(1rem, 4vw, 1.3rem)/1 var(--font)']) {
+    assert.deepEqual(type(small), ['size'], small);
+  }
+  for (const odd of ['font-weight:565', 'font-weight:bold', 'font-weight:800 !important', 'font:450 1rem/1.5rem var(--font)']) assert.deepEqual(type(odd), ['weight'], odd);
+  assert.deepEqual(type('font:750 11px/1rem var(--font)'), ['size', 'weight']);
+});
+
 test('native controls, copied classes and ARIA stand-ins fail even inside blocks', () => {
   for (const code of [
     '<button />', '<input type="radio" />', '<textarea/>', '<select/>', '<dialog />',

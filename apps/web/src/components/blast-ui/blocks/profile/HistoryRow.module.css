@@ -58,7 +58,7 @@ button.row { width: 100%; text-align: start; }
 .name b { text-align: match-parent; font-size: 1rem; font-weight: 700; }
 .name > span, .row time { font-size: .8125rem; color: var(--muted); }
 .coin .cap, .amount { font-size: .9375rem; color: var(--ink-2); }
-.coin strong { overflow-wrap: anywhere; font-size: 1.125rem; font-weight: 750; }
+.coin strong { overflow-wrap: anywhere; font-size: 1.125rem; font-weight: 700; }
 .coin strong[data-direction="up"] { color: var(--up); }
 .coin strong[data-direction="down"] { color: var(--down); }
 
