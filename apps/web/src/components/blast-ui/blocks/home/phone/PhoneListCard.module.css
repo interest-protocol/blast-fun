@@ -7,6 +7,10 @@
   margin-top: 0;
 }
 
+/* The coin's picture and the Buy end on the same edges as the controls above. A row keeps its own
+   inset, so its pressed fill still clears what is inside it and runs into the page's gutter. */
+.rows { margin-inline: -.5rem -.25rem; }
+
 /* Keep neighboring lanes swipeable without letting their rows set the pager height. */
 [data-blast-ui] .pager > [inert] {
   contain: size;

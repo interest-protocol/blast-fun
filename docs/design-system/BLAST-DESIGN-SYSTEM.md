@@ -59,6 +59,8 @@ Jose decided these. Change one only with a new word from Jose, and replace the r
 | A funded presale that ended is a coin: same row, same figures | 2026-11-28 |
 | A coin page looks the same for everyone. The creator's tools are one panel at the bottom | 2026-11-28 |
 | Quick amounts are 25%, 50%, 75% and Max of what you pay with | 2026-12-11 |
+| On a phone, a screen's only list sits straight on the page with no card behind it | 2026-12-22 |
+| Home's phone controls match in every theme: filters, switches, lane pill and tab bar share one fill, `--home-control`, and one chosen fill, `--home-control-on` | 2026-12-22 |
 | A trade form is open: no box around what you pay or what you get ([below](#trade-ticket-composition)) | 2026-12-22 |
 | The pink helmet means launched on Blast, the check means verified, the bolt means buy | 2026-12-09 |
 | The coin chart shows people, not wallet types | 2026-11-25 |
@@ -151,13 +153,13 @@ where it stands now.
 
 - **Material.**
   - One surface system for every palette: ground, card, ink and muted. A new
-    visitor gets Blast Original (`#000`, `#0f0f0f`, `#fff`, `#a0a0a0`). Daylight
-    (`#eff2f8`, `#fff`, `#192035`, `#565f74`) is the first light one, and the Theme
+    visitor gets Blast Original (`#000`, `#0f0f0f`, `#fff`, `#a0a0a0`). Sui Coins
+    (`#f8f9fd`, `#fff`, `#1b1b1f`, `#5e5e62`), our first website, is the first light one (Jose, 2026-12-22), and the Theme
     picker offers the rest (`HOME_PALETTES`).
   - **Fade cards** are the default for content on the page (2026-12-12).
     The heading and body share one surface with a soft highlight at the top.
     The fill blends into the page below. Use the same treatment on phones
-    and desktop. See [Fade cards](#fade-cards).
+    and desktop, except for a phone screen's only list. See [Fade cards](#fade-cards).
   - The top bar is a translucent material.
 - **Spacing** is on the 8-point scale (2026-12-09): 4 micro (an icon and its
   label, a track's inset), 8 compact (related controls), 12 inside a component
@@ -199,12 +201,15 @@ where it stands now.
   - One primary action, in one flat fill: `--action-fill` with `--on-action`
     text (Jose, 2026-11-14: no gradient). It is the palette's accent: Blast
     pink `#c11665` in Blast Original and
-    blue `#3b55c6` in Daylight. "Pink" in these rules means that accent.
+    blue `#0053db` in Sui Coins. "Pink" in these rules means that accent.
   - Every page root names its palette in `data-applied-palette`, from the
     server's first byte. A root without one shows colours no trader has:
     `theme-roots.test.ts` fails. `/dev/ui` draws Blast Original for dark and
-    Daylight for light.
+    Sui Coins for light.
   - Selection is a neutral thumb or fill.
+  - Never write a palette's accent as a number, see-through ones included: mix
+    it from the token. On a coin's picture or dark glass use the `--on-art-*`
+    colours, because a light theme's own are too deep there.
   - The desktop rail uses the accent for its active icon. The helmet, Launch plus
     and Home’s active tab underline carry the brand accent. Account verification
     uses the ink check. The deployer badge uses a mini pink Blast helmet beside
@@ -279,13 +284,12 @@ Contrast, disabled/busy behavior, keyboard focus and
 financial precision take precedence over surface effects. Increased contrast
 strengthens control boundaries independently of reduced motion/transparency.
 
-Opened surfaces and floating navigation
-use the kit's thick glass material. Menus, popovers (Quick buy and Sound
-included), dialogs (Swap included) and the phone tab bar share the same
+Opened surfaces use the kit's thick glass material. Menus, popovers (Quick buy and Sound
+included) and dialogs (Swap included) share the same
 neutral tint, lit edge and elevation. Keep the existing layout for each role.
 The desktop rail is the exception: it is a flush strip on the page background
-with a stable width on every page. The phone tab bars keep the thick fill and
-edge with the thin 24px blur, since they sit over a scrolling list. The
+with a stable width on every page. The phone's tab bar and lane pill are solid,
+on the fill its other controls share (see [What is settled](#what-is-settled)). The
 material turns opaque, with no blur, under increased contrast or reduced
 transparency.
 
@@ -450,17 +454,17 @@ purpose and visual evidence for any new exception in the PR.
 ## Fade cards
 
 Use [FadeCard.module.css](../../apps/web/src/components/blast-ui/FadeCard.module.css)
-for page content cards, including lists. Keep floating menus, sheets and
+for page content cards, including lists. On a phone, a list that is the only
+one on its screen takes no card: the rows sit on the page. Keep floating menus, sheets and
 interactive controls on their own surfaces so they remain distinct from the page.
 
 - Compose `surface` on the kit card. Start at `--card` and reach `--bg` at
   the bottom or 35rem, whichever comes first. The first 3rem hold the title
-  colour. Set `--card-heading-height` if the heading has a different height.
+  colour.
   Use `--card-lit` for a soft highlight, with no top rule, side outline,
   inset ring or divider between the heading and the first row.
 - Compose `heading` on a positioned title. For sticky titles, set `--card-pin`
-  to the sticky offset. When a phone toolbar sits outside the list, place
-  `timeline-scope: --fade-card` on their nearest shared parent. A pinned
+  to the sticky offset. A pinned
   title follows its own card's colour in both scroll directions. Keep a
   readable static surface when scroll timelines are unavailable.
 - Fade only the background. Preserve text, icons, focus rings, live flashes
@@ -476,6 +480,8 @@ hand-rolls them.
 - **Segmented controls** use `Seg` for one choice and `SegTabs` for panels.
   Keep `SegmentedLinks` for URL navigation and `Segmented` for existing content-sized rows.
   - All share the opaque `--seg-track` surface, a single 1px `--seg-edge` and a solid `--thumb` selection. Keep a distinct keyboard focus ring.
+  - A palette mixes `--thumb` from its own `--track`, and the two stay at least 1.2:1 apart. A count on the chosen option is `--ink-2`; `--muted` is too pale there.
+  - A chosen toolbar button uses `--toolbar-selected`, mixed from the card. Gains and losses are written on it, and they stay at least 4.5:1.
   - Use visible labels for stages and periods. Home's List and Grid icons each need an accessible name and a tooltip.
   - Keep the existing button and link behavior in compatibility rows.
   - `tabs` gives a tablist with roving focus and arrow keys.

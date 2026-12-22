@@ -787,7 +787,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --brand-mission-canvas: #03080a;
   --brand-landing-canvas: #10171e;
   --brand-installed-canvas: #fbfaf7;
-  --brand-status-light: #f4f3f7;
+  --brand-status-light: #f8f9fd;
   --brand-status-dark: #0b0a0f;
   --blast-light-up: #0f7f48;
   --blast-light-down: #c62a40;
@@ -931,7 +931,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --gold-22: rgba(244,192,99, 0.22);
   --gold-glow-55: rgba(255,200,80, 0.55);
   --ground-fade-0: rgba(var(--c-bg-rgb, 10, 10, 13), 0);
-  --ground-fade-68: rgba(var(--c-bg-rgb,10,10,13),.68);
   --ground-fade-90: rgba(var(--c-bg-rgb, 10, 10, 13), 0.9);
   --info-tint-9: color-mix(in srgb, var(--info) 9%, transparent);
   --tab-inactive: color-mix(in srgb, var(--ink-2) 32%, var(--muted));
@@ -1290,6 +1289,19 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   [data-blast-ui] [data-ui-row] { transition: background-color var(--t1) var(--ease-std); }
 }
 
+/* The dark fade a coin picture's price line stands on, in every theme. The line's own dark edge carries it over light
+   artwork where the fade is still thin. */
+[data-blast-ui] .k-art-fade {
+  position: absolute;
+  inset: auto 0 0;
+  block-size: 45%;
+  background: linear-gradient(to bottom, var(--art-0), var(--art-88));
+  pointer-events: none;
+}
+[data-blast-ui] .k-art-fade ~ .k-spark {
+  filter: drop-shadow(0 1px 0 var(--art-88)) drop-shadow(0 -1px 0 var(--art-88)) drop-shadow(0 0 1px var(--art-88));
+}
+
 /* Shared controls on fixed dark card artwork, independent of the page theme. */
 [data-blast-ui] .k-on-art {
   color: var(--on-art);
@@ -1467,22 +1479,30 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair: #332c29;
   --hair-2: #463b35;
 }
-[data-blast-ui][data-blast-ui][data-applied-palette="daylight"] {
-  --pink: #3b55c6;
+/* Sui Coins, our first website: its white cards, grey steps and one strong blue. */
+[data-blast-ui][data-blast-ui][data-applied-palette="sui-coins"] {
+  --picker-accent: #0053db;
+  --picker-on-accent: #ffffff;
+  --picker-panel: #ffffff;
+  --home-accent: #0053db;
+  --home-on-accent: #ffffff;
+  --bg: #f8f9fd;
+  --bg-rgb: 248,249,253;
+  --card: #ffffff;
+  --glass-rgb: 255,255,255;
+  --raised: #f3f3f7;
+  --track: #ededf1;
+  --ink: #1b1b1f;
+  --ink-2: #46464a;
+  --muted: #5e5e62;
+  --faint: #636367;
+  --hair: #e2e2e6;
+  --hair-2: #c6c6ca;
+  --pink: #0053db;
+  --pink-ink: #0053db;
   --on-pink: #ffffff;
-  --pink-ink: #3b55c6;
-  --pink-text: #3249b4;
-  --pink-line: rgba(59,85,198,.33);
-  --up: #066b40;
-  --down: #b92640;
-  --bg: #eff2f8;
-  --bg-rgb: 239,242,248;
-  --muted: #565f74;
-  --faint: #57627a;
-  --card: #fff;
-  --track: #e0e5f0;
-  --ink: #192035;
-  --ink-2: #34415a;
+  --pink-text: #0053db;
+  --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
 }
 
 
@@ -1638,7 +1658,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --pink-text: #974500;
   --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
 
-  & :is(footer, nav[data-shell-tabbar].k-glass-thick) {
+  & footer {
     --bg: #090c14;
     --home-glass-fill: #090c14;
     background: #090c14;
@@ -1656,24 +1676,30 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   & :is([data-header-sign-in], .tab-ln-c) {
     box-shadow: inset 0 0 0 1px var(--picker-accent);
   }
-
-  @media (min-width: 761px) {
-    & [data-desktop-home] .k-chip {
-      box-shadow: inset 0 0 0 1px var(--picker-accent);
-      background: var(--card);
-      color: var(--pink-text);
-    }
-  }
 }
 
-/* Shared Home glass. All three floating controls use the same material.
+/* Shared Home glass. The floating controls use the same material.
    Keep the opaque base for increased contrast and reduced transparency. */
 [data-blast-ui] {
+  /* The phone's filters, switches and floating bars: one fill at rest, one for the chosen part. Set on the
+     root, so a bar made of glass (which re-tints --track) still gets the page's own colour. */
+  --home-control: var(--track);
+  --home-control-on: color-mix(in srgb, var(--ink) 10%, var(--track));
+  /* A stage's own colour, pulled toward the ink so the chosen name reads at 4.5:1 on that fill in every palette. */
+  --home-lane-new: color-mix(in srgb, var(--info) 70%, var(--ink));
+  --home-lane-bonding: color-mix(in srgb, var(--pink-text) 70%, var(--ink));
+  --home-lane-graduated: color-mix(in srgb, var(--warn) 70%, var(--ink));
   --home-toolbar-mask: linear-gradient(var(--mask-opaque) 80%, rgb(0 0 0 / 74%) 84%, rgb(0 0 0 / 21%) 94%, transparent);
   --home-dock-mask: linear-gradient(transparent, rgb(0 0 0 / 26%) 7%, rgb(0 0 0 / 76%) 16%,
       rgb(0 0 0 / 52%) 36%, rgb(0 0 0 / 78%) 73%, var(--mask-opaque) 85%);
-  --home-phone-tabs-mask: linear-gradient(rgb(0 0 0 / 90%), rgb(0 0 0 / 35%) 55%, transparent);
-  --home-phone-dock-mask: linear-gradient(to top, var(--mask-opaque), rgb(0 0 0 / 88%) 45%, rgb(0 0 0 / 72%) 91%, transparent);
+  /* The page colour fading out under the phone's tabs row and behind its floating bars. The lanes fade is
+     solid past the lane pill's foot. */
+  --home-phone-tabs-fade: linear-gradient(color-mix(in srgb, var(--bg) 90%, transparent),
+    color-mix(in srgb, var(--bg) 35%, transparent) 55%, transparent);
+  --home-phone-dock-fade: linear-gradient(to top, var(--bg) 30%,
+    color-mix(in srgb, var(--bg) 72%, transparent) 91%, transparent);
+  --home-phone-lanes-fade: linear-gradient(to top, var(--bg) 67%,
+    color-mix(in srgb, var(--bg) 72%, transparent) 91%, transparent);
   --home-glass-fill: var(--raised);
   --home-glass-filter: none;
   --home-glass-edge: inset 0 0 0 1px var(--hair-2);
@@ -1691,6 +1717,9 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
     }
   }
 }
+
+/* The kit puts 8px between touch segments; the phone's two-part View switch has none, held or not. */
+[data-blast-ui] [data-phone-home] .k-seg[aria-label="View"] { --gap: 0px; }
 
 [data-blast-ui] :is([data-desktop-home], [data-phone-home]) :is(.lr-hot, .lr2-hot, .gc-hot, .lg-hot) {
   box-shadow: none;
@@ -1749,6 +1778,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   animation-name: none;
   filter: none;
 }
+/* The phone card writes the same progress as a figure and a bar. Its grey to pink steps are Blast's own, and too pale to read on a light card. */
+[data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) span[data-ring]:not([data-gold]) { --ring: var(--pink-text); }
 [data-blast-ui][data-applied-palette] header a[aria-label="Blast home"] svg path {
   fill: var(--pink);
 }
@@ -1760,7 +1791,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   box-shadow: var(--control-action-inset), 0 0 0 0.25rem var(--bg), 0 0.625rem 1.375rem -0.5rem var(--control-action-glow);
 }
 [data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) {
-  --thumb: color-mix(in srgb, var(--ink) 12%, var(--card));
+  --thumb: color-mix(in srgb, var(--ink) 10%, var(--track));
   --c-selection: var(--thumb);
   --card-ground: var(--card);
   --card-sheen: none;
@@ -1772,17 +1803,24 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --glass-ground: var(--card);
   --toolbar-action: var(--raised);
   --toolbar-hover: var(--track);
-  --toolbar-selected: var(--thumb);
+  /* These cards are lighter or their greens and reds deeper than Blast's, so a stronger fill would swallow the words. */
+  --trade-hover: 17%;
+  --trade-press: 20%;
+  /* Mixed from the card, not from the track: an open portfolio or the coin you are on writes a gain or a loss on it. */
+  --toolbar-selected: color-mix(in srgb, var(--ink) 12%, var(--card));
 }
 
 [data-blast-ui] {
-  --home-down-13: color-mix(in srgb,var(--down) 13%,var(--card));
-  --home-down-26: color-mix(in srgb,var(--down) 26%,var(--card));
-  --home-down-32: color-mix(in srgb,var(--down) 32%,var(--card));
+  /* Home's Buy and Sell: the fill at rest, under the pointer, and pressed or open. The words keep the full colour on all three. */
+  --trade-hover: 26%;
+  --trade-press: 32%;
+  --home-down-rest: color-mix(in srgb,var(--down) 13%,var(--card));
+  --home-down-hover: color-mix(in srgb,var(--down) var(--trade-hover),var(--card));
+  --home-down-press: color-mix(in srgb,var(--down) var(--trade-press),var(--card));
   --home-pink-12: color-mix(in srgb,var(--pink) 12%,var(--bg));
-  --home-up-13: color-mix(in srgb,var(--up) 13%,var(--card));
-  --home-up-26: color-mix(in srgb,var(--up) 26%,var(--card));
-  --home-up-32: color-mix(in srgb,var(--up) 32%,var(--card));
+  --home-up-rest: color-mix(in srgb,var(--up) 13%,var(--card));
+  --home-up-hover: color-mix(in srgb,var(--up) var(--trade-hover),var(--card));
+  --home-up-press: color-mix(in srgb,var(--up) var(--trade-press),var(--card));
 }
 [data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) {
   --toolbar-well: var(--raised);
@@ -1802,11 +1840,26 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --c-pink-text: var(--pink-text);
   --c-pink-line: var(--pink-line);
 }
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="daylight"], [data-applied-palette="bitcoin"]) {
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="sui-coins"], [data-applied-palette="bitcoin"]) {
   --up: #046a43;
   --down: #b81d3e;
+  --toolbar-selected: #dedee3;
+}
+/* The four palettes with the lightest chosen fill need a lighter red to stay readable on it. */
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="dracula"], [data-applied-palette="cobalt2"], [data-applied-palette="one-dark"], [data-applied-palette="solarized-dark"]) {
+  --down: #ffa3b1;
 }
 
+/* The Buy on a coin's picture is dark glass in every theme, and so is the picture under its price line.
+   A light palette's own colours are too deep for either. */
+[data-blast-ui]:is([data-applied-palette="sui-coins"], [data-applied-palette="ethereum"], [data-applied-palette="bitcoin"]) {
+  & :is(.gc-qb, .lg-qb) { --c-pink-text: color-mix(in srgb, var(--home-accent) 45%, white); }
+  & .k-art-fade ~ .k-spark { --c-up: var(--on-art-up); --c-down: var(--on-art-down); --c-muted: var(--on-art-muted); }
+  /* A big buy pops as words on solid green, and a light palette's green is deep. Without motion it has no fill. */
+  @media (prefers-reduced-motion: no-preference) {
+    & .hm-pop[data-tier="big"] { color: #fff; }
+  }
+}
 [data-blast-ui][data-blast-ui][data-applied-palette="ethereum"] {
   --picker-accent: #233fbe;
   --picker-on-accent: #ffffff;
@@ -1820,6 +1873,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --raised: #dce1ff;
   --track: #d4dbff;
   --thumb: #b7c3ff;
+  --toolbar-selected: var(--thumb);
   --ink: #101943;
   --ink-2: #303e75;
   --muted: #3c4881;
@@ -1839,7 +1893,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --down: #a01138;
 
   & .lane-col h3 { color: #21399d; }
-  & span[data-ring]:not([data-gold]) { --ring: var(--pink-text); }
 }
 
 [data-blast-ui][data-applied-palette] .tab-ln-c svg { color: inherit; }

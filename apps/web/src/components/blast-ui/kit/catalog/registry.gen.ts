@@ -50,7 +50,6 @@ import kitField from "#web/components/blast-ui/kit/Field.example.tsx";
 import kitFigures from "#web/components/blast-ui/kit/Figures.example.tsx";
 import kitFormFields from "#web/components/blast-ui/kit/FormFields.example.tsx";
 import kitFullscreenPanel from "#web/components/blast-ui/kit/FullscreenPanel.example.tsx";
-import kitGlass from "#web/components/blast-ui/kit/Glass.example.tsx";
 import kitHoverTip from "#web/components/blast-ui/kit/HoverTip.example.tsx";
 import kitIconButton from "#web/components/blast-ui/kit/IconButton.example.tsx";
 import kitKeyChip from "#web/components/blast-ui/kit/KeyChip.example.tsx";
@@ -291,7 +290,6 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitFigures, { component: "Figures", path: "src/components/blast-ui/kit/Figures.tsx", layer: 2 }),
   ...withSource(kitFormFields, { component: "FormFields", path: "src/components/blast-ui/kit/FormFields.tsx", layer: 2 }),
   ...withSource(kitFullscreenPanel, { component: "FullscreenPanel", path: "src/components/blast-ui/kit/FullscreenPanel.tsx", layer: 2 }),
-  ...withSource(kitGlass, { component: "Glass", path: "src/components/blast-ui/kit/Glass.tsx", layer: 2 }),
   ...withSource(kitHoverTip, { component: "HoverTip", path: "src/components/blast-ui/kit/HoverTip.tsx", layer: 2 }),
   ...withSource(kitIconButton, { component: "IconButton", path: "src/components/blast-ui/kit/IconButton.tsx", layer: 2 }),
   ...withSource(kitKeyChip, { component: "KeyChip", path: "src/components/blast-ui/kit/KeyChip.tsx", layer: 2 }),

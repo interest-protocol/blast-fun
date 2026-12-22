@@ -1,7 +1,7 @@
+import clsx from "clsx";
 import type { KitExample } from "./catalog/example.ts";
 import styles from "./Checkbox.example.module.css";
 import { Checkbox } from "./Checkbox.tsx";
-import { Glass } from "./Glass.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup } from "./KitSheet.tsx";
 
 function FilterSheet({ on }: Readonly<{ on: boolean }>) {
@@ -40,9 +40,9 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 120,
     render: () => (
-      <Glass className={styles.pop} weight="thick">
+      <div className={clsx("k-glass-thick", styles.pop)}>
         <Checkbox look="native">Known dev</Checkbox>
-      </Glass>
+      </div>
     ),
   },
 ];

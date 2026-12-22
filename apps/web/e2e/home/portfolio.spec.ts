@@ -103,7 +103,7 @@ test("desktop: profile and portfolio use the selected palette together", async (
   const color = (button: Locator) => button.evaluate(el => getComputedStyle(el).backgroundColor);
   const fills = new Set<string>();
   const drawerFills = new Set<string>();
-  for (const theme of ["Dracula", "Night Owl", "Daylight"]) {
+  for (const theme of ["Dracula", "Night Owl", "Sui Coins"]) {
     await profile.click();
     await page.getByRole("menuitem", { name: "Theme", exact: true }).click();
     await page.getByRole("button", { name: theme, exact: true }).click();

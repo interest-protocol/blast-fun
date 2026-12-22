@@ -208,7 +208,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
 
   const coins = useBoardCoins();
   // The rail's most traded coins on Launches: the board's own counts, no extra read.
-  const tradedRows = useMemo(() => mostTraded(new Set([...coins.values()])), [coins]);
+  const tradedRows = useMemo(() => mostTraded(new Set(coins.values())), [coins]);
   const onScreen = useMemo(() => {
     const rows = new Set<AppHomeCoin>(tradedRows.map(({ row }) => row));
     for (const item of items) {
@@ -251,11 +251,11 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
   };
   const traded: RailCoin[] = tradedRows.map((coin) => {
     const { live: { marketCap, change, standout }, view } = market(coin);
-    const trades = coin.row.activity.events;
+    const { trades } = coin;
     return {
-      key: coin.row.coin_type, symbol: view.symbol, logo: view.logo, toneKey: coin.row.coin_type, href: view.href, trades, window: coin.row.activity.window, marketCap, change,
+      key: coin.row.coin_type, symbol: view.symbol, logo: view.logo, toneKey: coin.row.coin_type, href: view.href, trades, window: HOME_DEFAULT_WINDOW, marketCap, change,
       ...(standout ? { standout } : {}),
-      label: [view.symbol, `${tradesWords(trades)} in ${coin.row.activity.window}`, marketCap ? `market cap ${marketCap}` : null, change?.text ?? null].filter(Boolean).join(", "),
+      label: [view.symbol, `${tradesWords(trades)} in ${HOME_DEFAULT_WINDOW}`, marketCap ? `market cap ${marketCap}` : null, change?.text ?? null].filter(Boolean).join(", "),
     };
   });
 

@@ -13,7 +13,7 @@ import { SHELL_STATUS_DARK, SHELL_STATUS_LIGHT } from "../../lib/site-theme-colo
 /** Every palette by the theme it belongs to; the first of each is what a new visitor gets. */
 export const HOME_PALETTES: Readonly<Record<"dark" | "light", readonly string[]>> = {
   dark: ["blast", "sui", "solana", "dracula", "night-owl", "cobalt2", "tokyo-night", "one-dark", "monokai", "solarized-dark", "ember"],
-  light: ["daylight", "ethereum", "bitcoin"],
+  light: ["sui-coins", "ethereum", "bitcoin"],
 };
 
 /** The saved palette when it belongs to the theme on screen, else that theme's first. `bootShellPrefs` applies the same rule. */

@@ -1,8 +1,11 @@
 /* The board's Posts panel stops under the sticky header when a tab change scrolls it into view. */
 .panel { scroll-margin-top: calc(80px + var(--home-tabs-height, 0px)); }
 
-/* The phone list sits 16px under the tab row, as the board's list does. */
-.phoneList { margin-top: 16px; border-radius: var(--rd-l); padding: 0.75rem; }
+/* The only list on a phone's screen, so it sits on the page with no card. A thesis runs edge to edge
+   and its words keep the page's gutter, in line with the tabs above. */
+.phoneList { margin-top: .75rem; }
+[data-blast-ui] .phoneList :global(.hp-grid) { margin-inline: calc(-1 * var(--phone-gutter, 0px)); }
+[data-blast-ui] .phoneList :global(.hp-grid) > :global(.hp) { padding-inline: var(--phone-gutter, .75rem); }
 
 .panel .standalone:global(.hp-wrap) { grid-template-columns: minmax(0, 48.5rem); justify-content: center; }
 

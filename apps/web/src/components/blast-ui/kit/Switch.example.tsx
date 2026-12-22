@@ -1,5 +1,5 @@
+import clsx from "clsx";
 import type { KitExample } from "./catalog/example.ts";
-import { Glass } from "./Glass.tsx";
 import styles from "./Switch.example.module.css";
 import { Switch } from "./Switch.tsx";
 
@@ -11,12 +11,12 @@ const examples: KitExample[] = [
     frame: "both",
     height: 100,
     render: () => (
-      <Glass className={styles.panel} solid weight="thick">
+      <div className={clsx("k-glass-thick is-solid", styles.panel)}>
         <div className={styles.row}>
           <span id="switch-verified-l">Verified</span>
           <Switch aria-labelledby="switch-verified-l" />
         </div>
-      </Glass>
+      </div>
     ),
   },
   {
@@ -25,12 +25,12 @@ const examples: KitExample[] = [
     frame: "both",
     height: 100,
     render: () => (
-      <Glass className={styles.panel} solid weight="thick">
+      <div className={clsx("k-glass-thick is-solid", styles.panel)}>
         <div className={styles.row}>
           <span id="switch-on-l">Verified</span>
           <Switch aria-labelledby="switch-on-l" defaultChecked />
         </div>
-      </Glass>
+      </div>
     ),
   },
   {
@@ -39,7 +39,7 @@ const examples: KitExample[] = [
     frame: "both",
     height: 192,
     render: () => (
-      <Glass className={styles.panel} solid weight="thick">
+      <div className={clsx("k-glass-thick is-solid", styles.panel)}>
         <div className={styles.row}>
           <span id="switch-music-l">Background music</span>
           <Switch aria-labelledby="switch-music-l" variant="settings" />
@@ -48,7 +48,7 @@ const examples: KitExample[] = [
           <span id="switch-settings-l">Background music</span>
           <Switch aria-labelledby="switch-settings-l" defaultChecked variant="settings" />
         </div>
-      </Glass>
+      </div>
     ),
   },
   {
@@ -57,12 +57,12 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 100,
     render: () => (
-      <Glass className={styles.panel} solid weight="thick">
+      <div className={clsx("k-glass-thick is-solid", styles.panel)}>
         <div className={styles.vol}>
           <span id="switch-sound-l">Sound</span>
           <Switch aria-labelledby="switch-sound-l" defaultChecked size="sm" />
         </div>
-      </Glass>
+      </div>
     ),
   },
   {
@@ -71,12 +71,12 @@ const examples: KitExample[] = [
     frame: "both",
     height: 100,
     render: () => (
-      <Glass className={styles.panel} solid weight="thick">
+      <div className={clsx("k-glass-thick is-solid", styles.panel)}>
         <div className={styles.row}>
           <span id="switch-busy-l">Alerts</span>
           <Switch aria-labelledby="switch-busy-l" busy defaultChecked />
         </div>
-      </Glass>
+      </div>
     ),
   },
   {
@@ -85,12 +85,12 @@ const examples: KitExample[] = [
     frame: "both",
     height: 100,
     render: () => (
-      <Glass className={styles.panel} solid weight="thick">
+      <div className={clsx("k-glass-thick is-solid", styles.panel)}>
         <div className={styles.row}>
           <span id="switch-disabled-l">Alerts</span>
           <Switch aria-labelledby="switch-disabled-l" disabled />
         </div>
-      </Glass>
+      </div>
     ),
   },
 ];

@@ -8,14 +8,13 @@ import { renderToString } from "react-dom/server";
 import { PhoneHeader } from "./PhoneHeader.tsx";
 import { PhoneTabBar } from "./PhoneTabBar.tsx";
 
-test("the phone Home tab bar is thick glass with the thin blur over the scrolling list", () => {
+test("the phone tab bar is not glass, so no glass rule can repaint its shared fill", () => {
   const html = renderToString(
     <PhoneTabBar current="home" homeHref="/" launchHref="/launch" onSearch={() => {}} onSwap={() => {}} profile={null} searchHref="/search" />,
   );
   const nav = new JSDOM(html).window.document.querySelector('nav[aria-label="Main"]');
   assert.ok(nav, "the bar renders as a nav");
-  assert.ok(nav.classList.contains("k-glass-thick"), "thick glass");
-  assert.ok(nav.classList.contains("glass-bar"), "the thin 1.5rem blur");
+  assert.doesNotMatch(nav.className, /glass/);
 });
 
 test("the phone header identifies a partial portfolio and its 24h change", () => {

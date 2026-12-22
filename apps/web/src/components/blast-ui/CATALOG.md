@@ -637,18 +637,6 @@ Preserve the mounted panel, including canvas state and nested popup targets, in 
 | --- | --- | --- |
 | `coin-fullscreen` | Expand and restore focus | both |
 
-### Glass
-
-[kit/Glass.tsx](kit/Glass.tsx) · examples [kit/Glass.example.tsx](kit/Glass.example.tsx) · `/dev/ui#kit/Glass`
-
-The board's glass material.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `glass-dock-phone` | Thin dock, phone header | phone |
-| `glass-thick` | Thick layer | both |
-| `glass-thick-solid` | Thick layer, solid (over busy content) | both |
-
 ### HoverTip
 
 [kit/HoverTip.tsx](kit/HoverTip.tsx) · examples [kit/HoverTip.example.tsx](kit/HoverTip.example.tsx) · `/dev/ui#kit/HoverTip`
@@ -1422,6 +1410,9 @@ Page through already-loaded rows too.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-holders-wallets` | Individual wallets and grouped accounts | both |
+| `coin-holders-dev-unread` | The dev's line before its balance is read | both |
+| `coin-holders-dev-sold` | The dev holds none | both |
+| `coin-holders-dev-long` | A long ticker beside the dev's balance | both |
 | `coin-holders-changed` | Wallet balances moved between pages | both |
 | `coin-holders-more-pending` | Loading another page | both |
 | `coin-holders-more-retry` | Retry the next page | both |
@@ -2171,7 +2162,7 @@ The shared mobile 48 px header (`header.bar`): the helmet home and the wallet bu
 
 [blocks/home/phone/PhoneListCard.tsx](blocks/home/phone/PhoneListCard.tsx) · examples [blocks/home/phone/PhoneListCard.example.tsx](blocks/home/phone/PhoneListCard.example.tsx) · `/dev/ui#blocks/home/phone/PhoneListCard`
 
-Home's list on the phone: the rounded card holding the rows (or the grid of cards), the "loading more" spinner under them, and one empty state inside the active page.
+Home's list on the phone: the rows (or the grid of cards), the "loading more" spinner under them, and one empty state inside the active page.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2205,7 +2196,7 @@ The phone's Quick buy sheet (the profile menu's "Quick buy"): Pay with, the amou
 
 [blocks/home/phone/PhoneTabBar.tsx](blocks/home/phone/PhoneTabBar.tsx) · examples [blocks/home/phone/PhoneTabBar.example.tsx](blocks/home/phone/PhoneTabBar.example.tsx) · `/dev/ui#blocks/home/phone/PhoneTabBar`
 
-The floating five-icon navigation bar.
+The floating five-icon navigation bar, on the same fill as the phone's other controls.
 
 | Example | Title | Frame |
 | --- | --- | --- |
