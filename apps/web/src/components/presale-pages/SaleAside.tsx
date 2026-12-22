@@ -312,7 +312,7 @@ function SaleClaimButton(props: Omit<Parameters<typeof ClaimButton>[0], "claims"
   if (!retryWallet) return <ClaimButton keepVisible={props.claims.available} {...props} />;
   return (
     <>
-      <KitButton loading={walletRetrying} loadingLabel="Loading your wallet" onClick={retryWallet} size="lg">Try again</KitButton>
+      <KitButton loading={walletRetrying === true} loadingLabel="Loading your wallet" onClick={retryWallet} size="lg">Try again</KitButton>
       <p className={cx("plain flush")} role="alert">Your wallet didn’t load.</p>
     </>
   );
