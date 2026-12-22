@@ -47,7 +47,8 @@ export function SalePage({
           nowMs={nowMs}
           position={<ViewerPositionFeedback read={viewer} />}
           tradingClaims={detail.presale.phase === "trading" ? <SaleAside compact detail={detail} nowMs={nowMs} /> : null}
-          refund={detail.presale.phase === "cancelled" && entry?.mine ? <SaleAside compact detail={detail} nowMs={nowMs} /> : null}
+          // The failed read's alert above already says it, so the box waits for an answer.
+          ended={viewer.status === "error" && !viewer.data ? null : <SaleAside compact detail={detail} nowMs={nowMs} />}
           viewerEntry={entry}
           watch={watch}
         />

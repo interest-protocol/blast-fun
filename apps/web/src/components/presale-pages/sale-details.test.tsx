@@ -48,7 +48,7 @@ function sale(metadata: SocialSaleMetadata | null, phase?: "cancelled") {
 const render = (metadata: SocialSaleMetadata | null, phase?: "cancelled") =>
   renderToStaticMarkup(<SaleView detail={sale(metadata, phase)} nowMs={FIXTURE_NOW} viewerEntry={null} />);
 
-test("R3-28-AC-1: a cover renders across the head at 3:1, on the server, with its stored size; the tagline is the About card's", () => {
+test("R3-28-AC-1: a cover renders across the head, on the server, with its stored size; the tagline is the About card's", () => {
   const html = render(FULL);
   const cover = html.match(/<div class="[^"]*sale-cover[^"]*"[^>]*>(.*?)<\/div>/)?.[1] ?? "";
   assert.match(cover, /<img alt="" decoding="async" fetchPriority="high" height="512" loading="eager" referrerPolicy="no-referrer" src="https:\/\/blob\.example\/sale-covers\/m\.webp" width="1536"\/>/);
@@ -156,11 +156,11 @@ test("the identity closes an elapsed open sale using the existing lifecycle dead
   const html = renderToStaticMarkup(<SaleView detail={{ ...detail, presale: { ...detail.presale, phase: "open", end_ms: FIXTURE_NOW - 1 } }} nowMs={FIXTURE_NOW} viewerEntry={null} />);
   const document = new JSDOM(html).window.document;
   assert.equal(document.querySelector(".sale-head .sale-status")?.textContent, "Closed");
-  const closed = document.querySelector('[data-notice="closed"]');
-  assert.equal(closed?.textContent, "Closed 3 Oct ’26");
+  const closed = document.querySelector('[data-raise-fact="Closed"]');
+  assert.equal(closed?.textContent, "Closed3 Oct ’26");
   assert.equal(closed?.querySelector("time")?.dateTime, "2026-10-03T17:59:59.999Z");
   assert.equal(closed?.querySelector("button")?.getAttribute("aria-label"), "Copy full presale closing time: 2026-10-03 17:59:59.999 UTC");
-  assert.equal(document.querySelector('[data-notice="settlement"]')?.textContent, "The result settles on chain shortly.");
+  assert.equal(document.querySelector(".sale-notice")?.textContent, "The result settles on chain shortly.");
 });
 
 test("R3-28-AC-2: the About card's chips are the stored links and the header keeps the links menu", () => {
@@ -305,8 +305,8 @@ test("R3-28-AC-6: a cancelled sale's main card keeps what was committed, with no
   const document = new JSDOM(render(null, "cancelled")).window.document;
   const raise = document.querySelector(".sale-raise")!;
   assert.match(raise.querySelector(".sale-raised")!.textContent!, /^[\d,]+ USDC of [\d,]+ USDC$/);
-  assert.deepEqual([...raise.querySelectorAll(".sale-tiles > span > span")].map((label) => label.textContent), ["Total supply", "Ended", "Backers"]);
+  assert.deepEqual([...raise.querySelectorAll(".sale-facts > span > span")].map((label) => label.textContent), ["Backers", "Total supply"]);
   assert.equal(document.querySelector(".sale-notice")?.textContent, "The target was missed. Everyone can claim a full refund.");
   const live = new JSDOM(render(null)).window.document;
-  assert.deepEqual([...live.querySelectorAll(".sale-raise .sale-tiles > span > span")].map((label) => label.textContent), ["Total supply", "Ends in", "Backers", "Launches on"]);
+  assert.deepEqual([...live.querySelectorAll(".sale-raise .sale-facts > span > span")].map((label) => label.textContent), ["Backers", "Launches on", "Total supply"]);
 });

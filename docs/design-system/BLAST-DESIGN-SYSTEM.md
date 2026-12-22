@@ -74,7 +74,7 @@ to find existing patterns. Import the specific kit module directly.
 | Multiline, file, select or native radio | `TextArea`, `FileField`, `SelectField`, `RadioField` from `kit/FormFields.tsx` |
 | Single choice or tabs | `Seg` or `SegTabs` from `kit/Seg.tsx`, or `kit/UnderlineTabs.tsx` for text tabs like Home |
 | Expandable controls | `kit/DisclosureButton.tsx` owns the chevron, including the `rate` variant for quotes |
-| Overlays | `KitSheet`, `KitDialog`, `KitPopover`, `KitMenu`, `KitTooltip` |
+| Overlays | `KitSheet`, `KitDialog`, `KitPopover`, `KitMenu`, `HoverTip` |
 | Quick buys | `QuickBuy` with the matching `form` for desktop, phone rows, cards or posts |
 
 A page supplies content, state and layout. Choose a named variant for the
@@ -150,8 +150,14 @@ Competitions, Swap, phones and the shared library sheet.
   the earlier 34px was a drift. Card section titles are 17/650. Hero figures
   use the display face with tabular numerals.
 - **Colour.**
-  - One primary action: Blast pink `--action` (`#d61b70`) with white text and
-    a subtle depth gradient in both themes. Dark mode presses to `#bf1463`.
+  - One primary action, in one flat fill: `--action-fill` with `--on-action`
+    text (Jose, 2026-11-14: no gradient). It is the palette's accent: Blast
+    pink `#c11665` in Blast Original, the first palette a trader sees, and
+    blue `#3b55c6` in Daylight. "Pink" in these rules means that accent.
+  - Every page root names its palette in `data-applied-palette`, from the
+    server's first byte. A root without one shows colours no trader has:
+    `theme-roots.test.ts` fails. `/dev/ui` draws Blast Original for dark and
+    Daylight for light.
   - Selection is a neutral thumb or fill.
   - The desktop rail uses the accent for its active icon. The helmet, Launch plus
     and Home’s active tab underline carry the brand accent. Account verification
@@ -195,6 +201,10 @@ Competitions, Swap, phones and the shared library sheet.
   Reserve clearance for the dock below sticky actions and the final row.
   Apply the saved palette before first paint on direct visits and navigation.
   A first visit starts in Blast Original. Respect an explicit device setting.
+  A missing page and a failed page keep the shell around them. Only a page
+  outside it (documents, share cards, Telegram pairing) uses `PublicPage`,
+  which carries the same mark, palette and theme menu. Both messages are
+  `EmptyState`'s `page` variant with one primary and one secondary action.
 - **Desktop Home keys.** Q, W and E select the three tabs in order (Launches,
   Trending and Theses by default). For signed-in traders, P toggles Portfolio,
   B edits the buy preset and U switches between SUI and USDC. Hide these
@@ -231,8 +241,10 @@ Competitions, Swap, phones and the shared library sheet.
 - **Presales.**
   - Cards lead with the cover photo. Raise amounts show in the sale's raise
     coin (SUI or USDC), never `$` for a SUI raise.
-  - Covers are stored at 3:1 (1536 × 512), so every cover surface shows 3:1
-    (2:1 on phones). Create recommends 3072 × 1024 px, at least 1536 × 512,
+  - Covers are stored at 3:1 (1536 × 512), so cards show 3:1 (2:1 on phones).
+    A live sale's page opens with a band of the cover (5:1, 4:1 on phones), so
+    the raise and Commit stay in the first view, and About shows it whole.
+    Create recommends 3072 × 1024 px, at least 1536 × 512,
     with logos inside the centre safe area.
 - **Page structure** (2026-11-14, TS-5, KA-2):
   - A tab row offers at most three choices. Profile holds positions, trading history and account tools. Claims includes vesting unlocks, holder rewards, creator earnings and launches. The presale catalog is Live · Upcoming ·
@@ -725,10 +737,10 @@ hand-rolls them.
 - **`ButtonLink`**: a navigation that looks like an action ("All presales",
   "View coin"). It has Button's variants, sizes and states with link semantics,
   and replaces hand-styled `.btn` links.
-- **`Checkbox` and `Switch`.** Checked is ink, never pink, and features never
-  restyle a native checkbox with `accent-color`. The whole label is the 44px
-  target. `Switch` (exported from `Checkbox.tsx`) is the 46 × 28 `role="switch"`
-  pill with a 22px knob.
+- **`kit/Checkbox.tsx` and `kit/Switch.tsx`.** Checked is pink with a white
+  check or knob, from the 2026-12-02 boards. Features never restyle a native
+  checkbox with `accent-color`. The whole label is the 44px target. `Switch`
+  is 56 × 32 in sheets and popovers and 44 × 26 (`size="sm"`) in the bottom bar.
 
 ESLint `blast-ui/shared-patterns` enforces these for production TSX:
 - no raw `.seg` or `.empty` markup, and no hand-built `role="tablist"`, outside the primitives;
@@ -754,13 +766,13 @@ logic or feature components. The architecture evidence and migration order are i
 
 ```tsx
 import { Button, IconButton, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
-import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
+import { Checkbox } from "#web/components/blast-ui/kit/Checkbox.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 
 <Button variant="primary" size="lg" disabled={!canSubmit}
   loading={busy} loadingLabel="Buying coin" onClick={review}>Buy</Button>
 <IconButton aria-label="Close portfolio" onClick={close}><CloseIcon /></IconButton>
-<label><Checkbox checked={shown} onChange={changeShown} />Show trades</label>
+<Checkbox checked={shown} onCheckedChange={changeShown}>Show trades</Checkbox>
 <FieldGroup><span aria-hidden="true">$</span>
   <TextField aria-label="Amount" inputMode="decimal" value={amount} onInput={editAmount} />
   <Button size="xs" onClick={useMax}>Max</Button>

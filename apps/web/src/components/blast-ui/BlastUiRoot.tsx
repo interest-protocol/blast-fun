@@ -13,10 +13,9 @@ import "./kit/kit.css";
 import "./cursors.css";
 import "./coin-motion.css";
 import { CursorMount } from "./CursorMount";
+import { defaultTheme } from "./default-theme.ts";
 import { bricolage, geist, geistMono } from "./fonts";
 import { ShellPrefsBoot } from "./ShellPrefsBoot";
-
-const serverTheme = { "data-theme": "dark" };
 
 /**
  * The page root of every Blast UI page: the tokens, the fonts (Geist, and
@@ -35,7 +34,7 @@ export function BlastUiRoot({
     <div
       className={clsx(geist.variable, geistMono.variable, bricolage.variable)}
       data-blast-ui=""
-      {...serverTheme}
+      {...defaultTheme}
       suppressHydrationWarning
     >
       <ShellPrefsBoot nonce={nonce} />

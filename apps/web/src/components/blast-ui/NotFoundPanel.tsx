@@ -22,12 +22,10 @@ import styles from "./NotFoundPanel.module.css";
 export function NotFoundPanel({ launch = true }: Readonly<{ launch?: boolean }> = {}) {
   return (
     <EmptyState
-      action={
-        <div className={styles.acts}>
-          <ButtonLink href="/" size="md" variant="primary">Back to Home</ButtonLink>
-          {launch ? <ButtonLink href="/launch" size="md" variant="secondary">Launch a coin</ButtonLink> : null}
-        </div>
-      }
+      action={<>
+        <ButtonLink href="/" size="md" variant="primary">Back to Home</ButtonLink>
+        {launch ? <ButtonLink href="/launch" size="md" variant="secondary">Launch a coin</ButtonLink> : null}
+      </>}
       page
       heading={1}
       illustration={<>

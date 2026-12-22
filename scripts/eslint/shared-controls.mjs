@@ -199,9 +199,7 @@ export const sharedControls = {
         // Select migration is complete; a legacy allowance cannot reintroduce browser arrows.
         if (name === 'select' && !inPrimitive) { context.report({ node, messageId: 'native' }); return; }
         if (nativeControls.has(name) && !inPrimitive) {
-          // The grid library owns this drag adapter's hit geometry and ref contract.
-          const resize = file.endsWith('/workspace/WorkspaceLayout.tsx') && node.attributes.some(attr => attr.name?.name === 'data-grid-resize');
-          if (!resize) native.push(node);
+          native.push(node);
         }
         if (controlNames.has(name)) {
           const style = node.attributes.find(attr => attr.name?.name === 'style');

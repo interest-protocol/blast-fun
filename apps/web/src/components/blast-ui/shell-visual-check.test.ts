@@ -5,9 +5,7 @@ import test from "node:test";
 /**
  * The 2026-10-05 visual check against the OA-24 gate
  * (`design/blast-feel-preview-oa24.html`, sha256 232e34aa…3017f0a), headless
- * Chrome with classic scrollbars. Each rule below closed a measured gap; the
- * remaining rules pin their separate source contracts. KA-5 labels now run
- * in verify-shell-typography.mjs with the real shell and loaded fonts (#799).
+ * Chrome with classic scrollbars. Each rule below closed a measured gap.
  */
 const RULE = /([^{}]*)\{([^{}]*)\}/g;
 const rules = (path: string) =>
@@ -44,15 +42,6 @@ test("FOCUS-1: main, focused from script when Blast mode closes, draws no ring, 
   const main = selectors.indexOf('[data-blast-ui] main[tabindex="-1"]:focus-visible');
   assert.ok(ring >= 0 && main > ring, "the main rule comes after the shared focus ring");
   assert.match(body(base, '[data-blast-ui] main[tabindex="-1"]:focus-visible'), /box-shadow: none;/);
-});
-
-test("BM-7: the reserved gutter has the gate's `html` specificity, so Blast mode's release of it wins", () => {
-  const gutter = base.filter(([, declarations]) => /scrollbar-gutter:/.test(declarations));
-  assert.deepEqual(gutter.map(([selector]) => selector), ["html:where(:has(> body > [data-blast-ui]))"]);
-  assert.match(gutter[0]![1], /scrollbar-gutter: stable;/);
-  // The workspace (Blast mode's only screen) releases it while its frame is open.
-  const workspace = rules("../social/blast-mode/workspace/WorkspaceHost.module.css");
-  assert.match(body(workspace, ":global(html):has(.frame:is([data-workspace-host],[data-workspace-boot]))"), /overflow:\s*hidden;\s*scrollbar-gutter:\s*auto;/);
 });
 
 

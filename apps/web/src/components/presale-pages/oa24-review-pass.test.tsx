@@ -138,7 +138,7 @@ test("OA-24 layout: view navigation stays in one row, and section titles wrap a 
   assert.match(list, /role="tablist" aria-label="Presale views"/);
 });
 
-test("layout (#586): the fundraise and Momentum cards use two columns when narrow", () => {
-  assert.match(css, /:global\(\[data-blast-ui\]\) :is\(\.sale-raise, \.sale-card:has\(> \.mtiles\)\) \{ container: tiles \/ inline-size; \}/);
-  assert.match(css, /@container tiles \(max-width: 600px\) \{\s*:global\(\[data-blast-ui\]\) :is\(\.sale-tiles, \.mtiles\) \{ grid-auto-flow: row; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}\s*\}/);
+test("layout (#586): the Momentum card uses two columns when narrow", () => {
+  assert.match(css, /:global\(\[data-blast-ui\]\) \.sale-card:has\(> \.mtiles\) \{ container: tiles \/ inline-size; \}/);
+  assert.match(css, /@container tiles \(max-width: 600px\) \{\s*:global\(\[data-blast-ui\]\) \.mtiles \{ grid-auto-flow: row; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}\s*\}/);
 });

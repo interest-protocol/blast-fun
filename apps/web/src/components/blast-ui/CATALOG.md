@@ -245,6 +245,13 @@ The one empty, not-found and read-failure message (System board): a short title,
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `wallet-menu-x-receive` | Wallets menu: copy the linked X address while the signer is unavailable | both |
+| `wallet-menu-x-only` | Wallets menu: X only | both |
+| `wallet-menu-x-active` | Wallets menu: X active, Slush and Nightly linked | both |
+| `wallet-menu-slush-active` | Wallets menu: Slush active (Disconnect on its row) | both |
+| `wallet-menu-switching` | Wallets menu: switching to Slush | both |
+| `wallet-menu-wallet-only` | Wallets menu: Slush sign-in only | both |
+| `wallet-menu-long-name` | Wallets menu: a long SuiNS name on the active wallet | both |
 | `wallet-menu-link-pending` | Wallets menu while checking account ownership | both |
 
 ### LiveFigureCue
@@ -418,22 +425,6 @@ A ticker in the one shared class (`.ticker` in blast-ui.css): whole when it fits
 | `ticker-short` | Short | both |
 | `ticker-bare` | Bare | both |
 | `ticker-long` | Long | both |
-
-### WalletMenuFrame
-
-[WalletMenuFrame.tsx](WalletMenuFrame.tsx) · examples [WalletMenuFrame.example.tsx](WalletMenuFrame.example.tsx) · `/dev/ui#WalletMenuFrame`
-
-Home's Wallets menu with sample rows (catalog only): the same rows and controls as `HomeWalletSwitcher`, no session behind them.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `wallet-menu-x-receive` | Wallets menu: copy the linked X address while the signer is unavailable | both |
-| `wallet-menu-x-only` | Wallets menu: X only (press Wallets) | both |
-| `wallet-menu-x-active` | Wallets menu: X active, Slush and Nightly linked | both |
-| `wallet-menu-slush-active` | Wallets menu: Slush active (Disconnect on its row) | both |
-| `wallet-menu-switching` | Wallets menu: switching to Slush | both |
-| `wallet-menu-wallet-only` | Wallets menu: Slush sign-in only | both |
-| `wallet-menu-long-name` | Wallets menu: a long SuiNS name on the active wallet | both |
 
 ### card-coin
 
@@ -765,17 +756,6 @@ A phone bottom sheet: modal, focus-trapped, closes on the scrim, Escape or a pul
 | `toast-failed-long-desktop` | Failed toast, long, desktop | desktop |
 | `toast-failed-long-phone` | Failed toast, long, phone | phone |
 
-### KitTooltip
-
-[kit/KitTooltip.tsx](kit/KitTooltip.tsx) · examples [kit/KitTooltip.example.tsx](kit/KitTooltip.example.tsx) · `/dev/ui#kit/KitTooltip`
-
-The board's `.k-tip`: a small label to the right of a rail button, shown on hover or keyboard focus.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `tooltip-swap` | Rail tip with hotkey | desktop |
-| `tooltip-home` | Rail tip | desktop |
-
 ### LiveRollText
 
 [kit/LiveRollText.tsx](kit/LiveRollText.tsx) · examples [kit/LiveRollText.example.tsx](kit/LiveRollText.example.tsx) · `/dev/ui#kit/LiveRollText`
@@ -797,17 +777,6 @@ A selectable figure with a short label above it, for equal-width dashboard colum
 | --- | --- | --- |
 | `coin-metric` | Selected range | both |
 | `coin-metric-compact` | Slim row under a chart | both |
-
-### MoreButton
-
-[kit/MoreButton.tsx](kit/MoreButton.tsx) · examples [kit/MoreButton.example.tsx](kit/MoreButton.example.tsx) · `/dev/ui#kit/MoreButton`
-
-The board's full-width "More" under a list (`.k-more`): a quiet 44 px row with a down chevron, which shows the next rows.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `more-button` | More, under a list | phone |
-| `more-button-busy` | More, loading the next rows | phone |
 
 ### PasteChip
 
@@ -2024,19 +1993,6 @@ Quick Buy Settings: what one ⚡ press spends and in which coin, set once and fo
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-preset-empty` | Quick Buy Settings with an empty wallet | desktop |
-
-### DesktopRail
-
-[blocks/home/desktop/DesktopRail.tsx](blocks/home/desktop/DesktopRail.tsx) · examples [blocks/home/desktop/DesktopRail.example.tsx](blocks/home/desktop/DesktopRail.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopRail`
-
-Launch under the helmet, then the primary actions, with notifications and optional utilities at the foot, on a flush 64 px strip that opens over the page to show each name (`useRailOpen`, the shell rail's behaviour).
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `desktop-rail` | Rail (board) | desktop |
-| `desktop-rail-picture` | Rail, reader with a profile picture | desktop |
-| `desktop-rail-more` | Home utilities and links | desktop |
-| `desktop-rail-search` | Rail on Search, signed out (no profile ball) | desktop |
 
 ### DesktopSearch
 

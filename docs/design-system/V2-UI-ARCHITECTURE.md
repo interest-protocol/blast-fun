@@ -3,6 +3,9 @@
 Historical architecture proposal from 2026-12-02. Use the
 [current design system](BLAST-DESIGN-SYSTEM.md#direction) for web decisions
 and [the UI catalog review](UI-CATALOG.md) for implementation and verification.
+Several parts it proposes (`CoinRow`, `CoinCard`, `BondingRing`, `Change`,
+`coin-home/`) were replaced and are gone; the
+[component catalog](../../apps/web/src/components/blast-ui/CATALOG.md) lists what ships.
 Owner of the decision: Jose. Scope: the V2 pages in `apps/web`, starting with
 Home and the coin page. V1 pages keep working and are not rewritten.
 

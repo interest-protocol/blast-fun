@@ -1,22 +1,23 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 
-import { LaunchpadNotFound } from "#web/components/launchpad/LaunchpadNotFound.tsx";
-import { LaunchpadShell } from "#web/components/launchpad/LaunchpadShell.tsx";
-import { LaunchpadSearch } from "#web/components/launchpad/search/LaunchpadSearch.tsx";
-import { webConfig } from "#web/lib/server-config.ts";
+import { NotFoundPanel } from "#web/components/blast-ui/NotFoundPanel.tsx";
+import { PublicPage } from "#web/components/PublicPage.tsx";
+import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 
 // Absolute, as the app's other titles read `<Page> · Blast` (FEATURE-MAP §0.3).
-export const metadata: Metadata = {
-  title: { absolute: "Page not found · Blast" },
-};
+export const metadata: Metadata = { title: { absolute: "Page not found · Blast" } };
 
-// The app's 404 for unmatched URLs (including unknown `/coin` and `/launch`
-// subpaths) and `notFound()` outside the launchpad. It renders only inside the
-// root layout, so it brings the launchpad shell itself. It never mounts Privy.
-export default function NotFound() {
+/**
+ * The 404 for a page outside the app shell. An unknown address goes to `(social)/off-the-board`
+ * instead, which keeps the shell. Next sends this file's payload with every page, so it stays small
+ * and never opens a wallet session.
+ */
+export default async function NotFound() {
+  const [request, { social }] = await Promise.all([headers(), requestLaunchFlags()]);
   return (
-    <LaunchpadShell boostsUrl={webConfig().boostsUrl} search={<LaunchpadSearch />}>
-      <LaunchpadNotFound />
-    </LaunchpadShell>
+    <PublicPage nonce={request.get("x-nonce")}>
+      <main><NotFoundPanel launch={social} /></main>
+    </PublicPage>
   );
 }

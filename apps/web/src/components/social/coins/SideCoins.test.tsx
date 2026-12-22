@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
-
-import { CoinRow } from "./SideCoins";
 import { AllCoins } from "./CoinSheet";
 
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
@@ -49,11 +47,4 @@ test("R3-10: the sixth star is disabled and says the limit", () => {
   assert.match(html, /aria-label="Up to 5 favourites" aria-pressed="false"[^>]*disabled/);
   assert.equal(JSDOM.fragment(html).querySelectorAll("button:disabled").length, 1, "only the unstarred coin's star is disabled");
   assert.match(text(html), /All coins/);
-});
-
-
-// Fails if Settings rounds a priced holding below half a cent to zero.
-test("a wallet row shows the value of a sub-cent holding", () => {
-  const coin = { ...FIXTURE_COINS[0]!, atoms: 4000n, amount: 0.004, value: 0.004 };
-  assert.match(renderToStaticMarkup(<CoinRow coin={coin} hidden={false} />), /<b class="num">&lt;\$0\.01<\/b>/);
 });

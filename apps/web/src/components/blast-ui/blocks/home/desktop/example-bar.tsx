@@ -1,15 +1,18 @@
 "use client";
 
 /*
- * Client wrappers for the desktop Home bar examples (header with its money, rail, the portfolio
+ * Client wrappers for the desktop Home bar examples (header with its money, the portfolio
  * drawer): they hold the open menus, popovers and settings, pass the callbacks a server-rendered
  * example cannot, and replay sample buys and moves.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { headerChange, headerDollars } from "../../../header-figures.ts";
-import { HomeIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
+import { AppShell } from "../../../AppShell.tsx";
+import { online } from "../../../example-service-health.ts";
+import { HeaderExtrasProvider } from "../../../header-extras.tsx";
+import { DesktopHealth } from "../../../service-notices.ts";
 import { DesktopWalletExample, type DesktopWalletExampleState } from "./DesktopHeader.example.client.tsx";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
@@ -17,7 +20,6 @@ import { DesktopHeader, type DesktopAccountItem, type DesktopBuy } from "./Deskt
 import { DesktopHotkeys } from "./DesktopHotkeys.tsx";
 import { DesktopBalance, type DesktopMove, type DesktopPortfolioCoin, type DesktopPortfolioProps } from "./DesktopPortfolio.tsx";
 import { DesktopPreset } from "./DesktopPreset.tsx";
-import { DesktopRail, type DesktopRailItem } from "./DesktopRail.tsx";
 import { DESKTOP_TAB_ORDER } from "./desktop-tabs.ts";
 import { DesktopTrending } from "./DesktopTrending.tsx";
 import styles from "./example-home.module.css";
@@ -35,6 +37,8 @@ export const ACCOUNT_MENU: readonly DesktopAccountItem[] = [
   { label: "Settings", href: "#settings", icon: <SettingsIcon /> },
 ];
 
+const EXAMPLE_VIEWER = { accountId: "kai", callsign: "kaimoreno", displayName: "Kai Moreno", avatarUrl: "/blast-star-eyes-logo.png", verified: true };
+
 /** The board's first frame: Mira's 37.5 SUI into Stone Cut. */
 export const BOARD_BUY: DesktopBuy = {
   id: "board-0",
@@ -51,31 +55,6 @@ const LIVE_BUYS: readonly DesktopBuy[] = [
   { id: "live-3", who: { name: "Reed", tone: "buyer-green" }, amount: "250 USDC", coin: { symbol: "VELA", name: "Vela", tone: "cyan" }, href: "#vela", presale: true },
   BOARD_BUY,
 ];
-
-/** The board's rail: Home (here), Swap S, Search. */
-const RAIL_ITEMS: readonly DesktopRailItem[] = [
-  { id: "home", label: "Home", icon: <HomeIcon />, href: "#home" },
-  { id: "swap", label: "Swap", icon: <SwapIcon />, hotkey: "S", onPress: () => undefined },
-  { id: "search", label: "Search", icon: <SearchIcon />, href: "#search" },
-];
-
-export function RailExample({ active = "home", signedOut = false, avatar }: Readonly<{ active?: string; signedOut?: boolean; avatar?: string }>) {
-  const [sound, setSound] = useState(true);
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const page = useRef<HTMLDivElement>(null);
-  // The frame picks the theme; the button names the one showing, as the board does.
-  useEffect(() => {
-    if (page.current?.closest("[data-theme]")?.getAttribute("data-theme") === "light") setTheme("light");
-  }, []);
-  return (
-    <div className={styles.railPage} ref={page}>
-      <DesktopRail launch={{ href: "#launch", hotkey: "L" }} active={active} avatar={avatar} blastMode={{ href: "#blast", hotkey: "B" }} feedbackHref="#feedback" items={RAIL_ITEMS}
-        notificationsHref="#notifications" profileHref={signedOut ? null : "#profile"}
-        sound={{ on: sound, onToggle: () => setSound((on) => !on), hotkey: "M" }}
-        theme={{ current: theme, onToggle: () => setTheme((now) => (now === "dark" ? "light" : "dark")) }} />
-    </div>
-  );
-}
 
 type Held = Readonly<{ symbol: string; name: string; tone: DesktopPortfolioCoin["tone"]; value: string; cost: string | null; gain: string; pct: string; dir: "up" | "down" }>;
 
@@ -211,7 +190,7 @@ export function HeaderExample({ buy = BOARD_BUY, hint = null, who = "ready", men
           menu: ACCOUNT_MENU,
           profileHref: "#profile",
           avatar: "/blast-star-eyes-logo.png",
-          viewer: { accountId: "kai", callsign: "kaimoreno", displayName: "Kai Moreno", avatarUrl: "/blast-star-eyes-logo.png", verified: true },
+          viewer: EXAMPLE_VIEWER,
           onQuickBuySettings: () => setOpen("preset"),
           menuOpen: menu,
           onMenuOpenChange: setMenu,
@@ -272,25 +251,19 @@ export function HeaderBarExample(props: HeaderStart) {
   return <div className={styles.bar}><HeaderExample {...props} /></div>;
 }
 
-/**
- * Desktop Home's frame as Home lays it out: the rail, then the header over the Trending list, at
- * whatever width the frame is. For checking the header at 1440, 1280 and 1024.
- */
+/** Desktop Home as a trader sees it: the app shell, this header and the Trending list. For checking the header at 1440, 1280 and 1024. */
 export function HomeFrameExample(props: HeaderStart) {
+  const guest = props.who === "guest";
   return (
-    <div className={styles.homePage}>
-      <KitDefs />
-      <DesktopRail launch={{ href: "#launch", hotkey: "L" }} active="home" blastMode={null} items={RAIL_ITEMS}
-        notificationsHref="#notifications" profileHref={null} />
-      <div className={styles.homeColumn}>
-        <HeaderExample {...props} />
-        <main className={styles.homeGut}>
-          <div className="tr">
-            <DesktopTrending label="Trending coins, 1 hour" liquidity onQuickBuy={() => undefined} onSort={() => undefined} other="24h" sort={null} timeframe="1h"
-              rows={BOARD_TRENDING.map((entry, n) => ({ ...entry, rank: n + 1 }))} />
-          </div>
-        </main>
-      </div>
-    </div>
+    <HeaderExtrasProvider><DesktopHealth value={online}>
+      <AppShell aside={null} desktopHeader={<HeaderExample {...props} />} home notificationsHref="#notifications" portfolio={{ status: "unavailable" }}
+        signedIn={!guest} signInHref="#sign-in" viewer={guest ? null : EXAMPLE_VIEWER}>
+        <KitDefs />
+        <div className="tr">
+          <DesktopTrending label="Trending coins, 1 hour" liquidity onQuickBuy={() => undefined} onSort={() => undefined} other="24h" sort={null} timeframe="1h"
+            rows={BOARD_TRENDING.map((entry, n) => ({ ...entry, rank: n + 1 }))} />
+        </div>
+      </AppShell>
+    </DesktopHealth></HeaderExtrasProvider>
   );
 }

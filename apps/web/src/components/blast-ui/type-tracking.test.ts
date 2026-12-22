@@ -2,11 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "#web/test/css-design-px.ts";
 import test from "node:test";
 
-/**
- * R3-85 (OA-41 8256) remains a source contract for the Profile stepper.
- * OA-31 body and Mobile-board tab tracking now run against real loaded fonts
- * in test/fixtures/workspace/verify-shell-typography.mjs (#799).
- */
+/** R3-85 (OA-41 8256): the Profile stepper's tracking. */
 const RULE = /([^{}]*)\{([^{}]*)\}/g;
 const rules = (path: string) =>
   [...readFileSync(new URL(path, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").matchAll(RULE)].map(

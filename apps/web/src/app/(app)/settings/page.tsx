@@ -17,11 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 // names the page you came from (R3-76).
 export default async function SettingsPage() {
   if (!(await requestLaunchFlags()).social) {
-    return (
-      <main>
-        <PageHeader title="Settings" />
-      </main>
-    );
+    return <PageHeader title="Settings" />;
   }
   return (
     <>

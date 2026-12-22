@@ -11,6 +11,7 @@ import { isBlastExperienceEnabled } from "#web/lib/experience.ts";
 import { isSocialEnabled } from "@blast/core/lib/social-flag.ts";
 import {
   decideMissionControlRoute,
+  MISSING_PAGE,
   type MissionControlRouteDecision,
   notFoundAnswersJson,
   SOCIAL_ENTRY,
@@ -274,7 +275,7 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
   if (decision === "render-not-found") {
     // Send unknown spellings to a fixed page so they cannot resolve to an API handler.
     return applyBrowserSecurity(
-      NextResponse.rewrite(new URL("/404", request.url), { status: 404, request: { headers: requestHeaders } }),
+      NextResponse.rewrite(new URL(MISSING_PAGE, request.url), { status: 404, request: { headers: requestHeaders } }),
       nonce,
     );
   }

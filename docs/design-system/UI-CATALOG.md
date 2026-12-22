@@ -23,6 +23,8 @@ Label fixture replays separately from live observations.
    `/dev/ui/frame/<id>?theme=dark|light`. Check the phone width and both themes.
 2. Reuse it. If a capability is missing, extend the component. When replacing
    duplicate UI, migrate callers and remove the old branch in the same change.
+   `npm run lint:ui` fails on a file no route can reach; a test, a catalog
+   example or a `/dev` page does not count as a use.
 3. **Examples are required only for a new shared component** in `blast-ui`:
    add a sibling `Name.example.tsx` that renders it. Add more states when they
    are easy to break, such as long or missing data. Feature components and new

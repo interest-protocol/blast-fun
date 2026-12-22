@@ -100,6 +100,6 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
   return <>
     <DesktopBalance header={headerWallet(state, amountsHidden)} tokens={tokens} onWallet={() => openWallet("deposit")} portfolio={drawer} />
     {presetPop}
-    <HomeWalletSwitcher desktop activeWallet={activeWallet} />
+    <HomeWalletSwitcher activeWallet={activeWallet} />
   </>;
 }

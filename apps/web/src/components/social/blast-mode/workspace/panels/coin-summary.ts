@@ -11,7 +11,39 @@ import { coinDay, newerThanRead, useTradeFigures, type TradeFigures } from "#web
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import type { CoinAsset, CoinRecord } from "./coin-reads";
+import type { HomeActivity, HomeTopHolders } from "@blast/core/web/contracts/home.ts";
+import type { PanelSetup } from "@blast/core/modules/social/blast-workspace/setup.ts";
+
+export type CoinAsset = Pick<
+  PanelSetup,
+  "chain" | "network" | "coin_type" | "presale_id"
+>;
+export type CoinRecord = Readonly<{
+  coin_type: string;
+  symbol: string;
+  name: string;
+  decimals: number | null;
+  price_usd: string | null;
+  price_as_of_ms?: number | null;
+  presale_id?: string | null;
+  icon_url?: string | null;
+  /** Blast checked who is behind the coin's sale; absent or false for every other coin. */
+  verified_team?: boolean;
+  post_quantum?: string;
+  change_24h_bps?: number | null;
+  fdv_usd?: string | null;
+  holders?: number | null;
+  holders_as_of_ms?: number | null;
+  /** When the list that supplied `holders` was read, when it is not this read. */
+  holders_read_ms?: number | null;
+  lifecycle?: string;
+  /** Where a migrated sale's coin trades (`cetus`, `bluefin`), as Discover rows carry it; absent from the coin search. */
+  venue?: string | null;
+  /** The biggest holders Discover rows already carry; the panel never reads them separately for the header. */
+  top_holders?: HomeTopHolders | null;
+  /** The window's activity Discover rows already carry (buyer count, newest participants), for "who's buying". */
+  activity?: HomeActivity | null;
+}>;
 
 /**
  * The coin summary (`GET /v1/coins/<coin type>` through the market relay): the coin across its pools, with
