@@ -392,6 +392,10 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
     } else if (!draft.allowlist_id || !allowlist) add("join", "allowlist", "Upload the allowlist");
     // R3-42: a list's caps are in the coin it was uploaded for; a draft that now raises another coin needs a new one.
     else if (!allowlistFitsQuote(allowlist.quote_type, draft.quote_type)) add("join", "allowlist", `Upload the allowlist again, in ${draftQuote(draft).symbol}`);
+    // Nobody else can join later, so a list this small can only end in refunds.
+    else if (!draft.lift && draft.target > 0 && allowlist.max_cap * allowlist.leaf_count < draft.target) {
+      add("join", "allowlist", `At the most, ${count(allowlist.leaf_count)} wallets raise only ${draftShort(draft, allowlist.max_cap * allowlist.leaf_count)}`);
+    }
 
   }
 

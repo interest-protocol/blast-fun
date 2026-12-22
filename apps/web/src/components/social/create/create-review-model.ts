@@ -88,18 +88,6 @@ export function createBlockedReason(state: CreateState, issues: readonly CreateI
 }
 
 /**
- * The money sentence above Publish: publishing moves no coins, so the worst
- * case is the network fees, and who pays them; it also carries the one-way
- * door (the sale's terms lock), so that fact sits beside the button, not in a
- * card of its own. Null before the account says which wallet pays.
- */
-export function publishCostSentence(networkFees: CreateState["networkFees"]): string | null {
-  if (networkFees === "blast") return "Publishing moves no coins and locks the sale’s terms. Blast pays the network fees.";
-  if (networkFees === "wallet") return "Publishing moves no coins and locks the sale’s terms. Your wallet pays the network fees.";
-  return null;
-}
-
-/**
  * Why publishing is off, in the page's words (OA-13): one line for the
  * creator, whatever the reasons. `saved` adds that the draft is kept; the
  * paused sheet passes false, because its note under the steps says it once.

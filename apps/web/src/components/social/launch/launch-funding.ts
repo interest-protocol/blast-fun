@@ -7,6 +7,10 @@ export function roundedShortfall(atoms: bigint, decimals: number) {
   return groupedExact({ n: (atoms + step - 1n) / step * step, scale: decimals }, 2);
 }
 
+export function shortfallText(atoms: bigint, decimals: number, symbol: string) {
+  return `Add ${roundedShortfall(atoms, decimals)} ${symbol} to continue.`;
+}
+
 /** The address belongs to the signer that attempted this step. */
 export class LaunchFundingError extends PublicError {
   readonly deposit: Readonly<{ address: string; title: string; quoted: boolean }>;

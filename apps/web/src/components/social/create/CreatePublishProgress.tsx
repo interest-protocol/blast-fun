@@ -88,7 +88,7 @@ function PublishFooter({ state, stage, onRetry }: Readonly<{ state: CreateState;
     {/* Paused: one muted line under the steps says what was kept, once; the error above it does not repeat it. */}
     {waiting ? <p className={cx("snote")}>{stage >= 3 ? "No wallet approval needed. Saving your presale’s images and links." : "Follow your wallet’s prompts. Each step waits for confirmation."}</p>
       : state.publishError !== null ? <p className={cx("snote")}>Your progress is saved.</p> : null}
-    {off ? <p className={cx("cr-soon")}>{off}</p> : null}
+    {off ? <p className={cx("snote")}>{off}</p> : null}
     <ButtonBase look="widePrimary" disabled={waiting || !onRetry || off !== null} onClick={onRetry}>
       {waiting ? <><span aria-hidden="true" className={cx("cr-launch-spinner")} />{stage >= 3 ? "Finalizing coin" : "Publishing on Sui"}</> : stage === 3 ? "Retry finalization" : "Resume publishing"}
     </ButtonBase>

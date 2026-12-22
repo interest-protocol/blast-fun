@@ -23,7 +23,7 @@ import { AllowlistReview } from "./AllowlistReview";
 import { fetchDraft, fetchLatestDraftId, removeCover, saveDraft, uploadCover, uploadLogo, type CreateApiOptions } from "./create-client";
 import { createStore, guestDispositionForOwner, persistGuestDraft, restoreGuestDraft, useCreateState, type CreateState, type GuestChoice, type GuestDisposition } from "./create-store";
 import { CreateView, DRAFT_NOT_LOADED } from "./CreateView";
-import { networkFeesOf, selfAddressOf } from "./create-screen-model";
+import { selfAddressOf } from "./create-screen-model";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { useAllowlistUpload } from "./use-allowlist-upload";
@@ -190,7 +190,7 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
     const controller = new AbortController();
     session.current = controller;
     const guest = createStore.get();
-    createStore.set({ ownerId: accountId, fees, publish, nowMs: Date.now(), selfAddress: selfAddressOf(account), networkFees: networkFeesOf(account) });
+    createStore.set({ ownerId: accountId, fees, publish, nowMs: Date.now(), selfAddress: selfAddressOf(account) });
     const unsavedDraft = guest.version === 0 && guest.draftId !== null && guest.phase !== "error";
     if ((guest.ownerId === null && guest.dirty && guest.draftId === null) || unsavedDraft) {
       const draftId = guest.draftId ?? crypto.randomUUID();

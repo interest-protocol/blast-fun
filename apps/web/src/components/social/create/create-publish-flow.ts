@@ -8,10 +8,11 @@ import { normalizeStructTag, toBase64 } from "@mysten/sui/utils";
 import { match } from "ts-pattern";
 import { z } from "zod";
 
+import { groupedExact } from "@blast/core/web/exact-amount.ts";
 import { presaleAbortMessage, presaleExecutionMessage } from "@blast/core/modules/presale/abort-messages.ts";
-import { CREATE_PUBLISH_BLOCKERS, savedPublishPackageSchema, type CreatePublishStep } from "@blast/core/web/contracts/create.ts";
+import { CREATE_PUBLISH_BLOCKERS, PRESALE_FEE_MIST, savedPublishPackageSchema, type CreatePublishStep } from "@blast/core/web/contracts/create.ts";
 import { readSponsoredBytes } from "#web/lib/sui-signing.ts";
-import { findPublishedCurrency, findTransaction, readPublishProgress, savedTransactionFields, sendPublishTransaction, type ConfirmedTransaction, type PublishSigner, type TransactionResult } from "#web/components/social/publish-transaction.ts";
+import { cannotRun, findPublishedCurrency, findTransaction, readPublishProgress, savedTransactionFields, sendPublishTransaction, type ConfirmedTransaction, type PublishSigner, type TransactionResult } from "#web/components/social/publish-transaction.ts";
 import { recordPublished, requestPublish, type CreateApiOptions } from "./create-client.ts";
 import { publishOffLine } from "./create-review-model.ts";
 import { isEmptyPublishCheckpoint, publishStorageKey } from "./create-publish-storage.ts";
@@ -126,8 +127,14 @@ async function confirmPublishStep(
   input.api.signal?.throwIfAborted();
   input.progress(stepLabel(step));
 
-  const saved = checkpoint.transactions[step];
+  let saved = checkpoint.transactions[step];
   const existing = saved ? await findTransaction(input.client, saved.digest) : null;
+  // The fee's coin was spent elsewhere before this step reached Sui: ask for a fresh plan instead of sending dead bytes again.
+  if (saved && !existing && await cannotRun(input.client, saved)) {
+    delete checkpoint.transactions[step];
+    savePublishProgress(input, checkpoint);
+    saved = undefined;
+  }
   const result = existing ?? (await signAndSubmit(input, checkpoint, step, saved, coin));
 
   return match(result)
@@ -211,31 +218,7 @@ async function prepareTransaction(
       throw new PublicError("The server returned an invalid publish plan.", { code: "invalid_response", requestId });
     })
     .with({ status: "refused" }, ({ code, error, requestId }) => {
-      const refuse = (message: string): never => {
-        throw new PublicError(message, { code, requestId, reason: error.reason });
-      };
-      const contract = presaleAbortMessage(error.contract_error) ?? presaleAbortMessage(error.move_abort);
-      if (contract) refuse(contract);
-      if (error.reason === "minimum_raise") {
-        const issue = z.object({ section: z.literal("raise"), path: z.literal("target"), message: z.string() })
-          .safeParse(Array.isArray(error.issues) ? error.issues[0] : undefined);
-        if (issue.success) refuse(issue.data.message);
-      }
-      if (code === "publish_unavailable") {
-        const reasons = CREATE_PUBLISH_BLOCKERS.filter((reason) => Array.isArray(error.reasons) && error.reasons.includes(reason));
-        refuse(publishOffLine(reasons, false));
-      }
-      if (code === "draft_published") refuse("This presale is already published. Return to Create to start a new one.");
-      if (code === "rate_limited" || code === "budget_exceeded") {
-        const message = error.reason === "daily_limit"
-          ? "You’ve reached the daily limit for Blast-paid network fees. Try again after 00:00 UTC."
-          : error.reason === "open_reservations"
-            ? "You have pending sponsored transactions. Wait a few minutes, then retry."
-            : "Blast-paid network fees are temporarily limited. Try again later.";
-        refuse(message);
-      }
-      if (code === "service_unavailable") refuse("Publishing is temporarily unavailable. Retry in a few minutes.");
-      return refuse("Publishing was refused.");
+      throw new PublicError(publishRefusal(code, error), { code, requestId, reason: error.reason });
     })
     .with({ status: "error" }, ({ requestId, code, httpStatus }) => {
       throw new PublicError("The publish plan couldn’t load.", { code: code ?? "invalid_response", httpStatus, requestId });
@@ -262,6 +245,38 @@ async function prepareTransaction(
   const bytes = readSponsoredBytes(planned.sponsorship.transaction_bytes, kind, input.creator);
   if (!bytes) throw new PublicError("The sponsor changed the publishing transaction. Nothing was signed.");
   return { bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes), reservationId: planned.sponsorship.reservation_id, presale_package: planned.presale_package };
+}
+
+/** The sentence for a publish the server refused: the contract's own reason first. */
+function publishRefusal(code: string, error: Readonly<Record<string, unknown>>): string {
+  const contract = presaleAbortMessage(error.contract_error) ?? presaleAbortMessage(error.move_abort);
+  if (contract) return contract;
+  if (error.reason === "minimum_raise") {
+    const issue = z.object({ section: z.literal("raise"), path: z.literal("target"), message: z.string() })
+      .safeParse(Array.isArray(error.issues) ? error.issues[0] : undefined);
+    if (issue.success) return issue.data.message;
+  }
+  switch (code) {
+    case "publish_unavailable":
+      return publishOffLine(CREATE_PUBLISH_BLOCKERS.filter((reason) => Array.isArray(error.reasons) && error.reasons.includes(reason)), false);
+    case "insufficient_balance":
+      return `Your wallet needs ${groupedExact({ n: PRESALE_FEE_MIST, scale: 9 }, 2)} SUI for the presale fee. Add SUI, then retry.`;
+    case "draft_published":
+      return "This presale is already published. Return to Create to start a new one.";
+    case "rate_limited":
+    case "budget_exceeded":
+      return sponsorLimit(error.reason);
+    case "service_unavailable":
+      return "Publishing is temporarily unavailable. Retry in a few minutes.";
+    default:
+      return "Publishing was refused.";
+  }
+}
+
+function sponsorLimit(reason: unknown): string {
+  if (reason === "daily_limit") return "You’ve reached the daily limit for Blast-paid network fees. Try again after 00:00 UTC.";
+  if (reason === "open_reservations") return "You have pending sponsored transactions. Wait a few minutes, then retry.";
+  return "Blast-paid network fees are temporarily limited. Try again later.";
 }
 
 function requireCreatedObject(

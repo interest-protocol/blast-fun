@@ -1,5 +1,5 @@
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
-import { TransactionError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
+import { ObjectError, TransactionError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
 import { z } from "zod";
@@ -133,6 +133,22 @@ export async function findTransaction(client: ClientWithCoreApi, digest: string)
     }
     throw error;
   }
+}
+
+/**
+ * Whether a saved transaction Sui has not seen can never run: another
+ * transaction moved a coin it spends (the creator's SUI, the sponsor's gas).
+ * Its own run would have moved everything it holds together, so an owned
+ * object still in place shows it did not run. Look the digest up first.
+ */
+export async function cannotRun(client: ClientWithCoreApi, saved: SavedTransaction): Promise<boolean> {
+  const { inputs, gasData } = TransactionDataBuilder.fromBytes(fromBase64(saved.bytes));
+  const held = [...inputs.flatMap((input) => input.Object?.ImmOrOwnedObject ?? input.Object?.Receiving ?? []), ...(gasData.payment ?? [])];
+  if (held.length < 2) return false;
+  const { objects } = await client.core.getObjects({ objectIds: held.map(({ objectId }) => objectId) });
+  const moved = objects.some((object, index) => object instanceof Error ? object instanceof ObjectError && object.reason === "notFound" : object.version !== String(held[index]!.version));
+  const inPlace = objects.some((object, index) => !(object instanceof Error) && object.owner.$kind === "AddressOwner" && object.version === String(held[index]!.version));
+  return moved && inPlace;
 }
 
 /** Anyone can register the currency. Only the creator’s own successful digest earns a toast. */

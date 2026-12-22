@@ -25,9 +25,8 @@
 }
 
 .shell[data-home] { --aside: 13.75rem; }
-/* Boards with a wider right column (the coin and sale pages draw 380px; Create 320px) name it on their page root. */
+/* Boards with a wider right column (the coin and sale pages draw 380px) name it on their page root. */
 .shell:has(:global([data-shell-aside="wide"])) { --aside: 23.75rem; }
-.shell:has(:global([data-shell-aside="medium"])) { --aside: 20rem; }
 
 /* Home with its right column folded fills the width beside the rail. */
 :global([data-aside="collapsed"]) .shell[data-home] { --lead: 0px; grid-template-columns: var(--rail-track) minmax(0, 1fr) 2.75rem var(--page-gutter); }

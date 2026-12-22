@@ -103,8 +103,6 @@ export type CreateState = Readonly<{
   quoteOpen: boolean;
   /** The step on screen (Token, Raise, Details, Review); the page keeps it in the URL hash. */
   step: CreateStep;
-  /** Who pays the publishing network fees: Blast for the account's Blast wallet, else the wallet itself; null before the account loads. */
-  networkFees: "blast" | "wallet" | null;
 }>;
 
 export const INITIAL_CREATE_STATE: CreateState = {
@@ -142,7 +140,6 @@ export const INITIAL_CREATE_STATE: CreateState = {
   raiseQuotePrice: null,
   quoteOpen: false,
   step: "token",
-  networkFees: null,
 };
 
 let state: CreateState = INITIAL_CREATE_STATE;
@@ -236,9 +233,9 @@ export const createStore = Object.freeze({
   },
   /** A completed launch stays on the profile; its form starts a separate draft, from its first step. */
   startNewDraft(): void {
-    const { ownerId, selfAddress, networkFees, fees, publish, quotes, suiPrice, cetusTiers, bluefinOptions } = state;
+    const { ownerId, selfAddress, fees, publish, quotes, suiPrice, cetusTiers, bluefinOptions } = state;
     createStore.reset({
-      ownerId, selfAddress, networkFees, fees, publish, quotes, suiPrice, cetusTiers, bluefinOptions,
+      ownerId, selfAddress, fees, publish, quotes, suiPrice, cetusTiers, bluefinOptions,
       phase: ownerId === null ? "visitor" : "ready",
       draftId: ownerId === null ? null : crypto.randomUUID(),
       nowMs: Date.now(),
@@ -295,31 +292,6 @@ function withAvailableVenue(current: CreateState, fresh = false): CreateDraft {
 }
 
 const getServer = () => INITIAL_CREATE_STATE;
-
-/**
- * Publishing, as the page (`CreateScreen`) wires it: the right column is a
- * separate route slot, so its Publish button reaches the page's action
- * through this registry. Null while no page can publish.
- */
-type PublishAction = (() => void) | null;
-let publishAction: PublishAction = null;
-const publishListeners = new Set<() => void>();
-export const createPublishAction = Object.freeze({
-  get: (): PublishAction => publishAction,
-  set(action: PublishAction): void {
-    if (publishAction === action) return;
-    publishAction = action;
-    for (const listener of publishListeners) listener();
-  },
-  subscribe(listener: () => void): () => void {
-    publishListeners.add(listener);
-    return () => publishListeners.delete(listener);
-  },
-});
-
-export function usePublishAction(): PublishAction {
-  return useSyncExternalStore(createPublishAction.subscribe, createPublishAction.get, () => null);
-}
 
 export function useCreateState(): CreateState {
   return useSyncExternalStore(createStore.subscribe, createStore.get, getServer);

@@ -523,7 +523,7 @@ test("Review's Publish starts on one press for a ready draft and stays blocked d
   dom.document.body.append(container);
   const root = createRoot(container);
   let publications = 0;
-  createStore.reset({ phase: "ready", draft: filledSample(), publish: { available: true }, step: "review", networkFees: "blast", bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 } });
+  createStore.reset({ phase: "ready", draft: filledSample(), publish: { available: true }, step: "review", bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 } });
   const render = () =>
     act(async () =>
       root.render(
@@ -543,10 +543,9 @@ test("Review's Publish starts on one press for a ready draft and stays blocked d
     );
   try {
     await render();
-    const button = () => container.querySelector<HTMLButtonElement>(".cr-publish-btn")!;
+    const button = () => [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Publish for 10 SUI"))!;
     assert.equal(container.querySelector('input[type="checkbox"]'), null, "no acknowledgement box");
     assert.equal(button().disabled, false);
-    assert.equal(container.querySelector(".cr-cost")?.textContent, "Publishing moves no coins and locks the sale’s terms. Blast pays the network fees.");
     await act(async () => button().click());
     assert.equal(publications, 1);
     createStore.set({ publishLocked: true, publishProgress: "2 of 4 · Register currency" });
@@ -801,14 +800,14 @@ test("the logo, cover and allowlist upload buttons gate the picker and preserve 
 });
 
 test("checklist fixes open the field's step, focus it and expose its error, including folded links", async () => {
-  const { Readiness } = await import("./CreatePreview");
+  const { Readiness } = await import("./Readiness");
   const { useCreateState, issuesOf } = await import("./create-store");
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
   const root = createRoot(container);
   function Draft() {
     const state = useCreateState();
-    // The checklist as Details' right column draws it, kept on screen while the fixes open other steps.
+    // The checklist as Details draws it, kept on screen while the fixes open other steps.
     return <SocialViewerProvider signedIn><CreateView state={state} onLogo={() => undefined} onList={() => undefined} onRetry={() => undefined} signIn={null} /><div data-test-readiness=""><Readiness issues={issuesOf(state)} state={state} /></div></SocialViewerProvider>;
   }
   const fix = (label: string) => container.querySelector<HTMLButtonElement>(`[data-test-readiness] button[aria-label="${label}"]`)!;
@@ -883,7 +882,7 @@ test("the step bar, Continue and Back open steps in place as history entries; th
     await act(async () => button("Back").click());
     assert.equal(current(), "Raise");
     assert.equal(dom.window.location.hash, "#raise");
-    await act(async () => button("Continue").click());
+    await act(async () => button("Continue to details").click());
     assert.equal(current(), "Details");
     // Back and Forward follow the history the steps added.
     dom.window.history.replaceState(null, "", "#token");
@@ -937,7 +936,7 @@ test("a recipient’s long SuiNS name resolves after Continue leaves the Raise s
     field.dispatchEvent(testEvent("input"));
   });
   assert.equal(field.value, name);
-  const next = [...container.querySelectorAll("button")].find((button) => button.textContent === "Continue")!;
+  const next = [...container.querySelectorAll("button")].find((button) => button.textContent === "Continue to details")!;
   await act(async () => next.click());
   assert.equal(createStore.get().step, "details");
   assert.equal(lookup.mock.calls.length, 1);

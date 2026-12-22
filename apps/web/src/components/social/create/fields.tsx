@@ -33,24 +33,6 @@ import { SUI_ADDRESS_PLACEHOLDER, SUI_NAME_LOOKUP_LABEL, useSuiAddressLookup } f
  * diagram.
  */
 
-export function MobilePreview({ children }: Readonly<{ children: ReactNode }>) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-
-  return <>
-    <DisclosureButton
-      aria-controls={id}
-      aria-expanded={open}
-      className={cx(createSlots.previewToggle)}
-      onClick={() => setOpen(!open)}
-      variant="ghost"
-    >Preview</DisclosureButton>
-    <div className={cx("cr-preview-body")} data-open={open || undefined} id={id}>
-      {children}
-    </div>
-  </>;
-}
-
 export function PhoneCoverGuide() {
   const { width, height, minWidth, minHeight } = COVER_GUIDE;
   return <div className={cx("cr-cover-guide")}>
@@ -375,7 +357,7 @@ export function FoldSection({ id, sectionId, title, value, fold, children }: Rea
     <section aria-labelledby={heading} className={cx("cr-fold cr-g")} data-sec={id} id={sectionId} tabIndex={-1}>
       <h2 className={cx("cr-fold-h")}>
         <DisclosureButton aria-controls={panel} aria-expanded={fold.open} className={cx(createSlots.foldRow)} onClick={fold.toggle} variant="ghost">
-          <span className={cx("cr-fold-label")}><span id={heading}>{title}</span> <span className={cx("cr-disclosure-note")}>· {value}</span></span>
+          <span className={cx("cr-fold-label")}><span id={heading}>{title}</span> <span className={cx("cr-disclosure-note")}><span className={cx("cr-fold-dot")}>· </span>{value}</span></span>
         </DisclosureButton>
       </h2>
       <Collapse id={panel} open={fold.open}>

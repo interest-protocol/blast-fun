@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { bcs } from "@mysten/sui/bcs";
 import { TransactionError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
-import { Transaction } from "@mysten/sui/transactions";
+import { Inputs, Transaction } from "@mysten/sui/transactions";
 import { deriveObjectID, fromBase64, toBase64 } from "@mysten/sui/utils";
 
 import { EMPTY_SALE_METADATA } from "@blast/core/modules/social/contracts/sales.ts";
@@ -20,6 +20,10 @@ const PRESALE_PACKAGE = {
 const SEALED_TREASURY_CAP = { object_id: address("ca"), version: "12", digest: "sealed-cap-digest" };
 const SHARED_CURRENCY_ID = deriveObjectID(address("c"), `0x2::coin_registry::CurrencyKey<${COIN_TYPE}>`, new Uint8Array([0]));
 const STEPS = ["publish_coin", "register_currency", "create_presale"];
+const OBJECT_DIGEST = "11111111111111111111111111111111";
+/** What the creation holds: the creator's coin that pays the presale fee, and the sponsor's gas coin. */
+const FEE_COIN = address("fee");
+const GAS_COIN = address("6a5");
 
 function fixture(context: TestContext) {
   const stored = new Map<string, string>();
@@ -40,6 +44,8 @@ function fixture(context: TestContext) {
   let registerDuringBuild = false;
   let registerDuringSubmit = false;
   let registryUnavailable = false;
+  let lostAt = 0;
+  const versions: Record<string, string> = { [FEE_COIN]: "7", [GAS_COIN]: "7" };
   const signed: number[] = [];
   function registerExternally(type = `0x2::coin_registry::Currency<${COIN_TYPE}>`, shared = true) {
     registryObject = {
@@ -126,7 +132,7 @@ function fixture(context: TestContext) {
   const client = {
     core: {
       async getObjects({ objectIds }: { objectIds: string[] }) {
-        assert.deepEqual(objectIds, [SHARED_CURRENCY_ID]);
+        if (objectIds[0] !== SHARED_CURRENCY_ID) return { objects: objectIds.map((objectId) => ({ objectId, version: versions[objectId], owner: { $kind: "AddressOwner", AddressOwner: CREATOR } })) };
         if (registryUnavailable) throw new Error("Registry unavailable");
         return { objects: registryObject ? [registryObject] : [] };
       },
@@ -144,6 +150,7 @@ function fixture(context: TestContext) {
   // The sponsor's execute: the step is the reservation id's last digit.
   const execute = async (url: string): Promise<Response> => {
     const step = Number(url.split("/").at(-2)?.slice(-1));
+    if (step === lostAt) { lostAt = 0; throw new Error("Network failure before execution"); }
     if (step === expiredAt) { expiredAt = 0; return Response.json({ error: { code: "reservation_expired" } }, { status: 410 }); }
     const saved = JSON.parse([...stored.values()][0]!) as { transactions: Record<string, { digest: string }> };
     const digest = saved.transactions[STEPS[step - 1]!]!.digest;
@@ -166,8 +173,10 @@ function fixture(context: TestContext) {
     transaction.setSender(CREATOR);
     transaction.pure.u8(STEPS.indexOf(String(body.step)) + 1);
     const step = STEPS.indexOf(String(body.step)) + 1;
+    const held = (objectId: string) => ({ objectId, version: versions[objectId]!, digest: OBJECT_DIGEST });
+    if (step === 3) transaction.object(Inputs.ObjectRef(held(FEE_COIN)));
     const kind = await originalBuild.call(transaction, { onlyTransactionKind: true });
-    const sponsoredBytes = bcs.TransactionData.serialize({ V1: { kind: bcs.TransactionKind.parse(kind), sender: CREATOR, gasData: { owner: address("5b"), price: "750", budget: "2000000", payment: [] }, expiration: { None: true } } }).toBytes();
+    const sponsoredBytes = bcs.TransactionData.serialize({ V1: { kind: bcs.TransactionKind.parse(kind), sender: CREATOR, gasData: { owner: address("5b"), price: "750", budget: "2000000", payment: step === 3 ? [held(GAS_COIN)] : [] }, expiration: { None: true } } }).toBytes();
     return Response.json({
       draft_id: "draft",
       version: 4,
@@ -220,6 +229,8 @@ function fixture(context: TestContext) {
       metadataAvailable = available;
     },
     expired: (step: number) => { expiredAt = step; },
+    lose: (step: number) => { lostAt = step; },
+    move: (...coins: string[]) => { for (const coin of coins) versions[coin] = "9"; },
     buildFail: (error: Error | undefined) => { buildError = error; },
     omitSponsor: () => { omitSponsorship = true; },
     changeBytes: () => {
@@ -501,6 +512,41 @@ test("a failed presale transaction retries only that step", async (context) => {
   flow.fail(0);
   assert.equal(await publishPresale(flow.input), address("5a1e"));
   assert.deepEqual(flow.executed, [1, 2, 3, 3]);
+});
+
+test("a signed step whose fee coin was spent elsewhere asks for a new plan", async (context) => {
+  const flow = fixture(context);
+  flow.lose(3);
+  await assert.rejects(publishPresale(flow.input), /could not confirm/);
+  flow.move(FEE_COIN);
+  assert.equal(await publishPresale(flow.input), address("5a1e"));
+  assert.deepEqual(flow.signed, [1, 2, 3, 3], "the dead transaction is signed again with the new coin");
+  assert.deepEqual(flow.executed, [1, 2, 3]);
+});
+
+test("a signed step that may still run is sent again, never paid twice", async (context) => {
+  // Nothing moved: it never ran. Everything moved: it may have run where this node cannot see it yet.
+  for (const moved of [[], [FEE_COIN, GAS_COIN]]) {
+    const flow = fixture(context);
+    flow.lose(3);
+    await assert.rejects(publishPresale(flow.input), /could not confirm/);
+    const saved = [...flow.stored.values()];
+    flow.move(...moved);
+    flow.lose(3);
+    await assert.rejects(publishPresale(flow.input), /could not confirm/);
+    assert.deepEqual([...flow.stored.values()], saved);
+    assert.equal(flow.requested.length, 3);
+    context.mock.restoreAll();
+  }
+});
+
+test("every step agrees to the presale fee, and a wallet short of it is told how much it needs", async (context) => {
+  const flow = fixture(context);
+  await publishPresale(flow.input);
+  assert.deepEqual(flow.requested.map((body) => body.presale_fee), ["10000000000", "10000000000", "10000000000"]);
+  flow.input.api.fetch = async () => Response.json({ error: { code: "insufficient_balance", reason: "presale_fee" } }, { status: 422 });
+  await assert.rejects(publishPresale(flow.input), /Your wallet needs 10 SUI for the presale fee\. Add SUI, then retry\./);
+  assert.equal(flow.stored.size, 0);
 });
 
 test("changed terms, corrupt storage and changed wallet bytes cannot broadcast", async (context) => {

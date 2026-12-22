@@ -8,6 +8,7 @@ import { splitShades } from "./create-colors.ts";
 import { quoteDisplaySymbol } from "./quote-coins";
 
 import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { FileField, SelectField, TextArea, TextField } from "#web/components/blast-ui/TextField.tsx";
 import { bluefinTierSupported } from "@blast/core/modules/social/create/bluefin-options.ts";
 import { cetusTiersForQuote } from "@blast/core/modules/social/create/cetus-options.ts";
@@ -24,9 +25,11 @@ import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
+import { paymentAmounts } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
+import { OverviewFigures } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
 import { VESTING_UNIT_LABEL } from "@blast/core/web/contracts/vesting.ts";
-import { fieldNumber, ppmPct, shortAddress, usd, utc } from "@blast/core/web/format.ts";
-import { CREATE_TAGLINE_MAX, CREATE_DECIMALS, CREATE_LIFT_HOURS, CREATE_LP_DAYS, CREATE_MAX_FEE_RECIPIENTS, CREATE_MAX_RECIPIENTS, CREATE_MAX_WALLETS, CREATE_START_MAX_AHEAD_MS, createMaxSupply, type CreateBuyerVesting, type CreateDraft, type CreateFeeRecipient, type CreateIssue, type CreateRecipient } from "@blast/core/web/contracts/create.ts";
+import { fieldNumber, NO_VALUE, ppmPct, shortAddress, usd, utc } from "@blast/core/web/format.ts";
+import { CREATE_TAGLINE_MAX, CREATE_DECIMALS, CREATE_LIFT_HOURS, CREATE_LP_DAYS, CREATE_MAX_FEE_RECIPIENTS, CREATE_MAX_RECIPIENTS, CREATE_MAX_WALLETS, CREATE_START_MAX_AHEAD_MS, PRESALE_FEE_MIST, createMaxSupply, type CreateBuyerVesting, type CreateDraft, type CreateFeeRecipient, type CreateIssue, type CreateRecipient } from "@blast/core/web/contracts/create.ts";
 import { allowlistFitsQuote, draftQuote, draftTerms, emptyFeeRecipient, emptyRecipient, liftSlots, pctText, sumBps, venueTiers } from "@blast/core/modules/social/create/model.ts";
 import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
@@ -36,7 +39,7 @@ import { allowlistForChecks, createStore, selectedRaiseQuoteUsd, type CreateStat
 import { DoneIcon, LockIcon, UploadIcon } from "./create-icons";
 import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "./cx";
-import { draftMoney, draftShort, draftTarget, quoteAffix } from "./create-money";
+import { draftMoney, draftShort, draftTarget, premiumText, quoteAffix } from "./create-money";
 import { AllocationStep, CoinMark, CrErr, CrField, CrIn, CrSeg, CrSwitch, FoldList, FoldSection, PhoneCoverGuide, SplitSummary, useFold, type Fold } from "./fields";
 import { COVER_GUIDE, coverHint, parseStartField, saleDayOptions, startFieldText, vestingUnitOptions, walletLabel, type FieldType } from "./create-field-model";
 import { QuoteMark } from "./QuoteMark";
@@ -44,6 +47,7 @@ import { availablePickerQuotes, quoteRowHelp, quoteUnavailableReason, venueAvail
 import { goToStep, review } from "./create-navigation";
 
 import { AllowlistCard, type AllowlistActions } from "./AllowlistCard";
+import { Readiness } from "./Readiness";
 
 const DAY = 86_400_000;
 const LIFT_LABELS: Readonly<Record<number, string>> = { 1: "Last hour", 6: "Last 6 hours", 24: "Last day" };
@@ -141,38 +145,19 @@ function Card({ id, title, aside, children, className, fold, value }: Readonly<{
       </FoldSection>
     );
   }
-  const heading = `cr-${id}-title`;
+  // The step bar already names it.
   return (
-    <section aria-labelledby={heading} className={cx("card cr-card cr-g", className)} data-sec={id} id={`cr-${id}`} tabIndex={-1}>
-      {aside ? (
-        <div className={cx("cr-card-head")}>
-          <h2 id={heading}>{title}</h2>
-          <span>{aside}</span>
-        </div>
-      ) : <h2 id={heading}>{title}</h2>}
+    <section aria-label={title} className={cx("card cr-card cr-g", className)} data-sec={id} id={`cr-${id}`} tabIndex={-1}>
       {children}
     </section>
   );
 }
 
-/**
- * A disclosure the page opens itself when it sends the creator to a field
- * inside (a fix) or the field shows an error; the creator can still fold it.
- */
-function useDisclosure(form: Form, inside: (path: string) => boolean, initial: boolean) {
-  const [choice, setChoice] = useState<Readonly<{ open: boolean | null; closedAt: number }>>({ open: null, closedAt: 0 });
-  const flash = form.state.flash;
-  const flashNonce = flash && inside(flash.path) ? flash.nonce : 0;
-  const erring = form.issues.some((issue) => inside(issue.path) && form.shown(issue.path) !== "");
-  const open = flashNonce > choice.closedAt || (choice.open ?? (initial || erring));
-  return { open, toggle: () => setChoice({ open: !open, closedAt: flashNonce }) };
-}
-
 /** A folded card's row: open while a field inside (named by its issue's section and path) shows an error or a fix lands in it. */
-function useCardFold(form: Form, inside: (section: string, path: string) => boolean): Fold {
+function useCardFold(form: Form, inside: (section: string, path: string) => boolean, initial = false): Fold {
   const flash = form.state.flash;
   const errors = form.issues.filter((issue) => inside(issue.section, issue.path) && form.shown(issue.path) !== "").map((issue) => issue.path).join(" ");
-  return useFold(errors, flash && inside(flash.section, flash.path) ? flash.nonce : 0);
+  return useFold(errors, flash && inside(flash.section, flash.path) ? flash.nonce : 0, initial);
 }
 
 const inBuyerVesting = (path: string) => path.startsWith("buyer_vesting");
@@ -193,7 +178,7 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
     if (file) onLogo(file);
   };
   const fileInput = useRef<HTMLInputElement>(null);
-  const advanced = useDisclosure(form, (path) => path === "decimals", false);
+  const advanced = useCardFold(form, (_section, path) => path === "decimals");
   const symbolOk = draft.symbol !== "" && !form.issues.some((issue) => issue.path === "symbol");
   return (
     <>
@@ -227,21 +212,16 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
           <CrSeg label="Supply after launch" onChange={(burnable) => edit({ burnable })} options={[[false, "Fixed"], [true, "Burn only"]]} value={draft.burnable} />
         </CrField>
       </div>
-      <div className={cx("cr-disclosure-group")}>
-        <DisclosureButton aria-controls={`${ids}-advanced`} aria-expanded={advanced.open} className={cx(createSlots.disclosure)} onClick={advanced.toggle}>
-          <span>Advanced <span className={cx("cr-disclosure-note")}>· {draft.decimals} decimals</span></span>
-        </DisclosureButton>
-        <Collapse id={`${ids}-advanced`} open={advanced.open}>
-          <div className={cx("cr-collapse-body")}>
-            <CrField error={<CrErr message={form.shown("decimals")} path="decimals" />} label="Decimals">
-              <CrSeg label="Coin decimals" onChange={(decimals) => edit({ decimals })} options={CREATE_DECIMALS.map((decimals) => [decimals, String(decimals)] as const)} value={draft.decimals} />
-            </CrField>
-          </div>
-        </Collapse>
-      </div>
     </Card>
+    <FoldList>
+      <Card fold={advanced} id="decimals" title="Advanced" value={`${draft.decimals} decimals`}>
+        <CrField error={<CrErr message={form.shown("decimals")} path="decimals" />} label="Decimals">
+          <CrSeg label="Coin decimals" onChange={(decimals) => edit({ decimals })} options={CREATE_DECIMALS.map((decimals) => [decimals, String(decimals)] as const)} value={draft.decimals} />
+        </CrField>
+      </Card>
+    </FoldList>
     <div className={cx("cr-actions cr-sticky-action")}>
-      <Button loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToStep("raise")} variant="primary">Continue to raise</Button>
+      <KitButton loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToStep("raise")} variant="primary">Continue to raise</KitButton>
     </div>
     </>
   );
@@ -338,27 +318,24 @@ function LinksField({ form }: Readonly<{ form: Form }>) {
   const ids = useId();
   const { draft } = form.state;
   const filled = [draft.site, draft.x_handle, draft.telegram, draft.docs_url, draft.audit_url].some((value) => value.trim());
-  const disclosure = useDisclosure(form, (path) => LINK_PATHS.has(path), filled);
+  const fold = useCardFold(form, (_section, path) => LINK_PATHS.has(path), filled);
   const link = (path: string, label: string, input: ReactNode, className?: string) => (
     <CrField className={className} error={<CrErr message={form.shown(path)} path={path} />} htmlFor={`${ids}-${path}`} label={label}>
       {input}
     </CrField>
   );
   return (
-    <div className={cx("cr-disclosure-group cr-g")} data-sec="links" id="cr-links" tabIndex={-1}>
-      <DisclosureButton aria-controls={`${ids}-links`} aria-expanded={disclosure.open} className={cx(createSlots.disclosure)} onClick={disclosure.toggle}>
-        <span>Links <span className={cx("cr-disclosure-note")}>· Optional</span></span>
-      </DisclosureButton>
-      <Collapse id={`${ids}-links`} open={disclosure.open}>
-        <div className={cx("cr-collapse-body cr-grid")}>
+    <FoldList>
+      <Card fold={fold} id="links" title="Links" value="Optional">
+        <div className={cx("cr-grid")}>
           {link("site", "Website", <Field size="lg" form={form} id={`${ids}-site`} label="Website" maxLength={120} path="site" placeholder="meridian.finance" type="text" />)}
           {link("x_handle", "X", <Field size="lg" form={form} id={`${ids}-x_handle`} label="X handle" maxLength={120} normalize={bareXHandle} path="x_handle" placeholder="handle" pre="@" type="text" />)}
           {link("telegram", "Telegram", <Field size="lg" form={form} id={`${ids}-telegram`} label="Telegram" maxLength={120} normalize={bareTelegram} path="telegram" placeholder="meridianfx" pre="t.me/" type="text" />)}
           {link("docs_url", "Docs", <Field size="lg" form={form} id={`${ids}-docs_url`} label="Docs" maxLength={120} path="docs_url" placeholder="docs.meridian.finance" type="text" />)}
           {link("audit_url", "Audit report", <Field size="lg" form={form} id={`${ids}-audit_url`} label="Audit report" maxLength={160} path="audit_url" placeholder="Link to the PDF or page" type="text" />, "cr-span")}
         </div>
-      </Collapse>
-    </div>
+      </Card>
+    </FoldList>
   );
 }
 
@@ -397,11 +374,12 @@ function DetailsStep({ form, onCover, onCoverRemove }: Readonly<{ form: Form; on
         </span>
         <CrErr message={form.shown("tagline")} path="tagline" />
       </div>
-      <LinksField form={form} />
     </section>
+    <LinksField form={form} />
+    <Readiness issues={form.issues} state={form.state} />
     <div className={cx("cr-actions cr-sticky-action")}>
-      <Button onClick={() => goToStep("raise")}>Back</Button>
-      <Button loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => review(form.issues)} variant="primary">Continue to review</Button>
+      <KitButton onClick={() => goToStep("raise")}>Back</KitButton>
+      <KitButton loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => review(form.issues)} variant="primary">Continue to review</KitButton>
     </div>
     </>
   );
@@ -446,6 +424,22 @@ function targetAffix(draft: CreateDraft): Readonly<{ pre: string } | { suf: Reac
 function poolFeeHelp(tiers: readonly (readonly [number, number])[]): string {
   if (tiers.length === 0) return "No supported pool fee is available for this raise coin.";
   return "What traders pay on each swap.";
+}
+
+/** What backers pay for the whole coin, what the pool opens at, and what the presale costs to create. A figure the draft can't make yet is a dash. */
+function RaiseOverview({ form }: Readonly<{ form: Form }>) {
+  const { draft, fees } = form.state;
+  const terms = draftTerms(draft, fees);
+  return (
+    <OverviewFigures
+      figures={[
+        ["Entry MCap", terms.price ? draftShort(draft, terms.price * draft.supply) : NO_VALUE],
+        ["Launch MCap", terms.price && terms.launch ? <>{draftShort(draft, terms.fdv)} <span className={cx("muted")}>{premiumText(terms.premium)}</span></> : NO_VALUE],
+        ["Presale fee", paymentAmounts(null, false).number(PRESALE_FEE_MIST)],
+      ]}
+      label="Presale overview"
+    />
+  );
 }
 
 function RaiseCard({ form }: Readonly<{ form: Form }>) {
@@ -647,10 +641,9 @@ function JoinCard({ form, onList, allowlistActions }: Readonly<{ form: Form; onL
   );
 }
 
-/** The launch figures: the presale price, the pool's opening price and premium, the value at launch, the liquidity. */
+/** What the pool opens with. The figures on top of the step state the market caps. */
 export function LaunchFacts({ draft, fees }: Readonly<{ draft: CreateDraft; fees: CreateState["fees"] }>) {
   const terms = draftTerms(draft, fees);
-  // The Summary states the prices and the value at launch; this card keeps only the pool's make-up.
   return (
     <dl className={cx("cr-kv")}>
       <div>
@@ -1035,7 +1028,7 @@ export function CreateForm({
     >
       {state.step === "token" ? <TokenStep form={form} onLogo={onLogo} /> : null}
       <AllocationStep active={showRaise} key={`${state.ownerId}:${state.draftId}`}>
-        {showRaise ? <RaiseCard form={form} /> : null}
+        {showRaise ? <><RaiseOverview form={form} /><RaiseCard form={form} /></> : null}
         <FoldList>
           {showRaise ? <>
             <RaiseAdvancedCard form={form} />
@@ -1047,6 +1040,12 @@ export function CreateForm({
           <RaiseSplitCard form={form} />
           <FeesCard form={form} />
         </FoldList>
+        {showRaise ? (
+          <div className={cx("cr-actions cr-sticky-action")}>
+            <KitButton onClick={() => goToStep("token")}>Back</KitButton>
+            <KitButton loading={state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToStep("details")} variant="primary">Continue to details</KitButton>
+          </div>
+        ) : null}
       </AllocationStep>
       {state.step === "details" ? <DetailsStep form={form} onCover={onCover} onCoverRemove={onCoverRemove} /> : null}
     </fieldset>
