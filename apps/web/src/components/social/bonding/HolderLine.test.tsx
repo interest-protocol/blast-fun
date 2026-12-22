@@ -12,6 +12,7 @@ const queries = `export { walletIdentityQuery, walletIdentityScope } from ${JSON
 export function portfolioPositionQuery(token, wallet, coin) {
   return { queryKey: ["blast", "me", "portfolio", "position", wallet, coin], queryFn: async () => {
     globalThis.reads += 1;
+    await globalThis.travel?.();
     if (globalThis.pnl instanceof Error) throw globalThis.pnl;
     const { indexed, owner, others = [], wallets, ...position } = globalThis.pnl;
     return { coin_type: coin, wallets: wallets ?? [{ address: owner ?? wallet, balance: indexed ?? position.balance }, ...others], ...position };
@@ -42,7 +43,7 @@ const { formatHolding } = await import("#web/components/blast-ui/blocks/coin/hol
 type PositionUnits = NonNullable<Parameters<typeof formatHolding>[1]>;
 
 const COIN = "0x2::nogas::NOGAS";
-const world = globalThis as unknown as { viewer: unknown; reads: number; pnl: unknown };
+const world = globalThis as unknown as { viewer: unknown; reads: number; pnl: unknown; travel?: () => Promise<void> };
 // TanStack hands a read's answer to React on a zero-delay timer, which a busy machine can run after `act` returns:
 // a line that waits on the position read is awaited, not asserted at once.
 const held = (basis: string | null = "1", extra: object = {}) =>
@@ -256,7 +257,11 @@ test("a phone coin page shows private PnL to current holders with the trade shee
   const secondCoin = `${RAIL_COIN.split("::")[0]}::curve::COIN`;
   const previousPnl = world.pnl;
   world.pnl = held();
-  t.after(() => { world.pnl = previousPnl; });
+  // A read answers in a later millisecond than it was asked in, as over a network: one that shares a deposit's counts as older than it.
+  world.travel = async () => {
+    for (const asked = Date.now(); Date.now() === asked;) await new Promise(setImmediate);
+  };
+  t.after(() => { world.pnl = previousPnl; delete world.travel; });
   world.viewer = { signedIn: true, callsign: "phone", getAccessToken: async () => "token" };
   world.reads = 0;
   let atoms = "0";
@@ -265,6 +270,7 @@ test("a phone coin page shows private PnL to current holders with the trade shee
     const { pathname, searchParams } = new URL(String(input), dom.window.location.origin);
     const other = await answer?.(searchParams.has("balance_coin"));
     if (other) return other;
+    await world.travel?.();
     assert.equal(pathname, "/api/social/me/wallet");
     if (searchParams.get("identity") === "1") return Response.json({ address, signer: "wallet", fee: "sponsored", as_of_ms: 1, coins: null });
     const coin = searchParams.get("balance_coin");
