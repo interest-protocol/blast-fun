@@ -2,6 +2,7 @@ import { z } from "zod";
 import { socialAddressSchema, socialCallsignSchema } from "./primitives.ts";
 
 import { socialAsOfSchema } from "@blast/core/modules/social/contracts/items.ts";
+import { profileLinksEditSchema, profileLinksSchema } from "./profile-links.ts";
 import { profileBioSchema } from "./profiles.ts";
 import type { PresaleReadonly } from "./presale-schemas.ts";
 import type {
@@ -45,7 +46,7 @@ import type {
  * Refusals (besides the kit's): a malformed callsign, `limit` or `cursor` is
  * `400 invalid_parameter`; an unknown callsign `404 not_found`; no readable
  * watermark `503 service_unavailable`. Edit: `422 invalid_display_name`,
- * `422 blocked_term` (`field: "display_name"`, `"callsign"` or `"bio"`),
+ * `422 blocked_term` (`field: "display_name"`, `"callsign"`, `"bio"` or `"links"`),
  * `422 invalid_callsign`, `422 callsign_reserved`, `409 callsign_taken`,
  * `400 invalid_request` (including a Mission Control callsign rename),
  * `413 body_too_large`, `422 invalid_image` (`reason`), `503
@@ -175,6 +176,7 @@ export const socialProfileEditSchema = z.strictObject({
   display_name: nullableProfileText,
   cover_url: nullableProfileText.optional().meta({ description: "Public cover when requested with ?include_cover=1. Null means no cover." }),
   bio: profileBioSchema.optional().meta({ description: "Present when set and requested with ?include_bio=1." }),
+  links: profileLinksSchema.optional().meta({ description: "Handles by service. Present when any is set and requested with ?include_links=1." }),
   picture: z.enum(PROFILE_PICTURE_CHOICES),
   avatar_url: nullableProfileText,
   source_avatar_url: nullableProfileText,
@@ -192,12 +194,13 @@ export type SocialProfileEdit = Readonly<z.infer<typeof socialProfileEditSchema>
 export const socialProfileEditRequestSchema = z.strictObject({
   display_name: z.string().min(1).refine((text) => [...text].length <= 200).meta({ maxLength: 200 }).optional(),
   bio: z.union([profileBioSchema, z.literal("")]).optional(),
+  links: profileLinksEditSchema.optional(),
   cover: z.literal("none").optional(),
   picture: z.enum(["source", "none"]).optional(),
   callsign: z.string().optional(),
 }).meta({
   title: "Social profile edit request",
-  description: "PUT /api/social/me/profile: display_name, bio (empty clears it), picture, cover (none clears it), and callsign (new social accounts only). Callsigns are unique across current and previous social identities, Mission Control and reserved names.",
+  description: "PUT /api/social/me/profile: display_name, bio (empty clears it), links (a handle by service; empty clears one, and one left out keeps its own), picture, cover (none clears it), and callsign (new social accounts only). Callsigns are unique across current and previous social identities, Mission Control and reserved names.",
 });
 
 export type SocialProfileEditRequest = Readonly<z.infer<typeof socialProfileEditRequestSchema>>;

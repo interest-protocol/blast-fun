@@ -1,6 +1,7 @@
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { SocialConfig } from "@blast/core/modules/social/contracts/config.ts";
 import type { AsOf } from "@blast/core/modules/social/contracts/items.ts";
+import type { ProfileLinks } from "@blast/core/modules/social/contracts/profile-links.ts";
 import type { SocialProfile, SocialProfileItemsPage } from "@blast/core/modules/social/contracts/profiles.ts";
 import { nextItemCursor, readAsOf, toItems } from "@blast/server/modules/social/items/index.ts";
 import { personEntriesOf, type EntryCursor } from "@blast/server/modules/social/read-model/index.ts";
@@ -11,7 +12,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
  * server-rendered `/crew/<callsign>` page so all three answer the same. Every
  * read takes one database (the replica in production) and touches public
  * relations only: `social_account_callsigns` and `social_account_identities`
- * for the identity, `social_accounts` for the bio and visibility flags, and
+ * for the identity, `social_accounts` for the bio, links and visibility flags, and
  * the read model's person selection for the items. No portfolio relation is read.
  */
 
@@ -20,6 +21,7 @@ type ProfileRow = Readonly<{
   callsign: string;
   display_name: string | null;
   bio: string | null;
+  links: ProfileLinks | null;
   profile_cover_url: string | null;
   avatar_url: string | null;
   x_handle: string | null;
@@ -34,7 +36,7 @@ type ProfileRow = Readonly<{
  * (0059: a unique-index lookup per branch), then the identity by account id,
  * so no branch computes every account's callsign (UI-07's flag on T-018).
  */
-const PROFILE_SQL = `SELECT i.account_id::text AS account_id, i.callsign, i.display_name, a.bio, a.profile_cover_url, i.avatar_url, i.x_handle,
+const PROFILE_SQL = `SELECT i.account_id::text AS account_id, i.callsign, i.display_name, a.bio, a.links, a.profile_cover_url, i.avatar_url, i.x_handle,
     i.verified, a.privacy = 'private' AS private, a.portfolio_public AND a.privacy = 'public' AS portfolio_public
   FROM social_account_callsigns c
   JOIN social_accounts a ON a.account_id = c.account_id
@@ -95,7 +97,7 @@ function asOfOrUnavailable(asOf: AsOf | null): AsOf {
  * `private` is the account's own setting; whether an item names the account
  * stays the read model's decision.
  */
-export async function readProfile(db: ReadableDatabase, callsign: string, includeBio = false, includeCover = false): Promise<SocialProfile | null> {
+export async function readProfile(db: ReadableDatabase, callsign: string, includeBio = false, includeCover = false, includeLinks = false): Promise<SocialProfile | null> {
   const [row, asOf] = await Promise.all([profileRow(db, callsign), readAsOf(db)]);
   if (!row) return null;
   return {
@@ -103,6 +105,7 @@ export async function readProfile(db: ReadableDatabase, callsign: string, includ
     display_name: row.display_name,
     ...(includeCover ? { cover_url: row.profile_cover_url } : {}),
     ...(includeBio && row.bio !== null ? { bio: row.bio } : {}),
+    ...(includeLinks && row.links !== null ? { links: row.links } : {}),
     avatar_url: row.avatar_url,
     x_handle: row.x_handle,
     verified: row.verified === true,
