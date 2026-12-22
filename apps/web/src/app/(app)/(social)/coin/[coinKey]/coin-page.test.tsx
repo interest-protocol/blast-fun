@@ -45,6 +45,7 @@ const shareImageCache = import.meta.resolve("#web/modules/launchpad-coin/share-i
 const shareRate = import.meta.resolve("#web/modules/launchpad-coin/share-rate.ts");
 const SALE_TYPE = `0x${"12".repeat(32)}::sale::SALE`;
 // In the coin catalog, with no pool Blast tracks.
+const OUTSIDE_TYPE = `0x${"34".repeat(32)}::outside::OUTSIDE`;
 const UNTRACKED_TYPE = "0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG";
 const SALE_ID = `0x${"24".repeat(32)}`;
 const UNAVAILABLE_SALE_ID = `0x${"42".repeat(32)}`;
@@ -90,6 +91,7 @@ registerHooks({
               if (coinType === ${JSON.stringify(COIN_FIXTURE.coinType)}) return { kind: "launch", coinType, launchId: ${JSON.stringify(COIN_FIXTURE.launchId)} };
               if (coinType === ${JSON.stringify(SALE_TYPE)}) return { kind: "presale", coinType, presaleId: ${JSON.stringify(SALE_ID)} };
               if (coinType === ${JSON.stringify(SUI_COIN_TYPE)}) return { kind: "generic", coinType, name: "Sui", symbol: "SUI" };
+              if (coinType === ${JSON.stringify(OUTSIDE_TYPE)}) return { kind: "generic", coinType, name: "Outside", symbol: "OUT", iconUrl: "https://example.com/outside.png" };
               if (coinType === ${JSON.stringify(UNTRACKED_TYPE)}) return { kind: "generic", coinType, name: "sudeng", symbol: "HIPPO" };
               return { kind: "not-found", coinType };
             },
@@ -330,6 +332,14 @@ test("a known coin without a tracked market says it has no chart yet and offers 
     if (previous === undefined) delete process.env.BLAST_TRADING_ENABLED;
     else process.env.BLAST_TRADING_ENABLED = previous;
   }
+});
+
+test("a coin outside the catalog keeps its own picture and offers no Buy", async () => {
+  const markup = renderToStaticMarkup(await CoinPage(params(encodeURIComponent(OUTSIDE_TYPE))));
+  const dom = JSDOM.fragment(markup);
+  assert.match(dom.querySelector("[data-coin-identity] img")?.getAttribute("src") ?? "", /outside\.png/);
+  assert.match(dom.querySelector("[data-empty-state]")?.textContent ?? "", /^No price or chart yet/);
+  assert.equal(dom.querySelector('button[aria-label^="Buy"]'), null);
 });
 
 test("a short coin type opens an ordinary coin and an unknown type returns 404", async () => {
