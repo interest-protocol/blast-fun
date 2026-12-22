@@ -19,9 +19,10 @@ import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  barChanges, chartBarFit, dollarBars, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, barReader, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
+import { barReader, dollarBars } from "./candle-bars.ts";
 import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
@@ -609,9 +610,8 @@ function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], 
     if (memeDecimals === null || barsHigh === Number.NEGATIVE_INFINITY) return [];
     const scale = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
     const format = (value: number) => marketCap ? marketCapLabel(value) : `${dollar ? "$" : ""}${value.toFixed(precision)}`;
-    return keyLevels.flatMap(({ id, price, history, note }) => {
-      const days = history && scale.usd ? dollarBars(barReader(memeDecimals, quoteDecimals)(history), Number(quoteUsd), coins) : [];
-      let value = days.length ? Math.max(...days.map((day) => day.high)) : Number(scale.price(price));
+    return keyLevels.flatMap(({ id, price, usd, note }) => {
+      let value = usd && scale.usd && coins ? usd * 10 ** memeDecimals * coins : Number(scale.price(price));
       // A daily read can be minutes behind the candles on screen; a higher candle since is the new high.
       if (id === "ath") value = Math.max(value, barsHigh);
       const label = note ? `${KEY_LEVEL_LABELS[id]} · ${note}` : KEY_LEVEL_LABELS[id];

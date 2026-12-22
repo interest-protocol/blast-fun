@@ -402,7 +402,7 @@ function CoinHeaderFacts({ view, streamed, graduated, price, tradeId }: Readonly
   const market = useHomeCoinMarket(graduated && !view.pool ? null : coinType, streamed);
   const holders = usePageHolders(view, streamed);
   const facts = marketFacts(market, holders, poolFacts(view), null);
-  return <CoinHeaderFactRow facts={facts} coinType={coinType} price={price} high={market.recordedHigh} tradeId={tradeId} />;
+  return <CoinHeaderFactRow facts={facts} coinType={coinType} quoteDecimals={view.quoteDecimals} price={price} high={market.recordedHigh} tradeId={tradeId} />;
 }
 
 /** The one holder count this page shows and grades: the newest of the live frame, Home's read and the page's own. */

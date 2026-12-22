@@ -1,0 +1,148 @@
+import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
+import type { ChartCandle } from "#web/components/launchpad/chart/chart-model.ts";
+import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
+import { poolPrices } from "../candle-data.ts";
+
+/** One KLineCharts bar: a bucket's start (ms), its prices in the shown unit, its quote volume and, when its trades had a dollar price, its `tradedRate` and their count. */
+export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number; rate?: number; trades?: number }>;
+
+function displayBucket(start: number, source: CandleInterval, interval?: CandleInterval) {
+  return interval && interval !== source ? candleBucketStart(interval, start) : start;
+}
+
+/** Bars in the quote coin. Stream updates retain closed candles by reference. Never share converted
+ * values across intervals. Old pages can be collected immediately. */
+export function barReader(memeDecimals: number | null, quoteDecimals: number | null, interval?: CandleInterval) {
+  const cache = new WeakMap<ChartCandle, Bar>();
+  const { price } = poolPrices(memeDecimals, quoteDecimals);
+  function convert(candle: ChartCandle, source: CandleInterval) {
+    const saved = cache.get(candle);
+    if (saved) return saved;
+    const volume = Number(shiftDecimal(candle.volumeQuote.toString(), -(quoteDecimals ?? 0)));
+    const rate = tradedRate(candle.volumeUsd, volume);
+    const bar = {
+      // Merge consecutive buckets in source order. Curve precedes venue in the migration bucket.
+      timestamp: displayBucket(candle.bucketStart, source, interval),
+      open: Number(price(candle.open)),
+      high: Number(price(candle.high)),
+      low: Number(price(candle.low)),
+      close: Number(price(candle.close)),
+      volume,
+      ...(rate && { rate, trades: candle.trades }),
+    };
+    cache.set(candle, bar);
+    return bar;
+  }
+  return (sources: readonly DrawnSeries[]) => combineBars(sources, convert, price);
+}
+
+function combineBars(sources: readonly DrawnSeries[], convert: (candle: ChartCandle, source: CandleInterval) => Bar, price: (value: string) => string) {
+  const byStart = new Map<number, Bar>();
+  for (const { page, carriedClose } of sources) {
+    const first = page.candles[0]?.bucketStart ?? Infinity;
+    if (carriedClose && carriedClose.timestampMs < first) {
+      const close = Number(price(carriedClose.price));
+      const bar = { timestamp: carriedClose.timestampMs, open: close, high: close, low: close, close, volume: 0 };
+      const held = byStart.get(bar.timestamp);
+      byStart.set(bar.timestamp, held ? joinBars(held, bar) : bar);
+    }
+  }
+  for (const { page } of sources) for (const candle of page.candles) {
+    const bar = convert(candle, page.interval);
+    const held = byStart.get(bar.timestamp);
+    byStart.set(bar.timestamp, held ? joinBars(held, bar) : bar);
+  }
+  return [...byStart.values()].sort((a, b) => a.timestamp - b.timestamp);
+}
+
+export function flatBar(timestamp: number, close: number): Bar {
+  return { timestamp, open: close, high: close, low: close, close, volume: 0 };
+}
+
+export function joinBars(earlier: Bar, later: Bar): Bar {
+  const volume = earlier.volume + later.volume;
+  const rate = earlier.rate && later.rate ? (earlier.rate * earlier.volume + later.rate * later.volume) / volume : earlier.rate ?? later.rate;
+  return {
+    timestamp: earlier.timestamp,
+    open: earlier.open,
+    high: Math.max(earlier.high, later.high),
+    low: Math.min(earlier.low, later.low),
+    close: later.close,
+    volume,
+    ...(rate && { rate, trades: (earlier.trades ?? 0) + (later.trades ?? 0) }),
+  };
+}
+
+/** USD per whole quote coin as a candle traded: its dollar volume over its quote volume. Undefined when no trade had a dollar price. */
+function tradedRate(volumeUsd: string | null | undefined, volume: number): number | undefined {
+  return volumeUsd && volume ? Number(volumeUsd) / volume || undefined : undefined;
+}
+
+/** A bar whose rate is under this share of its neighbours' missed the dollars of some trades. A smaller gap can be a real move. */
+const WHOLE = .9;
+
+/**
+ * Each bar's own USD per quote coin. The dollars of a trade can be missing, which makes its bar's rate too low, so a bar
+ * of several trades well under both its neighbours is left out, as is one beside a bar without any dollars and well under
+ * either. Those, and bars without trades, hold the last rate known, so a closed bar keeps its value while the quote coin
+ * ticks; bars before the first take the first. Empty when none is known.
+ */
+function barRates(bars: readonly Bar[]): readonly number[] {
+  const traded = bars.flatMap(({ volume, rate, trades }, index) => volume > 0 ? [{ index, rate, trades }] : []);
+  const priced = traded.flatMap(({ index, rate, trades }, place) => rate ? [{ index, rate, trades, place }] : []);
+  const rates = new Map<number, number>();
+  priced.forEach(({ index, rate, trades, place }, at) => {
+    const before = priced[at - 1];
+    const after = priced[at + 1];
+    const underBefore = before !== undefined && rate < before.rate * WHOLE;
+    const underAfter = after !== undefined && rate < after.rate * WHOLE;
+    const besideUnpriced = place > (before?.place ?? -1) + 1 || (after !== undefined && after.place > place + 1);
+    const short = besideUnpriced ? underBefore || underAfter : underBefore && underAfter;
+    if (trades === 1 || !short) rates.set(index, rate);
+  });
+  let held = rates.values().next().value;
+  return held === undefined ? [] : bars.map((_, index) => held = rates.get(index) ?? held!);
+}
+
+/** Bars in the quote coin at what one quote coin was `worth` during each. */
+function barsAt(bars: readonly Bar[], worth: readonly number[]): readonly Bar[] {
+  const drawn: Bar[] = [];
+  for (const [index, bar] of bars.entries()) {
+    const { timestamp, volume } = bar;
+    const own = worth[index]!;
+    const value = bar.close * own;
+    if (volume === 0) {
+      drawn.push(flatBar(timestamp, value));
+      continue;
+    }
+    // A carried open is no trade of this bar. A high or low that only the open reached is worth what the open is.
+    const carried = index > 0 && bar.open === bars[index - 1]!.close ? drawn[index - 1]!.close : null;
+    const priced = (price: number) => carried !== null && price === bar.open ? carried : price * own;
+    const open = priced(bar.open);
+    // Rates divided out of volumes differ in their last digits. That is not a move.
+    const close = Math.abs(value - open) < open * 1e-9 ? open : value;
+    drawn.push({ timestamp, open, high: Math.max(priced(bar.high), open, close), low: Math.min(priced(bar.low), open, close), close, volume });
+  }
+  return drawn;
+}
+
+/**
+ * Bars in the quote coin, drawn in dollars. Each uses the quote coin's price of its own time, so an old bar keeps the
+ * value it traded at and a day the quote coin moved shows in the coin's dollar price.
+ *
+ * `now` is what one quote coin is worth on this scale today: its USD price, times `coins` when the scale is a market
+ * cap. The last bar that traded and those after it use it, so the chart ends on the page's own figure. A bar that
+ * opened at the last close opens at that close's dollar value, so its colour is the dollar move.
+ */
+export function dollarBars(bars: readonly Bar[], now: number, coins: number | null): readonly Bar[] {
+  const rates = barRates(bars);
+  const last = bars.findLastIndex((bar) => bar.volume > 0);
+  return barsAt(bars, bars.map((_, index) => coins && rates.length && index < last ? rates[index]! * coins : now));
+}
+
+/** The highest the bars reached in dollars, each at its own time's price. Null when none has a dollar price. */
+export function dollarHigh(bars: readonly Bar[]): number | null {
+  const rates = barRates(bars);
+  return rates.length ? Math.max(...barsAt(bars, rates).map((bar) => bar.high)) : null;
+}

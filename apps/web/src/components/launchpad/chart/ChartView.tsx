@@ -730,6 +730,7 @@ function useKeyLevels(view: ChartViewControls) {
   const coin = useContext(ChartCoin);
   const allTimeHigh = useContext(AllTimeHigh);
   const ath = allTimeHigh?.price ?? null;
+  const athUsd = allTimeHigh?.usd ?? null;
   // Strings, not the context's object, so a page render that leaves them unchanged redraws no line.
   const graduationLevel = useContext(GraduationLevel);
   const graduation = graduationLevel?.price ?? null;
@@ -744,10 +745,10 @@ function useKeyLevels(view: ChartViewControls) {
     .map(id => ({ id, label: KEY_LEVEL_LABELS[id], hint: KEY_LEVEL_HINTS[id], ...switches[id] }));
   const [athOn, graduationOn, entryOn] = [switches.ath.on, switches.graduation.on, switches.entry.on];
   const shown = useMemo(() => [
-    athOn && allTimeHigh !== null && { id: "ath" as const, ...allTimeHigh },
+    athOn && ath !== null && { id: "ath" as const, price: ath, usd: athUsd },
     graduationOn && graduation !== null && { id: "graduation" as const, price: graduation, note: graduationNote(graduationTarget) },
     entryOn && entry !== null && { id: "entry" as const, price: entry },
-  ].filter(level => level !== false), [allTimeHigh, graduation, graduationTarget, entry, athOn, graduationOn, entryOn]);
+  ].filter(level => level !== false), [ath, athUsd, graduation, graduationTarget, entry, athOn, graduationOn, entryOn]);
   return { lines, shown, switches };
 }
 

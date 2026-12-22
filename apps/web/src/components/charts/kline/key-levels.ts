@@ -1,5 +1,4 @@
 import { createContext } from "react";
-import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import type { KeyLevelId } from "#web/components/blast-ui/blocks/coin/overlay-choices.ts";
 import { compareExact, divideExact, exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/lib/exact-amount.ts";
 
@@ -7,10 +6,10 @@ export { KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, type KeyLevelId } fro
 
 /**
  * Horizontal reference prices on the coin chart. Each `price` is in quote atoms per coin atom, the unit candle
- * prices arrive in, so the chart scales it to price or market cap exactly as it scales the candles. The high also
- * carries the daily `history` it is from: in dollars it can fall on another day, as the quote coin moves too.
+ * prices arrive in, so the chart scales it to price or market cap exactly as it scales the candles. `usd`, in dollars
+ * per coin atom, is what a past price was worth then; without it a dollar chart uses the quote coin's price now.
  */
-export type KeyLevel = Readonly<{ id: KeyLevelId; price: string; history?: readonly DrawnSeries[]; note?: string }>;
+export type KeyLevel = Readonly<{ id: KeyLevelId; price: string; usd?: number | null; note?: string }>;
 
 /** The reference lines the chart draws, already resolved from their sources and the viewer's switches. */
 export const KeyLevels = createContext<readonly KeyLevel[]>([]);

@@ -712,7 +712,7 @@ function SaleChartCard({ market, symbol, move, activity, showCurrency, children,
 /** The coin page's header facts on a graduated presale's desktop header: Liquidity, the day's volume, Holders and ATH. */
 function SaleHeaderFacts({ content, market, price }: Readonly<{ content: TerminalContent; market: HomeCoinMarket | null; price: string | null }>) {
   if (!content.facts) return null;
-  return <CoinHeaderFactRow facts={content.facts} coinType={market?.coin_type ?? null} price={price} high={content.recordedHigh} tradeId={content.tradeId} />;
+  return <CoinHeaderFactRow facts={content.facts} coinType={market?.coin_type ?? null} quoteDecimals={market?.quote.decimals ?? null} price={price} high={content.recordedHigh} tradeId={content.tradeId} />;
 }
 
 function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, coinHeader, facts }: Readonly<{

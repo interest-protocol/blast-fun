@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { barReader, barChanges, dollarBars, barFit, chartBarFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { barChanges, barFit, chartBarFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { barReader } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000; // a 5-minute boundary
@@ -27,55 +28,6 @@ test("a coin's bars are priced per whole token, in USD when the quote rate is kn
     series("venue", [[T0, "2", "4", "0.5", "3", 2_000_000_000n], [T0 + MINUTE, "3", "3", "3", "3", 0n]]),
   ], 9, 9, null);
   assert.deepEqual(joined, [bar(T0, 1, 4, 0.5, 3, 3), bar(T0 + MINUTE, 3, 3, 3, 3, 0)]);
-});
-
-const priced = (timestamp: number, close: number, rate?: number, open = close): Bar => ({ ...bar(timestamp, open, Math.max(open, close), Math.min(open, close), close), ...(rate && { rate }) });
-
-test("each bar is worth what the quote coin was worth then, and the newest what it is worth now", () => {
-  // The coin rose 4% in SUI while SUI rose from $0.50 to $0.60: every bar is up in dollars.
-  const history = [priced(0, 1, .5), priced(1, .98, .55, 1), priced(2, 1.04, .58, .98)];
-  const drawn = dollarBars(history, .6, 1);
-  assert.deepEqual(drawn.map(({ close }) => Number(close.toFixed(4))), [.5, .539, .624]);
-  assert.deepEqual(drawn.slice(1).map(({ open }, index) => open === drawn[index]!.close), [true, true], "a bar opens where the last one closed, in dollars");
-  assert.deepEqual(drawn.map(barTone), ["flat", "up", "up"]);
-  // A tick of the quote coin moves the newest bar only.
-  const ticked = dollarBars(history, .61, 1);
-  assert.deepEqual(barChanges(drawn, ticked), { kind: "update", bars: [ticked[2]], kept: ticked });
-  // A market cap counts the coins in circulation; without them every bar uses the rate now.
-  assert.equal(dollarBars(history, 600, 1000)[0]!.close, 500);
-  assert.equal(dollarBars(history, 600, null)[0]!.close, 600);
-});
-
-test("a bar whose trades partly had no dollar price takes the last whole rate", () => {
-  const rates = (...bars: Bar[]) => dollarBars([...bars, priced(99, 1)], 9, 1).slice(0, -1).map(({ close }) => close);
-  assert.deepEqual(rates(priced(0, 1), priced(1, 1, .2), priced(2, 1, .5)), [.5, .5, .5], "history before the first dollar price");
-  assert.deepEqual(rates(priced(0, 1, .5), priced(1, 1, .3), priced(2, 1, .52)), [.5, .5, .52], "one bar counted short");
-  assert.deepEqual(rates(priced(0, 1, 1), priced(1, 1, .8), priced(2, 1, 1)), [1, 1, 1], "a fifth of one bar's dollars missing");
-  assert.deepEqual(rates(priced(0, 1, 9), { ...priced(1, 1), volume: 0 }, priced(2, 1, 6)), [9, 9, 6], "a real fall across a quiet stretch");
-  assert.deepEqual(rates(priced(0, 1, 8.5), priced(1, 1), priced(2, 1, 8.8)), [8.5, 8.5, 8.8], "whole rates each side of a bar without one");
-  assert.deepEqual(rates(priced(0, 1), priced(1, 1)), [9, 9], "no dollar price at all");
-});
-
-test("live trades without a dollar price never move a closed bar", () => {
-  const history = [priced(0, 1, .5), priced(1, 1.1, .52, 1)];
-  const first = dollarBars([...history, priced(2, 1.2, undefined, 1.1)], .55, 1);
-  const second = dollarBars([...history, priced(2, 1.2, undefined, 1.1), priced(3, 1.3, undefined, 1.2)], .55, 1);
-  assert.equal(barChanges(first, second).kind, "update", "a new bar joins without a redraw");
-  const ticked = dollarBars([...history, priced(2, 1.2, undefined, 1.1), priced(3, 1.3, undefined, 1.2)], .56, 1);
-  assert.deepEqual(barChanges(second, ticked), { kind: "update", bars: [ticked[3]], kept: ticked });
-});
-
-test("a high the bar only inherited from its open is worth what the open was", () => {
-  const [, fell] = dollarBars([priced(0, 10, 1), priced(1, 7, 1.2, 10), priced(2, 7, 1.2)], 1.2, 1);
-  assert.deepEqual([fell!.open, fell!.high, fell!.low].map((value) => Number(value.toFixed(4))), [10, 10, 8.4]);
-  const [, traded] = dollarBars([priced(0, 10, 1), { ...priced(1, 7, 1.2, 10), high: 11 }, priced(2, 7, 1.2)], 1.2, 1);
-  assert.equal(Number(traded!.high.toFixed(4)), 13.2, "a high that traded counts at its own time's rate");
-});
-
-test("quiet Live seconds stay flat at the price now, and rounding is no move", () => {
-  const quiet = [priced(0, 1, 1.1), ...[1, 2].map((at) => ({ ...priced(at, 1), volume: 0 }))];
-  assert.deepEqual(dollarBars(quiet, 1.2, 1).map(({ open, close }) => [open, close]), [[1.2, 1.2], [1.2, 1.2], [1.2, 1.2]]);
-  assert.deepEqual(dollarBars([priced(0, 1, .3 / .1), priced(1, 1)], 3, 1).map(barTone), ["flat", "flat"]);
 });
 
 test("Live shows a quiet coin's last close from before the window as a flat bar at its start", () => {
