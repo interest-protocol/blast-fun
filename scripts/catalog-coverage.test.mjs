@@ -44,3 +44,20 @@ test('a variant may move into the example\'s client sibling', () => {
   assert.deepEqual(catalogIssues(fixture, before, after, path => path.endsWith('.client.tsx') ? client : src), []);
   assert.match(catalogIssues(fixture, before, after, () => src)[0], /Frame state=open/);
 });
+
+test('a story may stop borrowing a variant its own component still shows, never the last example of it', () => {
+  const story = fixture.replace('Badge', 'Card');
+  const own = 'import { Badge } from "./Badge.tsx"; ' + example;
+  const before = 'import { Badge } from "./Badge.tsx"; export default [{id:"card", render:()=><Card><Badge tone="up"/></Card>}]';
+  const after = 'export default [{id:"card", render:()=><Card/>}]';
+  const issues = (from, examples) => catalogIssues(story, from, after, path => path === fixture ? examples : src);
+  assert.deepEqual(issues(before, own), []);
+  assert.deepEqual(issues(before.replace('./Badge.tsx', '#web/components/blast-ui/kit/Badge.tsx'), own), []);
+  assert.match(issues(before, '')[0], /Badge tone=up/);
+  // A renamed import is still the same component, and a namesake is not.
+  const renamed = before.replace('{ Badge }', '{ Badge as Pill }').replace('<Badge', '<Pill');
+  assert.deepEqual(issues(renamed, own), []);
+  assert.match(issues(renamed, own.replace('./Badge.tsx', './Other.tsx').replaceAll('Badge }', 'Pill }').replace('<Badge', '<Pill'))[0], /Pill tone=up/);
+  // The component's own examples cannot vouch for a variant they just dropped.
+  assert.match(catalogIssues(fixture, own, own.replace('tone="up"', ''), path => path === fixture ? own.replace('tone="up"', '') : '')[0], /Badge tone=up/);
+});

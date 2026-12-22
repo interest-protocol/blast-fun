@@ -58,6 +58,32 @@ test("a delayed empty creator read preserves every other section in place", asyn
   assert.deepEqual(sections().map(el => el.id), pending.slice(0, -1).map(el => el.id));
 });
 
+test("no section says 0 after its read failed: each row says it was not checked, and the top line never says nothing", async () => {
+  const line = () => document.querySelector('[aria-live="polite"]')!.textContent!;
+  const badge = (id: string) => document.querySelector(`#claims-${id} summary`)!.textContent!;
+  const retry = () => undefined;
+  const earnings = { status: "ready", earnings: [], vestings: [], error: "", retry, more: false, loadingMore: false, refreshing: false, refreshFailed: false, loadMore: retry } as const;
+  const failed = { ...earnings, status: "error", error: "Try again" } as const;
+  const noCaps = { creatorAccount: { status: "ready", commitment: null }, creatorWallet: { status: "ready", address: null } } as const;
+  const lostCaps = { ...noCaps, creatorAccount: { status: "failed", retry } } as const;
+
+  await render({ ...noCaps, launchWallets: [], creatorEarnings: earnings });
+  assert.match(line(), /Nothing to claim right now/);
+  assert.match(badge("presale"), /0 to claim$/);
+
+  await render({ ...lostCaps, launchWallets: [], holdings: null, holdingsFailed: true, creatorEarnings: failed });
+  assert.match(line(), /Some claims haven’t been checked/);
+  for (const id of ["presale", "earnings", "caps"]) assert.match(badge(id), /Not checked$/, id);
+
+  // One failed read among answers of zero is enough, a refresh that failed or a page not read yet included.
+  for (const partly of [failed, { ...earnings, refreshFailed: true }, { ...earnings, more: true }]) {
+    await render({ ...noCaps, launchWallets: [], creatorEarnings: partly });
+    assert.doesNotMatch(line(), /Nothing to claim/);
+    assert.match(badge("presale"), /0 to claim$/);
+    assert.match(badge("earnings"), /Not checked$/);
+  }
+});
+
 test("Claims leaves vesting schedules to the Vesting page: one place for them, not two (Jose, 2026-12-18)", async () => {
   const html = text(await render({}));
   assert.doesNotMatch(html, /Vesting schedules|Schedules paying you/);

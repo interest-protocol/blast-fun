@@ -35,6 +35,7 @@ export function SendExample() {
         aria-label="Amount presets"
         onPick={setShare}
         options={shares}
+        surface="toolbar"
         value={share}
       />
       <FieldInput

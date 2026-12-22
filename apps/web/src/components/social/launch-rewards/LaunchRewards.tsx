@@ -3,7 +3,7 @@
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { CreatorCapRow } from "#web/components/blast-ui/blocks/profile/CreatorCaps.tsx";
-import { ClaimsSection, ClaimsTallyProvider, useClaimsPartsTotal, useClaimsReport, useHasClaimsTally } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
+import { claimCount, ClaimsSection, type ClaimCount, ClaimsTallyProvider, useClaimsPartsTotal, useClaimsReport, useHasClaimsTally } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
 import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { watchClaimSettlement } from "#web/components/social/claim/claim-settlement.ts";
@@ -252,21 +252,26 @@ const LISTS = {
 } as const;
 
 /** A section's one empty state, once every linked wallet's read has answered with no rows. */
-function ListEmpty({ list, rows }: Readonly<{ list: "fees"; rows: number | undefined }>) {
+function ListEmpty({ list, rows }: Readonly<{ list: "fees"; rows: ClaimCount }>) {
   if (rows !== 0) return null;
   const { title } = LISTS[list].empty;
   return <EmptyState compact icon={<BoltIcon />} title={title} />;
 }
 
 /** Reports a wallet's list to its section: rows read (for the one empty state) and, for fees, ledgers to claim now. */
-function ReportList({ part, address, rows, ready }: Readonly<{ part: "fees"; address: string; rows: number | undefined; ready?: number | undefined }>) {
+function ReportList({ part, address, rows, ready }: Readonly<{ part: "fees"; address: string; rows: number | undefined; ready: ClaimCount }>) {
   useClaimsReport(`${part}-rows:${address}`, rows);
   return <ReportReady address={address} ready={ready} />;
 }
 
-function ReportReady({ address, ready }: Readonly<{ address: string; ready: number | undefined }>) {
+function ReportReady({ address, ready }: Readonly<{ address: string; ready: ClaimCount }>) {
   useClaimsReport(`fees:${address}`, ready);
   return null;
+}
+
+/** Whether every page of a list has been read. */
+function isComplete<Row>(pages: WalletPages<Row>): boolean {
+  return pages.status === "ready" && !pages.failed && pages.next === null;
 }
 
 function listRows<Row>(pages: WalletPages<Row>): number | undefined {
@@ -316,7 +321,8 @@ function WalletFees({
     refresh();
   }, [answered]);
   useEffect(() => settling ? watchClaimSettlement(refresh) : undefined, [settling]);
-  const ready = fees.state.status === "loading" ? undefined : fees.state.rows.reduce((sum, row) => sum + claimableLedgers(claiming, row), 0);
+  const found = fees.state.rows.reduce((sum, row) => sum + claimableLedgers(claiming, row), 0);
+  const ready = fees.state.status === "loading" ? undefined : claimCount(found, isComplete(fees.state));
   return (
     <>
       <ReportList part="fees" address={address} rows={listRows(fees.state)} ready={ready} />
@@ -442,7 +448,7 @@ function CreatorRights({ reads, claims }: Readonly<{ reads: ReturnType<typeof us
   // Only every read answering empty means there is nothing to claim.
   if (rows.length === 0 && failure === null && !pending && !more) return null;
   return (
-    <ClaimsSection id="caps" title={LISTS.rights.title} ready={rows.length === 0 && pending ? undefined : rows.length}>
+    <ClaimsSection id="caps" title={LISTS.rights.title} ready={rows.length === 0 && pending ? undefined : claimCount(rows.length, failure === null && moreFailure === null && !more)}>
       <p className={styles.note}>{LISTS.rights.note}</p>
       {rows.map((row) => <CreatorRight key={row.launchId} row={row} claims={claims} wallet={reads.address} />)}
       {rows.length === 0 && failure === null && pending ? <CreatorRightsSkeleton label={LISTS.rights.loading} /> : null}

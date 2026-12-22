@@ -104,10 +104,12 @@ test("before migration a launch has only its curve's ledger; the eye masks every
 test("empty is said only after a read that answered empty; a failed read offers a retry, never empty", async (t) => {
   const empty = await mount("empty", t);
   assert.match(empty, /No launch fees yet/);
+  assert.match(empty, /^Launch fees0 to claim/);
   const down = await mount("down", t);
   // The error says why, then how to recover.
   assert.match(down, /Launch fees could not loadNothing changed: blast-infra could not answer \(unavailable\)\. Try again in a moment\./);
   assert.doesNotMatch(down, /No launch fees yet/);
+  assert.match(down, /^Launch feesNot checked/, "a failed read is not a zero");
 });
 
 test("while the reader's wallets are unknown the fees list is pending, shaped like their rows, and nothing is read", async (t) => {
@@ -127,6 +129,7 @@ test("with several wallets each row names its wallet in one section; empty is ne
   const partial = await mount("empty", t, { addresses: [WALLET, WALLET.replace(/a1$/, "a2")] });
   assert.match(partial, /Launch fees could not load/);
   assert.doesNotMatch(partial, /No launch fees yet/);
+  assert.match(partial, /^Launch feesNot checked/);
 });
 
 test("nothing is read for a reader who is not signed in", async (t) => {

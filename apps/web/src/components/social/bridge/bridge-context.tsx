@@ -1,6 +1,8 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
+
+import { MAYAN_BRIDGE_OUT_DEV_ORIGIN } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 
@@ -12,8 +14,15 @@ export function BridgeProvider({ enabled, reverseEnabled = false, children }: Re
   return <BridgeContext value={enabled}><BridgeOutContext value={reverseEnabled}>{children}</BridgeOutContext></BridgeContext>;
 }
 
-export function useBridgeOutEnabled(): boolean {
-  return useContext(BridgeOutContext);
+const subscribeOrigin = () => () => undefined;
+const noReverse = () => false;
+const devOrigin = () => window.location.origin === MAYAN_BRIDGE_OUT_DEV_ORIGIN;
+
+/** Whether Bridge can turn around and send from Sui, so the card and its loading form agree on the arrow. */
+export function useBridgeReverse(reverseEnabled?: boolean): boolean {
+  const dev = useSyncExternalStore(subscribeOrigin, devOrigin, noReverse);
+  const configured = useContext(BridgeOutContext);
+  return (configured && dev) || reverseEnabled === true;
 }
 
 /**

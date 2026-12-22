@@ -115,7 +115,7 @@
 .summary::-webkit-details-marker { display:none; }
 details[open] > .summary > .disclosureIcon { transform:rotate(180deg); }
 /* A quiet line among text: flush with it, no fill, a 44px target on every pointer. */
-.button.summary[data-ui-disclosure="inline"] { --control-height:2.75rem; --control-pad-start:0; --control-pad-end:0; display:flex; inline-size:fit-content; max-inline-size:100%; justify-content:flex-start; background:transparent; font-weight:500; }
+.button.summary[data-ui-disclosure="inline"][data-ui-variant="ghost"]:not([data-ui-icon]) { --control-height:2.75rem; --control-pad-start:0; --control-pad-end:0; display:flex; inline-size:fit-content; max-inline-size:100%; justify-content:flex-start; background:transparent; font-weight:500; }
 .button.summary[data-ui-disclosure="inline"] > .disclosureLabel { flex:0 1 auto; }
 
 .button:is(:disabled,[aria-disabled="true"]) { cursor:not-allowed; transform:none !important; }
@@ -165,7 +165,7 @@ details[open] > .summary > .disclosureIcon { transform:rotate(180deg); }
   display:flex; align-items:center; gap:0.5rem; min-width:0; background:var(--control-field,var(--field)); box-shadow:var(--control-field-edge);
 }
 .fieldGroup[data-ui-size] { min-height:var(--control-height); }
-/* Swap amount panels keep their label and balance inside the same field. */
+/* A tall field keeps its label inside the same edge. */
 .fieldGroup[data-ui-field-variant="amount"] {
   --control-radius:1rem;
   flex-direction:column; align-items:stretch;

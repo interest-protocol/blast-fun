@@ -59,6 +59,7 @@ Jose decided these. Change one only with a new word from Jose, and replace the r
 | A funded presale that ended is a coin: same row, same figures | 2026-11-28 |
 | A coin page looks the same for everyone. The creator's tools are one panel at the bottom | 2026-11-28 |
 | Quick amounts are 25%, 50%, 75% and Max of what you pay with | 2026-12-11 |
+| A trade form is open: no box around what you pay or what you get ([below](#trade-ticket-composition)) | 2026-12-22 |
 | The pink helmet means launched on Blast, the check means verified, the bolt means buy | 2026-12-09 |
 | The coin chart shows people, not wallet types | 2026-11-25 |
 | Each wallet concept has one glyph, one name and one hue ([below](#one-concept-one-icon-one-name)) | 2026-12-18 |
@@ -268,7 +269,9 @@ display type remains for identity and prominent product figures. Use tonal
 groups for quick-trade holdings and keep each holding’s amounts, PnL and actions
 adjacent. Align PnL labels, amounts and percentages in consistent columns with
 tabular numerals; use shared primary Buy and secondary Sell buttons. Default
-field boundaries must reach 3:1 against their adjoining surfaces before focus.
+field boundaries must reach 3:1 against their adjoining surfaces before focus. An open
+amount has none by design: its label and figure mark it, and its line draws at rest
+under increased contrast.
 Contrast, disabled/busy behavior, keyboard focus and
 financial precision take precedence over surface effects. Increased contrast
 strengthens control boundaries independently of reduced motion/transparency.
@@ -594,6 +597,14 @@ Keep distinct prices at their exact levels and explain each cohort's
 sample in the guide. Never infer a live connection from a cached trade.
 
 ### Trade ticket composition
+
+What you pay and what you get have no box, fill or edge. Space and the flip arrow part
+them, and a 1px line shows under the figure while it is typed. Quick amounts are words at
+the end of the dollar line, with a fill on the picked one only. Each setting is one line:
+its name, then its choices. Use `AmountField`, `AmountOutput`, `FlipButton` and
+`<Presets surface="toolbar">`, or `TradePanel` on the coin page. An address stays in a
+`FieldBox`. The sides read "You pay" (or "You sell") and "You get", the last quick amount
+is "Max", and every form ends in the kit's 48px button with `--rd-m` corners.
 
 Keep the position summary, amount entry and quote/action as distinct groups.
 Labels use quiet 12px regular text; token balances use 13px medium, holding

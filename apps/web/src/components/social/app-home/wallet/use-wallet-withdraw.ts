@@ -232,12 +232,6 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
     step: "form",
     mark: coinMark(coin),
     available: form.available,
-    onMax: () => {
-      if (busy) return;
-      setAmount(presetText(coin, max, 100));
-      setPreset(100);
-      setFailure(null);
-    },
     amount,
     onAmount: (text) => {
       if (busy) return;

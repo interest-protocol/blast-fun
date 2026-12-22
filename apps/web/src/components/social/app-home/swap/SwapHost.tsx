@@ -386,6 +386,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
   const shownAmount = controls.successful ? "" : field.typed;
   const view: SwapDialogView = {
     title: swapTitle(pair, picking?.side ?? null),
+    payLabel: kind === "sell" ? "You sell" : "You pay",
     price,
     picker: picking === null ? null : pickerView({ ...pairFor(picking.side), side: picking.side, query: picking.query, recent, held, markets, trending, trendingFeedback: state.trendingFeedback, results: searchResults, hidden: amountsHidden }),
     pay: payView(pair, controls, shownAmount, amountsHidden),

@@ -110,7 +110,7 @@ test("an unheld trending coin opens its trade without a balance", async (t) => {
   assert.match(document.body.textContent, new RegExp(`0\u00a0${sale.symbol}`));
   await click("Trade");
   const trade = document.querySelector('[role="dialog"]')!;
-  assert.match(trade.textContent ?? "", new RegExp(`PayBalance 0\u00a0${sale.symbol}.*ReceiveBalance [\\d,.]+\u00a0USDC`));
+  assert.match(trade.textContent ?? "", new RegExp(`You payBalance 0\u00a0${sale.symbol}.*You getBalance [\\d,.]+\u00a0USDC`));
   assert.match(trade.querySelector('[data-coin-pick="in"]')?.textContent ?? "", new RegExp(sale.symbol));
   assert.match(trade.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /USDC/);
 });

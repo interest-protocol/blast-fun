@@ -35,5 +35,6 @@
   .phead h1 { font-size: 2rem; line-height: 2.25rem; }
 }
 
-/* Under a back bar the title loses its top padding, at every width (oa41 `.backbar + .phead`). */
-:global([data-back-bar]) + .phead { min-height: 0; padding-top: 0; }
+/* Under a back bar the title loses its top padding, at every width, also when it opens the screen that follows the bar. */
+:global([data-back-bar]) + .phead,
+:global([data-back-bar]) + * > .phead:first-child { min-height: 0; padding-top: 0; }

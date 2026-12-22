@@ -1,6 +1,5 @@
 "use client";
 
-import toolbar from "./Toolbar.module.css";
 import clsx from "clsx";
 import { useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode } from "react";
 
@@ -109,11 +108,13 @@ export function FieldBoxIcon({ htmlFor, children }: Readonly<{ htmlFor: string; 
 export type FieldBoxInputProps = Omit<ComponentPropsWithRef<"input">, "size" | "style"> & {
   /** Layout or the place's board class (e.g. the search field's input); the box still gives it its look. */
   className?: string;
+  /** An open amount: no box, one line under the figure while it is typed. */
+  line?: boolean;
 };
 
 /** The input inside a `FieldBox`; the box gives it its look. Name it with `aria-label` or a `FieldGroup` label. */
-export function FieldBoxInput(props: FieldBoxInputProps) {
-  return <input {...props} type={props.type ?? "text"} />;
+export function FieldBoxInput({ line = false, className, ...props }: FieldBoxInputProps) {
+  return <input {...props} className={clsx(line && styles.line, className) || undefined} type={props.type ?? "text"} />;
 }
 
 export type FieldGroupProps = {
@@ -181,7 +182,7 @@ export type AmountFieldProps = Omit<
 };
 
 /**
- * The big amount panel of swap and send (`.k-amt`): label and balance on top,
+ * The big amount of swap, bridge and send (`.k-amt`), open on its form: label and balance on top,
  * the typed amount with its coin, and the dollar value under it.
  */
 export function AmountField({
@@ -199,7 +200,7 @@ export function AmountField({
   ...props
 }: AmountFieldProps) {
   return (
-    <div className={clsx("k-amt", size === "m" && "m", className)}>
+    <div className={clsx("k-amt", styles.amount, size === "m" && "m", className)}>
       <div className="k-amt-top">
         <label htmlFor={id}>{label}</label>
         {top}
@@ -210,6 +211,7 @@ export function AmountField({
           autoComplete={autoComplete}
           id={id}
           inputMode={inputMode}
+          line
           placeholder={placeholder}
           type={type}
         />
@@ -248,7 +250,7 @@ export function AmountOutput({ label, top, value, zero = false, trailing, sub, s
   const [rowRef, wrapped] = useHeldWrap(fit === true, value);
   const amount = <output className={clsx(styles.out, fit && styles.fitted)} data-zero={zero || undefined}>{value}</output>;
   return (
-    <div aria-live="polite" className={clsx("k-amt", size === "m" && "m", className)}>
+    <div aria-live="polite" className={clsx("k-amt", styles.amount, size === "m" && "m", className)}>
       <div className="k-amt-top">
         <span>{label}</span>
         {top}
@@ -275,6 +277,7 @@ type AccessibleName = { "aria-label": string } | { "aria-labelledby": string };
 
 export type PresetsProps<V extends string> = AccessibleName & {
   options: readonly PresetOption<V>[];
+  /** `toolbar`: plain words at the end of a form's line, a fill only on the picked one. */
   surface?: "toolbar";
   /** The preset matching the typed amount, if any. */
   value?: V;
@@ -303,7 +306,7 @@ export function Presets<V extends string>({
   return (
     <div
       {...props}
-      className={clsx("k-presets", styles.presets, className)}
+      className={clsx("k-presets", styles.presets, surface === "toolbar" && styles.open, className)}
       data-n={options.length}
       role="group"
     >
@@ -312,7 +315,7 @@ export function Presets<V extends string>({
           aria-disabled={disabled || option.off || undefined}
           aria-label={option["aria-label"]}
           aria-pressed={option.value === value}
-          className={clsx("k-preset", num && "num", surface === "toolbar" && toolbar.filter)}
+          className={clsx("k-preset", num && "num")}
           disabled={surface === "toolbar" && (disabled || option.off)}
           key={option.value}
           onClick={() => { if (!disabled && !option.off) onPick(option.value); }}

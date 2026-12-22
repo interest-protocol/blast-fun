@@ -117,6 +117,8 @@ export type SegProps<V extends string> = SegLook &
     hotkey?: Readonly<{ key: string; placement?: "above" | "below" }>;
     "aria-keyshortcuts"?: string;
     disabled?: boolean;
+    /** Words at the end of a form's line, a fill under the picked one only, as `Presets` draws them with `surface="toolbar"`. */
+    plain?: boolean;
   };
 
 /**
@@ -134,6 +136,7 @@ export function Seg<V extends string>({
   fit,
   float,
   tight,
+  plain,
   inGlass,
   className,
   ...props
@@ -147,7 +150,7 @@ export function Seg<V extends string>({
   return (
     <RadioGroup
       {...props}
-      className={segClasses({ size, fit, float, tight, inGlass, className })}
+      className={segClasses({ size, fit, float, tight, inGlass, className: clsx(plain && styles.plain, className) })}
       data-i={index}
       data-n={items.length}
       onValueChange={(next) => { if (!items.some((item) => item.value === next && item.disabled)) select(next as V); }}

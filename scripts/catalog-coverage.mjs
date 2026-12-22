@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import ts from 'typescript';
 import { exportedArray, literalProperty, unwrap } from '../apps/web/scripts/catalog-source.mjs';
 
@@ -93,14 +94,46 @@ function exampleUsage(source) {
   return { tags, values };
 }
 
+// What a local name stands for: its module (`#web/…` or relative) and the name that module exports.
+function importOf(file, source, name) {
+  for (const statement of source.statements.filter(ts.isImportDeclaration)) {
+    const bindings = statement.importClause?.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    const item = bindings.elements.find(element => element.name.text === name);
+    if (!item) continue;
+    const from = statement.moduleSpecifier.text;
+    const path = from.startsWith('#web/') ? 'apps/web/src/' + from.slice('#web/'.length) : posix.join(posix.dirname(file), from);
+    return { path, name: (item.propertyName ?? item.name).text };
+  }
+  return null;
+}
+
+// Whether the component a story borrowed still shows this variant in its own examples, whatever either file calls it.
+function shownByItsOwn(file, source, pair, read) {
+  const [tag, variant] = pair.split(/ (.*)/s);
+  const borrowed = importOf(file, source, tag);
+  if (!borrowed) return false;
+  return ['.example.tsx', '.example.client.tsx'].some(suffix => {
+    const path = borrowed.path.replace(/\.tsx$/, suffix);
+    const own = parse(path, read(path));
+    return [...exampleUsage(own).values].some(value => {
+      const [ownTag, ownVariant] = value.split(/ (.*)/s);
+      const shown = ownVariant === variant && importOf(path, own, ownTag);
+      return shown && shown.path === borrowed.path && shown.name === borrowed.name;
+    });
+  });
+}
+
 // A state may move between an example file and its `.client` sibling; both together are the coverage.
-function removedStates(previous, current, sibling) {
+// A borrowed component's variant may leave a story while that component's own examples still draw it.
+function removedStates(file, previous, current, read) {
+  const sibling = read(siblingOf(file));
   const ids = exampleIds(current);
   const issues = [...exampleIds(previous)].filter(id => !ids.has(id)).map(id =>
     'Restore removed catalog state ' + id + ' or migrate its coverage explicitly.');
   const currentUsage = exampleUsage(sibling ? parse('sibling.tsx', current.getFullText() + '\n' + sibling) : current);
   for (const pair of exampleUsage(previous).values) {
-    if (!currentUsage.values.has(pair)) {
+    if (!currentUsage.values.has(pair) && !shownByItsOwn(file, previous, pair, read)) {
       issues.push('Restore removed catalog variant ' + pair + '.');
     }
   }
@@ -113,7 +146,7 @@ const siblingOf = file => file.endsWith('.example.client.tsx') ? file.replace(/\
 // A component removed from the catalog takes its examples with it; while it exists they stay.
 function exampleIssues(file, previous, current, after, read) {
   if (!after && !read(file.replace(EXAMPLE, '.tsx'))) return [];
-  return removedStates(previous, current, read(siblingOf(file)));
+  return removedStates(file, previous, current, read);
 }
 
 export function catalogIssues(file, before, after, read) {

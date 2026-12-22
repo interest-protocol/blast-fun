@@ -87,7 +87,7 @@ export function CoinTradeCardExample({ story }: Readonly<{ story: Story }>) {
           <TradePanel kind="pay" label={side === "buy" ? "You pay" : "You sell"} labelFor="story-amount"
             balance={<PayBalance story={story} setup={setup} />}
             value={amount}
-            amount={<TextField id="story-amount" value={amount} placeholder="0" inputMode="decimal" autoComplete="off" aria-invalid={story === "over"} {...decimalFieldProps(setAmount)} />}
+            amount={<TextField line id="story-amount" value={amount} placeholder="0" inputMode="decimal" autoComplete="off" aria-invalid={story === "over"} {...decimalFieldProps(setAmount)} />}
             coin={setup.payFixed ? <TradeCoin coin={setup.pay} /> : <Picker coin={setup.pay} />}
             usd={filled ? "$1.00" : null}
             presets={<Presets surface="toolbar" aria-label="Amount presets" options={PRESETS} onPick={() => undefined} />} />

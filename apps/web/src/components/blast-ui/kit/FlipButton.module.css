@@ -1,0 +1,20 @@
+/* The arrow stands alone in the space between two open amounts. */
+[data-blast-ui] .row.row { display: grid; place-items: center; block-size: 3.75rem; }
+[data-blast-ui] .flip.flip.flip {
+  position: relative;
+  inset: auto;
+  translate: none;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border: 0;
+  border-radius: var(--rd-m);
+  background: var(--board-tint-8);
+}
+/* The tap area stays 44 px. */
+.flip::after { content: ""; position: absolute; inset: -0.25rem; }
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] .flip.flip.flip:not([aria-disabled="true"]):hover { background: var(--board-tint-12); }
+}
+@media (max-width: 760px) {
+  [data-blast-ui] .row.row { block-size: 3rem; }
+}

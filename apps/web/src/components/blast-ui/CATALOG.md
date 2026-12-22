@@ -295,6 +295,7 @@ The one Blast 404, for every route that can miss: the root layout's catch-all, t
 | `return-phone` | Phone return to Launches | phone |
 | `return-profile` | Connections to profile | both |
 | `return-title` | Above a page title | both |
+| `return-title-screen` | Above a screen that starts with its title | both |
 
 ### PageHeader
 
@@ -2615,6 +2616,7 @@ One Claims section: a collapsed row that says what is inside before it opens.
 | `claims-summary-ready` | Ready to claim, then collapsed sections | both |
 | `claims-summary-pending` | Checking, before the reads answer | both |
 | `claims-summary-none` | Nothing to claim | both |
+| `claims-summary-unknown` | Nothing found, but a read failed | both |
 | `claims-queued` | Waiting for delivery | both |
 | `claims-delivery` | Automatic and failed deliveries | both |
 | `claims-folded` | Collapsed section with nothing to claim | both |
