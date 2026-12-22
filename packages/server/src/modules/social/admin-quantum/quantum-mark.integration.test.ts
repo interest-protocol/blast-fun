@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
+import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
+import { resolveCoinType } from "@blast/server/modules/launchpad-coin/resolve.ts";
 import { postQuantumCoinSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
@@ -44,6 +46,8 @@ test("the admin website marks an outside coin quantum, takes it back, and never 
 
     assert.deepEqual([(await mark(OUTSIDE, true, "Jose: QCAT")).body.changed, (await mark(OUTSIDE, true, "again")).body.changed], [true, false]);
     assert.deepEqual(await atoms(), [DIGEST, DIGEST]);
+    const page = await resolveCoinType(OUTSIDE, autocommitReader(replica, "social", { label: "quantum-page" }), async () => ({ name: "QCAT", symbol: "QCAT", iconUrl: null }));
+    assert.deepEqual(page, { kind: "generic", coinType: OUTSIDE, name: "QCAT", symbol: "QCAT", postQuantum: DIGEST }, "the coin's own page has the mark");
     const listed = await (await route(new Request("https://backend.test/api/admin/quantum-mark"))).json() as { coins: { marked_at_ms: number }[]; truncated: boolean };
     assert.deepEqual({ ...listed, coins: listed.coins.map((row) => ({ ...row, marked_at_ms: null })) }, {
       coins: [{ target: OUTSIDE, publish_digest: DIGEST, marked_by: "admin-console", marked_at_ms: null, note: "Jose: QCAT" }], truncated: false,
