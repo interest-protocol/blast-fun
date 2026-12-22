@@ -861,7 +861,8 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   const container = document.createElement("div");
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
-  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} legacy={false} />)));
+  // No mark from the page's own read: Home's answer has to bring it.
+  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} postQuantum={undefined} chart={null} trade={null} legacy={false} />)));
   const overview = () => container.querySelector('[aria-label="Market overview"]')?.textContent ?? "";
   const labels = [...container.querySelectorAll('[aria-label="Market overview"] dt')].map(cell => cell.textContent);
   assert.deepEqual(labels, ["24h volume", "FDV", "DEX"], "no temporary second row for untracked pools");
