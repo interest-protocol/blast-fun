@@ -473,7 +473,10 @@ test("phone: the portfolio button looks the same on Home and off it, with its fi
     const read = (tape: string) => page.locator(`header[data-tape="${tape}"] .mp.num`).evaluateAll((buttons) => buttons.map((button) => {
       const style = getComputedStyle(button), box = button.getBoundingClientRect();
       const mark = button.querySelector("svg")?.getBoundingClientRect();
-      const cut = [...button.querySelectorAll(".mp-v, .mp-d")].some((part) => part.scrollWidth > Math.ceil(part.getBoundingClientRect().width));
+      const cut = [...button.querySelectorAll(".mp-v, .mp-d")].some((part) => {
+        const shown = part.getBoundingClientRect().width;
+        return shown === 0 || part.scrollWidth > Math.ceil(shown);
+      });
       return {
         text: button.textContent, cut,
         look: { fill: style.backgroundColor, shadow: style.boxShadow, height: box.height, right: box.right, chevron: [mark?.x, mark?.width] },
