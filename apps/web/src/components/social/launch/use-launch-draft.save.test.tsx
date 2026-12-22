@@ -35,7 +35,7 @@ function launching(change: Partial<LaunchState> = {}): LaunchState {
 const funded = (change: Partial<LaunchState> = {}) => {
   const base = launching(change);
   const key = walletCoinBalanceQuery(base.selfAddress!, CREATE_SUI_QUOTE_TYPE, async () => null).queryKey;
-  getQueryClient().setQueryData(key, { atoms: 200_000_000_000n, asOfMs: 1 });
+  getQueryClient().setQueryData(key, { atoms: 200_000_000_000n, asOfMs: 1, revision: 0 });
   return { ...base, networkFees: "wallet" as const, logoUrl: "https://example.com/pip.png",
     draft: { ...base.draft, graduation_target: 759, virtual_quote: 268 } };
 };
@@ -459,7 +459,7 @@ test("a confirmed coin with an empty wallet can finish saving without another la
   const initial = funded({ receipt: { launchId: confirmedLaunchId }, dirty: false });
   launchStore.reset(initial);
   const key = walletCoinBalanceQuery(initial.selfAddress!, CREATE_SUI_QUOTE_TYPE, async () => null).queryKey;
-  getQueryClient().setQueryData(key, { atoms: 0n, asOfMs: 2 });
+  getQueryClient().setQueryData(key, { atoms: 0n, asOfMs: 2, revision: 0 });
   const calls: unknown[] = [];
   const api = () => ({
     getAccessToken: async () => "token",

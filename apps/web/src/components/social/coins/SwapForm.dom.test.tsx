@@ -2,7 +2,7 @@ import { sellPresetAmount, typedAmount, type TradeAmount } from "#web/components
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { installTestDom, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { FIXTURE_COINS, DEFAULT_SWAP_MODE } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 
@@ -22,6 +22,8 @@ const pressTrade = async (button: HTMLButtonElement, client: ReturnType<typeof c
 const { CoinSheet } = await import("./CoinSheet");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { TokenPickerBody } = await import("./TokenPicker");
+const { HeldBalanceProvider, useHeldCoin } = await import("#web/components/launchpad/trade/held-balance.tsx");
+const { invalidateAfter } = await import("#web/lib/query/invalidate.ts");
 
 for (const ending of ["reset", "dismiss", "unmount", "pending"] as const) {
   test(`a confirmed swap settles on the button: ${ending}`, async () => {
@@ -305,6 +307,51 @@ test("the pay balance keeps one slot through session restore, signer resolution 
   }
 });
 
+test("after the trader's own trade the form reports a balance only once it has read it again, the same number included", async () => {
+  const host = dom.document.createElement("div");
+  const root = createRoot(host);
+  const client = createTestQueryClient();
+  const originalFetch = globalThis.fetch;
+  const address = "0x" + "c".repeat(64);
+  const coin = FIXTURE_COINS[1]!;
+  let gate = Promise.resolve();
+  globalThis.fetch = async (input) => {
+    const asked = new URL(String(input), "https://blast.test").searchParams.get("balance_coin")!;
+    await gate;
+    return Response.json({ address, coin_type: asked, atoms: "42000000000", as_of_ms: Date.now() });
+  };
+  function Held() {
+    const held = useHeldCoin(coin.coinType);
+    return <output>{held && `${held.atoms} ${held.outdated ? "outdated" : "current"}`}</output>;
+  }
+  const says = () => host.querySelector("output")!.textContent;
+  try {
+    await act(async () => { root.render(withQueryClient(client,
+      <SocialViewerProvider signedIn callsign="me" getAccessToken={async () => "fixture"}><HeldBalanceProvider>
+        <SwapForm active persistent inCoin={coin} outCoin={FIXTURE_COINS[2]!} field={typedAmount("", coin.decimals)}
+          onField={() => {}} detail={false} onDetail={() => {}} onFlip={() => {}} onPick={() => {}}
+          trading={{ signedIn: true, sessionPending: false, walletAddress: address, onSignIn() {}, listCoins: async () => [],
+            requestQuote: async () => ({ status: "error" }), trade: async () => ({ status: "traded" }) }}
+          walletFee="sponsored" hidden={false} />
+        <Held />
+      </HeldBalanceProvider></SocialViewerProvider>,
+    )); });
+    await act(async () => settleQueries(client));
+    assert.equal(says(), "42000000000 current");
+    const { promise, resolve } = Promise.withResolvers<void>();
+    gate = promise;
+    await act(async () => { void invalidateAfter(client, { kind: "trade" }); await waitFor(() => says() !== "42000000000 current", "the trade makes the balance old", 4_000); });
+    assert.equal(says(), "42000000000 outdated");
+    resolve();
+    await act(async () => settleQueries(client));
+    assert.equal(says(), "42000000000 current");
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = originalFetch;
+    client.clear();
+  }
+});
+
 test("a rejected trade releases the busy controls and asks the person to check their wallet", async () => {
   const inCoin = FIXTURE_COINS[1]!;
   const outCoin = FIXTURE_COINS[0]!;
@@ -537,7 +584,7 @@ test("a resumed inline ticket retains its edited amount across wallet loading wi
   assert.equal(input().value, "", "a consumed draft cannot replay on switching back");
 });
 
-for (const outcome of ["pending", "unknown", "failed", "confirmed", "traded"] as const) test(`reopening a docked trade checks settlement without sending twice (${outcome})`, async () => {
+for (const [outcome, found] of [["pending", "reopening"], ["unknown", "reopening"], ["failed", "reopening"], ["confirmed", "reopening"], ["traded", "reopening"], ["confirmed", "the shell"]] as const) test(`a docked trade is checked for settlement without sending twice (${outcome}, found by ${found})`, async () => {
   const inCoin = FIXTURE_COINS[1]!;
   const outCoin = FIXTURE_COINS[0]!;
   const quote = fixtureQuote({ in_coin: inCoin.coinType, out_coin: outCoin.coinType, side: "sell", amount_in: "100000000000" }, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
@@ -576,9 +623,10 @@ for (const outcome of ["pending", "unknown", "failed", "confirmed", "traded"] as
     }
     await act(async () => button.click());
     assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, true);
-    await render(false);
+    if (found === "reopening") await render(false);
     closed = true;
-    await render(true);
+    if (found === "reopening") await render(true);
+    else await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
     assert.equal(trades, 1);
     const unresolved = outcome === "pending" || outcome === "unknown";
     assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, unresolved);

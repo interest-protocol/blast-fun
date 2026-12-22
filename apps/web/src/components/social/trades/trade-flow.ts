@@ -71,8 +71,8 @@ export type TradeResult =
   | Readonly<{ status: "traded"; trade: SocialTrade }>
   /** Blast will not pay the fee today: show `feeMist` and run again with `acceptFee` and the same key. */
   | TradeFeeRequired
-  /** Nothing filled. `code` lets a surface re-quote on `price_moved` or `quote_expired`. */
-  | Readonly<{ status: "failed"; message: string; code: string | null; trade: SocialTrade | null }>
+  /** Nothing filled. `code` lets a surface re-quote on `price_moved` or `quote_expired`. `undecided`: it was sent, and only the chain can say for certain. */
+  | Readonly<{ status: "failed"; message: string; code: string | null; trade: SocialTrade | null; undecided?: true }>
   /** Sent, and the chain does not show it yet: the account's transaction log settles it. */
   | Readonly<{ status: "pending"; trade: SocialTrade }>;
 
@@ -82,7 +82,7 @@ export const TRADE_NOT_SIGNED = "You didn’t confirm it. Nothing was sent.";
 export const TRADE_BYTES_CHANGED = "Your wallet signed a different transaction. Nothing was sent.";
 export const TRADE_BYTES_UNEXPECTED = "Blast returned a different transaction. Nothing was signed.";
 
-function failure(code: string | null, inSymbol: string, trade: SocialTrade | null, diagnostic: ErrorDiagnostic = {}, inDecimals = 9): TradeResult {
+function failure(code: string | null, inSymbol: string, trade: SocialTrade | null, diagnostic: ErrorDiagnostic = {}, inDecimals = 9): Extract<TradeResult, { status: "failed" }> {
   let message = TRADE_FAILED;
   if (code === "insufficient_balance") {
     message = trade?.balance_failure
@@ -133,8 +133,10 @@ function ended(trade: SocialTrade, request: TradeRequest, mayHaveSubmitted: bool
   if (trade.status === "confirmed") return { status: "traded", trade };
   if (trade.status === "failed") {
     // Settlement can expire before indexing, or report price_moved after execution.
-    if (request.trackPending && mayHaveSubmitted && trade.digest !== null && (trade.failure_code === "expired" || trade.failure_code === "price_moved")) return { status: "pending", trade };
-    return failure(trade.failure_code, request.inSymbol, trade, {}, request.inDecimals);
+    const undecided = mayHaveSubmitted && trade.digest !== null && (trade.failure_code === "expired" || trade.failure_code === "price_moved");
+    if (undecided && request.trackPending) return { status: "pending", trade };
+    const failed = failure(trade.failure_code, request.inSymbol, trade, {}, request.inDecimals);
+    return undecided ? { ...failed, undecided } : failed;
   }
   return { status: "pending", trade };
 }
