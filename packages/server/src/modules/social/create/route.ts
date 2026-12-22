@@ -45,7 +45,7 @@ import { addTreasuryPayment, shortOfSui } from "@blast/server/modules/social/pro
 import { deleteDraft, draftDetailColumns, parseDraftPage, readDraft, readDraftPage, recordDraftPublished, saveDraft, setDraftCover, setDraftLogo, type DraftRow } from "@blast/server/modules/social/create/store.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { sponsorAccountKey, type SponsorCaller } from "@blast/server/modules/sponsor/caller.ts";
-import { coinKindProof, legacySponsorshipTime, readPublishApproval, recordPublishApproval, sponsoredCoinDigest, type CoinPublication, type PublicationCoin } from "./publish-approval.ts";
+import { coinKindProof, legacySponsorshipTime, readDraftPublications, readPublishApproval, readSaleOfCoins, recordPublishApproval, sponsoredCoinDigest, type CoinPublication, type PublicationCoin } from "./publish-approval.ts";
 
 /** The public store the coin logos go to (the launch-asset Blob store). */
 export type CreateLogoStore = Readonly<{
@@ -93,6 +93,8 @@ export type SocialCreateRoutesDependencies = Readonly<{
   quotePrice: () => Promise<CreateQuotePrice | null>;
   raiseQuotePrice: (quoteType: string) => Promise<CreateQuotePrice | null>;
   coinPublication: (coin: PublicationCoin, creator: string, identity: PresaleRuntimeIdentity, signal: AbortSignal) => Promise<CoinPublication | null>;
+  /** The coin an approved publication made, once a presale took it (`readUsedCoin`). */
+  usedCoin: (digest: string, identity: PresaleRuntimeIdentity, signal: AbortSignal) => Promise<string | null>;
   prepareWalletPublication: (transaction: Transaction, signal: AbortSignal) => Promise<Readonly<{ transaction: string; digest: string }>>;
   /** Sponsors only the transaction this route built, after checking the draft and creator. */
   sponsorCreation?: (request: Readonly<{ caller: SponsorCaller; sender: string; transaction: Transaction; ip: string; signal: AbortSignal }>) => Promise<NonNullable<CreatePublishPlan["steps"][number]["sponsorship"]>>;
@@ -238,6 +240,22 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
     if (startedAt === null || startedAt < row.updatedAtMs || startedAt > rollout) return false;
     if (publication.kindProof !== await coinKindProof(await coinPublishTransaction(input))) return false;
     return context.transaction((db) => recordPublishApproval(db, row, accountId, creator, digest), { label: "social.create_legacy_publish_approval" });
+  }
+
+  /**
+   * A draft makes one presale. When it was created but never recorded (the page
+   * closed, and another browser starts over), publishing again would pay the
+   * fee twice, so it answers with the presale there is.
+   */
+  async function refuseSecondSale(context: Context, row: DraftRow): Promise<void> {
+    const identity = mainnetIdentity(dependencies.deployment());
+    if (!identity) return;
+    const digests = await read(context, "social.create_draft_publications", (db) => readDraftPublications(db, row.draftId));
+    const used = await settledAll(digests.map((digest) => dependencies.usedCoin(digest, identity, context.request.signal)));
+    const coins = used.filter((coin) => coin !== null);
+    if (coins.length === 0) return;
+    const presaleId = await read(context, "social.create_sale_of_draft", (db) => readSaleOfCoins(db, coins));
+    throw new SocialRouteError("draft_published", { extra: { presale_id: presaleId } });
   }
 
   /**
@@ -520,6 +538,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
         const issues = createIssues(draft, { fees, allowlist: row.allowlist, creator, nowMs });
         if (issues.length > 0) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: issues.length } });
         if (body.step === "publish_coin") {
+          await refuseSecondSale(context, row);
           const issue = await raiseIssue(draft);
           if (issue) refuseRaise(issue);
         }
