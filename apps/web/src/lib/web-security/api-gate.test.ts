@@ -767,7 +767,6 @@ const WIRED: ReadonlyArray<readonly [RateBucket, string]> = [
   ["launchpad_discovery", "modules/backend-api/public-read-routes.ts"],
   ["launchpad_wallet_launches", "modules/backend-api/public-read-routes.ts"],
   ["launchpad_theses_read", "private/viewer-theses.ts"],
-  ["presale_bridge_status", "modules/presale/bridge/routes.ts"],
   ["presale_allowlist_read", "modules/presale/allowlists/routes.ts"],
   ["presale_sponsor_ip", "modules/sponsor/service.ts"],
   ["presale_sponsor_global", "modules/sponsor/service.ts"],
@@ -785,7 +784,6 @@ const WIRED: ReadonlyArray<readonly [RateBucket, string]> = [
   // Review L3 to L6: the lows' buckets.
   ["wallet_ip", "lib/web-security/rate-limits.ts"],
   ["social_auth_failure", "modules/social/route-kit/route.ts"],
-  ["social_deposit_register", "modules/social/deposits/route.ts"],
   ["social_read_search", "modules/social/search/route.ts"],
   ["social_read_presales", "modules/social/presales/route.ts"],
   ["social_read_prices", "modules/social/prices/route.ts"],

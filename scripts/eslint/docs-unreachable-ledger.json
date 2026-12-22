@@ -12,7 +12,6 @@
   "packages/core/src/lib/LOGGING.md",
   "packages/core/src/modules/presale/contracts/README.md",
   "packages/core/src/modules/social/referrals/README.md",
-  "packages/core/test/fixtures/modules/presale/bridge/withdraw-recordings/README.md",
   "packages/server/assets/mission-control/fonts/README.md",
   "packages/server/src/modules/presale/allowlists/README.md",
   "scripts/migrations/recipient-draft-v1/README.md"

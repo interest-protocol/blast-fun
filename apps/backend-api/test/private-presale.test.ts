@@ -30,16 +30,10 @@ test("allowlist registry retains 4 MiB/300 s only for creation and every old GET
     4 * 1024 * 1024,
   );
   assert.equal(privateRoute("POST", "/api/presale/allowlists", "browser")?.workBudgetMs, 300000);
-  assert.equal(
-    privateRoute("POST", "/api/presale/bridge/transfers", "browser")?.workBudgetMs,
-    undefined,
-  );
   for (const path of [
     "/api/presale/allowlists/a",
     "/api/presale/allowlists/a/entries",
     "/api/presale/presales/a/proof",
-    "/api/presale/bridge/quote",
-    "/api/presale/bridge/transfers/a",
     "/api/presale/rewards/rounds/a/manifest",
   ]) {
     assert.ok(privateRoute("GET", path, "browser"));

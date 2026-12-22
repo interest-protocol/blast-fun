@@ -186,7 +186,7 @@ test("Retry-After goes with every 503, rate_limited, and budget_exceeded, and no
 
 test("the route error lists follow CL-18, CL-21, and CL-22", () => {
   const routes = PRESALE_ROUTES as Record<string, { errors: readonly string[]; query?: readonly string[] }>;
-  assert.ok(routes["GET /api/presale/bridge/transfers/{id}"].errors.includes("not_found"), "CL-18");
+  assert.ok(routes["GET /api/presale/allowlists/{allowlist_id}"].errors.includes("not_found"), "CL-18");
   for (const [route, { errors, query }] of Object.entries(routes)) {
     if (!route.includes(" /api/")) continue;
     if (route.includes("{") || (query ?? []).length > 0) {
@@ -237,10 +237,6 @@ test("the section 7 clarifications are enforced", () => {
   const settings = example("account-settings-response");
   assertInvalid("account-settings-response", { explorer: settings.explorer, theme: settings.theme }, "no saved (CL-8)");
   assertInvalid("account-settings-request", { ...example("account-settings-request"), saved: true }, "saved in a PUT");
-
-  const quote = example("bridge-quote-response") as { standard: Record<string, unknown> };
-  assertValid("bridge-quote-response", { ...quote, standard: { ...quote.standard, fee_bps: "1.3" } });
-  assertInvalid("bridge-quote-response", { ...quote, standard: { ...quote.standard, fee_bps: 1.3 } }, "a number fee_bps");
 
   const unconfirmed = example("errors/execution_unconfirmed") as { error: Record<string, unknown> };
   delete unconfirmed.error.digest;

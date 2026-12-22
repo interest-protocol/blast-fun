@@ -325,24 +325,6 @@ async function verifyIntents(call: SocialCall, presaleId: string, first: boolean
   assert.equal((await call("intents", "POST", body, "ssr-read")).status, 404);
 }
 
-async function verifyDeposits(call: SocialCall): Promise<void> {
-  const status = await call("me/deposits");
-  assert.equal(status.status, 200);
-  assert.deepEqual(await status.json(), { available: false });
-  const head = await call("me/deposits", "HEAD");
-  assert.equal(head.status, 200);
-  assert.equal(await head.text(), "");
-  const refused = await call(
-    "me/deposits/" + randomUUID(),
-    "PUT",
-    JSON.stringify({ source: "base", amount: "500000000" }),
-  );
-  assert.equal(refused.status, 409, await refused.clone().text());
-  assert.equal((await refused.json()).error.code, "deposit_unavailable");
-  assert.equal((await call("me/deposits", "GET", undefined, "browser", false)).status, 401);
-  assert.equal((await call("me/deposits", "GET", undefined, "ssr-read")).status, 404);
-}
-
 async function verifyTrades(
   call: SocialCall,
   relay: ReturnType<typeof privateBackendRelay>,
@@ -518,7 +500,6 @@ async function verifyCommunityScenario(
   await verifyIntents(call, presaleId, first);
   if (!first) {
     await verifyTransfers(call);
-    await verifyDeposits(call);
     await verifyClaims(call, presaleId);
   }
   const feedResponse = await call("feed", "GET", undefined, "ssr-read", false);

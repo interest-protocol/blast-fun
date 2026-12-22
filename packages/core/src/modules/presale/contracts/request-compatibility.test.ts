@@ -4,10 +4,6 @@ import test from "node:test";
 import Ajv2020 from "ajv/dist/2020.js";
 
 import { allowlistBindRequestSchema, allowlistCreateRequestSchema } from "./allowlist-request.ts";
-import {
-  bridgeTransferRequestSchema,
-  bridgeTransferSubmissionSchema,
-} from "./bridge-transfer-request.ts";
 import { sponsorRequestSchema, sponsorSubmissionSchema } from "./sponsor-request.ts";
 import { PRESALE_EXAMPLES } from "./examples.ts";
 
@@ -18,7 +14,6 @@ ajv.addSchema(readSchema("defs"));
 const schemas = {
   "allowlist-bind-request": allowlistBindRequestSchema,
   "allowlist-create-request": allowlistCreateRequestSchema,
-  "bridge-transfer-request": bridgeTransferRequestSchema,
   "sponsor-request": sponsorRequestSchema,
 };
 const address = `0x${"1".repeat(64)}`;
@@ -94,7 +89,7 @@ test("remaining request schemas agree with independent published JSON Schema con
   }
 });
 
-test("submission rules preserve canonical base64 and source-specific bridge hashes and u64 amounts", () => {
+test("submission rules preserve canonical base64", () => {
   const sponsor = { sender: address, transaction_kind_bytes: "Zg==", intent: "withdraw" };
   assert.equal(sponsorSubmissionSchema.safeParse(sponsor).success, true);
   for (const transaction_kind_bytes of ["Zg", "Zh==", "Zm9=", "AAAA==", "Zg==\n"]) {
@@ -103,27 +98,4 @@ test("submission rules preserve canonical base64 and source-specific bridge hash
       false,
     );
   }
-  const bridge = {
-    source: "ethereum",
-    tx_hash: `0x${"A".repeat(64)}`,
-    sui_address: address,
-    amount: "1",
-    presale_id: address,
-  };
-  assert.equal(bridgeTransferSubmissionSchema.safeParse(bridge).success, true);
-  for (const amount of ["0", "00", "-1", "1.1", "18446744073709551616", "1".repeat(10_000)]) {
-    assert.equal(bridgeTransferSubmissionSchema.safeParse({ ...bridge, amount }).success, false);
-  }
-  assert.equal(
-    bridgeTransferSubmissionSchema.safeParse({ ...bridge, source: "solana" }).success,
-    false,
-  );
-  assert.equal(
-    bridgeTransferSubmissionSchema.safeParse({
-      ...bridge,
-      source: "solana",
-      tx_hash: "2".repeat(88),
-    }).success,
-    true,
-  );
 });

@@ -69,15 +69,12 @@ export const PRESALE_RATE_BUCKETS = [
   "presale_allowlist",
   "presale_proof",
   "presale_allowlist_csv",
-  "presale_bridge_quote",
-  "presale_bridge_register",
   "presale_receipt",
   "presale_settings",
   "presale_reward_proof",
   "presale_outcome_commit",
   "presale_outcome",
   "presale_account_wallets",
-  "presale_bridge_status",
   "presale_allowlist_read",
   "presale_sponsor_ip",
   "presale_sponsor_global",
@@ -115,8 +112,6 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_trade_quote",
   "social_claim",
   "social_commit",
-  "social_deposit",
-  "social_bridge_withdraw",
   "social_mayan_bridge_out_ip",
   "social_promotion_ip",
   "social_promotion_settle_ip",
@@ -130,7 +125,6 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_read_quote",
   "social_trade_quote_anon",
   "social_me_read",
-  "social_deposit_register",
   "social_auth_failure",
 ] as const;
 
@@ -502,16 +496,12 @@ const PRESALE_RATE_POLICIES: Readonly<Record<PresaleRateBucket, RatePolicy>> = O
   presale_allowlist: presalePolicy("presale_allowlist", "account_or_api_key", 20, 3_600),
   presale_proof: presalePolicy("presale_proof", "ip", 120, 60),
   presale_allowlist_csv: presalePolicy("presale_allowlist_csv", "api_key", 10, 60),
-  presale_bridge_quote: presalePolicy("presale_bridge_quote", "ip", 60, 60),
-  presale_bridge_register: presalePolicy("presale_bridge_register", "ip", 20, 600),
   presale_receipt: presalePolicy("presale_receipt", "ip", 60, 60),
   presale_settings: presalePolicy("presale_settings", "account", 30, 600),
   presale_reward_proof: presalePolicy("presale_reward_proof", "ip", 120, 60),
   presale_outcome_commit: presalePolicy("presale_outcome_commit", "ip", 60, 60),
   presale_outcome: presalePolicy("presale_outcome", "ip", 30, 60),
   presale_account_wallets: presalePolicy("presale_account_wallets", "account", 60, 600),
-  // WP3. A transfer's status, polled while a bridge is in flight.
-  presale_bridge_status: presalePolicy("presale_bridge_status", "ip", 120, 60),
   // An agent's or account's read of its own allowlist.
   presale_allowlist_read: presalePolicy("presale_allowlist_read", "account_or_api_key", 120, 60),
   // Sponsored gas, per client IP on top of per account: free Privy accounts
@@ -611,17 +601,6 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   // count in their own buckets); a build reads the deployment's node (the
   // sale's object, the wallet's balance and coins), so the claims' budget.
   social_commit: socialPolicy("social_commit", "account", 60, 600),
-  // Deposits from another chain (OA-25): recording an attempt (it reads
-  // Circle's fees through the bridge's cached client), its source hash, and
-  // the in-flight reads that follow it until the USDC lands (one every 15 s
-  // or so per open deposit), per account.
-  social_deposit: socialPolicy("social_deposit", "account", 120, 600),
-  // Withdraw to another chain: building a CCTP burn for the Blast wallet to
-  // sign, per account. Each build asks Circle (cached), reads the wallet on
-  // a fullnode, dry-runs the burn and may reserve sponsored gas; a burn moves
-  // money off Sui for good, so half the transfers' budget. Settling counts in
-  // `social_transfer`.
-  social_bridge_withdraw: socialPolicy("social_bridge_withdraw", "account", 30, 600),
   // WP3: public reads split by family, so one cheap route cannot spend
   // another's budget and the expensive ones are tighter. `social_read` keeps
   // the feed, items, profiles, Happening, activity and signed-in reads.
@@ -640,10 +619,6 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   social_trade_quote_anon: socialPolicy("social_trade_quote_anon", "ip", 20, 60),
   // The caller's own account, settings, profile editor and unread count.
   social_me_read: socialPolicy("social_me_read", "account", 300, 60),
-  // Review L6: a deposit's first registration of a burn hash (which makes the
-  // bridge relayer poll Circle), per client IP: the presale register route's
-  // `presale_bridge_register` values.
-  social_deposit_register: socialPolicy("social_deposit_register", "ip", 20, 600),
   // Review L4: wallet session cookies that name no live session, per client
   // IP, counted in memory. Each costs a session lookup on the primary; once
   // full, a cookie is not looked up until the window ends. A stale cookie is

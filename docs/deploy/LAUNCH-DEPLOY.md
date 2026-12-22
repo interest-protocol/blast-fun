@@ -49,7 +49,7 @@ project. The analytics file does not restore the retired application.
 
 Launchpad and presale routes are permanent. Check `BLAST_SOCIAL_ENABLED` and
 `BLAST_TRADING_ENABLED` before release or rollback. Both `true` and `team`
-enable their respective surface publicly. Keep the bridge at its existing disabled setting.
+enable their respective surface publicly.
 
 Deployments retain their environment snapshot. Verify the snapshot before using
 Instant Rollback. Verify a private candidate on a protected preview backed by
@@ -152,7 +152,7 @@ The final stack runs `blast-keeper`, `vault-rewards`, `rewards-planner` and `vau
 
 ## Release boundaries
 
-Keep the bridge disabled and preserve the intended values of the four launch
+Preserve the intended values of the four launch
 flags. Follow the presale runbooks for day-zero republication, signer fencing,
 custody and journal reconciliation,
 release-gate records and recovery. A platform redeploy is not permission to

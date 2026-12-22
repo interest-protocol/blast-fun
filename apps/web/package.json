@@ -15,7 +15,6 @@
     "launchpad:moderate": "node --no-warnings --experimental-strip-types scripts/launchpad-moderation.ts",
     "presale:api-keys": "node --no-warnings --experimental-strip-types ../../packages/server/scripts/presale-api-keys.ts",
     "partner:api-keys": "node --no-warnings --experimental-strip-types scripts/partner-api-keys.ts",
-    "presale:bridge-activation": "node --no-warnings --import ../../scripts/test-tsx-hooks.mjs --experimental-strip-types scripts/presale-bridge-activation.ts",
     "presale:release-check": "node --no-warnings --import ../../scripts/test-tsx-hooks.mjs --experimental-strip-types scripts/presale-release-check.ts",
     "competitions": "node --no-warnings --experimental-strip-types scripts/competitions.ts",
     "swaps:track": "node --no-warnings --experimental-strip-types scripts/swap-tracking.ts",
