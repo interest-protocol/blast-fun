@@ -391,7 +391,25 @@
    */
   @media (max-height: 47.999rem) {
     .pinZone { position: static; max-height: none; overflow: visible; }
-  }}
+  }
+
+  /*
+   * The ticket's action sticks above the bottom bar (`.action` in coin-trade-card.module.css). A clip is not a scroller,
+   * so it sticks to the page on a short screen and to this column on a tall one. The card has faded to the canvas there.
+   */
+  .pinZone > .card { overflow: clip; }
+  .pinZone [data-trade-action] { background: linear-gradient(transparent, var(--bg) .5rem); }
+  /* Tabbing to a field behind the action scrolls it clear, Limit's sentence included. */
+  .pinZone [role="tabpanel"] :is(a, button, input, select, [tabindex]):not([data-trade-action] *) { scroll-margin-block-end: calc(12rem + var(--shell-dock-clearance, 0px)); }
+  /* The line above the action clears it, with the new minimum in view (`useUncoveredNotice`). */
+  .pinZone [data-trade-notice] { scroll-margin-block: 12rem calc(6rem + var(--shell-dock-clearance, 0px)); }
+  @media (max-height: 47.999rem) {
+    .pinZone [data-trade-action] { bottom: calc(var(--shell-dock-clearance, 0px) - .75rem); }
+  }
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+    .pinZone [data-trade-action] { background: var(--card); }
+  }
+}
 /* The route skeleton and the first chart frame share one estimate until the plot is measured. */
 @media (width > 1024px) {
   .page[data-coin-page] .terminalHeader { min-block-size: 9rem; }
@@ -2042,10 +2060,9 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
-  /* Only tablets and presales move the history below the disclosures on hydration. */
-  .marketChart:has(.terminalHeader [data-recent-coins=""], .chartActions [data-recent-coins]) { --coin-history-height: 3.25rem; }
+  /* Only tablets move the history below the disclosures on hydration. */
   @media (min-width: 761px) {
-    .marketChart:has(.terminalHeader [data-recent-coins]) { --coin-history-height: 3.25rem; }
+    .marketChart:has(.terminalHeader [data-recent-coins], .chartActions [data-recent-coins]) { --coin-history-height: 3.25rem; }
   }
   @media (min-width: 761px) and (pointer: fine) {
     .marketChart:has(.terminalHeader [data-recent-coins], .chartActions [data-recent-coins]) { --coin-history-height: 2.5rem; }
@@ -2115,7 +2132,7 @@
 @media (761px <= width <= 1024px) {
   /* Identity, price status, returns, disclosures, the trade buttons and their clearance above the shell dock. */
   .marketChart {
-    --coin-plot-estimate: max(13.75rem, 100svh - var(--shell-header-height, 4rem) - 13rem - var(--coin-history-height, 0px) - var(--shell-dock-clearance, 0px));
+    --coin-plot-estimate: max(13.75rem, 100svh - var(--shell-header-height, 4rem) - 14.25rem - var(--coin-history-height, 0px) - var(--shell-dock-clearance, 0px));
   }
   .page[data-coin-page] .terminalHeader {
     grid-template-columns: 2.5rem minmax(0, 1fr) auto;
@@ -2124,7 +2141,8 @@
     padding-block: .25rem .5rem;
   }
   .page[data-coin-page] .headerPrice { margin: 0; }
-  .page[data-coin-page] .headerPrice .marketPrice { padding: 0; border: 0; flex-wrap: nowrap; gap: 1rem; }
+  /* The last trade and your position each keep their own line, as on desktop. Beside the figures they crush them. */
+  .page[data-coin-page] .headerPrice .marketPrice { padding: 0; border: 0; gap: 0 1rem; }
   .page[data-coin-page] .headerPrice .headerFacts { display: none; }
   .chartActions { padding-inline: 0; }
 }

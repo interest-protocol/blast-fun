@@ -8,7 +8,7 @@ import styles from "./bonding-coin.module.css";
 import pending from "./CoinLoading.module.css";
 
 /** Reserve the market and execution columns without a quote, account or action. */
-export function CoinLoading({ phoneHistory = true }: Readonly<{ phoneHistory?: boolean }>) {
+export function CoinLoading() {
   // `data-coin-page` gives the shell the coin terminal's full-width columns from the first paint, so the page does not
   // jump sideways when the screen replaces this skeleton.
   return (
@@ -18,7 +18,7 @@ export function CoinLoading({ phoneHistory = true }: Readonly<{ phoneHistory?: b
           <div className={styles.market}>
             <div className={styles.marketChart}>
               <div className={styles.terminalHeader}>
-                {phoneHistory && <div data-recent-coins="tabs" className={pending.history}><SkeletonBox /></div>}
+                <div data-recent-coins="tabs" className={pending.history}><SkeletonBox /></div>
                 <SkeletonBox className={pending.logo} round />
                 <SkeletonBox className={pending.name} />
                 <SkeletonBox className={pending.metadata} />
@@ -45,7 +45,7 @@ export function TradeLoading() {
     <SkeletonBox className={pending.orderType} />
     <SkeletonBox className={pending.pay} />
     <SkeletonBox className={pending.receive} />
-    <SkeletonBox className={pending.submit} />
+    <div className={pending.submit} data-trade-action=""><SkeletonBox className={pending.button} /></div>
   </SkeletonRegion>;
 }
 

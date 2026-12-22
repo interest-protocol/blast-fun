@@ -389,10 +389,10 @@ test("optional auth ignores a missing or invalid bearer token (CL-22)", async ()
 test("a route spec that cannot keep the published contract is refused when it is built", () => {
   const routes = kit();
   const noop = async () => new Response(null);
-  assert.throws(() => routes.route({ name: "GET /api/presale/bridge/quote", auth: "none", bucket: "presale_settings" }, noop), /account/);
-  assert.throws(() => routes.route({ name: "GET /api/presale/bridge/quote", auth: "account", bucket: "presale_bridge_quote" }, noop), /unauthorized/);
+  assert.throws(() => routes.route({ name: "GET /api/presale/rewards/{presale_id}/wallets/{wallet}", auth: "none", bucket: "presale_settings" }, noop), /account/);
+  assert.throws(() => routes.route({ name: "GET /api/presale/rewards/{presale_id}/wallets/{wallet}", auth: "account", bucket: "presale_reward_proof" }, noop), /unauthorized/);
   assert.throws(
-    () => routes.route({ name: "GET /api/presale/bridge/quote", auth: "none", bucket: "presale_bridge_quote", deployment: "verified" }, noop),
+    () => routes.route({ name: "GET /api/presale/rewards/{presale_id}/wallets/{wallet}", auth: "none", bucket: "presale_reward_proof", deployment: "verified" }, noop),
     /deployment_unavailable/,
   );
 });

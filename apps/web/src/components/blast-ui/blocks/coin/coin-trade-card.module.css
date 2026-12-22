@@ -93,6 +93,21 @@
 
 /* On a phone the action docks to the trade sheet's bottom edge, the same dock every sheet uses. */
 .dock { composes: dock from "../../Sheet.module.css"; }
+/*
+ * Buy is always in reach (Jose, 2026-12-22): off a phone the action sticks to the bottom of the trade sheet or the coin
+ * page while the form scrolls behind it, and rests in its own place once the form fits. Its padding covers what
+ * scrolls below and beside the button; its margins give that room back, so the card keeps its height.
+ */
+.action {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  margin: -.5rem calc(var(--sheet-px, 1.5rem) * -1) -.75rem;
+  padding: .5rem var(--sheet-px, 1.5rem) .75rem;
+  background: linear-gradient(transparent, var(--card) .5rem);
+}
 
 /* On touch the amount keeps its size at rest as well as in focus, and the balance answers a 44px target. */
 @media (pointer: coarse) {

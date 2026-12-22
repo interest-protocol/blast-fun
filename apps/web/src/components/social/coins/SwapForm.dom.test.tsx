@@ -673,7 +673,15 @@ test("a remounted form with a retained quote cache requires a new answer on retu
 });
 
 for (const side of ["buy", "sell"] as const) {
-  test(`inline ${side} keeps the action and cost rows mounted while refreshing a quote`, async () => {
+  test(`inline ${side} keeps the action and cost rows mounted while refreshing a quote`, async (t) => {
+    // A short window: the pinned action covers the line above it.
+    const elements = dom.window.HTMLElement.prototype;
+    let formTop = 0;
+    t.mock.method(elements, "getBoundingClientRect", function (this: HTMLElement) {
+      return new dom.window.DOMRect(0, formTop + (this.matches("[data-trade-notice]") ? 420 : 400), 300, 40);
+    });
+    const cleared: (string | null)[] = [];
+    t.mock.method(elements, "scrollIntoView", function (this: HTMLElement) { cleared.push(this.textContent); });
     const coin = FIXTURE_COINS[2]!;
     const usd = FIXTURE_COINS[0]!;
     const inCoin = side === "buy" ? usd : coin;
@@ -714,7 +722,10 @@ for (const side of ["buy", "sell"] as const) {
         assert.equal(action.hasAttribute("aria-busy"), false);
         assert.ok(minimum.textContent?.includes(outCoin.symbol));
         assert.equal(rows.querySelectorAll("dt").length, 3);
+        if (amount === "1") assert.deepEqual(cleared, [], "nothing to read, so the page stays put");
         if (amount === "12") {
+          assert.equal(cleared.length, 1, "the warning scrolls clear of the pinned action once");
+          assert.match(cleared[0]!, /High price impact/);
           const content = container.textContent!;
           assert.match(content, /High price impact/);
           assert.ok(content.indexOf("High price impact") < content.lastIndexOf(action.textContent!));
@@ -724,6 +735,13 @@ for (const side of ["buy", "sell"] as const) {
         assert.doesNotMatch(container.textContent!, /for at least/);
         assert.match(container.textContent!, /Exchange rate.*Price impact.*Max slippage.*Route/);
       }
+      formTop = dom.window.innerHeight;
+      for (const amount of ["1", "12"]) {
+        await render(amount);
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 350)); });
+      }
+      assert.match(container.textContent!, /High price impact/);
+      assert.equal(cleared.length, 1, "a warning never pulls back a trader who scrolled away");
     } finally {
       await act(async () => root.unmount());
       client.clear();

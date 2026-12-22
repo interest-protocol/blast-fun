@@ -96,49 +96,6 @@ export type AllowlistBindResponse = { allowlist_id: string; presale_id: PresaleI
 /** `GET /api/presale/presales/{presale_id}/proof?wallet=`; proof entries have no `0x` (CL-15). */
 export type AllowlistProofResponse = WirePick<AllowlistProof, "index" | "walletCap" | "proof">;
 
-// === 3.3 Bridge (CCTP V2, USDC) ===
-
-export type { BridgeSource } from "./bridge-transfer-request.ts";
-/** Circle's rate as reported, possibly fractional: `"1.3"` (CL-7). */
-export type FeeBps = string;
-
-/** `GET /api/presale/bridge/quote`. */
-export type BridgeQuoteResponse = {
-  fast: null | {
-    eta_seconds: Count;
-    fee_bps: FeeBps;
-    max_fee: DecimalString;
-    allowance_ok: boolean;
-  };
-  standard: { eta_seconds: Count; fee_bps: FeeBps };
-  destination_domain: 8;
-  forwarding: "circle" | "blast";
-  /** The relayer's Sui address; all zeros means any caller. */
-  destination_caller: Address;
-  /** Non-null means `depositForBurnWithHook`. */
-  hook_data: string | null;
-};
-
-/** `POST /api/presale/bridge/transfers`, idempotent on `(source, tx_hash)`. */
-export type { BridgeTransferRequest } from "./bridge-transfer-request.ts";
-
-/** 201 for a new transfer, 200 with the existing id for a repeat. */
-export type BridgeTransferCreatedResponse = { id: string };
-
-/** `GET /api/presale/bridge/transfers/{id}`. */
-export type BridgeTransferStatusResponse = {
-  status: "sent" | "attested" | "minted" | "failed";
-  timestamps: {
-    sent_ms: TimestampMs;
-    attested_ms: TimestampMs | null;
-    minted_ms: TimestampMs | null;
-    failed_ms: TimestampMs | null;
-  };
-  sui_digest: TransactionDigest | null;
-  /** `invalid_burn`, `attestation_timeout`, or Circle's `delayReason` text. */
-  error: string | null;
-};
-
 // === 3.5 Account settings (CL-8) ===
 
 export type { AccountSettings } from "./account-settings.ts";

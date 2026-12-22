@@ -50,10 +50,9 @@ export function useNarrowCoin() {
 }
 
 /** Give the plot and trade controls the same space regardless of the coin's data source. */
-export function CoinTerminal({ identity, metadata, price, foot, chart, returns, overview, activity, recentCoins, phoneHistory }: Readonly<{
+export function CoinTerminal({ identity, metadata, price, foot, chart, returns, overview, activity, recentCoins }: Readonly<{
   identity: ReactNode; metadata: ReactNode; price: ReactNode; foot: ReactNode;
   chart: ReactNode; returns: CoinReturns; overview: ReactNode; activity: ReactNode; recentCoins?: ReactNode;
-  phoneHistory?: boolean;
 }>) {
   const narrow = useNarrowCoin();
   const phone = usePhoneLayout();
@@ -82,7 +81,7 @@ export function CoinTerminal({ identity, metadata, price, foot, chart, returns, 
     };
   }, [narrow, panel, phone]);
   const history = <CoinPageRanges value={returns}>{recentCoins}</CoinPageRanges>;
-  const historyBelow = narrow && !(phone && phoneHistory);
+  const historyBelow = narrow && !phone;
   return <>
     <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={false}
       metadata={!narrow && metadata} recentCoins={!historyBelow && history} />} foot={foot}>

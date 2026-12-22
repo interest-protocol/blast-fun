@@ -42,7 +42,7 @@ const SKELETON_CARDS = [
 
 /** The Sale board's frame while the sale reads: the head (cover, name, pills, meta, actions), the main card and the terms. */
 export function SaleSkeleton({ listed }: Readonly<{ listed?: boolean }>) {
-  if (listed) return <CoinLoading phoneHistory={false} />;
+  if (listed) return <CoinLoading />;
   return (
     <div
       aria-busy="true"

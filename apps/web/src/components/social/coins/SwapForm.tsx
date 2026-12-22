@@ -635,6 +635,29 @@ function quietNotice({ warning, review, quoteError, cost, retryBalance }: SwapCo
   return !warning && !review && !quoteError && !retryBalance && (!cost || cost === ENTER_AMOUNT_LINE || cost === BALANCE_CHECK_LINE);
 }
 
+type NoticeKind = "review" | "warning" | "error" | "cost";
+
+/** Which line the form shows above its action, the most serious first. */
+function noticeKind({ warning, review, quoteError }: SwapControls): NoticeKind {
+  if (review !== null) return "review";
+  if (warning !== null) return "warning";
+  return quoteError === null ? "cost" : "error";
+}
+
+/** On a short window the pinned action can cover the line above it, so a changed price, a warning or a failure scrolls clear as it appears. */
+function useUncoveredNotice(scope: RefObject<HTMLDivElement | null>, kind: NoticeKind | null): void {
+  useEffect(() => {
+    if (kind === null) return;
+    const notice = scope.current?.querySelector("[data-trade-notice]");
+    const action = scope.current?.querySelector("[data-trade-action]");
+    if (!notice || !action) return;
+    const actionTop = action.getBoundingClientRect().top;
+    const covered = notice.getBoundingClientRect().bottom > actionTop + 1;
+    // A trader who scrolled away keeps their place.
+    if (covered && actionTop < window.innerHeight) notice.scrollIntoView({ block: "nearest" });
+  }, [scope, kind]);
+}
+
 function SwapFooter({ controls, itemized, walletFee, slippageBps, sessionPending, onSlippage }: Readonly<{
   controls: SwapControls; itemized: boolean; walletFee: SwapWalletFee; slippageBps?: number; sessionPending?: boolean;
   /** A coin page's ticket sets its own max slippage, under Trade details. */
@@ -649,6 +672,7 @@ function SwapFooter({ controls, itemized, walletFee, slippageBps, sessionPending
   const swapAction = <SwapAction describedBy={description} waiting={waiting} sessionPending={sessionPending && !balancePending} cta={pending ? { ...cta, enabled: false, busy: false, label: `${verb}…` } : cta} pending={pending} successful={successful} onPress={press} />;
   const action = walletSwitch ? <WalletFundingSwitch {...walletSwitch} fallback={swapAction} /> : swapAction;
   const quiet = itemized && quietNotice(controls);
+  useUncoveredNotice(controls.scope, quiet ? null : noticeKind(controls));
   const notice = <>
     <TradeLine quiet={quiet} cancelled={cancelled} cost={cost} costId={`${id}-cost`} message={quoteError} noticeId={`${id}-notice`} review={review} symbols={[inCoin.symbol, outCoin.symbol]} warning={warning} />
     {retryBalance ? <Button onClick={retryBalance} size="sm" variant="secondary">Retry balance</Button> : null}
@@ -924,7 +948,7 @@ function TradeLine({ quiet, message, cancelled, cost, costId, noticeId, symbols,
   quiet: boolean; message: string | null; cancelled: boolean; cost: string | null; costId: string; noticeId: string; symbols: readonly string[]; warning: string | null; review: string | null;
 }>) {
   return (
-    <div className={quiet ? "sr" : styles.validationSlot}>
+    <div className={quiet ? "sr" : styles.validationSlot} data-trade-notice="">
       <div id={noticeId} aria-live="polite">
         {warning !== null ? <p className={clsx(styles.status, styles.payoutWarning)}>{warning}</p> : null}
         {review !== null ? <p className={styles.status}>{review}</p> : null}
