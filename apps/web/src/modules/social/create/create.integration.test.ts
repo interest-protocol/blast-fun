@@ -30,7 +30,6 @@ import {
   CREATE_QUOTE_TYPE,
   CREATE_SUI_QUOTE_TYPE,
   CREATE_TEST_SUI_QUOTE_TYPE,
-  PRESALE_FEE_MIST,
   type CreateAllowlistSummary,
   type CreateDraft,
   type CreateDraftPage,
@@ -964,11 +963,13 @@ test("the presale fee: 10 SUI to the treasury inside the creation, refused befor
     const id = uuid(0xe6);
     const draft = suiDraft();
     const treasury = wallet("b1a57");
-    let held = PRESALE_FEE_MIST;
+    const fee = 10_000_000_000n;
+    let held = fee + 1n;
     const client = { core: {
       getBalance: async ({ coinType }: { coinType: string }) => ({ balance: { coinType, balance: String(held), coinBalance: String(held), addressBalance: "0" } }),
       listCoins: async () => ({ hasNextPage: false, cursor: null, objects: [{ objectId: wallet("d0"), version: "11", digest: PUBLISHED_OBJECT_DIGEST, balance: String(held), type: "0x2::coin::Coin<0x2::sui::SUI>" }] }),
     } } as unknown as ClientWithCoreApi;
+    const sponsored: ReturnType<Transaction["getData"]>[] = [];
     const routesPaying = (presaleFee: SocialCreateRoutesDependencies["presaleFee"]) => routesWith({
       deployment: () => ({ status: "ready", identity: MAINNET }),
       authorize: async () => MAINNET,
@@ -976,12 +977,16 @@ test("the presale fee: 10 SUI to the treasury inside the creation, refused befor
       creationPolicy: async () => ({ quotes: [draft.quote_type], witnesses: [normalizeStructTag(`${MAINNET.presale.migrators.originalPackageId}::${draft.venue}::Venue`)] }),
       cetusTiers: async () => ({ [draft.quote_type]: [[200, 10_000]] }),
       presaleFee,
+      async sponsorCreation({ transaction }) {
+        sponsored.push(transaction.getData());
+        return { reservation_id: uuid(0xf1), transaction_bytes: "AA==" };
+      },
     });
     const routes = routesPaying(() => ({ treasury, client }));
     await ok(await routes.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 0, draft } }), testClient()), 201, "create-draft-response");
     const publish = (json: Record<string, unknown>, from = routes) => from.publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: { version: 1, creator, ...json } }), testClient());
     const createSale = { step: "create_presale", coin: { coin_type: `${wallet("c01")}::drft::DRFT`, sealed_treasury_cap: SEALED_TREASURY_CAP, currency: { object_id: wallet("cc"), initial_shared_version: "12" } } };
-    const presale_fee = PRESALE_FEE_MIST.toString();
+    const presale_fee = String(fee);
     const commands = async (response: Response) =>
       Transaction.from((await ok<CreatePublishPlan>(response, 200, "create-publish-plan")).steps[0]!.transaction!).getData();
 
@@ -991,11 +996,21 @@ test("the presale fee: 10 SUI to the treasury inside the creation, refused befor
     const added = paid.commands.slice(unpaid.commands.length);
     assert.deepEqual(paid.commands.slice(0, unpaid.commands.length).map((command) => command.$kind), unpaid.commands.map((command) => command.$kind));
     assert.ok(!unpaid.commands.some((command) => command.SplitCoins), "a request that names no fee pays none");
-    const pure = (argument: { $kind: string; Input?: number }) => paid.inputs[argument.Input!]!.Pure!.bytes;
-    const splits = added.flatMap((command) => command.SplitCoins ? command.SplitCoins.amounts : []);
-    assert.deepEqual(splits.map((amount) => fromBase64(pure(amount))), [bcs.U64.serialize(PRESALE_FEE_MIST).toBytes()]);
-    assert.deepEqual(added.flatMap((command) => command.TransferObjects ? [fromBase64(pure(command.TransferObjects.address))] : []), [bcs.Address.serialize(treasury).toBytes()]);
-    assert.ok(!JSON.stringify(added).includes("GasCoin"), "Blast's gas never pays the fee");
+    // The creator's own coin is split once, and what that split made is what the treasury gets.
+    assert.deepEqual(added.map((command) => command.$kind), ["SplitCoins", "TransferObjects"]);
+    const [{ SplitCoins: split }, { TransferObjects: payment }] = added as [(typeof added)[number], (typeof added)[number]];
+    const input = (argument: { $kind: string; Input?: number }) => paid.inputs[argument.Input!]!;
+    assert.equal(input(split!.coin).Object?.ImmOrOwnedObject?.objectId, wallet("d0"), "Blast's gas never pays the fee");
+    assert.deepEqual(split!.amounts.map((amount) => fromBase64(input(amount).Pure!.bytes)), [bcs.U64.serialize(fee).toBytes()]);
+    assert.deepEqual(payment!.objects, [{ $kind: "NestedResult", NestedResult: [unpaid.commands.length, 0] }]);
+    assert.deepEqual(fromBase64(input(payment!.address).Pure!.bytes), bcs.Address.serialize(treasury).toBytes());
+
+    // Blast sponsors the same commands the browser is shown, and the steps before the creation pay nothing.
+    await ok(await publish({ ...createSale, presale_fee, fee: "sponsored" }), 200, "create-publish-plan");
+    assert.deepEqual(sponsored[0]!.commands, paid.commands);
+    held = fee;
+    const coin = await commands(await publish({ step: "publish_coin", presale_fee }));
+    assert.ok(!coin.commands.some((command) => command.SplitCoins), "publishing the coin pays nothing");
 
     held -= 1n;
     for (const step of [{ step: "publish_coin" }, createSale]) {
@@ -1045,6 +1060,8 @@ test("sponsored publish preserves budget reasons and retry timing instead of rep
       assert.equal(body.reason, error.extra.reason);
       assert.equal(response.headers.get("Retry-After"), String(error.retryAfterSeconds));
     }
+    failure = new PresaleRouteError("dry_run_failed", { extra: { move_abort: "ETargetTooLow" } });
+    assert.equal((await refusal(await publish(), 422, "dry_run_failed")).move_abort, "ETargetTooLow", "the simulation's verdict is not an outage");
     failure = new Error("sponsor node unavailable");
     await refusal(await publish(), 503, "service_unavailable");
     const draft = await ok<CreateDraftResponse>(await routes.draft.GET(request(ACCOUNTS.kai.did, path(id)), testClient()), 200, "create-draft-response");
