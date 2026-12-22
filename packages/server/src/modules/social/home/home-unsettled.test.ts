@@ -44,7 +44,7 @@ test("the minute comparison needs an opening and a later price inside the activi
     facts: { ...facts, price_as_of_ms: String(at), launched_ms: String(launched) },
     activity: { ...item(facts).activity, window: "1m", from_ms: start, to_ms: end },
     score: 0, nowMs: NOW, supply: facts.supply, totalSupply: facts.total_supply, posts: 0, spark: [], top_holders: { holders: [], share_bps: null },
-    mobileMarket: { presale_id: null, coin_type: facts.coin_type, open_usd: null, minute_open_usd: opening, escrowed: null },
+    mobileMarket: { presale_id: null, coin_type: facts.coin_type, open_usd: null, window_open_usd: opening, escrowed: null },
   }).mobile_market?.change_1m_bps;
   assert.equal(move(end), 10_000);
   assert.equal(move(end, "2"), 0);

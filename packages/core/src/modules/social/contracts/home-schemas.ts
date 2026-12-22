@@ -249,6 +249,7 @@ export const homeCoinSchema = z.strictObject({
     circulating_supply: z.string().regex(/^\d+$/).nullable(),
     open_1h_usd: z.string().regex(/^\d+(?:\.\d+)?$/).nullable(),
     open_24h_usd: z.string().regex(/^\d+(?:\.\d+)?$/).nullable(),
+    open_window_usd: z.string().regex(/^\d+(?:\.\d+)?$/).nullable().optional(),
     baselines_until_ms: feedItemDefinitions.millis,
     open_24h_until_ms: feedItemDefinitions.millis.optional(),
   }).optional(),
