@@ -11,6 +11,7 @@ import { tickerAmount } from "#web/lib/market-format.ts";
 import { SkeletonBox } from "../../../Skeleton.tsx";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
 import { kitSlots } from "../../../kit/board-slots.ts";
+import type { Move } from "../../../kit/Delta.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import type { SellReturn as Result } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { SellReturn } from "../../../SellReturn.tsx";
@@ -48,7 +49,7 @@ export type PhoneTickerMover = Readonly<{
   href: string;
   logo: string | null;
   tone?: TileTone;
-  change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
+  change: Move | null;
 }>;
 
 /** What the pill can hold: a trade, or a market event (`TickerHintLine`). */
@@ -193,10 +194,11 @@ function Quiet({ movers, pending, startHref, window: period, onHold }: Readonly<
         <ul aria-label={name} className={styles.movers} role="list">
           {movers.map((mover) => (
             <li key={mover.key}>
-              <IntentLink aria-label={`${mover.symbol}${mover.change ? `, ${mover.change.text}` : ""}. Open ${mover.symbol}`} className={clsx(kitSlots.press, styles.mover)} href={mover.href}>
+              <IntentLink aria-label={`${mover.symbol}${mover.change ? `, ${[mover.change.text, mover.change.period].filter(Boolean).join(" ")}` : ""}. Open ${mover.symbol}`} className={clsx(kitSlots.press, styles.mover)} href={mover.href}>
                 <Tile size="xs" src={mover.logo} symbol={mover.symbol} tone={mover.tone} toneKey={mover.key} />
                 <b className={clsx("ticker", styles.moverSymbol)} dir="auto">{mover.symbol}</b>
                 {mover.change ? <span className={clsx("num", styles.move)} data-dir={mover.change.dir}>{mover.change.text}</span> : null}
+                {mover.change?.period ? <span className={styles.period}>{mover.change.period}</span> : null}
               </IntentLink>
             </li>
           ))}

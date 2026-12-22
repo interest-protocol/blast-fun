@@ -13,7 +13,7 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
-import { Delta } from "../../../kit/Delta.tsx";
+import { Delta, type Move } from "../../../kit/Delta.tsx";
 import { AmountField, AmountOutput, FieldBox, FieldBoxIcon, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
 import { CoinCaretIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { FlipButton } from "../../../kit/IconButton.tsx";
@@ -36,6 +36,7 @@ export type SwapCoin = Readonly<{
   name: string;
   logo: string | null;
   verified?: boolean;
+  verifiedCommunity?: boolean;
   /** No logo: the generated art (desktop rows' look) unless a tint is given. */
   tone?: TileTone;
 }>;
@@ -87,7 +88,7 @@ export type SwapDialogView = Readonly<{
   /** "You sell" when the pay coin is the one traded away, else "You pay". */
   payLabel: string;
   /** The bought coin's live price and change, under the title. */
-  price: Readonly<{ text: string; change: Readonly<{ text: string; dir: SwapDir }> | null }> | null;
+  price: Readonly<{ text: string; change: Move | null }> | null;
   picker: SwapPicker | null;
   /** `balance` and `usd` are null when unknown: a skeleton while the balance is read, else nothing (never a dash). */
   pay: Readonly<{ coin: SwapCoin; amount: string; balance: string | null; balancePending?: boolean; usd: string | null }>;
@@ -192,7 +193,7 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
               {view.price ? (
                 <>
                   <span>{view.price.text}</span>
-                  {view.price.change ? <Delta dir={view.price.change.dir} text={view.price.change.text} /> : null}
+                  {view.price.change ? <Delta dir={view.price.change.dir} period={view.price.change.period} text={view.price.change.text} /> : null}
                 </>
               ) : null}
             </p>
@@ -267,7 +268,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
           </span>
         ) : null}
         trailing={get.coin ? (
-          <CoinButton coin={get.coin} off={view.locked} label={`Receive ${get.coin.symbol}. Change coin`} onClick={() => on.onPick("get")} verified={get.coin.verified} />
+          <CoinButton coin={get.coin} off={view.locked} label={`Receive ${get.coin.symbol}. Change coin`} onClick={() => on.onPick("get")} />
         ) : (
           <KitButton aria-haspopup="dialog" className={kitSlots.coinSelect} onClick={() => on.onPick("get")} variant="primary">
             <span>Select coin</span>
@@ -402,7 +403,7 @@ function PickerStep({ picker, feedback, onQuery, onQueryEnter, onTrendingRetry, 
               <BoardAction surface="swapRow" aria-current={row.current} aria-label={row.label} key={row.coin.key} onClick={() => onChoose(row.coin.key, picker.side)}>
                 <CoinFace coin={row.coin} lazy />
                 <span className="k-row-main">
-                  <span className="k-row-title">{row.coin.name}</span>
+                  <span className="k-row-title">{row.coin.name}{row.coin.verified || row.coin.verifiedCommunity ? <> <VerifiedMark labelled={false} /></> : null}</span>
                   <span className="k-row-sub">{row.coin.symbol}</span>
                 </span>
                 <span className="sw-rv num">
@@ -482,12 +483,12 @@ function TrendingPickerFeedback({ feedback, hasRows, onRetry }: Readonly<{
   );
 }
 
-function CoinButton({ coin, label, off, onClick, verified }: Readonly<{ coin: SwapCoin; label: string; off: boolean; onClick: () => void; verified?: boolean }>) {
+function CoinButton({ coin, label, off, onClick }: Readonly<{ coin: SwapCoin; label: string; off: boolean; onClick: () => void }>) {
   return (
     <KitButton aria-disabled={off} aria-haspopup="dialog" aria-label={label} className={kitSlots.swapCoin} onClick={onClick}>
       <CoinFace coin={coin} />
       <span>{coin.symbol}</span>
-      {verified ? <VerifiedMark size="l" /> : null}
+      {coin.verified || coin.verifiedCommunity ? <VerifiedMark community={coin.verifiedCommunity} size="l" /> : null}
       <CoinCaretIcon />
     </KitButton>
   );
