@@ -335,18 +335,13 @@ test(
       if (index === origins.length - 1) {
         await checkVestingHistory(pool, call, address);
       }
-      const quote = await call("me/bridge-withdrawals/quote");
-      assert.equal(quote.status, 200, await quote.clone().text());
-      const quoted = await quote.json();
-      assert.equal(quoted.destinations.length, 4);
-      assert.ok(
-        quoted.destinations.every((entry: { available: boolean }) => entry.available === false),
-      );
       for (const [path, method, body, status] of [
         [`me/vesting/attempts/${missing}`, "GET", undefined, 404],
         [`me/vesting/attempts/${missing}`, "PUT", "{}", 400],
-        ["me/bridge-withdrawals", "POST", "{}", 400],
-        [`me/bridge-withdrawals/${missing}/settle`, "POST", undefined, 404],
+        // Bridging out opens only for the dev site's relay; this one is not it.
+        ["me/mayan-bridge-out", "GET", undefined, 404],
+        ["me/mayan-bridge-out", "POST", "{}", 404],
+        [`me/mayan-bridge-out/${missing}/settle`, "POST", undefined, 404],
       ] as const) {
         const answer = await call(path, method, body);
         assert.equal(answer.status, status, `${method} ${path}: ${await answer.clone().text()}`);
@@ -354,21 +349,19 @@ test(
       }
       for (const [path, status] of [
         ["me/vesting", 200],
-        ["me/bridge-withdrawals/quote", 200],
+        ["me/mayan-bridge-out", 404],
         [`me/vesting/attempts/${missing}`, 404],
       ] as const) {
         const answer = await call(path, "HEAD");
         assert.equal(answer.status, status);
         assert.equal(await answer.text(), "");
       }
-      for (const path of ["me/vesting", "me/bridge-withdrawals/quote"]) {
-        const answer = await call(path, "GET", undefined, {
-          "x-blast-partner-key": "synthetic-partner",
-        });
-        assert.equal(answer.status, 403);
-        await answer.arrayBuffer();
-      }
-      const csrf = await call("me/bridge-withdrawals", "POST", "{}", {
+      const partner = await call("me/vesting", "GET", undefined, {
+        "x-blast-partner-key": "synthetic-partner",
+      });
+      assert.equal(partner.status, 403);
+      await partner.arrayBuffer();
+      const csrf = await call(`me/vesting/attempts/${missing}`, "PUT", "{}", {
         origin: "https://wrong.invalid",
       });
       assert.equal(csrf.status, 403);
@@ -412,13 +405,13 @@ test(
       0,
     );
     assert.equal(
-      (await pool.query("SELECT count(*)::int AS n FROM social_bridge_withdrawals")).rows[0].n,
+      (await pool.query("SELECT count(*)::int AS n FROM social_bridge_withdraw_claims")).rows[0].n,
       0,
     );
     assert.equal(logs.join("").includes(walletToken), false);
     assert.equal(logs.join("").includes(token), false);
     t.diagnostic(
-      "Two real Bun main processes, loopback PostgreSQL/Valkey, six financial methods plus HEAD/auth/CSRF/body parity and exact account/session/commercial counters. Empty indexed vesting and disabled bridge quote succeed; mutation refusals preserve empty rows. Successful transaction preparation/settlement is covered separately by the existing vesting sponsorship and withdrawal DB suites with fixture providers; no external or chain calls.",
+      "Two real Bun main processes, loopback PostgreSQL/Valkey, six financial methods plus HEAD/auth/CSRF/body parity and exact account/session/commercial counters. Empty indexed vesting succeeds and bridging out is closed to this site; mutation refusals preserve empty rows. Successful transaction preparation/settlement is covered separately by the existing vesting sponsorship and withdrawal claim DB suites with fixture providers; no external or chain calls.",
     );
   },
 );

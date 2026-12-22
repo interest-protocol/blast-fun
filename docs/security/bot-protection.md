@@ -236,9 +236,8 @@ written by the client.
 | `wallet_ip` | IP | 30 / 10 min | Every wallet challenge issue and verify (`walletChallengeRateLimiter`: social wallet sign-in and links), before `wallet` (IP + address + operation), so rotating the address cannot multiply it |
 | `mission_control_card_image` | IP | 300 / min | `GET /card/{id}/image`, outside `/api` (no gate): a URL that is not exactly the one the app emits (lowercase id, `format=card` or a share image's `recruits`, the current `v`) is first redirected (307, `no-store`) to it, so a random query cannot miss the CDN; only canonical requests count and read the card |
 | `presale_api_key_ip` | IP, **per instance** | 300 / min | Every `X-Blast-Api-Key` lookup on the agent routes, before the key is read; an unknown key is then remembered for 60 s |
-| `presale_bridge_status` | IP | 120 / min | `GET /api/presale/bridge/transfers/{id}` |
 | `presale_allowlist_read` | account or API key | 120 / min | `GET /api/presale/allowlists/{id}` |
-| `presale_sponsor_ip` | IP | 120 / 10 min | Every sponsorship: `POST /api/presale/sponsor` counts it before the body (then `presale_sponsor`, 30 / 10 min per account); the in-process trade (`POST /api/social/trades`) and cross-chain withdrawal (`POST /api/social/bridge-withdraw`) paths count it inside the sponsor service, after the dry run |
+| `presale_sponsor_ip` | IP | 120 / 10 min | Every sponsorship: `POST /api/presale/sponsor` counts it before the body (then `presale_sponsor`, 30 / 10 min per account); the in-process trade (`POST /api/social/trades`) path counts it inside the sponsor service, after the dry run |
 | `presale_sponsor_account_daily` | account | 100 / UTC day | Every sponsorship, inside the sponsor service after the policy and the dry run, before the platform cap: one account's share of it |
 | `presale_sponsor_global` | platform | `PRESALE_SPONSOR_DAILY_CAP` / UTC day (default 20,000) | Every sponsorship, inside the sponsor service after the policy and the dry run, just before the slot is claimed and the pool reserves coins: a body, target or simulation the sponsor refuses never spends it |
 | `presale_sponsor_exec_ip` | IP | 60 / hour | `POST /api/presale/sponsor/{id}/execute` |
@@ -254,7 +253,6 @@ written by the client.
 | `social_trade_quote_anon` | IP | 20 / min | `POST /api/social/trades/quote`, signed out (signed in: `social_trade_quote`, 120 / min per account, unchanged) |
 | `social_me_read` | account | 300 / min | `GET /api/social/me`, `/me/settings`, `/me/profile`, `/me/notifications/unread` |
 | `social_auth_failure` | IP, **per instance** | 60 / 10 min | The social kit: a wallet session cookie that names no live session counts; once full, no cookie from that IP is looked up until the window ends (`rate_limited`, or anonymous on an optional route). Privy tokens verify locally and cost no lookup |
-| `social_deposit_register` | IP | 20 / 10 min | `PUT /api/social/me/deposits/{id}` with a burn hash not registered yet (the presale register route already counts `presale_bridge_register` per IP). Besides, a Privy account may hold at most 5 registrations Circle has not attested (`BRIDGE_OPEN_REGISTRATIONS_PER_ACCOUNT`, both register paths; `rate_limited`, Retry-After 300 s) |
 
 429 bodies keep each namespace's shape: `{"error":{"code":"rate_limited"}}`
 (social, presale), `LAUNCHPAD_RATE_LIMITED` (launchpad), `RATE_LIMITED`
@@ -263,7 +261,7 @@ cannot answer fails closed (503), like the kits.
 
 Expensive anonymous routes that already had a bucket keep it:
 `presale_receipt` (60 / min, receipt image), `presale_proof` (120 / min),
-`presale_bridge_quote` (60 / min, Circle), `presale_reward_proof`
+`presale_reward_proof`
 (manifest, 120 / min).
 
 ### Storage amplification
@@ -369,7 +367,7 @@ dashboard's traffic for the rule, then switch to `rate_limit` / `challenge` /
 - `packages/server/src/modules/read-routing/cache-policy.test.ts`: the gate cookie keeps
   discovery public; any other cookie keeps it private.
 - `apps/web/src/modules/presale/sponsor/sponsor-route.test.ts`,
-  `execute-route.test.ts`, `trade.test.ts`, `bridge-withdraw.test.ts`: the
+  `execute-route.test.ts`, `trade.test.ts`, `keyed-sponsorship.test.ts`: the
   sponsor's budgets count only after the dry run (or the signature check),
   for the HTTP route and the in-process callers alike; the third wrong
   signature expires a reservation.
@@ -379,9 +377,9 @@ dashboard's traffic for the rule, then switch to `rate_limit` / `challenge` /
 - `apps/web/src/modules/mission-control/card-images/card-images.test.ts`: only the
   canonical card image URL is served, everything else is redirected to it.
 - `apps/web/src/lib/web-security/web-security.test.ts`,
-  `social/route-kit/route-kit.test.ts`, `presale/bridge/bridge.test.ts`:
-  the registry (version 30), the per-IP wallet budget, failed sessions, the
-  open registration cap, bounded bodies, the limiter's eviction, the
+  `social/route-kit/route-kit.test.ts`:
+  the registry (version 30), the per-IP wallet budget, failed sessions,
+  bounded bodies, the limiter's eviction, the
   platform-wide subject, configurable caps, IPv6 /64 grouping.
 - `packages/core/src/lib/launch-flags.test.ts`: environment parsing, the legacy
   `team` value, worker enablement, and shared response cache policy.

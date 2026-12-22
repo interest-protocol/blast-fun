@@ -68,7 +68,6 @@ test("a valid identity loads and keeps its SDK-normalized presale deployment", (
   assert.equal(state.identity.network, "mainnet");
   assert.equal(state.identity.chainIdentifier, SUI_MAINNET_CHAIN_IDENTIFIER);
   assert.equal(state.identity.presale.packageVersion.initialSharedVersion, "7");
-  assert.equal(state.identity.cctp, undefined);
   assert.equal(readPresaleDeploymentIdentity(production).status, "ready");
 });
 
@@ -143,18 +142,6 @@ test("the manifest parser refuses fixture IDs under production validation", () =
   assert.equal(reason(nonProduction(presaleIdentityFixture())), "ready");
   const oneFixtureVenue = mainnetIdentity({ venues: { bluefin: (presaleIdentityFixture().venues as Record<string, unknown>).bluefin } });
   assert.throws(() => parseProduction(oneFixtureVenue), /fixture_identity/);
-  // System objects such as the deny list are not fixtures.
-  const cctp = {
-    messageTransmitter: hashId("mt-package"),
-    tokenMessengerMinter: hashId("tmm-package"),
-    mtState: { objectId: hashId("mt-state"), initialSharedVersion: "9" },
-    tmmState: { objectId: hashId("tmm-state"), initialSharedVersion: "9" },
-    usdcTreasury: { objectId: hashId("usdc-treasury"), initialSharedVersion: "9" },
-    usdcType: `${hashId("usdc")}::usdc::USDC`,
-    denyList: { objectId: "0x403", initialSharedVersion: "1" },
-  };
-  const withCctp = parseProduction(mainnetIdentity({ cctp }));
-  assert.equal(withCctp.cctp?.denyList.objectId, `0x${"0".repeat(61)}403`);
 });
 
 test("production only exposes Aftermath when the SDK deployment registers it", () => {

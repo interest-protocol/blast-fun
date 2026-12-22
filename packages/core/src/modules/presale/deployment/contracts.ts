@@ -38,24 +38,6 @@ export type PresaleRuntimeIdentity = Readonly<{
       daoFeeVersion: PresaleSharedObject;
     }>;
   }>;
-  cctp?: Readonly<{
-    /** Package IDs. */
-    messageTransmitter: string;
-    tokenMessengerMinter: string;
-    mtState: PresaleSharedObject;
-    tmmState: PresaleSharedObject;
-    usdcTreasury: PresaleSharedObject;
-    /** The normalized USDC coin type. */
-    usdcType: string;
-    denyList: PresaleSharedObject;
-    /**
-     * CCTP V2's `stablecoin_handler` package and its `State`: the burn and the
-     * mint go through it (Circle's V2 PTBs). Optional: without them nothing
-     * is burned on Sui (no withdrawal to another chain).
-     */
-    stablecoinHandler?: string;
-    handlerState?: PresaleSharedObject;
-  }>;
 }>;
 
 /**

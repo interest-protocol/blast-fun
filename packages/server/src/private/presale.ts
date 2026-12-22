@@ -10,7 +10,6 @@ import {
   presaleAllowlistRoutes,
   presaleAllowlistBindingRoutes,
 } from "../modules/presale/allowlists/runtime.ts";
-import { presaleBridgeRoutes } from "../modules/presale/bridge/runtime.ts";
 import { presaleRewardManifestRoutes } from "../modules/presale/rewards/runtime.ts";
 import { mayanBridgeOutAllowed } from "./mayan-bridge-out.ts";
 import type { PrivateHandlers } from "./handler.ts";
@@ -35,10 +34,6 @@ export const PRESALE_HANDLERS = {
     presaleAllowlistBindingRoutes().bind(request, client),
   "presale.allowlists.proof": (request, { client }) =>
     presaleAllowlistBindingRoutes().proof(request, client),
-  "presale.bridge.quote": (request, { client }) => presaleBridgeRoutes().quote(request, client),
-  "presale.bridge.register": (request, { client }) =>
-    presaleBridgeRoutes().register(request, client),
-  "presale.bridge.status": (request, { client }) => presaleBridgeRoutes().status(request, client),
   "presale.rewards.manifest": (request, { client }) =>
     presaleRewardManifestRoutes().manifest(request, client),
 } satisfies PrivateHandlers;
