@@ -37,13 +37,15 @@ export function previewHolders({ row, live }: Pick<Preview, "row" | "live">, det
  */
 const READ_REUSE_MS = 30_000;
 
+type DatedShare = Readonly<{ stat: CoinStat | undefined; atMs: number }>;
+
 /** The share measured last. Too close to tell, the higher one stands: the preview never says a coin is safer than either. */
-function newestShare(own: CoinStat | undefined, ownAtMs: number, read: CoinStat | undefined, readAtMs: number): CoinStat | undefined {
-  if (!own || own.none) return read ?? own;
-  if (!read || read.none) return own;
-  const lead = readAtMs - ownAtMs;
-  const readWins = Math.abs(lead) > READ_REUSE_MS ? lead > 0 : read.value > own.value;
-  return readWins ? read : own;
+function newestShare(own: DatedShare, read: DatedShare): CoinStat | undefined {
+  if (!own.stat || own.stat.none) return read.stat ?? own.stat;
+  if (!read.stat || read.stat.none) return own.stat;
+  if (read.atMs > own.atMs + READ_REUSE_MS) return read.stat;
+  if (own.atMs > read.atMs + READ_REUSE_MS) return own.stat;
+  return read.stat.value > own.stat.value ? read.stat : own.stat;
 }
 
 /** When a read measured its Top 10 and Dev: at its own clock, or at that of the read it still holds them from. */
@@ -66,7 +68,8 @@ function newestDev(preview: Preview, detail: Detail | undefined, read: CheckStat
   const measured = detail?.trader_stats?.dev;
   const same = measured?.bps === health.devBps && measured?.sold === health.devSold;
   const own = devCheck(health);
-  return same || !detail ? own : newestShare(own, rowShareAtMs(preview, health.fromRead?.dev), read, sharesAtMs(detail));
+  if (same || !detail) return own;
+  return newestShare({ stat: own, atMs: rowShareAtMs(preview, health.fromRead?.dev) }, { stat: read, atMs: sharesAtMs(detail) });
 }
 
 /** The pool's dollars from whichever read saw the pool last, the row or the coin's own read of the same pool. */
@@ -84,14 +87,13 @@ export function previewChecks(preview: Preview, detail?: Detail): CheckStats {
   const dev = row.creator ?? undefined;
   const read: CheckStats = detail ? checkStatsOf({ coin: detail, dev, streamed: null, latest: null, liquidityUsd: null }) : {};
   // Each figure comes from whichever read or frame measured it last. No frame carries the holder list.
-  const rowTop10 = currentShare(coin.stats?.top10);
-  const top10 = detail
-    ? newestShare(rowTop10, rowShareAtMs(preview, health?.fromRead?.top10), currentShare(read.top10), sharesAtMs(detail)) : rowTop10;
+  const rowTop10 = { stat: currentShare(coin.stats?.top10), atMs: rowShareAtMs(preview, health?.fromRead?.top10) };
+  const top10 = detail ? newestShare(rowTop10, { stat: currentShare(read.top10), atMs: sharesAtMs(detail) }) : rowTop10.stat;
   const developer = newestDev(preview, detail, read.dev);
-  const rowLargest = largestStat(row.top_holders, top10?.excludesServices, dev);
+  const rowLargest = { stat: largestStat(row.top_holders, top10?.excludesServices, dev), atMs: row.activity.to_ms };
   return {
     top10,
-    largest: detail ? newestShare(rowLargest, row.activity.to_ms, read.largest, detail.activity.to_ms) : rowLargest,
+    largest: detail ? newestShare(rowLargest, { stat: read.largest, atMs: detail.activity.to_ms }) : rowLargest.stat,
     dev: developer,
     ...(developer?.sold && developer.sellPercent === undefined && { saleUnmeasured: true }),
     snipers: currentShare(coin.stats?.snipers),
