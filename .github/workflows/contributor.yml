@@ -20,8 +20,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  contributor:
-    name: Contributor gate
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["quality"]' || '["quality","web 1/2","web 2/2","other"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -44,6 +47,7 @@ jobs:
           npm install --global npm@12.0.2 --ignore-scripts --no-audit --no-fund
           npm ci --ignore-scripts --no-audit --no-fund
       - name: Check lint and package boundaries
+        if: matrix.lane == 'quality'
         run: npm run lint
       # The instruction checks under scripts/ are seconds, and they are the ones that catch a
       # rule being broken rather than a test failing. The step below skips the whole suite
@@ -52,14 +56,20 @@ jobs:
       # condition is exactly that step's complement, so the root tests run once per run:
       # here on a pull request into main, inside `npm test` everywhere else.
       - name: Check the instruction rules
-        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        if: matrix.lane == 'quality' && github.event_name == 'pull_request' && github.base_ref == 'main'
         run: node --test 'scripts/*.test.mjs' 'scripts/**/*.test.ts'
-      - name: Run unit and synthetic partner tests
-        if: github.event_name != 'pull_request' || github.base_ref != 'main'
+      - name: Run a shard of the web unit tests
+        if: startsWith(matrix.lane, 'web')
+        env:
+          LANE: ${{ matrix.lane }}
+        run: BLAST_TEST_SHARD="${LANE#web }" npm test -w @blast/web
+      - name: Run the other unit and synthetic partner tests
+        if: matrix.lane == 'other'
         run: |
-          npm test
+          npm run test:other
           npm run test:partner-live
       - name: Check React diagnostics on changed lines
+        if: matrix.lane == 'quality'
         working-directory: apps/web
         env:
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
@@ -73,7 +83,7 @@ jobs:
           npx --yes react-doctor@0.9.17 . --yes --verbose --scope lines --base "$base" \
             --no-parallel --blocking warning --no-supply-chain --no-telemetry
       - name: Build web and verify production boundaries
-        if: github.event_name != 'pull_request' || github.base_ref != 'main'
+        if: matrix.lane == 'quality' && (github.event_name != 'pull_request' || github.base_ref != 'main')
         env:
           BLAST_DEPLOYMENT_TARGET: local
           NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
@@ -84,4 +94,21 @@ jobs:
           CHECK_PRODUCTION_BUILD=1 node --no-warnings --import ./scripts/test-tsx-hooks.mjs \
             --test --test-concurrency=1 --experimental-strip-types apps/web/test/production-boundaries.test.ts
       - name: Check workspace types
+        if: matrix.lane == 'quality'
         run: npm run typecheck
+
+  contributor:
+    name: Contributor gate
+    runs-on: ubuntu-24.04
+    needs: checks
+    if: always()
+    timeout-minutes: 5
+    steps:
+      - name: Require every contributor job
+        env:
+          RESULT: ${{ needs.checks.result }}
+        run: |
+          if [[ "$RESULT" != success ]]; then
+            echo "::error::Contributor checks ended with $RESULT. Open the failed job for details."
+            exit 1
+          fi

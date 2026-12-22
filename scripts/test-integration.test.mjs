@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -71,3 +71,13 @@ for (const [runner, summary] of [
     assert.match(result.stdout, /1 files, 0 failed/);
   });
 }
+
+test("the CI lanes run every workspace's unit tests", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const read = (file) => JSON.parse(readFileSync(join(root, file), "utf8"));
+  const { workspaces, scripts } = read("package.json");
+  const tested = globSync(workspaces.map((glob) => `${glob}/package.json`), { cwd: root })
+    .map(read).filter((pkg) => pkg.scripts?.test).map((pkg) => pkg.name);
+  const lanes = ["@blast/web", ...[...scripts["test:other"].matchAll(/-w (\S+)/g)].map((match) => match[1])];
+  assert.deepEqual(lanes.sort(), tested.sort());
+});
