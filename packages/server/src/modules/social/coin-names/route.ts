@@ -19,6 +19,7 @@ import {
 } from "@blast/core/modules/social/contracts/coin-names.ts";
 
 import { runtimeConfig, type CoinNameSettings } from "@blast/server/config/runtime-config.ts";
+import { coinNamesAt, readSalePrice } from "@blast/server/modules/social/sale-prices/prices.ts";
 import { blastWalletOf } from "@blast/server/modules/social/coins/runtime.ts";
 import { promotionPaymentKind, shortOfSui } from "@blast/server/modules/social/promotions/payment.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext } from "@blast/server/modules/social/route-kit/route.ts";
@@ -56,9 +57,11 @@ function orders(context: SocialRequestContext): <Result>(run: (orders: CoinNameO
 }
 
 /** The price list we are selling at, or null while names are closed. Nothing is sold before the coin page can show a name. */
-function sellingNow(): CoinNameSettings | null {
-  const config = runtimeConfig();
-  return config.coinNamesRead ? config.coinNames : null;
+async function sellingNow(): Promise<CoinNameSettings | null> {
+  const { coinNames, coinNamesRead } = runtimeConfig();
+  if (!coinNamesRead || coinNames === null) return null;
+  const reader = autocommitReader(databaseFor("write"), "launchpad-sale-prices", { label: "social.coin_name_price" });
+  return coinNamesAt(coinNames, await readSalePrice(reader, "coin_name"));
 }
 
 const refused = (context: SocialRequestContext, reason: CoinNameRefusal) => context.json({ status: "refused", reason });
@@ -71,7 +74,7 @@ async function buy(context: SocialRequestContext): Promise<Response> {
   if (!caller) throw new SocialRouteError("unauthorized");
   await context.consumeAccount("social_transfer");
 
-  const settings = sellingNow();
+  const settings = await sellingNow();
   if (settings === null) return refused(context, "closed");
 
   const { coin_key: requestedKey, name } = await readSocialJsonWithSchema(context.request, coinNameOrderRequest);
@@ -250,7 +253,7 @@ const record = (order: CoinNameRecord): CoinNameRecord => ({
 async function mine(context: SocialRequestContext): Promise<Response> {
   const { caller } = context;
   if (!caller) throw new SocialRouteError("unauthorized");
-  const settings = sellingNow();
+  const settings = await sellingNow();
   const offer = settings === null ? null : {
     price_units: settings.priceUnits.toString(),
     price_version: settings.priceVersion,

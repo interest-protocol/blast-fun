@@ -1,0 +1,53 @@
+import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { COIN_NAME_USDC_DECIMALS } from "@blast/core/modules/social/contracts/coin-names.ts";
+import type { CoinNameSettings } from "@blast/server/config/runtime-config.ts";
+
+/**
+ * The prices the admin website sets (`mission_control_sale_price`, 0229): a coin
+ * name in whole USDC and a boost in whole SUI. Without a row a product costs
+ * what the service's settings say (`BLAST_COIN_NAME_PRICE_USDC`,
+ * `BLAST_PROMOTION_PRICE_SUI`). Whether anything is on sale, and to whom, stays
+ * with those settings: a price here never opens a sale.
+ */
+export const SALE_PRODUCTS = ["coin_name", "boost"] as const;
+export type SaleProduct = (typeof SALE_PRODUCTS)[number];
+export const SALE_PRICE_MAX = 100_000;
+
+/** `version` goes on every order bought at this price (`price_version`). */
+export type SalePrice = Readonly<{ amount: number; version: string }>;
+
+const versionOf = (revision: number) => `admin-${revision}`;
+
+/** The admin website's price of one product, or null while it has set none. */
+export async function readSalePrice(db: ReadableDatabase, product: SaleProduct): Promise<SalePrice | null> {
+  const { rows: [row] } = await db.read<{ amount: number; revision: number }>(
+    "SELECT amount, revision FROM mission_control_sale_price WHERE product = $1",
+    [product],
+  );
+  return row ? { amount: row.amount, version: versionOf(row.revision) } : null;
+}
+
+/** Sets one product's price. The same price again changes nothing, so its version stays. */
+export async function setSalePrice(
+  prices: ModuleTransaction<"launchpad-sale-prices">,
+  request: Readonly<{ product: SaleProduct; amount: number }>,
+): Promise<Readonly<{ before: SalePrice | null; after: SalePrice }>> {
+  await prices.read("SELECT pg_advisory_xact_lock(hashtext('mission_control_sale_price:' || $1))", [request.product]);
+  const before = await readSalePrice(prices, request.product);
+  if (before?.amount === request.amount) return { before, after: before };
+  const { rows: [row] } = await prices.write<{ amount: number; revision: number }>(
+    "mission_control_sale_price",
+    `INSERT INTO mission_control_sale_price AS price (product, amount) VALUES ($1, $2)
+     ON CONFLICT (product) DO UPDATE SET amount = excluded.amount, revision = price.revision + 1, updated_at = now()
+     RETURNING amount, revision`,
+    [request.product, request.amount],
+  );
+  if (!row) throw new Error("The price wrote no row");
+  return { before, after: { amount: row.amount, version: versionOf(row.revision) } };
+}
+
+/** What a name is sold at: the admin website's price, or the settings' own while it has set none. */
+export function coinNamesAt(settings: CoinNameSettings, price: SalePrice | null): CoinNameSettings {
+  if (price === null) return settings;
+  return { ...settings, priceUnits: BigInt(price.amount) * 10n ** BigInt(COIN_NAME_USDC_DECIMALS), priceVersion: price.version };
+}

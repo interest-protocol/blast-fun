@@ -20,8 +20,10 @@ export const MISSION_CONTROL_MODULES = [
   "launchpad-discovery",
   // Paid promotions: the orders that bought Trending's paid spots, and what was paid.
   "launchpad-promoted",
-  // Coin names: the orders that bought a coin's `blast.fun/coin/<name>` for a year.
+  // Coin names: the orders that bought a coin's `blast.fun/coin/<name>` for a year, and the names nobody may have.
   "launchpad-coin-names",
+  // The price of a coin name and of a boost, as the admin website set it.
+  "launchpad-sale-prices",
   // Read-only: chain joins over blast-infra's `chain_read_v1` views and the replica lag probe.
   "chain-read",
   // Shared worker runtime (`blast_watcher`): leases, job state, open submissions.
@@ -134,7 +136,8 @@ export const TABLE_OWNERSHIP = {
   "launchpad-identity": ["mission_control_launchpad_wallet_challenges"],
   "launchpad-discovery": ["mission_control_bonding_feature"],
   "launchpad-promoted": ["mission_control_promoted_coin"],
-  "launchpad-coin-names": ["mission_control_coin_name"],
+  "launchpad-coin-names": ["mission_control_coin_name", "mission_control_banned_coin_name"],
+  "launchpad-sale-prices": ["mission_control_sale_price"],
   "chain-read": [],
   "worker-runtime": [
     "mission_control_worker_leases",
@@ -248,6 +251,8 @@ export const TABLE_OWNERSHIP = {
     "social_sale_trust",
     // 0164 (R3-23): a bonding-curve coin's verified-team flag, written only by the admin website (0165).
     "social_coin_trust",
+    // 0229: a coin launched outside Blast whose publish the chain shows was signed with a quantum-safe key.
+    "social_coin_quantum_proof",
     // 0089 (R3-31): each trade an account sends, from its pinned quote to its outcome.
     "social_swap_intents",
     "social_swap_receipts",
@@ -286,7 +291,7 @@ export const TABLE_OWNERSHIP = {
     "social_presale_savers",
     // 0180: a published launch's public links (site, X, Telegram), for the replica role.
     "social_launch_draft_links",
-    // The post-quantum worker's publication digest for a confirmed launch.
+    // Every coin with the quantum mark and its publication digest: Blast's own launches and `social_coin_quantum_proof`.
     "social_post_quantum_launches",
   ],
 } as const satisfies Record<MissionControlModule, readonly string[]>;

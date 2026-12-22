@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
+import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
+import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
+import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
+import { createAdminPricesRoute } from "./admin-route.ts";
+import { coinNamesAt, readSalePrice } from "./prices.ts";
+
+const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
+const skip = databaseUrl ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set";
+const url = "https://backend.test/api/admin/prices";
+const NAMES = { treasury: `0x${"7".repeat(64)}`, priceUnits: 50_000_000n, days: 365, priceVersion: "2026-12-18" };
+const post = (body: unknown) => new Request(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+type Listed = { products: { product: string; amount: number | null; on_sale: boolean; history: { from: number | null; to: number; reason: string }[] }[] };
+
+test("the admin website sets a price for the next buyers, and every change keeps its reason", { skip }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "sale-prices-test");
+  try {
+    const route = createAdminPricesRoute(() => web, () => ({ coinNames: NAMES, coinNamesRead: true, promotions: null, promotedSpotsRead: false }));
+    const list = async () => await (await route(new Request(url))).json() as Listed;
+    const reader = autocommitReader(web, "launchpad-sale-prices", { label: "sale-prices-test" });
+    const selling = async () => coinNamesAt(NAMES, await readSalePrice(reader, "coin_name"));
+
+    assert.deepEqual((await list()).products, [
+      { product: "coin_name", amount: 50, on_sale: true, history: [] },
+      { product: "boost", amount: null, on_sale: false, history: [] },
+    ]);
+    assert.deepEqual(await selling(), NAMES);
+
+    const change = async (body: unknown) => await (await route(post(body))).json() as { changed?: boolean };
+    assert.equal((await change({ product: "coin_name", amount: 75, reason: "Jose: raise" })).changed, true);
+    const first = await selling();
+    assert.deepEqual([first.priceUnits, first.priceVersion], [75_000_000n, "admin-1"]);
+    assert.equal((await change({ product: "coin_name", amount: 75, reason: "again" })).changed, false, "the same price keeps its version");
+    await change({ product: "coin_name", amount: 60, reason: "Jose: sale" });
+    assert.equal((await selling()).priceVersion, "admin-2");
+    // A price never opens a sale: a boost has one now and is still closed.
+    await change({ product: "boost", amount: 25, reason: "Jose: first price" });
+
+    const [names, boost] = (await list()).products;
+    assert.deepEqual(names?.history.map(({ from, to, reason }) => [from, to, reason]), [[75, 60, "Jose: sale"], [50, 75, "Jose: raise"]]);
+    assert.deepEqual([boost?.amount, boost?.on_sale, boost?.history[0]?.from], [25, false, null]);
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});

@@ -44,13 +44,16 @@ const SOCIAL_TABLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
  * the replica; no worker role touches it. The paid promotions (0219) are money
  * records: the web runtime writes them and changes their state, the replica
  * reads which coins hold a paid spot, and no role may delete one. Coin names
- * (0220) are money records the same way.
+ * (0220) are money records the same way. The admin website's prices and banned
+ * names (0229) are written by the web runtime; a price is replaced, never deleted.
  */
 const LAUNCHPAD_TABLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
   mission_control_bonding_feature: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],
   mission_control_launchpad_outcome_commitments: ["blast_web:DELETE,INSERT,SELECT"],
   mission_control_promoted_coin: ["blast_replica:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
   mission_control_coin_name: ["blast_replica:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
+  mission_control_sale_price: ["blast_replica:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
+  mission_control_banned_coin_name: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],
 };
 /**
  * The presale tables (`presale_` prefix, migration 0039 on): every table-level
@@ -253,6 +256,8 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_sale_trust: ["blast_replica:SELECT", "blast_web:SELECT"],
   // 0164: a curve coin's verified-team flag; 0165: the row is the mark, so the web role inserts and deletes it.
   social_coin_trust: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],
+  // 0229: the quantum mark of a coin launched outside Blast.
+  social_coin_quantum_proof: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],
   // 0089 (R3-31): trades, the web runtime's alone (personal, never on the replica); it records and
   // settles them, its trigger keeps every other column, and nobody deletes one.
   social_swap_receipts: ["blast_web:INSERT,SELECT"],

@@ -5,6 +5,7 @@ import { COIN_NAME_READ_PATH, coinNameSchema, type CoinNameRead } from "@blast/c
 import { promotionCoinKeySchema } from "@blast/core/modules/social/contracts/promotions.ts";
 import { coinNamesRead, runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { readLiveCoinName } from "@blast/server/modules/social/coin-names/orders.ts";
+import { coinNamesAt, readSalePrice, type SalePrice } from "@blast/server/modules/social/sale-prices/prices.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { SOCIAL_PUBLIC_CACHE_CONTROL } from "@blast/server/modules/social/route-kit/route.ts";
 import type { PrivateHandlers } from "./handler.ts";
@@ -14,6 +15,8 @@ const NAME_SHARE_MS = 10_000;
 /** A name's own link: short, so a name checked as free just before it is bought opens the coin right after. */
 const LINK_SHARE_MS = 2_000;
 
+type Share = ReturnType<typeof publicReadCache>;
+type LoadPrice = typeof loadPrice;
 type Key = Readonly<{ name: string } | { coinKey: string }>;
 
 /** `:key` is a coin key (a launch id or a coin type) or a name. */
@@ -29,14 +32,26 @@ export function coinNameKey(raw: string): Key | null {
   return coinNameSchema.safeParse(lower).success && !lower.startsWith("0x") ? { name: lower } : null;
 }
 
-/** What a name costs today, or null while names are closed (or this process cannot read its settings). */
-function offer(): CoinNameRead["offer"] {
+/**
+ * What a name costs today, or null while names are closed (or this process
+ * cannot read its settings or the price: a name's link still has to open).
+ */
+async function offer(share: Share, load: LoadPrice): Promise<CoinNameRead["offer"]> {
   try {
-    const settings = runtimeConfig().coinNames;
-    return settings && { price_units: settings.priceUnits.toString(), price_version: settings.priceVersion, days: settings.days };
+    const open = runtimeConfig().coinNames;
+    if (open === null) return null;
+    // One read serves every coin and name, so the database sees one per window for the whole fleet.
+    const { price } = await share("sale-price:coin_name:v1", load, NAME_SHARE_MS);
+    const settings = coinNamesAt(open, price);
+    return { price_units: settings.priceUnits.toString(), price_version: settings.priceVersion, days: settings.days };
   } catch {
     return null;
   }
+}
+
+async function loadPrice(): Promise<Readonly<{ price: SalePrice | null }>> {
+  const reader = autocommitReader(databaseFor("social"), "launchpad-sale-prices", { label: "launchpad.coin_name_price" });
+  return { price: await readSalePrice(reader, "coin_name") };
 }
 
 async function loadCoinName(key: Key): Promise<Pick<CoinNameRead, "name">> {
@@ -46,14 +61,18 @@ async function loadCoinName(key: Key): Promise<Pick<CoinNameRead, "name">> {
 }
 
 /** The handler's read. Tests replace the shared cache or the database, never the lifetime between them. */
-export async function sharedCoinName(key: Key, share?: ReturnType<typeof publicReadCache>, load = loadCoinName): Promise<CoinNameRead> {
+export async function sharedCoinName(key: Key, share?: Share, load = loadCoinName, price: LoadPrice = loadPrice): Promise<CoinNameRead> {
   if (!coinNamesRead()) return { offer: null, name: null };
-  const { name } = await (share ?? publicReadCache("market"))(
-    "name" in key ? `coin-name:n:${key.name}` : `coin-name:c:${key.coinKey}`,
-    () => load(key),
-    "name" in key ? LINK_SHARE_MS : NAME_SHARE_MS,
-  );
-  return { offer: offer(), name };
+  const cache = share ?? publicReadCache("market");
+  const [{ name }, today] = await Promise.all([
+    cache(
+      "name" in key ? `coin-name:n:${key.name}` : `coin-name:c:${key.coinKey}`,
+      () => load(key),
+      "name" in key ? LINK_SHARE_MS : NAME_SHARE_MS,
+    ),
+    offer(cache, price),
+  ]);
+  return { offer: today, name };
 }
 
 /**

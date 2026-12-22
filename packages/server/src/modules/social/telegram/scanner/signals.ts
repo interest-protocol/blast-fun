@@ -40,7 +40,7 @@ const sql = `SELECT * FROM (WITH quantum AS (
    AND NOT EXISTS (SELECT FROM social_post_quantum_launches q WHERE q.coin_type=c.coin_type)
 )
 SELECT quantum,dev,supply,
-  (SELECT count(*)::int FROM social_post_quantum_launches) AS publications,
+  (SELECT count(published_launch_id)::int FROM social_post_quantum_launches) AS publications,
   CASE WHEN dev IS NOT NULL AND $5::bigint IS NOT NULL THEN (SELECT count(*)::int FROM history) END AS previous,
   CASE WHEN dev IS NOT NULL AND $5::bigint IS NOT NULL THEN (SELECT count(*)::int FROM history WHERE graduated) END AS graduated,
   CASE WHEN dev IS NOT NULL THEN EXISTS (

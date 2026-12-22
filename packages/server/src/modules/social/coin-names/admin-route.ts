@@ -3,29 +3,49 @@ import { z } from "zod";
 
 import { publicJson } from "@blast/core/lib/http-errors.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
-import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
+import { autocommitReader, withTransaction, type TransactionContext } from "@blast/core/modules/database/transaction.ts";
 import { COIN_NAME_DEFAULT_DAYS, coinNameSchema } from "@blast/core/modules/social/contracts/coin-names.ts";
+import { isCleanCoinName } from "@blast/core/modules/social/create/coin-text-policy.ts";
+import { isReservedCoinName } from "@blast/core/modules/social/create/reserved-coins.ts";
+import { ADMIN_CONSOLE_OPERATOR } from "@blast/server/modules/mission-control/operator/auth.ts";
+import { appendSocialOperatorLog } from "@blast/server/modules/social/operator/framework.ts";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { coinNameCoin } from "./coin.ts";
-import { assignCoinName, markCoinNameRefunded, revokeCoinName, type CoinNameOrders } from "./orders.ts";
+import {
+  assignCoinName,
+  banCoinName,
+  markCoinNameRefunded,
+  readBannedCoinNames,
+  revokeCoinName,
+  unbanCoinName,
+  type CoinNameOrders,
+} from "./orders.ts";
 
 /**
  * The operator's view of coin names, and the remedies Jose kept for Blast
  * (2026-12-18): revoke any name at any time, for any reason or none, with no
- * refund (the reason is an internal note); grant a name without payment; and
- * close a paid order that lost its name once it has been refunded by hand. Stopping sales
- * is configuration (`BLAST_COIN_NAMES_PAUSED=1`). No route moves money out of
- * the treasury.
+ * refund (the reason is an internal note); grant a name without payment; ban a
+ * name so nobody can have it (2026-12-22), together with revoking it or on its
+ * own; and close a paid order that lost its name once it has been refunded by
+ * hand. The price is `/api/admin/prices`. Stopping sales is configuration
+ * (`BLAST_COIN_NAMES_PAUSED=1`). No route moves money out of the treasury.
  */
 const HEADERS = { "Cache-Control": "no-store" };
+const BANNED_LIMIT = 500;
 const COIN_KEY = /^0x[0-9a-f]{64}$|^0x[0-9a-f]{1,64}::[A-Za-z0-9_]+::[A-Za-z0-9_]+$/;
+const nameSchema = coinNameSchema.refine((name) => !name.startsWith("0x"));
+const reasonSchema = z.string().trim().min(1).max(200).refine((value) => !/[\u0000-\u001f\u007f]/.test(value));
 const actionSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("revoke"),
     order_id: z.uuidv4(),
-    reason: z.string().trim().min(1).max(200),
+    reason: reasonSchema,
+    /** Also bans the name, so nobody can buy it again. */
+    ban: z.boolean().default(false),
   }),
+  z.strictObject({ action: z.literal("ban"), name: nameSchema, reason: reasonSchema }),
+  z.strictObject({ action: z.literal("unban"), name: nameSchema, reason: reasonSchema }),
   z.strictObject({
     action: z.literal("refunded"),
     order_id: z.uuidv4(),
@@ -34,7 +54,7 @@ const actionSchema = z.discriminatedUnion("action", [
   }),
   z.strictObject({
     action: z.literal("assign"),
-    name: coinNameSchema.refine((name) => !name.startsWith("0x")),
+    name: nameSchema,
     /** The coin's coin type, or a presale's id; stored under the key its page reads. */
     coin_key: z.string().max(512).regex(COIN_KEY),
     owner: z.string().regex(/^0x[0-9a-fA-F]{1,64}$/),
@@ -48,12 +68,16 @@ function invalid(message: string) {
   return publicJson({ error: { code: "ADMIN_REQUEST_INVALID", message } }, { status: 400, headers: HEADERS });
 }
 
+function conflict(message: string) {
+  return publicJson({ error: { code: "COIN_NAME_TAKEN", message } }, { status: 409, headers: HEADERS });
+}
+
 async function list(pool: Pool): Promise<Response> {
   const reader = autocommitReader(pool, "launchpad-coin-names", { label: "admin.coin_names" });
   // Recent orders with what the gas pool recorded for each payment. A payment
   // that succeeded on an order that is not a name is money we owe attention:
   // those come first, whatever their age.
-  const { rows } = await reader.read<{
+  const orders = reader.read<{
     id: string; name: string; coin_key: string; buyer_address: string; amount_units: string;
     state: string; digest: string | null; started_at: Date | null; ends_at: Date | null; revoked_reason: string | null;
     assigned_by: string | null; payment_status: string | null; owed: boolean; refunded_at: Date | null; refund_note: string | null;
@@ -68,6 +92,7 @@ async function list(pool: Pool): Promise<Response> {
                (o.state = 'paid') DESC, o.created_at DESC
       LIMIT 200`,
   );
+  const [{ rows }, banned] = await Promise.all([orders, readBannedCoinNames(reader, BANNED_LIMIT)]);
   return publicJson({
     orders: rows.map((row) => ({
       order_id: row.id,
@@ -86,7 +111,35 @@ async function list(pool: Pool): Promise<Response> {
       refunded_at: row.refunded_at?.toISOString() ?? null,
       refund_note: row.refund_note,
     })),
+    banned: banned.map((ban) => ({ name: ban.name, reason: ban.reason, banned_at: ban.bannedAt.toISOString() })),
   }, { headers: HEADERS });
+}
+
+/** One change to the banned list and its `social_operator_log` row. */
+async function changeBan(
+  transaction: TransactionContext,
+  request: Readonly<{ name: string; banned: boolean; reason: string; now: Date }>,
+): Promise<"changed" | "unchanged" | "in_use"> {
+  const { name, banned, reason, now } = request;
+  const orders: CoinNameOrders = transaction.forModule("launchpad-coin-names");
+  if (banned) {
+    const answer = await banCoinName(orders, { name, reason, now });
+    if (answer !== "banned") return answer === "in_use" ? answer : "unchanged";
+  } else if (!await unbanCoinName(orders, name)) return "unchanged";
+  await appendSocialOperatorLog(transaction.forModule("social"), ADMIN_CONSOLE_OPERATOR, {
+    action: banned ? "coin_name.ban" : "coin_name.unban", target: name, before: { banned: !banned }, after: { banned },
+  }, reason);
+  return "changed";
+}
+
+async function setBan(pool: Pool, body: Readonly<{ action: "ban" | "unban"; name: string; reason: string }>, now: Date): Promise<Response> {
+  const { name, reason } = body;
+  const banned = body.action === "ban";
+  if (banned && (isReservedCoinName(name) || !isCleanCoinName(name))) return invalid("Blast already blocks that name, so nobody can buy it.");
+  const answer = await withTransaction(pool, (transaction) => changeBan(transaction, { name, banned, reason, now }), { label: `admin.coin_name_${body.action}` });
+  if (answer === "in_use") return conflict("Someone has that name now. Remove it from the list of names, and ban it there.");
+  if (answer === "changed") recordMetric("admin.coin_name", { action: body.action, operator: "admin-console", name, reason });
+  return publicJson({ name, banned, changed: answer === "changed" }, { headers: HEADERS });
 }
 
 async function act(request: Request, pool: Pool): Promise<Response> {
@@ -95,14 +148,17 @@ async function act(request: Request, pool: Pool): Promise<Response> {
   }
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return invalid("Send a revoke (order id and a note), a refunded (order id and a note) or an assign (name, coin, owner wallet and a note).");
+    return invalid("Send a revoke (order id and a note), a refunded (order id and a note), an assign (name, coin, owner wallet and a note), or a ban or unban (name and a reason).");
   }
   const body = parsed.data;
   const now = new Date();
+  if (body.action === "ban" || body.action === "unban") return setBan(pool, body, now);
   if (body.action === "revoke") {
     const revoked = await withTransaction(pool, async (transaction) => {
       const orders: CoinNameOrders = transaction.forModule("launchpad-coin-names");
-      return revokeCoinName(orders, { id: body.order_id, reason: body.reason, now });
+      const order = await revokeCoinName(orders, { id: body.order_id, reason: body.reason, now });
+      if (order && body.ban) await changeBan(transaction, { name: order.name, banned: true, reason: body.reason, now });
+      return order;
     }, { label: "admin.coin_name_revoke" });
     if (!revoked) return invalid("That name is not live, so there is nothing to revoke.");
     recordMetric("admin.coin_name", { action: "revoke", operator: "admin-console", order: revoked.order_id, name: revoked.name, coin: revoked.coin_key, reason: body.reason });
@@ -128,9 +184,7 @@ async function act(request: Request, pool: Pool): Promise<Response> {
     });
   }, { label: "admin.coin_name_assign" });
   if (grant.status === "refused") {
-    return publicJson({ error: {
-      code: "COIN_NAME_TAKEN", message: "That name is taken. Remove it first.",
-    } }, { status: 409, headers: HEADERS });
+    return conflict(grant.reason === "name_banned" ? "That name is banned. Allow it again first." : "That name is taken. Remove it first.");
   }
   recordMetric("admin.coin_name", { action: "assign", operator: "admin-console", order: grant.order.order_id, name: grant.order.name, coin: grant.order.coin_key, days: body.days, note: body.note });
   return publicJson({ assigned: grant.order }, { headers: HEADERS });

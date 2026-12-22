@@ -7,6 +7,7 @@ import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/dat
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { COIN_NAME_DEFAULT_PRICE_UNITS, COIN_NAME_HOLD_MS } from "@blast/core/modules/social/contracts/coin-names.ts";
 
+import { createAdminCoinNamesRoute } from "./admin-route.ts";
 import {
   assignCoinName,
   claimCoinName,
@@ -212,6 +213,71 @@ test("coin names: an operator grants a name without payment and can remove it", 
     const removed = await run((orders) => revokeCoinName(orders, { id: order?.order_id ?? "", reason: "Partner deal ended", now }));
     assert.equal(removed?.state, "revoked");
     assert.equal(await readLiveCoinName(reader, { name: "sui" }, now), null);
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});
+
+/** A banned name (Jose 2026-12-22) can be neither bought nor granted, and money on its way for one is owed back. */
+test("coin names: a banned name is gone for everyone until an operator allows it again", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "coin-names-ban-test");
+  const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
+    withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-ban-test" });
+  const reader = autocommitReader(web, "launchpad-coin-names", { label: "coin-names-ban-test" });
+  const route = createAdminCoinNamesRoute(() => web);
+  const act = async (body: unknown) => {
+    const response = await route(new Request("https://backend.test/api/admin/coin-names", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }));
+    return { status: response.status, body: await response.json() as { changed?: boolean; error?: { message: string } } };
+  };
+  const now = new Date();
+  const claim = (name: string, buyer = BUYER) => run((orders) => claimCoinName(orders, {
+    name, coinKey: CURVE, buyer, amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365, now,
+  }));
+  const grant = (name: string) => run((orders) => assignCoinName(orders, { name, coinKey: CURVE, owner: OTHER, days: 30, assignedBy: "0xop", now }));
+  try {
+    // Banned before anyone has it.
+    assert.equal((await act({ action: "ban", name: "x69scam", reason: "Impersonates X69" })).body.changed, true);
+    assert.equal((await act({ action: "ban", name: "x69scam", reason: "again" })).body.changed, false);
+    assert.deepEqual(await claim("x69scam"), { status: "refused", reason: "reserved" });
+    assert.deepEqual(await grant("x69scam"), { status: "refused", reason: "name_banned" });
+
+    // A live name cannot be banned on its own; removing it can ban it in the same press.
+    const live = await grant("x69army");
+    assert.equal((await act({ action: "ban", name: "x69army", reason: "stolen" })).status, 409);
+    assert.ok(await readLiveCoinName(reader, { name: "x69army" }, now));
+    const order_id = live.status === "granted" ? live.order.order_id : "";
+    assert.equal((await act({ action: "revoke", order_id, reason: "Stolen name", ban: true })).status, 200);
+    assert.equal(await readLiveCoinName(reader, { name: "x69army" }, new Date()), null);
+    assert.deepEqual(await claim("x69army"), { status: "refused", reason: "reserved" });
+
+    // Banned while a buyer was signing: the payment lands, the name never opens, and the order is not "paid".
+    const held = await claim("x69moon");
+    const id = held.status === "held" ? held.order.order_id : "";
+    assert.equal((await act({ action: "ban", name: "x69moon", reason: "Impersonates" })).body.changed, true);
+    assert.deepEqual(await run((orders) => settleCoinName(orders, { id, digest: DIGEST, now })), { status: "taken" });
+    await run((orders) => sweepCoinNames(orders, new Date(now.getTime() + COIN_NAME_HOLD_MS * 3)));
+    assert.equal(await readLiveCoinName(reader, { name: "x69moon" }, now), null);
+
+    // A name the code already reserves needs no ban.
+    assert.equal((await act({ action: "ban", name: "bitcoin", reason: "x" })).status, 400);
+
+    const listed = await (await route(new Request("https://backend.test/api/admin/coin-names"))).json() as { banned: { name: string; reason: string }[] };
+    assert.deepEqual(listed.banned.map(({ name, reason }) => [name, reason]), [
+      ["x69moon", "Impersonates"], ["x69army", "Stolen name"], ["x69scam", "Impersonates X69"],
+    ]);
+    assert.equal((await act({ action: "unban", name: "x69scam", reason: "Mistake" })).body.changed, true);
+    assert.equal((await claim("x69scam")).status, "held");
+    const { rows } = await web.query<{ action: string; target: string; reason: string }>("SELECT action, target, reason FROM social_operator_log ORDER BY acted_at");
+    assert.deepEqual(rows.map((row) => [row.action, row.target]), [
+      ["coin_name.ban", "x69scam"], ["coin_name.ban", "x69army"], ["coin_name.ban", "x69moon"], ["coin_name.unban", "x69scam"],
+    ]);
   } finally {
     await web.end();
     await database.drop();
