@@ -84,7 +84,7 @@ export function usePriceDelay(coinType: string | null, price: ChartPriceRead | n
   const wait = joined ? PRICE_DELAY_MS : FIRST_JOIN_MS;
   // The relay itself already waited for a stalled source.
   const patience = stalled ? 0 : wait;
-  const delayed = useOverdue(behind && (joined || !UNSERVED.has(state)), patience);
+  const delayed = useOverdue(behind && (rateLate || joined || !UNSERVED.has(state)), patience);
   useServiceNotice(delayed ? "Reconnecting · Prices may be delayed" : null);
   return delayed;
 }

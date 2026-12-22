@@ -52,8 +52,10 @@ function clear(entry: Entry, removed = false): void {
 /**
  * The tab went too long without live data. The last rate stands in for the read, which is out of reach too, so
  * the page keeps its dollar view, marked as delayed, until the app's limit for a price: `left` ms from now.
+ * A removed rate stays removed.
  */
 function lapse(entry: Entry, left: number): void {
+  if (entry.rate.removed) return;
   if (left <= 0) {
     clear(entry);
     return;
@@ -79,7 +81,7 @@ function takePrice(entry: Entry, coin: string, { prices, removed, lapsed, checkp
   const left = price.fresh_until_ms === undefined ? freshFor(price.as_of_ms) : null;
   if (left !== null && left <= 0) return;
   if (entry.expiry) clearTimeout(entry.expiry);
-  entry.expiry = left === null ? null : setTimeout(() => publish(entry, { ...entry.rate, fresh: false }), left);
+  entry.expiry = left === null ? null : setTimeout(() => publish(entry, { ...entry.rate, fresh: false, late: true }), left);
   publish(entry, { live: entry.rate.live, usd: price.usd_price, fresh: true, ...(left === null && { held: true }) });
 }
 

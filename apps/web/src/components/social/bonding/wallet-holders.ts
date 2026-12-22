@@ -62,7 +62,7 @@ export function useDevHolding(
     retry: false, staleTime: 0, gcTime: 0, refetchInterval: query => pollInterval(60_000, query),
   }, useAppQueryClient());
   const rpcFresh = useWalletReadFresh(wallet.data?.at);
-  const rpc = rpcFresh && !wallet.isError ? wallet.data : null;
+  const rpc = rpcFresh ? wallet.data : null;
   const floor = Math.max(verified, rpcFresh ? wallet.data?.at ?? 0 : 0);
   const balance = newestDevBalance(fresh ? indexed : undefined, rpc, floor);
   return dev && devPosition(dev, balance, source.decimals, source.supply);

@@ -181,6 +181,8 @@ test("a removed quote clears the chart and preset rate through a missing read, t
     listeners[0]!.prices?.({ checkpoint: 2, prices: [], removed: [coin] });
   });
   assert.equal(rate(), "none settled", "a cached read cannot revive a confirmed removal");
+  await act(async () => listeners[0]!.prices?.({ checkpoint: 2, checkpoint_ms: Date.now(), prices: [], lapsed: [coin] }));
+  assert.equal(rate(), "none settled", "nor can a connection lost after it");
   assert.equal(unit(), "SUI settled");
   await act(async () => { seedRead(client, coin, null); });
   assert.equal(rate(), "none settled", "no last-rate stand-in on an empty read");

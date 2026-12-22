@@ -7,6 +7,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
+const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { useDevHolding } = await import("./wallet-holders.ts");
 
 const DEV = `0x${"d".repeat(64)}`;
@@ -23,7 +24,8 @@ function DevRow({ isError }: Readonly<{ isError: boolean }>) {
 }
 
 // This fails if one failed read of the holder list takes the dev's row away (the list under it jumps up), if the
-// node is not asked for the balance at once, or if the row outlives the app's limit for a figure.
+// node is not asked for the balance at once, if the node's answer leaves on its next failed read, or if the row
+// outlives the app's limit for a figure.
 test("the dev's balance stays through a failed read until it is too old to show", async (t) => {
   const node = t.mock.method(globalThis, "fetch", () => Promise.reject(new TypeError("Failed to fetch")));
   const client = createTestQueryClient();
@@ -41,7 +43,12 @@ test("the dev's balance stays through a failed read until it is too old to show"
   assert.equal(container.textContent, "25");
   await waitFor(() => node.mock.callCount() > 0, "the direct balance read", 5_000);
   assert.equal(container.textContent, "25");
-  t.mock.method(Date, "now", () => READ_AT + 120_000);
+  const direct = [...queryKeys.public, "launcher-balance", "0x2::sui::SUI", DEV, "mainnet", "https://node.test"];
+  await act(async () => { client.setQueryData(direct, { at: READ_AT + 1, balance: 30n }); });
+  await act(async () => { await client.refetchQueries({ queryKey: direct }); });
+  assert.equal(client.getQueryState(direct)?.status, "error");
+  assert.equal(container.textContent, "30");
+  t.mock.method(Date, "now", () => READ_AT + 121_000);
   await show(true);
   assert.equal(container.textContent, "none");
 });
