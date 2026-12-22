@@ -2,8 +2,9 @@ import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.t
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { LiveFigures } from "../app-home-model.ts";
 import type { TraderHealth } from "../trader-stats.ts";
+import type { HeldTraderStats } from "../../coin-home/market-refresh.ts";
 import type { DesktopCoin } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
-import { checkStatsOf, countedAfter, devCheck, fewHoldersStat, holderReadOf, largestStat, newestHolders, noTradesStat, poolStat, type CheckSource } from "../../bonding/coin-checks.ts";
+import { checkStatsOf, devCheck, fewHoldersStat, holderReadOf, largestStat, newestHolders, noTradesStat, poolStat, type CheckSource } from "../../bonding/coin-checks.ts";
 import type { CheckStats } from "../../bonding/coin-risk.ts";
 import { currentPoolLiquidity, isDexMarket } from "../home-coin-view.ts";
 
@@ -11,14 +12,14 @@ export type Preview = Readonly<{
   coin: DesktopCoin;
   row: Pick<AppHomeCoin, "launch_id" | "creator" | "top_holders" | "curve" | "venue" | "lifecycle" | "presale_id"
     | "activity" | "dex_swaps" | "last_trade_ms" | "launched_ms" | "opened_ms" | "pool_liquidity" | "pool_key"
-    | "holders" | "holders_as_of_ms" | "holder_observation" | "holder_baseline_5m">;
+    | "holders" | "holders_as_of_ms" | "holder_observation" | "holder_baseline_5m"> & HeldTraderStats;
   health?: TraderHealth;
   /** The row's live holder count and proof of a trade, each with its own date. */
-  live?: Pick<LiveFigures, "holders" | "holdersAtMs" | "holdersCheckpoint" | "tradedSinceMs" | "healthCheckpoint">;
+  live?: Pick<LiveFigures, "holders" | "holdersAtMs" | "holdersCheckpoint" | "tradedSinceMs" | "healthAtMs">;
 }>;
 
-/** The coin's own read, and the checkpoint it was answered at. */
-export type Detail = CheckSource["coin"] & Readonly<{ checkpoint?: number }>;
+/** The coin's own read, as the coin page asks for it. */
+export type Detail = CheckSource["coin"] & HeldTraderStats;
 
 /** The newest holder count on hand; a live frame that could not count leaves the row's own, with the row's own date. */
 export function previewHolders({ row, live }: Pick<Preview, "row" | "live">, detail?: Detail): number | null {
@@ -29,12 +30,27 @@ export function previewHolders({ row, live }: Pick<Preview, "row" | "live">, det
   );
 }
 
+/** When a read measured its Top 10 and Dev: at its own clock, or at that of the read it still holds them from. */
+function sharesAtMs(read: Pick<Detail, "activity"> & HeldTraderStats): number {
+  return read.traderStatsAsOfMs ?? read.activity.to_ms;
+}
+
+/** When the row's share was measured: by the live frame, unless the figure is its read's. */
+function rowShareAtMs({ row, live }: Preview, fromRead: true | undefined): number {
+  return (fromRead ? undefined : live?.healthAtMs) ?? sharesAtMs(row);
+}
+
 /**
- * The coin's own read speaks for the shares, which carry no date of their own, unless a newer live frame
- * does (the coin page's rule, `statsAfterRead`) or the row's holders changed after a read that waited in the cache.
+ * The dev as last measured. Only a live frame says how much of its buy the dev sold, so the row's stands
+ * beside a later read of the same holding and the same sale (the coin page's rule, `devTradesOf`).
  */
-function detailLeads({ row, live }: Preview, detail: Detail): boolean {
-  return (live?.healthCheckpoint ?? 0) <= (detail.checkpoint ?? 0) && !countedAfter(holderReadOf(row), holderReadOf(detail));
+function newestDev(preview: Preview, detail: Detail | undefined, read: CheckStats["dev"]): CheckStats["dev"] {
+  const { health } = preview;
+  if (!health || (health.old && !health.fromRead?.dev) || (health.devBps == null && !health.devSold)) return read;
+  const measured = detail?.trader_stats?.dev;
+  const same = measured?.bps === health.devBps && measured?.sold === health.devSold;
+  const readLater = detail !== undefined && !same && sharesAtMs(detail) > rowShareAtMs(preview, health.fromRead?.dev);
+  return read && readLater ? read : devCheck(health);
 }
 
 /** The pool's dollars from whichever read saw the pool last, the row or the coin's own read of the same pool. */
@@ -51,15 +67,17 @@ export function previewChecks(preview: Preview, detail?: Detail): CheckStats {
   const { coin, row, health, live } = preview;
   const dev = row.creator ?? undefined;
   const read: CheckStats = detail ? checkStatsOf({ coin: detail, dev, streamed: null, latest: null, liquidityUsd: null }) : {};
-  const leads = detail !== undefined && detailLeads(preview, detail);
+  // Each figure comes from whichever read or frame measured it last. No frame carries the holder list.
   const rowTop10 = currentShare(coin.stats?.top10);
-  const top10 = leads ? currentShare(read.top10) ?? rowTop10 : rowTop10 ?? read.top10;
-  const rowDev = health && (!health.old || health.fromRead?.dev) && (health.devBps != null || health.devSold) ? devCheck(health) : undefined;
-  const developer = leads ? read.dev ?? rowDev : rowDev ?? read.dev;
+  const readTop10 = currentShare(read.top10);
+  const readLater = detail !== undefined && sharesAtMs(detail) > rowShareAtMs(preview, health?.fromRead?.top10);
+  const top10 = readTop10 && (readLater || !rowTop10) ? readTop10 : rowTop10;
+  const developer = newestDev(preview, detail, read.dev);
   const rowLargest = largestStat(row.top_holders, top10?.excludesServices, dev);
+  const readListsLater = detail !== undefined && detail.activity.to_ms > row.activity.to_ms && !read.largest?.none;
   return {
     top10,
-    largest: read.largest && (leads || rowLargest.none) ? read.largest : rowLargest,
+    largest: read.largest && (readListsLater || rowLargest.none) ? read.largest : rowLargest,
     dev: developer,
     ...(developer?.sold && developer.sellPercent === undefined && { saleUnmeasured: true }),
     snipers: currentShare(coin.stats?.snipers),

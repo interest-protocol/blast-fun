@@ -68,7 +68,7 @@ function detailQuery({ coin, row }: Preview) {
 /** The answer's read of the previewed coin, unless it is from before the coin graduated. */
 function detailOf({ coin, row }: Preview, answer: MarketPage | undefined): Detail | undefined {
   const found = answer?.coins.find(item => coinKey(item.coin_type) === coinKey(coin.address));
-  return answer && found && !beforeGraduation(row, found) ? { ...found, checkpoint: answer.as_of.checkpoint } : undefined;
+  return found && !beforeGraduation(row, found) ? found : undefined;
 }
 
 /** Asks only when the row lacks a figure, but grades with any read the coin page left in the cache: each figure has its own date. */
@@ -82,8 +82,8 @@ function usePreviewDetail(preview: Preview, enabled: boolean) {
     staleTime: query => detailOf(preview, query.state.data) ? PUBLIC_STALE_MS : 0,
   }, useAppQueryClient());
   const match = detailOf(preview, detail.data);
-  // After a failed read the cached one can still warn, but never say Low.
-  return { match, pending: needed && detail.isFetching, missing: needed && (!match || detail.isError) };
+  // After a read that failed, or waits for a connection, the cached one can still warn, but never say Low.
+  return { match, pending: needed && detail.isFetching, missing: needed && (!match || detail.isError || detail.isPaused) };
 }
 
 /** Mount only in the open preview. Skip pointer flyovers and share the coin page's cached reads without polling. */

@@ -1256,16 +1256,30 @@ test("Home uses the coin page bands and never grades the Dev sold sort value as 
   assert.equal(level(counted(1, 100, at), counted(40, 101, at)), "ok");
   assert.equal(level(idle, { ...idle, holders: 1, holders_as_of_ms: at + 1 }, { live: { holders: null, holdersAtMs: at + 2 } }), "watch", "a frame that could not count dates no older count");
   assert.equal(level(counted(40, 100, at), counted(1, 101, at), { live: { holders: 40, holdersAtMs: at, holdersCheckpoint: 102 } }), "ok");
-  // So does the newest holder list: a read that waited in the cache never beats the row's.
+  // So does the newest holder list, by its read's clock: a read that waited in the cache never beats the row's.
+  const readAt = (to_ms: number) => ({ ...idle, activity: { ...idle.activity, to_ms } });
   const led = (bps: number, from = idle) => ({ ...from, top_holders: { share_bps: null, holders: [{ ...fixtureMarket(1).top_holders.holders[0]!, share_bps: bps }] } });
   const largest = (from: Shown["row"], detail: Parameters<typeof previewChecks>[1]) => previewChecks({ coin, row: from }, detail).largest?.value;
-  // The shares follow the same order, and a newer live frame's stand as on the coin page.
-  const topped = (bps: number, checkpoint: number) => ({ ...idle, checkpoint, trader_stats: { top10_bps: bps, net_usd: null, dev: { bps: 0, sold: false } } });
-  const at101 = { live: { holders: 40, healthCheckpoint: 101 } };
-  assert.equal(level(idle, topped(4_100, 102), at101), "risk");
-  assert.equal(level(idle, topped(4_100, 100), at101), "ok");
-  assert.equal(largest(led(4_000, counted(40, 101, at)), led(300, counted(40, 100, at))), 4_000);
-  assert.equal(largest(led(300, counted(40, 100, at)), led(4_000, counted(40, 101, at))), 4_000);
+  assert.equal(largest(led(4_000), led(300, readAt(at - 1))), 4_000);
+  assert.equal(largest(led(300), led(4_000, readAt(at + 1))), 4_000);
+  assert.equal(level(led(200), led(1_100, readAt(at + 1)), { live: { holders: 40, healthAtMs: at + 2 } }), "risk", "a frame has no holder list, so it leaves the read's");
+
+  // Top 10 and Dev have one more date: the live frame's, or that of the read a row still holds them from.
+  const stats = (top10_bps: number, dev = { bps: 0, sold: false }) => ({ top10_bps, net_usd: null, dev });
+  const topped = (bps: number, to_ms: number) => ({ ...readAt(to_ms), trader_stats: stats(bps) });
+  const framed = { live: { holders: 40, healthAtMs: at + 5 } };
+  assert.equal(level(idle, topped(4_100, at + 6), framed), "risk");
+  assert.equal(level(idle, topped(4_100, at + 4), framed), "ok");
+  const high = { coin: { ...coin, stats: { top10: { text: "41.0%", value: 4_100, say: "Top 10" } } }, ...framed };
+  assert.equal(level(idle, { ...topped(1_100, at + 6), traderStatsAsOfMs: at + 4 }, high), "risk", "a later read that still holds an older share");
+  assert.equal(level(idle, topped(1_100, at + 6), high), "ok");
+
+  // Only a frame measures how much the dev sold, so a later read of the same sale keeps it.
+  const sold = { ...framed, health: { devBps: 200, devSold: true, devBoughtBps: "500", devSoldBps: "300" } };
+  const devRead = (bps: number) => ({ ...readAt(at + 6), trader_stats: stats(830, { bps, sold: true }) });
+  assert.equal(level(idle, undefined, sold), "risk");
+  assert.equal(level(idle, devRead(200), sold), "risk");
+  assert.equal(level(idle, devRead(100), sold), null, "it sold more since, and nobody measured how much");
   const sale = { health: { devBps: 0, devSold: true } };
   assert.equal(level({ ...idle, holders: 4 }, undefined, sale), "watch", "an unmeasured sale hides Low, never a warning");
   assert.equal(level(idle, undefined, sale), null);
@@ -1293,6 +1307,7 @@ test("Home uses the coin page bands and never grades the Dev sold sort value as 
 
 test("Home reads a graduated sale's pool once, by the sale page's key, and only for a preview that stays open", async t => {
   const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const { onlineManager } = await import("@tanstack/react-query");
   const { PreviewRisk } = await import("../../../social/app-home/desktop/PreviewRisk.tsx");
   const { fixtureMarket } = await import("../../../../../test/fixtures/presale-pages/market-fixtures.ts");
   const { coinsByIdsQuery } = await import("../../../social/coin-home/home-client.ts");
@@ -1300,7 +1315,7 @@ test("Home reads a graduated sale's pool once, by the sale page's key, and only 
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  t.after(async () => { onlineManager.setOnline(true); await act(async () => root.unmount()); client.clear(); container.remove(); });
   const sale = fixtureMarket(40);
   const row = { ...sale, last_trade_ms: null };
   const at = row.holders_as_of_ms!;
@@ -1442,6 +1457,18 @@ test("Home reads a graduated sale's pool once, by the sale page's key, and only 
   answer.resolve(Response.json({}, { status: 503 }));
   await settle();
   assert.equal(shown(), "Unrated");
+
+  // Nor does one that waits for a connection, once the wallet checks have answered.
+  await show(false);
+  cached({ pool_liquidity: { ...thin, usd: "7500" } });
+  await pass(60_000);
+  onlineManager.setOnline(false);
+  await show(true);
+  await pass(200);
+  await settle();
+  assert.equal(shown(), "Unrated");
+  await show(false);
+  onlineManager.setOnline(true);
   asked.length = 0;
 
   // The same when it graduates under an open preview.
