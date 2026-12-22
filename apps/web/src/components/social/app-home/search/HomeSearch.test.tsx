@@ -104,6 +104,48 @@ test("Enter held for a row the answer pushes out opens nothing", async () => {
   assert.deepEqual(await heldEnter([3, 4, 5, 6].map((n) => found(`CATX${n}`, n))), []);
 });
 
+test("without Trending the panel never offers the screen's own coins as it, and a failed read can be asked again", async () => {
+  const key = trendingPageOptions("24h", "trending", HOME_PAGE_DEFAULT).queryKey;
+  const empty = { coins: [], total: 0, page: 1, pages: 1, next_cursor: null, clock_ms: 1, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } };
+  for (const answer of ["pending", "empty", "failed"] as const) {
+    let asked = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (!/\/home\?/.test(String(input instanceof Request ? input.url : input))) return Response.json({}, { status: 503 });
+      asked += 1;
+      return answer === "pending" ? new Promise(() => {}) : Response.json({}, { status: 400 });
+    }) as typeof fetch;
+    const queries = createTestQueryClient({ queries: { gcTime: 60_000, retry: false } });
+    if (answer === "empty") queries.setQueryData(key, empty as unknown as HomeCoinsPage);
+    const container = document.body.appendChild(document.createElement("div"));
+    container.setAttribute("data-blast-ui", "");
+    const root = createRoot(container);
+    close = async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      queries.clear();
+    };
+    const draw = (open: boolean) => act(async () => root.render(withQueryClient(queries,
+      <AppRouterContext value={router}><SocialViewerProvider callsign={null} signedIn={false}>
+        <HomeSearch key={String(open)} {...(open && { external: { opener: null, onClosed: () => undefined } })} coins={[homeCoin("DEAD", 1)]} nowMs={0} />
+      </SocialViewerProvider></AppRouterContext>)));
+    if (answer !== "empty") {
+      await draw(false);
+      assert.equal(queries.getQueryState(key), undefined, "a closed Search leaves the Top 10's streamed seed its place");
+    }
+    await draw(true);
+    if (answer === "failed") {
+      const retry = await waitFor(() => [...document.querySelectorAll("button")].find((button) => button.textContent === "Try again"), "the retry");
+      assert.match(document.body.textContent ?? "", /Trending couldn’t load/);
+      const before = asked;
+      await act(async () => retry.click());
+      await waitFor(() => asked > before, "a second read");
+    }
+    assert.ok(![...document.querySelectorAll("[role=option]")].some((option) => option.textContent?.includes("DEAD")), `${answer}: a Launches coin is not Trending`);
+    await close();
+    close = undefined;
+  }
+});
+
 test("Hot is the day's Trending order on every screen, not the lanes the screen itself lists", async () => {
   globalThis.fetch = (async () => Response.json({}, { status: 503 })) as typeof fetch;
   const queries = createTestQueryClient({ queries: { gcTime: 60_000 } });

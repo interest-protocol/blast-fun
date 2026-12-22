@@ -14,7 +14,8 @@ test("the header floors verified atom amounts before any display rounding", () =
   assert.equal(headerToken("2417000000", 9), "2.41");
   assert.equal(headerToken("5000000", 6), "5");
   assert.equal(headerToken("10999999999", 9), "10.9");
-  assert.equal(headerToken("99999999999", 9), "99.9");
+  assert.equal(headerToken("9999999999", 9), "9.99");
+  assert.equal(headerToken("99999999999", 9), "99.9", "never rounded up to 100, even where the browser ignores `roundingMode`");
   assert.equal(headerToken("100999999999", 9), "100");
   assert.equal(headerToken("999999999999999", 9), "999,999");
 });

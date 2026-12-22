@@ -163,7 +163,7 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
       ) : (
         <span aria-hidden="true">{[...coin.symbol][0] ?? ""}</span>
       )}
-      {spark ? <span aria-hidden="true" className={styles.fade} /> : null}
+      {spark ? <span aria-hidden="true" className="k-art-fade" /> : null}
       {spark ? <Sparkline form="card" trend={coin.sparkTrend ?? changeTrend(coin.change)} values={spark} /> : null}
       {coin.hot ? <HotTag form="card" href={coin.href} tip /> : null}
       <TradeBubble pop={pop} />

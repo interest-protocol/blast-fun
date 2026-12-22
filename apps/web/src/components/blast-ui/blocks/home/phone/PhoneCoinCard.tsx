@@ -136,6 +136,7 @@ function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop |
           onError={() => images.fail(logo)} onLoad={({ currentTarget }) => { currentTarget.dataset.ready = ""; }}
           ref={(image) => settledImage(image, logo, images.fail)} />
       ) : <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>}
+      {logo && hasSpark(coin.spark) ? <span aria-hidden="true" className="k-art-fade" /> : null}
       {hasSpark(coin.spark) ? <Sparkline form="image" trend={changeTrend(coin.change)} values={coin.spark} /> : null}
       {coin.hot ? <HotTag form="image" /> : null}
       <TradeBubble pop={pop} />

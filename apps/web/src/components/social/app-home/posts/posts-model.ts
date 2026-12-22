@@ -4,12 +4,16 @@
  * figures come from the canonical post model (`post/post-model.ts`); live coin figures come in
  * from Home's own read of the coin, when Home has one.
  */
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import type { FeedItem, FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import type { DeltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
 import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { PostAuthor, PostCoin, PostHeadKind, PostView } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 
+import { liveFigures } from "../app-home-model";
+import { windowTrades } from "../home-coin-view";
 import { presaleHref } from "../../feed-ui/shell-bridge-model";
 import { ago, decimal, multiple, px } from "../../post/post-format";
 import { postView as canonicalPost, rocketCount, type PostView as CanonicalPost } from "../../post/post-model";
@@ -205,9 +209,13 @@ export function groupTrades(posts: readonly HomePost[], expanded: ReadonlySet<st
 
 const TRADED_ROWS = 4;
 
-/** The rail's "Most traded": the coins with the most trades (`tradesOf`), most first (at most four). */
-export function mostTraded<T>(coins: Iterable<T>, tradesOf: (coin: T) => number): readonly T[] {
-  return [...coins].filter((coin) => tradesOf(coin) > 0)
-    .sort((a, b) => tradesOf(b) - tradesOf(a))
+/**
+ * The rail's "Most traded": the coins with the most trades in the day, on their curve and on Cetus and Bluefin,
+ * most first (at most four). Order and count come from the board's own read, so they never disagree.
+ */
+export function mostTraded<T extends Readonly<{ row: AppHomeCoin }>>(coins: Iterable<T>): readonly (T & Readonly<{ trades: number }>)[] {
+  return [...coins].map((coin) => ({ ...coin, trades: windowTrades(coin.row, liveFigures(coin.row), HOME_DEFAULT_WINDOW)?.total ?? 0 }))
+    .filter(({ trades }) => trades > 0)
+    .sort((a, b) => b.trades - a.trades)
     .slice(0, TRADED_ROWS);
 }

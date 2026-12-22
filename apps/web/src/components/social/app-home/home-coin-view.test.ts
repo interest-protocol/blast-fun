@@ -187,10 +187,42 @@ test("a coin nobody traded for a day has no line, as it has no move; its first t
   assert.deepEqual(draw({ ...curve, spark }), [undefined, undefined]);
   assert.deepEqual(draw({ ...pool, spark, dex_swaps: { scope: "cetus_bluefin", count: 0, market_checkpoint: 1, to_ms: NOW } }), [undefined, undefined]);
   assert.deepEqual(draw({ ...curve, last_trade_ms: NOW - 60_000 }), [[0.000025, 0.00002], "+1.8%"]);
-  const quiet = coin("q", { ...from, ...curve, volume_usd: null });
-  const { activity } = homeCoinView(quiet, liveFigures(quiet, { nowMs: NOW }), { column: "new", hot: false, nowMs: NOW });
-  assert.deepEqual([activity?.volume.text, activity?.volume.label, activity?.trades?.text], ["$0", "No trades in the last 24 hours", "0"], "a complete count of nothing is a zero, not a gap");
   assert.deepEqual(draw({ ...pool, spark, dex_swaps: { scope: "cetus_bluefin", count: 4, market_checkpoint: 1, to_ms: NOW } })[0], [0.000025, 0.000022, 0.00002]);
+});
+
+test("a curve's full day without a trade is a zero on every surface, a row without that read says nothing", () => {
+  const day = { ...coin("q").activity, events: 0, buyers: 0, sellers: 0 };
+  const zero = (over: Parameters<typeof coin>[1]) => {
+    const row = coin("q", { venue: "blast_curve", last_trade_ms: null, volume_usd: null, activity: day, ...over });
+    const figures = liveFigures(row, { nowMs: NOW });
+    const { activity } = homeCoinView(row, figures, { column: "new", hot: false, nowMs: NOW });
+    return [activity?.volume.text, figures.volume.usd, activity?.trades?.text];
+  };
+  assert.deepEqual(zero({}), ["$0", "0", "0"], "the figure filters, the table and the card share");
+  assert.deepEqual(zero({ activity: { ...day, from_ms: 0, to_ms: 0 } }), [null, null, undefined], "a row from the lanes has no day behind it");
+  assert.deepEqual(zero({ activity: { ...day, from_ms: NOW - 3_600_000 } }), [null, null, undefined], "nor has an hour's read");
+  assert.deepEqual(zero({ activity: { ...day, scope: "followed" } }), [null, null, undefined], "nor has the count of the people followed");
+});
+
+test("the first live trade after a quiet day keeps the coin's move and line once its count lapses", () => {
+  const inputs = { circulating_supply: "1000000000000000000", open_24h_usd: "0.000025", open_24h_until_ms: NOW + 3_600_000, baselines_until_ms: NOW + 3_600_000 };
+  const row = coin("q", {
+    venue: "blast_curve", last_trade_ms: NOW - 40 * 3_600_000, volume_usd: null, change_24h_from_ms: NOW - 86_400_000, live_inputs: inputs,
+    activity: { ...coin("q").activity, events: 0, buyers: 0, sellers: 0 },
+  });
+  const atMs = NOW + 1_000;
+  const stat = {
+    checkpoint: 9, atMs, lifecycle: null, marketCapUsd: "22000", changeBps: 1_000, holders: null, holdersAtMs: null, progressBps: null, windows: {},
+    dayVolume: { usd: "12.00", complete: true, checkpoint: 9, atMs }, tapeTrades: { "24h": { buys: 1, sells: 0, atMs } },
+  };
+  const at = (nowMs: number, live: object | null = stat) => {
+    const view = homeCoinView(row, liveFigures(row, { nowMs, ...(live && { stat: live as never }) }), { column: "new", hot: false, nowMs });
+    return [Boolean(view.change), Boolean(view.spark), view.activity?.volume.text, view.activity?.trades?.text];
+  };
+  assert.deepEqual(at(NOW + 1_000, null), [false, false, "$0", "0"]);
+  assert.deepEqual(at(NOW + 2_000), [true, true, "$12", "1"]);
+  assert.deepEqual(at(NOW + 62_000), [true, true, "$12", undefined], "the count lapsed, the trade did not");
+  assert.deepEqual(at(NOW + 86_400_000 + 2_000).slice(0, 2), [false, false], "a day later it is quiet again");
 });
 
 test("a lane placeholder cannot confirm nobody traded", () => {

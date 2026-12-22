@@ -405,12 +405,16 @@ test("the hour's move holds until the read with its next baseline can land, then
   const row = coin("a", { lifecycle: "migrated", live_inputs: { open_1h_usd: "0.00001", baselines_until_ms: NOW },
     mobile_market: { market_cap_usd: null, change_1h_bps: 77 } });
   const retained = stat({ atMs: NOW - 1_000, windows: { "1h": { changeBps: 0, volumeUsd: "0.00" } } });
-  const move = (as_of_ms: number) => {
-    const figures = liveFigures(row, { window: "1h", price: { coin_type: row.coin_type, usd_price: "0.00002", as_of_ms }, stat: retained });
+  const move = (as_of_ms: number, nowMs?: number) => {
+    const figures = liveFigures(row, { window: "1h", price: { coin_type: row.coin_type, usd_price: "0.00002", as_of_ms }, stat: retained, nowMs });
     return [figures.changeBps, figures.changeWindow];
   };
   assert.deepEqual(move(NOW + 59_999), [10_000, "1h"], "the column never empties at the five-minute mark");
   assert.deepEqual(move(NOW + 60_000), [100, "24h"]);
+  // A quote inside the minute, then silence: the screen's clock ends it, not the next quote.
+  assert.deepEqual(move(NOW + 19_000, NOW + 20_000), [10_000, "1h"]);
+  assert.deepEqual(move(NOW + 19_000, NOW + 61_000), [100, "24h"]);
+  assert.deepEqual(move(NOW - 500, NOW + 61_000), [10_000, "1h"], "a price from inside the hour keeps the move it had");
 });
 
 test("a display price without a baseline keeps the independently reported daily move", () => {

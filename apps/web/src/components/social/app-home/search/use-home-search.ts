@@ -1,14 +1,15 @@
 "use client";
 
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
 import { HOME_PAGE_DEFAULT } from "@blast/core/modules/social/contracts/home.ts";
 import { peopleForViewer, type SocialSearchResponse } from "@blast/core/web/contracts/search.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 
-import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
+import type { HotCoinCard, SearchPanelGroup, SearchPanelProps, SearchPanelRow, SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import { PublicError } from "#web/lib/errors.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { HOME_FEED_ENDPOINT } from "../../feed-client.ts";
@@ -22,9 +23,12 @@ import { discoverRows, followingColumn } from "../app-home-following.ts";
 import { liveFigures } from "../app-home-model.ts";
 import { homeCoinView, type HomeCoinView } from "../home-coin-view.ts";
 import { trendingPageOptions } from "../use-trending-page.ts";
-import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCards, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm } from "./search-panel-model.ts";
+import { useTrendingRead } from "../use-trending-read.ts";
+import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCoinCards, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm, showsHot } from "./search-panel-model.ts";
 
 const HOT_WINDOW = "24h";
+/** What the strip watches while it is not shown. An entry without data on the real key would keep the Top 10's streamed seed out (`fillSeeds`). */
+const NO_HOT_KEY = queryKeys.home.discover("search-closed");
 
 /** Typing settles this long before a read, as the app's search sheet (the CDN answers repeated terms). */
 const DEBOUNCE_MS = 90;
@@ -117,14 +121,16 @@ function useCoinResults(coins: readonly HomeCoinView[], coinQuery: string, found
  * The Hot strip: the day's Trending order on every screen, from the read the Top 10 already holds. A coin the
  * screen itself lists brings its live figures.
  */
-function useHotCoins(coins: readonly HomeCoinView[], open: boolean, nowMs: number) {
-  const { data, isPending } = useQuery(trendingPageOptions(HOT_WINDOW, "trending", HOME_PAGE_DEFAULT, open), useAppQueryClient());
-  const trending = useMemo(() => {
+function useHotCoins(coins: readonly HomeCoinView[], shown: boolean, nowMs: number) {
+  const options = trendingPageOptions(HOT_WINDOW, "trending", HOME_PAGE_DEFAULT, shown);
+  const { read, failed, waiting, retry } = useTrendingRead(shown ? options : { ...options, queryKey: NO_HOT_KEY as typeof options.queryKey });
+  const page = shown ? read.data : undefined;
+  const hot = useMemo(() => {
     const listed = new Map(coins.map((coin) => [coin.address, coin]));
-    return discoverRows(data?.coins ?? []).map((row) => listed.get(row.coin_type)
-      ?? homeCoinView(row, liveFigures(row, { window: HOT_WINDOW, nowMs }), { column: followingColumn(row), hot: true, nowMs }));
-  }, [coins, data, nowMs]);
-  return { trending, isPending };
+    return hotCoinCards(discoverRows(page?.coins ?? []).map((row) => listed.get(row.coin_type)
+      ?? homeCoinView(row, liveFigures(row, { window: HOT_WINDOW, nowMs }), { column: followingColumn(row), hot: true, nowMs })));
+  }, [coins, page, nowMs]);
+  return { hot, hotPending: shown && page === undefined && !failed, hotRetry: shown && failed ? { waiting, run: () => void retry() } : undefined };
 }
 
 function usePostResults(open: boolean, wantPosts: boolean, term: string, nowMs: number) {
@@ -147,7 +153,7 @@ function usePostResults(open: boolean, wantPosts: boolean, term: string, nowMs: 
 }
 
 /** Reuse Home's figures and batch market reads for matches outside Home. */
-export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; hotPending: boolean; loading: boolean; typed: boolean; settled: boolean; coinsFailed: boolean; error?: string; retry?: () => void }> {
+export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; hotPending: boolean; hotRetry?: SearchPanelProps["hotRetry"]; loading: boolean; typed: boolean; settled: boolean; coinsFailed: boolean; error?: string; retry?: () => void }> {
   const viewer = useSocialViewer();
   const { term, coinQuery, wants, read, settled, failed, retry } = useSearchReads(raw, open, topic);
   const { people: wantPeople, coins: wantCoins, posts: wantPosts } = wants;
@@ -156,9 +162,7 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
 
   const posts = usePostResults(open, wantPosts, term, nowMs);
   const people = read.answer ? peopleForViewer(read.answer.people, viewer.callsign).map(personRow) : [];
-  // With nothing typed the strip carries Trending; its rows stand down so they are not drawn twice.
-  const { trending, isPending: hotPending } = useHotCoins(coins, open, nowMs);
-  const hot = useMemo(() => hotCards(term, topic, trending), [term, topic, trending]);
+  const { hot, hotPending, hotRetry } = useHotCoins(coins, open && showsHot(term, topic), nowMs);
   const groups = panelGroups({
     raw,
     topic,
@@ -166,13 +170,12 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
     coins: coinRows,
     people: wantPeople ? people : [],
     posts: posts.rows,
-    hot,
   });
   const waiting = !settled || posts.waiting;
   const retrySearch = searchRecovery(failed, retry, posts.failed, posts.refetch);
   const failure = failed ? read.error : posts.failed ? posts.error : null;
   const error = failure instanceof PublicError ? failure.message : undefined;
-  return { groups, hot, hotPending, error, retry: retrySearch, loading: waiting && groups.length === 0 && hot.length === 0, typed: term !== "", settled, coinsFailed: read.coinsFailed };
+  return { groups, hot, hotPending, hotRetry, error, retry: retrySearch, loading: waiting && groups.length === 0 && hot.length === 0, typed: term !== "", settled, coinsFailed: read.coinsFailed };
 }
 
 function searchRecovery(failed: boolean, retry: () => void, postsFailed: boolean, refetchPosts: () => Promise<unknown>) {

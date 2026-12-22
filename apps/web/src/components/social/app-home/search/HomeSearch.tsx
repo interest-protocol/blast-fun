@@ -56,7 +56,7 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs, helpKey, onHo
   const [litId, setLitId] = useState<string | null>(null);
   const [picks, setPicks] = useState<readonly SearchPanelRow[]>(() => external ? readPicks(storage()) : []);
   const mac = useSyncExternalStore(noSubscribe, isMac, () => false);
-  const { groups, hot, hotPending, loading, typed, settled, coinsFailed, error, retry } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
+  const { groups, hot, hotPending, hotRetry, loading, typed, settled, coinsFailed, error, retry } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
   // Enter pressed before the answer for the typed term is in: the row it was pressed on opens once the answer lands
   // (null: the top row, whichever that becomes), not the old term's row and not one the pointer crosses meanwhile.
   const enterHeld = useRef<Readonly<{ rowId: string | null }>>(undefined);
@@ -139,7 +139,7 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs, helpKey, onHo
         setLitId(null);
         enterHeld.current = undefined;
       }}>
-      <SearchPanel error={error} onRetry={retry} active={lit} groups={groups} helpKey={helpKey} hot={hot} hotPending={hotPending} listId={listId} loading={loading} onActive={setActive}
+      <SearchPanel error={error} onRetry={retry} active={lit} groups={groups} helpKey={helpKey} hot={hot} hotPending={hotPending} hotRetry={hotRetry} listId={listId} loading={loading} onActive={setActive}
         onHotkeys={onHotkeys ? () => {
           helpRequested.current = true;
           setOpen(false);

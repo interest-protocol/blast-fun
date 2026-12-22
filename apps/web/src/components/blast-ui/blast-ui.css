@@ -870,9 +870,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --art-ground: #18181e;
   /* Pink words on dark art glass (a grid card's HOT pill): the glass is dark in both themes, so the pink is too. */
   --art-pink: #ff80b8;
-  /* The same for a price line over the picture's dark foot. */
-  --art-up: #3fd38b;
-  --art-down: #ff6b7e;
   --bg-tint-94: color-mix(in srgb, var(--bg) 94%, transparent);
   --black-60: rgba(0,0,0, 0.6);
   --board-tile-bg: var(--c-fill-hi, #232329);
@@ -1293,10 +1290,18 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   [data-blast-ui] [data-ui-row] { transition: background-color var(--t1) var(--ease-std); }
 }
 
-/* A coin picture keeps its dark foot and dark Buy chip in both themes, so its price line and bolt do too. */
-[data-blast-ui] :is(.gc-sp, .lg-img > .k-spark) {
-  --c-up: var(--art-up);
-  --c-down: var(--art-down);
+/* The dark fade a coin picture's price line stands on. It is dark in both themes, as the card's Buy chip is, so the
+   line and the bolt keep the colours made for the dark. */
+[data-blast-ui] .k-art-fade {
+  position: absolute;
+  inset: auto 0 0;
+  block-size: 45%;
+  background: linear-gradient(to bottom, var(--art-0), var(--art-88));
+  pointer-events: none;
+}
+[data-blast-ui] .k-art-fade ~ .k-spark {
+  --c-up: var(--on-art-up);
+  --c-down: var(--on-art-down);
   --c-muted: var(--on-art-muted);
 }
 [data-blast-ui] .gc-qb { --c-pink-text: var(--art-pink); }
