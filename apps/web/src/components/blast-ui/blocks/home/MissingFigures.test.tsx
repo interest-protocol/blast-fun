@@ -1180,7 +1180,7 @@ test("Home grades a live bonding curve even if the Home row says migrated, with 
   assert.ok(container.querySelector('[data-level="Checking…"]'));
   await act(() => trigger.dispatchEvent(testEvent("pointerout", { pointerType: "mouse", relatedTarget: container })));
   for (let ms = 0; ms < 190 && container.querySelector("[data-level]"); ms += 10) await act(async () => t.mock.timers.tick(10));
-  assert.equal(container.querySelector("[data-level]"), null, "closed preview");
+  await waitFor(() => !container.querySelector("[data-level]"), "closed preview");
   await act(async () => t.mock.timers.tick(1_000));
   assert.equal(requests.mock.callCount(), 0, "passing over a row does not start a read");
   t.mock.timers.reset();
@@ -1256,12 +1256,16 @@ test("Home uses the coin page bands and never grades the Dev sold sort value as 
   assert.equal(level(counted(1, 100, at), counted(40, 101, at)), "ok");
   assert.equal(level(idle, { ...idle, holders: 1, holders_as_of_ms: at + 1 }, { live: { holders: null, holdersAtMs: at + 2 } }), "watch", "a frame that could not count dates no older count");
   assert.equal(level(counted(40, 100, at), counted(1, 101, at), { live: { holders: 40, holdersAtMs: at, holdersCheckpoint: 102 } }), "ok");
-  // So does the newest holder list, by its read's clock: a read that waited in the cache never beats the row's.
+  // So does the newest holder list, by its read's clock. The server may reuse a measurement for half a minute,
+  // so between two reads closer than that the higher share stands.
+  const later = at + 60_000;
   const readAt = (to_ms: number) => ({ ...idle, activity: { ...idle.activity, to_ms } });
   const led = (bps: number, from = idle) => ({ ...from, top_holders: { share_bps: null, holders: [{ ...fixtureMarket(1).top_holders.holders[0]!, share_bps: bps }] } });
   const largest = (from: Shown["row"], detail: Parameters<typeof previewChecks>[1]) => previewChecks({ coin, row: from }, detail).largest?.value;
   assert.equal(largest(led(4_000), led(300, readAt(at - 1))), 4_000);
   assert.equal(largest(led(300), led(4_000, readAt(at + 1))), 4_000);
+  assert.equal(largest(led(4_000), led(300, readAt(later))), 300);
+  assert.equal(largest(led(300), led(4_000, readAt(at - 60_000))), 300, "a read that waited in the cache");
   assert.equal(level(led(200), led(1_100, readAt(at + 1)), { live: { holders: 40, healthAtMs: at + 2 } }), "risk", "a frame has no holder list, so it leaves the read's");
 
   // Top 10 and Dev have one more date: the live frame's, or that of the read a row still holds them from.
@@ -1269,14 +1273,15 @@ test("Home uses the coin page bands and never grades the Dev sold sort value as 
   const topped = (bps: number, to_ms: number) => ({ ...readAt(to_ms), trader_stats: stats(bps) });
   const framed = { live: { holders: 40, healthAtMs: at + 5 } };
   assert.equal(level(idle, topped(4_100, at + 6), framed), "risk");
-  assert.equal(level(idle, topped(4_100, at + 4), framed), "ok");
+  assert.equal(level(idle, topped(4_100, at - 60_000), framed), "ok");
   const high = { coin: { ...coin, stats: { top10: { text: "41.0%", value: 4_100, say: "Top 10" } } }, ...framed };
-  assert.equal(level(idle, { ...topped(1_100, at + 6), traderStatsAsOfMs: at + 4 }, high), "risk", "a later read that still holds an older share");
-  assert.equal(level(idle, topped(1_100, at + 6), high), "ok");
+  assert.equal(level(idle, topped(1_100, at + 6), high), "risk", "the read may repeat a share from before the frame");
+  assert.equal(level(idle, { ...topped(1_100, later), traderStatsAsOfMs: at + 4 }, high), "risk", "a later read that still holds an older share");
+  assert.equal(level(idle, topped(1_100, later), high), "ok");
 
   // Only a frame measures how much the dev sold, so a later read of the same sale keeps it.
   const sold = { ...framed, health: { devBps: 200, devSold: true, devBoughtBps: "500", devSoldBps: "300" } };
-  const devRead = (bps: number) => ({ ...readAt(at + 6), trader_stats: stats(830, { bps, sold: true }) });
+  const devRead = (bps: number) => ({ ...readAt(later), trader_stats: stats(830, { bps, sold: true }) });
   assert.equal(level(idle, undefined, sold), "risk");
   assert.equal(level(idle, devRead(200), sold), "risk");
   assert.equal(level(idle, devRead(100), sold), null, "it sold more since, and nobody measured how much");
