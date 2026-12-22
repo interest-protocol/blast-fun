@@ -23,6 +23,8 @@ test("an open sale with one fixed amount per wallet names it once, in the raise 
   const detail = fixtureDetail("sabl");
   const sale = { ...detail.presale, wallet_cap_atoms: detail.presale.min_commitment_atoms, wallet_cap_usd: detail.presale.min_commitment_usd };
   assert.deepEqual(saleAccess({ ...detail, presale: sale }, { viewer: "signed_out", wallet: null, leaf: undefined }), { kind: "open", range: "25\u00a0USDC", tokens: "≈\u00a025,000\u00a0SABL" });
+  const close = saleAccess({ ...detail, presale: { ...sale, wallet_cap_atoms: "25000001", wallet_cap_usd: "25.000001" } }, { viewer: "signed_out", wallet: null, leaf: undefined });
+  assert.ok(close.kind === "open" && close.range?.includes(" to ") && close.tokens?.includes(" to "), "limits that round alike stay a range");
 });
 
 test("a listed wallet can buy up to its leaf's cap, priced in tokens", () => {

@@ -335,11 +335,12 @@ export function raisedText(sale: SocialPresaleSummary): string {
 export function perWalletText(sale: SocialPresaleDetail["presale"]): string {
   if (sale.allowlisted) return "up to each wallet's cap";
   const coin = readsInCoin(quoteOf(sale));
-  if ((coin ? sale.min_commitment_atoms : sale.min_commitment_usd) === null) return NO_VALUE;
+  const [min, cap] = coin ? [sale.min_commitment_atoms, sale.wallet_cap_atoms] : [sale.min_commitment_usd, sale.wallet_cap_usd];
+  if (min === null) return NO_VALUE;
   const from = saleMoney(sale, sale.min_commitment_usd, sale.min_commitment_atoms);
-  if ((coin ? sale.wallet_cap_atoms : sale.wallet_cap_usd) === null) return `From ${from}`;
-  const cap = saleMoney(sale, sale.wallet_cap_usd, sale.wallet_cap_atoms);
-  return from === cap ? from : `${from} to ${cap}`;
+  if (cap === null) return `From ${from}`;
+  // One amount only when the limits themselves match: two that merely round alike stay a range.
+  return Number(min) === Number(cap) ? from : `${from} to ${saleMoney(sale, sale.wallet_cap_usd, sale.wallet_cap_atoms)}`;
 }
 
 /** FDV at the presale price: the price times the supply, in the sale's coin (`qs`); exact for a SUI sale. Null without a price. */

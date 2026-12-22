@@ -8,7 +8,6 @@ import { useCallback, useState, type MouseEvent } from "react";
 import { dollarsText, opensAt, qty, quoteOf, readsInCoin } from "@blast/core/web/format.ts";
 import { atLeastPow10, exactAtoms, exactNumber, groupedExact, shortFloorExact, type Exact } from "@blast/core/lib/exact-amount.ts";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -129,9 +128,6 @@ function sideMoney(sale: SocialPresaleDetail["presale"], mine: SocialPresaleView
   };
 }
 
-/** The position's read when the caller already holds the viewer's entry. */
-const POSITION_GIVEN: Pick<ReturnType<typeof useViewerPresalesRead>, "status" | "retry"> = { status: "ready", retry: () => undefined };
-
 function useSideBoxContext({
   detail,
   entry,
@@ -140,12 +136,12 @@ function useSideBoxContext({
   kit = null,
   onCommitted,
   claims = NO_CLAIMS,
-  position = POSITION_GIVEN,
+  position = "ready",
 }: Readonly<{
   detail: SocialPresaleDetail;
   entry: SocialPresaleViewerEntry | null;
   /** The read behind `entry`: an ended sale says the viewer has no commitment only once it has answered. */
-  position?: Pick<ReturnType<typeof useViewerPresalesRead>, "status" | "retry">;
+  position?: ReturnType<typeof useViewerPresalesRead>["status"];
   now: number;
   commit?: SaleCommit;
   /** The commit host's kit: with it, an open sale's box draws the commit panel inline (OA-43). */
@@ -166,19 +162,15 @@ type SideBoxContext = ReturnType<typeof useSideBoxContext>;
 
 /** An ended sale without a commitment to show: the viewer has none, has yet to sign in, or it could not be read. */
 function NoCommitmentBox({ gate, position }: Pick<SideBoxContext, "gate" | "position">) {
-  const ready = !gate.sessionPending && position.status === "ready";
+  const ready = !gate.sessionPending && position === "ready";
   if (!gate.signedIn && !gate.sessionPending) return (
     <div className={SIDE_BOX}>
       <div className={cx("side-h")}><h2>Did you back this sale?</h2></div>
       <SignInToCheck primary />
     </div>
   );
-  if (position.status === "error") return (
-    <div className={SIDE_BOX}>
-      <p className={cx("plain flush")} role="alert">Couldn&apos;t load your commitment.</p>
-      <KitButton block onClick={position.retry} size="lg">Try again</KitButton>
-    </div>
-  );
+  // The main column owns the failed read's alert and its one Try again.
+  if (position === "error") return <div className={SIDE_BOX}><p className={cx("plain flush")}>Your commitment is unavailable.</p></div>;
   return (
     <div aria-busy={!ready || undefined} className={SIDE_BOX}>
       <p className={cx("plain flush")} role="status">{ready ? "You didn’t back this sale." : <SkeletonText>You didn’t back this sale.</SkeletonText>}</p>
@@ -359,12 +351,14 @@ function TradingValue({ sale, tokens, amount, exact }: Readonly<{
 
 function FundedSideBox({ sale, mine, committed, presalePrice }: SideBoxContext) {
   const fill = sale.fill_bps > 0 ? Math.min(1, 10_000 / sale.fill_bps) : 1;
+  // Rounded down to a tenth, so a sale just over its target never promises the whole amount beside a refund.
+  const share = Math.floor(10_000_000 / Math.max(10_000, sale.fill_bps)) / 10;
   const tokens = mine ? tokensFor(committed, fill, presalePrice) : null;
   return (
     <div className={SIDE_BOX}>
       <div className={cx("side-h")}><h2>Allocation</h2></div>
       <p className={cx("plain flush")}>
-        Everyone gets {Math.round(fill * 100)}% of their amount in tokens and the rest back.
+        {fill < 1 ? `Everyone gets ${share}% of their amount in tokens and the rest back.` : "Everyone gets tokens for their full amount."}
       </p>
       {mine ? (
         <dl className={cx("terms")}>
@@ -377,16 +371,27 @@ function FundedSideBox({ sale, mine, committed, presalePrice }: SideBoxContext) 
   );
 }
 
-function CancelledSideBox({ sale, mine, gate, position, claims, noteId, refundToastText }: SideBoxContext) {
+/** The refund belongs to the wallet that claims it: a linked wallet's own commitment stays with that wallet. */
+function CancelledSideBox({ sale, mine, gate, position, claims, noteId }: SideBoxContext) {
   if (!mine) return <NoCommitmentBox gate={gate} position={position} />;
-  const refunded = mine.claimed || claimDone(claims, sale.presale_id, "claim_refund");
+  if (mine.claim_wallet_participated === false) return (
+    <div className={SIDE_BOX}>
+      <div className={cx("side-h")}><h2>{mine.claimed ? "Refunded" : "Your refund"}</h2></div>
+      <div className={cx("cd-big num")}><QuoteAmount atoms={mine.commitment_atoms} prominent sale={sale} /></div>
+      {mine.claimed ? null : <p className={cx("side-note-muted")}>Another linked wallet backed this sale. Use that wallet to claim the refund.</p>}
+    </div>
+  );
+  const atoms = mine.claim_wallet_commitment_atoms ?? mine.commitment_atoms;
+  const refunded = (mine.claim_wallet_claimed ?? mine.claimed) || claimDone(claims, sale.presale_id, "claim_refund");
   const claimable = claims.available && claims.supports("claim_refund");
+  // A USDC sale's dollars are its whole coins; every other sale reads its atoms.
+  const refund = saleMoney(sale, String(n(atoms) / 10 ** sale.quote_decimals), atoms, 2);
   return (
     <div className={SIDE_BOX}>
       <div className={cx("side-h")}><h2>{refunded ? "Refunded" : "Your refund"}</h2></div>
-      <div className={cx("cd-big num")}><QuoteAmount atoms={mine.commitment_atoms} prominent sale={sale} /></div>
+      <div className={cx("cd-big num")}><QuoteAmount atoms={atoms} prominent sale={sale} /></div>
       {!refunded ? <>
-        <ClaimButton claims={claims} describedBy={claimable ? undefined : noteId} keepVisible label="Claim refund" target={saleClaimTarget("claim_refund", sale, refundToastText)} />
+        <ClaimButton claims={claims} describedBy={claimable ? undefined : noteId} keepVisible label="Claim refund" target={saleClaimTarget("claim_refund", sale, refund)} />
         {claimable ? null : <p className={cx("side-note-muted")} id={noteId}>Refunds are claimed here once the sale contract is live on Sui.</p>}
       </> : null}
     </div>
@@ -465,7 +470,7 @@ export function SaleAside({
           kit={kit === undefined ? hostKit : kit}
           now={now}
           onCommitted={() => setReads((count) => count + 1)}
-          position={viewer}
+          position={viewer.data && viewer.status === "error" ? "ready" : viewer.status}
         />
       </SaleTransition>
       {compact ? null : <FriendsCard detail={detail} entry={entry} onSeeAll={() => window.dispatchEvent(new Event(SHOW_FOLLOWING_EVENT))} />}

@@ -29,6 +29,8 @@ test("a wallet limit reads as one amount when the smallest and largest commitmen
   const fixed = { ...sale, wallet_cap_atoms: sale.min_commitment_atoms, wallet_cap_usd: sale.min_commitment_usd };
   assert.equal(perWalletText(fixed), "10 USDC");
   assert.equal(perWalletText(sale), "10 USDC to 25,000 USDC");
+  const close = { ...sale, min_commitment_usd: "10.10", min_commitment_atoms: "10100000", wallet_cap_usd: "10.40", wallet_cap_atoms: "10400000" };
+  assert.match(perWalletText(close), / to /, "two limits that round alike are still two limits");
 });
 
 test("UI-09: each phase's row says what matters next, in the design's words", () => {

@@ -52,7 +52,7 @@ test("R3-90-AC-1 (the Sale board): Tokenomics beside Where the money goes, Rules
   const words = text(grid(html));
   assert.match(words, /Tokenomics Presale buyers 45% 450M MRDN Liquidity pool Locked forever 30% 300M MRDN Team Vesting 20% 200M MRDN/);
   assert.match(words, /Rules Per wallet 10 USDC to 25,000 USDC Above target Split by share, excess refunded Under target Full refund Withdrawals Not allowed Commit fee None/);
-  assert.deepEqual(termsRows(html), ["Backers’ entry MCap: 556K USDC", "Launch MCap: 625K USDC", "Team vesting: Vests 12 mo, 3-mo cliff"]);
+  assert.deepEqual(termsRows(html), ["Opened: 2 Oct ’26", "Backers’ entry MCap: 556K USDC", "Launch MCap: 625K USDC", "Team vesting: Vests 12 mo, 3-mo cliff"]);
   assert.doesNotMatch(words, /Value at presale price|Soft cap|Hard cap|Team unlocks/, "the old footers and team card fold into Rules and Terms");
 });
 
@@ -76,7 +76,7 @@ test("R3-90-AC-1: without terms the grid holds Rules, Terms with an explicit tea
   const bare = render({ ...fixtureDetail("mrdn"), terms: null });
   assert.doesNotMatch(text(bare), /Total supply/);
   assert.deepEqual(cards(bare).map(({ title }) => title), ["Rules", "Terms", "Buyer vesting"]);
-  assert.deepEqual(termsRows(bare), ["Team vesting: Vests 12 mo, 3-mo cliff"]);
+  assert.deepEqual(termsRows(bare), ["Opened: 2 Oct ’26", "Team vesting: Vests 12 mo, 3-mo cliff"]);
   const coin = render({ ...fixtureDetail("kstl"), vesting: null, team_vesting: null });
   assert.match(text(coin), /Tokenomics.*Where the money goes.*Rules/);
   assert.doesNotMatch(coin, /sale-grid|trading-vesting/);
@@ -102,7 +102,7 @@ test("the Sale board's Terms: the migration pool's trading fee from millionths, 
   assert.equal(fee(2_500), "Trading fee: 0.25%");
   assert.equal(fee(10_000), "Trading fee: 1%");
   assert.equal(fee(500), "Trading fee: 0.05%");
-  assert.deepEqual(termsRows(render({ ...mrdn, terms: { ...mrdn.terms!, trading_fee_ppm: 2_500 } })).map((row) => row.split(":")[0]), ["Backers’ entry MCap", "Launch MCap", "Team vesting", "Trading fee"]);
+  assert.deepEqual(termsRows(render({ ...mrdn, terms: { ...mrdn.terms!, trading_fee_ppm: 2_500 } })).map((row) => row.split(":")[0]), ["Opened", "Backers’ entry MCap", "Launch MCap", "Team vesting", "Trading fee"]);
   assert.equal(fee(null), null);
   assert.equal(fee(undefined), null);
 });
@@ -143,6 +143,31 @@ test("buyers paid in full at claim get a Terms row; a schedule, or terms that co
   assert.deepEqual(read({ ...mrdn, terms: null }), { card: true, row: null });
   const refunded = vesting(null);
   assert.deepEqual(read({ ...refunded, presale: { ...refunded.presale, phase: "cancelled" } }), { card: false, row: null }, "a cancelled sale promises no tokens");
+  const abandoned = vesting({ cliff_ms: "0", duration_ms: "604800000" });
+  assert.deepEqual(read({ ...abandoned, presale: { ...abandoned.presale, phase: "cancelled" } }), { card: false, row: null }, "nor the schedule it never started");
+});
+
+test("a graduated coin's Terms say the raise's rules in the same words as the sale did", () => {
+  const rules = (key: string, phase: "open" | "trading", over: Partial<SocialPresaleDetail["presale"]> = {}) => {
+    const detail = fixtureDetail(key);
+    const html = render({ ...detail, presale: { ...detail.presale, ...over, phase } });
+    const card = html.slice(html.search(/<h2 id="rules-/));
+    return text(card.slice(0, card.indexOf("</section>"))).trim();
+  };
+  const { presale } = fixtureDetail("kstl");
+  const fixed = { wallet_cap_atoms: presale.min_commitment_atoms, wallet_cap_usd: presale.min_commitment_usd };
+  for (const over of [{}, fixed]) assert.equal(rules("kstl", "trading", over), rules("kstl", "open", over));
+  assert.match(rules("kstl", "trading"), /Above target Split by share, excess refunded/);
+  assert.match(rules("kstl", "trading", fixed), /Per wallet \d+ USDC (Above|Can|Under)/);
+});
+
+test("Terms says when the sale opened, and a cancelled sale without readable terms draws no empty card", () => {
+  const mrdn = fixtureDetail("mrdn");
+  const opened = (opened_ms: number | null) => termsRows(render({ ...mrdn, presale: { ...mrdn.presale, opened_ms, start_ms: Date.UTC(2026, 8, 20) } })).find((row) => row.startsWith("Opened"));
+  assert.match(opened(Date.UTC(2026, 8, 21))!, /21 Sept ’26/);
+  assert.match(opened(null)!, /20 Sept ’26/, "the scheduled time stands in for an unread opening");
+  const cancelled = render({ ...mrdn, terms: null, presale: { ...mrdn.presale, phase: "cancelled" } });
+  assert.deepEqual(cards(cancelled).map(({ title }) => title), ["Rules"]);
 });
 
 test("buyer vesting rules disclose the schedule before a claim creates a vesting object", () => {

@@ -35,6 +35,16 @@ test("the state line speaks only when the figures cannot, and trading is the coi
   });
 });
 
+test("a running sale's milestone reaches screen readers alone; the bar shows it to everyone else", () => {
+  const notice = (fill_bps: number, raised_atoms: string) => {
+    const detail = { ...base, presale: { ...base.presale, fill_bps, raised_atoms, raised_usd: String(Number(raised_atoms) / 1e6) } };
+    const line = new JSDOM(renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />)).window.document.querySelector(".sale-notice")!;
+    return { text: line.textContent, hidden: line.classList.contains("sr-only") };
+  };
+  assert.deepEqual(notice(9_992, "249800000000"), { text: "", hidden: true });
+  assert.deepEqual(notice(16_400, "410000000000"), { text: "Oversubscribed", hidden: true });
+});
+
 test("only confirmed sales reserve the board while holdings wait for lifecycle data", () => {
   const sale = new JSDOM(renderToStaticMarkup(<SaleSkeleton />)).window.document;
   assert.ok(sale.querySelector('[aria-busy="true"][data-shell-aside="wide"]'));

@@ -141,9 +141,9 @@ test("UI-10: the sale page shows the design's figures, backers and terms; a visi
   assert.match(words, /Meridian \$MRDN Known deployer Live Audited Created by Luca Romano/);
   // A USDC sale's money figures name the coin, as every other sale's do (owner, 2026-10-27); prices stay in dollars.
   // The committed tween still counts with `usd` (pinned by blast-ui/number-spots.test.ts).
-  assert.match(words, /184,221 USDC of 250K USDC Closes 4 Oct ’26 6h 12m left 73\.68% funded Backers 1,012 Launches on Cetus Total supply 1B · Fixed/);
+  assert.match(words, /184,221 USDC of 250,000 USDC Closes 4 Oct ’26 6h 12m left 73\.68% funded Backers 1,012 Launches on Cetus Total supply 1B · Fixed/);
   // Each fact once: the target, the venue and the closing date are the main card's.
-  for (const fact of [/250K USDC/g, /Cetus/g, /4 Oct ’26/g]) assert.equal(words.match(fact)?.length, 1, String(fact));
+  for (const fact of [/250,000 USDC/g, /Cetus/g, /4 Oct ’26/g]) assert.equal(words.match(fact)?.length, 1, String(fact));
   assert.match(words, /People you follow Luca Romano .* 15,000 USDC/);
   assert.match(words, /Top 10 backers hold \d+\.\d% of the raise/);
   assert.match(words, /Luca Romano Following 15,000 USDC 8\.14%/);
@@ -152,7 +152,7 @@ test("UI-10: the sale page shows the design's figures, backers and terms; a visi
   assert.match(words, /Tokenomics Presale buyers 45% 450M MRDN/);
   assert.match(words, /Where the money goes At target Liquidity pool 75% 187,500 USDC/);
   assert.match(words, /Rules Per wallet 10 USDC to 25,000 USDC Above target Split by share, excess refunded Under target Full refund Withdrawals Not allowed Commit fee None/);
-  assert.match(words, /Terms Backers’ entry MCap 556K USDC Launch MCap 625K USDC Team vesting Vests 12 mo, 3-mo cliff/);
+  assert.match(words, /Terms Opened 2 Oct ’26 Backers’ entry MCap 556K USDC Launch MCap 625K USDC Team vesting Vests 12 mo, 3-mo cliff/);
   assert.doesNotMatch(words, /\$[\d,.]+[kKMB]? USDC/, "no figure carries two units");
 
   const visitor = renderToStaticMarkup(<SideBox detail={mrdn} entry={null} now={FIXTURE_NOW} />);
@@ -246,7 +246,7 @@ test("UI-10: each phase's side box says the design's words", () => {
       : <SideBox detail={fixtureDetail(key)} entry={null} now={FIXTURE_NOW} />,
   ));
   assert.equal(box("sabl").trim(), "Your access Open to everyone No whitelist You can buy 25 USDC to 20,000 USDC Per wallet · ≈ 25,000 to 20M SABL You can buy when the sale opens. Notify me");
-  assert.match(box("cblt"), /Allocation Everyone gets 80% of their amount in tokens and the rest back\. You committed 500 USDC Estimated tokens 401,413 CBLT Estimated refund 98\.587026 USDC/);
+  assert.match(box("cblt"), /Allocation Everyone gets 80\.2% of their amount in tokens and the rest back\. You committed 500 USDC Estimated tokens 401,413 CBLT Estimated refund 98\.587026 USDC/);
   assert.match(box("kstl"), /Allocation 600K KSTL Current value \$1,260/);
   assert.equal(box("kstl", false), "");
   assert.match(box("hlcn"), /Your refund 250 USDC Claim refund/);
@@ -257,17 +257,55 @@ test("an ended sale says the viewer has no commitment only once their position i
   const box = (key: string, status: "loading" | "ready" | "error") => {
     const detail = fixtureDetail(key);
     const ended = { ...detail, presale: { ...detail.presale, phase: key === "hlcn" ? "cancelled" as const : "closed" as const } };
-    return renderToStaticMarkup(signedIn(<SideBox detail={ended} entry={null} now={FIXTURE_NOW} position={{ status, retry() {} }} />));
+    return renderToStaticMarkup(signedIn(<SideBox detail={ended} entry={null} now={FIXTURE_NOW} position={status} />));
   };
   for (const key of ["hlcn", "mrdn"]) {
     assert.equal(text(box(key, "ready")).trim(), "You didn’t back this sale.");
     assert.match(box(key, "loading"), /aria-busy="true"/);
     assert.match(box(key, "loading"), /aria-hidden="true"[^>]*>You didn’t back this sale\./, "a placeholder, not an answer");
-    assert.equal(text(box(key, "error")).trim(), "Couldn't load your commitment. Try again");
+    assert.equal(text(box(key, "error")).trim(), "Your commitment is unavailable.");
+    assert.doesNotMatch(box(key, "error"), /role="alert"|<button/, "the main column owns the alert and its one Try again");
   }
   const backed = fixtureDetail("mrdn");
-  const committed = text(renderToStaticMarkup(signedIn(<SideBox detail={{ ...backed, presale: { ...backed.presale, phase: "closed" } }} entry={fixtureViewer()[fixtureId("mrdn")]} now={FIXTURE_NOW} position={{ status: "error", retry() {} }} />)));
+  const committed = text(renderToStaticMarkup(signedIn(<SideBox detail={{ ...backed, presale: { ...backed.presale, phase: "closed" } }} entry={fixtureViewer()[fixtureId("mrdn")]} now={FIXTURE_NOW} position="error" />)));
   assert.match(committed, /You committed 100 USDC/, "a commitment already read stays through a failed refresh");
+});
+
+test("a cancelled sale's refund is the claiming wallet's own, never the linked wallets' sum", () => {
+  const runs: string[] = [];
+  const claims: Claims = { available: true, supports: () => true, view: () => CLAIM_IDLE, run: (target) => void runs.push(target.key) };
+  const base = fixtureViewer()[fixtureId("hlcn")];
+  const box = (wallet: Partial<NonNullable<typeof base.mine>>) => {
+    const html = renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={fixtureDetail("hlcn")} entry={{ ...base, mine: { ...base.mine!, ...wallet } }} now={FIXTURE_NOW} />));
+    return { words: text(html).trim(), button: html.includes('data-claim="claim_refund"') };
+  };
+  // 250 USDC in all, 100 of it from the wallet in use.
+  assert.deepEqual(box({ claim_wallet_participated: true, claim_wallet_claimed: false, claim_wallet_commitment_atoms: "100000000" }), { words: "Your refund 100 USDC Claim refund", button: true });
+  assert.deepEqual(box({ claim_wallet_participated: true, claim_wallet_claimed: true, claim_wallet_commitment_atoms: "100000000" }), { words: "Refunded 100 USDC", button: false }, "the other wallet's refund is not this one's to claim");
+  assert.deepEqual(box({ claim_wallet_participated: false, claim_wallet_claimed: false, claim_wallet_commitment_atoms: "0" }), { words: "Your refund 250 USDC Another linked wallet backed this sale. Use that wallet to claim the refund.", button: false });
+  assert.deepEqual(box({ claimed: true, claim_wallet_participated: false }), { words: "Refunded 250 USDC", button: false });
+});
+
+test("a sale just over its target never promises the whole amount beside a refund", () => {
+  const cobalt = fixtureDetail("cblt");
+  const share = (fill_bps: number) => text(renderToStaticMarkup(<SideBox detail={{ ...cobalt, presale: { ...cobalt.presale, fill_bps } }} entry={null} now={FIXTURE_NOW} />));
+  assert.match(share(12_500), /Everyone gets 80% of their amount in tokens and the rest back/);
+  assert.match(share(10_040), /Everyone gets 99\.6% of/);
+  assert.match(share(10_001), /Everyone gets 99\.9% of/);
+  assert.match(share(10_000), /Everyone gets tokens for their full amount\./);
+});
+
+test("where there is no right column, an ended sale's box joins the page: a refund leads, anything else follows the raise", () => {
+  const order = (phase: "pending" | "open" | "closed" | "funded" | "cancelled", key: string, backed: boolean) => {
+    const detail = fixtureDetail(key);
+    const html = renderToStaticMarkup(signedIn(<SaleView detail={{ ...detail, presale: { ...detail.presale, phase } }} ended={<i data-ended="" />} nowMs={FIXTURE_NOW} viewerEntry={backed ? fixtureViewer()[fixtureId(key)] : null} />));
+    return [...JSDOM.fragment(html).querySelectorAll('[aria-label="Raise"], [data-ended]')].map((node) => node.hasAttribute("data-ended") ? "box" : "raise");
+  };
+  assert.deepEqual(order("open", "mrdn", true), ["raise"]);
+  assert.deepEqual(order("pending", "sabl", false), ["raise"]);
+  for (const phase of ["closed", "funded"] as const) assert.deepEqual(order(phase, "mrdn", true), ["raise", "box"], phase);
+  assert.deepEqual(order("cancelled", "hlcn", true), ["box", "raise"]);
+  assert.deepEqual(order("cancelled", "hlcn", false), ["raise", "box"]);
 });
 
 test("R3-63: with the shell's claim path the side box claims: the refund and a launched sale's tokens, `Claiming`, the refusal, `Claimed`", () => {

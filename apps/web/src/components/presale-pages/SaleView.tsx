@@ -54,7 +54,7 @@ import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx"
 import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import { short } from "@blast/core/lib/format.ts";
-import { NO_VALUE, NOT_OPEN_YET, ago, atomsGrouped, atomsValue, bpsShare, dollarsText, opensAt, personName, ppmPct, qm, qs, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, shortQty, usdc } from "@blast/core/web/format.ts";
+import { NO_VALUE, NOT_OPEN_YET, ago, atomsGrouped, atomsValue, bpsShare, dollarsText, opensAt, personName, ppmPct, qm, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, shortQty, usdc } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { IconButton as KitIconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
@@ -439,15 +439,12 @@ function RaiseFacts({ sale, terms }: Readonly<{ sale: SocialPresaleDetail["presa
   );
 }
 
-/** The raise's target, short and exact, and what the raise is worth in dollars when it reads in a coin. */
-function raiseFigures(sale: SocialPresaleDetail["presale"]): Readonly<{ target: string; exactTarget: string | undefined; dollars: string }> {
+/** The raise's target, exact like the raise so the pair never reads past a target it missed, and the raise in dollars when it reads in a coin. */
+function raiseFigures(sale: SocialPresaleDetail["presale"]): Readonly<{ target: string; dollars: string }> {
   const quote = quoteOf(sale);
-  const amounts = { usd: sale.target_usd, atoms: sale.target_atoms };
-  const tiny = tinySaleFunding(sale)?.target;
   const inDollars = readsInCoin(quote) && sale.raised_usd !== null && sale.phase !== "pending";
   return {
-    target: tiny ?? qs(quote, amounts) ?? "Unavailable",
-    exactTarget: tiny ?? qm(quote, amounts) ?? undefined,
+    target: tinySaleFunding(sale)?.target ?? qm(quote, { usd: sale.target_usd, atoms: sale.target_atoms }) ?? "Unavailable",
     dollars: inDollars ? ` · ≈ ${dollarsText(servedUsd(sale.raised_usd, sale.raised_atoms))}` : "",
   };
 }
@@ -461,7 +458,7 @@ function raiseFigures(sale: SocialPresaleDetail["presale"]): Readonly<{ target: 
 function RaiseCard({ detail, now, timingPending }: Readonly<{ detail: SocialPresaleDetail; now: number; timingPending: boolean }>) {
   const sale = detail.presale;
   const funding = fundingState(detail, now);
-  const { target, exactTarget, dollars } = raiseFigures(sale);
+  const { target, dollars } = raiseFigures(sale);
   const currency = coreCoin(sale.quote_type);
   const coin = { key: sale.quote_type, coinType: sale.quote_type, iconUrl: currency?.logoUrl ?? null, round: true, symbol: sale.quote_symbol };
   const pending = sale.phase === "pending";
@@ -471,8 +468,8 @@ function RaiseCard({ detail, now, timingPending }: Readonly<{ detail: SocialPres
         <span className={cx("sale-raised")}>
           <CoinMark coin={coin} size={28} />
           {/* The gate's `[data-raised0]`: it counts to the new figure after a commit, in the sale's own coin (R3-40). */}
-          <b className="num" title={pending ? exactTarget : undefined}>{pending ? target : tinySaleFunding(sale)?.raised ?? <RaisedTween sale={sale} />}</b>{" "}
-          <span className="num" title={pending ? undefined : exactTarget}>{pending ? "target" : `of ${target}${dollars}`}</span>
+          <b className="num">{pending ? target : tinySaleFunding(sale)?.raised ?? <RaisedTween sale={sale} />}</b>{" "}
+          <span className="num">{pending ? "target" : `of ${target}${dollars}`}</span>
           {funding.open ? <RaiseCommitmentCue sale={sale} /> : null}
         </span>
         <RaiseTime detail={detail} now={now} />
@@ -484,6 +481,15 @@ function RaiseCard({ detail, now, timingPending }: Readonly<{ detail: SocialPres
       </div>
     </section>
   );
+}
+
+/** The raise and, once the sale has ended, the viewer's box where there is no right column: a refund to claim leads, anything else follows the raise. */
+function RaiseAndPosition({ detail, ended, now, refund, timingPending }: Readonly<{ detail: SocialPresaleDetail; ended: ReactNode; now: number; refund: boolean; timingPending: boolean }>) {
+  const { phase } = detail.presale;
+  const raise = <RaiseCard detail={detail} key="raise" now={now} timingPending={timingPending} />;
+  if (!ended || phase === "pending" || fundingState(detail, now).open) return raise;
+  const position = <div className={cx("trading-mobile-claims sale-position")} key="position">{ended}</div>;
+  return phase === "cancelled" && refund ? [position, raise] : [raise, position];
 }
 
 function RaiseCommitmentCue({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
@@ -515,9 +521,16 @@ function saleNews(detail: SocialPresaleDetail, now: number): string | null {
   return funding.participation === "Commitments open" ? null : funding.participation;
 }
 
-/** The state's one line, beside the facts so the card keeps its height. It stays mounted, so a change of state is announced. */
+/**
+ * The state's one line, beside the facts so the card keeps its height. It
+ * stays mounted, so a change of state is announced; while a sale simply runs
+ * it holds the milestone the bar already shows, for screen readers alone.
+ */
 function SaleNotice({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now: number }>) {
-  return <p className={cx("sale-notice")} role="status">{saleNews(detail, now)}</p>;
+  const news = saleNews(detail, now);
+  const funding = fundingState(detail, now);
+  const milestone = funding.relationship === "reached" || funding.relationship === "oversubscribed" ? funding.label : null;
+  return <p className={cx("sale-notice", news === null && "sr-only")} role="status">{news ?? milestone}</p>;
 }
 
 /** "5m ago" labels move on every 30 s, not with the countdown's second; `now` is the page's time until the first step. */
@@ -1025,11 +1038,17 @@ function paidAtClaim(detail: SocialPresaleDetail): boolean {
   return detail.terms?.buyer_vesting === null && !detail.buyer_vesting?.schedules;
 }
 
+/** A cancelled sale pays no tokens: its card shows only schedules that already exist. */
+function hasBuyerSchedule(detail: SocialPresaleDetail): boolean {
+  return detail.presale.phase === "cancelled" ? Boolean(detail.buyer_vesting?.schedules) : !paidAtClaim(detail);
+}
+
 /**
  * The Sale board's terms in pairs: Tokenomics beside Where the money goes,
  * Rules beside Terms, then Buyer vesting when buyers have a schedule (or it
  * could not be read). Without terms (the projection unreadable) the
- * allocations are left out.
+ * allocations are left out, and so are a cancelled sale's Terms, which would
+ * hold nothing.
  */
 function TermsCards({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const { presale: sale, terms } = detail;
@@ -1039,8 +1058,8 @@ function TermsCards({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
     <div className={cx("sale-grid")}>
       {phone ? null : allocations}
       <RulesCard detail={detail} />
-      <SaleTermsCard detail={detail} />
-      {paidAtClaim(detail) ? null : <BuyerVestingCard detail={detail} />}
+      {sale.phase === "cancelled" && !terms ? null : <SaleTermsCard detail={detail} />}
+      {hasBuyerSchedule(detail) ? <BuyerVestingCard detail={detail} /> : null}
       {phone && allocations ? (
         <details className={cx("sale-disclosure")}>
           <DisclosureSummary className={cx(presaleSlots.card)}><b>Tokenomics and allocations</b></DisclosureSummary>
@@ -1102,8 +1121,11 @@ function MoneyCard({ sale, terms }: Readonly<{ sale: SocialPresaleDetail["presal
   );
 }
 
+/** The phases between a sale's opening and its trading. */
+const RAISED_PHASES: ReadonlySet<SocialPresaleDetail["presale"]["phase"]> = new Set(["open", "closed", "funded"]);
+
 /**
- * Terms: backers' entry and launch market caps in the raise coin (owner
+ * Terms: when it opened, backers' entry and launch market caps in the raise coin (owner
  * ruling, 2026-12-17: never lead with tiny per-token prices), when buyers
  * and the team get their tokens, and the pool's trading fee. The raise's
  * target is the main card's.
@@ -1120,6 +1142,7 @@ export function SaleTermsCard({ detail }: Readonly<{ detail: SocialPresaleDetail
     <section aria-labelledby={`terms-${sale.presale_id.slice(-6)}`} className={SALE_CARD}>
       <div className={cx("sec-title")}><h2 id={`terms-${sale.presale_id.slice(-6)}`}>Terms</h2></div>
       <dl className={cx("kv")}>
+        {RAISED_PHASES.has(sale.phase) ? <Row label="Opened"><DateStamp at={sale.opened_ms ?? sale.start_ms} label="presale opening time" /></Row> : null}
         {entry && sale.phase !== "trading" ? <Row label="Backers’ entry MCap">{entry}</Row> : null}
         {launch ? <Row label={planned}>{launch}</Row> : null}
         {sale.phase !== "trading" && sale.phase !== "cancelled" && paidAtClaim(detail) ? <Row label="Buyer vesting">None, paid in full at claim</Row> : null}
@@ -1640,13 +1663,14 @@ export function SaleView({
   commit,
   me,
   tradingClaims,
-  refund,
+  ended,
   position,
   timingPending = false,
 }: Readonly<{
   timingPending?: boolean;
   tradingClaims?: ReactNode;
-  refund?: ReactNode;
+  /** The viewer's box once a sale has ended, for widths without the right column. */
+  ended?: ReactNode;
   /** The viewer's position read state; it sits in the body so the page keeps the shell's two rows (head, then body beside the column). */
   position?: ReactNode;
   detail: SocialPresaleDetail;
@@ -1714,8 +1738,7 @@ export function SaleView({
   </>);
   // The Sale board's column: the raise, the paired terms and About.
   const board = (<>
-      {refund ? <div className={cx("trading-mobile-claims")}>{refund}</div> : null}
-      <RaiseCard detail={detail} now={now} timingPending={timingPending} />
+      <RaiseAndPosition detail={detail} ended={ended} now={now} refund={Boolean(viewerEntry?.mine)} timingPending={timingPending} />
       <TermsCards detail={detail} />
       <AboutCard detail={detail} />
       <FriendsCard detail={detail} entry={viewerEntry} narrow onSeeAll={seeAll} />

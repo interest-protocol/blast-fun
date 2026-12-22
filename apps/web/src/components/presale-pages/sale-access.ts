@@ -60,8 +60,7 @@ function openTokens(sale: Sale): string | null {
   if (price === null || min === null) return null;
   const from = tokensOf(min, price);
   if (cap === null) return `≈\u00a0${from}\u00a0${sale.symbol} or more`;
-  const to = tokensOf(cap, price);
-  return `≈\u00a0${from === to ? from : `${from} to ${to}`}\u00a0${sale.symbol}`;
+  return `≈\u00a0${min === cap ? from : `${from} to ${tokensOf(cap, price)}`}\u00a0${sale.symbol}`;
 }
 
 function openAccess(sale: Sale): SaleAccess {
