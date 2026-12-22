@@ -17,8 +17,9 @@ import { priceQuery } from "./price-client.ts";
 /**
  * A quote coin's rate on the tab's stream: its latest dollar price, whether that price is still inside the
  * freshness limit, and whether the stream is live. `held`: the hub ends the price, so it outlives a short drop.
+ * `late`: the hub ended it for lack of live data, and it only stands in.
  */
-type StreamedRate = Readonly<{ usd: string | null; fresh: boolean; live: boolean; held?: boolean; removed?: boolean }>;
+type StreamedRate = Readonly<{ usd: string | null; fresh: boolean; live: boolean; held?: boolean; removed?: boolean; late?: boolean }>;
 
 type Entry = {
   readers: number;
@@ -32,7 +33,7 @@ const NONE: StreamedRate = { usd: null, fresh: false, live: false };
 const entries = new Map<string, Entry>();
 
 function publish(entry: Entry, rate: StreamedRate): void {
-  if (rate.removed === entry.rate.removed && rate.held === entry.rate.held && rate.usd === entry.rate.usd && rate.fresh === entry.rate.fresh && rate.live === entry.rate.live) return;
+  if (rate.removed === entry.rate.removed && rate.late === entry.rate.late && rate.held === entry.rate.held && rate.usd === entry.rate.usd && rate.fresh === entry.rate.fresh && rate.live === entry.rate.live) return;
   entry.rate = rate;
   for (const notify of entry.notify) notify();
 }
@@ -59,7 +60,7 @@ function lapse(entry: Entry, left: number): void {
   }
   if (entry.expiry) clearTimeout(entry.expiry);
   entry.expiry = setTimeout(() => clear(entry), left);
-  publish(entry, { live: entry.rate.live, usd: entry.rate.usd, fresh: false });
+  publish(entry, { live: entry.rate.live, usd: entry.rate.usd, fresh: false, late: true });
 }
 
 /** The hub owns checkpoint deadlines. Only a legacy quote uses the local timer and last-rate fallback. */
@@ -69,7 +70,8 @@ function takePrice(entry: Entry, coin: string, { prices, removed, lapsed, checkp
     return;
   }
   if (lapsed?.includes(coin)) {
-    lapse(entry, checkpoint_ms === undefined ? 0 : freshFor(checkpoint_ms));
+    // USDC has par to fall back to.
+    lapse(entry, checkpoint_ms === undefined || coin === coinKey(CREATE_QUOTE_TYPE) ? 0 : freshFor(checkpoint_ms));
     return;
   }
   const price = prices.find((each) => each.coin_type === coin);
@@ -163,8 +165,11 @@ function useFallbackRead(type: string | null, enabled: boolean): Readonly<{ pric
   return { price: freshRead(data?.price_usd, stale), pending: !!type && enabled && isFetching && !isFetchedAfterMount };
 }
 
-/** A quote coin's dollar rate, and whether it is still being read: a page can hold its dollar view instead of showing the quote coin first. */
-export type QuoteUsdState = Readonly<{ rate: string | null; pending: boolean }>;
+/**
+ * A quote coin's dollar rate, and whether it is still being read: a page can hold its dollar view instead of showing
+ * the quote coin first. `late`: the rate only stands in for one the tab lost, so mark it and price no order with it.
+ */
+export type QuoteUsdState = Readonly<{ rate: string | null; pending: boolean; late: boolean }>;
 
 /**
  * Current FX. Display values use USDC at par by default. `live` (a coin page, whose numbers move with
@@ -194,7 +199,7 @@ export function useQuoteUsdState(quoteType: string | null, { live = false }: Rea
   // mount's read, even though no read has answered since mount.
   const [ratedType, setRatedType] = useState<string | null>(null);
   if (rate !== null && type !== null && ratedType !== type) setRatedType(type);
-  return { rate, pending: rate === null && read.pending && ratedType !== type };
+  return { rate, pending: rate === null && read.pending && ratedType !== type, late: streamed.late === true && read.price === null };
 }
 
 /** Launch sizes and the 500-SUI minimum share one price snapshot per coin.

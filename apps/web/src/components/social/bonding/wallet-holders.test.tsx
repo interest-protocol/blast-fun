@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -9,35 +9,39 @@ const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { useDevHolding } = await import("./wallet-holders.ts");
 
-const source = { launchId: "launch", expected: null, supply: "1000", decimals: 0, dev: { address: "dev", symbol: "AUG" } };
+const DEV = `0x${"d".repeat(64)}`;
+const READ_AT = Date.now();
+const page = { holders: [{ address: DEV, balance: 25n, shareBps: 250n }], nextCursor: null, as_of: { checkpoint: 1, timestamp_ms: READ_AT } };
+const source = {
+  launchId: "launch", expected: null, supply: "1000", decimals: 0,
+  dev: { address: DEV, symbol: "AUG", node: { network: "mainnet", baseUrl: "https://node.test" } as const },
+};
 
-function DevRow({ readAt, isError }: Readonly<{ readAt: number; isError: boolean }>) {
-  const page = { holders: [{ address: "dev", balance: 25n, shareBps: 250n }], nextCursor: null, as_of: { checkpoint: 1, timestamp_ms: readAt } };
+function DevRow({ isError }: Readonly<{ isError: boolean }>) {
   const snapshot = { isError, data: { pages: [page] } } as unknown as Parameters<typeof useDevHolding>[3];
-  return <output>{useDevHolding(source, "coin", true, snapshot)?.balance.toString() ?? "none"}</output>;
+  return <output>{useDevHolding(source, "0x2::sui::SUI", true, snapshot)?.balance.toString() ?? "none"}</output>;
 }
 
-// This fails if one failed read of the holder list takes the dev's row away (the list under it jumps up),
-// or if the row outlives the app's limit for a figure.
-test("the dev's balance stays through a failed read until it is too old to show", async () => {
+// This fails if one failed read of the holder list takes the dev's row away (the list under it jumps up), if the
+// node is not asked for the balance at once, or if the row outlives the app's limit for a figure.
+test("the dev's balance stays through a failed read until it is too old to show", async (t) => {
+  const node = t.mock.method(globalThis, "fetch", () => Promise.reject(new TypeError("Failed to fetch")));
   const client = createTestQueryClient();
   const container = document.createElement("div");
   const root = createRoot(container);
-  const show = (readAt: number, isError: boolean) => act(async () => root.render(
-    <QueryProvider client={client}><DevRow readAt={readAt} isError={isError} /></QueryProvider>,
-  ));
-  try {
-    const now = Date.now();
-    await show(now, false);
-    assert.equal(container.textContent, "25");
-    await show(now, true);
-    assert.equal(container.textContent, "25");
-  } finally {
+  const show = (isError: boolean) => act(async () => root.render(<QueryProvider client={client}><DevRow isError={isError} /></QueryProvider>));
+  t.after(async () => {
     await act(async () => root.unmount());
     client.clear();
-  }
-  const late = createRoot(container);
-  await act(async () => late.render(<QueryProvider client={client}><DevRow readAt={Date.now() - 121_000} isError /></QueryProvider>));
+  });
+  await show(false);
+  assert.equal(container.textContent, "25");
+  assert.equal(node.mock.callCount(), 0);
+  await show(true);
+  assert.equal(container.textContent, "25");
+  await waitFor(() => node.mock.callCount() > 0, "the direct balance read", 5_000);
+  assert.equal(container.textContent, "25");
+  t.mock.method(Date, "now", () => READ_AT + 120_000);
+  await show(true);
   assert.equal(container.textContent, "none");
-  await act(async () => late.unmount());
 });
