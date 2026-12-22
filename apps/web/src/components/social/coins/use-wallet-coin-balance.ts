@@ -18,8 +18,8 @@ import type { SocialApiOptions } from "../social-api";
 const BALANCE_STALE_MS = 5_000;
 const NETWORK = "mainnet";
 
-/** `revision`: the trader's confirmed changes this read already counts (`walletBalanceRevision`). */
-type Read = Readonly<{ atoms: bigint; asOfMs: number; revision: number }>;
+/** `revision`: the trader's confirmed changes this read already counts (`walletBalanceRevision`). Without one, a failed read after it ends it. */
+type Read = Readonly<{ atoms: bigint; asOfMs: number; revision?: number }>;
 
 export type WalletCoinBalance =
   /** `lastAtoms`: the number being read again, which a screen may keep up but never spend from. */
