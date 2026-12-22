@@ -12,6 +12,7 @@ import {
   createMarketRoutes,
   LINKS_CACHE_CONTROL,
   MARKET_CACHE_CONTROL,
+  PAST_LINKS_CACHE_CONTROL,
   type MarketUpstream,
   SETTLED_CANDLES_CACHE_CONTROL,
 } from "@blast/server/modules/launchpad-market/routes.ts";
@@ -256,6 +257,12 @@ const MARKET_READS = [
     LINKS_CACHE_CONTROL,
   ],
   [
+    `coins/${encodeURIComponent(COIN)}/links?day=2026-11-10`,
+    `coins/${COIN}/links?at_ms=1794355199999`,
+    "launchpad_market_links",
+    PAST_LINKS_CACHE_CONTROL,
+  ],
+  [
     `coins/${encodeURIComponent(COIN)}/distributions?at=100`,
     `coins/${COIN}/distributions`,
     "launchpad_market_distributions",
@@ -356,13 +363,21 @@ const MARKET_READS = [
 
 for (const [path, upstreamPath, bucket, cache] of MARKET_READS) {
   const label = path.replace(/=[^&]+/g, "=fixture");
+  // A past day is relayed only when the answer says it is from then.
+  const body = path.includes("links?day=")
+    ? JSON.stringify({
+        timestamp_ms: 1794355199000,
+        coverage: { balance_history: "full", past_from_ms: 0 },
+        provenance: { timestamp_ms: 1794355200000 },
+      })
+    : CANDLE_BODY;
   test(`Effect relays the admitted market read ${label}`, async () => {
     const runtime = createEffectHttp({
       upstream: () => ({
         origin: "https://infra.test",
         async fetch(input) {
           assert.equal(String(input), `https://infra.test/v1/${upstreamPath}`);
-          return new Response(CANDLE_BODY);
+          return new Response(body);
         },
       }),
     });
@@ -384,7 +399,7 @@ for (const [path, upstreamPath, bucket, cache] of MARKET_READS) {
       assert.equal(answer.status, 200);
       assert.equal(answer.headers.get("content-type"), "application/json");
       assert.equal(answer.headers.get("cache-control"), cache);
-      assert.equal(await answer.text(), CANDLE_BODY);
+      assert.equal(await answer.text(), body);
     } finally {
       await runtime.dispose();
     }
@@ -410,6 +425,10 @@ test("Effect market validation rejects ambiguous input before an upstream call",
     [`${coin}/holders?view=snapshot&cursor=%C3%31`, 400],
     [`${coin}/holders?view=snapshot&limit=101`, 400],
     [`${coin}/distributions?limit=1`, 400],
+    [`${coin}/links?day=yesterday`, 400],
+    [`${coin}/links?day=2026-02-30`, 400],
+    [`${coin}/links?day=2999-01-01`, 400],
+    [`${coin}/links?day=2026-11-10&day=2026-11-11`, 400],
     [`${coin}?__proto__=1`, 400],
     ["partners?cursor=wrong_scope", 400],
     ["creator-claims", 400],
