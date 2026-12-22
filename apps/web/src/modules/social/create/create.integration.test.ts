@@ -1117,8 +1117,8 @@ test("sponsored publish preserves budget reasons and retry timing instead of rep
       assert.equal(body.reason, error.extra.reason);
       assert.equal(response.headers.get("Retry-After"), String(error.retryAfterSeconds));
     }
-    failure = new PresaleRouteError("dry_run_failed", { extra: { move_abort: "ETargetTooLow" } });
-    assert.equal((await refusal(await publish(), 422, "dry_run_failed")).move_abort, "ETargetTooLow", "the simulation's verdict is not an outage");
+    failure = new PresaleRouteError("dry_run_failed", { extra: { move_abort: "EAboveFeePolicy" } });
+    assert.equal((await refusal(await publish(), 422, "dry_run_failed")).move_abort, "EAboveFeePolicy", "the simulation's verdict is not an outage");
     failure = new Error("sponsor node unavailable");
     await refusal(await publish(), 503, "service_unavailable");
     const draft = await ok<CreateDraftResponse>(await routes.draft.GET(request(ACCOUNTS.kai.did, path(id)), testClient()), 200, "create-draft-response");
