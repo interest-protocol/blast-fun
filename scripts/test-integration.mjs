@@ -5,6 +5,7 @@
 //   npm run test:integration [-w <package>] -- [file ...]   (at the root, --jobs needs `-- -- --jobs N`)
 // The root fan-out runs files in their owning workspace. Standalone workspace
 // gates may list dependencies and declare the workspace with --owned-by.
+//   --shard K/N runs every Nth file, starting with the Kth, so CI can split a package across runners.
 //   node scripts/test-integration.mjs --self-check
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -72,6 +73,13 @@ function scopeFiles(files, owner, ownedOnly) {
   return files.filter((file) => relative(ROOT, file).startsWith(owner + sep));
 }
 
+function shardFiles(files, shard) {
+  if (!shard) return files;
+  const [, k, n] = (/^(\d+)\/(\d+)$/.exec(shard) ?? []).map(Number);
+  if (!(k >= 1 && k <= n)) throw new Error(`--shard needs K/N with K from 1 to N, got ${shard}`);
+  return files.filter((_, index) => index % n === k - 1);
+}
+
 function command(file, cwd) {
   const path = relative(ROOT, file);
   const { replica = false, redis = false, hooks = true, serial = true, bun = false, timeout = 30000 } = SETUP.find(([prefix]) => path.startsWith(prefix))?.[1] ?? {};
@@ -124,7 +132,7 @@ function run(file, cwd) {
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { jobs: { type: "string", default: "1" }, "owned-by": { type: "string" } },
+    options: { jobs: { type: "string", default: "1" }, "owned-by": { type: "string" }, shard: { type: "string" } },
   });
   const jobs = Number(values.jobs);
   if (!Number.isInteger(jobs) || jobs < 1) throw new Error(`--jobs needs a positive integer, got ${values.jobs}`);
@@ -148,8 +156,9 @@ async function main() {
   const files = positionals.length ? mine : discover(cwd).map((file) => join(cwd, file));
 
   const owner = values["owned-by"];
-  const queue = scopeFiles(files, owner, process.env.BLAST_INTEGRATION_OWNED_ONLY);
+  const queue = shardFiles(scopeFiles(files, owner, process.env.BLAST_INTEGRATION_OWNED_ONLY), values.shard);
   const total = queue.length;
+  if (values.shard && !total) throw new Error(`No integration tests in shard ${values.shard}`);
   if (owner && !total) throw new Error(`No integration tests selected for ${owner}`);
   const results = [];
   const pool = queue.filter((file) => !exclusive(file));
@@ -169,6 +178,8 @@ function selfCheck() {
   assert.deepEqual(scopeFiles(listed, "apps/backend-api", "1"), [backend]);
   assert.deepEqual(scopeFiles(listed, "apps/backend-api", undefined), listed);
   assert.deepEqual(scopeFiles([dependency], undefined, "1"), [dependency]);
+  assert.deepEqual(["1/2", "2/2"].map((shard) => shardFiles(["a", "b", "c"], shard)), [["a", "c"], ["b"]]);
+  for (const shard of ["0/2", "3/2", "1", "a/b"]) assert.throws(() => shardFiles(["a"], shard), /--shard needs/);
 
   // Include standalone projects in the inventory; workspace execution is separate.
   const found = ["apps/web", "apps/workers", "apps/backend-api", "packages/core", "packages/server", "apps/web/analytics"]

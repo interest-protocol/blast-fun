@@ -26,7 +26,8 @@ or your own environment. Every `NEXT_PUBLIC_*` value is public configuration.
 
 After installing locked dependencies, fetch the target branch and run
 `npm run check:contributor` to reproduce the dev PR checks locally, in sequence.
-CI runs tests alongside the quality checks on the GitHub merge commit. Locally
+CI runs the same checks in parallel lanes on the GitHub merge commit: quality,
+two catalog shards, two web test shards and the other packages' tests. Locally
 use a clean checkout and update your branch first for equivalent results.
 Use `npm run check:contributor -- main` for the shorter main PR suite.
 Set `CONTRIBUTOR_BASE` to override the default origin/dev or origin/main ref.
@@ -35,8 +36,8 @@ Run `npm run hooks:install` once per clone to check pushes of the checked-out
 commit. This installs a shared Git hook for worktrees with the script and
 leaves existing hooks alone. It requires a clean tracked tree. For main-bound
 branches set `CONTRIBUTOR_BASE=origin/main` on push. The hook runs
-`npm run check:contributor -- quick` (changed-file lint plus UI kit, design
-and React checks for web changes). CI still verifies the full merge result.
+`npm run check:contributor -- quick` (changed-file lint, backend code style, and
+UI kit, design and React checks for web changes). CI still verifies the full merge result.
 
 ```sh
 npm run lint

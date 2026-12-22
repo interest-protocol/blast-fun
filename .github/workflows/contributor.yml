@@ -30,7 +30,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["main"]' || github.event_name == 'pull_request' && '["quality","tests"]' || '["baseline","tests"]') }}
+        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["main","catalog 1/2","catalog 2/2"]' || github.event_name == 'pull_request' && '["quality","catalog 1/2","catalog 2/2","web 1/2","web 2/2","other"]' || '["baseline","catalog 1/2","catalog 2/2","web 1/2","web 2/2","other"]') }}
+    # GitHub can report a matrix as successful when a lane never got a runner, so each lane says it passed.
+    outputs:
+      total: ${{ steps.passed.outputs.total }}
+      passed-0: ${{ steps.passed.outputs.passed-0 }}
+      passed-1: ${{ steps.passed.outputs.passed-1 }}
+      passed-2: ${{ steps.passed.outputs.passed-2 }}
+      passed-3: ${{ steps.passed.outputs.passed-3 }}
+      passed-4: ${{ steps.passed.outputs.passed-4 }}
+      passed-5: ${{ steps.passed.outputs.passed-5 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -49,7 +58,6 @@ jobs:
         with:
           bun-version: "1.4.2"
       - name: Install locked dependencies
-        id: install
         run: |
           npm install --global npm@12.0.2 --ignore-scripts --no-audit --no-fund
           npm ci --ignore-scripts --no-audit --no-fund
@@ -72,6 +80,7 @@ jobs:
             fi
           fi
       - name: Run contributor checks
+        if: ${{ !startsWith(matrix.lane, 'catalog') }}
         env:
           BLAST_CATALOG_BASE: ${{ github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && 'HEAD^2' || steps.release.outputs.catalog_base || '' }}
           LANE: ${{ matrix.lane }}
@@ -81,10 +90,18 @@ jobs:
             base=$(git rev-parse HEAD^1)
             export CONTRIBUTOR_BASE="$base"
           fi
-          npm run check:contributor -- "$LANE"
+          read -ra lane <<<"$LANE"
+          npm run check:contributor -- "${lane[@]}"
       - name: Mount every /dev/ui catalog frame in Chromium
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.lane != 'tests' }}
-        run: CHROME_BIN="$(command -v google-chrome)" npm run catalog:check -w @blast/web
+        if: startsWith(matrix.lane, 'catalog')
+        env:
+          LANE: ${{ matrix.lane }}
+        run: CATALOG_SHARD="${LANE#catalog }" CHROME_BIN="$(command -v google-chrome)" npm run catalog:check -w @blast/web
+      - name: Record that this lane passed
+        id: passed
+        run: |
+          echo "passed-${{ strategy.job-index }}=true" >> "$GITHUB_OUTPUT"
+          echo "total=${{ strategy.job-total }}" >> "$GITHUB_OUTPUT"
 
   contributor:
     # A passing main PR runs fewer tests and cannot satisfy the dev ruleset.
@@ -97,7 +114,12 @@ jobs:
       - name: Require every contributor job
         env:
           RESULT: ${{ needs.checks.result }}
+          LANES: ${{ toJSON(needs.checks.outputs) }}
         run: |
+          if ! jq -e '(.total | tonumber) == ([to_entries[] | select(.key != "total" and .value == "true")] | length)' <<<"$LANES"; then
+            echo "::error::Not every lane passed. Open the failed or missing job for details."
+            exit 1
+          fi
           if [[ "$RESULT" != success ]]; then
             echo "::error::Contributor checks ended with $RESULT. Open the failed job for details."
             exit 1

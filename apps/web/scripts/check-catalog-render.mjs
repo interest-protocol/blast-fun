@@ -19,7 +19,7 @@ import { checkMarketStory } from './check-market-stories.mjs';
 const web = fileURLToPath(new URL('../', import.meta.url));
 const files = [
   ...readdirSync(join(web, 'src/components/blast-ui'), { recursive: true })
-    .map(String).filter(name => name.endsWith('.example.tsx')).map(name => 'src/components/blast-ui/' + name),
+    .map(String).filter(name => name.endsWith('.example.tsx')).sort().map(name => 'src/components/blast-ui/' + name),
   'src/app/dev/ui/screens/screens.dev.tsx',
 ];
 
@@ -43,7 +43,10 @@ const only = process.env.CATALOG_ONLY ? new Set(process.env.CATALOG_ONLY.split('
 const all = files.flatMap(examplesIn);
 const ids = new Set(all.map(item => item.id));
 if (ids.size !== all.length) throw new Error('Two catalog examples share an id');
-const queue = only ? all.filter(item => only.has(item.id)) : all;
+// CATALOG_SHARD=K/N mounts every Nth frame, starting with the Kth, so CI can split the catalog across runners.
+const [, shard, shards] = (/^(\d+)\/(\d+)$/.exec(process.env.CATALOG_SHARD ?? '1/1') ?? []).map(Number);
+if (!(shard >= 1 && shard <= shards)) throw new Error('CATALOG_SHARD needs K/N with K from 1 to N');
+const queue = (only ? all.filter(item => only.has(item.id)) : all).filter((_, index) => index % shards === shard - 1);
 for (const id of launchStates) {
   if (!ids.has(id)) throw new Error('Missing required Launch screen ' + id);
 }
