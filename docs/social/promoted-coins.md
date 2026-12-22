@@ -35,7 +35,9 @@ filter by anything, open Graduating or New, and the order is the one the trader
 asked for. A paid spot never overrides a trader's own choice.
 
 `takesPaidSpots` holds that rule: Trending over every stage, in any window, with
-no filter. The rows a client leaves out for everyone (coins that did not trade,
+no filter. The request also has to list presales and live curves
+(`HOME_PRESALES_PARAM`), or a paid curve could outrank the coin that earned first
+place, and hold at least five rows, so every paid spot is on the first page. The rows a client leaves out for everyone (coins that did not trade,
 majors) are not a trader's choice, so they do not turn the spots off.
 
 We do not watch the buyer's wallet. If they sell, they sell; they can sell
@@ -81,7 +83,16 @@ Anyone can pay for the next day while this one runs. The new day starts when the
 last one ends, so the coin keeps its spot and needs no free one. One day ahead is
 the most a coin can hold (`promotionRenewable`): a day opens again as each day
 starts, and nobody can take a spot for weeks. A coin holds one spot, however many
-days are paid for it, and counts once against the four.
+days are paid for it, and counts once against the four. Each day is seated by its
+own start, so when a renewed day begins the coin follows the ones already running.
+
+The buyer's request carries the end their screen showed (`ends_at_ms`). If someone
+paid since, or their own first payment settled while they pressed again, the sale
+is refused as `changed` with the new end, and nothing is signed for a day that
+starts later than the screen said.
+
+Late payments are the one way past a day ahead: buyers who each paid, closed the
+tab and came back after their holds lapsed all get their day, one after the other.
 
 Migration `0228_boost_again` allows it: one open hold per coin at a time, instead
 of one hold or paid day.
@@ -95,7 +106,8 @@ list leaves out are read by id and added to its candidates on every read
 window skips them.
 
 One limit stays on purpose: a coin under the $1,000 dust line loses its spot for
-as long as it is under it. The day keeps running. The sale is refused to a coin
+as long as it is under it. That includes a graduated coin, which Trending itself
+lists down to $500: under $1,000 it keeps only the place it earns. The day keeps running. The sale is refused to a coin
 already under the line.
 
 ## How the money works
@@ -191,8 +203,10 @@ the withdrawal policy — a second check on bytes the server itself built.
 
 Three settings, in this order:
 
-1. Migrate. `0219_promoted_coins` and `0228_boost_again` have to be on the database
-   Home reads, and Home's role has to be able to read the table.
+1. Migrate, then deploy, and wait until every old instance is gone: older code
+   ignores the list of test buyers. `0219_promoted_coins` and `0228_boost_again`
+   have to be on the database Home reads, and Home's role has to be able to read
+   the table. To roll back, unset the treasury first.
 2. `BLAST_PROMOTED_SPOTS_READ=1` shows paid spots. Off, Home never reads the table.
    A read that fails costs the spots and nothing else: Home answers without them.
 3. `BLAST_PROMOTION_TREASURY` starts selling. For a test, set
@@ -229,8 +243,9 @@ To stop one of those, an operator pulls it with a reason, at
 `/api/admin/promotions`: `GET` lists the live promotions and the recent orders,
 and `POST` with a promotion id and a reason takes that coin down, with any later
 day already paid for it. The day stops in the
-database immediately, and leaves the lists within the ten seconds a shared Home
-read is cached for — not instantly, but within one refresh. The reason is what
+database immediately, and leaves the lists within about half a minute: the shared
+read of the spots and the Home answer built from it are each kept for ten seconds,
+and a browser asks again on its own refresh. The reason is what
 the buyer is shown. At most four run at a time, so stopping the product
 completely is the switch plus up to four pulls.
 
@@ -271,8 +286,8 @@ a reader deserves to know which ones are closed by code and which by a person.
 - **Bytes for a spot the order no longer holds.** Two asks at once from one
   buyer could race: the second fails and releases the hold while the first is
   still building the payment, and the first then handed over bytes anyway.
-  Extending the hold now reports whether the hold was still there, and the
-  buyer is told the spots are gone instead of being asked to sign.
+  Extending the hold now reports whether the hold was still there, and a hold
+  that was extended is never released, so the bytes handed over keep their spot.
 - **A spot that does not exist.** The payment is built by the server, for a
   fixed amount to a fixed address, and the gas pool checks it again.
 

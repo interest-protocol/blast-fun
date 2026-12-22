@@ -268,7 +268,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const includePresales = params.get(HOME_PRESALES_PARAM) === "1" && isTrendingSort(query.sort);
       const market = marketOptions(params);
       const details = detailOptions(params, query.window, market);
-      const includePromoted = params.get(HOME_PROMOTED_PARAM) === "1" && takesPaidSpots(query) && promotedSpotsRead();
+      // With live curves listed, a paid coin the list leaves out has no trade in the window, so it can never outrank the first place somebody earned.
+      const includePromoted = params.get(HOME_PROMOTED_PARAM) === "1" && includePresales && takesPaidSpots(query) && promotedSpotsRead();
       const ctxRead = {
         ...context(ctx), ...market, ...details.options,
         includePromoted, trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales,

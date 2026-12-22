@@ -9,6 +9,7 @@ import {
   type LivePromotion,
   type PromotionOffer,
   type PromotionRecord,
+  type PromotionRefusal,
   type PromotionState,
 } from "@blast/core/modules/social/contracts/promotions.ts";
 
@@ -75,7 +76,8 @@ export async function sweepPromotions(orders: PromotedOrders, now: Date): Promis
 /**
  * What the coins holding a paid spot are right now, earliest payer first. A coin
  * paid for again has a second row that starts when the first ends; it is one
- * promotion here, ending when the last paid day does.
+ * promotion here, ending when the last paid day does. Each day is seated by its
+ * own start, so once a renewed day begins it follows the coins already running.
  */
 export async function readLivePromotions(db: ReadableDatabase, now: Date): Promise<readonly LivePromotion[]> {
   const { rows } = await db.read<{ coin_key: string; started_at: Date; ends_at: Date }>(
@@ -216,10 +218,13 @@ export function recordedPayment(
 
 /**
  * Why this buyer cannot have a day for this coin, or null. A coin that already
- * holds a spot needs no free one: its next day starts when this one ends.
+ * holds a spot needs no free one: its next day starts when this one ends, which
+ * is what the buyer has to have been shown (`shownEndMs`). Without that, a second
+ * press that crosses the first payment's settling would sell a second day.
  */
-export function openingRefusal(opening: PromotionOpening, spots: number, now: Date): "already_promoted" | "no_spot" | null {
+export function openingRefusal(opening: PromotionOpening, spots: number, shownEndMs: number | null, now: Date): PromotionClaimRefusal | null {
   if (opening.coinHeld || !promotionRenewable(opening.coinEndsAtMs, now.getTime())) return "already_promoted";
+  if (opening.coinEndsAtMs !== null && opening.coinEndsAtMs !== shownEndMs) return "changed";
   if (!holdsAvailable(opening)) return "no_spot";
   return opening.coinEndsAtMs === null && opening.taken >= spots ? "no_spot" : null;
 }
@@ -270,9 +275,11 @@ export function settleVerdict(
  */
 const PROMOTION_CLAIM_LOCK = 4_681_221_903_765_344_297n;
 
+type PromotionClaimRefusal = Extract<PromotionRefusal, "already_promoted" | "changed" | "no_spot">;
+
 export type PromotionClaim =
   | Readonly<{ status: "held"; order: PromotionRecord; created: boolean }>
-  | Readonly<{ status: "refused"; reason: "already_promoted" | "no_spot"; freeAtMs: number | null }>;
+  | Readonly<{ status: "refused"; reason: PromotionClaimRefusal; opening: PromotionOpening }>;
 
 /**
  * Takes a spot for this coin, or says why not — the cap, the coin and the
@@ -286,7 +293,7 @@ export type PromotionClaim =
  */
 export async function claimPromotionSpot(
   orders: PromotedOrders,
-  request: Readonly<{ coinKey: string; buyer: string; amountMist: bigint; priceVersion: string; hours: number; spots: number; now: Date }>,
+  request: Readonly<{ coinKey: string; buyer: string; amountMist: bigint; priceVersion: string; hours: number; spots: number; shownEndMs: number | null; now: Date }>,
 ): Promise<PromotionClaim> {
   await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [PROMOTION_CLAIM_LOCK.toString()]);
   await sweepPromotions(orders, request.now);
@@ -295,8 +302,8 @@ export async function claimPromotionSpot(
   // two asks from one buyer can both see no hold, and only one of them makes
   // it. The other must not treat that shared hold as its own to give up.
   if (opening.ownHold) return { status: "held", order: opening.ownHold, created: false };
-  const reason = openingRefusal(opening, request.spots, request.now);
-  if (reason !== null) return { status: "refused", reason, freeAtMs: opening.freeAtMs };
+  const reason = openingRefusal(opening, request.spots, request.shownEndMs, request.now);
+  if (reason !== null) return { status: "refused", reason, opening };
   return { status: "held", order: await holdPromotion(orders, request), created: true };
 }
 
@@ -326,12 +333,13 @@ export async function holdPromotion(
  * The gas pool refuses a reservation at or after its expiry, so a hold that
  * outlives the reservation cannot be paid after it lapses — without this, a
  * buyer could sign in time, land on chain, and find the order already expired.
+ * It always moves the deadline, which is how a release knows bytes are out.
  */
 export async function extendPromotionHold(orders: PromotedOrders, id: string, until: Date, now: Date): Promise<boolean> {
   const { rows } = await orders.write<{ id: string }>(
     "mission_control_promoted_coin",
     `UPDATE mission_control_promoted_coin
-        SET holds_until = GREATEST(holds_until, $2::timestamptz), updated_at = $3::timestamptz
+        SET holds_until = GREATEST(holds_until + interval '1 millisecond', $2::timestamptz), updated_at = $3::timestamptz
       WHERE id = $1::uuid AND state = 'held'
       RETURNING id`,
     [id, until, now],
@@ -345,14 +353,18 @@ export async function extendPromotionHold(orders: PromotedOrders, id: string, un
   return rows.length > 0;
 }
 
-/** Gives up a hold whose payment could not be built, so the coin is free at once. */
+/**
+ * Gives up a hold whose payment could not be built, so the coin is free at once.
+ * A hold that was extended stays: another ask of this buyer's built its payment,
+ * and they may be signing it now.
+ */
 export async function releasePromotionHold(orders: PromotedOrders, id: string, now: Date): Promise<void> {
   await orders.write(
     "mission_control_promoted_coin",
     `UPDATE mission_control_promoted_coin
         SET state = 'expired', holds_until = NULL, updated_at = $2::timestamptz
-      WHERE id = $1::uuid AND state = 'held'`,
-    [id, now],
+      WHERE id = $1::uuid AND state = 'held' AND holds_until = created_at + ($3 || ' milliseconds')::interval`,
+    [id, now, String(PROMOTION_HOLD_MS)],
   );
 }
 
@@ -536,12 +548,16 @@ export async function readBuyerPromotions(db: ReadableDatabase, buyer: string): 
  * An operator taking a promotion down, with the reason the buyer is shown.
  * The coin leaves its spot at once, with any later day already paid for it; what
  * is owed back is settled by hand, because a refund is money leaving the
- * treasury and no route sends that.
+ * treasury and no route sends that. Under the claim's lock, so a day settling at
+ * the same moment is taken down too; swept first, so a day that already ran keeps
+ * its record.
  */
 export async function pullPromotion(
   orders: PromotedOrders,
   request: Readonly<{ id: string; reason: string; now: Date }>,
 ): Promise<PromotionRecord | null> {
+  await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [PROMOTION_CLAIM_LOCK.toString()]);
+  await sweepPromotions(orders, request.now);
   const { rows } = await orders.write<OrderRow>(
     "mission_control_promoted_coin",
     `UPDATE mission_control_promoted_coin

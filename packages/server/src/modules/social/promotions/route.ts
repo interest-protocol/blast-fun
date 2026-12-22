@@ -68,15 +68,19 @@ function orders(context: SocialRequestContext): <Result>(
   return (run, label) => context.transaction((_social, transaction) => run(transaction.forModule("launchpad-promoted")), { label });
 }
 
-const refused = (context: SocialRequestContext, reason: PromotionRefusal, freeAtMs?: number | null) =>
-  context.json({ status: "refused", reason, ...(freeAtMs == null ? {} : { free_at_ms: freeAtMs }) });
+/** `opening` adds the time a refused buyer needs: the next free spot, or the end of the coin's paid time. */
+function refused(context: SocialRequestContext, reason: PromotionRefusal, opening?: Pick<PromotionOpening, "freeAtMs" | "coinEndsAtMs">): Response {
+  const freeAtMs = reason === "no_spot" ? opening?.freeAtMs : null;
+  const endsAtMs = reason === "changed" ? opening?.coinEndsAtMs : null;
+  return context.json({ status: "refused", reason, ...(freeAtMs && { free_at_ms: freeAtMs }), ...(endsAtMs && { ends_at_ms: endsAtMs }) });
+}
 
 async function buy(context: SocialRequestContext): Promise<Response> {
   const { caller } = context;
   if (!caller) throw new SocialRouteError("unauthorized");
   await context.consumeAccount("social_transfer");
 
-  const { coin_key: coinKey } = await readSocialJsonWithSchema(context.request, promotionOrderRequest);
+  const { coin_key: coinKey, ends_at_ms: shownEndMs } = await readSocialJsonWithSchema(context.request, promotionOrderRequest);
   const wallet = await blastWalletOf(caller);
   if (wallet === null) throw new SocialRouteError("invalid_request");
   const buyer = normalizeSuiAddress(wallet);
@@ -93,7 +97,7 @@ async function buy(context: SocialRequestContext): Promise<Response> {
 
   // Everything that answers without selling: a refusal, or a day this buyer has
   // already paid for.
-  const answered = await beforeSelling(context, { caller, buyer, coinKey, settings, opening, now });
+  const answered = await beforeSelling(context, { caller, buyer, coinKey, shownEndMs, settings, opening, now });
   if (answered) return answered;
 
   // The order exists before the payment is built, so the id the gas pool
@@ -101,9 +105,9 @@ async function buy(context: SocialRequestContext): Promise<Response> {
   // spot is claimed under the table's lock, so the cap holds under a race.
   const claim = await inTransaction((promoted) => claimPromotionSpot(promoted, {
     coinKey, buyer, amountMist: settings.priceMist, priceVersion: settings.priceVersion,
-    hours: settings.hours, spots: settings.spots, now,
+    hours: settings.hours, spots: settings.spots, shownEndMs, now,
   }), "social.promotion_claim");
-  if (claim.status === "refused") return refused(context, claim.reason, claim.freeAtMs);
+  if (claim.status === "refused") return refused(context, claim.reason, claim.opening);
   const order = claim.order;
   // Whether this request opened the hold, as the lock itself reports it — not
   // as a look taken before the lock would guess. Two asks from one buyer can
@@ -136,7 +140,7 @@ async function buy(context: SocialRequestContext): Promise<Response> {
     const held = await inTransaction((promoted) => extendPromotionHold(
       promoted, order.promotion_id, new Date(sponsorship.expires_at_ms + PROMOTION_SETTLE_GRACE_MS), new Date(),
     ), "social.promotion_extend");
-    if (!held) return refused(context, "no_spot", null);
+    if (!held) return refused(context, "no_spot");
     // The order's own terms, never the current price list: a recovered hold
     // hands back the bytes built at the first ask, and those charge the amount
     // stored on the order. Reporting today's price would show a buyer a number
@@ -150,9 +154,9 @@ async function buy(context: SocialRequestContext): Promise<Response> {
       sponsorship,
     });
   } catch (error) {
-    // Only a hold this request opened goes back on sale: nobody can pay for it,
-    // because the bytes were never built. A hold the buyer already holds keeps
-    // its own window, so a transient failure here cannot strand their payment.
+    // Only a hold this request opened, whose payment nobody has built, goes back
+    // on sale. A hold the buyer already holds keeps its own window, so a
+    // transient failure here cannot strand their payment.
     if (ourHold) await inTransaction((promoted) => releasePromotionHold(promoted, order.promotion_id, new Date()), "social.promotion_release");
     // Too little SUI is the ordinary way this fails, and it is the buyer's to
     // fix: tell them so instead of answering as if Blast were broken. It
@@ -175,9 +179,10 @@ async function wouldRefuse(
   opening: PromotionOpening,
   settings: PromotionSettings,
   coinKey: string,
+  shownEndMs: number | null,
   now: Date,
 ): Promise<PromotionRefusal | null> {
-  return openingRefusal(opening, settings.spots, now) ?? promotionEligibility(socialFeedDatabase(), coinKey, now.getTime());
+  return openingRefusal(opening, settings.spots, shownEndMs, now) ?? promotionEligibility(socialFeedDatabase(), coinKey, now.getTime());
 }
 
 /** The gas pool's refusals, in the words the buying route answers with. */
@@ -245,15 +250,16 @@ async function beforeSelling(
     caller: NonNullable<SocialRequestContext["caller"]>;
     buyer: string;
     coinKey: string;
+    shownEndMs: number | null;
     settings: PromotionSettings;
     opening: PromotionOpening;
     now: Date;
   }>,
 ): Promise<Response | null> {
-  const { caller, buyer, coinKey, settings, opening, now } = request;
+  const { caller, buyer, coinKey, shownEndMs, settings, opening, now } = request;
   if (opening.ownHold !== null) return null;
-  const early = await wouldRefuse(opening, settings, coinKey, now);
-  if (early) return refused(context, early, early === "no_spot" ? opening.freeAtMs : undefined);
+  const early = await wouldRefuse(opening, settings, coinKey, shownEndMs, now);
+  if (early) return refused(context, early, opening);
   return owedDay(context, { caller, buyer, coinKey, spots: settings.spots, now });
 }
 
@@ -301,7 +307,7 @@ async function owedDay(
   // Paid, and the board filled while they were away. Their money is on the
   // operator list as owed, and they are told the spots are gone rather than
   // sold a second day for the same coin.
-  return refused(context, "no_spot", null);
+  return refused(context, "no_spot");
 }
 
 /**

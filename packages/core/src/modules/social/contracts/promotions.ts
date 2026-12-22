@@ -91,6 +91,12 @@ export const promotionCoinKeySchema = z.union([socialAddressSchema, socialCoinTy
 
 export const promotionOrderRequest = z.strictObject({
   coin_key: promotionCoinKeySchema,
+  /**
+   * When the coin's paid time ends, as the buyer was shown it; null for a coin
+   * shown without a boost. A coin boosted since is refused (`changed`), so
+   * nobody signs for a day that starts later than the screen said.
+   */
+  ends_at_ms: z.number().int().positive().nullable(),
 });
 export type PromotionOrderRequest = z.infer<typeof promotionOrderRequest>;
 
@@ -100,6 +106,8 @@ export const PROMOTION_REFUSALS = [
   "no_spot",
   /** This coin is paid for more than a day ahead, or someone is paying for it right now. */
   "already_promoted",
+  /** Someone paid for this coin since the buyer's screen read it. The answer says when that time ends. */
+  "changed",
   /** We do not know this coin, or it is not one Home shows. */
   "unknown_coin",
   /** The coin is too small, or Home hides it (a test coin, a hidden one). */
@@ -120,6 +128,8 @@ export const promotionOrderRefused = z.strictObject({
   reason: z.enum(PROMOTION_REFUSALS),
   /** When a spot frees up next, for `no_spot`; absent when nothing is ending. */
   free_at_ms: z.number().int().positive().optional(),
+  /** When the coin's paid time ends now, for `changed`. */
+  ends_at_ms: z.number().int().positive().optional(),
 });
 
 /** What the browser signs: the sponsor's own answer, unchanged. */

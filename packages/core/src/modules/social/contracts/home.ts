@@ -142,7 +142,8 @@ export const HOME_PRESALES_PARAM = "presales";
  * Seats the coins that paid for a spot (`contracts/promotions.ts`) in Trending
  * at 2 to 5, each with `HomeCoin.promoted_until_ms`. A client sends it only if
  * it shows the Boosted mark, so no screen lists a paid coin without saying so.
- * Only `sort=trending` over every stage with no filter takes it.
+ * Only `sort=trending` over every stage with no filter takes it, together with
+ * `HOME_PRESALES_PARAM` and a page of at least five rows.
  */
 export const HOME_PROMOTED_PARAM = "promoted";
 

@@ -1511,10 +1511,11 @@ const coinKeyOf = ({ facts }: Candidate) => facts.presale_id ?? facts.coin_type;
 /**
  * Whether a query is the list the paid spots are sold on: Trending over every
  * stage, with no filter. A trader who sorts, filters or opens one lane asked for
- * an order of their own, and money never overrides it.
+ * an order of their own, and money never overrides it. Its first page has to hold
+ * every paid spot, so each is read together with the end its tag needs.
  */
 export function takesPaidSpots(query: DiscoverQuery): boolean {
-  return query.sort === "trending" && query.stage === "all" && query.minParticipants === 0 && query.age === "all" && !query.tradable && !query.knownDeployer;
+  return query.limit >= PROMOTED_TOP && query.sort === "trending" && query.stage === "all" && query.minParticipants === 0 && query.age === "all" && !query.tradable && !query.knownDeployer;
 }
 
 /** The page's coins with each paid spot's end. `start` is the first row's place in the whole order; first place is always earned, so it never carries one. */
@@ -1538,7 +1539,9 @@ export async function readHomeDiscover(db: ReadableDatabase, query: DiscoverQuer
   const cursor = query.cursor === null || position ? null : decodeHomeCursor(query.cursor, query.sort);
   const { asOf, bounds, span, kinds, sides, candidates, dexVolumes, trackedMarkets, promotions } = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
   const eligible = eligibleForPage({ candidates, bounds, dexVolumes, promotions }, query);
-  const coinTypes = new Map(promotions.length === 0 ? [] : eligible.map((candidate) => [coinKeyOf(candidate), candidate.coinType]));
+  // The dust line a coin had to pass to be sold a spot holds while it runs, for a graduated coin too: under it, the coin keeps only the place it earns.
+  const seatable = promotions.length === 0 ? [] : eligible.filter(({ facts, marketCapUsd }) => !isBlastDust(facts, marketCapUsd));
+  const coinTypes = new Map(seatable.map((candidate) => [coinKeyOf(candidate), candidate.coinType]));
   // Earliest payer first, the order the spots are filled in.
   const paidUntil = new Map(promotions.flatMap(({ coinKey, endsAtMs }) => {
     const coinType = coinTypes.get(coinKey);

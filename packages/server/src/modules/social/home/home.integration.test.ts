@@ -1269,9 +1269,11 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     [idle.presale_id ?? idle.coin_type, W.anon, "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", now - HOUR, now + HOUR]);
     process.env.BLAST_PROMOTED_SPOTS_READ = "1";
     try {
-      const paid = await readDay("&limit=50&hide_zero_trades=1&community_only=1&promoted=1");
-      assert.deepEqual(symbols(paid.coins), symbols(combined.coins).toSpliced(1, 0, idle.symbol));
-      assert.deepEqual(await readDay("&limit=50&hide_zero_trades=1&community_only=1"), combined, "its own cache entries");
+      const list = "&limit=50&hide_zero_trades=1&community_only=1&presales=1";
+      const organic = await readDay(list);
+      const paid = await readDay(list + "&promoted=1");
+      assert.deepEqual(symbols(paid.coins), symbols(organic.coins).toSpliced(1, 0, idle.symbol));
+      assert.deepEqual(await readDay(list), organic, "its own cache entries");
       const eligible = (coinKey: string) => withTransaction(replicaPool, (tx) => promotionEligibility(tx.forModule("social"), coinKey, now));
       assert.equal(await eligible(idle.presale_id ?? idle.coin_type), null);
       assert.equal(await eligible(hashi.coinType), "coin_not_eligible");
@@ -3261,8 +3263,8 @@ test("Trending with presales: live curves traded in the window rank beside every
         (coin_key,buyer_address,amount_mist,price_version,hours,state,digest,started_at,ends_at)
       VALUES ($1,$2,25000000000,'2026-12-11',24,'paid',$3,to_timestamp($4/1000.0),to_timestamp($5/1000.0))`,
     [cold, W.anon, "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", now - HOUR, now + 23 * HOUR]);
-    const trending = async (suffix: string) => {
-      const { coins, total } = await ok<HomeCoinsPage>(await discover("?sort=trending&presales=1&limit=50" + suffix), "home-coins-page");
+    const trending = async (suffix: string, limit = 50) => {
+      const { coins, total } = await ok<HomeCoinsPage>(await discover(`?sort=trending&presales=1&limit=${limit}` + suffix), "home-coins-page");
       return { coins, total };
     };
     const organic = await trending("");
@@ -3280,6 +3282,7 @@ test("Trending with presales: live curves traded in the window rank beside every
         const chosen = await trending("&promoted=1" + own);
         assert.deepEqual(chosen, await trending(own), own);
       }
+      assert.deepEqual(await trending("&promoted=1", 4), await trending("", 4), "a page too short for every paid spot has none");
       // Losing the table costs the spots, never Home.
       await admin.query("ALTER TABLE mission_control_promoted_coin RENAME TO promoted_away");
       assert.deepEqual(await trending("&promoted=1"), organic);
