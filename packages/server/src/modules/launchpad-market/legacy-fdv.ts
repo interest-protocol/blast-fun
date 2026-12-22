@@ -163,8 +163,16 @@ async function readBurnBalance({ coinType }: IndexedPoolCoin, signal: AbortSigna
 export function supplyOf(
   total: bigint | undefined, burned: string | undefined, readAtMs: number, last: SupplyObservation | undefined,
 ): SupplyObservation | undefined {
-  if (total !== undefined && burned !== undefined) return { total: total.toString(), burned, asOfMs: readAtMs };
+  if (total !== undefined && burned !== undefined && legacyCirculatingSupply(total, burned) !== undefined) {
+    return { total: total.toString(), burned, asOfMs: readAtMs };
+  }
   return last && readAtMs - last.asOfMs < SUPPLY_KEEP_MS ? last : undefined;
+}
+
+/** Each coin's newest supply: another process's answer can be older than ours, or miss a coin. */
+export function newestSupplies(held: SupplyObservations, read: SupplyObservations): SupplyObservations {
+  const newer = Object.entries(read).filter(([coinType, supply]) => supply && supply.asOfMs >= (held[coinType]?.asOfMs ?? 0));
+  return { ...held, ...Object.fromEntries(newer) };
 }
 
 export function legacyCoinMarket(
@@ -262,7 +270,7 @@ function readPoolMarket(key = CACHE_KEY, batch = pools): Promise<PoolMarketSnaps
   return local(key, async () => {
     const answer = await optionalSource<PoolMarketSnapshot>("legacy_market", () =>
       publicReadCache("market")(key, () => loadLegacyMarket(batch, lastSupplies.get(key) ?? {}), CACHE_MS), {});
-    if (answer.supplies) lastSupplies.set(key, answer.supplies);
+    if (answer.supplies) lastSupplies.set(key, newestSupplies(lastSupplies.get(key) ?? {}, answer.supplies));
     return answer;
   }, CACHE_MS);
 }
