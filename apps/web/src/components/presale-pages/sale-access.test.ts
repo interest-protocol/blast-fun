@@ -19,6 +19,12 @@ test("a sale with no whitelist is open to everyone at the per-wallet range, with
   });
 });
 
+test("an open sale with one fixed amount per wallet names it once, in the raise coin and in tokens", () => {
+  const detail = fixtureDetail("sabl");
+  const sale = { ...detail.presale, wallet_cap_atoms: detail.presale.min_commitment_atoms, wallet_cap_usd: detail.presale.min_commitment_usd };
+  assert.deepEqual(saleAccess({ ...detail, presale: sale }, { viewer: "signed_out", wallet: null, leaf: undefined }), { kind: "open", range: "25\u00a0USDC", tokens: "≈\u00a025,000\u00a0SABL" });
+});
+
 test("a listed wallet can buy up to its leaf's cap, priced in tokens", () => {
   // 500 USDC (500,000,000 atoms at 6 decimals) / $0.001 = 500,000 tokens.
   const leaf = { status: "ok", httpStatus: 200, body: { index: "3", wallet_cap: "500000000", proof: [] } } as const;

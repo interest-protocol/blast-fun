@@ -338,7 +338,8 @@ export function perWalletText(sale: SocialPresaleDetail["presale"]): string {
   if ((coin ? sale.min_commitment_atoms : sale.min_commitment_usd) === null) return NO_VALUE;
   const from = saleMoney(sale, sale.min_commitment_usd, sale.min_commitment_atoms);
   if ((coin ? sale.wallet_cap_atoms : sale.wallet_cap_usd) === null) return `From ${from}`;
-  return `${from} to ${saleMoney(sale, sale.wallet_cap_usd, sale.wallet_cap_atoms)}`;
+  const cap = saleMoney(sale, sale.wallet_cap_usd, sale.wallet_cap_atoms);
+  return from === cap ? from : `${from} to ${cap}`;
 }
 
 /** FDV at the presale price: the price times the supply, in the sale's coin (`qs`); exact for a SUI sale. Null without a price. */

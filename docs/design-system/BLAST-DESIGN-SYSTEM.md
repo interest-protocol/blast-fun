@@ -231,8 +231,10 @@ Competitions, Swap, phones and the shared library sheet.
 - **Presales.**
   - Cards lead with the cover photo. Raise amounts show in the sale's raise
     coin (SUI or USDC), never `$` for a SUI raise.
-  - Covers are stored at 3:1 (1536 × 512), so every cover surface shows 3:1
-    (2:1 on phones). Create recommends 3072 × 1024 px, at least 1536 × 512,
+  - Covers are stored at 3:1 (1536 × 512), so cards show 3:1 (2:1 on phones).
+    A live sale's page opens with a band of the cover (5:1, 4:1 on phones), so
+    the raise and Commit stay in the first view, and About shows it whole.
+    Create recommends 3072 × 1024 px, at least 1536 × 512,
     with logos inside the centre safe area.
 - **Page structure** (2026-11-14, TS-5, KA-2):
   - A tab row offers at most three choices. Profile holds positions, trading history and account tools. Claims includes vesting unlocks, holder rewards, creator earnings and launches. The presale catalog is Live · Upcoming ·

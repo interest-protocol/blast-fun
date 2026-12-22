@@ -137,25 +137,26 @@ test("UI-10: the sale page shows the design's figures, backers and terms; a visi
   const mrdn = fixtureDetail("mrdn");
   const viewer = fixtureViewer()[fixtureId("mrdn")];
   const words = text(renderToStaticMarkup(signedIn(<SaleView detail={mrdn} nowMs={FIXTURE_NOW} viewerEntry={viewer} />)));
-  // The Sale board: name, ticker and pills; the raise in its coin with its target and four tiles; the state line.
+  // The Sale board: name, ticker and pills; the raise in its coin with its target beside its clock, then the facts.
   assert.match(words, /Meridian \$MRDN Known deployer Live Audited Created by Luca Romano/);
   // A USDC sale's money figures name the coin, as every other sale's do (owner, 2026-10-27); prices stay in dollars.
   // The committed tween still counts with `usd` (pinned by blast-ui/number-spots.test.ts).
-  assert.match(words, /184,221 USDC of 250,000 USDC 73\.68% funded Total supply 1 billion · Fixed Ends in 6h 12m Backers 1,012 Launches on Cetus/);
-  assert.match(words, /Opened 2 Oct ’26 Closes 4 Oct ’26 Then trades on Cetus/);
+  assert.match(words, /184,221 USDC of 250K USDC Closes 4 Oct ’26 6h 12m left 73\.68% funded Backers 1,012 Launches on Cetus Total supply 1B · Fixed/);
+  // Each fact once: the target, the venue and the closing date are the main card's.
+  for (const fact of [/250K USDC/g, /Cetus/g, /4 Oct ’26/g]) assert.equal(words.match(fact)?.length, 1, String(fact));
   assert.match(words, /People you follow Luca Romano .* 15,000 USDC/);
   assert.match(words, /Top 10 backers hold \d+\.\d% of the raise/);
   assert.match(words, /Luca Romano Following 15,000 USDC 8\.14%/);
   assert.match(words, /The 25 largest of 1,012 backers/);
-  // The 2 × 2 terms, then Terms: the raise, the launch price and the team's vesting.
+  // The paired terms: the split of both sides, the rules, then the launch price and the team's vesting.
   assert.match(words, /Tokenomics Presale buyers 45% 450M MRDN/);
-  assert.match(words, /Where the money goes Of 250K USDC Liquidity pool 75% 187,500 USDC/);
-  assert.match(words, /Rules Per wallet 10 USDC to 25,000 USDC Can raise above target Tokens are split by share of commitments\. Excess payment is refunded\. Under target Full refund Withdrawals Not allowed Commit fee None/);
-  assert.match(words, /Terms Raise 250,000 USDC Backers’ entry MCap 556K USDC Launch MCap 625K USDC Team vesting Vests 12 mo, 3-mo cliff/);
+  assert.match(words, /Where the money goes At target Liquidity pool 75% 187,500 USDC/);
+  assert.match(words, /Rules Per wallet 10 USDC to 25,000 USDC Above target Split by share, excess refunded Under target Full refund Withdrawals Not allowed Commit fee None/);
+  assert.match(words, /Terms Backers’ entry MCap 556K USDC Launch MCap 625K USDC Team vesting Vests 12 mo, 3-mo cliff/);
   assert.doesNotMatch(words, /\$[\d,.]+[kKMB]? USDC/, "no figure carries two units");
 
   const visitor = renderToStaticMarkup(<SideBox detail={mrdn} entry={null} now={FIXTURE_NOW} />);
-  assert.match(text(visitor), /Blast Sign in to commit/);
+  assert.match(text(visitor), /Commit USDC Sign in to commit/);
   assert.match(visitor, /href="\/sign-in\?next=/);
   const member = renderToStaticMarkup(signedIn(<SideBox detail={mrdn} entry={viewer} now={FIXTURE_NOW} />));
   assert.match(member, /<button[^>]*disabled=""[^>]*>Commit USDC<\/button>/);
@@ -182,7 +183,7 @@ test("a delayed funding cap preserves the allocation and refund terms above targ
     },
   };
   const words = text(renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />));
-  assert.match(words, /Funding cap 250,000 USDC from .*? Above target Tokens are split by share of commitments\. Excess payment is refunded\./);
+  assert.match(words, /Funding cap 250,000 USDC from .*? Above target Split by share, excess refunded/);
   const cancelled = { ...detail, presale: { ...detail.presale, phase: "cancelled" as const } };
   const refund = text(renderToStaticMarkup(<SaleView detail={cancelled} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.match(refund, /Sale cancelled\. Everyone can claim a full refund\./);
@@ -244,12 +245,29 @@ test("UI-10: each phase's side box says the design's words", () => {
     signed ? signedIn(<SideBox detail={fixtureDetail(key)} entry={fixtureViewer()[fixtureId(key)]} now={FIXTURE_NOW} />)
       : <SideBox detail={fixtureDetail(key)} entry={null} now={FIXTURE_NOW} />,
   ));
-  assert.equal(box("sabl").trim(), "Blast Open to everyone No whitelist You can buy 25 USDC to 20,000 USDC Per wallet · ≈ 25,000 to 20M SABL You can buy when the sale opens. Notify me");
-  assert.match(box("cblt"), /Funded 1\.25× Claims open when trading starts on Bluefin ?\. Everyone gets 80% of their amount in tokens and the rest back\. You committed 500 USDC Estimated tokens 401,413 CBLT Estimated refund 98\.587026 USDC/);
+  assert.equal(box("sabl").trim(), "Your access Open to everyone No whitelist You can buy 25 USDC to 20,000 USDC Per wallet · ≈ 25,000 to 20M SABL You can buy when the sale opens. Notify me");
+  assert.match(box("cblt"), /Allocation Everyone gets 80% of their amount in tokens and the rest back\. You committed 500 USDC Estimated tokens 401,413 CBLT Estimated refund 98\.587026 USDC/);
   assert.match(box("kstl"), /Allocation 600K KSTL Current value \$1,260/);
   assert.equal(box("kstl", false), "");
   assert.match(box("hlcn"), /Your refund 250 USDC Claim refund/);
-  assert.match(box("hlcn", false), /Refunds are open/);
+  assert.equal(box("hlcn", false).trim(), "Did you back this sale? Sign in to check");
+});
+
+test("an ended sale says the viewer has no commitment only once their position is read", () => {
+  const box = (key: string, status: "loading" | "ready" | "error") => {
+    const detail = fixtureDetail(key);
+    const ended = { ...detail, presale: { ...detail.presale, phase: key === "hlcn" ? "cancelled" as const : "closed" as const } };
+    return renderToStaticMarkup(signedIn(<SideBox detail={ended} entry={null} now={FIXTURE_NOW} position={{ status, retry() {} }} />));
+  };
+  for (const key of ["hlcn", "mrdn"]) {
+    assert.equal(text(box(key, "ready")).trim(), "You didn’t back this sale.");
+    assert.match(box(key, "loading"), /aria-busy="true"/);
+    assert.match(box(key, "loading"), /aria-hidden="true"[^>]*>You didn’t back this sale\./, "a placeholder, not an answer");
+    assert.equal(text(box(key, "error")).trim(), "Couldn't load your commitment. Try again");
+  }
+  const backed = fixtureDetail("mrdn");
+  const committed = text(renderToStaticMarkup(signedIn(<SideBox detail={{ ...backed, presale: { ...backed.presale, phase: "closed" } }} entry={fixtureViewer()[fixtureId("mrdn")]} now={FIXTURE_NOW} position={{ status: "error", retry() {} }} />)));
+  assert.match(committed, /You committed 100 USDC/, "a commitment already read stays through a failed refresh");
 });
 
 test("R3-63: with the shell's claim path the side box claims: the refund and a launched sale's tokens, `Claiming`, the refusal, `Claimed`", () => {

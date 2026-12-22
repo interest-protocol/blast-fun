@@ -66,19 +66,19 @@ test("R3-40-AC-1: the sale page reads the sale's own figures in SUI (raise, targ
   const html = renderToStaticMarkup(signedIn(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={entry} />));
   const words = text(html);
   // The main card: the raise in SUI with its target and, from the read, its dollars.
-  assert.match(words, /99,970 SUI of 100,000 SUI · ≈ \$341,897 99\.97% funded/);
+  assert.match(words, /99,970 SUI of 100K SUI · ≈ \$341,897 .*? 99\.97% funded/);
   // Individual commitments use their native amounts.
   assert.match(words, /People you follow Luca Romano .*? 4,000 SUI/);
   assert.match(words, new RegExp(`${lucaRank(detail)} Luca Romano Following 4,000 SUI 4\\.00% 20h`));
   // Momentum uses the quote coin too.
   assert.match(words, /Commits \d+ [0-9.,]+ SUI in New backers/);
   assert.match(words, /Average commit [0-9,.]+ SUI Median [0-9,.]+ SUI/);
-  // Terms: the raise and the pool's opening price in SUI (75% of the 100,000 SUI target over the pool's 300M tokens);
+  // Terms: the pool's opening price in SUI (75% of the 100,000 SUI target over the pool's 300M tokens);
   // the money's split and the rules in SUI.
-  assert.match(words, /Terms Raise 100,000 SUI Backers’ entry MCap 222K SUI Launch MCap 250K SUI/);
-  assert.match(words, /Where the money goes Of 100K SUI/);
+  assert.match(words, /Terms Backers’ entry MCap 222K SUI Launch MCap 250K SUI/);
+  assert.match(words, /Where the money goes At target/);
   assert.match(words, /Liquidity pool 75% 75,000 SUI/);
-  assert.match(words, /Per wallet 25 SUI to 5,000 SUI Can raise above target Tokens are split by share of commitments\. Excess payment is refunded\./);
+  assert.match(words, /Per wallet 25 SUI to 5,000 SUI Above target Split by share, excess refunded/);
   // The raise chart draws after hydration (OA-28 M4), so its words and heights are read from what it is given.
   const labels = raiseLabels(detail);
   assert.match(labels.label, /^Total raised over time: [0-9,.]+ SUI of 100,000 SUI$/);
@@ -121,7 +121,7 @@ test("R3-40-AC-5: with no SUI price a SUI sale's dollar figures are omitted (`�
   const words = text(renderToStaticMarkup(signedIn(<SaleView detail={unpriced} nowMs={FIXTURE_NOW} viewerEntry={unpricedEntry} />)));
   assert.match(words, /People you follow Luca Romano .*? 4,000 SUI/, "an unpriced row keeps its SUI");
   assert.match(words, new RegExp(`${lucaRank(detail)} Luca Romano Following 4,000 SUI 4\\.00% 20h`));
-  assert.match(words, /99,970 SUI of 100,000 SUI/);
+  assert.match(words, /99,970 SUI of 100K SUI/);
   // No "converted at today's price" note anywhere: the gate draws none.
   assert.doesNotMatch(renderToStaticMarkup(signedIn(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={entry} />)), /today’s SUI price/);
 });

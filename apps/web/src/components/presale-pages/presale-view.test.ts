@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { FIXTURE_NOW, fixtureDetail, fixtureList, fixtureViewer, fixtureId } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
-import { fundingPercentText, isOversubscribed, claimableTokenText, nextFigure, saleMoney, saleShare, saleShort, stepIndex, stepProgress, stepSubs, vestPlain, whenOf } from "@blast/core/modules/presale/presentation.ts";
+import { fundingPercentText, isOversubscribed, claimableTokenText, nextFigure, perWalletText, saleMoney, saleShare, saleShort, stepIndex, stepProgress, stepSubs, vestPlain, whenOf } from "@blast/core/modules/presale/presentation.ts";
 
 test("claim quantities preserve every indexed atom, including fractions and large balances", () => {
   const sale = { ...fixtureDetail("kstl").presale, sale_decimals: 9 };
@@ -23,6 +23,13 @@ test("a sale figure that is unknown reads as unknown, never as zero", () => {
 
 const byName = (status: "live" | "upcoming" | "ended", name: string) =>
   fixtureList(status, status === "live" ? "ending" : status === "upcoming" ? "opening" : "recent").presales.find((sale) => sale.name === name)!;
+
+test("a wallet limit reads as one amount when the smallest and largest commitment are the same, and as a range otherwise", () => {
+  const sale = fixtureDetail("mrdn").presale;
+  const fixed = { ...sale, wallet_cap_atoms: sale.min_commitment_atoms, wallet_cap_usd: sale.min_commitment_usd };
+  assert.equal(perWalletText(fixed), "10 USDC");
+  assert.equal(perWalletText(sale), "10 USDC to 25,000 USDC");
+});
 
 test("UI-09: each phase's row says what matters next, in the design's words", () => {
   assert.deepEqual(whenOf(byName("live", "Meridian")), { kind: "left", endMs: byName("live", "Meridian").end_ms });

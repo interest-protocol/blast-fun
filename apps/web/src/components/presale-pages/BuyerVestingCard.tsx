@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useQuery } from "@tanstack/react-query";
 
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
@@ -10,6 +11,7 @@ import { presaleDetailQuery } from "#web/components/social/queries.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 
+import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { cx } from "./cx";
 
 const ZERO_ATOMS = 0n;
@@ -22,7 +24,7 @@ export function BuyerVestingCard({ detail }: Readonly<{ detail: SocialPresaleDet
   const totals = detail.buyer_vesting;
   const pending = query.isFetching && (terms === undefined || totals === undefined);
   return (
-    <section aria-labelledby={`bvest-${detail.presale.presale_id.slice(-6)}`} className={cx("card sale-card")}>
+    <section aria-labelledby={`bvest-${detail.presale.presale_id.slice(-6)}`} className={clsx(cx("card sale-card"), fade.surface)}>
       <div className={cx("sec-title")}><h2 id={`bvest-${detail.presale.presale_id.slice(-6)}`}>Buyer vesting</h2><span>{terms ? "Starts when each buyer claims" : terms === null ? "Tokens paid in full at claim" : ""}</span></div>
       {pending ? <p aria-busy="true" aria-label="Loading buyer vesting" role="status"><SkeletonText>Buyer schedule and balances</SkeletonText></p> : null}
       <BuyerTiming terms={terms} pending={pending} />
