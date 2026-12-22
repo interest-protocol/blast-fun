@@ -64,6 +64,7 @@ function coverView(edit: SocialProfileEdit | null, cover: CoverChange | undefine
 export type ProfileEditDraft = Readonly<{ name: string | null; picture: PictureChange; cover?: CoverChange; callsign?: string; bio?: string; links?: Partial<Record<ProfileLinkKind, string>> }>;
 type ProfileEditSaveResult = string | Readonly<{ message: string; saved: SocialProfileEdit; failed: "photo" | "cover" }> | null;
 const noToken = async () => null;
+const SITES = new Intl.ListFormat("en");
 
 /**
  * "Edit profile" (OA-14; OA-44 rebuilt it on the gate's sheet,
@@ -115,7 +116,7 @@ function useInitialReadyFocus(open: boolean, initial: SocialProfileEdit | null, 
   return { nameInput, bioInput, linkInput, initialFocus: () => broughtUp(opensOn.current, field) };
 }
 
-function profileDraftChecks(edit: SocialProfileEdit | null, name: string, bio: string, callsign: string, callsignInput: ReturnType<typeof useCallsignInput>) {
+function profileDraftChecks(edit: SocialProfileEdit | null, { name, bio, links }: ReturnType<typeof profileText>, callsign: string, callsignInput: ReturnType<typeof useCallsignInput>) {
   const check = nameCheck(name, edit?.callsign_editable ? undefined : callsign);
   const nameChanged = edit !== null && name.trim() !== (edit.display_name ?? "");
   const callsignChanged = edit?.callsign_editable === true && callsignInput.value !== (edit.callsign ?? callsign);
@@ -125,8 +126,10 @@ function profileDraftChecks(edit: SocialProfileEdit | null, name: string, bio: s
   const bioChanged = normalizeProfileBio(bio) !== (edit?.bio ?? "");
   const bad = edit !== null && check.state === "bad";
   const nameMessage = edit ? check.message : "";
-  const valid = edit !== null && !bad && !badBio && callsignReady;
-  return { nameChanged, callsignChanged, bioChanged, bioLength, badBio, bad, nameMessage, valid };
+  const { bad: badLinks, changes: newLinks } = linkChanges(links, edit?.links);
+  const valid = edit !== null && !bad && !badBio && !badLinks.length && callsignReady;
+  const textChanged = nameChanged || callsignChanged || bioChanged || newLinks !== undefined;
+  return { nameChanged, callsignChanged, bioChanged, newLinks, textChanged, bioLength, badBio, badLinks, bad, nameMessage, valid };
 }
 
 type TextField = "name" | "bio" | ProfileLinkKind;
@@ -180,7 +183,7 @@ function useEditSheetViewControls({
   /** Set while a save that closed the sheet at once settles: every close until then keeps the draft for a refusal. */
   const keepDraft = useRef(false);
   const edit = acknowledged;
-  const { name, bio, links } = profileText(edit, typed);
+  const text = profileText(edit, typed);
   const callsignInput = useCallsignInput(edit?.callsign ?? callsign, getAccessToken);
 
   // A new answer goes under the draft, so nothing typed while it was on its way is lost.
@@ -193,11 +196,10 @@ function useEditSheetViewControls({
   const { nameInput, bioInput, linkInput, initialFocus } = useInitialReadyFocus(open, initial, field);
 
   const ready = edit !== null;
-  const { nameChanged, callsignChanged, bioChanged, bioLength, badBio, bad, nameMessage, valid } = profileDraftChecks(edit, name, bio, callsign, callsignInput);
-  const { bad: badLinks, changes: newLinks } = linkChanges(links, edit?.links);
-  const changed = cover !== undefined || nameChanged || picture.kind !== "keep" || callsignChanged || bioChanged || newLinks !== undefined;
+  const { nameChanged, callsignChanged, bioChanged, newLinks, textChanged, bioLength, badBio, badLinks, bad, nameMessage, valid } = profileDraftChecks(edit, text, callsign, callsignInput);
+  const changed = textChanged || cover !== undefined || picture.kind !== "keep";
   const { preview, canUpload, canUseSource, canRemove } = pictureView(edit, picture, avatarUrl);
-  const canSave = valid && !badLinks.length && changed && !saving && !preparing;
+  const canSave = valid && changed && !saving && !preparing;
 
   function resetFields() {
     setTyped({});
@@ -257,11 +259,11 @@ function useEditSheetViewControls({
     }
     return await (async () => {
       const error = await onSave({
-        name: nameChanged ? name : null,
+        name: nameChanged ? text.name : null,
         picture,
         ...(cover ? { cover } : {}),
         ...(callsignChanged ? { callsign: callsignInput.value } : {}),
-        ...(bioChanged ? { bio } : {}),
+        ...(bioChanged ? { bio: text.bio } : {}),
         ...(newLinks ? { links: newLinks } : {}),
       });
       if (instant && error !== null) onReopen();
@@ -297,20 +299,20 @@ function useEditSheetViewControls({
     if (!picking) event.currentTarget.querySelector("input")?.click();
   };
 
-  return { open, callsign, loadError, onClose, closed, name, bio, setText, links, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, bioInput, linkInput, initialFocus, ready, preview, canUpload, canUseSource, canRemove, bad, canSave, choose, save, picking, coverEditor, openPicker, callsignInput, nameMessage, callsignEditable: edit?.callsign_editable === true };
+  return { open, callsign, loadError, onClose, closed, ...text, setText, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, bioInput, linkInput, initialFocus, ready, preview, canUpload, canUseSource, canRemove, bad, canSave, choose, save, picking, coverEditor, openPicker, callsignInput, nameMessage, callsignEditable: edit?.callsign_editable === true };
+}
+
+function SheetError({ message }: Readonly<{ message: string | null | undefined }>) {
+  return message ? <p className={styles.msg} data-tone="bad" role="alert">{message}</p> : null;
 }
 
 export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>[0]) {
-  const { open, callsign, loadError, onClose, closed, name, bio, setText, links, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, bioInput, linkInput, initialFocus, ready, preview, canUpload, canUseSource, canRemove, bad, canSave, choose, save, picking, coverEditor, openPicker, callsignInput, callsignEditable, nameMessage } = useEditSheetViewControls(props);
+  const { open, callsign, loadError, onClose, closed, name, bio, links, setText, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, bioInput, linkInput, initialFocus, ready, preview, canUpload, canUseSource, canRemove, bad, canSave, choose, save, picking, coverEditor, openPicker, callsignInput, callsignEditable, nameMessage } = useEditSheetViewControls(props);
   return (
     <Sheet className={styles.epSheet} initialFocus={initialFocus} labelledBy="edit-profile-title" onClosed={closed} onRequestClose={onClose} open={open}>
       <SheetClose onClick={onClose} />
       <SheetHeading id="edit-profile-title" title="Edit profile" />
-      {loadError ? (
-        <p className={styles.msg} data-tone="bad" role="alert">
-          {loadError}
-        </p>
-      ) : null}
+      <SheetError message={loadError} />
       <ProfilePictureEditor canUpload={canUpload} callsign={callsign} preview={preview} openPicker={openPicker} picking={picking} choose={choose} ready={ready} canUseSource={canUseSource} canRemove={canRemove} saving={picking} setPicture={setPicture} />
       {coverEditor ? <ProfileCoverEditor {...coverEditor} /> : null}
       <div className={styles.field}>
@@ -359,7 +361,7 @@ export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>
         </p>
       </div>
       <ProfileLinkFields bad={badLinks} disabled={!ready || saving} first={linkInput} links={links} onEnter={() => void save()} setText={setText} />
-      {message ? <p className={styles.msg} data-tone="bad" role="alert">{message}</p> : null}
+      <SheetError message={message} />
       <KitButton aria-describedby={badBio ? "edit-profile-bio-hint" : undefined} variant="primary" size="xl" block disabled={!canSave} loading={saving} loadingLabel="Saving profile" onClick={() => void save()}>
         {saving ? "Saving" : "Save"}
       </KitButton>
@@ -376,7 +378,7 @@ function ProfileLinkFields({ bad, disabled, first, links, onEnter, setText }: Re
   onEnter: () => void;
   setText: (field: ProfileLinkKind, value: string) => void;
 }>) {
-  const wrong = new Intl.ListFormat("en").format(bad.map(kind => PROFILE_LINKS[kind].label));
+  const wrong = SITES.format(bad.map(kind => PROFILE_LINKS[kind].label));
   return <fieldset className={styles.epLinks}>
     <legend>Links</legend>
     {PROFILE_LINK_KINDS.map((kind, index) => <div className={styles.epLink} key={kind}>

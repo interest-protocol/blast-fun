@@ -252,6 +252,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `thesis-action-icons` | Thesis actions | both |
 | `zoom-control-icons` | Zoom controls | both |
 | `replay-control-icons` | Replay controls | both |
+| `profile-site-icons` | Profile links | both |
 
 ### LinkWalletMenuItem
 
@@ -2800,6 +2801,18 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | `follow-retry` | Read failed | both |
 | `follow-undo` | Undo unfollow | both |
 | `follow-failed` | Write failed | both |
+
+### ProfileLinks
+
+[blocks/profile/ProfileLinks.tsx](blocks/profile/ProfileLinks.tsx) · examples [blocks/profile/ProfileLinks.example.tsx](blocks/profile/ProfileLinks.example.tsx) · `/dev/ui#blocks/profile/ProfileLinks`
+
+Where else to find them.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `links-all` | Every site | both |
+| `links-x` | X only | both |
+| `links-marks` | Marks in Edit profile | both |
 
 ### ProfileRecordCard
 
