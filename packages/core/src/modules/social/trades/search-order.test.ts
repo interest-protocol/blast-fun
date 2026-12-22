@@ -40,6 +40,14 @@ test("coins that wear a check come before launches, but not before the exact tic
   assert.deepEqual(order("cat", bcat, warcat), [warcat, bcat]);
 });
 
+test("a check in our catalog counts without the search service saying so", () => {
+  // ONE's name, "Just One Sui", holds the term; its community is verified. MANIFEST's team is.
+  const [sui, usdt, usde, eth, one, manifest] = ["SUI", "suiUSDT", "suiUSDe", "suiETH", "ONE", "MANIFEST"].map(catalog);
+  assert.deepEqual(order("su", sui!, usdt!, usde!, eth!, one!).slice(0, 2), [sui, one]);
+  const launched = launch("INFEST", 1);
+  assert.deepEqual(order("nifes", usdt!, usde!, eth!, launched, manifest!), [manifest, usdt, usde, launched, eth]);
+});
+
 test("ranking a ranked list changes nothing, so the browser can add its own rows", () => {
   const coins = [...["SUI", "suiUSDT", "suiUSDe", "suiETH", "ONE"].map(catalog), launch("SU", 1), launch("SUSHI", 2), launch("suiETH", 3)];
   const once = order("su", ...coins);

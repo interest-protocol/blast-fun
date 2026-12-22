@@ -286,8 +286,8 @@ const RANKED_MATCHES_MAX = 200;
 const RANKED_VOLUME_BUDGET_MS = 1_000;
 
 /**
- * Global Search's one page: ecosystem coins, launches and sales together, the most traded in 24 hours first as Home
- * counts it, with real coins above their copies (`realCoinsFirst`). It is cut only after the order.
+ * Global Search's one page: ecosystem coins, launches and sales together, real coins above their copies
+ * (`realCoinsFirst`) and launches by what traded in 24 hours, as Home counts it. It is cut only after the order.
  */
 async function readRankedPage(db: ReadableDatabase, text: string, limit: number, nowMs: number): Promise<SocialTradeCoinPage> {
   const ecosystem = ecosystemSearchCoins(text);
@@ -302,11 +302,12 @@ async function readRankedPage(db: ReadableDatabase, text: string, limit: number,
   const listed = new Set(found.map((coin) => coin.coin_type));
   const volumes = await readDayVolumes(db, found, nowMs);
   const volumeOf = (coin: SocialTradeCoin) => volumes.get(coin.coin_type) ?? 0;
-  const byVolume = [
+  // Ecosystem coins stay in catalog order: we do not count most of their trading.
+  const inOrder = [
     ...ecosystem.filter((coin) => !listed.has(coin.coinType)).map((coin) => wireEcosystemCoin(coin, prices)),
     ...found.sort((a, b) => volumeOf(b) - volumeOf(a)),
   ];
-  const ranked = realCoinsFirst(byVolume, text, (coin) => ({ symbol: coin.symbol, name: coin.name, coinType: coin.coin_type, verified: coin.verified_team }));
+  const ranked = realCoinsFirst(inOrder, text, (coin) => ({ symbol: coin.symbol, name: coin.name, coinType: coin.coin_type, verified: coin.verified_team }));
   return { coins: ranked.slice(0, limit), next_cursor: null };
 }
 
