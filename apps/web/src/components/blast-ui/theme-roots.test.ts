@@ -48,18 +48,27 @@ function contrast(a: string, b: string): number {
   return (high! + .05) / (low! + .05);
 }
 
-// `check-catalog-render.mjs` measures the drawn switch: its knob takes the same colour as these words.
-test("in every palette the words on a primary button stand out from the accent", () => {
+/** What each palette sets itself, and under `*` what all but Blast's own share. */
+function palettes() {
   const own = new Map<string, Map<string, string>>();
   postcss.parse(read("src/components/blast-ui/blast-ui.css")).walkRules((rule) => {
     for (const selector of rule.selectors) {
-      const palette = /^(?:\[data-blast-ui\])+\[data-applied-palette="([\w-]+)"\]$/.exec(selector)?.[1];
+      const palette = /^(?:\[data-blast-ui\])+\[data-applied-palette="([\w-]+)"\]$/.exec(selector)?.[1]
+        ?? (selector === '[data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"])' ? "*" : undefined);
       if (!palette) continue;
       const values = own.get(palette) ?? new Map<string, string>();
       own.set(palette, values);
       rule.each((node) => { if (node.type === "decl") values.set(node.prop, node.value); });
     }
   });
+  const shared = own.get("*")!;
+  own.delete("*");
+  return { own, shared };
+}
+
+// `check-catalog-render.mjs` measures the drawn switch: its knob takes the same colour as these words.
+test("in every palette the words on a primary button stand out from the accent", () => {
+  const { own } = palettes();
   const all = [...HOME_PALETTES.dark, ...HOME_PALETTES.light];
   assert.deepEqual([...own.keys()].sort(), [...all].sort(), "the stylesheet and the picker name the same palettes");
   for (const palette of all) {
@@ -69,4 +78,31 @@ test("in every palette the words on a primary button stand out from the accent",
     assert.ok(accent && on, `${palette} names its accent and what sits on it`);
     assert.ok(contrast(accent, on) >= 4.5, `${palette}: ${on} on ${accent} is ${contrast(accent, on).toFixed(2)}:1`);
   }
+});
+
+/** A hex colour with `share` of another mixed in, as `color-mix(in srgb, ...)` does. */
+function mix(ink: string, share: number, ground: string): string {
+  const parts = (hex: string) => {
+    const full = hex.length === 4 ? hex.replaceAll(/[\da-f]/gi, "$&$&") : hex;
+    return [1, 3, 5].map((at) => parseInt(full.slice(at, at + 2), 16));
+  };
+  const over = parts(ground);
+  return `#${parts(ink).map((part, i) => Math.round(part * share + over[i]! * (1 - share)).toString(16).padStart(2, "0")).join("")}`;
+}
+
+// Mixed from the card, Daylight's chosen option was 1.01:1 against its own track: only the weight of the words told them apart.
+test("in every palette the chosen option stands out from its track", () => {
+  const { own, shared } = palettes();
+  const thumb = /^color-mix\(in srgb, var\(--ink\) (\d+)%, var\(--track\)\)$/.exec(shared.get("--thumb") ?? "");
+  assert.ok(thumb, "the shared fill is mixed from the track it sits on");
+  let checked = 0;
+  for (const [palette, values] of own) {
+    const track = values.get("--track");
+    const ink = values.get("--ink");
+    if (palette === "blast" || !track || !ink) continue;
+    const chosen = values.get("--thumb") ?? mix(ink, Number(thumb[1]) / 100, track);
+    assert.ok(contrast(chosen, track) >= 1.2, `${palette}: ${chosen} on ${track} is ${contrast(chosen, track).toFixed(2)}:1`);
+    checked += 1;
+  }
+  assert.ok(checked >= 10, `${checked} palettes name both colours`);
 });

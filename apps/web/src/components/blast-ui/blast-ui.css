@@ -1760,7 +1760,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   box-shadow: var(--control-action-inset), 0 0 0 0.25rem var(--bg), 0 0.625rem 1.375rem -0.5rem var(--control-action-glow);
 }
 [data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) {
-  --thumb: color-mix(in srgb, var(--ink) 12%, var(--card));
+  --thumb: color-mix(in srgb, var(--ink) 10%, var(--track));
   --c-selection: var(--thumb);
   --card-ground: var(--card);
   --card-sheen: none;

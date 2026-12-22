@@ -476,6 +476,7 @@ hand-rolls them.
 - **Segmented controls** use `Seg` for one choice and `SegTabs` for panels.
   Keep `SegmentedLinks` for URL navigation and `Segmented` for existing content-sized rows.
   - All share the opaque `--seg-track` surface, a single 1px `--seg-edge` and a solid `--thumb` selection. Keep a distinct keyboard focus ring.
+  - A palette mixes `--thumb` from its own `--track`, and the two stay at least 1.2:1 apart.
   - Use visible labels for stages and periods. Home's List and Grid icons each need an accessible name and a tooltip.
   - Keep the existing button and link behavior in compatibility rows.
   - `tabs` gives a tablist with roving focus and arrow keys.
