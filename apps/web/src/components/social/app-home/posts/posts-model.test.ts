@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { FeedItem } from "@blast/core/modules/social/contracts/items.ts";
 
 import { feedItem, fixturePresale, FIXTURE_NOW } from "../../../../../test/fixtures/social/feed-fixtures.ts";
@@ -90,10 +91,16 @@ test("open, shared and fresh follow the tab's state", () => {
 });
 
 test("the rail: the most traded coins on Launches, most trades first, at most four, none without a trade", () => {
-  const coin = (symbol: string, events: number) => ({ row: { symbol, activity: { events } } });
-  const rows = [coin("A", 3), coin("B", 0), coin("C", 40), coin("D", 7), coin("E", 1), coin("F", 12)];
-  assert.deepEqual(mostTraded(rows).map(({ row }) => row.symbol), ["C", "F", "D", "A"]);
-  assert.deepEqual(mostTraded([coin("B", 0)]), []);
+  const activity = (events: number) => ({ scope: "pool", window: "24h", from_ms: FIXTURE_NOW - 86_400_000, to_ms: FIXTURE_NOW, events, buyers: events, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [] });
+  const base = { lifecycle: "live", last_trade_ms: null, holders: null, holders_as_of_ms: null, price_usd: null, price_as_of_ms: null, change_24h_bps: null, spark: [] };
+  const curve = (symbol: string, trades: number) => ({ row: { ...base, symbol, venue: "blast_curve", curve: { lifecycle: "live" }, activity: activity(trades) } as unknown as AppHomeCoin });
+  // A pool's swaps are not in its Blast activity: its row says 0 events and 149 swaps.
+  const pool = (symbol: string, trades: number) => ({ row: { ...curve(symbol, 0).row, venue: "cetus", lifecycle: "migrated", curve: null,
+    dex_swaps: { scope: "cetus_bluefin", count: trades, market_checkpoint: 1, to_ms: FIXTURE_NOW } } as unknown as AppHomeCoin });
+  const shown = (rows: Parameters<typeof mostTraded>[0]) => mostTraded(rows).map(({ row, trades }) => [row.symbol, trades]);
+  assert.deepEqual(shown([curve("A", 3), curve("B", 0), curve("QSUI", 16), pool("LOFI", 482), curve("E", 1), pool("MANIFEST", 149)]),
+    [["LOFI", 482], ["MANIFEST", 149], ["QSUI", 16], ["A", 3]]);
+  assert.deepEqual(shown([curve("B", 0), pool("P", 0)]), []);
 });
 
 test("pins show only while pinnable, and new posts count from the newest unpinned row", () => {

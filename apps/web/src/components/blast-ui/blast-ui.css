@@ -1290,6 +1290,19 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   [data-blast-ui] [data-ui-row] { transition: background-color var(--t1) var(--ease-std); }
 }
 
+/* The dark fade a coin picture's price line stands on, in every theme. The line's own dark edge carries it over light
+   artwork where the fade is still thin. */
+[data-blast-ui] .k-art-fade {
+  position: absolute;
+  inset: auto 0 0;
+  block-size: 45%;
+  background: linear-gradient(to bottom, var(--art-0), var(--art-88));
+  pointer-events: none;
+}
+[data-blast-ui] .k-art-fade ~ .k-spark {
+  filter: drop-shadow(0 1px 0 var(--art-88)) drop-shadow(0 -1px 0 var(--art-88)) drop-shadow(0 0 1px var(--art-88));
+}
+
 /* Shared controls on fixed dark card artwork, independent of the page theme. */
 [data-blast-ui] .k-on-art {
   color: var(--on-art);
@@ -1821,11 +1834,11 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --down: #ffa3b1;
 }
 
-/* The Buy on a coin's picture is dark glass in every theme, and so is the desktop picture under its price line.
+/* The Buy on a coin's picture is dark glass in every theme, and so is the picture under its price line.
    A light palette's own colours are too deep for either. */
 [data-blast-ui]:is([data-applied-palette="sui-coins"], [data-applied-palette="ethereum"], [data-applied-palette="bitcoin"]) {
   & :is(.gc-qb, .lg-qb) { --c-pink-text: color-mix(in srgb, var(--home-accent) 45%, white); }
-  & .gc-img > .k-spark { --c-up: var(--on-art-up); --c-down: var(--on-art-down); --c-muted: var(--on-art-muted); }
+  & .k-art-fade ~ .k-spark { --c-up: var(--on-art-up); --c-down: var(--on-art-down); --c-muted: var(--on-art-muted); }
   /* A big buy pops as words on solid green, and a light palette's green is deep. Without motion it has no fill. */
   @media (prefers-reduced-motion: no-preference) {
     & .hm-pop[data-tier="big"] { color: #fff; }

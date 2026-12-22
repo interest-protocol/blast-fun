@@ -1,5 +1,20 @@
 /* Glue for the board's inline styles on the filters (the CSP drops inline style attributes). */
 .anchor { position: relative; }
+/* A short window scrolls the ranges and keeps Reset and Apply in reach. The room starts at the
+   button's top edge (overlay-anchor.ts), so take off the button and the kit's 8px gap. */
+[data-blast-ui] .filterPanel.filterPanel {
+  max-block-size: calc(var(--available-height, 100dvh) - var(--anchor-height, 2.5rem) - .5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+[data-blast-ui] .filterPanel > :global(.k-actions) {
+  position: sticky;
+  z-index: 1;
+  inset-block-end: -1rem;
+  margin: 0 -1rem -1rem;
+  padding: .5rem 1rem 1rem;
+  background: var(--glass-ground-tint-94);
+}
 .soft.soft { color: var(--board-ink-soft); }
 
 /* The field inside the dialog takes the same ring from `.k-field` itself (blast-ui.css). */

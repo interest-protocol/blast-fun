@@ -139,6 +139,10 @@
  * with a hairline edge. On touch the kit centres a 44 px hit area on each button.
  */
 [data-blast-ui] .actions.actions {
+  /* A lone Buy sits where a paired one does, not on the text line of a block. */
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
   inset: .5rem .5rem auto auto;
   opacity: 1;
   pointer-events: auto;
