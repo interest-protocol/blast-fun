@@ -1782,18 +1782,24 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --glass-ground: var(--card);
   --toolbar-action: var(--raised);
   --toolbar-hover: var(--track);
+  /* These cards are lighter or their greens and reds deeper than Blast's, so a stronger fill would swallow the words. */
+  --trade-hover: 17%;
+  --trade-press: 20%;
   /* Mixed from the card, not from the track: an open portfolio or the coin you are on writes a gain or a loss on it. */
   --toolbar-selected: color-mix(in srgb, var(--ink) 12%, var(--card));
 }
 
 [data-blast-ui] {
-  --home-down-13: color-mix(in srgb,var(--down) 13%,var(--card));
-  --home-down-26: color-mix(in srgb,var(--down) 26%,var(--card));
-  --home-down-32: color-mix(in srgb,var(--down) 32%,var(--card));
+  /* Home's Buy and Sell: the fill at rest, under the pointer, and pressed or open. The words keep the full colour on all three. */
+  --trade-hover: 26%;
+  --trade-press: 32%;
+  --home-down-rest: color-mix(in srgb,var(--down) 13%,var(--card));
+  --home-down-hover: color-mix(in srgb,var(--down) var(--trade-hover),var(--card));
+  --home-down-press: color-mix(in srgb,var(--down) var(--trade-press),var(--card));
   --home-pink-12: color-mix(in srgb,var(--pink) 12%,var(--bg));
-  --home-up-13: color-mix(in srgb,var(--up) 13%,var(--card));
-  --home-up-26: color-mix(in srgb,var(--up) 26%,var(--card));
-  --home-up-32: color-mix(in srgb,var(--up) 32%,var(--card));
+  --home-up-rest: color-mix(in srgb,var(--up) 13%,var(--card));
+  --home-up-hover: color-mix(in srgb,var(--up) var(--trade-hover),var(--card));
+  --home-up-press: color-mix(in srgb,var(--up) var(--trade-press),var(--card));
 }
 [data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) {
   --toolbar-well: var(--raised);

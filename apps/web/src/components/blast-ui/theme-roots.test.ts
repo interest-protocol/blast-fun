@@ -52,7 +52,7 @@ function contrast(a: string, b: string): number {
 function reached(selector: string): readonly string[] {
   const all = [...HOME_PALETTES.dark, ...HOME_PALETTES.light];
   const rest = selector.replace(/^(\[data-blast-ui\])+/, "");
-  if (rest === "[data-applied-palette]") return all;
+  if (rest === "" || rest === "[data-applied-palette]") return all;
   if (rest === '[data-applied-palette]:not([data-applied-palette="blast"])') return all.filter((palette) => palette !== "blast");
   if (!/^(:is\()?\[data-applied-palette="[^\]]+"\](, \[data-applied-palette="[^\]]+"\])*\)?$/.test(rest)) return [];
   return all.filter((palette) => rest.includes(`"${palette}"`));
@@ -64,7 +64,7 @@ function palettes(): Map<string, Map<string, string>> {
   postcss.parse(read("src/components/blast-ui/blast-ui.css")).walkRules((rule) => {
     if (rule.parent?.type !== "root") return;
     for (const selector of rule.selectors) {
-      const weight = selector.split("[data-blast-ui]").length + (selector.includes(":not(") ? 1 : 0);
+      const weight = selector.split("[data-blast-ui]").length + Number(selector.includes("[data-applied-palette")) + Number(selector.includes(":not("));
       rules.push({ weight, palettes: reached(selector), rule });
     }
   });
@@ -93,9 +93,10 @@ function colour(values: Map<string, string>, value: string): string {
     assert.ok(next, `${token} is set`);
     return colour(values, next);
   }
-  const [, ink, share, ground] = /^color-mix\(in srgb,\s*(\S+) (\d+)%,\s*(\S+)\)$/.exec(value) ?? [];
+  const [, ink, share, ground] = /^color-mix\(in srgb,\s*(\S+) (\d+%|var\(--[\w-]+\)),\s*(\S+)\)$/.exec(value) ?? [];
   assert.ok(ink && share && ground, `${value} is a colour this test can read`);
-  return mix(colour(values, ink), Number(share) / 100, colour(values, ground));
+  const percent = share.startsWith("var(") ? values.get(share.slice(4, -1)) : share;
+  return mix(colour(values, ink), parseInt(percent!, 10) / 100, colour(values, ground));
 }
 
 // `check-catalog-render.mjs` measures the drawn switch: its knob takes the same colour as these words.
@@ -125,8 +126,11 @@ test("in every palette the chosen option stands out from its track, and its word
 test("in every palette a chosen toolbar button stands out from a resting one, and a gain and a loss read on it", () => {
   for (const [palette, values] of palettes()) {
     const chosen = colour(values, "--toolbar-selected");
-    const resting = colour(values, "--toolbar-well");
-    assert.ok(contrast(chosen, resting) >= 1.17, `${palette}: ${chosen} beside ${resting} is ${contrast(chosen, resting).toFixed(2)}:1`);
+    // A toolbar button rests on `--toolbar-well`; a filter such as Following rests on `--raised`.
+    for (const name of ["--toolbar-well", "--raised"]) {
+      const resting = colour(values, name);
+      assert.ok(contrast(chosen, resting) >= 1.17, `${palette}: ${chosen} beside ${name} ${resting} is ${contrast(chosen, resting).toFixed(2)}:1`);
+    }
     for (const sign of ["--up", "--down"]) {
       const ratio = contrast(colour(values, sign), chosen);
       assert.ok(ratio >= 4.5, `${palette}: ${sign} on ${chosen} is ${ratio.toFixed(2)}:1`);
@@ -134,11 +138,21 @@ test("in every palette a chosen toolbar button stands out from a resting one, an
   }
 });
 
+// Sell's red was 3.53:1 on its own open fill in the weakest theme.
+test("in every palette Buy and Sell on Home read at rest, under the pointer and while open", () => {
+  for (const [palette, values] of palettes()) for (const side of ["up", "down"]) for (const state of ["rest", "hover", "press"]) {
+    const fill = colour(values, `--home-${side}-${state}`);
+    const ratio = contrast(colour(values, `--${side}`), fill);
+    assert.ok(ratio >= 4.5, `${palette}: ${side} on its ${state} fill ${fill} is ${ratio.toFixed(2)}:1`);
+  }
+});
+
 // In light themes the bolt on a card's dark Buy was deep blue on black, and a phone card's "17%" was pale pink on white.
 test("the Buy and the price line on a coin's picture are light in every light theme, and progress takes the theme's colour", () => {
   const css = read("src/components/blast-ui/blast-ui.css");
   const light = HOME_PALETTES.light.map((palette) => `[data-applied-palette="${palette}"]`).join(", ");
-  const block = css.slice(css.indexOf(`[data-blast-ui]:is(${light}) {\n  & :is(.gc-qb, .lg-qb)`)).split("\n}")[0]!;
+  const [, ...rules] = css.split(`[data-blast-ui]:is(${light}) {`);
+  const block = rules.map((rule) => rule.split("\n}")[0]!).find((body) => body.includes("& :is(.gc-qb, .lg-qb)")) ?? "";
   const bolt = /& :is\(\.gc-qb, \.lg-qb\) \{ --c-pink-text: (.+); \}/.exec(block)?.[1];
   assert.ok(bolt, "every light theme lifts the bolt");
   // A trade that lands on the picture writes on the page's own ground, so the lift stops at the line.
