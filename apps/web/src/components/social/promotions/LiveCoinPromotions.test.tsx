@@ -12,7 +12,7 @@ const { createTestQueryClient, withQueryClient, settleQueries } = await import("
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { LiveCoinPromotions } = await import("./LiveCoinPromotions.tsx");
 const { buyPromotion } = await import("./promotion-flow.ts");
-const { dropSentBoost, keepSentBoost } = await import("./sent-boosts.ts");
+const { dropSentBoost, keepSentBoost, readSentBoost } = await import("./sent-boosts.ts");
 
 const HOUR = 3_600_000;
 const key = `0x${"4".repeat(64)}::x69::X69`;
@@ -160,6 +160,13 @@ test("a payment this browser could not write down is still there when the page c
   await show("buyer");
   await button("Check payment");
   setItem.mock.restore();
+
+  const other = { id: "00000000-0000-4000-8000-000000000002", until: null, at: Date.now() };
+  localStorage.setItem("blast.boosts", JSON.stringify({ [`${wallet}:other`]: other }));
+  assert.deepEqual(readSentBoost(wallet, "other"), other, "another tab's payment for another coin still counts");
+  dropSentBoost(wallet, key, id);
+  assert.deepEqual(readSentBoost(wallet, "other"), other);
+  dropSentBoost(wallet, "other", other.id);
 });
 
 test("an old payment is asked about once more before anyone pays again", async (t) => {

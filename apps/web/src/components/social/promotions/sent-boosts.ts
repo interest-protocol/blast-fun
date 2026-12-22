@@ -28,14 +28,17 @@ function read(): SentBoosts {
 
 const boosts = deviceStore(read);
 
-let unsaved = false;
+/** Payments a full or blocked storage could not take: they live as long as the page. */
+let unsaved: SentBoosts = {};
 
-/** What the device holds, with what a full or blocked storage could not take: that lives as long as the page. */
-const current = (): SentBoosts => unsaved ? { ...read(), ...boosts.get() } : read();
+const current = (): SentBoosts => ({ ...read(), ...unsaved });
 
-function write(next: SentBoosts) {
-  unsaved = !writeBrowserStorage("local", KEY, JSON.stringify(next));
+/** Whether storage took it. */
+function write(next: SentBoosts): boolean {
+  const saved = writeBrowserStorage("local", KEY, JSON.stringify(next));
+  if (saved) unsaved = {};
   boosts.set(next);
+  return saved;
 }
 
 /** Another tab's payment counts here at once, or when this page comes back, so it stops offering to pay for the same boost. */
@@ -70,13 +73,16 @@ export function readSentBoost(address: string, coinKey: string): SentBoost | nul
  * the order to ask about, never a reason to pay again.
  */
 export function keepSentBoost(address: string, coinKey: string, boost: SentBoost): void {
-  write({ ...current(), [slot(address, coinKey)]: boost });
+  const sent = { [slot(address, coinKey)]: boost };
+  if (!write({ ...current(), ...sent })) unsaved = { ...unsaved, ...sent };
 }
 
 /** Forgets that order once its end is known; a newer payment, from this tab or another, stays. */
 export function dropSentBoost(address: string, coinKey: string, id: string): void {
   const key = slot(address, coinKey);
-  write(Object.fromEntries(Object.entries(current()).filter(([other, boost]) => other !== key || boost.id !== id)));
+  const without = (kept: SentBoosts) => Object.fromEntries(Object.entries(kept).filter(([other, boost]) => other !== key || boost.id !== id));
+  unsaved = without(unsaved);
+  write(without(current()));
 }
 
 export function useSentBoost(address: string | null, coinKey: string | null): SentBoost | null {
