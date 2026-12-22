@@ -18,7 +18,8 @@ import {
   type ProfilePictureChoice,
   type SocialProfileEdit,
 } from "@blast/core/modules/social/contracts/profile-page.ts";
-import { normalizeProfileBio, profileBioRequested, profileCoverRequested } from "@blast/core/modules/social/contracts/profiles.ts";
+import { profileLinksEditSchema, type ProfileLinks } from "@blast/core/modules/social/contracts/profile-links.ts";
+import { normalizeProfileBio, profileBioRequested, profileCoverRequested, profileLinksRequested } from "@blast/core/modules/social/contracts/profiles.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
 import { readSocialBody, readSocialJson, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
@@ -31,6 +32,7 @@ type EditRow = {
   callsign_editable: boolean;
   display_name: string | null;
   bio: string | null;
+  links: ProfileLinks | null;
   profile_cover_url: string | null;
   avatar_url: string | null;
   picture: "upload" | "none" | null;
@@ -44,7 +46,7 @@ type EditRow = {
  * X avatar; none for a wallet-only account).
  */
 const READ_EDIT = `
-  SELECT i.callsign, a.profile_id IS NULL AS callsign_editable, i.display_name, a.bio, a.profile_cover_url, i.avatar_url, a.picture,
+  SELECT i.callsign, a.profile_id IS NULL AS callsign_editable, i.display_name, a.bio, a.links, a.profile_cover_url, i.avatar_url, a.picture,
     CASE WHEN a.profile_id IS NULL THEN a.x_avatar_url ELSE COALESCE(p.avatar_reference, p.x_avatar_reference) END
       AS source_avatar_url
   FROM social_accounts a
@@ -52,7 +54,7 @@ const READ_EDIT = `
   LEFT JOIN mission_control_profiles p ON p.profile_id = a.profile_id
   WHERE a.account_id = $1`;
 
-/** Null parameters keep their fields. An empty bio clears it. */
+/** Null parameters keep their fields. An empty bio clears it, and so does a null link. */
 const UPDATE_EDIT = `
   UPDATE social_accounts SET
     display_name = COALESCE($2::text, display_name),
@@ -60,6 +62,7 @@ const UPDATE_EDIT = `
     picture_url = CASE WHEN $3::text IS NULL THEN picture_url ELSE NULL END,
     profile_cover_url = CASE WHEN $5::boolean THEN NULL ELSE profile_cover_url END,
     bio = CASE WHEN $4::text IS NULL THEN bio ELSE NULLIF($4::text, '') END,
+    links = CASE WHEN $6::jsonb IS NULL THEN links ELSE NULLIF(jsonb_strip_nulls(coalesce(links, '{}') || $6::jsonb), '{}') END,
     profile_updated_at = now()
   WHERE account_id = $1`;
 
@@ -95,6 +98,7 @@ function editOf(row: EditRow, uploadAvailable: boolean, request: Request): Socia
     display_name: row.display_name,
     ...(profileCoverRequested(request) ? { cover_url: row.profile_cover_url } : {}),
     ...(profileBioRequested(request) && row.bio !== null ? { bio: row.bio } : {}),
+    ...(profileLinksRequested(request) && row.links !== null ? { links: row.links } : {}),
     picture,
     avatar_url: row.avatar_url,
     source_avatar_url: row.source_avatar_url,
@@ -133,6 +137,12 @@ function editableBio(input: unknown): string | null {
   return bio;
 }
 
+/** The links an edit changes, with null for each one it removes, or null when it changes none. */
+function editableLinks(input: unknown) {
+  const links = Object.entries(socialInput(profileLinksEditSchema.optional(), input) ?? {});
+  return links.length ? Object.fromEntries(links.map(([kind, handle]) => [kind, handle || null])) : null;
+}
+
 function editableCallsign(value: unknown, account: SocialAccount): string | null {
   if (value === undefined) return null;
   const callsign = normalizeSocialCallsign(socialInput(z.string(), value, "invalid_callsign"));
@@ -154,7 +164,7 @@ export type SocialProfileEditRouteDependencies = Readonly<{
  * (an X, Google, EVM, Solana or wallet-only account alike):
  *
  * - `GET /api/social/me/profile`: what the sheet shows.
- * - `PUT /api/social/me/profile` `{ callsign?, display_name?, bio?, picture?, cover?: "none" }`: bucket
+ * - `PUT /api/social/me/profile` `{ callsign?, display_name?, bio?, links?, picture?, cover?: "none" }`: bucket
  *   `social_account_update`; closed body (`invalid_request`), the name
  *   (`invalid_display_name`, then `blocked_term`), then one update. The
  *   answer is the sheet's state after it. Only social accounts can rename
@@ -170,6 +180,9 @@ export type SocialProfileEditRouteDependencies = Readonly<{
  */
 export function createSocialProfileEditRoutes(dependencies: SocialProfileEditRouteDependencies) {
   const { kit, findBlockedTerm, store } = dependencies;
+  const refuseBlocked = async (field: "bio" | "links", text: string) => {
+    if (text && (await findBlockedTerm(text)) !== null) throw new SocialRouteError("blocked_term", { extra: { field } });
+  };
   const spec = { auth: "account", account: "required", cache: "private" } as const;
   const label = { label: "social.profile_edit" } as const;
 
@@ -209,7 +222,7 @@ export function createSocialProfileEditRoutes(dependencies: SocialProfileEditRou
         return context.json(edit);
       }),
       PUT: kit.route({ ...spec, name: SOCIAL_PROFILE_EDIT_ROUTE, bucket: "social_account_update" }, async (context) => {
-        const body = await readSocialJson(context.request, [], ["callsign", "display_name", "bio", "picture", "cover"]);
+        const body = await readSocialJson(context.request, [], ["callsign", "display_name", "bio", "links", "picture", "cover"]);
         checkOwner(context.request, context.account!, body.cover !== undefined);
         const callsign = editableCallsign(body.callsign, context.account!);
         if (!socialProfileEditRequestSchema.shape.picture.safeParse(body.picture).success) {
@@ -217,26 +230,26 @@ export function createSocialProfileEditRoutes(dependencies: SocialProfileEditRou
         }
         const removeCover = socialInput(socialProfileEditRequestSchema.shape.cover, body.cover) === "none";
         const bio = editableBio(body.bio);
+        const links = editableLinks(body.links);
         let name: string | null = null;
         if (body.display_name !== undefined) {
           name = editableDisplayName(body.display_name);
           if (name === null) throw new SocialRouteError("invalid_display_name");
           if ((await findBlockedTerm(name)) !== null) throw blockedTerm("display_name");
         }
-        if (bio && (await findBlockedTerm(bio)) !== null) {
-          throw new SocialRouteError("blocked_term", { extra: { field: "bio" } });
-        }
+        await refuseBlocked("bio", bio ?? "");
+        await refuseBlocked("links", Object.values(links ?? {}).filter(Boolean).join(" "));
         const picture = (body.picture as "source" | "none" | undefined) ?? null;
         const accountId = context.account!.account_id;
         const edit = await timed("social.profile_edit", () =>
           context.transaction(async (social: ModuleTransaction<"social">) => {
             if (callsign !== null && context.account!.kind === "new") await changeCallsign(social, accountId, callsign, findBlockedTerm);
-            if (name !== null || picture !== null || bio !== null || removeCover) {
-              await social.write("social_accounts", UPDATE_EDIT, [accountId, name, picture, bio, removeCover]);
+            if (name !== null || picture !== null || bio !== null || links !== null || removeCover) {
+              await social.write("social_accounts", UPDATE_EDIT, [accountId, name, picture, bio, removeCover, links && JSON.stringify(links)]);
             }
             return readEdit(social, accountId, store() !== null, context.request);
           }, { ...label, isolationLevel: "READ COMMITTED" }),
-        { operation: "write", fields: [callsign !== null && "callsign", name !== null && "display_name", bio !== null && "bio", picture !== null && "picture", removeCover && "cover"].filter(Boolean).join(",") || "none" });
+        { operation: "write", fields: [callsign !== null && "callsign", name !== null && "display_name", bio !== null && "bio", links !== null && "links", picture !== null && "picture", removeCover && "cover"].filter(Boolean).join(",") || "none" });
         return context.json(edit);
       }),
     }),
