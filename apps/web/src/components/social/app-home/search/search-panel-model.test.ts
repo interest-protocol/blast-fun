@@ -13,6 +13,7 @@ import {
   homeCoinRow,
   hotCoinCards,
   livePicks,
+  pickedListing,
   panelGroups,
   panelRowIds,
   personRow,
@@ -209,6 +210,16 @@ test("a picked coin shows Home's live figures, or the market read's when Home do
   assert.equal(read.figures?.value, "$479K");
   assert.equal(read.figures?.change?.text, "+3.4%");
   assert.equal(livePicks([stale], [], () => market("0xother::snow::SNOW"))[0]!.figures, undefined);
+});
+
+test("a picked coin's market is asked for as its search result's was", () => {
+  const picked = (coinType: string, href: string) => pickedListing({ ...homeCoinRow(coin("C", "C", { address: coinType, href })) })!;
+  const sale = `0x${"7".repeat(64)}`;
+  assert.deepEqual(listedMarketBatches([picked("0x9::nimbus::NIMBUS", `/presale/${sale}`)]), [[sale]]);
+  assert.deepEqual(listedMarketBatches([picked("0x9::moon::MOON", "/coin/0x9::moon::MOON")]), [["0x9::moon::MOON"]]);
+  // HAEDAL is in our catalog without a pool: nothing to read.
+  const haedal = CORE_COINS.find((listed) => listed.symbol === "HAEDAL")!.coinType;
+  assert.deepEqual(listedMarketBatches([picked(haedal, `/coin/${haedal}`)]), []);
 });
 
 test("the coins read gets a whole coin type as written, since the exact lookup matches its case", () => {

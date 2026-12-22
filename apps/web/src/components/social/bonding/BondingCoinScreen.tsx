@@ -1570,6 +1570,9 @@ function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps, major: bo
   };
 }
 
+/** A coin whose holders are not counted reads back none, which would say nobody holds it. Its vestings keep their own tab. */
+const NO_HOLDERS = { holders: null, holderSummary: undefined };
+
 export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false, postQuantum }: Readonly<{
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; decimals: number;
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean; postQuantum?: string;
@@ -1617,8 +1620,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 overview={<LegacyOverview untracked={!holderMap} homeMarket={homeMarket} major={major} venue={venue} />}
                 activity={<>
                   <LegacyPhoneChecks show={graduated} {...checkProps} />
-                  {/* An uncounted coin's holders read comes back empty, which would say nobody holds it. */}
-                  <CoinTradingActivity key={coinType} {...activity} holders={holderMap ? activity.holders : null} holderMap={holderMap}
+                  <CoinTradingActivity key={coinType} {...activity} {...(holderMap ? { holderMap } : NO_HOLDERS)}
                     trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} entering={cue?.fresh ? cue.cursor : null} />} />
                 </>}
               />

@@ -898,7 +898,11 @@ test("coins with counted holders have a list and a map, and the others no Holder
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
-  t.mock.method(globalThis, "fetch", async () => Response.json({}, { status: 404 }));
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    asked.push(String(input));
+    return Response.json({}, { status: 404 });
+  });
   const ecosystem = INDEXED_POOL_COINS.find((coin) => coin.category !== "Legacy")!;
   const faith = INDEXED_POOL_COINS.find((coin) => coin.symbol === "FAITH")!;
   const screens = [
@@ -908,6 +912,7 @@ test("coins with counted holders have a list and a map, and the others no Holder
   ] as const;
   const seen = [];
   for (const [kind, screen] of screens) {
+    asked.length = 0;
     const client = createTestQueryClient();
     const container = document.createElement("div");
     const root = createRoot(container);
@@ -918,6 +923,7 @@ test("coins with counted holders have a list and a map, and the others no Holder
     if (kind === "ecosystem") {
       assert.equal(holders, null, "an uncounted coin never says it has no holders");
       assert.equal(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Trades");
+      assert.deepEqual(asked.filter((url) => url.includes("/vesting")), [], "vestings wait for their own tab");
     } else {
       await act(async () => holders!.click());
       assert.equal(container.querySelector('[aria-label="Holders view"]')?.textContent, "ListMap");
