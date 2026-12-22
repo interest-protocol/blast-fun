@@ -2113,7 +2113,7 @@
 @media (761px <= width <= 1024px) {
   /* Identity, price status, returns, disclosures, the trade buttons and their clearance above the shell dock. */
   .marketChart {
-    --coin-plot-estimate: max(13.75rem, 100svh - var(--shell-header-height, 4rem) - 14.125rem - var(--coin-history-height, 0px) - var(--shell-dock-clearance, 0px));
+    --coin-plot-estimate: max(13.75rem, 100svh - var(--shell-header-height, 4rem) - 14.25rem - var(--coin-history-height, 0px) - var(--shell-dock-clearance, 0px));
   }
   .page[data-coin-page] .terminalHeader {
     grid-template-columns: 2.5rem minmax(0, 1fr) auto;
