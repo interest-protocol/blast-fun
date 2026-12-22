@@ -6,7 +6,7 @@ import { useEffect, useMemo } from "react";
 
 import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { QueryTransientError, keptThroughOutage, retryOnce, unwrapApiResult } from "#web/lib/query/client.ts";
+import { QueryTransientError, forgetAnswer, keptThroughOutage, retryOnce, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { walletBalanceRevision } from "#web/lib/query/invalidate.ts";
 
@@ -18,8 +18,7 @@ import type { SocialApiOptions } from "../social-api";
 const BALANCE_STALE_MS = 5_000;
 const NETWORK = "mainnet";
 
-/** `revision`: the trader's confirmed changes this read already counts (`walletBalanceRevision`). Without one, a failed read after it ends it. */
-type Read = Readonly<{ atoms: bigint; asOfMs: number; revision?: number }>;
+type Read = Readonly<{ atoms: bigint; asOfMs: number }>;
 
 export type WalletCoinBalance =
   /** `lastAtoms`: the number being read again, which a screen may keep up but never spend from. */
@@ -33,9 +32,10 @@ export function walletCoinBalanceQuery(address: string, coinType: string, getAcc
   return queryOptions({
     queryKey: queryKeys.me.walletBalance(NETWORK, address, canonicalType),
     queryFn: async ({ signal, queryKey, client }): Promise<Read> => {
-      const once = async () => {
+      const once = async (): Promise<Read> => {
         const body = await keptThroughOutage(client, queryKey, async () => unwrapApiResult(await fetchWalletBalance({ getAccessToken, signal }, canonicalType)));
         if (body.address !== address || body.coin_type !== canonicalType) {
+          forgetAnswer(client, queryKey);
           throw new QueryTransientError("The wallet or payment coin changed while its balance was read.");
         }
         return { atoms: BigInt(body.atoms), asOfMs: body.as_of_ms };
@@ -48,7 +48,7 @@ export function walletCoinBalanceQuery(address: string, coinType: string, getAcc
         // If a confirm overtook this read, its results may predate the confirm.
         if (revision !== walletBalanceRevision(client) || (!beganInvalidated && invalidated())) continue;
         const kept = client.getQueryData<Read>(queryKey);
-        return { ...(kept && kept.asOfMs > read.asOfMs ? kept : read), revision };
+        return kept && kept.asOfMs > read.asOfMs ? kept : read;
       }
     },
     staleTime: BALANCE_STALE_MS,

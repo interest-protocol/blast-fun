@@ -30,6 +30,7 @@ registerHooks({ resolve(specifier, context, next) {
 const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { onlineManager } = await import("@tanstack/react-query");
 const { createTestQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { invalidateAfter } = await import("#web/lib/query/invalidate.ts");
@@ -183,6 +184,9 @@ test("tokens held only in another linked wallet still show the account's positio
   world.pnl = new QueryTransientError();
   await act(async () => { await client.refetchQueries({ queryKey: ["blast", "me", "portfolio", "position"] }); await settleQueries(client); });
   assert.match(container.textContent ?? "", /20 JOEY · in another wallet/);
+  // After the trader's own trade the old position is wrong, so a failed read ends it.
+  await act(async () => { await invalidateAfter(client, { kind: "trade" }); await settleQueries(client); });
+  assert.equal(container.textContent, "");
   // The index still counts tokens in the active wallet that the rail says are gone: hidden.
   world.pnl = held("2", { balance: "20", indexed: "5", others: [{ address: other, balance: "15" }] });
   const lagging = await mount(true, 0n);
@@ -316,8 +320,27 @@ test("a phone coin page shows private PnL to current holders with the trade shee
   await refresh();
   assert.match(container.textContent ?? "", line);
 
-  // A refused read ends the last number, and a lost connection after it does not bring it back.
-  answer = async (balance) => balance ? Response.json({ error: { code: "unauthorized" } }, { status: 401 }) : null;
+  // Offline, the read after a trade waits instead of failing: the old number goes too.
+  onlineManager.setOnline(false);
+  t.after(() => onlineManager.setOnline(true));
+  await act(async () => { void invalidateAfter(client, { kind: "trade" }); });
+  await waitFor(() => container.textContent === "", "the old number goes while the read waits", 2_000);
+  await act(async () => { onlineManager.setOnline(true); await settleQueries(client); });
+  assert.match(container.textContent ?? "", line);
+
+  // A refused read ends the number, and a lost connection after it does not bring it back.
+  answer = async (balance) => balance ? new Response("", { status: 403 }) : null;
+  await refresh();
+  assert.equal(container.textContent, "");
+  answer = () => promise;
+  await refresh();
+  assert.equal(container.textContent, "");
+  answer = null;
+  await refresh();
+  assert.match(container.textContent ?? "", line);
+
+  // So does an answer for another wallet.
+  answer = async (balance) => balance ? Response.json({ address: `0x${"0".repeat(63)}b`, coin_type: secondCoin, atoms: "20", as_of_ms: 1 }) : null;
   await refresh();
   assert.equal(container.textContent, "");
   answer = () => promise;

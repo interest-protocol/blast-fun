@@ -10,7 +10,7 @@ import { walletCoinBalanceQuery } from "#web/components/social/coins/use-wallet-
 import { portfolioPositionQuery, walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
 import { useSocialViewer, type SocialViewer } from "#web/components/social/SignInGate.tsx";
 import { pollInterval, spreadMs } from "#web/lib/query/polling.ts";
-import { walletBalanceRevision } from "#web/lib/query/invalidate.ts";
+import { predatesOwnChange } from "#web/lib/query/invalidate.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPortfolioPosition } from "@blast/core/modules/social/contracts/portfolio-position.ts";
 import { CoinPosition } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
@@ -96,7 +96,7 @@ function useAccountPosition(coinType: string, holding: ReturnType<typeof useHeld
   const [retried, setRetried] = useState<string | null>(null);
   const balance = `${address}:${atoms}:${coinType}`;
   const enabled = !!holding && isValidStructTag(coinType);
-  const { data, isError, refetch } = useQuery({
+  const read = useQuery({
     ...portfolioPositionQuery(getAccessToken, address, normalizedCoin(coinType)),
     enabled,
     staleTime: HOLDER_STALE_MS,
@@ -105,6 +105,8 @@ function useAccountPosition(coinType: string, holding: ReturnType<typeof useHeld
     refetchInterval: (query) => positionPoll(atoms, query),
     retry: false,
   }, client);
+  const { isError, refetch } = read;
+  const data = predatesOwnChange(client, read) ? undefined : read.data;
   const ready = atoms !== undefined && data?.coin_type === normalizedCoin(coinType) && data.wallet_sync.status === "ready";
   const agreed = ready ? agreedPosition(data, address, atoms) : null;
   const mismatch = agreed === "mismatch";
@@ -157,6 +159,7 @@ function canReadHolderPnl(viewer: SocialViewer, amountsHidden: boolean) {
 /**
  * Keep the phone's exact balance live after its trade sheet closes. A swap form shares this query while open.
  * As on the rail, the last read stands until a newer one: a refresh or a lost connection never takes the card away.
+ * The trader's own trade does, when the read after it cannot get through.
  */
 function usePhoneHolderBalance(coinType: string, enabled: boolean) {
   const viewer = useSocialViewer();
@@ -176,10 +179,7 @@ function usePhoneHolderBalance(coinType: string, enabled: boolean) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   }, client);
-  const last = balance.data;
-  // The trader's own trade made the last read wrong, and the read after it failed: no number until one works.
-  const outdated = balance.error !== null && last?.revision !== walletBalanceRevision(client);
-  return checkBalance && address && last && !outdated ? { address, atoms: last.atoms } : null;
+  return checkBalance && address && balance.data && !predatesOwnChange(client, balance) ? { address, atoms: balance.data.atoms } : null;
 }
 
 function normalizedCoin(coinType: string) {

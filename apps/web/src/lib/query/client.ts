@@ -110,12 +110,17 @@ export function isReadOutage(error: unknown): boolean {
   return status === null || status >= 500 || status === 429;
 }
 
-/** Runs a read whose last answer a screen keeps through an outage. A refusal ends that, so a later outage cannot bring it back. */
+/** Drops a read's last answer for good, so a later outage cannot bring it back. */
+export function forgetAnswer(client: QueryClient, queryKey: QueryKey): void {
+  client.getQueryCache().find({ queryKey })?.setState({ data: undefined, status: "pending" });
+}
+
+/** Runs a read whose last answer a screen keeps through an outage. A refusal ends that. */
 export async function keptThroughOutage<T>(client: QueryClient, queryKey: QueryKey, read: () => Promise<T>): Promise<T> {
   try {
     return await read();
   } catch (error) {
-    if (error instanceof QueryRefusal && !isReadOutage(error)) client.getQueryCache().find({ queryKey })?.setState({ data: undefined, status: "pending" });
+    if (error instanceof PublicError && error.code !== "request_cancelled" && !isReadOutage(error)) forgetAnswer(client, queryKey);
     throw error;
   }
 }

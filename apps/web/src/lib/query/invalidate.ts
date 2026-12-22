@@ -1,11 +1,21 @@
-import { matchQuery, partialMatchKey, type QueryClient, type QueryFilters, type QueryKey } from "@tanstack/react-query";
+import { matchQuery, partialMatchKey, type QueryClient, type QueryFilters, type QueryKey, type UseQueryResult } from "@tanstack/react-query";
 
 import { queryKeys } from "./keys";
 
 const balanceRevisions = new WeakMap<QueryClient, number>();
+const balancesChangedAt = new WeakMap<QueryClient, number>();
 
 export function walletBalanceRevision(client: QueryClient): number {
   return balanceRevisions.get(client) ?? 0;
+}
+
+/**
+ * Whether a kept answer predates the trader's own change (a trade, a deposit) and the first read after it did not get
+ * through. `fetchStatus`, not `isFetching`: a read that waits offline changes only the first, and the screen must hear of it.
+ */
+export function predatesOwnChange(client: QueryClient, read: Pick<UseQueryResult, "dataUpdatedAt" | "fetchStatus" | "failureCount">): boolean {
+  const firstTry = read.fetchStatus === "fetching" && read.failureCount === 0;
+  return !firstTry && read.dataUpdatedAt <= (balancesChangedAt.get(client) ?? -1);
 }
 
 export type ServerChange =
@@ -110,6 +120,7 @@ export async function invalidateAfter(client: QueryClient, change: ServerChange)
   const keys = keysChangedBy(change);
   if (keys.some((key) => partialMatchKey(key, queryKeys.me.wallet()))) {
     balanceRevisions.set(client, walletBalanceRevision(client) + 1);
+    balancesChangedAt.set(client, Date.now());
   }
   await Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey }, { cancelRefetch: false })));
 }
