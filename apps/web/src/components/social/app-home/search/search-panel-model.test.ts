@@ -217,9 +217,9 @@ test("a picked coin's market is asked for as its search result's was", () => {
   const sale = `0x${"7".repeat(64)}`;
   assert.deepEqual(listedMarketBatches([picked("0x9::nimbus::NIMBUS", `/presale/${sale}`)]), [[sale]]);
   assert.deepEqual(listedMarketBatches([picked("0x9::moon::MOON", "/coin/0x9::moon::MOON")]), [["0x9::moon::MOON"]]);
-  // HAEDAL is in our catalog without a pool: nothing to read.
+  // HAEDAL is in our catalog without a pool, and the search service can still know its market.
   const haedal = CORE_COINS.find((listed) => listed.symbol === "HAEDAL")!.coinType;
-  assert.deepEqual(listedMarketBatches([picked(haedal, `/coin/${haedal}`)]), []);
+  assert.deepEqual(listedMarketBatches([picked(haedal, `/coin/${haedal}`)]), [[haedal]]);
 });
 
 test("the coins read gets a whole coin type as written, since the exact lookup matches its case", () => {

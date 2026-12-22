@@ -1,6 +1,5 @@
-import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import { communityMarks, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { communityMarks } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { realCoinsFirst } from "@blast/core/modules/social/trades/search-order.ts";
 import { ago, shortAddress } from "@blast/core/web/format.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
@@ -326,17 +325,17 @@ export function rememberPick(storage: PickStorage | null, picks: readonly Search
 
 const SALE_PAGE = presalePath("");
 
-/** A picked coin as the coins route lists one, so its figures are read and matched the same way. */
+/**
+ * A picked coin as the coins route lists one, so its figures are read and matched the same way. A pick does not say
+ * whether only our catalog knew the coin, so its market is always asked for.
+ */
 export function pickedListing(pick: SearchPanelRow): SearchCoinListing | null {
   if (pick.face.kind !== "coin") return null;
   const coinType = pick.key.slice(2);
-  const listed = coreCoin(coinType);
   return {
     key: coinType, coinType, name: pick.name, symbol: pick.sub, iconUrl: pick.face.src ?? null, usdPrice: null,
     // A sale coin's page is its sale's, and its market is read by that id.
     presaleId: pick.href.startsWith(SALE_PAGE) ? pick.href.slice(SALE_PAGE.length) : null,
-    // As in `listedCoins`: a catalog coin without a pool has no market to read.
-    ...(listed && !("poolKey" in listed) && coinType !== SUI_COIN_TYPE && { catalogOnly: true }),
   };
 }
 
