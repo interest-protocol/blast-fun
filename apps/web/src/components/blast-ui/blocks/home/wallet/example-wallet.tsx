@@ -117,8 +117,7 @@ function formView(demo: FormDemo): WalletWithdrawView {
   return {
     step: "form",
     mark: pay("SUI"),
-    available: "Available 140.1 ",
-    onMax: noop,
+    available: "Available 140.1\u00a0SUI",
     amount: empty ? "" : over ? "200" : "2",
     onAmount: noop,
     amountBad: over,

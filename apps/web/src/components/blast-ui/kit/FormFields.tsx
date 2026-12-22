@@ -12,6 +12,8 @@ type InputProps = Omit<ComponentPropsWithRef<"input">, "type" | "size" | "style"
   size?: ControlSize;
   /** `display`: the value is the screen's hero (a coin name being bought), in the display face at 1.625rem. */
   variant?: "display";
+  /** An open amount: no box, one line under the figure while it is typed. */
+  line?: boolean;
 };
 
 export function TextField({ className, size = "md", type = "text", variant, ...props }: InputProps) {

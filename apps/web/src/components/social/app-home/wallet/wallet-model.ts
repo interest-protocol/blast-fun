@@ -222,7 +222,7 @@ export function withdrawForm(input: WithdrawInput): WithdrawFormView {
   const amountFirst = atoms === 0n || over || tooSmall;
 
   return {
-    available: `Available ${kfmt(maxAmount)} `,
+    available: `Available ${kfmt(maxAmount)}\u00a0${coin.symbol}`,
     usd: usdText === null ? "" : `≈ ${usdText}`,
     amountBad: over,
     toBad: Boolean(input.to.trim()) && ((!to.isHex && !to.isName) || to.mine || to.nameErr !== ""),

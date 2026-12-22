@@ -2,8 +2,8 @@
 .sheet > :first-child { padding-inline-end: 2.75rem; overflow-wrap: anywhere; }
 /* A long ticker in the title breaks inside itself instead of pushing the close button off the sheet (rule 25). */
 .sheet > :first-child > h2 { min-width: 0; overflow-wrap: anywhere; }
-/* Home and Coin both mount their dock in the final placement div. */
-.sheet > :last-child:has([data-trade-dock]) { margin-block-end: 0; }
+/* Home and Coin both mount their dock in the final placement div. Doubled, to win over the shared sheet's margin whichever file loads last. */
+.sheet.sheet > :last-child:has([data-trade-dock]) { margin-block-end: 0; }
 
 /*
  * On a phone the sheet keeps one height for Buy, Sell and every result, so switching sides never moves
@@ -22,6 +22,8 @@
     .sheet.sheet [data-trade-card] { display: flex; flex-direction: column; flex: 1 0 auto; }
     .sheet.sheet [data-trade-card] > * { min-width: 0; }
     .sheet.sheet [data-trade-card] > [role="tabpanel"] { flex: 1 0 auto; }
+    /* Limit and DCA fill the sheet as Market does, so the button stays put between the tabs. */
+    .sheet.sheet [data-trade-card] > [role="tabpanel"]:has(> [data-order-mode]) { display: grid; }
     .sheet.sheet [data-trade-card] > [role="tabpanel"] > :not([role="status"], [role="alert"]):has(+ :is([role="status"], [role="alert"], :last-child)) { margin-block-end: auto; }
   }
 }
@@ -36,7 +38,7 @@
   }
   /* One height for every coin's card: the same parts, so Buy and Sell on any coin open the same sheet. */
   .sheet:has([data-coin-execution] [data-trade-card]) {
-    block-size: min(calc(var(--sheet-viewport-height, 100dvh) * .92), 39rem);
+    block-size: min(calc(var(--sheet-viewport-height, 100dvh) * .92), 42.5rem);
   }
   @media (max-height: 680px) {
     .sheet:has([data-coin-execution] [data-trade-card]) {
@@ -44,12 +46,5 @@
       max-height: calc(var(--sheet-viewport-height, 100dvh) - 2rem);
       gap: 1rem;
     }
-  }
-  .sheet:has([data-coin-execution]) [aria-label="Amount presets"] button {
-    --control-pad-start: .125rem;
-    --control-pad-end: .125rem;
-    padding-inline: .125rem;
-    min-inline-size: 0;
-    white-space: nowrap;
   }
 }

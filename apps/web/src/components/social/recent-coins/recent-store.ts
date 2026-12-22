@@ -25,7 +25,8 @@ export function recentStore(key: string, coin: RecentCoin) {
     snapshot: () => snapshot,
     subscribe(change: () => void) {
       listeners.add(change);
-      if (!snapshot) apply({ kind: "visit", coin });
+      // With storage blocked, this visit still shows; only saving a change needs storage.
+      if (!snapshot && !apply({ kind: "visit", coin })) snapshot = updateRecents(parseRecents(readBrowserStorage("local", key)), { kind: "visit", coin });
       window.addEventListener("storage", sync);
       return () => {
         listeners.delete(change);

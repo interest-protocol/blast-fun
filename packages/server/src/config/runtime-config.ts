@@ -36,7 +36,6 @@ import {
 import { assertPublishedProfile, parseProfile } from "@blast/core/modules/defillama/contracts.ts";
 import type { DefillamaSettings } from "@blast/core/modules/defillama/runtime.ts";
 import { expectedDeployment, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
-import type { BridgeConfiguration } from "@blast/core/modules/presale/bridge/contracts.ts";
 import type { AccountSettings } from "@blast/core/modules/presale/contracts/account-settings.ts";
 import type { PresaleDeploymentState } from "@blast/core/modules/presale/deployment/contracts.ts";
 import { mainnetNodeUrl } from "@blast/core/modules/presale/deployment/node.ts";
@@ -57,7 +56,6 @@ import {
   cardImageSettingsFromEnvironment,
   type CardImageSettings,
 } from "@blast/server/modules/mission-control/card-images/settings.ts";
-import { bridgeConfigurationFromEnvironment } from "@blast/server/modules/presale/bridge/activation.ts";
 import { presaleSettingsDefaults } from "@blast/server/modules/presale/settings/routes.ts";
 import { gasPoolSettings, type GasPoolSettings } from "@blast/server/modules/sponsor/pool-execute.ts";
 import {
@@ -121,8 +119,6 @@ export type RuntimeConfig = Readonly<{
   socialHomeTermsMaxConcurrency: number;
   /** `BLAST_INFRA_ORIGIN` and `BLAST_INFRA_API_KEY` (required), `BLAST_INFRA_READ_MODE`/`_ORIGIN` (optional). */
   infra: BlastInfraSettings & Readonly<{ apiKey: string }>;
-  /** `PRESALE_BRIDGE_FORWARDING` and `PRESALE_BRIDGE_RELAYER_ADDRESS`; unset keeps the bridge off. */
-  bridge: BridgeConfiguration;
   /** `BLAST_MAYAN_BRIDGE_OUT_DEV=1` permits reverse Bridge on dev's verified relay. */
   mayanBridgeOutDev: boolean;
   /** `BLAST_TRADE_FEE_BPS` + `BLAST_TRADE_FEE_RECEIVER`; null for no fee. */
@@ -254,7 +250,6 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     coinSuinsMaxConcurrency: concurrencyFromEnvironment(environment, "BLAST_COIN_SUINS_MAX_CONCURRENCY", 8, 32),
     socialHomeTermsMaxConcurrency: concurrencyFromEnvironment(environment, "BLAST_SOCIAL_HOME_TERMS_MAX_CONCURRENCY", 8, 64),
     infra: infraSettings(environment),
-    bridge: bridgeConfiguration(environment, presaleDeployment),
     mayanBridgeOutDev: environment.BLAST_MAYAN_BRIDGE_OUT_DEV === "1",
     tradeFee,
     sponsor: sponsorConfigFromEnvironment(environment, tradeFee),
@@ -445,18 +440,6 @@ function infraSettings(environment: Environment): BlastInfraSettings & Readonly<
     apiKey: blastInfraApiKey(environment) as string,
     readOrigin: blastInfraReadOrigin(environment),
   };
-}
-
-/** Unset keeps the bridge off; a set value that does not parse stops boot. */
-function bridgeConfiguration(environment: Environment, identity: PresaleDeploymentState): BridgeConfiguration {
-  const bridge = bridgeConfigurationFromEnvironment(environment, identity);
-  if (environment.PRESALE_BRIDGE_FORWARDING?.trim() && bridge.forwarding === null) {
-    throw new Error("PRESALE_BRIDGE_FORWARDING must be blast or circle.");
-  }
-  if (environment.PRESALE_BRIDGE_RELAYER_ADDRESS?.trim() && bridge.relayerAddress === null) {
-    throw new Error("PRESALE_BRIDGE_RELAYER_ADDRESS must be a Sui address.");
-  }
-  return bridge;
 }
 
 /** `SOCIAL_ROUTE_METRIC_SAMPLE_RATE`: a share from 0 to 1; unset or blank keeps the default. */

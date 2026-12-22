@@ -245,11 +245,11 @@ test("desktop: a missing curve summary leaves the chosen sell coin and amount on
     await dialog.getByRole("button", { name: "Pay with SUI. Change coin" }).click();
     await dialog.getByRole("textbox", { name: "Search coins" }).fill("USDC");
     await dialog.getByRole("region", { name: "Results" }).getByRole("button", { name: /, USDC, / }).click();
-    await dialog.getByRole("textbox", { name: "Sell", exact: true }).fill("7");
+    await dialog.getByRole("textbox", { name: "You pay", exact: true }).fill("7");
   });
   const dialog = swapDialog(page);
   await dialog.getByRole("button", { name: "Pay with USDC. Change coin" }).waitFor({ timeout: 5_000 });
-  assert.equal(await dialog.getByRole("textbox", { name: "Sell", exact: true }).inputValue(), "7");
+  assert.equal(await dialog.getByRole("textbox", { name: "You pay", exact: true }).inputValue(), "7");
   assert.ok(await quotedOut(home, CURVE_COIN) > 0);
   await dialog.getByRole("button", { name: "Pay with USDC. Change coin" }).click();
   const baseCoins = dialog.getByRole("group", { name: "Base coins" });
@@ -257,7 +257,7 @@ test("desktop: a missing curve summary leaves the chosen sell coin and amount on
   await dialog.getByRole("button", { name: "Pay with SUI. Change coin" }).click();
   await baseCoins.getByRole("button", { name: "USDC", exact: true }).click();
   await dialog.getByRole("button", { name: "Pay with USDC. Change coin" }).waitFor();
-  await dialog.getByRole("textbox", { name: "Sell", exact: true }).fill("7");
+  await dialog.getByRole("textbox", { name: "You pay", exact: true }).fill("7");
   assert.ok(await quotedOut(home, CURVE_COIN) > 0);
   assert.ok(failedReads > 0, "the aggregator could quote despite the failed summary");
   assert.deepEqual(home.wallet.requests(), [], "quoting asks nothing of the wallet");
@@ -271,7 +271,7 @@ test("desktop: flip swaps the coins; the quote follows the amount", async (t) =>
   const ten = await quotedOut(home, "AUG");
   assert.ok(ten > 0, "10 SUI buys some AUG");
 
-  await dialog.getByRole("textbox", { name: "Sell", exact: true }).fill("20");
+  await dialog.getByRole("textbox", { name: "You pay", exact: true }).fill("20");
   await page.waitForFunction(() => /for\s20\sSUI/.test(document.querySelector("[role=dialog]")?.textContent ?? ""), null, { timeout: 15_000 });
   const twenty = await quotedOut(home, "AUG");
   assert.ok(Math.abs(twenty / ten - 2) < 0.05, `20 SUI buys about twice 10 SUI (${twenty} vs ${ten})`);
@@ -330,7 +330,7 @@ test("desktop: the signing request carries the right coins and amount; success a
   await home.wallet.approve();
   await dialog.getByRole("button", { name: /Bought/ }).waitFor({ timeout: 15_000 });
   await expectTradeReceipt(page, /Bought AUG/, request);
-  assert.equal(await dialog.getByRole("textbox", { name: "Sell", exact: true }).inputValue(), "");
+  assert.equal(await dialog.getByRole("textbox", { name: "You pay", exact: true }).inputValue(), "");
   assert.equal(await dialog.locator(".sw-get output").innerText(), "0");
   await dialog.getByRole("button", { name: "Pay with SUI. Change coin" }).waitFor();
   await dialog.getByRole("button", { name: "Receive AUG. Change coin" }).waitFor();
@@ -351,7 +351,7 @@ test("phone: messages and a confirmed curve swap keep the form in place", async 
   const home = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
   const page = await swapFor(home, CURVE_COIN);
   const dialog = swapDialog(page);
-  const amount = dialog.getByRole("textbox", { name: "Sell", exact: true });
+  const amount = dialog.getByRole("textbox", { name: "You pay", exact: true });
   const slippage = dialog.getByRole("textbox", { name: "Max slippage" });
   const action = dialog.locator("[data-trade]");
   const geometry = () => dialog.evaluate((popup) => {

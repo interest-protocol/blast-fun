@@ -408,8 +408,8 @@ bridges and the arrival toast cover it.
 
 Mayan carries every bridge, USDC included (Jose, 2026-11-26). Blast does not
 run its own CCTP: its Sui relayer was deleted and only minted CCTP V1, so it
-is not ready to come back. The server-side CCTP code stays untouched and
-unlinked. When From is USDC, To defaults to USDC (the person can still pick
+is not ready to come back. Its unused server code was removed on 2026-12-22;
+only its tables stay, as history. When From is USDC, To defaults to USDC (the person can still pick
 SUI). Large USDC amounts reach Circle CCTP V2 through Mayan's FAST_MCTP.
 
 ## Routes

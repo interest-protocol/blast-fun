@@ -116,6 +116,7 @@ const PAY = { coin: SWAP_COINS.SUI, amount: "10", balance: "140.1", usd: "$32.00
 /** Opened from Swap: 10 SUI, no coin picked yet. */
 export const EMPTY_VIEW: SwapDialogView = {
   title: "Swap",
+  payLabel: "You pay",
   price: null,
   picker: null,
   pay: PAY,

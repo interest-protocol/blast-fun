@@ -30,7 +30,7 @@ export function flipLabel(flipWord: string | null | undefined, inSymbol: string,
 }
 
 export function sideWords(action: ReturnType<typeof tradeAction> | null) {
-  if (action === null) return { payLabel: "Pay", flipWord: null };
+  if (action === null) return { payLabel: "You pay", flipWord: null };
   if (action === "buy") return { payLabel: "You pay", flipWord: "Sell" };
   if (action === "sell") return { payLabel: "You sell", flipWord: "Buy" };
   return { payLabel: "You sell", flipWord: null };

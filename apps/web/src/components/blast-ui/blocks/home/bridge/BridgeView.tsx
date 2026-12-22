@@ -389,9 +389,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         trailing={<CoinButton coin={pay.coin} label={pay.label} opens="pay" onClick={on.onPickPay} />}
         value={display}
       />
-      <div className={clsx("sw-flipw", styles.flipRow)}>
-        <FlipButton label={flip.label} className={styles.flip} off={flip.off} onFlip={on.onFlip} />
-      </div>
+      <FlipButton label={flip.label} off={flip.off} onFlip={on.onFlip} />
       <AmountOutput
         className={kitSlots.walletReceive}
         fit

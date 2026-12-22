@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
-import { FieldGroup } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Seg, SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
@@ -79,9 +78,9 @@ export function TradeBalance({ id, pending = false, figure, unit, tone, children
 }
 
 /**
- * One side of the trade: its label and balance on top, the amount and its coin on one row, then the
- * dollar line (kept at its height when there is no dollar value) and, on the pay side, the presets.
- * The pay side is the field; the receive side is a read-out with a quiet fill.
+ * One side of the trade, open on the card: its label and balance on top, the amount and its coin on
+ * one row, then the dollar line (kept at its height when there is no dollar value) with the pay
+ * side's presets at its end.
  */
 export function TradePanel({ kind, label, labelFor, balance, amount, value, coin, usd, presets, pending = false, muted = false, className }: Readonly<{
   kind: "pay" | "receive";
@@ -94,6 +93,7 @@ export function TradePanel({ kind, label, labelFor, balance, amount, value, coin
   /** The receive side's figure as text, for fitting and for the read-out. */
   value: string;
   coin: ReactNode;
+  /** The dollar line; null holds its place, left out there is no line. */
   usd?: ReactNode;
   presets?: ReactNode;
   /** The receive figure is the last answer while a new amount is asked. */
@@ -116,17 +116,15 @@ export function TradePanel({ kind, label, labelFor, balance, amount, value, coin
       </AmountFit>
       {coin}
     </div>
-    <div className={styles.amtFoot}>
+    {(usd !== undefined || presets) && <div className={styles.amtFoot}>
       <span className={clsx(pending && styles.pending)}>{usd == null || usd === "" ? <span aria-hidden="true">{"\u00a0"}</span> : usd}</span>
-    </div>
-    {presets}
+      {presets}
+    </div>}
   </>;
-  // The pay side is the kit's amount field (its edge and focus ring); the receive side a read-out.
-  if (pay) return <FieldGroup variant="amount" className={clsx(styles.amt, toolbar.field, styles.panel, className)} data-panel="" data-trade-panel="pay">{body}</FieldGroup>;
-  return <div className={clsx(styles.amt, styles.amtOut, styles.panel, className)} data-panel="" data-trade-panel="receive" aria-live="polite">{body}</div>;
+  return <div aria-live={pay ? undefined : "polite"} className={clsx(styles.amt, className)} data-panel="" data-trade-panel={kind}>{body}</div>;
 }
 
-/** The two sides, close together, as one pair. */
+/** The two sides as one pair, parted by space. */
 export function TradePair({ children }: Readonly<{ children: ReactNode }>) {
   return <div className={styles.swapPair}>{children}</div>;
 }
@@ -155,6 +153,5 @@ const SLIPPAGE_STEPS = [50, 100, 200] as const;
 export function SlippageChoices({ bps, disabled = false, onChange }: Readonly<{ bps: number; disabled?: boolean; onChange: (bps: number) => void }>) {
   const items = SLIPPAGE_STEPS.map((step) => ({ value: String(step), label: bpsPercent(step) }));
   if (!items.some((item) => item.value === String(bps))) items.push({ value: String(bps), label: bpsPercent(bps) });
-  return <Seg aria-label="Max slippage" className={toolbar.control} size="md" items={items} value={String(bps)}
-    onValueChange={(value) => onChange(Number(value))} disabled={disabled} />;
+  return <Seg plain aria-label="Max slippage" items={items} value={String(bps)} onValueChange={(value) => onChange(Number(value))} disabled={disabled} />;
 }

@@ -1,7 +1,6 @@
 import { processSingleton, takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
 import { readPresaleDeploymentIdentity } from "@blast/core/modules/presale/deployment/service.ts";
 import { parseRuntimeConfig, type RuntimeConfig } from "@blast/server/config/runtime-config.ts";
-import { bridgeConfigurationFromEnvironment } from "@blast/server/modules/presale/bridge/activation.ts";
 
 /** Every value `parseRuntimeConfig` requires, synthetic and valid. Tests only. */
 export const RUNTIME_TEST_ENVIRONMENT = {
@@ -43,8 +42,7 @@ export function installRuntimeConfig(overrides: Environment = {}, replace: Parti
 /**
  * `installRuntimeConfig` with the presale deployment read from a fixture manifest
  * (`PRESALE_DEPLOYMENT_MANIFEST`), which the API itself never selects: it
- * always serves the SDK manifest `BLAST_DEPLOYMENT_FINGERPRINT` names. The
- * bridge configuration is rebuilt over that identity.
+ * always serves the SDK manifest `BLAST_DEPLOYMENT_FINGERPRINT` names.
  */
 export function installRuntimeConfigWithManifest(manifest: string, overrides: Environment = {}): RuntimeConfig {
   const environment = { ...RUNTIME_TEST_ENVIRONMENT, ...overrides };
@@ -54,10 +52,7 @@ export function installRuntimeConfigWithManifest(manifest: string, overrides: En
     BLAST_DEPLOYMENT_FINGERPRINT: undefined,
     PRESALE_DEPLOYMENT_MANIFEST: manifest,
   });
-  return installRuntimeConfig(overrides, {
-    presaleDeployment,
-    bridge: bridgeConfigurationFromEnvironment(environment, presaleDeployment),
-  });
+  return installRuntimeConfig(overrides, { presaleDeployment });
 }
 
 /** The same loopback database under a second URL: boot refuses a replica URL equal to the primary's. */

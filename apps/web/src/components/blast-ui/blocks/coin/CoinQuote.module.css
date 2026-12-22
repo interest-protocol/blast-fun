@@ -40,5 +40,5 @@
 
 .details .facts { padding-block: var(--disclosure-gap) var(--blast-space-2); }
 
-/* The slippage choices under Max slippage, inset like the rows. */
-.settings { display: grid; gap: var(--blast-space-1); padding: 0 var(--blast-space-3) var(--blast-space-2); font-size: .8125rem; color: var(--muted); }
+/* Max slippage and its choices on one line, inset like the rows. */
+.settings { display: flex; align-items: center; justify-content: space-between; gap: var(--blast-space-2); padding: 0 var(--blast-space-3) var(--blast-space-2); font-size: .8125rem; color: var(--muted); }

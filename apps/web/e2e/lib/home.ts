@@ -251,6 +251,8 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
       contentType: "image/svg+xml",
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="15" fill="#6278cf"/></svg>',
     }).catch(ignoreClosed) : route.fallback());
+  // A signed-in screen reads the wallet's open DCA orders straight from Aftermath: none here.
+  await context.route("https://aftermath.finance/api/dca/active", (route) => route.fulfill({ json: [] }).catch(ignoreClosed));
   // Registered after the block above, so it is matched first.
   await context.route((url) => url.hostname === FULLNODE_HOST, (route) => node(route).catch(ignoreClosed));
   async function node(route: Route) {

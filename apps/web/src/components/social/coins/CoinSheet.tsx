@@ -75,6 +75,7 @@ import { useSwapCompetitions } from "../competitions/swap-competitions.ts";
 import { SwapCompetitionNotice } from "../competitions/SwapCompetitionNotice.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
+import { FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { useWalletCoinBalance, type WalletCoinBalance } from "./use-wallet-coin-balance";
 import { useOtherWalletFunds, WalletFundingSwitch } from "./WalletFundingSwitch";
 import type { WalletActionDraft } from "./wallet-action-draft";
@@ -606,11 +607,10 @@ function PresaleLoading({ symbol, quoteSymbol = "COIN" }: Readonly<{ symbol: str
     <div className={commitStyles.purchaseBody}>
       <span className="sr-only" role="status">Loading presale terms…</span>
       <div aria-hidden="true" className={commitStyles.amt}>
-        <div className={commitStyles.amtTop}><span><SkeletonText>You pay</SkeletonText></span></div>
+        <div className={commitStyles.amtTop}><span><SkeletonText>You pay</SkeletonText></span><SkeletonText>Balance 0.00 {quoteSymbol}</SkeletonText></div>
         <div className={commitStyles.amtRow}><b className={commitStyles.amtInput}><SkeletonText>0</SkeletonText></b><CoinIdentity coin={{ key: quoteSymbol, symbol: quoteSymbol, name: quoteSymbol === "TSUI" ? "Test SUI" : quoteSymbol, iconUrl: null, round: true }} showName={false} /></div>
-        <div className={commitStyles.amtFoot}><SkeletonText>Balance 0.00 {quoteSymbol}</SkeletonText></div>
+        <div className={commitStyles.amtFoot}><span /><div className={commitStyles.presets}>{["25%", "50%", "75%", "Max"].map((label) => <span className={commitStyles.preset} key={label}><SkeletonText>{label}</SkeletonText></span>)}</div></div>
       </div>
-      <div aria-hidden="true" className={commitStyles.presets}>{["10", "25", "100", "Max"].map((label) => <span className={commitStyles.preset} key={label}><SkeletonText>{label}</SkeletonText></span>)}</div>
       <div aria-hidden="true" className={commitStyles.allocation}>
         <div className={commitStyles.allocationHeading}><span>Estimated allocation</span><b className={commitStyles.estimate}><SkeletonText>≈ 90,000 {symbol}</SkeletonText></b><small><SkeletonText>If the presale closed now</SkeletonText></small></div>
         <dl className={commitStyles.terms}>{["Payment used", "Your allocation share", "Token availability"].map((label) => <div key={label}><dt>{label}</dt><dd><SkeletonText>Pending terms</SkeletonText></dd></div>)}</dl>
@@ -868,7 +868,8 @@ function WithdrawAmount({ id, coin, amount, value, locked, balanceKnown, balance
       <div className={styles.amtRow}>
         {usdc ? <span className={styles.cur}>$</span> : null}
         <AmountFit value={amount}>
-          <input
+          <FieldBoxInput
+            line
             autoComplete="off"
             data-coin-focus=""
             disabled={locked}
