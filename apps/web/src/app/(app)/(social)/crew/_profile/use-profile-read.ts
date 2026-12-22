@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { SocialWalletPage } from "@blast/core/web/contracts/wallet-page.ts";
@@ -131,26 +131,26 @@ export function useWalletRead(page: Loadable<SocialWalletPage>, retry: () => voi
   };
 }
 
-/** A wallet joined or left the account, now or since the last visit: its totals count the new set, never the old one. */
-function useMembership(callsign: string, { addresses, pending, failed }: ProfileWallets) {
+/** A wallet joined or left the account, now or since the last visit: its totals count the new set. True while they still count the old one. */
+function useRecount(callsign: string, { addresses, pending, failed }: ProfileWallets) {
   const client = useAppQueryClient();
   const members = addresses.join();
+  // Kept beside the totals it counted, so both are forgotten together.
+  const counted = useQuery<string>({ queryKey: queryKeys.profiles.read(callsign, "members"), queryFn: skipToken }, client).data;
   useEffect(() => {
-    if (pending || failed) return;
+    if (pending || failed || members === counted) return;
     const read = (part: string) => queryKeys.profiles.read(callsign, part);
-    // Kept beside the totals it counted, so both are forgotten together.
-    const counted = client.getQueryData<string>(read("members"));
-    if (members === counted) return;
     client.setQueryData(read("members"), members);
     if (counted === undefined) return;
     for (const part of ["pnl", "portfolio"]) void client.resetQueries({ queryKey: read(part) });
-  }, [callsign, client, members, pending, failed]);
+  }, [callsign, client, counted, members, pending, failed]);
+  return counted !== undefined && !failed && (pending || members !== counted);
 }
 
 /** Someone else's page, or your own as they see it: only the public reads, and only while they share. */
 export function usePublicRead(callsign: string, sharing: boolean, wallets: ProfileWallets, hidden: boolean): ProfileRead {
   const { selected } = wallets;
-  useMembership(callsign, wallets);
+  const recount = useRecount(callsign, wallets);
   const portfolio = usePublicPortfolio(callsign, sharing);
   const pnl = usePublicPnl(callsign, sharing);
   const page = useQuery({ ...walletPageQuery(selected), enabled: sharing && !!selected }, useAppQueryClient());
@@ -160,6 +160,7 @@ export function usePublicRead(callsign: string, sharing: boolean, wallets: Profi
   const held = useMarkedHoldings(snapshot, hidden);
   if (!sharing) return PRIVATE_READ;
   if (selected) return { ...one, period };
+  if (recount) return LOADING_READ;
   const retry = () => { portfolio.retry(); pnl.retry(); };
   // One refusal covers both: a profile that stopped sharing shows neither.
   const failure = portfolio.status === "error" ? portfolio : pnl.status === "error" ? pnl : null;

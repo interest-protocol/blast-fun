@@ -6,7 +6,7 @@ import { PORTFOLIO } from "../../../../../../test/fixtures/workspace/parity-fixt
 import { queryKeys } from "#web/lib/query/keys.ts";
 
 const { document } = installTestDom();
-const { act } = await import("react");
+const { act, Profiler } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
@@ -50,9 +50,12 @@ async function visit(t: TestContext, made: Record<string, string>, { shares = tr
   host.setAttribute("data-blast-ui", "");
   const root = createRoot(host);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); });
+  /** The record as each commit left it: what a visitor could have read, however briefly. */
+  const drawn: string[] = [];
+  const record = () => host.querySelector('[aria-label="Trading record"]')?.textContent ?? "";
   const profile = { callsign: "kai", display_name: "Kai", avatar_url: null, x_handle: null, verified: false, private: false, portfolio_public: shares };
   await act(async () => root.render(<AppRouterContext value={router}><PathnameContext value="/@kai"><QueryProvider client={client}>
-    <HeaderExtrasProvider><ProfileView nowMs={1} profile={profile} /></HeaderExtrasProvider>
+    <HeaderExtrasProvider><Profiler id="page" onRender={() => drawn.push(record())}><ProfileView nowMs={1} profile={profile} /></Profiler></HeaderExtrasProvider>
   </QueryProvider></PathnameContext></AppRouterContext>));
   const settle = () => act(async () => settleQueries(client));
   await settle();
@@ -62,12 +65,12 @@ async function visit(t: TestContext, made: Record<string, string>, { shares = tr
     await act(async () => target.click());
     await settle();
   };
-  return { host, client, linked, reads, settle, press, record: () => host.querySelector('[aria-label="Trading record"]')!.textContent! };
+  return { host, client, linked, reads, settle, press, record, drawn };
 }
 
 test("several wallets open together, each with what it made; choosing one turns the whole page to it", async (t) => {
   const [a, b] = [wallet("a"), wallet("b")];
-  const { host, client, linked, reads, settle, press, record } = await visit(t, { [a]: "80.00", [b]: "-250.00" });
+  const { host, client, linked, reads, settle, press, record, drawn } = await visit(t, { [a]: "80.00", [b]: "-250.00" });
   const wallets = () => host.querySelector('[aria-label="Wallets"]')?.textContent ?? "";
   assert.match(wallets(), /2 wallets.*0xaaaa….*\+\$80.*0xbbbb….*−\$250/);
   assert.match(record(), /−\$170\.00/, "all of them together first");
@@ -79,9 +82,11 @@ test("several wallets open together, each with what it made; choosing one turns 
   assert.deepEqual([...new Set(reads.filter(url => url.pathname.endsWith("/trades")).map(url => url.pathname.split("/").at(-2)))], [a], "the trades are the chosen wallet's alone");
   // It was unlinked while the page was open: the page, and its total, go back to what is still theirs.
   linked.delete(a);
+  drawn.length = 0;
   await act(async () => { client.setQueryData(queryKeys.profiles.read("kai", "wallets"), [b]); });
   await settle();
   assert.match(record(), /−\$250\.00/);
+  assert.equal(drawn.some(text => text.includes("170")), false, "not even for a moment");
   assert.equal(host.querySelector('[aria-label="Wallets"]'), null, "one wallet has nothing to switch");
   assert.match(host.querySelector('[aria-label="Wallet"]')!.textContent!, /0xbbbb/);
   assert.doesNotMatch(host.textContent!, /0xaaaa/);
@@ -89,9 +94,10 @@ test("several wallets open together, each with what it made; choosing one turns 
 
 test("coming back after a wallet was unlinked never shows the total it was part of", async (t) => {
   const [a, b] = [wallet("a"), wallet("b")];
-  const { record } = await visit(t, { [b]: "-250.00" }, { before: [a, b] });
+  const { record, drawn } = await visit(t, { [b]: "-250.00" }, { before: [a, b] });
   assert.match(record(), /−\$250\.00/);
-  assert.doesNotMatch(record(), /170/);
+  assert.ok(drawn.length > 1);
+  assert.equal(drawn.some(text => text.includes("170")), false);
 });
 
 test("more wallets than fit stay one press away, with search", async (t) => {

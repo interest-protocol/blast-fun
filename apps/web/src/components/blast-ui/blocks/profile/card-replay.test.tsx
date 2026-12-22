@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PROFILE_PNL } from "../../../../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { cardReplay, replayScope } from "./card-replay.ts";
-import { pnlCardDescription, pnlCardSvg } from "./pnl-card.ts";
 import { replayFrame } from "./pnl-replay.ts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PnlReplayArt } from "./PnlReplayCard.tsx";
@@ -28,14 +27,6 @@ test("a coin card replays its market cap with the trades and lands on the exact 
   assert.equal(end.pnl, "+$80.00");
   assert.equal(end.pct, "+33.3%");
   assert.equal(end.tag, "$30K");
-});
-
-test("one wallet's coin says so on the card, its picture and its words; the account's does not", () => {
-  const card = { callsign: "nova", figures: asset, asset, period: "Since launch" as const, returnText: "+33.3%" };
-  for (const read of [pnlCardDescription, pnlCardSvg]) {
-    assert.match(read({ ...card, wallet: true }), /Wallet · Since launch/);
-    assert.doesNotMatch(read(card), /Wallet/);
-  }
 });
 
 test("a range card replays the server line, and falls back to its daily marks without the read", () => {

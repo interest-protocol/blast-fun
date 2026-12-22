@@ -2,7 +2,6 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { NO_VALUE } from "@blast/core/web/format.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { CoinMark } from "../../CoinMark.tsx";
 import { DataList, DataRow, ListSwitch, RowGain } from "../../DataList.tsx";
@@ -13,6 +12,7 @@ import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { useBefore } from "../home/use-before.ts";
+import { coinCopy } from "./coin-copy.ts";
 import { rowFigure } from "./pnl-model.ts";
 import { assetPath, assetReturn, byResult } from "./trade-result.ts";
 
@@ -50,11 +50,6 @@ function split(coins: readonly Position[]) {
  */
 function sold(asset: Asset) {
   return asset.tracked_balance === "0" && asset.unrealized_usd === "0.00" && asset.total_usd !== null;
-}
-
-/** A coin type copies from its ticker. Core coins (SUI, USDC…) read by name alone, as in the Swap picker. */
-export function coinCopy(coinType: string | null | undefined, symbol: string) {
-  return coinType && !coreCoin(coinType) ? { value: coinType, label: `Copy the ${symbol} coin address` } : undefined;
 }
 
 /** The gain under the value, moving with the price. A dash keeps its line when the cost is not known. */

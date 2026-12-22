@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { TradeList } from "#web/components/blast-ui/blocks/profile/TradeList.tsx";
-import { matchingTrades, TRADE_VIEWS, type TradeView } from "#web/components/blast-ui/blocks/profile/trade-rows.ts";
+import { assetIcons, matchingTrades, TRADE_VIEWS, type TradeView } from "#web/components/blast-ui/blocks/profile/trade-rows.ts";
 import { ListSwitch } from "#web/components/blast-ui/DataList.tsx";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -13,11 +13,6 @@ import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useTradeFeed } from "#web/components/social/profile/use-trade-feed.ts";
 import { MoreRows } from "./MoreRows.tsx";
 import type { ProfileWallets } from "./use-profile-wallets.ts";
-
-/** Coin icons the record already carries, so a trade's mark needs no read of its own. */
-export function assetIcons(pnl: Pick<SocialPnl, "assets"> | undefined): ReadonlyMap<string, string | null> {
-  return new Map(pnl?.assets.map(asset => [asset.coin_type, asset.icon_url]));
-}
 
 /** What a trades list shows: a search over coins and one switch, kept while its rows change. */
 export function useTradeFilter(ready: boolean) {
@@ -32,7 +27,9 @@ export function useTradeFilter(ready: boolean) {
 }
 
 /** A search or a switch that leaves no row, for any of the profile's lists. */
-export const noMatches = (what: string) => <EmptyState compact icon={<SearchIcon />} role="status" title={"No matching " + what} />;
+export function NoMatches({ what }: Readonly<{ what: string }>) {
+  return <EmptyState compact icon={<SearchIcon />} role="status" title={"No matching " + what} />;
+}
 
 export const AMOUNTS_HIDDEN = <EmptyState compact title="Amounts hidden" />;
 
@@ -71,6 +68,6 @@ function Trades({ wallets, pnl, nowMs }: Props) {
   return <TradeList rows={shown} wallets={scope} results={results} nowMs={now} pending={loading} search={search} filter={filter}
     empty={wallets.failed ? <ActivityError title="Trades could not load" retry={wallets.retry} />
       : feed.isError && !feed.data ? <ActivityError title="Trades could not load" retry={() => void feed.refetch()} />
-      : active ? noMatches("trades") : feed.hasNextPage ? LOOKING_BACK : <EmptyActivity title="No trades yet" />}
+      : active ? <NoMatches what="trades" /> : feed.hasNextPage ? LOOKING_BACK : <EmptyActivity title="No trades yet" />}
     end={feed.hasNextPage ? <MoreRows query={feed} /> : undefined} />;
 }

@@ -8,7 +8,7 @@ import type { z } from "zod";
 import type { walletLaunchesSchema } from "@blast/core/web/contracts/wallet-research.ts";
 import { ago, NO_VALUE, shortDollars, signPct } from "@blast/core/web/format.ts";
 import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { coinCopy } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
+import { coinCopy } from "#web/components/blast-ui/blocks/profile/coin-copy.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { DataList, DataRow } from "#web/components/blast-ui/DataList.tsx";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
@@ -17,7 +17,7 @@ import { useCoinMarkets } from "#web/components/social/coin-home/use-coin-market
 import { fetchWalletLaunches } from "#web/components/social/profile/wallet-page-client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { noMatches, Withheld } from "./ProfileTrades.tsx";
+import { NoMatches, Withheld } from "./ProfileTrades.tsx";
 import type { ProfileWallets } from "./use-profile-wallets.ts";
 
 type Launch = z.infer<typeof walletLaunchesSchema>["launches"][number];
@@ -84,7 +84,7 @@ export function ProfileLaunches({ wallets, nowMs, withheld = false }: Readonly<{
     search={{ placeholder: "Search launches", value: query, onChange: pending ? undefined : setQuery }}
     empty={withheld ? <Withheld what="Launches" />
       : wallets.failed || failed ? <ActivityError title="Launches could not load" retry={() => wallets.failed ? wallets.retry() : void failed?.refetch()} />
-      : launches.length ? noMatches("launches")
+      : launches.length ? <NoMatches what="launches" />
       : <EmptyActivity title="No launches yet" />}
     end={reads.some(read => read.data?.more) ? <span>Latest 50 per wallet</span> : undefined}
     virtual={shown.length > 60}

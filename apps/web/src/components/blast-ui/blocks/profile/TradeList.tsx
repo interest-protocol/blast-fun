@@ -16,7 +16,7 @@ import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { IntentLink } from "../../NavigationLink.tsx";
 import { TransactionLink } from "../../TransactionLink.tsx";
 import { CoinSheet, SheetResult, type SheetFact } from "./CoinSheet.tsx";
-import { coinCopy } from "./PositionList.tsx";
+import { coinCopy } from "./coin-copy.ts";
 import { assetAmount, assetSymbol, coinAmount, quantity, quoteAmount, saleFigures, tradeFigures, type Fill, type SaleResult, type TradeRow } from "./trade-rows.ts";
 import { utc } from "./wallet-research.ts";
 
@@ -132,10 +132,11 @@ export function TradeList({ rows, wallets, results, nowMs, ...list }: Readonly<{
   const { explorer } = useDevicePrefs();
   // The sheet keeps its trade through the closing motion; `open` drops first.
   const [opened, setOpened] = useState<Readonly<{ row: TradeRow; open: boolean }> | null>(null);
+  if (opened && wallets && !wallets.includes(opened.row.wallet)) setOpened(null);
   return <>
     <DataList {...list} action columns={COLUMNS} items={rows} itemKey={row => row.id} label="Trades" virtual
       row={row => <Row nowMs={nowMs} onOpen={() => setOpened({ row, open: true })} result={results?.get(row.id)} row={row} url={explorerTransactionUrl(explorer, row.digest)} />} />
-    {opened && (!wallets || wallets.includes(opened.row.wallet)) ? <TradeSheet nowMs={nowMs} onClose={() => setOpened({ ...opened, open: false })} onClosed={() => setOpened(null)}
+    {opened ? <TradeSheet nowMs={nowMs} onClose={() => setOpened({ ...opened, open: false })} onClosed={() => setOpened(null)}
       open={opened.open} result={results?.get(opened.row.id)} row={opened.row} /> : null}
   </>;
 }

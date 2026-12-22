@@ -1,6 +1,7 @@
 import { coreCoin, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { amtExact, exactAtoms, exactDecimal, exactText, fixedExact, groupDigits, numShortExact } from "@blast/core/web/exact-amount.ts";
 import { signPct } from "@blast/core/web/format.ts";
+import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { RoutedReceipt } from "@blast/core/web/contracts/routed-trades.ts";
 import type { WalletTrades } from "@blast/core/web/contracts/wallet-trades.ts";
 import { rowFigure } from "./pnl-model.ts";
@@ -26,6 +27,11 @@ export type TradeRow = Readonly<{
 
 export const TRADE_VIEWS = [{ value: "all", label: "All" }, { value: "Bought", label: "Bought" }, { value: "Sold", label: "Sold" }] as const;
 export type TradeView = (typeof TRADE_VIEWS)[number]["value"];
+
+/** Coin icons the record already carries, so a trade's mark needs no read of its own. */
+export function assetIcons(pnl: Pick<SocialPnl, "assets"> | undefined): ReadonlyMap<string, string | null> {
+  return new Map(pnl?.assets.map(asset => [asset.coin_type, asset.icon_url]));
+}
 
 export function fillRow(fill: Fill, wallet: string, icon: string | null = null, route?: RoutedReceipt): TradeRow {
   return {

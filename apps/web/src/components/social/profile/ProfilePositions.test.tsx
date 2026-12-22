@@ -11,6 +11,8 @@ const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { NO_COST_BASIS } = await import("@blast/core/modules/social/contracts/portfolio.ts");
+const { PnlCardDialog } = await import("#web/components/blast-ui/blocks/profile/pnl-card-dialog.ts");
+const { pnlCardDescription, pnlCardSvg } = await import("#web/components/blast-ui/blocks/profile/pnl-card.ts");
 const { ProfilePositions } = await import("#web/app/(app)/(social)/crew/_profile/ProfilePositions.tsx");
 const { position } = await import("./use-marked-holdings.ts");
 
@@ -107,6 +109,20 @@ test("Closed waits for the record, and a record that failed or is incomplete nev
   assert.match(await closed({ status: "ready", value: { ...PROFILE_PNL, assets: [], wallet_sync: { ...PROFILE_PNL.wallet_sync, status: "syncing" } } as never }), /Syncing positions/);
   assert.match(await closed({ status: "ready", value: { ...PROFILE_PNL, assets: [], history_complete: false } }), /No closed positions found yet/);
   assert.match(await closed({ status: "ready", value: { ...PROFILE_PNL, assets: [], history_complete: true } }), /No closed positions</);
+});
+
+test("a card made from one wallet's positions says so in its picture and its words; the account's does not", async (t) => {
+  const card = async (wallet: boolean) => {
+    const words: string[] = [];
+    const container = await mount(<PnlCardDialog value={({ card }) => { words.push(pnlCardDescription(card), pnlCardSvg(card)); return null; }}>
+      <ProfilePositions callsign="kai" wallet={wallet} hidden={false} read={held([coin("KSTL", "200.00", { coin_type: KSTL.coin_type })], [KSTL])} />
+    </PnlCardDialog>, t);
+    await act(async () => container.querySelector<HTMLElement>('[aria-label="PnL card for KSTL"]')!.click());
+    assert.ok(words.length);
+    return words;
+  };
+  for (const text of await card(true)) assert.match(text, /Wallet · Since launch/);
+  for (const text of await card(false)) assert.doesNotMatch(text, /Wallet/);
 });
 
 test("a card needs an account to sign it and every figure of its own coin; another coin's gap does not hide it", async (t) => {
