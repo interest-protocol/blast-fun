@@ -1215,14 +1215,16 @@ Reserve the market and execution columns without a quote, account or action.
 
 [blocks/coin/CoinNameControl.tsx](blocks/coin/CoinNameControl.tsx) · examples [blocks/coin/CoinNameControl.example.tsx](blocks/coin/CoinNameControl.example.tsx) · `/dev/ui#blocks/coin/CoinNameControl`
 
-A coin's bought name beside its creator (`contracts/coin-names.ts`): the link, copied in one press.
+A coin's names beside its creator (`contracts/coin-names.ts`): the button that buys one (a coin can hold many), and the name that stands for the coin, its link copied in one press.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-name-control` | Coin without a name: Get a name | both |
 | `coin-name-control-open` | Get a name, open | both |
 | `coin-name-control-pending` | Reading the coin's name | both |
-| `coin-name-control-named` | Coin with a name: copy its link | both |
+| `coin-name-control-named` | Coin with a name: get another, or copy its link | both |
+| `coin-name-control-long` | Coin whose shortest name is the longest allowed | both |
+| `coin-name-control-closed` | Names closed: only the link | both |
 | `coin-name-demo-nogas` | NOGAS: try the whole purchase (nothing is paid) | both |
 
 ### CoinNameForm

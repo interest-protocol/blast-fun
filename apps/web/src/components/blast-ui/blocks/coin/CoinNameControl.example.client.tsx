@@ -4,8 +4,9 @@ import { useState } from "react";
 import { CoinNameControl } from "./CoinNameControl.tsx";
 import { CoinNameExample } from "./CoinNameForm.example.client.tsx";
 
-export function CoinNameControlExample({ named = false, opened = false, pending = false }: Readonly<{ named?: boolean; opened?: boolean; pending?: boolean }>) {
+export function CoinNameControlExample({ named, opened = false, pending = false, closed = false }: Readonly<{ named?: string; opened?: boolean; pending?: boolean; closed?: boolean }>) {
   const [open, setOpen] = useState(opened);
-  if (named) return <CoinNameControl name="x69" copyValue="https://blast.fun/coin/x69" />;
-  return <CoinNameControl open={open} onOpenChange={setOpen} pending={pending}>{open ? <CoinNameExample /> : null}</CoinNameControl>;
+  const live = named ? { name: named, url: `https://blast.fun/coin/${named}` } : null;
+  const sale = closed ? null : { open, onOpenChange: setOpen, pending, children: open ? <CoinNameExample /> : null };
+  return <CoinNameControl live={live} sale={sale} />;
 }

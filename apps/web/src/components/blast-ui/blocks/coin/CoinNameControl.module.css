@@ -1,0 +1,2 @@
+/* The name itself always shows: a header row that shortens its addresses hides their previews. A 20-letter name ends in an ellipsis; its tip has the full link. */
+.link { --address-preview: inline; min-inline-size: 0; max-inline-size: 9rem; }
