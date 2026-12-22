@@ -65,6 +65,9 @@ export function createReadCache<T>(ttlMs: number, maxEntries: number, now = Date
       entry.pending = false;
       return value;
     }, (error: unknown) => {
+      // A read can still take over this refresh as it fails. It fails once; the read after it loads again.
+      entry.pending = false;
+      entry.startedMs = Number.NEGATIVE_INFINITY;
       if (entries.get(key) === entry) entries.delete(key);
       throw error;
     });

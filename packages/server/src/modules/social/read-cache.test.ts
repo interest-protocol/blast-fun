@@ -79,6 +79,24 @@ test("concurrent misses load once, and past the TTL readers get the last good an
   assert.equal(calls, 4);
 });
 
+test("a read that takes over a refresh as it fails does not leave the key failing", async () => {
+  // Every step between the failure and the moment its handlers have run.
+  for (let steps = 0; steps < 10; steps += 1) {
+    let clock = 0;
+    let fail!: (error: Error) => void;
+    const cache = createReadCache<number>(10, 1, () => clock, { ms: 10, label: "test" });
+    await cache.read("coin", async () => 1);
+    clock = 15;
+    await cache.read("coin", () => new Promise((_, reject) => { fail = reject; }));
+    await Promise.resolve();
+    fail(new Error("late"));
+    for (let step = 0; step < steps; step += 1) await Promise.resolve();
+    clock = 25;
+    await cache.read("coin", async () => 2).catch(() => undefined);
+    assert.equal(await cache.read("coin", async () => 2), 2, `after ${steps} steps`);
+  }
+});
+
 test("a load slower than a second runs once for every process, and its answer expires ten seconds after the read began", async (t) => {
   let wall = 50_000;
   t.mock.method(Date, "now", () => wall);
