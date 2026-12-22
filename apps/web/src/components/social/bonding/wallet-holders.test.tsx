@@ -47,7 +47,8 @@ test("the dev's balance stays through a failed read until it is too old to show"
   await act(async () => { client.setQueryData(direct, { at: READ_AT + 1, balance: 30n }); });
   await act(async () => { await client.refetchQueries({ queryKey: direct }); });
   assert.equal(client.getQueryState(direct)?.status, "error");
-  assert.equal(container.textContent, "30");
+  // The query library hands its answer to React on a zero-delay timer, which a busy machine can run after `act`.
+  await waitFor(() => container.textContent === "30", "the node's answer on the row");
   t.mock.method(Date, "now", () => READ_AT + 121_000);
   await show(true);
   assert.equal(container.textContent, "none");
