@@ -5,7 +5,8 @@ import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts"
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { claimCount, ClaimsSection, ClaimsSummary, ClaimsTallyProvider } = await import("./ClaimsSection.tsx");
+const { ClaimsSection, ClaimsSummary, ClaimsTallyProvider } = await import("./ClaimsSection.tsx");
+const { claimCount } = await import("./claim-count.ts");
 
 afterEach(() => { document.body.innerHTML = ""; });
 
