@@ -216,7 +216,7 @@ function SaleCreator({ creator, coinHeader = false }: Readonly<{ creator: Social
   const name = account ? personName(account, "@") : undefined;
   return (
     <span className={coinHeader ? coinStyles.creator : cx("sale-creator")}>
-      <CopyAddress value={wallet} label={coinHeader ? "Dev" : "Created by"} copyLabel={`Copy ${coinHeader ? "dev" : "creator"} wallet address`} name={name} />
+      <CopyAddress inline={coinHeader} fullValueTip={coinHeader} value={wallet} label={coinHeader ? "Dev" : "Created by"} copyLabel={`Copy ${coinHeader ? "dev" : "creator"} wallet address`} name={name} />
       {account ? (
         <IconButtonLink
           aria-label={`View profile for ${name}`}
