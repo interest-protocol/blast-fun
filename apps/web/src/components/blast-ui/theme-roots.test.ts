@@ -124,6 +124,8 @@ test("in every palette the chosen option stands out from its track, and its word
 // The open portfolio button and the coin you are on write a gain or a loss on the toolbar's chosen fill.
 // The first light theme's Following filter was 1.01:1 apart on and off, because the palette never named the fill a button rests on.
 test("in every palette a chosen toolbar button stands out from a resting one, and a gain and a loss read on it", () => {
+  // Bitcoin once painted every chip on Home the same, chosen or not: a palette sets colours, never the look of a part.
+  assert.doesNotMatch(read("src/components/blast-ui/blast-ui.css"), /\.k-chip\b/);
   for (const [palette, values] of palettes()) {
     const chosen = colour(values, "--toolbar-selected");
     // A toolbar button rests on `--toolbar-well`; a filter such as Following rests on `--raised`.

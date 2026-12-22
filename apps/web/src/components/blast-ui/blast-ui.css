@@ -1664,14 +1664,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   & :is([data-header-sign-in], .tab-ln-c) {
     box-shadow: inset 0 0 0 1px var(--picker-accent);
   }
-
-  @media (min-width: 761px) {
-    & [data-desktop-home] .k-chip {
-      box-shadow: inset 0 0 0 1px var(--picker-accent);
-      background: var(--card);
-      color: var(--pink-text);
-    }
-  }
 }
 
 /* Shared Home glass. All three floating controls use the same material.

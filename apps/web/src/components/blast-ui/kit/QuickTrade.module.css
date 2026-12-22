@@ -161,8 +161,8 @@
   font-weight: 500;
 }
 [data-blast-ui] .actions.actions > :global(.k-btn) { border-radius: 62.4375rem; }
-/* A dark ring inside a white one, so the keyboard's place shows on any picture in any theme. */
-[data-blast-ui] .actions.actions > :is(:global(.k-qbuy.ct-bolt), :global(.k-btn)):focus-visible {
+/* A dark ring inside a white one, so the keyboard's place shows on any picture in any theme, also while pointed at or open. */
+[data-blast-ui] .pair.actions.actions > :is(:global(.k-qbuy.ct-bolt), :global(.k-btn)):focus-visible {
   outline: .125rem solid var(--on-art);
   outline-offset: .125rem;
   box-shadow: 0 0 0 .125rem var(--art-ground);
