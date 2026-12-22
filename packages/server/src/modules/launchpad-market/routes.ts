@@ -224,6 +224,8 @@ type Matched = Readonly<{
   path: () => string;
   /** The 200's `Cache-Control`, from its body. */
   cache: (body: unknown) => string;
+  /** Whether a 200's body is what was asked; one that is not is refused, never relayed. */
+  answers?: (body: unknown) => boolean;
   /** The hint's checkpoint (`at`) once `path` accepted it. */
   at?: () => number | undefined;
 }>;
@@ -352,6 +354,7 @@ function match(segments: readonly string[], params: URLSearchParams, checkpoints
       return matched.path();
     },
     cache: (body) => (reachedCheckpoint(body, at) ? matched.cache(body) : PRIVATE_NO_STORE),
+    answers: matched.answers,
     at: () => (Number.isFinite(at) ? at : undefined),
   };
 }
@@ -369,8 +372,16 @@ export function marketLinksPath(coinType: string, atMs?: number): string {
 function endOfDay(day: string): number {
   if (!z.iso.date().safeParse(day).success) throw new InvalidParameter("day must be a date (YYYY-MM-DD)");
   const end = Date.parse(day) + DAY_MS - 1;
-  if (end >= Date.now()) throw new InvalidParameter("day must be over");
+  if (end < 0 || end >= Date.now()) throw new InvalidParameter("day must be over");
   return end;
+}
+
+/** Whether a map is the one as of `atMs`. An engine from before past maps ignores the time, names no past and answers for now. */
+function mappedAt(body: unknown, atMs: number): boolean {
+  const map = body as { timestamp_ms?: unknown; coverage?: { past_from_ms?: unknown } } | null;
+  const from = map?.coverage?.past_from_ms;
+  const mapped = map?.timestamp_ms;
+  return typeof from === "number" && typeof mapped === "number" && from <= atMs && mapped <= atMs;
 }
 
 /** A coin's linked holders, now or as they were when `day` ended. */
@@ -383,12 +394,8 @@ function linksRoute(coinType: string, params: URLSearchParams): Matched {
       atMs = day === undefined ? undefined : endOfDay(day);
       return marketLinksPath(coinType, atMs);
     },
-    cache: (body) => {
-      if (atMs === undefined) return LINKS_CACHE_CONTROL;
-      // An engine from before past maps ignores the time and answers for now: never kept as that day.
-      const mapped = (body as { timestamp_ms?: unknown } | null)?.timestamp_ms;
-      return typeof mapped === "number" && mapped <= atMs ? PAST_LINKS_CACHE_CONTROL : PRIVATE_NO_STORE;
-    },
+    cache: () => (atMs === undefined ? LINKS_CACHE_CONTROL : PAST_LINKS_CACHE_CONTROL),
+    answers: (body) => atMs === undefined || mappedAt(body, atMs),
   };
 }
 
@@ -529,7 +536,7 @@ const MARKET_READ_SAMPLE_RATE = 0.1;
 export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">) {
   const timeoutMs = dependencies.timeoutMs ?? 3_000;
 
-  return async function relay(route: MarketRouteName, path: string, cache: (body: unknown) => string, at?: number): Promise<Response> {
+  return async function relay(path: string, { route, cache, answers, at }: Matched): Promise<Response> {
     let upstream: MarketUpstream;
     try {
       upstream = dependencies.upstream();
@@ -549,7 +556,7 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
         signal: AbortSignal.timeout(timeoutMs),
       };
       ({ status, text } = await visibleMarketPage(route, input, async (url) => {
-        if (upstream.readText) return upstream.readText(url, init, at);
+        if (upstream.readText) return upstream.readText(url, init, at?.());
         const response = await upstream.fetch(url, init);
         const bounded = await readBoundedText(response, MARKET_BODY_LIMIT_BYTES);
         if (bounded === null) throw new RangeError("Market body exceeds the read limit");
@@ -576,6 +583,10 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
       return refusal(502, "bad_gateway", "Market data could not be read.");
     }
     if (status >= 400) return upstreamFailure(status);
+    if (answers && !answers(body)) {
+      metric(route, "not_answered");
+      return refusal(503, "unavailable", "This is not available yet.", { "Retry-After": String(UNAVAILABLE_RETRY_AFTER_SECONDS) });
+    }
     if (route === "status" && body !== null && typeof body === "object" && !Array.isArray(body)) {
       // The published status is the writer's fields only. Review L13:
       // `engine_id` names the engine's host (its default is the hostname); no
@@ -642,7 +653,7 @@ export function createMarketRead(dependencies: Pick<MarketRoutesDependencies, "u
     } catch (error) {
       return marketParameterFailure(error);
     }
-    return relay(matched.route, path, matched.cache, matched.at?.());
+    return relay(path, matched);
   };
 }
 

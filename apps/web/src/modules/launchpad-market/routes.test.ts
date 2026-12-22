@@ -288,19 +288,24 @@ test("a candle page that ends at or before blast-infra's committed checkpoint is
   );
 });
 
-test("linked holders of a past day are read at that day's last millisecond and kept only when the answer is from then", async () => {
+test("linked holders of a past day are read at that day's last millisecond, and an answer that is not from then is refused", async () => {
   const lastMs = Date.UTC(2026, 10, 11) - 1;
-  for (const [mapped, cache] of [[lastMs, PAST_LINKS_CACHE_CONTROL], [lastMs - 250, PAST_LINKS_CACHE_CONTROL], [lastMs + 1, PRIVATE], [undefined, PRIVATE]] as const) {
-    const blast = infra(() => ({ status: 200, body: JSON.stringify({ timestamp_ms: mapped }) }));
+  const from = lastMs - 5_000;
+  // An engine from before past maps names no past, and one a little behind may still be on that day.
+  for (const [mapped, past, status] of [[lastMs, from, 200], [lastMs - 250, from, 200], [lastMs - 250, undefined, 503], [lastMs - 250, null, 503], [lastMs + 1, from, 503], [undefined, from, 503]] as const) {
+    const blast = infra(() => ({ status: 200, body: JSON.stringify({ timestamp_ms: mapped, coverage: { past_from_ms: past } }) }));
     const response = await testMarketRoutes(INFRA, { fetch: blast.fetcher }).handle(get(`/coins/${COIN}/links?day=2026-11-10`), testClient());
-    assert.equal(response.headers.get("Cache-Control"), cache, `mapped at ${mapped}`);
+    assert.equal(response.status, status, `mapped at ${mapped}, past from ${past}`);
+    assert.equal(response.headers.get("Cache-Control"), status === 200 ? PAST_LINKS_CACHE_CONTROL : PRIVATE);
+    if (status !== 200) assert.equal((await response.text()).includes("timestamp_ms"), false, "the live map is not relayed");
     assert.deepEqual(blast.seen.map((seen) => seen.path), [`/v1/coins/${COIN}/links?at_ms=${lastMs}`]);
   }
-  const today = new Date().toISOString().slice(0, 10);
-  const blast = infra();
-  const refused = await testMarketRoutes(INFRA, { fetch: blast.fetcher }).handle(get(`/coins/${COIN}/links?day=${today}`), testClient());
-  assert.equal(refused.status, 400, "today is not over");
-  assert.deepEqual(blast.seen, []);
+  for (const day of [new Date().toISOString().slice(0, 10), "1969-12-31"]) {
+    const blast = infra();
+    const refused = await testMarketRoutes(INFRA, { fetch: blast.fetcher }).handle(get(`/coins/${COIN}/links?day=${day}`), testClient());
+    assert.equal(refused.status, 400, `${day} is not a past day`);
+    assert.deepEqual(blast.seen, []);
+  }
 });
 
 test("a hinted read (at) relays the route's own read without at; its 200 is public only when the body reaches at", async () => {

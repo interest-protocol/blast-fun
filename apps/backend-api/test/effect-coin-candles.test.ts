@@ -12,6 +12,7 @@ import {
   createMarketRoutes,
   LINKS_CACHE_CONTROL,
   MARKET_CACHE_CONTROL,
+  PAST_LINKS_CACHE_CONTROL,
   type MarketUpstream,
   SETTLED_CANDLES_CACHE_CONTROL,
 } from "@blast/server/modules/launchpad-market/routes.ts";
@@ -256,11 +257,10 @@ const MARKET_READS = [
     LINKS_CACHE_CONTROL,
   ],
   [
-    // This engine's answer names no time, so nothing says it is that day's.
     `coins/${encodeURIComponent(COIN)}/links?day=2026-11-10`,
     `coins/${COIN}/links?at_ms=1794355199999`,
     "launchpad_market_links",
-    "private, no-store",
+    PAST_LINKS_CACHE_CONTROL,
   ],
   [
     `coins/${encodeURIComponent(COIN)}/distributions?at=100`,
@@ -363,13 +363,17 @@ const MARKET_READS = [
 
 for (const [path, upstreamPath, bucket, cache] of MARKET_READS) {
   const label = path.replace(/=[^&]+/g, "=fixture");
+  // A past day is relayed only when the answer says it is from then.
+  const body = path.includes("links?day=")
+    ? JSON.stringify({ timestamp_ms: 1794355199000, coverage: { past_from_ms: 0 } })
+    : CANDLE_BODY;
   test(`Effect relays the admitted market read ${label}`, async () => {
     const runtime = createEffectHttp({
       upstream: () => ({
         origin: "https://infra.test",
         async fetch(input) {
           assert.equal(String(input), `https://infra.test/v1/${upstreamPath}`);
-          return new Response(CANDLE_BODY);
+          return new Response(body);
         },
       }),
     });
@@ -391,7 +395,7 @@ for (const [path, upstreamPath, bucket, cache] of MARKET_READS) {
       assert.equal(answer.status, 200);
       assert.equal(answer.headers.get("content-type"), "application/json");
       assert.equal(answer.headers.get("cache-control"), cache);
-      assert.equal(await answer.text(), CANDLE_BODY);
+      assert.equal(await answer.text(), body);
     } finally {
       await runtime.dispose();
     }
