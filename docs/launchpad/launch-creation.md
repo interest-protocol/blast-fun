@@ -50,7 +50,8 @@ closed, a draft whose coin is already published reads as Bluefin, at the same
 pool fee where Bluefin has it, and its next `create_launch` replaces any Cetus
 bytes the wallet has not landed (recorded as superseded, reason `expired`). A
 draft its creator can still edit keeps Cetus, with an issue to fix. A failed
-read moves nothing.
+read moves nothing, and neither does one quote Cetus stops taking while it is
+open: that may be undone, and the old bytes could then still land.
 
 Blast wallets use the existing creation sponsor with intent `create`. The
 creator recipient is the account commitment. Wallet signatures and actual

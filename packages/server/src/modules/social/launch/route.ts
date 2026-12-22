@@ -261,18 +261,33 @@ function storedDraftOf(row: LaunchDraftRow, rules: LaunchRules): LaunchDraft {
 }
 
 /**
- * A coin already published with Cetus chosen moves to Bluefin while Cetus
- * takes no launch in its quote: its creator cannot edit the draft any more,
- * and the coin itself names no venue. It keeps its pool fee where Bluefin has
- * it, else takes the highest (as the page does for an editable draft). Tiers
- * that could not be read (`null`) move nothing.
+ * A coin already published with Cetus chosen moves to Bluefin while Cetus is
+ * closed: its creator cannot edit the draft any more, and the coin itself
+ * names no venue. It keeps its pool fee where Bluefin has it, else takes the
+ * highest (as the page does for an editable draft).
+ *
+ * Closed means no quote is listed at all, as `readCetusTiers` answers for an
+ * adapter older than Cetus requires. Bytes built on that adapter abort for
+ * good, which is what lets `savedPlan` and `creationSpent` drop them. A quote
+ * Cetus alone does not take keeps an empty list and may return, so it moves
+ * nothing, and neither do tiers that could not be read (`null`).
  */
 function launchableVenue(draft: LaunchDraft, rules: LaunchRules): LaunchDraft {
-  if (draft.venue !== "cetus" || rules.cetus_tiers === null || launchVenueTiers(rules, "cetus", draft.quote_type).length > 0) return draft;
+  if (draft.venue !== "cetus" || rules.cetus_tiers === null || Object.keys(rules.cetus_tiers).length > 0) return draft;
   const fees = launchVenueTiers(rules, "bluefin", draft.quote_type).map(([, fee]) => fee);
   const highest = fees.at(-1);
   if (highest === undefined) return draft;
   return { ...draft, venue: "bluefin", pool_fee: fees.includes(draft.pool_fee) ? draft.pool_fee : highest };
+}
+
+/** Whether the draft reads on another venue than the one it was stored with. */
+function hasLeftVenue(row: LaunchDraftRow, rules: LaunchRules): boolean {
+  return storedDraftOf(row, rules).venue !== parsedBodyOf(row.body, rules).venue;
+}
+
+/** Whether `draft` is the one this row holds, `change` aside. A page opened before its venue closed still sends the venue it was stored with. */
+function sameStoredDraft(row: LaunchDraftRow, rules: LaunchRules, draft: LaunchDraft, change: Partial<LaunchDraft> = {}): boolean {
+  return [storedDraftOf(row, rules), parsedBodyOf(row.body, rules)].some((held) => sameLaunchDraft({ ...held, ...change }, draft));
 }
 
 function parsedBodyOf(value: unknown, rules: LaunchRules): LaunchDraft {
@@ -720,11 +735,11 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     const current = storedDraftOf(stored, rulesNow);
     if (!stored.publication || stored.publishedLaunchId !== null) return null;
     if (stored.version !== version || draft.first_buy === current.first_buy) return null;
-    if (!sameLaunchDraft({ ...current, first_buy: draft.first_buy }, draft)) return null;
+    if (!sameStoredDraft(stored, rulesNow, draft, { first_buy: draft.first_buy })) return null;
     // An amount the rules refuse is stored and answered with its issue, the
     // way every other save is; publishing is what refuses to build on it.
     const creation = stored.publication.steps.create_launch ?? null;
-    const status = creation ? await creationSpent(context, stored, creation) : null;
+    const status = creation ? await creationSpent(context, stored, creation, hasLeftVenue(stored, rulesNow)) : null;
     if (creation && !status) return null;
     const changed = await context.transaction(
       (social) => changeLaunchFirstBuy(social, context.account!.account_id, stored.draftId, version, draft.first_buy, creation, stored.creationStamp,
@@ -741,7 +756,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, stored) } });
     }
     // Equal text alone cannot confirm a reset receipt or an image change.
-    if (ordinarySave && sameLaunchDraft(storedDraftOf(stored, await rules()), draft)) return respond(context, stored);
+    if (ordinarySave && sameStoredDraft(stored, await rules(), draft)) return respond(context, stored);
     if (stored.coinType !== null || stored.publication !== null) {
       const rescued = ordinarySave ? await changedFirstBuy(context, stored, version, draft) : null;
       if (rescued) return rescued;
@@ -766,16 +781,17 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    *
    * A draft with an X fee assignment or post-quantum publication needs the
    * creation digest for on-chain verification. Keep it until the node proves
-   * the transaction cannot succeed.
+   * the transaction cannot succeed, or its venue has closed (`venueLeft`,
+   * `launchableVenue`), where it can only abort.
    *
    * Answers how the spent plan stands, for its superseded record: `failed`
    * cannot land, `pending` (a wallet-fee plan) still may. Null when it is not
    * spent and must stay.
    */
-  async function creationSpent(context: Context, stored: LaunchDraftRow, creation: LaunchStepPlan): Promise<"failed" | "pending" | null> {
+  async function creationSpent(context: Context, stored: LaunchDraftRow, creation: LaunchStepPlan, venueLeft: boolean): Promise<"failed" | "pending" | null> {
     const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
     const publication = stored.publication!;
-    const needsDigest = stored.creatorX !== null || publication.postQuantum !== undefined;
+    const needsDigest = !venueLeft && (stored.creatorX !== null || publication.postQuantum !== undefined);
     const status = await dependencies.publicationStatus(creation, publication.creator, accountKey, !needsDigest);
     if (status === "failed") return "failed";
     return !needsDigest && status === "pending" && publication.fee === "wallet" ? "pending" : null;
@@ -1119,9 +1135,9 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     const routing = await launchRouting(context, input.quotes, input.row, input.creator, input.draft, input.rules, input.fee);
     const buildRouting = input.step === "create_launch" ? routing : null;
     const field = buildRouting && (buildRouting.firstBuy ? "first_buy_quote_id" : "fee_quote_id");
-    const venueLeft = input.step === "create_launch" && input.draft.venue !== parsedBodyOf(input.row.body, input.rules).venue;
+    const venueLeft = input.step === "create_launch" && hasLeftVenue(input.row, input.rules);
     const retained = await savedPlan(context, input.row, input.creator, input.step, field, venueLeft);
-    return { routing, buildRouting, retained, venueLeft };
+    return { routing, buildRouting, field, retained, venueLeft };
   }
 
   /**
@@ -1503,7 +1519,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const fingerprint = deploymentFingerprint(deployment);
         const fee = row.publication?.creator === creator ? row.publication.fee : requestedFee;
         const issues = launchIssues(draft, { rules: current, logoUrl: row.logoUrl });
-        const { routing, buildRouting, retained, venueLeft } = await stepRouting(context, { row, creator, step, fee, draft, rules: current, quotes, issueCount: issues.length });
+        const { routing, buildRouting, field, retained, venueLeft } = await stepRouting(context, { row, creator, step, fee, draft, rules: current, quotes, issueCount: issues.length });
         const reusable = reusablePlan(retained, deployment, fingerprint);
         if (reusable) return context.json(reusable);
         if (issues.length > 0) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: issues.length } });
@@ -1529,6 +1545,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         if (persisted.plan.deployment_fingerprint !== fingerprint) {
           throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["launchpad_not_deployed"] } });
         }
+        // Another tab's creation, built without quotes, was stored first: it spends other coins than this request asked for.
+        if (field && persisted.routeExpiresAtMs === undefined) throw new SocialRouteError("invalid_request", { extra: { field, reason: "plan_already_built" } });
         return context.json(persisted.plan);
       }),
     }),
