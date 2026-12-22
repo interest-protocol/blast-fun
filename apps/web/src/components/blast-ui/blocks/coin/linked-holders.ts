@@ -6,6 +6,7 @@ import { atomsValue, countWords, NO_VALUE, shortQty } from "@blast/core/web/form
 import { shareText } from "../home/coin-stats.ts";
 import { FEW_HOLDERS, type CoinRiskFact } from "./coin-risk-card.ts";
 import { share } from "./distribution-model.ts";
+import type { MapDays } from "./map-days.ts";
 import type { SupplyPart } from "./SupplySplit.tsx";
 import { bundles, burnAddress } from "./wallet-connections.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
@@ -32,6 +33,8 @@ export type LinksRead = Readonly<{
   names?: ReadonlyMap<string, string>;
   /** The coin's creator, tagged DEV on the map; null when unknown. */
   dev?: string | null;
+  /** The past days the map can show; absent for a coin with none. */
+  days?: MapDays;
 }>;
 
 export type LinkedUnits = Readonly<{ mainnet?: boolean; symbol: string; decimals: number | null; iconUrl?: string | null; circulating?: bigint | string }>;

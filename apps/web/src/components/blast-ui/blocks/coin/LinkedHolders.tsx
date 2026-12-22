@@ -11,6 +11,8 @@ import { zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import Link from "next/link";
 import { SUI } from "./wallet-activity.ts";
 import { DEFAULT_LAYERS, WALLET_LAYERS, arrival, firstFunds, keyWallets, flowOrder, flowKey, ownTrail, mapTransfers, ownHoldings, sharedWallet, transfer, withFunding, type Layers, type Flow, type Trail } from "./wallet-layers.ts";
+import { dayLabel, dayNumber, type MapDays } from "./map-days.ts";
+import { MapDay } from "./MapDay.tsx";
 import { FilterNote, MapTools } from "./MapTools.tsx";
 import {
   coinInfo, connectedWallets, keepFlows, least, linkKey, narrowed, NO_FILTER, shownLinks, unsized, WHOLE_MAP, type MapFilter, type MapTarget, type MapView, type ShownLinks,
@@ -1035,7 +1037,7 @@ function Updated({ at }: Readonly<{ at: number }>) {
 // A module constant: the React Compiler does not take bigint literals inside components.
 const NO_AMOUNT = 0n;
 
-type View = Readonly<{ shown: CoinLinks; fresh: Fresh; placed: Placed }>;
+type View = Readonly<{ shown: CoinLinks; past: boolean; fresh: Fresh; placed: Placed }>;
 
 const positionsOf = (placed: Placed): Positions =>
   new Map(placed.nodes.map((node) => [node.address, { x: node.x ?? 0, y: node.y ?? 0, group: node.group }]));
@@ -1044,21 +1046,23 @@ const positionsOf = (placed: Placed): Positions =>
  * Each answer laid out once, from where the last one left every wallet. A refresh that lands while
  * the pointer rests on the map waits until it leaves, so nothing moves under the cursor.
  */
-function useLinkedView(links: CoinLinks): Readonly<{ view: View; onBusy: (busy: boolean) => void }> {
-  const [view, setView] = useState<View>(() => ({ shown: links, fresh: NOTHING_FRESH, placed: layout(links, new Map()) }));
+function useLinkedView(links: CoinLinks, past: boolean): Readonly<{ view: View; onBusy: (busy: boolean) => void }> {
+  const [view, setView] = useState<View>(() => ({ shown: links, past, fresh: NOTHING_FRESH, placed: layout(links, new Map()) }));
   const latest = useRef(view);
   // Refreshes wait while the pointer rests on the map or holds it; the latest one shows once it lets go.
   const [busy, setBusy] = useState(false);
   const show = useEffectEvent((next: CoinLinks) => {
     const before = latest.current;
     if (before.shown === next) return;
-    const after: View = { shown: next, fresh: freshBetween(before.shown, next), placed: layout(next, positionsOf(before.placed)) };
+    // The reader moved the map to another day: every size can differ, so it is laid out afresh, and nothing in it is news.
+    const moved = past || before.past;
+    if (busy && !moved) return;
+    const after: View = moved ? { shown: next, past, fresh: NOTHING_FRESH, placed: layout(next, new Map()) }
+      : { shown: next, past, fresh: freshBetween(before.shown, next), placed: layout(next, positionsOf(before.placed)) };
     latest.current = after;
     setView(after);
   });
-  useEffect(() => {
-    if (!busy) show(links);
-  }, [links, busy]);
+  useEffect(() => show(links), [links, busy]);
   // A refresh's news plays once; cleared after, so a remount does not replay it.
   const { fresh } = view;
   useEffect(() => {
@@ -1075,11 +1079,14 @@ function useLinkedView(links: CoinLinks): Readonly<{ view: View; onBusy: (busy: 
 
 /** First read: what the largest group holds and has sold. The bar under them is the whole supply in the map's
  * colours, and its key is the map's legend, so the figures and the picture explain each other. */
-function Headline({ links, units, series, updatedAt, children }: Readonly<{
+function Headline({ links, units, series, updatedAt, today, children }: Readonly<{
   links: CoinLinks; units: LinkedUnits; series: ReadonlyMap<number, string>; updatedAt: number | null; children?: ReactNode;
+  /** Set while a past day shows: the day it is now. */
+  today: number | null;
 }>) {
   // The age of what is shown: a late indexer or a cached answer is older than this browser's read.
-  const updated = updatedAt === null ? null : <Updated at={Math.min(updatedAt, links.timestampMs)} />;
+  const updated = today !== null ? <span className={styles.updated}>As of {dayLabel(dayNumber(links.timestampMs), today)}</span>
+    : updatedAt === null ? null : <Updated at={Math.min(updatedAt, links.timestampMs)} />;
   if (children) return <div className={styles.head} data-open="">{children}{updated}</div>;
   const figures = headlineFigures(links, units);
   const split = supplySplit(links, series);
@@ -1224,7 +1231,9 @@ function useLinkedSelection(shown: CoinLinks, side: RefObject<HTMLDivElement | n
     flushSync(() => setSelection(null));
     side.current?.scrollTo({ top: listScroll.current, behavior: "instant" });
   };
-  return { ...open, gone, list, setList, allTies, setAllTies, allHolders, setAllHolders, returnTo, returnTie, focusBack, choose, back };
+  /** Open on another day, but not on this one: it comes back with a day that has it. */
+  const away = selection !== null && !open.openCluster && !open.openMedium && !open.openWallet;
+  return { ...open, gone, away, list, setList, allTies, setAllTies, allHolders, setAllHolders, returnTo, returnTie, focusBack, choose, back };
 }
 
 /** What a shared link opens again: the wallet when it is on the map, else the group or tie around it. */
@@ -1234,8 +1243,24 @@ function shareTarget(links: CoinLinks, group: HolderCluster | MediumGroup | null
   return "relation" in group ? { kind: "tie", key: mediumKey(group) } : { kind: "group", address: group.members[0]! };
 }
 
+/** Why the map shows instead of what the reader asked for. */
+function MapNotice({ gone, away, count }: Readonly<{ gone: boolean; away: boolean; count: number }>) {
+  if (!gone && !away) return null;
+  return <p role="status" className={styles.note}>{away ? "What you opened isn’t on this day’s map." : `That link is no longer among the top ${count} holders.`}</p>;
+}
+
+/** The map's date slider. It sits in either view, so the keyboard keeps its place when a day swaps one for the other. */
+function useCalendar(days: MapDays | undefined, past: boolean) {
+  const [focused, onFocused] = useState(false);
+  if (!days) return { frame: { className: styles.frame }, calendar: null, today: null };
+  return {
+    frame: { className: styles.frame, "data-days": "", "aria-busy": days.pending },
+    calendar: <MapDay {...days} focused={focused} onFocused={onFocused} />, today: past ? days.last + 1 : null,
+  };
+}
+
 /** The whole view: headline, map and groups. */
-export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES, dev = null, initial = WHOLE_MAP, onShown }: Readonly<{
+export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES, dev = null, initial = WHOLE_MAP, onShown, days }: Readonly<{
   links: CoinLinks; units: LinkedUnits; updatedAt?: number | null;
   /** SuiNS names the screen resolved for linked wallets and the dev; others show a short address. */
   names?: ReadonlyMap<string, string>;
@@ -1245,15 +1270,18 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
   initial?: MapView;
   /** What the reader opened or filtered, for a page that keeps it in its address. */
   onShown?: (view: MapView) => void;
+  /** The past days the map can show. `links` is one of them when it is `days.links`. */
+  days?: MapDays;
 }>) {
   const displayed = useMemo(() => withMapSupply(links, units.circulating), [links, units.circulating]);
-  const { view: { shown, fresh, placed }, onBusy } = useLinkedView(displayed);
+  const { view: { shown, past, fresh, placed }, onBusy } = useLinkedView(displayed, links === days?.links);
+  const { frame, calendar, today } = useCalendar(days, past);
   const series = useMemo(() => seriesByCluster(shown), [shown]);
   const transform = useRef<ZoomTransform>(zoomIdentity);
   const side = useRef<HTMLDivElement>(null);
   const mapColumn = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState(initial.filter);
-  const { openCluster, openMedium, openWallet, service, gone, list, setList, allTies, setAllTies, allHolders, setAllHolders, returnTo, returnTie,
+  const { openCluster, openMedium, openWallet, service, gone, away, list, setList, allTies, setAllTies, allHolders, setAllHolders, returnTo, returnTie,
     focusBack, choose, back } = useLinkedSelection(shown, side, mapColumn, initial.target);
   const place = useRef<MapView>({ target: gone ? WHOLE_MAP.target : initial.target, filter: initial.filter });
   const show = (change: Partial<MapView>) => {
@@ -1278,25 +1306,26 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
 
   const group = openCluster ?? openMedium;
   const settings = useLayers(shown, group, service ? null : openWallet);
-  const tools = { links: shown, units, names, dev, filter, onFilter, onFind: (address: string) => open({ kind: "wallet", address }) };
-  if (settings.expanded) return <ReadTime value={updatedAt}><div className={styles.frame}>
-    <TrailView key={settings.scope} tools={tools} links={shown} units={units} names={names} dev={dev} group={group}
+  const tools = { links: shown, units, names, dev, filter, onFilter, past, onFind: (address: string) => open({ kind: "wallet", address }) };
+  if (settings.expanded) return <ReadTime value={updatedAt}><div {...frame}>
+    <TrailView key={settings.scope} tools={tools} calendar={calendar} links={shown} units={units} names={names} dev={dev} group={group}
       back={close} focusBack={focusBack} onCenter={center => show({ target: shareTarget(shown, group, center) })} color={openCluster ? series.get(openCluster.id) : undefined}
       {...settings} mapColumn={mapColumn} side={side} />
   </div></ReadTime>;
 
-  return <ReadTime value={updatedAt}><div className={styles.frame}><div className={styles.view}>
-    <Headline links={shown} units={units} series={series} updatedAt={updatedAt}>
+  return <ReadTime value={updatedAt}><div {...frame}><div className={styles.view}>
+    <Headline links={shown} units={units} series={series} updatedAt={updatedAt} today={today}>
       {service ? <BackButton label="Map" focus={focusBack} onBack={close} /> : null}
     </Headline>
     <div ref={mapColumn} className={styles.mapColumn}>
       <MapTools {...tools} rows={rows} target={shareTarget(shown, null, service?.address)} />
       <BubbleMap transform={transform} links={shown} units={units} placed={placed} series={series} names={names} dev={dev} fresh={fresh} onBusy={onBusy}
         listed={listed} filter={filter} selected={service?.address ?? null} onSelect={open} />
+      {calendar}
       <Omitted count={shown.linksOmitted} one="link" many="links" />
     </div>
     <div ref={side} className={styles.side} data-empty={shown.holders.length ? undefined : ""}>
-      {gone && <p role="status" className={styles.note}>That link is no longer among the top {shown.holders.length} holders.</p>}
+      <MapNotice gone={gone} away={past && away} count={shown.holders.length} />
       {service ? <ServiceDetail links={shown} holder={service} units={units} names={names} dev={dev} />
         : <SidePanel links={shown} units={units} listed={listed} filter={filter} onFilter={onFilter} list={list} onList={setList} allHolders={allHolders} onAllHolders={() => setAllHolders(true)}
           series={series} names={names} dev={dev} fresh={fresh} returnTo={returnTo} returnTie={returnTie}
@@ -1335,6 +1364,8 @@ type TrailProps = Omit<GroupProps, "member" | "onMember"> & Readonly<{
   onCenter: (center?: string) => void;
   mapColumn: RefObject<HTMLDivElement | null>; side: RefObject<HTMLDivElement | null>;
   tools: Omit<ComponentProps<typeof MapTools>, "rows" | "target" | "wallet">;
+  /** The map's date slider, for a coin with past days. */
+  calendar: ReactNode;
 }>;
 
 function useTrailHistory({ wallet, side, mapColumn, onCenter }: Pick<TrailProps, "wallet" | "side" | "mapColumn" | "onCenter">) {
@@ -1466,6 +1497,7 @@ function TrailView(props: TrailProps) {
           : <LayerControls layers={active} change={next => { pick(undefined); change(next); }} />}
         <WalletTiers key={String(center) + all} group={center ? undefined : ownGroup(group)} series={props.color} previous={previous} view={shown} roles={roles} selected={member} select={focus} amount={row => arrowAmount(row, units, links)} size={balance => heldText(balance, links, units)} />
       </div>
+      {props.calendar}
     </div>
     <div ref={side} className={styles.side} data-trail="">
       <WalletRoles value={roles}><TrailDetail key={String(center) + all} totals={view} initialRows={initialRows} layers={active} links={links} units={units} names={names} dev={dev} member={member} onMember={pick}

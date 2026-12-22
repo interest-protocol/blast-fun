@@ -4,6 +4,10 @@
 /* Side by side only when the box holding the view is wide enough (a dialog, a narrow tab column). */
 .frame { container-type: inline-size; }
 
+/* Another day is on its way: what still shows is the last one. */
+.head, .trailHead, .well, .diagram, .side { transition: opacity var(--t2) var(--ease-std); }
+.frame[aria-busy="true"] :is(.head, .trailHead, .well, .diagram, .side) { opacity: .5; }
+
 .view {
   display: grid;
   gap: .75rem 1rem;
@@ -16,6 +20,10 @@
 /* 1st read: the largest group's share in its own colour, then how much of it was sold.
    The bar and its key are the map's legend. */
 .head { min-block-size: 7.5rem; }
+/* Narrow, the key takes two lines or three by the day: three are kept, so the slider under the map stays under the finger. */
+@container (width < 47.5rem) {
+  .frame[data-days] .head { min-block-size: 10.375rem; }
+}
 .trailHead { min-block-size: 5rem; align-content: center; }
 .head {
   display: grid;
@@ -585,6 +593,8 @@
   min-block-size: 2.75rem;
 }
 .mapNav > :first-child { flex: 1 1 8rem; }
+/* Group activity is about now. It keeps its place while a past day shows. */
+.mapNav[data-past] > :nth-child(2) { visibility: hidden; }
 .holdersBody { margin-block-start: .5rem; }
 
 .mapColumn {
