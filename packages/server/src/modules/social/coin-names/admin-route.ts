@@ -117,7 +117,7 @@ async function act(request: Request, pool: Pool): Promise<Response> {
     recordMetric("admin.coin_name", { action: "refunded", operator: "admin-console", order: refunded.order_id, name: refunded.name, coin: refunded.coin_key, note: body.note });
     return publicJson({ refunded }, { headers: HEADERS });
   }
-  // Stored under the key the coin page reads, so the page shows the name and cannot sell a second one.
+  // Stored under the key the coin page reads, so the page shows the name.
   const coin = await coinNameCoin(body.coin_key, now.getTime());
   if (coin === null) return invalid("Blast doesn't know that coin. Paste its coin type, or a presale's ID.");
   const grant = await withTransaction(pool, async (transaction) => {
@@ -129,8 +129,7 @@ async function act(request: Request, pool: Pool): Promise<Response> {
   }, { label: "admin.coin_name_assign" });
   if (grant.status === "refused") {
     return publicJson({ error: {
-      code: grant.reason === "name_taken" ? "COIN_NAME_TAKEN" : "COIN_ALREADY_NAMED",
-      message: grant.reason === "name_taken" ? "Another coin has that name. Remove it first." : "This coin already has a name. Remove it first.",
+      code: "COIN_NAME_TAKEN", message: "That name is taken. Remove it first.",
     } }, { status: 409, headers: HEADERS });
   }
   recordMetric("admin.coin_name", { action: "assign", operator: "admin-console", order: grant.order.order_id, name: grant.order.name, coin: grant.order.coin_key, days: body.days, note: body.note });

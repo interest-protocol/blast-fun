@@ -55,7 +55,7 @@ export async function sharedCoinName(key: Key, share?: ReturnType<typeof publicR
 }
 
 /**
- * Public: which coin a name points at, or which name a coin has. It never reads
+ * Public: which coin a name points at, or the name that stands for a coin. It never reads
  * the caller, so a 200 is shared at the edge like any public social read.
  * A `/coin/<name>` link costs one cached read while rendering; a coin page
  * reads its own name once from the browser, shared at the edge.

@@ -12,7 +12,10 @@ on the [docs site](https://docs.blast.fun/launchpad/coin-names/).
 
 ## Rules
 
-- First paid wins. A coin can have one name and a name can point to one coin.
+- First paid wins. A name opens one coin. A coin can hold many names (Jose,
+  2026-12-22): `x69`, `x69army` and `x69grind` can all open X69, each bought on
+  its own for its own year. Anyone can buy one for any coin, not only its
+  creator. The coin page shows the shortest name, then the oldest.
   The name is held for the buyer while they sign (two minutes, extended to the
   payment's own window).
 - Lowercase letters and digits, 1 to 20 characters, never starting with `0x`.
@@ -36,7 +39,7 @@ on the [docs site](https://docs.blast.fun/launchpad/coin-names/).
   no route refunds money.
 - An operator can grant a name without payment (`action: "assign"`: name, coin,
   owner wallet, days and a note). The grant skips the price and the ticker rule
-  but not one-name-per-coin and one-coin-per-name. The row is `paid` with a zero
+  but not one-coin-per-name. The row is `paid` with a zero
   price, no digest and `assigned_by` set to the note. The admin website's
   **Coin names** page (admin-acl) has both actions.
 
