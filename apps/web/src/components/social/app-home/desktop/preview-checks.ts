@@ -79,19 +79,17 @@ function drawnDev(health: TraderHealth | undefined): CoinStat | undefined {
   return devCheck(health);
 }
 
-/** Ours: two counts of one wallet can differ by a small trade between them. */
-const SAME_WALLET_BPS = 10;
-
 /**
  * Whom Largest holder leaves out. Home names the launcher, and the Dev row grades today's dev: they are one wallet
- * while the launcher's listed share is that read's Dev figure. A launcher that passed the coin on holds it like
- * anyone else, so it stays in, as on the coin page.
+ * while the launcher's listed share is no more than that read's Dev figure. When they are two wallets after all, the
+ * dev is listed too, with at least as much, so Largest never reads lower. A launcher that passed the coin on and
+ * holds more than the dev stays in, as on the coin page.
  */
 function devOf(read: Pick<Detail, "top_holders" | "trader_stats">, launcher: CheckDev | undefined): CheckDev | undefined {
   const held = read.top_holders.holders.find((holder) => isDev(holder, launcher))?.share_bps;
   if (held == null) return launcher;
   const dev = read.trader_stats?.dev?.bps;
-  return dev != null && Math.abs(held - dev) <= SAME_WALLET_BPS ? launcher : undefined;
+  return dev != null && held <= dev ? launcher : undefined;
 }
 
 /** The pool's dollars from whichever read saw the pool last, the row or the coin's own read of the same pool. */

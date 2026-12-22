@@ -1308,13 +1308,16 @@ test("Home uses the coin page bands and never grades the Dev sold sort value as 
   // Largest holder leaves the launcher out only while it is the dev the Dev row grades.
   const launcher = `0x${"a1".repeat(32)}`;
   const creator = { address: launcher, callsign: null, x_handle: null, avatar_url: null, x_followers: null, launches: 0, graduated: 0 };
-  const launched = (devBps: number | null) => ({
+  const launched = (devBps: number | null, held = [1_300, 100]) => ({
     ...led(100), creator, trader_stats: { ...stats(830), dev: devBps === null ? null : { bps: devBps, sold: false } },
-    top_holders: { share_bps: null, holders: [1_300, 100].map((share_bps, index) => ({ ...fixtureMarket(1).top_holders.holders[0]!, share_bps, actor: { type: "address" as const, address: index ? `0x${"b2".repeat(32)}` : launcher } })) },
+    top_holders: { share_bps: null, holders: held.map((share_bps, index) => ({ ...fixtureMarket(1).top_holders.holders[0]!, share_bps, actor: { type: "address" as const, address: index ? `0x${"b2".repeat(32)}` : launcher } })) },
   });
   const cached = { health: { fromRead: { top10: true, dev: true } as const } };
-  assert.equal(previewChecks({ coin, row: launched(1_299), ...cached }).largest?.value, 100);
-  for (const dev of [100, null]) {
+  assert.equal(previewChecks({ coin, row: launched(1_300), ...cached }).largest?.value, 100);
+  // Two wallets a hair apart: the bigger one always counts.
+  assert.equal(previewChecks({ coin, row: launched(1_000, [1_005, 1_000]), ...cached }).largest?.value, 1_005);
+  assert.equal(previewChecks({ coin, row: launched(1_010, [1_005, 1_010]), ...cached }).largest?.value, 1_010);
+  for (const dev of [1_299, 100, null]) {
     assert.equal(previewChecks({ coin, row: launched(dev), ...cached }).largest?.value, 1_300, "it passed the coin on");
     assert.equal(level(launched(dev), undefined, cached), "risk");
     assert.equal(level({ ...idle, creator }, launched(dev), cached), "risk", "the coin's own read says so too");
