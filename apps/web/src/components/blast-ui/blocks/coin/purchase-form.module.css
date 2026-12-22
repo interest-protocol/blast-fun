@@ -7,6 +7,8 @@
  */
 .form { display: grid; justify-items: start; gap: 1rem; min-width: 0; inline-size: 100%; max-inline-size: 29.5rem; }
 .form > * { min-width: 0; max-inline-size: 100%; }
+/* The phone's sheet is wider than the cap on a narrow window: fill it, so both margins match. */
+@media (max-width: 760px) { .form { max-inline-size: none; } }
 
 .name { inline-size: 100%; gap: 0.25rem; }
 .prefix { font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); }
