@@ -413,10 +413,22 @@ function minuteMove(row: AppHomeCoin, figures: Figures, live: LiveInputs) {
   return row.mobile_market?.change_1m_bps;
 }
 
-/** The hour's open rolls every five minutes. The read that brings the new one was seen to land 87 seconds later. */
-const HOUR_OPEN_GRACE_MS = 120_000;
+/** A window's open is replaced by the next read. The one that brings a new hour's open was seen to land 87 seconds late. */
+const OPEN_GRACE_MS = 120_000;
 
-/** The move over the picked window: the stream's, else the read's minute or hour comparison, else the 24 h move labelled 24h. */
+/** The price a 5m or 6h window opened at, while the read that measured it is recent enough to call it that window's. */
+function windowOpen(row: AppHomeCoin, window: HomeTrendingWindow, latestMs: number): number {
+  const current = row.activity.window === window && latestMs < row.activity.to_ms + OPEN_GRACE_MS;
+  return current ? Number(row.live_inputs?.open_window_usd ?? 0) : 0;
+}
+
+/** The displayed price against an earlier one, in basis points; null without both. */
+function moveFrom(open: number, priceUsd: string | null): number | null {
+  const price = Number(priceUsd ?? 0);
+  return open > 0 && price > 0 ? Math.round((price / open - 1) * 10_000) : null;
+}
+
+/** The move over the picked window: the stream's, else the read's comparison for it, else the 24 h move labelled 24h. */
 function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Readonly<{ changeBps: number | null; changeWindow: HomeTrendingWindow }> {
   const window = live.window ?? "24h";
   const withoutDayComparison = window === "24h" && figures.changeBps === null;
@@ -428,13 +440,13 @@ function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Rea
   if (minute != null) return { changeBps: minute, changeWindow: "1m" };
   const until = row.live_inputs?.baselines_until_ms;
   const hourIsCurrent = until === undefined ? figures.asOfMs === row.price_as_of_ms
-    : figures.asOfMs !== null && Math.max(figures.asOfMs, live.nowMs ?? 0) < until + HOUR_OPEN_GRACE_MS;
+    : figures.asOfMs !== null && Math.max(figures.asOfMs, live.nowMs ?? 0) < until + OPEN_GRACE_MS;
   if (window === "1h" && hourIsCurrent) {
-    const open = Number(row.live_inputs?.open_1h_usd ?? 0);
-    const price = Number(figures.priceUsd ?? 0);
-    if (open > 0 && price > 0) return { changeBps: Math.round((price / open - 1) * 10_000), changeWindow: "1h" };
-    if (row.mobile_market?.change_1h_bps != null) return { changeBps: row.mobile_market.change_1h_bps, changeWindow: "1h" };
+    const hour = moveFrom(Number(row.live_inputs?.open_1h_usd ?? 0), figures.priceUsd) ?? row.mobile_market?.change_1h_bps;
+    if (hour != null) return { changeBps: hour, changeWindow: "1h" };
   }
+  const opened = moveFrom(windowOpen(row, window, Math.max(figures.asOfMs ?? 0, live.nowMs ?? 0)), figures.priceUsd);
+  if (opened !== null) return { changeBps: opened, changeWindow: window };
   return { changeBps: figures.changeBps, changeWindow: "24h" };
 }
 

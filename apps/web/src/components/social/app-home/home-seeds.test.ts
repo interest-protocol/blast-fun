@@ -78,6 +78,7 @@ test("the 24h trade opt-in has separate phone, desktop and legacy cache entries"
       assert.equal(url.searchParams.get("community_only"), "1");
       assert.equal(url.searchParams.get("daily_gainers"), window === "24h" && sort === "trending" ? "1" : null);
       assert.equal(url.searchParams.get("minute_change"), window === "1m" ? "1" : null);
+      assert.equal(url.searchParams.get("window_open"), window === "5m" || window === "6h" ? "1" : null);
     }
   }
   const rows = Array.from({ length: 12 }, (_, i) => coin(i));
