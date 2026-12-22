@@ -399,10 +399,11 @@
    */
   .pinZone > .card { overflow: clip; }
   .pinZone [data-trade-action] { background: linear-gradient(transparent, var(--bg) .5rem); }
-  /* Tabbing to a field behind the action scrolls it clear, Limit's sentence included. */
-  .pinZone [role="tabpanel"] :is(a, button, input, select, [tabindex]):not([data-trade-action] *) { scroll-margin-block-end: calc(12rem + var(--shell-dock-clearance, 0px)); }
-  /* The line above the action clears it, with the new minimum in view (`useUncoveredNotice`). */
-  .pinZone [data-trade-notice] { scroll-margin-block: 12rem calc(6rem + var(--shell-dock-clearance, 0px)); }
+  /* Tabbing to a field behind the action scrolls it clear, Limit's sentence included. The page's own scroll padding
+     already leaves room for the bottom bar (HomeDock.module.css). */
+  .pinZone [role="tabpanel"] :is(a, button, input, select, [tabindex]):not([data-trade-action] *) { scroll-margin-block-end: 12rem; }
+  /* The line above the action clears it with the new minimum in view, and the button stays where it is (`useUncoveredNotice`). */
+  .pinZone [data-trade-notice] { scroll-margin-block: 12rem 4rem; }
   @media (max-height: 47.999rem) {
     .pinZone [data-trade-action] { bottom: calc(var(--shell-dock-clearance, 0px) - .75rem); }
   }

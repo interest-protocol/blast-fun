@@ -25,4 +25,6 @@ test("the trade card clips, so Buy sticks above the bottom bar on a short window
   assert.deepEqual(values(".action", "position", read("./coin-trade-card.module.css")), ["sticky"]);
   assert.deepEqual(values(".pinZone > .card", "overflow"), ["clip"]);
   assert.match(values(".pinZone [data-trade-action]", "bottom").join(), /--shell-dock-clearance/);
+  // The page's scroll padding already clears the bar. Counted twice, "Not enough USDC" scrolled the amount under the header.
+  assert.doesNotMatch(values(".pinZone [data-trade-notice]", "scroll-margin-block").join(), /--shell-dock-clearance/);
 });
