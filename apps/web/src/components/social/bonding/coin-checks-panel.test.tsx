@@ -6,6 +6,8 @@ import { JSDOM } from "jsdom";
 import { ChecksPanel } from "./CoinPageParts.tsx";
 import { coinChecks, dockVerdict, riskFacts, shownVerdict, SUPPLY_NOTE, type CheckStats } from "./coin-risk.ts";
 import { CheckVerdict, type CheckVerdictView } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
+import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
+import { LinkedCheckRow } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
 import { bundleFact, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { evidenceFixture, LINKED_READS, LINKED_UNITS, presaleNoHistoryFixture } from "#web/components/blast-ui/blocks/coin/linked-holders.example-data.ts";
 import type { CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
@@ -186,17 +188,27 @@ test("the chip says Risk over one level, and speaks each check as a short fact",
   const button = chip({ state: "risk", checks }, LINKED_READS.none);
   assert.deepEqual([...button!.children].map((line) => line.textContent), ["Risk", "High"]);
   assert.equal(button?.getAttribute("data-state"), "risk");
-  assert.equal(button?.getAttribute("aria-label"), "Risk high. Largest holder 18%, high. Dev Holds 34.8%, sold, high. Top 10 24%, low. Bundle No, low.", "each check says its own level, so the reason is not told by colour alone");
+  assert.equal(button?.getAttribute("aria-label"), "Risk high. Largest holder 18%, high. Dev Holds 34.8%, sold, high. Top 10 24%, low. Bundle None found, low.", "each check says its own level, so the reason is not told by colour alone");
   assert.match(chip({ state: "watch", checks: [] }, LINKED_READS.small)?.getAttribute("aria-label") ?? "", /^Risk medium\. Bundle Yes, 5\.7%, medium\.$/);
   assert.equal(chip({ state: "risk", checks: [] }, LINKED_READS.loading)?.getAttribute("aria-label"), "Risk high.", "Bundle is not said before it is known");
 });
 
-test("Bundle answers Yes with its share or No; a read that failed or has not answered is left out, never No", () => {
+test("Bundle answers Yes with its share or None found; a read that failed or has not answered is left out, never No", () => {
   assert.deepEqual(bundleFact(LINKED_READS.small), { label: "Bundle", value: "Yes · 5.7%", state: "watch" });
-  assert.deepEqual(bundleFact(LINKED_READS.none), { label: "Bundle", value: "No", state: "ok" });
+  assert.deepEqual(bundleFact(LINKED_READS.none), { label: "Bundle", value: "None found", state: "ok" });
   for (const read of [LINKED_READS.failed, LINKED_READS.uncovered, LINKED_READS.loading]) assert.equal(bundleFact(read), null);
   assert.equal(bundleFact({ ...LINKED_READS.none, links: presaleNoHistoryFixture() }), null, "no history is nothing to judge");
-  assert.deepEqual(bundleFact({ ...LINKED_READS.none, links: evidenceFixture({ groups: [], pending: 40 }) }), { label: "Bundle", value: "No", state: "ok" }, "wallet history is still being read; the map says so");
+  for (const pending of [40, 0]) assert.equal(bundleFact({ ...LINKED_READS.none, links: evidenceFixture({ groups: [], pending }) }), null, "history not read, or read only in part");
+});
+
+test("the Bundle row stays with a neutral answer while wallets are read only in part, and goes when there is nothing to judge", () => {
+  const drawn = (links: CoinLinks) => new JSDOM(renderToStaticMarkup(<LinkedCheckRow read={{ ...LINKED_READS.none, links }} units={LINKED_UNITS} />)).window.document.querySelector("[data-state]");
+  const partly = drawn(evidenceFixture({ groups: [] }))!;
+  assert.equal(partly.getAttribute("data-state"), "none");
+  assert.equal(partly.querySelector("button")!.getAttribute("aria-label"), "None so far. 6 of 80 partly checked. Open the map");
+  assert.match(drawn(evidenceFixture({ groups: [], pending: 40 }))!.querySelector("button")!.getAttribute("aria-label")!, /^No answer yet\. 40 of 80 wallets read/);
+  assert.equal(drawn(LINKED_READS.none.links)!.getAttribute("data-state"), "ok");
+  assert.equal(drawn(presaleNoHistoryFixture()), null);
 });
 
 // Top 10 that leaves out service wallets says so in its label, and the label explains which; without

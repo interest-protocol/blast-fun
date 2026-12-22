@@ -1,3 +1,4 @@
+import { linksFixture } from "#web/components/blast-ui/blocks/coin/linked-holders.example-data.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
@@ -29,11 +30,17 @@ test("every other refusal, outage or broken answer stays a failure with Retry", 
   await assert.rejects(read(200, { provenance: {} }), /Linked holders unavailable/);
 });
 
-test("the Checks row is not drawn for a coin the read does not cover, a failed read or a coin nobody holds", () => {
+test("the Checks row is not drawn for a coin the read does not cover, a failed read or a coin few hold", () => {
   const row = (read: { failed: boolean; uncovered: boolean; links?: unknown }) => renderToStaticMarkup(createElement(LinkedCheckRow, {
     read: { links: null, updatedAt: null, pending: false, retry: () => undefined, ...read } as never, units: { symbol: "NOGAS", decimals: 9 },
   }));
   assert.equal(row({ failed: false, uncovered: true }), "");
   assert.equal(row({ failed: true, uncovered: false }), "");
   assert.match(row({ failed: false, uncovered: false }), /Bundle/, "a read on its way keeps its row");
+  const waiting = { ...linksFixture([], 12), history: { watched: 1, complete: 1, partial: 0, pending: 11, asOfMs: 1 } };
+  const unread = row({ failed: false, uncovered: false, links: waiting });
+  assert.match(unread, /No answer yet\. 1 of 12 wallets read/, "unread wallets keep the row and never say No");
+  assert.match(unread, /data-state="none"/, "and stay out of the verdict's colours");
+  assert.equal(row({ failed: false, uncovered: false, links: linksFixture([], 9) }), "", "nine holders cannot rule a bundle out");
+  assert.equal(row({ failed: false, uncovered: false, links: { ...waiting, balanceHistory: "snapshot" } }), "", "a listed coin has no history to wait for");
 });

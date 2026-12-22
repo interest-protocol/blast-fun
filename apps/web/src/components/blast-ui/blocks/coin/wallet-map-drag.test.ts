@@ -24,3 +24,9 @@ test("pulling past an edge keeps the entire bubble in bounds", () => {
   assert.equal(held!.x, 90);
   assert.equal(held!.y, 10);
 });
+
+test("a map taller than it is wide lets a wallet reach its own bottom edge", () => {
+  const [held] = pullBubbles(wallets, 100, { index: 0, dx: 150, dy: 400 }, 300);
+  assert.equal(held!.x, 90);
+  assert.equal(held!.y, 290);
+});

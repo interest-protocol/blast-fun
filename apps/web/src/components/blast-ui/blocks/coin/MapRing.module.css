@@ -1,0 +1,19 @@
+/* A wallet on the map: dark inside, lit rim. The hue comes from the group, the length of the rim
+   from what the group still holds of what it bought. */
+.ring { pointer-events: none; }
+.track { stroke: currentColor; stroke-opacity: .24; }
+.arc { stroke: currentColor; stroke-linecap: round; }
+.outline { stroke: currentColor; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+
+.glow { opacity: var(--series-glow); }
+
+.mark { display: block; flex: none; inline-size: 1rem; block-size: 1rem; border-radius: 50%; border: .1875rem solid; }
+.mark[data-series="none"] { border-color: transparent; }
+.keyRing { display: block; flex: none; inline-size: .875rem; block-size: .875rem; }
+
+/* The one place a group's number becomes its colour. */
+.series[data-series="1"] { --hue-ink: var(--series-1-ink); color: var(--series-1); }
+.series[data-series="2"] { --hue-ink: var(--series-2-ink); color: var(--series-2); }
+.series[data-series="3"] { --hue-ink: var(--series-3-ink); color: var(--series-3); }
+.series[data-series="4"] { --hue-ink: var(--series-4-ink); color: var(--series-4); }
+.series[data-series="rest"] { color: var(--muted); }

@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { groupActivitySchema, type GroupActivity, type GroupEvent } from "@blast/core/web/contracts/group-activity.ts";
-import { createVisitStore, matchesRead, nextRead, parseVisit, reportVisit, sameVisit, visitOf } from "./map-visit.ts";
+import { linksFixture } from "#web/components/blast-ui/blocks/coin/linked-holders.example-data.ts";
+import { createVisitStore, dayOf, matchesRead, nextRead, parseVisit, reportVisit, sameVisit, visitOf } from "./map-visit.ts";
 
 const address = (c: string) => "0x" + c.repeat(64);
 const a = address("1"), b = address("2"), c = address("3");
@@ -123,4 +124,28 @@ test("the summary counts distinct participants per action, not everyone watched"
   assert.deepEqual(report.participants.get("transfer_out"), new Set([a]));
   assert.deepEqual(report.participants.get("transfer_internal"), new Set([a]));
   assert.equal(report.totals.trade_buy, BigInt(leg.coin_atoms) * 2n);
+});
+
+test("the last day starts at a payment known to be older, and says so when it has to estimate", () => {
+  const data = linksFixture([[0, 1]], 3);
+  const links = { ...data, checkpoint: 358_683_217, timestampMs: 1_787_000_000_000, links: [] };
+  const since = links.timestampMs - 86_400_000;
+  const groups = [data.clusters[0]!.members.toSorted()];
+  assert.deepEqual(dayOf(links), { previous: { checkpoint: "358283217", groups }, since, exact: false }, "no payment to go by: a usual day");
+  assert.equal(dayOf({ ...links, checkpoint: 5 }).previous.checkpoint, "0");
+  // Checkpoints came faster that day: the usual count would have started inside it.
+  const [row] = data.links;
+  const paid = (checkpoint: number, timestampMs: number | null) => {
+    const proof = { digest: null, checkpoint, txSlot: 1, timestampMs };
+    return { ...row!, first: proof, last: proof };
+  };
+  const dated = { ...links, links: [paid(358_100_000, since - 5), paid(358_150_000, since), paid(358_400_000, since + 1), paid(358_300_000, null)] };
+  assert.deepEqual([dayOf(dated).previous.checkpoint, dayOf(dated).exact], ["358149999", true], "the newest payment at or before the start");
+  assert.deepEqual([dayOf({ ...links, links: [paid(300_000_000, since - 5)] }).previous.checkpoint, dayOf({ ...links, links: [paid(300_000_000, since - 5)] }).exact], ["358283217", false], "too far back to read");
+  const late = { ...buy, id: "late", timestamp_ms: String(since) };
+  const early = { ...buy, id: "early", timestamp_ms: String(since - 1) };
+  const report = reportVisit([{ ...page, events: [early, late] }], previous, target, since);
+  assert.deepEqual([report.events.map(({ id }) => id), report.reached], [["late"], true]);
+  assert.equal(reportVisit([{ ...page, events: [late] }], previous, target, since).reached, false);
+  assert.equal(reportVisit([{ ...page, events: [early, late] }], previous, target).events.length, 2, "since last visit counts everything read");
 });

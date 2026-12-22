@@ -9,7 +9,8 @@ function pair(a: string, b: string) {
 }
 
 type Receipt = Pick<HolderLink, "from" | "to" | "first" | "count" | "kind">;
-type Strength = "Weak" | "Strong" | "Mixed" | "Limited history";
+/** Which way the payments behind a group or tie ran. The evidence grade is another thing: a one-way payment can still group two wallets. */
+type PaidWays = "One way" | "Both ways" | "Mixed" | "Limited history";
 
 // A first funding can appear again as an asset transfer. Require two
 // distinguishable transactions before calling that pair a repeat.
@@ -59,21 +60,24 @@ export function reciprocalPairs(rows: readonly Receipt[]) {
   return (row: Pick<Receipt, "from" | "to">) => both.has(pair(row.from, row.to));
 }
 
-export function flowStrength(rows: readonly Receipt[]): Strength {
+export function paidWays(rows: readonly Receipt[]): PaidWays {
   const both = reciprocalPairs(rows);
-  if (!rows.some(both)) return "Weak";
-  return rows.every(both) ? "Strong" : "Mixed";
+  if (!rows.some(both)) return "One way";
+  return rows.every(both) ? "Both ways" : "Mixed";
 }
 
-export function connectionStrength(group: HolderCluster | MediumGroup, evidence: readonly HolderLink[] = []): Strength {
+export function groupWays(group: HolderCluster | MediumGroup, evidence: readonly HolderLink[] = []): PaidWays {
   const rows = "grade" in group ? evidence : directLegs(group);
-  if (!rows.length) return "grade" in group ? "Limited history" : "Weak";
-  return flowStrength(rows);
+  if (!rows.length) return "grade" in group ? "Limited history" : "One way";
+  return paidWays(rows);
 }
+
+/** Wallets joined by repeated or coordinated payments, and what they hold together. */
+type Bundle = Readonly<{ wallets: number; balance: bigint }>;
 
 // Keep the map's full connected balances. For Bundle, walk only repeated
 // or coordinated pairs. One weak bridge must never join two such sets.
-function components(rows: readonly Receipt[], balances: Map<string, bigint>) {
+function components(rows: readonly Receipt[], balances: Map<string, bigint>): Bundle[] {
   const sets = new Map<string, Set<string>>();
   for (const { from, to } of strongerPairs(rows).values()) {
     if (!balances.has(from) || !balances.has(to)) continue;
@@ -83,12 +87,12 @@ function components(rows: readonly Receipt[], balances: Map<string, bigint>) {
     const joined = new Set([...left, ...right]);
     for (const member of joined) sets.set(member, joined);
   }
-  return [...new Set(sets.values())].map(set => [...set].reduce((sum, address) => sum + balances.get(address)!, 0n));
+  return [...new Set(sets.values())].map(set => ({ wallets: set.size, balance: [...set].reduce((sum, address) => sum + balances.get(address)!, 0n) }));
 }
 
-export function bundleShares(links: CoinLinks): bigint[] {
+/** The bundles found, the largest first. Only links the engine grades as one group count. Anyone can send to two
+ * holders twice, so one-way payments, however many, stay on the map and never join wallets here. */
+export function bundles(links: CoinLinks): Bundle[] {
   const balances = new Map(links.holders.filter(h => !h.service && !burnAddress(h.address)).map(h => [h.address, h.balance]));
-  const rows = [...links.links, ...links.mediumGroups.flatMap(directLegs)];
-  const shares = components(rows, balances).map(value => links.liveSupply ? value * 10_000n / links.liveSupply : 0n);
-  return shares.sort((a, b) => Number(b - a));
+  return components(links.links, balances).sort((a, b) => (b.balance > a.balance ? 1 : b.balance < a.balance ? -1 : 0));
 }

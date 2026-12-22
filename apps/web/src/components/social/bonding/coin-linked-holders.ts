@@ -97,7 +97,8 @@ export function useCoinLinks(coinType: string, expected: ExpectedDeployment | nu
     retry: false,
     refetchInterval: query => mapShown && coinType ? pollInterval(LINKS_MS, query) : false,
   }, useAppQueryClient());
-  const distributions = mapShown || sample.data !== undefined ? {
+  // Named even while the map is out of sight, so leaving its tab never rebuilds it and loses what was open.
+  const distributions = coinType ? {
     coin: coinType, active: mapShown, snapshot: sample.data ?? null, failed: sample.isError, pending: sample.isPending,
     retry: () => void sample.refetch(),
   } : undefined;

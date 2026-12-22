@@ -14,21 +14,29 @@
 .incoming { color: var(--wallet-source); }
 .outgoing { color: var(--down); }
 .well { display: grid; min-block-size: 0; min-inline-size: 0; place-items: center; }
-.well svg { display: block; inline-size: 100%; block-size: 100%; max-inline-size: 31.5rem; min-block-size: 0; }
+.well svg { overflow: visible; display: block; inline-size: 100%; block-size: 100%; max-inline-size: 31.5rem; min-block-size: 0; }
 .well text { font-size: 1rem; font-weight: 600; text-anchor: middle; fill: var(--ink); font-variant-numeric: tabular-nums; }
 .well text:is(.role, .incoming, .outgoing, .both) { fill: currentColor; }
 .well .label { font-size: .9375rem; }
 .well .percent, .well .role { font-weight: 700; }
-.line { fill: none; stroke: currentColor; stroke-width: .15625rem; stroke-dasharray: 6 4; }
-.line[data-strong] { stroke-dasharray: none; stroke-width: .15625rem; }
+.well .percent[data-small] { font-size: .9375rem; letter-spacing: -.03em; }
+/* Dots run to whoever received. A payment back has its own lane, running the other way. */
+.line { fill: none; stroke: currentColor; stroke-width: 3.25; stroke-linecap: round; stroke-dasharray: 0 8; }
+@media (prefers-reduced-motion: no-preference) {
+  .line { animation: tiers-run 1.1s steps(16) infinite; }
+  .line[data-back] { animation-direction: reverse; }
+}
+@keyframes tiers-run { to { stroke-dashoffset: -8; } }
 
 .hit { inline-size: 100%; block-size: 100%; cursor: pointer; }
-.disc { fill: currentColor; fill-opacity: .18; stroke: currentColor; stroke-width: .15625rem; }
-.node[data-focus] .disc { fill-opacity: .26; stroke: var(--series-1); stroke-width: .21875rem; }
-.node:is(:focus-within, [data-active]) .disc { stroke-opacity: 1; stroke-width: .25rem; }
+/* Vertical swipes still scroll the page; a sideways pull moves the wallet, as on the main map. */
+.grip { fill: transparent; cursor: grab; touch-action: pan-y; }
+.grip:active { cursor: grabbing; }
+/* Solid, so a line behind a wallet never runs through its share. */
+.disc { fill: var(--toolbar-well); stroke: transparent; stroke-width: 3; }
+.node:is(:focus-within, [data-active]) .disc { stroke: var(--ink); }
 .node:is(:focus-within, [data-active]) .label { text-decoration: underline; }
 @media (hover: hover) {
-  .node:hover .disc { stroke-opacity: 1; fill-opacity: .26; }
+  .node:hover .disc { stroke: var(--ink); }
 }
 .more { fill: var(--track); stroke: var(--muted); }
-.group { color: var(--series-1); }

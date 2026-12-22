@@ -181,7 +181,7 @@ export function KitMenuPopup(props: SurfaceProps & Pick<HTMLAttributes<HTMLDivEl
           aria-describedby={props["aria-describedby"]}
           aria-label={label}
           aria-labelledby={labelledBy}
-          className={surfaceClass(props)}
+          className={clsx(surfaceClass(props), styles.menu)}
           data-kit=""
           id={id}
           render={(attrs, state) => <div {...attrs} aria-hidden={exitHidden(state)} />}
