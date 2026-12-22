@@ -70,7 +70,8 @@ paid in USDC:
 
 Before a new purchase the server looks at the buyer's lapsed orders from the
 last day: a paid one whose name is still free becomes that name instead of a
-second charge, and one still confirming answers `payment_pending`. The button
+second charge, and one still confirming answers `payment_pending`. The claim
+checks for a payment on its way once more under its lock. The button
 signs only when the order's price equals the price the buyer was shown.
 
 Holds cost nothing, so they are bounded: two open per buyer, three walked-away
@@ -84,8 +85,9 @@ not count.
 ## Reads and latency
 
 `GET /api/launchpad/coin-names/:key` takes a name or a coin key. It returns the
-live name and today's offer. The backend caches it for 10 seconds through the
-shared public read cache, and the edge shares it like any public social read.
+live name and today's offer. The backend caches a coin key for 10 seconds and a
+name for 2 (so a link opens right after it is bought) through the shared public
+read cache, and the edge shares it like any public social read.
 
 - A coin page opened by its normal key makes no server-side name read. With
   `NEXT_PUBLIC_BLAST_COIN_NAMES=1` the browser makes one edge-cached read per

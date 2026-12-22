@@ -27,6 +27,7 @@ const CURVE = `0x${"c3".repeat(32)}`;
 const RIVAL = `0x${"e5".repeat(32)}::x69::X69`;
 const DIGEST = "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3";
 const SECOND_DIGEST = "FsMBsvGs7J1dcVsTnWnwh3iPHaDPF8QnXKvz6E9pADKL";
+const THIRD_DIGEST = "7vQ2mD4rKc9XbTn3WfHs6LpYgJ8uZaEe5RkNdMtBxCw1";
 
 /**
  * Coin names over a disposable database, as `blast_web`: first paid wins, one
@@ -137,6 +138,21 @@ test("coin names: anyone can buy one coin several names, and the shortest stands
       assert.equal((await readLiveCoinName(reader, { name }, paidAt))?.coinKey, CURVE, name);
     }
     assert.equal((await readLiveCoinName(reader, { coinKey: CURVE }, paidAt))?.name, "x69");
+    // A hold runs out while its payment is still on its way: the buyer cannot be charged again until it settles.
+    const slow = await hold("x69slow", BUYER, paidAt);
+    await web.query(
+      `INSERT INTO presale_sponsor_reservations
+         (id, privy_did, sender, presale_id, intent, pool_reservation_id, tx_bytes, digest, gas_budget, expires_at, pool_deadline, state)
+       VALUES ($1::uuid, 'did:privy:coin-names-test', $2, NULL, 'coin_name', '1', '\\x01'::bytea, $3, 1000, $4, $4, 'submitted')`,
+      [slow, BUYER, THIRD_DIGEST, paidAt],
+    );
+    const lapsed = new Date(paidAt.getTime() + COIN_NAME_HOLD_MS + 1_000);
+    const again = (name: string) => run((orders) => claimCoinName(orders, { name, coinKey: CURVE, buyer: BUYER, ...price, now: lapsed }));
+    assert.deepEqual(await again("x69slow"), { status: "refused", reason: "payment_pending" });
+    assert.deepEqual(await again("x69other"), { status: "refused", reason: "payment_pending" });
+    await web.query("UPDATE presale_sponsor_reservations SET state = 'executed', effects_status = 'success', gas_used = 1 WHERE id = $1::uuid", [slow]);
+    const landed = await again("x69slow");
+    assert.ok(landed.status === "paid" && landed.order.order_id === slow);
     // Losing one leaves the others: the next shortest stands for the coin.
     await run((orders) => revokeCoinName(orders, { id: short, reason: "Test", now: paidAt }));
     assert.equal((await readLiveCoinName(reader, { coinKey: CURVE }, paidAt))?.name, "x69army");

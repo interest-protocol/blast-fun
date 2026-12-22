@@ -71,10 +71,11 @@ export async function sweepCoinNames(orders: CoinNameOrders, now: Date): Promise
         AND NOT EXISTS (
           SELECT 1 FROM mission_control_coin_name other
            WHERE other.id <> o.id AND other.state IN ('held', 'paid') AND other.name = o.name)
-      ORDER BY o.created_at
-      LIMIT 20`,
+      ORDER BY (o.state = 'held') DESC, o.created_at
+      LIMIT 200`,
     [now],
   );
+  // Holds first: a paid hold left out of this batch would lapse just below and free a name that was paid for.
   // One at a time: two paid orders for one name both pass the check above, and
   // the second must see the first one's row before it tries.
   for (const row of paid) await markPaid(orders, { id: row.id, digest: row.digest, now });
@@ -143,7 +144,10 @@ export type CoinNameClaim =
   | Readonly<{ status: "held"; order: CoinNameRecord; created: boolean }>
   /** The buyer's own payment for this name already landed (the sweep just settled it): that year, no new hold. */
   | Readonly<{ status: "paid"; order: CoinNameRecord }>
-  | Readonly<{ status: "refused"; reason: "name_taken" | "too_many_holds" | "coin_busy" }>;
+  | Readonly<{ status: "refused"; reason: "name_taken" | "payment_pending" | "too_many_holds" | "coin_busy" }>;
+
+/** A payment that has not shown up on chain this long after its order was made never will: its sponsorship window is far shorter. */
+export const COIN_NAME_PAYMENT_SETTLES_WITHIN_MS = 10 * 60_000;
 
 /**
  * Takes a name for a coin, or says why not, under one lock with the hold
@@ -166,6 +170,19 @@ export async function claimCoinName(
   if (own?.state === "paid") return { status: "paid", order: coinNameRecordOf(own) };
   if (own) return { status: "held", order: coinNameRecordOf(own), created: false };
   if (rows.some((row) => row.name === request.name)) return { status: "refused", reason: "name_taken" };
+  // The sweep above may have just lapsed a hold of this buyer's whose payment is
+  // still on its way. A new order now could charge them twice.
+  const { rows: pending } = await orders.read<{ id: string }>(
+    `SELECT o.id
+       FROM mission_control_coin_name o
+       JOIN presale_sponsor_reservations r ON r.id = o.id AND r.intent = 'coin_name'
+      WHERE o.buyer_address = $1 AND o.state = 'expired' AND NOT o.released AND o.refunded_at IS NULL
+        AND r.state IN ('submitted', 'unconfirmed')
+        AND o.created_at > $2::timestamptz
+      LIMIT 1`,
+    [request.buyer, new Date(request.now.getTime() - COIN_NAME_PAYMENT_SETTLES_WITHIN_MS)],
+  );
+  if (pending.length > 0) return { status: "refused", reason: "payment_pending" };
   const holds = rows.filter((row) => row.state === "held" && row.buyer_address === request.buyer).length;
   const { rows: lapsed } = await orders.read<{ lapsed: string }>(
     `SELECT count(*)::text AS lapsed
