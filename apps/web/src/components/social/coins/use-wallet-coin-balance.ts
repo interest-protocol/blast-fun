@@ -6,7 +6,7 @@ import { useEffect, useMemo } from "react";
 
 import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { QueryTransientError, retryOnce, unwrapApiResult } from "#web/lib/query/client.ts";
+import { QueryTransientError, forgetAnswer, keptThroughOutage, retryOnce, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { walletBalanceRevision } from "#web/lib/query/invalidate.ts";
 
@@ -33,8 +33,9 @@ export function walletCoinBalanceQuery(address: string, coinType: string, getAcc
     queryKey: queryKeys.me.walletBalance(NETWORK, address, canonicalType),
     queryFn: async ({ signal, queryKey, client }): Promise<Read> => {
       const once = async (): Promise<Read> => {
-        const body = unwrapApiResult(await fetchWalletBalance({ getAccessToken, signal }, canonicalType));
+        const body = await keptThroughOutage(client, queryKey, async () => unwrapApiResult(await fetchWalletBalance({ getAccessToken, signal }, canonicalType)));
         if (body.address !== address || body.coin_type !== canonicalType) {
+          forgetAnswer(client, queryKey);
           throw new QueryTransientError("The wallet or payment coin changed while its balance was read.");
         }
         return { atoms: BigInt(body.atoms), asOfMs: body.as_of_ms };
