@@ -1,4 +1,9 @@
-# BLAST.FUN interface direction
+# Blast interface guide
+
+The one standard for the web app. It says what Blast should feel like, what is
+settled, which part to use and how to check the result. The code is the source
+for exact values: this guide names the token or the part, and `npm run lint:ui`
+fails when a name here is gone from the code.
 
 ## Direction
 
@@ -28,38 +33,44 @@ Use size, weight, contrast and spacing to make that order visible.
   actions plainly. Give a recovery action when one exists. On web, follow
   [the audio policy](../social/audio.md) for music and effects.
 
-This is the current web standard. The [kit catalog](../../apps/web/src/components/blast-ui/CATALOG.md)
-shows the components and [the UI catalog review](UI-CATALOG.md) describes the checks.
-Skills help apply these rules. Dated boards, proposals, audits and comparisons
-record their original context. Update this document when a design decision
-changes and remove superseded instructions from the skills.
+The [kit catalog](../../apps/web/src/components/blast-ui/CATALOG.md) shows the parts
+and [the catalog review](UI-CATALOG.md) describes the checks. Dated boards, proposals
+and comparisons record how we got here; they do not overrule this guide. When a
+decision changes, change it here and delete the old words from the skills.
 
-## Hover and focus in nested controls
+## What is settled
 
-Highlight the topmost action under the pointer. Match its visible shape and
-keep the feedback inside its surface. A row can reveal actions on hover and
-keep them visible while the pointer crosses into them. Only highlight the
-row while its own link is the target. Leave the parent, artwork and siblings
-at rest when a separate action takes over. Preserve selected and busy states.
+Jose decided these. Change one only with a new word from Jose, and replace the row.
 
-A hover or press fill never touches what is inside it. Keep at least 0.75rem
-between the fill's edge and any text, coin mark, badge or bordered child
-(Jose, 2026-12-17: the Vesting schedule rows' fill ran flush into their coin
-marks and Irrevocable badges). A row whose content lines up with its heading
-bleeds the fill outward instead of indenting the content:
-`margin-inline: -0.75rem; padding-inline: 0.75rem`. To find offenders on a
-page, list every element a `:hover` rule fills whose inline padding is under
-6px (the Claims thread's CSSOM probe), then hover each one.
+| Ruling | Date |
+| --- | --- |
+| One shell on every page: Home's header, rail, phone tabs and portfolio drawer | 2026-12-11 |
+| The main button is one flat fill, never a gradient | 2026-11-14 |
+| Menus, popovers, dialogs and sheets share one thick glass, opaque under increased contrast or reduced transparency | 2026-12-08 |
+| No coloured band along the edge of a card, tag or panel | 2026-11-28 |
+| Nothing moves or changes size while something loads, waits or updates | 2026-11-28 |
+| Money figures change in place, at once: no counting up | 2026-10-28 |
+| If the screen already says it, do not write it: no "Goal", no "2d ago" in a list sorted by time | 2026-11-27 |
+| Where an icon can stand for a word, use the icon, alone or beside the word. A coin shows its logo | 2026-11-27 |
+| No loose small print under a section. Give the fact a place in a part, or cut it | 2026-11-24 |
+| Nothing happening shows nothing, never "No activity". Losses, failed actions and late data still show plainly | 2026-11-28 |
+| On a phone, a row, card or sheet names a coin once | 2026-12-08 |
+| A graduated coin has no progress ring | 2026-12-04 |
+| A funded presale that ended is a coin: same row, same figures | 2026-11-28 |
+| A coin page looks the same for everyone. The creator's tools are one panel at the bottom | 2026-11-28 |
+| Quick amounts are 25%, 50%, 75% and Max of what you pay with | 2026-12-11 |
+| The pink helmet means launched on Blast, the check means verified, the bolt means buy | 2026-12-09 |
+| The coin chart shows people, not wallet types | 2026-11-25 |
+| Each wallet concept has one glyph, one name and one hue ([below](#one-concept-one-icon-one-name)) | 2026-12-18 |
+| Deposit, Withdraw and Bridge open as pages inside the portfolio drawer | 2026-12-09 |
+| Tabs, sort and filters come back as the trader left them, on every device they sign in to. The address bar always wins | 2026-12-04 |
+| Home's content is at most 1536px wide, centred | 2026-12-11 |
+| A row's hover fill stays 12px clear of what is inside it | 2026-12-17 |
+| The presale publish scene, its rocket and the Back buttons in step flows stay as they are | 2026-11-14 |
 
-A press has three sizes: a control shrinks to `scale(.97)`, a full-width row or
-a card to `.99`, and a bare glyph in a target that stays still to `.94`. With
-reduced motion it dips to 70% opacity instead. The lint rejects other sizes.
-
-For grouped controls on dark artwork, use `IconButton tone="overlay"`.
-Keep the full 44px target with a circular inset highlight and focus ring.
-Check both themes in the browser. Move from the background to each control,
-across the seam and back out. Check press, keyboard focus and touch as well.
-Watch the surrounding pixels and check that targets stay in place.
+Everything else here is how we build today. Improve it in a pull request that shows the
+same screen before and after, and update this guide in the same change. A new look for
+the logo, the accent, the typeface or the shell is a ruling: ask first.
 
 ## Building a page on dev
 
@@ -101,32 +112,44 @@ If that ref is missing, the check stops. Fetch `origin/dev` or set
 `BLAST_UI_BASE` to an explicit base commit. New source files, including untracked files, start
 with zero allowances. In existing files the check compares individual recorded
 occurrences. Removing an old use shrinks the baseline on the next merge.
-Compatibility controls still serve existing call sites. Do not copy them into
-new work. Static checks cover source patterns, so verify computed appearance
-and interactions at phone and desktop sizes too.
+It also fails on a file no page opens, a class or token nothing reads, and a part this
+guide names that is gone. Static checks cover source patterns, so verify computed
+appearance and interactions at phone and desktop sizes too.
 
-## Modal focus
+### Older controls
 
-A drawer, dialog or docked sheet owns attention from mount through exit.
-Use the kit's modal primitives. They attach `focusModal` to the portal and
-desaturate the backdrop. A native modal holds the same focus while shown.
-Keep financial updates and expiry times live. Skip background feedback with
-`behindModal(element)` after recording the latest value so a missed trade
-cannot flash on dismissal. CSS loops resume in place. Mark finite playback
-clocks with `data-playback-clock` to pause them too. Apply this rule to menus that dim the page,
-including the phone Profile menu. Leave popovers without a scrim active.
+Two generations of controls are still in use. The older one lives beside the kit in
+`blast-ui/` and only serves screens that have not moved. Never import it in new work;
+when you change a screen that uses it, move that screen to the kit.
 
-## Approved direction and provenance
+| Older | Use |
+| --- | --- |
+| `Button`, `ButtonLink` from `blast-ui/Button.tsx` | `KitButton`, `KitButtonLink`. `sm` becomes `xs` (32px), `chip` `sm` (36px), `md` stays `md` (40px), `lg` `xl` (48px) |
+| `IconButton` from `blast-ui/Button.tsx` | `kit/IconButton.tsx` |
+| `TextField`, `FieldGroup` from `blast-ui/TextField.tsx` | `FieldInput`, `FieldBox` |
+| `blast-ui/Sheet.tsx` | `KitSheet` or `KitDialog` |
+| `blast-ui/Popover.tsx` | `KitPopover` |
+| `blast-ui/Segmented.tsx` | `Seg`, or `SegTabs` for panels. `SegmentedLinks` stays for tabs that are links |
 
-On 2026-10-27 the user approved a site-wide redesign on the proposal canvas
-https://claude.ai/artifact/AYvi7UAZ6AFkbVKgPRnGMk. It covers Home, coin and
-presale pages, Portfolio, Presales, Create, Profile, Notifications, Settings,
-Competitions, Swap, phones and the shared library sheet.
+A control keeps these behaviours in both generations: a native button that defaults to
+`type="button"`; a name on every icon-only action; a busy button that keeps its label
+width, says what it waits for and blocks a second press; native `disabled`, or
+`focusableDisabled` when the reason has to be reachable by keyboard. Controls import no
+query, wallet or transaction code. Compose Base UI parts with `render={<KitButton … />}`,
+with the label inside the rendered control. ESLint refuses a hand-made control in
+`apps/web/src`; the counts in `scripts/eslint/shared-controls-legacy.json` may only shrink.
+
+## Foundations
+
+The site-wide redesign was approved on 2026-10-27 on
+[this canvas](https://claude.ai/artifact/AYvi7UAZ6AFkbVKgPRnGMk); the values below are
+where it stands now.
 
 - **Material.**
-  - One surface system for both themes, with Apple-calibrated neutrals. Dark:
-    ground `#0a0a0d`, card `#121217`, ink `#f5f5f7`, muted `#98989f`. Light:
-    ground `#f5f5f7`, card `#fff`, ink `#1d1d1f`, muted `#6e6e73`.
+  - One surface system for every palette: ground, card, ink and muted. A new
+    visitor gets Blast Original (`#000`, `#0f0f0f`, `#fff`, `#a0a0a0`). Daylight
+    (`#eff2f8`, `#fff`, `#192035`, `#565f74`) is the first light one, and the Theme
+    picker offers the rest (`HOME_PALETTES`).
   - **Fade cards** are the default for content on the page (2026-12-12).
     The heading and body share one surface with a soft highlight at the top.
     The fill blends into the page below. Use the same treatment on phones
@@ -141,8 +164,8 @@ Competitions, Swap, phones and the shared library sheet.
   16 for 12px text, 20 for 13–15px. Modules write the steps as rem or
   `--blast-space-1…16` (the number counts 4px steps). `spacing-scale.test.ts`
   checks every Home V2 stylesheet, the generated kit included; the few derived
-  values sit in `spacing-ledger.ts` with their reason. The old `--s1…--s7`
-  steps remain only for pages outside Home V2.
+  values sit in `spacing-ledger.ts` with their reason. `--s2`, `--s3`,
+  `--s4` and `--s6` remain only for pages outside Home V2.
 - **Corners** follow the scale 12/8/6/4 (`--rd-l`, `--rd-m`, `--rd-s`,
   `--rd-xs`), 16 (`--rd-f`) for a sheet's top corners, and a pill or circle for
   round shapes. A corner inside a padded container is the container's corner
@@ -150,9 +173,9 @@ Competitions, Swap, phones and the shared library sheet.
   `--r-*` roles remain only for pages outside Home V2. Round shapes are only for
   avatars, dots, status chips and the picker and switch pills.
 - **Type.** Page titles are 36/650 at -.04em, line-height 40px, in the display
-  face (32/650 at 36px on phones), as the System board's type scale draws them;
-  the earlier 34px was a drift. Card section titles are 17/650. Hero figures
-  use the display face with tabular numerals.
+  face (32/650 at 36px on phones), always through `PageHeader`. A heading above a card is
+  20/650 and a title inside one 17/650. Labels are 12–13px `--muted` in sentence
+  case. Hero figures use the display face with tabular numerals.
 
   | Job | Size (px) |
   | --- | --- |
@@ -171,7 +194,7 @@ Competitions, Swap, phones and the shared library sheet.
 - **Colour.**
   - One primary action, in one flat fill: `--action-fill` with `--on-action`
     text (Jose, 2026-11-14: no gradient). It is the palette's accent: Blast
-    pink `#c11665` in Blast Original, the first palette a trader sees, and
+    pink `#c11665` in Blast Original and
     blue `#3b55c6` in Daylight. "Pink" in these rules means that accent.
   - Every page root names its palette in `data-applied-palette`, from the
     server's first byte. A root without one shows colours no trader has:
@@ -185,12 +208,92 @@ Competitions, Swap, phones and the shared library sheet.
   - Green and red (`--up`, `--down`) mark price moves, PnL, and labeled swap directions in Launch activity. A to-do
     or a missing value is the attention ink (`--warn`); a done action
     ("Successful") is neutral ink, with no glow.
+    Stage colours come from `.status` with `data-tone`.
   - Use ink and grey for neutral comparisons. A split's shades go by
     place, not by category (`splitShades`): each visible segment takes the
     next of ink, `--ink-tint-2`, `--ink-tint-1`, `--ink-tint-3`, so dark and
     light alternate and neighbours differ by 3:1 or more in both themes
     (values in `blast-ui.css`). Segments sit 2px apart, and a tiny share
     still shows at least 0.5rem wide (2026-11-14 flows pass).
+- **Motion.** Use `--t1` (120 ms), `--t2` (200 ms), `--t3` (280 ms), `--t4`
+  (300 ms) and `--ease-std` (the strong ease-out; `--ease-io` for on-screen movement,
+  `--ease-drawer` for sheets and sidebars; script reads the same values from
+  `blast-ui/motion-tokens.ts`): roughly 120–180 ms for feedback and 180–240 ms for
+  secondary disclosures, and 300 ms at most for UI motion. Keep
+  frequent keyboard actions immediate, transitions interruptible and input usable;
+  no decorative bounce/counting through financial values. 
+### Surface, type and control roles
+
+- Desktop text and spacing keep the board size while columns use extra viewport width. Phones scale a little, and browser text enlargement works everywhere.
+  - Lengths are rem, the board's px ÷ 16.
+  - The Blast UI root follows the viewport:
+    - desktop: `1rem`: 16px at the default browser setting, including 1440, 1728 and 1920px viewports;
+    - phones (≤ 760px): `clamp(1rem, 4.1026vw, 1.125rem)`: 16px up to the 390px phone board, then up to 18px.
+  - Keep labels at least 12px. Reflow narrow views before shrinking type.
+  - px stays only for hairlines (≤ 1.5px), media queries and touch rules: 44px targets, and 16px input text so iOS never zooms.
+  - `scripts/shared-patterns.test.mjs` fails on any other px length.
+  - Tests that pin a geometry read stylesheets through `#web/test/css-design-px.ts`, which writes rem back as design px.
+- Match hierarchy across themes: canvas, contained group, raised interactive
+  surface and modal layer remain distinguishable. Use tonal separation and
+  whitespace before extra borders or shadows. Dense terminal regions can stay
+  unboxed. Reserve translucency for useful layering, avoid stacked weak glass,
+  and provide solid/high-contrast alternatives.
+- Use the existing shared spacing and radius roles. Align each composition's
+  content edge and the title, facts and action edges inside a surface. Margins
+  adapt to available space.
+- Build type hierarchy from size, weight and leading together. Keep body text
+  legible, display type brief, large figures deliberate and supporting labels
+  readable. Tighten tracking only where the size warrants it; allow text
+  enlargement and wrapping without losing essential facts or actions.
+- Give primary, supporting and destructive controls distinct roles. Specify
+  default, hover, active, selected, focus-visible, disabled and busy states in
+  both themes; disabled or unknown is not success. Keep compact visual controls
+  reachable by touch and keyboard, with effective 44px coarse-pointer targets
+  where required. Hover is additional feedback, never the sole access path.
+- Active and selected states must never introduce pink borders, outlines or
+  rings. Use tonal fills for selection and neutral `--focus-color` for visible keyboard focus. Brand and status fills
+  retain their semantic colors. Choose foreground/background pairs by measured contrast,
+  including hover and focus: normal text at least 4.5:1, large text 3:1, and
+  required control boundaries/focus indication 3:1 against adjacent colors.
+
+### Floating surfaces and glass
+
+Use [Home hierarchy](#home-hierarchy) for ordinary controls. Use the kit’s
+raised variant only where an action needs emphasis. Keep one selected thumb
+and distinct keyboard focus. Use shared radius tokens.
+
+Shared sheet headings use the body UI family at 22px/1.3 with 650 weight,
+24px content-group spacing, and the shared secondary close control. Brand
+display type remains for identity and prominent product figures. Use tonal
+groups for quick-trade holdings and keep each holding’s amounts, PnL and actions
+adjacent. Align PnL labels, amounts and percentages in consistent columns with
+tabular numerals; use shared primary Buy and secondary Sell buttons. Default
+field boundaries must reach 3:1 against their adjoining surfaces before focus.
+Contrast, disabled/busy behavior, keyboard focus and
+financial precision take precedence over surface effects. Increased contrast
+strengthens control boundaries independently of reduced motion/transparency.
+
+Opened surfaces and floating navigation
+use the kit's thick glass material. Menus, popovers (Quick buy and Sound
+included), dialogs (Swap included) and the phone tab bar share the same
+neutral tint, lit edge and elevation. Keep the existing layout for each role.
+The desktop rail is the exception: it is a flush strip on the page background
+with a stable width on every page. The phone tab bars keep the thick fill and
+edge with the thin 24px blur, since they sit over a scrolling list. The
+material turns opaque, with no blur, under increased contrast or reduced
+transparency.
+
+Inside glass, a fill one step up from the surface (a highlighted or selected
+row, a tile, a hairline) is a tint of ink, not a fixed grey, so it stays visible
+on whatever shows through. A sticky footer or fade inside glass paints
+`--glass-solid`, the opaque colour that matches the glass, never `--card` or `--bg`. A
+selected row inside glass takes an ink tint (`--track`). Faint text on glass
+reads `--glass-faint`. The legacy `Sheet` keeps
+an opaque card fill with the glass edge: its content and sticky action bars are
+drawn on the card, and the scrim behind it already blurs the page.
+
+## Shell and pages
+
 - **Layout.** Views align to one left content edge on every route.
 - **Shell geometry.** Follow `AppShell` and its desktop and phone examples.
   Home defines the shell on every page. Keep the desktop rail fixed at its
@@ -234,6 +337,35 @@ Competitions, Swap, phones and the shared library sheet.
   D opens Display and ? opens Hotkeys. Respect custom bindings and keep
   shortcuts quiet in menus, dialogs and text fields. Use arrows to move in
   menus, Enter to select and Escape to close.
+- **Page structure** (2026-11-14, TS-5, KA-2):
+  - A tab row offers at most three choices. Profile holds positions, trading history and account tools. Claims includes vesting unlocks, holder rewards, creator earnings and launches. The presale catalog is Live · Upcoming ·
+    Ended. What you created lives on your profile, and an old `?view=mine`
+    link opens it.
+  - Your profile is Created · Backed · Activity; someone else's is Backed ·
+    Activity. A backed row carries its thesis on one line.
+  - A rail destination, your own profile included, has no back bar.
+    Every other page under one draws `BackBar` over its title, at one distance on every page.
+  - A trader's PnL periods read 1W, 1M and All on a profile and on a wallet page (`PNL_PERIODS`).
+  - A page says "nothing" once. On Claims the top line says it and each section shows a muted 0.
+  - A popover has one leading action, and its Close is a ghost button
+    (Service status: Refresh, then Close).
+  - Search that finds people but no coin says "No coins match “term”." above
+    the people.
+  - A held coin with no coin page is a plain row, not a control that does
+    nothing.
+- **Profile** links to Invites.
+
+- **Presales.**
+  - Cards lead with the cover photo. Raise amounts show in the sale's raise
+    coin (SUI or USDC), never `$` for a SUI raise.
+  - Covers are stored at 3:1 (1536 × 512), so cards show 3:1 (2:1 on phones).
+    A live sale's page opens with a band of the cover (5:1, 4:1 on phones), so
+    the raise and Commit stay in the first view, and About shows it whole.
+    Create recommends 3072 × 1024 px, at least 1536 × 512,
+    with logos inside the centre safe area.
+
+## Marks and charts
+
 - **Venues.** A trading venue (Cetus, Bluefin, Aftermath) shows as its
   `DexIdentity` icon, with the name as accessible text, not as a word.
   Where the person picks a venue (a pool picker, a Raise-in choice), the
@@ -257,47 +389,33 @@ Competitions, Swap, phones and the shared library sheet.
   options: line coloured by the move, a soft area fill, faint grid, muted
   tabular axis text. Prices use subscript zeros from four leading zeros
   (`$0.0₄812`, `$0.0₈182`), never e-notation.
-- **Presales.**
-  - Cards lead with the cover photo. Raise amounts show in the sale's raise
-    coin (SUI or USDC), never `$` for a SUI raise.
-  - Covers are stored at 3:1 (1536 × 512), so cards show 3:1 (2:1 on phones).
-    A live sale's page opens with a band of the cover (5:1, 4:1 on phones), so
-    the raise and Commit stay in the first view, and About shows it whole.
-    Create recommends 3072 × 1024 px, at least 1536 × 512,
-    with logos inside the centre safe area.
-- **Page structure** (2026-11-14, TS-5, KA-2):
-  - A tab row offers at most three choices. Profile holds positions, trading history and account tools. Claims includes vesting unlocks, holder rewards, creator earnings and launches. The presale catalog is Live · Upcoming ·
-    Ended. What you created lives on your profile, and an old `?view=mine`
-    link opens it.
-  - Your profile is Created · Backed · Activity; someone else's is Backed ·
-    Activity. A backed row carries its thesis on one line.
-  - A rail destination, your own profile included, has no back bar.
-    Every other page under one draws `BackBar` over its title, at one distance on every page.
-  - A trader's PnL periods read 1W, 1M and All on a profile and on a wallet page (`PNL_PERIODS`).
-  - A page says "nothing" once. On Claims the top line says it and each section shows a muted 0.
-  - A popover has one leading action, and its Close is a ghost button
-    (Service status: Refresh, then Close).
-  - Search that finds people but no coin says "No coins match “term”." above
-    the people.
-  - A held coin with no coin page is a plain row, not a control that does
-    nothing.
-- **Profile** links to Invites.
 
-**Blast Mode design history.** On 2026-10-24 the owner approved Blast pink for
-actions, selection and focus in the workspace and its sheets. The 2026-10-27
-pass set selection to the shared neutral control surface. Its discovery rail
-grouped Coins, Presales, Bonding and Posts, and its overlays and stat tiles reused
-existing market data. The 2026-11-22 shell change removed the global entry and
-its `B` and `F` shortcuts. [Workspace component guidance](#compact-market-workspace)
-still applies where feature pages reuse those panels.
+## Hover and focus in nested controls
 
-## Workflow
+Highlight the topmost action under the pointer. Match its visible shape and
+keep the feedback inside its surface. A row can reveal actions on hover and
+keep them visible while the pointer crosses into them. Only highlight the
+row while its own link is the target. Leave the parent, artwork and siblings
+at rest when a separate action takes over. Preserve selected and busy states.
 
-1. Name the decision and the three most important facts. Capture the existing state.
-2. Find the shared implementation and check all affected callers. Add any
-   new variant and examples there. Keep product data and permissions in the feature.
-3. Compare the same task at the same size in both themes and verify the
-   affected interactions. Report any coverage gaps.
+A hover or press fill never touches what is inside it. Keep at least 0.75rem
+between the fill's edge and any text, coin mark, badge or bordered child
+(Jose, 2026-12-17: the Vesting schedule rows' fill ran flush into their coin
+marks and Irrevocable badges). A row whose content lines up with its heading
+bleeds the fill outward instead of indenting the content:
+`margin-inline: -0.75rem; padding-inline: 0.75rem`. To find offenders on a
+page, list every element a `:hover` rule fills whose inline padding is under
+6px (the Claims thread's CSSOM probe), then hover each one.
+
+A press has three sizes: a control shrinks to `scale(.97)`, a full-width row or
+a card to `.99`, and a bare glyph in a target that stays still to `.94`. With
+reduced motion it dips to 70% opacity instead. The lint rejects other sizes.
+
+For grouped controls on dark artwork, use `IconButton tone="overlay"`.
+Keep the full 44px target with a circular inset highlight and focus ring.
+Check both themes in the browser. Move from the background to each control,
+across the seam and back out. Check press, keyboard focus and touch as well.
+Watch the surrounding pixels and check that targets stay in place.
 
 ## Grouping and dividers
 
@@ -344,45 +462,55 @@ interactive controls on their own surfaces so they remain distinct from the page
   middle and bottom on phone and desktop. The final row must be as legible
   as the first.
 
-## Surface, type and control roles
+## Page parts
 
-- Bounded scale (component consistency audit, 2026-10-31): desktop text and spacing keep the board size while columns use extra viewport width. This supersedes desktop proportional growth from 2026-10-27; phone scaling and browser text enlargement remain supported.
-  - Lengths are rem, the board's px ÷ 16.
-  - The Blast UI root follows the viewport:
-    - desktop: `1rem`: 16px at the default browser setting, including 1440, 1728 and 1920px viewports;
-    - phones (≤ 760px): `clamp(1rem, 4.1026vw, 1.125rem)`: 16px up to the 390px phone board, then up to 18px.
-  - Keep labels at least 12px. Reflow narrow views before shrinking type.
-  - px stays only for hairlines (≤ 1.5px), media queries and touch rules: 44px targets, and 16px input text so iOS never zooms.
-  - `scripts/shared-patterns.test.mjs` fails on any other px length.
-  - Tests that pin a geometry read stylesheets through `#web/test/css-design-px.ts`, which writes rem back as design px.
-- Match hierarchy across themes: canvas, contained group, raised interactive
-  surface and modal layer remain distinguishable. Use tonal separation and
-  whitespace before extra borders or shadows. Dense terminal regions can stay
-  unboxed. Reserve translucency for useful layering, avoid stacked weak glass,
-  and provide solid/high-contrast alternatives.
-- Use the existing shared spacing and radius roles. Align each composition's
-  content edge and the title, facts and action edges inside a surface. Margins
-  adapt to available space; do not enlarge every row or discard workspace/chart
-  capacity merely to imitate a phone mockup.
-- Build type hierarchy from size, weight and leading together. Keep body text
-  legible, display type brief, large figures deliberate and supporting labels
-  readable. Tighten tracking only where the size warrants it; allow text
-  enlargement and wrapping without losing essential facts or actions.
-- Give primary, supporting and destructive controls distinct roles. Specify
-  default, hover, active, selected, focus-visible, disabled and busy states in
-  both themes; disabled or unknown is not success. Keep compact visual controls
-  reachable by touch and keyboard, with effective 44px coarse-pointer targets
-  where required. Hover is additional feedback, never the sole access path.
-- Active and selected states must never introduce pink borders, outlines or
-  rings. Use tonal fills for selection and neutral `--focus-color` /
-  `--workspace-focus` tokens for visible keyboard focus. Brand and status fills
-  retain their semantic colors. Choose foreground/background pairs by measured contrast,
-  including hover and focus: normal text at least 4.5:1, large text 3:1, and
-  required control boundaries/focus indication 3:1 against adjacent colors.
-  A reference blue hex does not guarantee readable white button text; darken
-  the action fill or choose an appropriate foreground where needed.
+Every route composes these from `apps/web/src/components/blast-ui` and never
+hand-rolls them.
 
-### Home hierarchy
+- **Segmented controls** use `Seg` for one choice and `SegTabs` for panels.
+  Keep `SegmentedLinks` for URL navigation and `Segmented` for existing content-sized rows.
+  - All share the opaque `--seg-track` surface, a single 1px `--seg-edge` and a solid `--thumb` selection. Keep a distinct keyboard focus ring.
+  - Use visible labels for stages and periods. Home's List and Grid icons each need an accessible name and a tooltip.
+  - Keep the existing button and link behavior in compatibility rows.
+  - `tabs` gives a tablist with roving focus and arrow keys.
+  - Links carry `aria-current`, so the URL stays the source of truth.
+  - Segments are 32px with 16px sides and 13/600 text, sized to their labels (`sm`: 28px, 12px sides). `stretch` fills the container with equal segments while the labels fit; a tighter row sizes segments to their labels, then scrolls sideways.
+  - Icon segments keep a 16px glyph.
+- **`EmptyState`**: empty, not-found and couldn't-load messages.
+  - Contents: a short title (no trailing period), at most one sentence and at
+    most one action.
+  - Use `framed` when nothing else frames it, and `role="alert"` for failures.
+  - Show it only after a read confirms nothing exists.
+- **`Pager`**: pagination.
+  - Previous, page numbers (when the total is known) or "Page N" (cursor
+    `hasMore`), then Next.
+  - It renders nothing for a single page unless `alwaysShow`. A page is a button, never a link.
+- **Chevron meaning.** Up/down opens or closes content, including menus
+  and pickers. Left/right navigates to another destination or steps through
+  items. A focus jump, scroll, retry or reset needs only its action label.
+  For missing fields, lead with an amber `AlertCircleIcon` and name the fix
+  (“Add logo”). Tapping it focuses the first problem. Keep read-only status
+  free of chevrons and show price movement with signed values.
+- **Dropdown triggers.** Menus, selects, coin pickers and disclosures use
+  `DisclosureButton` or `SelectField`. The 16px chevron is built in and turns
+  when open; features never draw their own arrow.
+- **`kit/Checkbox.tsx` and `kit/Switch.tsx`.** Checked is pink with a white
+  check or knob, from the 2026-12-02 boards. Features never restyle a native
+  checkbox with `accent-color`. The whole label is the 44px target. `Switch`
+  is 56 × 32 in sheets and popovers and 44 × 26 (`size="sm"`) in the bottom bar.
+
+ESLint `blast-ui/shared-patterns` enforces these for production TSX:
+- no raw `.seg` or `.empty` markup, and no hand-built `role="tablist"`, outside the primitives;
+- no hand-drawn chevron path inside a trigger;
+- no `SegThumb` import outside blast-ui.
+
+`scripts/shared-patterns.test.mjs` enforces the CSS side:
+- keep selection fills and focus neutral. Use the shared Home tab indicator for its pink underline.
+- no corner radius outside the roles and the boards' radius scale.
+
+Both use per-file ledgers that may only shrink.
+
+## Home hierarchy
 
 Desktop and mobile Home share the Blast UI color roles. Use the same tokens for
 page surfaces, text, controls and overlays, including panels rendered in a portal.
@@ -416,7 +544,7 @@ selection. On mobile, mark the active tab with a pink underline.
 The rail’s Theme row is one toggle with two indicators. Keep the selected
 fill clear of the other icon.
 
-### Trading surfaces and live figures
+## Trading surfaces and live figures
 
 Use the shared shell for the rail, page gutter and account controls. Preserve the
 selected tab, filters, visible row and keyboard focus when a trader returns.
@@ -442,7 +570,62 @@ trades on reconnect. Keep the last observations visible during recovery, mark
 delayed data and clear the warning when the subscribed data arrives. Respect
 reduced motion without removing the information.
 
-[Reference reviewed in Chrome on 2026-12-07](https://x.com/blast__jose).
+### Coin pages
+
+Give price and candles the first read. Keep the plot on the page background,
+with no decorative panel behind it. Use 32–36px for the desktop market
+figure, 24px for identity, 16–18px for headings, 14–16px for tabular figures,
+15–16px for posts and 12–13px for secondary context. Use the existing ink,
+direction, focus and radius tokens. Keep amounts with their units and expose
+full precision through inspection.
+
+Use a 4px gap for an icon and label, 8px between related controls, 12px for
+compact padding and 16px for standard padding. Use 24px between groups and
+32px for major breaks. Establish hierarchy with space, type and alignment.
+Reserve dividers and nested surfaces for functional boundaries such as a
+sticky header over scrolling rows. A short list ends at its last row.
+Long lists scroll within the panel and keep the tab strip in place. Reserve
+32px for desktop inline copy actions and 44px for touch. Keep feedback in
+the original icon slot and respect reduced motion.
+
+Keep chart annotations subordinate to prices. Thin the labels before
+occluding a candle. A cluster represents people or coincident fills.
+Keep distinct prices at their exact levels and explain each cohort's
+sample in the guide. Never infer a live connection from a cached trade.
+
+### Trade ticket composition
+
+Keep the position summary, amount entry and quote/action as distinct groups.
+Labels use quiet 12px regular text; token balances use 13px medium, holding
+value 28px semibold and unrealized PnL 20px semibold with its sign and percentage.
+Currency and token symbols remain explicit. These are ticket-specific roles,
+not changes to shared control typography across the site.
+
+Let the desktop form fill its resized card. Center the amount-entry group in
+available space between the side selector and quote, with the action near the
+bottom content inset. Flexible margins collapse when space is tight; mobile
+keeps natural height and short desktop cards scroll. Preserve quote details
+before submission in both visual and keyboard order. Empty feedback must not
+reserve a footer gap; actual warnings and errors retain their space.
+
+### Missing optional metrics
+
+Omit unavailable optional figures together with their labels, including PnL,
+USD valuations, performance, ranks and market statistics. Do not replace them
+with “Unavailable”, a dash, or explanatory filler. (A required value that is
+missing shows the muted `—`; see acceptance rule 21.) Home’s market cap and change
+are required comparison figures in rows and grid cards. Keep their places and
+explain a missing reading: a grid card shows the muted `—` with its reason; a
+list row leaves the reserved column empty and speaks the reason in its label,
+because a dash in a list's number column reads as a broken board (Home audit,
+2026-12-08). A list row's gray detail line also omits zero counts (0 holders,
+0 DEX, 0 sells, `$0`), and its spoken label omits the same zeros; a buys and
+sells pair is spoken whole when either side is above zero. Preserve
+confirmed zero elsewhere, exact-value inspection,
+private-value masks, loading skeletons and actionable errors with retries. A
+displayed partial valuation must identify itself as a priced subtotal and
+disclose excluded assets. Required transaction terms, pricing prerequisites and
+risk disclosures must remain explicit.
 
 ## Product hierarchy
 
@@ -451,13 +634,16 @@ surfaces expose amount, asset, balance, estimated result, price impact, fees,
 slippage, and network before signature. Previews are explanatory.
 
 Loading states name the operation. Empty states offer the next useful action.
-Errors explain what happened, what remains safe, and how to recover.
+Errors explain what happened in one sentence, and offer a retry only when a retry
+can help. A row that opens nothing is plain text, not a dead button or link.
+Prices read in dollars with subscript zeros (`$0.0₈182`).
 
 A failed read is never an empty list. When service health says the market
-source is late, Home and Bonding show one page-level line ("Lists are late.
-Your balances are safe.", with Try again) instead of their empty or
+source is late, Home and Bonding show one page-level line (`ListsLate`, with Try
+again) instead of their empty or
 still-loading sections; a section with rows stays, and an empty the person
-caused (a search, a filter, their own launches) keeps its own words. A list with no
+caused (a search, a filter, their own launches) keeps its own words. One failed
+health check after a fresh healthy one is not late. A list with no
 rows drops the tools that only arrange rows: rows per page, the count, sort,
 the Live switch, the pager and unused filters. Controls that can change the
 result stay as the way out: the window, an active filter, a search in progress.
@@ -469,44 +655,16 @@ failed. On a coin,
 Trade is the one primary; Deposit and Withdraw are quiet, and the sheet fits
 its content.
 
-## Project-specific constraints
+## Modal focus
 
-- Keep one content edge across top-level routes. Responsive changes alter the
-  composition rather than clipping information.
-- Pixel-art assets, where retained, resolve to whole CSS pixels; this does not
-  impose pixel-art geometry or typography on product controls.
-- Charts use the canvas by default. A dark chart requires a product reason such
-  as a user-selected theme or a dense terminal intended for extended use.
-- Reserve display type for short emphasis. Keep navigation, transaction
-  actions and risk clear. Celebrations must leave the numbers visible.
-
-## Verification
-
-Follow the [repository review policy](../../AGENTS.md#pr-reviews).
-Give the independent reviewer the same data, viewport, state and theme before
-and after. Include interaction evidence. Compare rows with and without optional
-data and badges side by side. Report remaining gaps.
-
-Verify at 320px, 407px, 768px, 1054px, and 1414px. At every width:
-
-- compare content edges on the affected routes, including every top-level view for a site-wide review;
-- confirm no document overflow, clipped action or blurred pixel-art assets;
-- complete keyboard-only interaction and preserve visible focus;
-- confirm reduced motion preserves every state change; test reduced transparency
-  and increased contrast independently; and
-- confirm financial information remains legible without relying on color,
-  motion, sound, or Japanese text.
-
-Record route/state evidence per slice: direct load and navigation, light/dark,
-loaded/loading/error/empty after a successful read where implemented, sheets
-and menus with focus return, and financial review/submitted/confirmed/refused
-distinctions.
-Distinguish actual live observations, fixture results, source inspection and
-blocked coverage. Alias/redirect entries and parallel rail slots are not extra
-screens. An inventory or a few representative captures cannot establish an
-all-UI visual PASS; reconcile remaining routes and shared states before closing
-that scope. This standard authorizes no live signature, gate removal or data
-mutation merely to obtain visual evidence.
+A drawer, dialog or docked sheet owns attention from mount through exit.
+Use the kit's modal primitives. They attach `focusModal` to the portal and
+desaturate the backdrop. A native modal holds the same focus while shown.
+Keep financial updates and expiry times live. Skip background feedback with
+`behindModal(element)` after recording the latest value so a missed trade
+cannot flash on dismissal. CSS loops resume in place. Mark finite playback
+clocks with `data-playback-clock` to pause them too. Apply this rule to menus that dim the page,
+including the phone Profile menu. Leave popovers without a scrim active.
 
 ## Mandatory interface acceptance rules
 
@@ -631,7 +789,7 @@ pink active tab underline, neutral focus and meaningful live feedback.
     Anyone, 30,000 max"). Pressing the row opens it in place (`FoldList`, `FoldSection`,
     `useFold`). Defaults and validation do not change: a row with a shown
     error, or one a fix sends the person to, opens itself. No new steps.
-    Review folds the same way (owner ruling, 2026-11-14): each group (Coin,
+    Review folds the same way (Jose, 2026-11-14): each group (Coin,
     Curve, Splits, Fees …) is one row with a short value ("Splits · Buyers
     45%, pool 30%", `ReviewFold`), and the wallet's signatures are its last
     row ("Signatures · 3 in your wallet", `SignaturesFold`). Review never
@@ -662,12 +820,12 @@ pink active tab underline, neutral focus and meaningful live feedback.
     ("Create $PIP", "Publish $MRDN"), and a signing step reads the same in the review list and the signing sheet (one label source per flow). A money amount is never cut either: its
     type scales to the width available in the swap field (`AmountFit`). An amount and its unit
     or ticker never wrap apart: a no-break space joins them ("9.5M PIP",
-    "100 SUI"); a long ticker still breaks inside itself.
-26. Owner exceptions (owner rulings, 2026-11-14), kept as they are and not
-    judged against the restraint rules above (frame-only rules): the presale publish 3D scene
-    (`CreateLaunchScene`) and its rocket celebration, at its current
-    length; the Back buttons in the step flows (audit finding TS-7 is
-    accepted). Review groups folding into rows is also an owner ruling (rule 24).
+    "100 SUI"); a long ticker still breaks inside itself. A coin chip is as
+    wide as its ticker, up to about eight characters in full.
+26. The presale publish 3D scene (`CreateLaunchScene`), its rocket celebration at
+    its current length and the Back buttons in the step flows are exceptions Jose
+    made (see [What is settled](#what-is-settled)). Do not judge them against the
+    restraint rules above.
 27. A fee or token share reads as set, never rounded to a different number:
     Blast's 2.5% shows 2.5%, not 3% (`pct`, `pctText`). Whole-percent
     rounding (`share`) is only for figures the curve projects.
@@ -694,17 +852,6 @@ Never infer authority from a recipient address. Show exact amounts in transactio
 review, preserve the signing checks, and use visibly labelled UTC unless an app
 timezone setting exists. Completion dates are text, not dropdowns.
 
-BLAST motion defaults use `--t1` (120 ms), `--t2` (200 ms), `--t3` (280 ms), `--t4`
-(300 ms) and `--ease-std` (the strong ease-out; `--ease-io` for on-screen movement,
-`--ease-drawer` for sheets and sidebars; script reads the same values from
-`blast-ui/motion-tokens.ts`): roughly 120–180 ms for feedback and 180–240 ms for
-secondary disclosures, and 300 ms at most for UI motion. Keep
-frequent keyboard actions immediate, transitions interruptible and input usable;
-no decorative bounce/counting through financial values. These timings and the
-single-value disclosure ban are product decisions.
-
-Money figures update in place, instantly (owner, 2026-10-28).
-
 ### Apple guidance and BLAST decisions
 
 Apple's [layout](https://developer.apple.com/design/human-interface-guidelines/layout),
@@ -713,294 +860,42 @@ Apple's [layout](https://developer.apple.com/design/human-interface-guidelines/l
 and [accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
 guidance informs hierarchy, consistency, purposeful feedback, adaptable layouts,
 and accessible interaction. Apple supports progressive disclosure for relevant
-secondary content. The stricter acceptance rules above are BLAST requirements;
-the approved image above now supplies the visual direction. Apple/Emil guidance
-does not override financial truth, accessibility or the existing lifecycle rules.
+secondary content. The rulings and acceptance rules above are ours and win where
+they are stricter. No outside guidance overrides financial truth, accessibility or
+the lifecycle rules.
 
-## Shared controls across the website
+## Workflow
 
-### Page-level parts (2026-10-27)
+1. Name the decision and the three most important facts. Capture the existing state.
+2. Find the shared implementation and check all affected callers. Add any
+   new variant and examples there. Keep product data and permissions in the feature.
+3. Compare the same task at the same size in both themes and verify the
+   affected interactions. Report any coverage gaps.
 
-Every route composes these from `apps/web/src/components/blast-ui` and never
-hand-rolls them.
+## Verification
 
-- **Segmented controls** use `Seg` for one choice and `SegTabs` for panels.
-  Keep `SegmentedLinks` for URL navigation and `Segmented` for existing content-sized rows.
-  - All share the opaque `--seg-track` surface, a single 1px `--seg-edge` and a solid `--thumb` selection. The raised gradient and shadow treatment is retired, including on glass. Keep a distinct keyboard focus ring.
-  - Use visible labels for stages and periods. Home's List and Grid icons each need an accessible name and a tooltip.
-  - Keep the existing button and link behavior in compatibility rows.
-  - `tabs` gives a tablist with roving focus and arrow keys.
-  - Links carry `aria-current`, so the URL stays the source of truth.
-  - Segments are 32px with 16px sides and 13/600 text, sized to their labels (`sm`: 28px, 12px sides). `stretch` fills the container with equal segments while the labels fit; a tighter row sizes segments to their labels, then scrolls sideways.
-  - Icon segments keep a 16px glyph.
-- **`EmptyState`**: empty, not-found and couldn't-load messages.
-  - Contents: a short title (no trailing period), at most one sentence and at
-    most one action.
-  - Use `framed` when nothing else frames it, and `role="alert"` for failures.
-  - Show it only after a read confirms nothing exists.
-- **`Pager`**: pagination.
-  - Previous, page numbers (when the total is known) or "Page N" (cursor
-    `hasMore`), then Next.
-  - It renders nothing for a single page unless `alwaysShow`. A page is a button, never a link.
-- **Fields.** `TextField` and `FieldGroup` draw the edge and the focus ring
-  inside the field. A prefix, an icon, a suffix or a Max button sits in the
-  same frame, so focus and errors never detach from the edge. `FieldGroup size`:
-  `md` 40 with 12px sides (search) or `lg` 44 with 12px corners and 14px sides
-  (forms); without a size the frame follows its input.
-- **Chevron meaning.** Up/down opens or closes content, including menus
-  and pickers. Left/right navigates to another destination or steps through
-  items. A focus jump, scroll, retry or reset needs only its action label.
-  For missing fields, lead with an amber `AlertCircleIcon` and name the fix
-  (“Add logo”). Tapping it focuses the first problem. Keep read-only status
-  free of chevrons and show price movement with signed values.
-- **Dropdown triggers.** Menus, selects, coin pickers and disclosures use
-  `DisclosureButton` or `SelectField`. The 16px chevron is built in and turns
-  when open; features never draw their own arrow.
-- **`ButtonLink`**: a navigation that looks like an action ("All presales",
-  "View coin"). It has Button's variants, sizes and states with link semantics,
-  and replaces hand-styled `.btn` links.
-- **`kit/Checkbox.tsx` and `kit/Switch.tsx`.** Checked is pink with a white
-  check or knob, from the 2026-12-02 boards. Features never restyle a native
-  checkbox with `accent-color`. The whole label is the 44px target. `Switch`
-  is 56 × 32 in sheets and popovers and 44 × 26 (`size="sm"`) in the bottom bar.
+Follow the [repository review policy](../../AGENTS.md#pr-reviews).
+Give the independent reviewer the same data, viewport, state and theme before
+and after. Include interaction evidence. Compare rows with and without optional
+data and badges side by side. Report remaining gaps.
 
-ESLint `blast-ui/shared-patterns` enforces these for production TSX:
-- no raw `.seg` or `.empty` markup, and no hand-built `role="tablist"`, outside the primitives;
-- no hand-drawn chevron path inside a trigger;
-- no `SegThumb` import outside blast-ui.
+Verify at 320px, 407px, 768px, 1054px, and 1414px. At every width:
 
-`scripts/shared-patterns.test.mjs` enforces the CSS side:
-- keep selection fills and focus neutral. Use the shared Home tab indicator for its pink underline.
-- no corner radius outside the roles and the boards' radius scale.
+- compare content edges on the affected routes, including every top-level view for a site-wide review;
+- confirm no document overflow, clipped action or blurred pixel-art assets;
+- complete keyboard-only interaction and preserve visible focus;
+- confirm reduced motion preserves every state change; test reduced transparency
+  and increased contrast independently; and
+- confirm financial information remains legible without relying on color,
+  motion, sound, or Japanese text.
 
-Both use per-file ledgers that may only shrink.
-
-On 2026-10-26 the user requested Blast colors for the shared controls across the
-website. This supersedes blue defaults for these shared components; financial
-success/error colors keep their meaning.
-
-The following compatibility APIs describe existing callers. Build new controls with the [kit](#building-a-page-on-dev) in `apps/web/src/components/blast-ui`.
-This applies to every route, sheet and popup. Existing feature adapters calculate
-permissions, pending state and business facts; primitives receive presentation
-props and callbacks. Generic controls do not import queries, wallets, transaction
-logic or feature components. The architecture evidence and migration order are in
-[Uniswap frontend patterns](UNISWAP-FRONTEND-PATTERNS.md).
-
-```tsx
-import { Button, IconButton, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
-import { Checkbox } from "#web/components/blast-ui/kit/Checkbox.tsx";
-import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
-
-<Button variant="primary" size="lg" disabled={!canSubmit}
-  loading={busy} loadingLabel="Buying coin" onClick={review}>Buy</Button>
-<IconButton aria-label="Close portfolio" onClick={close}><CloseIcon /></IconButton>
-<Checkbox checked={shown} onCheckedChange={changeShown}>Show trades</Checkbox>
-<FieldGroup><span aria-hidden="true">$</span>
-  <TextField aria-label="Amount" inputMode="decimal" value={amount} onInput={editAmount} />
-  <Button size="xs" onClick={useMax}>Max</Button>
-</FieldGroup>
-```
-
-- Button variants: primary, positive, secondary, ghost, danger, ink, segment, nav, picker. Positive
-  is the semantic green trade action, with theme-specific contrast tokens. Ink is the
-  owner-approved emphasis that is not the context's action ("Continue with X"). Segment is for
-  controls inside a shared track; existing tab keyboard/ARIA behavior stays in
-  its feature or headless adapter. Nav is a rail row (42px, 12px padding and gap, 11px
-  corners; `size="lg"` is the 50px avatar row, the coin sheet's coin row). Picker is the coin picker pill.
-- Sizes: sm 32 (9px corners), md 40 (10px), lg 52 (14px) and chip 36; xs 28 (7px)
-  stays for compact controls. Chip is the top bar's: 12px sides, 10px corners, 13px
-  text and an 18px icon glyph; a primary chip has 16px sides. Coarse-pointer targets
-  grow to 44 (lg 52).
-- Coin marks use the shared artwork selected by coin type. Keep a stable square slot and
-  preserve the artwork's aspect ratio. A standalone brand glyph sits directly on the surface.
-  A coin logo that includes its own disc keeps that disc. Colour behind a letter belongs to
-  the loading or missing-art fallback.
-- Geometry and state styling live in `Controls.module.css`: attached focus
-  outlines (zero gap), field-group focus, icon insets, radii, disabled/busy activation,
-  pointer targets and reduced-motion/forced-colors handling. Icon-only actions use
-  IconButton: a 16px glyph (18px at chip) centred in a square of the control height
-  (44px on coarse pointers), with protected inset space. Labelled controls use shared horizontal padding. Layout classes
-  may place or stretch controls; they must not redefine those invariants.
-  Add a shared variant when a repeated visual need is missing.
-- Expandable chevron controls use `DisclosureButton`, including Base UI render adapters.
-  Use `iconOnly` with an accessible name for a standalone chevron; the default
-  40px target contains a centered 16px glyph (44px on coarse pointers). Labelled
-  controls accept children and an optional `leadingIcon`, and share normal Button sizes. Native `aria-expanded`
-  owns direction. Features must not supply or rotate another chevron or resize
-  its glyph. Browser geometry assertions verify the inset; the workspace lint
-  guard rejects imported chevrons inside expandable controls throughout the website, including aliases and nested labels.
-  Native `<details>` uses `DisclosureSummary` to retain browser keyboard and toggle behavior: a full row
-  for a section, `inline` for a quiet line among text. The lint rejects a bare `<summary>`, which brings
-  the browser's own triangle.
-  Coin rail names use shared Buttons with action-specific accessible labels;
-  recorded buyers use overlapping avatars beside the price. Do not repeat
-  Open/Show captions or a separate plus column.
-- `SelectField` keeps a native select inside a shared frame: a 16px decorative
-  chevron with a 12px end inset and 36px reserved text padding. Its `className`
-  places the outer frame; native props, IDs, refs, names and event handlers stay
-  on the select. Features must not add an arrow, reset appearance or use a raw select.
-- TextArea and SelectField retain native semantics. Inputs keep precision,
-  validation IDs and refs. IconButton requires an accessible name. Buttons
-  default to `type="button"`; forms opt into submit explicitly. Busy buttons
-  retain their label width, announce the operation and block activation.
-- Native disabled is the default. `focusableDisabled` is an explicit exception
-  for an unavailable action needing a keyboard-accessible explanation; it still
-  blocks click, Enter and Space. Keep financial guards in the feature as well.
-- Compose Base UI triggers/closes with `render={<Button ... />}` (or IconButton)
-  so the library owns popup behavior while our primitive owns its presentation.
-  Put labels inside the rendered control (never `children={null}` with a label
-  on the outer trigger); this preserves Base UI render composition.
-  Pass existing refs, handlers and ARIA through; do not replace library menus
-  with hand-built focus management.
-- Shared controls consume semantic `--action`, `--action-press`, `--on-action`,
-  `--focus-color`, `--control-surface` and `--control-hover` tokens. The web
-  defaults use Blast pink in both themes, per the user’s 2026-10-26 direction;
-  Workspace panels and sheets share the same tokens. Keep primitives
-  independent of feature code.
-
-ESLint enforces this for all production TSX under `apps/web/src`.
-`scripts/eslint/shared-controls-legacy.json` records remaining native-control
-ceilings per file; it is a migration ledger, not permission to add alternatives.
-It may only shrink. New files and the migrated workspace have zero allowance.
-The React Grid Layout resize adapter is a documented native exception because
-its hit geometry and ref contract belong to the library. Chart activity markers
-use shared Buttons and Facepile avatars; only their chart coordinates and small
-direction/type badges are feature-specific. Existing menu items keep their headless-library
-semantics. New exceptions require a concrete reason and a narrow reviewed rule.
-
-Temporary `!important` protection in the control stylesheet prevents legacy page
-selectors from detaching focus or changing corners during migration. Remove
-competing feature styles as each surface migrates; reduce that specificity only
-after browser verification proves the same contract. Do not grow the overrides.
-The test-only `/controls-proof` fixture covers the shared states outside Blast
-mode; real feature flows still require route/state browser verification. The
-legacy inventory is not evidence that every existing screen has been migrated.
-
-Chart activity appears inside the price plot. Identify people with existing
-avatars, group overlapping events with a count, and preserve every event in the
-details popover. Distinguish confirmed buys/sells from authored calls/theses;
-show actual post text and its canonical link. Trade timestamps may align with
-the observed chart line but must never claim an execution price that the feed
-does not provide. Keep time-only markers in chart gaps, and put coverage and
-recovery notices outside marker hit targets. Qualify the trade window explicitly
-so it does not imply the same coverage for posts. Omit routine success captions;
-show a status only when it changes what the user can do or trust.
-
-### Shared control material and hierarchy
-
-Use [Home hierarchy](#home-hierarchy) for ordinary controls. Use the kit’s
-raised variant only where an action needs emphasis. Keep one selected thumb
-and distinct keyboard focus. Use shared radius tokens.
-
-Shared sheet headings use the body UI family at 22px/1.3 with 650 weight,
-24px content-group spacing, and the shared secondary close control. Brand
-display type remains for identity and prominent product figures. Use tonal
-groups for quick-trade holdings and keep each holding’s amounts, PnL and actions
-adjacent. Align PnL labels, amounts and percentages in consistent columns with
-tabular numerals; use shared primary Buy and secondary Sell buttons. Default
-field boundaries must reach 3:1 against their adjoining surfaces before focus.
-Do not copy reference-specific payment interactions or replace Blast
-corners with pills. Contrast, disabled/busy behavior, keyboard focus and
-financial precision take precedence over surface effects. Increased contrast
-strengthens control boundaries independently of reduced motion/transparency.
-
-Opened surfaces and floating navigation
-use the kit's thick glass material. Menus, popovers (Quick buy and Sound
-included), dialogs (Swap included) and the phone tab bar share the same
-neutral tint, lit edge and elevation. Keep the existing layout for each role.
-The desktop rail is the exception: it is a flush strip on the page background
-with a stable width on every page. The phone tab bars keep the thick fill and
-edge with the thin 24px blur, since they sit over a scrolling list. The
-material turns opaque, with no blur, under increased contrast or reduced
-transparency.
-
-Inside glass, a fill one step up from the surface (a highlighted or selected
-row, a tile, a hairline) is a tint of ink, not a fixed grey, so it stays visible
-on whatever shows through. A sticky footer or fade inside glass paints
-`--glass-solid`, the opaque colour that matches the glass (the card in light; in
-dark, the glass's composite over the page, #212126), never `--card` or `--bg`. A
-selected row inside glass takes an ink tint (`--track`). Faint text on glass
-reads `--glass-faint`, about 3.7:1 on the dark glass. The legacy `Sheet` keeps
-an opaque card fill with the glass edge: its content and sticky action bars are
-drawn on the card, and the scrim behind it already blurs the page.
-
-### Compact market workspace
-
-Focus mode places discovery in a collapsible left rail on desktop; phones use
-the shared market sheet. Expansion is a workspace preference, independent of
-panel visibility. Desktop market selection keeps the rail open. Search and
-filters reuse the shared market browser; do not duplicate discovery beneath
-the chart. Trades, Holders and Posts belong to the selected market's lower
-context. Presale allocation remains inside that presale, even when optional
-context is hidden.
-
-Discovery keeps the coin selector, contract inspection/copy and notable-holder
-control in one identity group. Contract tools remain independent of selection;
-they do not become an indented footer. Freshness remains available in the refresh
-control; preserve delayed/error/partial-price indicators without adding
-explanatory rows to the list. Dense trades keep trader, side, value and
-time on one row where they fit; compact relationship badges preserve name space.
-Project socials belong beside the market title, outside the trade form.
-
-Desktop panels share one bottom-right React Grid Layout resize grip. Reveal it
-on fine-pointer panel hover or keyboard focus. Stacked chart/activity panels use
-a bottom grip; touch reveals resizing in Edit layout, while the trade form keeps
-its natural height. Do not add resize axes to compensate for surrounding spacing.
-
-
-### Trade ticket composition
-
-Keep the position summary, amount entry and quote/action as distinct groups.
-Labels use quiet 12px regular text; token balances use 13px medium, holding
-value 28px semibold and unrealized PnL 20px semibold with its sign and percentage.
-Currency and token symbols remain explicit. These are ticket-specific roles,
-not changes to shared control typography across the site.
-
-Let the desktop form fill its resized card. Center the amount-entry group in
-available space between the side selector and quote, with the action near the
-bottom content inset. Flexible margins collapse when space is tight; mobile
-keeps natural height and short desktop cards scroll. Preserve quote details
-before submission in both visual and keyboard order. Empty feedback must not
-reserve a footer gap; actual warnings and errors retain their space.
-
-### Missing optional metrics
-
-Omit unavailable optional figures together with their labels, including PnL,
-USD valuations, performance, ranks and market statistics. Do not replace them
-with “Unavailable”, a dash, or explanatory filler. (A required value that is
-missing shows the muted `—`; see acceptance rule 21.) Home’s market cap and change
-are required comparison figures in rows and grid cards. Keep their places and
-explain a missing reading: a grid card shows the muted `—` with its reason; a
-list row leaves the reserved column empty and speaks the reason in its label,
-because a dash in a list's number column reads as a broken board (Home audit,
-2026-12-08). A list row's gray detail line also omits zero counts (0 holders,
-0 DEX, 0 sells, `$0`), and its spoken label omits the same zeros; a buys and
-sells pair is spoken whole when either side is above zero. Preserve
-confirmed zero elsewhere, exact-value inspection,
-private-value masks, loading skeletons and actionable errors with retries. A
-displayed partial valuation must identify itself as a priced subtotal and
-disclose excluded assets. Required transaction terms, pricing prerequisites and
-risk disclosures must remain explicit.
-
-### Coin pages
-
-Give price and candles the first read. Keep the plot on the page background,
-with no decorative panel behind it. Use 32–36px for the desktop market
-figure, 24px for identity, 16–18px for headings, 14–16px for tabular figures,
-15–16px for posts and 12–13px for secondary context. Use the existing ink,
-direction, focus and radius tokens. Keep amounts with their units and expose
-full precision through inspection.
-
-Use a 4px gap for an icon and label, 8px between related controls, 12px for
-compact padding and 16px for standard padding. Use 24px between groups and
-32px for major breaks. Establish hierarchy with space, type and alignment.
-Reserve dividers and nested surfaces for functional boundaries such as a
-sticky header over scrolling rows. A short list ends at its last row.
-Long lists scroll within the panel and keep the tab strip in place. Reserve
-32px for desktop inline copy actions and 44px for touch. Keep feedback in
-the original icon slot and respect reduced motion.
-
-Keep chart annotations subordinate to prices. Thin the labels before
-occluding a candle. A cluster represents people or coincident fills.
-Keep distinct prices at their exact levels and explain each cohort's
-sample in the guide. Never infer a live connection from a cached trade.
+Record route/state evidence per slice: direct load and navigation, light/dark,
+loaded/loading/error/empty after a successful read where implemented, sheets
+and menus with focus return, and financial review/submitted/confirmed/refused
+distinctions.
+Distinguish actual live observations, fixture results, source inspection and
+blocked coverage. Alias/redirect entries and parallel rail slots are not extra
+screens. An inventory or a few representative captures cannot establish an
+all-UI visual PASS; reconcile remaining routes and shared states before closing
+that scope. This standard authorizes no live signature, gate removal or data
+mutation merely to obtain visual evidence.

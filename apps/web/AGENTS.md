@@ -228,7 +228,7 @@ side by side. Three traps, each of which has already cost a session an hour:
   meant to prove.
 
 **Give the frame the kit's real tokens, never a hand-written `:root`.** A stand-in
-theme block in the fixture is how `--ink-3` came to be used in
+theme block in the fixture is how a made-up `ink-3` colour came to be used in
 `launch-card.module.css`: the fixture defined it, so the colour looked right in
 every picture, and the app has no such token — the scale is `--ink`, `--ink-2`,
 `--muted`, `--faint`. Copy the `:root` and dark blocks out of
@@ -299,7 +299,7 @@ Two more things that step does that are easy to misread:
   finding inside it**. A clean gate on an earlier commit says nothing about a
   later one that only moved a block.
 - The gate runs its steps so that one red step cannot hide another. Read the
-  whole `--log-failed` output: that run failed twice, on the React diagnostics
+  whole `gh run view --log-failed` output: that run failed twice, on the React diagnostics
   *and* on `custom-properties.test.ts`, and either failure alone looks like the
   whole story.
 

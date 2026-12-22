@@ -8,7 +8,7 @@
   ],
   "scripts": {
     "external-coins": "python3 -B scripts/external-coins/register.py",
-    "lint:ui": "node scripts/lint-ui-kit.mjs && node scripts/unreachable-ui.mjs && node scripts/unused-css.mjs && python3 apps/web/scripts/port-kit.py --check && npm run generate:site-theme-colors -w @blast/web -- --check",
+    "lint:ui": "node scripts/lint-ui-kit.mjs && node scripts/unreachable-ui.mjs && node scripts/unused-css.mjs && node scripts/guide-names.mjs && python3 apps/web/scripts/port-kit.py --check && npm run generate:site-theme-colors -w @blast/web -- --check",
     "lint": "npm run lint:ui && eslint . --max-warnings=0 --cache --cache-location node_modules/.cache/eslint/ && npm run generate:ui-catalog -w @blast/web -- --check",
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test:scripts && npm test --workspaces --if-present",
