@@ -3,10 +3,9 @@
 import { SkeletonBox, SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
-import { coinNameSlot as nameSlot } from "#web/components/social/coin-names/CoinNameEntry.tsx";
+import { CoinPromoteLink, LiveCoinPromotions, type PromotedCoin } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
-import { coinPromotionSlot } from "#web/components/social/coin-promotion-slot.tsx";
 import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx";
 import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 
@@ -225,17 +224,30 @@ function Identity({ page, view, details, verified, compact }: Readonly<{ page: C
     mark={<><CoinIdentityMarks coinName={identity.name ?? identity.symbol} verified={verified} postQuantum={details?.postQuantum} />{compact && view.venue ? <DexIdentity venue={view.venue} iconOnly size={16} /> : null}<CoinSellBurnTag view={view} /></>}
     compact={compact}
     metadataInChart={compact}
-    trailing={coinNameSlot(view, details)}
+    trailing={<LaunchPromoteLink page={page} view={view} details={details} />}
   >
     <CreatorByline page={page} />
   </CoinIdentityHeader>;
 }
 
-/** The name slot, last in the header's address row: a name that arrives late moves nothing. */
-function coinNameSlot({ identity }: View, details: LaunchPageDetails | null) {
-  // Names are keyed as Home keys the coin: a curve or graduated coin by its coin type (a presale by its id, on its own page).
-  if (!identity.coinType) return null;
-  return nameSlot({ key: identity.coinType, symbol: identity.symbol, coinType: identity.coinType, iconUrl: identity.iconUrl || details?.iconUrl || null });
+type LaunchHeaderProps = Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null }>;
+
+/** What the Promote card sells for this launch. Home keys a curve or graduated coin by its coin type (a presale by its id, on its own page). */
+function promotedLaunch({ page, view: { identity }, details }: LaunchHeaderProps): PromotedCoin | null {
+  const { coinType, symbol, iconUrl, quoteType, quoteSymbol } = identity;
+  if (!page.confirmed || !coinType) return null;
+  return { key: coinType, symbol, coinType, iconUrl: iconUrl || details?.iconUrl || null, quoteType, quoteSymbol };
+}
+
+/** Last in the header's address row: a name that arrives late moves nothing. */
+function LaunchPromoteLink(props: LaunchHeaderProps) {
+  const coin = promotedLaunch(props);
+  return coin && <CoinPromoteLink coin={coin} />;
+}
+
+function LaunchPromotions(props: LaunchHeaderProps) {
+  const coin = promotedLaunch(props);
+  return coin && <LiveCoinPromotions coin={coin} />;
 }
 
 /** The sell burn beside the ticker while sells still burn: until graduation. */
@@ -963,17 +975,6 @@ function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | nul
   });
 }
 
-function usePromotionSlots(enabled: boolean, promotion: ReactNode) {
-  const narrow = useNarrowCoin();
-  return { mobile: enabled && narrow && promotion, desktop: enabled && !narrow && promotion };
-}
-
-function LaunchPromotion({ page, view }: Readonly<{ page: CoinPage; view: View }>) {
-  const { coinType, quoteType, quoteSymbol } = view.identity;
-  if (!page.confirmed || !coinType) return null;
-  return coinPromotionSlot({ coinKey: coinType, quoteType, quoteSymbol });
-}
-
 function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
   return <span className={styles.coinAddress}><CoinTypeTag inline coinType={coinType} /></span>;
 }
@@ -1002,13 +1003,10 @@ function CoinHeaderMetadata({ page, view, details, expected, share, risk }: Read
       {paid && assigned && (separate || callsign) && <ButtonLink href={`https://x.com/${encodeURIComponent(assigned)}`}
         aria-label={`X fee recipient at launch @${assigned}`} title="Fee recipient at launch" prefetch={false}
         rel="noopener noreferrer" size="sm" target="_blank" variant="ghost"><XLogo />Fees @{assigned}</ButtonLink>}
-      {coinNameSlot(view, details)}
+      <LaunchPromoteLink page={page} view={view} details={details} />
     </span>
     <CoinProjectLinks links={details?.links ?? []} share={share} risk={risk} />
-    {narrow && <span className={styles.projectActions}>
-      <LaunchPromotion page={page} view={view} />
-      {callsign && <PostFollow key={callsign} callsign={callsign} persistent />}
-    </span>}
+    {narrow && callsign && <span className={styles.projectActions}><PostFollow key={callsign} callsign={callsign} persistent /></span>}
   </>;
 }
 
@@ -1443,7 +1441,7 @@ function burnedText(view: View, graduated: boolean): string | null {
   return total.projection ? `${amount} est. at graduation` : amount;
 }
 
-function LegacyMarketDetails({ market, decimals, symbol, name, promotion }: Readonly<{ promotion: ReactNode; market?: LegacyCoinMarket; decimals: number; symbol: string; name: string }>) {
+function LegacyMarketDetails({ market, decimals, symbol, name, promotions }: Readonly<{ promotions: ReactNode; market?: LegacyCoinMarket; decimals: number; symbol: string; name: string }>) {
   const { totalSupplyAtoms, feeRate } = market ?? {};
   const { description, links } = poolCoinMetadata(market?.description);
   const [selected, select] = useState("supply");
@@ -1464,14 +1462,14 @@ function LegacyMarketDetails({ market, decimals, symbol, name, promotion }: Read
   }
   if (feeRate !== undefined) tabs.push({ value: "fees", label: "Fees",
     panel: <Card title="Pool fees"><dl className={styles.facts}><Fact label="Pool trading fee">{feeRate / 10_000}%</Fact></dl></Card> });
-  if (!about && !tabs.length) return promotion ? <div className={styles.details}>{promotion}</div> : null;
+  if (!about && !tabs.length) return promotions ? <div className={styles.details}>{promotions}</div> : null;
   return <div className={styles.details}>
     <section className={styles.card} data-coin-surface="" aria-label="Coin details">
       {tabs.length > 1 ? <CoinDetailTabs tabs={tabs} value={selected} onChange={select} />
         : tabs[0] && <div className={styles.detailPanel} data-kind={tabs[0].value}>{tabs[0].panel}</div>}
       {about}
     </section>
-    {promotion}
+    {promotions}
   </div>;
 }
 
@@ -1576,10 +1574,11 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const activity = usePoolActivity(coinType, symbol, { trades, units });
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
-  const promotion = usePromotionSlots(!major, coinPromotionSlot({ coinKey: coinType, quoteType: quote.coinType, quoteSymbol: quote.symbol }));
+  // Home lists every tracked coin but the majors; names are for coins launched on Blast.
+  const promoted: PromotedCoin | null = major ? null : { key: coinType, symbol, coinType, iconUrl: logoUrl ?? null, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true };
   const metadata = <>
     <PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />
-    {promotion.mobile}
+    {promoted && <CoinPromoteLink coin={promoted} />}
   </>;
   const mark = <CoinIdentityMarks coinName={name} verified={verified} community={verifiedCommunity} postQuantum={postQuantum ?? homeMarket.postQuantum ?? communityMarks(coinType)?.postQuantum} />;
   const checkProps = { coinType, live, units: { symbol, decimals, iconUrl: logoUrl, circulating: homeMarket.supply?.atoms } };
@@ -1616,7 +1615,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
       </WalletTradesProvider>
       {trade == null ? null : <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol}
         {...tradeChecks} />}
-      <LegacyMarketDetails promotion={promotion.desktop} market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
+      <LegacyMarketDetails promotions={promoted && <LiveCoinPromotions coin={promoted} />} market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
     </div>
     </CoinPositionProvider>
   </div></CoinOpenedAtProvider>;
@@ -1699,7 +1698,6 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
   const fees = <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />;
   const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
   const charted = showMarket && !marketOffline && slots.chart != null;
-  const promotion = usePromotionSlots(charted, <LaunchPromotion page={page} view={view} />);
   const ticket = <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={slot("execution")} symbol={view.identity.symbol}
     verdict={<BondingCheckVerdict view={view} page={page} poolKey={poolKey} expected={expected} />}
     checks={<>
@@ -1725,7 +1723,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
           <CoinDetails expected={expected} key={page.launchId} launchId={page.launchId} poolFees={creator} view={view} graduated={graduated} details={details} />
           {showTheses && <Disclosure title="Theses">{slot("theses")}</Disclosure>}
           {!showMarket && fees}
-          {promotion.desktop}
+          <LaunchPromotions page={page} view={view} details={details} />
         </div>
       </div>
     </CoinPriceCurrencyProvider>

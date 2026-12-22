@@ -1,6 +1,7 @@
 /*
- * Buying a coin's name. The name is the hero: the link's prefix small above it and the
- * name in the display face beside the coin's logo, inside one field. Every slot under it
+ * Buying something for a coin (`CoinNameForm`, `BoostForm`). What is bought is the hero: a
+ * small line above it and the value in the display face beside the coin's logo, inside one
+ * field. Every slot under it
  * keeps its height through typing, checking, paying, failing and the bought state, so
  * nothing moves under the buyer's finger.
  */
@@ -11,6 +12,7 @@
 .prefix { font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); }
 .line { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
 .line > input { flex: 1 1 auto; min-width: 0; }
+.value { min-width: 0; font: 650 1.5rem/2rem var(--display); letter-spacing: -0.02em; color: var(--ink); }
 
 /* Two lines: a sentence and, for a failure, its code line (1.25rem, then .err-code's 0.125rem gap and 1.25rem: 42px, held at 44). */
 .status {

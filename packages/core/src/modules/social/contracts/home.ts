@@ -137,6 +137,14 @@ export const HOME_CURVE_PARAM = "curve";
  * ignore it.
  */
 export const HOME_PRESALES_PARAM = "presales";
+/**
+ * Seats the coins that paid for a spot (`contracts/promotions.ts`) in Trending
+ * at 2 to 5, each with `HomeCoin.promoted_until_ms`. A client sends it only if
+ * it shows the Boosted mark, so no screen lists a paid coin without saying so.
+ * Only `sort=trending` over every stage with no filter takes it, together with
+ * `HOME_PRESALES_PARAM` and a page of at least five rows.
+ */
+export const HOME_PROMOTED_PARAM = "promoted";
 
 /** Keep the original response shape for clients that did not request mobile market figures. */
 export function withHomeMobileMarket(path: string, liveInputs = false): string {
@@ -495,6 +503,8 @@ export type HomeQuery = Readonly<{
   communityOnly?: true;
   /** Rank markets over $1,000 in 24h volume by daily change before the volume tail. */
   dailyGainers?: true;
+  /** Seat Trending's paid spots; only a list that shows the Boosted mark asks. */
+  promoted?: true;
   minuteChange?: true;
 }>;
 /** A query for the old Home's reads (Discover, its pages): only `HOME_V1_WINDOWS`. */
@@ -549,6 +559,7 @@ function setTrendingParams(params: URLSearchParams, query: Partial<HomeQuery>) {
   if (query.presales && isTrendingSort(query.sort ?? HOME_DEFAULT_SORT))
     params.set(HOME_PRESALES_PARAM, "1");
   if (query.communityOnly) params.set("community_only", "1");
+  if (query.promoted && query.sort === "trending") params.set(HOME_PROMOTED_PARAM, "1");
   if (query.minuteChange && query.window === "1m") params.set("minute_change", "1");
   if (query.window === "24h" && query.stage === "all" && query.sort === "trending") {
     if (query.dailyGainers) params.set("daily_gainers", "1");

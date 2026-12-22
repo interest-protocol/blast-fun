@@ -15,9 +15,13 @@ import { socialAddressSchema, socialCoinTypeSchema, socialDigestSchema, socialUu
  *   the coin at the top of Trending is always the one that earned it.
  * - **Four spots, one day, 25 SUI each** (`PROMOTION_DEFAULT_*`, overridable
  *   by configuration so the price can move without a deploy of this file).
- * - **The same card.** A promoted coin is the ordinary row in the ordinary
- *   list, with one small gold mark and a gold edge. Never a separate card,
- *   never a label, never anything that covers what the row says.
+ * - **The same card, marked Boosted** (Jose 2026-12-22). A promoted coin is the
+ *   ordinary row in the ordinary list with a Boosted tag; tapping it says that
+ *   someone paid for the spot. Only a client that shows the tag asks for paid
+ *   spots (`HOME_PROMOTED_PARAM`). Never a separate card.
+ * - **Anyone can pay, and pay again.** The coin page shows everyone whether the
+ *   coin is boosted and until when, and sells the next day while this one runs
+ *   (`promotionRenewable`).
  * - **Nobody is watched.** We do not follow the buyer's wallet and we do not
  *   end a promotion because they sold. They can sell anywhere; traders know
  *   what a promoted coin is.
@@ -39,6 +43,11 @@ import { socialAddressSchema, socialCoinTypeSchema, socialDigestSchema, socialUu
 
 /** `POST` buys a promotion, `GET` lists the caller's own. */
 export const PROMOTIONS_PATH = "/api/social/me/promotions" satisfies RoutePath;
+/**
+ * `GET`, public: whether this coin (`promotionCoinKeySchema`) is boosted now and
+ * what a day costs. It never reads the caller, so the edge shares it.
+ */
+export const PROMOTION_READ_PATH = "/api/launchpad/promotions/:key" satisfies RoutePath;
 /** `POST` turns a signed and executed payment into a paid day. */
 export const PROMOTION_SETTLE_PATH = "/api/social/me/promotions/:promotion_id/settle" satisfies RoutePath;
 
@@ -56,11 +65,7 @@ export const PROMOTION_PRICE_VERSION = "2026-12-11";
  */
 export const PROMOTION_SPOTS = [2, 3, 4, 5] as const;
 
-/** The rows a promoted coin can reach: spot 1 and the paid spots. */
-/**
- * How far down the paid spots reach: spot 1, which is never for sale, plus the
- * four that are. A promoted coin already inside this many rows is a keeper.
- */
+/** The rows a paid coin can reach: spot 1, which is earned, and the four that are sold. */
 export const PROMOTED_TOP = PROMOTION_SPOTS.length + 1;
 const TOP = PROMOTED_TOP;
 
@@ -70,11 +75,29 @@ export const PROMOTION_HOLD_MS = 120_000;
 /** Open holds one buyer may have at once, so nobody can sit on every spot for free. */
 export const PROMOTION_HOLDS_PER_BUYER = 2;
 
+/** How long before a coin's paid time runs out anyone may pay for another day. */
+export const PROMOTION_RENEW_MS = 24 * 3_600_000;
+
+/**
+ * Whether a day can be bought for a coin whose paid time ends at `endsAtMs` (null:
+ * it holds no spot). The new day starts when the last one ends, so one day ahead
+ * is the most a coin can hold, and nobody can buy a spot for weeks.
+ */
+export function promotionRenewable(endsAtMs: number | null, nowMs: number): boolean {
+  return endsAtMs === null || endsAtMs - nowMs <= PROMOTION_RENEW_MS;
+}
+
 /** A coin's key on Home: a launch id for a Blast launch, a coin type for anything else. */
 export const promotionCoinKeySchema = z.union([socialAddressSchema, socialCoinTypeSchema]);
 
 export const promotionOrderRequest = z.strictObject({
   coin_key: promotionCoinKeySchema,
+  /**
+   * When the coin's paid time ends, as the buyer was shown it; null for a coin
+   * shown without a boost. A coin boosted since is refused (`changed`), so
+   * nobody signs for a day that starts later than the screen said.
+   */
+  ends_at_ms: z.number().int().positive().nullable(),
 });
 export type PromotionOrderRequest = z.infer<typeof promotionOrderRequest>;
 
@@ -82,8 +105,10 @@ export type PromotionOrderRequest = z.infer<typeof promotionOrderRequest>;
 export const PROMOTION_REFUSALS = [
   /** Every spot is taken. The answer says when the next one frees up. */
   "no_spot",
-  /** This coin already holds a spot, or someone is paying for it right now. */
+  /** This coin is paid for more than a day ahead, or someone is paying for it right now. */
   "already_promoted",
+  /** Someone paid for this coin since the buyer's screen read it. The answer says when that time ends. */
+  "changed",
   /** We do not know this coin, or it is not one Home shows. */
   "unknown_coin",
   /** The coin is too small, or Home hides it (a test coin, a hidden one). */
@@ -104,6 +129,8 @@ export const promotionOrderRefused = z.strictObject({
   reason: z.enum(PROMOTION_REFUSALS),
   /** When a spot frees up next, for `no_spot`; absent when nothing is ending. */
   free_at_ms: z.number().int().positive().optional(),
+  /** When the coin's paid time ends now, for `changed`. */
+  ends_at_ms: z.number().int().positive().optional(),
 });
 
 /** What the browser signs: the sponsor's own answer, unchanged. */
@@ -171,6 +198,15 @@ export const promotionsList = z.strictObject({
   promotions: z.array(promotionRecord).max(50),
   offer: promotionOffer.nullable(),
 });
+
+/** What a coin page shows anyone (`PROMOTION_READ_PATH`). */
+export const promotionRead = z.strictObject({
+  /** When the coin's paid time ends, every day already paid for it included; null while it is not boosted. */
+  ends_at_ms: z.number().int().positive().nullable(),
+  /** Null while nothing is for sale to everyone. */
+  offer: promotionOffer.nullable(),
+});
+export type PromotionRead = z.infer<typeof promotionRead>;
 
 /** A coin holding a paid spot right now, earliest payer first. */
 export type LivePromotion = Readonly<{ coinKey: string; startedAtMs: number; endsAtMs: number }>;

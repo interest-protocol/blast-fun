@@ -85,14 +85,15 @@ test("a reservation's own row decides whether the day is owed, for every state i
 });
 
 test("the browser cannot name the amount, the recipient or the fact of payment", () => {
-  // The order request carries one field. Anything else is refused, so nobody
-  // can add a client-supplied price, treasury or spot without this failing.
-  assert.deepEqual(Object.keys(promotionOrderRequest.shape), ["coin_key"]);
+  // The order request names the coin and the end the buyer was shown. Anything
+  // else is refused, so nobody can add a client-supplied price, treasury or spot
+  // without this failing.
+  assert.deepEqual(Object.keys(promotionOrderRequest.shape), ["coin_key", "ends_at_ms"]);
   for (const extra of ["amount_mist", "price_mist", "treasury", "hours", "spot", "digest", "paid"]) {
-    const parsed = promotionOrderRequest.safeParse({ coin_key: COIN_KEY, [extra]: "1" });
+    const parsed = promotionOrderRequest.safeParse({ coin_key: COIN_KEY, ends_at_ms: null, [extra]: "1" });
     assert.equal(parsed.success, false, `${extra} must be refused`);
   }
-  assert.equal(promotionOrderRequest.safeParse({ coin_key: COIN_KEY }).success, true);
+  assert.equal(promotionOrderRequest.safeParse({ coin_key: COIN_KEY, ends_at_ms: null }).success, true);
 });
 
 test("what a settle request should do, for every order and payment it can meet", () => {

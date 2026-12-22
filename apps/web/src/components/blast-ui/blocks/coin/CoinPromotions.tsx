@@ -1,0 +1,102 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { CopyAddress } from "../../CopyAddress.tsx";
+import { ChartLineIcon, LinkIcon } from "../../Icons.tsx";
+import { KitButton } from "../../kit/KitButton.tsx";
+import { KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
+import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../kit/KitSheet.tsx";
+import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
+import { usePhoneLayout } from "../../use-shell-prefs.ts";
+import styles from "./CoinPromotions.module.css";
+
+/** What is for sale: its price, and the buying form its button opens. */
+type Sale = Readonly<{ /** "25 SUI". */ price: string; open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode }>;
+
+/** The coin's boost on Trending. `until` and `opens` are times in the reader's clock. */
+export type BoostStatus = Readonly<{
+  /** Set while the coin is boosted: when its paid time ends. */
+  until: string | null;
+  hours: number;
+  /** While nothing can be bought: when it can be again. */
+  opens: string | null;
+  sale: Sale | null;
+}>;
+
+/** The coin's own short link. */
+export type CoinNameStatus = Readonly<{
+  live: Readonly<{ name: string; /** The full link the name copies. */ url: string; until: string }> | null;
+  /** A name this coin could have: "x69". */
+  example: string;
+  /** "one year". */
+  length: string;
+  sale: Sale | null;
+}>;
+
+/**
+ * A coin page's Promote card: everything money buys for a coin, open to anyone.
+ * Each row says what the coin has now, until when, what it costs, and sells it.
+ * A null row is not for sale and has nothing to show; without any row the card goes.
+ */
+export function CoinPromotions({ symbol, boost, name }: Readonly<{
+  symbol: string;
+  boost: BoostStatus | "pending" | null;
+  name: CoinNameStatus | "pending" | null;
+}>) {
+  if (boost === null && name === null) return null;
+  return <section className={styles.card} data-coin-surface="" id="promote" tabIndex={-1} aria-label={`Promote $${symbol}`}>
+    <h2>Promote<span className={styles.note}>Anyone can pay</span></h2>
+    <ul className={styles.rows}>
+      {boost && <li>{boost === "pending" ? <PendingRow label="Reading this coin’s boost" /> : <BoostRow symbol={symbol} boost={boost} />}</li>}
+      {name && <li>{name === "pending" ? <PendingRow label="Reading this coin’s name" /> : <NameRow name={name} />}</li>}
+    </ul>
+  </section>;
+}
+
+function BoostRow({ symbol, boost: { until, hours, opens, sale } }: Readonly<{ symbol: string; boost: BoostStatus }>) {
+  const boosted = until !== null;
+  return <Row icon={<ChartLineIcon />} boosted={boosted} title={boosted ? "Boosted" : "Trending boost"}
+    detail={boostDetail({ until, hours, opens })}
+    action={sale && <SaleSheet sale={sale} label={boosted ? `Add ${hours}h` : "Boost"} title={`Boost $${symbol}`} />} />;
+}
+
+/** What the coin has, or what a boost gives; then, while nothing can be bought, when it can be again. */
+function boostDetail({ until, hours, opens }: Pick<BoostStatus, "until" | "hours" | "opens">): ReactNode {
+  if (until !== null) return <>Until {until}{opens && <span>Add more from {opens}</span>}</>;
+  if (opens) return <>All spots are taken<span>Next one opens {opens}</span></>;
+  return `#2 to #5 for ${hours} hours`;
+}
+
+function NameRow({ name: { live, example, length, sale } }: Readonly<{ name: CoinNameStatus }>) {
+  return <Row icon={<LinkIcon />}
+    title={live ? <CopyAddress inline title fullValueTip value={live.url} name={live.name} copyLabel="Copy coin link" /> : "Coin name"}
+    detail={live ? `Coin name until ${live.until}` : `blast.fun/coin/${example} for ${length}`}
+    action={sale && <SaleSheet sale={sale} label={live ? "Get another" : "Get a name"} title="Get a name" />} />;
+}
+
+function Row({ icon, title, detail, action, boosted = false }: Readonly<{ icon: ReactNode; title: ReactNode; detail: ReactNode; action: ReactNode; boosted?: boolean }>) {
+  return <div className={styles.row} data-boosted={boosted || undefined}>
+    <span className={styles.icon}>{icon}</span>
+    <span className={styles.text}><b>{title}</b><span className={styles.detail}>{detail}</span></span>
+    {action}
+  </div>;
+}
+
+/** The button carries the price; the form opens in a sheet on phones and a dialog on desktop. */
+function SaleSheet({ sale, label, title }: Readonly<{ sale: Sale; label: string; title: string }>) {
+  const phone = usePhoneLayout();
+  return <KitSheet open={sale.open} onOpenChange={sale.onOpenChange}>
+    <KitSheetTrigger render={<KitButton size="md" className={styles.buy} />}><span className={styles.label}>{label} <span className={styles.price}>{sale.price}</span></span></KitSheetTrigger>
+    {phone ? <KitSheetPopup>
+      <KitSheetHeader title={title} />
+      {sale.children}
+    </KitSheetPopup> : <KitDialogPopup>
+      <KitDialogHeader title={title} />
+      {sale.children}
+    </KitDialogPopup>}
+  </KitSheet>;
+}
+
+function PendingRow({ label }: Readonly<{ label: string }>) {
+  return <SkeletonRegion label={label}><SkeletonBox className={styles.pending} /></SkeletonRegion>;
+}

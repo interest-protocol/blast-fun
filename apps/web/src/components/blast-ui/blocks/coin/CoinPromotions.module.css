@@ -1,0 +1,45 @@
+/* A coin page's Promote card: one row per thing money buys, its button on the right with the price. */
+.card {
+  composes: surface from "../../FadeCard.module.css";
+  display: grid;
+  min-inline-size: 0;
+  gap: .5rem;
+  padding: 1.5rem;
+  border-radius: var(--rd-f);
+  container-type: inline-size;
+  scroll-margin-block-start: 5rem;
+}
+.card:focus { outline: none; }
+.card h2 { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; margin: 0; font-size: 1.0625rem; font-weight: 650; }
+.note { font-size: .875rem; font-weight: 400; color: var(--muted); }
+
+.rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.rows > li + li { border-block-start: 1px solid var(--hair); }
+.rows > li { min-inline-size: 0; padding-block: .75rem; }
+.rows > li:last-child { padding-block-end: 0; }
+
+.row { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr) auto; column-gap: .75rem; align-items: center; min-block-size: 2.75rem; }
+.icon { display: grid; color: var(--muted); }
+.icon svg { inline-size: 1.25rem; block-size: 1.25rem; }
+.text { display: grid; gap: .125rem; min-inline-size: 0; }
+.text > b { min-inline-size: 0; font-size: 1rem; line-height: 1.5rem; font-weight: 600; }
+.detail { font-size: .875rem; line-height: 1.25rem; color: var(--ink-2); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.detail > span { display: block; }
+.row[data-boosted] .icon, .row[data-boosted] .text > b { color: var(--warn); }
+
+/* The name copies its full link. Its text lines up with the titles above, and its touch height reaches past the line. */
+.row .text > b > button { margin-block: -.625rem; margin-inline-start: -.5rem; }
+
+.label { display: flex; gap: .5rem; }
+.price { color: var(--muted); font-weight: 500; }
+.pending { display: block; block-size: 2.75rem; border-radius: var(--rd-s); }
+
+/* On a phone the price goes under the button's words, so the row keeps room for what it says. */
+@container (width < 30rem) {
+  .row { column-gap: .5rem; }
+  .label { display: grid; gap: 0; justify-items: center; line-height: 1.125rem; }
+}
+@media (width < 48rem) {
+  .card { padding: 1rem; }
+  .buy { min-block-size: 2.75rem; }
+}
