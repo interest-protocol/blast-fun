@@ -6,8 +6,8 @@ import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { readableUsdWhole } from "#web/lib/market-format.ts";
 import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import { CORE_COINS, indexedPoolCoin, communityMarks, coinDisplayAlias, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
-
+import { CORE_COINS, blastV1Coin, indexedPoolCoin, communityMarks, coinDisplayAlias, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { realCoinsFirst, type RankedCoin } from "@blast/core/modules/social/trades/search-order.ts";
 import { SUI_COIN_TYPE, walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
 import { isSuiAddress, isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
@@ -66,6 +66,9 @@ export function isVerifiedCommunity(coinType: string | undefined): boolean {
   return !!coinType && !!communityMarks(coinType);
 }
 
+/** Blast's own first launches: the catalog, not the search service, says their team was checked. */
+const teamInCatalog = (coinType: string): boolean => blastV1Coin(coinType)?.verifiedTeam === true;
+
 /** Coins shown with nothing typed, and with a term (the gate's `slice(0, qq ? 5 : 3)`). */
 export const SEARCH_COINS_SUGGESTED = 3;
 export const SEARCH_COINS_LIMIT = 5;
@@ -77,9 +80,9 @@ const SUI_LISTING: SearchCoinListing = { key: "sui", name: "Sui", symbol: "SUI",
 
 /**
  * The coins listed for the term `raw` (as the read was made for it): SUI
- * when its name or ticker contains the term, then the coins the coins
- * route answered for it (ecosystem coins, then sale coins), in its order, with `realCoinsFirst`; three with nothing typed, `limit`
- * otherwise. Null sale coins (no read yet) list nothing.
+ * when its name or ticker contains the term, the catalog's own matches, then
+ * what the coins route answered, ranked by `realCoinsFirst`; three with
+ * nothing typed, `limit` otherwise. Null sale coins (no read yet) list nothing.
  */
 export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] | null, limit = SEARCH_COINS_LIMIT): SearchCoinListing[] {
   if (saleCoins === null) return [];
@@ -94,63 +97,36 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
     presaleId: coin.presale_id,
     usdPrice: coin.usd_price,
     ...(coin.launch_id && { launchId: coin.launch_id }),
-    ...(coin.verified_team === true && { verifiedTeam: true }),
+    ...((coin.verified_team === true || teamInCatalog(coin.coin_type)) && { verifiedTeam: true }),
     ...communityMarks(coin.coin_type),
     ...(coin.post_quantum && { postQuantum: coin.post_quantum }),
   }));
-  // The web catalog can ship before the search service, and the service can fail. Keep exact catalog
-  // matches reachable, so a copy of the ticker is never the only answer, and use the service's price when it has the coin.
-  const local = CORE_COINS.filter((coin) =>
-    (coin.symbol.toLowerCase() === term || coin.name.toLowerCase() === term || coin.coinType === raw.trim())
+  // The web catalog can ship before the search service, and the service can fail. Keep exact catalog matches
+  // reachable, and coins that wear a check from their first letters, so a copy of the ticker is never the only
+  // answer, and use the service's price when it has the coin.
+  const local = CORE_COINS.filter((coin) => (inCatalogAs(coin, term) || coin.coinType === raw.trim())
     && !(sui.length && coin.coinType === SUI_COIN_TYPE)
     && !sales.some((sale) => sale.coinType === coin.coinType),
   ).map((coin): SearchCoinListing => ({
     key: walletCoinKey(coin.coinType), coinType: coin.coinType, symbol: coin.symbol, name: coin.name,
     iconUrl: coin.logoUrl, presaleId: null, usdPrice: null,
+    ...(teamInCatalog(coin.coinType) && { verifiedTeam: true }),
     ...communityMarks(coin.coinType),
     ...(!("poolKey" in coin) && { catalogOnly: true }),
   }));
-  return realCoinsFirst([...sui, ...local, ...sales], term).slice(0, term ? limit : SEARCH_COINS_SUGGESTED);
+  return realCoinsFirst([...sui, ...local, ...sales], term, rankedListing).slice(0, term ? limit : SEARCH_COINS_SUGGESTED);
 }
 
-export type RankedCoin = Readonly<{ symbol: string; name: string; coinType: string; verifiedTeam?: boolean }>;
+/** The term is a catalog coin's ticker or name; for one that wears a check, the start of its ticker is enough. */
+function inCatalogAs(coin: (typeof CORE_COINS)[number], term: string): boolean {
+  const ticker = coin.symbol.toLowerCase();
+  if (ticker === term || coin.name.toLowerCase() === term) return true;
+  return term !== "" && ticker.startsWith(term) && isVerifiedCommunity(coin.coinType);
+}
 
-/**
- * Anyone can launch a coin with a known ticker, and Enter opens the first row. Real coins lead: the ones in our
- * catalog and the ones whose team Blast checked. In order:
- *
- * 1. A real coin whose ticker or name is the term; failing that, the first real one that starts with it.
- * 2. A launch whose ticker is the term, unless it copies a real coin's.
- * 3. The other real coins, those starting with the term first.
- * 4. The rest.
- *
- * Within each, coins keep the order given: the search service's, by 24-hour volume. So volume never lifts a copy
- * over the coin it copies.
- */
-export function realCoinsFirst<Coin extends RankedCoin>(coins: readonly Coin[], term: string): Coin[] {
-  if (!term) return [...coins];
-  const rated = coins.map((coin) => {
-    const ticker = coin.symbol.toLowerCase();
-    const name = coin.name.toLowerCase();
-    return {
-      coin, ticker,
-      real: coin.verifiedTeam === true || coreCoin(coin.coinType) !== undefined,
-      full: ticker === term || name === term,
-      starts: ticker.startsWith(term) || name.startsWith(term),
-    };
-  });
-  const real = rated.filter((row) => row.real);
-  const starting = real.filter((row) => row.starts);
-  const full = real.filter((row) => row.full);
-  const copied = real.some((row) => row.ticker === term);
-  const ordered = new Set([
-    ...(full.length ? full : starting.slice(0, 1)),
-    ...(copied ? [] : rated.filter((row) => row.ticker === term)),
-    ...starting,
-    ...real,
-    ...rated,
-  ]);
-  return [...ordered].map((row) => row.coin);
+/** A listed coin as `realCoinsFirst` ranks it. */
+export function rankedListing(coin: Pick<SearchCoinListing, "symbol" | "name" | "coinType" | "verifiedTeam">): RankedCoin {
+  return { symbol: coin.symbol, name: coin.name, coinType: coin.coinType, verified: coin.verifiedTeam === true || isVerifiedCommunity(coin.coinType) };
 }
 
 function searchIdentity(coin: SocialTradeCoin) {

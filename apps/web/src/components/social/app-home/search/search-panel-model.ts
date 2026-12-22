@@ -1,4 +1,5 @@
 import { communityMarks } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { realCoinsFirst } from "@blast/core/modules/social/trades/search-order.ts";
 import { ago, shortAddress } from "@blast/core/web/format.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
@@ -8,7 +9,7 @@ import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from 
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
-import { matchesListing, realCoinsFirst, searchCoinHref, searchedAddress, searchMarketCap, type RankedCoin, type SearchCoin, type SearchCoinListing, type SearchMarket } from "../../search/search-model.ts";
+import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, type SearchCoin, type SearchCoinListing, type SearchMarket } from "../../search/search-model.ts";
 import { changeView, type HomeCoinView } from "../home-coin-view.ts";
 
 /**
@@ -42,7 +43,7 @@ export function homeCoinMatches(coins: readonly HomeCoinView[], term: string): H
 }
 
 /** A matching coin: drawn from Home's live figures when Home has it, else from what the coins route found. */
-export type CoinMatch = RankedCoin & (Readonly<{ home: HomeCoinView }> | Readonly<{ found: SearchCoinListing; href: string }>);
+export type CoinMatch = Readonly<{ home: HomeCoinView }> | Readonly<{ found: SearchCoinListing; href: string }>;
 
 /**
  * One list of the coins that match, real ones first (`realCoinsFirst`). The coins route's order stands, by 24-hour
@@ -50,22 +51,24 @@ export type CoinMatch = RankedCoin & (Readonly<{ home: HomeCoinView }> | Readonl
  */
 export function coinMatches(coins: readonly HomeCoinView[], found: readonly SearchCoinListing[], coinQuery: string): CoinMatch[] {
   const term = coinQuery.toLowerCase();
-  const home = new Map(coins.map((coin) => [coin.address, homeMatch(coin)]));
+  // A whole coin type names one coin, in its own letter case; anything shorter is text.
+  const homeMatches = exactCoinSearchTerm(coinQuery) === null ? homeCoinMatches(coins, term) : coins.filter((coin) => coin.address === coinQuery);
+  const onHome = new Map(coins.map((coin) => [coin.address, coin]));
   const matches = new Map<string, CoinMatch>();
   for (const listing of found) {
+    const home = onHome.get(listing.coinType);
     const href = searchCoinHref(listing);
-    const match = home.get(listing.coinType) ?? (href && { ...listing, found: listing, href });
-    if (match) matches.set(listing.coinType, match);
+    // Some Home rows do not know the team was checked; the service does.
+    if (home) matches.set(listing.coinType, { home: { ...home, verified: home.verified || listing.verifiedTeam === true } });
+    else if (href) matches.set(listing.coinType, { found: listing, href });
   }
-  for (const coin of homeCoinMatches(coins, term)) {
-    if (!matches.has(coin.address)) matches.set(coin.address, homeMatch(coin));
+  for (const coin of homeMatches) {
+    if (!matches.has(coin.address)) matches.set(coin.address, { home: coin });
   }
-  return realCoinsFirst([...matches.values()], term);
+  return realCoinsFirst([...matches.values()], term, (match) => rankedListing("found" in match ? match.found : homeListing(match.home)));
 }
 
-function homeMatch(coin: HomeCoinView): CoinMatch {
-  return { symbol: coin.symbol, name: coin.name, coinType: coin.address, verifiedTeam: coin.verified, home: coin };
-}
+const homeListing = (coin: HomeCoinView) => ({ symbol: coin.symbol, name: coin.name, coinType: coin.address, verifiedTeam: coin.verified });
 
 export function homeCoinRow(coin: HomeCoinView): SearchPanelRow {
   const value = coin.marketCap;
@@ -129,7 +132,7 @@ export function hotCards(term: string, topic: SearchTopic, coins: readonly HomeC
 }
 
 /** Match by immutable identifiers. A unit price never fills the market cap column. */
-export function listedCoinRow(coin: Omit<SearchCoin, "price" | "changePct">, href: string, market?: SearchMarket): SearchPanelRow {
+export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string, market?: SearchMarket): SearchPanelRow {
   const match = market && matchesListing(coin, market) ? market : null;
   const cap = searchMarketCap(match);
   const change = changeView(match?.change_24h_bps ?? null);

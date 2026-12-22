@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import test, { afterEach } from "node:test";
+
+import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
+
+import { installTestDom, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import type { HomeCoinView } from "../home-coin-view.ts";
+
+const { document, window } = installTestDom();
+Object.assign(document, { oninput: null });
+const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
+const { SocialViewerProvider } = await import("../../SignInGate");
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { HomeSearch } = await import("./HomeSearch.tsx");
+
+const router = { push: () => undefined, replace: () => undefined, prefetch: () => undefined } as unknown as AppRouterInstance;
+const id = (n: number) => `0x${String(n).padStart(64, "0")}`;
+const homeCoin = (symbol: string, n: number): HomeCoinView => ({
+  key: symbol, href: `/coin/${symbol}`, symbol, name: symbol, address: `${id(n)}::coin::COIN`, logo: null, kind: "bonding",
+  progress: 40, priceUsd: "0.001", marketCap: "$52.1K", holders: null, change: null, age: "2m", young: false, links: {}, hot: false, verified: false,
+  changePeriod: "24 hours", changeMissing: "no-baseline",
+});
+const found = (symbol: string, n: number) => ({ coin_type: `${id(n)}::coin::COIN`, launch_id: id(n), name: symbol, symbol, decimals: 9, presale_id: null, icon_url: null, usd_price: null });
+
+const realFetch = globalThis.fetch;
+let close: (() => Promise<void>) | undefined;
+afterEach(async () => {
+  await close?.();
+  globalThis.fetch = realFetch;
+});
+
+/** Types "cat", lights CATNIP (Home's second match), presses Enter, then lands the coins answer. Returns the links opened. */
+async function heldEnter(answer: readonly object[]): Promise<string[]> {
+  let asked = false;
+  let land = () => {};
+  const landed = new Promise<void>((resolve) => { land = resolve; });
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes("/trades/coins")) {
+      asked = true;
+      await landed;
+      return Response.json({ coins: answer, next_cursor: null });
+    }
+    if (url.includes("/search")) return Response.json({ query: "cat", presales: [], people: [], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } });
+    return Response.json({}, { status: 503 });
+  }) as typeof fetch;
+
+  const queries = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  const opened: string[] = [];
+  const record = (event: Event) => {
+    const link = (event.target as HTMLElement).closest("a");
+    if (link) opened.push(link.getAttribute("href")!);
+    event.preventDefault();
+  };
+  document.addEventListener("click", record, true);
+  close = async () => {
+    document.removeEventListener("click", record, true);
+    await act(async () => root.unmount());
+    container.remove();
+    queries.clear();
+  };
+  await act(async () => root.render(withQueryClient(queries,
+    <AppRouterContext value={router}><SocialViewerProvider callsign={null} signedIn={false}>
+      <HomeSearch external={{ opener: null, onClosed: () => undefined }} coins={[homeCoin("CAT", 1), homeCoin("CATNIP", 2)]} nowMs={0} />
+    </SocialViewerProvider></AppRouterContext>)));
+  const field = await waitFor(() => document.querySelector<HTMLInputElement>("input[role=combobox]"), "the search field");
+  const rows = () => [...document.querySelectorAll("[role=option]")].map((row) => row.textContent ?? "");
+  const press = (key: string) => act(async () => { field.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(field, "cat");
+    field.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  await press("ArrowDown");
+  await press("Enter");
+  assert.deepEqual(opened, [], "Enter waits for the answer");
+  await waitFor(() => asked, "the coins read");
+  await act(async () => land());
+  // Opening a row closes the panel, and its rows go with it.
+  await waitFor(() => opened.length || rows().some((row) => row.includes("CATX3")), "the answer");
+  return opened;
+}
+
+test("Enter held for a row opens that row, wherever the answer puts it", async () => {
+  assert.deepEqual(await heldEnter([found("CATX3", 3)]), ["/coin/CATNIP"]);
+});
+
+test("Enter held for a row the answer pushes out opens nothing", async () => {
+  assert.deepEqual(await heldEnter([3, 4, 5, 6].map((n) => found(`CATX${n}`, n))), []);
+});

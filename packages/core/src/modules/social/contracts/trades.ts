@@ -445,8 +445,8 @@ export type SocialTrade = FinancialReadonly<z.infer<typeof socialTradeSchema>>;
  * (keyset). With `include_launch=1`, the first page can include Blast curve
  * suggestions by name and ticker if there is room after reserving a sale slot.
  * The cursor continues sales. `sort=volume` beside it answers a text search as
- * one ranked page, launches and sales together, with no next page: checked
- * teams, then a full ticker or name, then dollars traded in 24 hours.
+ * one ranked page of ecosystem coins, launches and sales, with no next page:
+ * by dollars traded in 24 hours, real coins above their copies.
  * An exact type can resolve its launch or presale
  * page at any lifecycle. Refusals: `400 invalid_parameter` naming the bad parameter.
  */

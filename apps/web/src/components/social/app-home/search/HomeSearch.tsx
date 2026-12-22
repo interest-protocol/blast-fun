@@ -71,8 +71,10 @@ export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs,
   // As a press on the row: the link navigates and the row is remembered.
   const openLit = () => document.getElementById(searchOptionId(listId, lit))?.click();
   const openHeld = useEffectEvent(() => {
-    // A failed coins read can leave only a copy of the coin asked for, so the trader picks from what is shown.
-    if (!coinsFailed) openLit();
+    // A failed coins read can leave only a copy of the coin asked for, and the answer can push out the row the
+    // trader had moved to. Either way they pick from what is shown.
+    const picked = litId === null || rowIds.includes(litId);
+    if (!coinsFailed && picked) openLit();
   });
   useEffect(() => {
     // A closed panel drops the held Enter: reopening later must not open a row on its own.

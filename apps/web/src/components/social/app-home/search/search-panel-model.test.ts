@@ -71,11 +71,27 @@ test("Home's coins and the found ones make one list: the service's order, Home's
   const [traded, copy, checked] = [found("BCAT", 1), found("BCAT", 2), found("WARCAT", 3, { verified_team: true })];
   const home = coin("BCAT", "Cat on Home", { address: copy.coin_type });
   const homeOnly = coin("CATNIP", "Catnip");
+  const nameOf = (match: ReturnType<typeof coinMatches>[number]) => ("home" in match ? match.home : match.found).name;
   const noPage = { ...found("NOCAT", 4), launch_id: undefined };
   const matches = coinMatches([homeOnly, home, SNOW], listedCoins("cat", [traded, copy, noPage, checked], 20), "cat");
-  assert.deepEqual(matches.map((match) => match.name), ["WARCAT", "BCAT", "Cat on Home", "Catnip"]);
+  assert.deepEqual(matches.map(nameOf), ["WARCAT", "BCAT", "Cat on Home", "Catnip"]);
   assert.deepEqual(matches.map((match) => "home" in match), [false, false, true, true]);
-  assert.deepEqual(coinMatches([homeOnly, home, SNOW], [], "cat").map((match) => match.name), ["Catnip", "Cat on Home"], "Home's own matches show before the answer");
+  assert.deepEqual(coinMatches([homeOnly, home, SNOW], [], "cat").map(nameOf), ["Catnip", "Cat on Home"], "Home's own matches show before the answer");
+});
+
+test("a coin on Home keeps the check the search service gave it", () => {
+  const joey = { coin_type: `0x${"1".padStart(64, "0")}::coin::COIN`, launch_id: `0x${"1".padStart(64, "0")}`, name: "Joey", symbol: "JOEY", decimals: 9, presale_id: null, icon_url: null, usd_price: null, verified_team: true };
+  const jo = { ...joey, coin_type: `0x${"2".padStart(64, "0")}::coin::COIN`, launch_id: `0x${"2".padStart(64, "0")}`, name: "Joker", symbol: "JOKER", verified_team: false };
+  const rows = coinMatches([coin("JOEY", "Joey", { address: joey.coin_type })], listedCoins("jo", [jo, joey], 20), "jo");
+  assert.deepEqual(rows.map((row) => "home" in row ? [row.home.symbol, row.home.verified] : [row.found.symbol]), [["JOEY", true], ["JOKER"]]);
+});
+
+test("a whole coin type finds that coin alone, in its own letter case", () => {
+  const type = `0x${"3".padStart(64, "0")}::coin::COIN`;
+  const longer = coin("COINZ", "Coinz", { address: `${type}Z`, verified: true });
+  const asked = coin("COIN", "Coin", { address: type });
+  assert.deepEqual(coinMatches([longer, asked], [], type).map((row) => "home" in row && row.home.symbol), ["COIN"]);
+  assert.deepEqual(coinMatches([longer], [], type), []);
 });
 
 test("a checked team's mark comes from Home or the search service, never from a saved pick", () => {
