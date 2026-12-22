@@ -83,6 +83,12 @@
   [data-blast-ui] .seg.seg.touch {
     --h: 2.25rem;
   }
+
+  /* The gap between two segments answers a press too. */
+  [data-blast-ui] .seg.seg.touch > button::after {
+    right: -.25rem;
+    left: -.25rem;
+  }
 }
 
 [data-desktop-home] .seg:global(.hm-view) { background:var(--track); border-radius: var(--rd-toolbar); padding:var(--tab-inset); }

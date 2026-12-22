@@ -161,7 +161,7 @@ test("failed account verification in Calls stays stopped until explicit retry", 
     </QueryProvider></PathnameContext></AppRouterContext>));
     await act(async () => settleQueries(client));
     checks = 0;
-    await act(async () => [...host.querySelectorAll('[role="tab"]')].find(tab => tab.textContent === "Calls")!.click());
+    await act(async () => [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find(tab => tab.textContent === "Calls")!.click());
     for (const reads of [1, 2]) {
       await act(async () => settleQueries(client));
       const panel = host.querySelector('[role="tabpanel"]')!;

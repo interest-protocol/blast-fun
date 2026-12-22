@@ -54,14 +54,20 @@
 
 /* Narrow frames tighten the gaps, never the type. */
 @container data-list (width < 24rem) {
-  .row { gap: .5rem; padding-inline-start: .5rem; }
+  .frame { --list-action: 3.25rem; }
+  .row { --list-mark: 2.25rem; gap: .5rem; padding-inline-start: .5rem; }
   .head { padding-inline-start: .5rem; }
   .bar > .search { flex-basis: 7rem; }
 }
-/* The smallest phones: the name keeps its place, and the coin's page has the address to copy. */
+/* Beside a long name the percent speaks alone, never a cut figure. */
+@container data-list (width < 22rem) {
+  .wide { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* The smallest phones: a name and its figure stay whole. The row still opens the page or sheet that holds the action and the address. */
 @container data-list (width < 20rem) {
   .row { --list-mark: 2rem; }
-  .frame { --list-action: 3.25rem; }
+  .frame[data-action] :is(.row, .head) { padding-inline-end: .75rem; }
+  .action { display: none; }
   [data-blast-ui] .row .copy { display: none; }
   /* A figure is never cut: a shortened amount reads as another amount. */
   .figure { max-inline-size: 60%; }

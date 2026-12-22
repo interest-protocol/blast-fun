@@ -10,7 +10,7 @@ import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import type { RoutedReceipt } from "@blast/core/web/contracts/routed-trades.ts";
 import { CoinMark } from "../../CoinMark.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
-import { DataList, DataRow, type DataListProps } from "../../DataList.tsx";
+import { DataList, DataRow, RowGain, type DataListProps } from "../../DataList.tsx";
 import { useDevicePrefs } from "../../device-prefs.ts";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { IntentLink } from "../../NavigationLink.tsx";
@@ -111,7 +111,7 @@ function Row({ row, result, nowMs, url, onOpen }: Readonly<{ row: TradeRow; resu
     copy={coinCopy(row.coin.type, row.coin.symbol)}
     mark={<CoinMark showInitial size={40} coin={{ key: row.coin.type, coinType: row.coin.type, symbol: row.coin.symbol, iconUrl: row.coin.icon }} />}
     name={row.coin.symbol}
-    note={made ? made.amount + (made.pct ? " · " + made.pct : "") : under}
+    note={made ? <RowGain usd={made.amount} pct={made.pct} /> : under}
     noteTone={made?.tone}
     onOpen={onOpen}
     sub={<time dateTime={Number.isFinite(row.at) ? new Date(row.at).toISOString() : undefined} title={utc(row.at)}>{since(row.at, nowMs)}</time>}

@@ -121,23 +121,36 @@ function missing({ direct, routes, directHidden, routeHidden }: Sources, { route
   return null;
 }
 
+type Gap = ReturnType<typeof missing>;
+
+/** Nothing to list: it could not be read, nothing matches the search, or there is nothing yet. */
+function NoTrades({ sources: { direct, directHidden }, searching }: Readonly<{ sources: Sources; searching: boolean }>) {
+  if (directHidden) return <ActivityError title="Trades could not load" />;
+  if (direct.isError && !direct.data) return <ActivityError title="Trades could not load" retry={() => void direct.refetch()} />;
+  return searching ? noMatches("trades") : <EmptyActivity title="No trades yet" />;
+}
+
+/** Under the last row: the next page, else what is missing from the rows above. */
+function endOf({ more, waiting, next }: ReturnType<typeof receiptWindow>, gap: Gap, pin: () => void) {
+  if (waiting) return undefined;
+  if (more) return <MoreRows query={next} onGrow={pin} />;
+  if (!gap) return undefined;
+  const { retry } = gap;
+  return <><span>{gap.text}</span>{retry ? <KitButton size="sm" variant="line" onClick={() => void retry()}>Try again</KitButton> : null}</>;
+}
+
 /** One wallet's trades: its fills on Blast, and its swaps through the router, as one list. */
 export function WalletHistory(props: Props) {
   const { address, icons, nowMs, sync } = props;
   const { cut, swaps, pin } = useCut(sync);
   const sources = useReceipts(props, cut, swaps);
   const window = receiptWindow(sources, swaps);
-  const { groups, more, waiting, next } = window;
+  const { groups, waiting } = window;
   const rows = receiptRows(groups, address, icons);
   const results = useSaleResults([address], !waiting, rows.at(-1)?.at ?? Infinity);
   const now = useNow(nowMs, 30_000);
   const { view, query, active, search, filter } = useTradeFilter(!waiting);
-  const gap = waiting ? null : missing(sources, window);
-  const { direct, directHidden } = sources;
+  const gap = rows.length ? missing(sources, window) : null;
   return <TradeList rows={matchingTrades(rows, view, query)} results={results} nowMs={now} pending={waiting} search={search} filter={filter}
-    empty={directHidden || (direct.isError && !direct.data) ? <ActivityError title="Trades could not load" retry={directHidden ? undefined : () => void direct.refetch()} />
-      : active ? noMatches("trades") : <EmptyActivity title="No trades yet" />}
-    end={waiting ? undefined : more ? <MoreRows query={next} onGrow={pin} />
-      : gap && rows.length ? <><span>{gap.text}</span>{gap.retry ? <KitButton size="sm" variant="line" onClick={() => void gap.retry?.()}>Try again</KitButton> : null}</>
-      : undefined} />;
+    empty={<NoTrades sources={sources} searching={active} />} end={endOf(window, gap, pin)} />;
 }

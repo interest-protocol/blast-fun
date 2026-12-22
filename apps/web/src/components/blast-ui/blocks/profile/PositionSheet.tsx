@@ -6,13 +6,16 @@ import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { CoinSheet, SheetNote, SheetResult, type SheetFact } from "./CoinSheet.tsx";
+import type { Position } from "./PositionList.tsx";
+
+type SheetCoin = DesktopPortfolioCoin & Pick<Position, "coinType">;
 
 const SIGN = { up: "+", down: "−", flat: "" } as const;
 
 type Realized = Readonly<{ text: string; tone: "up" | "down" | null }>;
 
 /** The facts behind the figure: only those known, each with its label. */
-function positionFacts(coin: DesktopPortfolioCoin, realized?: Realized | null) {
+function positionFacts(coin: SheetCoin, realized?: Realized | null) {
   const facts: SheetFact[] = [];
   if (coin.amount) facts.push({ key: "hold", label: "You hold", value: coin.amount });
   if (coin.cost) facts.push({ key: "cost", label: "Cost", value: coin.cost });
@@ -21,7 +24,7 @@ function positionFacts(coin: DesktopPortfolioCoin, realized?: Realized | null) {
 }
 
 /** Your gain in its colour, or why there is none. */
-function PositionGain({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
+function PositionGain({ coin }: Readonly<{ coin: SheetCoin }>) {
   const { gain } = coin;
   if (gain) return <SheetResult amount={SIGN[gain.dir] + gain.amount} pct={gain.pct} tone={gain.dir === "flat" ? null : gain.dir} />;
   return coin.gainMissing?.note ? <SheetNote>{coin.gainMissing.note}</SheetNote> : null;
@@ -33,7 +36,7 @@ function PositionGain({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
  * coin's own page are one press away. Trade is the one primary, as on every coin sheet.
  */
 export function PositionSheet({ coin, open, onClose, onClosed, realized, share, sell }: Readonly<{
-  coin: DesktopPortfolioCoin;
+  coin: SheetCoin;
   open: boolean;
   onClose: () => void;
   onClosed?: () => void;
@@ -46,7 +49,7 @@ export function PositionSheet({ coin, open, onClose, onClosed, realized, share, 
 }>) {
   return <CoinSheet
     title={`$${coin.symbol}`}
-    mark={<CoinMark showInitial size={55} coin={{ key: coin.toneKey ?? coin.key, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.logo }} />}
+    mark={<CoinMark showInitial size={55} coin={{ key: coin.toneKey ?? coin.key, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.logo ?? null }} />}
     label="Value"
     value={coin.value || NO_VALUE}
     result={<PositionGain coin={coin} />}

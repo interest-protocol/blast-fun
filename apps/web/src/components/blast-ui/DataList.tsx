@@ -79,6 +79,11 @@ function Search({ placeholder, value = "", onChange }: NonNullable<DataListProps
   </FieldBox>;
 }
 
+/** What a row made: "+$1.12M · +1,245%". Beside a long name on a narrow phone the percent speaks alone; the row's sheet has both. */
+export function RowGain({ usd, pct }: Readonly<{ usd: ReactNode; pct?: ReactNode }>) {
+  return pct ? <><span className={styles.wide}>{usd}{" · "}</span>{pct}</> : usd;
+}
+
 /** The one switch beside a list's search. */
 export function ListSwitch<V extends string>(props: Readonly<Pick<SegProps<V>, "items" | "value" | "onValueChange" | "disabled"> & { "aria-label": string }>) {
   return <Seg className={toolbar.control} fit tight touch {...props} />;

@@ -224,7 +224,7 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, callsign, clai
     status={quiet ? null : unavailableStatus(record, selected)}
     note={hidden ? null : recordNote(record, selected?.retry ?? retry)}
     controls={period || share ? <>
-      {period ? <Seg aria-label="PnL range" className={toolbar.control} fit touch items={PNL_PERIODS} value={period.range} onValueChange={period.setRange} /> : null}
+      {period ? <Seg aria-label="PnL range" className={toolbar.control} fit tight touch items={PNL_PERIODS} value={period.range} onValueChange={period.setRange} /> : null}
       {share}
     </> : null}
     aside={hidden ? null : recordAside(record, claim)}

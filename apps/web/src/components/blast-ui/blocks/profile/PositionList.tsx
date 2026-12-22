@@ -5,7 +5,7 @@ import { NO_VALUE } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { CoinMark } from "../../CoinMark.tsx";
-import { DataList, DataRow, ListSwitch } from "../../DataList.tsx";
+import { DataList, DataRow, ListSwitch, RowGain } from "../../DataList.tsx";
 import { EmptyState } from "../../EmptyState.tsx";
 import { SearchIcon } from "../../Icons.tsx";
 import { useListContent } from "../../list-restoration.ts";
@@ -60,9 +60,12 @@ export function coinCopy(coinType: string | null | undefined, symbol: string) {
 /** The gain under the value, moving with the price. A dash keeps its line when the cost is not known. */
 function Gain({ coin }: Readonly<{ coin: Position }>) {
   const { gain } = coin;
-  const text = gain ? `${SIGN[gain.dir]}${gain.amount}${gain.pct ? ` · ${gain.pct}` : ""}` : null;
-  const before = useBefore({ tick: gain?.tick, change: text === null ? null : { text }, marketCap: null });
-  if (gain && text) return <Delta before={before.change} dir={gain.dir} digits flash text={text} tick={gain.tick ?? 0} />;
+  const usd = gain ? SIGN[gain.dir] + gain.amount : null;
+  const before = useBefore({ tick: gain?.tick, change: gain?.pct ? { text: gain.pct } : null, marketCap: usd });
+  if (gain && usd) {
+    const live = { dir: gain.dir, tick: gain.tick ?? 0, digits: true, flash: true };
+    return <RowGain usd={<Delta {...live} before={before.marketCap} text={usd} />} pct={gain.pct ? <Delta {...live} before={before.change} text={gain.pct} /> : null} />;
+  }
   return <span title={coin.gainMissing?.note}>{coin.gainMissing?.text ?? NO_VALUE}</span>;
 }
 
@@ -71,7 +74,7 @@ function OpenRow({ coin, action, onOpen }: Readonly<{ coin: Position; action?: R
     action={action}
     copy={coinCopy(coin.coinType, coin.symbol)}
     href={coin.href}
-    mark={<CoinMark showInitial size={40} coin={{ key: coin.toneKey ?? coin.key, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.logo }} />}
+    mark={<CoinMark showInitial size={40} coin={{ key: coin.toneKey ?? coin.key, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.logo ?? null }} />}
     name={coin.symbol}
     note={<Gain coin={coin} />}
     onOpen={onOpen && (() => onOpen(coin))}

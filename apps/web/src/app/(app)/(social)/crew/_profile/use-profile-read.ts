@@ -66,6 +66,18 @@ function ownHoldings(portfolio: OwnPortfolio): Holdings {
 
 const noToken = async () => null;
 
+type RetryableRecord = Loadable<SocialPnl> & Readonly<{ retry: () => void }>;
+
+/** Which record the card shows: the chosen wallet's, or the whole account's at the prices of what it holds. */
+function ownRecord({ selected, inHeader, header, other, account, live, held }: Readonly<{
+  selected: boolean; inHeader: boolean; header: RetryableRecord; other: RetryableRecord; account: RetryableRecord;
+  live: OwnPortfolio["liveMarks"]; held: readonly PortfolioCoin[];
+}>) {
+  if (selected && inHeader) return { pnl: marked(header, live), retry: header.retry };
+  if (selected) return { pnl: marked(other, held), retry: other.retry };
+  return { pnl: inHeader ? account : marked(account, held), retry: account.retry };
+}
+
 /**
  * Your own page. The header's wallet reads from the shell, live, as the header does. Another linked
  * wallet, or all of several together, has a read of its own.
@@ -85,15 +97,15 @@ export function useOwnRead(portfolio: OwnPortfolio, { addresses, selected }: Pro
   }, useAppQueryClient());
   const held = useMarkedHoldings(inHeader ? null : read.data ?? null, hidden);
   const other = useWalletPnl(selected && !inHeader ? selected : undefined);
-  const summary = inHeader ? portfolio.state.status === "ready" ? portfolio.state.summary : null : held.summary;
-  const noRecord = !selected && account.status === "none" && portfolio.positions === "unavailable" && !address;
+  const headerSummary = portfolio.state.status === "ready" ? portfolio.state.summary : null;
+  const record = ownRecord({ selected: !!selected, inHeader, header: headerPnl, other, account, live: portfolio.liveMarks, held: held.live });
+  // No wallet to read at all: there is no record to wait for, only the wallet to try again.
+  const noWallet = !selected && !address && account.status === "none";
   return {
-    pnl: noRecord ? { status: "error" }
-      : selected ? inHeader ? own : marked(other, held.live)
-      : inHeader ? account : marked(account, held.live),
-    retry: selected ? inHeader ? headerPnl.retry : other.retry : account.status === "none" ? portfolio.retryHoldings : account.retry,
+    pnl: noWallet && portfolio.positions === "unavailable" ? { status: "error" } : record.pnl,
+    retry: !selected && account.status === "none" ? portfolio.retryHoldings : record.retry,
     period: selected ? walletPeriod : accountPeriod,
-    worth: worthOf(summary, hidden),
+    worth: worthOf(inHeader ? headerSummary : held.summary, hidden),
     holdings: inHeader ? ownHoldings(portfolio) : accountHoldings(loadableOf(read, !inHeader), held, () => void read.refetch()),
   };
 }
