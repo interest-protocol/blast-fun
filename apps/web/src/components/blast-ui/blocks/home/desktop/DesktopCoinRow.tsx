@@ -142,7 +142,7 @@ function CoinRow({ holderId, pop, coin, before, tick, arrived, lane, firstBuy }:
       <TradeFlash pop={pop} />
       <PreviewLink coin={coin} lane={lane} pop={pop} holderId={holderId} />
       <span className={styles.tile} data-coin-tile="">
-        <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
+        <TileRing form="desktop" progress={graduated ? null : coin.progress} progressWord={coin.presale && "Raised"} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {coin.verified || coin.verifiedCommunity ? <span className={styles.verified} data-coin-check=""><VerifiedMark community={coin.verifiedCommunity} href={coin.href} size="s" tip /></span> : null}
       </span>
       <span className={clsx("k-row-main", styles.main)}>

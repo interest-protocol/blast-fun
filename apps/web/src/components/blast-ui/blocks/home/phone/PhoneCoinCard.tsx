@@ -55,7 +55,6 @@ export type PhoneCoinCardProps = Readonly<{
  */
 export function PhoneCoinCard({ expanded, coin, quickBuy, onQuickBuy, quickSell, pinned = false, busy = false, pop, bought = 0, enter }: PhoneCoinCardProps) {
   const wrap = useRef<HTMLDivElement>(null);
-  const age = coin.presale?.clock ?? coin.age;
   const sellAction = useCardSell(coin.name, quickSell, pinned);
   const before = useBefore(coin);
   useConfirmedBuy(wrap, bought);
@@ -63,20 +62,14 @@ export function PhoneCoinCard({ expanded, coin, quickBuy, onQuickBuy, quickSell,
   // The outside lines enter with the card only if they were there from the start; lines that move
   // out later (a reading went missing) just appear.
   const [explainedAtEntry] = useState(explained);
-  const headline = coin.presale ? <SaleHeadline presale={coin.presale} /> : <CardHeadline before={before} change={coin.change} explain={explained} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />;
+  const headline = <Headline before={before} coin={coin} explained={explained} />;
   return (
     <div className={clsx("lg-cw", styles.card)} ref={wrap}>
       <TradeFlash pop={pop} />
       <Link {...phoneCoinLink(coin)} aria-description={tradeDescription(pop)} className={clsx(kitSlots.phoneCard, enter === undefined ? "" : clsx(kitSlots.enter, styles.enter))} data-enter={enter}>
         <CardPicture coin={coin} pop={pop} />
         {coin.progress === null ? null : <CardBonding progress={coin.progress} />}
-        <span className={clsx("lg-nm k-name", styles.identity)}>
-          <span>{coin.name}</span>
-          {coin.verified || coin.verifiedCommunity ? <VerifiedMark community={coin.verifiedCommunity} /> : null}
-          {/* The pill itself rides the picture, which is hidden whole; this is what speaks it. */}
-          {coin.hot ? <span className="vh">, hot</span> : null}
-          {age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{age}</span> : null}
-        </span>
+        <CardIdentity coin={coin} />
         {expanded && <span className={styles.symbol}>{coin.symbol}</span>}
         {explained ? null : headline}
         <span className="vh">{spokenCard(coin)}</span>
@@ -89,6 +82,24 @@ export function PhoneCoinCard({ expanded, coin, quickBuy, onQuickBuy, quickSell,
       <CardActions expanded={expanded} busy={busy} coin={coin} quickBuy={quickBuy} sell={sellAction} onQuickBuy={onQuickBuy} />
     </div>
   );
+}
+
+function CardIdentity({ coin }: { coin: PhoneCoin }) {
+  const age = coin.presale?.clock ?? coin.age;
+  return (
+    <span className={clsx("lg-nm k-name", styles.identity)}>
+      <span>{coin.name}</span>
+      {coin.verified || coin.verifiedCommunity ? <VerifiedMark community={coin.verifiedCommunity} /> : null}
+      {/* The pill itself rides the picture, which is hidden whole; this is what speaks it. */}
+      {coin.hot ? <span className="vh">, hot</span> : null}
+      {age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{age}</span> : null}
+    </span>
+  );
+}
+
+function Headline({ coin, before, explained }: Readonly<{ coin: PhoneCoin; before: ReturnType<typeof useBefore>; explained: boolean }>) {
+  if (coin.presale) return <SaleHeadline presale={coin.presale} />;
+  return <CardHeadline before={before} change={coin.change} explain={explained} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />;
 }
 
 function CardActivity({ coin }: { coin: PhoneCoin }) {

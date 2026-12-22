@@ -16,7 +16,7 @@ import {
   HOME_TRENDING_SEED_QUERY,
   isLiveTrendingSeed,
 } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
-import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
+import { appHomeBaseReads, readAppHome } from "@blast/server/modules/social/home/app-home.ts";
 import { boundedTransactionRead } from "@blast/server/modules/social/home/bounded-read.ts";
 import { readHomeTerms } from "@blast/server/modules/social/home/runtime.ts";
 import { createHolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
@@ -26,7 +26,6 @@ import {
   readTrackedPoolMarket,
 } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import {
-  APP_GRADUATING_BASE,
   readHomeDiscover,
   readHomeDiscoverBase,
   type HomeReadContext,
@@ -386,9 +385,10 @@ export function openDevHomePublisherSource(url: URL | undefined, createPool = cr
       async (tx) => {
         const replica = tx.forModule("social");
         const read = context(signal);
-        const fresh = await readHomeDiscoverBase(replica, window, "app_new", read);
-        const graduating = await readHomeDiscoverBase(replica, window, APP_GRADUATING_BASE, read);
-        const all = await readHomeDiscoverBase(replica, window, "all", read);
+        const reads = appHomeBaseReads(read);
+        const fresh = await readHomeDiscoverBase(replica, window, ...reads.new);
+        const graduating = await readHomeDiscoverBase(replica, window, ...reads.graduating);
+        const all = await readHomeDiscoverBase(replica, window, ...reads.all);
         // The creators' own links come from their launch drafts, read through the replica's published-links view
         // (0180) in this same transaction, so they reach the first paint. The primary still serves the creators'
         // X follower counts, as on the public route (`readAppHomeCreators`).

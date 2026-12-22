@@ -103,6 +103,11 @@ function backersPart(backers: number): Part | null {
   ) };
 }
 
+/** Who is in: a presale's backers, any other coin's holders. */
+function peoplePart({ backers, board, compact, holderChange, holders, standout }: Pick<CoinMetaProps, "backers" | "board" | "compact" | "holderChange" | "holders" | "standout">): Part | null {
+  return backers === undefined ? holderPart(holders, holderChange, standout?.holders, compact || Boolean(board)) : backersPart(backers);
+}
+
 /**
  * The window's trades as one count. The narrow line cannot take `19 buys · 8 sells`, which is wider
  * than the whole row, so it takes the same fact in the width it has. The wide line keeps the pair,
@@ -307,7 +312,7 @@ export function CoinMeta({ board, pop, lead, trail, age, holders, backers, holde
   // holder count both wait on the coin page, which is where a coin nobody has bought is read anyway.
   const firstBuy = Boolean(activity?.firstBuy && onFirstBuy);
   const press = compact && firstBuy;
-  const holderCount = backers === undefined ? holderPart(holders, holderChange, standout.holders, compact || Boolean(board)) : backersPart(backers);
+  const holderCount = peoplePart({ backers, board, compact, holderChange, holders, standout });
   const plan = planFigures({ activity, age, compact, holderChange, holders, holderCount, standout, tight, traded: board && !compact ? traded.filter((part) => part.key !== "sides") : traded });
   // A row with nothing to rotate never joins the clock, so it neither re-renders on a tick nor
   // keeps the timer alive for a lane that is standing still.

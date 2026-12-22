@@ -205,7 +205,7 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
   const { choices, lane } = home;
   const lanePanel = useRef<HTMLDivElement>(null);
   const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
-  const filtered = useFilteredLaunches({ board, live, read, stats }, choices, personal.key);
+  const filtered = useFilteredLaunches({ board, live, read, stats }, choices, personal.key, ctx.nowMs);
   const lanes = personal.filter(filtered.lanes);
   const limit = shownRows("launches", presses);
   const { shown, ranks } = useLaneHold(lanes, view + lane, filtered.rankKey);

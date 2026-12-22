@@ -300,7 +300,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   useAnnounceTickerHint(announcement);
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);
-  const filtered = useFilteredLaunches({ board, live, read, stats }, choices, personal.key);
+  const filtered = useFilteredLaunches({ board, live, read, stats }, choices, personal.key, nowMs);
   const lanes = personal.filter(filtered.lanes);
 
   const { shown, ranks } = useLaneHold(lanes, home.view + lane, filtered.rankKey);

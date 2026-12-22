@@ -21,6 +21,7 @@ import { readStep } from "@blast/server/modules/social/read-steps.ts";
 import { optionalSource, optionalWithinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import {
+  APP_GRADUATING_BASE,
   assembleCoins,
   curveOf,
   isGraduated,
@@ -30,6 +31,7 @@ import {
   selectHomeDiscoverPage,
   settledPriceOf,
   type Candidate,
+  type HomeBaseStage,
   type HomeDiscoverBase,
   type HomeReadContext,
 } from "./coins.ts";
@@ -42,17 +44,26 @@ import { readProTraders } from "./pro-traders.ts";
 
 /**
  * Launches reads its own New and Bonding bases and Discover's whole list, which also holds the
- * presales raising now (`includePresales`).
+ * presales raising now.
  */
 export type AppHomeBases = Readonly<{ new: HomeDiscoverBase; graduating: HomeDiscoverBase; all: HomeDiscoverBase }>;
 type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
+
+/** How each base is read: its stage and options, the same for the public route and the Dev Home publisher. */
+export function appHomeBaseReads(context: HomeReadContext, filters: AppHomeFilters = {}): Readonly<Record<keyof AppHomeBases, readonly [HomeBaseStage, HomeReadContext]>> {
+  return {
+    new: [filters.new ? "app_new_filtered" : "app_new", context],
+    graduating: [filters.graduating ? "app_graduating_filtered" : APP_GRADUATING_BASE, context],
+    all: ["all", { ...context, includePresales: "raising" }],
+  };
+}
 
 /**
  * The presales raising now as lane rows (Jose, 2026-12-17): each moves New → Bonding → Graduated like
  * a curve. Listed while open and started, and past its end only when it reached its target or is
  * funded, waiting for its pool. Its progress is its fill (raised over target, at most 10,000) and its
  * age its opening. Upcoming, pending, failed and cancelled sales are on no lane; a migrated one is a
- * coin in Graduated.
+ * coin in Graduated. Its commits are not trades, so its volume is zero for the filters and the row.
  */
 export function raisingSales({ candidates, bounds: { clockMs } }: ColumnBase): readonly Candidate[] {
   return candidates.flatMap((candidate) => {
@@ -63,7 +74,7 @@ export function raisingSales({ candidates, bounds: { clockMs } }: ColumnBase): r
     const startMs = Number(facts.start_ms);
     const raising = startMs <= clockMs && (clockMs < Number(facts.end_ms) || raised >= target);
     if (target === 0n || (facts.lifecycle === "open" && !raising)) return [];
-    return [{ ...candidate, progressBps: raised >= target ? 10_000 : Number(raised * 10_000n / target), launchedMs: startMs }];
+    return [{ ...candidate, inputs: { ...candidate.inputs, volume: 0 }, progressBps: raised >= target ? 10_000 : Number(raised * 10_000n / target), launchedMs: startMs }];
   });
 }
 
@@ -368,23 +379,17 @@ export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, cont
   // The flame asks what is happening now, so it reads from the newest base's clock, not the page's oldest.
   const heatClockMs = Math.max(...APP_HOME_COLUMNS.map((column) => baseOf[column].bounds.clockMs));
   const pickedTypes = picked.map(({ facts }) => facts.coin_type);
-  const assemble = (step: string, base: HomeDiscoverBase, candidates: readonly Candidate[], supplies?: typeof presaleSupplies) => {
-    const { sides, span, bounds, kinds, dexVolumes, trackedMarkets } = base;
-    return readStep("app_home", `assemble_${step}`, () => assembleCoins(db.replica, {
-      read: "home_discover", candidates, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets,
-      presaleSupplies: supplies,
-    }), { window });
-  };
+  // A row is assembled from its column's base; a raising sale from the whole list, which holds its commits.
+  const sourceOf = (column: AppHomeColumn, { facts }: Candidate): AppHomeColumn => isPresaleNotTrading(facts) ? "graduated" : column;
+  const candidatesFrom = (source: AppHomeColumn) =>
+    APP_HOME_COLUMNS.flatMap((column) => columns[column].filter((candidate) => sourceOf(column, candidate) === source));
   const [assembled, details, heat, recentVolume, creators, madeFor, pros] = await Promise.all([
-    Promise.all(APP_HOME_COLUMNS.map(async (column) => {
-      if (column === "graduated") return assemble(column, bases.all, columns[column], presaleSupplies);
-      // A raising sale comes from the whole list, so its commits do too.
-      const sales = columns[column].filter(({ facts }) => isPresaleNotTrading(facts));
-      const curves = columns[column].filter(({ facts }) => !isPresaleNotTrading(facts));
-      return (await Promise.all([
-        assemble(column, baseOf[column], curves),
-        sales.length > 0 ? assemble(`${column}_sales`, bases.all, sales) : [],
-      ])).flat();
+    Promise.all(APP_HOME_COLUMNS.map((column) => {
+      const { sides, span, bounds, kinds, dexVolumes, trackedMarkets } = baseOf[column];
+      return readStep("app_home", `assemble_${column}`, () => assembleCoins(db.replica, {
+        read: "home_discover", candidates: candidatesFrom(column), sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets,
+        presaleSupplies: column === "graduated" ? presaleSupplies : undefined,
+      }), { window });
     })),
     readStep("app_home", "details", () => readAppHomeDetails(db, picked.map(({ facts }) => facts), { kinds: visible, marketCheckpoint }), { window }),
     // The flame is decoration and the board is the product: if the heat read fails, no row is hot and the page still answers.
@@ -400,10 +405,11 @@ export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, cont
     readStep("app_home", "made_for", () => optionalSource("app_home_made_for", () => readAppHomeMadeFor(db, picked.map(({ facts }) => facts)), null), { window }),
     readStep("app_home", "pro_traders", () => optionalSource("app_home_pro_traders", () => readProTraders(db.replica, pickedTypes), null), { window }),
   ]);
-  const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column, index) => {
-    const byKey = new Map(assembled[index].map((coin) => [coin.presale_id ?? coin.coin_type, coin]));
+  const byKey = Object.fromEntries(APP_HOME_COLUMNS.map((column, index) =>
+    [column, new Map(assembled[index].map((coin) => [coin.presale_id ?? coin.coin_type, coin]))])) as Record<AppHomeColumn, Map<string, HomeCoin>>;
+  const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column) => {
     return [column, columns[column].flatMap((candidate) => {
-      const coin = byKey.get(candidate.facts.presale_id ?? candidate.facts.coin_type);
+      const coin = byKey[sourceOf(column, candidate)].get(candidate.facts.presale_id ?? candidate.facts.coin_type);
       if (!coin) return [];
       const row = appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window, heatOf(heat, coin.coin_type));
       const matchedTrade = column === "graduated" ? lastTrades?.get(coin.coin_type) : undefined;

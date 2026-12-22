@@ -6,7 +6,7 @@ import { HOME_TRENDING_WINDOWS } from "@blast/core/modules/social/contracts/home
 import { appHomeFilterParams } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { livePoolKey, selectHomeDiscoverPage } from "@blast/server/modules/social/home/coins.ts";
-import { appHomeColumns, linksOf } from "@blast/server/modules/social/home/app-home.ts";
+import { appHomeBaseReads, appHomeColumns, linksOf } from "@blast/server/modules/social/home/app-home.ts";
 import { scopedHomeCoinsSql } from "@blast/server/modules/social/home/sql.ts";
 import { Params } from "@blast/core/modules/social/presales/sql.ts";
 import { parseActivityStreamQuery } from "@blast/server/modules/social/home/activity-stream.ts";
@@ -35,6 +35,14 @@ const sale = (id: string, raised: number, target: number, over: Record<string, u
 }) as unknown as Candidate;
 const base = (candidates: readonly Candidate[]) => ({ candidates, bounds } as never);
 const names = (rows: readonly Candidate[]) => rows.map((row) => row.coinType);
+
+test("the route and the Dev publisher read the whole list with the presales raising now", () => {
+  const context = { nowMs: 1, hiddenKinds: [], terms: null, includePresales: false };
+  const { new: fresh, graduating, all } = appHomeBaseReads(context);
+  assert.deepEqual([fresh, graduating], [["app_new", context], ["app_graduating", context]]);
+  assert.deepEqual(all, ["all", { ...context, includePresales: "raising" }]);
+  assert.deepEqual(Object.values(appHomeBaseReads(context, { new: { min_cap: 1 }, graduating: { min_cap: 1 } })).map(([stage]) => stage), ["app_new_filtered", "app_graduating_filtered", "all"]);
+});
 
 test("Trending excludes majors before counting and assigning paid seats", () => {
   const asset = (symbol: string) => CORE_COINS.find(c => c.symbol === symbol)!.coinType;

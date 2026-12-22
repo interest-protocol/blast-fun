@@ -2765,7 +2765,10 @@ test("a presale is a Launches row while it raises: New, then Bonding from half i
     assert.deepEqual(await place({ raised: "50000000000" }), { ...raising, column: "graduating", progress: 5_000, raised: "50000000000" });
     assert.equal((await place({ raised: "50000000000" }, "?window=24h&graduating_progress_bps=6000")), undefined, "a lane filter reads the fill");
     assert.deepEqual(await place({ raised: "250000000000", end: now - MINUTE }), { ...raising, column: "graduating", progress: 10_000, raised: "250000000000" }, "past its end with its target reached, it waits for its pool");
-    assert.deepEqual(await place({ lifecycle: "funded", raised: "250000000000", end: now - HOUR }), { ...raising, column: "graduating", progress: 10_000, raised: "250000000000" });
+    const waiting = { ...raising, column: "graduating", progress: 10_000, raised: "250000000000" };
+    assert.deepEqual(await place({ lifecycle: "funded", raised: "250000000000", end: now - 3 * DAY }), waiting, "it waits for its pool however long ago it ended");
+    assert.deepEqual(await place({ lifecycle: "funded", raised: "250000000000", end: now - HOUR }, "?window=5m"), waiting, "and whatever the window");
+    assert.equal(await place({ raised: "50000000000" }, "?window=24h&graduating_min_volume=1"), undefined, "commits are not trade volume");
     assert.equal(await place({ end: now - MINUTE }), undefined, "ended under its target");
     assert.equal(await place({ lifecycle: "cancelled" }), undefined);
   }));

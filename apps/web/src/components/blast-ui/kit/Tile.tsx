@@ -174,6 +174,8 @@ export type TileRingProps = Omit<TileProps, "size" | "cut" | "decorative"> & Rea
    * first for a coin that finished its curve and the second for one that never had one.
    */
   progress: number | "graduated" | null;
+  /** What the fill is, as the ring says it: "Bonding 24%", or "Raised 24%" for a presale. */
+  progressWord?: "Bonding" | "Raised";
 }>;
 
 /**
@@ -187,12 +189,12 @@ export type TileRingProps = Omit<TileProps, "size" | "cut" | "decorative"> & Rea
  * the lane it sits in already does. At exactly 0% only the track draws; the fill would be a
  * zero-length dash, which round caps turn into a dot at 12 o'clock that reads as a glitch.
  */
-export function TileRing({ form, progress, ...tile }: TileRingProps) {
+export function TileRing({ form, progress, progressWord = "Bonding", ...tile }: TileRingProps) {
   const ring = RING[form];
   const line = form === "line";
   const view = `0 0 ${ring.box} ${ring.box}`;
   const fill = typeof progress === "number" ? Math.round(Math.min(Math.max(progress, 0), 100) * 10) / 10 : null;
-  const label = line || typeof progress !== "number" ? {} : { role: "img", "aria-label": `Bonding ${bondingPercent(Math.max(progress, 0))}%` };
+  const label = line || typeof progress !== "number" ? {} : { role: "img", "aria-label": `${progressWord} ${bondingPercent(Math.max(progress, 0))}%` };
   return (
     <span aria-hidden={line || undefined} className={ring.wrap}>
       <Tile loading="lazy" {...tile} decorative={!line} face={tile.face ?? form === "desktop"} size={line ? "sm" : "default"} unframed={fill === null} />

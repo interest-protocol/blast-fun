@@ -215,7 +215,7 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
 function RowTile({ coin, form, verificationId }: Readonly<{ coin: PhoneCoin; form: Extract<TileRingForm, "line" | "rich">; verificationId?: string }>) {
   return (
     <span className={styles.tile} data-coin-tile="">
-      <TileRing form={form} progress={coin.progress} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
+      <TileRing form={form} progress={coin.progress} progressWord={coin.presale && "Raised"} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
       {verificationId ? (
         <span className={styles.verified} data-coin-check="">
           <VerifiedMark labelled={false} size="s" />
@@ -264,7 +264,7 @@ function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string
     <span className="vh" id={id}>
       {coin.marketCap ? <>, market cap <span>{coin.marketCap}</span></> : null}
       {change ? <>, <span>{change}</span></> : null}
-      {coin.presale ? <span>{`, ${saleRaiseWords(coin.presale, coin.progress).join(", ")}`}</span>
+      {coin.presale ? <span>{`, ${saleRaiseWords(coin.presale, coin.progress, false).join(", ")}`}</span>
         : !showAge && coin.progress !== null ? <span>{`, Bonding ${bondingPercent(coin.progress)}%`}</span> : null}
       {tail.length ? <span>{`, ${tail.join(", ")}`}</span> : null}
     </span>

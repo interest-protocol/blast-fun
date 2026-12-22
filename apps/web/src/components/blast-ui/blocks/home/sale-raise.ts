@@ -8,13 +8,16 @@ import { holdersLabel } from "./holder-count-text.ts";
  */
 export type SaleRaise = Readonly<{ raised: string; target: string; backers: number; clock: string }>;
 
-/** What a presale row says to assistive tech after its name: "presale, 42% raised, $4.2K of $10K, 12 backers, 6h left". */
-export function saleRaiseWords(presale: SaleRaise, progress: number | null): readonly string[] {
+/**
+ * What a presale row says to assistive tech after its name: "presale, 42% raised, $4.2K of $10K, 12 backers, 6h left".
+ * `withBackers` is false where the row's own meta line already says them.
+ */
+export function saleRaiseWords(presale: SaleRaise, progress: number | null, withBackers = true): readonly string[] {
   return [
     "presale",
     ...(progress === null ? [] : [`${Math.floor(progress)}% raised`]),
     `${presale.raised} of ${presale.target}`,
-    holdersLabel(presale.backers, "backer"),
+    ...(withBackers ? [holdersLabel(presale.backers, "backer")] : []),
     presale.clock,
   ];
 }
