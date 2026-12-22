@@ -108,17 +108,17 @@ export function useRaiseAllTimeHigh(coinType: string | null, price: string | nul
  * The same for the high in dollars, from the candles on the chart, each at its own time's quote rate: a new high stays
  * after its candle leaves the range, and a tick of the quote coin raises nothing. A candle that opened above all its
  * trades hides which of them was highest, so its close stands in and the line can read low, never too high.
+ *
+ * `known` is the high now. It can arrive after the candles, and from days, each at its average rate, so the candles
+ * are held against it whenever either changes.
  */
-export function useRaiseDollarHigh(coinType: string | null, drawn: readonly DrawnSeries[]) {
+export function useRaiseDollarHigh(coinType: string | null, drawn: readonly DrawnSeries[], known: number | null) {
   const client = useAppQueryClient();
   useEffect(() => {
-    if (!coinType) return;
-    const key = allTimeHighKey(coinType);
-    const known = client.getQueryData<LifetimeHigh | null>(key);
-    if (!known?.usd) return;
+    if (!coinType || !known) return;
     const usd = dollarHigh(readAtoms(drawn), opensAtTrade(drawn));
-    if (usd && usd > known.usd) client.setQueryData(key, { ...known, usd });
-  }, [client, coinType, drawn]);
+    if (usd && usd > known) client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (high) => high && { ...high, usd });
+  }, [client, coinType, drawn, known]);
 }
 
 /** The lifetime high CoinChart read, for the chart's ATH line. */
