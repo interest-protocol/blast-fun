@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import pickerStyles from "../coins/coins.module.css";
+import { CoinChip } from "../coins/CoinChip";
 import { TokenPicker } from "../coins/TokenPicker";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { PUBLIC_BASE_COINS, type WalletCoinView } from "../coins/coin-model";
@@ -28,8 +29,11 @@ export function PaymentCoinSelector({ coins, busy, selected, accepted, onPick, p
   const { amountsHidden } = useShellPrefs();
   const listHoldings = useSwapPickerHoldings(true);
   const choices = [...new Map([...PUBLIC_BASE_COINS, accepted, ...coins, selected].map(coin => [coin.coinType, coin])).values()];
+  const button = { "aria-label": `Pay with ${selected.symbol}`, "aria-haspopup": "dialog", "aria-expanded": opened, disabled: busy, onClick: () => setOpen(true) } as const;
   return <>
-    <DisclosureButton data-layout={inField ? "field" : undefined} aria-label={`Pay with ${selected.symbol}`} aria-haspopup="dialog" aria-expanded={opened} className={purchase ? styles.currencyChoice : styles.paymentCoin} disabled={busy} onClick={() => setOpen(true)} type="button"><CoinIdentity coin={selected} compact={inField} showName={false} /></DisclosureButton>
+    {inField
+      ? <CoinChip {...button} coin={selected} />
+      : <DisclosureButton {...button} className={purchase ? styles.currencyChoice : styles.paymentCoin}><CoinIdentity coin={selected} showName={false} /></DisclosureButton>}
     <Sheet className={pickerStyles.pickerSheet} labelledBy={title} onRequestClose={() => setOpen(false)} open={opened}>
       <SheetClose onClick={() => setOpen(false)} />
       <SheetHeading id={title} title="Select payment coin" />

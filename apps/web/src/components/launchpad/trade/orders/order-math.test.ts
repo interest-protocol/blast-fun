@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ORDER_CALLS, unexpectedCommand } from "./aftermath-orders.ts";
-import { capAt, dcaProblem, dcaRequest, limitProblem, limitRequest, orderPayChoice, orderSpendable, parseCap, placedSub, rateAt, swapEstimate, swapFloor, swapGasProblem, swapOrderProblem, swappedOrderAmount, swapPayProblem, type OrderMarket } from "./order-math.ts";
+import { capAt, dcaProblem, dcaRequest, limitProblem, limitRequest, missingOrderField, orderPayChoice, orderSpendable, parseCap, placedSub, rateAt, swapEstimate, swapFloor, swapGasProblem, swapOrderProblem, swappedOrderAmount, swapPayProblem, type OrderMarket } from "./order-math.ts";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { amountWithSymbol, routedPaidText } from "#web/components/social/coins/pay-route.ts";
 
@@ -21,6 +21,15 @@ test("a market-cap trigger converts to Aftermath's output-per-input rate and bac
   // Selling at 2x gets twice the SUI per token.
   assert.equal(rateAt(market, "sell", 27_400), 0.000001);
   for (const side of ["buy", "sell"] as const) assert.ok(Math.abs(capAt(market, side, rateAt(market, side, 9_000)) - 9_000) < 1e-6);
+});
+
+test("an order asks once for exactly the fields it still needs", () => {
+  assert.equal(missingOrderField("limit", "buy", { amount: 0n, target: null }), "Set an amount and a market cap to buy at.");
+  assert.equal(missingOrderField("limit", "sell", { amount: SUI, target: null }), "Set a market cap to sell at.");
+  assert.equal(missingOrderField("limit", "buy", { amount: 0n, target: 9_000 }), "Enter an amount.");
+  assert.equal(missingOrderField("limit", "buy", { amount: SUI, target: 9_000 }), null);
+  assert.equal(missingOrderField("dca", "sell", { amount: 0n, target: null }), "Set a total to spread over the sells.");
+  assert.equal(missingOrderField("dca", "buy", { amount: SUI, target: null }), null);
 });
 
 test("limit orders carry the trigger, the stop loss and Blast's fee", () => {

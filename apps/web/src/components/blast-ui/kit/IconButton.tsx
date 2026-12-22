@@ -8,6 +8,7 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
 
 import { FlipArrowIcon } from "./icons.tsx";
 import { KeyChip } from "./KeyChip.tsx";
+import styles from "./FlipButton.module.css";
 import toolbar from "./Toolbar.module.css";
 import { Spinner } from "./Spinner.tsx";
 
@@ -134,11 +135,11 @@ export function IconButtonLink({
   );
 }
 
-/** Keep focus on the direction control when a quote is temporarily unavailable. */
-export function FlipButton({ label, off, onFlip, className }: Readonly<{
-  label: string; off: boolean; onFlip: () => void; className?: string;
-}>) {
-  return <ActionButton disabled={off} focusableDisabled aria-label={label} className={clsx(kitSlots.flip, className)} onClick={onFlip}>
-    <FlipArrowIcon />
-  </ActionButton>;
+/** The arrow in the space between two amounts. It keeps focus while a quote is temporarily unavailable. */
+export function FlipButton({ label, off, onFlip }: Readonly<{ label: string; off: boolean; onFlip: () => void }>) {
+  return <div className={clsx("sw-flipw", styles.row)}>
+    <ActionButton disabled={off} focusableDisabled aria-label={label} className={clsx(kitSlots.flip, styles.flip)} onClick={onFlip}>
+      <FlipArrowIcon />
+    </ActionButton>
+  </div>;
 }

@@ -307,6 +307,15 @@ step apart (`--blast-space-4`, 16px at default text size). Give a new group
 details such as a label and its value. Let short screens scroll. Stack columns
 when space runs out and keep the last action reachable above fixed navigation.
 
+A trade form is open (Jose, 2026-12-22): what you pay and what you get have no box,
+fill or edge. Space and the flip arrow part them, and a 1px line shows under the
+figure while it is typed. Quick amounts are words at the end of the dollar line, with
+a fill on the picked one only. Each setting is one line: its name, then its choices.
+Use `AmountField`, `AmountOutput`, `FlipButton` and `<Presets surface="toolbar">`, or
+`TradePanel` on the coin page. An address stays in a `FieldBox`. The sides read
+"You pay" (or "You sell") and "You get", the last quick amount is "Max", and every form
+ends in the kit's 48px button with `--rd-m` corners.
+
 Keep a disclosure and its fields on the parent surface. Use indentation and
 a larger trailing gap to show where it ends. Before adding a card, fill, rule,
 inset shadow or pseudo-element, name the change in task it communicates.
@@ -898,7 +907,9 @@ display type remains for identity and prominent product figures. Use tonal
 groups for quick-trade holdings and keep each holding’s amounts, PnL and actions
 adjacent. Align PnL labels, amounts and percentages in consistent columns with
 tabular numerals; use shared primary Buy and secondary Sell buttons. Default
-field boundaries must reach 3:1 against their adjoining surfaces before focus.
+field boundaries must reach 3:1 against their adjoining surfaces before focus. An open
+amount has none by design: its label and figure mark it, and its line draws at rest
+under increased contrast.
 Do not copy reference-specific payment interactions or replace Blast
 corners with pills. Contrast, disabled/busy behavior, keyboard focus and
 financial precision take precedence over surface effects. Increased contrast

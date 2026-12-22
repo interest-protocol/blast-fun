@@ -5,6 +5,7 @@ import { Component, lazy, Suspense, useState, type ReactNode } from "react";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 
+import { useBridgeReverse } from "./bridge-context.tsx";
 import type { BridgeCardProps } from "./BridgeCard.tsx";
 import { BridgeLoading } from "./BridgeLoading.tsx";
 import { LOAD_FAILED_TEXT } from "./bridge-model.ts";
@@ -17,6 +18,7 @@ let lazyCard = lazy(loadCard);
 
 export function BridgeScreen(props: BridgeCardProps) {
   const [BridgeCard, setBridgeCard] = useState(() => lazyCard);
+  const reverse = useBridgeReverse(props.reverseEnabled);
   // React keeps a failed lazy load and throws it again, so a retry needs a new one.
   const retry = () => {
     lazyCard = lazy(loadCard);
@@ -24,7 +26,7 @@ export function BridgeScreen(props: BridgeCardProps) {
   };
   return (
     <ChunkBoundary onRetry={retry}>
-      <Suspense fallback={<BridgeLoading />}>
+      <Suspense fallback={<BridgeLoading reverse={reverse} />}>
         <BridgeCard {...props} />
       </Suspense>
     </ChunkBoundary>

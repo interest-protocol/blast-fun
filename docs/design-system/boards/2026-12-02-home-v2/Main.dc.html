@@ -1295,7 +1295,6 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .ws-rows>div{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;line-height:20px}
 .ws-rows dt{color:var(--c-muted,#98989F)}
 .ws-rows dd{margin:0;color:var(--c-ink,#F5F5F7);font-weight:500;text-align:right}
-.ws-rows dd[data-g="true"]{color:var(--c-up,#3FD38B);font-weight:600}
 .ws-q{padding:12px 12px;border-radius:var(--rd-s);background:rgba(var(--c-fg-rgb,255,255,255),.04)}
 .ws-line{margin:0;min-height:18px;padding:0 4px;font-size:13px;line-height:20px;color:var(--c-ink-3,#B4B4BB)}
 .ws-line[data-err="true"]{color:var(--c-down,#FF6B7E)}
@@ -2336,13 +2335,13 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <div class="k-presets" role="group" aria-label="Amount presets" style="--n: 4"><sc-for list="{{wdPresets}}" as="p" hint-placeholder-count="4"><button type="button" class="k-preset" aria-pressed="{{p.on}}" onClick="{{p.pick}}">{{p.label}}</button></sc-for></div>
 <div class="k-field ws-to"><input id="ws-wd-to" type="text" autocomplete="off" spellcheck="false" placeholder="To: 0x… or name.sui" aria-label="To address or name.sui" aria-invalid="{{wdAddrBad}}" aria-describedby="ws-wd-line" value="{{wdAddr}}" onInput="{{wdOnAddr}}"><button type="button" class="k-btn sm" onClick="{{wdPaste}}">Paste</button></div>
 <sc-if value="{{wdHasRes}}" hint-placeholder-val="{{ false }}"><p class="ws-res num">{{wdRes}}</p></sc-if>
-<dl class="ws-rows"><div><dt>Network fee</dt><dd data-g="true">Paid by Blast</dd></div><div><dt>Arrives</dt><dd>In seconds</dd></div></dl>
+<dl class="ws-rows"><div><dt>Network fee</dt><dd>Paid by Blast</dd></div><div><dt>Arrives</dt><dd>In seconds</dd></div></dl>
 <p id="ws-wd-line" class="ws-line" data-err="{{wdLineErr}}" aria-live="polite">{{wdLine}}</p>
 <div class="ws-go"><button type="button" class="k-btn pri xl" aria-busy="false" aria-disabled="{{wdBtnOff}}" onClick="{{wdPress}}"><svg class="k-spin" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"></path></svg><svg class="k-ok" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg><span class="num">{{wdBtnLabel}}</span></button><sc-if value="{{wdCounting}}" hint-placeholder-val="{{ false }}"><button type="button" class="k-btn xl swap" onClick="{{wdUndo}}">Undo</button></sc-if></div>
 </sc-if>
 <sc-if value="{{wdDoneV}}" hint-placeholder-val="{{ false }}">
 <div class="ws-dn"><svg class="k-ok lg" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg><p class="ws-stt">Sent</p><p class="ws-sts num">{{wdDoneSub}}</p></div>
-<dl class="ws-rows ws-q"><div><dt>Amount</dt><dd class="num">{{wdDoneAmt}}</dd></div><div><dt>To</dt><dd class="num">{{wdDoneTo}}</dd></div><div><dt>Network fee</dt><dd data-g="true">Paid by Blast</dd></div></dl>
+<dl class="ws-rows ws-q"><div><dt>Amount</dt><dd class="num">{{wdDoneAmt}}</dd></div><div><dt>To</dt><dd class="num">{{wdDoneTo}}</dd></div><div><dt>Network fee</dt><dd>Paid by Blast</dd></div></dl>
 <div class="ws-go"><button type="button" class="k-btn pri xl" onClick="{{wdFinish}}">Done</button></div>
 </sc-if>
 <span class="vh" role="status">{{wdAnnounce}}</span>
@@ -2390,7 +2389,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <ol class="ws-steps"><sc-for list="{{brSteps}}" as="x" hint-placeholder-count="3"><li data-s="{{x.s}}"><span class="ws-dot" aria-hidden="true"></span><span class="ws-sl">{{x.label}}</span><span class="num ws-sv">{{x.v}}</span></li></sc-for></ol>
 <a class="ws-lk ws-ex" href="https://explorer.mayan.finance/" target="_blank" rel="noopener noreferrer">View on Mayan<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"></path></svg></a>
 </div>
-<sc-if value="{{brDoneOn}}" hint-placeholder-val="{{ false }}"><dl class="ws-rows ws-q"><div><dt>Sent</dt><dd class="num">{{brRcSent}}</dd></div><div><dt>Got</dt><dd class="num" data-g="true">{{brRcGot}}</dd></div><div><dt>Fee</dt><dd class="num">{{brRcFee}}</dd></div><div><dt>Took</dt><dd class="num">{{brRcTook}}</dd></div></dl></sc-if>
+<sc-if value="{{brDoneOn}}" hint-placeholder-val="{{ false }}"><dl class="ws-rows ws-q"><div><dt>Sent</dt><dd class="num">{{brRcSent}}</dd></div><div><dt>Got</dt><dd class="num">{{brRcGot}}</dd></div><div><dt>Fee</dt><dd class="num">{{brRcFee}}</dd></div><div><dt>Took</dt><dd class="num">{{brRcTook}}</dd></div></dl></sc-if>
 <div class="ws-go"><button type="button" class="k-btn pri xl" onClick="{{brStatBtn}}"><span>{{brStatLbl}}</span></button></div>
 </sc-if>
 <span class="vh" role="status">{{brAnnounce}}</span>

@@ -235,7 +235,7 @@ test("sign-in keeps the swap amount and pair, asks for a fresh quote, and never 
     assert.equal(input.value, "100");
     const screen = dom.document.body.cloneNode(true) as HTMLElement;
     screen.querySelectorAll("style").forEach(style => style.remove());
-    assert.match(screen.textContent ?? "", /PayBalance [\d,.]+\u00a0USDCUSDC.*ReceiveBalance [\d,.]+\u00a0SUI[\d,.]+SUI/);
+    assert.match(screen.textContent ?? "", /You payBalance [\d,.]+\u00a0USDCUSDC.*You getBalance [\d,.]+\u00a0SUI[\d,.]+SUI/);
     assert.ok(reads.includes(true), "the signed-in viewer gets a fresh quote");
     assert.equal(trades, 0);
   } finally {

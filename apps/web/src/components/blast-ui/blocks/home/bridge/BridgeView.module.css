@@ -10,7 +10,6 @@
  * From and To: one height, always. The balance, the wallet and the dollar value each keep their line while
  * empty, so picking a coin you hold, flipping or a quote landing never moves what is under them.
  */
-.step.step :global(.k-amt) { gap: 0.25rem; padding: 0.75rem 1rem; }
 .step.step :global(.k-amt-top) { min-block-size: 1.5rem; }
 .step.step :global(.k-amt-sub) { min-block-size: 1.25rem; }
 /* What you can spend reads as a figure, its label as a label. */
@@ -20,17 +19,8 @@
 .step.step :global(.ws-bl > .ws-lk) { margin-inline-end: -0.25rem; }
 .held > b { font-weight: 600; color: var(--ink); }
 
-/* The two fields sit 8 px apart and the flip button straddles them. */
-.flipRow.flipRow { block-size: 0.5rem; margin-block: -0.75rem; }
-.flip.flip.flip {
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
-  border: 0;
-  background: var(--board-fill-high);
-  box-shadow: 0 0 0 1px var(--board-tint-10), 0 0.125rem 0.5rem var(--board-shadow-30);
-}
-/* The tap area stays 44 px. */
-.flip::after { content: ""; position: absolute; inset: -0.25rem; }
+/* The arrow's own row is the space between the two amounts, so the step's gap does not add to it. */
+.step.step :global(.sw-flipw) { margin-block: -0.75rem; }
 
 /* The reason line keeps its place above the button, so the button never moves under a finger. */
 .step.step :global(.ws-line) { margin-block: -0.25rem; }

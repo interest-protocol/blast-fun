@@ -227,7 +227,7 @@ test("a balance read that fails after a good one shows nothing, never the old nu
   api.state.failing.add(USDC.coinType).add(SUI.coinType);
   await act(async () => { void invalidateAfter(screen.client, { kind: "trade" }); });
   await waitFor(() => screen.panels().every((panel) => !panel.includes("Balance")), "both failed reads to leave the balance line empty");
-  assert.doesNotMatch(screen.panels().join(" "), /Balance|50|7 SUI/);
+  assert.doesNotMatch(screen.panels().join(" "), /Balance|50 USDC|7 SUI/);
 
   assert.equal(screen.max().disabled, true);
 });
