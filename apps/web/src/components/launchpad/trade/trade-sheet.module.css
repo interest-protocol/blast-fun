@@ -36,7 +36,7 @@
   }
   /* One height for every coin's card: the same parts, so Buy and Sell on any coin open the same sheet. */
   .sheet:has([data-coin-execution] [data-trade-card]) {
-    block-size: min(calc(var(--sheet-viewport-height, 100dvh) * .92), 41rem);
+    block-size: min(calc(var(--sheet-viewport-height, 100dvh) * .92), 42.5rem);
   }
   @media (max-height: 680px) {
     .sheet:has([data-coin-execution] [data-trade-card]) {

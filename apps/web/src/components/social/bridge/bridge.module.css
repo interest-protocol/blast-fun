@@ -102,7 +102,8 @@
 .receiptLink { display: inline-block; white-space: nowrap; }
 .message a { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 0.125em; }
 
-.action { flex: none; inline-size: 100%; }
+/* The trade forms' one action button: 48px, also on touch. */
+[data-blast-ui] .action.action { --control-height: 48px; --control-coarse-height: 48px; --control-radius: var(--rd-m); font-size: 0.9375rem; flex: none; inline-size: 100%; }
 /* The shared button greys out only when natively disabled; this one stays focusable. A spinning one keeps its colour. */
 .action[aria-disabled="true"]:not([aria-busy]) { background: var(--track); color: var(--muted); box-shadow: none; }
 
@@ -170,7 +171,7 @@
 .amountLoading b { min-block-size: 0; line-height: 2.75rem; }
 .chainsLoading { display: block; inline-size: 7rem; block-size: 2.75rem; border-radius: var(--r-button); }
 .presetsLoading { display: block; inline-size: 100%; block-size: 2.75rem; border-radius: var(--r-button); }
-.actionLoading { display: block; inline-size: 100%; block-size: 3.25rem; border-radius: var(--r-button-lg); }
+.actionLoading { display: block; inline-size: 100%; block-size: 48px; border-radius: var(--rd-m); }
 
 [data-blast-ui] .sourcePick { --control-height: 2.75rem; flex: none; margin-left: auto; max-inline-size: 52%; }
 .sourcePick [data-ui-label] { display: flex; align-items: center; gap: 0.375rem; min-inline-size: 0; }

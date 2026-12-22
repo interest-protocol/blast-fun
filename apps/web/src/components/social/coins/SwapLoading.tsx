@@ -2,6 +2,7 @@ import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import clsx from "clsx";
 import type { ReactNode } from "react";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SELL_PRESETS } from "../trade/trade-ticket.ts";
 import styles from "./coins.module.css";
 
@@ -28,6 +29,6 @@ export function SwapLoading() {
       <LoadingAmount label="You get" />
     </div>
     <div aria-hidden="true" className={styles.validationSlot} />
-    <div aria-hidden="true"><ButtonBase look="widePrimary" data-trade="" disabled><SkeletonText>Swap</SkeletonText></ButtonBase></div>
+    <div aria-hidden="true"><KitButton variant="primary" size="xl" block data-trade="" disabled><SkeletonText>Swap</SkeletonText></KitButton></div>
   </div></div>;
 }

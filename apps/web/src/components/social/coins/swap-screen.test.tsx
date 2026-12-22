@@ -380,7 +380,7 @@ test("Swap board: the sheet, the flip and the action keep the board's geometry",
   assert.match(css, /\.swapDialog \.head h2 \{ font-family: var\(--font\); font-size: 22px; font-weight: 650; letter-spacing: -\.02em; line-height: 1\.3; \}/);
   assert.match(css, /\.swapDialog\.screen \{ gap: 16px; \}/);
   assert.match(css, /\.swapFlip \{[^}]*width: 36px; height: 36px; border-radius: 12px; background: var\(--chip\); color: var\(--muted\);/);
-  assert.match(css, /\.swapDialog \[data-trade\] \{ --control-height: 48px; --control-radius: var\(--rd-m\); font-size: 15px; \}/);
+  assert.match(css, /\.swapDialog \[data-trade\] \{ --control-height: 48px; --control-coarse-height: 48px; --control-radius: var\(--rd-m\); font-size: 15px; \}/);
   assert.match(css, /button\.txSum\[data-ui-button\] \{[^}]*color: var\(--muted\); font-size: 13px; font-weight: 500; \}/);
 });
 

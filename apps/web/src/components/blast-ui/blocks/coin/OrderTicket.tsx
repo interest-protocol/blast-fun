@@ -64,7 +64,7 @@ export type OrderTicketAction = Readonly<{
 /**
  * Limit and DCA under Buy and Sell: the amount (the market ticket's own panel), the trigger in
  * market cap with quick picks, then one sentence that says what happens and the action. On a phone
- * the trade sheet passes `dock` so the action sits on the sheet's edge, as the market ticket's does.
+ * the trade sheet passes `dock`, so both sit on the sheet's edge and scrolling never hides the sentence.
  */
 export function OrderTicket({ id, amount, receive, limit, dca, sentence, failure, action, note, dock }: Readonly<{
   id: string;
@@ -78,28 +78,31 @@ export function OrderTicket({ id, amount, receive, limit, dca, sentence, failure
   failure: string | null;
   action: OrderTicketAction;
   note: string;
-  /** Wraps the action, e.g. in the phone sheet's dock. */
+  /** Wraps the sentence and the action, e.g. in the phone sheet's dock. */
   dock?: (action: ReactNode) => ReactNode;
 }>) {
-  const button = <OrderButton id={id} action={action} />;
+  const close = <div className={styles.close}>
+    <div className={styles.words}>
+      <p id={`${id}-order-does`} className={styles.sentence}>{sentence}</p>
+      {failure && <p role="alert" className={styles.failure}>{failure}</p>}
+    </div>
+    <OrderButton id={id} action={action} />
+  </div>;
   return <div className={styles.ticket} data-order-mode={limit ? "limit" : "dca"}>
     {amount}
     {limit && <LimitFields id={id} limit={limit} receive={receive} />}
     {dca && <DcaFields id={id} dca={dca} locked={action.signing} />}
-    <div className={styles.words}>
-      <p className={styles.sentence}>{sentence}</p>
-      <p className={styles.note}>{note}</p>
-      {failure && <p role="alert" className={styles.failure}>{failure}</p>}
-    </div>
-    {dock ? dock(button) : button}
+    <p className={styles.note}>{note}</p>
+    {dock ? dock(close) : close}
   </div>;
 }
 
 function OrderButton({ id, action }: Readonly<{ id: string; action: OrderTicketAction }>) {
   if (action.signIn) return <KitButtonLink href={action.signIn.href} onClick={action.signIn.onClick} prefetch={false} variant="primary" size="xl">Sign in</KitButtonLink>;
   const why = `${id}-order-why`;
+  const does = `${id}-order-does`;
   return <div className={styles.action}>
-    <KitButton variant="primary" size="xl" wrap data-trade="" aria-describedby={action.problem ? why : undefined}
+    <KitButton variant="primary" size="xl" wrap data-trade="" aria-describedby={action.problem ? `${does} ${why}` : does}
       disabled={!action.ready || action.pending} loading={action.signing} loadingLabel="Opening your wallet…" onClick={action.onPress}>
       {action.verb}
     </KitButton>

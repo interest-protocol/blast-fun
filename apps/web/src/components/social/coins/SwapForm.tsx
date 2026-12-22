@@ -28,10 +28,10 @@ import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, ty
 
 import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, type SocialTradeQuote, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 
-import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import type { WalletCoinView } from "./coin-model";
 import styles from "./coins.module.css";
+import { CoinChip } from "./CoinChip";
 import { FlipIcon, KnowCheckIcon } from "./CoinPickerIcons";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { sideInFocus, flipLabel, sideWords } from "./swap-side-words.ts";
@@ -711,13 +711,13 @@ function CoinPagePair({ controls, payLabel, onPreset }: Readonly<{
     <TradePanel kind="pay" label={payLabel} labelFor={`${id}-amount`} value={field.typed}
       balance={<TradeBalance id={`${id}-balance`} pending={balancePending && !inBalanceShown} {...balanceParts(panels.inBalance, inCoin.symbol)} />}
       amount={<AmountInput id={id} field={field} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} />}
-      coin={<CoinChip coin={inCoin} disabled={locked} label={`Change sell token (${inCoin.symbol})`} onPress={() => onPick("in")} side="in" />}
+      coin={<CoinChip coin={inCoin} disabled={locked} aria-label={`Change sell token (${inCoin.symbol})`} onClick={() => onPick("in")} side="in" />}
       usd={<><UsdFigure text={panels.inUsd} />{(field.mode === "all") ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}</>}
       presets={<Presets surface="toolbar" aria-label="Amount presets" options={PRESET_OPTIONS} value={selectedSellPreset(field, inCoin) ?? undefined}
         disabled={locked || !balanceKnown} onPick={onPreset} />} />
     <TradePanel kind="receive" label="You get" value={panels.out.text} muted={panels.out.muted} pending={panels.out.pending}
       balance={<TradeBalance pending={outReading} {...balanceParts(panels.outBalance, outCoin.symbol)} />}
-      coin={<CoinChip coin={outCoin} disabled={locked} label={`Change receive token (${outCoin.symbol})`} onPress={() => onPick("out")} side="out" />}
+      coin={<CoinChip coin={outCoin} disabled={locked} aria-label={`Change receive token (${outCoin.symbol})`} onClick={() => onPick("out")} side="out" />}
       usd={panels.outUsd === null || panels.outUsd === NO_VALUE ? null : panels.outUsd} />
   </TradePair>;
 }
@@ -843,7 +843,7 @@ function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, flipWo
                 value={field.typed}
               />
             </AmountFit>
-            <CoinChip coin={inCoin} disabled={locked} label={`Change sell token (${inCoin.symbol})`} onPress={() => onPick("in")} side="in" />
+            <CoinChip coin={inCoin} disabled={locked} aria-label={`Change sell token (${inCoin.symbol})`} onClick={() => onPick("in")} side="in" />
           </div>
           <div className={styles.amtFoot}>
             <span className={clsx(panels.out.pending && styles.pending)} id={`${id}-in-usd`}><UsdFigure text={panels.inUsd} /></span>
@@ -869,7 +869,7 @@ function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, flipWo
                 {panels.out.text}
               </b>
             </AmountFit>
-            <CoinChip coin={outCoin} disabled={locked} label={`Change receive token (${outCoin.symbol})`} onPress={() => onPick("out")} side="out" />
+            <CoinChip coin={outCoin} disabled={locked} aria-label={`Change receive token (${outCoin.symbol})`} onClick={() => onPick("out")} side="out" />
           </div>
           {/* A dollar coin has no dollar line, but its line keeps its height: a flip never moves the button. */}
           <div className={styles.amtFoot}>
@@ -973,13 +973,6 @@ function BalanceLine({ id, pending, text, symbol }: Readonly<{ id?: string; pend
 }
 
 /** A side's coin chip: the coin, and a press that opens the picker for that side (the shared trigger and its chevron). */
-function CoinChip({ coin, label, onPress, disabled, side }: Readonly<{ coin: WalletCoinView; label: string; onPress: () => void; disabled: boolean; side: "in" | "out" }>) {
-  return (
-    <DisclosureButton aria-label={label} className={styles.tokPick} data-coin-pick={side} disabled={disabled} leadingIcon={<CoinMark coin={coin} size={28} />} onClick={onPress}>
-      <span className={clsx(styles.tokSymbol, "ticker")}>{coin.symbol}</span>
-    </DisclosureButton>
-  );
-}
 
 function SwapActionLabel({ cta, quoting, sessionPending, successful }: Readonly<{ cta: ReturnType<typeof swapCta>; quoting: boolean; sessionPending?: boolean; successful: boolean }>) {
   if (successful) return <span className={styles.tradeSuccess}><KnowCheckIcon />Successful</span>;

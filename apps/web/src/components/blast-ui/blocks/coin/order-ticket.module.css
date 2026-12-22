@@ -61,15 +61,20 @@
 }
 .ticket { display: flex; flex-direction: column; gap: var(--blast-space-4); min-inline-size: 0; }
 .words { display: grid; gap: var(--blast-space-1); }
+/* What the order does stays with its button, also in the phone sheet's dock. */
+.close { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-3); }
+/* With the keyboard open (under 30rem of view) that dock would cover the field being typed in, so it scrolls with the form. */
+.ticket > :has(> .close) { inset-block-end: min(0px, (var(--sheet-viewport-height, 100dvh) - 30rem) * 100); }
 .action { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .note, .failure { overflow-wrap: anywhere; margin: 0; font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
 .failure { color: var(--down); }
 /* Catalog example only: the phone sheet's dock, a sticky band on the card. */
 .dock { position: sticky; inset-block-end: 0; padding-block: .75rem 1rem; background: var(--card); }
 /* Every word and figure keeps the market ticket's cost-row inset, so switching Market and Limit keeps one left edge. */
-.group, .setting, .toggle, .words, .action > .note { padding-inline: var(--blast-space-3); }
+.group, .setting, .toggle, .words, .ticket > .note, .action > .note { padding-inline: var(--blast-space-3); }
 /* Touch: the figure answers the same 44px as the choices beside it. */
 @media (max-width: 760px), (pointer: coarse) {
+  .ticket { gap: var(--blast-space-3); }
   .cap { min-block-size: 44px; }
   [data-blast-ui] .cap.cap input { block-size: 44px; }
 }

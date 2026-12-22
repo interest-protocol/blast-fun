@@ -110,7 +110,6 @@
 
 .terms {
   margin: 0;
-  padding: 0 0.125rem;
   display: flex;
   flex-direction: column;
   gap: 0.4375rem;
@@ -197,8 +196,8 @@
 
 .note[data-commit-pending] { overflow-wrap: anywhere; }
 
-/* The one primary action fills its column; the shared Button owns its height, corners, colour and busy state. */
-.primary { width: 100%; }
+/* The one primary action fills its column at the trade forms' one size: 48px, also on touch. The shared Button owns the rest. */
+[data-blast-ui] .primary.primary { --control-height: 48px; --control-coarse-height: 48px; --control-radius: var(--rd-m); font-size: 0.9375rem; width: 100%; }
 
 /* ----- the dialog around it (§11) ----- */
 
@@ -345,14 +344,11 @@
   .facts { grid-template-columns: 1fr; }
   .mhead .t > span { flex-wrap: wrap; overflow-wrap: normal; }
   .legend { flex-wrap: wrap; }
-  .terms > div { grid-template-columns: 1fr; gap: 0.1875rem; }
-  .terms dd { text-align: left; }
   /* iOS zooms a field under 16px on focus; the amount is already 34. */
   .whybox textarea { font-size: 1rem; }
 }
 
 .paymentCoin { display: inline-flex; align-items: center; gap: 0.5rem; flex: none; height: max(44px, 2.75rem); max-width: 45%; min-width: 0; border: 0; border-radius: var(--r-button); padding: 0.25rem 0.5rem; background: var(--chip); color: var(--ink); font: inherit; font-size: 1rem; font-weight: 600; overflow: hidden; }
-.paymentCoin[data-layout="field"] { max-width: 70%; }
 .paymentCoin > svg { width: 1rem; height: 1rem; flex: none; transform: rotate(90deg); }
 .paymentCoin > span, .currencyChoice > span { min-width: 0; overflow: hidden; }
 .paymentCoin > [data-ui-label] > span > span:last-child > :is(b, span),
@@ -409,7 +405,6 @@
 @media (max-width: 380px) {
   .purchase .amtInput { font-size: 2rem; }
   .purchase .estimate { font-size: 1.625rem; }
-  .purchase .terms > div { grid-template-columns: 1fr; }
   .purchaseFooter p { text-align: left; }
 }
 
