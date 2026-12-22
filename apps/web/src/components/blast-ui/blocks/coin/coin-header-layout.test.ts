@@ -18,7 +18,7 @@ test("no width forces the last trade and the position onto the figures' line", (
 /** While the figures loaded, their narrow column broke "Sell 78.18 SUI" over two lines and pushed a tablet's chart down 18px. */
 test("the last trade's amount keeps one line from a tablet up", () => {
   const widths: string[] = [];
-  css.walkRules(/\[data-chart-last-trade="headline"\] > \[data-solid-activity\]$/, ({ parent, nodes }) => {
+  css.walkRules(/^\.page\[data-coin-page\] \.headerPrice \[data-chart-last-trade="headline"\] > \[data-solid-activity\]$/, ({ parent, nodes }) => {
     if (nodes.some((node) => node.type === "decl" && node.prop === "white-space" && node.value === "nowrap")) widths.push((parent as postcss.AtRule).params);
   });
   assert.deepEqual(widths, ["(min-width: 761px)"]);
