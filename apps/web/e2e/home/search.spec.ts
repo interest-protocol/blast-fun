@@ -248,7 +248,7 @@ async function screenshot(page: Page, name: string) {
   if (folder) await page.screenshot({ path: join(folder, `${name}.png`) });
 }
 
-const KNOWN_HIPPO = "0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG";
+const KNOWN_HAEDAL = "0x3a304c7feba2d819ea57c3542d68439ca2c386ba02159c740f7b406e592c62ea::haedal::HAEDAL";
 
 for (const [frame, theme] of [["desktop", "light"], ["desktop", "dark"], ["phone", "light"], ["phone", "dark"]] as const) {
   test(`${frame} ${theme}: a known coin leads a copy of its ticker, and its page opens Buy`, async (t) => {
@@ -258,31 +258,31 @@ for (const [frame, theme] of [["desktop", "light"], ["desktop", "dark"], ["phone
     // The coins read fails, so only Home's copy and the catalog can answer.
     await page.route(/\/api\/social\/trades\/coins(\?|$)/, (route) => route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "Try again." } } }));
     await home.live();
-    const copy = await stub.addCoin({ lane: "new", symbol: "HIPPO", name: "Hippo" });
+    const copy = await stub.addCoin({ lane: "new", symbol: "HAEDAL", name: "Haedal copy" });
     const nav = page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" });
     await nav.getByRole("button", { name: "Search" }).click();
     const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
     const field = panel.getByRole("combobox");
-    const coins = panel.getByRole("option").filter({ hasText: "HIPPO" });
-    await field.fill("hippo");
+    const coins = panel.getByRole("option").filter({ hasText: "HAEDAL" });
+    await field.fill("haedal");
     await field.press("Enter");
     await coins.nth(1).waitFor();
     assert.deepEqual(
       await coins.evaluateAll((rows) => rows.map((row) => decodeURIComponent((row.closest("a") ?? row.querySelector("a"))?.getAttribute("href") ?? ""))),
-      [`/coin/${KNOWN_HIPPO}`, `/coin/${copy.coinType}`],
+      [`/coin/${KNOWN_HAEDAL}`, `/coin/${copy.coinType}`],
     );
     await page.waitForTimeout(1_000);
     assert.doesNotMatch(page.url(), /\/coin\//, "an early Enter opens nothing when the coins read fails");
-    await screenshot(page, `hippo-search-${frame}-${theme}`);
+    await screenshot(page, `haedal-search-${frame}-${theme}`);
 
     await field.press("Enter");
-    await page.waitForURL((url) => decodeURIComponent(url.pathname) === `/coin/${KNOWN_HIPPO}`, { timeout: 90_000, waitUntil: "commit" });
-    const buy = page.getByRole("button", { name: "Buy HIPPO" });
+    await page.waitForURL((url) => decodeURIComponent(url.pathname) === `/coin/${KNOWN_HAEDAL}`, { timeout: 90_000, waitUntil: "commit" });
+    const buy = page.getByRole("button", { name: "Buy HAEDAL" });
     await buy.waitFor({ timeout: 90_000 });
-    await screenshot(page, `hippo-page-${frame}-${theme}`);
+    await screenshot(page, `haedal-page-${frame}-${theme}`);
     await buy.click();
-    await page.getByRole("dialog").getByText("HIPPO").first().waitFor();
-    await screenshot(page, `hippo-buy-${frame}-${theme}`);
+    await page.getByRole("dialog").getByText("HAEDAL").first().waitFor();
+    await screenshot(page, `haedal-buy-${frame}-${theme}`);
   });
 }
 

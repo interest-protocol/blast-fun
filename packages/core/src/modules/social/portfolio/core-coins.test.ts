@@ -61,6 +61,19 @@ test("FAITH tracks from its own registration checkpoint without a Blast deployer
   assert.equal("verifiedTeam" in coin, false);
 });
 
+test("HIPPO tracks its one deep SUI pool from its listing, as a verified community", () => {
+  const coin = indexedPoolCoin("0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG");
+  assert.ok(coin && "indexFromCheckpoint" in coin);
+  assert.equal(coin.symbol, "HIPPO");
+  assert.equal(coin.quote.coinType, SUI_COIN_TYPE);
+  assert.deepEqual(coin.poolKeys, ["cetus:0xb785e6eed355c1f8367c06d2b0cb9303ab167f8359a129bb003891ee54c6fce0"]);
+  assert.ok(isStandalonePool(coin.poolKey));
+  assert.equal(coin.indexFromCheckpoint, 358_830_000);
+  assert.equal(coin.trackingStartedAtMs, 1_797_965_160_000);
+  assert.equal(communityMarks(coin.coinType)?.verifiedCommunity, true);
+  assert.equal("verifiedTeam" in coin || "raiseIn" in coin, false);
+});
+
 test("POP and QCAT are external communities and only QCAT has a publication proof", () => {
   for (const [type, symbol] of [
     ["0xf37a4ca45f2e1f14352c24485aa774888ccb6ac969cde3ef3443ba7d9e957bba::pop::POP", "POP"],

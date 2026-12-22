@@ -63,7 +63,7 @@ test("a tracked coin opens from exact search before the API catalog catches up",
 
 test("a coin the route lists without a tracked market still opens its page", () => {
   for (const [term, name, symbol, coinType, decimals] of [
-    ["hippo", "sudeng", "HIPPO", "0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG", 9],
+    ["haedal", "Haedal", "HAEDAL", "0x3a304c7feba2d819ea57c3542d68439ca2c386ba02159c740f7b406e592c62ea::haedal::HAEDAL", 9],
     ["ns", "SuiNS", "NS", "0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178::ns::NS", 6],
   ] as const) {
     const api = { coin_type: coinType, name, symbol, decimals, presale_id: null, icon_url: null, usd_price: null };
@@ -420,9 +420,9 @@ test("a coin only the catalog answers asks for no market", () => {
   // hashiBTC trades in a pool of a major coin, which its catalog entry does not name.
   assert.equal(listedCoins("hashibtc", []).length, 1);
   assert.deepEqual(listedMarketBatches(listedCoins("hashibtc", [])), []);
-  const catalog = listedCoins("hippo", []);
+  const catalog = listedCoins("haedal", []);
   assert.equal(catalog.length, 1);
   assert.deepEqual(listedMarketBatches(catalog), []);
-  const answered = { coin_type: catalog[0]!.coinType, name: "sudeng", symbol: "HIPPO", decimals: 9, presale_id: null, icon_url: null, usd_price: null };
-  assert.deepEqual(listedMarketBatches(listedCoins("hippo", [answered])), [[answered.coin_type]], "an answered coin is still read");
+  const answered = { coin_type: catalog[0]!.coinType, name: "Haedal", symbol: "HAEDAL", decimals: 9, presale_id: null, icon_url: null, usd_price: null };
+  assert.deepEqual(listedMarketBatches(listedCoins("haedal", [answered])), [[answered.coin_type]], "an answered coin is still read");
 });
