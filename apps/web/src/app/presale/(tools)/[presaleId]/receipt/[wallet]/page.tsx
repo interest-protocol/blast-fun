@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { notFound } from "next/navigation";
 import { isPresaleId } from "@blast/core/modules/presale/presale-id.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
@@ -14,7 +14,7 @@ export default async function PresaleReceiptPage({ params }: { params: Promise<{
       heading={1}
       icon={<ListIcon />}
       title="Receipt unavailable"
-      action={<Link className="btn btn-primary" href={presalePath(presaleId)}>View presale</Link>}
+      action={<KitButtonLink href={presalePath(presaleId)} variant="primary">View presale</KitButtonLink>}
     />
   );
 }

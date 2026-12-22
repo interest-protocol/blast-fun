@@ -517,7 +517,7 @@ function DepositAddress({ address }: Readonly<{ address: string }>) {
     <div className={styles.deposit} aria-live="polite">
       <strong>Send SUI on Sui mainnet only</strong>
       <code>{address}</code>
-      <CopyButton size="md" variant="secondary" label="Copy AI wallet address" onCopy={copyDeposit}>
+      <CopyButton size="md" variant="default" label="Copy AI wallet address" onCopy={copyDeposit}>
         Copy AI wallet address
       </CopyButton>
     </div>

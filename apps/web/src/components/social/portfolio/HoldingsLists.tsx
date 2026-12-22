@@ -1,8 +1,7 @@
 "use client";
 
-import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PieIcon } from "#web/components/blast-ui/Icons.tsx";
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
@@ -41,9 +40,7 @@ function Right({ right, presaleId, claims, label }: Readonly<{ right: HoldingRig
     if (claims.available && claims.supports(right.target.kind)) return <ClaimButton claims={claims} label={label ?? right.label} small target={right.target} />;
     // No claim path here (claiming is off, or nobody is signed in): the sale page says why.
     return (
-      <Link className={actionClasses.smallPrimary} href={presalePath(presaleId)}>
-        {label ?? right.label}
-      </Link>
+      <KitButtonLink href={presalePath(presaleId)} intent size="xs" variant="primary">{label ?? right.label}</KitButtonLink>
     );
   }
   return (
@@ -129,7 +126,7 @@ export function PositionsList({
       {list.pager}
     </>;
   }
-  if (positions.length === 0) return <EmptyState icon={<PieIcon />} title="Presales you back appear here" action={<ButtonLink href="/presale">Browse presales</ButtonLink>} />;
+  if (positions.length === 0) return <EmptyState icon={<PieIcon />} title="Presales you back appear here" action={<KitButtonLink href="/presale">Browse presales</KitButtonLink>} />;
   return (
     <div className={join(styles.pfList, classes.list)}>
       {list.search}

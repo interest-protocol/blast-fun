@@ -25,7 +25,7 @@ import {
 } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
 
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -595,20 +595,20 @@ export function BridgeOutForm(props: BridgeOutFormProps) {
         <BridgeOutStatus action={action} form={form} id={noticeId} inFlight={inFlight} signedIn={signedIn} />
         {!tracking ? footer : null}
       </div>
-      <Button
+      <KitButton
         aria-describedby={noticeId}
-        className={styles.action}
-        disabled={locked || disableSend}
-        focusableDisabled
+        aria-disabled={locked || disableSend}
+        block
         loading={busy}
         loadingLabel={step ?? (chainChoice.switching ? `Switching to ${form.info.label}` : "Bridging")}
         onClick={onPress}
         ref={action}
-        size="lg"
+        size="xl"
         variant="primary"
+        wrap
       >
         {actionLabel}
-      </Button>
+      </KitButton>
       {feeReview ? <BridgeFeeSheet onBack={() => setFeeOpen(false)} onClosed={() => setFeeReview((active) => active === feeReview ? null : active)} onSend={() => {
         setFeeOpen(false);
         if (feeReview.key === key) void send(feeReview);
@@ -684,8 +684,8 @@ function BridgeOutSource({ form }: { form: BridgeOutView }) {
 
 function BridgeOutPresets({ form }: { form: BridgeOutView }) {
   const { amount, balance, edit, input, locked, setAmount } = form;
-  if (balance.status === "unavailable" && balance.retry) return <Button disabled={locked} onClick={balance.retry} size="sm" variant="ghost">Refresh balance</Button>;
-  if (balance.status !== "ready") return <AmountPresets disabled onPick={() => undefined} />;
+  if (balance.status === "unavailable" && balance.retry) return <KitButton disabled={locked} onClick={balance.retry} size="xs" variant="text">Refresh balance</KitButton>;
+  if (balance.status !== "ready") return <AmountPresets />;
   const { atoms } = balance;
   const figure = (preset: SellPreset) => decimal(sellPresetAtoms(preset, { atoms, decimals: input.decimals }).toString(), input.decimals);
   return <AmountPresets disabled={locked || atoms === ZERO_ATOMS} selected={typedPreset(amount, (text) => parseBridgeAmount(text, input.decimals).atoms, figure)} onPick={(preset) => edit(() => setAmount(figure(preset)))} />;
@@ -809,8 +809,8 @@ export function PendingBridgeOut({ form, pending }: { form: BridgeOutView; pendi
       <a className={styles.receiptLink} href={explorerLink(pending.digest)} rel="noopener noreferrer" target="_blank" title={pending.digest}>
         Mayan · {shortAddress(pending.digest)}
       </a>
-      <Button disabled={settlement.isFetching} onClick={() => { void settlement.refetch(); }} size="xs" variant="ghost">Check send</Button>
-      {canStartAgain ? <Button disabled={settlement.isFetching} onClick={acknowledge} size="xs" variant="ghost">I checked. Start a new bridge.</Button> : null}
+      <KitButton disabled={settlement.isFetching} onClick={() => { void settlement.refetch(); }} size="xs" variant="text">Check send</KitButton>
+      {canStartAgain ? <KitButton disabled={settlement.isFetching} onClick={acknowledge} size="xs" variant="text">I checked. Start a new bridge.</KitButton> : null}
       {notice ? <span><DiagnosticText message={notice} /></span> : null}
     </div>
   );

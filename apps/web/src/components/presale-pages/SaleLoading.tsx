@@ -8,7 +8,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 import { SkeletonText as Text } from "#web/components/blast-ui/Skeleton.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import styles from "#web/components/blast-ui/RouteLoading.module.css";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { cx } from "./cx";
@@ -100,7 +100,7 @@ export function SaleSkeleton({ listed }: Readonly<{ listed?: boolean }>) {
           </div>
           <div className={cx("m-commitbar onSale")}>
             <span className={cx("t")}><b><Text>Presale action</Text></b><span><Text>Presale status</Text></span></span>
-            <Button aria-label="Loading presale action" disabled><Text>Buy allocation</Text></Button>
+            <KitButton aria-label="Loading presale action" disabled><Text>Buy allocation</Text></KitButton>
           </div>
         </div> : null}
       </div>

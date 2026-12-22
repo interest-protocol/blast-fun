@@ -75,7 +75,7 @@ test("presale navigation preserves separate trade and purchase drafts and restor
   await click($('[aria-label="Change receive token (SUI)"]'));
   await click([...container.querySelectorAll('[role="option"]')].find(option => option.textContent?.includes('alon')) ?? null);
   assert.equal(($('input[inputmode="decimal"]') as HTMLInputElement).value, "25");
-  await click($('[data-kind="commit"] [data-ui-variant="primary"]'));
+  await click($('[data-kind="commit"] .k-btn.pri'));
   assert.equal(($('[aria-label="Back"]') as HTMLButtonElement).disabled, true);
   assert.equal(($('[aria-label="Change receiving coin"]') as HTMLButtonElement).disabled, true, "pending purchases cannot be remounted and submitted twice");
   await act(async () => client.setQueryData(queryKeys.presales.detail(ALON_ID), { ...detail, presale: { ...detail.presale, phase: "trading" } }));

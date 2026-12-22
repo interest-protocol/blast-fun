@@ -81,9 +81,9 @@
   justify-content: center;
 }
 .page .action :is(a, button) {
-  --control-height: 2.75rem;
-  --control-pad: 1.5rem;
-  font-size: 0.9375rem;
+  --h: 2.75rem;
+  --px: 1.5rem;
+  --fs: 0.9375rem;
 }
 
 @media (max-width: 760px) {

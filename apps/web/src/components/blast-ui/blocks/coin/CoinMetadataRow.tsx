@@ -27,12 +27,14 @@ function projectLinkIcon(label: string) {
 }
 
 /** Keep the same target when the account or presale follow state changes. */
-export function CoinFollow({ following, callsign, onToggle }: Readonly<{
+export function CoinFollow({ following, callsign, onToggle, size }: Readonly<{
   following: boolean; callsign?: string; onToggle: () => void;
+  /** `lg` beside a page head's 44px actions. */
+  size?: "md" | "lg";
 }>) {
   const action = following ? "Unfollow" : "Follow";
   return <KitButton className={toolbar.filter} data-feel-follow="" aria-label={callsign ? `${action} @${callsign}` : action} aria-pressed={following}
-    title={action} onClick={onToggle}>
+    title={action} onClick={onToggle} size={size}>
     {action}
   </KitButton>;
 }
@@ -49,12 +51,12 @@ export function CoinProjectLinks({ links, share, risk, children }: Readonly<{
   return <span className={styles.coinActions}>
     {share && <CoinShare model={share} risk={risk} triggerClassName={styles.projectLink} />}
     {links.map(({ label, url }) => <HoverTip key={label} say={linkTip(label, url)}>
-      <IconButtonLink className={styles.projectLink} aria-label={linkTip(label, url)} href={url} target="_blank" rel="noopener noreferrer" size="md">
+      <IconButtonLink className={styles.projectLink} aria-label={linkTip(label, url)} href={url} target="_blank" rel="noopener noreferrer" size="xs">
         {projectLinkIcon(label)}
       </IconButtonLink>
     </HoverTip>)}
     {/* The coin's short link (blast.fun/c/…), beside its socials so it is found where links are. */}
-    {share && <CopyButton className={styles.projectLink} size="md" icon={<LinkIcon />} label={linkTip("Copy link", share.url)} tip={linkTip("Copy link", share.url)}
+    {share && <CopyButton className={styles.projectLink} size="xs" icon={<LinkIcon />} label={linkTip("Copy link", share.url)} tip={linkTip("Copy link", share.url)}
       failureMessage="Copying is blocked here. Copy the link from the address bar instead."
       onCopy={() => navigator.clipboard.writeText(share.url).then(() => true)} />}
     {children}

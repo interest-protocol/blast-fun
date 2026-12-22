@@ -3,7 +3,7 @@
 import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { useQuery } from "@tanstack/react-query";
@@ -42,7 +42,7 @@ export function SalePriceChart({ sale, trade, note, embedded, enabled = true, wi
 
 function PriceHistory({ points, loading, failed, fetching, hasHistory, retry, quoteSymbol }: Readonly<{ points: SocialPriceHistory["points"]; loading: boolean; failed: boolean; fetching: boolean; hasHistory: boolean; retry?: () => void; quoteSymbol?: string }>) {
   if (failed) {
-    const action = retry ? <Button aria-label={fetching ? "Retrying price history" : "Retry price history"} loading={fetching} loadingLabel="Retrying price history" onClick={retry} size="sm">Retry history</Button> : null;
+    const action = retry ? <KitButton aria-label={fetching ? "Retrying price history" : "Retry price history"} loading={fetching} loadingLabel="Retrying price history" onClick={retry} size="xs">Retry history</KitButton> : null;
     return <EmptyState action={action} role="alert" title="Price history could not load" />;
   }
   if (points.length >= 2) return <ClientOnly><PricePlot points={points} quoteSymbol={quoteSymbol} /></ClientOnly>;

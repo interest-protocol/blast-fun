@@ -1,7 +1,7 @@
 "use client";
 
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { IconButton } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
@@ -119,8 +119,8 @@ export function CoverButton({ sale, details }: Readonly<{ sale: SocialPresaleSum
   });
   return (
     <>
-      <IconButton aria-label="Change cover" loading={busy} loadingLabel="Uploading cover" onClick={() => input.current?.click()} size="touch" title="Change cover" variant="secondary">
-        <ImageIcon />
+      <IconButton aria-label={busy ? "Uploading cover" : "Change cover"} busy={busy} onClick={() => input.current?.click()} size="lg" title="Change cover" tone="raised">
+        <ImageIcon className="k-ico" />
       </IconButton>
       <input accept={COVER_TYPES} aria-label="Cover image" className={styles.file} onChange={onChange} ref={input} tabIndex={-1} type="file" />
     </>
@@ -265,10 +265,9 @@ export function EditDetailsSheet({
           // eslint-disable-next-line @next/next/no-img-element -- the stored cover, or the picked file's preview
           <img alt="" height={512} src={shownCover} width={1_536} />
         ) : null}
-        <ButtonBase look="smallQuiet" disabled={saving} onClick={() => coverInput.current?.click()}>
-          <UploadIcon />
+        <KitButton disabled={saving} icon={<UploadIcon />} onClick={() => coverInput.current?.click()} size="xs">
           {shownCover ? "Replace cover" : "Add a cover"}
-        </ButtonBase>
+        </KitButton>
         <input accept={COVER_TYPES} aria-label={shownCover ? "Replace cover" : "Add a cover"} className={styles.file} onChange={onCover} ref={coverInput} tabIndex={-1} type="file" />
       </div>
       {EDIT_DETAILS_FIELDS.map((field, index) => {
@@ -317,14 +316,7 @@ export function EditDetailsSheet({
         </p>
       ) : null}
       <SheetCta>
-        <ButtonBase look="widePrimary" disabled={bad || saving} onClick={() => void save()}>
-          {saving ? (
-            <>
-              <span aria-hidden="true" className={styles.spin} />
-              Saving
-            </>
-          ) : "Save"}
-        </ButtonBase>
+        <KitButton block disabled={bad || saving} loading={saving} loadingLabel="Saving" onClick={() => void save()} size="xl" variant="primary">Save</KitButton>
       </SheetCta>
     </Sheet>
   );

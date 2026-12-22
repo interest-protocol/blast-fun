@@ -1,6 +1,5 @@
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import clsx from "clsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SelectField, TextArea, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
@@ -217,7 +216,7 @@ function ComposerFields({ draft, signer, creator, pending, problems, result, onC
           <p className={styles.body}>{draft.body}</p>
         </article>
       ) : null}
-      {pending === null && onRetry ? <Button onClick={onRetry} size="sm" type="button" variant="ghost">Retry</Button> : null}
+      {pending === null && onRetry ? <KitButton onClick={onRetry} size="xs" variant="text">Retry</KitButton> : null}
     </form>
   );
 }

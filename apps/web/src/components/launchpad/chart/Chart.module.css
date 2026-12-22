@@ -20,10 +20,6 @@
   font-weight: 600;
 }
 
-@media (pointer: coarse) {
-  .controls .refresh[data-ui-size] { font-size: 16px; }
-}
-
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -257,8 +253,6 @@
   /* The range's text starts on the plot's left edge, in line with the move and byline under it. */
   .compactHead .compactTools .filterTrigger[data-ui-disclosure][data-ui-variant="ghost"] { --control-pad-start: 0; }
 }
-.filters .filterClose,
-.chart .chartRetry { --control-height: max(44px, 2.75rem); }
 
 .chart[data-compact-chart] {
   container-type: inline-size;
@@ -375,6 +369,7 @@
    pointer (kit.css `.k-btn::after`, `.k-ib::after`; the currency mark's select reaches past its face). */
 :global([data-blast-ui]) .compactHead .compactTools[data-phone-tools] :is(.phoneTraders, .expand, .timeframe) {
   --control-height: 2.25rem;
+  --s: 2.25rem;
   min-block-size: 2.25rem;
   block-size: 2.25rem;
 }
@@ -390,10 +385,6 @@
     position: absolute;
     inset: -4px 0;
   }
-}
-.compactTools[data-phone-tools] .phoneTraders:not([data-ui-disclosure]) {
-  --control-pad-start: 0;
-  --control-pad-end: 0;
 }
 /* The Overlays menu keeps its word on a phone; the time control gives way first. */
 .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] { padding-inline: .5rem; flex: none; }
@@ -473,6 +464,7 @@
   /* Every control 36 px, the kit's small segment (28 px plus its 4 px track). */
   .compactTools[data-range-tools] .unitChoice { padding-block: .25rem; margin-inline-start: auto; }
   .compactTools[data-range-tools] .phoneTraders { --control-height: 2.25rem; }
+  :global([data-blast-ui]) .compactTools[data-range-tools] .phoneTraders { --s: 2.25rem; }
 }
 .compactTools[data-range-tools] .filterTrigger[data-ui-disclosure] {
   --control-height: 2.5rem;

@@ -124,8 +124,76 @@ function shownByItsOwn(file, source, pair, read) {
   });
 }
 
+// The props type a component exported from this file declares, or null when it is written another way.
+function propsOf(tree, name) {
+  for (const statement of tree.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement.parameters[0]?.type ?? null;
+    if (!ts.isVariableStatement(statement)) continue;
+    const declared = statement.declarationList.declarations.find(item => item.name.getText() === name)?.initializer;
+    if (declared && (ts.isArrowFunction(declared) || ts.isFunctionExpression(declared))) return declared.parameters[0]?.type ?? null;
+  }
+  return null;
+}
+
+const localType = (tree, name) => tree.statements.find(item =>
+  (ts.isTypeAliasDeclaration(item) || ts.isInterfaceDeclaration(item)) && item.name.text === name);
+
+// The strings a type allows, or null when it is not a plain list of them.
+function strings(type, tree) {
+  if (ts.isParenthesizedTypeNode(type)) return strings(type.type, tree);
+  if (ts.isLiteralTypeNode(type) && ts.isStringLiteral(type.literal)) return [type.literal.text];
+  if (ts.isUnionTypeNode(type)) {
+    const parts = type.types.map(part => strings(part, tree));
+    return parts.every(Boolean) ? parts.flat() : null;
+  }
+  const alias = ts.isTypeReferenceNode(type) && !type.typeArguments && localType(tree, type.typeName.getText());
+  return alias && ts.isTypeAliasDeclaration(alias) ? strings(alias.type, tree) : null;
+}
+
+const SAME_FIELDS = new Set(['Readonly', 'Partial', 'Required']);
+
+function memberStrings(type, field, tree) {
+  const member = type.members.find(item => ts.isPropertySignature(item) && item.name.getText() === field);
+  if (member) return member.type ? strings(member.type, tree) : null;
+  return type.heritageClauses ? null : undefined;
+}
+
+// The type a reference stands for in this file, or null when it is kept elsewhere.
+function referred(type, tree) {
+  const name = type.typeName.getText();
+  if (SAME_FIELDS.has(name)) return type.typeArguments[0];
+  const local = type.typeArguments ? null : localType(tree, name);
+  return local && ts.isTypeAliasDeclaration(local) ? local.type : local ?? null;
+}
+
+// What a props type allows for one field: a list of strings, null when that cannot be told, undefined when the field is not in it.
+function allowed(type, field, tree) {
+  if (!type) return null;
+  if (ts.isParenthesizedTypeNode(type)) return allowed(type.type, field, tree);
+  if (ts.isTypeLiteralNode(type) || ts.isInterfaceDeclaration(type)) return memberStrings(type, field, tree);
+  if (ts.isTypeReferenceNode(type)) return allowed(referred(type, tree), field, tree);
+  if (!ts.isIntersectionTypeNode(type) && !ts.isUnionTypeNode(type)) return null;
+  const parts = type.types.map(part => allowed(part, field, tree)).filter(part => part !== undefined);
+  if (parts.length === 0) return undefined;
+  // One closed list closes an intersection; every branch of a union has to be known.
+  if (ts.isIntersectionTypeNode(type)) return parts.find(Boolean) ?? null;
+  return parts.includes(null) ? null : parts.flat();
+}
+
+// Whether the component's own props list their values and no longer list this one, so nothing can draw it.
+function retired(file, source, pair, read) {
+  const [tag, field, value] = pair.split(/[ =]/);
+  const component = importOf(file, source, tag);
+  if (!component) return false;
+  const tree = parse(component.path, read(component.path));
+  const props = propsOf(tree, component.name);
+  const values = props && allowed(props, field, tree);
+  return Boolean(values) && !values.includes(value);
+}
+
 // A state may move between an example file and its `.client` sibling; both together are the coverage.
-// A borrowed component's variant may leave a story while that component's own examples still draw it.
+// A borrowed component's variant may leave a story while that component's own examples still draw it, and a variant the
+// component no longer offers leaves with it.
 function removedStates(file, previous, current, read) {
   const sibling = read(siblingOf(file));
   const ids = exampleIds(current);
@@ -133,7 +201,7 @@ function removedStates(file, previous, current, read) {
     'Restore removed catalog state ' + id + ' or migrate its coverage explicitly.');
   const currentUsage = exampleUsage(sibling ? parse('sibling.tsx', current.getFullText() + '\n' + sibling) : current);
   for (const pair of exampleUsage(previous).values) {
-    if (!currentUsage.values.has(pair) && !shownByItsOwn(file, previous, pair, read)) {
+    if (!currentUsage.values.has(pair) && !shownByItsOwn(file, previous, pair, read) && !retired(file, previous, pair, read)) {
       issues.push('Restore removed catalog variant ' + pair + '.');
     }
   }

@@ -57,7 +57,7 @@
   border-radius: 50%;
   background: var(--glass-card);
 }
-.uploadLabel svg { --ic: 1.5rem; margin-block-end: .125rem; }
+.uploadLabel svg { inline-size: 1.5rem; block-size: 1.5rem; margin-block-end: .125rem; }
 .uploadLabel > span { color: var(--muted); font-weight: 500; font-size: .75rem; }
 .logo[data-f] .upload { background: var(--ink); color: var(--card); }
 .names { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; }
@@ -66,14 +66,7 @@
 }
 .card [data-ui-input] { font-weight: 550; }
 .links { display: flex; align-items: center; gap: .25rem; }
-.links .description {
-  --control-height: 2.75rem;
-  --control-gap: .375rem;
-  --control-pad: .5rem;
-  font-size: .8125rem;
-  color: var(--muted);
-}
-.links .description { margin-inline-start: -.5rem; }
+[data-blast-ui] .links .description.description { --px: .5rem; --fs: .8125rem; --ic: 1rem; margin-inline-start: -.5rem; color: var(--muted); }
 .card .about { width: 100%; }
 .metadata { display: grid; gap: 1rem; margin: 0; min-width: 0; border: 0; padding: 1rem 0; }
 .metadata :global(.cr-field), .group :global(.cr-field) { row-gap: .5rem; min-width: 0; }
@@ -113,11 +106,15 @@
   aspect-ratio: 1;
 }
 .picker .pickerList .coin {
-  --control-radius: .875rem;
-  --control-pad: .25rem;
-  --control-gap: .4375rem;
+  position: relative;
+  display: flex;
   flex-direction: column;
-  white-space: normal;
+  align-items: center;
+  justify-content: center;
+  gap: .4375rem;
+  padding: .25rem;
+  border-radius: var(--rd-l);
+  text-align: center;
   background: var(--control-surface);
   box-shadow: inset 0 0 0 1px var(--control-edge);
 }
@@ -204,16 +201,7 @@
 .note:empty, .note:has(> :global(.sr-only):only-child) { position: absolute; min-height: 0; }
 .message { color: var(--muted); font-size: .875rem; text-align: center; overflow-wrap: anywhere; }
 .message[data-shortfall] { color: var(--ink); font-size: .9375rem; font-weight: 650; }
-.note .guidance > svg { color: var(--warn); }
-.note .guidance {
-  --control-icon: 1.125rem;
-  min-height: 2.75rem;
-  padding: 0;
-  color: var(--ink);
-  font-size: .875rem;
-  font-weight: 600;
-  white-space: normal;
-}
+.note button > svg { color: var(--warn); }
 .finish .launch {
   inline-size: 100%;
   min-width: 0;
@@ -285,7 +273,7 @@
 .charge dd > span[title] { display: inline-flex; align-items: center; gap: .25rem; }
 @media (hover: hover) and (pointer: fine) {
   .logo:enabled:hover { box-shadow: 0 0 0 .125rem var(--hair-2); }
-  .pickerList .coin[aria-pressed="false"]:enabled:hover { background: var(--control-hover); }
+  .picker .pickerList .coin[aria-pressed="false"]:hover { background: var(--control-hover); }
 }
 @container (max-width: 32rem) {
   .identity { --logo-size: 5.5rem; gap: .5rem 1rem; }

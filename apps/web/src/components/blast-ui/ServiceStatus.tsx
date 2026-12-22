@@ -7,7 +7,7 @@ import { Notices, Publish, useServiceNotices } from "./service-notices.ts";
 import { keyShortcuts } from "./blocks/home/desktop/hotkeys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
-import { Button } from "./Button";
+import { KitButton } from "./kit/KitButton.tsx";
 import { SkeletonBox } from "./Skeleton";
 import { connectionLabels, HealthReadError, impactLine, priceWarning, useHealthRead, type HealthRead, type PriceStatus } from "./service-status.ts";
 import styles from "./ServiceStatus.module.css";
@@ -26,7 +26,7 @@ export function ListsLate({ className }: Readonly<{ className?: string }>) {
   };
   return <div className={clsx(styles.late, className)} data-list-empty="">
     <p className={styles.lateText} role="status">Lists are late. Your balances are safe.</p>
-    <Button loading={trying} loadingLabel="Trying lists again" onClick={retry} size="sm" variant="ghost">Try again</Button>
+    <KitButton loading={trying} loadingLabel="Trying lists again" onClick={retry} size="xs" variant="text">Try again</KitButton>
   </div>;
 }
 
@@ -103,7 +103,7 @@ export function ServiceStatusButton({ trigger, finalFocus, hotkey, mobile = fals
             <Popover.Popup finalFocus={finalFocus} id={popupId} className={clsx("k-glass-thick", styles.popup)} onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}>
               <Popover.Title className={styles.title}>Service status</Popover.Title>
               <StatusDetails status={status}>
-                <Popover.Close render={<Button size="sm" variant="ghost" />}>Close</Popover.Close>
+                <Popover.Close render={<KitButton size="xs" variant="text" />}>Close</Popover.Close>
               </StatusDetails>
             </Popover.Popup>
           </Popover.Positioner>
@@ -134,8 +134,8 @@ export function StatusDetails({ status, children }: Readonly<{ status: ServiceHe
     </dl> : null}
     {impact ? <p className={styles.impact}>{impact}</p> : null}
     <div className={styles.actions}>
-      {denied ? <Button size="sm" onClick={() => window.location.reload()}>Reload</Button>
-        : <Button size="sm" loading={refreshing} loadingLabel="Refreshing service status" onClick={refresh}>Refresh</Button>}
+      {denied ? <KitButton size="xs" onClick={() => window.location.reload()}>Reload</KitButton>
+        : <KitButton size="xs" loading={refreshing} loadingLabel="Refreshing service status" onClick={refresh}>Refresh</KitButton>}
       {children}
     </div>
   </>;

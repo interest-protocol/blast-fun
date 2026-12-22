@@ -86,13 +86,13 @@ to find existing patterns. Import the specific kit module directly.
 
 | Need | Use |
 | --- | --- |
-| Action or navigation | `KitButton`, `KitButtonLink` from `kit/KitButton.tsx` |
+| Action or navigation | `KitButton`, `KitButtonLink` from `kit/KitButton.tsx`. `KitReloadLink` loads a page the server could not read again |
 | Icon action or direction change | `IconButton`, `IconButtonLink`, `FlipButton` from `kit/IconButton.tsx` |
 | On/off or inclusion | `kit/Switch.tsx` (use `variant="settings"` for adjacent rows) or `kit/Checkbox.tsx` |
 | Text, search or amount | `FieldInput`, `FieldBox` with `FieldBoxInput`, or `AmountField` from `kit/Field.tsx` |
 | Multiline, file, select or native radio | `TextArea`, `FileField`, `SelectField`, `RadioField` from `kit/FormFields.tsx` |
 | Single choice or tabs | `Seg` or `SegTabs` from `kit/Seg.tsx`, or `kit/UnderlineTabs.tsx` for text tabs like Home |
-| Expandable controls | `kit/DisclosureButton.tsx` owns the chevron, including the `rate` variant for quotes |
+| Expandable controls | `DisclosureButton`, `DisclosureSummary` from `kit/DisclosureButton.tsx`. They own the chevron, a quote's rate line included |
 | Overlays | `KitSheet`, `KitDialog`, `KitPopover`, `KitMenu`, `HoverTip` |
 | Quick buys | `QuickBuy` with the matching `form` for desktop, phone rows, cards or posts |
 
@@ -129,8 +129,6 @@ when you change a screen that uses it, move that screen to the kit.
 
 | Older | Use |
 | --- | --- |
-| `Button`, `ButtonLink` from `blast-ui/Button.tsx` | `KitButton`, `KitButtonLink`. `sm` becomes `xs` (32px), `chip` `sm` (36px), `md` stays `md` (40px), `lg` `xl` (48px) |
-| `IconButton` from `blast-ui/Button.tsx` | `kit/IconButton.tsx` |
 | `TextField`, `FieldGroup` from `blast-ui/TextField.tsx` | `FieldInput`, `FieldBox` |
 | `blast-ui/Sheet.tsx` | `KitSheet` or `KitDialog` |
 | `blast-ui/Popover.tsx` | `KitPopover` |
@@ -139,9 +137,9 @@ when you change a screen that uses it, move that screen to the kit.
 A control keeps these behaviours in both generations: a native button that defaults to
 `type="button"`; a name on every icon-only action; a busy button that keeps its label
 width, says what it waits for and blocks a second press; native `disabled`, or, when the
-reason has to be reachable by keyboard, `aria-disabled` on the kit's (`onUnavailablePress`
-answers the press) and `focusableDisabled` on the older. A disabled look guards nothing:
-the feature's own code refuses a trade, claim or signature that is not allowed. Controls import no
+reason has to be reachable by keyboard, `aria-disabled` (`onUnavailablePress` answers the
+press). A disabled look guards nothing: the feature's own code refuses a trade, claim or
+signature that is not allowed. Controls import no
 query, wallet or transaction code. Compose Base UI parts with `render={<KitButton … />}`,
 with the label inside the rendered control. ESLint refuses a hand-made control in
 `apps/web/src`; the counts in `scripts/eslint/shared-controls-legacy.json` may only shrink.
@@ -216,8 +214,9 @@ where it stands now.
     uses the ink check. The deployer badge uses a mini pink Blast helmet beside
     the coin name or ticker with “Known Deployer” on hover. Write "PnL".
   - Green and red (`--up`, `--down`) mark price moves, PnL, and labeled swap directions in Launch activity. A to-do
-    or a missing value is the attention ink (`--warn`); a done action
-    ("Successful") is neutral ink, with no glow.
+    or a missing value is the attention ink (`--warn`); a done message
+    is neutral ink, with no glow. A button that says "Successful" keeps its
+    own fill (#1347).
     Stage colours come from `.status` with `data-tone`.
   - Use ink and grey for neutral comparisons. A split's shades go by
     place, not by category (`splitShades`): each visible segment takes the

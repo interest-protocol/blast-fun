@@ -2,7 +2,7 @@
 
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import clsx from "clsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
@@ -31,7 +31,7 @@ export function useHoldingSearch<Item>(items: readonly Item[], text: (item: Item
       <FieldBoxInput aria-label="Search holdings" autoComplete="off" maxLength={200} onChange={event => { setControls({ search: event.target.value, page: 1 }); }} placeholder="Search name or ticker" type="search" value={search} />
     </FieldBox>
     {search.trim() && (matching.length === 0
-      ? <EmptyState compact icon={<SearchIcon />} role="status" title="No matching holdings" action={<Button onClick={() => setControls({ search: "", page: 1 })}>Clear search</Button>} />
+      ? <EmptyState compact icon={<SearchIcon />} role="status" title="No matching holdings" action={<KitButton onClick={() => setControls({ search: "", page: 1 })}>Clear search</KitButton>} />
       : <p className={styles.holdingMeta} role="status">{matching.length} {matching.length === 1 ? "holding" : "holdings"}</p>)}
   </div> : null;
   const pager = shown ? <Pager className={styles.coinPager} onPage={setPage} page={current} pages={pages} what="holdings" /> : null;

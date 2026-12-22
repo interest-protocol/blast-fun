@@ -98,7 +98,7 @@ Pages sit on shared parts: tokens, then Base UI behaviour, then components (`bla
 1. **Name the decision.** Say what the person decides on this screen and which facts they need. Anything that serves neither is cut: captions that narrate the UI, repeated figures, decoration nobody asked for. Done when every element on the screen maps to a fact or an action.
 2. **Compose from the library.** Use the kit guide. If no primitive fits, or the change adds key, scroll, viewport or form behaviour, run [Platform first](../../../apps/web/AGENTS.md#platform-first) before you build: the browser may already do it. Then add the variant to the shared primitive. Done when the change adds no hand-built tab row, field frame, chevron, empty state, pager, or styled `<a>`/`<button>`.
 3. **Style with tokens only.**
-   - Colours: `var(--ink|--ink-2|--muted|--card|--raised|--chip|--track|--action|--up|--down|--warn|--info…)`.
+   - Colours: `var(--ink|--ink-2|--muted|--card|--raised|--chip|--track|--action-fill|--up|--down|--warn|--info…)`.
    - Use the kit’s shared `--rd-*` radius tokens.
    - Lengths use rem (board px ÷ 16). Desktop keeps the browser's root size. At widths up to 760px, the root uses `clamp(1rem, 4.1026vw, 1.125rem)`. Use px for hairlines (≤ 1.5px), media queries and touch rules (44px targets, 16px input text).
    - Motion: `--t1`…`--t4` with `--ease-std` (`--ease-io` for on-screen movement, `--ease-drawer` for sheets); script imports `blast-ui/motion-tokens.ts`.

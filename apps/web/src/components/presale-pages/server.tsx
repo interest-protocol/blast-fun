@@ -1,4 +1,5 @@
 import "server-only";
+import { KitReloadLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import { notFound } from "next/navigation";
@@ -91,7 +92,7 @@ export async function SaleDetailPage({ presaleId }: Readonly<{ presaleId: string
     <div className={cx("card err err-page")} role="alert">
       <b>This presale couldn’t load</b>
       <span>{diagnosticMessage("Nothing changed. Check your connection and try again.", { code: "service_unavailable" })}</span>
-      <a className={cx("btn btn-quiet btn-sm")} href={`/presale/${presaleId}`}>Try again</a>
+      <KitReloadLink href={`/presale/${presaleId}`} size="xs">Try again</KitReloadLink>
     </div>
   );
 }

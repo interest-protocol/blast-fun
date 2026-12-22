@@ -31,7 +31,7 @@ test("a rejected sale follow clears busy and allows another attempt", async () =
         <SaleView detail={fixtureDetail("mrdn")} nowMs={FIXTURE_NOW} viewerEntry={null} />
       </SocialViewerProvider>,
     )));
-    const button = container.querySelector<HTMLButtonElement>("button.follow")!;
+    const button = container.querySelector<HTMLButtonElement>("button[data-feel-follow]")!;
     assert.ok(button);
     for (let attempt = 1; attempt <= 2; attempt++) {
       await act(async () => button.click());

@@ -219,7 +219,7 @@ export function CoinShare({ model, risk = null, triggerClassName }: Readonly<{ m
   const { shown, card, riskCard, logo, ref } = sheet;
   return <>
     <HoverTip say={`Share card: $${model.symbol}`}>
-      <IconButton className={triggerClassName} size="md" aria-label={`Share card: $${model.symbol}`} aria-haspopup="dialog" onClick={sheet.open}>
+      <IconButton className={triggerClassName} size="xs" aria-label={`Share card: $${model.symbol}`} aria-haspopup="dialog" onClick={sheet.open}>
         <ShareIcon />
       </IconButton>
     </HoverTip>

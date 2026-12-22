@@ -3,7 +3,7 @@
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { AmountUnit } from "#web/components/blast-ui/blocks/coin/AmountUnit.tsx";
 import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 
 import Link from "next/link";
@@ -318,7 +318,7 @@ export function CreatorEarnings({
         </p>
       ) : null}
       {read.status === "error" ? (
-        <EmptyState action={<Button onClick={read.retry}>Try again</Button>} role="alert" title="Creator earnings could not load">
+        <EmptyState action={<KitButton onClick={read.retry}>Try again</KitButton>} role="alert" title="Creator earnings could not load">
           {read.error}
         </EmptyState>
       ) : null}
@@ -335,14 +335,15 @@ export function CreatorEarnings({
           ))}
           {read.loadingMore ? <CreatorEarningsSkeleton /> : null}
           {read.more ? (
-            <Button
-              aria-busy={read.loadingMore || undefined}
+            <KitButton
+              block
               className={styles.more}
-              disabled={read.loadingMore}
+              loading={read.loadingMore}
+              loadingLabel="Loading more"
               onClick={read.loadMore}
             >
               Load more
-            </Button>
+            </KitButton>
           ) : null}
         </>
       ) : null}

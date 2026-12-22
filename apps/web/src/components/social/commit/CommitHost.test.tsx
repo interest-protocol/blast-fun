@@ -78,7 +78,7 @@ test("confirmed contributions toast once with or without a receipt sheet", async
     // The Blast button itself, not any enabled primary: TanStack Query tells the panel about a new balance read
     // on a later macrotask, and until then a short balance still offers "Add TSUI", which closes the dialog.
     const buy = await waitFor(() => {
-      const button = container.querySelector<HTMLButtonElement>('[data-kind="commit"] [data-ui-variant="primary"]');
+      const button = container.querySelector<HTMLButtonElement>('[data-kind="commit"] .k-btn.pri');
       return button && !button.disabled && button.textContent!.startsWith("Blast ") && button;
     }, "an enabled Blast button");
     await act(async () => { buy.click(); buy.click(); });
@@ -99,7 +99,7 @@ test("confirmed contributions toast once with or without a receipt sheet", async
   assert.equal(balanceReads, readsBeforeRefusal + 1);
   assert.equal(container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.value, "1000");
   assert.match(container.textContent!, /950 TSUI/);
-  assert.equal(container.querySelector('[data-kind="commit"] [data-ui-variant="primary"]')?.textContent, "Add TSUI");
+  assert.equal(container.querySelector('[data-kind="commit"] .k-btn.pri')?.textContent, "Add TSUI");
   atoms = "5000000000000";
   await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.me.wallet() }); });
   pending = await begin();

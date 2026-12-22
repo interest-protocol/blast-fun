@@ -2,6 +2,7 @@
 
 import "./globals.css";
 import "#web/components/blast-ui/blast-ui.css";
+import "#web/components/blast-ui/kit/kit.css";
 import { defaultTheme } from "#web/components/blast-ui/default-theme.ts";
 import { ErrorFallback, type ErrorFallbackProps } from "#web/components/ErrorFallback.tsx";
 

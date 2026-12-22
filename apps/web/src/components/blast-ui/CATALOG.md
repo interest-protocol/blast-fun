@@ -143,7 +143,7 @@ A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), a
 
 [CopyButton.tsx](CopyButton.tsx) · examples [CopyButton.example.tsx](CopyButton.example.tsx) · `/dev/ui#CopyButton`
 
-`variant`: `ghost` (default) is the quiet glyph with an optional label; `secondary` is the filled chip that reads "Copy" with no glyph (Settings board), keeping the glyph only when it has no label; `primary` is the context's one action with its glyph (Invite).
+`variant`: `text` (default) is the quiet glyph with an optional label; `default` is the filled chip that reads "Copy" with no glyph, keeping the glyph only when it has no label; `primary` is the context's one action with its glyph (Invite).
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -578,13 +578,14 @@ The board's coloured change figure (`k-delta`): green up, red down, muted flat, 
 
 [kit/DisclosureButton.tsx](kit/DisclosureButton.tsx) · examples [kit/DisclosureButton.example.tsx](kit/DisclosureButton.example.tsx) · `/dev/ui#kit/DisclosureButton`
 
-The shared trigger owns the chevron for menus, panels and quote details.
+Popup/collapsible adapters supply aria-expanded; the shared control owns its chevron.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `disclosure-row` | Clickable row | both |
 | `disclosure-expanded` | Expanded | both |
 | `disclosure-collapsed` | Collapsed | both |
+| `disclosure-native` | Opens a details element | both |
 
 ### Field
 
@@ -685,6 +686,7 @@ The board's labelled action (`.k-btn`).
 | --- | --- | --- |
 | `kitbutton-launch` | Primary link with hotkey (Launch) | desktop |
 | `kitbutton-line` | Line, extra small, with hotkey (Swap) | desktop |
+| `kitbutton-reload` | Load a page that failed again | both |
 | `kitbutton-variants` | Default, primary, line, text | both |
 | `kitbutton-xl-done` | Extra large with icon (Done) | phone |
 | `kitbutton-busy` | Busy | both |

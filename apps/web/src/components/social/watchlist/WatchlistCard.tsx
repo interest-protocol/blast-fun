@@ -7,8 +7,8 @@ import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useMemo } from "react";
 
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ButtonLink, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { BellIcon, COIN_VERIFIED_LABEL } from "#web/components/blast-ui/Icons.tsx";
@@ -101,7 +101,7 @@ export function WatchlistCardView({
         </EmptyState>
       ) : (status === "ready" || status === "visitor") && items.length === 0 ? (
         <EmptyState
-          action={status === "ready" ? <ButtonLink href="/presale" size="sm" variant="ghost">Browse presales</ButtonLink> : undefined}
+          action={status === "ready" ? <KitButtonLink href="/presale" size="xs" variant="text">Browse presales</KitButtonLink> : undefined}
           className={styles.compactEmpty}
           row
           title="No followed presales"

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
-import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import type { WalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
 
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
@@ -188,10 +188,10 @@ test("the picked share stays marked while the field holds its amount, and only t
   for (const preset of ["25", "50", "75", "max"] as const) assert.equal(pickedTradePreset(tradePresetAmount(preset, balance, 9), balance, 9), preset);
   for (const typed of ["1250", "1250.00"]) assert.equal(pickedTradePreset(typed, balance, 9), "25");
   // 12,50 is refused by the trade, and two atoms make 50% and 75% the same amount.
-  assert.equal(pickedTradePreset("0.000000001", 2n, 9), undefined);
-  for (const typed of ["", "0", "1,251", "12,50"]) assert.equal(pickedTradePreset(typed, balance, 9), undefined);
-  assert.equal(pickedTradePreset("0", 0n, 9), undefined);
-  assert.equal(pickedTradePreset("1,250", null, 9), undefined);
+  assert.equal(pickedTradePreset("0.000000001", 2n, 9), null);
+  for (const typed of ["", "0", "1,251", "12,50"]) assert.equal(pickedTradePreset(typed, balance, 9), null);
+  assert.equal(pickedTradePreset("0", 0n, 9), null);
+  assert.equal(pickedTradePreset("1,250", null, 9), null);
 });
 
 test("both amounts show their coin as a mark beside its ticker, on Buy and on Sell", () => {

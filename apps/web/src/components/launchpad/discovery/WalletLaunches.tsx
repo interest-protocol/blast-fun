@@ -4,8 +4,7 @@ import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
-import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -73,7 +72,7 @@ function WalletList({ address, heading, read, state = LOADING, update }: Readonl
     if (cursor) return load(cursor, "more");
   };
 
-  const refreshButton = <Button disabled={loadingMore} loading={refreshing} loadingLabel="Refreshing launches" onClick={() => void refresh()} size="sm" variant="ghost">Refresh</Button>;
+  const refreshButton = <KitButton disabled={loadingMore} loading={refreshing} loadingLabel="Refreshing launches" onClick={() => void refresh()} size="xs" variant="text">Refresh</KitButton>;
   if (state.status === "empty" || listEmpty(state)) return null;
   if (state.status === "loading") return <LaunchRowsSkeleton />;
   if (state.status === "unavailable") {
@@ -163,7 +162,7 @@ export function WalletLaunches({ addresses, read = readWalletLaunchesPage }: Rea
         <WalletList key={address} address={address} heading={addresses.length > 1} read={read} state={states[address]} update={update} />
       ))}
       {empty ? <EmptyState
-        action={<ButtonLink href="/launch" size="sm">Launch a coin</ButtonLink>}
+        action={<KitButtonLink href="/launch" size="xs">Launch a coin</KitButtonLink>}
         compact
         icon={<HelmetMark />}
         title="No launches yet"

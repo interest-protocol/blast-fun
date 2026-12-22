@@ -2,7 +2,8 @@
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { atomsToField, parseAtoms } from "#web/components/social/trade/trade-ticket.ts";
 
-import { Button, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { Spinner } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -15,7 +16,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 import { Sheet, SheetClose, SheetDock, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { groupedExact } from "@blast/core/web/exact-amount.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
-import { FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
+import { FieldBoxInput, Presets } from "#web/components/blast-ui/kit/Field.tsx";
 import { qty } from "@blast/core/web/format.ts";
 import { commitOffLine, type CommitBlocker } from "@blast/core/web/contracts/commit.ts";
 import { USED_ALLOCATION_MESSAGE, allocationLine, balanceLine, coinMoney, commitAmounts, commitPrimary, commitRefusal, commitTerms, conversionLine, sanitizeAmount, toAtoms, walletRoom, type CommitInput, type CommitPrimary, type CommitPayCoin, type CommitSale, type CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
@@ -30,7 +31,7 @@ import styles from "./commit.module.css";
 import { coinTypeName, withPreferredCoins, maxWithdrawAtoms, type WalletCoinView } from "../coins/coin-model";
 import { fundedPaymentInput, saleQuoteCoin } from "./commit-payment";
 import { canTrade } from "../coins/swap-model";
-import { sellPresetAtoms, SELL_PRESETS } from "../trade/trade-ticket.ts";
+import { sellPresetAtoms, SELL_PRESETS, typedPreset, type SellPreset } from "../trade/trade-ticket.ts";
 import { atomsText, atomsValue } from "@blast/core/web/format.ts";
 import { impactText, isOffered } from "../trades/trade-quote-view";
 import { useCommitSwap } from "./use-commit-swap";
@@ -416,23 +417,23 @@ function SwapTerms({ payment, walletFee, quoteCoin }: Readonly<{ payment: Return
   return swapTerms(payment.quote, quoteCoin, walletFee).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>);
 }
 
-/**
- * 25% / 50% / 75% / Max of the pay coin's spendable balance, as every trade ticket does. Paying in the sale's own coin,
- * Max stops at what this wallet may still commit, so it never fills a cap refusal.
- */
+/** 25% / 50% / 75% / Max of the pay coin's spendable balance, as every trade ticket does. */
 function AmountPresets({ coin: heldCoin, routed, busy, signedIn, input, onPick, walletFee }: Readonly<{ coin: WalletCoinView | null; routed: boolean; busy: boolean; signedIn: boolean; input: CommitInput; onPick: (value: string) => void; walletFee: CommitPanelProps["walletFee"] }>) {
-  const spendable = heldCoin ? maxWithdrawAtoms(heldCoin, walletFee === "sponsored" ? "sponsored" : "wallet") : null;
-  const room = routed || !heldCoin ? null : walletRoom(input.sale, input.viewer, input.nowMs);
-  const capped = spendable !== null && heldCoin && room !== null ? minAtoms(spendable, toAtoms(room, heldCoin.decimals)) : spendable;
-  const typedAtoms = heldCoin ? parseAtoms(input.typed, heldCoin.decimals) : null;
-  return SELL_PRESETS.map(([preset, label]) => {
-    const coin = heldCoin && spendable !== null ? { atoms: preset === "max" ? capped ?? spendable : spendable, decimals: heldCoin.decimals } : null;
-    const atoms = coin ? sellPresetAtoms(preset, coin) : null;
-    // Plain digits, as typed: the box shows what a person would type, never "1,500".
-    const typed = coin && atoms !== null ? atomsText(atoms, coin.decimals) : "";
-    return (
-      <ButtonBase aria-pressed={atoms !== null && atoms > 0n && typedAtoms === atoms} className={styles.preset} disabled={busy || !coin || !signedIn || atoms === 0n} key={preset} onClick={() => onPick(typed)}>{label}</ButtonBase>
-    );
+  const options = presetAmounts(heldCoin, walletFee, routed ? null : input);
+  const textOf = (preset: SellPreset) => options.find(({ value }) => value === preset)?.text ?? "";
+  const picked = heldCoin ? typedPreset(input.typed, (text) => parseAtoms(text, heldCoin.decimals), textOf) : null;
+  return <Presets aria-label="Amount presets" disabled={busy} onPick={(preset) => onPick(textOf(preset))} options={options.map((option) => ({ ...option, off: option.off || !signedIn }))} surface="toolbar" value={picked ?? undefined} />;
+}
+
+/** What each preset types, as plain digits, never "1,500". Paying in the sale's own coin (`commit`), Max stops at what this wallet may still commit. */
+function presetAmounts(coin: WalletCoinView | null, walletFee: CommitPanelProps["walletFee"], commit: CommitInput | null): { value: SellPreset; label: string; text: string; off: boolean }[] {
+  const spendable = coin ? maxWithdrawAtoms(coin, walletFee === "sponsored" ? "sponsored" : "wallet") : null;
+  if (!coin || spendable === null) return SELL_PRESETS.map(([value, label]) => ({ value, label, text: "", off: true }));
+  const room = commit ? walletRoom(commit.sale, commit.viewer, commit.nowMs) : null;
+  const most = room === null ? spendable : minAtoms(spendable, toAtoms(room, coin.decimals));
+  return SELL_PRESETS.map(([value, label]) => {
+    const atoms = sellPresetAtoms(value, { atoms: value === "max" ? most : spendable, decimals: coin.decimals });
+    return { value, label, text: atomsText(atoms, coin.decimals), off: atoms === 0n };
   });
 }
 
@@ -524,7 +525,7 @@ function PayBalance({ controls }: Readonly<{ controls: ReturnType<typeof useComm
 
 function PendingBalance({ balance }: Readonly<{ balance: WalletCoinBalance }>) {
   if (balance.status !== "unavailable") return <span role="status"><SkeletonLine label="Loading balance" status={false} /></span>;
-  return <span role="status">Balance unavailable. {balance.retry ? <Button onClick={balance.retry} size="xs" variant="ghost">Try again</Button> : "Refresh."}</span>;
+  return <span role="status">Balance unavailable. {balance.retry ? <KitButton onClick={balance.retry} size="xs" variant="text">Try again</KitButton> : "Refresh."}</span>;
 }
 
 function CommitBalance({ balance, coin }: Readonly<{ balance: string; coin?: WalletCoinView | null }>) {
@@ -566,9 +567,7 @@ export function CommitPanel(props: Parameters<typeof useCommitPanelControls>[0])
 function CommitFields({ controls, compact }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls>; compact?: boolean }>) {
   const { walletFee, payCoin, balance, routed, busy, session, input, setTyped } = controls;
   return <>
-    <CommitAmount controls={controls} presets={compact ? undefined : <div aria-label="Amount presets" className={styles.presets} role="group">
-      <AmountPresets walletFee={walletFee} coin={payCoin} routed={routed} busy={busy || (session.signedIn && !session.sessionPending && balance.status !== "ready")} signedIn={session.signedIn && !session.sessionPending} input={input} onPick={setTyped} />
-    </div>} />
+    <CommitAmount controls={controls} presets={compact ? undefined : <AmountPresets walletFee={walletFee} coin={payCoin} routed={routed} busy={busy || (session.signedIn && !session.sessionPending && balance.status !== "ready")} signedIn={session.signedIn && !session.sessionPending} input={input} onPick={setTyped} />} />
     <CommitPayment compact={compact} controls={controls} />
     <CommitEstimates compact={compact} controls={controls} />
     {!compact ? <CommitExtras controls={controls} /> : null}
@@ -582,7 +581,7 @@ function paymentMessage(payment: ReturnType<typeof useCommitSwap>, insufficient:
 /** An error or an expired quote retries. A confirmed no-route is said in the message; the coin chip opens the picker. */
 function PaymentRecovery({ payment, busy }: Readonly<{ payment: ReturnType<typeof useCommitSwap>; busy: boolean }>) {
   if (payment.state !== "temporary-error" && payment.state !== "expired") return null;
-  return <Button disabled={busy} onClick={payment.refresh} size="sm" variant="ghost">{payment.state === "expired" ? "Refresh quote" : "Try again"}</Button>;
+  return <KitButton disabled={busy} onClick={payment.refresh} size="xs" variant="text">{payment.state === "expired" ? "Refresh quote" : "Try again"}</KitButton>;
 }
 
 function CommitPayment({ controls, compact }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls>; compact?: boolean }>) {
@@ -653,7 +652,7 @@ function CommitPurchaseOptions({ controls }: Readonly<{ controls: ReturnType<typ
       <SheetHeading id={titleId} title={kind === "message" ? "Add a message" : "Allocation details"} />
       {kind === "message" ? <>
         <CommitWhy why={why} whyError={whyError} whyId={whyId} hintId={hintId} length={length} busy={busy} setWhy={setWhy} />
-        <ButtonBase look="wideQuiet" onClick={close}>Done</ButtonBase>
+        <KitButton block onClick={close}>Done</KitButton>
       </> : <>
         <CommitTermsList compact controls={controls} tokens="—" fill={fill} />
         <p className={styles.context}>Final allocation is set at close.</p>
@@ -699,21 +698,22 @@ function CommitAction({ controls, compact }: Readonly<{ controls: ReturnType<typ
   const { active, allocationUsed, purchase, inline, action, busy, noteId, primaryId, primaryExtra, submit, session, payment, insufficient } = controls;
   // The one primary action. A transaction's phase stays on it ("Confirm in your wallet"); a session or route read keeps the resting label's width.
   const primaryButton = (
-    <Button
+    <KitButton
       aria-busy={busy || undefined}
       aria-describedby={allocationUsed ? noteId : undefined}
-      className={styles.primary}
+      block
       disabled={action.disabled || !active}
       id={primaryId}
       loading={!busy && (session.sessionPending || (!allocationUsed && payment.loading && !insufficient))}
       loadingLabel={session.sessionPending ? "Restoring session…" : "Checking swap route…"}
       onClick={() => void submit()}
-      size={compact ? "md" : "lg"}
+      size={compact ? "lg" : "xl"}
       variant="primary"
+      wrap
       {...(primaryExtra ?? {})}
     >
       <CommitActionLabel controls={controls} />
-    </Button>
+    </KitButton>
   );
   const dock = <>{primaryButton}{!allocationUsed ? <p className={styles.commitTerms}>{compact ? "Locked until close. Full refund if the target is missed." : "Locked until close. Unallocated payment refunded; full refund if the target is missed."}</p> : null}</>;
   if (purchase) return <div className={styles.purchaseFooter}>{dock}</div>;

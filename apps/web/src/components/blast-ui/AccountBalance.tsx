@@ -8,7 +8,8 @@ import { Popover } from "@base-ui/react/popover";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import styles from "./AppShell.module.css";
-import { Button, DisclosureButton, type ControlSize } from "./Button";
+import { KitButton } from "./kit/KitButton.tsx";
+import { DisclosureButton } from "./kit/DisclosureButton.tsx";
 import { CoinMark } from "./CoinMark";
 import { ArrowDownIcon, ArrowUpIcon, BridgeIcon } from "./Icons";
 import { LoadingIndicator } from "./LoadingIndicator";
@@ -19,7 +20,7 @@ import type { PortfolioSummaryState } from "./portfolio";
 export type WalletActions = Readonly<{ onDeposit: () => void; onWithdraw: () => void; onBridge?: () => void }>;
 
 /** The wallet: total, SUI and USDC from the shell's one portfolio read, and the money moves. The top bar's chip by default; phones' page wallet passes `sm`. */
-export function AccountBalance({ hidden, portfolio, onRetry, actions, size = "chip", headerSlot = false, switchingWallet = false }: Readonly<{ hidden: boolean; portfolio: PortfolioSummaryState; onRetry?: () => void; actions?: WalletActions; headerSlot?: boolean; switchingWallet?: boolean; size?: Extract<ControlSize, "chip" | "sm"> }>) {
+export function AccountBalance({ hidden, portfolio, onRetry, actions, size = "chip", headerSlot = false, switchingWallet = false }: Readonly<{ hidden: boolean; portfolio: PortfolioSummaryState; onRetry?: () => void; actions?: WalletActions; headerSlot?: boolean; switchingWallet?: boolean; size?: "chip" | "sm" }>) {
   const container = usePortalContainer();
   const { amount, compactAmount, note, showLoading } = balancePresentation(portfolio, hidden);
   const retry = note?.retry ? onRetry : undefined;
@@ -40,7 +41,7 @@ export function AccountBalance({ hidden, portfolio, onRetry, actions, size = "ch
             {note ? <Popover.Description className={styles.balanceDescription}>{note.text}</Popover.Description> : null}
             {/* A failed read says so once (WS-4, TS-2): no total or rows that would each repeat "Unavailable". */}
             {note?.retry ? null : <BalanceValues portfolio={portfolio} hidden={hidden} amount={amount} loading={showLoading} />}
-            {retry ? <Button className={styles.balanceAction} onClick={retry}>Try again</Button> : null}
+            {retry ? <KitButton block className={styles.balanceAction} onClick={retry} size="lg">Try again</KitButton> : null}
             {actions && !switchingWallet ? <WalletMoves actions={actions} /> : null}
           </Popover.Popup>
         </Popover.Positioner>

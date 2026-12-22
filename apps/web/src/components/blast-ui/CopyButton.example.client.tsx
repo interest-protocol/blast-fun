@@ -10,7 +10,7 @@ export function CopyButtonExample() {
   return <div>
     <CopyButton label="Copy wallet address" onCopy={copied} />
     <CopyButton label="Copy link" size="md" icon={<LinkIcon />} tip="Copy link: blast.fun/c/7Qm2xK" onCopy={copied} />
-    <CopyButton label="Copy invite code" variant="secondary" size="chip" onCopy={copied}>Copy</CopyButton>
+    <CopyButton label="Copy invite code" variant="default" size="sm" onCopy={copied}>Copy</CopyButton>
   </div>;
 }
 

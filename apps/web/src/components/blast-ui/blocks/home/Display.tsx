@@ -2,8 +2,7 @@
 
 import { Collapse } from "../../Collapse.tsx";
 import { prefersReducedMotion } from "../../use-shell-prefs.ts";
-import { ChevronDownIcon } from "../../kit/icons.tsx";
-import { KitButton } from "../../kit/KitButton.tsx";
+import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
 
 import { HomeDisplay, type DisplaySettings } from "../../controls.ts";
 import { use, type ReactNode } from "react";
@@ -12,17 +11,17 @@ import { KitSheet, KitSheetHeader, KitSheetPopup } from "../../kit/KitSheet.tsx"
 import { Seg } from "../../kit/Seg.tsx";
 import styles from "./Display.module.css";
 
+function RankingIcon() {
+  return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M1 12l5-5 3 3 6-7m-5 0h5v5" /></svg>;
+}
+
 export function TopToggle() {
   const display = use(HomeDisplay);
-  return display && <KitButton variant="text" className={styles.toggle} type="button" aria-expanded={display.top} onClick={() => {
+  return display && <DisclosureButton variant="ghost" className={styles.toggle} aria-expanded={display.top} leadingIcon={<RankingIcon />} onClick={() => {
     // The trigger sticks to the viewport while the ranking strip lives at the top of the board.
     if (!display.top && window.scrollY > 0) window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" });
     display.setTop(!display.top);
-  }}>
-    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M1 12l5-5 3 3 6-7m-5 0h5v5" /></svg>
-    Top 10
-    <ChevronDownIcon />
-  </KitButton>;
+  }}>Top 10</DisclosureButton>;
 }
 
 export function TopCoins({ children }: Readonly<{ children: ReactNode }>) {
