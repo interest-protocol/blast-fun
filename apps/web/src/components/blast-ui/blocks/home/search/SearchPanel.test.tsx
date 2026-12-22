@@ -98,6 +98,22 @@ test("a picker's card is a button that hands over the coin, with no option role"
   assert.deepEqual(taken, ["0xb"]);
 });
 
+test("a checked team's coin shows and says its mark, and its copy has none", async (t) => {
+  const row = (key: string, verified: boolean) => ({ key, verified, href: `/coin/${key}`, face: { kind: "coin" as const, symbol: "JOEY", toneKey: key }, name: "Joey", sub: "JOEY", label: "Joey, JOEY" });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(() => act(() => root.unmount()));
+  await act(() => root.render(
+    <SearchPanel listId="search" topic="coins" topicKeys={{ all: "1", coins: "2", people: "3", posts: "4" }}
+      groups={[{ id: "coins", title: "Coins", rows: [row("real", true), row("copy", false)] }]} active={0} typed onTopic={() => {}} onActive={() => {}} onOpen={() => {}} />,
+  ));
+  const [real, copy] = container.querySelectorAll('[role="option"]');
+  assert.equal(real!.getAttribute("aria-label"), "Joey, JOEY, Known deployer");
+  assert.ok(real!.querySelector('.coinVerified[aria-label="Known deployer"]'));
+  assert.equal(copy!.getAttribute("aria-label"), "Joey, JOEY");
+  assert.equal(copy!.querySelector(".coinVerified"), null);
+});
+
 test("FAITH and QCAT show their own marks and a same-ticker copy has none", async (t) => {
   const { listedCoinRow } = await import("#web/components/social/app-home/search/search-panel-model.ts");
   const { INDEXED_POOL_COINS } = await import("@blast/core/modules/social/portfolio/core-coins.ts");

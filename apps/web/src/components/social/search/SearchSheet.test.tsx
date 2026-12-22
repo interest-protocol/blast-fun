@@ -319,7 +319,7 @@ test("rapid typing reads only the settled term and unmounting aborts both endpoi
     for (const term of ["n", "ni", "nim"]) await typeSearch(term);
     assert.equal(requests.length, 0, "nothing is read during the typing burst");
     await act(async () => new Promise((resolve) => setTimeout(resolve, 120)));
-    assert.deepEqual(requests.map(({ url }) => url).sort(), ["/api/social/search?q=nim", "/api/social/trades/coins?q=nim&limit=5&include_launch=1"]);
+    assert.deepEqual(requests.map(({ url }) => url).sort(), ["/api/social/search?q=nim", "/api/social/trades/coins?q=nim&limit=20&include_launch=1&sort=volume"]);
     for (const close of cleanup.splice(0)) await close();
     assert.ok(requests.every(({ signal }) => signal.aborted));
   } finally {
@@ -348,7 +348,7 @@ test("composing text waits for the completed word before searching", async () =>
     await typeSearch("東京");
     await act(async () => { input.dispatchEvent(new window.CompositionEvent("compositionend", { bubbles: true, data: "東京" })); });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 120)));
-    assert.deepEqual(requests.sort(), ["/api/social/search?q=%E6%9D%B1%E4%BA%AC", "/api/social/trades/coins?q=%E6%9D%B1%E4%BA%AC&limit=5&include_launch=1"]);
+    assert.deepEqual(requests.sort(), ["/api/social/search?q=%E6%9D%B1%E4%BA%AC", "/api/social/trades/coins?q=%E6%9D%B1%E4%BA%AC&limit=20&include_launch=1&sort=volume"]);
   } finally {
     globalThis.fetch = originalFetch;
   }

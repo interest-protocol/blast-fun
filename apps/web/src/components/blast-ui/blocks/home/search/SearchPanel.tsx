@@ -2,7 +2,7 @@
 
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { CoinVerifiedMark } from "../../../CoinVerifiedMark.tsx";
-import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { COIN_VERIFIED_LABEL, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
@@ -24,6 +24,12 @@ import { SEARCH_TOPICS, SEARCH_TOPIC_LABEL, type SearchTopic } from "./search-to
 export type { SearchTopic } from "./search-topics.ts";
 
 
+/** What a coin row's check says; none without one. */
+function verifiedLabel(row: SearchPanelRow): string | undefined {
+  if (row.verifiedCommunity) return "Verified community";
+  return row.verified ? COIN_VERIFIED_LABEL : undefined;
+}
+
 /** A row's picture: a coin tile (its logo, else its letter) or a person's ball. */
 export type SearchRowFace =
   | Readonly<{ kind: "coin"; symbol: string; src?: string | null; toneKey?: string; tone?: TileTone }>
@@ -39,6 +45,8 @@ export type SearchPanelRow = Readonly<{
   face: SearchRowFace;
   name: string;
   sub: string;
+  /** Blast checked the team (admin.blast.fun). */
+  verified?: boolean;
   verifiedCommunity?: boolean;
   postQuantum?: string;
   /** The whole row read out ("Snowball, SNOW, market cap $52.1K, +8.1%"). */
@@ -136,13 +144,13 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
             {group.rows.map((row) => {
               const index = n++;
               return (
-                <Link aria-label={[row.label, row.verifiedCommunity && "Verified community", row.postQuantum && COIN_POST_QUANTUM_LABEL].filter(Boolean).join(", ")} aria-selected={index === active} className="sr-r" href={row.href} id={searchOptionId(listId, index)}
+                <Link aria-label={[row.label, verifiedLabel(row), row.postQuantum && COIN_POST_QUANTUM_LABEL].filter(Boolean).join(", ")} aria-selected={index === active} className="sr-r" href={row.href} id={searchOptionId(listId, index)}
                   prefetch={group.id === "people" ? row.prefetch : undefined}
                   key={`${group.id}:${row.key}`} ref={index === active ? scrollToOption : undefined} role="option" tabIndex={-1}
                   onClick={(event) => onOpen(row, event)}
                   onPointerMove={() => { if (index !== active) onActive(index); }}>
                   <Face face={row.face} />
-                  <span className="sr-m"><b className="sr-n">{row.name}{row.verifiedCommunity && <> <CoinVerifiedMark community size="sm" /></>}{row.postQuantum && <> <CoinPostQuantumMark decorative size="sm" /></>}</b><span className="sr-s">{row.sub}</span></span>
+                  <span className="sr-m"><b className={clsx("sr-n", styles.name)}><span className={styles.nameText}>{row.name}</span>{verifiedLabel(row) && <CoinVerifiedMark community={row.verifiedCommunity} size="sm" />}{row.postQuantum && <CoinPostQuantumMark decorative size="sm" />}</b><span className="sr-s">{row.sub}</span></span>
                   {row.figures ? (
                     <span className="sr-v num">
                       <span>{row.figures.value}</span>

@@ -1,4 +1,5 @@
 import { communityMarks } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { realCoinsFirst } from "@blast/core/modules/social/trades/search-order.ts";
 import { ago, shortAddress } from "@blast/core/web/format.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
@@ -8,7 +9,7 @@ import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from 
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
-import { matchesListing, searchedAddress, searchMarketCap, type SearchCoin, type SearchMarket } from "../../search/search-model.ts";
+import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, teamInCatalog, type SearchCoin, type SearchCoinListing, type SearchMarket } from "../../search/search-model.ts";
 import { changeView, type HomeCoinView } from "../home-coin-view.ts";
 
 /**
@@ -41,10 +42,43 @@ export function homeCoinMatches(coins: readonly HomeCoinView[], term: string): H
   return hit.sort((a, b) => lead(a) - lead(b));
 }
 
+/** A matching coin: drawn from Home's live figures when Home has it, else from what the coins route found. */
+export type CoinMatch = Readonly<{ home: HomeCoinView }> | Readonly<{ found: SearchCoinListing; href: string }>;
+
+/**
+ * One list of the coins that match, real ones first (`realCoinsFirst`). The coins route's order stands, by 24-hour
+ * volume, and Home's own matches it did not name follow. A found coin with no page is left out.
+ */
+export function coinMatches(coins: readonly HomeCoinView[], found: readonly SearchCoinListing[], coinQuery: string): CoinMatch[] {
+  const term = coinQuery.toLowerCase();
+  // A whole coin type names one coin, in its own letter case; anything shorter is text.
+  const homeMatches = exactCoinSearchTerm(coinQuery) === null ? homeCoinMatches(coins, term) : coins.filter((coin) => coin.address === coinQuery);
+  const onHome = new Map(coins.map((coin) => [coin.address, coin]));
+  const matches = new Map<string, CoinMatch>();
+  for (const listing of found) {
+    const home = onHome.get(listing.coinType);
+    const href = searchCoinHref(listing);
+    if (home) matches.set(listing.coinType, { home: withTeam(home, listing.verifiedTeam) });
+    else if (href) matches.set(listing.coinType, { found: listing, href });
+  }
+  for (const coin of homeMatches) {
+    if (!matches.has(coin.address)) matches.set(coin.address, { home: withTeam(coin) });
+  }
+  return realCoinsFirst([...matches.values()], term, (match) => rankedListing("found" in match ? match.found : homeListing(match.home)));
+}
+
+/** Some Home rows do not know the coin's team was checked: the search service or our catalog does. */
+function withTeam(coin: HomeCoinView, checked = false): HomeCoinView {
+  return { ...coin, verified: coin.verified || checked || teamInCatalog(coin.address) };
+}
+
+const homeListing = (coin: HomeCoinView) => ({ symbol: coin.symbol, name: coin.name, coinType: coin.address, verifiedTeam: coin.verified });
+
 export function homeCoinRow(coin: HomeCoinView): SearchPanelRow {
   const value = coin.marketCap;
   return {
     key: `c:${coin.address}`,
+    verified: coin.verified,
     ...communityMarks(coin.address),
     href: coin.href,
     face: { kind: "coin", symbol: coin.symbol, src: coin.logo, toneKey: coin.address },
@@ -102,13 +136,14 @@ export function hotCards(term: string, topic: SearchTopic, coins: readonly HomeC
 }
 
 /** Match by immutable identifiers. A unit price never fills the market cap column. */
-export function listedCoinRow(coin: SearchCoin, href: string, market?: SearchMarket): SearchPanelRow {
+export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string, market?: SearchMarket): SearchPanelRow {
   const match = market && matchesListing(coin, market) ? market : null;
   const cap = searchMarketCap(match);
   const change = changeView(match?.change_24h_bps ?? null);
   const type = coin.coinType ?? coin.key;
   return {
     key: `c:${type}`,
+    verified: coin.verifiedTeam === true,
     ...communityMarks(type),
     href,
     face: { kind: "coin", symbol: coin.symbol, src: coin.iconUrl, toneKey: type },
@@ -194,11 +229,16 @@ function withWallet(raw: string, people: readonly SearchPanelRow[]): readonly Se
   }, ...people];
 }
 
+/** How many coins a topic lists. */
+export function coinRowLimit(topic: SearchTopic): number {
+  return topic === "all" ? 4 : 8;
+}
+
 /** The groups in the board's order and sizes. */
 export function panelGroups({ raw, topic, recents, coins, people, posts, hot = [] }: PanelInput): SearchPanelGroup[] {
   const term = searchTerm(raw);
   const all = topic === "all";
-  const limit = all ? 4 : 8;
+  const limit = coinRowLimit(topic);
   const groups: SearchPanelGroup[] = [];
   if (!term) {
     const recent = recents.filter((row) => all || (topic === "coins" && row.key.startsWith("c:")) || (topic === "people" && row.key.startsWith("p:")));
@@ -278,7 +318,7 @@ export function livePicks(picks: readonly SearchPanelRow[], homeRows: readonly S
   const live = new Map(homeRows.map((row) => [row.key, row]));
   return picks.map((pick) => live.get(pick.key) ?? {
     ...pick,
-    verifiedCommunity: false, postQuantum: undefined,
+    verified: false, verifiedCommunity: false, postQuantum: undefined,
     ...(pick.key.startsWith("c:") && communityMarks(pick.key.slice(2))),
   });
 }
