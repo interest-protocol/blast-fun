@@ -677,6 +677,7 @@ The board's icon-only action (`.k-ib`).
 | `iconbutton-overlay` | Circular controls on dark artwork | both |
 | `iconbutton-matte-desktop` | Matte Home toolbar | desktop |
 | `iconbutton-raised-desktop` | Raised, desktop toolbar | desktop |
+| `iconbutton-face` | A person's drawn face, beside a presale's creator | both |
 | `iconbutton-dot` | Raised with the active-filter dot | desktop |
 | `iconbutton-muted-hotkey` | Muted, extra small, with hotkey | desktop |
 | `iconbutton-busy` | Busy | both |
