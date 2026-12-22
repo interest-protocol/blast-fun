@@ -16,12 +16,12 @@ const cases = [
     65_536,
     120_000,
   ],
-  ["GET", "/api/social/me/bridge-withdrawals/quote", "social.bridge.withdraw.quote", 0, 30_000],
-  ["POST", "/api/social/me/bridge-withdrawals", "social.bridge.withdraw.create", 4096, 120_000],
+  ["GET", "/api/social/me/mayan-bridge-out", "social.bridge.out.recent", 0, 30_000],
+  ["POST", "/api/social/me/mayan-bridge-out", "social.bridge.out.prepare", 4096, 45_000],
   [
     "POST",
-    "/api/social/me/bridge-withdrawals/synthetic-id/settle",
-    "social.bridge.withdraw.settle",
+    "/api/social/me/mayan-bridge-out/synthetic-id/settle",
+    "social.bridge.out.settle",
     0,
     30_000,
   ],
@@ -79,7 +79,7 @@ test("financial proof rejection never invokes business work and authenticated di
   });
 
   function request(valid: boolean) {
-    const source = new Request(origin + "/api/social/me/bridge-withdrawals", {
+    const source = new Request(origin + "/api/social/me/mayan-bridge-out", {
       method: "POST",
       body: "{}",
     });

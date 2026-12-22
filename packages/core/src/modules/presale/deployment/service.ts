@@ -12,10 +12,8 @@ import {
   type PresaleDeployment,
 } from "@interest-protocol/blast-sdk/presale";
 import {
-  isValidStructTag,
   isValidSuiObjectId,
   isValidTransactionDigest,
-  normalizeStructTag,
   normalizeSuiObjectId,
 } from "@mysten/sui/utils";
 
@@ -47,7 +45,6 @@ const u64Schema = z
   .regex(/^(0|[1-9][0-9]{0,19})$/)
   .pipe(z.string().refine((value) => BigInt(value) <= U64_MAX));
 const digestSchema = z.string().refine(isValidTransactionDigest);
-const structTagSchema = z.string().refine(isValidStructTag);
 const U64_MAX = (1n << 64n) - 1n;
 
 /**
@@ -188,42 +185,6 @@ function venues(value: unknown): Venues {
   return Object.freeze(result);
 }
 
-function cctp(value: unknown): NonNullable<PresaleRuntimeIdentity["cctp"]> {
-  const record = exact(
-    value,
-    [
-      "messageTransmitter",
-      "tokenMessengerMinter",
-      "mtState",
-      "tmmState",
-      "usdcTreasury",
-      "usdcType",
-      "denyList",
-    ],
-    ["stablecoinHandler", "handlerState"],
-  );
-  const coinType = structTagSchema.safeParse(record.usdcType);
-  if (!coinType.success) throw new Malformed();
-  // The V2 stablecoin handler comes as a pair: its package and its `State`.
-  if ((record.stablecoinHandler === undefined) !== (record.handlerState === undefined))
-    throw new Malformed();
-  return Object.freeze({
-    messageTransmitter: objectId(record.messageTransmitter),
-    tokenMessengerMinter: objectId(record.tokenMessengerMinter),
-    mtState: sharedObject(record.mtState),
-    tmmState: sharedObject(record.tmmState),
-    usdcTreasury: sharedObject(record.usdcTreasury),
-    usdcType: normalizeStructTag(coinType.data),
-    denyList: sharedObject(record.denyList),
-    ...(record.stablecoinHandler === undefined
-      ? {}
-      : {
-          stablecoinHandler: objectId(record.stablecoinHandler),
-          handlerState: sharedObject(record.handlerState),
-        }),
-  });
-}
-
 /** The presale runs on mainnet only: any other named network is refused, in every environment. */
 function network(value: unknown): PresaleNetwork {
   if (typeof value !== "string") throw new Malformed();
@@ -245,9 +206,9 @@ function commit(value: unknown): string {
   return parsed.data;
 }
 
-/** Package and object IDs that must be published ones; system objects such as the deny list are exempt. */
+/** Package and object IDs that must be published ones. */
 function identityIds(identity: PresaleRuntimeIdentity): string[] {
-  const { presale, venues: venueObjects, cctp: bridge } = identity;
+  const { presale, venues: venueObjects } = identity;
   return [
     presale.packageId,
     presale.originalPackageId,
@@ -267,18 +228,6 @@ function identityIds(identity: PresaleRuntimeIdentity): string[] {
           venueObjects.aftermath.vendorPackageId,
           venueObjects.aftermath.poolRegistry.objectId,
           venueObjects.aftermath.daoFeeVersion.objectId,
-        ]
-      : []),
-    ...(bridge
-      ? [
-          bridge.messageTransmitter,
-          bridge.tokenMessengerMinter,
-          bridge.mtState.objectId,
-          bridge.tmmState.objectId,
-          bridge.usdcTreasury.objectId,
-          ...(bridge.stablecoinHandler && bridge.handlerState
-            ? [bridge.stablecoinHandler, bridge.handlerState.objectId]
-            : []),
         ]
       : []),
   ];
@@ -309,7 +258,6 @@ export function parsePresaleRuntimeIdentity(
       "publishCheckpoint",
       "venues",
     ],
-    ["cctp"],
   );
   if (!z.literal(2).safeParse(record.schemaVersion).success) throw new Malformed();
   const venueObjects = venues(record.venues);
@@ -322,7 +270,6 @@ export function parsePresaleRuntimeIdentity(
     presale: Object.freeze(localPresaleDeployment(record.presale, venueObjects.aftermath)),
     publishCheckpoint: u64(record.publishCheckpoint, false),
     venues: venueObjects,
-    ...(record.cctp === undefined ? {} : { cctp: cctp(record.cctp) }),
   });
   if (options.production && identityIds(identity).some(isFixtureId)) throw new Malformed("fixture_identity");
   return identity;

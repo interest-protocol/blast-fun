@@ -57,7 +57,7 @@ export const MISSION_CONTROL_MODULES = [
   "partner-api-keys",
   // Presale (T-009): the presale workers' release gate and alert state (`blast_watcher` reads the gate, owns the alerts).
   "presale-worker",
-  // Presale (T-020): the CCTP bridge's transfer registry and activation records.
+  // The Circle (CCTP) bridge, removed 2026-12-22: its transfer registry and activation records stay as history.
   "presale-bridge",
   // Presale (T-016): sponsored gas reservations and target refusal counts.
   "presale-sponsor",
@@ -259,7 +259,7 @@ export const TABLE_OWNERSHIP = {
     "social_portfolio_snapshots",
     "social_portfolio_balance_observations",
     "social_portfolio_source_revision",
-    // 0100 (withdraw to another chain): each CCTP withdrawal out of a Blast wallet, from its burn to Circle's mint.
+    // 0100: withdrawals over the removed Circle bridge, kept as history. The claims below serve the Mayan bridge.
     "social_bridge_withdrawals",
     "social_bridge_withdraw_claims",
     // 0135: each account's creator-recipient commitment, minted once.
