@@ -57,7 +57,7 @@ export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs,
   const [litId, setLitId] = useState<string | null>(null);
   const [picks, setPicks] = useState<readonly SearchPanelRow[]>(() => external ? readPicks(storage()) : []);
   const mac = useSyncExternalStore(noSubscribe, isMac, () => false);
-  const { groups, hot, loading, typed, settled, error, retry } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
+  const { groups, hot, loading, typed, settled, coinsFailed, error, retry } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
   // Enter pressed before the answer for the typed term is in: it opens the lit row once the answer lands, not the old term's row.
   const enterHeld = useRef(false);
   const helpRequested = useRef(false);
@@ -79,8 +79,9 @@ export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs,
     }
     if (!settled || !enterHeld.current) return;
     enterHeld.current = false;
-    openHeld();
-  }, [settled, open]);
+    // A failed coins read can leave only a copy of the coin asked for, so the trader picks from what is shown.
+    if (!coinsFailed) openHeld();
+  }, [settled, coinsFailed, open]);
 
   const openChange = (next: boolean) => {
     if (next && !open) {
@@ -90,6 +91,8 @@ export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs,
     setOpen(next);
   };
   const pickTopic = (next: SearchTopic) => {
+    // A held Enter was for the topic it was pressed in.
+    enterHeld.current = false;
     setTopic(next);
     setLitId(null);
     document.querySelector<HTMLInputElement>(`[aria-controls="${listId}"]`)?.focus();
@@ -109,7 +112,8 @@ export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs,
     }
     if (isEnterSubmit(event)) {
       event.preventDefault();
-      if (settled) openLit();
+      // With nothing typed the rows on screen are the answer; a list that lands later must not take the press.
+      if (settled || (!typed && count > 0)) openLit();
       else enterHeld.current = true;
     }
   };

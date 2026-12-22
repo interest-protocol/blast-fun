@@ -253,7 +253,7 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
     return (
       <>
         <PageHeader title={<span className="ticker">{coin.name}</span>} sub={<Ticker symbol={coin.symbol} />}
-          actions={known && <BuyKnownCoin coinType={known.coinType} decimals={known.decimals} iconUrl={known.logoUrl} name={known.name} symbol={known.symbol} />}
+          actions={trading && known && <BuyKnownCoin coinType={known.coinType} decimals={known.decimals} iconUrl={known.logoUrl} name={known.name} symbol={known.symbol} />}
           timing={{ "data-timed-page": "coin", "data-timing-state": "settled" }} />
         <CoinTypeTag coinType={coin.coinType} />
       </>

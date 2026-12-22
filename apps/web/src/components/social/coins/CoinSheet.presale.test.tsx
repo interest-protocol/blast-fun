@@ -137,3 +137,27 @@ test("standalone Buy restores its pair and amount after OAuth without a presale 
   assert.ok(container.querySelector('[aria-label="Change receive token (NATIVE)"]'));
   assert.doesNotMatch(container.textContent!, /Presale purchases are unavailable/);
 });
+
+test("a Buy of USDC keeps its pair and amount across sign-in", async t => {
+  const { SIGN_IN_DRAFT_EVENT } = await import("../sign-in-draft");
+  const { salePair } = await import("./swap-model");
+  const { USDC_COIN_TYPE } = await import("@blast/core/lib/sui/coin-types.ts");
+  const pair = salePair({ side: "buy", coin: { presale_id: null, coin_type: USDC_COIN_TYPE, symbol: "USDC", name: "USD Coin", decimals: 6, usd_price: null, icon_url: null } });
+  const client = createTestQueryClient();
+  const container = document.createElement("div"); container.setAttribute("data-blast-ui", ""); document.body.append(container);
+  let root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  const render = (signedIn: boolean) => withQueryClient(client, <SocialViewerProvider signedIn={signedIn} callsign={signedIn ? "kai" : null}>
+    <CoinSheet open session={1} draftKey="coins:usdc-oauth" first={signedIn ? { kind: "trade", key: "usdc", out: "sui" } : { kind: "trade", key: pair.in, out: pair.out, focus: pair.out }}
+      wallet={{ status: "ready", address: "0x" + "ab".repeat(32), fee: "sponsored", coins: PUBLIC_BASE_COINS }}
+      trading={{ signedIn, onSignIn: () => {}, requestQuote: async () => ({ status: "error" }), listCoins: async () => [], trade: async () => assert.fail("sign-in never sends a trade") }}
+      onClose={() => {}} onCopy={() => {}} onRetry={() => {}} onWithdraw={async () => false} />
+  </SocialViewerProvider>);
+  await act(async () => root.render(render(false))); await settle();
+  await type(container.querySelector("[data-coin-focus]"), "3.5");
+  await act(async () => document.dispatchEvent(testEvent(SIGN_IN_DRAFT_EVENT)));
+  await act(async () => root.unmount()); root = createRoot(container);
+  await act(async () => root.render(render(true))); await settle();
+  assert.equal(container.querySelector<HTMLInputElement>("[data-coin-focus]")?.value, "3.5");
+  assert.ok(container.querySelector('[aria-label="Change receive token (USDC)"]'));
+});

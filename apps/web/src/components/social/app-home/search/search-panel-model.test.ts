@@ -11,7 +11,6 @@ import {
   homeCoinRow,
   hotCards,
   hotCoinCards,
-  knownCoinsFirst,
   livePicks,
   panelGroups,
   panelRowIds,
@@ -247,23 +246,4 @@ test("two JOEYs use their own market cap or no figure, never the other coin or t
   const sale = "0x" + "de".repeat(32);
   assert.deepEqual(listedMarketBatches([listed, listed, { ...listed, coinType: second, presaleId: sale }]), [[coinType, sale]]);
   assert.deepEqual(listedMarketBatches([]), []);
-});
-
-test("a known coin leads the copies of its ticker, and other rows keep their order", () => {
-  const known = {
-    HIPPO: "0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG",
-    NS: "0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178::ns::NS",
-  };
-  const row = (symbol: string, address: string) => homeCoinRow(coin(symbol, symbol, { address }));
-  for (const [symbol, type] of Object.entries(known)) {
-    const copy = row(symbol, `0x${"1b".repeat(32)}::copy::COPY`);
-    const other = row(`${symbol}2`, `0x${"2c".repeat(32)}::other::OTHER`);
-    const real = row(symbol, type);
-    // The exact ticker, and a part of it that lists both.
-    for (const term of [symbol.toLowerCase(), symbol.slice(0, 1).toLowerCase()]) {
-      assert.deepEqual(knownCoinsFirst([other, copy, real], term), [real, other, copy], `${symbol} for "${term}"`);
-    }
-    assert.deepEqual(knownCoinsFirst([other, real], symbol.slice(0, 1).toLowerCase()), [other, real], "no copy, no move");
-    assert.deepEqual(knownCoinsFirst([copy, real], ""), [copy, real], "Trending keeps its ranking");
-  }
 });

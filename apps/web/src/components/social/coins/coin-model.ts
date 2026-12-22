@@ -5,7 +5,7 @@ import { coinNameMatches, coinPriority, coreCoin, curatedIdentity, PREFERRED_COI
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import { atomsValue, dollarsText, multiple, px, qty, servedUsd, signPct, usd } from "@blast/core/web/format.ts";
 import type { SocialTransferFee, SocialWallet, SocialWalletCoin } from "@blast/core/web/contracts/coins.ts";
-import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE, walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
 import type { WalletActionDraft } from "./wallet-action-draft";
 
 /**
@@ -136,7 +136,7 @@ export const PUBLIC_BASE_COINS: readonly WalletCoinView[] = [
 
 /** Preferred choices exist before holdings load; callers still distinguish unknown balances. */
 export const PUBLIC_PREFERRED_COINS: readonly WalletCoinView[] = PREFERRED_COINS.map(coin => ({
-  key: coin.symbol === "SUI" ? "sui" : coin.symbol === "USDC" ? "usdc" : coin.coinType,
+  key: walletCoinKey(coin.coinType),
   coinType: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals,
   atoms: 0n, amount: 0, price: coin.symbol === "USDC" ? 1 : null, value: null,
   iconUrl: coin.logoUrl, round: true, presale: null,
@@ -164,7 +164,7 @@ export function coinView(coin: SocialWalletCoin): WalletCoinView {
   const curated = curatedIdentity(coin.coin_type, coin.symbol, coin.decimals === null ? fallback?.name ?? coin.name : coin.name);
   const display = coinDisplay(coin.coin_type, curated.symbol, curated.name);
   const atoms = BigInt(coin.atoms);
-  const key = coin.coin_type === USDC_COIN_TYPE ? "usdc" : coin.coin_type === SUI_COIN_TYPE ? "sui" : coin.presale ? coin.presale.presale_id : coin.coin_type;
+  const key = coin.presale?.presale_id ?? walletCoinKey(coin.coin_type);
   return {
     key,
     coinType: coin.coin_type,

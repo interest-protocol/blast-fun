@@ -7,13 +7,14 @@
  * with that reason. `E2E_SEARCH_PATH` points them at another page that mounts it (default "/").
  */
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import type { Locator, Page } from "playwright-core";
 
 import { feedItem, fixturePresale, FIXTURE_NOW } from "../../test/fixtures/social/feed-fixtures.ts";
 import { COINS, openHome, type Frame } from "../lib/home.ts";
-import { STUB_URL } from "../lib/stub.ts";
+import { stub, STUB_URL } from "../lib/stub.ts";
 
 const SEARCH_PATH = process.env.E2E_SEARCH_PATH ?? "/";
 const PICKS_KEY = "blast.srRecent";
@@ -203,38 +204,113 @@ test("desktop: Escape closes the panel", async (t) => {
 });
 
 test("desktop: Enter before the answer opens the top match when it lands; closing first drops it", async (t) => {
-  const desk = await openDesk(t);
-  if (!desk) return;
+  const { page, live } = await openHome(t, { frame: "desktop", path: SEARCH_PATH });
+  await answerSearchReads(page);
+  await live();
   let release: () => void = () => undefined;
   const hold = () => new Promise<void>((resolve) => { release = resolve; });
   let gate = hold();
-  await desk.page.route(/\/api\/social\/search(\?|$)/, async (route) => {
+  await page.route(/\/api\/social\/search(\?|$)/, async (route) => {
     await gate;
     await route.fallback();
   });
-  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const trigger = page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Search" });
+  const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
+  const field = panel.getByRole("combobox");
 
-  // Closed before the answer: the held Enter is dropped, and reopening opens nothing.
-  await typeTerm(desk, "sto");
-  await desk.page.keyboard.press("Enter");
-  await desk.page.keyboard.press("Escape");
-  await desk.panel.waitFor({ state: "detached" });
+  // Closed before the answer: the held Enter is dropped, and searching again opens nothing.
+  await trigger.click();
+  await field.fill("sto");
+  await field.press("Enter");
+  await field.press("Escape");
+  await panel.waitFor({ state: "detached" });
   release();
-  await desk.field.click();
+  await trigger.click();
+  await field.fill("sto");
   // People come only from the answer: once they show, a held Enter would have fired.
-  await group(desk.panel, "People").waitFor();
-  await wait(500);
-  assert.doesNotMatch(desk.page.url(), /\/coin\//, "no row opened on its own");
+  await group(panel, "People").waitFor();
+  await page.waitForTimeout(500);
+  assert.doesNotMatch(page.url(), /\/coin\//, "no row opened on its own");
 
   // Held open: Enter waits for the answer, then opens the top match.
   gate = hold();
-  await desk.field.fill("");
-  await desk.field.pressSequentially("stone");
-  await desk.page.keyboard.press("Enter");
-  await wait(1_000);
-  assert.doesNotMatch(desk.page.url(), /\/coin\//, "nothing opens before the answer");
+  await field.fill("stone");
+  await field.press("Enter");
+  await page.waitForTimeout(1_000);
+  assert.doesNotMatch(page.url(), /\/coin\//, "nothing opens before the answer");
   release();
-  await desk.page.waitForURL(/\/coin\//, { timeout: 90_000, waitUntil: "commit" });
+  await page.waitForURL(/\/coin\//, { timeout: 90_000, waitUntil: "commit" });
+});
+
+/** A named shot for the review, when E2E_ARTIFACTS names a folder. */
+async function screenshot(page: Page, name: string) {
+  const folder = process.env.E2E_ARTIFACTS;
+  if (folder) await page.screenshot({ path: join(folder, `${name}.png`) });
+}
+
+const KNOWN_HIPPO = "0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG";
+
+for (const [frame, theme] of [["desktop", "light"], ["desktop", "dark"], ["phone", "light"], ["phone", "dark"]] as const) {
+  test(`${frame} ${theme}: a known coin leads a copy of its ticker, and its page opens Buy`, async (t) => {
+    const home = await openHome(t, { frame, theme, path: SEARCH_PATH });
+    const { page } = home;
+    await answerSearchReads(page);
+    // The coins read fails, so only Home's copy and the catalog can answer.
+    await page.route(/\/api\/social\/trades\/coins(\?|$)/, (route) => route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "Try again." } } }));
+    await home.live();
+    const copy = await stub.addCoin({ lane: "new", symbol: "HIPPO", name: "Hippo" });
+    const nav = page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" });
+    await nav.getByRole("button", { name: "Search" }).click();
+    const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
+    const field = panel.getByRole("combobox");
+    const coins = panel.getByRole("option").filter({ hasText: "HIPPO" });
+    await field.fill("hippo");
+    await field.press("Enter");
+    await coins.nth(1).waitFor();
+    assert.deepEqual(
+      await coins.evaluateAll((rows) => rows.map((row) => decodeURIComponent((row.closest("a") ?? row.querySelector("a"))?.getAttribute("href") ?? ""))),
+      [`/coin/${KNOWN_HIPPO}`, `/coin/${copy.coinType}`],
+    );
+    await page.waitForTimeout(1_000);
+    assert.doesNotMatch(page.url(), /\/coin\//, "an early Enter opens nothing when the coins read fails");
+    await screenshot(page, `hippo-search-${frame}-${theme}`);
+
+    await field.press("Enter");
+    await page.waitForURL((url) => decodeURIComponent(url.pathname) === `/coin/${KNOWN_HIPPO}`, { timeout: 90_000, waitUntil: "commit" });
+    const buy = page.getByRole("button", { name: "Buy HIPPO" });
+    await buy.waitFor({ timeout: 90_000 });
+    await screenshot(page, `hippo-page-${frame}-${theme}`);
+    await buy.click();
+    await page.getByRole("dialog").getByText("HIPPO").first().waitFor();
+    await screenshot(page, `hippo-buy-${frame}-${theme}`);
+  });
+}
+
+test("desktop: Enter on a recent coin opens it, though Trending lands later and would take its place", async (t) => {
+  // Away from Home the panel reads Trending when it opens, so Recent is on screen first.
+  const home = await openHome(t, { frame: "desktop", path: "/settings", storage: { [PICKS_KEY]: JSON.stringify([pick("AUG")]) } });
+  const { page } = home;
+  await answerSearchReads(page);
+  const gate = Promise.withResolvers<void>();
+  for (const read of [/\/api\/social\/search(\?|$)/, /\/api\/social\/home(\?|$)/]) {
+    await page.route(read, async (route) => {
+      await gate.promise;
+      await route.fallback();
+    });
+  }
+  try {
+    await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Search" }).click();
+    const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
+    const lit = panel.locator('[role="option"][aria-selected="true"]').first();
+    await lit.waitFor();
+    assert.match(await lit.innerText(), /AUG/);
+    // Neither read has answered, so only a press that opens the row on screen can move the page.
+    await panel.getByRole("combobox").press("Enter");
+    await page.waitForURL(/\/coin\//, { timeout: 90_000, waitUntil: "commit" });
+    assert.ok(decodeURIComponent(page.url()).endsWith(COINS.AUG!.coinType), page.url());
+  } finally {
+    gate.resolve();
+  }
 });
 
 for (const frame of ["desktop", "phone"] as const) {

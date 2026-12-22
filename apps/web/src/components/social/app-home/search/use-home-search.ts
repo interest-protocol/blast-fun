@@ -15,16 +15,16 @@ import { feedItems, feedQuery } from "../../feed-query.ts";
 import { postView, type PostView } from "../../post/post-model.ts";
 import { useListedMarkets } from "../../search/use-listed-markets.ts";
 import { createSearchClient } from "../../search/search-client.ts";
-import { listedCoins, pricedCoins, searchGroups } from "../../search/search-model.ts";
+import { knownCoinsFirst, listedCoins, pricedCoins, searchGroups } from "../../search/search-model.ts";
 import { useSocialViewer } from "../../SignInGate.tsx";
 import type { HomeCoinView } from "../home-coin-view.ts";
-import { coinSearchQuery, homeCoinMatches, homeCoinRow, hotCards, knownCoinsFirst, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm } from "./search-panel-model.ts";
+import { coinSearchQuery, homeCoinMatches, homeCoinRow, hotCards, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm } from "./search-panel-model.ts";
 
 /** Typing settles this long before a read, as the app's search sheet (the CDN answers repeated terms). */
 const DEBOUNCE_MS = 90;
 
-type Read = Readonly<{ key: string; error: unknown; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] }>;
-const EMPTY_READ: Read = { key: "", error: null, answer: null, coins: [] };
+type Read = Readonly<{ key: string; error: unknown; coinsFailed: boolean; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] }>;
+const EMPTY_READ: Read = { key: "", error: null, coinsFailed: false, answer: null, coins: [] };
 
 export type HomeSearchInput = Readonly<{
   raw: string;
@@ -74,9 +74,9 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
         wantCoins ? client.coins(coinQuery, controller.signal) : [],
       ]);
       if (controller.signal.aborted) return;
-      const error = (wantPeople ? client.failure(term, "people") : null) ??
-        (wantCoins ? client.failure(coinQuery, "coins") : null);
-      setRead({ key, answer, coins: found, error });
+      const coinsError = wantCoins ? client.failure(coinQuery, "coins") : null;
+      const error = (wantPeople ? client.failure(term, "people") : null) ?? coinsError;
+      setRead({ key, answer, coins: found, error, coinsFailed: Boolean(coinsError) });
     };
     const remembered = (!wantPeople || client.remembered(term) !== null) && (!wantCoins || client.rememberedCoins(coinQuery) !== null);
     const cancel = remembered ? null : scheduleDelay(() => void run(), DEBOUNCE_MS);
@@ -105,7 +105,8 @@ function useCoinResults(coins: readonly HomeCoinView[], coinQuery: string, found
   const foundRows = searchGroups("x", null, [], null, pricedCoins(listed, [])).flatMap((group) => group.rows)
     .flatMap(row => row.kind === "coin" && row.href
       ? [listedCoinRow(row.coin, row.href, marketFor(row.coin))] : []);
-  return knownCoinsFirst([...homeRows, ...foundRows], coinQuery.toLowerCase());
+  // A coin row's key is `c:` and its type.
+  return knownCoinsFirst([...homeRows, ...foundRows], coinQuery.toLowerCase(), (row) => ({ symbol: row.sub, coinType: row.key.slice(2) }));
 }
 
 function usePostResults(open: boolean, wantPosts: boolean, term: string, nowMs: number) {
@@ -128,7 +129,7 @@ function usePostResults(open: boolean, wantPosts: boolean, term: string, nowMs: 
 }
 
 /** Reuse Home's figures and batch market reads for matches outside Home. */
-export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; loading: boolean; typed: boolean; settled: boolean; error?: string; retry?: () => void }> {
+export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; loading: boolean; typed: boolean; settled: boolean; coinsFailed: boolean; error?: string; retry?: () => void }> {
   const viewer = useSocialViewer();
   const { term, coinQuery, wants, read, settled, failed, retry } = useSearchReads(raw, open, topic);
   const { people: wantPeople, coins: wantCoins, posts: wantPosts } = wants;
@@ -152,7 +153,7 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
   const retrySearch = searchRecovery(failed, retry, posts.failed, posts.refetch);
   const failure = failed ? read.error : posts.failed ? posts.error : null;
   const error = failure instanceof PublicError ? failure.message : undefined;
-  return { groups, hot, error, retry: retrySearch, loading: waiting && groups.length === 0 && hot.length === 0, typed: term !== "", settled };
+  return { groups, hot, error, retry: retrySearch, loading: waiting && groups.length === 0 && hot.length === 0, typed: term !== "", settled, coinsFailed: read.coinsFailed };
 }
 
 function searchRecovery(failed: boolean, retry: () => void, postsFailed: boolean, refetchPosts: () => Promise<unknown>) {
