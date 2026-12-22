@@ -81,8 +81,10 @@ export function keepSentBoost(address: string, coinKey: string, boost: SentBoost
 export function dropSentBoost(address: string, coinKey: string, id: string): void {
   const key = slot(address, coinKey);
   const without = (kept: SentBoosts) => Object.fromEntries(Object.entries(kept).filter(([other, boost]) => other !== key || boost.id !== id));
+  // Read first: an order storage still has under a refused one was replaced by it, and goes too.
+  const kept = without(current());
   unsaved = without(unsaved);
-  write(without(current()));
+  write(kept);
 }
 
 export function useSentBoost(address: string | null, coinKey: string | null): SentBoost | null {

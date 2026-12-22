@@ -162,9 +162,10 @@ test("a payment this browser could not write down is still there when the page c
   setItem.mock.restore();
 
   const other = { id: "00000000-0000-4000-8000-000000000002", until: null, at: Date.now() };
-  localStorage.setItem("blast.boosts", JSON.stringify({ [`${wallet}:other`]: other }));
+  localStorage.setItem("blast.boosts", JSON.stringify({ [`${wallet}:other`]: other, [`${wallet}:${key}`]: { ...other, at: 1 } }));
   assert.deepEqual(readSentBoost(wallet, "other"), other, "another tab's payment for another coin still counts");
   dropSentBoost(wallet, key, id);
+  assert.equal(readSentBoost(wallet, key), null, "the order it replaced does not come back");
   assert.deepEqual(readSentBoost(wallet, "other"), other);
   dropSentBoost(wallet, "other", other.id);
 });
