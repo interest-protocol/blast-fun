@@ -6,7 +6,7 @@ import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts"
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { recentPayments, readFunderBalance, type PaymentRequest } from "./wallet-activity.ts";
-import { trailBalances, walletTrail, type Layers } from "./wallet-layers.ts";
+import { trailBalances, walletTrail, type Layers, type sharedWallet } from "./wallet-layers.ts";
 
 function usePages(requests: PaymentRequest[], start: number, enabled: boolean) {
   return useQueries({ queries: requests.map(request => ({
@@ -77,9 +77,9 @@ function useBalances(links: CoinLinks, owners: string[], enabled: boolean) {
   return { reads, amounts };
 }
 
-export function useWalletTrail(links: CoinLinks, roots: readonly string[], layers: Layers, mainnet: boolean) {
+export function useWalletTrail(links: CoinLinks, roots: readonly string[], layers: Layers, mainnet: boolean, shared?: ReturnType<typeof sharedWallet>) {
   const known = new Set(links.holders.map(holder => holder.address));
-  const base = walletTrail(links, roots, layers);
+  const base = walletTrail(links, roots, layers, [], shared);
   const indexed = new Set(links.holders.filter(holder => holder.funder).map(holder => holder.address));
   const requests = base.members.filter(address => base.tiers.get(address) === 0).flatMap(address => [
     ...(!indexed.has(address) && layers.funding !== "0" ? [{ address, upstream: true }] : []),
@@ -88,7 +88,7 @@ export function useWalletTrail(links: CoinLinks, roots: readonly string[], layer
   // A map refresh must not invalidate cursors while someone is tracing older payments.
   const [start] = useState(() => Math.max(0, Math.floor(links.checkpoint / 1000) * 1000 - 4_000_000));
   const history = useReceipts(start, requests, mainnet);
-  const trail = history.rows.length ? walletTrail(links, roots, layers, history.rows) : base;
+  const trail = history.rows.length ? walletTrail(links, roots, layers, history.rows, shared) : base;
   const balances = useBalances(links, trail.members.filter(address => !known.has(address)), mainnet);
   const payments = history.reads;
   const errors = [...payments, ...balances.reads].filter(read => read.isError);

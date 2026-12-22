@@ -104,7 +104,8 @@ export function evidenceFixture({ groups = [[0, 3, 7, 11], [1, 4, 19]] as readon
       { from: address(0xdef), fromService: null, to: holders[groups[0]?.[1] ?? 3]!.address, count: 3, amount: 5_000_000_000_000n, first: at(309_200_000, now - 20 * DAY), last: at(309_300_000, now - 4 * DAY) },
     ],
     coins: new Map([[USDC, { symbol: "USDC", decimals: 6 }], [SUI, { symbol: "SUI", decimals: 9 }]]),
-    history: { watched: 187, complete: pending > 0 ? 187 - pending - 6 : 181, partial: 6, pending, asOfMs: now - 5 * 3_600_000 },
+    // As the engine sends it: `watched` leaves out the wallets still waiting to be read.
+    history: { watched: holders.length - pending, complete: holders.length - pending - 6, partial: 6, pending, asOfMs: now - 5 * 3_600_000 },
     balanceHistory: "full",
   };
 }

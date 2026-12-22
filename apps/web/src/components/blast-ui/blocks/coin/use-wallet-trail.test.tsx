@@ -94,7 +94,7 @@ test("the combined total stays visible when it equals the selected group", async
   t.after(async () => { await act(async () => root.unmount()); host.remove(); client.clear(); });
   await act(async () => root.render(withQueryClient(client, <LinkedHolders links={linksFixture([[0, 1]], 3)} units={{ symbol: "TEST", decimals: 6 }} />)));
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label^="Group 1,"]')!.click());
-  assert.match(host.textContent!, /All wallets/);
+  assert.match(host.textContent!, /All 2 wallets/);
   assert.equal(host.querySelectorAll('[aria-label="Wallets"] li').length, 2);
 });
 
@@ -124,7 +124,7 @@ test("reading payments leaves the populated wallet list in place with no visible
   assert.equal(region.parentElement?.querySelector('[aria-busy="true"]:not(.sr-only)'), null);
 });
 
-test("only a complete quiet visit disables the activity button and advances unseen history", async t => {
+test("only a complete quiet visit advances unseen history, and the button then opens the last day", async t => {
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
@@ -159,7 +159,99 @@ test("only a complete quiet visit disables the activity button and advances unse
   await waitFor(() => calls.length === 2 && host.querySelector("button:enabled")?.textContent === "Since last visit", "incomplete visit", 2500);
   assert.equal(window.localStorage.getItem(key), previous);
   await show(30);
-  await waitFor(() => host.querySelector("button:disabled")?.textContent === "No changes", "quiet visit", 2500);
-  assert.deepEqual(calls, ["20", "25", "30"]);
+  await waitFor(() => host.querySelector("button:enabled")?.textContent === "Last 24 hours", "quiet visit", 2500);
+  assert.match(host.querySelector("button")!.getAttribute("aria-label")!, /No changes since your last visit/);
+  assert.deepEqual(calls, ["20", "25", "30"], "the day is read only once it is opened");
   assert.equal(JSON.parse(window.localStorage.getItem(key)!).checkpoint, "30");
+  window.localStorage.removeItem(key);
+  await show(40);
+  assert.equal(host.querySelector("button:enabled")?.textContent, "Last 24 hours", "a first visit has the day to look at");
+  assert.equal(calls.length, 3);
+});
+
+test("a report still loading when the reader turns to the last day never marks the visit as read", async t => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const { GroupVisits } = await import("#web/components/social/bonding/GroupVisits.tsx");
+  const client = createTestQueryClient();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const data = linksFixture([[0, 1]], 3);
+  const expected = { network: "mainnet", deployment: "b".repeat(64) } as const;
+  const key = ["blast.map-visit.v1", expected.network, expected.deployment, data.coin].join("/");
+  const previous = JSON.stringify({ checkpoint: "10", groups: [data.clusters[0]!.members] });
+  window.localStorage.setItem(key, previous);
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); client.clear(); window.localStorage.removeItem(key); });
+  const { PortalHost } = await import("#web/components/ui-libraries/portal.ts");
+  const later = Promise.withResolvers<void>();
+  const asked: (string | undefined)[] = [];
+  t.mock.method(globalThis, "fetch", async (_input: string, init: RequestInit) => {
+    const { map_checkpoint, after_checkpoint, before } = JSON.parse(String(init.body));
+    if (after_checkpoint === "10") asked.push(before);
+    if (before) await later.promise;
+    return Response.json({ coin_type: data.coin, after_checkpoint, map_checkpoint, first_checkpoint: String(Number(after_checkpoint) + 1), through_checkpoint: map_checkpoint,
+      status: "covered", next: before || after_checkpoint !== "10" ? null : "older", gaps: [],
+      events: after_checkpoint === "10" ? [{ kind: "transfer_internal", id: before ?? "first", digest: "x".repeat(44), checkpoint: "12", tx_slot: "3",
+        timestamp_ms: "1787000000000", coin_atoms: "10", from: data.holders[0]!.address, to: data.holders[1]!.address }] : [] });
+  });
+  // The period switch in the dialog comes after the button that opened it.
+  const button = (name: string) => [...document.querySelectorAll("button")].filter(item => item.textContent === name).at(-1);
+  await act(async () => root.render(withQueryClient(client, <PortalHost value={host}><GroupVisits links={{ ...data, checkpoint: 20 }} units={{ symbol: "TEST", decimals: 6 }} expected={expected} /></PortalHost>)));
+  await waitFor(() => button("Since last visit")?.disabled === false, "unread visit", 2500);
+  await act(async () => button("Since last visit")!.click());
+  await waitFor(() => asked.length === 2, "the next page", 3000);
+  await act(async () => button("Last 24 hours")!.click());
+  await act(async () => later.resolve());
+  await waitFor(() => client.isFetching() === 0, "both reads", 3000);
+  assert.equal(window.localStorage.getItem(key), previous, "the reader was looking at the last day");
+  await act(async () => button("Since last visit")!.click());
+  await waitFor(() => JSON.parse(window.localStorage.getItem(key)!).checkpoint === "20", "read now", 2500);
+});
+
+test("a report keeps the end it was read to, and says when the first hours of the day may be missing", async t => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const { GroupVisits } = await import("#web/components/social/bonding/GroupVisits.tsx");
+  const { PortalHost } = await import("#web/components/ui-libraries/portal.ts");
+  const client = createTestQueryClient();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const now = Date.now();
+  const hour = 3_600_000;
+  // No payment in this answer is dated, so the day's start is an estimate.
+  const data = { ...linksFixture([[0, 1]], 3), links: [], inflows: [], mediumGroups: [], checkpoint: 900_000, timestampMs: now - hour };
+  const expected = { network: "mainnet", deployment: "c".repeat(64) } as const;
+  const key = ["blast.map-visit.v1", expected.network, expected.deployment, data.coin].join("/");
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); client.clear(); window.localStorage.removeItem(key); });
+  const [from, to] = data.holders.map(holder => holder.address);
+  const sent = (id: string, ago: number) => ({ kind: "transfer_internal", id, digest: "x".repeat(44), checkpoint: "899000", tx_slot: "3",
+    timestamp_ms: String(now - ago * hour), coin_atoms: "10", from, to });
+  let events = [sent("recent", 3)];
+  t.mock.method(globalThis, "fetch", async (_input: string, init: RequestInit) => {
+    const { map_checkpoint, after_checkpoint } = JSON.parse(String(init.body));
+    return Response.json({ coin_type: data.coin, after_checkpoint, map_checkpoint, first_checkpoint: String(Number(after_checkpoint) + 1),
+      through_checkpoint: map_checkpoint, status: "covered", next: null, gaps: [], events });
+  });
+  const show = (links: typeof data) => act(async () => root.render(withQueryClient(client, <PortalHost value={host}><GroupVisits links={links} units={{ symbol: "TEST", decimals: 6 }} expected={expected} /></PortalHost>)));
+  await show(data);
+  const report = () => document.querySelector("[data-visit-scroll]")?.textContent ?? "";
+  await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
+  await waitFor(() => /sent within the group/.test(report()), "the day", 2500);
+  assert.match(report(), /The first hours may be missing/);
+  assert.match(report(), /when this map was read/);
+  // The map refreshes behind the open report, which still ends where it did.
+  await show({ ...data, checkpoint: 903_000, timestampMs: now });
+  assert.match(report(), /when this map was read/);
+  // A read that reached an older payment covers the whole day.
+  await act(async () => root.render(null));
+  client.clear();
+  events = [sent("recent", 3), sent("older", 30)];
+  await show(data);
+  await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
+  await waitFor(() => /sent within the group/.test(report()), "the day again", 2500);
+  assert.doesNotMatch(report(), /may be missing/);
 });

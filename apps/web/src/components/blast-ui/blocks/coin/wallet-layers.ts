@@ -1,4 +1,4 @@
-import type { CoinLinks, HolderLink, LinkLeg, LinkProof } from "@blast/core/modules/launchpad-contract/links.ts";
+import type { CoinLinks, HolderCluster, HolderLink, LinkedHolder, LinkInflow, LinkLeg, LinkProof, MediumGroup } from "@blast/core/modules/launchpad-contract/links.ts";
 import { burnAddress, reciprocalPairs } from "./wallet-connections.ts";
 
 export type Depth = "0" | "1";
@@ -7,13 +7,26 @@ export const DEFAULT_LAYERS: Layers = { funding: "1", sent: "0" };
 export const WALLET_LAYERS: Layers = { funding: "1", sent: "1" };
 export type Flow = HolderLink & { observed?: boolean; firstFunding?: bigint };
 export type Tier = -1 | 0 | 1;
+type Shared = Readonly<{ address: string; tier: Tier }>;
 export type Trail = ReturnType<typeof walletTrail>;
 
 export function transfer(leg: LinkLeg): Flow {
   return { kind: "transfer", from: leg.from, to: leg.to, coinType: leg.coinType, amount: leg.amount, count: 1, first: leg, last: leg };
 }
 
-export function excludedWallets(links: CoinLinks) {
+/** A holder's first SUI, as a payment. */
+export function firstFunds({ address, funder }: LinkedHolder): Flow[] {
+  if (!funder) return [];
+  const proof: LinkProof = { digest: funder.digest, checkpoint: funder.checkpoint, txSlot: null, timestampMs: funder.timestampMs };
+  return [{ kind: "funded", from: funder.address, to: address, amount: funder.amount, coinType: funder.coinType, count: 1, first: proof, last: proof }];
+}
+
+/** This coin arriving from outside the map, as a payment. */
+export function arrival(row: LinkInflow, coin: string): Flow {
+  return { ...row, kind: "transfer", coinType: coin };
+}
+
+function excludedWallets(links: CoinLinks) {
   const excluded = new Set<string>();
   for (const holder of links.holders) {
     if (holder.service) excluded.add(holder.address);
@@ -23,20 +36,51 @@ export function excludedWallets(links: CoinLinks) {
   return excluded;
 }
 
+type Book = Readonly<{ rows: readonly Flow[]; places: ReadonlyMap<string, readonly number[]> }>;
+/** Payments by wallet, so a row reads the payments of its own wallets and never every one. */
+function book(rows: readonly Flow[]): Book {
+  const places = new Map<string, number[]>();
+  for (const [place, { from, to }] of rows.entries()) for (const address of [from, to]) {
+    const seen = places.get(address);
+    if (seen) seen.push(place);
+    else places.set(address, [place]);
+  }
+  return { rows, places };
+}
+
+/** What these wallets paid or were paid, in the answer's order. */
+function paymentsOf({ rows, places }: Book, wallets: Iterable<string>) {
+  const found = new Set<number>();
+  for (const address of wallets) for (const place of places.get(address) ?? []) found.add(place);
+  return [...found].sort((a, b) => a - b).map(place => rows[place]!);
+}
+
+/** Every payment one answer lists. The lists ask once per row, so each answer is read once. */
+const listed = new WeakMap<CoinLinks, Readonly<{ excluded: Set<string>; known: Book; funding: ReadonlyMap<string, bigint> }>>();
+function listedPayments(links: CoinLinks) {
+  let answer = listed.get(links);
+  if (!answer) {
+    const excluded = excludedWallets(links);
+    answer = {
+      excluded, known: book(payments(mapTransfers(links), excluded)),
+      funding: new Map(links.holders.flatMap(firstFunds).map(row => [flowKey(row), row.amount])),
+    };
+    listed.set(links, answer);
+  }
+  return answer;
+}
+
+/** A group's or tie's payment, marked when it was also the receiver's first funding, as the wallet's own trail reads it. */
+export function withFunding(links: CoinLinks, row: Flow): Flow {
+  const firstFunding = sends(row) ? listedPayments(links).funding.get(flowKey(row)) : undefined;
+  return firstFunding === undefined ? row : { ...row, firstFunding };
+}
+
 export function mapTransfers(links: CoinLinks): Flow[] {
-  const rows: Flow[] = [...links.links];
-  for (const holder of links.holders) {
-    const source = holder.funder;
-    if (!source) continue;
-    const proof: LinkProof = { digest: source.digest, checkpoint: source.checkpoint, txSlot: null, timestampMs: source.timestampMs };
-    rows.push({ kind: "funded", from: source.address, to: holder.address, amount: source.amount, coinType: source.coinType,
-      count: 1, first: proof, last: proof });
-  }
-  for (const group of links.mediumGroups) {
-    for (const leg of group.proofs) rows.push(transfer(leg));
-  }
-  for (const row of links.inflows) rows.push({ ...row, kind: "transfer", coinType: links.coin });
-  return rows;
+  return [
+    ...links.links, ...links.holders.flatMap(firstFunds),
+    ...links.mediumGroups.flatMap(group => group.proofs.map(transfer)), ...links.inflows.map(row => arrival(row, links.coin)),
+  ];
 }
 
 export function flowKey(row: Flow) {
@@ -68,7 +112,7 @@ export function sends(row: Flow) {
 }
 
 /** Expand only the selected roots. Opening another wallet starts a new direct view. */
-function directLinks(tiers: Map<string, Tier>, roots: Set<string>, rows: Flow[], upstream: boolean, depth: Depth) {
+function directLinks(tiers: Map<string, Tier>, roots: Set<string>, rows: readonly Flow[], upstream: boolean, depth: Depth) {
   const direct = new Set<string>();
   if (depth === "0") return direct;
   for (const row of rows) {
@@ -81,17 +125,26 @@ function directLinks(tiers: Map<string, Tier>, roots: Set<string>, rows: Flow[],
   return direct;
 }
 
+/** The wallet outside the top holders that a tie runs through, above them when it paid and below when they paid it.
+ * It can hold nothing now, so the holder list alone never shows it. */
+export function sharedWallet(group: HolderCluster | MediumGroup | null): Shared | undefined {
+  if (!group || !("relation" in group) || !group.via || group.members.includes(group.via)) return;
+  return { address: group.via, tier: group.relation === "sent_to" || group.relation === "pass_through" ? 1 : -1 };
+}
+
 /** Tiers expand a view, never the reader's ownership or Bundle classifications. */
-export function walletTrail(links: CoinLinks, base: readonly string[], layers: Layers, extra: readonly Flow[] = []) {
-  const excluded = excludedWallets(links);
+export function walletTrail(links: CoinLinks, base: readonly string[], layers: Layers, extra: readonly Flow[] = [], shared?: Shared) {
+  const { excluded, known } = listedPayments(links);
   const roots = [...new Set(base)].filter(address => !excluded.has(address) && !burnAddress(address));
-  const rows = payments([...mapTransfers(links), ...extra], excluded);
+  const all = extra.length ? book(payments([...known.rows, ...extra], excluded)) : known;
   const tiers = new Map<string, Tier>(roots.map(address => [address, 0]));
+  if (shared && !excluded.has(shared.address) && !burnAddress(shared.address)) tiers.set(shared.address, shared.tier);
   const selected = new Set(roots);
+  const rows = paymentsOf(all, roots);
   const funders = directLinks(tiers, selected, rows, true, layers.funding);
   const recipients = directLinks(tiers, selected, rows, false, layers.sent);
-  const visible = rows.filter(row => tiers.has(row.from) && tiers.has(row.to));
-  return { tiers, funders, recipients, members: [...tiers.keys()], rows: visible };
+  const visible = paymentsOf(all, tiers.keys()).filter(row => tiers.has(row.from) && tiers.has(row.to));
+  return { tiers, funders, recipients, members: [...tiers.keys()], rows: visible, shared: shared?.address };
 }
 
 export function trailBalances(links: CoinLinks, members: readonly string[], reads: ReadonlyMap<string, bigint>) {
@@ -107,25 +160,22 @@ export function trailBalances(links: CoinLinks, members: readonly string[], read
   return { balances, balance, missing: members.length - balances.size };
 }
 
-/** Counts and figures on the closed row refer to the same set. Never request every group's missing balances. */
-export function groupPreview(links: CoinLinks, members: readonly string[]) {
-  const view = walletTrail(links, members, DEFAULT_LAYERS);
-  return { ...view, ...trailBalances(links, view.members, new Map()) };
+/** A group's or tie's own wallets and the payments among them: what its row, its chip on the map and the headline
+ * all count, so the rows add up to the headline. Its funders and recipients join when it opens. */
+export function ownTrail(links: CoinLinks, group: HolderCluster | MediumGroup) {
+  return walletTrail(links, group.members, { funding: "0", sent: "0" }, [], sharedWallet(group));
 }
 
-/** A wallet stays its own baseline. A mixed group separates reciprocal pairs from one-way additions. */
-export function primaryHoldings(view: Trail & { balances: ReadonlyMap<string, bigint> }, group: boolean) {
-  const roots = view.members.filter(address => view.tiers.get(address) === 0);
-  const core = view.rows.filter(row => view.tiers.get(row.from) === 0 && view.tiers.get(row.to) === 0 && sends(row));
-  const reciprocal = group ? new Set(core.filter(reciprocalPairs(core)).flatMap(row => [row.from, row.to])) : new Set<string>();
-  const members = reciprocal.size ? [...reciprocal] : roots;
+/** What the open wallet or the group's own wallets hold: the sum its row, its chip on the map and the headline show. */
+export function ownHoldings(view: Trail & { balances: ReadonlyMap<string, bigint> }) {
+  const own = view.members.filter(address => view.tiers.get(address) === 0);
   let balance = 0n;
-  for (const address of members) {
+  for (const address of own) {
     const value = view.balances.get(address);
-    if (value === undefined) return { count: members.length, strong: reciprocal.size > 0, balance: undefined };
+    if (value === undefined) return undefined;
     balance += value;
   }
-  return { count: members.length, strong: reciprocal.size > 0, balance: members.length ? balance : undefined };
+  return own.length ? balance : undefined;
 }
 
 /** This filter changes presentation only. The full direct set still owns the balance total. */
@@ -142,6 +192,16 @@ export function keyWallets(view: Trail & { balances: ReadonlyMap<string, bigint>
   const visible = new Set(members);
   const rows = view.rows.filter(row => visible.has(row.from) && visible.has(row.to));
   return { members, rows };
+}
+
+/** Outer wallets stand in the order of the wallet they paid or were paid by, so their lines do not cross. */
+function outerPlaces(rows: readonly Flow[], middle: readonly string[], tiers: Trail["tiers"]) {
+  const beside = new Map<string, number>();
+  for (const [outer, inner] of rows.flatMap(({ from, to }) => [[from, to], [to, from]] as const)) {
+    const at = middle.indexOf(inner);
+    if (at >= 0 && tiers.get(outer)) beside.set(outer, Math.min(at, beside.get(outer) ?? at));
+  }
+  return beside;
 }
 
 /** Order only the rendered rows. Keep query order and the full balance set stable.
@@ -166,8 +226,11 @@ export function flowOrder({ members, tiers, rows }: Pick<Trail, "members" | "tie
       if (!remaining) queue.push(to);
     }
   }
-  const ordered = [...members.filter(a => tiers.get(a) === -1), ...queue, ...incoming.keys(),
-    ...members.filter(a => tiers.get(a) === 1)];
+  const middle = [...queue, ...incoming.keys()];
+  const beside = outerPlaces(rows, middle, tiers);
+  const side = (tier: Tier) => members.filter(address => tiers.get(address) === tier)
+    .sort((a, b) => (beside.get(a) ?? middle.length) - (beside.get(b) ?? middle.length));
+  const ordered = [...side(-1), ...middle, ...side(1)];
   const rank = new Map(ordered.map((address, i) => [address, i]));
   return { members: ordered, rows: [...rows].sort((a, b) => rank.get(a.from)! - rank.get(b.from)!) };
 }

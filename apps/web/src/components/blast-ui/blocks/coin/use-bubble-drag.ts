@@ -9,12 +9,12 @@ type Pull = { index: number; dx: number; dy: number };
 type Grip = Pull & { id: number; x: number; y: number; clientX: number; clientY: number; moved: boolean };
 
 /** Deflect neighbours on a copy. The pack, balances and next live layout stay untouched. */
-export function pullBubbles<T extends Disc>(nodes: readonly T[], size: number, pull: Pull | null) {
+export function pullBubbles<T extends Disc>(nodes: readonly T[], width: number, pull: Pull | null, height = width) {
   if (!pull || !nodes[pull.index]) return nodes;
   const { index, dx, dy } = pull;
-  const inside = (value: number, r: number) => Math.max(r, Math.min(size - r, value));
+  const inside = (value: number, r: number, size: number) => Math.max(r, Math.min(size - r, value));
   const moving = nodes.map(({ x = 0, y = 0, r }, i) => ({
-    index: i, r, x: inside(x + (i === index ? dx : 0), r), y: inside(y + (i === index ? dy : 0), r),
+    index: i, r, x: inside(x + (i === index ? dx : 0), r, width), y: inside(y + (i === index ? dy : 0), r, height),
     vx: 0, vy: 0,
   }));
   const collide = forceCollide<typeof moving[number]>(node => node.r);
@@ -25,13 +25,13 @@ export function pullBubbles<T extends Disc>(nodes: readonly T[], size: number, p
   }
   return nodes.map((node, i) => {
     const { x, y, vx, vy, r } = moving[i]!;
-    return { ...node, x: inside(x + vx, r), y: inside(y + vy, r) };
+    return { ...node, x: inside(x + vx, r, width), y: inside(y + vy, r, height) };
   });
 }
 
 /** D3 zoom owns the background and pinch. Measure a bubble pull in its parent's
  * SVG space so screen pixels track the pointer even after zooming or resizing. */
-export function useBubbleDrag<T extends Disc>(nodes: readonly T[], size: number) {
+export function useBubbleDrag<T extends Disc>(nodes: readonly T[], width: number, height = width) {
   const grip = useRef<Grip | null>(null);
   const frame = useRef(0);
   const suppressClick = useRef(false);
@@ -100,7 +100,7 @@ export function useBubbleDrag<T extends Disc>(nodes: readonly T[], size: number)
 
   return {
     onPointerDownCapture,
-    bubbles: pullBubbles(nodes, size, pull),
+    bubbles: pullBubbles(nodes, width, pull, height),
     bind: (index: number) => ({
       "data-wallet": "",
       onPointerDown: (event: PointerEvent<SVGElement>) => start(event, index),

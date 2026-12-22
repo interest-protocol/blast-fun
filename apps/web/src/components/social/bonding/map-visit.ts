@@ -9,6 +9,31 @@ export function visitOf(links: Pick<CoinLinks, "clusters" | "checkpoint">): Visi
   return { checkpoint: String(links.checkpoint), groups };
 }
 
+const DAY_MS = 86_400_000;
+/** Four windows of the activity read. A day held 358,600 checkpoints when measured on 2026-12-22, and nothing fixes that rate. */
+const DAY_CHECKPOINTS = 400_000;
+/** The furthest back a known payment may set the start: two windows more. */
+const REACH = 600_000;
+
+type DayLinks = Pick<CoinLinks, "clusters" | "checkpoint" | "timestampMs" | "holders" | "links" | "inflows" | "mediumGroups">;
+
+/** Every place in this answer where a checkpoint and its time are known together. */
+function datedCheckpoints({ holders, links, inflows, mediumGroups }: DayLinks) {
+  return [...holders.flatMap(({ funder }) => funder ?? []), ...[...links, ...inflows].flatMap(({ first, last }) => [first, last]),
+    ...mediumGroups.flatMap(({ proofs }) => proofs)];
+}
+
+/** Today's groups over the last 24 hours. The read starts at a payment known to be older, so it reaches a full day. Without
+ * one near enough it starts a usual day back: `exact` is false, and only an older event in the read can show it got there. */
+export function dayOf(links: DayLinks): { previous: Visit; since: number; exact: boolean } {
+  const since = links.timestampMs - DAY_MS;
+  const older = datedCheckpoints(links).filter(({ timestampMs }) => timestampMs !== null && timestampMs <= since)
+    .reduce((latest, { checkpoint }) => Math.max(latest, checkpoint - 1), 0);
+  const exact = older > 0 && links.checkpoint - older <= REACH;
+  const start = exact ? older : Math.max(0, links.checkpoint - DAY_CHECKPOINTS);
+  return { previous: { ...visitOf(links), checkpoint: String(start) }, since, exact };
+}
+
 /** A group number is only a display label. Preserve the prior member sets, even after exits. */
 export function parseVisit(raw: string | null): Visit | null {
   if (!raw || raw.length > 18_000) return null;
@@ -119,33 +144,41 @@ function remainingGaps(pages: readonly GroupActivity[]) {
   return [...new Set(gaps)];
 }
 
+/** Each event once. Two answers that disagree about one make the report inconsistent. `reached`: the read went past `since`. */
+function eventsSince(pages: readonly GroupActivity[], since: number) {
+  const events = new Map<string, GroupEvent>();
+  let consistent = true;
+  let reached = false;
+  for (const e of pages.flatMap(page => page.events)) {
+    if (Number(e.timestamp_ms) < since) {
+      reached = true;
+      continue;
+    }
+    const earlier = events.get(e.id);
+    if (earlier && !sameEvent(earlier, e)) consistent = false;
+    events.set(e.id, e);
+  }
+  return { events: [...events.values()], consistent, reached };
+}
+
 export type VisitReport = ReturnType<typeof reportVisit>;
 
-export function reportVisit(pages: readonly GroupActivity[], previous: Visit, target: Visit) {
-  const events = new Map<string, GroupEvent>();
-  const receipts = new Set<string>();
-  let consistent = checkWindows(pages, previous, target);
-  for (const page of pages) {
-    for (const e of page.events) {
-      const earlier = events.get(e.id);
-      if (earlier && !sameEvent(earlier, e)) consistent = false;
-      events.set(e.id, e);
-      receipts.add(e.digest);
-    }
-  }
+export function reportVisit(pages: readonly GroupActivity[], previous: Visit, target: Visit, since = 0) {
+  const read = eventsSince(pages, since);
+  const consistent = checkWindows(pages, previous, target) && read.consistent;
   const last = pages.at(-1);
   const gaps = remainingGaps(pages);
   const complete = consistent && gaps.length === 0 && last?.status === "covered" &&
     last.next === null && last.through_checkpoint === target.checkpoint && !last.gaps.includes("window_limit");
   const totals = { trade_buy: 0n, trade_sell: 0n, transfer_in: 0n, transfer_out: 0n, transfer_internal: 0n };
   const participants = new Map<GroupEvent["kind"], Set<string>>();
-  for (const event of events.values()) {
+  for (const event of read.events) {
     totals[event.kind] += BigInt(event.coin_atoms);
     const actors = participants.get(event.kind) ?? new Set<string>();
     if ("wallet" in event) actors.add(event.wallet);
     else actors.add(event.kind === "transfer_in" ? event.to : event.from);
     participants.set(event.kind, actors);
   }
-  const gross = [...events.values()].some(e => "settlement" in e && e.settlement === "gross");
-  return { gross, participants, events: [...events.values()].sort((a, b) => Number(b.timestamp_ms) - Number(a.timestamp_ms)), count: receipts.size, gaps, complete, consistent, totals };
+  const gross = read.events.some(e => "settlement" in e && e.settlement === "gross");
+  return { gross, participants, reached: read.reached, events: [...read.events].sort((a, b) => Number(b.timestamp_ms) - Number(a.timestamp_ms)), count: new Set(read.events.map(e => e.digest)).size, gaps, complete, consistent, totals };
 }

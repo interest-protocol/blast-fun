@@ -43,3 +43,43 @@ test("opening two presale maps shares one distribution read despite a missing li
   assert.equal(urls.filter(u => u.endsWith("/links")).length, 1);
   assert.match(host.textContent!, /Aggregator partner fee/);
 });
+
+test("a group stays open after a look at another tab while the distribution sample is still on its way", async t => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const fixture = JSON.parse(readFileSync(new URL(import.meta.resolve("@blast/core/modules/launchpad-contract/links.fixture.json")), "utf8"));
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  t.mock.method(globalThis, "fetch", (input: string) => {
+    if (String(input).endsWith("/links")) return Promise.resolve(Response.json(fixture));
+    if (String(input).endsWith("/distributions")) return new Promise(() => {});
+    return Promise.resolve(Response.json({}, { status: 503 }));
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    client.clear();
+  });
+  function Screen({ shown }: { shown: boolean }) {
+    const read = useCoinLinks(fixture.coin, null, shown, null, shown);
+    return <HoldersMapSwitch view="map" onView={() => {}} units={units} read={read}>List</HoldersMapSwitch>;
+  }
+  const show = (shown: boolean) => act(async () => root.render(withQueryClient(client, <Screen shown={shown} />)));
+  const diagram = () => host.querySelector('[aria-label="Wallet connections by layer"]');
+  await show(true);
+  await waitFor(() => Boolean(host.querySelector('[aria-label^="Group 1,"]')), "the map", 3000);
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label^="Group 1,"]')!.click());
+  const open = diagram();
+  assert.ok(open);
+  // Hidden for React too, so an open wallet stops reading payments and balances.
+  const hidden = () => Boolean(diagram()?.closest('[style*="display: none"]'));
+  assert.equal(hidden(), false);
+  await show(false);
+  assert.equal(hidden(), true);
+  await show(true);
+  assert.equal(hidden(), false);
+  assert.equal(diagram(), open);
+});
