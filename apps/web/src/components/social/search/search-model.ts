@@ -54,8 +54,8 @@ export function rememberRecent(storage: RecentStorage | null, recents: readonly 
  * A coin the Coins group lists (OA-41 R3-82): SUI, which the browser adds
  * as the gate does, or a launched sale's coin from `GET
  * /api/social/trades/coins`. `presaleId` is null for SUI.
- * `catalogOnly`: the coins read did not answer this coin and no pool of it is
- * tracked, so nothing more is read for it.
+ * `catalogOnly`: only the catalog answered this coin and its entry names no
+ * pool, so nothing more is read for it.
  */
 export type SearchCoinListing = Readonly<{ key: string; name: string; symbol: string; coinType: string; iconUrl: string | null; presaleId: string | null; launchId?: string; usdPrice: string | null; verifiedTeam?: boolean; postQuantum?: string; catalogOnly?: true }>;
 
@@ -106,7 +106,7 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
     key: walletCoinKey(coin.coinType), coinType: coin.coinType, symbol: coin.symbol, name: coin.name,
     iconUrl: coin.logoUrl, presaleId: null, usdPrice: null,
     ...communityMarks(coin.coinType),
-    ...(!indexedPoolCoin(coin.coinType) && { catalogOnly: true }),
+    ...(!("poolKey" in coin) && { catalogOnly: true }),
   }));
   return knownCoinsFirst([...sui, ...local, ...sales], term, (coin) => coin).slice(0, term ? SEARCH_COINS_LIMIT : SEARCH_COINS_SUGGESTED);
 }

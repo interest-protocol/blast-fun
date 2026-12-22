@@ -159,5 +159,6 @@ test("a Buy of USDC keeps its pair and amount across sign-in", async t => {
   await act(async () => root.unmount()); root = createRoot(container);
   await act(async () => root.render(render(true))); await settle();
   assert.equal(container.querySelector<HTMLInputElement>("[data-coin-focus]")?.value, "3.5");
+  assert.ok(container.querySelector('[aria-label="Change sell token (SUI)"]'), "it still pays with SUI");
   assert.ok(container.querySelector('[aria-label="Change receive token (USDC)"]'));
 });

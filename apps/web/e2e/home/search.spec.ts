@@ -299,8 +299,11 @@ test("desktop: Enter on a recent coin opens it, though Trending lands later and 
     });
   }
   try {
-    await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Search" }).click();
+    const search = page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Search" });
     const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
+    // Settings has no live socket to wait for, and a click before the page is hydrated is lost.
+    await search.click();
+    await panel.waitFor({ timeout: 3_000 }).catch(() => search.click());
     const lit = panel.locator('[role="option"][aria-selected="true"]').first();
     await lit.waitFor();
     assert.match(await lit.innerText(), /AUG/);

@@ -411,6 +411,9 @@ test("a launch whose ticker is the term leads SUI, as on Home", () => {
 });
 
 test("a coin only the catalog answers asks for no market", () => {
+  // hashiBTC trades in a pool of a major coin, which its catalog entry does not name.
+  assert.equal(listedCoins("hashibtc", []).length, 1);
+  assert.deepEqual(listedMarketBatches(listedCoins("hashibtc", [])), []);
   const catalog = listedCoins("hippo", []);
   assert.equal(catalog.length, 1);
   assert.deepEqual(listedMarketBatches(catalog), []);

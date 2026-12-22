@@ -70,7 +70,10 @@ export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs,
 
   // As a press on the row: the link navigates and the row is remembered.
   const openLit = () => document.getElementById(searchOptionId(listId, lit))?.click();
-  const openHeld = useEffectEvent(openLit);
+  const openHeld = useEffectEvent(() => {
+    // A failed coins read can leave only a copy of the coin asked for, so the trader picks from what is shown.
+    if (!coinsFailed) openLit();
+  });
   useEffect(() => {
     // A closed panel drops the held Enter: reopening later must not open a row on its own.
     if (!open) {
@@ -79,9 +82,8 @@ export function HomeSearch({ external, hotkey = "/", coins, coinsPending, nowMs,
     }
     if (!settled || !enterHeld.current) return;
     enterHeld.current = false;
-    // A failed coins read can leave only a copy of the coin asked for, so the trader picks from what is shown.
-    if (!coinsFailed) openHeld();
-  }, [settled, coinsFailed, open]);
+    openHeld();
+  }, [settled, open]);
 
   const openChange = (next: boolean) => {
     if (next && !open) {
