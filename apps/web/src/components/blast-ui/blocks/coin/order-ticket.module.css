@@ -35,6 +35,8 @@
   font-size: max(1rem, var(--amount-font-size));
   letter-spacing: inherit;
 }
+/* The line under a typed cap runs under its "$" too. */
+.cap:has(input:focus-visible) > :first-child { box-shadow: 0 1px 0 var(--muted); }
 .move { flex: none; margin-inline: var(--blast-space-2); font-size: .875rem; letter-spacing: normal; color: var(--muted); }
 .now > .move { margin: 0; font-size: inherit; }
 .move:empty { margin: 0; }
@@ -78,5 +80,6 @@
 @media (max-width: 760px), (pointer: coarse) {
   .ticket { gap: var(--blast-space-3); }
   .cap { min-block-size: 44px; }
+  .cap > :first-child { line-height: 44px; }
   [data-blast-ui] .cap.cap input { block-size: 44px; }
 }

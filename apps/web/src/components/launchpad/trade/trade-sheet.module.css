@@ -2,8 +2,8 @@
 .sheet > :first-child { padding-inline-end: 2.75rem; overflow-wrap: anywhere; }
 /* A long ticker in the title breaks inside itself instead of pushing the close button off the sheet (rule 25). */
 .sheet > :first-child > h2 { min-width: 0; overflow-wrap: anywhere; }
-/* Home and Coin both mount their dock in the final placement div. */
-.sheet > :last-child:has([data-trade-dock]) { margin-block-end: 0; }
+/* Home and Coin both mount their dock in the final placement div. Doubled, to win over the shared sheet's margin whichever file loads last. */
+.sheet.sheet > :last-child:has([data-trade-dock]) { margin-block-end: 0; }
 
 /*
  * On a phone the sheet keeps one height for Buy, Sell and every result, so switching sides never moves
