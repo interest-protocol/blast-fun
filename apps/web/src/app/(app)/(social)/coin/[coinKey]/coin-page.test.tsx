@@ -555,27 +555,6 @@ test("JustOneSui has a Cetus chart and is marked as a verified community", async
   assert.equal(marketDexName(dom), "Cetus");
 });
 
-test("WP2: the server reads keyed blast-infra; the browser's market slots are handed no blast-infra origin", async () => {
-  Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok" });
-  const element = (await CoinPage(params(COIN_FIXTURE.launchId))) as ReactElement<{ children: ReactElement[] }>;
-  const terminal = terminalOf<Record<string, ReactElement<Record<string, unknown>>>>(element);
-  // The header's indexed facts came from the keyed fixture (it refuses a request without the key).
-  const { CoinHeader } = await import("#web/components/launchpad/coin/CoinHeader.tsx");
-  const header = renderToStaticMarkup(<CoinHeader page={screenOf(element).props.page} />).replace(/<[^>]+>/g, " ");
-  assert.match(header, /Indexed holders\s+\d/, header.slice(0, 400));
-  for (const slot of ["chart", "holders", "activity"] as const) {
-    const props = JSON.stringify(terminal.props[slot].props, (_, value) => (typeof value === "bigint" ? String(value) : value));
-    assert.ok(!props.includes(fixture.origin), `${slot}: ${props.slice(0, 200)}`);
-    assert.ok(!props.includes(TEST_BLAST_INFRA_KEY), slot);
-  }
-  // Wallet cursors validate the same public deployment as the chart. The relay owns its origin and key.
-  const holders = terminal.props.holders.props;
-  assert.deepEqual(Object.keys(holders).sort(), ["holderNode", "initialActivity", "market", "page"]);
-  if (holders.holderNode) assert.deepEqual(Object.keys(holders.holderNode).sort(), ["baseUrl", "network"]);
-  assert.deepEqual(Object.keys(holders.market as object), ["expected"]);
-  assert.deepEqual(holders.market, terminal.props.chart.props.market);
-});
-
 test("a blast-infra outage keeps a known launch's page instead of a 404", async () => {
   Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok" });
   assert.equal(await pageStatus(COIN_FIXTURE.launchId), null);

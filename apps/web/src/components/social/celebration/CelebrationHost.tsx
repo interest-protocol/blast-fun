@@ -7,7 +7,7 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 
 import { happeningStore } from "../happening/happening-store";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
-import { fundedSince, pageCelebrates, rememberCelebrated, presaleNotice } from "./celebration-model";
+import { fundedSince, rememberCelebrated, presaleNotice } from "./celebration-model";
 
 function storage(): Storage | null {
   try {
@@ -32,7 +32,7 @@ export function CelebrationHost() {
     const completed = fundedSince(previous, next);
     if (completed.length === 0) return;
     latest.current.refresh();
-    if (!latest.current.celebrate || !pageCelebrates()) return;
+    if (!latest.current.celebrate) return;
     const presales = completed.filter(({ presale }) => {
       const key = `${presale.presale_id}:${presale.lifecycle}`;
       if (seen.current.has(key)) return false;

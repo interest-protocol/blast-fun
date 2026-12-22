@@ -22,7 +22,6 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import type { AsOf, FeedItem } from "@blast/core/web/contracts/items.ts";
 
-import { blastModeCovering, onUncover } from "./blast-mode/live/mode-cover";
 import { DELAY_DETAIL, delayLead, isFeedDelayed } from "./feed-format";
 import { feedItems, feedQuery, latestAsOf, type FeedPages } from "./feed-query";
 import styles from "./FeedList.module.css";
@@ -208,16 +207,10 @@ export function FeedList({
     });
   }, [client, endpoint, clock]);
 
-  // Relative times move on every 30 s; not while Blast mode covers the page, and at once when it leaves (R3-60).
+  // Relative times move on every 30 s.
   useEffect(() => {
-    const tick = window.setInterval(() => {
-      if (!blastModeCovering()) setNow(clock());
-    }, TICK_MS);
-    const off = onUncover(() => setNow(clock()));
-    return () => {
-      window.clearInterval(tick);
-      off();
-    };
+    const tick = window.setInterval(() => setNow(clock()), TICK_MS);
+    return () => window.clearInterval(tick);
   }, [clock]);
 
   // Load the next page as the end of the list comes near. (A list that goes away stops the page it is reading: the query's signal.)

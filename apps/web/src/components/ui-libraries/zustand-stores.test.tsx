@@ -12,7 +12,6 @@ import {
   subscribeSoundEnabled,
   useSoundEnabled,
 } from "#web/components/blast-feel/feel-sound-pref.ts";
-import { blastModeCovering, coverPage, onUncover } from "#web/components/social/blast-mode/live/mode-cover.ts";
 import { COIN_PINS_KEY, resetCoinPinsCache, toggleCoinPin, useCoinPins } from "#web/components/social/coins/coin-pins.ts";
 import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
 
@@ -132,17 +131,4 @@ test("commit clock: 0 on the server and while hydrating", () => {
     return <i>{useCommitClock()}</i>;
   }
   assert.equal(renderToString(<Clock />), "<i>0</i>");
-});
-
-test("the page cover: readers hear one uncover, once the last cover lifts", () => {
-  let uncovered = 0;
-  const stop = onUncover(() => void (uncovered += 1));
-  const a = coverPage();
-  const b = coverPage();
-  a();
-  assert.equal(blastModeCovering(), true);
-  assert.equal(uncovered, 0);
-  b();
-  assert.equal(uncovered, 1);
-  stop();
 });

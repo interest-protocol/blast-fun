@@ -111,9 +111,9 @@ test("OA-31: only real controls press — rows reused on a div (a pending sale) 
   }
 });
 
-test("#614: Blast mode modules leave a shared Button's press to the shared control", () => {
+test("#614: the tab bar leaves a shared Button's press to the shared control", () => {
   // These classes sit on Button, IconButton or DisclosureButton; Controls.module.css owns their press (.97, a .7 dip under reduced motion).
-  const shared = { "social/blast-mode/workspace/PanelDock.module.css": [".chip:active", ".layoutTrigger:active"], "social/blast-mode/workspace/TrackedPanels.module.css": [".iconButton:active", ".savedTrigger:active"], "social/blast-mode/workspace/panels/PanelChrome.module.css": [".tab:active"] } as const;
+  const shared = { "social/blast-mode/workspace/panels/PanelChrome.module.css": [".tab:active"] } as const;
   for (const [name, selectors] of Object.entries(shared)) {
     const rules = sheets.find((sheet) => sheet.name === name)!.rules;
     for (const selector of selectors) {

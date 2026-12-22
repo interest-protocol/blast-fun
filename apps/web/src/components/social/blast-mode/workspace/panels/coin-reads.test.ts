@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
-import { coinFacts } from "./coin-facts";
-import { tradeRequest, amountInAtoms } from "./trade-model";
 import { fixtureMarket } from "../../../../../../test/fixtures/presale-pages/market-fixtures.ts";
-import { fixtureWallet } from "../../../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import { loadPrice } from "#web/components/social/prices/price-client.ts";
 import { candleFixtureBody } from "../../../../../../../../packages/core/test/fixtures/modules/launchpad-coin/chart-fixtures.ts";
 import { CURVE_POOL_KEY, VENUE_POOL_KEY, wireProvenance } from "../../../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
@@ -229,21 +226,6 @@ test("existing discovery recovers a failed coin-picker read and sale holder cove
   } finally {
     globalThis.fetch = original;
   }
-});
-
-
-test("timestamp-less catalog metadata cannot authorize typed Sell but exact Max remains available", async () => {
- const original=globalThis.fetch;
- globalThis.fetch=async()=>Response.json({coins:[catalogCoin("2.5")],next_cursor:null});
- try {
-  const record=await createCoinReads().coin(asset,new AbortController().signal);
-  assert.ok(record);assert.equal(record.price_as_of_ms,null);
-  const base=fixtureWallet();
-  const wallet={...base,as_of_ms:Date.now(),coins:[{...base.coins![0]!,coin_type:asset.coin_type,decimals:9,atoms:"2000000000",usd_price:null}]};
-  const facts=coinFacts(asset.coin_type,record,wallet,true);
-  assert.equal(tradeRequest({side:"sell",typed:"5",mode:"typed"},facts),null);
-  assert.equal(amountInAtoms({side:"sell",typed:"5",mode:"all"},facts),2_000000000n);
- } finally {globalThis.fetch=original;}
 });
 
 test("project links require the selected network, sale and canonical token identity", async () => {

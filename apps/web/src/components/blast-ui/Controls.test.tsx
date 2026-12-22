@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom, testEvent, setInputValue } from "../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, testEvent } from "../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
 const { act, createRef } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ButtonBase } = await import("./ButtonBase");
 const { Button, IconButton } = await import("./Button");
-const { Checkbox } = await import("./Checkbox");
 const { FieldGroup, TextField } = await import("./TextField");
 
 test("buttons keep native refs, handlers and safe form defaults; disabled and busy prevent duplicate activation", async t => {
@@ -39,23 +38,6 @@ test("buttons keep native refs, handlers and safe form defaults; disabled and bu
   await act(async () => ref.current!.click());
   assert.equal(clicks, 1); assert.equal(captures, 1);
   await render(); await act(async () => ref.current!.click()); assert.equal(clicks, 2);
-});
-
-test("checkbox labels toggle the native input and fields retain exact drafts and validation associations", async t => {
-  const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);
-  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
-  const input = createRef<HTMLInputElement>(), checkbox = createRef<HTMLInputElement>(); let checked = false, draft = "";
-  await act(async () => root.render(<>
-    <label><Checkbox ref={checkbox} onChange={event => { checked = event.currentTarget.checked; }} />Show trades</label>
-    <FieldGroup><span aria-hidden="true">$</span><TextField ref={input} aria-label="Amount" aria-describedby="amount-help" aria-invalid="true" inputMode="decimal" defaultValue="0.000000000000000001" onInput={event => { draft = event.currentTarget.value; }} /><Button size="xs">Max</Button></FieldGroup>
-    <p id="amount-help">Review the amount</p><IconButton aria-label="Close">×</IconButton>
-  </>));
-  await act(async () => container.querySelector("label")!.click()); assert.equal(checked, true); assert.equal(checkbox.current!.checked, true);
-  assert.equal(input.current!.value, "0.000000000000000001");
-  setInputValue(input.current!, "00012.340000"); await act(async () => input.current!.dispatchEvent(testEvent("input")));
-  assert.equal(draft, "00012.340000"); assert.equal(input.current!.getAttribute("aria-describedby"), "amount-help");
-  assert.equal(input.current!.getAttribute("aria-invalid"), "true");
-  assert.equal(container.querySelector('[aria-label="Close"]')?.tagName, "BUTTON");
 });
 
 test("shared disclosures own their chevron and keep refs, expansion and labelled or icon-only semantics", async t => {

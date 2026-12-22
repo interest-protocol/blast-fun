@@ -1,3 +1,4 @@
+import { isValidStructTag, normalizeStructTag } from "@mysten/sui/utils";
 import type { QueryClient } from "@tanstack/react-query";
 
 import { quoteValueUsd } from "@blast/core/modules/launchpad-contract/market-cap-usd.ts";
@@ -6,11 +7,15 @@ import { readV1 } from "@blast/core/modules/launchpad-contract/v1.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { canonicalCoinType } from "../coin-row-model";
 import type { CoinAsset, CoinRecord } from "./coin-reads";
 import { coinSummaryQuery, marketReads } from "./coin-summary";
 
 const CURVE_POOL = "blast_curve:";
+
+/** The full form of a coin type, or null for text that is not one. */
+function canonicalCoinType(coinType: string): string | null {
+  return isValidStructTag(coinType) ? normalizeStructTag(coinType) : null;
+}
 
 /**
  * The launch whose bonding curve is the coin's current pool (`blast_curve:<launch id>`),

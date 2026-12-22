@@ -3,7 +3,6 @@ import test from "node:test";
 import { coinMarketHistory, estimateUsdPrice, tradeQuote } from "./coin-market-history";
 import { parseCoinCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { candleFixtureBody } from "../../../../../../../../packages/core/test/fixtures/modules/launchpad-coin/chart-fixtures.ts";
-import { chartVisual } from "./chart-visual";
 
 const asset = {
   chain: "sui",
@@ -99,36 +98,6 @@ test("production candle reader stays same-origin, binds the network, propagates 
   } finally {
     globalThis.fetch = original;
   }
-});
-
-test("candle geometry includes wicks beyond closes while same-bucket pool observations retain exact volume", () => {
-  const visual = chartVisual(
-    [
-      {
-        at: 0,
-        value: "1.00000000000000000002",
-        source: "curve",
-        candle: { open: "1", low: "0.5", high: "3" },
-        volume: "2.000000000000000001",
-      },
-      {
-        at: 0,
-        value: "2",
-        source: "venue",
-        candle: { open: "1.00000000000000000002", low: "0.75", high: "4" },
-        volume: "7",
-      },
-    ],
-    60_000,
-  )!;
-  assert.equal(visual.ticks[0]!.value, "4");
-  assert.equal(visual.ticks.at(-1)!.value, "0.5");
-  assert.deepEqual(
-    visual.segments.map((segment) => segment[0]!.volume),
-    ["2.000000000000000001", "7"],
-  );
-  assert.equal(visual.coordinate("4"), 282);
-  assert.equal(visual.coordinate("0.5"), 18);
 });
 
 test("the streamed USD price is the catalog's: mark × 10^(meme − quote decimals) × Pyth price × 10^expo, every digit kept", () => {

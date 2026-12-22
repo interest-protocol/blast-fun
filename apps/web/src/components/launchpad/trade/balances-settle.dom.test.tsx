@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
 import { createTradeFixtureChain, TRADE_LAUNCH_ID } from "../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
-import { CETUS_LAUNCH_ID, CETUS_MIGRATION_DIGEST, CETUS_POOL_ID, createVenueFixtureChain, VENUE_FIXTURE_MANIFEST } from "../../../../test/fixtures/launchpad/trade/venue-fixtures.ts";
 
 // A signed-in wallet whose signer is not there: neither provider may wait on a balance it will never read.
 const walletUrl = `data:text/javascript,${encodeURIComponent("export const useCoinTradeWallet = () => ({ signedIn: true, pending: false, identity: 'wallet-1', address: null, network: 'testnet', problem: null, retry() {} });")}`;
@@ -18,16 +17,10 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { LaunchpadSignerProvider } = await import("../transaction/LaunchpadSignerProvider");
 const { CurveTradeProvider, useCurveTrade } = await import("./CurveTradeProvider");
-const { VenueTradeProvider, useVenueTrade } = await import("./VenueTradeProvider");
 
 function Probe() {
   const session = useCurveTrade();
   return <output data-read={session.curve.status} data-pending={String(session.balancesPending)} />;
-}
-
-function VenueProbe() {
-  const session = useVenueTrade();
-  return <output data-read={session.route.status} data-pending={String(session.balancesPending)} />;
 }
 
 /** Mounts `tree` and waits until its first read has answered and its balances no longer say pending. */
@@ -55,15 +48,5 @@ test("with no signer to read from, the curve's balances settle as unknown instea
       <Probe />
     </CurveTradeProvider>,
     "the curve read answers and no wallet skeleton waits on a balance read that never runs",
-  );
-});
-
-test("with no signer to read from, the venue's balances settle as unknown instead of pending forever", async () => {
-  const fixture = createVenueFixtureChain();
-  await settles(
-    <VenueTradeProvider chain={{ client: fixture.client, manifest: VENUE_FIXTURE_MANIFEST, mode: "non-production" }} locator={{ launchId: CETUS_LAUNCH_ID, migrationDigest: CETUS_MIGRATION_DIGEST, poolKey: `cetus:${CETUS_POOL_ID}` }}>
-      <VenueProbe />
-    </VenueTradeProvider>,
-    "the route read answers and no wallet skeleton waits on a balance read that never runs",
   );
 });
