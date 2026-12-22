@@ -175,13 +175,13 @@ test("a save on its way outlives a preview, and a refused one comes back with it
     telegram()!.dispatchEvent(testEvent("input", { bubbles: true }));
   });
   await press("Save");
+  assert.equal(document.activeElement?.textContent, "Edit", "the pressed button is gone, so focus lands on Edit");
   // Looking again while it is out, and closing, keeps the draft too.
   await press("Edit");
   assert.equal(telegram()?.value, "kai_moreno");
   await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] [aria-label="Close"]')!.click());
   await act(async () => motion.finishAll());
   assert.ok(container.querySelector('a[href="https://t.me/kai_moreno"]'), "the page shows the link at once");
-  assert.equal(document.activeElement?.textContent, "Edit", "the pressed button is gone, so focus lands on Edit");
 
   await press("Preview");
   assert.equal(signal?.aborted, false);
