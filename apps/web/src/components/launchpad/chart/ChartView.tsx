@@ -42,7 +42,7 @@ import { mediaStore, stackedCoinTicket } from "#web/components/ui-libraries/brow
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { ChartUnitChoice } from "./chart-market-cap";
 import { saveChartPreference, useChartPreference, type ShownPreference } from "./chart-preferences";
-import { AllTimeHigh } from "./use-all-time-high.ts";
+import { AllTimeHigh, useRaiseDollarHigh } from "./use-all-time-high.ts";
 import { DEFAULT_MIN_TRADE, MinTrade, parseMinTrade, type MinTradeChoice, type MinTradeSize } from "#web/components/charts/kline/marker-filter.ts";
 import { entryPrice, GraduationLevel, graduationNote, KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, KeyLevels, type KeyLevelId } from "#web/components/charts/kline/key-levels.ts";
 import { useHolderPosition } from "#web/components/social/bonding/HolderLine.tsx";
@@ -615,7 +615,8 @@ function chartWalletTrades(activity: ReturnType<typeof useWalletTrades>, deploye
 function figureLabel(source: ChartViewSource, controls: ChartControls, geometry: NonNullable<ReturnType<typeof chartExtents>>, { compact, quoteUsd, marketCap, graduation, migrationAt }: Readonly<{ compact: boolean; quoteUsd?: string | null; marketCap: boolean; graduation: string; migrationAt?: number }>): string {
   const plotted = marketCap ? "market cap in USD" : `price in ${exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol}`;
   const metric = !compact ? plotted : `${plotted} and volume in ${source.quoteSymbol}`;
-  const basis = marketCap ? ` Each price times today's supply in circulation, at today's ${source.quoteSymbol} price in USD.` : "";
+  const rate = compact ? `the ${source.quoteSymbol} price in USD of its time` : `today's ${source.quoteSymbol} price in USD`;
+  const basis = marketCap ? ` Each price times today's supply in circulation, at ${rate}.` : "";
   const markerVisible = migrationAt !== undefined && migrationAt >= geometry.start && migrationAt <= geometry.end;
   const event = markerVisible ? ` ${graduation} on ${clock(migrationAt)}.` : "";
   return `${source.symbol} ${metric}.${basis} ${RANGE_WORDS[controls.range]}, ${controls.interval} intervals.${event}`;
@@ -727,7 +728,10 @@ function useMinTradeChoice(): MinTradeChoice {
 /** The reference lines with data on this coin, each with its switch, and the ones switched on for the chart. */
 function useKeyLevels(view: ChartViewControls) {
   const coin = useContext(ChartCoin);
-  const ath = useContext(AllTimeHigh);
+  const allTimeHigh = useContext(AllTimeHigh);
+  const ath = allTimeHigh?.price ?? null;
+  const athUsd = allTimeHigh?.usd ?? null;
+  useRaiseDollarHigh(coin, view.drawn);
   // Strings, not the context's object, so a page render that leaves them unchanged redraws no line.
   const graduationLevel = useContext(GraduationLevel);
   const graduation = graduationLevel?.price ?? null;
@@ -742,10 +746,10 @@ function useKeyLevels(view: ChartViewControls) {
     .map(id => ({ id, label: KEY_LEVEL_LABELS[id], hint: KEY_LEVEL_HINTS[id], ...switches[id] }));
   const [athOn, graduationOn, entryOn] = [switches.ath.on, switches.graduation.on, switches.entry.on];
   const shown = useMemo(() => [
-    athOn && ath !== null && { id: "ath" as const, price: ath },
+    athOn && ath !== null && { id: "ath" as const, price: ath, usd: athUsd },
     graduationOn && graduation !== null && { id: "graduation" as const, price: graduation, note: graduationNote(graduationTarget) },
     entryOn && entry !== null && { id: "entry" as const, price: entry },
-  ].filter(level => level !== false), [ath, graduation, graduationTarget, entry, athOn, graduationOn, entryOn]);
+  ].filter(level => level !== false), [ath, athUsd, graduation, graduationTarget, entry, athOn, graduationOn, entryOn]);
   return { lines, shown, switches };
 }
 

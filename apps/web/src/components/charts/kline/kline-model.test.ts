@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { barReader, barChanges, barFit, chartBarFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { barChanges, barFit, chartBarFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { barReader } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000; // a 5-minute boundary
@@ -85,11 +86,11 @@ test("a newer tail updates in place; changed history resets", () => {
 
 test("a trade extends its open bar or opens the next one at the previous close", () => {
   const bars = [bar(T0, 1, 2, 1, 2, 10)];
-  assert.deepEqual(foldTrade(bars, "1m", T0 + 30_000, 2.5, 4), bar(T0, 1, 2.5, 1, 2.5, 14));
-  assert.deepEqual(foldTrade(bars, "1m", T0 + MINUTE + 1, 1.5, 3), bar(T0 + MINUTE, 2, 2, 1.5, 1.5, 3));
-  assert.deepEqual(foldTrade(bars, "1s", T0 + 1_500, 3, 1), bar(T0 + 1_000, 2, 3, 2, 3, 1));
-  assert.equal(foldTrade(bars, "1m", T0 - 1, 9, 1), null, "history already holds it");
-  assert.equal(foldTrade(bars, "1m", T0 + 1, 0, 1), null);
+  assert.deepEqual(foldTrade(bars, "1m", { timestampMs: T0 + 30_000, price: 2.5, volume: 4 }), bar(T0, 1, 2.5, 1, 2.5, 14));
+  assert.deepEqual(foldTrade(bars, "1m", { timestampMs: T0 + MINUTE + 1, price: 1.5, volume: 3 }), bar(T0 + MINUTE, 2, 2, 1.5, 1.5, 3));
+  assert.deepEqual(foldTrade(bars, "1s", { timestampMs: T0 + 1_500, price: 3, volume: 1 }), bar(T0 + 1_000, 2, 3, 2, 3, 1));
+  assert.equal(foldTrade(bars, "1m", { timestampMs: T0 - 1, price: 9, volume: 1 }), null, "history already holds it");
+  assert.equal(foldTrade(bars, "1m", { timestampMs: T0 + 1, price: 0, volume: 1 }), null);
 });
 
 test("every trade history has not caught up with stays on the open bars, in time order", () => {
@@ -273,15 +274,15 @@ test("a rapid reversal updates just the active candle and never leaks conversion
     [T0, "1", "1", "1", "1", 1_000_000_000n],
     [T0 + MINUTE, "1", "1.04", "1", "1.04", 500_000_000n],
   ]);
-  const convert = barReader(9, 9, "10000", "1m");
+  const convert = barReader(9, 9, "1m");
   const before = convert([page]);
   const reversed = { ...page, page: { ...page.page, candles: [page.page.candles[0]!,
     { ...page.page.candles[1]!, low: "0.98", close: "0.98", volumeQuote: 1_000_000_000n }] } };
   const after = convert([reversed]);
   assert.equal(after[0], before[0]);
-  assert.deepEqual(after[1], bar(T0 + MINUTE, 10000, 10400, 9800, 9800, 1));
+  assert.deepEqual(after[1], bar(T0 + MINUTE, 1, 1.04, .98, .98, 1));
   assert.deepEqual(barChanges(before, after), { kind: "update", bars: [after[1]], kept: after });
-  assert.equal(barReader(9, 9, "9000", "1m")([reversed])[0]!.close, 9000);
+  assert.equal(klineBars([reversed], 9, 9, "9000", "1m")[0]!.close, 9000);
 });
 
 test("graduation keeps the time axis legible on a phone", () => {

@@ -1,9 +1,7 @@
 import { createContext } from "react";
-import { divideExact, exactAtoms, exactText } from "@blast/core/lib/exact-amount.ts";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
-import { compactFigure, readableUsd } from "#web/lib/market-format.ts";
+import { compactFigure, numberDecimal, readableUsd } from "#web/lib/market-format.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
-import { poolPrices } from "../candle-data.ts";
 import { clearsMinimum, hiddenKey, type MinTradeSize } from "./marker-filter.ts";
 import type { TradeLevel } from "./trade-levels.ts";
 
@@ -14,35 +12,31 @@ export type MarkerUnits = Readonly<{
   memeDecimals: number | null;
   /** USD per quote coin, for a trade's dollar size. */
   tradeUsd: string | null;
-  /** USD per quote coin times the coins in circulation: a price times it is the market cap, the chart's own scale. */
-  capRate: string | null;
+  /** The coins in circulation: a dollar price times it is the market cap, the chart's own scale. */
+  circulating: number | null;
 }>;
 
-export const NO_UNITS: MarkerUnits = { quoteSymbol: "", quoteDecimals: null, memeDecimals: null, tradeUsd: null, capRate: null };
+export const NO_UNITS: MarkerUnits = { quoteSymbol: "", quoteDecimals: null, memeDecimals: null, tradeUsd: null, circulating: null };
 export const MarkerUnitsContext = createContext<MarkerUnits>(NO_UNITS);
 
 /** One fill as a card prints it: its dollar size, its size in the quote coin, and the market cap it traded at. */
 export type TradeFigures = Readonly<{ usd: number | null; quote: string | null; cap: string | null }>;
 
 /**
- * A fill's figures from its atoms. The cap is the fill's own price (quote over coin atoms) times today's supply in
- * circulation, the scale the chart's market-cap axis uses, so the card and the marker's height agree. Any figure the
- * inputs cannot give is null and the card says so; nothing is estimated.
+ * A fill's figures from its atoms. `usd` is its dollar size as it traded; without one the quote coin's price now stands
+ * in. The cap is those dollars per coin times today's supply in circulation, the scale the chart's market-cap axis uses,
+ * so the card and the marker's height agree. Any figure the inputs cannot give is null and the card says so.
  */
 export function tradeFigures(quote: bigint | null | undefined, meme: bigint | null | undefined, usd: number | null | undefined, units: MarkerUnits): TradeFigures {
-  const { quoteDecimals, memeDecimals, tradeUsd, capRate, quoteSymbol } = units;
+  const { quoteDecimals, memeDecimals, tradeUsd, circulating, quoteSymbol } = units;
   const amount = quote != null && quote > 0n && quoteDecimals !== null ? compactFigure(quote.toString(), quoteDecimals) : null;
   let dollars = usd ?? null;
   if (dollars === null && quote != null && quoteDecimals !== null && tradeUsd) {
     const value = Number(shiftDecimal(quote.toString(), -quoteDecimals)) * Number(tradeUsd);
     dollars = Number.isFinite(value) ? value : null;
   }
-  let cap: string | null = null;
-  if (quote != null && meme != null && meme > 0n && quote > 0n && memeDecimals !== null && quoteDecimals !== null && capRate) {
-    const ratio = divideExact(exactAtoms(quote, 0)!, exactAtoms(meme, 0)!, 30);
-    const prices = poolPrices(memeDecimals, quoteDecimals, capRate);
-    if (ratio && prices.usd) cap = readableUsd(prices.price(exactText(ratio)));
-  }
+  const cap = dollars && meme && memeDecimals !== null && circulating
+    ? readableUsd(numberDecimal(dollars / Number(shiftDecimal(meme.toString(), -memeDecimals)) * circulating)) : null;
   return { usd: dollars, quote: amount ? `${amount} ${quoteSymbol}`.trim() : null, cap };
 }
 
@@ -81,7 +75,7 @@ export function sizedLevels(levels: readonly TradeLevel[], min: MinTradeSize, un
   const shown = levels.map(level => !level.marks?.length ? level : {
     ...level,
     marks: level.marks.flatMap((mark): Mark[] => {
-      const detail = tradeFigures(mark.quote, mark.meme, null, units);
+      const detail = tradeFigures(mark.quote, mark.meme, mark.usd, units);
       if (clearsMinimum({ usd: detail.usd, side: level.side }, min)) return [{ ...mark, detail }];
       hidden.push(hiddenKey(mark.timestampMs, level.side, mark.quote));
       return [];

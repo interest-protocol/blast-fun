@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
-import { useSharedAllTimeHigh } from "./use-all-time-high.ts";
+import type { ChartSnapshot } from "./chart-client";
+import type { DrawnSeries } from "./chart-geometry.ts";
+import { lifetimeHigh, useRaiseDollarHigh, useSharedAllTimeHigh } from "./use-all-time-high.ts";
 
 function Shown() {
   const high = useSharedAllTimeHigh("0x1::a::A");
@@ -17,6 +20,47 @@ test("the header waits for the chart's high, and gives up its place when that re
   assert.equal(shown(client), "waiting");
   await client.fetchQuery({ queryKey: key, queryFn: () => Promise.reject(new Error("down")) }).catch(() => null);
   assert.equal(shown(client), "none");
-  client.setQueryData(key, "0.5");
+  client.setQueryData(key, { price: "0.5", usd: null });
   assert.equal(shown(client), "0.5");
+});
+
+const DAY = 86_400_000;
+const candle = (day: number, high: string, volumeUsd: string | null) =>
+  ({ bucketStart: day * DAY, open: high, high, low: high, close: high, volumeQuote: 1_000n, volumeUsd, trades: 1 });
+const pool = (source: string, candles: ReturnType<typeof candle>[]) => [`${source}:0x1`, { section: { state: "available" }, page: { source, interval: "1d", candles } }];
+const high = (...pools: ReturnType<typeof pool>[]) => lifetimeHigh({ pools: pools as unknown as ChartSnapshot["pools"] }, 4 * DAY);
+
+test("the dollar high is the best day in dollars, which can differ from the best day in the quote coin", () => {
+  assert.deepEqual(high(pool("curve", [candle(1, "3", "1"), candle(2, "2", "4"), candle(3, "1", "4")])), { price: "3", usd: .008 });
+  assert.deepEqual(high(pool("curve", [candle(1, "3", null)])), { price: "3", usd: null });
+  assert.deepEqual(high(pool("curve", [candle(1, "10", "1")]), pool("venue", [candle(1, "10", "3")])), { price: "10", usd: .02 }, "the migration day is one bar, as on the chart");
+  assert.equal(high(), null);
+});
+
+test("a new dollar high in the chart's candles stays after its candle leaves the range", async () => {
+  const { window } = new JSDOM("<!doctype html><div id=root></div>");
+  Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true });
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const client = new QueryClient();
+  client.setQueryData(key, { price: "10", usd: .01 });
+  function Chart({ drawn }: Readonly<{ drawn: readonly DrawnSeries[] }>) {
+    useRaiseDollarHigh("0x1::a::A", drawn);
+    return null;
+  }
+  const root = createRoot(window.document.getElementById("root")!);
+  const after = (...candles: ReturnType<typeof candle>[]) => draw("1m", undefined, candles);
+  const draw = async (interval: string, carriedClose: DrawnSeries["carriedClose"], candles: ReturnType<typeof candle>[]) => {
+    const drawn = [{ source: "venue", carriedClose, page: { source: "venue", interval, candles } }] as unknown as DrawnSeries[];
+    await act(async () => root.render(<QueryClientProvider client={client}><Chart drawn={drawn} /></QueryClientProvider>));
+    return client.getQueryData(key);
+  };
+  assert.deepEqual(await after(candle(1, "9", "1")), { price: "10", usd: .01 }, "nothing higher");
+  assert.deepEqual(await after(candle(1, "9", "1"), candle(2, "8", "2")), { price: "10", usd: .016 }, "a dollar high under the high in the quote coin");
+  assert.deepEqual(await after(candle(3, "7", "1")), { price: "10", usd: .016 }, "its candle left the range");
+  assert.deepEqual(await after(candle(4, "20", null)), { price: "10", usd: .016 }, "no dollar price in the range");
+  const fell = { ...candle(5, "9", "3"), low: "6", close: "6" };
+  assert.deepEqual(await draw("1s", { timestampMs: fell.bucketStart, price: "9" }, [fell]), { price: "10", usd: 6 * .003 }, "Live opened at a close carried in from before");
+  assert.deepEqual(await draw("1s", undefined, [fell]), { price: "10", usd: 9 * .003 }, "Live's whole tape opens at a trade");
+  await act(async () => root.unmount());
 });
