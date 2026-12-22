@@ -13,3 +13,10 @@
 }
 .head { display: flex; align-items: center; gap: .5rem; margin-block-end: .5rem; }
 .head > :first-child { flex-grow: 1; overflow-wrap: anywhere; }
+
+/* The board styles its menu for desktop only. On a phone the same menu hangs from its trigger's
+   right edge, with rows a finger can hit. A menu's own class still wins. */
+@media (max-width: 760px) {
+  .menu.menu { position: absolute; inset-block-start: calc(100% + .5rem); inset-inline-end: 0; display: flex; flex-direction: column; inline-size: min(16rem, 82vw); padding: .25rem; border-radius: var(--rd-l); }
+  .menu [role="menuitem"] { min-block-size: 2.75rem; }
+}

@@ -1495,6 +1495,27 @@ The whole view: headline, map and groups.
 | `holders-map-loading` | Holders tab on Map while reading | both |
 | `holders-map-uncovered` | Holders tab on Map for a coin the engine does not cover | both |
 
+### MapRing
+
+[blocks/coin/MapRing.tsx](blocks/coin/MapRing.tsx) · examples [blocks/coin/MapRing.example.tsx](blocks/coin/MapRing.example.tsx) · `/dev/ui#blocks/coin/MapRing`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `map-ring-sold` | Map rings: nothing sold, a third sold, all sold, unknown | both |
+| `map-ring-marks` | Map ring marks beside a group's name, and the key | both |
+
+### MapTools
+
+[blocks/coin/MapTools.tsx](blocks/coin/MapTools.tsx) · examples [blocks/coin/MapTools.example.tsx](blocks/coin/MapTools.example.tsx) · `/dev/ui#blocks/coin/MapTools`
+
+Find a wallet, filter the payments, share or export: one row above the map and above an open trail.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `map-tools` | Map tools: find a wallet, filter, share | both |
+| `map-tools-wallet` | Map tools with one wallet open: payments in or out | both |
+| `map-filter-note` | What a filter hides, with Reset | both |
+
 ### OrderTicket
 
 [blocks/coin/OrderTicket.tsx](blocks/coin/OrderTicket.tsx) · examples [blocks/coin/OrderTicket.example.tsx](blocks/coin/OrderTicket.example.tsx) · `/dev/ui#blocks/coin/OrderTicket`
@@ -1614,6 +1635,18 @@ A share of the supply as a bar: the Checks panel's Top 10 under its figure.
 | `supply-bar-risky` | Top 10 bar: risky (65%) | both |
 | `supply-bar-sliver` | Top 10 bar: a share under 1% still shows | both |
 | `supply-bar-wider` | Top 10 bar with Top 25 past it (15%, 28%) | both |
+
+### SupplySplit
+
+[blocks/coin/SupplySplit.tsx](blocks/coin/SupplySplit.tsx) · examples [blocks/coin/SupplySplit.example.tsx](blocks/coin/SupplySplit.example.tsx) · `/dev/ui#blocks/coin/SupplySplit`
+
+The whole supply on one line: who holds which part of it, in the map's own colours.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `supply-split-groups` | Supply: five groups, services, other top holders and the rest | both |
+| `supply-split-sliver` | Supply: a group too small to measure still shows | both |
+| `supply-key` | Supply key: all groups together, and services | both |
 
 ### ThesisActions
 

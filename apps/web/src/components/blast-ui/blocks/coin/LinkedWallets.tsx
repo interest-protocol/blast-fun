@@ -2,6 +2,7 @@
 
 import { Activity, useState, type ReactNode, type Ref, type RefObject } from "react";
 import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
+import { NO_VALUE } from "@blast/core/web/format.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ChevronIcon } from "#web/components/blast-ui/Icons.tsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
@@ -15,8 +16,12 @@ import { DistributionMap } from "./DistributionMap.tsx";
 import sourceStyles from "./DistributionMap.module.css";
 import { share } from "./distribution-model.ts";
 import { LinkedHolders } from "./LinkedHolders.tsx";
-import { bundleAnswered, linkedDetail, linkedFigure, linkedState, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
+import { bundleAnswered, bundleShown, linkedDetail, linkedFigure, linkedState, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
+import type { MapView } from "./map-view.ts";
+import { SupplySplit, type SupplyPart } from "./SupplySplit.tsx";
 import styles from "./LinkedHolders.module.css";
+
+const NO_PARTS: readonly SupplyPart[] = [];
 
 const ZERO = 0n;
 
@@ -26,15 +31,21 @@ const ZERO = 0n;
  * switch. Each takes the screen's links read (`LinksRead`); none fetches.
  */
 
-function LinksBody({ read, units }: Readonly<{ read: LinksRead; units: LinkedUnits }>) {
+type BodyProps = Readonly<{
+  read: LinksRead; units: LinkedUnits;
+  /** What a shared link opens first. */
+  initial?: MapView;
+  /** What the reader opened or filtered, for a page that keeps it in its address. */
+  onShown?: (view: MapView) => void;
+}>;
+
+function LinksBody({ read, units, initial, onShown }: BodyProps) {
   const sources = read.distributions;
-  if (!sources || (read.links?.balanceHistory === "snapshot" && !sources.snapshot && !sources.failed)) return <Ownership read={read} units={units} />;
-  return <MapViews key={sources.coin} sources={sources} read={read} units={units} />;
+  if (!sources) return <Ownership read={read} units={units} initial={initial} onShown={onShown} />;
+  return <MapViews key={sources.coin} sources={sources} read={read} units={units} initial={initial} onShown={onShown} />;
 }
 
-type MapProps = Readonly<{
-  read: LinksRead; units: LinkedUnits; sources: NonNullable<LinksRead["distributions"]>;
-}>;
+type MapProps = BodyProps & Readonly<{ sources: NonNullable<LinksRead["distributions"]> }>;
 
 function DistributionBody({ read, units, sources }: MapProps) {
   const { snapshot, pending, failed, retry } = sources;
@@ -51,7 +62,7 @@ function hasDistributionEvidence({ snapshot, failed }: MapProps["sources"]) {
   return failed || (snapshot && snapshot.coverage.status !== "unavailable" && snapshot.positions.some(wallet => !wallet.service));
 }
 
-function MapViews({ read, units, sources }: MapProps) {
+function MapViews({ read, units, sources, initial, onShown }: MapProps) {
   const [choice, change] = useState<"links" | "sources" | null>(null);
   const view = choice ?? (read.uncovered ? "sources" : "links");
   const { snapshot, failed } = sources;
@@ -65,13 +76,14 @@ function MapViews({ read, units, sources }: MapProps) {
       {view === "links" && snapshot && snapshot.positions.length > 0 && !failed &&
         <span className={sourceStyles.summary}>Recipients hold {share(held, snapshot.originalSupply)} of launch supply · {snapshot.coverage.status === "partial" ? "Partial history" : "Sample"}</span>}
     </div>}
-    <Activity mode={view === "links" ? "visible" : "hidden"}><Ownership read={read} units={units} /></Activity>
+    {/* Out of sight it keeps what is open and stops reading. */}
+    <Activity mode={view === "links" && sources.active !== false ? "visible" : "hidden"}><Ownership read={read} units={units} initial={initial} onShown={onShown} /></Activity>
     {view === "sources" && <DistributionBody read={read} units={units} sources={sources} />}
   </div>;
 }
 
-function Ownership({ read, units }: Readonly<{ read: LinksRead; units: LinkedUnits }>) {
-  if (read.links) return <LinkedHolders links={read.links} units={{ ...units, mainnet: read.mainnet }} updatedAt={read.updatedAt} names={read.names} dev={read.dev} />;
+function Ownership({ read, units, initial, onShown }: BodyProps) {
+  if (read.links) return <LinkedHolders links={read.links} units={{ ...units, mainnet: read.mainnet }} updatedAt={read.updatedAt} names={read.names} dev={read.dev} initial={initial} onShown={onShown} />;
   if (read.uncovered) return <EmptyState title="Connected wallets aren’t available for this coin yet" />;
   if (read.failed) {
     return <EmptyState role="alert" title="Connected wallets couldn’t load" action={<KitButton size="lg" onClick={read.retry}>Retry</KitButton>} />;
@@ -79,8 +91,12 @@ function Ownership({ read, units }: Readonly<{ read: LinksRead; units: LinkedUni
   // The answer's own frame, headline, map well and rows, so nothing moves when the read lands.
   return <SkeletonRegion label="Loading linked wallets" className={styles.frame}><div className={styles.view} aria-hidden="true">
     <div className={styles.head}>
-      <p className={styles.headline}><SkeletonText>No links found among the top 200 holders</SkeletonText></p>
-      <p className={styles.subline}><SkeletonText>200 top holders hold 00.00%, the largest 0.00%</SkeletonText></p>
+      <dl className={styles.figures}>
+        <div><dt>Largest linked group</dt><dd><SkeletonText>0.00%</SkeletonText></dd></div>
+        <div><dt>Sold of buys</dt><dd><SkeletonText>00.00%</SkeletonText></dd></div>
+      </dl>
+      <SupplySplit parts={NO_PARTS} />
+      <div className={styles.meta}><SkeletonText>Other top 200 00.00% Services 0.00%</SkeletonText></div>
     </div>
     <div className={styles.mapColumn}><div className={styles.well}><SkeletonBox className={styles.mapSkeleton} /></div></div>
     <SkeletonRows count={5} className={styles.side} rowClassName={styles.tieRow}>
@@ -129,13 +145,14 @@ export function LinkedCheckRow({ read, units, rowRef, open, onOpenChange }: Read
   read: LinksRead; units: LinkedUnits; rowRef?: Ref<HTMLDivElement>; open?: boolean; onOpenChange?: (open: boolean) => void;
 }>) {
   const links = read.links;
-  // A check with no answer is not shown: a coin the read does not cover, a read that failed, and a
-  // coin with no holders to link draw no row rather than "Not available" or "Retry".
-  if (read.uncovered || (!links && read.failed) || (links && !bundleAnswered(read))) return null;
-  return <div ref={rowRef} data-state={links ? linkedState(links) : "none"}>
+  // A check with nothing to judge is not shown: a coin the read does not cover, a read that failed, and a
+  // coin with few or no holders to link draw no row rather than "Not available" or "Retry". An answer that
+  // read only part of the history keeps its row, says how far it got, and takes no band.
+  if (read.uncovered || (!links && read.failed) || (links && !bundleShown(read))) return null;
+  return <div ref={rowRef} data-state={links && bundleAnswered(read) ? linkedState(links) : "none"}>
     <dt>Bundle</dt>
     <dd>{links
-      ? <LinkedWalletsOverlay read={read} units={units} open={open} onOpenChange={onOpenChange} trigger={<KitSheetTrigger render={<BoardAction surface="plain" className={styles.trigger} aria-label={`${linkedFigure(links)}. ${linkedDetail(links)}. Open the map`} />}><CheckValue links={links} /></KitSheetTrigger>} />
+      ? <LinkedWalletsOverlay read={read} units={units} open={open} onOpenChange={onOpenChange} trigger={<KitSheetTrigger render={<BoardAction surface="plain" className={styles.trigger} aria-label={`${linkedFigure(links) === NO_VALUE ? "No answer yet" : linkedFigure(links)}. ${linkedDetail(links)}. Open the map`} />}><CheckValue links={links} /></KitSheetTrigger>} />
         : <><span aria-hidden="true">—</span><span className="sr">Loading</span></>}</dd>
   </div>;
 }
@@ -148,18 +165,22 @@ const VIEWS = [{ value: "list", label: "List" }, { value: "map", label: "Map" }]
  * survive a look. The map takes the page's scroll, not the panel's (`data-holders-map`), so its
  * headline never scrolls away inside the card; the list's scroll position starts over after a look.
  */
-export function HoldersMapSwitch({ view, onView, read, units, children, balances, activity }: Readonly<{
-  activity?: ReactNode; balances?: ReactNode; view: HoldersView; onView: (view: HoldersView) => void; read: LinksRead; units: LinkedUnits; children: ReactNode;
+export function HoldersMapSwitch({ view, onView, read, units, children, balances, activity, arrival, onShown, ref }: Omit<BodyProps, "initial"> & Readonly<{
+  /** The map the page's address named, and which visit that was: a new one opens the map afresh. */
+  arrival?: Readonly<{ id: number; view: MapView | null }>;
+  /** The row with the switch, for a page that scrolls to the map. */
+  ref?: Ref<HTMLDivElement>;
+  activity?: ReactNode; balances?: ReactNode; view: HoldersView; onView: (view: HoldersView) => void; children: ReactNode;
 }>) {
   const sample = read.distributions;
   const balancesOnly = balances && read.uncovered && !read.failed && !read.pending && sample &&
     !sample.failed && !sample.pending && !sample.snapshot;
   return <>
-    <div className={styles.mapNav}>
+    <div ref={ref} className={styles.mapNav}>
       <Seg aria-label="Holders view" size="lg" tight items={VIEWS} value={view} onValueChange={onView} />
       {view === "map" && activity}
     </div>
-    {view === "map" ? <div className={styles.holdersBody} data-holders-map="">{balancesOnly ? balances : <LinksBody read={read} units={units} />}</div> : null}
+    {view === "map" ? <div className={styles.holdersBody} data-holders-map="">{balancesOnly ? balances : <LinksBody key={arrival?.id} read={read} units={units} initial={arrival?.view ?? undefined} onShown={onShown} />}</div> : null}
     <div className={styles.holdersBody} data-holders-list="" hidden={view === "map"}>{children}</div>
   </>;
 }

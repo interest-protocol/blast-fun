@@ -1,14 +1,17 @@
 "use client";
 
 import { useId, useState } from "react";
-import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
+import type { HolderCluster } from "@blast/core/modules/launchpad-contract/links.ts";
 import { SUI } from "./wallet-activity.ts";
 import { PAY_COIN_ICON } from "../../coin-brand.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CheckIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
 import { holderAddress } from "./holder-address.ts";
-import { share } from "./distribution-model.ts";
+import { keptShare } from "./linked-holders.ts";
+import { Ring, RingGlows } from "./MapRing.tsx";
+import { SERIES, seriesTone } from "./map-series.ts";
+import { useBubbleDrag } from "./use-bubble-drag.ts";
 import { reciprocalPairs } from "./wallet-connections.ts";
 import { pairAmount, sends, type Flow, type Layers, type Tier } from "./wallet-layers.ts";
 import { tierLabel, type WalletRole } from "./wallet-roles.ts";
@@ -32,17 +35,30 @@ export function LayerControls({ layers, change }: Readonly<{ layers: Layers; cha
 }
 
 const BANDS = [-1, 0, 1] as const;
-type Point = { x: number; y: number; r: number; address: string; tier: Tier; more: number; single: boolean };
+/** `row` is the largest radius beside it, so a row's labels stay level. */
+type Point = { x: number; y: number; r: number; row: number; address: string; tier: Tier; more: number; single: boolean };
+
+/** Circles by what each wallet holds, as on the main map. The smallest still fits its share and a finger. */
+const LEAST = 28;
+const LARGEST = 46;
+function radius(view: View, address: string) {
+  const held = (value: bigint | undefined) => Math.sqrt(Number(value ?? 0n));
+  const largest = Math.max(...view.members.map(member => held(view.balances.get(member))));
+  return largest > 0 ? Math.max(LEAST, LARGEST * held(view.balances.get(address)) / largest) : LEAST;
+}
 
 /** A single wallet has labels on its sides. A row of siblings reserves two lines below
  * each circle. The next row always starts after a clear channel for the arrows. */
 function diagram(view: View, offsets: Partial<Record<Tier, number>>, selected?: string, previous?: string) {
   if (isChain(view)) {
     const points = new Map<string, Point>();
-    for (const [i, address] of view.members.entries()) {
-      points.set(address, { address, x: 180, y: 48 + 123 * i, r: 39, tier: view.tiers.get(address)!, single: true, more: 0 });
+    let top = 9;
+    for (const address of view.members) {
+      const r = radius(view, address);
+      points.set(address, { address, x: 180, y: top + r, r, row: r, tier: view.tiers.get(address)!, single: true, more: 0 });
+      top += 2 * r + 48;
     }
-    return { points, height: 96 + 123 * (points.size - 1), chain: true };
+    return { points, height: top - 39, chain: true };
   }
   const points = new Map<string, Point>();
   let top = 8;
@@ -52,7 +68,7 @@ function diagram(view: View, offsets: Partial<Record<Tier, number>>, selected?: 
     if (previous && members.includes(previous)) members.unshift(...members.splice(members.indexOf(previous), 1));
     const start = (offsets[tier] ?? 0) % members.length;
     const ordered = [...members.slice(start), ...members.slice(0, start)];
-    const nodes = bandPoints(tier, ordered, top, selected);
+    const nodes = bandPoints(view, tier, ordered, top, selected);
     for (const point of nodes) points.set(point.more ? "more" + tier : point.address, point);
     top = bottom(nodes[0]!) + 56;
   }
@@ -68,18 +84,19 @@ function isChain({ members, rows }: View) {
 }
 
 function bottom(point: Point) {
-  return point.y + point.r + (point.single ? 0 : 48);
+  return point.y + (point.single ? point.r : point.row + 48);
 }
 
-function bandPoints(tier: Tier, members: string[], top: number, selected?: string) {
+function bandPoints(view: View, tier: Tier, members: string[], top: number, selected?: string) {
   const visible = members.slice(0, 3);
   if (selected && members.indexOf(selected) >= 2 && members.length > 3) visible[1] = selected;
   const spread = visible.length === 2 ? 220 : 120;
   const single = visible.length === 1;
-  const r = tier === 0 && single ? 43 : 36;
+  const sizes = visible.map((address, slot) => slot === 2 && members.length > 3 ? LEAST : radius(view, address));
+  const row = Math.max(...sizes);
   return visible.map((address, slot) => ({
     x: 180 + (slot - (visible.length - 1) / 2) * spread,
-    y: top + r, r, address, tier, single,
+    y: top + row, r: sizes[slot]!, row, address, tier, single,
     more: slot === 2 && members.length > 3 ? members.length - 2 : 0,
   }));
 }
@@ -88,18 +105,20 @@ function crossesMiddle(a: Point, b: Point) {
   return a.y === b.y && Math.abs(a.x - b.x) > 220;
 }
 
-function route(a: Point, b: Point) {
-  if (crossesMiddle(a, b)) {
-    const sign = Math.sign(b.x - a.x);
-    const top = a.y - 86;
-    return "M" + (a.x + sign * 24) + " " + (a.y - 33) + "C" +
-      [a.x + sign * 66, top, b.x - sign * 66, top, b.x - sign * 24, b.y - 33].join(" ");
+/** The line keeps the shape it has at rest (`from`, `to`) while a wallet is being pulled (`a`, `b`). */
+function route(from: Point, to: Point, a: Point, b: Point) {
+  if (crossesMiddle(from, to)) {
+    const sign = Math.sign(to.x - from.x);
+    const top = Math.min(a.y, b.y) - 86;
+    return "M" + (a.x + sign * a.r * .65) + " " + (a.y - a.r * .9) + "C" +
+      [a.x + sign * 66, top, b.x - sign * 66, top, b.x - sign * b.r * .65, b.y - b.r * .9].join(" ");
   }
-  if (a.y === b.y) {
-    const sign = Math.sign(b.x - a.x);
-    return "M" + (a.x + sign * (a.r + 4)) + " " + a.y + "H" + (b.x - sign * (b.r + 5));
+  if (from.y === to.y) {
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const [ux, uy] = [(b.x - a.x) / length, (b.y - a.y) / length];
+    return "M" + [a.x + ux * (a.r + 4), a.y + uy * (a.r + 4)].join(" ") + "L" + [b.x - ux * (b.r + 5), b.y - uy * (b.r + 5)].join(" ");
   }
-  const down = b.y > a.y;
+  const down = to.y > from.y;
   const y1 = down ? bottom(a) + 4 : a.y - a.r - 4;
   const y2 = down ? b.y - b.r - 5 : bottom(b) + 5;
   const middle = (y1 + y2) / 2;
@@ -124,49 +143,70 @@ function connections(view: View, points: Map<string, Point>) {
 }
 
 type Props = Readonly<{
-  view: View; links: CoinLinks; roles: ReadonlyMap<string, WalletRole>; selected?: string; previous?: string;
+  view: View; roles: ReadonlyMap<string, WalletRole>; selected?: string; previous?: string;
   select: (address?: string) => void; amount: (row: Flow) => string;
+  /** What a wallet holds, as the main map says it. */
+  size: (balance: bigint) => string;
+  /** The open group: its wallets keep the ring and hue they have on the main map, so an outside funder never looks like one of them. */
+  group?: HolderCluster; series?: string;
 }>;
 
+/** Every colour a wallet can take here, each with its own glow. */
+const GLOWS = (["focus", "both", "developer", "holder", "incoming", "outgoing"] as const).map(tone => [tone, styles[tone]] as const);
+const SERIES_GLOWS = SERIES.map(name => [name, seriesTone] as const);
+
+/** One lane of dots per direction, so a payment back runs the other way beside the first. */
+const LANES = { one: [{ shift: 0, back: false }], both: [{ shift: -5, back: false }, { shift: 5, back: true }] } as const;
+
 /** Keep the diagram legible at phone width. The list retains every address, including the collapsed tails. */
-export function WalletTiers({ view, links, roles, selected, select, amount, previous }: Props) {
+export function WalletTiers({ view, roles, selected, select, amount, size, previous, group, series }: Props) {
   const id = useId().replace(/[^a-z0-9]/gi, "");
   const [offsets, setOffsets] = useState<Partial<Record<Tier, number>>>({});
   const { points, height, chain } = diagram(view, offsets, selected, previous);
   const more = (tier: Tier) => setOffsets({ ...offsets, [tier]: (offsets[tier] ?? 0) + 2 });
   const edges = connections(view, points);
+  const keys = [...points.keys()];
+  const { bubbles, bind, onPointerDownCapture } = useBubbleDrag([...points.values()], 360, height);
+  const at = (point: Point) => bubbles[keys.indexOf(point.address)] ?? point;
   const headroom = edges.some(({ a, b }) => crossesMiddle(a, b) && a.y < 100) ? 64 : 0;
 
   return <div className={styles.well}>
-    <svg viewBox={`0 ${-headroom} 360 ${height + headroom}`} role="group" aria-label="Wallet connections by layer">
+    <svg viewBox={`0 ${-headroom} 360 ${height + headroom}`} role="group" aria-label="Wallet connections by layer" onPointerDownCapture={onPointerDownCapture}>
       <defs>
         {["incoming", "outgoing", "both"].map(color => <marker key={color} id={id + color} markerWidth="11" markerHeight="11" refX="10" refY="5.5" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
           <path d="M0 0L11 5.5L0 11Z" className={styles[color]} fill="currentColor" />
         </marker>)}
+        <RingGlows id={id} tones={group ? SERIES_GLOWS : GLOWS} />
       </defs>
       {edges.map(edge => {
         const { a, b, strong, key, color } = edge;
+        const path = route(a, b, at(a), at(b));
         return <g key={key}>
-          <path d={route(a, b)} className={[styles.line, styles[color]].join(" ")} data-strong={strong || undefined}
-            markerStart={strong ? `url(#${id + color})` : undefined} markerEnd={`url(#${id + color})`} />
-          {edgeLabel(edge, chain, view, amount, roles)}
+          {LANES[strong ? "both" : "one"].map(({ shift, back }) => <path key={shift} d={path} transform={shift ? `translate(${a.y === b.y ? `0 ${shift}` : `${shift} 0`})` : undefined}
+            className={[styles.line, styles[color]].join(" ")} data-back={back || undefined}
+            markerStart={back ? `url(#${id + color})` : undefined} markerEnd={back ? undefined : `url(#${id + color})`} />)}
+          {edgeLabel(edge, [at(a), at(b)], chain, view, amount, roles)}
         </g>;
       })}
-      {[...points.values()].map(point => <TierBubble key={point.more ? "more" + point.tier : point.address}
-        point={point} showMore={more} view={view} links={links} roles={roles} selected={selected} select={select}
+      {bubbles.map((point, index) => point.more ? <MoreBubble key={"more" + point.tier} point={point} showMore={more} /> : <TierBubble key={point.address}
+        point={point} grip={bind(index)} view={view} size={size} roles={roles} selected={selected} select={select} group={group} series={series} glow={id}
         payment={chain ? null : paymentLabel(view, point, amount, points)} />)}
     </svg>
   </div>;
 }
 
-function edgeLabel(edge: ReturnType<typeof connections>[number], chain: boolean, view: View, amount: Props["amount"], roles: Props["roles"]) {
+function edgeLabel(edge: ReturnType<typeof connections>[number], drawn: readonly [Point, Point], chain: boolean, view: View, amount: Props["amount"], roles: Props["roles"]) {
   const { a, b, strong, color, row } = edge;
-  if (strong && roles.get(a.address)?.tone === "both" && roles.get(b.address)?.tone === "both") return null;
+  // The wallet already says "Both ways".
+  if (strong && [a, b].some(({ address }) => roles.get(address)?.tone === "both")) return null;
   const arc = crossesMiddle(a, b);
   // Only the top row has a free area for the amount above an arc.
   if (!chain && (a.y !== b.y || (arc ? a.y >= 100 : Math.abs(a.x - b.x) !== 220))) return null;
-  const y = chain ? (a.y + b.y) / 2 + 5 : a.y - (arc ? 83 : 12);
-  return <PaymentText x={chain ? 253 : 180} y={y} className={styles[color]}
+  const x = (drawn[0].x + drawn[1].x) / 2;
+  const [upper, lower] = [...drawn].sort((a, b) => a.y - b.y) as [Point, Point];
+  // Halfway along the line, not between two circles of different sizes.
+  const y = chain ? (upper.y + upper.r + lower.y - lower.r) / 2 : (upper.y + lower.y) / 2;
+  return <PaymentText x={chain ? x + 73 : x} y={chain ? y + 5 : y - (arc ? 83 : 12)} className={styles[color]}
     native={row.coinType === SUI} label={strong ? "Both ways" : pairAmount(view.rows, row, amount)} />;
 }
 
@@ -189,11 +229,12 @@ function paymentLabel(view: View, point: Point, amount: Props["amount"], points:
 
 function hitBox(point: Point) {
   const { x, y, r, single } = point;
-  return { x: single ? 4 : x - 56, y: y - r, width: single ? 352 : 112, height: bottom(point) - y + r };
+  return { x: single ? x - 176 : x - 56, y: y - r, width: single ? 352 : 112, height: bottom(point) - y + r };
 }
 
 type BubbleProps = Omit<Props, "amount"> & {
   point: Point; payment: ReturnType<typeof paymentLabel>; showMore: (tier: Tier) => void;
+  grip: ReturnType<ReturnType<typeof useBubbleDrag>["bind"]>; glow: string;
 };
 
 function PaymentText({ label, native, x, y, className }: Readonly<{ label: string; native?: boolean; x: number; y: number; className?: string }>) {
@@ -206,39 +247,55 @@ function PaymentText({ label, native, x, y, className }: Readonly<{ label: strin
 }
 
 function BubbleLabels({ point, payment, role }: Pick<BubbleProps, "point" | "payment"> & { role: string }) {
-  const { x, y, r, tier, single } = point;
+  const { x, y, row, tier, single } = point;
   const color = tier < 0 ? styles.incoming : tier > 0 ? styles.outgoing : styles.both;
   const label = holderAddress(point.address);
   if (single) return <>
-    <text className={styles.role} x={66} y={y + 5}>{payment?.via ?? role}</text>
-    <text className={styles.label} x={296} y={y + (payment ? -5 : 5)}>{label}</text>
-    {payment && <PaymentText x={296} y={y + 17} className={color} native={payment.native} label={payment.label} />}
+    <text className={styles.role} x={x - 114} y={y + 5}>{payment?.via ?? role}</text>
+    <text className={styles.label} x={x + 116} y={y + (payment ? -5 : 5)}>{label}</text>
+    {payment && <PaymentText x={x + 116} y={y + 17} className={color} native={payment.native} label={payment.label} />}
   </>;
   return <>
-    <text className={styles.label} x={x} y={y + r + 21}>{label}</text>
-    <PaymentText x={x} y={y + r + 43} className={payment ? color : styles.role} native={payment?.native} label={payment?.via ?? payment?.label ?? role} />
+    <text className={styles.label} x={x} y={y + row + 21}>{label}</text>
+    <PaymentText x={x} y={y + row + 43} className={payment ? color : styles.role} native={payment?.native} label={payment?.via ?? payment?.label ?? role} />
   </>;
 }
 
-function TierBubble({ point, view, links, roles, selected, select, showMore, payment }: BubbleProps) {
-  const { address, x, y, r, tier, more } = point;
-  const value = view.balances.get(address);
-  const role = roles.get(address)!;
-  if (more) return <g><circle cx={x} cy={y} r={r} className={styles.more} /><text x={x} y={y + 5}>+{more}</text>
-    <text className={styles.label} x={x} y={y + r + 18}>See more</text>
+function MoreBubble({ point, showMore }: Pick<BubbleProps, "point" | "showMore">) {
+  const { x, y, r, tier, more } = point;
+  return <g><circle cx={x} cy={y} r={r} className={styles.more} /><text x={x} y={y + 5}>+{more}</text>
+    <text className={styles.label} x={x} y={y + point.row + 21}>See more</text>
     <foreignObject {...hitBox(point)}>
       <BoardAction surface="plain" className={styles.hit} aria-label={"Show more " + tierLabel(tier) + " wallets"} onClick={() => showMore(tier)} />
     </foreignObject></g>;
+}
+
+/** Light marks what is open: the group's own wallets, or the wallet or tie. Whoever paid them or got paid stays an outline. */
+function haloOf({ group, series, point }: Pick<BubbleProps, "group" | "series" | "point">, tone: string) {
+  if (!group) return point.tier === 0 ? tone : undefined;
+  return group.members.includes(point.address) && series !== "rest" ? series : undefined;
+}
+
+function TierBubble({ point, grip, glow, group, series, view, size, roles, selected, select, payment }: Omit<BubbleProps, "showMore">) {
+  const { address, x, y, r } = point;
+  const value = view.balances.get(address);
+  const role = roles.get(address)!;
   const showDev = role.tone === "developer" && payment && (!point.single || payment.via);
-  return <g className={[styles.node, styles[role.tone]].join(" ")} data-active={selected === address || undefined}
-    data-focus={role.tone === "focus" || undefined}>
+  const member = group?.members.includes(address) ?? false;
+  const halo = haloOf({ group, series, point }, role.tone);
+  return <g className={[styles.node, styles[role.tone]].join(" ")} data-active={selected === address || undefined}>
     <circle cx={x} cy={y} r={r} className={styles.disc} />
+    <g className={member ? seriesTone : undefined} data-series={series}>
+      <Ring x={x} y={y} r={r} kept={member ? keptShare(group!.soldBps) : null} glow={halo && `${glow}-${halo}`} />
+    </g>
     {showDev && <text className={styles.role} x={x} y={y - 5}>DEV</text>}
     <BubbleLabels point={point} payment={payment} role={role.label} />
-    <text className={styles.percent} x={x} y={y + (showDev ? 15 : 5)}>{value === undefined ? "—" : share(value, links.liveSupply)}</text>
+    <text className={styles.percent} data-small={r < 36 || undefined} x={x} y={y + (showDev ? 15 : 5)}>{value === undefined ? "—" : size(value)}</text>
     <foreignObject {...hitBox(point)}>
       <BoardAction surface="plain" className={styles.hit} aria-label={role.label + " " + holderAddress(address)}
         aria-pressed={selected === address} onClick={() => select(address)} />
     </foreignObject>
+    {/* The button above stays the keyboard and screen-reader path; this disc is what a pointer grabs. */}
+    <circle {...grip} cx={x} cy={y} r={r} className={styles.grip} onClick={() => select(address)} />
   </g>;
 }

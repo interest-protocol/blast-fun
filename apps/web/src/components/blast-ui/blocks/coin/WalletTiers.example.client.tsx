@@ -15,6 +15,6 @@ export function TierExample() {
   const view = useWalletTrail(links, links.clusters[0]!.members, layers, false);
   return <>
     <LayerControls layers={layers} change={change} />
-    <WalletTiers links={links} view={view} selected={selected} select={select} roles={walletRoles(view, null)} amount={() => "12.5 SUI"} />
+    <WalletTiers view={view} selected={selected} select={select} roles={walletRoles(view, null)} amount={() => "12.5 SUI"} size={() => "1.2%"} />
   </>;
 }

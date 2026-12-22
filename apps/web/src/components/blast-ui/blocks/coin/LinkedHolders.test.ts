@@ -1,12 +1,12 @@
 import { holderAddress } from "./holder-address.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { burnAddress, bundleShares, connectionStrength } from "./wallet-connections.ts";
+import { bundles, burnAddress, groupWays } from "./wallet-connections.ts";
 import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-contract/links.ts";
 import { evidenceFixture, linksFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
 import {
-  LINKED_BANDS, directReceipt, outsideFunding, memberDirection, countLabel, evidenceNote, groupEvidence, hasTies, historyLine, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, serviceStatus,
-  sortedMedium, tieLabel, unlinkedLine, unlinkedStatus, withFewHolders, withMapSupply, bundleFact,
+  LINKED_BANDS, outsideFunding, memberDirection, countLabel, groupEvidence, groupReason, hasTies, headlineFigures, historyLine, keptShare, largestCluster, linkedCheckState, linkedDetail, linkedFigure, linkedHeadline, linkedState, mediumKey, possibleLine, serviceStatus,
+  sortedMedium, supplySplit, tieLabel, withFewHolders, withMapSupply, bundleFact,
 } from "./linked-holders.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
 import { SERVICE_KINDS } from "@blast/core/modules/launchpad-contract/links.ts";
@@ -38,7 +38,7 @@ test("the verdict leads with the largest group, not the sum of unrelated groups"
   assert.equal(largestCluster(three)?.id, 1);
   assert.equal(linkedFigure(three), "Yes · 18%");
   assert.equal(linkedDetail(three), "largest of 3 groups");
-  assert.equal(linkedHeadline(three), "Largest group holds 18.34% of supply; 3 groups hold 34.34% in all");
+  assert.equal(linkedHeadline(three), "Largest linked group holds 18.34% of supply; 3 groups hold 34.34% in all");
   assert.equal(linkedState(three), "risk");
 });
 
@@ -48,9 +48,9 @@ test("bands: under 5% clean, under 15% watch; three small groups summing past 15
   assert.equal(linkedState(links([cluster(0, 150_000n)])), "risk");
 });
 
-test("no group says No, beside what was searched", () => {
+test("no group says none was found, beside what was searched", () => {
   const none = links([]);
-  assert.equal(linkedFigure(none), "No");
+  assert.equal(linkedFigure(none), "None found");
   assert.equal(linkedDetail(none), "top 200 holders");
   assert.equal(linkedHeadline(none), "No links found among the top 200 holders");
   assert.equal(linkedState(none), "ok");
@@ -61,81 +61,132 @@ test("Bundle is Yes from the first band up; a smaller group is No, with its shar
   const under = links([cluster(0, edge - 100n)]);
   assert.equal(largestCluster(under)?.shareBps, LINKED_BANDS[0] - 1n, "4.99%");
   assert.equal(linkedFigure(under), "No");
-  assert.equal(linkedDetail(under), "largest group 4.9%");
+  assert.equal(linkedDetail(under), "connected wallets hold 4.9%");
   assert.equal(linkedFigure(links([cluster(0, edge)])), "Yes · 5%");
-  assert.equal(linkedDetail(links([cluster(0, 1n)])), "largest group <0.1%", "a group found is never 0%");
+  assert.equal(linkedDetail(links([cluster(0, 1n)])), "connected wallets hold <0.1%", "a group found is never 0%");
 });
 
-test("the not-linked line sums balances, not floored shares, and with no group names the largest holder", () => {
-  // 199 loose holders of 1 atom each floor to 0 bps apiece; together they are 19 bps of supply.
-  const one = links([cluster(0, 40_000n)]);
-  assert.equal(unlinkedLine({ ...one, liveSupply: 100_000n, holders: one.holders.slice(0, 199) }), "199 top holders with no ties hold 0.19%");
-  // With nothing linked: what the top holders hold together, and the largest one.
+const hues = new Map([[0, "1"], [1, "2"], [2, "rest"], [3, "rest"]]);
+
+test("the supply splits into groups, services, other top holders and the rest, from balances rather than floored shares", () => {
+  // 200 loose holders of 1 atom each floor to 0 bps apiece; together they are 0.02% of supply.
+  const split = supplySplit(links([cluster(0, 40_000n), cluster(1, 120_000n), cluster(2, 10_000n), cluster(3, 5_000n)]), hues)!;
+  assert.deepEqual(split.parts.map(({ tone, percent }) => [tone, percent]), [["2", 12], ["1", 4], ["rest", 1.5], ["other", .02], ["service", 0], ["none", 82.48]]);
+  assert.equal(Math.round(split.parts.reduce((sum, part) => sum + part.percent, 0)), 100);
+  assert.deepEqual(split.keys.map(({ label, held }) => `${label} ${held}`), ["4 groups 17.5%", "Other top 208 0.02%", "Rest 82.48%"]);
+});
+
+test("the supply split names services, and waits for a known supply", () => {
   const none = links([]);
-  const holders = none.holders.map((holder, index) => index === 3 ? { ...holder, balance: 14_200n, shareBps: 142n } : { ...holder, balance: 500n, shareBps: 5n });
-  assert.equal(unlinkedLine({ ...none, holders: holders.slice(0, 46) }), "46 top holders hold 3.67%, the largest 1.42%");
-  assert.equal(unlinkedLine({ ...none, holders: holders.slice(3, 4) }), "1 top holder holds 1.42%");
-  assert.equal(unlinkedLine({ ...none, holders: [] }), null);
-  const exchange = { ...holders[0]!, address: "0xexchange", balance: 900_000n, shareBps: 9_000n, service: { kind: "exchange" as const, name: "Exchange" } };
-  assert.equal(unlinkedLine({ ...none, holders: [exchange, ...holders.slice(0, 46)] }), "46 top holders, services aside, hold 3.67%, the largest 1.42%");
-  assert.equal(unlinkedLine(presaleNoHistoryFixture()), null, "a presale with no history states no holdings line");
+  const exchange = { ...none.holders[0]!, address: "0xexchange", balance: 900_000n, shareBps: 9_000n, service: { kind: "exchange" as const, name: "Exchange" } };
+  assert.deepEqual(supplySplit({ ...none, holders: [exchange, none.holders[0]!] }, hues)!.keys.map(({ label }) => label), ["Other top 2", "Services", "Rest"]);
+  assert.deepEqual(supplySplit(none, hues)!.keys.map(({ label }) => label), ["Top 200", "Rest"], "with no group and no service nothing is other");
+  assert.equal(supplySplit({ ...links([cluster(0, 1n)]), liveSupply: 0n }, hues), null);
+  assert.equal(supplySplit({ ...none, holders: [] }, hues), null);
   assert.equal(linkedHeadline({ ...none, holders: [] }), "No holders yet");
+});
+
+test("the headline is the largest group's holding and what it sold, in coins while the supply is unknown", () => {
+  const units = { symbol: "TEST", decimals: 3 };
+  const two = links([cluster(0, 40_000n), { ...cluster(1, 120_000n), soldBps: 527n }]);
+  assert.deepEqual(headlineFigures(two, units), [{ label: "Largest linked group", held: "12%", unit: null }, { label: "Sold of buys", held: "5.27%", unit: null }]);
+  // A listed coin has no purchases to read: no figure, never a 0%.
+  const listed = { ...links([{ ...cluster(0, 1_500_000n), soldBps: null }]), liveSupply: 0n };
+  assert.deepEqual(headlineFigures(listed, units), [{ label: "Largest linked group", held: "1.5K", unit: "TEST" }]);
+  assert.deepEqual(headlineFigures(links([]), units), [], "the headline says nothing was found instead");
+});
+
+test("a ring stays lit for what the group still has of what it bought, and says nothing when that is unknown", () => {
+  assert.deepEqual([null, 0n, 2_471n, 10_000n, 14_000n].map(keptShare), [null, 100, 75.29, 0, 0]);
 });
 
 test("weaker ties: never in the headline, sorted by share, keyed by what ties them, never summed", () => {
   const only = evidenceFixture({ groups: [] });
-  assert.equal(linkedHeadline(only), "No strong links found among the top 80 holders");
+  assert.equal(linkedHeadline({ ...only, history: { ...only.history!, partial: 0 } }), "No linked groups found among the top 80 holders");
   assert.equal(linkedState(only), "ok", "the band reads Strong groups only");
   const sorted = sortedMedium(only);
   assert.ok(sorted.every((group, index) => index === 0 || sorted[index - 1]!.shareBps >= group.shareBps));
   const [first] = sorted;
   assert.equal(mediumKey({ ...first!, id: 99, members: [...first!.members].reverse() }), mediumKey(first!), "a refresh's new id or order finds the same tie");
-  assert.match(possibleLine(only)!, /^Including other ties, up to [\d.]+% across \d+ wallets$/);
+  assert.match(possibleLine(only)!, /^Up to [\d.]+% may be linked, across \d+ wallets$/);
   assert.equal(possibleLine({ ...only, possibleShareBps: only.linkedShareBps }), null, "nothing to add");
-});
-
-test("no ties leaves out services and weaker-tie members", () => {
-  const full = evidenceFixture();
-  const services = full.holders.filter((holder) => holder.service).length;
-  const tied = new Set(full.mediumGroups.flatMap((group) => group.members));
-  const loose = full.holders.filter((holder) => holder.cluster === null).length - services - tied.size;
-  assert.match(unlinkedLine(full)!, new RegExp(`^${loose} top holders with no ties hold`));
-});
-
-test("a capped answer never claims a wallet has no ties", () => {
-  const whole = evidenceFixture();
-  assert.notEqual(unlinkedLine(whole), null);
-  assert.equal(unlinkedLine({ ...whole, mediumGroupsOmitted: 3 }), null);
-  assert.equal(linkedHeadline({ ...links([]), mediumGroupsOmitted: 3 }), "No strong links found among the top 200 holders");
-  assert.equal(unlinkedStatus(links([])), "Not linked to another top-200 holder");
-  assert.equal(unlinkedStatus({ ...links([]), mediumGroupsOmitted: 3 }), "No strong link to another top-200 holder");
-  assert.equal(unlinkedStatus(presaleNoHistoryFixture()), "No transfer history to read");
 });
 
 test("a capped answer's lists never read as whole, even with nothing listed", () => {
   assert.deepEqual([hasTies(links([])), hasTies({ ...links([]), mediumGroupsOmitted: 1 }), hasTies(evidenceFixture())], [false, true, true]);
   assert.deepEqual([countLabel("Evidence", 5, 0), countLabel("Evidence", 5, 12), countLabel("Evidence", 0, 12)], ["Evidence · 5", "Evidence · 5+", "Evidence"]);
-  assert.equal(evidenceNote(5, 0), null);
-  assert.equal(evidenceNote(0, 12), "The links for this group are not shown.");
-  assert.equal(evidenceNote(5, 12), "Some of this group’s links may not be shown.");
 });
 
-test("history: counted while it reads, quiet when fresh, dated when old; no verdict over a presale with no history", () => {
+test("a group says which payments joined it, each kind once", () => {
+  const { links: rows } = links([cluster(0, 100n)]);
+  assert.equal(groupReason(rows), "Grouped because members moved this coin between them.");
+  assert.equal(groupReason([...rows, { ...rows[0]!, kind: "gas" }, { ...rows[0]!, kind: "sponsored" }, { ...rows[0]!, kind: "asset_transfer" }]),
+    "Grouped because members paid each other, moved this coin between them and paid another’s gas.");
+  assert.equal(groupReason([]), "The payments behind this group are not listed.");
+});
+
+test("history: counted while it reads, partial wallets named, quiet when fresh and whole, dated when old; no verdict over a presale with no history", () => {
   const reading = evidenceFixture({ groups: [], pending: 40 });
-  assert.equal(historyLine(reading), "Wallet history: 147 of 187 read");
-  assert.equal(linkedHeadline({ ...reading, mediumGroups: [] }), "No links found yet among the top 80 holders");
-  assert.equal(linkedHeadline(reading), "No strong links found yet among the top 80 holders");
-  assert.equal(linkedDetail(reading), "reading history");
-  assert.equal(linkedFigure(reading), "No", "the detail beside it says the history is still being read");
-  assert.equal(historyLine(evidenceFixture()), null, "a five-hour-old crawl says nothing");
+  assert.equal(historyLine(reading), "Wallet history: 40 of 80 read");
+  assert.equal(linkedHeadline({ ...reading, mediumGroups: [] }), "No links found so far among the top 80 holders");
+  assert.equal(linkedHeadline(reading), "No linked groups found so far among the top 80 holders");
+  assert.equal(linkedDetail(reading), "40 of 80 wallets read");
+  assert.equal(linkedFigure(reading), "\u2014", "unread wallets cannot answer No");
   const old = evidenceFixture();
-  assert.equal(historyLine({ ...old, history: { ...old.history!, asOfMs: old.timestampMs - 50 * 3_600_000 } }), "Wallet history from 2d ago");
+  assert.equal(historyLine(old), "6 wallets partly checked");
+  assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 0 } }), null, "a whole, five-hour-old crawl says nothing");
+  assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 1, asOfMs: old.timestampMs - 50 * 3_600_000 } }), "1 wallet partly checked · Wallet history from 2d ago");
   const none = presaleNoHistoryFixture();
   assert.equal(linkedHeadline(none), "No holder history for this presale");
   assert.equal(linkedFigure(none), "\u2014");
   assert.equal(linkedCheckState({ links: none, updatedAt: null, pending: false, failed: false, retry: () => undefined }), "none", "an answer with nothing to band, so nobody waits on it");
   assert.equal(linkedCheckState({ links: null, updatedAt: 1, pending: false, failed: false, uncovered: true, retry: () => undefined }), "none", "a coin the read never covers is judged on the rest");
   assert.equal(linkedCheckState({ links: null, updatedAt: 1, pending: false, failed: true, retry: () => undefined }), "failed", "a failed read might still answer");
+});
+
+test("no verdict rules out a Bundle while any holder's history is unread, even one nobody watches yet", () => {
+  const read = { updatedAt: null, pending: false, failed: false, retry: () => undefined };
+  // The live reader's own shapes: `watched` leaves out the wallets still waiting.
+  for (const history of [
+    { watched: 1, complete: 1, partial: 0, pending: 3, asOfMs: 1 }, { watched: 0, complete: 0, partial: 0, pending: 4, asOfMs: null },
+  ]) {
+    const none = { ...linksFixture([], 4), balanceHistory: "full" as const, history };
+    const seen = history.complete + history.partial;
+    assert.equal(linkedFigure(none), "\u2014");
+    assert.equal(linkedDetail(none), `${seen} of 4 wallets read`);
+    assert.equal(historyLine(none), `Wallet history: ${seen} of 4 read`);
+    assert.equal(linkedHeadline(none), "No links found so far among the top 4 holders");
+    assert.equal(linkedCheckState({ ...read, links: none }), "none");
+    assert.equal(bundleFact({ ...read, links: none }), null);
+    const found = linksFixture([[0, 1]], 4);
+    const known = { ...found, balanceHistory: "full" as const, history, links: found.links.map(row => ({ ...row, count: 2 })) };
+    assert.match(linkedFigure(known), /^Yes/, "a group already found stands");
+    assert.equal(bundleFact({ ...read, links: known })?.state, "watch");
+  }
+});
+
+test("a wallet read only in part finds a Bundle but never rules one out, and a whole read does", () => {
+  const read = { updatedAt: null, pending: false, failed: false, retry: () => undefined };
+  const partly = evidenceFixture({ groups: [], medium: false });
+  assert.deepEqual([linkedFigure(partly), linkedDetail(partly), linkedHeadline(partly)],
+    ["None so far", "6 of 80 partly checked", "No links found so far among the top 80 holders"]);
+  assert.deepEqual([linkedCheckState({ ...read, links: partly }), bundleFact({ ...read, links: partly })], ["none", null]);
+  const whole = { ...partly, history: { ...partly.history!, partial: 0 } };
+  assert.deepEqual([linkedFigure(whole), linkedHeadline(whole), bundleFact({ ...read, links: whole })?.state], ["None found", "No links found among the top 80 holders", "ok"]);
+  // Repeat payers under the first band: their share stands, and it may still grow.
+  const pair = linksFixture([[78, 79]]);
+  const small = { ...pair, history: partly.history, links: pair.links.map(row => ({ ...row, count: 2 })), holders: pair.holders.map((row, i) => i > 77 ? { ...row, balance: row.balance / 4n } : row) };
+  assert.deepEqual([linkedFigure(small), linkedCheckState({ ...read, links: small })], ["0.2% so far", "none"]);
+  assert.deepEqual([linkedFigure({ ...small, history: whole.history }), linkedDetail({ ...small, history: whole.history })], ["No", "connected wallets hold 0.2%"]);
+});
+
+test("with no known supply repeat payers are counted, never No and never a share", () => {
+  const found = linksFixture([[0, 1, 2]]);
+  const links = { ...found, liveSupply: 0n, links: found.links.map(row => ({ ...row, kind: "transfer" as const, count: 2 })) };
+  const read = { links, updatedAt: null, pending: false, failed: false, retry: () => undefined };
+  assert.deepEqual([linkedFigure(links), linkedDetail(links)], ["3 wallets", "connected wallets, supply unknown"]);
+  assert.deepEqual([linkedCheckState(read), bundleFact(read)], ["none", null], "a share nobody knows sits in no band");
+  assert.equal(linkedFigure({ ...links, links: [] }), "None found", "with no repeat payers there is no share to miss");
 });
 
 test("a busy wallet's per-neighbour groups read as one tie: its neighbours, their balances, legs up to 10", () => {
@@ -159,13 +210,13 @@ test("every service kind has a short label and a status", () => {
 });
 
 test("tiny holdings stay distinct from zero for wallets and combined groups", () => {
-  assert.equal(linkedHeadline(links([cluster(1, 0n)])), "Largest group holds 0% of supply");
+  assert.equal(linkedHeadline(links([cluster(1, 0n)])), "Largest linked group holds 0% of supply");
   const dust = links([cluster(1, 21n), cluster(2, 1n)]);
-  assert.equal(linkedHeadline({ ...dust, liveSupply: 0n }), "Largest group holds — of supply; 2 groups hold — in all");
-  assert.equal(linkedHeadline(dust), "Largest group holds <0.01% of supply; 2 groups hold <0.01% in all");
+  assert.equal(linkedHeadline({ ...dust, liveSupply: 0n }), "2 wallets in the largest linked group", "an unknown supply is never a dash");
+  assert.equal(linkedHeadline(dust), "Largest linked group holds <0.01% of supply; 2 groups hold <0.01% in all");
   const noGroups = links([]);
-  assert.equal(unlinkedLine({ ...noGroups, holders: noGroups.holders.slice(0, 2) }), "2 top holders hold <0.01%, the largest <0.01%");
-  assert.equal(linkedHeadline(links([cluster(1, 100n)])), "Largest group holds 0.01% of supply");
+  assert.deepEqual(supplySplit({ ...noGroups, holders: noGroups.holders.slice(0, 2) }, hues)!.keys[0], { tones: ["other"], label: "Top 2", held: "<0.01%" });
+  assert.equal(linkedHeadline(links([cluster(1, 100n)])), "Largest linked group holds 0.01% of supply");
 });
 
 test("listed wallets show coverage gaps without scoring an unknown history", () => {
@@ -176,12 +227,9 @@ test("listed wallets show coverage gaps without scoring an unknown history", () 
   const read = { links: snapshot, failed: false, pending: false, retry: () => {}, updatedAt: null };
   assert.equal(linkedCheckState(read), "none");
   assert.equal(bundleFact(read), null);
-  assert.equal(historyLine(snapshot), "Wallets read 4 of 200 · 1 partial · No balance history");
+  assert.equal(historyLine(snapshot), "Wallet history: 4 of 200 read", "said the same way as on a launched coin");
   assert.equal(linkedHeadline(snapshot), "No links found in available receipts");
-  assert.equal(unlinkedLine(snapshot), null);
   assert.equal(linkedHeadline({ ...snapshot, history: null }), "Wallet history unavailable");
-  assert.equal(unlinkedStatus({ ...snapshot, history: null }), "Wallet history unavailable");
-  assert.equal(unlinkedStatus({ ...snapshot, mediumGroupsOmitted: 1 }), "No strong link in the available receipts");
   const grouped = { ...snapshot, clusters: [cluster(0, 100n)] };
   assert.equal(linkedHeadline(grouped), "2 wallets in the largest linked group");
   for (const bad of [undefined, "0", "199", "1.25", "18446744073709551616"]) assert.equal(withMapSupply(grouped, bad), grouped);
@@ -243,32 +291,18 @@ test("first funding is separate from transfers between members", () => {
   assert.equal(memberDirection(row, outside!.from), null);
 });
 
-test("a weaker pair needs a receipt between two known wallets, even for a tiny balance", () => {
-  const full = evidenceFixture();
-  const direct = full.mediumGroups[2]!;
-  const leg = direct.proofs[0]!;
-  const tiny = { ...full, holders: full.holders.map(holder => holder.address === leg.to ? { ...holder, balance: 1n } : holder) };
-  const group = { ...direct, relation: "unvalued_transfer" as const };
-  assert.equal(tieLabel(group), "Direct send");
-  assert.deepEqual(directReceipt(group, tiny), { kind: "transfer", from: leg.from, to: leg.to, coinType: leg.coinType,
-    amount: leg.amount, count: 1, first: leg, last: leg });
-  assert.equal(directReceipt(full.mediumGroups[0]!, full), undefined);
-  assert.equal(directReceipt({ ...direct, proofs: [] }, full), undefined);
-  assert.equal(directReceipt({ ...direct, proofs: [{ ...leg, to: leg.from }] }, full), undefined);
-  assert.equal(directReceipt(direct, { ...full, holders: full.holders.filter(holder => holder.address !== leg.to) }), undefined);
-});
-
 test("first funding is a weak connection and the same transaction cannot strengthen itself", () => {
   const full = linksFixture([[0, 1]]);
   const row = { ...full.links[0]!, kind: "funded" as const };
   const duplicate = { ...row, kind: "asset_transfer" as const };
   const group = full.clusters[0]!;
-  assert.equal(connectionStrength(group, [row, duplicate]), "Weak");
-  assert.equal(linkedFigure({ ...full, links: [row, duplicate] }), "No");
-  assert.equal(linkedFigure(full), "No");
+  assert.equal(groupWays(group, [row, duplicate]), "One way");
+  assert.equal(linkedFigure({ ...full, links: [row, duplicate] }), "None found");
+  assert.equal(linkedFigure(full), "None found");
+  assert.equal(linkedDetail(full), "weak connections only");
   assert.equal(largestCluster(full)?.balance, group.balance);
   const next = { ...duplicate, first: { ...row.first, txSlot: 9 } };
-  assert.equal(connectionStrength(group, [row, next]), "Weak");
+  assert.equal(groupWays(group, [row, next]), "One way");
   assert.equal(linkedState({ ...full, links: [row, next] }), "watch");
   assert.equal(linkedState({ ...full, links: [{ ...row, kind: "gas" }] }), "watch");
 });
@@ -278,29 +312,36 @@ test("a one-off payment between two repeated pairs cannot combine their balances
   const [a, b, c, d] = full.clusters[0]!.members;
   const repeat = { ...full.links[0]!, count: 2 };
   const rows = [repeat, { ...repeat, from: b!, to: c!, count: 1 }, { ...repeat, from: c!, to: d! }];
-  assert.equal(connectionStrength(full.clusters[0]!, rows), "Weak");
+  assert.equal(groupWays(full.clusters[0]!, rows), "One way");
   assert.equal(linkedState({ ...full, links: rows }), "watch");
   assert.equal(linkedState({ ...full, links: rows.map(link => ({ ...link, count: 2 })) }), "risk");
   assert.equal(linkedState({ ...full, links: rows.map(link => ({ ...link, count: 1 })) }), "ok");
   assert.equal(linkedState({ ...full, links: [{ ...repeat, to: a! }] }), "ok");
 });
 
-test("repeat direct sends count once per transaction even when the map lists a separate tie", () => {
+test("one-way sends never score as a Bundle: one stranger can pay any two holders, as often as they like", () => {
   const full = evidenceFixture({ groups: [] });
   const group = full.mediumGroups.find(row => row.relation === "one_way_transfer")!;
   const leg = group.proofs[0]!;
-  const same = { ...group, proofs: [leg, { ...leg, coinType: full.coin }] };
-  const twice = { ...group, proofs: [leg, { ...leg, digest: "another" }] };
-  assert.equal(connectionStrength(same), "Weak");
-  assert.equal(connectionStrength(twice), "Weak");
-  assert.equal(bundleShares({ ...full, mediumGroups: [twice] }).length, 1);
+  const twice = { ...group, proofs: [leg, { ...leg, digest: "another" }, { ...leg, digest: "third" }] };
+  assert.equal(groupWays(twice), "One way");
+  // The payer sends to two large holders. Neither agreed to anything, so nothing may join them.
+  const [whale, other] = full.holders.filter(holder => !holder.service);
+  const spray = [whale!, other!].map((to, id) => ({
+    ...group, id, members: [leg.from, to.address], proofs: ["a", "b"].map(digest => ({ ...leg, to: to.address, digest: digest + id })),
+  }));
+  const junk = spray.map(row => ({ ...row, relation: "unvalued_transfer" as const, coinType: null }));
+  for (const mediumGroups of [[twice], spray, junk]) {
+    assert.deepEqual(bundles({ ...full, mediumGroups }), []);
+    assert.equal(linkedState({ ...full, mediumGroups }), "ok");
+  }
 });
 
 test("burn and service wallets cannot join repeated payments or become ordinary funders", () => {
   const full = linksFixture([[0, 1]]);
   const repeat = { ...full.links[0]!, count: 3 };
   const listed = full.holders.map(h => h.address === repeat.from ? { ...h, service: { name: "Exchange", kind: "exchange" as const } } : h);
-  assert.deepEqual(bundleShares({ ...full, links: [repeat], holders: listed }), []);
+  assert.deepEqual(bundles({ ...full, links: [repeat], holders: listed }), []);
   for (const address of ["0x0", "0x" + "0".repeat(64), "0x" + "0".repeat(60) + "dead"]) {
     assert.equal(burnAddress(address), true);
     const funder = { address, amount: 1n, coinType: full.coin, isHolder: false, service: null, digest: "tx", timestampMs: 1, checkpoint: 1 };
@@ -313,7 +354,7 @@ test("burn and service wallets cannot join repeated payments or become ordinary 
 test("an omitted receipt elsewhere cannot promote a visible weak connection", () => {
   const full = linksFixture([[0, 1], [2, 3]]);
   const partial = { ...full, linksOmitted: 1, links: [full.links[0]!] };
-  assert.deepEqual(bundleShares(partial), []);
+  assert.deepEqual(bundles(partial), []);
   const read = { links: partial, pending: false, failed: false, updatedAt: null, retry: () => undefined };
   assert.equal(bundleFact(read), null);
   const known = { ...partial, links: [{ ...full.links[0]!, count: 2 }] };
@@ -326,7 +367,7 @@ test("a handful of holders can prove a bundle and never rule one out", () => {
   const holding = (count: number) => { const none = links([]); return { ...none, holders: none.holders.slice(0, count) }; };
   assert.equal(bundleFact(read(holding(1))), null);
   assert.equal(linkedCheckState(read(holding(9))), "none");
-  assert.deepEqual(bundleFact(read(holding(10))), { label: "Bundle", value: "No", state: "ok" });
+  assert.deepEqual(bundleFact(read(holding(10))), { label: "Bundle", value: "None found", state: "ok" });
   // The coin's own count is newer than a read kept for a minute.
   assert.equal(bundleFact(withFewHolders(read(holding(10)), true)), null);
   assert.equal(linkedCheckState(withFewHolders(read(holding(10)), true)), "none");

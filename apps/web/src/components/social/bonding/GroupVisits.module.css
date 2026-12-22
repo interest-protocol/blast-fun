@@ -1,5 +1,6 @@
 .visit { flex: 0 0 9rem; min-inline-size: 0; }
 .visit button { padding-inline: .5rem; }
+.period { margin: 0; margin-inline: 1.25rem; justify-self: start; color: var(--ink-2); font-size: .9375rem; }
 .empty { text-align: center; padding-block: 1.5rem; font-size: 1.125rem; font-weight: 600; }
 .evidence {
   display: grid;

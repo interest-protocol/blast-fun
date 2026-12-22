@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { replaceHomeUrl } from "./use-home-prefs";
+import { replaceUrl } from "#web/lib/replace-url.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { LaunchFilterControls } from "#web/components/blast-ui/blocks/home/LaunchFilterControls.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -65,7 +65,7 @@ export function launchFilterUrl(href: string, held: boolean, followed: boolean):
 }
 
 function selectFilters(held: boolean, followed: boolean) {
-  replaceHomeUrl(launchFilterUrl(window.location.href, held, followed));
+  replaceUrl(launchFilterUrl(window.location.href, held, followed));
   window.dispatchEvent(new Event(changed));
 }
 
