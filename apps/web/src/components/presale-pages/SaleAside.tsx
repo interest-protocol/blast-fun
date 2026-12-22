@@ -349,16 +349,26 @@ function TradingValue({ sale, tokens, amount, exact }: Readonly<{
   </dl>;
 }
 
+/**
+ * How much of a commitment buys tokens, from the amounts the refund uses. The percentage rounds down to a tenth, so a
+ * sale just over its target never promises the whole amount beside a refund; null when nothing comes back.
+ */
+function allocationShare(sale: SocialPresaleDetail["presale"]): Readonly<{ fill: number; share: string | null }> {
+  const raised = BigInt(sale.raised_atoms);
+  const target = BigInt(sale.target_atoms);
+  if (raised <= target) return { fill: 1, share: null };
+  const tenths = Number((target * 1000n) / raised);
+  return { fill: Number(target) / Number(raised), share: tenths === 0 ? "<0.1%" : `${tenths / 10}%` };
+}
+
 function FundedSideBox({ sale, mine, committed, presalePrice }: SideBoxContext) {
-  const fill = sale.fill_bps > 0 ? Math.min(1, 10_000 / sale.fill_bps) : 1;
-  // Rounded down to a tenth, so a sale just over its target never promises the whole amount beside a refund.
-  const share = Math.floor(10_000_000 / Math.max(10_000, sale.fill_bps)) / 10;
+  const { fill, share } = allocationShare(sale);
   const tokens = mine ? tokensFor(committed, fill, presalePrice) : null;
   return (
     <div className={SIDE_BOX}>
       <div className={cx("side-h")}><h2>Allocation</h2></div>
       <p className={cx("plain flush")}>
-        {fill < 1 ? `Everyone gets ${share}% of their amount in tokens and the rest back.` : "Everyone gets tokens for their full amount."}
+        {share === null ? "Everyone gets tokens for their full amount." : `Everyone gets ${share} of their amount in tokens and the rest back.`}
       </p>
       {mine ? (
         <dl className={cx("terms")}>
@@ -371,16 +381,23 @@ function FundedSideBox({ sale, mine, committed, presalePrice }: SideBoxContext) 
   );
 }
 
-/** The refund belongs to the wallet that claims it: a linked wallet's own commitment stays with that wallet. */
-function CancelledSideBox({ sale, mine, gate, position, claims, noteId }: SideBoxContext) {
+function CancelledSideBox(context: SideBoxContext) {
+  const { sale, mine, gate, position } = context;
   if (!mine) return <NoCommitmentBox gate={gate} position={position} />;
-  if (mine.claim_wallet_participated === false) return (
+  if (mine.claim_wallet_participated !== false) return <RefundBox {...context} mine={mine} />;
+  // Other linked wallets backed it. What is left there is theirs to show, so an amount appears only once all of it is back.
+  return (
     <div className={SIDE_BOX}>
       <div className={cx("side-h")}><h2>{mine.claimed ? "Refunded" : "Your refund"}</h2></div>
-      <div className={cx("cd-big num")}><QuoteAmount atoms={mine.commitment_atoms} prominent sale={sale} /></div>
-      {mine.claimed ? null : <p className={cx("side-note-muted")}>Another linked wallet backed this sale. Use that wallet to claim the refund.</p>}
+      {mine.claimed
+        ? <div className={cx("cd-big num")}><QuoteAmount atoms={mine.commitment_atoms} prominent sale={sale} /></div>
+        : <p className={cx("plain flush")}>Another linked wallet backed this sale. Use that wallet to claim the refund.</p>}
     </div>
   );
+}
+
+/** The refund of the wallet that claims it, never the linked wallets' sum. */
+function RefundBox({ sale, mine, claims, noteId }: Pick<SideBoxContext, "sale" | "claims" | "noteId"> & Readonly<{ mine: NonNullable<SideBoxContext["mine"]> }>) {
   const atoms = mine.claim_wallet_commitment_atoms ?? mine.commitment_atoms;
   const refunded = (mine.claim_wallet_claimed ?? mine.claimed) || claimDone(claims, sale.presale_id, "claim_refund");
   const claimable = claims.available && claims.supports("claim_refund");

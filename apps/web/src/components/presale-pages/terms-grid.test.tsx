@@ -145,6 +145,10 @@ test("buyers paid in full at claim get a Terms row; a schedule, or terms that co
   assert.deepEqual(read({ ...refunded, presale: { ...refunded.presale, phase: "cancelled" } }), { card: false, row: null }, "a cancelled sale promises no tokens");
   const abandoned = vesting({ cliff_ms: "0", duration_ms: "604800000" });
   assert.deepEqual(read({ ...abandoned, presale: { ...abandoned.presale, phase: "cancelled" } }), { card: false, row: null }, "nor the schedule it never started");
+  const kept = { ...abandoned, buyer_vesting: { schedules: 1, total: "1000", claimed: "0", remaining: "1000" }, presale: { ...abandoned.presale, phase: "cancelled" as const } };
+  const words = text(grid(render(kept)));
+  assert.match(words, /Buyer vesting In buyer schedules/, "a schedule that exists keeps its balances");
+  assert.doesNotMatch(words, /Starts when each buyer claims|Linear from your claim|paid in full/);
 });
 
 test("a graduated coin's Terms say the raise's rules in the same words as the sale did", () => {
@@ -166,6 +170,7 @@ test("Terms says when the sale opened, and a cancelled sale without readable ter
   const opened = (opened_ms: number | null) => termsRows(render({ ...mrdn, presale: { ...mrdn.presale, opened_ms, start_ms: Date.UTC(2026, 8, 20) } })).find((row) => row.startsWith("Opened"));
   assert.match(opened(Date.UTC(2026, 8, 21))!, /21 Sept ’26/);
   assert.match(opened(null)!, /20 Sept ’26/, "the scheduled time stands in for an unread opening");
+  assert.equal(termsRows(render({ ...mrdn, presale: { ...mrdn.presale, opened_ms: null, start_ms: 0 } })).some((row) => row.startsWith("Opened")), false, "an unknown opening is left out");
   const cancelled = render({ ...mrdn, terms: null, presale: { ...mrdn.presale, phase: "cancelled" } });
   assert.deepEqual(cards(cancelled).map(({ title }) => title), ["Rules"]);
 });

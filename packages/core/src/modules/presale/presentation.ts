@@ -246,6 +246,11 @@ export function saleMoney(sale: QuoteSource, usdValue: string | null | undefined
   return qm(quoteOf(sale), { usd: usdValue ?? null, atoms: atoms ?? null }, digits) ?? NO_VALUE;
 }
 
+/** A term of the sale (its target, a wallet's limits): whole coins as they are, cents when it has them ("10.10 USDC"). */
+export function saleExact(sale: QuoteSource, usdValue: string | null | undefined, atoms: string | null | undefined): string {
+  return saleMoney(sale, usdValue, atoms, Number.isInteger(Number(usdValue ?? 0)) ? 0 : 2);
+}
+
 /** R3-40: the same figure compact, the gate's `qs` — `250K USDC`, `100K SUI`. */
 export function saleShort(sale: QuoteSource, usdValue: string | null | undefined, atoms: string | null | undefined): string {
   return qs(quoteOf(sale), { usd: usdValue ?? null, atoms: atoms ?? null }) ?? NO_VALUE;
@@ -337,10 +342,14 @@ export function perWalletText(sale: SocialPresaleDetail["presale"]): string {
   const coin = readsInCoin(quoteOf(sale));
   const [min, cap] = coin ? [sale.min_commitment_atoms, sale.wallet_cap_atoms] : [sale.min_commitment_usd, sale.wallet_cap_usd];
   if (min === null) return NO_VALUE;
-  const from = saleMoney(sale, sale.min_commitment_usd, sale.min_commitment_atoms);
+  const from = saleExact(sale, sale.min_commitment_usd, sale.min_commitment_atoms);
   if (cap === null) return `From ${from}`;
-  // One amount only when the limits themselves match: two that merely round alike stay a range.
-  return Number(min) === Number(cap) ? from : `${from} to ${saleMoney(sale, sale.wallet_cap_usd, sale.wallet_cap_atoms)}`;
+  if (Number(min) === Number(cap)) return from;
+  const to = saleExact(sale, sale.wallet_cap_usd, sale.wallet_cap_atoms);
+  if (from !== to) return `${from} to ${to}`;
+  // Two limits that round alike are still two limits: every place the coin has tells them apart.
+  const every = (usdValue: string | null | undefined, atoms: string | null | undefined) => saleMoney(sale, usdValue, atoms, sale.quote_decimals);
+  return `${every(sale.min_commitment_usd, sale.min_commitment_atoms)} to ${every(sale.wallet_cap_usd, sale.wallet_cap_atoms)}`;
 }
 
 /** FDV at the presale price: the price times the supply, in the sale's coin (`qs`); exact for a SUI sale. Null without a price. */

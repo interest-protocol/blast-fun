@@ -92,7 +92,7 @@ import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { hasPendingAllocation } from "./sale-claim-eligibility.ts";
 import { heldTargetOfSale } from "./held-target";
 import { BellIcon, RocketIcon, ShieldIcon, StarIcon } from "./PresaleIcons";
-import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
+import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleExact, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
 import { SaleMarket, useSaleMarketReads } from "./SaleMarket";
@@ -443,8 +443,9 @@ function RaiseFacts({ sale, terms }: Readonly<{ sale: SocialPresaleDetail["presa
 function raiseFigures(sale: SocialPresaleDetail["presale"]): Readonly<{ target: string; dollars: string }> {
   const quote = quoteOf(sale);
   const inDollars = readsInCoin(quote) && sale.raised_usd !== null && sale.phase !== "pending";
+  const target = tinySaleFunding(sale)?.target ?? saleExact(sale, sale.target_usd, sale.target_atoms);
   return {
-    target: tinySaleFunding(sale)?.target ?? qm(quote, { usd: sale.target_usd, atoms: sale.target_atoms }) ?? "Unavailable",
+    target: target === NO_VALUE ? "Unavailable" : target,
     dollars: inDollars ? ` · ≈ ${dollarsText(servedUsd(sale.raised_usd, sale.raised_atoms))}` : "",
   };
 }
@@ -573,6 +574,8 @@ export function FriendsCard({
   );
 }
 
+const usdcCents = (value: number): string => usdc(value, 2);
+
 /**
  * The raise counting to its new total (OA-28 M3) in the sale's own coin
  * (R3-40): a USDC sale's dollars, a coin-quoted sale's coins. At rest it is
@@ -581,6 +584,10 @@ export function FriendsCard({
  */
 function RaisedTween({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
   const quote = quoteOf(sale);
+  // Beside a target with cents the raise counts in whole cents too, never rounded up to one it missed.
+  if (!readsInCoin(quote) && sale.raised_usd !== null && !Number.isInteger(n(sale.target_usd))) {
+    return <TweenNum format={usdcCents} value={Math.floor(n(sale.raised_atoms) / 10 ** (sale.quote_decimals - 2)) / 100} />;
+  }
   const raised = raisedAmount(quote, { usd: sale.raised_usd, atoms: sale.raised_atoms }, { usd: sale.target_usd, atoms: sale.target_atoms });
   if (!readsInCoin(quote)) return raised.usd === null ? <>Unavailable</> : <TweenNum format={usdc} value={servedUsd(raised.usd, raised.atoms)} />;
   const count = coinCount(quote, raised.atoms);
@@ -1124,6 +1131,18 @@ function MoneyCard({ sale, terms }: Readonly<{ sale: SocialPresaleDetail["presal
 /** The phases between a sale's opening and its trading. */
 const RAISED_PHASES: ReadonlySet<SocialPresaleDetail["presale"]["phase"]> = new Set(["open", "closed", "funded"]);
 
+function OpenedRow({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
+  const opened = sale.opened_ms ?? sale.start_ms;
+  if (!RAISED_PHASES.has(sale.phase) || opened <= 0) return null;
+  return <Row label="Opened"><DateStamp at={opened} label="presale opening time" /></Row>;
+}
+
+function PaidAtClaimRow({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
+  const { phase } = detail.presale;
+  if (phase === "trading" || phase === "cancelled" || !paidAtClaim(detail)) return null;
+  return <Row label="Buyer vesting">None, paid in full at claim</Row>;
+}
+
 /**
  * Terms: when it opened, backers' entry and launch market caps in the raise coin (owner
  * ruling, 2026-12-17: never lead with tiny per-token prices), when buyers
@@ -1142,10 +1161,10 @@ export function SaleTermsCard({ detail }: Readonly<{ detail: SocialPresaleDetail
     <section aria-labelledby={`terms-${sale.presale_id.slice(-6)}`} className={SALE_CARD}>
       <div className={cx("sec-title")}><h2 id={`terms-${sale.presale_id.slice(-6)}`}>Terms</h2></div>
       <dl className={cx("kv")}>
-        {RAISED_PHASES.has(sale.phase) ? <Row label="Opened"><DateStamp at={sale.opened_ms ?? sale.start_ms} label="presale opening time" /></Row> : null}
+        <OpenedRow sale={sale} />
         {entry && sale.phase !== "trading" ? <Row label="Backers’ entry MCap">{entry}</Row> : null}
         {launch ? <Row label={planned}>{launch}</Row> : null}
-        {sale.phase !== "trading" && sale.phase !== "cancelled" && paidAtClaim(detail) ? <Row label="Buyer vesting">None, paid in full at claim</Row> : null}
+        <PaidAtClaimRow detail={detail} />
         {sale.phase !== "trading" && <TeamVestingRow detail={detail} />}
         {fee === null ? null : <Row label="Trading fee">{ppmPct(fee)}</Row>}
       </dl>

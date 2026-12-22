@@ -282,17 +282,33 @@ test("a cancelled sale's refund is the claiming wallet's own, never the linked w
   // 250 USDC in all, 100 of it from the wallet in use.
   assert.deepEqual(box({ claim_wallet_participated: true, claim_wallet_claimed: false, claim_wallet_commitment_atoms: "100000000" }), { words: "Your refund 100 USDC Claim refund", button: true });
   assert.deepEqual(box({ claim_wallet_participated: true, claim_wallet_claimed: true, claim_wallet_commitment_atoms: "100000000" }), { words: "Refunded 100 USDC", button: false }, "the other wallet's refund is not this one's to claim");
-  assert.deepEqual(box({ claim_wallet_participated: false, claim_wallet_claimed: false, claim_wallet_commitment_atoms: "0" }), { words: "Your refund 250 USDC Another linked wallet backed this sale. Use that wallet to claim the refund.", button: false });
+  assert.deepEqual(box({ claim_wallet_participated: false, claim_wallet_claimed: false, claim_wallet_commitment_atoms: "0" }), { words: "Your refund Another linked wallet backed this sale. Use that wallet to claim the refund.", button: false });
   assert.deepEqual(box({ claimed: true, claim_wallet_participated: false }), { words: "Refunded 250 USDC", button: false });
 });
 
 test("a sale just over its target never promises the whole amount beside a refund", () => {
   const cobalt = fixtureDetail("cblt");
-  const share = (fill_bps: number) => text(renderToStaticMarkup(<SideBox detail={{ ...cobalt, presale: { ...cobalt.presale, fill_bps } }} entry={null} now={FIXTURE_NOW} />));
-  assert.match(share(12_500), /Everyone gets 80% of their amount in tokens and the rest back/);
-  assert.match(share(10_040), /Everyone gets 99\.6% of/);
-  assert.match(share(10_001), /Everyone gets 99\.9% of/);
-  assert.match(share(10_000), /Everyone gets tokens for their full amount\./);
+  const share = (raised: string, target: string) => text(renderToStaticMarkup(<SideBox detail={{ ...cobalt, presale: { ...cobalt.presale, raised_atoms: raised, target_atoms: target } }} entry={null} now={FIXTURE_NOW} />));
+  assert.match(share("125000", "100000"), /Everyone gets 80% of their amount in tokens and the rest back/);
+  assert.match(share("100400", "100000"), /Everyone gets 99\.6% of/);
+  assert.match(share("100001", "100000"), /Everyone gets 99\.9% of/, "the served fill rounds this one to exactly full");
+  assert.match(share("200000000", "100000"), /Everyone gets <0\.1% of|Everyone gets &lt;0\.1% of/, "never none of it");
+  assert.match(share("100000", "100000"), /Everyone gets tokens for their full amount\./);
+});
+
+test("the raise never reads as its target just below it, nor as short of it just above", () => {
+  const mrdn = fixtureDetail("mrdn");
+  const line = (raised: string, target: string) => {
+    const usd = (atoms: string) => (Number(atoms) / 1e6).toFixed(2);
+    const presale = { ...mrdn.presale, raised_atoms: raised, raised_usd: usd(raised), target_atoms: target, target_usd: usd(target) };
+    return JSDOM.fragment(renderToStaticMarkup(<SaleView detail={{ ...mrdn, presale }} nowMs={FIXTURE_NOW} viewerEntry={null} />)).querySelector(".sale-raised")!.textContent;
+  };
+  assert.equal(line("250200000000", "250400000000"), "250,200 USDC of 250,400 USDC");
+  assert.equal(line("250600000000", "250400000000"), "250,600 USDC of 250,400 USDC");
+  assert.equal(line("249999990000", "250000000000"), "249,999 USDC of 250,000 USDC");
+  assert.equal(line("250000200000", "250000400000"), "250,000.20 USDC of 250,000.40 USDC");
+  assert.equal(line("250000399000", "250000400000"), "250,000.39 USDC of 250,000.40 USDC");
+  assert.equal(line("250000450000", "250000400000"), "250,000.45 USDC of 250,000.40 USDC");
 });
 
 test("where there is no right column, an ended sale's box joins the page: a refund leads, anything else follows the raise", () => {

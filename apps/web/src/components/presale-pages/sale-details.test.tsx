@@ -304,7 +304,7 @@ test("R3-28 (OA-16): every call goes through callSocialApi: a wallet session sen
 test("R3-28-AC-6: a cancelled sale's main card keeps what was committed, with no launch venue, and says refunds are open", () => {
   const document = new JSDOM(render(null, "cancelled")).window.document;
   const raise = document.querySelector(".sale-raise")!;
-  assert.match(raise.querySelector(".sale-raised")!.textContent!, /^[\d,]+ USDC of \d+K USDC$/);
+  assert.match(raise.querySelector(".sale-raised")!.textContent!, /^[\d,]+ USDC of [\d,]+ USDC$/);
   assert.deepEqual([...raise.querySelectorAll(".sale-facts > span > span")].map((label) => label.textContent), ["Backers", "Total supply"]);
   assert.equal(document.querySelector(".sale-notice")?.textContent, "The target was missed. Everyone can claim a full refund.");
   const live = new JSDOM(render(null)).window.document;
