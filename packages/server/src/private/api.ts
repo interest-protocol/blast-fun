@@ -4,6 +4,7 @@ import { ACCOUNT_HANDLERS } from "./account.ts";
 import { ANALYTICS_HANDLERS } from "./analytics.ts";
 import { cardHandlers } from "./cards.ts";
 import { COIN_NAME_HANDLERS } from "./coin-name.ts";
+import { PROMOTION_HANDLERS } from "./promotion.ts";
 import { COIN_PAGE_HANDLERS } from "./coin-page.ts";
 import { COMMIT_HANDLERS } from "./commit.ts";
 import { FINANCIAL_HANDLERS } from "./financial.ts";
@@ -40,6 +41,7 @@ export const PRIVATE_HANDLER_FAMILIES: readonly PrivateHandlers[] = [
   ACCOUNT_HANDLERS,
   cardHandlers(),
   COIN_NAME_HANDLERS,
+  PROMOTION_HANDLERS,
   COIN_PAGE_HANDLERS,
   COMMIT_HANDLERS,
   FINANCIAL_HANDLERS,

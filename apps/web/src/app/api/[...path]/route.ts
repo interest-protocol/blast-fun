@@ -98,6 +98,7 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/profiles/:callsign", ["GET", "HEAD"]],
   ["/api/social/whys/:why_id", ["DELETE"]],
   ["/api/social/items/:entry_id", ["GET", "HEAD"]],
+  ["/api/launchpad/promotions/:key", ["GET", "HEAD"]],
   ["/api/launchpad/coin-names/:key", ["GET", "HEAD"]],
   ["/api/launchpad/launch-details/:launchId", ["GET", "HEAD"]],
   ["/api/social/accounts", ["POST"]],

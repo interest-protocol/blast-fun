@@ -52,7 +52,9 @@ import type { readTrackedPoolLaunches, readTrackedPoolMarket, TrackedPoolMarket 
 import { optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { readDiscoverFacts, type DiscoverSnapshot } from "./discover-facts.ts";
 import { createTrendingPages, trendingPosition } from "./trending-pages.ts";
-import type { SharedPublicRead } from "../read-cache.ts";
+import { SHARED_READ_TTL_MS, type SharedPublicRead } from "../read-cache.ts";
+import { PROMOTED_TOP, type LivePromotion } from "@blast/core/modules/social/contracts/promotions.ts";
+import { readLivePromotions } from "../promotions/orders.ts";
 import { readStep, readSteps, type ReadSteps } from "@blast/server/modules/social/read-steps.ts";
 import { curveProgressBps } from "@blast/core/modules/launchpad-contract/discovery.ts";
 import { LAUNCH_LIFECYCLES, quoteRemaining, type LaunchLifecycle } from "@blast/core/modules/launchpad-contract/discovery-views.ts";
@@ -965,6 +967,8 @@ export type HomeReadContext = Readonly<{
   includeRecentBuyUsd?: boolean;
   /** Trending lists presales not trading yet and live curves traded in the window (`HOME_PRESALES_PARAM`, Trending orders only: `isTrendingSort`). */
   includePresales?: boolean;
+  /** Seat Trending's paid spots (`HOME_PROMOTED_PARAM`); only while this database has the table (`promotedSpotsRead`). */
+  includePromoted?: boolean;
   /** Carry `HomeCoin.trader_stats` on trading coins (`HOME_TRADER_STATS_PARAM`); never while trades are hidden. */
   includeTraderStats?: boolean;
   /** With `includeTraderStats`, also carry `trader_stats.top25_bps` (`HOME_TOP25_PARAM`). */
@@ -1309,6 +1313,8 @@ export type HomeDiscoverBase = Readonly<{
   candidates: readonly Candidate[];
   dexVolumes?: ReadonlyMap<string, HomeDexRead>;
   trackedMarkets?: TrackedMarkets;
+  /** The coins with a paid spot now, earliest payer first; empty unless `includePromoted`. */
+  promotions: readonly LivePromotion[];
 }>;
 
 /**
@@ -1333,7 +1339,9 @@ const basePresales = (stage: HomeBaseStage, context: HomeReadContext) => baseSet
 export function homeDiscoverBaseKey(window: HomeTrendingWindow, stage: HomeBaseStage, context: HomeReadContext): string {
   return JSON.stringify([window, baseSetOf(stage), context.hiddenKinds, Boolean(context.includeDexVolume), Boolean(context.includeRecentBuys),
     // The facts read's prices change with these (`factsSql`).
-    Boolean(context.includeLiveInputs), Boolean(context.includeRollingChange), basePresales(stage, context)]);
+    Boolean(context.includeLiveInputs), Boolean(context.includeRollingChange), basePresales(stage, context),
+    // Paid coins join the candidates. Every other key stays as it was.
+    ...(context.includePromoted ? ["promoted"] : [])]);
 }
 
 /** The window's bounds and the watermark; a missing watermark fails inside the timed step, so it logs as a failure. */
@@ -1379,6 +1387,8 @@ export async function readHomeDiscoverBase(
   const sidesOf = ({ bounds, window, requestMs }: DiscoverSnapshot, sales: SaleScope) =>
     step("sides", () => readSides(db, { span: homeSpan(window, bounds), bounds, kinds, sales, actors: { kind: "everyone" } },
       context.includeRecentBuys ? requestMs - HOME_RECENT_BUY_MS : undefined));
+  // Started before the facts: the paid spots decide which coins they must reach. A failed read costs the spots, never Home.
+  const promotions = context.includePromoted ? readPaidSpots(db, context.nowMs, cache?.shared, step) : Promise.resolve([]);
   const load = async () => {
     const [bounds, asOf] = await step("bounds", () => readBoundsAndAsOf(db, context.nowMs));
     const snapshot = {
@@ -1392,7 +1402,14 @@ export async function readHomeDiscoverBase(
     const sides = sidesOf(snapshot, scope);
     // Activity can fail before facts publish. The caller still awaits its original promise.
     void sides.catch(() => {});
-    return { snapshot, facts: await facts, sides };
+    const listed = await facts;
+    const paid = await readUnlistedPaidFacts(db, listed, await promotions, span, context, step);
+    if (paid.size === 0) return { snapshot, facts: listed, sides };
+    // The listed coins' activity leaves these out, and a quiet coin can still have a few trades.
+    const paidSides = await optionalSource("home_promoted_sides", () => sidesOf(snapshot, idsScope([...paid.keys()])), []);
+    const allSides = sides.then((rows) => [...rows, ...paidSides]);
+    void allSides.catch(() => {});
+    return { snapshot, facts: new Map([...listed, ...paid]), sides: allSides };
   };
   const { snapshot, facts, sides: pendingSides } = cache
     ? await readDiscoverFacts(cache, homeDiscoverBaseKey(window, stage, context), load,
@@ -1427,23 +1444,54 @@ export async function readHomeDiscoverBase(
     const inputs = { ...candidate.inputs, volume: Number(volume.usd ?? 0) };
     return { ...candidate, inputs, score: relevanceScore({ ...candidate, inputs }, span.window, span.toMs) };
   });
-  return { asOf, bounds, span, kinds, sides, candidates: scored, dexVolumes, trackedMarkets };
+  return { asOf, bounds, span, kinds, sides, candidates: scored, dexVolumes, trackedMarkets, promotions: await promotions };
+}
+
+/**
+ * The paid spots live now, one read for the fleet per `SHARED_READ_TTL_MS`. The
+ * clock is the request's, not the indexer's: we wrote these rows ourselves, so
+ * indexer lag must not hold a day back or let an ended one stay.
+ */
+function readPaidSpots(db: ReadableDatabase, nowMs: number, shared: SharedPublicRead | undefined, step: ReadSteps): Promise<readonly LivePromotion[]> {
+  const load = () => step("promoted", () => readLivePromotions(db, new Date(nowMs)));
+  return optionalSource("home_promoted", () => shared ? shared("home.promoted:v1", load, SHARED_READ_TTL_MS) : load(), []);
+}
+
+/**
+ * The facts of the paid coins Trending's own source leaves out. It lists only
+ * the curves traded in the window, and a quiet coin is exactly the kind that
+ * buys a spot, so without this its buyer would pay and be shown nowhere. A
+ * presale the source leaves out was cancelled or is over: it stays out.
+ */
+async function readUnlistedPaidFacts(
+  db: ReadableDatabase,
+  listed: ReadonlyMap<string, FactsRow>,
+  promotions: readonly LivePromotion[],
+  span: HomeSpan,
+  context: HomeReadContext,
+  step: ReadSteps,
+): Promise<ReadonlyMap<string, FactsRow>> {
+  const missing = promotions.map(({ coinKey }) => coinKey).filter((key) => !listed.has(key));
+  if (missing.length === 0) return new Map();
+  const facts = await optionalSource("home_promoted_facts", () => step("promoted_facts", () => readCoinFacts(db, idsScope(missing), span, context)), new Map<string, FactsRow>());
+  return new Map([...facts].filter(([, row]) => !isPresaleNotTrading(row)));
 }
 
 /** Select from every candidate before projecting the HTTP page or its compact shadow. */
-type DiscoverCandidates = Pick<HomeDiscoverBase, "candidates" | "bounds" | "dexVolumes">;
+type DiscoverCandidates = Pick<HomeDiscoverBase, "candidates" | "bounds" | "dexVolumes"> & Partial<Pick<HomeDiscoverBase, "promotions">>;
 export function selectHomeDiscoverPage(base: DiscoverCandidates, query: DiscoverQuery, cursor: HomeCursor | null) {
   return pageOf(eligibleForPage(base, query), query.sort, cursor, query.limit, query.page);
 }
 
 function eligibleForPage(
-  { candidates, bounds, dexVolumes }: DiscoverCandidates,
+  { candidates, bounds, dexVolumes, promotions = [] }: DiscoverCandidates,
   query: DiscoverQuery,
 ) {
+  const paid = new Set(promotions.map(({ coinKey }) => coinKey));
   return candidates.filter((candidate) => {
     if (query.communityOnly && !isCommunityMarket(candidate.coinType)) return false;
-    // Only a covered window proves zero. Keep presales, unknown counts and unpriced swaps.
-    if (query.hideZeroTrades && !candidate.sale && dexVolumes?.get(candidate.coinType)?.swaps.count === 0) return false;
+    // Only a covered window proves zero. Keep presales, unknown counts and unpriced swaps, and a paid coin: it was sold a spot, not a trade count.
+    if (query.hideZeroTrades && !candidate.sale && !paid.has(coinKeyOf(candidate)) && dexVolumes?.get(candidate.coinType)?.swaps.count === 0) return false;
     return passesFilters(query, {
       participants: candidate.inputs.breadth,
       launchedMs: candidate.launchedMs,
@@ -1457,6 +1505,29 @@ function eligibleForPage(
   });
 }
 
+/** The key Home and a paid spot know a coin by: its presale, else its coin type. */
+const coinKeyOf = ({ facts }: Candidate) => facts.presale_id ?? facts.coin_type;
+
+/**
+ * Whether a query is the list the paid spots are sold on: Trending over every
+ * stage, with no filter. A trader who sorts, filters or opens one lane asked for
+ * an order of their own, and money never overrides it. Its first page has to hold
+ * every paid spot, so each is read together with the end its tag needs.
+ */
+export function takesPaidSpots(query: DiscoverQuery): boolean {
+  return query.limit >= PROMOTED_TOP && query.sort === "trending" && query.stage === "all" && query.minParticipants === 0 && query.age === "all" && !query.tradable && !query.knownDeployer;
+}
+
+/** The page's coins with each paid spot's end. `start` is the first row's place in the whole order; first place is always earned, so it never carries one. */
+function withPaidSpots(coins: readonly HomeCoin[], start: number, untilByCoinType: ReadonlyMap<string, number>): readonly HomeCoin[] {
+  if (untilByCoinType.size === 0) return coins;
+  return coins.map((coin, index) => {
+    const place = start + index + 1;
+    const until = place > 1 && place <= PROMOTED_TOP ? untilByCoinType.get(coin.coin_type) : undefined;
+    return until === undefined ? coin : { ...coin, promoted_until_ms: until };
+  });
+}
+
 const localTrendingPages = createTrendingPages();
 
 /**
@@ -1466,18 +1537,30 @@ const localTrendingPages = createTrendingPages();
 export async function readHomeDiscover(db: ReadableDatabase, query: DiscoverQuery, context: HomeReadContext, base?: () => Promise<HomeDiscoverBase>, trendingPages = localTrendingPages): Promise<HomeCoinsPage> {
   const position = query.sort === "trending" ? trendingPosition(query.cursor) : null;
   const cursor = query.cursor === null || position ? null : decodeHomeCursor(query.cursor, query.sort);
-  const { asOf, bounds, span, kinds, sides, candidates, dexVolumes, trackedMarkets } = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
-  const { page, nextCursor, pageNumber, pages, total, ranked } = query.sort === "trending" && !cursor
+  const { asOf, bounds, span, kinds, sides, candidates, dexVolumes, trackedMarkets, promotions } = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
+  const eligible = eligibleForPage({ candidates, bounds, dexVolumes, promotions }, query);
+  // The dust line a coin had to pass to be sold a spot holds while it runs, for a graduated coin too: under it, the coin keeps only the place it earns.
+  const seatable = promotions.length === 0 ? [] : eligible.filter(({ facts, marketCapUsd }) => !isBlastDust(facts, marketCapUsd));
+  const coinTypes = new Map(seatable.map((candidate) => [coinKeyOf(candidate), candidate.coinType]));
+  // Earliest payer first, the order the spots are filled in.
+  const paidUntil = new Map(promotions.flatMap(({ coinKey, endsAtMs }) => {
+    const coinType = coinTypes.get(coinKey);
+    return coinType === undefined ? [] : [[coinType, endsAtMs] as const];
+  }));
+  const { page, start, nextCursor, pageNumber, pages, total, ranked } = query.sort === "trending" && !cursor
     ? await trendingPages(
-      eligibleForPage({ candidates, bounds, dexVolumes }, query), query, homeDiscoverBaseKey(query.window, query.stage, context), position,
+      eligible, query, homeDiscoverBaseKey(query.window, query.stage, context), position,
       candidate => {
         const market = candidate.facts.tracked_pool_only ? trackedMarkets?.[candidate.coinType] : undefined;
         const facts = currentMarketFacts(candidate.facts, market);
         return dayChangeOf(facts, settledPriceOf(facts, context.nowMs), context.includeRollingChange ? bounds.clockMs : undefined).change_24h_bps;
       },
+      [...paidUntil.keys()],
     )
-    : selectHomeDiscoverPage({ candidates, bounds, dexVolumes }, query, cursor);
-  const coins = await readStep("home_discover", "assemble", () => assembleCoins(db, { read: "home_discover", candidates: page, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets }), { window: query.window });
+    // An old keyset's page seats no paid coin, so it marks none.
+    : { start: undefined, ...pageOf(eligible, query.sort, cursor, query.limit, query.page) };
+  const assembled = await readStep("home_discover", "assemble", () => assembleCoins(db, { read: "home_discover", candidates: page, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets }), { window: query.window });
+  const coins = start === undefined ? assembled : withPaidSpots(assembled, start, paidUntil);
   const recentBuys = context.includeRecentBuys ? recentPageBuys(sides, coins, context.includeRecentBuyUsd === true) : [];
   return { coins, page: pageNumber, pages, total, ...(query.ranked ? { ranked } : {}), next_cursor: nextCursor, window: query.window, clock_ms: bounds.clockMs, as_of: asOf,
     ...(recentBuys.length > 0 && { recent_buys: recentBuys }) };

@@ -42,6 +42,7 @@ import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { HOUR_COUNT_STATEMENT_TIMEOUT_MS, readCoinFacts, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
+import { promotionEligibility } from "@blast/server/modules/social/promotions/eligibility.ts";
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
 import { homeRankSnapshotKey, homeRankSnapshotSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
 import { boundedTransactionRead } from "./bounded-read.ts";
@@ -1260,6 +1261,27 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     const nextFiltered = await readDay(`&limit=2&hide_zero_trades=1&cursor=${encodeURIComponent(first.next_cursor)}`);
     assert.deepEqual(symbols([...first.coins, ...nextFiltered.coins]), symbols(filtered.coins.slice(0, 4)));
     assert.deepEqual(await readDay("&limit=50"), legacy);
+    // A quiet day never hides a coin that paid for a spot in it. A major cannot buy one (`promotionEligibility`).
+    const idle = expected.findLast(coin => coin.dex_swaps?.count === 0)!;
+    await admin.query(`INSERT INTO mission_control_promoted_coin
+        (coin_key,buyer_address,amount_mist,price_version,hours,state,digest,started_at,ends_at)
+      VALUES ($1,$2,1000000000,'2026-12-11',24,'paid',$3,to_timestamp($4/1000.0),to_timestamp($5/1000.0))`,
+    [idle.presale_id ?? idle.coin_type, W.anon, "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", now - HOUR, now + HOUR]);
+    process.env.BLAST_PROMOTED_SPOTS_READ = "1";
+    try {
+      const list = "&limit=50&hide_zero_trades=1&community_only=1&presales=1";
+      const organic = await readDay(list);
+      const paid = await readDay(list + "&promoted=1");
+      assert.deepEqual(symbols(paid.coins), symbols(organic.coins).toSpliced(1, 0, idle.symbol));
+      assert.deepEqual(await readDay(list), organic, "its own cache entries");
+      const eligible = (coinKey: string) => withTransaction(replicaPool, (tx) => promotionEligibility(tx.forModule("social"), coinKey, now));
+      assert.equal(await eligible(idle.presale_id ?? idle.coin_type), null);
+      assert.equal(await eligible(hashi.coinType), "coin_not_eligible");
+      assert.equal(await eligible(hex("dead")), "unknown_coin");
+    } finally {
+      delete process.env.BLAST_PROMOTED_SPOTS_READ;
+    }
+    await admin.query("DELETE FROM mission_control_promoted_coin");
     // Fails if the swap count reads the last hour: a swap two hours back is inside Home's 24 hours.
     await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume VALUES ($1,'cetus',$2,$3,NULL)", [one.coinType, now - 2 * HOUR, marketCheckpoint]);
     assert.equal((await shadow()).rows.find(row => row.coin_type === one.coinType)?.trades, 4);
@@ -3215,7 +3237,7 @@ test("Trending with presales: live curves traded in the window rank beside every
     // $5,000 market caps: HOT traded 10 minutes ago, WARM 3 hours ago, COLD 2 days ago. TINY traded, but its market cap is $500: dust.
     const hot = await curve("c401", "HOT", "0.000005", 10 * MINUTE, 49_990);
     await curve("c402", "WARM", "0.000005", 3 * HOUR, 49_991);
-    await curve("c403", "COLD", "0.000005", 2 * DAY, 49_992);
+    const cold = await curve("c403", "COLD", "0.000005", 2 * DAY, 49_992);
     await curve("c404", "TINY", "0.0000005", 5 * MINUTE, 49_993);
     // SOLD only had a sell, which counts. LATE's buy sits above the market watermark, not yet committed.
     await curve("c405", "SOLD", "0.000005", 2 * HOUR, 49_994, "trade_sell");
@@ -3235,6 +3257,40 @@ test("Trending with presales: live curves traded in the window rank beside every
 
     const hour = await ok<HomeCoinsPage>(await discover("?window=1h&sort=relevant&presales=1&limit=50"), "home-coins-page");
     assert.deepEqual(shownCurves(hour), ["HOT"], "only the curve traded in the last hour");
+
+    // COLD last traded two days ago, so no Trending list holds it. A paid spot must still reach it.
+    await admin.query(`INSERT INTO mission_control_promoted_coin
+        (coin_key,buyer_address,amount_mist,price_version,hours,state,digest,started_at,ends_at)
+      VALUES ($1,$2,25000000000,'2026-12-11',24,'paid',$3,to_timestamp($4/1000.0),to_timestamp($5/1000.0))`,
+    [cold, W.anon, "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", now - HOUR, now + 23 * HOUR]);
+    const trending = async (suffix: string, limit = 50) => {
+      const { coins, total } = await ok<HomeCoinsPage>(await discover(`?sort=trending&presales=1&limit=${limit}` + suffix), "home-coins-page");
+      return { coins, total };
+    };
+    const organic = await trending("");
+    const promotedRead = process.env.BLAST_PROMOTED_SPOTS_READ;
+    try {
+      assert.deepEqual(await trending("&promoted=1"), organic, "the read is off");
+      process.env.BLAST_PROMOTED_SPOTS_READ = "1";
+      const paid = await trending("&promoted=1");
+      assert.deepEqual(symbols(paid.coins), symbols(organic.coins).toSpliced(1, 0, "COLD"), "second place, and every other coin in its order");
+      assert.deepEqual(paid.coins.map((coin) => coin.promoted_until_ms).filter(Boolean), [now + 23 * HOUR]);
+      assert.equal(paid.coins[1]?.promoted_until_ms, now + 23 * HOUR);
+      assert.deepEqual(symbols((await trending("&promoted=1&window=1h")).coins)[1], "COLD");
+      assert.deepEqual(await trending(""), organic, "a client that shows no Boosted mark never gets a paid coin");
+      for (const own of ["&age=7d", "&tradable=1", "&min_participants=1", "&stage=graduated"]) {
+        const chosen = await trending("&promoted=1" + own);
+        assert.deepEqual(chosen, await trending(own), own);
+      }
+      assert.deepEqual(await trending("&promoted=1", 4), await trending("", 4), "a page too short for every paid spot has none");
+      // Losing the table costs the spots, never Home.
+      await admin.query("ALTER TABLE mission_control_promoted_coin RENAME TO promoted_away");
+      assert.deepEqual(await trending("&promoted=1"), organic);
+      await admin.query("ALTER TABLE promoted_away RENAME TO mission_control_promoted_coin");
+    } finally {
+      if (promotedRead === undefined) delete process.env.BLAST_PROMOTED_SPOTS_READ;
+      else process.env.BLAST_PROMOTED_SPOTS_READ = promotedRead;
+    }
 
     // Keyset pages over the mixed list, under both Trending orders: the same items as one page, none twice.
     for (const sort of ["relevant", "trending"]) {

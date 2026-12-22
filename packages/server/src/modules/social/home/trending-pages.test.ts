@@ -79,3 +79,18 @@ test("daily gain sorts strictly above $1K by signed change and the rest by volum
   assert.deepEqual(ids(last.page), ["exact", "tiny"]);
   assert.equal(last.nextCursor, null);
 });
+
+test("paid coins sit at 2 to 5 under the earned first place, and later pages keep those seats", async () => {
+  const read = createTrendingPages();
+  const rows = ["a", "b", "c", "d", "e", "f", "g"].map((id, i) => coin(id, 50 - i));
+  const page = (paid: readonly string[], limit = 3, position: ReturnType<typeof trendingPosition> = null) =>
+    read(rows, { ...query, limit }, "scope", position, undefined, paid);
+  const first = await page(["g", "e"]);
+  assert.deepEqual([ids(first.page), first.start, first.total], [["a", "g", "e"], 0, 7]);
+  // The day ends between two pages: the traversal keeps its seats, so no coin repeats or goes missing.
+  const second = await page([], 3, trendingPosition(first.nextCursor));
+  assert.deepEqual([ids(second.page), second.start], [["b", "c", "d"], 3]);
+  // A paid coin that earned first keeps it, and one that is not listed changes nothing.
+  assert.deepEqual(ids((await page(["a"], 7)).page), ["a", "b", "c", "d", "e", "f", "g"]);
+  assert.deepEqual(ids((await page(["gone"], 7)).page), ["a", "b", "c", "d", "e", "f", "g"]);
+});
