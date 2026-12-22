@@ -1,15 +1,17 @@
 "use client";
 
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import Link from "next/link";
+import { AmountPresets } from "./AmountPresets.tsx";
 import { EMPTY_TRADE_AMOUNT, type TradeAmount } from "../trade/trade-ticket.ts";
 import { fmtLive } from "#web/components/social/trade/trade-ticket.ts";
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
-import { Button, DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { coinPriority, coreCoin, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -310,7 +312,7 @@ function CoinSheetBody(props: CoinSheetProps & Readonly<{ titleId: string }>) {
  */
 function WalletFailure({ wallet, onRetry }: Readonly<{ wallet: Extract<CoinSheetWallet, { status: "error" }>; onRetry: () => void }>) {
   const { text, detail } = splitDiagnostic(wallet.message ?? diagnosticMessage("Your wallet could not load.", { code: "service_unavailable" }));
-  return <p className={styles.status} role="alert" data-diagnostic={detail ?? undefined}>{text} <ButtonBase look="smallQuiet" onClick={onRetry}>Try again</ButtonBase></p>;
+  return <p className={styles.status} role="alert" data-diagnostic={detail ?? undefined}>{text} <KitButton onClick={onRetry} size="xs">Try again</KitButton></p>;
 }
 
 function coinScreenClassName(screen: CoinScreen, outCoin: WalletCoinView, bridgeEnabled: boolean): string | undefined {
@@ -328,7 +330,7 @@ function CoinPickerRow({ coin, balanceKnown, balancePending, hidden, disabled, o
   coin: WalletCoinView; balanceKnown: boolean; balancePending: boolean; hidden: boolean; disabled: boolean; onPick: () => void;
 }>) {
   const balance = balanceKnown ? (hidden ? HIDDEN_AMOUNT : coinSub(coin, coin.amount)) : balancePending ? <SkeletonText>Balance 0.00</SkeletonText> : null;
-  return <Button className={clsx(styles.lrow, styles.coinRow)} disabled={disabled} onClick={onPick} size="lg" variant="nav">
+  return <ButtonBase className={clsx(styles.lrow, styles.coinRow)} disabled={disabled} onClick={onPick}>
     <CoinMark coin={coin} />
     <span className={styles.t}>
       <b>{coin.name}</b>
@@ -338,7 +340,7 @@ function CoinPickerRow({ coin, balanceKnown, balancePending, hidden, disabled, o
     {balanceKnown && coin.value !== null ? <span className={styles.v}>
       <b className="num">{hidden ? HIDDEN_AMOUNT : coinValue(coin)}</b>
     </span> : null}
-  </Button>;
+  </ButtonBase>;
 }
 
 function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onConfirmed: (receipt: ContributionReceipt) => void }>) {
@@ -433,9 +435,9 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
       <>
         <div className={styles.coinTop}>
           {canBack ? (
-            <ButtonBase aria-label="Back" className={clsx(uiSlots.iconButton, styles.back)} onClick={() => back()}>
+            <IconButton aria-label="Back" className={styles.back} onClick={() => back()} size="sm">
               <PreviousIcon />
-            </ButtonBase>
+            </IconButton>
           ) : null}
           <CoinMark coin={coin} size={44} />
           <div className={styles.t}>
@@ -454,20 +456,20 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
         <CoinBalance coin={coin} hidden={hidden} known={balanceKnown} pending={balancePending} />
         {/* One primary (Trade); moving money in or out is a quiet second line, and the sheet fits this screen. */}
         <div className={styles.acts}>
-          <Button
-            className={styles.tradeAct}
+          <KitButton
+            block
             // A sale coin whose sale does not trade yet has no route (R3-30's `not_tradable`).
             disabled={!canTrade(coin)}
             onClick={() => go({ kind: "trade", key: coin.key })}
-            size="lg"
+            size="xl"
             variant="primary"
           >
             <SwapIcon />Trade
-          </Button>
+          </KitButton>
           <div className={styles.quietActs} data-three={bridge ? "" : undefined}>
-            <Button className={styles.quietAct} onClick={() => go({ kind: "dep" })} variant="ghost"><ArrowDownIcon />Deposit</Button>
-            <Button className={styles.quietAct} onClick={() => go({ kind: "wd", key: coin.key })} variant="ghost"><ArrowUpIcon />Withdraw</Button>
-            {bridge ? <Button aria-label="Bridge" className={styles.quietAct} onClick={() => go({ kind: "bridge" })} variant="ghost"><BridgeIcon />Bridge</Button> : null}
+            <KitButton size="lg" onClick={() => go({ kind: "dep" })} variant="text"><ArrowDownIcon />Deposit</KitButton>
+            <KitButton size="lg" onClick={() => go({ kind: "wd", key: coin.key })} variant="text"><ArrowUpIcon />Withdraw</KitButton>
+            {bridge ? <KitButton aria-label="Bridge" size="lg" onClick={() => go({ kind: "bridge" })} variant="text"><BridgeIcon />Bridge</KitButton> : null}
           </div>
         </div>
       </>
@@ -480,9 +482,9 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
       <div className={styles.depBody}>
         <DepositAddress address={wallet.address} onCopy={props.onCopy} />
       </div>
-      {!props.trading.signedIn ? <Button loading={props.trading.sessionPending === true} loadingLabel="Restoring session" onClick={props.trading.onSignIn} size="lg" variant="primary">Sign in to get your address</Button> : null}
-      {fund ? <Button aria-label="Withdraw" onClick={() => go({ kind: "pick", mode: "withdraw" })} size="lg" variant="secondary"><ArrowUpIcon />Withdraw</Button> : null}
-      {fund && bridge ? <Button aria-label="Bridge" onClick={() => go({ kind: "bridge" })} size="lg" variant="secondary"><BridgeIcon />Bridge</Button> : null}
+      {!props.trading.signedIn ? <KitButton loading={props.trading.sessionPending === true} loadingLabel="Restoring session" onClick={props.trading.onSignIn} size="xl" variant="primary">Sign in to get your address</KitButton> : null}
+      {fund ? <KitButton aria-label="Withdraw" onClick={() => go({ kind: "pick", mode: "withdraw" })} size="xl"><ArrowUpIcon />Withdraw</KitButton> : null}
+      {fund && bridge ? <KitButton aria-label="Bridge" onClick={() => go({ kind: "bridge" })} size="xl"><BridgeIcon />Bridge</KitButton> : null}
     </>
   );
 
@@ -609,7 +611,7 @@ function PresaleLoading({ symbol, quoteSymbol = "COIN" }: Readonly<{ symbol: str
       <div aria-hidden="true" className={commitStyles.amt}>
         <div className={commitStyles.amtTop}><span><SkeletonText>You pay</SkeletonText></span><SkeletonText>Balance 0.00 {quoteSymbol}</SkeletonText></div>
         <div className={commitStyles.amtRow}><b className={commitStyles.amtInput}><SkeletonText>0</SkeletonText></b><CoinIdentity coin={{ key: quoteSymbol, symbol: quoteSymbol, name: quoteSymbol === "TSUI" ? "Test SUI" : quoteSymbol, iconUrl: null, round: true }} showName={false} /></div>
-        <div className={commitStyles.amtFoot}><span /><div className={commitStyles.presets}>{["25%", "50%", "75%", "Max"].map((label) => <span className={commitStyles.preset} key={label}><SkeletonText>{label}</SkeletonText></span>)}</div></div>
+        <div className={commitStyles.amtFoot}><span /><AmountPresets /></div>
       </div>
       <div aria-hidden="true" className={commitStyles.allocation}>
         <div className={commitStyles.allocationHeading}><span>Estimated allocation</span><b className={commitStyles.estimate}><SkeletonText>≈ 90,000 {symbol}</SkeletonText></b><small><SkeletonText>If the presale closed now</SkeletonText></small></div>
@@ -619,7 +621,7 @@ function PresaleLoading({ symbol, quoteSymbol = "COIN" }: Readonly<{ symbol: str
       <span className={commitStyles.detailsLink} aria-hidden="true"><SkeletonText>Presale details →</SkeletonText></span>
       <details aria-hidden="true" className={clsx(commitStyles.disclosure, commitStyles.optional)}><DisclosureSummary tabIndex={-1}><SkeletonText>Message for your followers · Optional</SkeletonText></DisclosureSummary></details>
     </div>
-    <div className={commitStyles.purchaseFooter}><p>Commitments can’t be withdrawn before close.</p><Button className={commitStyles.primary} disabled loading loadingLabel="Loading presale terms" size="lg" variant="primary">Buy allocation</Button></div>
+    <div className={commitStyles.purchaseFooter}><p>Commitments can’t be withdrawn before close.</p><KitButton block disabled loading loadingLabel="Loading presale terms" size="xl" variant="primary">Buy allocation</KitButton></div>
   </div>;
 }
 
@@ -685,17 +687,19 @@ export function AllCoins({
                 </span>
                 {/* OA-24: no chevron here; the star is the row's trailing control, and a chevron before it read as a second action. */}
               </ButtonBase>
-              <ButtonBase
+              <IconButton
                 aria-label={label}
                 aria-pressed={pinned}
+                className={styles.coinPin}
                 data-blast-star=""
-                className={clsx(uiSlots.iconButton, styles.coinPin)}
                 disabled={!pinned && full}
                 onClick={() => toggleCoinPin(coin.key)}
+                size="sm"
                 title={label}
+                tone="muted"
               >
                 <StarIcon />
-              </ButtonBase>
+              </IconButton>
             </div>
           );
         })}
@@ -718,9 +722,9 @@ function CoinHead({
   return (
     <div className={unseen ? "sr-only" : styles.head}>
       {canBack ? (
-        <ButtonBase aria-label="Back" className={clsx(uiSlots.iconButton, styles.back)} disabled={pending} onClick={onBack}>
+        <IconButton aria-label="Back" className={styles.back} disabled={pending} onClick={onBack} size="sm">
           <PreviousIcon />
-        </ButtonBase>
+        </IconButton>
       ) : null}
       <div className={styles.headText}>
         <h2 id={id}>{title}</h2>
@@ -857,13 +861,7 @@ function WithdrawAmount({ id, coin, amount, value, locked, balanceKnown, balance
     <div className={styles.amt}>
       <div className={styles.amtTop}>
         <label htmlFor={`${id}-amount`}>Amount</label>
-        <ButtonBase
-          look="smallQuiet"
-          disabled={!balanceKnown || locked}
-          onClick={onMax}
-        >
-          Max
-        </ButtonBase>
+        <KitButton disabled={!balanceKnown || locked} onClick={onMax} size="xs">Max</KitButton>
       </div>
       <div className={styles.amtRow}>
         {usdc ? <span className={styles.cur}>$</span> : null}
@@ -1066,16 +1064,11 @@ function WithdrawActions({
 }>) {
   return (
     <>
-      {retryBalance && !checking ? <Button onClick={retryBalance} size="sm" variant="secondary">Retry balance</Button> : null}
+      {retryBalance && !checking ? <KitButton onClick={retryBalance} size="xs">Retry balance</KitButton> : null}
       {failed ? <p className={styles.status} role="alert">{failed}</p> : null}
-      <ButtonBase look="widePrimary" disabled={action.disabled} onClick={onSend}>
-        {busy ? (
-          <>
-            <span className={styles.spin} />
-            Sending
-          </>
-        ) : <LoadingIndicator label="Restoring session…" loading={restoringSession}>{action.label}</LoadingIndicator>}
-      </ButtonBase>
+      {/* The phase stays in words beside the ring; a session read keeps the resting label's width. */}
+      <KitButton block disabled={action.disabled} {...(busy ? { status: "busy" as const } : { loading: restoringSession, loadingLabel: "Restoring session" })}
+        onClick={onSend} size="xl" variant="primary" wrap>{busy ? "Sending" : action.label}</KitButton>
     </>
   );
 }

@@ -7,7 +7,9 @@ import { splitShades } from "./create-colors.ts";
 
 import { quoteDisplaySymbol } from "./quote-coins";
 
-import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { FileField, SelectField, TextArea, TextField } from "#web/components/blast-ui/TextField.tsx";
 import { bluefinTierSupported } from "@blast/core/modules/social/create/bluefin-options.ts";
 import { cetusTiersForQuote } from "@blast/core/modules/social/create/cetus-options.ts";
@@ -88,7 +90,7 @@ function Field(props: Readonly<{
   normalize?: (value: string) => string;
   /** The input's id, for a visible `<label htmlFor>` naming it. */
   id?: string;
-  size?: "sm" | "md" | "lg";
+  size?: "md" | "lg";
   describedBy?: string;
 }>) {
   const { form, path, normalize } = props;
@@ -241,7 +243,7 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
       </div>
     </Card>
     <div className={cx("cr-actions cr-sticky-action")}>
-      <Button loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToStep("raise")} variant="primary">Continue to raise</Button>
+      <KitButton loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToStep("raise")} variant="primary">Continue to raise</KitButton>
     </div>
     </>
   );
@@ -300,13 +302,13 @@ function CoverField({ form, onCover, onCoverRemove }: Readonly<{ form: Form; onC
       <div className={cx("cr-cover-head")}>
         <span className={cx("cr-label")}>Cover</span>
         <span className={cx("cr-cover-actions")}>
-          <Button aria-label={cover ? "Replace cover image" : "Upload cover image"} data-cr-upload="" onClick={() => fileInput.current?.click()} size="sm">
+          <KitButton aria-label={cover ? "Replace cover image" : "Upload cover image"} data-cr-upload="" onClick={() => fileInput.current?.click()} size="xs">
             {cover ? "Replace" : "Upload"}
-          </Button>
+          </KitButton>
           {cover ? (
-            <Button disabled={!form.state.cover} onClick={() => { inspection.current?.(); inspection.current = null; setPicked(true); setHint(null); onCoverRemove?.(); }} size="sm">
+            <KitButton disabled={!form.state.cover} onClick={() => { inspection.current?.(); inspection.current = null; setPicked(true); setHint(null); onCoverRemove?.(); }} size="xs">
               Remove
-            </Button>
+            </KitButton>
           ) : null}
         </span>
         <FileField accept="image/png,image/jpeg,image/webp" hidden onChange={pick} ref={fileInput} />
@@ -400,8 +402,8 @@ function DetailsStep({ form, onCover, onCoverRemove }: Readonly<{ form: Form; on
       <LinksField form={form} />
     </section>
     <div className={cx("cr-actions cr-sticky-action")}>
-      <Button onClick={() => goToStep("raise")}>Back</Button>
-      <Button loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => review(form.issues)} variant="primary">Continue to review</Button>
+      <KitButton onClick={() => goToStep("raise")}>Back</KitButton>
+      <KitButton loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => review(form.issues)} variant="primary">Continue to review</KitButton>
     </div>
     </>
   );
@@ -835,7 +837,7 @@ function Recipients({ form, list, lead, colors }: Readonly<{ form: Form; list: R
               {fees ? <span className={cx("cr-fee-total")}>{totalFeeShare(row.bps, form)}</span> : null}
               {!fees && "vest" in row ? <RecipientVesting form={form} path={`${list}.${index}.vest`} row={row} scope={scope} /> : null}
               {self ? null : (
-                <IconButton aria-label={`Remove ${row.label || "recipient"}`} className={cx(createSlots.close)} onClick={() => remove(index)} title="Remove">
+                <IconButton aria-label={`Remove ${row.label || "recipient"}`} className={cx(createSlots.close)} onClick={() => remove(index)} title="Remove" tone="muted">
                   <CloseIcon strokeWidth="2" />
                 </IconButton>
               )}
@@ -861,7 +863,7 @@ function AddRecipient({ form, list, max }: Readonly<{ form: Form; list: Recipien
   };
   return (
     <div className={cx("cr-add")}>
-      <Button disabled={count >= max} onClick={add} size="sm">Add recipient</Button>
+      <KitButton disabled={count >= max} onClick={add} size="xs">Add recipient</KitButton>
       <span>Up to {max} recipients</span>
     </div>
   );

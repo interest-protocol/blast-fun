@@ -36,7 +36,7 @@ test("the real commit host retains the sale through dismissal, then releases it 
   await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
   assert.ok(dialog.isConnected, "the exit can play before the host clears the sale");
   assert.equal(dialog.getAttribute("aria-modal"), null);
-  assert.equal(dialog.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')?.disabled, true);
+  assert.equal(dialog.querySelector<HTMLButtonElement>('.k-btn.pri')?.disabled, true);
   await act(async () => {
     dialog.dispatchEvent(testEvent("touchstart", { touches: [{ clientX: 20, clientY: 10 }] }));
     dialog.dispatchEvent(testEvent("touchmove", { touches: [{ clientX: 20, clientY: 30 }] }));

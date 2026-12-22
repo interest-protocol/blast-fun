@@ -407,7 +407,7 @@ test("following the guidance brings the first bad field on screen, not the top o
 
   const broken = ready({ recipientOpen: true, draft: { ...ready().draft, creator_fee_bps: 9_000 } });
   await act(async () => root.render(<LaunchCard form={{ state: broken, issues: issuesOf(broken), rules: RULES }} onLogo={() => undefined} />));
-  await act(async () => container.querySelector<HTMLButtonElement>(".guidance")!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>(".note button")!.click());
   // The reveal waits a frame for the row it just opened to render.
   await act(async () => {
     await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
@@ -523,7 +523,7 @@ test("the press waits for the Creator fees panel to expand", async (t) => {
     const finished = new Promise<void>(resolve => finish.set(panel, resolve));
     Object.defineProperty(panel, "getAnimations", { configurable: true, value: () => [{ transitionProperty: "height", finished }] });
   }
-  await act(async () => container.querySelector<HTMLButtonElement>(".guidance")!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>(".note button")!.click());
   await act(async () => {
     await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
     await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));

@@ -1,10 +1,8 @@
 "use client";
 
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useEffect, useRef } from "react";
 import { CheckIcon, ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
-import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import type { ContributionReceipt } from "./commit-receipt";
 import styles from "./commit.module.css";
 
@@ -25,8 +23,8 @@ export function CommitReceipt({ receipt, onDone, titleId }: Readonly<{ receipt: 
     <h2 id={titleId}>You’re in!</h2>
     <p>Your contribution of <strong>{receipt.amount} {receipt.currency}</strong> to the <strong>{receipt.symbol}</strong> presale is confirmed.</p>
     <div className={styles.receiptActions}>
-      <IntentLink className={actionClasses.largeOutline} href={`/presale/${receipt.presaleId}`} onClick={onDone}>View presale</IntentLink>
-      <ButtonBase look="largePrimary" onClick={onDone} ref={done}>Done</ButtonBase>
+      <KitButtonLink href={`/presale/${receipt.presaleId}`} intent onClick={onDone} size="xl">View presale</KitButtonLink>
+      <KitButton onClick={onDone} ref={done} size="xl" variant="primary">Done</KitButton>
     </div>
     {receipt.href ? <a className={styles.sheetLink} href={receipt.href} target="_blank" rel="noopener noreferrer">View transaction<ExternalIcon /></a> : null}
   </div>;

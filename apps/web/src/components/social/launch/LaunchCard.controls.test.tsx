@@ -176,8 +176,8 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   assert.equal(button().textContent, "Add funds");
   assert.match(container.textContent!, /Add 0.57 SUI to continue/);
   assert.match(container.textContent!, /Add name, ticker and logo/);
-  assert.equal(container.querySelector(".guidance [data-ui-chevron]"), null);
-  assert.ok(container.querySelector('.guidance > svg[aria-hidden="true"]'));
+  assert.equal(container.querySelector(".note button [data-ui-chevron]"), null);
+  assert.ok(container.querySelector('.note button > svg[aria-hidden="true"]'));
   assert.doesNotMatch(container.textContent!, /Recheck balance|Check draft/);
   submit();
   assert.equal(launches, 0);
@@ -206,7 +206,7 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   const summary = container.querySelector('[aria-label="Launch payment"]')!;
   assert.match(summary.textContent!, /Required balance3 SUI \+ gas/);
   assert.doesNotMatch(summary.textContent!, /3\.000002|0\.000002|Blast pays/);
-  assert.ok(button().compareDocumentPosition(container.querySelector(".guidance")!) & 4, "requirements follow the primary action");
+  assert.ok(button().compareDocumentPosition(container.querySelector(".note button")!) & 4, "requirements follow the primary action");
   assert.equal(reads, 1);
   await fund("3000002000");
   assert.equal(button().disabled, false, "Launch can explain missing fields");

@@ -96,19 +96,22 @@
   padding: 0;
 }
 
-.person, .person[data-ui-button][data-ui-size][data-ui-variant] {
-  --control-height: 3.75rem;
-  --control-pad: .75rem;
-  --control-gap: .75rem;
-  --control-icon: 1rem;
+.person {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--control-gap);
-  inline-size: 100%;
-  min-block-size: var(--control-height);
-  padding-inline: var(--control-pad);
+  gap: .75rem;
+  min-block-size: 3.75rem;
+  padding: .5rem .75rem;
+  border-radius: var(--rd-m);
   color: var(--ink);
+  text-decoration: none;
+  transition: background-color var(--t1) var(--ease-std);
 }
+@media (hover: hover) and (pointer: fine) {
+  a.person:hover { background: var(--row-hover); }
+}
+a.person:active { background: var(--track); transition: none; }
 
 .avatarSkeleton {
   inline-size: 2.5rem;
@@ -120,6 +123,8 @@
 }
 
 .person > svg {
+  inline-size: 1rem;
+  block-size: 1rem;
   color: var(--muted);
 }
 

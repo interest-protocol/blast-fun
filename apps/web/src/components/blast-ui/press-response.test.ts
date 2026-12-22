@@ -80,12 +80,10 @@ test("OA-31: the controls the press audit found still answer, by the gate's hous
   // Pills, chips, icon buttons and shared buttons scale .97; a glyph alone (the rail's and tab bar's icons) .94, the same visible step.
   assert.match(press("social/post/RocketButton.module.css", ".rocket:active"), /scale\(\.97\)/);
   assert.match(press("blast-ui/Controls.module.css", ".button:active"), /scale\(\.97\)/);
-  assert.match(press("blast-ui/blast-ui.css", "[data-blast-ui] .icon-btn:active"), /scale\(\.97\)/);
   assert.match(press("blast-ui/AppShell.module.css", ".tabbar a:active svg"), /scale\(\.94\)/);
   assert.match(press("blast-ui/AppShell.module.css", ".navItem:active svg"), /scale\(\.94\)/);
   // The press snaps in and the release eases back on the base transition.
   assert.match(press("blast-ui/Controls.module.css", ".button:active"), /transition-duration:0s/);
-  assert.match(press("blast-ui/blast-ui.css", "[data-blast-ui] .btn:active"), /transition-duration: 0s/);
   assert.match(press("presale-pages/presales.module.css", ":global([data-blast-ui]) a.srow2:active"), /scale\(\.99\)/);
   // Flush rows take --hair; a row that is already grey a step deeper.
   assert.match(press("blast-ui/AppShell.module.css", "a.mitem:active"), /background: var\(--hair\)/);

@@ -1,11 +1,10 @@
 "use client";
 
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
@@ -72,15 +71,13 @@ function Cta({ cta, item, nowMs }: Readonly<{ cta: Exclude<PostCta, { kind: "buy
   const held = useHeldBlast(target);
   if (!mounted) {
     return (
-      <Link className={clsx(actionClasses.outline, styles.cta)} href={presaleHref(presaleId)}>
-        {cta.label}
-      </Link>
+      <KitButtonLink className={styles.cta} href={presaleHref(presaleId)} intent>{cta.label}</KitButtonLink>
     );
   }
   // The charge's level is a custom property: it reaches the button's glow through this box, which draws nothing itself.
   return (
     <span className={styles.charge} style={held.style}>
-      <Button
+      <KitButton
         aria-busy={held.blasting || undefined}
         aria-haspopup="dialog"
         aria-label={held.ariaLabel}
@@ -89,7 +86,7 @@ function Cta({ cta, item, nowMs }: Readonly<{ cta: Exclude<PostCta, { kind: "buy
         {...held.holdProps}
       >
         {held.label(cta.label)}
-      </Button>
+      </KitButton>
     </span>
   );
 }
@@ -121,9 +118,9 @@ function BuyCta({ cta }: Readonly<{ cta: Extract<PostCta, { kind: "buy" }> }>) {
     overlays.openSale(cta.presale.presale_id);
   };
   return (
-    <Button aria-busy={busy || undefined} aria-haspopup="dialog" className={styles.cta} onClick={() => void buy()}>
+    <KitButton aria-busy={busy || undefined} aria-haspopup="dialog" className={styles.cta} onClick={() => void buy()}>
       {cta.label}
-    </Button>
+    </KitButton>
   );
 }
 

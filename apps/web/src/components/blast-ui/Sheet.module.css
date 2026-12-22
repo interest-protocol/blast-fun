@@ -102,8 +102,7 @@
   background-attachment: local, scroll;
 }
 
-/* Keep the icon button out of flow even when Controls loads after Sheet. */
-.sheet .close {
+[data-blast-ui] .sheet .close {
   position: absolute;
   top: 1rem;
   right: 1rem;

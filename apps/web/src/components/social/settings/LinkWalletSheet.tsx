@@ -1,11 +1,8 @@
 "use client";
 
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import clsx from "clsx";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticCode, DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -86,7 +83,7 @@ export function WalletChoices({
   if (wallets === "unavailable") {
     return (
       <EmptyState
-        action={<Button onClick={onRetry} size="sm" variant="secondary">Try again</Button>}
+        action={<KitButton onClick={onRetry} size="xs">Try again</KitButton>}
         compact
         role="alert"
         title={WALLETS_UNAVAILABLE}
@@ -99,14 +96,16 @@ export function WalletChoices({
     );
   }
   if (wallets.length === 0) {
-    return <EmptyState action={<ButtonLink href="https://slush.app" rel="noopener noreferrer" size="sm" target="_blank" variant="secondary">Get Slush</ButtonLink>} compact role="status" title={emptyTitle} />;
+    return <EmptyState action={<KitButtonLink href="https://slush.app" rel="noopener noreferrer" size="xs" target="_blank">Get Slush</KitButtonLink>} compact role="status" title={emptyTitle} />;
   }
   return (
     <div className={styles.wallets}>
       {wallets.map((choice) => (
-        <ButtonBase
+        <KitButton
           aria-busy={signing === choice.id || undefined}
-          className={clsx(actionClasses.outline, styles.wallet)}
+          block
+          size="xl"
+          start
           disabled={signing !== null}
           key={choice.id}
           onClick={() => onPick(choice)}
@@ -119,7 +118,7 @@ export function WalletChoices({
               {choice.name}
             </>
           )}
-        </ButtonBase>
+        </KitButton>
       ))}
     </div>
   );

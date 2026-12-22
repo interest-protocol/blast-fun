@@ -1,9 +1,8 @@
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import clsx from "clsx";
 import type { ReactNode } from "react";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { SELL_PRESETS } from "../trade/trade-ticket.ts";
+import { AmountPresets } from "./AmountPresets.tsx";
 import styles from "./coins.module.css";
 
 /** One amount as the form draws it: the label and balance, the amount and its coin, the dollar value. */
@@ -24,7 +23,7 @@ export function SwapLoading() {
   // Inside the Swap board's frame, as the form draws itself, so its amounts, presets and slot take the form's sizes.
   return <div className={clsx(styles.screen, styles.swapDialog)}><div aria-busy="true" aria-label="Loading trading form" className={clsx(styles.tradeBody, styles.swapLoading)} role="status">
     <div aria-hidden="true" className={styles.swapPair}>
-      <LoadingAmount label="You pay" presets={<div className={styles.presets}>{SELL_PRESETS.map(([, label]) => <ButtonBase className={styles.preset} disabled key={label}>{label}</ButtonBase>)}</div>} />
+      <LoadingAmount label="You pay" presets={<AmountPresets />} />
       <div className={styles.flipSlot}><span className={styles.swapFlip} /></div>
       <LoadingAmount label="You get" />
     </div>

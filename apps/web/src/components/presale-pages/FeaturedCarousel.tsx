@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type AnimationEvent, type FocusEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { IconButton } from "#web/components/blast-ui/Button.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import styles from "./FeaturedPresales.module.css";
 import { ArrowUpIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -203,11 +203,11 @@ export function FeaturedCarousel({ children, kind = "presales" }: Readonly<{ chi
           <span className={clsx(styles.playbackStatus, "sr-only")} role="status">{playback.paused ? "Paused" : ""}</span>
         </> : null}
         <span className={styles.arrows} hidden={count < 2}>
-          <IconButton aria-label={`Previous featured ${kind}`} className={styles.previous} onClick={(event) => move(-1, event.detail === 0)} size="touch" variant="secondary"><ArrowUpIcon /></IconButton>
-          <IconButton aria-label={playback.automatic ? `Pause featured ${kind}` : `Play featured ${kind}`} disabled={playback.pending} onClick={playback.togglePlayback} ref={playbackButton} size="touch" variant="secondary">
+          <IconButton aria-label={`Previous featured ${kind}`} className={styles.previous} onClick={(event) => move(-1, event.detail === 0)} size="lg" tone="raised"><ArrowUpIcon /></IconButton>
+          <IconButton aria-label={playback.automatic ? `Pause featured ${kind}` : `Play featured ${kind}`} disabled={playback.pending} onClick={playback.togglePlayback} ref={playbackButton} size="lg" tone="raised">
             <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24"><path d={playback.automatic ? "M9 5V19M15 5V19" : "M8 5 19 12 8 19Z"} /></svg>
           </IconButton>
-          <IconButton aria-label={`Next featured ${kind}`} className={styles.next} onClick={(event) => move(1, event.detail === 0)} size="touch" variant="secondary"><ArrowUpIcon /></IconButton>
+          <IconButton aria-label={`Next featured ${kind}`} className={styles.next} onClick={(event) => move(1, event.detail === 0)} size="lg" tone="raised"><ArrowUpIcon /></IconButton>
         </span>
       </div>
     </div>

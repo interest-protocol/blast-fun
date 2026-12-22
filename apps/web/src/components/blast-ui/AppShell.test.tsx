@@ -138,16 +138,16 @@ test("balance loading, unavailable and zero states retain the amount control wit
 test("one notification bell in the account bar exposes unread state and retains page navigation", () => {
   const html = shell({ unreadCount: 3 });
   const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-  assert.match(bar, /<button aria-label="Notifications, 3 unread" title="Notifications" data-ui-icon="" type="button" class="button iconButton nb" data-ui-button="" data-ui-size="chip" data-ui-variant="ghost">.*?<em aria-hidden="true" class="badgeDot">3<\/em>/s);
+  assert.match(bar, /<button(?=[^>]*aria-label="Notifications, 3 unread")(?=[^>]*title="Notifications")(?=[^>]*class="k-ib sm nb")[^>]*>.*?<em aria-hidden="true" class="badgeDot">3<\/em>/s);
   assert.equal([...html.matchAll(/title="Notifications"/g)].length, 1);
   assert.ok(!html.includes("data-unread"));
   const none = shell({ unreadCount: 0 });
-  assert.match(none, /aria-label="Notifications"[^>]*class="button iconButton nb"/);
+  assert.match(none, /aria-label="Notifications"[^>]*class="k-ib sm nb"/);
   assert.ok(!none.includes("badgeDot"));
   assert.match(shell({ unreadCount: 100 }), /class="badgeDot">99\+<\/em>/);
   const page = shell({ notificationsHref: "/notifications" }, "/notifications");
-  // The page link is the shared icon link at the chip size, the same control as the button form.
-  assert.match(page, /<a(?=[^>]*aria-current="page")(?=[^>]*aria-label="Notifications")(?=[^>]*class="button iconButton nb")(?=[^>]*data-ui-size="chip")(?=[^>]*data-ui-variant="ghost")(?=[^>]*href="\/notifications")[^>]*>/);
+  // The page link is the same control as the button form.
+  assert.match(page, /<a(?=[^>]*aria-current="page")(?=[^>]*aria-label="Notifications")(?=[^>]*class="k-ib sm nb")(?=[^>]*href="\/notifications")[^>]*>/);
   assert.ok(!page.includes('class="icon-btn nb"'), "the bell no longer uses the legacy square");
   const guest = new JSDOM(shell({ signedIn: false, viewer: null })).window.document;
   assert.equal(guest.querySelector('[data-shell-topbar] [aria-label^="Notifications"]'), null);
@@ -203,7 +203,7 @@ test("the account avatar marks the viewer's profile and Settings", () => {
 
 test("visitors get one Sign in and no private balance; session loading never flashes Sign in", () => {
   const html = shell({ signedIn: false, viewer: null });
-  assert.match(html, /class="btn btn-ink topbarSignin" href="\/sign-in\?next=%2F">Sign in<\/a>/);
+  assert.match(html, /class="k-btn ink sm topbarSignin" href="\/sign-in\?next=%2F">Sign in<\/a>/);
   assert.equal([...html.matchAll(/>Sign in</g)].length, 1);
   assert.doesNotMatch(html, /Sign in to see your wallet|class="accountMessage"/);
   assert.ok(!html.includes('data-nav-bal'));

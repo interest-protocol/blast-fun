@@ -104,7 +104,7 @@ test("A-03, A-04, P-13: with a claim path a Claims row claims in place; without 
   assert.match(balances, /<dt>Available to claim<\/dt><dd>1,000 <span>HLCN<\/span><\/dd>/);
   assert.doesNotMatch(balances, /available now ·/);
 
-  assert.match(await render({ holdings }), /<a class="btn btn-primary btn-sm" href="\/presale\/0xh">Claim refund<\/a>/);
+  assert.match(await render({ holdings }), /<a class="k-btn pri xs" href="\/presale\/0xh">Claim refund<\/a>/);
 });
 
 test("a confirmed presale claim removes its button before indexed holdings refresh", async () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { ChevronIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -91,7 +91,7 @@ function EmptyCalendar({ hasEvents, range, onRange, browseAction }: Readonly<{
   hasEvents: boolean; range: CalendarRange; onRange?: (range: CalendarRange) => void; browseAction?: ReactNode;
 }>) {
   return <EmptyState
-    action={hasEvents && onRange ? <Button onClick={() => onRange("all")} size="sm" variant="ghost">View all events</Button> : browseAction ?? <ButtonLink href="/presale" size="sm" variant="ghost">Browse presales</ButtonLink>}
+    action={hasEvents && onRange ? <KitButton onClick={() => onRange("all")} size="xs" variant="text">View all events</KitButton> : browseAction ?? <KitButtonLink href="/presale" size="xs" variant="text">Browse presales</KitButtonLink>}
     framed
     role="status"
     title={range === "upcoming" ? "No upcoming events" : hasEvents ? "No events in this range" : "No scheduled events"}

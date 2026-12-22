@@ -8,7 +8,7 @@ import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/
 
 import styles from "./Coin.module.css";
 import { describeReason, venueMarketCatchingUp } from "./coin-view";
-import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { venueName } from "@blast/core/lib/format.ts";
 
@@ -150,7 +150,7 @@ export function CoinExecution({ page, actions = {}, market = null }: Readonly<{
               row
               role="status"
               title="Market data is catching up"
-              action={<ButtonLink href={`/coin/${launchId}`} size="sm">Reload</ButtonLink>}
+              action={<KitButtonLink href={`/coin/${launchId}`} size="xs">Reload</KitButtonLink>}
             />
           ) : (
             <Pending>Trading on {venueName(availability.route.venue)} is unavailable: {describeReason(availability.reason)}.</Pending>

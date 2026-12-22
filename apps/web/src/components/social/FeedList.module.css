@@ -28,7 +28,7 @@
 .more > p[role="alert"] { padding: 1.3125rem 1.3125rem 0; color: var(--ink-2); }
 .end { align-self: stretch; padding: 2.125rem 1.3125rem 1.3125rem; }
 /* Scrolling loads the next page; for the keyboard the shared button shows when focused (clipped, it takes no space). */
-.showMore:not(:focus-visible) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+[data-blast-ui] .showMore:not(:focus-visible) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Loading the first page in the browser: three placeholder cards the size of a post, so nothing jumps. */

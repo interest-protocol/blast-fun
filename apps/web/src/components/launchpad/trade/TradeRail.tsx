@@ -30,8 +30,7 @@ import type { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx
 import type { ActionState } from "../transaction/action-machine";
 import type { ActionController } from "../transaction/controller";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
-import { Presets } from "#web/components/blast-ui/kit/Field.tsx";
-import { SELL_PRESETS } from "#web/components/social/trade/trade-ticket.ts";
+import { AmountPresets } from "#web/components/social/coins/AmountPresets.tsx";
 import { ratioText } from "#web/components/social/coins/swap-model.ts";
 import { amtExact } from "@blast/core/web/exact-amount.ts";
 import swapStyles from "#web/components/social/coins/coins.module.css";
@@ -603,16 +602,14 @@ function displayUnits(text: string, asset: Asset | null): string {
   return shown === asset.quote.symbol || quoteUnitPosition(text, asset) < 0 ? text : text.split(asset.quote.symbol).join(shown);
 }
 
-const amountOptions = SELL_PRESETS.map(([value, label]) => ({ value, label }));
-
 function TradeAmountPresets<Input extends TradeInput>({ ready, amount, state, controller }: Readonly<{
   ready: boolean;
   amount: ReturnType<typeof amountView>;
   state: ActionState<Input>;
   controller: ActionController<Input>;
 }>) {
-  return <Presets surface="toolbar" aria-label="Amount presets" options={amountOptions}
-    value={pickedTradePreset(state.input.amount, amount.balance, amount.decimals)}
+  return <AmountPresets
+    selected={pickedTradePreset(state.input.amount, amount.balance, amount.decimals)}
     disabled={!ready || !amount.editable || amount.balance === null} onPick={(preset) => {
     if (amount.balance === null || amount.decimals === null) return;
     controller.edit({ ...state.input, amount: tradePresetAmount(preset, amount.balance, amount.decimals) });

@@ -180,10 +180,7 @@
   line-height: 1.5;
 }
 /* Load more: the full width under the rows. */
-.more {
-  width: 100%;
-  margin-top: 0.5rem;
-}
+[data-blast-ui] .more.more { margin-top: 0.5rem; }
 .tooltipLayer {
   z-index: 50;
 }

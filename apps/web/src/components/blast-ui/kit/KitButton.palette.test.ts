@@ -32,6 +32,18 @@ function assertAccent({ fill, text }: ReturnType<typeof painted>) {
   assert.match(text, /^var\(--on-action[,)]/);
 }
 
+test("an action that cannot be pressed does not darken under the finger", () => {
+  document.body.innerHTML = '<div data-blast-ui data-applied-palette="blast"></div>';
+  const root = document.body.firstElementChild!;
+  const darkens = (attributes: string) => {
+    root.innerHTML = `<button ${attributes}>Buy</button>`;
+    return SHEETS.some((rule) => /(?:^|;)\s*filter:\s*brightness/.test(rule.body) && split(rule.selector)
+      .some((selector) => selector.includes(":active") && root.firstElementChild!.matches(selector.replaceAll(":active", ""))));
+  };
+  assert.equal(darkens('class="k-btn pri xl"'), true);
+  for (const blocked of ["disabled", 'aria-disabled="true"', 'aria-disabled="true" aria-busy="true"']) assert.equal(darkens(`class="k-btn pri xl" ${blocked}`), false, blocked);
+});
+
 // The palette's accent outranked the kit's disabled grey, so an action nobody could press looked ready.
 for (const width of ["phone", "desktop"] as const) for (const palette of ["blast", "dracula"]) {
   test(`a primary action that cannot be pressed is grey: ${width}, ${palette}`, () => {

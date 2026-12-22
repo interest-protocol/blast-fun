@@ -16,7 +16,6 @@ import { useEffect, useEffectEvent, useId, useMemo, useState, type ReactNode } f
 import type { PendingCreatorClaim, Share, WalletLaunchReward } from "#web/modules/launchpad-contract/browser-rewards.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { AmountUnit, type AmountUnitCoin } from "#web/components/blast-ui/blocks/coin/AmountUnit.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -213,7 +212,7 @@ function List<Row>({
   if (pages.status === "loading") return <LaunchRewardsSkeleton {...skeleton} />;
   if (pages.status === "error") {
     return (
-      <EmptyState action={<Button onClick={retry}>Try again</Button>} role="alert" title={errorTitle ?? `${subject} could not load`}>
+      <EmptyState action={<KitButton onClick={retry}>Try again</KitButton>} role="alert" title={errorTitle ?? `${subject} could not load`}>
         {errorTitle ? null : <>Nothing changed: {describeReason(pages.failed ?? "unreachable")}. Try again in a moment.</>}
       </EmptyState>
     );
@@ -229,9 +228,9 @@ function List<Row>({
       {/* The busy Load more names the read; its pending row stays silent. */}
       {pages.loadingMore ? <LaunchRewardsSkeleton {...skeleton} silent /> : null}
       {pages.next ? (
-        <Button loading={pages.loadingMore} loadingLabel={`Loading more ${subject.toLowerCase()}`} onClick={more}>
+        <KitButton loading={pages.loadingMore} loadingLabel={`Loading more ${subject.toLowerCase()}`} onClick={more}>
           Load more
-        </Button>
+        </KitButton>
       ) : null}
     </>
   );
@@ -460,7 +459,7 @@ function CreatorRights({ reads, claims }: Readonly<{ reads: ReturnType<typeof us
       {rows.map((row) => <CreatorRight key={row.launchId} row={row} claims={claims} wallet={reads.address} />)}
       {rows.length === 0 && failure === null && pending ? <CreatorRightsSkeleton label={LISTS.rights.loading} /> : null}
       {failure !== null ? (
-        <EmptyState action={<Button onClick={retry}>Try again</Button>} role="alert" title={`${LISTS.rights.title} could not load`}>
+        <EmptyState action={<KitButton onClick={retry}>Try again</KitButton>} role="alert" title={`${LISTS.rights.title} could not load`}>
           Nothing changed: {describeReason(failure)}. Try again in a moment.
         </EmptyState>
       ) : null}
@@ -472,9 +471,9 @@ function CreatorRights({ reads, claims }: Readonly<{ reads: ReturnType<typeof us
       {/* The busy Load more names the read; its pending row stays silent. */}
       {loadingMore ? <CreatorRightsSkeleton label={LISTS.rights.loadingMore} silent /> : null}
       {more ? (
-        <Button loading={loadingMore} loadingLabel={LISTS.rights.loadingMore} onClick={() => lists.forEach((list) => list.more())}>
+        <KitButton loading={loadingMore} loadingLabel={LISTS.rights.loadingMore} onClick={() => lists.forEach((list) => list.more())}>
           Load more
-        </Button>
+        </KitButton>
       ) : null}
     </ClaimsSection>
   );

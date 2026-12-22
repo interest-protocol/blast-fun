@@ -63,7 +63,7 @@ const page = (
       nowMs={state.nowMs}
       Rounds={staticRounds(state.byCoin)}
       signIn={
-        <a className="btn btn-primary" href="/sign-in">
+        <a href="/sign-in">
           Sign in
         </a>
       }

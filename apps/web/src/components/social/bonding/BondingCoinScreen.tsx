@@ -51,8 +51,7 @@ import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailT
 import { traderProfileKey } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { loadTraderProfiles } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { PostFollow } from "#web/components/social/post/PostFollow.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
@@ -772,10 +771,10 @@ function AboutCard({ details, view }: Readonly<{ details: LaunchPageDetails | nu
 function AboutLinks({ links }: Readonly<{ links: LaunchPageDetails["links"] }>) {
   return <div className={styles.links}>
     {links.map((link) => (
-      <ButtonLink href={link.url} key={link.label} rel="noopener noreferrer" size="sm" target="_blank">
+      <KitButtonLink href={link.url} key={link.label} rel="noopener noreferrer" size="xs" target="_blank">
         {link.label === "Telegram" ? <TelegramIcon /> : null}
         {link.label}
-      </ButtonLink>
+      </KitButtonLink>
     ))}
   </div>;
 }
@@ -791,7 +790,7 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
       {page.confirmed && <RecentCoins coinType={view.identity.coinType} quoteType={view.identity.quoteType} symbol={view.identity.symbol}
         iconUrl={view.identity.iconUrl || details?.iconUrl || null} />}
     </>}
-    {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<ButtonLink href={`/coin/${page.launchId}`}>Reload</ButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
+    {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<KitButtonLink href={`/coin/${page.launchId}`}>Reload</KitButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
     {!marketCatchingUp && (page.curve.state === "stale" || page.coin.state === "stale" || page.venue?.state === "stale") ? <p className={styles.notice} role="status">Market data is delayed. Trading availability follows the latest chain read.</p> : null}
     {page.conflict && !marketCatchingUp ? <p className={styles.notice} role="status">The index is catching up with this launch. Trading follows its current chain state.</p> : null}
   </>;
@@ -1004,9 +1003,9 @@ function CoinHeaderMetadata({ page, view, details, expected, share, risk }: Read
     <span className={styles.addresses}>
       <CreatorByline page={page} callsign={callsign} handle={paid && !separate ? assigned : undefined} />
       {view.identity.coinType && <CoinAddress coinType={view.identity.coinType} />}
-      {paid && assigned && (separate || callsign) && <ButtonLink href={`https://x.com/${encodeURIComponent(assigned)}`}
+      {paid && assigned && (separate || callsign) && <KitButtonLink href={`https://x.com/${encodeURIComponent(assigned)}`}
         aria-label={`X fee recipient at launch @${assigned}`} title="Fee recipient at launch" prefetch={false}
-        rel="noopener noreferrer" size="sm" target="_blank" variant="ghost"><XLogo />Fees @{assigned}</ButtonLink>}
+        rel="noopener noreferrer" size="xs" target="_blank" variant="text"><XLogo />Fees @{assigned}</KitButtonLink>}
       {coinNameSlot(view, details)}
     </span>
     <CoinProjectLinks links={details?.links ?? []} share={share} risk={risk} />

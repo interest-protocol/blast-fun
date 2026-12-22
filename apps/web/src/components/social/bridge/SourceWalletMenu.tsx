@@ -5,7 +5,7 @@ import { useRef, type RefObject } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 
 import { BlastMenu, BlastMenuItem, BlastMenuRadioGroup, BlastMenuRadioItem, BlastMenuSeparator, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
-import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 
 import styles from "./bridge.module.css";

@@ -1,6 +1,6 @@
 "use client";
 import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
-import { IconButton } from "./Button";
+import { IconButton } from "./kit/IconButton.tsx";
 
 import { Dialog } from "@base-ui/react/dialog";
 import clsx from "clsx";
@@ -325,7 +325,7 @@ function LiveSheet(props: SheetProps) {
 /** The shared close button at the top right (`aria-label="Close"`). */
 export function SheetClose({ onClick, disabled }: Readonly<{ onClick: () => void; disabled?: boolean }>) {
   return (
-    <IconButton variant="secondary" size="sm" aria-label="Close" className={styles.close} disabled={disabled} onClick={onClick} type="button">
+    <IconButton tone="raised" size="xs" aria-label="Close" className={styles.close} disabled={disabled} onClick={onClick}>
       <CloseIcon />
     </IconButton>
   );

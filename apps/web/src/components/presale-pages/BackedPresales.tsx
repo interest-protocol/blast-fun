@@ -7,7 +7,7 @@ import { useAmountsHidden, useMePresales } from "#web/components/social/profile/
 import { useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.tsx";
 import { ContinueSetup, SignInLink, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { usePresaleClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { ClaimRowsSkeleton } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
@@ -26,20 +26,20 @@ export function BackedPresales({ now, onBrowse }: Readonly<{ now: number; onBrow
     content = <ClaimRowsSkeleton classes={classes} compact={false} label="Loading backed presales" />;
   } else if (!viewer.signedIn) {
     content = (
-      <EmptyState icon={<HelmetMark />} action={<SignInLink className={cx("btn btn-soft btn-sm")} />} framed title="Sign in to see the presales you’ve backed" />
+      <EmptyState icon={<HelmetMark />} action={<SignInLink />} framed title="Sign in to see the presales you’ve backed" />
     );
   } else if (viewer.callsign === null) {
     content = <EmptyState icon={<HelmetMark />} framed action={<ContinueSetup />} title="Finish setting up your account">Pick a callsign to see your backed presales.</EmptyState>;
   } else if (positions.status === "error") {
     content = (
-      <EmptyState action={<Button onClick={positions.retry} size="sm">Try again</Button>} framed role="alert" title="Your backed presales couldn’t load">
+      <EmptyState action={<KitButton onClick={positions.retry} size="xs">Try again</KitButton>} framed role="alert" title="Your backed presales couldn’t load">
         {positions.message}
       </EmptyState>
     );
   } else if (positions.status === "ready" && positions.value.positions.length) {
     content = <PositionsList classes={classes} claims={claims} hidden={hidden} nowMs={now} positions={positions.value.positions} />;
   } else {
-    content = <EmptyState action={onBrowse && <Button onClick={onBrowse} size="sm" variant="ghost">Browse presales</Button>} framed icon={<HelmetMark />} title="No backed presales yet" />;
+    content = <EmptyState action={onBrowse && <KitButton onClick={onBrowse} size="xs" variant="text">Browse presales</KitButton>} framed icon={<HelmetMark />} title="No backed presales yet" />;
   }
   return (
     <section aria-label="Your backed presales" aria-busy={pending || undefined} className={cx("backed-presales")}>
