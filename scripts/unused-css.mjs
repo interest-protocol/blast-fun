@@ -107,17 +107,24 @@ function classesIn(selector) {
 
 const inMapperCall = (node) => ts.findAncestor(node, (each) => ts.isCallExpression(each) && /cx$/.test(each.expression.getText())) !== undefined;
 
-/** The class words the files that use a `scopedCx` mapper say: whole words, and how one computed inside a mapper call starts. */
+const namesClasses = (node) => inMapperCall(node) || ts.findAncestor(node, (each) => /class|slots/i.test((ts.isJsxAttribute(each) || ts.isPropertyAssignment(each) || ts.isVariableDeclaration(each)) && each.name.getText())) !== undefined;
+
+const usesMapper = (sources, file, text, mapper) => file === mapper || [...text.matchAll(/from\s*["']([^"']+)["']/g)]
+  .some(([, specifier]) => /cx(?:\.ts)?$/.test(specifier) && resolve(sources, file, specifier).includes(mapper));
+
+/**
+ * The class words the files that use a `scopedCx` mapper say, and how one computed inside a mapper call starts. A lone
+ * word anywhere counts, since a value can reach the mapper (`status ${phase}`); a sentence names no class.
+ */
 function wordsMapped(sources, mapper) {
   const words = new Set(), starts = new Set();
   for (const [file, text] of sources) {
-    if (!/\.tsx?$/.test(file)) continue;
-    const uses = file === mapper || [...text.matchAll(/from "([^"]+)"/g)].some(([, specifier]) => /cx(?:\.ts)?$/.test(specifier) && resolve(sources, file, specifier).includes(mapper));
-    if (!uses) continue;
+    if (!/\.tsx?$/.test(file) || !usesMapper(sources, file, text, mapper)) continue;
     for (const piece of textsIn(parsed(file, text))) {
       const said = piece.text.split(/\s+/);
       if (piece.open && inMapperCall(piece.node)) starts.add(said.pop());
-      for (const word of said) words.add(word);
+      const names = said.length === 1 || namesClasses(piece.node) ? said : [];
+      for (const word of names) words.add(word);
     }
   }
   starts.delete("");

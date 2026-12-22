@@ -5,6 +5,8 @@ import { missingNames } from "./guide-names.mjs";
 
 const sources = [
   ["apps/web/src/components/blast-ui/kit/Seg.tsx", "export function Seg() {}"],
+  ["apps/web/src/components/blast-ui/kit/Card.tsx", 'import styles from "./Fold.module.css"; const top = "var(--gone-gap)";'],
+  ["apps/web/src/components/blast-ui/kit/Fold.module.css", ".local { gap: var(--gone-gap); }"],
   ["apps/web/src/components/blast-ui/kit/KitButton.tsx", "/* OldButton and --rd-gone went on 2026-12-22. */\nexport function KitButtonLink() { useFold(); } // OldButton"],
   ["apps/web/src/components/blast-ui/kit/kit.css", ":root { --rd-m: 8px; }\n/* .old-class */ .err-code { top: 0 }"],
   ["apps/web/src/components/blast-ui/Card.example.tsx", "<b>Successful</b>"],
@@ -22,6 +24,10 @@ test("a longer name, another folder, a comment or a test does not stand in for t
   assert.deepEqual(missing("`KitButton` `Button.tsx` `social/Seg.tsx` `--rd`"), ["KitButton", "Button.tsx", "social/Seg.tsx", "--rd"]);
   assert.deepEqual(missing("`@blast/core/web/old.ts` `--old-*` `*.sample.tsx`"), ["@blast/core/web/old.ts", "--old-", "*.sample.tsx"]);
   assert.deepEqual(missing("`--rd-gone` `--text-sm` `.ticker` `GoneButton` `Gone`"), ["--rd-gone", "--text-sm", ".ticker", "GoneButton", "Gone"]);
+});
+
+test("a file's name, a token's reader and a page's own class are not the part itself", () => {
+  assert.deepEqual(missing("`Fold` `--gone-gap` `.local`"), ["Fold", "--gone-gap", ".local"]);
 });
 
 test("a package path, a file ending and every step of a token find what they mean", () => {

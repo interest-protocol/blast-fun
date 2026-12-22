@@ -33,24 +33,32 @@ function fileExists(name, sources, code) {
   return sources.some(([file]) => `/${file}`.endsWith(`/${wanted}`));
 }
 
-/** The whole word, or for `--rd-*` any word that starts so. */
-const said = (name) => new RegExp(`(?<![\\w-])${RegExp.escape(name)}${name.endsWith("-") ? "" : "(?![\\w-])"}`);
+/** The whole word, outside a file's name: every other use of a component or function fails the type check once it is gone. */
+const said = (name) => new RegExp(`(?<![\\w-])${RegExp.escape(name)}(?![\\w-]|\\.(?:module|example|tsx?|mjs|css)\\b)`);
+
+/** A token anywhere but where a style reads it; for `--rd-*`, any that starts so. */
+const set = (name) => new RegExp(`(?<![\\w-]|var\\(\\s*)${RegExp.escape(name)}${name.endsWith("-") ? "" : "(?![\\w-])"}`);
 
 const styled = (name) => new RegExp(`(?<![\\w\\])}])${RegExp.escape(name)}(?![\\w-])`);
 
-/** What the app's own code says: a comment remembers names that are gone, and a test holds made-up ones. */
+/**
+ * What the app's own code says: a comment remembers names that are gone, and a test holds made-up ones. `global` is the
+ * shared stylesheets alone, since a page's own `.ticker` is not the one a guide names.
+ */
 export function saidIn(sources) {
-  return sources.filter(([file]) => !/\.(?:test|spec|testing)\.|(?:^|\/)(?:test|e2e)\//.test(file))
-    .map(([, text]) => text.replace(/\/\*[\s\S]*?\*\/|(?<![:"'\w])\/\/.*$/gm, "")).join("\n");
+  const app = sources.filter(([file]) => !/\.(?:test|spec|testing)\.|(?:^|\/)(?:test|e2e)\//.test(file))
+    .map(([file, text]) => [file, text.replace(/\/\*[\s\S]*?\*\/|(?<![:"'\w])\/\/.*$/gm, "")]);
+  const join = (each) => each.map(([, text]) => text).join("\n");
+  return { all: join(app), global: join(app.filter(([file]) => file.endsWith(".css") && !file.endsWith(".module.css"))) };
 }
 
 /** Each kind of name in one `code mark`, and how the code would hold it. */
 function* namesIn(marked, sources, code) {
-  for (const [name] of marked.matchAll(FILE)) yield [name, fileExists(name, sources, code)];
+  for (const [name] of marked.matchAll(FILE)) yield [name, fileExists(name, sources, code.all)];
   const rest = marked.replace(FILE, " ");
-  for (const [name] of rest.matchAll(NAME)) yield [name, said(name).test(code)];
-  for (const [name] of rest.matchAll(CLASS)) yield [name, styled(name).test(code)];
-  if (/^[A-Z][a-z\d]+$/.test(marked)) yield [marked, said(marked).test(code)];
+  for (const [name] of rest.matchAll(NAME)) yield [name, (name.startsWith("--") ? set(name) : said(name)).test(code.all)];
+  for (const [name] of rest.matchAll(CLASS)) yield [name, styled(name).test(code.global)];
+  if (/^[A-Z][a-z\d]+$/.test(marked)) yield [marked, said(marked).test(code.all)];
 }
 
 /** Names inside `code marks` in `guide` that the code never says. `sources`: path and text of each file. */

@@ -30,6 +30,8 @@ test("a sheet read through a class mapper keeps the words its users say, not eve
   const seen = (user) => unusedCss(new Map(Object.entries({ [card]: css, "src/components/cx.ts": cx, "src/components/User.tsx": `import { cx } from "./cx.ts";\n${user}` })));
   assert.deepEqual(seen('cx("row-done", open && "is-open"); // old'), [card + " .old"]);
   assert.deepEqual(seen("cx(`row-${state}`, `is-${on}`)"), [card + " .old"]);
+  assert.deepEqual(seen('const label = "the old row"; const line = { rowClass: "row row-done is-open" };'), [card + " .old"]);
+  assert.deepEqual(seen("import { cx } from './cx.ts';\ncx('row row-done is-open old');"), []);
   assert.deepEqual(seen('cx("row"); const label = `is-${on}`;'), [card + " .is-open", card + " .old", card + " .row-done"]);
 });
 
