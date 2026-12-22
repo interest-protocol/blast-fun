@@ -107,7 +107,7 @@ test("in every palette the words on a primary button stand out from the accent",
   }
 });
 
-// Mixed from the card, Daylight's chosen option was 1.01:1 against its own track: only the weight of the words told them apart.
+// Mixed from the card, the first light theme's chosen option was 1.01:1 against its own track: only the weight of the words told them apart.
 test("in every palette the chosen option stands out from its track, and its words from it", () => {
   for (const [palette, values] of palettes()) {
     const chosen = colour(values, "--thumb");
@@ -121,9 +121,12 @@ test("in every palette the chosen option stands out from its track, and its word
 });
 
 // The open portfolio button and the coin you are on write a gain or a loss on the toolbar's chosen fill.
-test("in every palette a gain and a loss read on the toolbar's chosen fill", () => {
+// The first light theme's Following filter was 1.01:1 apart on and off, because the palette never named the fill a button rests on.
+test("in every palette a chosen toolbar button stands out from a resting one, and a gain and a loss read on it", () => {
   for (const [palette, values] of palettes()) {
     const chosen = colour(values, "--toolbar-selected");
+    const resting = colour(values, "--toolbar-well");
+    assert.ok(contrast(chosen, resting) >= 1.17, `${palette}: ${chosen} beside ${resting} is ${contrast(chosen, resting).toFixed(2)}:1`);
     for (const sign of ["--up", "--down"]) {
       const ratio = contrast(colour(values, sign), chosen);
       assert.ok(ratio >= 4.5, `${palette}: ${sign} on ${chosen} is ${ratio.toFixed(2)}:1`);

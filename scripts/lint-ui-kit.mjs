@@ -41,7 +41,8 @@ for (const file of changed) {
     console.error(file + '  ' + message);
     failures++;
   }
-  if (!current) continue;
+  // A generated file repeats colours from blast-ui.css, and its own --check keeps it that way.
+  if (!current || file.endsWith('.generated.ts')) continue;
   for (const { line, message, value } of newIssues(file, before, current, tokens)) {
     console.error(file + ':' + line + '  ' + message + '  ' + value);
     failures++;

@@ -151,8 +151,8 @@ where it stands now.
 
 - **Material.**
   - One surface system for every palette: ground, card, ink and muted. A new
-    visitor gets Blast Original (`#000`, `#0f0f0f`, `#fff`, `#a0a0a0`). Daylight
-    (`#eff2f8`, `#fff`, `#192035`, `#565f74`) is the first light one, and the Theme
+    visitor gets Blast Original (`#000`, `#0f0f0f`, `#fff`, `#a0a0a0`). Sui Coins
+    (`#f8f9fd`, `#fff`, `#1b1b1f`, `#5e5e62`), our first website, is the first light one (Jose, 2026-12-22), and the Theme
     picker offers the rest (`HOME_PALETTES`).
   - **Fade cards** are the default for content on the page (2026-12-12).
     The heading and body share one surface with a soft highlight at the top.
@@ -199,11 +199,11 @@ where it stands now.
   - One primary action, in one flat fill: `--action-fill` with `--on-action`
     text (Jose, 2026-11-14: no gradient). It is the palette's accent: Blast
     pink `#c11665` in Blast Original and
-    blue `#3b55c6` in Daylight. "Pink" in these rules means that accent.
+    blue `#0053db` in Sui Coins. "Pink" in these rules means that accent.
   - Every page root names its palette in `data-applied-palette`, from the
     server's first byte. A root without one shows colours no trader has:
     `theme-roots.test.ts` fails. `/dev/ui` draws Blast Original for dark and
-    Daylight for light.
+    Sui Coins for light.
   - Selection is a neutral thumb or fill.
   - Never write a palette's accent as a number, see-through ones included: mix
     it from the token. On a coin's picture or dark glass use the `--on-art-*`

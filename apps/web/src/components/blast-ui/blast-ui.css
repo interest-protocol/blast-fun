@@ -787,7 +787,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --brand-mission-canvas: #03080a;
   --brand-landing-canvas: #10171e;
   --brand-installed-canvas: #fbfaf7;
-  --brand-status-light: #f4f3f7;
+  --brand-status-light: #f8f9fd;
   --brand-status-dark: #0b0a0f;
   --blast-light-up: #0f7f48;
   --blast-light-down: #c62a40;
@@ -1467,22 +1467,30 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --hair: #332c29;
   --hair-2: #463b35;
 }
-[data-blast-ui][data-blast-ui][data-applied-palette="daylight"] {
-  --pink: #3b55c6;
+/* Sui Coins, our first website: its white cards, grey steps and one strong blue. */
+[data-blast-ui][data-blast-ui][data-applied-palette="sui-coins"] {
+  --picker-accent: #0053db;
+  --picker-on-accent: #ffffff;
+  --picker-panel: #ffffff;
+  --home-accent: #0053db;
+  --home-on-accent: #ffffff;
+  --bg: #f8f9fd;
+  --bg-rgb: 248,249,253;
+  --card: #ffffff;
+  --glass-rgb: 255,255,255;
+  --raised: #f3f3f7;
+  --track: #ededf1;
+  --ink: #1b1b1f;
+  --ink-2: #46464a;
+  --muted: #5e5e62;
+  --faint: #636367;
+  --hair: #e2e2e6;
+  --hair-2: #c6c6ca;
+  --pink: #0053db;
+  --pink-ink: #0053db;
   --on-pink: #ffffff;
-  --pink-ink: #3b55c6;
-  --pink-text: #3249b4;
-  --pink-line: rgba(59,85,198,.33);
-  --up: #066b40;
-  --down: #b92640;
-  --bg: #eff2f8;
-  --bg-rgb: 239,242,248;
-  --muted: #565f74;
-  --faint: #57627a;
-  --card: #fff;
-  --track: #e0e5f0;
-  --ink: #192035;
-  --ink-2: #34415a;
+  --pink-text: #0053db;
+  --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
 }
 
 
@@ -1805,9 +1813,10 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --c-pink-text: var(--pink-text);
   --c-pink-line: var(--pink-line);
 }
-[data-blast-ui][data-blast-ui]:is([data-applied-palette="daylight"], [data-applied-palette="bitcoin"]) {
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="sui-coins"], [data-applied-palette="bitcoin"]) {
   --up: #046a43;
   --down: #b81d3e;
+  --toolbar-selected: #dedee3;
 }
 /* The four palettes with the lightest chosen fill need a lighter red to stay readable on it. */
 [data-blast-ui][data-blast-ui]:is([data-applied-palette="dracula"], [data-applied-palette="cobalt2"], [data-applied-palette="one-dark"], [data-applied-palette="solarized-dark"]) {
@@ -1816,7 +1825,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 
 /* The Buy on a coin's picture is dark glass in every theme, and so is the desktop picture under its price line.
    A light palette's own colours are too deep for either. */
-[data-blast-ui]:is([data-applied-palette="daylight"], [data-applied-palette="ethereum"], [data-applied-palette="bitcoin"]) {
+[data-blast-ui]:is([data-applied-palette="sui-coins"], [data-applied-palette="ethereum"], [data-applied-palette="bitcoin"]) {
   & :is(.gc-qb, .lg-qb) { --c-pink-text: color-mix(in srgb, var(--home-accent) 45%, white); }
   & .gc-img > .k-spark { --c-up: var(--on-art-up); --c-down: var(--on-art-down); --c-muted: var(--on-art-muted); }
   /* A big buy pops as words on solid green, and a light palette's green is deep. Without motion it has no fill. */
