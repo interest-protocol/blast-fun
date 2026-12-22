@@ -182,7 +182,7 @@ function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
 }>) {
   if (!quickBuy && !quickSell) return null;
   return (
-    <span className={clsx("gc-qb", tradeStyles.pair, quickSell && tradeStyles.card, tradeStyles.actions)} data-long-preset={(quickBuy?.amount?.length ?? 0) > 8 || undefined}>
+    <span className={clsx("gc-qb", tradeStyles.pair, quickSell && tradeStyles.card, tradeStyles.actions)}>
       {quickBuy ? (
         <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
           disabled={!quickBuy.amount || (!quickBuy.enough && !quickBuy.routes)} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} presale={Boolean(coin.presale)} onIntent={quickBuy.onIntent}

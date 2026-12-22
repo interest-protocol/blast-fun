@@ -134,8 +134,7 @@
 /* At large text zoom give the controls the full width, across the entire list. */
 @container phone-coin (width < 17rem) {
   [data-blast-ui] .wrap > .row { flex-basis: 100%; }
-  [data-blast-ui] .wrap .actions,
-  [data-blast-ui] .wrap .actions[data-long-amount] {
+  [data-blast-ui] .wrap .actions {
     max-inline-size: 100%;
     flex-basis: 100%;
     min-inline-size: 0;
@@ -279,7 +278,7 @@
   position:relative; z-index:2; flex:0 0 44px;
   width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--muted);
 }
-/* Bound both sides of the gap so long tickers and exact presets never share a tap. */
+/* Bound both sides of the gap so a long ticker and the actions never share a tap. */
 [data-phone-home] .wrap .actions,
 [data-phone-home] .wrap .row { --trade-width:min(54cqi, 9.75rem); }
 [data-phone-home] .wrap .actions.actions { max-inline-size:var(--trade-width); }

@@ -8,6 +8,7 @@ import { LoadingIndicator } from "../LoadingIndicator.tsx";
 import { kitSlots } from "./board-slots.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { HoverTip, type HoverTipWords } from "./HoverTip.tsx";
+import { buyAmountText } from "./buy-amount-text.ts";
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
 import { useQuickBuyWait } from "./quick-buy-wallet.ts";
@@ -18,17 +19,19 @@ export type QuickBuyTip = HoverTipWords;
 
 export type QuickBuyProps = Readonly<{
   /**
-   * `phone`: the phone row's button (`m-qb`), the amount then the pay coin's symbol, pinned to the
-   * row's right edge inside an `m-qbw` wrapper. `phone-post`: stays beside the share action
-   * with either Buy or an amount and coin. `desktop`: the bolt, the amount, then the pay
-   * coin's symbol when `coin` is set.
+   * `phone`: the phone row's button (`m-qb`), pinned to the row's right edge inside an `m-qbw`
+   * wrapper. `phone-card`: the chip on a card's picture. `phone-post`: stays beside the share
+   * action. `desktop`: the bolt first. Every form writes the same words on one line.
    */
   form: "phone-card" | "phone" | "phone-post" | "desktop";
-  /** The amount one tap spends, as shown ("10"). Omit for the Posts tab's "Buy" button (`hp-qb`). */
+  /**
+   * The exact amount one tap spends ("0.01"). The button writes it short ("Buy 1.2K"), and only the coin below 1
+   * ("Buy with" and its mark). Omit for the Posts tab's "Buy" button (`hp-qb`).
+   */
   amount?: string;
-  /** The coin it pays with; its symbol follows the amount (always on the phone). */
+  /** The coin it pays with, shown as its mark. */
   coin?: PayCoin;
-  /** What the tap does, spoken in full, e.g. "Quick buy 10 SUI of Paper Moon". */
+  /** What the tap does, with the exact amount and coin, e.g. "Quick buy 10 SUI of Paper Moon". */
   label: string;
   /** A buy in flight: the content hides and the spinner turns. Further taps should be ignored. */
   busy?: boolean;
@@ -45,8 +48,6 @@ export type QuickBuyProps = Readonly<{
   tip?: QuickBuyTip;
   /** Keep the tooltip clear of a quote directly above the action. */
   belowQuote?: boolean;
-  /** Show the pay coin as its logo after the amount ("Buy 0.01" then the SUI mark) instead of its symbol. */
-  coinMark?: boolean;
   onIntent?: () => void;
   onClick?: MouseEventHandler<HTMLButtonElement>;
 }>;
@@ -62,7 +63,7 @@ const AMOUNT_BUTTON_VARIANTS = {
  * The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its press a CSS
  * `:active` scale. Phone cards keep their size while LoadingIndicator covers the amount.
  */
-export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, presale = false, tip, belowQuote, coinMark, onClick, onIntent }: QuickBuyProps) {
+export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, presale = false, tip, belowQuote, onClick, onIntent }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
   const warm = wait || disabled || busy ? undefined : onIntent;
   useEffect(() => signs && warm ? idleCode(warm) : undefined, [signs, warm]);
@@ -79,7 +80,7 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, si
       type="button"
     >
       {form === "phone-card" ? <CardAmount amount={amount} coin={coin} busy={busy} presale={presale} /> : <>
-        <QuickBuyContent amount={amount} coin={coin} coinMark={coinMark && !presale} form={form} />
+        <QuickBuyContent amount={amount} coin={coin} form={form} />
         <Spinner />
       </>}
     </ActionButton>
@@ -101,56 +102,36 @@ function useQuickBuyTip(form: QuickBuyProps["form"], label: string, tip: QuickBu
   return { shown, hint, description: wait?.id ?? (hint ? hintId : undefined) };
 }
 
-/** Long fractional amounts can wrap at the decimal on narrow artwork. */
 function CardAmount({ amount, coin, busy, presale }: Pick<QuickBuyProps, "amount" | "coin" | "busy" | "presale">) {
-  const [whole, fraction] = amount?.split(".") ?? [];
-  return <span><LoadingIndicator label={presale ? "Opening presale" : "Buying"} loading={busy}><span className={styles.amount}>
-    Buy {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}
-    {coin}
-  </span></LoadingIndicator></span>;
+  return <span><LoadingIndicator label={presale ? "Opening presale" : "Buying"} loading={busy}>
+    <BuyWords amount={amount} coin={coin} />
+  </LoadingIndicator></span>;
 }
 
-function QuickBuyContent({ amount, coin, coinMark, form }: Pick<QuickBuyProps, "amount" | "coin" | "coinMark" | "form">) {
-  const surface = form === "phone-post" ? "phone" : form;
+function QuickBuyContent({ amount, coin, form }: Pick<QuickBuyProps, "amount" | "coin" | "form">) {
+  const desktop = form === "desktop";
 
   return (
-    <span className={styles.in} data-form={surface} data-row={surface === "phone" || undefined}>
-      {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} mark={coinMark} />}
+    <span className={styles.in} data-form={desktop ? "desktop" : "phone"}>
+      {amount === undefined ? <>{desktop ? <Bolt /> : <PostBolt />}Buy</> : <>
+        {desktop ? <Bolt /> : null}
+        <BuyWords amount={amount} coin={coin} />
+      </>}
     </span>
   );
 }
 
-/** The Posts tab's button: a bolt, then "Buy". */
-function PostContent({ form }: Readonly<{ form: QuickBuyProps["form"] }>) {
+/** "Buy 25" or, below 1, "Buy with", then the pay coin's mark: one line at one size, whatever the amount (Jose, 2026-12-22). */
+function BuyWords({ amount, coin }: Pick<QuickBuyProps, "amount" | "coin">) {
+  const pay = amount ? coin : undefined;
+  const short = amount ? buyAmountText(amount) : null;
+  const words = short ?? (pay ? "with" : "");
   return (
-    <>
-      {form === "desktop" ? <Bolt /> : <PostBolt />}
-      Buy
-    </>
-  );
-}
-
-/** Keep the exact preset and currency visible on the action. */
-function AmountContent({ form, amount, coin, mark }: Readonly<{ form: QuickBuyProps["form"]; amount: string; coin?: PayCoin; mark?: boolean }>) {
-  const pay = coin ?? (form === "phone" ? "SUI" : undefined);
-  if (mark && pay && amount) {
-    return (
-      <>
-        {form === "desktop" ? <Bolt /> : null}
-        <span className={styles.marked}>
-          Buy {amount}
-          {/* eslint-disable-next-line @next/next/no-img-element -- a local static coin mark at a fixed size */}
-          <img alt={pay} className={styles.mark} height={14} src={PAY_COIN_ICON[pay]} width={14} />
-        </span>
-      </>
-    );
-  }
-  const text = amount ? `Buy ${amount}${pay ? ` ${pay}` : ""}` : "Buy";
-  return (
-    <>
-      {form === "desktop" ? <Bolt /> : null}
-      <span>{text}</span>
-    </>
+    <span className={styles.words}>
+      {`Buy ${words}`.trimEnd()}
+      {/* eslint-disable-next-line @next/next/no-img-element -- a local static coin mark at a fixed size */}
+      {pay ? <img alt="" className={styles.mark} height={14} src={PAY_COIN_ICON[pay]} width={14} /> : null}
+    </span>
   );
 }
 

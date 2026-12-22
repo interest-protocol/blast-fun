@@ -80,10 +80,6 @@
   .buyDock[data-sell] [data-form="desktop"] > :is(span, img) { display: none; }
 }
 
-@container trending-coin-title (width < 12.5rem) {
-  .longPreset [data-form="desktop"] > :is(span, img) { display: none; }
-}
-
 /* The Coin header's Holders sort shows only where the Holders column rides the byline. */
 .coinHead { display: flex; align-items: center; gap: .5rem; }
 .bylineSort { display: none; }

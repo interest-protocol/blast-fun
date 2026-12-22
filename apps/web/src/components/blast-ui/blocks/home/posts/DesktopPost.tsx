@@ -35,7 +35,7 @@ export function DesktopPost({ post, handlers }: Readonly<{ post: PostView; handl
       actions={<PostActions handlers={handlers} post={post} />}
       buy={post.quickBuy ? <>
         {sell}
-        <QuickBuy coinMark amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="desktop" label={post.quickBuy.label}
+        <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="desktop" label={post.quickBuy.label}
           onClick={(event) => handlers.onBuy(post.id, event.shiftKey)} signs={post.quickBuy.signs} tip={post.quickBuy.tip} />
       </> : null}
       after={post.open && post.replies ? <PostRepliesRegion form="desktop" handlers={handlers} id={post.id} replies={post.replies} /> : null}

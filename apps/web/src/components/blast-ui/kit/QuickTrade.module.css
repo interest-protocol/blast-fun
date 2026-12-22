@@ -79,19 +79,10 @@
   --quick-trade-height: 2.25rem;
   min-inline-size: 0;
 }
-/* Let long presets grow the row instead of squeezing Sell or losing the currency. */
 [data-blast-ui] .portfolio.portfolio > :global(.k-qbuy.ct-bolt) {
   flex: 1;
-  height: auto;
-  min-block-size: var(--quick-trade-height);
-  padding: 0.25rem 0.5rem;
+  padding-inline: 0.5rem;
   margin: 0;
-}
-.portfolio [data-form="desktop"] {
-  min-inline-size: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  line-height: 1rem;
 }
 
 .card {
@@ -139,10 +130,6 @@
 
 @container quick-trade-card (width < 9rem) {
   .card [data-form="desktop"] > :is(span, img) { display: none; }
-}
-
-@container quick-trade-card (width < 16rem) {
-  .card[data-long-preset] [data-form="desktop"] > :is(span, img) { display: none; }
 }
 
 /*
@@ -219,21 +206,8 @@
   box-shadow: inset 0 0 0 1px var(--pink-line);
 }
 
-/* An exact preset can need three lines including “Buy”. Keep all the digits
-   inside the same action column without taking space from Sell. */
-[data-blast-ui] .phoneActions.phoneActions[data-long-amount] { max-inline-size: min(54%, 9.75rem); }
-[data-blast-ui] .phoneActions[data-long-amount] :global(.m-qb [data-row]) {
-  font-size: .75rem;
-  padding-block: .25rem;
-  word-break: break-all;
-  text-wrap: balance;
-}
-
-[data-blast-ui] .phoneActions.phoneActions[data-long-amount] > :global(.k-qbuy.m-qb)::before { inset-block: 0; }
-
 @media (width < 22.5rem) {
   [data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb) { min-inline-size: 3.25rem; padding-inline: .125rem; }
-  [data-blast-ui] .phoneActions :global(.m-qb [data-row]) { gap: .125rem; }
 }
 
 [data-phone-home] .phoneActions.phoneActions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true]) { color:var(--up); }

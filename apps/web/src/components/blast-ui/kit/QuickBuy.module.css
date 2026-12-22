@@ -5,19 +5,17 @@
   gap: 4px;
 }
 
-.in[data-form="desktop"] {
-  gap: 4px;
-}
-
 .glyph {
   flex: 0 0 auto;
 }
 
-/* The amount and its pay coin's logo stay on one line. */
-.marked {
+/* As wide as the longest amount ("Buy 99.9K"), so a preset never changes the button's size or its line. */
+.words {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.25rem;
+  min-inline-size: 6.5em;
   white-space: nowrap;
 }
 
@@ -48,15 +46,7 @@
   color: inherit;
 }
 
-/* At large text sizes a preset can exceed the full phone width. Keep every digit. */
-.in[data-row] {
-  min-inline-size: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  line-height: 1rem;
-}
-
-:global([data-blast-ui]) .card[data-unavailable="true"] > span .amount {
+:global([data-blast-ui]) .card[data-unavailable="true"] > span .words {
   color: var(--on-art-muted);
 }
 
@@ -86,12 +76,11 @@
   color: var(--on-art);
 }
 
-.amount {
+.card .words {
   font-size: .75rem;
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  text-align: center;
 }
 
 @media (hover: none) {

@@ -81,18 +81,19 @@ test("a desktop ⚡ describes its Shift line and never falls back to the browser
   host.remove();
 });
 
-test("the visible phone Buy amount matches the preset exactly", () => {
-  for (const amount of ["0.019", "0.000000001", "1099", "123456789.123456789"]) {
-    const html = renderToStaticMarkup(<QuickBuy form="phone" label={`Quick buy ${amount} SUI of Cat`} amount={amount} />);
-    assert.ok(html.includes(`>Buy ${amount} SUI</span>`));
+test("every Buy writes a short amount and the coin's mark on one line, and still says the exact buy", () => {
+  for (const form of ["desktop", "phone", "phone-post", "phone-card"] as const) {
+    for (const [amount, words] of [["0.01", "Buy with"], ["25", "Buy 25"], ["123456789.123456", "Buy 123M"]] as const) {
+      const label = `Quick buy ${amount} USDC of Cat`;
+      const html = renderToStaticMarkup(<QuickBuy amount={amount} coin="USDC" form={form} label={label} />);
+      assert.equal(html.replace(/<[^>]+>/g, "").trim(), words, `${form} ${amount}`);
+      assert.match(html, /<img alt=""[^>]*src="\/blast-ui\/coins\/usdc\.svg"/);
+      assert.ok(html.includes(`aria-label="${label}"`));
+    }
   }
-});
-
-test("a thesis Buy shows the pay coin's logo after the amount, and still says the whole buy", () => {
-  const html = renderToStaticMarkup(<QuickBuy coinMark amount="0.01" coin="SUI" form="desktop" label="Quick buy 0.01 SUI of Cat" />);
-  assert.match(html, /aria-label="Quick buy 0\.01 SUI of Cat"/);
-  assert.match(html, />Buy 0\.01<img alt="SUI"[^>]*src="[^"]+"/);
-  assert.doesNotMatch(html, /0\.01 SUI</);
+  const unset = renderToStaticMarkup(<QuickBuy amount="" coin="SUI" disabled form="desktop" label="Quick buy: set an amount first" />);
+  assert.equal(unset.replace(/<[^>]+>/g, ""), "Buy");
+  assert.doesNotMatch(unset, /<img/);
 });
 
 test("presales have one Buy label while the signing wallet loads", () => {
@@ -105,6 +106,6 @@ test("presales have one Buy label while the signing wallet loads", () => {
     assert.match(html, /aria-label="Buy 10 SUI · Review the Kelp presale"/);
     assert.doesNotMatch(html, /data-wallet-pending|data-unavailable|>Put /);
     const text = html.replace(/<[^>]+>/g, "");
-    assert.equal(text.replaceAll("\u00a0", " ").trim(), "Buy 10 SUI");
+    assert.equal(text.trim(), "Buy 10");
   }
 });

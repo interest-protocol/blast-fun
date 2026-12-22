@@ -818,7 +818,7 @@ The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its 
 | `qbuy-busy` | Busy: spinner in place of the amount | both |
 | `qbuy-disabled` | Desktop, disabled | desktop |
 | `qbuy-alone` | Buy (Posts), USDC, no coin, in a table dock | both |
-| `qbuy-coin-mark` | Thesis Buy with the coin's logo | both |
+| `qbuy-coin-mark` | Every amount keeps the button's size | both |
 
 ### RangeSlider
 

@@ -3,6 +3,10 @@ import type { KitExample } from "./catalog/example.ts";
 import { QuickBuy, QuickBuyDock } from "./QuickBuy.tsx";
 import styles from "./Tag.example.module.css";
 
+/** From a preset too small to write to the most a trader can save. */
+const AMOUNTS = ([["0.01", "USDC"], ["1", "SUI"], ["25", "USDC"], ["99999.99", "SUI"], ["999999999.999999", "USDC"]] as const)
+  .map(([amount, coin]) => ({ amount, coin, label: `Quick buy ${amount} ${coin} of Nogas` }));
+
 const examples: KitExample[] = [
   {
     // Paper Moon's 10 SUI button, pinned to the row's right edge.
@@ -53,17 +57,16 @@ const examples: KitExample[] = [
     ),
   },
   {
-    // A thesis row's Buy: the pay coin as its logo after the amount.
     id: "qbuy-coin-mark",
-    title: "Thesis Buy with the coin's logo",
+    title: "Every amount keeps the button's size",
     frame: "both",
-    height: 80,
+    height: 200,
     render: () => (
-      <div className={styles.row}>
-        <QuickBuy coinMark amount="0.01" coin="SUI" form="desktop" label="Quick buy 0.01 SUI of Nogas" />
-        <QuickBuy coinMark amount="0.01" coin="SUI" form="phone-post" label="Quick buy 0.01 SUI of Nogas" />
-        <QuickBuy coinMark amount="25" coin="USDC" form="desktop" label="Quick buy 25 USDC of Nogas" />
-      </div>
+      <>
+        <div className={styles.row}>{AMOUNTS.map((buy) => <QuickBuy form="desktop" key={buy.amount} {...buy} />)}</div>
+        <div className={styles.row}>{AMOUNTS.map((buy) => <QuickBuy form="phone-post" key={buy.amount} {...buy} />)}</div>
+        <div className={styles.row}>{AMOUNTS.map((buy) => <QuickBuy form="phone-card" key={buy.amount} {...buy} />)}</div>
+      </>
     ),
   },
 ];
