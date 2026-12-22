@@ -45,10 +45,10 @@ anywhere. The day they paid for runs its course.
 
 ## What it costs
 
-25 SUI for 24 hours, four spots at a time. The price, the number of spots and
-the length of a day are configuration (`BLAST_PROMOTION_PRICE_SUI`,
-`BLAST_PROMOTION_SPOTS`, `BLAST_PROMOTION_HOURS`), so the price can move without
-a deploy. Every order records which price list it was bought from, so changing
+25 SUI for 24 hours, four spots at a time. The admin website changes the price
+([prices](../admin/prices.md)). Until it sets one, the price is configuration, like
+the number of spots and the length of a day (`BLAST_PROMOTION_PRICE_SUI`,
+`BLAST_PROMOTION_SPOTS`, `BLAST_PROMOTION_HOURS`). Every order records which price list it was bought from, so changing
 the price never rewrites what an old order cost. The spots setting can only
 narrow what the product allows; it can never add a spot, and never spot 1.
 

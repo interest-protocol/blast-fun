@@ -1,6 +1,8 @@
+import { MIST_PER_SUI } from "@mysten/sui/utils";
+
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { COIN_NAME_USDC_DECIMALS } from "@blast/core/modules/social/contracts/coin-names.ts";
-import type { CoinNameSettings } from "@blast/server/config/runtime-config.ts";
+import type { CoinNameSettings, PromotionSettings } from "@blast/server/config/runtime-config.ts";
 
 /**
  * The prices the admin website sets (`mission_control_sale_price`, 0229): a coin
@@ -50,4 +52,10 @@ export async function setSalePrice(
 export function coinNamesAt(settings: CoinNameSettings, price: SalePrice | null): CoinNameSettings {
   if (price === null) return settings;
   return { ...settings, priceUnits: BigInt(price.amount) * 10n ** BigInt(COIN_NAME_USDC_DECIMALS), priceVersion: price.version };
+}
+
+/** The same for a day's boost. Who may buy stays with the settings (`promotionsFor`). */
+export function promotionsAt(settings: PromotionSettings, price: SalePrice | null): PromotionSettings {
+  if (price === null) return settings;
+  return { ...settings, priceMist: BigInt(price.amount) * MIST_PER_SUI, priceVersion: price.version };
 }
