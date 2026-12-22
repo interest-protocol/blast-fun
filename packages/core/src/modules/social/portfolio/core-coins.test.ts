@@ -22,6 +22,13 @@ test("SUI's page prices in USDC across its two allowlisted pools; community pool
   assert.equal(indexedPoolCoin(USDC_COIN_TYPE), undefined);
 });
 
+test("HIPPO reads its one deep SUI pool", () => {
+  const page = indexedPoolCoin("0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG");
+  assert.equal(page?.quote.coinType, SUI_COIN_TYPE);
+  assert.deepEqual(page?.poolKeys, ["cetus:0xb785e6eed355c1f8367c06d2b0cb9303ab167f8359a129bb003891ee54c6fce0"]);
+  assert.ok(isStandalonePool(page!.poolKey));
+});
+
 test("a coin with a relevant second pool reads both SUI-paired tapes but charts its biggest pool", () => {
   for (const [symbol, chart, second] of [
     ["WAL", "cetus:0x72f5c6eef73d77de271886219a2543e7c29a33de19a6c69c5cf1899f729c3f17", "bluefin:0xe60bc7ade245b9f35b49686dfab0a18e5ca9176d49bef1b90f60d67d06315ff0"],
