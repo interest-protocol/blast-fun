@@ -174,8 +174,10 @@
   .big { font-size: 2.5rem; line-height: 2.75rem; }
   .big[data-long] { font-size: 2rem; }
   .second { align-content: flex-start; row-gap: 0; min-block-size: 2.5rem; font-size: .875rem; line-height: 1.25rem; }
-  /* The tag stands 22px tall; the line it ends stays 20px, so the card keeps its loading height. */
-  .second > button { margin-block: -.0625rem; }
+  /* The tag ends the second line, cut to the room left there (a press reads it whole), and its 22px stay
+     inside the line's 20: the card keeps its loading height. */
+  [data-blast-ui] .second > button { flex: 1 1 5rem; min-inline-size: 0; max-inline-size: max-content; margin-block: -.0625rem; }
+  .second > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .aside { grid-area: 3 / 1 / auto / -1; min-inline-size: 0; min-block-size: 2.75rem; display: flex; align-items: center; gap: .5rem; }
   .aside:has(.best) > .bestTitle { display: none; }
   .best { flex: 1 1 0; flex-wrap: wrap; gap: 0 .25rem; font-size: .875rem; }

@@ -46,6 +46,8 @@ test("an open trade says its dollars once: to the cent when the headline shorten
   const small = await opened("664.684044179997780000");
   assert.match(small, /\$664\.68/);
   assert.doesNotMatch(small, /Worth then|664\.684/);
-  assert.match(await opened("1250.684044179997780000"), /Worth then\$1,250\.68(?!\d)/);
+  // Rounded from the exact figure: a float reads 1250.685 and says $1,250.69.
+  assert.match(await opened("1250.684999999999990000"), /Worth then\$1,250\.68(?!\d)/);
+  assert.doesNotMatch(await opened("999.999999999999990000"), /Worth then/);
   assert.match(await opened(null), /Worth thenNo price at the time/);
 });

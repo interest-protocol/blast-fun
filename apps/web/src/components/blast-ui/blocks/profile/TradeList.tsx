@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { ago, NO_VALUE } from "@blast/core/web/format.ts";
-import { cents, venueName } from "@blast/core/lib/format.ts";
+import { venueName } from "@blast/core/lib/format.ts";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -17,7 +17,7 @@ import { IntentLink } from "../../NavigationLink.tsx";
 import { TransactionLink } from "../../TransactionLink.tsx";
 import { CoinResultSheet, SheetResult, type SheetFact } from "./CoinResultSheet.tsx";
 import { coinCopy } from "./coin-copy.ts";
-import { assetAmount, assetSymbol, coinAmount, quantity, quoteAmount, saleFigures, tradeFigures, type Fill, type SaleResult, type TradeRow } from "./trade-rows.ts";
+import { assetAmount, assetSymbol, coinAmount, fullDollars, quantity, quoteAmount, saleFigures, tradeFigures, type Fill, type SaleResult, type TradeRow } from "./trade-rows.ts";
 import { utc } from "./wallet-research.ts";
 
 const TONE = { Bought: "up", Sold: "down", Swapped: null, Routed: null } as const;
@@ -34,7 +34,8 @@ const line: Line = (key, label, value) => ({ key, label, value });
 /** The dollars, only when the sheet's headline does not already say them: unknown, or shortened ("$1.25K"). */
 function worthLines(usd: string | null): SheetFact[] {
   if (usd === null) return [line("usd", "Worth then", "No price at the time")];
-  return Number(usd) >= 1_000 ? [line("usd", "Worth then", cents(Number(usd)))] : [];
+  const full = fullDollars(usd);
+  return full ? [line("usd", "Worth then", full)] : [];
 }
 
 function fillLines(fill: Fill): SheetFact[] {

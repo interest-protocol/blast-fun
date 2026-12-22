@@ -193,7 +193,7 @@ test("a coin without a dollar value is skipped and named, with an approximate to
   assert.match(all, /PnL card/);
   const week = { period: "1w" as const, start_ms: 0, end_ms: 1, realized_usd: null, unrealized_change_usd: null, total_usd: null, capital_usd: null, daily_usd: [] };
   const empty = record(period("1w", { status: "ready", value: week }));
-  assert.match(empty, /No 7-day total: some trades have no price\./);
+  assert.match(empty, /No 7-day total: Blast can’t add up every trade\./);
   assert.doesNotMatch(empty, /Skips|≈|170\.00|PnL card/, "no total, no card");
   const estimate = { total_usd: "4.20", realized_usd: "5.00", unrealized_change_usd: "-0.80", excluded: ["QSUI"] };
   const approx = record(period("1w", { status: "ready", value: { ...week, estimate } }));
