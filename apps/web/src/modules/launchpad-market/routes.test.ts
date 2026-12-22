@@ -10,6 +10,7 @@ import {
   createMarketRoutes,
   MARKET_CACHE_CONTROL,
   MARKET_ROUTE_BUCKETS,
+  PAST_LINKS_CACHE_CONTROL,
   SETTLED_CANDLES_CACHE_CONTROL,
   type MarketRouteName,
 } from "@blast/server/modules/launchpad-market/routes.ts";
@@ -285,6 +286,21 @@ test("a candle page that ends at or before blast-infra's committed checkpoint is
     (await noCheckpoint.handle(get(`/pools/blast_curve/${LAUNCH}/candles?interval=1h&to=1`), testClient())).headers.get("Cache-Control"),
     MARKET_CACHE_CONTROL,
   );
+});
+
+test("linked holders of a past day are read at that day's last millisecond and kept only when the answer is from then", async () => {
+  const lastMs = Date.UTC(2026, 10, 11) - 1;
+  for (const [mapped, cache] of [[lastMs, PAST_LINKS_CACHE_CONTROL], [lastMs - 250, PAST_LINKS_CACHE_CONTROL], [lastMs + 1, PRIVATE], [undefined, PRIVATE]] as const) {
+    const blast = infra(() => ({ status: 200, body: JSON.stringify({ timestamp_ms: mapped }) }));
+    const response = await testMarketRoutes(INFRA, { fetch: blast.fetcher }).handle(get(`/coins/${COIN}/links?day=2026-11-10`), testClient());
+    assert.equal(response.headers.get("Cache-Control"), cache, `mapped at ${mapped}`);
+    assert.deepEqual(blast.seen.map((seen) => seen.path), [`/v1/coins/${COIN}/links?at_ms=${lastMs}`]);
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const blast = infra();
+  const refused = await testMarketRoutes(INFRA, { fetch: blast.fetcher }).handle(get(`/coins/${COIN}/links?day=${today}`), testClient());
+  assert.equal(refused.status, 400, "today is not over");
+  assert.deepEqual(blast.seen, []);
 });
 
 test("a hinted read (at) relays the route's own read without at; its 200 is public only when the body reaches at", async () => {

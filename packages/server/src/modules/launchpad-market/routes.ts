@@ -38,7 +38,7 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * | `GET /coins/{coin_type}`                      | `/v1/coins/{coin_type}`                    | `launchpad_market_coin`     |
  * | `GET /coins/{coin_type}/candles`              | `/v1/coins/{coin_type}/candles`            | `launchpad_market_candles`  |
  * | `GET /coins/{coin_type}/holders`              | `/v1/coins/{coin_type}/holders`            | `launchpad_market_holders`  |
- * | `GET /coins/{coin_type}/links`                | `/v1/coins/{coin_type}/links`              | `launchpad_market_links`    |
+ * | `GET /coins/{coin_type}/links` or `?day=YYYY-MM-DD` | `/v1/coins/{coin_type}/links`       | `launchpad_market_links`    |
  * | `GET /coins/{coin_type}/distributions`        | `/v1/coins/{coin_type}/distributions`      | `launchpad_market_distributions` |
  * | `GET /launches/{launch_id}/activity`          | `/v1/launches/{launch_id}/activity`        | `launchpad_market_activity` |
  * | `GET /pools/{blast_curve, cetus or bluefin}/{pool_id}` | `/v1/pools/{venue}/{pool_id}`     | `launchpad_market_pool`     |
@@ -76,7 +76,8 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * public on the CDN briefly (`MARKET_CACHE_CONTROL`), a candle page wholly
  * before blast-infra's committed checkpoint longer
  * (`SETTLED_CANDLES_CACHE_CONTROL`), a coin's linked holders a minute
- * (`LINKS_CACHE_CONTROL`: blast-infra's heaviest read, at most two at once there), and a wallet's reads and a recipient's
+ * (`LINKS_CACHE_CONTROL`: blast-infra's heaviest read, at most two at once there) and an hour as of a past `day`
+ * (`PAST_LINKS_CACHE_CONTROL`), and a wallet's reads and a recipient's
  * creator claims never: they are a reader's own page. Everything else is `private, no-store`.
  *
  * A read a live hint caused names the hint's checkpoint (`at`, every route
@@ -98,6 +99,9 @@ export const MARKET_CACHE_CONTROL = "public, max-age=0, s-maxage=5, stale-while-
 export const SETTLED_CANDLES_CACHE_CONTROL = "public, max-age=0, s-maxage=300, stale-while-revalidate=3600";
 /** A coin's linked holders: the CDN serves one read a minute per coin, stale a minute more while it refreshes. */
 export const LINKS_CACHE_CONTROL = "public, max-age=0, s-maxage=60, stale-while-revalidate=60";
+/** The same as of a past day: it changes only as more of its holders' older history is read. One key per coin and day. */
+export const PAST_LINKS_CACHE_CONTROL = "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400";
+const DAY_MS = 86_400_000;
 
 /** The most a relayed body may hold: a full candle page is well under it. */
 export const MARKET_BODY_LIMIT_BYTES = 4 * 1_024 * 1_024;
@@ -357,8 +361,35 @@ export function marketCoinPath(coinType: string): string {
   return `/v1/coins/${coinType}`;
 }
 
-export function marketLinksPath(coinType: string): string {
-  return `${marketCoinPath(coinType)}/links`;
+export function marketLinksPath(coinType: string, atMs?: number): string {
+  return `${marketCoinPath(coinType)}/links${atMs === undefined ? "" : `?at_ms=${atMs}`}`;
+}
+
+/** The last millisecond of a past UTC day (`YYYY-MM-DD`). Whole days, so every viewer shares a few answers per coin. */
+function endOfDay(day: string): number {
+  if (!z.iso.date().safeParse(day).success) throw new InvalidParameter("day must be a date (YYYY-MM-DD)");
+  const end = Date.parse(day) + DAY_MS - 1;
+  if (end >= Date.now()) throw new InvalidParameter("day must be over");
+  return end;
+}
+
+/** A coin's linked holders, now or as they were when `day` ended. */
+function linksRoute(coinType: string, params: URLSearchParams): Matched {
+  let atMs: number | undefined;
+  return {
+    route: "links",
+    path: () => {
+      const day = query(params, ["day"]).get("day");
+      atMs = day === undefined ? undefined : endOfDay(day);
+      return marketLinksPath(coinType, atMs);
+    },
+    cache: (body) => {
+      if (atMs === undefined) return LINKS_CACHE_CONTROL;
+      // An engine from before past maps ignores the time and answers for now: never kept as that day.
+      const mapped = (body as { timestamp_ms?: unknown } | null)?.timestamp_ms;
+      return typeof mapped === "number" && mapped <= atMs ? PAST_LINKS_CACHE_CONTROL : PRIVATE_NO_STORE;
+    },
+  };
 }
 
 export function marketDistributionsPath(coinType: string): string {
@@ -383,7 +414,7 @@ function coinRoute(coinType: string, sub: string | undefined, params: URLSearchP
     return { route: "coin", path: () => (query(params, []), marketCoinPath(coinType)), cache: shortCache };
   }
   if (sub === "candles") return candleRoute(params, (request) => coinCandlesPath(coinType, request));
-  if (sub === "links") return { route: "links", path: () => (query(params, []), marketLinksPath(coinType)), cache: () => LINKS_CACHE_CONTROL };
+  if (sub === "links") return linksRoute(coinType, params);
   if (sub === "distributions") return { route: "distributions", path: () => (query(params, []), marketDistributionsPath(coinType)), cache: () => LINKS_CACHE_CONTROL };
   if (sub !== "holders") return null;
   return {
