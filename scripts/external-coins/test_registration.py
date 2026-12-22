@@ -53,6 +53,22 @@ class RegistrationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 changes([self.coin | {"indexFromCheckpoint": 1}], root, root)
 
+    def test_a_pin_that_lists_the_coin_without_a_market_takes_the_registration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/PORTFOLIO).mkdir(parents=True)
+            core = root/PORTFOLIO/"core-coins.ts"
+            row = '  { symbol: "' + self.coin["symbol"] + '", coinType: "' + self.coin["coinType"] + '"%s },\n'
+            source = "export const CORE_COINS = [\n%s] as const;\n"
+            with patch("registration.index_changes", return_value={}):
+                core.write_text(source % (row % ""))
+                pinned = changes([self.coin], root, root)[core]
+                self.assertIn("...EXTERNAL_COINS,", pinned)
+                self.assertNotIn(self.coin["coinType"], pinned)
+                core.write_text(source % (row % ', poolKey: "cetus:0x1"'))
+                with self.assertRaises(ValueError):
+                    changes([self.coin], root, root)
+
     def test_refuse_non_loopback_fixture(self):
         with self.assertRaises(ValueError):
             postgres("postgres://postgres:x@other:5432/mission_control_test", "", disposable=True)

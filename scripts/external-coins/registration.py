@@ -119,7 +119,9 @@ def changes(coins, infra, hints):
             for c in coins:
                 lines = [line for line in source.splitlines(True) if c["coinType"] in line]
                 for line in lines:
-                    require(line.startswith("  { symbol: ") and all(key in line for key in pools(c)), "Hints conflict")
+                    # The pin may list the coin with these pools, or without a market yet.
+                    require(line.startswith("  { symbol: ") and
+                            ("poolKey" not in line or all(key in line for key in pools(c))), "Hints conflict")
                     source = source.replace(line, "")
                 require(all(key not in source for key in pools(c)), "Hints pool already in use")
             marker = "export const CORE_COINS = ["
