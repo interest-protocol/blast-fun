@@ -445,7 +445,10 @@ export type SocialTrade = FinancialReadonly<z.infer<typeof socialTradeSchema>>;
  * (default 50); `cursor` continues a page. Ordered by ticker, then sale id
  * (keyset). With `include_launch=1`, the first page can include Blast curve
  * suggestions by name and ticker if there is room after reserving a sale slot.
- * The cursor continues sales. An exact type can resolve its launch or presale
+ * The cursor continues sales. `sort=volume` beside it answers a text search as
+ * one ranked page, launches and sales together, with no next page: checked
+ * teams, then a full ticker or name, then dollars traded in 24 hours.
+ * An exact type can resolve its launch or presale
  * page at any lifecycle. Refusals: `400 invalid_parameter` naming the bad parameter.
  */
 export const SOCIAL_TRADE_COINS_ROUTE = "GET /api/social/trades/coins";
@@ -512,6 +515,7 @@ export function socialTradeCoinsPath(
     cursor?: string | null;
     limit?: number;
     includeLaunch?: boolean;
+    sort?: "volume";
   }> = {},
 ): string {
   const params = new URLSearchParams();
@@ -519,6 +523,7 @@ export function socialTradeCoinsPath(
   if (query.cursor) params.set("cursor", query.cursor);
   if (query.limit !== undefined) params.set("limit", String(query.limit));
   if (query.includeLaunch) params.set("include_launch", "1");
+  if (query.sort) params.set("sort", query.sort);
   const text = params.toString();
   return text ? `${SOCIAL_TRADE_COINS_PATH}?${text}` : SOCIAL_TRADE_COINS_PATH;
 }

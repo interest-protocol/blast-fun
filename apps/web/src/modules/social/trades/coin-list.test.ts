@@ -20,7 +20,8 @@ import {
   readTradeCoinPage,
   TRADE_COIN_LIST_SQL,
   TRADE_COIN_TRUST_SQL,
-  TRADE_LAUNCH_SEARCH_SQL,
+  TRADE_LAUNCH_RANK_SQL,
+  TRADE_SALE_RANK_SQL,
 } from "@blast/server/modules/social/trades/coin-list.ts";
 
 /**
@@ -112,30 +113,40 @@ test("one statement per page through SHOWN_PRESALES; a row is a coin; a price ol
 });
 
 
-test("Global Search orders Blast's coins by a checked team, a full match, then 24-hour volume, before it cuts the page", async () => {
+test("a ranked search puts checked coins first, then a full match, then 24-hour volume, and cuts the page last", async () => {
   const launch = (n: number, symbol: string, more: object = {}) => ({ coin_type: `${id(n)}::coin::C${n}`, launch_id: id(n), symbol, name: symbol, icon_url: null, decimals: 9, verified_team: false, ...more });
-  // As the statement answers: full matches, checked teams, then prefixes.
-  const launches = [launch(1, "CAT"), launch(2, "WARCAT", { verified_team: true }), launch(3, "CATI"), launch(4, "BCAT"), launch(5, "BCAT")];
-  const sale = { presale_id: id(9), sale_token: `${id(9)}::coin::SALE`, sale_symbol: "MCAT", sale_name: "Mcat", sale_icon_url: null, sale_decimals: 9, usd_price: null, as_of_ms: null };
-  const traded: Record<string, string> = { [launches[4]!.coin_type]: "812.5", [sale.sale_token]: "240", [launches[1]!.coin_type]: "3" };
-  const dbWith = (volumes: "read" | "fails"): ReadableDatabase => ({
+  const sale = (n: number, symbol: string, more: object = {}) => ({ presale_id: id(n), sale_token: `${id(n)}::coin::S${n}`, sale_symbol: symbol, sale_name: symbol, sale_icon_url: null, sale_decimals: 9, usd_price: null, as_of_ms: null, verified_team: false, ...more });
+  const launches = [launch(1, "CAT"), launch(2, "CATI"), launch(3, "BCAT"), launch(4, "BCAT")];
+  const sales = [sale(5, "ZCAT", { verified_team: true }), sale(6, "ACAT"), sale(7, "MCAT")];
+  const traded: Record<string, string> = { [launches[3]!.coin_type]: "812.5", [sales[2]!.sale_token]: "240" };
+  let volumeReads = 0;
+  const dbWith = (volumes: "read" | "fails", found = { launches, sales }): ReadableDatabase => ({
     async read<Row extends QueryResultRow>(text: string, values: readonly unknown[] = []): Promise<QueryResult<Row>> {
       let rows: readonly object[] = [];
-      if (text === TRADE_COIN_LIST_SQL) rows = [sale];
-      else if (text === TRADE_LAUNCH_SEARCH_SQL) rows = launches;
+      if (text === TRADE_LAUNCH_RANK_SQL) rows = found.launches;
+      else if (text === TRADE_SALE_RANK_SQL) rows = found.sales;
       else if (text.includes("FROM chain_read_v1.watermark")) rows = [{ market_checkpoint: "5", market_timestamp_ms: String(NOW), presale_checkpoint: "5", presale_timestamp_ms: String(NOW), has_dex_volume: true }];
       else if (text.includes("chain_read_v1.dex_swap_volume s")) {
+        volumeReads += 1;
         if (volumes === "fails") throw new Error("statement timeout");
         rows = (values[0] as string[]).filter((type) => traded[type]).map((coin_type) => ({ coin_type, usd: traded[coin_type], complete: true, swaps: "1" }));
       }
       return { rows: rows as Row[], rowCount: rows.length, command: "SELECT", oid: 0, fields: [] };
     },
   });
-  const search = async (db: ReadableDatabase, query: string) => (await readTradeCoinPage(db, parseTradeCoinListQuery(url(query)), NOW)).coins.map((coin) => coin.presale_id ? coin.symbol : `${coin.symbol} ${Number(coin.launch_id)}`);
-  assert.deepEqual(await search(dbWith("read"), "?q=cat&include_launch=1"), ["WARCAT 2", "CAT 1", "BCAT 5", "MCAT", "CATI 3", "BCAT 4"]);
-  assert.deepEqual(await search(dbWith("read"), "?q=cat&include_launch=1&limit=6"), ["WARCAT 2", "CAT 1", "BCAT 5", "MCAT"], "a small page keeps the traded copy, not the dead one");
-  assert.deepEqual(await search(dbWith("fails"), "?q=cat&include_launch=1"), ["WARCAT 2", "CAT 1", "CATI 3", "BCAT 4", "BCAT 5", "MCAT"], "no volume, no failed search");
-  assert.deepEqual(await search(dbWith("read"), "?q=cat"), ["MCAT"], "the trade picker reads neither");
+  const search = async (db: ReadableDatabase, query: string) => {
+    const page = await readTradeCoinPage(db, parseTradeCoinListQuery(url(query)), NOW);
+    assert.equal(page.next_cursor, null);
+    return page.coins.map((coin) => `${coin.symbol} ${Number(coin.launch_id ?? coin.presale_id)}`);
+  };
+  const ranked = ["ZCAT 5", "CAT 1", "BCAT 4", "MCAT 7", "CATI 2", "BCAT 3", "ACAT 6"];
+  assert.deepEqual(await search(dbWith("read"), "?q=cat&include_launch=1&sort=volume"), ranked);
+  assert.deepEqual(await search(dbWith("read"), "?q=cat&include_launch=1&sort=volume&limit=3"), ranked.slice(0, 3), "a small page is the top of the full one");
+  assert.deepEqual(await search(dbWith("fails"), "?q=cat&include_launch=1&sort=volume"), ["ZCAT 5", "CAT 1", "CATI 2", "BCAT 3", "BCAT 4", "ACAT 6", "MCAT 7"], "no volume, no failed search");
+  volumeReads = 0;
+  assert.deepEqual(await search(dbWith("read", { launches: [launches[0]!], sales: [] }), "?q=cat&include_launch=1&sort=volume"), ["CAT 1"]);
+  assert.equal(volumeReads, 0, "one coin has no order to settle");
+  assert.throws(() => parseTradeCoinListQuery(url("?q=cat&sort=price")), { code: "invalid_parameter" });
 });
 
 test("a search's first page leads with the ecosystem coins it names, even with no Blast coin trading", async () => {

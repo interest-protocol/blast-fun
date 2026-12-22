@@ -331,24 +331,31 @@ test("search finds a graduated Blast coin by name, ticker and exact type", { ski
     assert.deepEqual(byTicker.coins.map((coin) => [coin.coin_type, coin.launch_id]), [[coinType, launchId]]);
     assert.deepEqual(byName.coins.map((coin) => [coin.symbol, coin.name]), [["JOEY", "Little Joey"]]);
     assert.deepEqual((await coinPageOf(await coins("?q=Joey"))).coins, [], "the trade picker stays unchanged");
-    const copyType = `0x${"1a".repeat(32)}::joey::JOEY`;
-    const copyLaunch = `0x${"0a".repeat(32)}`;
-    await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type, name, symbol, decimals) VALUES ($1, 'Little Joey', 'JOEY', 9)", [copyType]);
-    await admin.query("INSERT INTO coins (coin_type, decimals, launcher, pool_key, created_checkpoint, created_at_ms, metadata) VALUES ($1, 9, '0xc0ffee', $2, 950, $3, jsonb_build_object('name', 'Little Joey', 'symbol', 'JOEY'))", [copyType, `blast_curve:${copyLaunch}`, NOW]);
-    await admin.query("INSERT INTO pools (pool_key, venue, coin_type, quote_type, lifecycle, created_checkpoint, created_at_ms) VALUES ($1, 'blast_curve', $2, $3, 'trading', 950, $4)", [`blast_curve:${copyLaunch}`, copyType, SUI, NOW]);
-    const copies = await coinPageOf(await coins("?q=Joey&include_launch=1"));
-    assert.deepEqual(copies.coins.map((coin) => coin.launch_id), [launchId, copyLaunch], "with no volume to tell them apart, the original leads its copy");
-    await admin.query("DELETE FROM pools WHERE coin_type = $1", [copyType]);
-    await admin.query("DELETE FROM coins WHERE coin_type = $1", [copyType]);
+    const ranked = async (query: string) => (await coinPageOf(await coins(`${query}&include_launch=1&sort=volume`))).coins;
+    const launched = async (n: string, symbol: string, checkpoint: number) => {
+      const type = `0x${n.repeat(32)}::coin::COIN`;
+      await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type, name, symbol, decimals) VALUES ($1, 'Copy', $2, 9)", [type, symbol]);
+      await admin.query("INSERT INTO coins (coin_type, decimals, launcher, pool_key, created_checkpoint, created_at_ms, metadata) VALUES ($1, 9, '0xc0ffee', $2, $3, $4, jsonb_build_object('name', 'Copy', 'symbol', $5::text))", [type, `blast_curve:0x${n.repeat(32)}`, checkpoint, NOW, symbol]);
+      await admin.query("INSERT INTO pools (pool_key, venue, coin_type, quote_type, lifecycle, created_checkpoint, created_at_ms) VALUES ($1, 'blast_curve', $2, $3, 'trading', $4, $5)", [`blast_curve:0x${n.repeat(32)}`, type, SUI, checkpoint, NOW]);
+      return type;
+    };
+    // A copy whose id sorts first, and a checked coin that only contains the term.
+    const made = [await launched("0a", "JOEY", 950), await launched("0b", "NOTJOEY", 960)];
+    await admin.query("INSERT INTO social_coin_trust (coin_type, verified_by, verified_at_ms, note) VALUES ($1, 'ops.a', 5, 'ranked')", [made[1]]);
+    assert.deepEqual((await ranked("?q=Joey")).map((coin) => coin.coin_type), [made[1], coinType, made[0]], "checked first, then the original over its copy");
+    assert.deepEqual((await ranked("?q=Joey&limit=1")).map((coin) => coin.coin_type), [made[1]]);
+    for (const table of ["social_coin_trust", "pools", "coins"]) await admin.query(`DELETE FROM ${table} WHERE coin_type = ANY($1::text[])`, [made]);
     await admin.query("UPDATE blast_infra_fixture.presales SET sale_name = 'Sui sale' WHERE sale_token = ANY($1::text[])", [[SALE_A, SALE_B]]);
     await admin.query("UPDATE coins SET metadata = jsonb_set(metadata, '{name}', to_jsonb($2::text)) WHERE coin_type = $1", [coinType, "Sui Joey"]);
     const smallPage = await coinPageOf(await coins("?q=SUI&limit=2&include_launch=1"));
     assert.deepEqual(smallPage.coins.map((coin) => coin.symbol), ["SUI", "AYE"]);
+    assert.deepEqual((await ranked("?q=SUI&limit=50")).filter((coin) => coin.presale_id ?? coin.launch_id).map((coin) => coin.symbol).sort(), ["AYE", "BEE", "JOEY"], "sales and launches share the page");
     const secondPage = await coinPageOf(await coins(`?q=SUI&limit=2&include_launch=1&cursor=${smallPage.next_cursor}`));
     assert.deepEqual(secondPage.coins.map((coin) => coin.symbol), ["BEE"]);
 
     await admin.query("UPDATE pools SET quote_type = $1 WHERE pool_key = $2", [CREATE_TEST_SUI_QUOTE_TYPE, curveKey]);
     assert.deepEqual((await coinPageOf(await coins("?q=Joey&include_launch=1"))).coins, [], "test launches are hidden in text search");
+    assert.deepEqual(await ranked("?q=Joey"), [], "and in a ranked one");
     assert.deepEqual((await coinPageOf(await coins(`${query}&include_launch=1`))).coins, []);
     assert.deepEqual((await coinPageOf(await coins(query))).coins, []);
 
