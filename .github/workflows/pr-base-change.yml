@@ -6,6 +6,8 @@ on:
 
 permissions:
   contents: read
+  # The contributor checks ask for this. A called workflow cannot start with more than its caller grants.
+  pull-requests: read
 
 # Keep edits in a separate workflow so a skipped run cannot replace a required
 # check. Reusable jobs get the caller job name as a prefix in the check list.

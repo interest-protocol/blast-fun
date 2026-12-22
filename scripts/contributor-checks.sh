@@ -3,11 +3,11 @@ set -euo pipefail
 
 mode=${1:-full}
 case "$mode" in
-  full|quick|main|quality|tests|baseline) ;;
+  full|quick|main|quality|tests|baseline|web|other) ;;
   *) echo "Unknown contributor check mode: $mode" >&2; exit 2 ;;
 esac
 
-if [[ $mode != baseline && $mode != tests ]]; then
+if [[ $mode != @(baseline|tests|web|other) ]]; then
   target=${CONTRIBUTOR_BASE:-origin/dev}
   if [[ $mode == main ]]; then target=${CONTRIBUTOR_BASE:-origin/main}; fi
   base=$(git merge-base HEAD "$target") || {
@@ -46,9 +46,13 @@ if [[ $mode == quick ]]; then
   git diff --name-only -z --no-renames "$base" HEAD > "$log"
   files=()
   ui=false
+  backend=false
   while IFS= read -r -d '' path; do
     case "$path" in
       apps/web/*|scripts/react-doctor-gate.mjs|scripts/react-doctor-complexity-legacy.json|scripts/lint-ui-kit.mjs) ui=true ;;
+    esac
+    case "$path" in
+      apps/backend-api/src/*|apps/backend-api/test/*) backend=true ;;
     esac
     case "$path" in
       *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs) if [[ -f $path ]]; then files+=("./$path"); fi ;;
@@ -57,6 +61,7 @@ if [[ $mode == quick ]]; then
   if [[ -n ${files[*]:-} ]]; then
     check "Changed files" node_modules/.bin/eslint --no-warn-ignored --max-warnings=0 "${files[@]}"
   fi
+  if $backend; then check "Backend code style" npm run format:check -w @blast/backend-api; fi
   if $ui; then
     check "UI kit" npm run lint:ui
     check "Design rules" web node --no-warnings --import ../../scripts/test-tsx-hooks.mjs \
@@ -67,6 +72,17 @@ if [[ $mode == quick ]]; then
 fi
 
 export CI=true
+# CI splits the unit suites into these two lanes. "web K/N" runs one shard of the web tests.
+if [[ $mode == web ]]; then
+  export BLAST_TEST_SHARD=${2:-}
+  check "Web unit tests" npm test -w @blast/web
+  exit "$failed"
+fi
+if [[ $mode == other ]]; then
+  check "Script and package unit tests" npm run test:other
+  check "Synthetic partner tests" npm run test:partner-live
+  exit "$failed"
+fi
 if [[ $mode != tests ]]; then
   check "Lint and package boundaries" npm run lint
   if [[ $mode != baseline ]]; then react; fi

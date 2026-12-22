@@ -19,8 +19,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend-architecture:
-    name: Backend architecture gate
+  # The database suites run one file at a time, so they are split across runners. A PR into main
+  # skips them: its merge queue runs every lane on the combined revision.
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["services"]' || '["services","server 1/2","server 2/2"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -39,6 +44,7 @@ jobs:
         with:
           bun-version: "1.4.2"
       - name: Install required search tool
+        if: matrix.lane == 'services'
         run: sudo apt-get update && sudo apt-get install -y ripgrep
       - name: Install locked dependencies
         run: |
@@ -51,20 +57,23 @@ jobs:
           sha256sum package-lock.json apps/backend-api/Dockerfile apps/backend-api/Dockerfile.dockerignore > ci-artifacts/backend-architecture/inputs.sha256
           npm ci --ignore-scripts --no-audit --no-fund 2>&1 | tee ci-artifacts/backend-architecture/install.log
       - name: Check installed dependency security regressions
+        if: matrix.lane == 'services'
         run: |
           node --test --test-concurrency=1 scripts/dependency-security.test.mjs scripts/zod-collection-limits.test.mjs 2>&1 | tee ci-artifacts/backend-architecture/dependency-regressions.log
       - name: Check backend code style
+        if: matrix.lane == 'services'
         run: npm run format:check --workspace @blast/backend-api 2>&1 | tee ci-artifacts/backend-architecture/style.log
       # Contributor gate runs these commands in the required merge queue.
       # Manual backend runs must remain self-contained.
       - name: Check backend types and unit tests for manual runs
-        if: github.event_name == 'workflow_dispatch'
+        if: matrix.lane == 'services' && github.event_name == 'workflow_dispatch'
         run: |
           npm run typecheck --workspace @blast/server 2>&1 | tee ci-artifacts/backend-architecture/shared-server-types.log
           npm test --workspace @blast/server 2>&1 | tee ci-artifacts/backend-architecture/shared-server-contracts.log
           npm run typecheck --workspace @blast/backend-api 2>&1 | tee ci-artifacts/backend-architecture/types.log
           npm test --workspace @blast/backend-api 2>&1 | tee ci-artifacts/backend-architecture/contracts.log
       - name: Check Bun compatibility and transport contracts
+        if: matrix.lane == 'services'
         run: |
           # Tests that mock imports with node:module's registerHooks run only under Node in `npm test`.
           # maintenance.test.ts sets process.env at module scope, which leaks across files in Bun's single process; it runs under Node only.
@@ -76,6 +85,8 @@ jobs:
           npm run test:context --workspace @blast/backend-api 2>&1 | tee ci-artifacts/backend-architecture/context.log
       - name: Check real PostgreSQL and Valkey admission
         if: github.event_name != 'pull_request' || github.base_ref != 'main'
+        env:
+          LANE: ${{ matrix.lane }}
         run: |
           docker version
           # All images here are public. If the hosted runner's Docker Hub
@@ -87,10 +98,13 @@ jobs:
             docker pull "$MISSION_CONTROL_TEST_POSTGRES_IMAGE"
             echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
           fi
-          npm run test:integration --workspace @blast/server 2>&1 | tee ci-artifacts/backend-architecture/shared-server-physical.log
-          npm run test:integration --workspace @blast/backend-api 2>&1 | tee ci-artifacts/backend-architecture/physical.log
+          if [[ "$LANE" == services ]]; then
+            npm run test:integration --workspace @blast/backend-api 2>&1 | tee ci-artifacts/backend-architecture/physical.log
+          else
+            npm run test:integration --workspace @blast/server -- --shard "${LANE#server }" 2>&1 | tee ci-artifacts/backend-architecture/shared-server-physical.log
+          fi
       - name: Check database roles and signing workers
-        if: github.event_name != 'pull_request' || github.base_ref != 'main'
+        if: matrix.lane == 'services' && (github.event_name != 'pull_request' || github.base_ref != 'main')
         run: |
           npm run test:integration --workspace @blast/core -- \
             src/modules/database/runtime-roles.integration.test.ts \
@@ -103,21 +117,37 @@ jobs:
             src/modules/vault-buyback/buyback.integration.test.ts \
             2>&1 | tee ci-artifacts/backend-architecture/signing-workers.log
       - name: Build the actual production image with BuildKit
-        if: github.event_name != 'pull_request' || github.base_ref != 'main'
+        if: matrix.lane == 'services' && (github.event_name != 'pull_request' || github.base_ref != 'main')
         env:
           DOCKER_BUILDKIT: "1"
         run: |
           docker build --progress=plain --file apps/backend-api/Dockerfile --tag blast-backend-api:ci . 2>&1 | tee ci-artifacts/backend-architecture/image-build.log
           docker image inspect blast-backend-api:ci --format '{{.Id}} {{.Size}}' > ci-artifacts/backend-architecture/image.txt
       - name: Verify native production imports without network or secrets
-        if: github.event_name != 'pull_request' || github.base_ref != 'main'
+        if: matrix.lane == 'services' && (github.event_name != 'pull_request' || github.base_ref != 'main')
         run: |
           node scripts/backend-image-contract.mjs blast-backend-api:ci ci-artifacts/backend-architecture/image-startup.log
       - name: Retain scoped verification evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: backend-architecture-${{ github.run_id }}-${{ github.run_attempt }}
+          name: backend-architecture-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ci-artifacts/backend-architecture/
           if-no-files-found: error
           retention-days: 14
+
+  backend-architecture:
+    name: Backend architecture gate
+    runs-on: ubuntu-24.04
+    needs: checks
+    if: always()
+    timeout-minutes: 5
+    steps:
+      - name: Require every backend job
+        env:
+          RESULT: ${{ needs.checks.result }}
+        run: |
+          if [[ "$RESULT" != success ]]; then
+            echo "::error::Backend checks ended with $RESULT. Open the failed job for details."
+            exit 1
+          fi

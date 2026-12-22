@@ -15,7 +15,7 @@ function fixture(t) {
   for (const name of ['npm', 'npx']) {
     const file = join(cwd, name);
     writeFileSync(file, `#!/usr/bin/env bash
-echo "$@"
+echo "$@\${BLAST_TEST_SHARD:+ shard=$BLAST_TEST_SHARD}"
 if [ "$*" = test ]; then
   for i in {1..30}; do echo "✔ rejects validation error $i"; done
   echo "✖ spacing scale"
@@ -43,6 +43,17 @@ test('a failed unit suite is summarized, partner checks still run and the job fa
   assert.equal(result.status, 1);
   assert.match(result.stdout, /run test:partner-live/);
   assert.match(readFileSync(summary, 'utf8'), /Unit tests[\s\S]*spacing scale[\s\S]*example.ts:42[\s\S]*AssertionError: design rule/);
+});
+
+test('the unit test lanes pass on their shard and leave web out of the other lane', t => {
+  const { run } = fixture(t);
+  const web = run('bash', 'scripts/contributor-checks.sh', 'web', '2/3');
+  assert.equal(web.status, 0, web.stderr);
+  assert.match(web.stdout, /test -w @blast\/web shard=2\/3/);
+  const other = run('bash', 'scripts/contributor-checks.sh', 'other');
+  assert.equal(other.status, 0, other.stderr);
+  assert.match(other.stdout, /run test:other[\s\S]*run test:partner-live/);
+  assert.doesNotMatch(other.stdout, /@blast\/web|lint|typecheck/);
 });
 
 test('main runs React and types without the build or unit suites', t => {
