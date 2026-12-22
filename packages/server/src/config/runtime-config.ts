@@ -133,6 +133,8 @@ export type RuntimeConfig = Readonly<{
   social: Readonly<{
     createDraftLimit: number;
     createFeePolicy: CreateFeePolicy;
+    /** `BLAST_PRESALE_FEE_TREASURY`: the Sui address the presale fee (`PRESALE_FEE_MIST`) is sent to. Null while unset, and then a presale that asks to pay it cannot be published. */
+    presaleFeeTreasury: string | null;
     /** Undefined keeps the route kit's default share. */
     routeMetricSampleRate: number | undefined;
   }>;
@@ -262,6 +264,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     social: {
       createDraftLimit: boundedInteger(environment, "SOCIAL_CREATE_DRAFT_LIMIT", 25, 1, 100),
       createFeePolicy: configuredFeePolicy(environment.SOCIAL_CREATE_FEE_POLICY),
+      presaleFeeTreasury: presaleFeeTreasury(environment),
       routeMetricSampleRate: routeMetricSampleRate(environment),
     },
     presaleSettingsDefaults: presaleSettingsDefaults(environment),
@@ -318,6 +321,13 @@ export type PromotionSettings = Readonly<{
 }>;
 
 const ZERO_ADDRESS = `0x${"0".repeat(64)}`;
+
+function presaleFeeTreasury(environment: Environment): string | null {
+  const treasury = environment.BLAST_PRESALE_FEE_TREASURY?.trim();
+  if (!treasury) return null;
+  checkTreasury(treasury, "BLAST_PRESALE_FEE_TREASURY");
+  return normalizeSuiAddress(treasury);
+}
 
 /** Throws unless `treasury` is a full 32-byte Sui address that is not the zero address. */
 function checkTreasury(treasury: string, key: string): void {

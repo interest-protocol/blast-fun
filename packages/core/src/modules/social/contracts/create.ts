@@ -44,6 +44,11 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  *   another sale is `409 draft_published`.
  * - `POST /api/social/me/drafts/{id}/publish`: the publish plan, or
  *   `409 publish_unavailable` with the reasons publishing is off.
+ *   `presale_fee` is the fee the creator agreed to (`PRESALE_FEE_MIST`), sent
+ *   with every step: the presale's own transaction then pays it, so a sale
+ *   that is not created costs nothing. `409 insufficient_balance` when the
+ *   wallet holds less, before the coin is published. Only Blast's page asks
+ *   for it: the contract has no such fee, and a request without it pays none.
  *
  * Every figure in a draft is a JSON number with a bound that keeps the
  * on-chain conversion exact: dollars have at most two decimals and are at
@@ -92,6 +97,9 @@ export const CREATE_DRAFT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 
 export const CREATE_DRAFT_PAGE_DEFAULT_LIMIT = 20;
 export const CREATE_DRAFT_PAGE_MAX_LIMIT = 50;
+/** What Blast's Create page charges for a presale (Jose, 2026-12-22: few of them, on purpose): 10 SUI. */
+export const PRESALE_FEE_MIST = 10_000_000_000n;
+
 /** A save body is at most 64 KiB (64 token and 64 raise recipients and 16 fee recipients fit in about 25 KiB). */
 export const CREATE_DRAFT_BODY_LIMIT_BYTES = 64 * 1_024;
 export const CREATE_LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
