@@ -14,13 +14,16 @@ export function RecordChart({ daily, start }: Readonly<{ daily: readonly (string
   const y = (value: number) => high === low ? 32 : 4 + 56 * (high - value) / (high - low);
   const path = daily.map((value, i) => value === null ? "" : (daily[i - 1] == null ? "M" : "L") + x(i) + " " + y(Number(value))).join(" ");
   const last = daily.at(-1);
-  return <svg className={styles.chart} data-tone={last == null ? undefined : pnlFigure(last).tone ?? undefined}
+  const day = (value: string, index: number) => utc(start + index * DAY).slice(0, 10) + " · " + pnlFigure(value).text;
+  return <><svg className={styles.chart} data-tone={last == null ? undefined : pnlFigure(last).tone ?? undefined}
     role="img" aria-label="PnL by day in USD" viewBox="0 0 300 64" preserveAspectRatio="none">
     <path className={styles.chartZero} d={`M0 ${y(0)} H300`} strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
     <path d={path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     {daily.map((value, i) => value === null ? null :
       <rect className={styles.chartDay} key={start + i * DAY} x={Math.max(0, x(i) - 150 / daily.length)} y="0" width={300 / daily.length} height="64">
-        <title>{utc(start + i * DAY).slice(0, 10) + " · " + pnlFigure(value).text}</title>
+        <title>{day(value, i)}</title>
       </rect>)}
-  </svg>;
+  </svg>
+    <ul aria-label="PnL each day" className="sr-only">{daily.map((value, i) => value === null ? null : <li key={start + i * DAY}>{day(value, i)}</li>)}</ul>
+  </>;
 }

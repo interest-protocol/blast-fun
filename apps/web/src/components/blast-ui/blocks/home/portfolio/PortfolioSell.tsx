@@ -41,8 +41,10 @@ export function useCardSell(name: string, control: QuickSellControl | undefined,
   </KitButton>;
 }
 
-export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, slippagePct, out, compact, card, belowQuote, size = "sm" }: QuickSellControl & Readonly<{
+export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, slippagePct, out, compact, card, belowQuote, from, size = "sm" }: QuickSellControl & Readonly<{
   name: string;
+  /** The wallet it sells from and what that holds, where the row adds up several. */
+  from?: string;
   /** `md` beside another full action, as in a position's sheet. */
   size?: "sm" | "md";
   compact?: boolean;
@@ -52,7 +54,9 @@ export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, sl
   card?: boolean;
 }>) {
   const label = `Sell ${name}`;
-  const terms = slippagePct === undefined ? undefined : `${out ? `To ${out} · ` : ""}${slippagePct}% max slippage`;
+  const slippage = slippagePct === undefined ? undefined : `${slippagePct}%`;
+  const payout = slippage && out;
+  const terms = [from && `From ${from}`, payout && `To ${payout}`, slippage && `${slippage} max slippage`].filter(Boolean).join(" · ");
   return (
     <BlastMenu
       anchored
@@ -80,8 +84,9 @@ export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, sl
     >
       {terms ? (
         <div aria-hidden="true" className={styles.sellTerms}>
-          {out ? <div><span>Payout</span><strong>{out}</strong></div> : null}
-          <div><span>Max slippage</span><strong>{slippagePct}%</strong></div>
+          {from ? <div><span>From</span><strong>{from}</strong></div> : null}
+          {payout ? <div><span>Payout</span><strong>{payout}</strong></div> : null}
+          {slippage ? <div><span>Max slippage</span><strong>{slippage}</strong></div> : null}
         </div>
       ) : null}
       {SELL_PRESETS.map((pct) => (

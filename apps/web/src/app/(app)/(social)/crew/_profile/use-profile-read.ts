@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
@@ -16,13 +17,14 @@ import { useAccountRecord, usePeriodPnl, usePublicPnl, usePublicPortfolio, useWa
 import { useWalletPeriod } from "#web/components/social/profile/use-wallet-period.ts";
 import { markWallet } from "#web/components/social/profile/wallet-mark.ts";
 import { walletPageQuery } from "#web/components/social/profile/wallet-page-client.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { loadableOf, type Loadable } from "#web/lib/query/seed.ts";
 import type { ProfileWallets } from "./use-profile-wallets.ts";
 
 /** What the chosen wallets hold now. `sources` are the same coins as the server names them. */
 export type Holdings =
-  | Readonly<{ status: "loading" | "none" | "syncing" }>
+  | Readonly<{ status: "loading" | "none" | "syncing" | "private" }>
   | Readonly<{ status: "error"; message?: string; retry?: () => void }>
   | Readonly<{ status: "ready"; rows: readonly Position[]; sources: readonly PortfolioCoin[] }>;
 
@@ -33,8 +35,12 @@ export type ProfileRead = Readonly<{
   period?: RecordPeriod;
   worth: string | null;
   holdings: Holdings;
+  /** This account keeps its money to itself. */
+  withheld?: boolean;
 }>;
 
+/** An account that shares no portfolio: whatever the browser still holds stays off the page. */
+const PRIVATE_READ: ProfileRead = { pnl: { status: "none" }, worth: null, holdings: { status: "private" }, withheld: true };
 export const LOADING_READ: ProfileRead = { pnl: { status: "loading" }, worth: null, holdings: { status: "loading" } };
 
 function worthOf(summary: PortfolioSummary | null, hidden: boolean) {
@@ -125,15 +131,32 @@ export function useWalletRead(page: Loadable<SocialWalletPage>, retry: () => voi
   };
 }
 
-/** Someone else's page, or your own as they see it: only the public reads. */
-export function usePublicRead(callsign: string, reading: boolean, { selected }: ProfileWallets, hidden: boolean): ProfileRead {
-  const portfolio = usePublicPortfolio(callsign, reading);
-  const pnl = usePublicPnl(callsign, reading);
-  const page = useQuery({ ...walletPageQuery(selected), enabled: reading && !!selected }, useAppQueryClient());
+/** A wallet joined or left the account: its totals count the new set, never the old one. */
+function useMembership(callsign: string, { addresses, pending }: ProfileWallets) {
+  const client = useAppQueryClient();
+  const members = addresses.join();
+  const counted = useRef(members);
+  useEffect(() => {
+    if (pending || members === counted.current) return;
+    const changed = counted.current !== "";
+    counted.current = members;
+    if (!changed) return;
+    for (const read of ["pnl", "portfolio"]) void client.resetQueries({ queryKey: queryKeys.profiles.read(callsign, read) });
+  }, [callsign, client, members, pending]);
+}
+
+/** Someone else's page, or your own as they see it: only the public reads, and only while they share. */
+export function usePublicRead(callsign: string, sharing: boolean, wallets: ProfileWallets, hidden: boolean): ProfileRead {
+  const { selected } = wallets;
+  useMembership(callsign, wallets);
+  const portfolio = usePublicPortfolio(callsign, sharing);
+  const pnl = usePublicPnl(callsign, sharing);
+  const page = useQuery({ ...walletPageQuery(selected), enabled: sharing && !!selected }, useAppQueryClient());
   const one = useWalletRead(loadableOf(page, !!selected), () => void page.refetch(), hidden);
   const period = useWalletPeriod(selected, { enabled: !hidden });
   const snapshot = !selected && portfolio.status === "ready" && portfolio.value.wallet_sync?.status === "ready" ? portfolio.value : null;
   const held = useMarkedHoldings(snapshot, hidden);
+  if (!sharing) return PRIVATE_READ;
   if (selected) return { ...one, period };
   const retry = () => { portfolio.retry(); pnl.retry(); };
   // One refusal covers both: a profile that stopped sharing shows neither.

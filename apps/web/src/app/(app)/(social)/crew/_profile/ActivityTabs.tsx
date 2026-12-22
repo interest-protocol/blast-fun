@@ -16,10 +16,12 @@ const names = { positions: "Positions", trades: "Trades", launches: "Launches", 
 export function ActivityTabs({ section, select, orders = false, children }: Readonly<{
   section: Section; select: (next: Section) => void; orders?: boolean; children: ReactNode;
 }>) {
+  const tabs: readonly Section[] = orders ? ownerSections : sections;
   return <>
-    <UnderlineTabs className={clsx(list.tabs, styles.sections)} label="Profile sections" tabs={orders ? ownerSections : sections} tab={section} names={names} onTab={select} panelGroup="wallet" />
-    <section className={styles.panel} id={`wallet-${section}-panel`} role="tabpanel" aria-labelledby={`wallet-${section}`} tabIndex={0}>
-      {children}
-    </section>
+    <UnderlineTabs className={clsx(list.tabs, styles.sections)} label="Profile sections" tabs={tabs} tab={section} names={names} onTab={select} panelGroup="wallet" />
+    {/* Each tab names a panel that exists; only the open one has content. */}
+    {tabs.map(id => <section className={styles.panel} hidden={id !== section} id={`wallet-${id}-panel`} key={id} role="tabpanel" aria-labelledby={`wallet-${id}`} tabIndex={0}>
+      {id === section ? children : null}
+    </section>)}
   </>;
 }

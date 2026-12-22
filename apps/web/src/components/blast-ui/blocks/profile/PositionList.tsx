@@ -107,6 +107,8 @@ function ClosedRow({ asset, action }: Readonly<{ asset: Asset; action?: ReactNod
   />;
 }
 
+const NO_EXITS = <EmptyState compact title="No closed positions" />;
+
 type ListState = Readonly<{ view: View; query: string; shown: number }>;
 const START: ListState = { view: "open", query: "", shown: PAGE };
 
@@ -118,6 +120,9 @@ type ListProps = Readonly<{
   /** Sell on your rows, the PnL card on someone else's. */
   action?: (coin: Position) => ReactNode;
   closedAction?: (asset: Asset) => ReactNode;
+  /** The trading record is still being read, which is all that Closed waits for. */
+  closedPending?: boolean;
+  closedEmpty?: ReactNode;
   /** Opens a position's sheet from its row (yours). */
   onOpen?: (coin: Position) => void;
   empty: ReactNode;
@@ -134,30 +139,29 @@ function End({ more, dust, folded, onFold }: Readonly<{ more?: () => void; dust:
 }
 
 /** What someone holds and what they sold out of, in one frame: the switch moves nothing under it. */
-export function PositionList({ coins, closed = [], pending = false, action, closedAction, onOpen, empty, hideSmallBalances: folded, onHideSmallBalancesChange }: ListProps) {
+export function PositionList({ coins, closed = [], pending = false, action, closedAction, closedPending = false, closedEmpty = NO_EXITS, onOpen, empty, hideSmallBalances: folded, onHideSmallBalancesChange }: ListProps) {
   const [{ view, query, shown }, set] = useState(START);
   const change = (next: Partial<ListState>) => set(current => ({ ...current, shown: PAGE, ...next }));
   useListContent("profile:positions", { view, shown, query }, saved => set({ ...START, ...saved }), { restoreOnMount: true });
   const searching = Boolean(query.trim());
   const { big, small } = useMemo(() => split(matching(coins, query)), [coins, query]);
   const exits = useMemo(() => byResult(matching(closed.filter(sold), query)), [closed, query]);
-  // Both views keep the same columns, so the switch moves no figure.
-  const acts = pending ? Boolean(action) : coins.some(coin => action?.(coin)) || exits.some(asset => closedAction?.(asset));
-  const list = (total: number, dust: number, none: ReactNode) => ({
+  const list = (total: number, dust: number, none: ReactNode, pending: boolean) => ({
     label: "Positions",
     columns: COLUMNS[view],
-    action: acts,
+    // Kept whether or not a row has one, so no figure moves between Open and Closed, or as rows arrive.
+    action: Boolean(action),
     pending,
     search: { placeholder: "Search positions", value: query, onChange: pending ? undefined : (text: string) => change({ query: text }) },
     filter: <ListSwitch aria-label="Positions shown" items={VIEWS} value={view} onValueChange={next => change({ view: next })} />,
     empty: searching ? <EmptyState compact icon={<SearchIcon />} title="No matching positions" action={<KitButton size="sm" onClick={() => change({ query: "" })}>Clear search</KitButton>} /> : none,
     end: total > shown || dust ? <End dust={dust} folded={folded} more={total > shown ? () => set({ view, query, shown: shown + PAGE }) : undefined} onFold={onHideSmallBalancesChange} /> : undefined,
   });
-  if (view === "closed") return <DataList {...list(exits.length, 0, <EmptyState compact title="No closed positions" />)}
+  if (view === "closed") return <DataList {...list(exits.length, 0, closedEmpty, closedPending)}
     items={exits.slice(0, shown)} itemKey={asset => asset.coin_type} row={asset => <ClosedRow action={closedAction?.(asset)} asset={asset} />} />;
   // A search looks through everything held, small balances too.
   const held = folded && !searching ? big : [...big, ...small];
-  return <DataList {...list(held.length, searching ? 0 : small.length, empty)}
+  return <DataList {...list(held.length, searching ? 0 : small.length, empty, pending)}
     items={held.slice(0, shown)} itemKey={coin => coin.key} row={coin => <OpenRow action={action?.(coin)} coin={coin} onOpen={onOpen} />} />;
 }
 

@@ -125,7 +125,8 @@ function OwnerProfile({ trading, onPreview, ...screen }: ScreenProps & Readonly<
   usePublishHeaderExtras({ buy: null, money, dock });
   const wallets = useOwnWallets(portfolio.address);
   const read = useOwnRead(portfolio, wallets, hidden);
-  const rewards = portfolio.commitments;
+  // What is owed belongs to the wallet in the header, so another wallet's page does not offer it.
+  const rewards = !wallets.selected || wallets.selected === portfolio.address ? portfolio.commitments : null;
   return <>
     <ProfileScreen {...screen} data={{
       own: true, onPreview, hidden, portfolio, wallets,
@@ -142,8 +143,9 @@ const shares = (profile: ProfileScreenProfile) => profile.portfolio_public && !p
 function VisitorProfile(screen: Omit<ScreenProps, "onEdit">) {
   const { profile } = screen;
   const hidden = useAmountsHidden();
-  const wallets = usePublicWallets(profile.callsign, shares(profile));
-  const read = usePublicRead(profile.callsign, true, wallets, hidden);
+  const sharing = shares(profile);
+  const wallets = usePublicWallets(profile.callsign, sharing);
+  const read = usePublicRead(profile.callsign, sharing, wallets, hidden);
   return <ProfileScreen {...screen} data={{ own: false, hidden, wallets, read }} onEdit={() => {}} />;
 }
 
@@ -165,8 +167,9 @@ function VisitorPreview({ exit, profile, ...screen }: Omit<ScreenProps, "onEdit"
   }, useAppQueryClient());
   const seen = identity.data;
   const hidden = useAmountsHidden();
-  const wallets = usePublicWallets(callsign, !!seen && shares(seen));
-  const read = usePublicRead(callsign, !!seen, wallets, hidden);
+  const sharing = !!seen && shares(seen);
+  const wallets = usePublicWallets(callsign, sharing);
+  const read = usePublicRead(callsign, sharing, wallets, hidden);
   return <SocialViewerProvider signedIn={false}>
     <ProfileScreen {...screen} profile={seen ?? profile} data={{
       own: false, preview: true, onPreview: exit, hidden, wallets,

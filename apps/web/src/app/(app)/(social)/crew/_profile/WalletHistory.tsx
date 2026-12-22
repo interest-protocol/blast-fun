@@ -17,7 +17,7 @@ import { PublicError } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { MoreRows } from "./MoreRows.tsx";
-import { noMatches, useTradeFilter } from "./ProfileTrades.tsx";
+import { LOOKING_BACK, noMatches, useTradeFilter } from "./ProfileTrades.tsx";
 
 type Sync = Pick<SocialPnl["wallet_sync"], "checkpoint" | "as_of_ms">;
 /** The point on chain a list is read to. */
@@ -60,13 +60,25 @@ type Props = Readonly<{
   nowMs: number;
 }>;
 
-function useReceipts({ address, seed }: Props, cut: Cut | undefined, swaps: Cut | undefined) {
+/** The server's first page of each, only for the same wallet read to the same point on chain. */
+function seedAt({ address, seed }: Props, cut: Cut | undefined, swaps: Cut | undefined) {
+  const { direct, routes } = seed ?? {};
+  const receipts = direct && direct.address === address && direct.receipts_through === cut?.checkpoint && direct.market_through === cut.checkpoint ? direct : null;
+  const routed = routes && routes.address === address && "through" in routes && String(routes.through) === swaps?.checkpoint ? routes : null;
+  return {
+    direct: receipts ? { pages: [receipts], pageParams: [null] } : undefined,
+    routes: routed ? { pages: [routed], pageParams: [null] } : undefined,
+  };
+}
+
+function useReceipts(props: Props, cut: Cut | undefined, swaps: Cut | undefined) {
+  const { address } = props;
   const client = useAppQueryClient();
-  const [seeded] = useState(cut?.checkpoint);
+  const seeded = seedAt(props, cut, swaps);
   const key = queryKeys.wallets.read(address, "trades");
   const direct = useInfiniteQuery({
     ...paging,
-    initialData: seed?.direct && cut?.checkpoint === seeded ? { pages: [seed.direct], pageParams: [null] } : undefined,
+    initialData: seeded.direct,
     placeholderData: keepPreviousData,
     queryKey: cut ? [...key, cut.checkpoint] : key,
     queryFn: ({ pageParam, signal }) => fetchWalletTrades(address, pageParam, signal, cut?.checkpoint),
@@ -76,7 +88,7 @@ function useReceipts({ address, seed }: Props, cut: Cut | undefined, swaps: Cut 
   const routes = useInfiniteQuery({
     ...paging,
     enabled: !!swaps,
-    initialData: seed?.routes ? { pages: [seed.routes], pageParams: [null] } : undefined,
+    initialData: seeded.routes,
     queryKey: [...queryKeys.wallets.read(address, "routed-trades"), swaps?.checkpoint ?? "latest"],
     refetchOnMount: false,
     networkMode: "always",
@@ -123,11 +135,13 @@ function missing({ direct, routes, directHidden, routeHidden }: Sources, { route
 
 type Gap = ReturnType<typeof missing>;
 
-/** Nothing to list: it could not be read, nothing matches the search, or there is nothing yet. */
-function NoTrades({ sources: { direct, directHidden }, searching }: Readonly<{ sources: Sources; searching: boolean }>) {
+/** Nothing to list: it could not be read, nothing matches the search, there is more to read, or there is nothing yet. */
+function NoTrades({ sources: { direct, directHidden }, searching, more, gap }: Readonly<{ sources: Sources; searching: boolean; more: boolean; gap: Gap }>) {
   if (directHidden) return <ActivityError title="Trades could not load" />;
   if (direct.isError && !direct.data) return <ActivityError title="Trades could not load" retry={() => void direct.refetch()} />;
-  return searching ? noMatches("trades") : <EmptyActivity title="No trades yet" />;
+  if (searching) return noMatches("trades");
+  if (more) return LOOKING_BACK;
+  return gap ? <ActivityError title={gap.text} retry={gap.retry && (() => void gap.retry?.())} /> : <EmptyActivity title="No trades yet" />;
 }
 
 /** Under the last row: the next page, else what is missing from the rows above. */
@@ -147,10 +161,10 @@ export function WalletHistory(props: Props) {
   const window = receiptWindow(sources, swaps);
   const { groups, waiting } = window;
   const rows = receiptRows(groups, address, icons);
-  const results = useSaleResults([address], !waiting, rows.at(-1)?.at ?? Infinity);
+  const results = useSaleResults([address], !waiting, rows);
   const now = useNow(nowMs, 30_000);
   const { view, query, active, search, filter } = useTradeFilter(!waiting);
-  const gap = rows.length ? missing(sources, window) : null;
+  const gap = missing(sources, window);
   return <TradeList rows={matchingTrades(rows, view, query)} results={results} nowMs={now} pending={waiting} search={search} filter={filter}
-    empty={<NoTrades sources={sources} searching={active} />} end={endOf(window, gap, pin)} />;
+    empty={<NoTrades gap={gap} more={window.more} searching={active} sources={sources} />} end={endOf(window, rows.length ? gap : null, pin)} />;
 }

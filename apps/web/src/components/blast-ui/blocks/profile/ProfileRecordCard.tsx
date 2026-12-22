@@ -134,7 +134,8 @@ function excludedFlag({ excluded, approximate }: ReturnType<typeof recordState>)
 }
 
 /** Why a range has no figure, in the headline's place, instead of an empty card. */
-function unavailableStatus({ untotaled, total, value, slice, failed }: ReturnType<typeof recordState>, period?: RecordPeriod) {
+function unavailableStatus({ untotaled, total, value, slice, failed }: ReturnType<typeof recordState>, withheld: boolean, period?: RecordPeriod) {
+  if (withheld) return "This trader keeps their PnL private.";
   if (!value && !slice && !failed) return "No trading record yet.";
   if (!untotaled || total.text !== NO_VALUE) return null;
   const range = !period || period.range === "all" ? "all-time" : period.range === "1w" ? "7-day" : "30-day";
@@ -177,7 +178,9 @@ function recordAside({ waiting, value, slice, failed }: ReturnType<typeof record
   if (failed) return null;
   if (slice) return <RecordChart daily={slice.daily_usd} start={slice.start_ms} />;
   const best = byResult(value?.assets ?? []).filter(asset => pnlFigure(asset.total_usd).tone === "up").slice(0, claim ? 2 : 3);
-  if (!best.length && !claim && (!value || value.assets.length)) return null;
+  // "No trades yet" needs a record read to its end. A missing total proves nothing.
+  const none = value?.wallet_sync.status === "ready" && value.totals.total_usd !== null && !value.assets.length;
+  if (!best.length && !claim && !none) return null;
   return <RecordBest claim={claim} trades={best.map(asset => ({
     key: asset.coin_type, symbol: asset.symbol, tone: "up" as const,
     mark: <CoinMark showInitial size={22} coin={{ key: asset.coin_type, coinType: asset.coin_type, symbol: asset.symbol, iconUrl: asset.icon_url }} />,
@@ -191,7 +194,7 @@ const SCOPE = "Trades in Blast coins since Blast launched. Gas isn’t counted."
  * How much money this person made, first and largest, for one wallet or all of them. The card is
  * always here and always one height: no trades reads $0.00, so nothing under it moves.
  */
-export function ProfileRecordCard({ onClaim, pnl, period, hidden, callsign, claimable = null, subcent, retry, worth = null, wallet = false }: Readonly<{
+export function ProfileRecordCard({ onClaim, pnl, period, hidden, callsign, claimable = null, subcent, retry, worth = null, wallet = false, withheld = false }: Readonly<{
   onClaim?: MouseEventHandler<HTMLAnchorElement>;
   pnl: Loadable<SocialPnl>;
   period?: RecordPeriod;
@@ -206,6 +209,8 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, callsign, clai
   worth?: string | null;
   /** One wallet's record, rather than an account's across its linked wallets. */
   wallet?: boolean;
+  /** This account does not share its results. */
+  withheld?: boolean;
 }>) {
   const owed = hidden ? null : claimText(claimable, subcent);
   const claim = owed ? <ProfileClaimRow total={owed}
@@ -221,11 +226,12 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, callsign, clai
     change={returnText(record, hidden)}
     tone={record.waiting ? null : record.total.tone}
     second={hidden ? null : breakdown(record, Boolean(selected), worth)}
-    status={quiet ? null : unavailableStatus(record, selected)}
+    status={quiet ? null : unavailableStatus(record, withheld, selected)}
     note={hidden ? null : recordNote(record, selected?.retry ?? retry)}
+    // The switch keeps the card's edge, so a range with nothing to share does not move it.
     controls={period || share ? <>
-      {period ? <Seg aria-label="PnL range" className={toolbar.control} fit tight touch items={PNL_PERIODS} value={period.range} onValueChange={period.setRange} /> : null}
       {share}
+      {period ? <Seg aria-label="PnL range" className={toolbar.control} fit tight touch items={PNL_PERIODS} value={period.range} onValueChange={period.setRange} /> : null}
     </> : null}
     aside={hidden ? null : recordAside(record, claim)}
   />;

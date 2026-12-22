@@ -96,6 +96,18 @@ test("Open and Closed stand in one frame with the same columns; a coin sold out 
   assert.ok(row(container, "LUMN")!.querySelector('[aria-label="PnL card for LUMN"]'));
 });
 
+test("Closed waits for the record, and a record that failed or is incomplete never reads as no closed positions", async (t) => {
+  const closed = async (pnl: Read["pnl"]) => {
+    const container = await mount(<ProfilePositions callsign="kai" hidden={false} read={{ ...held([coin("KSTL", "5.00")]), pnl, retry: () => {} }} />, t);
+    await act(async () => button(container, /^Closed$/)!.click());
+    return container.innerHTML;
+  };
+  assert.match(await closed({ status: "loading" }), /aria-label="Loading positions"/);
+  assert.match(await closed({ status: "error" }), /Positions could not load\..*Try again/s);
+  assert.match(await closed({ status: "ready", value: { ...PROFILE_PNL, assets: [], wallet_sync: { ...PROFILE_PNL.wallet_sync, status: "syncing" } } as never }), /Syncing positions/);
+  assert.match(await closed({ status: "ready", value: { ...PROFILE_PNL, assets: [] } }), /No closed positions/);
+});
+
 test("a card needs an account to sign it and every figure of its own coin; another coin's gap does not hide it", async (t) => {
   const gap = { ...LUMN, tracked_balance: "5", basis_usd: null, realized_usd: null, unrealized_usd: null, total_usd: null };
   const coins = [coin("KSTL", "200.00", { coin_type: KSTL.coin_type }), coin("LUMN", "5.00", { coin_type: LUMN.coin_type })];

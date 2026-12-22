@@ -31,6 +31,6 @@ function WalletRow({ address, selected, hidden, onSelect }: Readonly<{ address: 
 export function WalletChoice({ wallets, hidden }: Readonly<{ wallets: ProfileWallets; hidden: boolean }>) {
   const lead = useLeadWallets(wallets);
   const { addresses, selected, choose } = wallets;
-  return <WalletsBlock addresses={addresses} hidden={hidden} lead={lead} onSelect={choose} pending={wallets.pending} selected={selected}
+  return <WalletsBlock addresses={addresses} hidden={hidden} lead={lead} onSelect={choose} pending={wallets.pending} retry={wallets.failed ? wallets.retry : undefined} selected={selected}
     row={(address, pick) => <WalletRow address={address} hidden={hidden} onSelect={pick} selected={address === selected} />} />;
 }

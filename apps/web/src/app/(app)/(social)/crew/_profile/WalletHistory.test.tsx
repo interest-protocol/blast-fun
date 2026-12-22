@@ -68,6 +68,7 @@ test("an empty page with a cursor is not a finished history", () => {
     return renderToStaticMarkup(withQueryClient(client, <WalletHistory address={address} nowMs={1} />));
   };
   assert.match(render("older"), /Show more/, "the older page is one press away");
+  assert.doesNotMatch(render("older"), /No trades yet/);
   assert.doesNotMatch(render(null), /Show more/);
   assert.match(render(null), /data-empty-state=.*?<svg.*?No trades yet/s);
   client.clear();
@@ -94,6 +95,19 @@ test("one list waits for both of its sources, and says when one of them is missi
   assert.doesNotMatch(render(), /Loading trades|Show more|missing/);
   client.setQueryData(cutKey(payer, "routed-trades", "20"), pages({ ...head, skipped: 1, next: null } as never));
   assert.match(render(), /Some swaps from other apps are missing\./);
+  client.clear();
+});
+
+test("no Blast trades and an unread swap history is a gap with a retry, never an empty wallet", async () => {
+  // Without this a render on the server shows a failed read as one about to run again.
+  const client = createTestQueryClient({ queries: { retryOnMount: false } });
+  client.setQueryData(cutKey(payer, "trades", "20"), pages({ trades: [], next: null } as never));
+  await client.fetchInfiniteQuery({
+    queryKey: cutKey(payer, "routed-trades", "20"), initialPageParam: null, queryFn: async () => { throw new QueryRefusal("unavailable", { httpStatus: 503 }); },
+  }).catch(() => {});
+  const html = renderToStaticMarkup(withQueryClient(client, <WalletHistory address={payer} nowMs={1} sync={{ checkpoint: "20", as_of_ms: start + 20 }} />));
+  assert.match(html, /Swaps from other apps are missing\..*Try again/s);
+  assert.doesNotMatch(html, /No trades yet/);
   client.clear();
 });
 
@@ -134,6 +148,17 @@ test("server receipt seeds fail independently and never replace a different or e
   const seed = parse({ direct: { ...direct, market_through: "21" } });
   assert.equal(seed?.receipts.direct, null);
   assert.deepEqual(seed?.receipts.routes?.trades, routes.trades);
+});
+
+test("receipts read to an older point on chain never stand in for a newer one", () => {
+  const client = createTestQueryClient();
+  const { receipts } = parseWalletSnapshot(snapshot, payer, end)!;
+  const render = (checkpoint: string) => renderToStaticMarkup(withQueryClient(client,
+    <WalletHistory address={payer} nowMs={end} seed={receipts} sync={{ checkpoint, as_of_ms: end }} />));
+  assert.ok(render("20").includes(row.digest));
+  assert.match(render("30"), /Loading trades/);
+  assert.ok(!render("30").includes(row.digest));
+  client.clear();
 });
 
 test("a verified public receipt is present in the server markup behind the device visibility guard", async () => {

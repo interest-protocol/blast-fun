@@ -13,6 +13,7 @@ export type PnlCard = Readonly<{
   address?: string;
   avatar?: string | null;
   figures: PnlFigures;
+  /** One wallet's result, rather than the account's across its linked wallets. */
   wallet?: boolean;
   days?: 7 | 30;
   values?: readonly number[];
@@ -54,8 +55,8 @@ export function fitText(text: string, room: number, max: number) {
   return Math.min(max, room / Math.max(1, [...text].reduce((n, c) => n + (/[MW@%]/.test(c) ? 1.07 : .77), 0)));
 }
 
-function identity({ asset, days, period }: PnlCard, icon?: string) {
-  if (!asset) return `<text x="44" y="98" font-size="36" font-weight="800" letter-spacing=".02em">PORTFOLIO${days ? " · " + days + "D" : ""}</text>`;
+function identity({ asset, days, period, wallet }: PnlCard, icon?: string) {
+  if (!asset) return `<text x="44" y="98" font-size="36" font-weight="800" letter-spacing=".02em">${wallet ? "WALLET" : "PORTFOLIO"}${days ? " · " + days + "D" : ""}</text>`;
   if (icon && !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(icon)) throw new Error("Use a prepared card image.");
   const image = icon
     ? `<image href="${icon}" x="44" y="59" width="52" height="52" preserveAspectRatio="xMidYMid slice" clip-path="url(#cic)"/>`

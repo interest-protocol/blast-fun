@@ -563,13 +563,7 @@ for (const frame of ["desktop", "phone"] as const) {
     } finally {
       release.resolve();
     }
-    const actions = page.getByRole("button", { name: "Profile actions" });
-    if (frame === "phone") await actions.click({ timeout: 30_000 });
     await page.getByRole("button", { name: "Edit profile" }).waitFor({ timeout: 30_000 });
-    if (frame === "phone") {
-      await page.keyboard.press("Escape");
-      await page.getByRole("button", { name: "Edit profile" }).waitFor({ state: "hidden" });
-    }
     assert.equal(new URL(page.url()).pathname, `/@${VIEWER.callsign}`);
     await page.getByText("Realized −$130.00", { exact: true }).first().waitFor({ timeout: 30_000 });
     assert.deepEqual(pnlReads, multipleWallets ? [portfolioPnl, walletPnl] : [walletPnl], "Profile reuses the warm read and verifies the selected wallet once");

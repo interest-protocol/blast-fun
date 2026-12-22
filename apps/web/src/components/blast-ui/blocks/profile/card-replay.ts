@@ -10,8 +10,9 @@ const MAX_MARKS = { trade: 24, portfolio: 14 } as const;
 
 /** Which replay a card asks the server for: one coin, or the portfolio over the card's range. A wallet card has none. */
 export function replayScope(card: PnlCard): Readonly<{ range: PnlReplayRange } | { coin: string }> | null {
-  if (card.asset) return { coin: card.asset.coin_type };
+  // The server replays an account's linked wallets together, never one of them alone.
   if (card.wallet) return null;
+  if (card.asset) return { coin: card.asset.coin_type };
   return { range: card.days === 7 ? "1w" : card.days === 30 ? "1m" : "all" };
 }
 

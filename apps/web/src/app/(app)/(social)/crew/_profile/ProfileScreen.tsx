@@ -12,6 +12,7 @@ import { VERIFIED_CHECK_PATH } from "#web/components/blast-ui/kit/icons-coin.tsx
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
+import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CopyLabel, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
 import { PencilIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -101,9 +102,10 @@ function Mutuals({ callsign }: Readonly<{ callsign: string }>) {
   return result.status === "ready" ? mutualsLine(result.value) : null;
 }
 
-/** Their thesis, in their words. Yours is one press away until you write it. */
-function thesisOf({ bio }: ProfileScreenProfile, own: boolean, onEdit: () => void) {
+/** Their thesis, in their words. Yours is one press away until you write it, once we know you have none. */
+function thesisOf({ bio }: ProfileScreenProfile, own: boolean, loading: boolean, onEdit: () => void) {
   if (bio) return bio;
+  if (own && loading && bio === undefined) return <SkeletonText>One or two short lines on what you buy, and why</SkeletonText>;
   return own ? <KitButton icon={<PencilIcon />} onClick={onEdit} size="sm" variant="line">Add your thesis</KitButton> : null;
 }
 
@@ -131,7 +133,7 @@ function Identity({ data, tool, loading, onEdit, onShare, profile }: Readonly<{
       {squatting ? <Tag>Unverified</Tag> : null}
       <ProfileCrewCard callsign={callsign} own={own} />
     </>}
-    thesis={thesisOf(profile, own, onEdit)}
+    thesis={thesisOf(profile, own, loading, onEdit)}
     wallets={<WalletChoice hidden={hidden} wallets={wallets} />}
   />;
 }
@@ -164,7 +166,7 @@ export function ProfileScreen({ profile, data, nowMs, onEdit, onShare, sheet, lo
     <PnlCardDialog value={props => <CardSheet {...props} avatar={props.card.address ? null : profile.avatar_url} publicOnly={!!props.card.address || !own || !!data.preview} />}>
       <div hidden={!!tool} className={styles.overview}>
         <ProfileRecordCard callsign={callsign} claimable={data.claimable} hidden={hidden} onClaim={openProfileTool} period={read.period}
-          pnl={read.pnl} retry={read.retry} subcent={data.subcent} wallet={!!wallets.selected} worth={read.worth} />
+          pnl={read.pnl} retry={read.retry} subcent={data.subcent} wallet={!!wallets.selected} withheld={read.withheld} worth={read.worth} />
         <ProfileTabs key={callsign + (portfolio?.positionOwner ?? "")} callsign={callsign} hidden={hidden} loading={loading} nowMs={nowMs} own={own}
           portfolio={portfolio} read={read} wallets={wallets} />
       </div>

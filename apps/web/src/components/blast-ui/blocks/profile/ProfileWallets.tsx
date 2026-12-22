@@ -8,6 +8,7 @@ import { EmptyState } from "../../EmptyState.tsx";
 import { BoardAction } from "../../kit/BoardAction.tsx";
 import { CopyControl } from "../../kit/CopyControl.tsx";
 import { ChevronDownIcon } from "../../kit/icons.tsx";
+import { KitButton } from "../../kit/KitButton.tsx";
 import { KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup } from "../../kit/KitSheet.tsx";
 import { SkeletonText } from "../../Skeleton.tsx";
@@ -51,10 +52,12 @@ function Picker({ addresses, row, open, onClose }: Readonly<{
  * The wallets behind a profile, in the open, each with what it made. One wallet is one address to
  * copy. With several, a press shows the whole page for that wallet, and any number fits the picker.
  */
-export function ProfileWallets({ addresses, lead, selected, onSelect, hidden = false, pending = false, row }: Readonly<{
+export function ProfileWallets({ addresses, lead, selected, onSelect, hidden = false, pending = false, retry, row }: Readonly<{
   addresses: readonly string[];
   /** The wallets are still being read: one line holds their place. */
   pending?: boolean;
+  /** They could not be read: the same line says so and tries again. */
+  retry?: () => void;
   /** The first few, and the chosen one, with their results. */
   lead: readonly WalletLine[];
   selected: string;
@@ -64,7 +67,8 @@ export function ProfileWallets({ addresses, lead, selected, onSelect, hidden = f
   row: (address: string, choose: () => void) => ReactNode;
 }>) {
   const [open, setOpen] = useState(false);
-  if (!addresses.length) return pending ? <One><SkeletonText>0x0000…0000</SkeletonText></One> : null;
+  if (!addresses.length && pending) return <One><SkeletonText>0x0000…0000</SkeletonText></One>;
+  if (!addresses.length) return retry ? <One><span>Wallets could not load</span><KitButton className={styles.retry} onClick={retry} size="xs" variant="text">Try again</KitButton></One> : null;
   if (addresses.length === 1) return <One>
     <WalletIcon /><span title={addresses[0]}>{shortAddress(addresses[0]!)}</span>
     <CopyControl aria-label="Copy the full address" className={styles.copy} size="row" value={addresses[0]!} />

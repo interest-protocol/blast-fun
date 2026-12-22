@@ -36,8 +36,10 @@ const CARD_TEXT: Readonly<Record<TradeResult["period"], string>> = {
  * One coin's PnL cards, inside its position sheet: the open trade's, then the last closed one's
  * when it differs. Nothing for a coin whose history cannot back a card.
  */
-export function PositionCards({ callsign, pnl, coins, coinType }: Readonly<{
+export function PositionCards({ callsign, pnl, coins, coinType, wallet = false }: Readonly<{
   callsign: string;
+  /** One wallet's position, rather than the account's. */
+  wallet?: boolean;
   pnl: SocialPnl;
   coins: readonly PortfolioCoin[];
   coinType: string;
@@ -47,7 +49,7 @@ export function PositionCards({ callsign, pnl, coins, coinType }: Readonly<{
   return <>
     {results.map(current => <PnlCardButton key={current.key} text={CARD_TEXT[current.period]} label={`${CARD_TEXT[current.period]} for ${current.asset.symbol}, ${current.period.toLowerCase()} ${pnlFigure(current.figures.total_usd).text}`} snapshot={() => ({
       callsign, asset: current.asset, mark: currentPrice(current.asset, coins),
-      figures: current.figures, period: current.period, returnText: current.returnText, wallet: true,
+      figures: current.figures, period: current.period, returnText: current.returnText, wallet,
     })} />)}
   </>;
 }

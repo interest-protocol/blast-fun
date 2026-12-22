@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { pricedTotals } from "#web/components/blast-ui/blocks/profile/pnl-model.ts";
 import { profileSales } from "#web/components/social/profile/profile-sales.ts";
 import { walletPageQuery } from "#web/components/social/profile/wallet-page-client.ts";
@@ -28,6 +29,7 @@ export const PENDING_WALLETS: ProfileWallets = { addresses: [], selected: "", ch
 
 function useChoice(addresses: readonly string[], read: Pick<ProfileWallets, "pending" | "failed" | "retry">): ProfileWallets {
   const [choice, choose] = useState("");
+  useListContent("profile:wallet", choice, choose, { restoreOnMount: true });
   // A wallet that was unlinked while the page is open falls back to all of them.
   const selected = addresses.length > 1 && addresses.includes(choice) ? choice : "";
   return { addresses, selected, choose, scope: selected ? [selected] : addresses, ...read };
@@ -45,7 +47,13 @@ export function useOwnWallets(active: string | undefined): ProfileWallets {
 export function usePublicWallets(callsign: string, enabled: boolean): ProfileWallets {
   const query = useQuery({
     queryKey: queryKeys.profiles.read(callsign, "wallets"),
-    queryFn: async ({ signal }) => (await profileSales(callsign, null, signal)).publicWallets ?? [],
+    queryFn: async ({ signal }) => {
+      const { accountWallets, publicWallets } = await profileSales(callsign, null, signal);
+      // An API without the whole list still names the wallets that traded.
+      const shared = accountWallets ?? publicWallets;
+      if (!shared) throw new Error("Wallets unavailable");
+      return shared;
+    },
     enabled, gcTime: 0, refetchOnMount: "always", refetchInterval: 60_000, retry: false,
   }, useAppQueryClient());
   const addresses = enabled && query.isFetchedAfterMount ? query.data ?? [] : [];

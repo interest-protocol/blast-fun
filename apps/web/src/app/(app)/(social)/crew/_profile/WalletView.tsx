@@ -5,13 +5,15 @@ import { useQuery } from "@tanstack/react-query";
 import { shortAddress } from "@blast/core/web/format.ts";
 import type { SocialWalletPage } from "@blast/core/web/contracts/wallet-page.ts";
 import type { WalletInterval } from "@blast/core/web/contracts/wallet-research.ts";
-import { ActivityError, EmptyActivity, ProfileBoard, ProfileIdentity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { ActivityError, ProfileBoard, ProfileIdentity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
 import { PnlCardDialog } from "#web/components/blast-ui/blocks/profile/pnl-card-dialog.ts";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -51,7 +53,7 @@ function PublicCalls({ address, nowMs }: Readonly<{ address: string; nowMs: numb
   if (page.isError) return <ActivityError title="Calls could not load" retry={() => void page.refetch()} />;
   if (!page.isFetchedAfterMount || !page.data) return <ProfileCalls callsign="" loading nowMs={nowMs} />;
   const { callsign } = page.data;
-  return callsign ? <ProfileCalls callsign={callsign} key={callsign} nowMs={nowMs} /> : <EmptyActivity title="No calls yet" />;
+  return callsign ? <ProfileCalls callsign={callsign} key={callsign} nowMs={nowMs} /> : <EmptyState compact title="No public profile behind this wallet" />;
 }
 
 type RecordProps = Readonly<{
@@ -62,6 +64,7 @@ type RecordProps = Readonly<{
 
 function WalletRecord({ address, nowMs, page, retry, month, receipts, readAt = nowMs }: RecordProps) {
   const [section, select] = useState<Section>("trades");
+  useListContent("wallet:section", section, select, { restoreOnMount: true });
   const hydrated = useHydrated();
   const hidden = useAmountsHidden();
   const period = useWalletPeriod(address, { initial: "1m", enabled: !hidden, seed: { month, readAt } });

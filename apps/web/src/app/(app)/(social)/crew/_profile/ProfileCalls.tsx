@@ -14,12 +14,13 @@ import { STATUS_LABELS } from "#web/components/blast-ui/blocks/profile/presale-r
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { DataList, DataRow, ListSwitch } from "#web/components/blast-ui/DataList.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { feedItems, feedQuery } from "#web/components/social/feed-query.ts";
 import { profileCallsQuery } from "#web/components/social/queries.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { MoreRows } from "./MoreRows.tsx";
-import { noMatches } from "./ProfileTrades.tsx";
+import { LOOKING_BACK, noMatches } from "./ProfileTrades.tsx";
 
 const VIEWS = [{ value: "all", label: "All" }, { value: "wins", label: "Wins" }] as const;
 type View = (typeof VIEWS)[number]["value"];
@@ -93,24 +94,33 @@ function CallRow({ call, nowMs }: Readonly<{ call: Call; nowMs: number }>) {
   />;
 }
 
+function matchingCalls(calls: ReturnType<typeof mergedCalls>, view: View, query: string) {
+  const term = query.toLowerCase().trim();
+  return calls.filter(call => (view === "all" || (call.times ?? 0) > 1) &&
+    (!term || (call.coin.symbol + " " + call.coin.name + " " + (call.why ?? "")).toLowerCase().includes(term)));
+}
+
 /** What this account called and why, newest first, with how each did since. */
 export function ProfileCalls({ callsign, loading = false, nowMs }: Readonly<{ callsign: string; loading?: boolean; nowMs: number }>) {
   const client = useAppQueryClient();
   const calls = useQuery({ ...profileCallsQuery(callsign), enabled: !loading, retry: false }, client);
   const posts = useInfiniteQuery({ ...feedQuery(socialProfileItemsPath(callsign), null), enabled: !loading }, client);
   const now = useNow(nowMs, 30_000);
-  const [view, setView] = useState<View>("all");
-  const [query, setQuery] = useState("");
+  const [{ view, query }, set] = useState<Readonly<{ view: View; query: string }>>({ view: "all", query: "" });
+  useListContent("profile:calls", { view, query }, set, { restoreOnMount: true });
   const pending = calls.isPending || posts.isPending;
   const all = mergedCalls(calls.data?.calls ?? [], feedItems(posts.data));
-  const term = query.toLowerCase().trim();
-  const shown = all.filter(call => (view === "all" || (call.times ?? 0) > 1) &&
-    (!term || (call.coin.symbol + " " + call.coin.name + " " + (call.why ?? "")).toLowerCase().includes(term)));
+  const shown = matchingCalls(all, view, query);
   const failed = calls.isError || posts.isError;
   const retry = () => {
     if (calls.isError) void calls.refetch();
     if (posts.isError) void posts.refetch();
   };
+  let empty = <EmptyActivity title="No calls yet" />;
+  if (all.length) empty = noMatches("calls");
+  else if (failed) empty = <ActivityError title="Calls could not load" retry={retry} />;
+  else if (posts.hasNextPage) empty = LOOKING_BACK;
+  const missing = failed && all.length > 0;
   return <DataList
     label="Calls"
     columns={["Coin", "Since the call"]}
@@ -118,10 +128,13 @@ export function ProfileCalls({ callsign, loading = false, nowMs }: Readonly<{ ca
     itemKey={call => call.id}
     row={call => <CallRow call={call} nowMs={now} />}
     pending={pending}
-    search={{ placeholder: "Search calls", value: query, onChange: pending ? undefined : setQuery }}
-    filter={<ListSwitch aria-label="Calls shown" items={VIEWS} value={view} onValueChange={setView} />}
-    empty={all.length ? noMatches("calls") : failed ? <ActivityError title="Calls could not load" retry={retry} /> : <EmptyActivity title="No calls yet" />}
-    end={posts.hasNextPage ? <MoreRows query={posts} />
-      : failed ? <><span>Some calls are missing.</span><KitButton size="sm" variant="line" onClick={retry}>Try again</KitButton></> : undefined}
+    search={{ placeholder: "Search calls", value: query, onChange: pending ? undefined : text => set({ view, query: text }) }}
+    filter={<ListSwitch aria-label="Calls shown" items={VIEWS} value={view} onValueChange={next => set({ view: next, query })} />}
+    empty={empty}
+    end={missing || posts.hasNextPage ? <>
+      {missing ? <><span>Some calls are missing.</span><KitButton size="sm" variant="line" onClick={retry}>Try again</KitButton></> : null}
+      {posts.hasNextPage ? <MoreRows query={posts} /> : null}
+    </> : undefined}
+    virtual={shown.length > 60}
   />;
 }

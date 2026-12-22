@@ -106,7 +106,8 @@
   [data-blast-ui] button.row:hover { color: var(--ink); background: var(--board-tint-8); }
 }
 @media (pointer: coarse) {
-  [data-blast-ui] button.row::after { inset: -.625rem -.375rem; }
+  /* 44px each way, reaching over the space after it rather than the name before it. */
+  [data-blast-ui] button.row::after { inset: -.625rem -1rem -.625rem -.25rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-blast-ui] button.row:active { transform: none; opacity: .7; }

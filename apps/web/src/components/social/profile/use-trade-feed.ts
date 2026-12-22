@@ -33,8 +33,8 @@ type Source<T> = Readonly<{
 const TRADES: Source<WalletFill> = { path: "trades", read: trades, at: tradedAt };
 const SALES: Source<SmartMoneyFill> = { path: "sales", read: sales, at: soldAt };
 
-/** Several wallets read as one list: the first page of each together, then one wallet at a time. */
-function useStreams<T>({ path, read, at }: Source<T>, addresses: readonly string[], enabled: boolean) {
+/** Several wallets read as one list: the first page of each together, then one wallet at a time. `due` says whether a minute later is worth another read. */
+function useStreams<T>({ path, read, at }: Source<T>, addresses: readonly string[], enabled: boolean, due: (pages: readonly (readonly StreamRead<T>[])[]) => boolean = () => true) {
   return useInfiniteQuery({
     queryKey: [...queryKeys.wallets.read([...addresses].sort().join(","), path), "merged"],
     enabled: enabled && addresses.length > 0,
@@ -46,13 +46,19 @@ function useStreams<T>({ path, read, at }: Source<T>, addresses: readonly string
     retry: false,
     staleTime: 30_000,
     // A new trade shows within a minute. A reader far down a long list keeps their place instead.
-    refetchInterval: query => query.state.status === "success" && query.state.data?.pages.length === 1 ? 60_000 : false,
+    refetchInterval: query => query.state.status === "success" && query.state.data?.pages.length === 1 && due(query.state.data.pages) ? 60_000 : false,
   }, useAppQueryClient());
 }
 
-/** What each sale of these wallets made, by trade id, read back as far as the oldest trade shown. */
-export function useSaleResults(addresses: readonly string[], enabled: boolean, oldest: number): ReadonlyMap<string, SaleResult> {
-  const made = useStreams(SALES, addresses, enabled);
+/**
+ * What each sale on screen made, by trade id, read back as far as the oldest trade shown. The trades
+ * keep the clock: this reads when one of them is a sale, and again only while the newest has no result.
+ */
+export function useSaleResults(addresses: readonly string[], enabled: boolean, rows: readonly TradeRow[]): ReadonlyMap<string, SaleResult> {
+  const oldest = rows.at(-1)?.at ?? Infinity;
+  const sold = rows.find(row => row.side === "Sold")?.id;
+  const made = useStreams(SALES, addresses, enabled && sold !== undefined,
+    pages => !pages.some(reads => reads.some(page => page.rows.some(sale => sale.position === sold))));
   const behind = made.hasNextPage && !made.isFetching && !made.isError && streamEdge(made.data?.pages ?? [], soldAt).edge > oldest;
   const { fetchNextPage } = made;
   useEffect(() => { if (behind) void fetchNextPage(); }, [behind, fetchNextPage]);
@@ -67,5 +73,5 @@ export function useTradeFeed(addresses: readonly string[], enabled: boolean, ico
   const feed = useStreams(TRADES, addresses, enabled);
   const rows = useMemo<TradeRow[]>(() => mergedStreams(feed.data?.pages ?? [], tradedAt)
     .map(({ fill, wallet }) => fillRow(fill, wallet, icons?.get(fill.coin_type))), [feed.data, icons]);
-  return { feed, rows, results: useSaleResults(addresses, enabled, rows.at(-1)?.at ?? Infinity) };
+  return { feed, rows, results: useSaleResults(addresses, enabled, rows) };
 }

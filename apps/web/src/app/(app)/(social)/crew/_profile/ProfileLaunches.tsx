@@ -11,12 +11,13 @@ import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/pr
 import { coinCopy } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { DataList, DataRow } from "#web/components/blast-ui/DataList.tsx";
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useCoinMarkets } from "#web/components/social/coin-home/use-coin-markets.ts";
 import { fetchWalletLaunches } from "#web/components/social/profile/wallet-page-client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { noMatches } from "./ProfileTrades.tsx";
+import { noMatches, Withheld } from "./ProfileTrades.tsx";
 import type { ProfileWallets } from "./use-profile-wallets.ts";
 
 type Launch = z.infer<typeof walletLaunchesSchema>["launches"][number];
@@ -57,7 +58,7 @@ function unique(launches: readonly Launch[]) {
 }
 
 /** Every coin the chosen wallets launched, newest first, and what each is worth now. */
-export function ProfileLaunches({ wallets, nowMs }: Readonly<{ wallets: ProfileWallets; nowMs: number }>) {
+export function ProfileLaunches({ wallets, nowMs, withheld = false }: Readonly<{ wallets: ProfileWallets; nowMs: number; withheld?: boolean }>) {
   const { scope } = wallets;
   const reads = useQueries({ queries: scope.map(address => ({
     queryKey: queryKeys.wallets.read(address, "launches"),
@@ -68,6 +69,7 @@ export function ProfileLaunches({ wallets, nowMs }: Readonly<{ wallets: ProfileW
   const { market } = useCoinMarkets(launches.map(launch => ({ coinType: launch.coin_type, symbol: launch.symbol })), true);
   const now = useNow(nowMs, 30_000);
   const [query, setQuery] = useState("");
+  useListContent("profile:launches", query, setQuery, { restoreOnMount: true });
   const pending = wallets.pending || reads.some(read => read.isPending);
   const failed = reads.find(read => read.isError);
   const term = query.toLowerCase().trim();
@@ -80,7 +82,8 @@ export function ProfileLaunches({ wallets, nowMs }: Readonly<{ wallets: ProfileW
     row={launch => <LaunchRow launch={launch} market={market(launch.coin_type)} nowMs={now} />}
     pending={pending}
     search={{ placeholder: "Search launches", value: query, onChange: pending ? undefined : setQuery }}
-    empty={wallets.failed || failed ? <ActivityError title="Launches could not load" retry={() => wallets.failed ? wallets.retry() : void failed?.refetch()} />
+    empty={withheld ? <Withheld what="Launches" />
+      : wallets.failed || failed ? <ActivityError title="Launches could not load" retry={() => wallets.failed ? wallets.retry() : void failed?.refetch()} />
       : launches.length ? noMatches("launches")
       : <EmptyActivity title="No launches yet" />}
     end={reads.some(read => read.data?.more) ? <span>Latest 50 per wallet</span> : undefined}

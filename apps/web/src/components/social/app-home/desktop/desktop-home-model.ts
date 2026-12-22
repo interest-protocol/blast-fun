@@ -3,7 +3,7 @@
  * per lane on every device), the hotkeys a key press runs, the tab order, the portfolio figures the
  * header's balance and its drawer show, and the header's latest buy.
  */
-import { exactDecimal, exactText, numShortExact } from "@blast/core/lib/exact-amount.ts";
+import { exactDecimal, exactNumber, exactText, numShortExact } from "@blast/core/lib/exact-amount.ts";
 import { atomsValue, HIDDEN_AMOUNT, MINUS } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -323,7 +323,8 @@ function gainNote(coin: PortfolioCoin): string {
 
 /** A figure read beside others is short from $10K: "$84.2K", "$1.12M". */
 function shortValue(usd: number): string | null {
-  return usd >= 10_000 ? "$" + numShortExact(exactDecimal(usd.toFixed(2))!) : null;
+  const exact = usd >= 10_000 ? exactNumber(usd) : null;
+  return exact && "$" + numShortExact(exact);
 }
 
 /** What a portfolio is worth, as one of several facts on a card. */

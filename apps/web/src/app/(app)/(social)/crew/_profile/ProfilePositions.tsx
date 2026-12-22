@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { PnlAsset, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import { shortAddress } from "@blast/core/web/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -16,22 +17,23 @@ import { PortfolioSell } from "#web/components/blast-ui/blocks/home/portfolio/Po
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { encodeTradeAction } from "#web/components/social/coins/swap-model.ts";
-import { usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
+import { position, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
+import { AMOUNTS_HIDDEN, Withheld } from "./ProfileTrades.tsx";
 import type { Holdings, OwnPortfolio, ProfileRead } from "./use-profile-read.ts";
 
-function SellPosition({ name, control, size = "sm" }: Readonly<{ name: string; control: ReturnType<OwnPortfolio["quickSell"]>; size?: "sm" | "md" }>) {
+function SellPosition({ name, control, from, size = "sm" }: Readonly<{ name: string; control: ReturnType<OwnPortfolio["quickSell"]>; from?: string; size?: "sm" | "md" }>) {
   const run = useShellActions();
   const { swapCoin, ...sell } = control;
-  if (!swapCoin || sell.disabled || sell.busy) return <PortfolioSell name={name} size={size} {...sell} />;
+  if (!swapCoin || sell.disabled || sell.busy) return <PortfolioSell from={from} name={name} size={size} {...sell} />;
   return <KitButton size={size} variant="line" onClick={() => run("openTrade", encodeTradeAction({ side: "sell", coin: swapCoin }))}>Sell</KitButton>;
 }
 
 /** The card carries the row's own figure: what this coin made since launch. */
-function coinCard(asset: PnlAsset | undefined, callsign: string | undefined) {
+function coinCard(asset: PnlAsset | undefined, callsign: string | undefined, wallet: boolean) {
   if (!asset || !callsign || !canCreatePnlCard(asset)) return null;
   return <PnlCardButton icon label={`PnL card for ${asset.symbol}`} snapshot={() => ({
-    callsign, asset, figures: asset, period: "Since launch", returnText: assetReturn(asset), wallet: true,
+    callsign, asset, figures: asset, period: "Since launch", returnText: assetReturn(asset), wallet,
   })} />;
 }
 
@@ -46,6 +48,7 @@ const FAILED = "Positions could not load.";
 /** Why there is no row, in the list's own frame. */
 function emptyHoldings(holdings: Holdings, own: boolean) {
   if (holdings.status === "none" && own) return <EmptyState compact title="Connect a wallet to see positions." />;
+  if (holdings.status === "private") return <Withheld what="Positions" />;
   if (holdings.status === "syncing") return <EmptyState compact role="status" title="Syncing positions…" />;
   if (holdings.status === "error") return <ActivityError title={FAILED} retry={holdings.retry}>
     <DiagnosticCode generic={FAILED} message={holdings.message ?? diagnosticMessage(FAILED)} />
@@ -53,17 +56,51 @@ function emptyHoldings(holdings: Holdings, own: boolean) {
   return <EmptyActivity title="No open positions" />;
 }
 
+/** Every card one position can make, for the account that signs them. */
+function sheetCards({ pnl, holdings }: PositionsRead, coinType: string, signer: string | undefined, wallet: boolean) {
+  if (!signer || pnl.status !== "ready" || holdings.status !== "ready") return null;
+  return <PositionCards callsign={signer} coins={holdings.sources} coinType={coinType} pnl={pnl.value} wallet={wallet} />;
+}
+
+type PositionsRead = Pick<ProfileRead, "pnl" | "holdings" | "withheld" | "retry">;
+
+/** Why no sold coin shows. Only a record that is read to its end proves there is none. */
+function emptyExits({ pnl, retry, withheld }: PositionsRead, hidden: boolean) {
+  if (withheld) return <Withheld what="Positions" />;
+  if (hidden) return AMOUNTS_HIDDEN;
+  if (pnl.status === "error") return <ActivityError title={FAILED} retry={retry} />;
+  if (pnl.status === "ready" && pnl.value.wallet_sync.status !== "ready") return <EmptyState compact role="status" title="Syncing positions…" />;
+  return <EmptyState compact title="No closed positions" />;
+}
+
+/** Your own page: the header wallet that can sell, whether it is among the wallets shown, and whether others are too. */
+type Trade = Readonly<{ portfolio?: OwnPortfolio; shown: boolean; several?: boolean }>;
+
+/** Sell for the coins the header's wallet holds, and nothing for the rest. */
+function sellOf(trade: Trade | undefined, hidden: boolean) {
+  const portfolio = trade?.shown ? trade.portfolio : undefined;
+  const held = new Map(portfolio?.coins?.map(coin => [coin.coin_type, coin]));
+  return function sell(key: string, name: string, size?: "md") {
+    const coin = held.get(key);
+    if (!portfolio || !coin) return null;
+    // The row adds up several wallets. A sale takes from one, so its menu says which, and how much is there.
+    const from = trade?.several && portfolio.address ? [shortAddress(portfolio.address), position(coin, hidden).amount].filter(Boolean).join(" · ") : undefined;
+    return <SellPosition control={portfolio.quickSell(key)} from={from} name={name} size={size} />;
+  };
+}
+
 /**
  * What the chosen wallets hold, and what they sold out of. Your row opens the position and sells
  * from the header's wallet. Anyone else's goes to the coin and offers its PnL card.
  */
-export function ProfilePositions({ read, callsign, hidden, trade }: Readonly<{
-  read: Pick<ProfileRead, "pnl" | "holdings">;
+export function ProfilePositions({ read, callsign, wallet = false, hidden, trade }: Readonly<{
+  read: PositionsRead;
   /** Whose cards these are; a wallet with no account has none. */
   callsign?: string;
+  /** One wallet's positions, rather than the account's across its linked wallets. */
+  wallet?: boolean;
   hidden: boolean;
-  /** Your own page: the header wallet that can sell, and whether it is among the wallets shown. */
-  trade?: Readonly<{ portfolio?: OwnPortfolio; shown: boolean }>;
+  trade?: Trade;
 }>) {
   const preferences = usePositionPreferences();
   // The sheet keeps its coin through the closing motion; `open` drops first.
@@ -72,17 +109,18 @@ export function ProfilePositions({ read, callsign, hidden, trade }: Readonly<{
   const record = read.pnl.status === "ready" ? read.pnl.value : undefined;
   const assets = new Map(record?.assets.map(asset => [asset.coin_type, asset]));
   const rows = holdings.status === "ready" ? holdings.rows : [];
-  const portfolio = trade?.shown ? trade.portfolio : undefined;
-  const sellable = new Set(portfolio?.coins?.map(coin => coin.coin_type));
-  const sell = (key: string, name: string, size?: "md") => portfolio && sellable.has(key)
-    ? <SellPosition control={portfolio.quickSell(key)} name={name} size={size} /> : null;
-  const card = (coinType: string) => hidden ? null : coinCard(assets.get(coinType), callsign);
+  const sell = sellOf(trade, hidden);
+  // No card while amounts are hidden, or for a wallet with no account to sign it.
+  const signer = hidden ? undefined : callsign;
+  const card = (coinType: string) => coinCard(assets.get(coinType), signer, wallet);
   const shown = opened ? rows.find(row => row.key === opened.key) : undefined;
   return <>
     <PositionList {...preferences}
-      action={coin => trade ? sell(coin.key, coin.symbol) : card(coin.key)}
+      action={trade || callsign ? coin => trade ? sell(coin.key, coin.symbol) : card(coin.key) : undefined}
       closed={hidden ? [] : record?.assets}
       closedAction={asset => card(asset.coin_type)}
+      closedEmpty={emptyExits(read, hidden)}
+      closedPending={!hidden && read.pnl.status === "loading"}
       coins={rows}
       empty={emptyHoldings(holdings, !!trade)}
       onOpen={trade && (coin => setOpened({ key: coin.key, open: true }))}
@@ -94,7 +132,7 @@ export function ProfilePositions({ read, callsign, hidden, trade }: Readonly<{
       onClosed={() => setOpened(null)}
       realized={hidden ? null : realizedOf(record, shown.key)}
       sell={sell(shown.key, shown.symbol, "md")}
-      share={!hidden && callsign && record && holdings.status === "ready" ? <PositionCards callsign={callsign} coins={holdings.sources} pnl={record} coinType={shown.key} /> : null}
+      share={sheetCards(read, shown.key, signer, wallet)}
     /> : null}
   </>;
 }

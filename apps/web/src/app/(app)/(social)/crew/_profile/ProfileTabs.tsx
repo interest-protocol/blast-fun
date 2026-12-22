@@ -1,6 +1,8 @@
 "use client";
 
 import { lazy, Suspense, useSyncExternalStore } from "react";
+import { shortAddress } from "@blast/core/web/format.ts";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { ActivityTabs, type Section } from "./ActivityTabs.tsx";
 import { ProfileCalls } from "./ProfileCalls.tsx";
@@ -30,6 +32,14 @@ function useSection(callsign: string, own: boolean) {
   return { section, select };
 }
 
+/** Your open orders. They belong to the wallet in the header, which is the one that can cancel them. */
+function Orders({ active, hidden, loading, selected }: Readonly<{ active?: string; hidden: boolean; loading: boolean; selected: string }>) {
+  if (hidden) return AMOUNTS_HIDDEN;
+  if (selected && selected !== active) return <EmptyState compact title={`Switch to ${shortAddress(selected)} to see its orders`} />;
+  const waiting = <SkeletonRows label="Loading orders" count={5} />;
+  return loading ? waiting : <Suspense fallback={waiting}><ProfileOrders /></Suspense>;
+}
+
 /** What they hold, traded, launched and called, for the wallets the page shows. */
 export function ProfileTabs({ callsign, own, loading, nowMs, hidden, wallets, read, portfolio }: Readonly<{
   callsign: string;
@@ -45,15 +55,13 @@ export function ProfileTabs({ callsign, own, loading, nowMs, hidden, wallets, re
 }>) {
   const { section, select } = useSection(callsign, own);
   const pnl = read.pnl.status === "ready" ? read.pnl.value : undefined;
-  const { selected } = wallets;
+  const { selected, addresses } = wallets;
+  const trade = own ? { portfolio, shown: !selected || selected === portfolio?.address, several: !selected && addresses.length > 1 } : undefined;
   return <ActivityTabs section={section} select={select} orders={own}>
-    {section === "positions" ? <ProfilePositions callsign={callsign} hidden={hidden} read={read}
-      trade={own ? { portfolio, shown: !selected || selected === portfolio?.address } : undefined} /> : null}
-    {section === "trades" ? <ProfileTrades hidden={hidden} nowMs={nowMs} pnl={pnl} wallets={wallets} /> : null}
-    {section === "launches" ? <ProfileLaunches nowMs={nowMs} wallets={wallets} /> : null}
+    {section === "positions" ? <ProfilePositions callsign={callsign} hidden={hidden} read={read} trade={trade} wallet={!!selected} /> : null}
+    {section === "trades" ? <ProfileTrades hidden={hidden} nowMs={nowMs} pnl={pnl} wallets={wallets} withheld={read.withheld} /> : null}
+    {section === "launches" ? <ProfileLaunches nowMs={nowMs} wallets={wallets} withheld={read.withheld} /> : null}
     {section === "calls" ? <ProfileCalls callsign={callsign} loading={loading} nowMs={nowMs} /> : null}
-    {section === "orders" ? hidden ? AMOUNTS_HIDDEN
-      : loading ? <SkeletonRows label="Loading orders" count={5} />
-      : <Suspense fallback={<SkeletonRows label="Loading orders" count={5} />}><ProfileOrders /></Suspense> : null}
+    {section === "orders" ? <Orders active={portfolio?.address} hidden={hidden} loading={loading} selected={selected} /> : null}
   </ActivityTabs>;
 }
