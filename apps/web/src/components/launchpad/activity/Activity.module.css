@@ -227,10 +227,6 @@
   box-decoration-break: clone;
   user-select: none;
 }
-
-.tradeExtras { display: flex; gap: .25rem; flex-wrap: wrap; align-items: center; }
-.tradeExtras button { min-block-size: 2.75rem; color: var(--muted); }
-.tradeExtras button[aria-expanded="true"] { color: var(--ink); }
 .tradeViewport[data-market-table] { container-type: inline-size; overflow-clip-margin: .5rem; }
 .tradeViewport[data-market-table] .tradeList { gap: 0; margin-inline: -.5rem; }
 .tradeViewport[data-market-table] .tradeRow { display: grid; padding-inline: .5rem; gap: 0 .25rem; min-inline-size: 0; }

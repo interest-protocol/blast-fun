@@ -21,7 +21,6 @@
 .byline { min-width: 0; padding-block-start: .5rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .creator { min-width: 0; display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; overflow-wrap: anywhere; }
 .creator > a { max-width: 100%; white-space: normal; text-align: start; }
-.status { border-radius: var(--rd-m); background: var(--chip); color: var(--ink-2); padding: .25rem .5rem; font-size: .75rem; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 22.5rem; gap: 1rem; align-items: start; grid-template-areas: "market aside" "details aside"; }
 .layout[data-no-market] { grid-template-areas: "details aside"; }
 .layout[data-no-trade] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "market" "details"; }
@@ -313,10 +312,8 @@
 .facts { margin: 0; display: grid; gap: .75rem; }
 .facts > div { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
 .facts dd { margin: 0; text-align: right; font-size: .8125rem; font-weight: 550; overflow-wrap: anywhere; }
-.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .detailPanel > .card { padding: 1rem 0 0; }
 @container (max-width: 34rem) {
-  .pair { grid-template-columns: minmax(0, 1fr); }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (max-width: 21rem) {
@@ -435,7 +432,7 @@
 .heroMark { display: inline-flex; flex: none; padding: .25rem; background: var(--bg); border-radius: var(--rd-f); }
 .heroMark > span { width: 5.25rem; height: 5.25rem; }
 .heroMark img, .heroMark svg { width: 100%; height: 100%; }
-.pair .facts, .detailPanel .facts { margin-top: 1rem; }
+.detailPanel .facts { margin-top: 1rem; }
 @media (min-width: 761px) {
   /* The currency switch keeps the first line, so a price or trade arriving never wraps it below. */
   .marketPriceRow { flex-wrap: nowrap; padding: .75rem 1rem; border-radius: var(--rd-f); background: var(--card); }
@@ -452,7 +449,6 @@
 /* A shorter laptop keeps the chart in view while long amounts can still wrap. */
 @media (min-width: 761px) and (max-height: 850px) {
   .progressCard { padding-block: .75rem; }
-  .progressCard .raised > span { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .5rem; min-width: 0; }
   .progressCard progress, .progressCard .stats { margin-top: .5rem; }
   .progressCard .stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
   .progressCard .stats > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .5rem; }
@@ -506,14 +502,8 @@
   .marketPrice .capPrice { flex-basis: auto; min-height: 0; font-size: .875rem; }
   .marketPrice .capPrice:empty { display: none; }
   .priceControls { flex: none; gap: .25rem; }
-  .progressCard .raised { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; }
-  .progressCard .raised small { display: inline; font-size: 0.8125rem; }
-  .progressCard .raised > span > b { display: block; overflow-wrap: anywhere; }
   .marketStats .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .marketStats:not(.progressCard) .stats > div { padding: .5rem .75rem; }
-  .progressFacts:empty { display: none; }
-  .progressFacts .stats { margin: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr)); }
-  .pair { grid-template-columns: minmax(0, 1fr); }
   .card { padding: 1rem; }
   .marketChart { padding: .5rem; --coin-chart-heading-inset: 0px; }
   /* The chart reaches the shell inset. Keep the top corners of the shared surface. */
@@ -1172,16 +1162,6 @@
     gap: .5rem;
   }
   .page[data-coin-page] .tradeDock:has(> .dockVerdict) { grid-template-columns: 5.5rem repeat(2, minmax(0, 1fr)); }
-  .dockDetails {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-block-size: 2.75rem;
-    border-radius: 50%;
-    color: var(--ink);
-    background: var(--raised);
-  }
-  .dockDetails svg { width: 1.25rem; height: 1.25rem; }
 
   .details[id] { scroll-margin-block-start: 5rem; }
 }

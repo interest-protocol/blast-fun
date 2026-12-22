@@ -10,6 +10,7 @@ import { COIN_NAME_DEFAULT_PRICE_UNITS, COIN_NAME_HOLD_MS } from "@blast/core/mo
 import {
   assignCoinName,
   claimCoinName,
+  markCoinNameRefunded,
   readBuyerCoinNames,
   readLiveCoinName,
   readOwnLapsedCoinNames,
@@ -27,14 +28,15 @@ const CURVE = `0x${"c3".repeat(32)}`;
 const RIVAL = `0x${"e5".repeat(32)}::x69::X69`;
 const DIGEST = "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3";
 const SECOND_DIGEST = "FsMBsvGs7J1dcVsTnWnwh3iPHaDPF8QnXKvz6E9pADKL";
+const THIRD_DIGEST = "7vQ2mD4rKc9XbTn3WfHs6LpYgJ8uZaEe5RkNdMtBxCw1";
+const FOURTH_DIGEST = "3kLm8pQrStUvWxYz2aBcDeFgHiJ4nNoP5qRsTuVw6XyZ";
 
 /**
  * Coin names over a disposable database, as `blast_web`: first paid wins, one
- * name per coin and one coin per name, a payment buys one name, a lapsed hold
- * whose money arrived is still owed, the year ends on the clock and an
- * operator can revoke.
+ * coin per name, a payment buys one name, a lapsed hold whose money arrived is
+ * still owed, the year ends on the clock and an operator can revoke.
  */
-test("coin names: first paid wins, one each way, and the clock ends the year", { skip: !url }, async () => {
+test("coin names: first paid wins, one coin per name, and the clock ends the year", { skip: !url }, async () => {
   const database = await freshTestDatabase();
   const web = createRuntimePool(urlAs(database.url, "blast_web"), {
     connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
@@ -51,17 +53,12 @@ test("coin names: first paid wins, one each way, and the clock ends the year", {
     assert.ok(first.status === "held" && first.created);
     const id = first.status === "held" ? first.order.order_id : "";
 
-    // Asking again returns the same hold; a rival cannot take the name, and
-    // the coin cannot hold a second name while this one is held.
+    // Asking again returns the same hold, and a rival cannot take the name.
     const again = await run((orders) => claimCoinName(orders, { name: "x69", coinKey: CURVE, buyer: BUYER, ...price, now: t0 }));
     assert.ok(again.status === "held" && !again.created && again.order.order_id === id);
     assert.deepEqual(
       await run((orders) => claimCoinName(orders, { name: "x69", coinKey: RIVAL, buyer: OTHER, ...price, now: t0 })),
       { status: "refused", reason: "name_taken" },
-    );
-    assert.deepEqual(
-      await run((orders) => claimCoinName(orders, { name: "x69army", coinKey: CURVE, buyer: OTHER, ...price, now: t0 })),
-      { status: "refused", reason: "coin_named" },
     );
 
     // Nothing resolves until it is paid.
@@ -112,7 +109,79 @@ test("coin names: first paid wins, one each way, and the clock ends the year", {
   }
 });
 
-/** An operator's free grant: live at once with no price or digest, bound by the same one-each-way rules, and removable. */
+/** Jose 2026-12-22: a coin holds as many names as people buy for it, each its own year, and every one opens it. */
+test("coin names: anyone can buy one coin several names, and the shortest stands for it", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "coin-names-many-test");
+  const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
+    withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-many-test" });
+  const reader = autocommitReader(web, "launchpad-coin-names", { label: "coin-names-many-test" });
+  const price = { amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365 };
+  const hold = async (name: string, buyer: string, now: Date) => {
+    const claim = await run((orders) => claimCoinName(orders, { name, coinKey: CURVE, buyer, ...price, now }));
+    assert.equal(claim.status, "held", name);
+    return claim.status === "held" ? claim.order.order_id : "";
+  };
+  try {
+    const t0 = new Date("2026-12-22T12:00:00.000Z");
+    // Two people hold two names of one coin at the same time, and both payments land.
+    const army = await hold("x69army", BUYER, t0);
+    const short = await hold("x69", OTHER, t0);
+    const paidAt = new Date(t0.getTime() + 30_000);
+    assert.equal((await run((orders) => settleCoinName(orders, { id: army, digest: DIGEST, now: paidAt }))).status, "paid");
+    assert.equal((await readLiveCoinName(reader, { coinKey: CURVE }, paidAt))?.name, "x69army");
+    assert.equal((await run((orders) => settleCoinName(orders, { id: short, digest: SECOND_DIGEST, now: paidAt }))).status, "paid");
+    // A third, granted by an operator, on the same coin.
+    assert.equal((await run((orders) => assignCoinName(orders, { name: "x69grind", coinKey: CURVE, owner: BUYER, days: 30, assignedBy: "0xop", now: paidAt }))).status, "granted");
+    for (const name of ["x69", "x69army", "x69grind"]) {
+      assert.equal((await readLiveCoinName(reader, { name }, paidAt))?.coinKey, CURVE, name);
+    }
+    assert.equal((await readLiveCoinName(reader, { coinKey: CURVE }, paidAt))?.name, "x69");
+    // A hold runs out while its payment is still on its way: the buyer cannot be charged again until it settles.
+    const slow = await hold("x69slow", BUYER, paidAt);
+    await web.query(
+      `INSERT INTO presale_sponsor_reservations
+         (id, privy_did, sender, presale_id, intent, pool_reservation_id, tx_bytes, digest, gas_budget, expires_at, pool_deadline, state)
+       VALUES ($1::uuid, 'did:privy:coin-names-test', $2, NULL, 'coin_name', '1', '\\x01'::bytea, $3, 1000, $4, $4, 'submitted')`,
+      [slow, BUYER, THIRD_DIGEST, paidAt],
+    );
+    const lapsed = new Date(paidAt.getTime() + COIN_NAME_HOLD_MS + 1_000);
+    const again = (name: string) => run((orders) => claimCoinName(orders, { name, coinKey: CURVE, buyer: BUYER, ...price, now: lapsed }));
+    assert.deepEqual(await again("x69slow"), { status: "refused", reason: "payment_pending" });
+    assert.deepEqual(await again("x69other"), { status: "refused", reason: "payment_pending" });
+    // Refused before anything lapsed: the hold is still there, and it settles once the payment lands.
+    await web.query("UPDATE presale_sponsor_reservations SET state = 'executed', effects_status = 'success', gas_used = 1 WHERE id = $1::uuid", [slow]);
+    const landed = await again("x69slow");
+    assert.ok(landed.status === "paid" && landed.order.order_id === slow);
+    // A paid order whose name is free gets the name, never a refund.
+    const lost = await hold("x69lost", OTHER, paidAt);
+    await web.query(
+      `INSERT INTO presale_sponsor_reservations
+         (id, privy_did, sender, presale_id, intent, pool_reservation_id, tx_bytes, digest, gas_budget, expires_at, pool_deadline, state)
+       VALUES ($1::uuid, 'did:privy:coin-names-test', $2, NULL, 'coin_name', '2', '\\x01'::bytea, $3, 1000, $4, $4, 'submitted')`,
+      [lost, OTHER, FOURTH_DIGEST, paidAt],
+    );
+    await run((orders) => sweepCoinNames(orders, lapsed));
+    const taker = await run((orders) => assignCoinName(orders, { name: "x69lost", coinKey: CURVE, owner: BUYER, days: 30, assignedBy: "0xop", now: lapsed }));
+    await web.query("UPDATE presale_sponsor_reservations SET state = 'executed', effects_status = 'success', gas_used = 1 WHERE id = $1::uuid", [lost]);
+    assert.equal(taker.status, "granted");
+    await run((orders) => revokeCoinName(orders, { id: taker.status === "granted" ? taker.order.order_id : "", reason: "Test", now: lapsed }));
+    const refund = () => run((orders) => markCoinNameRefunded(orders, { id: lost, note: "1 USDC", now: lapsed }));
+    assert.equal(await refund(), null);
+    assert.equal((await readLiveCoinName(reader, { name: "x69lost" }, lapsed))?.coinKey, CURVE);
+    // Losing one leaves the others: the next shortest stands for the coin.
+    await run((orders) => revokeCoinName(orders, { id: short, reason: "Test", now: paidAt }));
+    assert.equal((await readLiveCoinName(reader, { coinKey: CURVE }, paidAt))?.name, "x69army");
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});
+
+/** An operator's free grant: live at once with no price or digest, bound by the same one-coin-per-name rule, and removable. */
 test("coin names: an operator grants a name without payment and can remove it", { skip: !url }, async () => {
   const database = await freshTestDatabase();
   const web = createRuntimePool(urlAs(database.url, "blast_web"), {
@@ -135,9 +204,8 @@ test("coin names: an operator grants a name without payment and can remove it", 
     assert.equal((await readLiveCoinName(reader, { name: "sui" }, now))?.coinKey, CURVE);
     assert.equal((await readBuyerCoinNames(reader, BUYER))[0]?.name, "sui");
 
-    // Same rules as a sale: the name and the coin are both taken now.
+    // Same rule as a sale: the name is taken now.
     assert.deepEqual(await run((orders) => assignCoinName(orders, { name: "sui", coinKey: RIVAL, owner: OTHER, days: 365, assignedBy: "0xop", now })), { status: "refused", reason: "name_taken" });
-    assert.deepEqual(await run((orders) => assignCoinName(orders, { name: "x69", coinKey: CURVE, owner: OTHER, days: 365, assignedBy: "0xop", now })), { status: "refused", reason: "coin_named" });
     assert.deepEqual(await run((orders) => claimCoinName(orders, { name: "sui", coinKey: RIVAL, buyer: OTHER, amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365, now })), { status: "refused", reason: "name_taken" });
 
     // Removing it frees the name at once.

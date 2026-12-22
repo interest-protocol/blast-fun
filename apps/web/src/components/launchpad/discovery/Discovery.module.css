@@ -44,8 +44,7 @@
   gap: 8px;
 }
 
-.order,
-.note {
+.order {
   margin: 0;
   color: var(--lp-muted);
   font-size: 12px;

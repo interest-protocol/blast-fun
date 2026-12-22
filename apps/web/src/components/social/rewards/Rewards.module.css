@@ -49,7 +49,6 @@
 .lh a { font-weight: 600; color: var(--pink-text); border-radius: var(--r-inner); }
 @media (hover: hover) { .lh a:hover { text-decoration: underline; text-underline-offset: 0.1875rem; } }
 .lh a:focus-visible { box-shadow: var(--focus); }
-.tab { padding-bottom: 0.25rem; }
 
 /* ---------- the page: the two figures, then the coins ---------- */
 .sum { margin-bottom: 0.8125rem; overflow: hidden; }
@@ -80,7 +79,6 @@
 .panelNote { margin: 0.375rem 0.6875rem 0.125rem; font-size: 0.75rem; color: var(--muted); }
 
 /* Loading placeholders use the same grid and type metrics as loaded rows. */
-.skeletonMark { width: 2.5rem; height: 2.5rem; border-radius: var(--r-button); background: var(--chip); }
 .skeletonLink { width: 1rem; }
 
 /* ---------- right column: Portfolio's summary card, the Rewards page's "How rewards work" ---------- */

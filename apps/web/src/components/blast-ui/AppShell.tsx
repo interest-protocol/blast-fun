@@ -544,16 +544,6 @@ function ShellFrame({
 }: AppShellProps) {
   const pathname = usePathname();
   const pageRef = useShellPageRestoration(pathname);
-  const topbar = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const header = topbar.current;
-    if (!header) return;
-    const measure = () => header.parentElement?.style.setProperty("--shell-topbar-height", `${header.getBoundingClientRect().height}px`);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(header);
-    return () => observer.disconnect();
-  }, []);
   const navigated = useHasNavigated(pathname);
   const pushRoute = useRoutePush();
   const prefs = useShellPrefs();
@@ -619,7 +609,7 @@ function ShellFrame({
         {phoneChrome !== undefined ? (
           !homeHeader && <div className={styles.phoneChrome} data-kit="">{phoneChrome}</div>
         ) : (
-          <header className={styles.topbar} data-shell-topbar="" ref={topbar}>
+          <header className={styles.topbar} data-shell-topbar="">
             <Link aria-label="Blast home" className={styles.brand} href={HOME_PATH}>
               <BrandMark />
             </Link>

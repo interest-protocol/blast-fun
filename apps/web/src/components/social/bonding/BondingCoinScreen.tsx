@@ -231,7 +231,7 @@ function Identity({ page, view, details, verified, compact }: Readonly<{ page: C
   </CoinIdentityHeader>;
 }
 
-/** The name slot after the coin type, in the header on desktop and under the chart on phones. */
+/** The name slot, last in the header's address row: a name that arrives late moves nothing. */
 function coinNameSlot({ identity }: View, details: LaunchPageDetails | null) {
   // Names are keyed as Home keys the coin: a curve or graduated coin by its coin type (a presale by its id, on its own page).
   if (!identity.coinType) return null;
@@ -910,7 +910,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
           facts={inHeader ? <CoinHeaderFacts view={view} streamed={live.stats} graduated={graduated} price={price?.price} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
           quoteType={view.identity.quoteType} activity={recent} />}
-        foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}{coinNameSlot(view, details)}</span>} />
+        foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
   </GraduationLevel></ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>
   {children}
@@ -1002,6 +1002,7 @@ function CoinHeaderMetadata({ page, view, details, expected, share, risk }: Read
       {paid && assigned && (separate || callsign) && <ButtonLink href={`https://x.com/${encodeURIComponent(assigned)}`}
         aria-label={`X fee recipient at launch @${assigned}`} title="Fee recipient at launch" prefetch={false}
         rel="noopener noreferrer" size="sm" target="_blank" variant="ghost"><XLogo />Fees @{assigned}</ButtonLink>}
+      {coinNameSlot(view, details)}
     </span>
     <CoinProjectLinks links={details?.links ?? []} share={share} risk={risk} />
     {narrow && <span className={styles.projectActions}>

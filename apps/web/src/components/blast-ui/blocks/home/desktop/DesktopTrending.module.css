@@ -72,16 +72,15 @@
   }
 }
 
-@container trending-coin-title (width < 8rem) {
-  .buyDock [data-form="desktop"] > :is(span, img) { display: none; }
-}
-
+/* A coin's name keeps its room: below these widths the button is its bolt alone, and its tip says the rest. */
 @container trending-coin-title (width < 11rem) {
-  .buyDock[data-sell] [data-form="desktop"] > :is(span, img) { display: none; }
+  .buyDock [data-form="desktop"] { min-inline-size: 0; }
+  .buyDock [data-form="desktop"] > span { display: none; }
 }
 
-@container trending-coin-title (width < 12.5rem) {
-  .longPreset [data-form="desktop"] > :is(span, img) { display: none; }
+@container trending-coin-title (width < 14rem) {
+  .buyDock[data-sell] [data-form="desktop"] { min-inline-size: 0; }
+  .buyDock[data-sell] [data-form="desktop"] > span { display: none; }
 }
 
 /* The Coin header's Holders sort shows only where the Holders column rides the byline. */

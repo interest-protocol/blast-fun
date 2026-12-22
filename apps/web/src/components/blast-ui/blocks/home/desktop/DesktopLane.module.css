@@ -29,7 +29,6 @@
   .header .metrics { display: none; }
 }
 .anchor { position: relative; display: flex; }
-.empty { margin: 0; padding: 16px 12px; color: var(--muted); }
 :global(.k-pop.lane-pop) > .actions { margin-top: 0; }
 
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {

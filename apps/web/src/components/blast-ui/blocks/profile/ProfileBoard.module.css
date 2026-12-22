@@ -8,7 +8,7 @@
 .identity > * { grid-column: 1 / -1; }
 .portrait { grid-area: 1 / 1; place-self: start; }
 .acts { display: flex; align-items: center; gap: .5rem; margin-block-start: .75rem; }
-.acts > :not(.sr) { flex: 1 1 auto; min-width: 0; }
+.acts > * { flex: 1 1 auto; min-width: 0; }
 .identity .doors { display: flex; flex-wrap: wrap; background: var(--card); border-radius: var(--rd-l); padding: .25rem; margin-block-start: 1rem; }
 .identity .doors a {
   flex: 1 1 auto;

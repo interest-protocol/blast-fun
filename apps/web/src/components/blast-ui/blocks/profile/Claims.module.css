@@ -23,7 +23,6 @@
 .foldCount { color: var(--muted); font-size: 0.8125rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 .foldUnknown { color: var(--warn); }
 .foldBody { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.25rem 0.5rem 0.5rem; }
-.claimsH { margin: 0; padding: 0.5rem 0.25rem; font-size: 1.0625rem; font-weight: 600; letter-spacing: -.02em; }
 .claimsPart { display: flex; flex-direction: column; gap: 0.25rem; }
 .claims .pfList { padding: 0; }
 .claims .posRow { padding: 0.75rem 0; border-bottom: 0; border-radius: var(--rd-m); }
@@ -36,5 +35,3 @@
 @media (max-width: 760px) {
   .holdingSearch .coinSearch:global(.k-field) { width: auto; margin-left: 0; }
 }
-.foldTool { flex: 1; min-width: 0; color: var(--muted); font-size: 0.875rem; font-weight: 600; text-align: start; }
-.foldTail { margin-block-start: 0.5rem; background: transparent; }

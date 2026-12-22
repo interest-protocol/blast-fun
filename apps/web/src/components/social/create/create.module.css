@@ -97,7 +97,7 @@
 :global([data-blast-ui]) .cr-grid-target { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
 :global([data-blast-ui]) .cr-span { grid-column: 1 / -1; }
 :global([data-blast-ui]) .cr-field { min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-:global([data-blast-ui]) .cr-field > :is([data-ui-field], [data-ui-select], [data-ui-input], [data-ui-button], .seg, .cr-quote, .cr-unit) { width: 100%; }
+:global([data-blast-ui]) .cr-field > :is([data-ui-field], [data-ui-select], [data-ui-input], [data-ui-button], .cr-quote, .cr-unit) { width: 100%; }
 :global([data-blast-ui]) .cr-label { font-size: 0.8125rem; font-weight: 600; line-height: 1.45; color: var(--ink); }
 :global([data-blast-ui]) .cr-help { font-size: 0.75rem; line-height: 1.45; color: var(--muted); text-wrap: pretty; }
 :global([data-blast-ui]) .cr-err { font-size: 0.75rem; line-height: 1.45; color: var(--down); overflow-wrap: anywhere; }
@@ -169,8 +169,6 @@
 :global([data-blast-ui]) .mk { width: max(44px, 2.75rem); height: max(44px, 2.75rem); border-radius: var(--r-sm); flex: none; position: relative; display: block; }
 :global([data-blast-ui]) .mk > svg { width: 100%; height: 100%; display: block; border-radius: inherit; }
 :global([data-blast-ui]) .mk > img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: inherit; }
-:global([data-blast-ui]) .mk.round { border-radius: 62.4375rem; }
-:global([data-blast-ui]) .mk.round::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--hair); pointer-events: none; }
 :global([data-blast-ui]) .mk.s44 { width: 2.75rem; height: 2.75rem; border-radius: var(--r-sm); }
 :global([data-blast-ui]) .mk.s46 { width: 2.875rem; height: 2.875rem; border-radius: var(--r-sm); }
 :global([data-blast-ui]) .mk.s50 { width: 3.125rem; height: 3.125rem; border-radius: 0.9375rem; }
@@ -179,7 +177,6 @@
 :global([data-blast-ui]) .mk.s112 { width: 7rem; height: 7rem; border-radius: inherit; }
 :global([data-blast-ui]) .cr-mk-empty { display: grid; place-items: center; background: var(--raised); border: 0.125rem dashed var(--hair-2); color: var(--faint); }
 :global([data-blast-ui]) .cr-mk-empty svg { width: 40%; height: 40%; }
-:global([data-blast-ui]) .spin { width: 1.0625rem; height: 1.0625rem; border-radius: 62.4375rem; border: 0.125rem solid currentColor; border-right-color: transparent; opacity: .9; animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- Raise ---------- */
@@ -488,8 +485,6 @@
   :global([data-blast-ui]) .cr-hero.has-cover img, :global([data-blast-ui]) .cr-cover-slot { aspect-ratio: 2 / 1; }
   :global([data-blast-ui]) .cr-hero-id .t b { font-size: 1.375rem; }
 }
-@media (pointer: coarse) {
-}
 
 /* ---------- sheets ---------- */
 :global([data-blast-ui]) .cr-sheet.cr-sheet { width: min(32.5rem, 100%); padding: 0; gap: 0; overflow: hidden; }
@@ -677,7 +672,6 @@
 :global([data-blast-ui]) .cr-uploaded { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--ink-2); font-size: 0.75rem; font-weight: 600; }
 :global([data-blast-ui]) .cr-uploaded svg { width: 0.875rem; height: 0.875rem; }
 :global([data-blast-ui]) .cr-file-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; flex: 1 0 100%; }
-:global([data-blast-ui]) .cr-file-actions .btn { min-height: 2.5rem; }
 :global([data-blast-ui]) .cr-holder-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding-top: 0.75rem; }
 :global([data-blast-ui]) .cr-holder-row > div { min-width: 0; }
 :global([data-blast-ui]) .cr-holder-summary { display: block; margin-top: 0.25rem; color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; overflow-wrap: anywhere; }
@@ -687,7 +681,6 @@
 .cr-info-popup { max-width: min(20rem, calc(100vw - 2rem)); padding: 0.75rem 0.875rem; border-radius: var(--r-sm); font: 400 0.8125rem/1.5 var(--font); text-wrap: pretty; }
 @media (pointer: coarse) {
   :global([data-blast-ui]) .cr-info { width: 44px; height: 44px; }
-  :global([data-blast-ui]) .cr-file-actions .btn { min-height: 44px; }
 }
 @media (max-width: 407px) {
   :global([data-blast-ui]) .cr-file-card { padding: 0.75rem; gap: 0.625rem; }

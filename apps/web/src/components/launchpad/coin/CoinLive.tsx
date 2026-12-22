@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { tabActivityHints } from "#web/components/social/home/activity-hints.ts";
 import { spreadMs } from "#web/lib/query/polling.ts";
 import { reportCoinView } from "#web/modules/launchpad-telemetry/client.ts";
+import { networkAnswers } from "#web/lib/network-answers.ts";
 
 import { coinKey, tabMarketStream } from "../market-stream-hub.ts";
 import { useLiveListening } from "./LiveScreen.tsx";
@@ -21,6 +22,7 @@ import { useLiveListening } from "./LiveScreen.tsx";
  * page's server read takes the new identity from blast-infra uncached.
  * With `restWhileListening` (the live screen on a healthy read), a tick is skipped while the
  * screen's stream is live and carrying the coin's stats; once it drops, the timer reads again.
+ * With no network the page stays as it is, and the first tick that finds one reads it once.
  */
 export function CoinLive({
   launchId,
@@ -32,6 +34,7 @@ export function CoinLive({
   const router = useRouter();
   const listening = useLiveListening();
   const resting = useRef(false);
+  const missed = useRef(false);
   useEffect(() => {
     resting.current = restWhileListening && listening;
   }, [restWhileListening, listening]);
@@ -41,10 +44,16 @@ export function CoinLive({
   }, [launchId, tradable]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible" && !resting.current) router.refresh();
+    let asking = false;
+    let stopped = false;
+    const timer = window.setInterval(async () => {
+      if (asking || document.visibilityState !== "visible" || (resting.current && !missed.current)) return;
+      asking = true;
+      missed.current = !await networkAnswers();
+      asking = false;
+      if (!stopped && !missed.current) router.refresh();
     }, spreadMs(refreshMs, Date.now()));
-    return () => window.clearInterval(timer);
+    return () => { stopped = true; window.clearInterval(timer); };
   }, [router, refreshMs]);
 
   useEffect(() => {

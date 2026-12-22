@@ -95,7 +95,7 @@ function statusOf({ problem, availability, error, bought }: Readonly<{
   if (bought) return { tone: "up", text: `Yours until ${bought.until}.` };
   if (error) return { tone: "down", text: error };
   if (problem) return { tone: "warn", text: problem };
-  if (availability === "taken") return { tone: "warn", text: "Someone else has this name. Try another ending." };
+  if (availability === "taken") return { tone: "warn", text: "This name is taken. Try another ending." };
   if (availability === "available") return { tone: "ink", text: "Available." };
   if (availability === "unchecked") return { tone: "ink", text: "Couldn’t check this name. Paying checks it first." };
   return null;

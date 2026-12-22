@@ -40,7 +40,9 @@ export async function assertLaunchRowLayout(page: Page) {
     const linked = geometry.filter(row => row.atom !== undefined);
     assert.equal(linked.length, 3);
     assert.ok(geometry.filter(row => row.name === "MOON").every(row => !row.clipped), `${width}px: full precision preserves short tickers`);
-    assert.ok(linked.every(row => row.atom && !row.clipped), `${width}px: AUTOBOTS, LONG and FIRST keep the icon inline: ${JSON.stringify(linked)}`);
+    // Only the catalog draws this two-line row. On a small phone its eight-letter ticker may shorten; Home's own row keeps it whole (`assertHomeRowButtons`).
+    const whole = linked.filter(row => width >= 390 || row.name !== "AUTOBOTS");
+    assert.ok(linked.every(row => row.atom) && whole.every(row => !row.clipped), `${width}px: AUTOBOTS, LONG and FIRST keep the icon inline: ${JSON.stringify(linked)}`);
     assert.ok(geometry.every(row => row.offset === undefined || Math.abs(row.offset) <= 1),
       `${width}px: names and market caps align: ${JSON.stringify(geometry.filter(row => Math.abs(row.offset ?? 0) > 1))}`);
     assert.ok(linked.every(row => row.gap >= (width >= 360 ? 7 : 5)), `${width}px: leave space between tile and ticker`);
@@ -58,5 +60,34 @@ export async function assertLaunchRowLayout(page: Page) {
         return [0.25, 0.5, 0.75].every(y => node.contains(document.elementFromPoint(left + width / 2, top + height * y)));
       }), `${width}px: publication and First buy taps stay separate`);
     }
+  }
+}
+
+/** The rows as Home draws them: whatever the preset, every Buy is one line at one size and leaves the coin's ticker whole. */
+export async function assertHomeRowButtons(page: Page) {
+  const rows = page.locator(".m-qbw").filter({ has: page.locator(".m-qb") });
+  for (const width of [320, 345, 358, 360, 375, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    const seen = await rows.evaluateAll(items => items.map(item => {
+      const button = item.querySelector<HTMLElement>(".m-qb")!;
+      const content = document.createRange();
+      content.selectNodeContents(button);
+      const words = content.getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      const ticker = item.querySelector<HTMLElement>(".ticker")!;
+      const sell = item.querySelector("button[data-card]")?.getBoundingClientRect();
+      return {
+        name: ticker.innerText,
+        text: button.innerText.trim(),
+        size: `${box.width.toFixed(1)}x${box.height.toFixed(1)}`,
+        whole: words.left >= box.left && words.right <= box.right && words.height <= box.height,
+        lines: new Set([...content.getClientRects()].filter(rect => rect.width > 0).map(rect => Math.round((rect.top + rect.height / 2) / 8))).size,
+        clipped: ticker.innerText.length <= 8 && ticker.scrollWidth > ticker.clientWidth + 1,
+        apart: !sell?.width || sell.right < box.left,
+      };
+    }));
+    assert.ok(new Set(seen.map(row => row.text)).size > 3, "the rows cover several presets");
+    assert.equal(new Set(seen.map(row => row.size)).size, 1, `${width}px: one Buy size for every preset: ${JSON.stringify(seen)}`);
+    assert.ok(seen.every(row => row.whole && row.lines === 1 && row.apart && !row.clipped), `${width}px: one line, apart from Sell, tickers whole: ${JSON.stringify(seen)}`);
   }
 }

@@ -2,10 +2,7 @@
 .in {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-}
-
-.in[data-form="desktop"] {
+  justify-content: center;
   gap: 4px;
 }
 
@@ -13,13 +10,18 @@
   flex: 0 0 auto;
 }
 
-/* The amount and its pay coin's logo stay on one line. */
-.marked {
+.words {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.25rem;
   white-space: nowrap;
 }
+
+/* As wide as the longest words ("Buy 99.9M", 5.2em), the mark and the desktop's bolt, so no preset changes the button's size or line. */
+.in:where(:has(> .words)),
+.card .words { min-inline-size: calc(5.2em + 1.125rem); }
+.in:where([data-form="desktop"]:has(> .words)) { min-inline-size: calc(5.2em + 2.25rem); }
 
 .mark {
   flex: 0 0 auto;
@@ -48,15 +50,7 @@
   color: inherit;
 }
 
-/* At large text sizes a preset can exceed the full phone width. Keep every digit. */
-.in[data-row] {
-  min-inline-size: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  line-height: 1rem;
-}
-
-:global([data-blast-ui]) .card[data-unavailable="true"] > span .amount {
+:global([data-blast-ui]) .card[data-unavailable="true"] > span .words {
   color: var(--on-art-muted);
 }
 
@@ -86,12 +80,11 @@
   color: var(--on-art);
 }
 
-.amount {
+.card .words {
   font-size: .75rem;
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  text-align: center;
 }
 
 @media (hover: none) {

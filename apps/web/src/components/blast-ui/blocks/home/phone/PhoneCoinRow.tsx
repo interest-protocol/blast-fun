@@ -89,7 +89,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
 
   const sell = useCardSell(coin.name, quickSell, pinned);
   const bolt = quickBuy ? (
-    <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough && !quickBuy.routes} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} presale={Boolean(coin.presale)} onIntent={quickBuy.onIntent}
+    <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} routed={!quickBuy.enough && quickBuy.routes} disabled={!quickBuy.enough && !quickBuy.routes} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} presale={Boolean(coin.presale)} onIntent={quickBuy.onIntent}
       onClick={() => {
         if (!busy) onQuickBuy(coin);
       }} />
@@ -98,7 +98,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   return (
     <div className={clsx("m-qbw", styles.wrap)} data-trending={trending ? "" : undefined} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} held={Boolean(sell)} /> : <RichLink {...link} firstBuy={firstBuy} held={Boolean(sell)} showAge={lane === "new"} />}
-      <div className={clsx(styles.actions, tradeStyles.phoneActions)} data-long-amount={(quickBuy?.amount.length ?? 0) > 10 || undefined}>
+      <div className={clsx(styles.actions, tradeStyles.phoneActions)}>
         {sell ? <span className={styles.sell}>{sell}</span> : null}
         {bolt}
       </div>

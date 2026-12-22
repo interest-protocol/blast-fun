@@ -23,8 +23,8 @@ const TAKEN = new Set(["nogas"]);
 export function CoinNameDemo() {
   const [open, setOpen] = useState(true);
   const [named, setNamed] = useState<string | null>(null);
-  if (named) return <CoinNameControl name={named} copyValue={`https://blast.fun/coin/${named}`} />;
-  return <CoinNameControl open={open} onOpenChange={setOpen}>{open ? <DemoForm onBought={setNamed} /> : null}</CoinNameControl>;
+  return <CoinNameControl live={named === null ? null : { name: named, url: `https://blast.fun/coin/${named}` }}
+    sale={{ open, onOpenChange: setOpen, children: open ? <DemoForm onBought={(name) => { setNamed(name); setOpen(false); }} /> : null }} />;
 }
 
 function DemoForm({ onBought }: Readonly<{ onBought: (name: string) => void }>) {

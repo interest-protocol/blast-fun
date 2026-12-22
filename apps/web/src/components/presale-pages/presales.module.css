@@ -8,7 +8,6 @@
 :global([data-blast-ui]) .backbar { display: flex; align-items: center; gap: 0.5rem; height: max(44px, 2.75rem); margin: 1.3125rem 0px 0.8125rem; }
 :global([data-blast-ui]) .follow[data-feel-follow] { padding-inline: .875rem; min-inline-size: 5.5rem; }
 :global([data-blast-ui]) .follow .l-on, :global([data-blast-ui]) .follow .l-hover { display: none; }
-:global([data-blast-ui]) .follow-icon { display: none; }
 :global([data-blast-ui]) .follow.on { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hair-2); opacity: 1; }
 :global([data-blast-ui]) .follow.on .l-off { display: none; }
 :global([data-blast-ui]) .follow.on .l-on { display: inline; }
@@ -135,10 +134,8 @@
 :global([data-blast-ui]) .notify-btn { background: var(--chip); color: var(--ink); gap: 0.375rem; }
 /* Creator actions share the solid footer surface. */
 :global([data-blast-ui]) .sale-status { display: inline-flex; flex: none; align-items: center; gap: 0.375rem; white-space: nowrap; font-size: .8125rem; line-height: 1.5; color: var(--ink-2); }
-:global([data-blast-ui]) .funding { display: flex; flex-direction: column; gap: .5rem; padding-top: .5rem; border-top: 1px solid var(--hair); }
 :global([data-blast-ui]) .sale-creator { display: inline-flex; align-items: center; gap: 0.125rem; min-width: 0; }
 :global([data-blast-ui]) .sale-creator > button { flex-shrink: 1; }
-:global([data-blast-ui]) .trust { display: grid; gap: .625rem; }
 :global([data-blast-ui]) .links { display: flex; gap: 0.375rem; flex-wrap: wrap; }
 :global([data-blast-ui]) .links a, :global([data-blast-ui]) .links button { min-height: max(max(44px, 2.75rem), 2.75rem); max-width: 100%; padding: .5rem; overflow-wrap: anywhere; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); font-size: .8125rem; font-weight: 500; line-height: 1.5; display: inline-flex; align-items: center; gap: .375rem; transition: background var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
 :global([data-blast-ui]) .links svg { flex: none; width: 0.875rem; height: 0.875rem; }
@@ -243,8 +240,6 @@
 @media (hover: hover) { :global([data-blast-ui]) .ovl:hover { color: var(--ink); } }
 @media (hover: hover) { :global([data-blast-ui]) .ovl:not(.on):hover { box-shadow: inset 0 0 0 1px var(--faint); } }
 :global([data-blast-ui]) .ovl:active { transform: scale(0.97); }
-:global([data-blast-ui]) .star.on { color: var(--ink); }
-:global([data-blast-ui]) .star.on svg path { fill: currentColor; }
 :global([data-blast-ui]) .tabBody > .conc { margin: 0.125rem 0px 0.8125rem; }
 :global([data-blast-ui]) .conc :global([data-progress-bar]) i { background: var(--ink-2); }
 :global([data-blast-ui]) .bfilters { margin-bottom: 0.3125rem; }
@@ -298,12 +293,12 @@
 /* ---------- OA-31 press response (design/blast-feel-preview-oa31.html, sha256 04625a00…c0670d32) ---------- */
 /* Pills and chips shrink a touch; a sale's card row a little less; rows that sit flush take `--hair`; text links dip.
    Rows that are `div`s (a pending sale's, a backer without a profile) never press. */
-:global([data-blast-ui]) :is(.backbar a, .sort, .links a, .links button):active { transform: scale(.97); }
+:global([data-blast-ui]) :is(.backbar a, .links a, .links button):active { transform: scale(.97); }
 :global([data-blast-ui]) a.srow2:active { transform: scale(.99); }
 :global([data-blast-ui]) a.fr-row:active { background: var(--hair); }
 :global([data-blast-ui]) :is(.bk a):active { opacity: .6; }
 @media (prefers-reduced-motion: reduce) {
-  :global([data-blast-ui]) :is(.backbar a, .sort, .links a, .links button, a.srow2, .ovl):active { transform: none; opacity: .7; }
+  :global([data-blast-ui]) :is(.backbar a, .links a, .links button, a.srow2, .ovl):active { transform: none; opacity: .7; }
 }
 
 :global([data-blast-ui]) .rows2[aria-busy="true"] > * { animation: none; }
@@ -349,13 +344,6 @@
 :global([data-blast-ui]) .trading-price-plot { height: 17.5rem; width: 100%; min-width: 0; font-size: 0.75rem; }
 :global([data-blast-ui]) .trading-price-plot > p { margin: 0; height: 100%; display: grid; place-content: center; text-align: center; color: var(--muted); }
 :global([data-blast-ui]) .trading-chart-caption { margin: 0; color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
-:global([data-blast-ui]) .presale-history { margin-top: 0.8125rem; }
-:global([data-blast-ui]) .presale-history > summary { display:flex; }
-/* Folded, the presale history is one more of the Coin board's cards: the sale card's padding and its 17/650 title, the chevron at the end. */
-:global([data-blast-ui]) .presale-history > summary:global(.card) { width: 100%; height: auto; justify-content: space-between; padding: 1.25rem 1.375rem; border-radius: var(--r-md); }
-:global([data-blast-ui]) .presale-history > summary > :global([data-ui-label]) > b { color: var(--ink); font-size: 1.0625rem; font-weight: 650; letter-spacing: -.02em; }
-:global([data-blast-ui]) .presale-history > summary > :global([data-ui-label]) { display:flex; flex-direction:column; align-items:flex-start; gap:0.3125rem; }
-:global([data-blast-ui]) .presale-history > summary > :global([data-ui-label]) > span { color:var(--muted); font-size:0.75rem; }
 @media (min-width: 1220px) { :global([data-blast-ui]) .trading-mobile-claims { display: none; } }
 @media (max-width: 480px) {
   :global([data-blast-ui]) .trading-price-plot { height: 13.75rem; }
@@ -363,12 +351,6 @@
 
 /* Trading keeps evaluation facts visible and one action surface per viewport. */
 :global([data-blast-ui]) .watchlist[aria-pressed="true"] svg { fill: currentColor; }
-:global([data-blast-ui]) .sale-trade-panel { min-height: 31.875rem; margin-bottom: 0.8125rem; padding: 1.25rem; }
-:global([data-blast-ui]) .sale-trade-panel :is(h2, button, input) { overflow-wrap: anywhere; }
-:global([data-blast-ui]) .sale-trade-panel input { min-width: 0; max-width: 100%; }
-:global([data-blast-ui]) .trading-entry { justify-content: center; }
-:global([data-blast-ui]) .trading-entry :global(.btn) { max-width: 100%; width: 100%; }
-@media (prefers-reduced-transparency: reduce) { :global([data-blast-ui]) .trading-entry { background: var(--card); backdrop-filter: none; } }
 
 /* Scope and ordering remain separate at every width. */
 :global([data-blast-ui]) .discovery-option svg { width: 1rem; height: 1rem; flex: none; }
@@ -395,7 +377,6 @@
 /* Approved detail-page refinement. Discovery, Home and purchase dialogs keep their own styles; cards keep the shared surface. */
 :global([data-blast-ui]) .sale-page :global(.status) { border-radius: var(--r-inner); }
 :global([data-blast-ui]) .sale-page .sale-creator { margin-top: 0; }
-:global([data-blast-ui]) .sale-page .funding { border: 0; padding: 0; gap: 0.75rem; }
 :global([data-blast-ui]) .sale-page .sale-sec { padding: 1.25rem; margin-top: 0.75rem; gap: 1rem; }
 :global([data-blast-ui]) .sale-page .sl { border: 0; }
 :global([data-blast-ui]) .sale-page .tbl td { border: 0; height: 3.75rem; }
@@ -560,14 +541,8 @@
 :global([data-blast-ui]) .sale-top .backbar { flex: none; height: auto; margin: 0; }
 :global([data-blast-ui]) .sale-main { min-width: 0; }
 :global([data-blast-ui]) .sale-head { display: flex; flex-direction: column; gap: 1rem; min-width: 0; margin-bottom: 1.25rem; }
-:global([data-blast-ui]) .coin-page .sale-head { gap: 0; margin-bottom: 0; padding-top: 0.75rem; }
 @media (min-width: 1220px) { :global([data-blast-ui]) .sale-top { margin-right: calc(-1 * (var(--gap) + var(--aside))); } }
-/* The coin page's folded history keeps the column's 16px between its cards; the claims and the ticket add no margins of their own. */
-:global([data-blast-ui]) .coin-page .presale-history { margin-top: 0; }
-:global([data-blast-ui]) .coin-page .presale-history > * + * { margin-top: 1rem; }
-:global([data-blast-ui]) .side-box.sale-trade-panel { margin-bottom: 0; }
 :global([data-blast-ui]) .sale-body { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
-:global([data-blast-ui]) .coin-page .sale-body { gap: 1.25rem; }
 
 /* A band of the 3:1 cover (About shows it whole), so the raise and Commit stay in the first view; the 84px mark over its lower-left corner in a ring of the page colour. */
 :global([data-blast-ui]) .sale-cover { position: relative; }
@@ -588,7 +563,6 @@
 :global([data-blast-ui]) .sale-pill { display: inline-flex; align-items: center; white-space: nowrap; background: var(--chip); color: var(--muted); }
 :global([data-blast-ui]) .sale-pill svg { width: 0.75rem; height: 0.75rem; flex: none; }
 :global([data-blast-ui]) .sale-pill.warn { background: var(--warn-soft); color: var(--warn); }
-:global([data-blast-ui]) .coin-page .sale-pills .sale-pill { padding: 0 0.5625rem; border-radius: var(--r-inner); }
 /* The creator line under the sale name; its buttons' padding hangs outside, so the icons line up with the name. */
 :global([data-blast-ui]) .sale-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; min-width: 0; color: var(--muted); font-size: 0.8125rem; }
 :global([data-blast-ui]) .sale-id .sale-meta { margin-inline-start: -0.75rem; }
@@ -725,8 +699,6 @@
 }
 /* The Coin board's column cards are 18px inside. */
 :global(#aside) .sale-card { padding: 1.125rem; }
-/* Graduated sales keep the same two equal actions as listed coins. */
-@media (width < 1220px) { :global([data-blast-ui]) .m-commitbar.trading-entry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; padding: 0; } }
 
 @media (max-width: 760px) {
   :global([data-blast-ui]) .sale-top { min-height: 3.75rem; padding-block: 0.375rem; }
@@ -735,7 +707,6 @@
   :global([data-blast-ui]) .sale-page[aria-busy="true"] .sale-raise-head { min-height: 4.1875rem; }
   :global([data-blast-ui]) .sale-page[aria-busy="true"] .sale-raise-foot { min-height: 0; }
   :global([data-blast-ui]) .sale-head { gap: 0.5rem; margin-bottom: 1rem; }
-  :global([data-blast-ui]) .coin-page .sale-actions-compact { flex-wrap: nowrap; }
   :global([data-blast-ui]) .sale-cover-art { aspect-ratio: 4 / 1; }
   :global([data-blast-ui]) .sale-cover-art[data-cover-empty] { aspect-ratio: 6 / 1; }
   :global([data-blast-ui]) .sale-cover > :global([data-artwork-size]) { left: 1rem; bottom: -1.75rem; width: 3.5rem; height: 3.5rem; border-radius: 1.0625rem; box-shadow: 0 0 0 0.25rem var(--bg); }
@@ -746,8 +717,6 @@
   :global([data-blast-ui]) .sale-raised > b { font-size: 2.25rem; }
   :global([data-blast-ui]) .sale-grid { grid-template-columns: minmax(0, 1fr); }
   :global([data-blast-ui]) .sale-card { padding: 1.125rem; }
-  :global([data-blast-ui]) .coin-page .trading-price-plot { height: 12.5rem; }
-  :global([data-blast-ui]) .coin-page .trading-market-actions { order: 2; justify-content: center; margin: 0; }
 }
 
 :global([data-blast-ui]) :is(.backer-expand, .backer-expanded) { display: none; }
@@ -787,24 +756,9 @@
   :global([data-blast-ui]) .tbl .backer-expanded { display: table-row; background: var(--raised); }
   :global([data-blast-ui]) .tbl .backer-expanded dl { margin: 0; padding: .25rem .5rem; }
   :global([data-blast-ui]) .sale-actions .sale-links-menu { flex: none; }
-  :global([data-blast-ui]) .coin-page:has(.trading-mobile-claims :is([data-claim], [data-sale-claim])) .trading-entry > :global([data-ui-variant="primary"]) {
-    --action-fill: var(--control-surface, var(--chip));
-    --action-press: var(--hair-2);
-    --control-on-accent: var(--ink);
-    --control-action-inset: var(--control-shadow);
-  }
 }
 @media (max-width: 430px) {
-  :global([data-blast-ui]) .coin-page .sale-head { padding-top: 0; }
   :global([data-blast-ui]) .sale-actions-compact { flex-wrap: nowrap; gap: .25rem; }
-  :global([data-blast-ui]) .sale-actions-compact .follow-compact {
-    --control-height: max(44px, 2.75rem);
-    --control-pad: 0px;
-    width: var(--control-height);
-  }
-  :global([data-blast-ui]) .follow-compact .follow-label { display: none; }
-  :global([data-blast-ui]) .follow-compact .follow-icon { display: flex; }
-  :global([data-blast-ui]) .follow-icon svg { width: 1.25rem; height: 1.25rem; }
 }
 /* Last, and one type selector stronger, so they win over the components they hide, including global controls. */
 @media (max-width: 760px) {

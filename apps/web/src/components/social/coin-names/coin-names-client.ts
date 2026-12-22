@@ -55,8 +55,7 @@ export function coinNameBytes(sponsorship: SponsoredTransaction, sender: string)
 /** A refusal from the buying route, in the buyer's words. */
 export function coinNameRefusalText(reason: CoinNameRefusal, ticker: string): string {
   switch (reason) {
-    case "name_taken": return "Someone else has this name.";
-    case "coin_named": return "This coin already has a name.";
+    case "name_taken": return "This name is taken.";
     case "too_many_holds": return "Too many unfinished tries. Wait 10 minutes.";
     case "unknown_coin": return "This coin can’t have a name yet.";
     case "closed": return "Names aren’t on sale right now.";

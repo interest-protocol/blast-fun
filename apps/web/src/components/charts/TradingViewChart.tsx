@@ -22,6 +22,7 @@ import {
   useIsDark,
   useShellPrefs,
 } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { readChartColor } from "./chart-colors.ts";
 import { chartNumber } from "./chart-price";
 import {
   atLiveEdge,
@@ -720,13 +721,6 @@ function moveColors(spec: ChartSeries, color: string) {
         bottomColor: spec.options?.bottomColor ?? withAlpha(color, 0),
       }
     : { color };
-}
-
-const chartColorTokens = new Set(["--up", "--down", "--pink", "--pink-ink", "--muted", "--faint", "--hair"]);
-
-function readChartColor(css: CSSStyleDeclaration, token: string): string {
-  const property = chartColorTokens.has(token) ? token.replace("--", "--chart-") : token;
-  return css.getPropertyValue(property).trim() || css.color;
 }
 
 function configureSeries(

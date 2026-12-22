@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useRef, useState, type ComponentProps } from "react";
 
-import { COIN_NAME_USDC_DECIMALS, coinNameIssue, tickerStem, type CoinNameIssue, type CoinNameOffer, type CoinNameRecord } from "@blast/core/modules/social/contracts/coin-names.ts";
+import { COIN_NAME_USDC_DECIMALS, coinNameIssue, tickerStem, type CoinNameIssue, type CoinNameOffer, type CoinNameRead, type CoinNameRecord } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
 import type { CoinNameForm, CoinNameAvailability } from "#web/components/blast-ui/blocks/coin/CoinNameForm.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -99,14 +99,17 @@ export function useCoinNamePurchase({ coin, offer }: Readonly<{ coin: ComponentP
       api: { getAccessToken }, address: wallet.address, signer, coinKey, name, symbol, priceUnits: offer.price_units,
       onStep: (step) => setPhase({ busy: true, step }),
     });
-    if ("bought" in outcome) {
+    const landed = "bought" in outcome ? outcome.bought : outcome.earlier;
+    if (landed) {
       // The shared read is edge-cached for up to a minute; the buyer sees their name now. Written under the
       // coin it bought, which is another coin when an earlier payment of theirs settled instead.
-      const { name: bought, coin_key, ends_at_ms } = outcome.bought;
-      const live = { offer, name: { name: bought, coin_key, ends_at_ms: ends_at_ms ?? 0 } };
-      queries.setQueryData(["coin-name", coin_key], live);
+      const { name: bought, coin_key, ends_at_ms } = landed;
+      const live: CoinNameRead = { offer, name: { name: bought, coin_key, ends_at_ms: ends_at_ms ?? 0 } };
       queries.setQueryData(["coin-name", bought], live);
-    } else if (outcome.error.includes("coin_name_price_changed")) {
+      // The shortest live name stands for a coin with many, as the server answers (`readLiveCoinName`).
+      queries.setQueryData<CoinNameRead>(["coin-name", coin_key], (shown) =>
+        shown?.name && shown.name.ends_at_ms > Date.now() && shown.name.name.length <= bought.length ? shown : live);
+    } else if ("error" in outcome && outcome.error.includes("coin_name_price_changed")) {
       void queries.invalidateQueries({ queryKey: ["coin-name", coinKey] });
     }
     setPhase("bought" in outcome

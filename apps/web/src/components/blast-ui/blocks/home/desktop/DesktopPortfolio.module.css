@@ -51,8 +51,6 @@
   overflow: clip;
   transition: transform var(--t3) var(--ease-drawer), opacity var(--t2) ease-out;
 }
-/* Reserve the wider track across all holdings when the exact preset needs more digits. */
-.drawer:has(.row [data-long-preset]) { --t-portfolio-actions: 18.5rem; }
 .drawer.drawer[data-starting-style],
 .drawer.drawer[data-ending-style] { transform: translateX(100%); }
 .drawer.drawer[data-ending-style] { transition-duration: var(--t2); transition-timing-function: cubic-bezier(.4, 0, 1, 1); }
@@ -160,9 +158,6 @@
 }
 /* Space, not a line, between cash and your coins. */
 .gap { margin-top: 0.75rem; }
-
-/* The loading and empty rows: one row's height (the board's `.pf-row` is 60 px tall), centred. */
-.state { min-height: 3.75rem; display: flex; align-items: center; justify-content: center; padding: 0.5rem 1rem; }
 /* A figure we cannot measure (a coin with no price, a buy made outside Blast): muted, and the cell
    says why under the cursor. Scoped past the kit's `.pf-val b`, which paints its figures in ink. */
 [data-blast-ui] .row.row .none { color: var(--muted); }

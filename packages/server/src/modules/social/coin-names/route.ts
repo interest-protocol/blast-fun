@@ -30,6 +30,7 @@ import { presaleSponsorTransactionLookup, sponsorService } from "@blast/server/m
 
 import { coinNameCoin } from "./coin.ts";
 import {
+  COIN_NAME_PAYMENT_SETTLES_WITHIN_MS,
   claimCoinName,
   coinNameVerdict,
   extendCoinNameHold,
@@ -144,9 +145,6 @@ function refusePayment(error: unknown): unknown {
   return error;
 }
 
-/** A payment that has not shown up on chain this long after its order was made never will: its sponsorship window is far shorter. */
-const PAYMENT_SETTLES_WITHIN_MS = 10 * 60_000;
-
 /**
  * Before charging again: this buyer's recent lapsed orders, any name and any
  * coin. A payment that landed after its hold ran out becomes the name it paid
@@ -170,7 +168,7 @@ async function owedName(
     if (reservation === null || (verdict !== "pay_out" && verdict !== "ask_chain")) continue;
     const paid = verdict === "pay_out" || await chainHasPayment(context, store, reservation);
     if (!paid) {
-      if (now.getTime() - order.createdAtMs < PAYMENT_SETTLES_WITHIN_MS) return refused(context, "payment_pending");
+      if (now.getTime() - order.createdAtMs < COIN_NAME_PAYMENT_SETTLES_WITHIN_MS) return refused(context, "payment_pending");
       continue;
     }
     const settled = await orders(context)((named) => settleCoinName(named, { id: order.order_id, digest: reservation.digest, now }), "social.coin_name_settle_owed");

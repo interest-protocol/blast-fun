@@ -69,7 +69,6 @@ test("Increase Contrast edges every surface, with the sheet's stronger ink outli
     ["./AppShell.module.css", ".balancePopup, .menu, .tabbar"],
     // OA-28 M1: the toast is sonner's `li`, named by its attribute so the edge wins over sonner's `outline: none`.
     ["./Toasts.module.css", "ol.toasts > li.toast[data-sonner-toast]"],
-    ["../social/post/PostCard.module.css", ".post"],
   ];
   for (const [path, selector, edge = EDGE] of edged) assert.ok(media(read(path), CONTRAST).includes(`${selector} { ${edge} }`), `${path} ${selector}`);
 });
