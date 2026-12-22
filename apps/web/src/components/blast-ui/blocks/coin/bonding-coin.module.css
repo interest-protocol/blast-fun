@@ -67,7 +67,7 @@
 /* The checks: a label and a share per row, and one word for the lot. */
 .market .phoneChecksPreview { display: none; }
 .checks { display: grid; gap: .75rem; }
-.checks .riskTitle { margin: 0; font-size: 1rem; line-height: 1.5rem; font-weight: 650; }
+.checks .riskTitle { margin: 0; font-size: 1.0625rem; line-height: 1.5rem; font-weight: 650; }
 .riskTitle[data-state="ok"] { color: var(--up); }
 .riskTitle[data-state="watch"] { color: var(--warn); }
 .riskTitle:is([data-state="risk"], [data-state="extreme"]) { color: var(--down); }
@@ -520,13 +520,14 @@
   .loadingWait { animation: loadingWait var(--t4) step-end !important; }
 }
 
+/* The same card as Risk and Position beside it, with its figures on a raised tile. */
 .creatorFees {
+  composes: surface from "../../FadeCard.module.css";
   display: grid;
   min-inline-size: 0;
   gap: 1rem;
-  padding: 1.5rem;
-  border-radius: var(--rd-l);
-  box-shadow: inset 0 0 0 1px var(--hair);
+  padding: 1rem;
+  border-radius: var(--rd-f);
   overflow-wrap: anywhere;
 }
 .creatorTitle { min-block-size: 2.75rem; }
@@ -550,7 +551,7 @@
   margin: 0;
   font-size: 1.0625rem;
   letter-spacing: -.0125rem;
-  font-weight: 600;
+  font-weight: 650;
 }
 .creatorFees h2 > span {
   display: grid;
@@ -564,9 +565,8 @@
 .feeSummary {
   margin: 0;
   padding-inline: 1rem;
-  border-radius: var(--rd-f);
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--hair);
+  border-radius: var(--rd-m);
+  background: var(--raised);
   font-variant-numeric: tabular-nums;
 }
 /* Labels sit on the first amount's line, so a two-token row reads like a one-token row. */
@@ -1498,7 +1498,7 @@
 }
 .page[data-coin-page] .checkRows > div {
   display: grid;
-  align-content: end;
+  align-content: start;
   gap: .25rem;
   background: var(--raised);
   padding: .5rem .75rem;
@@ -1511,6 +1511,7 @@
   justify-content: space-between;
 }
 .page[data-coin-page] .checkRows dd { font-size: .9375rem; overflow-wrap: anywhere; }
+.page[data-coin-page] .checkRows dd:has(> .checkParts) { overflow-x: clip; }
 .page[data-coin-page] .checkRows [data-state="ok"] dd { color: var(--up); }
 /* Reserve the lines for the sale percentage before the first live frame arrives. */
 .page[data-coin-page] .checkRows > [data-check="dev"] { container-type: inline-size; }
@@ -2162,5 +2163,9 @@
 .explained { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: help; text-decoration: underline dotted; text-underline-offset: .2em; }
 .explained:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }
 
-/* Two-part figures break only between parts. */
+/* Two-part figures break only between parts. Every part starts with room for a dot, and the row is pulled
+   back by that room, so the dot of a part that starts a line falls outside the figure's clipped edge. */
+.checkParts { --dot: .875em; display: flex; flex-wrap: wrap; margin-inline-start: calc(-1 * var(--dot)); }
+.checkParts > span { position: relative; padding-inline-start: var(--dot); }
+.checkDot { position: absolute; inset-inline-start: .25em; }
 .checkPart { white-space: nowrap; }

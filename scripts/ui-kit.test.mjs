@@ -36,7 +36,7 @@ test('type stays on the scale: sizes, fluid sizes and weights, alone or in the s
 
 test('native controls, copied classes and ARIA stand-ins fail even inside blocks', () => {
   for (const code of [
-    '<button />', '<input type="radio" />', '<textarea/>', '<select/>', '<dialog />',
+    '<button />', '<input type="radio" />', '<textarea/>', '<select/>', '<dialog />', '<details><summary>Fees</summary></details>',
     '<div role={"switch"}/>', '<div role="tablist"/>', '<span className="k-btn pri"/>',
     '<div className={clsx("k-sw", active)}/>', 'React.createElement("button")',
   ]) assert.ok(scan(code, 'apps/web/src/components/blast-ui/blocks/new/Page.tsx').length, code);

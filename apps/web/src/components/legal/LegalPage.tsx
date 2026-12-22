@@ -1,5 +1,6 @@
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import Link from "next/link";
+import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import type { ReactNode } from "react";
 
@@ -45,7 +46,7 @@ export function LegalPage({
         <div className={styles.columns}>
           <aside className={styles.toc} aria-label="Document index">
             <details>
-              <summary>Contents</summary>
+              <DisclosureSummary className={styles.tocToggle}>Contents</DisclosureSummary>
               <ol>
                 {sections.map(({ id, label }) => <li key={id}><a href={`#${id}`}>{label}</a></li>)}
               </ol>

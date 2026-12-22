@@ -173,6 +173,7 @@ A compact date or time label; hover shows the exact UTC timestamp and a press co
 | `disclosure-mounted` | Keep content mounted | both |
 | `disclosure-flush` | Flush with the card's rows | both |
 | `disclosure-quiet` | Secondary facts in a card | both |
+| `disclosure-inline` | Quiet line among text | both |
 
 ### DockSkeleton
 
@@ -293,6 +294,7 @@ The one Blast 404, for every route that can miss: the root layout's catch-all, t
 | `return-coin` | Coin from Trending | desktop |
 | `return-phone` | Phone return to Launches | phone |
 | `return-profile` | Connections to profile | both |
+| `return-title` | Above a page title | both |
 
 ### PageHeader
 

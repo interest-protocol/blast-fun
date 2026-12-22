@@ -58,7 +58,7 @@
 .row strong, .detail b { font-weight: 550; }
 .detail [data-side="buy"] { color: var(--up); }
 .status[data-status="Failed"], .detail [data-side="sell"] { color: var(--down); }
-.row:focus-visible, .execution button:focus-visible, .extra summary:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
+.row:focus-visible, .execution button:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
 @media (hover: hover) {
   .row:hover, .execution button:hover { background: var(--raised); }
 }
@@ -112,6 +112,5 @@
 .execution small { display: block; }
 .execution button > :first-child { color: var(--muted); text-align: center; }
 .execution[data-selected="true"] button { background: var(--raised); }
-.extra summary { cursor: pointer; min-height: 2.75rem; line-height: 2.75rem; color: var(--ink); }
 .extra > div { min-height: 2rem; overflow-wrap: anywhere; }
 .extra b { color: var(--ink); text-align: end; }

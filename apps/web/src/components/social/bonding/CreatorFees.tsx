@@ -207,7 +207,7 @@ export function CreatorFees(props: FeePanel) {
     observer.observe(panel.current);
     return () => observer.disconnect();
   }, []);
-  return <section ref={panel} className={styles.creatorFees} aria-label="Creator fees">
+  return <section ref={panel} className={styles.creatorFees} data-coin-surface="" aria-label="Creator fees">
     <CreatorHeading {...props} visible={visible} />
     <FeeBalances {...props} visible={visible} />
   </section>;

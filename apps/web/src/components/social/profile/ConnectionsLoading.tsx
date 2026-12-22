@@ -2,7 +2,7 @@
 import clsx from "clsx";
 
 import { useParams, usePathname } from "next/navigation";
-import { BackBar } from "./BackBar";
+import { BackBar } from "#web/components/blast-ui/PageBack.tsx";
 import { ConnectionTabs } from "./ConnectionTabs";
 import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
@@ -39,7 +39,7 @@ export function ConnectionsLoading() {
   const params = useParams<{ callsign: string }>();
   const callsign = params?.callsign ?? "";
   const tab = pathname?.endsWith("/following") ? "following" : "followers";
-  return <><BackBar href={`/@${callsign}`} label={`@${callsign}`} pageHead={false} /><PageHeader title={tab === "following" ? "Following" : "Followers"} sub={`@${callsign}`} /><section className={clsx("card", styles.panel)} aria-label={`${callsign} connections`}>
+  return <><BackBar href={`/@${callsign}`} label={`@${callsign}`} /><PageHeader title={tab === "following" ? "Following" : "Followers"} sub={`@${callsign}`} /><section className={clsx("card", styles.panel)} aria-label={`${callsign} connections`}>
     <ConnectionTabs callsign={callsign} countsLoading tab={tab} />
     <ConnectionSearch tab={tab} />
     <ConnectionRowsLoading tab={tab} />

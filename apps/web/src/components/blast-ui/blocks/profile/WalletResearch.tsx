@@ -7,6 +7,7 @@ import type { PnlCard } from "./pnl-card.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { IntentLink } from "../../NavigationLink.tsx";
+import { DisclosureSummary } from "../../kit/DisclosureButton.tsx";
 import { EmptyState } from "../../EmptyState.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
@@ -15,15 +16,13 @@ import { SkeletonBox, SkeletonRegion, SkeletonText } from "../../Skeleton.tsx";
 import toolbar from "../../kit/Toolbar.module.css";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { receiptDay, utc } from "./wallet-research.ts";
-import { canCreatePnlCard, pnlFigure, pricedTotals, skipNote } from "./pnl-model.ts";
+import { canCreatePnlCard, PNL_PERIODS, pnlFigure, pricedTotals, skipNote, type PnlPeriod } from "./pnl-model.ts";
 import { BoardAction } from "../../kit/BoardAction.tsx";
 import { PresaleHeader } from "./PresaleRows.tsx";
 import list from "./HistoryRow.module.css";
 import { EmptyActivity, ProfileListNote } from "./ProfileBoard.tsx";
 import styles from "./WalletResearch.module.css";
 
-const periods = [{ value: "1w", label: "7D" }, { value: "1m", label: "30D" }, { value: "all", label: "All" }] as const;
-export type ResearchPeriod = (typeof periods)[number]["value"];
 
 function Figure({ value }: Readonly<{ value?: string | null }>) {
   const figure = pnlFigure(value ?? null);
@@ -54,9 +53,9 @@ export function WalletChart({ daily, start }: Readonly<{ daily: readonly (string
 }
 
 type RecordProps = Readonly<{
-  period: ResearchPeriod;
+  period: PnlPeriod;
   address?: string;
-  change: (period: ResearchPeriod) => void;
+  change: (period: PnlPeriod) => void;
   pnl?: Omit<SocialPnl, "period">;
   daily?: readonly (string | null)[];
   start?: number | null;
@@ -78,7 +77,7 @@ function readyTotals(pnl: RecordProps["pnl"]) {
   return pnl.totals;
 }
 
-export function WalletFiguresSkeleton({ label, period = "all" }: Readonly<{ label: string; period?: ResearchPeriod }>) {
+export function WalletFiguresSkeleton({ label, period = "all" }: Readonly<{ label: string; period?: PnlPeriod }>) {
   return <SkeletonRegion label={label} className={styles.summary}>
     <div className={styles.performance}>
       <div className={styles.headline}><SkeletonText>000000</SkeletonText></div>
@@ -116,7 +115,7 @@ function RecordDetails({ address, period, pnl, retry, daily, start, hidden }: Re
   if (!pnl && !hidden) return <div className={styles.pendingCutoff}><SkeletonText>Cutoff time · Fees &amp; details</SkeletonText></div>;
   const time = pnl?.wallet_sync.as_of_ms;
   return <details className={styles.facts}>
-    <summary>{time ? receiptDay(time) + " " + utc(time).slice(11, 16) + " UTC" : "Cutoff unavailable"} · Fees &amp; details</summary>
+    <DisclosureSummary inline>{time ? receiptDay(time) + " " + utc(time).slice(11, 16) + " UTC" : "Cutoff unavailable"} · Fees &amp; details</DisclosureSummary>
     <div className={styles.line}>
       <span>{time ? utc(time) : "Cutoff unavailable"}</span>
       <KitButton size="sm" variant="text" onClick={retry}>Refresh</KitButton>
@@ -139,7 +138,7 @@ export function WalletSummary(props: RecordProps) {
   return <section className={styles.summary} aria-label="Trading record">
     <div className={props.address ? styles.period : styles.line}>
       {!props.address && <strong>Blast PnL · USD</strong>}
-      <Seg className={toolbar.control} aria-label="PnL period" items={periods} value={period} onValueChange={change} fit />
+      <Seg className={toolbar.control} aria-label="PnL period" items={PNL_PERIODS} value={period} onValueChange={change} fit />
     </div>
     {props.address && <strong>Blast PnL · USD</strong>}
     <div className={styles.figures} data-period={period}>
@@ -150,7 +149,7 @@ export function WalletSummary(props: RecordProps) {
 }
 
 type Results = Readonly<{
-  pnl: Omit<SocialPnl, "period">; cards: boolean; period: ResearchPeriod; address?: string; callsign?: string;
+  pnl: Omit<SocialPnl, "period">; cards: boolean; period: PnlPeriod; address?: string; callsign?: string;
 }>;
 
 function AssetName({ asset }: Readonly<{ asset: Results["pnl"]["assets"][number] }>) {

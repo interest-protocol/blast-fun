@@ -93,11 +93,6 @@
   font-size: 0.75rem;
   min-width: 0;
 }
-.disclosure summary {
-  color: var(--muted);
-  cursor: pointer;
-  padding: 0.5rem 0;
-}
 .disclosure dl {
   margin-top: 0.5rem;
 }

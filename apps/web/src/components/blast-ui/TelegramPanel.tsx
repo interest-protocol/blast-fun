@@ -1,5 +1,6 @@
 "use client";
 
+import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { compareExact, exactDecimal } from "@blast/core/web/exact-amount.ts";
@@ -351,7 +352,7 @@ function AutoSwap(props: SignerControls) {
       {unavailable ? <p>Swaps unavailable.</p> : (
         <>
           <SwapTerms terms={terms} coinType={coinType} />
-          <details className={styles.deposit}><summary>Coin type</summary><code>{coinType}</code></details>
+          <details className={styles.deposit}><DisclosureSummary inline>Coin type</DisclosureSummary><code>{coinType}</code></details>
         </>
       )}
       {expiry === null ? (

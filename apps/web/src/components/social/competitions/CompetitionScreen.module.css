@@ -45,7 +45,7 @@
   white-space: nowrap;
 }
 .chip[data-live] { background: var(--pink-soft); color: var(--pink-text); }
-/* The board's 30/650 name in the display face. */
+/* The name in the display face, on the shared type scale. */
 .heroName {
   margin: 0;
   font-family: var(--display);

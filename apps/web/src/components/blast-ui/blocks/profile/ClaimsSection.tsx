@@ -115,8 +115,7 @@ export function ClaimsSummary() {
 
 /**
  * One Claims section: a collapsed row that says what is inside before it opens. `ready` is how
- * many things can be claimed now (`undefined` while pending) and shows as a pink count; a section
- * with nothing to claim says so. `count` is for a section that only lists (schedules, history):
+ * many things can be claimed now (`undefined` while pending) and shows as a pink count, or a muted 0. `count` is for a section that only lists (schedules, history):
  * a muted number. `id` names the section for the top line, which counts every section with `ready`.
  */
 export function ClaimsSection({ id, title, ready, count, children }: Readonly<{ id: string; title: string; ready?: number; count?: number; children: ReactNode }>) {
@@ -144,7 +143,8 @@ function Report({ id, ready }: Readonly<{ id: string; ready: number | undefined 
 
 function ReadyBadge({ ready }: Readonly<{ ready: number | undefined }>) {
   if (ready === undefined) return <span className={styles.foldCount}><SkeletonText>Checking</SkeletonText></span>;
-  if (ready === 0) return <span className={styles.foldCount}>Nothing to claim</span>;
+  // The top line already says there is nothing to claim; a row repeats only its number.
+  if (ready === 0) return <span className={styles.foldCount}>0<span className="sr"> to claim</span></span>;
   return <Tag variant="live">{`${ready}\u00a0to claim`}</Tag>;
 }
 

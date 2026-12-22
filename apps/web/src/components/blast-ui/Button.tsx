@@ -114,9 +114,12 @@ export function DisclosureButton(input: DisclosureButtonProps | RateDisclosurePr
   </Button>;
 }
 
-/** Native details keeps its keyboard/toggle semantics; the shared control owns the indicator. */
-export function DisclosureSummary({ children, className, ...props }: Omit<ComponentPropsWithRef<"summary">, "style">) {
-  return <summary {...props} data-ui-button="" data-ui-size="md" data-ui-variant="ghost" data-ui-disclosure="" className={clsx(styles.button, styles.summary, className)}>
+/**
+ * Native details keeps its keyboard/toggle semantics; the shared control owns the indicator, never the browser's ▶.
+ * A full-width row with the chevron at its end; `inline` is a quiet line of text with the chevron right after it.
+ */
+export function DisclosureSummary({ children, className, inline = false, ...props }: Omit<ComponentPropsWithRef<"summary">, "style"> & { inline?: boolean }) {
+  return <summary {...props} data-ui-button="" data-ui-size={inline ? "sm" : "md"} data-ui-variant="ghost" data-ui-disclosure={inline ? "inline" : ""} className={clsx(styles.button, styles.summary, className)}>
     <span className={styles.disclosureLabel} data-ui-label="">{children}</span>
     <ControlChevron />
   </summary>;

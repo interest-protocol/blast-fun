@@ -37,6 +37,13 @@ test("a known claim remains visible while other sections are pending", async () 
   assert.match(container.textContent!, /1 ready to claim/);
 });
 
+test("with nothing to claim, the top line says it once and each row only shows its 0", async () => {
+  const container = await render({ fees: 0, earnings: 0 });
+  assert.equal(container.textContent!.match(/Nothing to claim/g)?.length, 1);
+  const rows = [...container.querySelectorAll("summary")].map((row) => row.textContent);
+  assert.ok(rows.length >= 2 && rows.every((row) => /0 to claim$/.test(row!)), JSON.stringify(rows));
+});
+
 test("one section ready: the line says how many and the section's header says where, with no chip repeating it", async () => {
   const container = await render({ fees: 2 });
   assert.match(container.textContent!, /2 ready to claim/);

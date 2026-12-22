@@ -2,7 +2,7 @@
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
-import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { FieldGroup, SelectField, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { AnimatePresence, domAnimation, LazyMotion, m, useIsPresent } from "motion/react";
@@ -727,7 +727,7 @@ function CheckpointGenerator({ form }: Readonly<{ form: CreationForm }>) {
   }
   return (
     <details className={createStyles.disclosure}>
-      <summary>Generate regular releases</summary>
+      <DisclosureSummary inline>Generate regular releases</DisclosureSummary>
       <div className={createStyles.regularFields}>
         <ScheduleField
           id="vesting-checkpoint-start"
@@ -1022,7 +1022,7 @@ function CancellationFields({ form }: Readonly<{ form: CreationForm }>) {
             help="Receives the transferable authority to cancel this schedule."
           />
           <details className={createStyles.disclosure}>
-            <summary>How cancellation authority works</summary>
+            <DisclosureSummary inline>How cancellation authority works</DisclosureSummary>
             <p>
               Cancellation authority transfers with the CancelCap. Claimed funds stay with the recipient.
             </p>

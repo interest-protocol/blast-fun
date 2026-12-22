@@ -268,6 +268,9 @@ Competitions, Swap, phones and the shared library sheet.
   - Your profile is Created · Backed · Activity; someone else's is Backed ·
     Activity. A backed row carries its thesis on one line.
   - A rail destination, your own profile included, has no back bar.
+    Every other page under one draws `BackBar` over its title, at one distance on every page.
+  - A trader's PnL periods read 1W, 1M and All on a profile and on a wallet page (`PNL_PERIODS`).
+  - A page says "nothing" once. On Claims the top line says it and each section shows a muted 0.
   - A popover has one leading action, and its Close is a ghost button
     (Service status: Refresh, then Close).
   - Search that finds people but no coin says "No coins match “term”." above
@@ -822,7 +825,9 @@ import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
   owns direction. Features must not supply or rotate another chevron or resize
   its glyph. Browser geometry assertions verify the inset; the workspace lint
   guard rejects imported chevrons inside expandable controls throughout the website, including aliases and nested labels.
-  Native `<details>` uses `DisclosureSummary` to retain browser keyboard and toggle behavior.
+  Native `<details>` uses `DisclosureSummary` to retain browser keyboard and toggle behavior: a full row
+  for a section, `inline` for a quiet line among text. The lint rejects a bare `<summary>`, which brings
+  the browser's own triangle.
   Coin rail names use shared Buttons with action-specific accessible labels;
   recorded buyers use overlapping avatars beside the price. Do not repeat
   Open/Show captions or a separate plus column.

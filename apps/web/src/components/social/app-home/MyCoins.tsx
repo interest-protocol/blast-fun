@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { HomeEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
+import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import controls from "#web/components/blast-ui/kit/Toolbar.module.css";
@@ -45,7 +46,7 @@ export function MyCoinsNotice({ missing, partial }: Readonly<{ missing: readonly
   return <>
     {partial && <p role="status" className="k-row-sub">Some of your coins couldn’t refresh.</p>}
     {missing.length > 0 && <details className={styles.missing} onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary>{missing.length === 1 ? "1 coin unavailable" : `${missing.length} coins unavailable`}</summary>
+      <DisclosureSummary inline>{missing.length === 1 ? "1 coin unavailable" : `${missing.length} coins unavailable`}</DisclosureSummary>
       {open && <ul>{missing.map(id => <UnavailableCoin key={id} id={id} />)}</ul>}
     </details>}
   </>;

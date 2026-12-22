@@ -118,7 +118,7 @@ test("Competitions use the Home surface while retaining the event title and lead
   assert.match(css, /\.hero \{ composes: surface from "[^"]+FadeCard.module.css";/);
   assert.match(css, /\.board \{ composes: surface from "[^"]+FadeCard.module.css";/);
   assert.match(css, /\.screen \.hero \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto;[^}]*gap: 24px;[^}]*padding: 24px;/);
-  assert.match(css, /\.heroName \{[^}]*font-family: var\(--display\);[^}]*font-size: 30px;[^}]*font-weight: 650;[^}]*letter-spacing: -\.035em;/);
+  assert.match(css, /\.heroName \{[^}]*font-family: var\(--display\);[^}]*font-size: 28px;[^}]*font-weight: 650;[^}]*letter-spacing: -\.035em;/);
   assert.match(css, /\.stat > b \{[^}]*font-variant-numeric: tabular-nums;/);
   assert.match(css, /\.screen \.board \{ margin-top: 20px; padding: 16px 10px 10px; \}/);
   assert.match(css, /\.row \{[^}]*grid-template-columns: 40px 36px minmax\(0, 1fr\) auto auto;[^}]*gap: 12px;[^}]*min-height: 60px;[^}]*padding: 0 12px;/);

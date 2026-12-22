@@ -11,7 +11,7 @@
 
 .layout { margin-inline: auto; max-inline-size: 64rem; overflow-wrap: anywhere; }
 .nav, .footer { display: flex; align-items: center; gap: .25rem; }
-.nav a, .footer a, .toc a, .toc summary {
+.nav a, .footer a, .toc a {
   display: flex;
   align-items: center;
   min-block-size: 2.75rem;
@@ -34,7 +34,7 @@
   border-radius: var(--rd-l);
   padding-inline: 1rem;
 }
-.toc summary { display: list-item; font-weight: 650; color: var(--ink); cursor: pointer; line-height: 2.75rem; }
+.toc .tocToggle { inline-size: 100%; margin-block: .125rem; color: var(--ink); }
 .toc ol { margin: 0; padding-inline-start: 1.5rem; color: var(--muted); font-size: .875rem; }
 .toc a { display: block; min-block-size: 0; padding-block: .375rem; }
 .document { min-inline-size: 0; font-size: 1rem; line-height: 1.5rem; }
