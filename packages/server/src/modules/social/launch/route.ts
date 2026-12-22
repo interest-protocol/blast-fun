@@ -280,6 +280,26 @@ function launchableVenue(draft: LaunchDraft, rules: LaunchRules): LaunchDraft {
   return { ...draft, venue: "bluefin", pool_fee: fees.includes(draft.pool_fee) ? draft.pool_fee : highest };
 }
 
+/** Why a wallet-fee plan nobody has submitted is replaced, with its metric outcome, or null when it stays (`savedPlan`). */
+function unsignedReplacement(plan: Readonly<{ venueLeft: boolean; unrouted: boolean; routeExpired: boolean; needsDigest: boolean }>): Readonly<{ reason: LaunchReplacement["reason"]; outcome: string }> | null {
+  if (plan.venueLeft) return { reason: "expired", outcome: "closed_venue_plan_replaced" };
+  if (plan.needsDigest) return null;
+  if (plan.unrouted) return { reason: "unrouted", outcome: "unrouted_plan_replaced" };
+  return plan.routeExpired ? { reason: "route_expired", outcome: "routed_plan_expired" } : null;
+}
+
+/**
+ * Refuses the plan a publish stored, or found stored first by another tab, when
+ * this request must not sign it: one built for another deployment, or one built
+ * without the quotes it names (`routedField`), which spends other coins.
+ */
+function assertStoredPlan(stored: LaunchStepPlan, fingerprint: string, routedField: string | null): void {
+  if (stored.plan.deployment_fingerprint !== fingerprint) {
+    throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["launchpad_not_deployed"] } });
+  }
+  if (routedField && stored.routeExpiresAtMs === undefined) throw new SocialRouteError("invalid_request", { extra: { field: routedField, reason: "plan_already_built" } });
+}
+
 /** Whether the draft reads on another venue than the one it was stored with. */
 function hasLeftVenue(row: LaunchDraftRow, rules: LaunchRules): boolean {
   return storedDraftOf(row, rules).venue !== parsedBodyOf(row.body, rules).venue;
@@ -831,13 +851,10 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     const status = await dependencies.publicationStatus(saved, creator, accountKey, replaceable && sponsored);
     if (status === "failed") return { saved: null, replaces: { digest: saved.digest, reason: "failed" } };
     const needsDigest = row.creatorX !== null || row.publication.postQuantum !== undefined;
-    if (venueLeft && status === "pending" && !sponsored) {
-      recordMetric("social.launch", { operation: "publish", outcome: "closed_venue_plan_replaced" });
-      return { saved: null, replaces: { digest: saved.digest, reason: "expired" } };
-    }
-    if (replaceable && status === "pending" && !sponsored && !needsDigest) {
-      recordMetric("social.launch", { operation: "publish", outcome: unrouted ? "unrouted_plan_replaced" : "routed_plan_expired" });
-      return { saved: null, replaces: { digest: saved.digest, reason: unrouted ? "unrouted" : "route_expired" } };
+    const replacement = status === "pending" && !sponsored ? unsignedReplacement({ venueLeft, unrouted, routeExpired, needsDigest }) : null;
+    if (replacement) {
+      recordMetric("social.launch", { operation: "publish", outcome: replacement.outcome });
+      return { saved: null, replaces: { digest: saved.digest, reason: replacement.reason } };
     }
     if (unrouted) throw new SocialRouteError("invalid_request", { extra: { field: routedField, reason: "plan_already_built" } });
     return { saved: saved.plan, replaces: null };
@@ -1541,11 +1558,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           if (venueLeft && stored.digest === proposed.digest) await setLaunchPool(social, accountId, row.draftId, draft);
           return stored;
         }, { label: "social.launch_publication" }), proposed, step, creator, fee);
-        if (persisted.plan.deployment_fingerprint !== fingerprint) {
-          throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["launchpad_not_deployed"] } });
-        }
-        // Another tab's creation, built without quotes, was stored first: it spends other coins than this request asked for.
-        if (field && persisted.routeExpiresAtMs === undefined) throw new SocialRouteError("invalid_request", { extra: { field, reason: "plan_already_built" } });
+        assertStoredPlan(persisted, fingerprint, field);
         return context.json(persisted.plan);
       }),
     }),
