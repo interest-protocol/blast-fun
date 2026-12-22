@@ -37,7 +37,7 @@
   },
   "apps/web/src/components/presale-pages/bits.tsx": {
     "dyn": 1,
-    "why": "Used only under CspStyles on the presale pages (SalePage, SaleAside, PresalesList)."
+    "why": "Used only under CspStyles on the presale pages (SalePage, SaleAside)."
   },
   "apps/web/src/components/social/FeedList.tsx": {
     "style": 2,

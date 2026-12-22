@@ -4,8 +4,9 @@ export type RecentHolderChange = Readonly<{ count: number; expiresAtMs: number }
 
 const fullCount = new Intl.NumberFormat("en-US");
 
-export function holdersLabel(count: number): string {
-  return `${fullCount.format(count)} ${count === 1 ? "holder" : "holders"}`;
+/** "1,204 holders", or "23 backers" for a presale, whose coin nobody holds yet. */
+export function holdersLabel(count: number, noun: "holder" | "backer" = "holder"): string {
+  return `${fullCount.format(count)} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 /** A count the way the whole board writes it, cards and List alike: grouped to 9,999 ("4,100"), then short ("18.4K"). */

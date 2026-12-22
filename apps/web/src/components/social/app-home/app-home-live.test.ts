@@ -10,7 +10,7 @@ import { homeLaneCoinOf, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView
 import { liveCoinStats, newerStats, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import {
   advanceLifecycle, exclusiveLanes, GRADUATED_ARRIVAL_MS, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat, noteHomeTrade, reconcileHomeTrade,
-  resumedTrail, rowPool, statArrival, streamHealth, trackPoolFeed, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
+  resumedTrail, rowPool, statArrival, streamHealth, trackPoolFeed, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat, withLiveRaises,
 } from "./app-home-live.ts";
 import { liveFigures, memoizeFigures } from "./app-home-model.ts";
 import { rowBuy } from "./phone-home-model.ts";
@@ -312,7 +312,7 @@ test("legacy lanes use committed pool observations for holders and volume while 
   assert.equal(liveFigures(row, { window: "24h", stat: unavailable.get(key) }).holders, null);
 
   const seeded = withLegacyPoolMetrics(new Map(), new Map([[key, { ...pool, lifecycle: "migrated", progressBps: 10_000 }]]));
-  assert.deepEqual(liveBoard({ new: [row], graduating: [], graduated: [] }, [], seeded).new, [row]);
+  assert.deepEqual(liveBoard({ new: [row], graduating: [], graduated: [] }, [], seeded, NOW).new, [row]);
   const seededFigures = liveFigures(row, { window: "24h", stat: seeded.get(key) });
   assert.equal(seededFigures.marketCapUsd, row.market_cap_usd);
   assert.equal(seededFigures.asOfMs, row.price_as_of_ms);
@@ -326,7 +326,7 @@ test("a newer pool price does not make older curve progress outrank indexed prog
   const pool = mergeStat(olderProgress, frame(1, { checkpoint: 102, timestamp_ms: NOW + 1_000, progress_bps: undefined }));
   const merged = withLegacyPoolMetrics(lanes, new Map([[statKey(row.coin_type), pool]]), true);
 
-  assert.deepEqual(liveBoard({ new: [], graduating: [row], graduated: [] }, [], merged).graduating, [row]);
+  assert.deepEqual(liveBoard({ new: [], graduating: [row], graduated: [] }, [], merged, NOW).graduating, [row]);
 });
 
 test("arrivals: a migration is announced; a change in fill is silent", () => {
@@ -338,9 +338,55 @@ test("arrivals: a migration is announced; a change in fill is silent", () => {
   assert.equal(statArrival({ lifecycle: "migrated", progressBps: 10_000 }, { lifecycle: "migrated", progressBps: 10_000 }), null);
 });
 
+test("a presale's lane row takes the lane's raise, moves New to Bonding by its fill, and leaves both once migrated", () => {
+  const sale = { start_ms: NOW - 5_000, end_ms: NOW + 3_600_000, raise_target: "100", raised: "10", participants: 1 };
+  const row = coin(9, { presale_id: ID(5), launch_id: null, lifecycle: "open", curve: null, pool_key: null, progress_bps: 1_000, price_as_of_ms: null, sale });
+  const lane = (raised: string, p: number, over: Partial<HomeLaneCoin> = {}) => laneCoin(9, 0, {
+    coin: row.coin_type, sale: ID(5), pool: null, cl: null, x: "open", born: sale.start_ms, r: [raised, "100", 4, sale.start_ms, sale.end_ms], s: stat({ k: 0, l: null, p }), ...over,
+  });
+  const shown = (views: Parameters<typeof laneBoard>[1], read: Parameters<typeof laneBoard>[0] = { new: [row], graduating: [], graduated: [] }) =>
+    liveBoard(laneBoard(read, views, "24h"), [], new Map(), NOW);
+
+  const early = shown({ new: view([lane("30", 3_000)]), graduating: view([]) });
+  assert.deepEqual([early.new[0]?.sale?.raised, early.new[0]?.sale?.participants, early.new[0]?.progress_bps], ["30", 4, 3_000]);
+  assert.equal(shown({ new: view([lane("5", 500)]) }).new[0]?.sale?.raised, "10", "an older lane never takes a raise back");
+  const later = shown({ new: view([]), graduating: view([lane("60", 6_000)]) });
+  assert.deepEqual([later.new.length, later.graduating[0]?.sale?.raised], [0, "60"]);
+  const only = shown({ new: view([]), graduating: view([lane("60", 6_000)]) }, { new: [], graduating: [], graduated: [] });
+  assert.deepEqual([only.graduating[0]?.sale, only.graduating[0]?.launched_ms], [{ ...sale, raised: "60", participants: 4 }, null], "a sale the read lacks shows its raise and no age");
+  const migrated = { ...row, lifecycle: "migrated", pool_key: `cetus:${ID(3)}` } as AppHomeCoin;
+  const done = shown({ graduating: view([lane("100", 10_000)]) }, { new: [], graduating: [row], graduated: [migrated] });
+  assert.deepEqual([done.graduating.length, done.graduated.map((each) => each.lifecycle)], [0, ["migrated"]]);
+});
+
+test("a presale's furthest raise wins between a filtered read and the live lanes, and a missed target leaves on the clock", () => {
+  const sale = { start_ms: NOW - 5_000, end_ms: NOW + 60_000, raise_target: "100", raised: "45", participants: 1 };
+  const at = (raised: string, over: Partial<AppHomeCoin> = {}) => coin(9, {
+    presale_id: ID(5), launch_id: null, lifecycle: "open", curve: null, pool_key: null, progress_bps: Number(raised) * 100, price_as_of_ms: null, sale: { ...sale, raised }, ...over,
+  });
+  // The live lane's row is timed and the read's is not, so only the raise can tell which is newer.
+  const live = { ...at("45"), progressAtMs: NOW } as AppHomeCoin;
+  const lanes = exclusiveLanes({ new: [live], graduating: [at("65")], graduated: [] });
+  assert.deepEqual([lanes.new, lanes.graduating?.map((row) => row.sale?.raised)], [[], ["65"]]);
+  assert.deepEqual(liveBoard({ new: [live], graduating: [at("65")], graduated: [] }, [], new Map(), NOW).graduating.map((row) => row.sale?.raised), ["65"]);
+
+  const funded = at("100", { lifecycle: "funded" });
+  const filtered = { new: [], graduating: [at("65")], graduated: [] };
+  const later = (columns: Parameters<typeof withLiveRaises>[0]) => liveBoard(columns, [], new Map(), sale.end_ms + 1, { graduating: true }).graduating.map((row) => row.sale?.raised);
+  assert.deepEqual([later(filtered), later(withLiveRaises(filtered, { new: [], graduating: [funded], graduated: [] }))], [[], ["100"]], "a filtered answer from before the sale filled keeps its row");
+  const links = { x: "https://x.com/a", website: null, telegram: null };
+  const [kept] = withLiveRaises({ new: [], graduating: [at("100", { lifecycle: "funded", links })], graduated: [] }, { new: [], graduating: [at("100")], graduated: [] }).graduating;
+  assert.deepEqual([kept?.lifecycle, kept?.links], ["funded", links], "a live row behind it takes nothing from it");
+
+  const board = (row: AppHomeCoin, nowMs: number) => liveBoard({ new: row.progress_bps! < 5_000 ? [row] : [], graduating: row.progress_bps! < 5_000 ? [] : [row], graduated: [] }, [], new Map(), nowMs);
+  assert.deepEqual([board(at("45"), sale.end_ms - 1).new.length, board(at("45"), sale.end_ms).new.length], [1, 0]);
+  assert.equal(board(at("100"), sale.end_ms + 1).graduating.length, 1, "a reached target waits for its pool");
+  assert.equal(board(at("100", { lifecycle: "funded" }), sale.end_ms + 1).graduating.length, 1);
+});
+
 test("lane board: each lane in the window's order, the read's full row when it has one, else the lane's", () => {
   const read = { new: [coin(1, { price_as_of_ms: NOW })], graduating: [coin(3)], graduated: [] };
-  const board = laneBoard(read, { new: view([laneCoin(1, 0), laneCoin(2, 1, { q: { t: "0x2::x::X", s: "X", d: 6 }, sale: ID(5) })]) }, "6h");
+  const board = laneBoard(read, { new: view([laneCoin(1, 0), laneCoin(2, 1, { q: { t: "0x2::x::X", s: "X", d: 6 }, sale: ID(5), x: "open", cl: null, r: ["1", "10", 1, NOW, NOW] })]) }, "6h");
   assert.deepEqual(board.new.map((row) => row.symbol), ["C2", "C1"], "6h order");
   assert.equal(board.new[1], read.new[0], "the read's own row");
   assert.equal(board.new[0].quote.symbol, "X");
@@ -359,6 +405,7 @@ test("lane board: each lane in the window's order, the read's full row when it h
   assert.equal(known.last_trade_ms, NOW - 5, "and its last trade, for the traded-within filter");
   assert.equal(laneRowOf(laneCoin(4, 0, { s: stat() }), "1h")!.price_as_of_ms, null, "a streamed stat is newer than the row");
   assert.equal(laneRowOf(laneCoin(4, 0, { q: 99 }), "1h"), null, "a quote this build does not know waits for the read");
+  assert.equal(laneRowOf(laneCoin(4, 0, { sale: ID(5), x: "open", cl: null }), "1h"), null, "a raising presale without its raise waits for the read");
 });
 
 test("lane board: the lane's flame wins over the read's, and a lane without one keeps the read's", () => {
@@ -399,7 +446,7 @@ test("lane board keeps indexed metadata when the curve is ready on the same pool
     cl: "migration_ready", s: stat({ k: 0, t: NOW - 1_000, l: "migration_ready", p: 10_000 }),
   });
   const read = { new: [indexed], graduating: [indexed], graduated: [] };
-  const board = liveBoard(laneBoard(read, { graduating: view([ready]) }, "24h"), [], new Map());
+  const board = liveBoard(laneBoard(read, { graduating: view([ready]) }, "24h"), [], new Map(), NOW);
   assert.deepEqual(board.new, []);
   const [shown] = board.graduating;
   assert.equal(shown?.curve?.lifecycle, "migration_ready");
@@ -417,7 +464,7 @@ test("lane board retains the DEX identity when HTTP and the socket see migration
   const earlyHttp = laneBoard({ new: [], graduating: [], graduated: [dex] },
     { new: view([laneCoin(1, 0)]), graduating: view([laneCoin(1, 0)]), graduated: view([]) }, "24h");
   for (const membership of [earlySocket, earlyHttp]) {
-    const board = liveBoard(membership, [], new Map());
+    const board = liveBoard(membership, [], new Map(), NOW);
     assert.deepEqual(board.new, []);
     assert.deepEqual(board.graduating, []);
     assert.equal(board.graduated[0]?.lifecycle, "migrated");
@@ -625,7 +672,7 @@ test("a newer lane sell beats a stale filtered Bonding row without redating its 
   const old = coin(1, { price_as_of_ms: NOW - 1_000, progress_bps: 5_100 });
   const read = { new: [], graduating: [old], graduated: [] };
   const views = { new: view([laneCoin(1, 0, { s: stat({ k: 0, t: NOW, p: 4_900 }) })]), graduating: view([]) };
-  const board = liveBoard(laneBoard(read, views, "24h"), [], stats([[1, live({ atMs: NOW - 500, progressBps: 5_100 })]]));
+  const board = liveBoard(laneBoard(read, views, "24h"), [], stats([[1, live({ atMs: NOW - 500, progressBps: 5_100 })]]), NOW);
   const result = exclusiveLanes({ ...board, graduating: read.graduating });
   assert.equal(result.new?.[0]?.price_as_of_ms, NOW - 1_000);
   assert.equal(result.new?.[0]?.progress_bps, 4_900);
@@ -656,7 +703,7 @@ test("retained lane prices follow the same pool without promoting an HTTP curve 
   assert.equal(retained.has(statKey(coin(1).coin_type)), false);
   assert.equal(retained.get(statKey(coin(2).coin_type))?.holders, 44);
   assert.equal(retained.get(statKey(coin(2).coin_type))?.marketCapUsd, "17000.00");
-  const board = liveBoard(read, [], retained);
+  const board = liveBoard(read, [], retained, NOW);
   assert.deepEqual(board.graduated, []);
   assert.deepEqual(board.new.map(rowPool), [read.new[0]!.pool_key], "only the matching curve closed");
 });
@@ -670,7 +717,7 @@ test("retained closure bars trading even when the previous HTTP board still offe
     laneCoin(2, 0, { s: stat({ l: "migrated", p: 10_000 }) }),
   ]) {
     const retained = laneStats({ graduating: view([event]) }, read);
-    const board = liveBoard(read, [], retained);
+    const board = liveBoard(read, [], retained, NOW);
     const row = board.graduating[0]!;
     assert.equal(rowBuy(row, { amount: "1", pay: "sui", slippageBps: 100 }, NOW, true, null), null);
     assert.deepEqual(board.new, []);
@@ -685,15 +732,15 @@ test("a retained fallback can close the curve but only a confirmed DEX row can e
   const buy = (row: AppHomeCoin) => rowBuy(row, { amount: "1", pay: "sui", slippageBps: 100 }, NOW, true, null);
   const event = (lifecycle: string) => withLegacyPoolMetrics(new Map(), stats([[2, live({ lifecycle, progressBps: 10_000 })]]), true);
   assert.equal(buy(curve)?.route, "curve");
-  const ready = liveBoard(read, [], event("migration_ready")).graduating[0]!;
+  const ready = liveBoard(read, [], event("migration_ready"), NOW).graduating[0]!;
   assert.equal(buy(ready), null);
   assert.equal(rowPool(ready), curve.pool_key, "keep listening for the migration");
   const moved = event("migrated");
-  const waiting = liveBoard(read, [], moved).graduated[0]!;
+  const waiting = liveBoard(read, [], moved, NOW).graduated[0]!;
   assert.equal(rowPool(waiting), null, "never subscribe to the retired curve as the swap pool");
   assert.equal(buy(waiting), null);
   const confirmed = { ...curve, venue: "cetus", curve: null, lifecycle: "migrated", pool_key: `cetus:${ID(7)}` } as AppHomeCoin;
-  const joined = liveBoard({ ...read, graduated: [confirmed] }, [], moved);
+  const joined = liveBoard({ ...read, graduated: [confirmed] }, [], moved, NOW);
   assert.deepEqual(joined.graduated, [confirmed]);
   assert.equal(buy(joined.graduated[0]!)?.route, "swap");
 });
@@ -702,16 +749,16 @@ test("live board: migration-ready stays in Bonding and migration removes both co
   const pending = coin(2);
   const migrated = coin(4, { pool_key: "cetus:0x1", lifecycle: "migrated", curve: null });
   const read = { new: [coin(1), pending], graduating: [pending, coin(3, { progress_bps: 5_000 })], graduated: [migrated] };
-  const ready = liveBoard(read, [], stats([[2, live({ lifecycle: "migration_ready", progressBps: 10_000 })]]));
+  const ready = liveBoard(read, [], stats([[2, live({ lifecycle: "migration_ready", progressBps: 10_000 })]]), NOW);
   assert.deepEqual(ready.new.map((row) => row.symbol), ["C1"]);
   assert.deepEqual(ready.graduating.map((row) => row.symbol), ["C2", "C3"]);
-  const board = liveBoard(read, [], stats([[2, live({ lifecycle: "migrated", progressBps: 10_000 })]]));
+  const board = liveBoard(read, [], stats([[2, live({ lifecycle: "migrated", progressBps: 10_000 })]]), NOW);
   assert.deepEqual(board.new.map((row) => row.symbol), ["C1"]);
   assert.deepEqual(board.graduating.map((row) => row.symbol), ["C3"]);
   assert.deepEqual(board.graduated.map((row) => row.symbol), ["C2", "C4"]);
   assert.equal(board.graduated[0]?.lifecycle, "migrated");
   assert.equal(board.graduated[0]?.curve?.lifecycle, "migrated");
-  const joined = liveBoard({ ...read, graduated: [migrated, coin(2, { lifecycle: "migrated", curve: null })] }, [], new Map());
+  const joined = liveBoard({ ...read, graduated: [migrated, coin(2, { lifecycle: "migrated", curve: null })] }, [], new Map(), NOW);
   assert.deepEqual(joined.new.map((row) => row.symbol), ["C1"]);
   assert.deepEqual(joined.graduating.map((row) => row.symbol), ["C3"]);
   assert.deepEqual(joined.graduated.map((row) => row.symbol), ["C4", "C2"]);
@@ -730,14 +777,14 @@ test("live board: an older zero cannot remove a coin with newer positive progres
   const read = { new: [row], graduating: [row], graduated: [] };
   const old = stats([[1, live({ progressBps: 0, atMs: NOW - 1_000 })]]);
   const next = stats([[1, live({ progressBps: 0, atMs: NOW + 1_000 })]]);
-  assert.deepEqual(liveBoard(read, [], old).graduating, [row]);
-  assert.deepEqual(liveBoard(read, [], next).graduating, []);
+  assert.deepEqual(liveBoard(read, [], old, NOW).graduating, [row]);
+  assert.deepEqual(liveBoard(read, [], next, NOW).graduating, []);
 });
 
 test("live board: the launch order keeps the committed metadata and holder baseline when HTTP catches up", () => {
   const snapshot = { holders: 15, holders_at_start: 10, market_checkpoint: 50, as_of_ms: NOW, valid_until_ms: NOW + 1000 };
   const read = { new: [coin(1, { hot: true, holder_baseline_5m: snapshot }), coin(2, { hot: false })], graduating: [], graduated: [] };
-  const board = liveBoard(read, [coin(1), coin(2), coin(9)], new Map());
+  const board = liveBoard(read, [coin(1), coin(2), coin(9)], new Map(), NOW);
   assert.deepEqual(board.new.map((row) => [row.symbol, row.hot]), [["C1", true], ["C2", false], ["C9", undefined]]);
   assert.deepEqual(board.new[0]?.holder_baseline_5m, snapshot);
 });

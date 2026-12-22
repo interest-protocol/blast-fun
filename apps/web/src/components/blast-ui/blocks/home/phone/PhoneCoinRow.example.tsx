@@ -185,8 +185,8 @@ const examples: KitExample[] = [
         <StageSection>
           <RowsExample rows={[
             { coin: BOARD_NEW[0]!, lane: "new" },
-            { coin: { ...BOARD_NEW[1]!, key: "kelp", href: "#kelp", symbol: "KELP", name: "Kelp", progress: 18.4, priceUsd: null, marketCap: null, change: null, age: "2h", presale: { raised: "$1.8K", target: "$10K", backers: 23 } }, lane: "new", quickBuy: { amount: "10", coin: "SUI", enough: true, signs: false } },
-            { coin: { ...BOARD_NEW[2]!, key: "tide", href: "#tide", symbol: "TIDE", name: "Tidal", kind: "graduating", progress: 73.1, priceUsd: null, marketCap: null, change: null, verified: true, presale: { raised: "$29.2K", target: "$40K", backers: 388 } }, lane: "graduating", quickBuy: { amount: "10", coin: "SUI", enough: true, signs: false } },
+            { coin: { ...BOARD_NEW[1]!, key: "kelp", href: "#kelp", symbol: "KELP", name: "Kelp", progress: 18.4, priceUsd: null, marketCap: null, change: null, age: null, presale: { raised: "$1.8K", target: "$10K", backers: 23, clock: "6h left" } }, lane: "new", quickBuy: { amount: "10", coin: "SUI", enough: true, signs: false } },
+            { coin: { ...BOARD_NEW[2]!, key: "tide", href: "#tide", symbol: "TIDE", name: "Tidal", kind: "graduating", progress: 73.1, priceUsd: null, marketCap: null, change: null, verified: true, presale: { raised: "$29.2K", target: "$40K", backers: 388, clock: "11d left" } }, lane: "graduating", quickBuy: { amount: "10", coin: "SUI", enough: true, signs: false } },
           ]} />
         </StageSection>
       </PhoneStage>

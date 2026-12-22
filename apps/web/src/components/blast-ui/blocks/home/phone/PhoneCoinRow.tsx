@@ -170,7 +170,7 @@ function RichByline({ coin, firstBuy, held, pop, showAge }: Pick<LinkProps, "coi
 }>) {
   const progress = progressLead(!showAge || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy);
   return <CoinMeta board lead={coin.presale ? <PresaleLead>{progress}</PresaleLead> : progress}
-    pop={pop} activity={coin.activity} age={showAge ? coin.age : null} compact holderChange={coin.holderChange} holders={coin.presale?.backers ?? coin.holders}
+    pop={pop} activity={coin.activity} age={coin.presale?.clock ?? (showAge ? coin.age : null)} compact holderChange={coin.holderChange} backers={coin.presale?.backers} holders={coin.holders}
     onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held} trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />;
 }
 
@@ -215,7 +215,7 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
 function RowTile({ coin, form, verificationId }: Readonly<{ coin: PhoneCoin; form: Extract<TileRingForm, "line" | "rich">; verificationId?: string }>) {
   return (
     <span className={styles.tile} data-coin-tile="">
-      <TileRing form={form} progress={coin.progress} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
+      <TileRing form={form} progress={coin.progress} progressWord={coin.presale && "Raised"} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
       {verificationId ? (
         <span className={styles.verified} data-coin-check="">
           <VerifiedMark labelled={false} size="s" />
@@ -259,12 +259,12 @@ function Links({ links }: Readonly<{ links: PhoneCoin["links"] }>) {
 /** What the rich row says after the ticker and name: ", market cap $9.4K, up 1.8%, 2m old, on X, hot". */
 function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string; showAge: boolean }>) {
   const change = coin.change ? `${spokenChange(coin.change)} over ${coin.changePeriod ?? "24 hours"}` : null;
-  const tail = [...missingFigureWords(coin), showAge && coin.age ? `${coin.age} old` : null, spokenLinks(coin.links), coin.hot ? "hot" : null].filter(Boolean);
+  const tail = [...(coin.presale ? [] : missingFigureWords(coin)), showAge && coin.age ? `${coin.age} old` : null, spokenLinks(coin.links), coin.hot ? "hot" : null].filter(Boolean);
   return (
     <span className="vh" id={id}>
       {coin.marketCap ? <>, market cap <span>{coin.marketCap}</span></> : null}
       {change ? <>, <span>{change}</span></> : null}
-      {coin.presale ? <span>{`, ${saleRaiseWords(coin.presale, coin.progress).join(", ")}`}</span>
+      {coin.presale ? <span>{`, ${saleRaiseWords(coin.presale, coin.progress, !coin.presale.backers).join(", ")}`}</span>
         : !showAge && coin.progress !== null ? <span>{`, Bonding ${bondingPercent(coin.progress)}%`}</span> : null}
       {tail.length ? <span>{`, ${tail.join(", ")}`}</span> : null}
     </span>

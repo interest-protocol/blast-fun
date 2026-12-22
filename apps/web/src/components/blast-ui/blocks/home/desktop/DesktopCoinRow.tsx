@@ -142,7 +142,7 @@ function CoinRow({ holderId, pop, coin, before, tick, arrived, lane, firstBuy }:
       <TradeFlash pop={pop} />
       <PreviewLink coin={coin} lane={lane} pop={pop} holderId={holderId} />
       <span className={styles.tile} data-coin-tile="">
-        <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
+        <TileRing form="desktop" progress={graduated ? null : coin.progress} progressWord={coin.presale && "Raised"} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {coin.verified || coin.verifiedCommunity ? <span className={styles.verified} data-coin-check=""><VerifiedMark community={coin.verifiedCommunity} href={coin.href} size="s" tip /></span> : null}
       </span>
       <span className={clsx("k-row-main", styles.main)}>
@@ -152,7 +152,7 @@ function CoinRow({ holderId, pop, coin, before, tick, arrived, lane, firstBuy }:
           <RowLinks coin={coin} />
         </span>
         <CoinMeta board lead={coin.presale ? <PresaleLead>{progress}</PresaleLead> : progress}
-          pop={pop} activity={coin.activity} age={lane === "new" ? coin.age : null} holderChange={coin.holderChange} holders={coin.presale?.backers ?? coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
+          pop={pop} activity={coin.activity} age={coin.presale?.clock ?? (lane === "new" ? coin.age : null)} holderChange={coin.holderChange} backers={coin.presale?.backers} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
       </span>
       {!coin.presale && <RowSignals coin={coin} />}
       <RowFigures before={before} coin={coin} pop={pop} tick={tick} />

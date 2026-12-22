@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
+import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import type { SaleRaise } from "./sale-raise.ts";
 import styles from "./PresaleTag.module.css";
 
@@ -29,7 +30,7 @@ export function PresaleLead({ children }: Readonly<{ children?: ReactNode }>) {
 export function SaleRaiseFigures({ presale, className, id }: Readonly<{ presale: SaleRaise; className?: string; id?: string }>) {
   return (
     <span className={clsx("num lr-end", className)} id={id}>
-      <span aria-hidden="true" className="lr-mc">{presale.raised}</span>
+      <span aria-hidden="true" className="lr-mc"><LiveRollText text={presale.raised} /></span>
       <span aria-hidden="true" className={styles.of}>of {presale.target}</span>
     </span>
   );

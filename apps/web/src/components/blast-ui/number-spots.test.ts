@@ -59,14 +59,6 @@ const NUMBER_SPOTS: readonly Spot[] = [
     marks: [/<TweenNum format=\{wholeCount\} value=\{sale\.participants\} \/>/],
   },
   {
-    gate: "`.sr-back [data-ppl]`, presales list row: `paintRaise`, .7 s",
-    app: "PresalesList's row, backers",
-    file: "src/components/presale-pages/PresalesList.tsx",
-    kind: "count",
-    seconds: "default",
-    marks: [/<TweenNum format=\{wholeCount\} value=\{sale\.participants\} \/> \{sale\.participants === 1 \? "backer" : "backers"\}/],
-  },
-  {
     gate: "`.mraise [data-raised0]` and `[data-ppl]`, the sale dialog (`saleHead`): `paintRaise`, .7 s",
     app: "CommitDialog's SaleRaise, raised and backers",
     file: "src/components/social/commit/CommitDialog.tsx",

@@ -37,6 +37,7 @@ import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.t
 import tradeStyles from "../../../kit/QuickTrade.module.css";
 import { CreatorLaunches, CreatorLine } from "../CoinCreatorLine.tsx";
 import type { CoinStat } from "../coin-stats.ts";
+import { saleRaiseWords, type SaleRaise } from "../sale-raise.ts";
 
 /**
  * `trending` (the default): the 3 × 2 trader stats. `graduating`: the bonding curve's fill, then
@@ -76,6 +77,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   const sellAction = useCardSell(coin.name, quickSell, pinned);
   const before = useBefore(coin);
+  const age = coin.presale?.clock ?? coin.age;
   const paid = usePaidCoin(coin.key);
   const firstBuy: FirstBuyPress | undefined = quickBuy
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) }
@@ -93,7 +95,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
               {paid && <PaidMark />}
               {coin.verified || coin.verifiedCommunity ? <VerifiedMark community={coin.verifiedCommunity} href={coin.href} size="s" tip /> : null}
               {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
-              {coin.age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{coin.age}</span> : null}
+              {age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{age}</span> : null}
             </span>
             <span className={styles.tickerLine}>
               <span aria-hidden="true" className={clsx("mono", styles.symbol)}><Ticker bare symbol={coin.symbol} /></span>
@@ -102,12 +104,18 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
             </span>
           </span>
           <CardCreator coin={coin} />
-          <CapRow before={before} coin={coin} />
-          {variant === "graduating" ? <GraduatingFigures coin={coin} onFirstBuy={firstBuy} /> : <TrendingStats coin={coin} onFirstBuy={firstBuy} />}
+          {coin.presale ? <RaiseRow presale={coin.presale} /> : <CapRow before={before} coin={coin} />}
+          <CardStats coin={coin} variant={variant} onFirstBuy={firstBuy} />
         </span>
       </span>
     </li>
   );
+}
+
+function CardStats({ coin, variant, onFirstBuy }: Readonly<{ coin: DesktopCoin; variant: DesktopCoinCardVariant; onFirstBuy: FirstBuyPress | undefined }>) {
+  if (coin.presale) return <SaleStats coin={coin} presale={coin.presale} />;
+  if (variant === "graduating") return <GraduatingFigures coin={coin} onFirstBuy={onFirstBuy} />;
+  return <TrendingStats coin={coin} onFirstBuy={onFirstBuy} />;
 }
 
 /** The grid of cards (`gc-grid`): as many 240 px-or-wider columns as fit, two on a phone. */
@@ -124,6 +132,7 @@ export function cardLabel(coin: DesktopCoin): string {
   const parts = [coin.name, coin.symbol];
   // Every counted figure the card draws is spoken here, a zero included, so each cell can stay silent.
   if (coin.holders != null) parts.push(holdersLabel(coin.holders));
+  if (coin.presale) return [...parts, ...saleRaiseWords(coin.presale, coin.progress)].join(", ");
   if (coin.age) parts.push(`${coin.age} old`);
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
   if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
@@ -224,6 +233,16 @@ function CapRow({ coin, before }: Readonly<{ coin: DesktopCoin; before: Readonly
           <span>{shortPeriod(coin.changePeriod)}</span>
         </span>
       ) : <NoFigure className={styles.pill} explain note={missing.note} text={missing.text ?? DASH} />}
+    </span>
+  );
+}
+
+/** A presale has no market cap yet: what it raised at 20 px, its target in the pill beside it. */
+function RaiseRow({ presale }: Readonly<{ presale: SaleRaise }>) {
+  return (
+    <span aria-hidden="true" className={clsx("gc-mc num", styles.cap)}>
+      <b className={styles.capValue}><LiveRollText text={presale.raised} /></b>
+      <span className={styles.pill}>of {presale.target}</span>
     </span>
   );
 }
@@ -374,12 +393,22 @@ function GraduatingFigures({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; o
   );
 }
 
+/** A presale: its fill as the bar, then who backs it. Nothing trades yet, so it has no other figure. */
+function SaleStats({ coin, presale }: Readonly<{ coin: DesktopCoin; presale: SaleRaise }>) {
+  return (
+    <>
+      {coin.progress === null ? null : <BondingCurve progress={coin.progress} word="Presale" />}
+      <StatCells cells={[{ key: "backers", label: "Backers", value: figure(holdersText(presale.backers), false) }]} old={false} />
+    </>
+  );
+}
+
 /** "Bonding curve 42%" over a 6 px pink bar, gold from 90% as the graduation ring is. */
-function BondingCurve({ progress }: Readonly<{ progress: number }>) {
+function BondingCurve({ progress, word = "Bonding curve" }: Readonly<{ progress: number; word?: string }>) {
   const percent = bondingPercent(progress);
   return (
     <span aria-hidden="true" className={styles.bonding} data-gold={percent >= 90 || undefined}>
-      <span className={styles.bondingWord}>Bonding curve</span>
+      <span className={styles.bondingWord}>{word}</span>
       <progress className={styles.track} max={100} value={percent} />
       <span className={clsx("num", styles.bondingPercent)}>{percent}%</span>
     </span>

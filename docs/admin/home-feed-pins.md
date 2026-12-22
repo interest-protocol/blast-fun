@@ -6,9 +6,8 @@ then choose **Pin to top** or **Unpin**. Only pending sales and open sales whose
 end time has not passed are available to pin. Ended, funded, migrated and
 cancelled sales are omitted, including exact-ID lookups. The same eligibility
 check runs when saving a pin, so a sale that ends after the list loads cannot
-be newly pinned. Home and the Presales **Featured** carousel
-share this single selection; there is no separate list to maintain. The complete
-presales list and its sort choices keep their existing order.
+be newly pinned. There is no presales list page: a sale is a row on Home while
+it raises, in the same order as any other launch.
 
 The homepage **Presales** table lists eligible saved pins first, marked **Featured
 by Blast**, then other eligible fastest-filling and upcoming sales. Already-open
@@ -21,13 +20,6 @@ The **Today on Blast** carousel also uses these saved pins, newest pin first
 button only keeps that carousel visible while scrolling on the current device;
 it never selects or removes a presale. The carousel polls while visible, so
 changes may take about 30 seconds plus replica lag to reach an open page.
-
-The Presales **Featured** carousel resolves the same pins through the ordinary
-public presale summaries, newest pin first. Live and Upcoming show up to five
-eligible pins for the selected tab; expired or ended sales are omitted. Calendar,
-Ended, Watchlist and following views hide it. With no eligible pins it disappears
-without an automatic replacement. While the carousel is enabled, it refreshes
-every 30 seconds, plus public-cache and replica lag.
 
 Each pinned sale contributes its latest public feed post. Pins appear first,
 newest pin first; ordinary posts keep recency plus the configured active-why and

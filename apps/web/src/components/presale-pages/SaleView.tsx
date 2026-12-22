@@ -17,7 +17,7 @@ import { fundingCap } from "./catalog-model";
 import { CheckIcon, COIN_VERIFIED_LABEL, DotsIcon, PencilIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
-import { PRESALES_PATH } from "#web/components/blast-ui/nav.ts";
+import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
@@ -128,7 +128,7 @@ export type SaleCommit = Readonly<{ open: (presaleId: string) => void }>;
 export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
   if (listed) return <PageBack header />;
   return <div className={cx("backbar")} data-page-head="">
-    <PageBack parent={{ href: PRESALES_PATH, label: "Presales" }} />
+    <PageBack parent={{ href: HOME_PATH, label: "Home" }} />
   </div>;
 }
 

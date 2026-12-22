@@ -82,8 +82,6 @@ test("presale pages still render through the stub slots when every feature is un
   const signInCard = ReactDOMServer.renderToStaticMarkup(React.createElement(SignInCard, { returnTo: "/crew/kai" }));
   assert.match(signInCard, /Sign-in is not available right now\./);
   const pages = [
-    // Social UI-09: an async server component (it reads `searchParams` while the feed is on).
-    ["../../../app/(app)/presale/(sales)/page.tsx", '<header class="phead" data-page-head=""><div><h1>Presales</h1></div></header>', { searchParams: Promise.resolve({}) }],
     [
       "../../../app/(app)/sign-in/page.tsx",
       // Social UI-08: the sign-in sheet's card, as `SignInCard` renders it without a Privy session.

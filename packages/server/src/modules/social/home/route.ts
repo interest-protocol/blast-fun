@@ -43,8 +43,8 @@ import { APP_HOME_COLUMNS, APP_HOME_ROUTE, type AppHome } from "@blast/core/modu
 import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/feed.ts";
 import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
 import { appHomeFilterParams, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
-import { APP_GRADUATING_BASE, homeDiscoverBaseKey, parseHolderLimit, parseHomeCoinsWindow, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, type HomeBaseStage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
+import { appHomeBaseReads, readAppHome } from "@blast/server/modules/social/home/app-home.ts";
+import { homeDiscoverBaseKey, parseHolderLimit, parseHomeCoinsWindow, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, type HomeBaseStage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { parseDiscussionQuery, readHomeDiscussion } from "@blast/server/modules/social/home/discussion.ts";
 import { readHomeFollowing } from "@blast/server/modules/social/home/following.ts";
 import { readFollowingRequest } from "@blast/server/modules/social/home/following-request.ts";
@@ -187,17 +187,18 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     };
     const load: ReadLoad<AppHome> = async (readAt) => {
       const db = database();
+      const reads = appHomeBaseReads(ctxRead, filters);
       const [fresh, graduating, all] = await Promise.all([
-        discoverBase(db, window, filters.new ? "app_new_filtered" : "app_new", ctxRead, readAt),
-        discoverBase(db, window, filters.graduating ? "app_graduating_filtered" : APP_GRADUATING_BASE, ctxRead, readAt),
-        discoverBase(db, window, "all", ctxRead, readAt),
+        discoverBase(db, window, ...reads.new, readAt),
+        discoverBase(db, window, ...reads.graduating, readAt),
+        discoverBase(db, window, ...reads.all, readAt),
       ]);
       return readAppHome({ replica: db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating, all }, filters);
     };
     const filterKey = appHomeFilterParams(filters).toString();
     const key = JSON.stringify([window, hiddenKinds, ...(includeLiveMetrics ? [HOME_LIVE_METRICS_PARAM] : []),
       ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : []), ...(filterKey ? [filterKey] : [])]);
-    return [key, sharedLoad(dependencies.shared, `app.home:v3:${key}`, load, now)];
+    return [key, sharedLoad(dependencies.shared, `app.home:v4:${key}`, load, now)];
   };
   return Object.freeze({
     DISCOVER: kit.route({ name: SOCIAL_HOME_ROUTE, ...publicRead }, async (ctx) => {

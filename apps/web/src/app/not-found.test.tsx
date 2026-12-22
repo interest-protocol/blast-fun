@@ -64,9 +64,9 @@ test("only a shell or a whole page draws the main landmark", () => {
 
 test("with the app shell off, a page inside the app layout has one header and one main landmark", async () => {
   const social = process.env.BLAST_SOCIAL_ENABLED;
-  const [{ default: AppLayout }, { default: Missing }, { default: Tools }, { default: Settings }, { default: Presales }, { default: SignIn }, { default: PageError }, { default: ToolError }] = await Promise.all([
+  const [{ default: AppLayout }, { default: Missing }, { default: Tools }, { default: Settings }, { default: SignIn }, { default: PageError }, { default: ToolError }] = await Promise.all([
     import("./(app)/layout.tsx"), import("./(app)/not-found.tsx"), import("./presale/(tools)/not-found.tsx"),
-    import("./(app)/settings/page.tsx"), import("./(app)/presale/(sales)/page.tsx"), import("./(app)/sign-in/page.tsx"),
+    import("./(app)/settings/page.tsx"), import("./(app)/sign-in/page.tsx"),
     import("./(app)/error.tsx"), import("./presale/(tools)/error.tsx"),
   ]);
   const params = { searchParams: Promise.resolve({}) };
@@ -74,7 +74,7 @@ test("with the app shell off, a page inside the app layout has one header and on
   try {
     process.env.BLAST_SOCIAL_ENABLED = "false";
     const pages = {
-      Missing: await Missing(), Tools: await Tools(), Settings: await Settings(), Presales: await Presales(params), SignIn: await SignIn(params),
+      Missing: await Missing(), Tools: await Tools(), Settings: await Settings(), SignIn: await SignIn(params),
       PageError: <PageError {...failure} />, ToolError: <ToolError {...failure} />, "a page with no landmark of its own": <p>Vesting</p>,
     };
     for (const [name, page] of Object.entries(pages)) {

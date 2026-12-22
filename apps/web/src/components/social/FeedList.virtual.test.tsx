@@ -171,7 +171,7 @@ test("empty and failed reads: no list at all, the next action, and a retry that 
     assert.equal(virtual(empty.container), null);
     assert.equal(empty.container.querySelector("ol"), null);
     assert.match(empty.container.textContent, /No theses yet/);
-    assert.equal(empty.container.querySelector('a[href="/presale"]')?.textContent, "Browse presales");
+    assert.equal(empty.container.querySelector('a[href="/"]')?.textContent, "Browse launches");
   } finally {
     await empty.unmount();
   }

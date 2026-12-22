@@ -84,8 +84,8 @@ test("R3-76-AC-2: the page before is named as the gate's routeTitle does; one it
 });
 
 test("Back preserves the source query and hash, skipping only in-page history", () => {
-  history(["/presale?sort=new#rows", "/coin/x", "/coin/x?interval=6h", "/coin/x?interval=1d"]);
-  assert.deepEqual(previousPage(null), { label: "Presales", href: "/presale?sort=new#rows", steps: 3 });
+  history(["/leaderboard?sort=new#rows", "/coin/x", "/coin/x?interval=6h", "/coin/x?interval=1d"]);
+  assert.deepEqual(previousPage(null), { label: "Leaderboard", href: "/leaderboard?sort=new#rows", steps: 3 });
   for (const [path, label] of [
     ["/", "Home"], ["/feed", "Home"], ["/presale/0xabc", "Presale"], ["/notifications", "Notifications"],
     ["/invites", "Invites"], ["/@kai", "@kai"], ["/@kai/followers", "Followers"], ["/coin/y", "Coin"],
@@ -102,11 +102,11 @@ test("Back preserves the source query and hash, skipping only in-page history", 
 
 test("a copied origin in a later Create step uses the explicit link without Navigation API", () => {
   Reflect.deleteProperty(window, "navigation");
-  const source = ORIGIN + "/presale?sort=new#rows";
+  const source = ORIGIN + "/leaderboard?sort=new#rows";
   window.history.replaceState({}, "", source);
   const state = { blastOrigin: source, blastOriginLength: window.history.length };
   window.history.pushState(state, "", "/create");
   assert.equal(previousPage(source)?.steps, 1);
   window.history.pushState(state, "", "/create#raise");
-  assert.deepEqual(previousPage(source), { label: "Presales", href: "/presale?sort=new#rows", steps: 0 });
+  assert.deepEqual(previousPage(source), { label: "Leaderboard", href: "/leaderboard?sort=new#rows", steps: 0 });
 });

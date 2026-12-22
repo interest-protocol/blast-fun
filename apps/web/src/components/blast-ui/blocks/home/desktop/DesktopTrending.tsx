@@ -230,7 +230,8 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
       <span className="tr-c0 num" role="cell">{rank}</span>
       <TrendingCoinCell boosted={paid} row={row} onQuickBuy={onQuickBuy} />
       <SparkCell row={row} />
-      <Figure className="tr-cap" notable={notable?.marketCap} note={row.detailsPending ? "Market cap unavailable" : "No market cap until this coin has a price"} pending={row.detailsPending} text={coin.marketCap}>
+      <Figure className="tr-cap" notable={notable?.marketCap} note={row.detailsPending ? "Market cap unavailable" : "No market cap until this coin has a price"} pending={row.detailsPending}
+        say={coin.presale ? `${coin.presale.raised} raised of ${coin.presale.target}` : undefined} text={coin.presale?.raised ?? coin.marketCap}>
         <span className={styles.stage}>{launchStage(coin, row.blast)}</span>
       </Figure>
       <ChangeCell change={row.c1} className="tr-n" pending={pending} notable={notable?.change} window={timeframe} other={row.c2?.note ? undefined : row.c2?.say} />

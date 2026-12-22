@@ -47,9 +47,10 @@ export function PresaleRow({ presale, lane, sub, why, spark, value, action }: Re
   </div>;
 }
 
-export function EmptyPresales({ title, create = false }: Readonly<{ title: string; create?: boolean }>) {
+/** Presales are rows on Home, so that is where an empty list sends the reader; an empty Created list has nowhere to send them. */
+export function EmptyPresales({ title, browse = true }: Readonly<{ title: string; browse?: boolean }>) {
   return <EmptyState icon={<HelmetMark />} title={title}
-    action={<KitButtonLink href={create ? "/create" : "/presale"} size="sm">{create ? "Create a presale" : "Browse presales"}</KitButtonLink>} />;
+    action={browse ? <KitButtonLink href="/" size="sm">Browse launches</KitButtonLink> : undefined} />;
 }
 
 export function CallsList({ calls, hidden, onRetry, spark }: Readonly<{ hidden: boolean; calls: Loadable<Pick<SocialProfileCalls, "calls">>; spark?: (presaleId: string, up: boolean) => ReactNode; onRetry?: () => void }>) {
@@ -88,7 +89,7 @@ export function CreatedPresalesList({ presales, onRetry }: Readonly<{ presales: 
       </EmptyState>
     );
   }
-  if (!presales.value.length) return <EmptyPresales title="No created presales yet" create />;
+  if (!presales.value.length) return <EmptyPresales title="No created presales yet" browse={false} />;
   return <>
     <PresaleHeader detail="Status" />
     {presales.value.map(presale => <PresaleRow key={presale.presale_id} presale={presale}

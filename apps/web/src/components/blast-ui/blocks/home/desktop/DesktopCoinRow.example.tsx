@@ -81,10 +81,10 @@ export const WORST_GRADUATED: readonly DesktopCoin[] = WORST_COINS.map((coin, n)
 
 /** Two presales raising now, as the lanes draw them: no price yet, so the raise sits where the market cap does. */
 export const PRESALE_NEW: DesktopCoin = worst("p-kelp", "KELP", "Kelp", {
-  progress: 18.4, age: "2h", links: { x: "#x" }, presale: { raised: "$1.8K", target: "$10K", backers: 23 },
+  progress: 18.4, age: null, links: { x: "#x" }, presale: { raised: "$1.8K", target: "$10K", backers: 23, clock: "6h left" },
 });
 export const PRESALE_BONDING: DesktopCoin = worst("p-tide", "TIDE", "Tidal", {
-  kind: "graduating", progress: 73.1, links: { x: "#x", web: "#web" }, verified: true, presale: { raised: "$29.2K", target: "$40K", backers: 388 },
+  kind: "graduating", progress: 73.1, links: { x: "#x", web: "#web" }, verified: true, presale: { raised: "$29.2K", target: "$40K", backers: 388, clock: "11d left" },
 });
 
 const examples: KitExample[] = [

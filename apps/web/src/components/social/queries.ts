@@ -3,7 +3,6 @@ import { pollInterval } from "#web/lib/query/polling.ts";
 import {
   presaleDetailBodySchema,
   socialPresaleListPageSchema,
-  socialPresaleRowsSchema,
   socialPresaleViewerResponseSchema,
 } from "@blast/core/web/contracts/presale-schemas.ts";
 import type { ErrorDiagnostic } from "#web/lib/errors.ts";
@@ -16,10 +15,8 @@ import {
   PRESALE_COMMIT_FIELDS_HEADER,
   PRESALE_LIST_SORTS,
   SOCIAL_PRESALE_VIEWER_PATH,
-  featuredPresalesAsOf,
   socialPresaleListPath,
   socialPresalePath,
-  type FeaturedPresalesRead,
   type PresaleListStatus,
   type SocialPresaleListPage,
   type SocialPresaleViewerRequest,
@@ -35,12 +32,12 @@ import { fetchPortfolio, fetchPortfolioCoins, fetchPortfolioPosition } from "./p
 import { fetchMePresales, fetchMutuals, fetchProfileCalls, fetchProfileEdit, fetchPublicPortfolio } from "./profile/profile-client";
 import { fetchPnl, fetchPortfolioPnl, fetchPublicPnl, fetchWalletPnl } from "./profile/pnl-client";
 import { fetchRewardsPage } from "./rewards/rewards-client";
-import { publicJson, publicJsonResponse } from "./public-json.ts";
+import { publicJson } from "./public-json.ts";
 import { callSocialApi, type SocialResponseBody } from "./social-api.ts";
 import { fetchSettings } from "./settings/settings-client";
 import type { AccessTokenSource } from "./social-fetch";
 import { fetchWatchlistKeys, fetchWatchlistPage } from "./watchlist/watchlist-client";
-import { readVisiblePage, withoutTestPresalePage, withoutTestPresales } from "#web/lib/test-launches.ts";
+import { readVisiblePage, withoutTestPresalePage } from "#web/lib/test-launches.ts";
 
 /**
  * Every social server read as a TanStack Query option set (OA-38): the key
@@ -75,21 +72,6 @@ export function presaleListQuery(query: Readonly<{ status: PresaleListStatus; so
       return readVisiblePage(full.cursor, read, withoutTestPresalePage, (page) => page.presales.length, (page) => page.next_cursor);
     },
     staleTime: PUBLIC_STALE_MS,
-  });
-}
-
-/** Home's admin pins; polling also catches changes without chain activity. */
-export function featuredPresalesQuery() {
-  return queryOptions({
-    queryKey: queryKeys.presales.list("/api/social/presales/featured"),
-    queryFn: async (): Promise<FeaturedPresalesRead> => {
-      const { data, headers } = await publicJsonResponse("/api/social/presales/featured", "Featured presales", socialPresaleRowsSchema, {
-        networkError: () => new QueryTransientError("Featured presales did not answer."),
-      });
-      return { presales: withoutTestPresales(data.presales), asOfMs: featuredPresalesAsOf(headers) };
-    },
-    staleTime: PUBLIC_STALE_MS,
-    refetchInterval: (query) => pollInterval(30_000, query),
   });
 }
 

@@ -9,8 +9,6 @@ import test from "node:test";
  * set at runtime, not in a stylesheet.
  */
 const RUNTIME = new Map([
-  ["--active-tab-left", "Base UI's Tabs.Indicator"],
-  ["--active-tab-width", "Base UI's Tabs.Indicator"],
   ["--available-height", "Base UI's positioner"],
   ["--collapsible-panel-height", "Base UI's Collapsible panel"],
   ["--transform-origin", "Base UI's popups"],

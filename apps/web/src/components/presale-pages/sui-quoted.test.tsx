@@ -6,15 +6,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { SocialViewerProvider } from "#web/components/social/SignInGate.tsx";
 
-import { FIXTURE_NOW, FIXTURE_SUI_PRICE, fixtureDetail, fixtureList, fixtureMine, fixtureViewerEntry } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
-import { PresalesList } from "./PresalesList";
-import { raisedText, targetText } from "@blast/core/modules/presale/presentation.ts";
+import { FIXTURE_NOW, FIXTURE_SUI_PRICE, fixtureDetail, fixtureMine, fixtureViewerEntry } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { raiseGeometry, raiseLabels, saleChartMarks } from "./raise-geometry";
 import { SideBox } from "./SaleAside";
 import { SaleView } from "./SaleView";
 
 /**
- * R3-40 on the presales list, the sale page and its side box, over the dev
+ * R3-40 on the sale page and its side box, over the dev
  * fixture's SUI-quoted sale (Driftwood: 99,970 of 100,000 SUI, 25 SUI
  * minimum, 5,000 SUI per wallet, Kai in with 125 SUI, SUI at $3.42). The
  * gate decides the unit of each figure: the sale's own figures — raise,
@@ -34,20 +32,6 @@ const signedIn = (node: React.ReactNode) => {
   queries.setQueryData([...queryKeys.me.presaleViewerAll, "mine"], fixtureMine({sui: true}));
   return withQueryClient(queries, <SocialViewerProvider callsign="kaimoreno" signedIn>{node}</SocialViewerProvider>);
 };
-
-test("R3-40-AC-1/4: the catalog reads exact committed and target amounts in each sale's quote coin", () => {
-  const drift = fixtureList("live", "ending", { sui: true }).presales.find((sale) => sale.symbol === "DRFT")!;
-  assert.equal(raisedText(drift), "99.9K SUI");
-  assert.equal(targetText(drift), "100K SUI");
-  const words = text(renderToStaticMarkup(signedIn(
-    <PresalesList initial={fixtureList("live", "ending", { sui: true })} layout="list" nowMs={FIXTURE_NOW} sort="ending" status="live" view="list" />,
-  )));
-  assert.match(words, /Driftwood Known deployer DRFT .*?99\.97% 99,970 SUI raised of a 100,000 SUI target, 99\.97 percent funded\. 99,970 of 100,000 SUI 640 backers/);
-  // The USDC sale beside it names USDC: no row mixes units.
-  assert.match(words, /Meridian Known deployer MRDN .*?73\.68% 184,221 USDC raised of a 250,000 USDC target, 73\.68 percent funded\. 184,221 of 250,000 USDC 1,012 backers/);
-  // The gate's own lists (no `sui` option) are untouched.
-  assert.ok(!fixtureList("live", "ending").presales.some((sale) => sale.symbol === "DRFT"));
-});
 
 /**
  * Luca's place in the backers table. The fixture's generated crowd around the named backers is the gate's

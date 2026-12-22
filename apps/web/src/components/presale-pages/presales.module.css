@@ -1,5 +1,5 @@
 /*
- * The presales list and sale page (canonical UI §9, §10), ported from the
+ * The sale page (canonical UI §10), ported from the
  * live design's effective CSS in source order. Every rule is scoped under the
  * Blast UI root, which also lifts it over the shared primitives in
  * blast-ui.css where the design overrides them. Components emit both the
@@ -38,88 +38,8 @@
 :global([data-blast-ui]) .side-h b { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.02em; }
 :global([data-blast-ui]) .side-pos { font-size: 0.8125rem; color: var(--muted); text-align: center; }
 :global([data-blast-ui]) .side-pos b { color: var(--ink); }
-:global([data-blast-ui]) .mini-pile { display: flex; padding-left: 0.375rem; flex: 0 0 auto; }
-:global([data-blast-ui]) .mini-pile :global([data-person-avatar]) { margin-left: -0.375rem; box-shadow: 0 0 0 0.125rem var(--card); }
 :global([data-blast-ui]) .overlays, :global([data-blast-ui]) .bfilters { display: flex; gap: 0.375rem; flex-wrap: wrap; }
-:global([data-blast-ui]) .rows2 { container-type: inline-size; display: flex; flex-direction: column; gap: 0.5rem; }
-:global([data-blast-ui]) .tile-cover img { object-fit: cover; object-position: center; }
-:global([data-blast-ui]) .tile-identity .sr-name > span { overflow-wrap: anywhere; }
-:global([data-blast-ui]) .tile-when b { font-weight: 400; color: inherit; }
-:global([data-blast-ui]) .catalog-amount { min-width: 0; display: inline-flex; align-items: baseline; gap: 0.375rem; text-align: left; }
-:global([data-blast-ui]) .catalog-amount > :first-child { flex: none; align-self: flex-start; margin-top: 0.1875rem; }
-:global([data-blast-ui]) .funding-values { min-width: 0; overflow-wrap: anywhere; }
-:global([data-blast-ui]) .presale-tile:active:not(:focus-visible) { transform: scale(.985); transition-duration: 100ms; }
-:global([data-presale-browse]) .srow2 { border-radius: var(--rd-l); border: 0; box-shadow: none; min-height: 4rem; display: grid; grid-template-columns: 2.5rem minmax(0px, 1.5fr) minmax(0px, 1.1fr) minmax(0px, 1.2fr) minmax(8.5rem, .9fr); align-items: center; column-gap: 0.8125rem; row-gap: .375rem; padding: .75rem 0.9375rem; transition: background-color var(--t1) ease; }
-@media (hover: hover) and (pointer: fine) { :global([data-presale-browse]) .srow2:hover { background: var(--raised); } }
-:global([data-blast-ui]) .sr-name { min-width: 0px; display: flex; flex-direction: column; line-height: 1.3; }
-:global([data-blast-ui]) .sr-name b { overflow-wrap: anywhere; font-size: 0.9375rem; font-weight: 600; }
-:global([data-blast-ui]) .sr-name > span { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; font-size: 0.75rem; color: var(--muted); }
-:global([data-blast-ui]) .sr-when { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-:global([data-blast-ui]) .sr-when b { color: var(--ink); font-weight: 600; }
-:global([data-blast-ui]) .sr-fill { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; font-weight: 600; }
-:global([data-blast-ui]) .sr-fill :global([data-progress-bar]) { flex: 1 1 0%; }
-:global([data-blast-ui]) .sr-back { font-size: 0.8125rem; color: var(--muted); text-align: right; }
-:global([data-blast-ui]) .srow2 .sr-name b, :global([data-blast-ui]) .sr-symbol, :global([data-blast-ui]) .sr-social-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:global([data-blast-ui]) .srow2 .sr-name b { font-size: .9375rem; }
-:global([data-blast-ui]) .srow2 .sr-name > span { font-size: .75rem; }
-:global([data-blast-ui]) .srow2 .sr-when { font-size: .8125rem; }
-:global([data-blast-ui]) .srow2 .sr-fill { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1875rem .5rem; font-size: .8125rem; }
-:global([data-blast-ui]) .sr-oversubscribed { grid-column: 1 / -1; font-size: .6875rem; line-height: 1.3; font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
-:global([data-blast-ui]) .srow2 .sr-back { min-width: 0; }
-:global([data-blast-ui]) .srow2 .sr-back b { font-size: .875rem; overflow-wrap: anywhere; }
-:global([data-blast-ui]) .srow2 .sr-back > span { font-size: .75rem; }
-:global([data-blast-ui]) .srow2 .sr-back .catalog-amount { align-self: stretch; }
-:global([data-blast-ui]) .srow2 .sr-social { grid-column: 2; min-width: 0; font-size: .75rem; line-height: 1.5; }
 :global([data-blast-ui]) .muted { color: var(--muted); font-weight: 400; }
-:global([data-blast-ui]) .backed-presales { display: grid; gap: 1.5rem; }
-:global([data-blast-ui]) .backed-presales h2 { margin: .5rem 0 .375rem; font-size: 1.375rem; font-weight: 600; letter-spacing: -.02em; }
-:global([data-blast-ui]) .backed-presales header p { margin: 0; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
-:global([data-blast-ui]) .backed-positions { padding: 0; display: grid; gap: 1rem; }
-:global([data-blast-ui]) .backed-position { padding: 1.25rem; background: var(--card); border: 0; border-radius: var(--r-sm); }
-:global([data-blast-ui]) .backed-position > a { min-height: max(44px, 2.75rem); overflow-wrap: anywhere; }
-@media (max-width: 480px) {
-  :global([data-blast-ui]) .backed-position { gap: .375rem .625rem; padding: .75rem; }
-  :global([data-blast-ui]) .backed-position > ol { display: block; }
-  :global([data-blast-ui]) .backed-position > ol > li[aria-current="step"] { display: block; padding: 0; text-align: start; }
-  :global([data-blast-ui]) .backed-position > ol > li:not([aria-current="step"]),
-  :global([data-blast-ui]) .backed-position > ol > li::before,
-  :global([data-blast-ui]) .backed-position > ol > li > span:not(:last-child) { display: none; }
-}
-/* One date rail and one restrained surface per UTC day. */
-:global([data-blast-ui]) .calendar { container-type: inline-size; }
-:global([data-blast-ui]) .cal-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem; margin: .5rem 0 2rem; }
-:global([data-blast-ui]) .cal-controls h2 { margin: 0 0 .375rem; font-size: 1.5rem; line-height: 1.2; font-weight: 600; letter-spacing: -.02em; }
-:global([data-blast-ui]) .cal-controls > div > span, :global([data-blast-ui]) .cal-note { font-size: .75rem; color: var(--muted); }
-:global([data-blast-ui]) .cal-ranges button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: max(44px, 2.75rem); min-width: max(44px, 2.75rem); }
-:global([data-blast-ui]) .cal-day { display: grid; grid-template-columns: 8rem minmax(0, 1fr); align-items: start; gap: 1.5rem; margin: 0 0 1.5rem; min-width: 0; }
-:global([data-blast-ui]) .cal-day h3 { display: flex; flex-direction: column; align-items: start; gap: .375rem; margin: 0; padding-top: .25rem; font-size: .75rem; font-weight: 400; line-height: 1.5; color: var(--muted); }
-:global([data-blast-ui]) .cal-date-number { color: var(--ink-2); font-size: 1.25rem; font-weight: 500; line-height: 1; letter-spacing: -.025em; }
-:global([data-blast-ui]) .cal-day h3 strong { padding: 1px 0.4375rem; border-radius: 0.25rem; background: var(--pink-soft); color: var(--pink-text); font-size: .6875rem; font-weight: 650; }
-:global([data-blast-ui]) .cal-day[aria-label="Today"] .cal-date-number { color: var(--pink-text); }
-:global([data-blast-ui]) .cal-day:not(:has(.cal-events)) { display: block; }
-:global([data-blast-ui]) .cal-day:not(:has(.cal-events)) h3 { flex-direction: row; align-items: center; gap: .75rem; }
-:global([data-blast-ui]) .cal-events { min-width: 0; border-radius: var(--rd-l); background: var(--card); }
-:global([data-blast-ui]) .cal-item { display: grid; grid-template-columns: 3rem minmax(6.25rem, 1.5fr) minmax(6.25rem, 1fr) minmax(6.25rem, 1fr) auto; align-items: center; gap: 1.25rem; min-height: 6rem; padding: 1.25rem; color: var(--ink); text-decoration: none; border-radius: inherit; }
-:global([data-blast-ui]) .cal-item + .cal-item { border-top-left-radius: 0; border-top-right-radius: 0; }
-:global([data-blast-ui]) .cal-item:not(:last-child) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-:global([data-blast-ui]) .cal-time { width: auto; color: var(--ink-2); font-size: .875rem; font-weight: 550; line-height: 1.4; }
-:global([data-blast-ui]) .cal-identity { display: flex; align-items: center; gap: .75rem; min-width: 0; }
-:global([data-blast-ui]) .cal-t, :global([data-blast-ui]) .cal-event, :global([data-blast-ui]) .cal-target { display: flex; flex-direction: column; gap: .25rem; min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
-:global([data-blast-ui]) .cal-t b { font-size: .9375rem; font-weight: 600; letter-spacing: 0; }
-:global([data-blast-ui]) .cal-t > span, :global([data-blast-ui]) .cal-event > span, :global([data-blast-ui]) .cal-target > span { font-size: .75rem; color: var(--muted); }
-:global([data-blast-ui]) .cal-event b { align-self: start; padding: 0.1875rem 0.5rem; border-radius: var(--r-inner); background: var(--chip); font-size: .75rem; font-weight: 500; }
-:global([data-blast-ui]) .cal-item[data-kind="opening"]:not([data-past]) .cal-event b { background: var(--pink-soft); color: var(--pink-text); }
-:global([data-blast-ui]) .cal-target b { font-size: .875rem; font-weight: 550; }
-:global([data-blast-ui]) .cal-action { width: 1rem; height: 1rem; justify-self: end; color: var(--muted); }
-:global([data-blast-ui]) .cal-item:active { background: var(--track); }
-:global([data-blast-ui]) .cal-item:focus-visible { outline: 0.125rem solid var(--ink); outline-offset: 0.1875rem; }
-@media (hover: hover) and (pointer: fine) {
-  :global([data-blast-ui]) .cal-item:not(:active):hover { background: var(--raised); }
-}
-
-@media (prefers-contrast: more) {
-  :global([data-blast-ui]) .cal-events { outline: 1px solid var(--ink); }
-}
 
 /* Creator actions share the solid footer surface. */
 :global([data-blast-ui]) .sale-status { display: inline-flex; flex: none; align-items: center; gap: 0.375rem; white-space: nowrap; font-size: .8125rem; line-height: 1.5; color: var(--ink-2); }
@@ -178,13 +98,6 @@
 @media (max-width: 1219px) { :global([data-blast-ui]) .m-commitbar .t b { font-size: 0.9375rem; font-weight: 700; } }
 @media (max-width: 1219px) { :global([data-blast-ui]) .m-commitbar .t span { font-size: 0.75rem; color: var(--muted); } }
 @media (max-width: 760px) { :global([data-blast-ui]) .mtiles { grid-template-columns: 1fr 1fr; } :global([data-blast-ui]) .mtiles b { font-size: 1rem; } }
-@container (max-width: 680px) {
-  :global([data-presale-browse]) .srow2 { grid-template-columns: 2.5rem repeat(2, minmax(0, 1fr)); min-height: 6.75rem; }
-  :global([data-presale-browse]) .srow2 .sr-fill { grid-column: 2; grid-row: 2; min-height: 2.125rem; align-content: center; }
-  :global([data-blast-ui]) .srow2 .sr-back { grid-column: 3; grid-row: 2; }
-  :global([data-blast-ui]) .srow2 .sr-back b { white-space: normal; overflow-wrap: anywhere; }
-  :global([data-blast-ui]) .srow2 .sr-social { grid-column: 2 / -1; }
-}
 @media (max-width: 760px) {
   :global([data-blast-ui]) .m-commitbar { bottom: calc(var(--shell-phone-nav-height, 5.25rem) + .375rem); transition: transform var(--t3) var(--ease-drawer); }
   /* While the tab bar slides away, Sell / Buy follows it down to the bottom edge. */
@@ -208,19 +121,12 @@
 :global([data-blast-ui]) .bk .ftag { font-weight: 600; }
 :global([data-blast-ui]) .wav { flex: 0 0 auto; border-radius: 62.4375rem; background: linear-gradient(140deg, hsl(var(--h) 70% 66%), hsl(calc(var(--h) + 52) 64% 50%)); }
 :global([data-blast-ui]) .tbl-note { margin: 0.625rem 0px 0px; font-size: 0.75rem; color: var(--muted); }
-:global([data-blast-ui]) .sr-when small { display: block; font-size: 0.75rem; color: var(--muted); }
 :global([data-blast-ui]) .friends .side-h b { font-size: 0.9375rem; letter-spacing: -0.01em; }
 :global([data-blast-ui]) .cd-big { font: 700 2.125rem/1.1 var(--display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-:global([data-blast-ui]) .cal-time { font-family: var(--font); font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .side-note { margin: -0.375rem 0px 0px; }
 :global([data-blast-ui]) .side-note b { font-weight: 700; }
 :global([data-blast-ui]) .side-note b:global(.up) { color: var(--up); }
 :global([data-blast-ui]) .side-note b:global(.down) { color: var(--down); }
-:global([data-blast-ui]) .sr-when b:global(.up) { color: var(--up); }
-:global([data-blast-ui]) .sr-when b:global(.down) { color: var(--down); }
-:global([data-blast-ui]) .sr-back { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; }
-:global([data-blast-ui]) .sr-back b { font-size: 0.875rem; font-weight: 600; color: var(--ink); }
-:global([data-blast-ui]) .sr-back > span { font-size: 0.75rem; color: var(--muted); }
 :global([data-blast-ui]) .ovl { flex: 0 0 auto; height: 2rem; padding: 0px 0.75rem; border-radius: var(--r-button); display: inline-flex; align-items: center; gap: 0.3125rem; font-size: 0.8125rem; font-weight: 500; color: var(--muted); box-shadow: inset 0 0 0 1px var(--hair-2); transition: background var(--t2) var(--ease-std), color var(--t2) var(--ease-std), box-shadow var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
 :global([data-blast-ui]) .ovl svg { display: none; width: 0.875rem; height: 0.875rem; margin-left: -0.1875rem; }
 :global([data-blast-ui]) .ovl.on { background: var(--chip); color: var(--ink); font-weight: 600; box-shadow: none; padding-left: 0.625rem; }
@@ -238,7 +144,6 @@
 :global([data-blast-ui]) .fr-top .fr-amt b:global(.down) { color: var(--down); }
 :global([data-blast-ui]) .m-commitbar .t b span { font-size: inherit; color: inherit; }
 @media (max-width: 760px) { :global([data-blast-ui]) .overlays::-webkit-scrollbar { display: none; } }
-@media (max-width: 360px) { :global([data-blast-ui]) .list-view button { padding-inline: 0.625rem; font-size: 0.75rem; } }
 @media (max-width: 760px) { :global([data-blast-ui]) .sec-title:has(> .overlays) { flex-wrap: wrap; row-gap: 0.625rem; } }
 @media (max-width: 760px) { :global([data-blast-ui]) .sec-title > .overlays { flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -1.3125rem; padding-inline: 1.3125rem; } }
 @media (max-width: 1219px) {
@@ -251,7 +156,6 @@
 
 /* `.seg.sm` (the design's small segmented control) and the tab body's spacing. */
 :global([data-blast-ui] .seg).sm button { height: 1.75rem; padding: 0 0.75rem; font-size: 0.75rem; }
-
 
 /* OA-13 additions in the design's language: paging, loading placeholders, errors and the disabled commit state. */
 :global([data-blast-ui]) .side-note-muted { margin: 0; font-size: 0.8125rem; color: var(--muted); text-align: center; }
@@ -271,55 +175,17 @@
 :global([data-blast-ui]) .bk-more { margin-top: 0.625rem; }
 
 /* ---------- OA-31 press response (design/blast-feel-preview-oa31.html, sha256 04625a00…c0670d32) ---------- */
-/* Pills and chips shrink a touch; a sale's card row a little less; rows that sit flush take `--hair`; text links dip.
-   Rows that are `div`s (a pending sale's, a backer without a profile) never press. */
+/* Pills and chips shrink a touch; rows that sit flush take `--hair`; text links dip.
+   A row that is a `div` (a backer without a profile) never presses. */
 :global([data-blast-ui]) :is(.backbar a, .links a, .links button):active { transform: scale(.97); }
-:global([data-blast-ui]) a.srow2:active { transform: scale(.99); }
 :global([data-blast-ui]) a.fr-row:active { background: var(--hair); }
 :global([data-blast-ui]) :is(.bk a):active { opacity: .6; }
 @media (prefers-reduced-motion: reduce) {
-  :global([data-blast-ui]) :is(.backbar a, .links a, .links button, a.srow2, .ovl):active { transform: none; opacity: .7; }
+  :global([data-blast-ui]) :is(.backbar a, .links a, .links button, .ovl):active { transform: none; opacity: .7; }
 }
 
-:global([data-blast-ui]) .rows2[aria-busy="true"] > * { animation: none; }
-/* Reserve the mobile wrap rows before verification and countdown details arrive. */
+.tabBody { min-height: 9.5rem; }
 
-@container (max-width: 960px) {
-  :global([data-blast-ui]) .cal-day { grid-template-columns: 1fr; gap: .75rem; }
-  :global([data-blast-ui]) .cal-day h3 { flex-direction: row; align-items: center; gap: 0.75rem; padding-top: 0; }
-}
-@container (max-width: 720px) {
-  :global([data-blast-ui]) .cal-item { grid-template-columns: 3rem minmax(0, 1fr) minmax(6.25rem, .8fr); gap: 0.5rem 1rem; padding: 1rem; }
-  :global([data-blast-ui]) .cal-time { align-self: start; padding-top: 0.125rem; }
-  :global([data-blast-ui]) .cal-identity { grid-column: 2; }
-  :global([data-blast-ui]) .cal-event { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
-  :global([data-blast-ui]) .cal-target { grid-column: 3; grid-row: 1; }
-  :global([data-blast-ui]) .cal-action { grid-column: 3; grid-row: 2; justify-self: start; }
-}
-@container (max-width: 480px) {
-  :global([data-blast-ui]) .cal-controls { gap: 1.25rem; margin-bottom: 1.5rem; }
-  :global([data-blast-ui]) .cal-controls h2 { font-size: 1.375rem; }
-  :global([data-blast-ui]) :is(.cal-target, .cal-action) { display: none; }
-  :global([data-blast-ui]) .cal-item { grid-template-columns: minmax(2.625rem, max-content) minmax(0, 1fr); gap: .25rem .75rem; min-height: 4.5rem; padding: .625rem .75rem; }
-  :global([data-blast-ui]) .cal-identity { gap: .625rem; }
-  :global([data-blast-ui]) .cal-event { grid-column: 2; }
-  :global([data-blast-ui]) .cal-ranges { width: 100%; grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)); }
-  :global([data-blast-ui]) .cal-ranges button { padding-inline: 0.375rem; gap: 0.375rem; }
-}
-
-.results-panel, .tabBody { min-height: 9.5rem; }
-@media (hover: hover) and (pointer: fine) {
-  :global([data-presale-browse]) .srow2:hover:not(:focus-within) { transform: none; }
-}
-:global([data-blast-ui]) .srow2:focus-visible { outline: 0.125rem solid var(--focus-color,var(--ink)); outline-offset: 0.125rem; }
-:global([data-blast-ui]) .srow2:active { transform: none; }
-@media (prefers-reduced-motion: reduce) {
-  :global([data-presale-browse]) .srow2 { transition: none; }
-}
-
-/* The underline shares the divider's bottom edge and persists independently of hover. */
-/* The Presales board: the count is the label's muted figure, not a pill, so each tab hugs its words. */
-:global([data-blast-ui]) .presale-view-count { color: var(--faint); }
 :global([data-blast-ui]) .presale-panel[hidden] { display: none; }
 :global([data-blast-ui]) .trading-price-plot { height: 17.5rem; width: 100%; min-width: 0; font-size: 0.75rem; }
 :global([data-blast-ui]) .trading-price-plot > p { margin: 0; height: 100%; display: grid; place-content: center; text-align: center; color: var(--muted); }
@@ -332,7 +198,6 @@
 /* Trading keeps evaluation facts visible and one action surface per viewport. */
 :global([data-blast-ui]) .watchlist[aria-pressed="true"] svg { fill: currentColor; }
 
-/* Scope and ordering remain separate at every width. */
 :global([data-blast-ui]) .discovery-option svg { width: 1rem; height: 1rem; flex: none; }
 :global([data-blast-ui]) .discovery-menu { min-width: 12.5rem; max-width: calc(100vw - 1.5rem); padding: 0.3125rem; border-radius: var(--r-sm); }
 :global([data-blast-ui]) .discovery-option { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: max(44px, 2.75rem); padding: 0.625rem 0.75rem; border-radius: var(--r-button); font-size: 0.8125rem; color: var(--ink-2); }
@@ -340,21 +205,8 @@
 @media (hover: hover) and (pointer: fine) { :global([data-blast-ui]) .discovery-option:hover { background: var(--hair); } }
 :global([data-blast-ui]) .discovery-option:active { background: var(--hair); }
 :global([data-blast-ui]) .discovery-option:focus-visible { outline: 0.125rem solid var(--focus-color,var(--ink)); outline-offset: -0.125rem; }
-:global([data-blast-ui]) .legacy-scope { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; color: var(--muted); font-size: 0.75rem; }
-:global([data-blast-ui]) .sr-social { grid-column: 2 / -1; display: flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; color: var(--muted); overflow-wrap: anywhere; }
-@media (max-width: 760px) {
-  :global([data-blast-ui]) .presale-discovery [data-page-head] { flex-direction: column; align-items: stretch; gap: 0.75rem; }
-  :global([data-blast-ui]) .presale-layout { width: 100%; }
-  :global([data-blast-ui]) .presale-layout .list-view { width: 100%; grid-auto-columns: 1fr; }
-  :global([data-blast-ui]) .presale-layout .list-view :is(button, a) { min-width: max(44px, 2.75rem); min-height: max(44px, 2.75rem); padding-inline: 0.625rem; font-size: 0.75rem; }
-  :global([data-blast-ui]) .presale-discovery :is(a, button) { scroll-margin-block: calc(7.5rem + env(safe-area-inset-top, 0px)) calc(6.25rem + env(safe-area-inset-bottom, 0px)); }
-}
 
-:global([data-blast-ui]) .presale-layout { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-
-/* Shared segments keep their original geometry outside Presales discovery. */
-
-/* Approved detail-page refinement. Discovery, Home and purchase dialogs keep their own styles; cards keep the shared surface. */
+/* Approved detail-page refinement. Home and purchase dialogs keep their own styles; cards keep the shared surface. */
 :global([data-blast-ui]) .sale-page :global(.status) { border-radius: var(--r-inner); }
 :global([data-blast-ui]) .sale-page .sale-creator { margin-top: 0; }
 :global([data-blast-ui]) .sale-page .sale-sec { padding: 1.25rem; margin-top: 0.75rem; gap: 1rem; }
@@ -369,19 +221,6 @@
   :global([data-blast-ui]) .sale-page .sec-title > .overlays { margin-inline: -1rem; margin-block: -0.25rem; padding-inline: 1rem; padding-block: 0.25rem; scroll-padding-inline: 1rem; }
   :global([data-blast-ui]) .sale-page .m-commitbar { border-radius: var(--rd-toolbar); }
 }
-
-:global([data-blast-ui]) .catalog-search-note { font-size: 0.75rem; color: var(--muted); }
-:global([data-blast-ui]) .catalog-tag { display: inline-flex; align-items: center; padding: 0.1875rem 0.4375rem; border-radius: var(--r-inner); background: var(--chip); color: var(--muted); font-size: 0.6875rem; font-weight: 600; line-height: 1.4; }
-:global([data-presale-browse]) .presale-tile:has(.tile-link:focus-visible) { outline: 0.125rem solid var(--focus-color,var(--ink)); outline-offset: 0.1875rem; }
-@media (prefers-reduced-motion: no-preference) {
-  :global([data-blast-ui]) .presale-tile { transition: transform 160ms var(--ease-std); }
-}
-@media (prefers-reduced-motion: reduce) {
-  :global([data-blast-ui]) .presale-tile:active:not(:focus-visible) { transform: none; opacity: .7; }
-}
-
-:global([data-presale-browse]) .sr-tags:empty { display: none; }
-:global([data-presale-browse]) .sr-tags { margin-top: 0.25rem; }
 
 :global([data-blast-ui]) .trading-chart-loading { height: 100%; display: grid; place-items: center; border-left: 1px solid var(--hair); border-bottom: 1px solid var(--hair); color: var(--muted); background: repeating-linear-gradient(to top, transparent 0, transparent calc(25% - 1px), var(--hair) calc(25% - 1px), var(--hair) 25%); }
 
@@ -417,97 +256,6 @@
   :global([data-blast-ui]) .sale-holder-balance { text-align: left; }
   :global([data-blast-ui]) .sale-holder-mobile-label { display: block; margin-bottom: 0.25rem; color: var(--muted); font-size: 0.6875rem; }
 }
-
-/* ---------- 2026-10-27 redesign: Presales discovery ---------- */
-/* One control row under the header: status tabs, search, Watchlist, sort and layout; it wraps on narrow screens. */
-:global([data-presale-browse]) .presale-controls { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; margin-bottom: 1.375rem; }
-/* The board's main column keeps 22px between the title, the hero and the control row. */
-/* Home’s tab track and selected fill, with Base UI keeping the indicator on the active tab. */
-:global([data-presale-browse]) .presale-views { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; flex: none; max-width: 100%; padding: var(--tab-inset); overflow-x: auto; scrollbar-width: none; border-radius: var(--rd-toolbar); background: var(--track); }
-:global([data-presale-browse]) .presale-views::-webkit-scrollbar { display: none; }
-:global([data-presale-browse]) .presale-view { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; height: calc(var(--toolbar-control-height, 2.5rem) - 2 * var(--tab-inset)); padding: 0 0.875rem; border-radius: var(--rd-inset); background: transparent; color: var(--muted); font-size: 0.8125rem; font-weight: 600; white-space: nowrap; transition: color var(--t2) var(--ease-std); }
-:global([data-presale-browse]) .presale-view[aria-selected="true"] { color: var(--ink); }
-:global([data-presale-browse]) .presale-view:focus-visible { outline: 0.125rem solid var(--focus-color, var(--ink)); outline-offset: -0.125rem; box-shadow: none; }
-:global([data-presale-browse]) .presale-view:not(:disabled):active { opacity: .6; }
-@media (hover: hover) { :global([data-presale-browse]) .presale-view:hover { color: var(--ink); } }
-:global([data-presale-browse]) .presale-view-ind { position: absolute; inset-block: var(--tab-inset); left: 0; width: var(--active-tab-width); transform: translateX(var(--active-tab-left)); border-radius: var(--rd-inset); background: var(--ink-tint-10); box-shadow: inset 0 0 0 1px var(--ink-tint-10); transition: transform var(--t2) var(--ease-std); }
-:global([data-presale-browse]) .catalog-search { flex: 1 1 12.5rem; min-width: 0; }
-.catalog-tools { display: flex; flex-wrap: wrap; align-items: center; gap: inherit; min-width: 0; }
-.catalog-tools .result-layout { margin-inline-start: auto; }
-@container (max-width: 52rem) {
-  .catalog-tools { flex-basis: 100%; }
-}
-:global([data-presale-browse]) .result-layout :is(button, a) { width: 2.25rem; padding: 0; }
-:global([data-presale-browse]) .result-layout svg { width: 1rem; height: 1rem; }
-@media (pointer: coarse) {
-  :global([data-presale-browse]) .presale-view { min-height: 44px; height: auto; }
-  :global([data-presale-browse]) .result-layout :is(button, a) { width: 44px; }
-}
-@media (max-width: 760px) {
-  :global([data-presale-browse]) .presale-views { display: grid; width: 100%; }
-  :global([data-presale-browse]) .presale-view { padding-inline: 0.625rem; }
-  .catalog-tools { flex: 0 1 auto; }
-  :global([data-presale-browse]) .catalog-search { flex: 1 1 0; }
-}
-@media (prefers-reduced-motion: reduce) { :global([data-presale-browse]) .presale-view-ind { transition: none; } }
-
-/* As on Home, an 8px inset gives the cover and card concentric 8px and 16px corners. */
-:global([data-presale-browse]) .presale-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-:global([data-presale-browse]) .presale-grid .presale-tile { --tile-bg: var(--card); position: relative; display: grid; width: 100%; min-width: 0; padding: 0; overflow: hidden; border-radius: var(--rd-f); box-shadow: none; }
-:global([data-presale-browse]) .tile-link { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 0.875rem; min-width: 0; padding: 0.5rem 0.5rem 1.125rem; border-radius: inherit; color: inherit; text-decoration: none; }
-/* Covers are 3:1 (1536 × 512) and crop to 4:1 on phones. */
-:global([data-presale-browse]) .tile-cover { display: block; width: 100%; height: auto; aspect-ratio: 3 / 1; border-radius: var(--rd-m); }
-:global([data-presale-browse]) .tile-cover:not(:has(img)) { background: var(--chip); }
-:global([data-presale-browse]) .tile-identity { display: flex; align-items: center; gap: 0.75rem; min-width: 0; margin-top: -2.125rem; padding: 0 0.625rem; }
-:global([data-presale-browse]) .tile-identity > :global([data-artwork-size="50"]) { background: var(--tile-bg); box-shadow: 0 0 0 0.25rem var(--tile-bg); }
-:global([data-presale-browse]) .tile-identity .sr-name { flex: 1; min-width: 0; padding-top: 1.875rem; line-height: 1.3; }
-:global([data-presale-browse]) .tile-identity .sr-name b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; font-weight: 600; }
-:global([data-presale-browse]) .tile-identity .sr-name > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.8125rem; }
-/* A verified sale's name with the coin mark after it (row and card): the name ellipsises, the mark never shrinks or clips. */
-:global([data-blast-ui]) .sr-name > .sr-title, :global([data-presale-browse]) .tile-identity .sr-name > .sr-title { display: flex; flex-wrap: nowrap; align-items: center; gap: 0.3125rem; min-width: 0; overflow: visible; color: inherit; font-size: inherit; }
-:global([data-blast-ui]) .sr-title > b { min-width: 0; }
-:global([data-presale-browse]) .tile-when { flex: none; padding-top: 1.875rem; color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
-:global([data-presale-browse]) .tile-progress { display: block; margin: 0 0.625rem; }
-:global([data-presale-browse]) .tile-progress :global([data-progress-bar]) { height: 0.375rem; border-radius: 62.4375rem; background: var(--track); }
-:global([data-presale-browse]) .tile-progress :global([data-progress-bar]):not([data-stage]) i { background: var(--pink); }
-:global([data-presale-browse]) .tile-progress[data-funding-cue="target"] :global([data-progress-bar]):not([data-stage]) i { background: var(--info); }
-:global([data-presale-browse]) .tile-amount { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-width: 0; padding: 0 0.625rem; color: var(--muted); font-size: 0.8125rem; line-height: 1.45; }
-:global([data-presale-browse]) .tile-amount .catalog-amount { align-items: center; gap: 0.4375rem; }
-:global([data-presale-browse]) .tile-amount .catalog-amount > :first-child { align-self: center; margin-top: 0; }
-:global([data-presale-browse]) .tile-amount .funding-values > span { margin-left: 0.125rem; }
-:global([data-presale-browse]) .tile-amount b { color: var(--ink); font-size: 0.9375rem; font-weight: 600; }
-:global([data-presale-browse]) .funding-percentage { flex: none; white-space: nowrap; color: var(--pink-text); font-size: 0.8125rem; font-weight: 600; }
-.funding-update { flex: none; min-inline-size: min(42%, 7rem); max-inline-size: 42%; text-align: end; overflow-wrap: anywhere; }
-.funding-cue { display: inline-block; color: var(--info); font-weight: 600; }
-.funding-cue[data-tone="target"] { background: var(--info-soft); border-radius: var(--r-inner); padding-inline: 0.375rem; }
-@media (prefers-reduced-motion: no-preference) {
-  .funding-cue { animation: funding-cue-in var(--t2) var(--ease-std); }
-}
-@keyframes funding-cue-in { from { opacity: 0; } }
-:global([data-presale-browse]) .tile-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; padding: 0 0.625rem; }
-:global([data-presale-browse]) .tile-tags .catalog-tag, :global([data-presale-browse]) .tile-tags :global(.status) { height: 1.5rem; padding: 0 0.5625rem; border-radius: var(--r-inner); font-size: 0.75rem; font-weight: 600; letter-spacing: 0; }
-/* Recent backers' faces (22px, 2px ring, 7px overlap) and the count, 12px under a hairline. */
-:global([data-presale-browse]) .tile-backers { display: flex; align-items: center; gap: 0.5rem; min-height: 2rem; margin: auto 0.625rem 0; padding-top: 0.75rem; box-shadow: 0 -1px 0 var(--hair); color: var(--muted); font-size: 0.75rem; line-height: 1.5; }
-:global([data-presale-browse]) .tile-faces { display: flex; flex: none; }
-:global([data-presale-browse]) .tile-faces :global([data-person-avatar]) { width: 1.375rem; height: 1.375rem; box-shadow: 0 0 0 0.125rem var(--tile-bg); }
-:global([data-presale-browse]) .tile-faces :global([data-person-avatar]) + :global([data-person-avatar]) { margin-left: -0.4375rem; }
-/* Followed backers are buttons, so they sit beside the link, over the backers row's free end. */
-:global([data-presale-browse]) .tile-social { grid-area: 1 / 1; align-self: end; justify-self: end; z-index: 1; height: 2rem; min-width: 0; max-width: calc(100% - 8.75rem); margin: 0 1.125rem 1.125rem 0; }
-@media (hover: hover) and (pointer: fine) { :global([data-presale-browse]) .presale-tile:hover:not(:focus-visible) { --tile-bg: var(--raised); background: var(--raised); } }
-@media (max-width: 1219px) { :global([data-presale-browse]) .presale-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) {
-  :global([data-presale-browse]) .presale-grid { grid-template-columns: minmax(0, 1fr); }
-  :global([data-presale-browse]) .tile-cover { aspect-ratio: 4 / 1; }
-  :global([data-presale-browse]) .presale-controls { gap: .5rem; margin-bottom: .75rem; }
-}
-/* An empty state's second step, as a link inside its sentence (one action per empty state). */
-:global([data-presale-browse]) .empty-link { border-radius: var(--r-inner); color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 0.1875rem; }
-:global([data-presale-browse]) .more.more { margin-top: 0.8125rem; }
-:global([data-presale-browse]) .more-failure { margin: 0.8125rem 0 0; color: var(--down); font-size: 0.8125rem; text-align: center; }
-:global([data-blast-ui]) .waiting-mark { width: 100%; height: 100%; border-radius: var(--rd-l); }
-:global([data-blast-ui]) .tile-identity .waiting-mark { border-radius: var(--rd-f); }
-.waiting-progress { height: .375rem; }
-:global([data-blast-ui]) :is(.presale-grid, .rows2, .cal-events)[aria-busy="true"] { pointer-events: none; }
 
 /* ---------- 2026-10-27 redesign: the presale page ---------- */
 :global([data-blast-ui]) .trading-market-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-left: auto; }

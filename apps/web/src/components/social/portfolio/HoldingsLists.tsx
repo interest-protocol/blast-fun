@@ -126,7 +126,7 @@ export function PositionsList({
       {list.pager}
     </>;
   }
-  if (positions.length === 0) return <EmptyState icon={<PieIcon />} title="Presales you back appear here" action={<KitButtonLink href="/presale">Browse presales</KitButtonLink>} />;
+  if (positions.length === 0) return <EmptyState icon={<PieIcon />} title="Presales you back appear here" action={<KitButtonLink href="/">Browse launches</KitButtonLink>} />;
   return (
     <div className={join(styles.pfList, classes.list)}>
       {list.search}

@@ -2,17 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
-import {
-  PathParamsContext,
-  SearchParamsContext,
-} from "next/dist/shared/lib/hooks-client-context.shared-runtime";
+import { PathParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 
 import { SocialViewerProvider } from "../social/SignInGate";
 import { WatchlistCardView } from "../social/watchlist/WatchlistCard";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { fixtureDetail, fixtureId } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
-import { PresalesLoading } from "#web/components/presale-pages/PresalesLoading.tsx";
 import { SaleLoading, SaleSkeleton } from "#web/components/presale-pages/SaleLoading.tsx";
 import { HomeRailLoading } from "#web/components/social/happening/HomeRailLoading.tsx";
 import WalletLoading from "#web/app/(app)/(social)/wallet/[address]/loading.tsx";
@@ -93,33 +89,6 @@ test("profile loading preserves the destination's own and other-account headers 
   const theirs = [...labels(other, "button"), ...labels(other, "a")];
   assert.ok(theirs.some((label) => label?.includes("Follow")), theirs.join(", "));
   assert.ok(!theirs.includes("Edit") && !theirs.includes("Settings") && !theirs.includes("Vesting"));
-});
-
-test("presales loading follows the destination's calendar and status query", () => {
-  const at = (search: string) =>
-    renderToStaticMarkup(
-      <SearchParamsContext value={new URLSearchParams(search)}>
-        <PresalesLoading />
-      </SearchParamsContext>,
-    );
-  const calendar = at("view=calendar");
-  assert.doesNotMatch(calendar, /aria-label="Status"/);
-  assert.match(calendar, /aria-label="Loading scheduled presales"/);
-  const schedule = JSDOM.fragment(calendar);
-  assert.ok(schedule.querySelector('.cal-events[aria-busy="true"] > .cal-item[aria-hidden="true"]'));
-  assert.equal(schedule.querySelector("a.cal-item"), null);
-  const list = JSDOM.fragment(at("layout=list"));
-  assert.ok(list.querySelector('.rows2[aria-busy="true"] > .srow2[aria-hidden="true"] .sr-back'));
-  assert.equal(list.querySelector(".presale-grid, a.srow2"), null);
-  const upcoming = JSDOM.fragment(at("status=upcoming"));
-  assert.ok(upcoming.querySelector('.presale-grid[aria-busy="true"] > .presale-tile[aria-hidden="true"] .tile-cover'));
-  assert.equal(upcoming.querySelector(".tile-progress, a.tile-link"), null);
-  const ended = at("status=ended&sort=best");
-  assert.match(ended, /role="tab"[^>]*aria-selected="true"[^>]*>Ended</);
-  assert.match(ended, /aria-label="Filters, Best since launch"/);
-  const invalid = at("status=invalid&sort=invalid");
-  assert.match(invalid, /role="tab"[^>]*aria-selected="true"[^>]*>Live</);
-  assert.match(invalid, /aria-label="Filters, Pinned first"/);
 });
 
 test("the watchlist uses its row skeleton while loading and shows its empty state only after loading", () => {

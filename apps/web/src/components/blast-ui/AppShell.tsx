@@ -946,9 +946,9 @@ function ShellAside({
 }
 
 function useShellPageRestoration(pathname: ReturnType<typeof usePathname>) {
-  // Home and the presale catalog already own richer snapshots, including filters.
+  // Home already owns a richer snapshot, including filters.
   return useListRestoration("page:" + pathname, null, () => undefined, {
-    enabled: !!pathname && !isHomePath(pathname) && pathname !== "/presale",
+    enabled: !!pathname && !isHomePath(pathname),
   });
 }
 

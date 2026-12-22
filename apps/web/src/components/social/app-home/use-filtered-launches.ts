@@ -10,7 +10,7 @@ import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 import type { LaneChoice, PhoneChoices } from "./app-home-model.ts";
 import { useHomeFreshness } from "./use-home-freshness.ts";
 import { filteredLaunchesQuery } from "./app-home-client.ts";
-import { exclusiveLanes, liveBoard, type Board } from "./app-home-live.ts";
+import { exclusiveLanes, liveBoard, withLiveRaises, type Board } from "./app-home-live.ts";
 import { hasCurrentHomeLane, type useHomeBoard } from "./use-home-board.ts";
 
 /** A lane's saved choice as the API's filter: Launches filters only inside each lane (one set per lane, phone and desktop). */
@@ -35,7 +35,7 @@ function launchFilter(column: AppHomeColumn, choice: LaneChoice): AppHomeLaneFil
 
 type BoardRead = Pick<ReturnType<typeof useHomeBoard>, "board" | "live" | "read" | "stats">;
 
-export function useFilteredLaunches({ board, live, read: boardRead, stats }: BoardRead, choices: PhoneChoices, personalKey: string) {
+export function useFilteredLaunches({ board, live, read: boardRead, stats }: BoardRead, choices: PhoneChoices, personalKey: string, nowMs: number) {
   const client = useAppQueryClient();
   const filters: AppHomeFilters = Object.fromEntries(APP_HOME_COLUMNS.map((column) => {
     const filter = launchFilter(column, choices[column]);
@@ -51,7 +51,7 @@ export function useFilteredLaunches({ board, live, read: boardRead, stats }: Boa
   // A retry of the same filter keeps the live fallback until a filtered answer succeeds.
   const failed = !!path && path === settled && (read.isError || (!data && read.errorUpdatedAt > 0));
   const isFiltered = (column: AppHomeColumn) => Object.keys(filters[column] ?? {}).length > 0;
-  const resolved = data && liveBoard(data.columns, [], stats, 0, { new: isFiltered("new"), graduating: isFiltered("graduating") });
+  const resolved = data && liveBoard(withLiveRaises(data.columns, board), [], stats, nowMs, { new: isFiltered("new"), graduating: isFiltered("graduating") });
   const currentBoardRows = (column: AppHomeColumn) => hasCurrentHomeLane(boardRead, live, column) ? board?.[column] : undefined;
   const lanes = Object.fromEntries(APP_HOME_COLUMNS.map((column) => {
     // Use current order for inactive lanes. A filtered Graduated lane needs the server's own predicates.

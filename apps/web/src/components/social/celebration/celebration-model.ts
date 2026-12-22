@@ -2,7 +2,7 @@ import { venueName } from "@blast/core/web/format.ts";
 import type { HappeningPresale, SocialHappeningResponse } from "@blast/core/web/contracts/happening.ts";
 import type { FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 
-import { PRESALES_PATH } from "#web/components/blast-ui/nav.ts";
+import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 
 import { presaleHref } from "../feed-ui/shell-bridge-model";
 
@@ -45,8 +45,8 @@ export function presaleNotice(presales: readonly FeedItemPresale[]) {
     return {
       title: `${presales.length} presales ${migrated ? "migrated" : funded ? "funded" : "updated"}`,
       sub: `${presales.slice(0, 2).map((sale) => sale.name).join(", ")}${presales.length > 2 ? ` and ${presales.length - 2} more` : ""}. View their latest status.`,
-      href: PRESALES_PATH,
-      link: "View presales",
+      href: HOME_PATH,
+      link: "View on Home",
     };
   }
   return {

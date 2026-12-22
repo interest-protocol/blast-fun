@@ -249,7 +249,7 @@ function FeedRows({ asOf, empty, loaded, status, items, now, firstPageRows }: Re
       ) : null}
       {loaded && items.length === 0 && status !== "error" ? (
         empty ?? (
-          <EmptyState action={<KitButtonLink href="/presale">Browse presales</KitButtonLink>} framed icon={<PeopleIcon />} title="No theses yet">Explore presales to find conversations.</EmptyState>
+          <EmptyState action={<KitButtonLink href="/">Browse launches</KitButtonLink>} framed icon={<PeopleIcon />} title="No theses yet">Open a coin to join its conversation.</EmptyState>
         )
       ) : null}
       {items.length === 0 ? null : hydrated ? (

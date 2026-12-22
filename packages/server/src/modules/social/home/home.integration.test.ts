@@ -2748,6 +2748,37 @@ test("App Home: New and Bonding rank by fill, and rows carry links and the lates
     assert.equal((await appHome("?window=7d")).status, 400);
   }));
 
+test("a presale is a Launches row: New, Bonding from half its target, Graduated once it trades, and off the lanes if it fails", { skip }, () =>
+  withFixture(async ({ admin, appHome, now }) => {
+    const place = async (row: Readonly<{ lifecycle?: string; raised?: string; end?: number }>, query = "?window=24h", { id, symbol } = HALO) => {
+      const end = row.end ?? now + 2 * HOUR;
+      await admin.query(
+        "UPDATE blast_infra_fixture.presales SET lifecycle = $2, total_commitments = $3, start_ms = $4, end_ms = $5 WHERE presale_id = $1",
+        [id, row.lifecycle ?? "open", row.raised ?? "170000000", end - DAY, end],
+      );
+      const page = await ok<AppHome>(await appHome(query), "app-home");
+      const found = APP_HOME_COLUMNS.flatMap((column) => page.columns[column].filter((coin) => coin.symbol === symbol).map((coin) => ({ column, coin })));
+      assert.ok(found.length <= 1, "one row at most");
+      return found[0] && { column: found[0].column, progress: found[0].coin.progress_bps, raised: found[0].coin.sale?.raised, backers: found[0].coin.sale?.participants, price: found[0].coin.price_usd, volume: found[0].coin.volume_usd };
+    };
+    const raising = { backers: 3, price: null, volume: "0.00" };
+    assert.deepEqual(await place({}), { ...raising, column: "new", progress: 17, raised: "170000000" });
+    assert.deepEqual(await place({ raised: "50000000000" }), { ...raising, column: "graduating", progress: 5_000, raised: "50000000000" });
+    assert.equal((await place({ raised: "50000000000" }, "?window=24h&graduating_progress_bps=6000")), undefined, "a lane filter reads the fill");
+    assert.deepEqual(await place({ raised: "250000000000", end: now - MINUTE }), { ...raising, column: "graduating", progress: 10_000, raised: "250000000000" }, "past its end with its target reached, it waits for its pool");
+    const waiting = { ...raising, column: "graduating", progress: 10_000, raised: "250000000000" };
+    assert.deepEqual(await place({ lifecycle: "funded", raised: "250000000000", end: now - 3 * DAY }), waiting, "it waits for its pool however long ago it ended");
+    assert.deepEqual(await place({ lifecycle: "funded", raised: "250000000000", end: now - HOUR }, "?window=5m"), waiting, "and whatever the window");
+    assert.deepEqual(await place({ raised: "250000000000", end: now - 3 * DAY }), waiting, "also while the chain still calls it open");
+    assert.equal(await place({ raised: "50000000000" }, "?window=24h&graduating_min_volume=1"), undefined, "commits are not trade volume");
+    assert.equal(await place({ end: now - MINUTE }), undefined, "ended under its target");
+    assert.equal(await place({ lifecycle: "cancelled" }), undefined);
+    const orbit = { id: P.orbit, symbol: "ORBIT" };
+    const ended = { raised: "250000000000", end: now - 2 * HOUR };
+    assert.equal((await place({ ...ended, lifecycle: "funded" }, "?window=24h", orbit))?.column, "graduating");
+    assert.equal((await place({ ...ended, lifecycle: "migrated" }, "?window=24h", orbit))?.column, "graduated", "its pool opened");
+  }));
+
 test("Home live metrics value only the selected indexed DEX pool", { skip }, () =>
   withFixture(async ({ admin, appHome, discover, now }) => {
     const orbit = coinOf(P.orbit, "ORBIT");

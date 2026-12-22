@@ -12,6 +12,7 @@ import { CoinActivity, type CoinActivityView, type FirstBuyPress } from "./CoinA
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { holdersText, type RecentHolderChange } from "./holder-count-text.ts";
 import type { Standouts } from "./desktop/coin.ts";
+import type { SaleRaise } from "./sale-raise.ts";
 import standoutStyles from "./Standout.module.css";
 import styles from "./CardFigures.module.css";
 
@@ -86,6 +87,16 @@ export function CardSub({ symbol, holders, holderChange, age, creator, end, nota
         {creator ? <span aria-hidden="true" className={styles.creator}>{creator}</span> : null}
       </span>
       {end}
+    </span>
+  );
+}
+
+/** A presale's headline: the raise in the market cap's place and its target in the change's. */
+export function SaleHeadline({ presale }: Readonly<{ presale: SaleRaise }>) {
+  return (
+    <span aria-hidden="true" className={clsx("num", styles.headline)}>
+      <b className={styles.marketCap}><LiveRollText text={presale.raised} /></b>
+      <span className={styles.target}>of {presale.target}</span>
     </span>
   );
 }

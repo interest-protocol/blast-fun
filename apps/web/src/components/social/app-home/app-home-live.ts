@@ -617,6 +617,19 @@ export function recentVolumeOf(observation: HomeRecentVolume | undefined): LiveV
   };
 }
 
+/** The raise a lane coin carries while its presale is raising. */
+function laneSale({ r }: HomeLaneCoin): AppHomeCoin["sale"] {
+  return r ? { raised: r[0], raise_target: r[1], participants: r[2], start_ms: r[3], end_ms: r[4] } : null;
+}
+
+/** A presale that has not opened its pool: its place on the lanes is its fill, as a curve's is its bonding. */
+const isRaising = (coin: Pick<AppHomeCoin, "presale_id" | "lifecycle">) => coin.presale_id !== null && coin.lifecycle !== "migrated";
+
+/** An open presale past its end under its target: refunds only, so it leaves the lanes on the tab's own clock. */
+function missedTarget({ lifecycle, sale }: AppHomeCoin, nowMs: number): boolean {
+  return lifecycle === "open" && sale !== null && sale.end_ms <= nowMs && BigInt(sale.raised) < BigInt(sale.raise_target);
+}
+
 /**
  * A lane coin the read does not hold (a launch, or a coin the lanes' fresher read added) as a Home
  * row: the fields a row and a card show, with the lane's numbers. A streamed stat is newer than the row.
@@ -630,16 +643,19 @@ export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin |
   if (!quote) return null;
   const s = coin.s;
   const at = s.k ? null : s.t;
+  const sale = laneSale(coin);
+  // A raising presale without its raise (a relay older than `r` sent it) waits for the read too.
+  if (coin.sale && coin.x !== "migrated" && !sale) return null;
   return {
     presale_id: coin.sale ?? null, coin_type: coin.coin, symbol: coin.sym, name: coin.name, icon_url: coin.icon ?? null,
     ...(coin.v ? { verified_team: true } : {}),
     ...(coin.f === undefined ? {} : { hot: coin.f === 1 }),
-    decimals: coin.dec, lifecycle: coin.x, venue: coin.venue, tradable: coin.tr, opened_ms: coin.born, launched_ms: coin.born, launch_id: homeLaneLaunchId(coin),
+    decimals: coin.dec, lifecycle: coin.x, venue: coin.venue, tradable: coin.tr, opened_ms: coin.born, launched_ms: sale ? null : coin.born, launch_id: homeLaneLaunchId(coin),
     curve: coin.cl ? { lifecycle: coin.cl, progress_bps: s.p, quote_remaining: null } : null,
     graduated_ms: coin.g ?? null, quote,
     price_usd: null, price_as_of_ms: at, change_24h_bps: s.c, spark: [], holders: s.h, holders_as_of_ms: s.ht ?? null, fdv_usd: null,
     activity: { scope: "pool", window, from_ms: 0, to_ms: 0, ...NO_ACTIVITY },
-    discussion: { posts: 0 }, rank: { score: 0, why: "new" }, sale: null, top_holders: { holders: [], share_bps: null },
+    discussion: { posts: 0 }, rank: { score: 0, why: "new" }, sale, top_holders: { holders: [], share_bps: null },
     market_cap_usd: s.m, volume_usd: s.w[window]?.[0] ?? "0.00", last_trade_ms: s.a ?? null, progress_bps: s.p, known_deployer: coin.kd === 1,
     links: { x: null, telegram: null, website: null }, pool_key: coin.pool,
   } as AppHomeCoin;
@@ -649,11 +665,29 @@ export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin |
 type BoardRow = AppHomeCoin & { readonly progressAtMs?: number };
 const progressTime = (row: BoardRow) => row.progressAtMs ?? row.price_as_of_ms ?? 0;
 
+/** Whether `row` is at least as fresh a reading of its coin as `other`. Commits only ever add to a raise, so a presale's larger one is newer, whatever its time. */
+function isAsFresh(row: BoardRow, other: BoardRow): boolean {
+  if (row.sale && other.sale && isRaising(row) && isRaising(other)) return BigInt(row.sale.raised) >= BigInt(other.sale.raised);
+  return progressTime(row) >= progressTime(other);
+}
+
+/** A raising presale takes another reading's raise unless its own is further along: commits only ever add to it, and funded is final. */
+function furtherRaise(read: BoardRow, next: Pick<BoardRow, "lifecycle" | "sale" | "progress_bps" | "progressAtMs">): BoardRow {
+  if (!next.sale || !read.sale || BigInt(next.sale.raised) < BigInt(read.sale.raised)) return read;
+  return {
+    ...read, lifecycle: read.lifecycle === "funded" ? read.lifecycle : next.lifecycle, sale: { ...read.sale, ...next.sale },
+    progress_bps: next.progress_bps ?? read.progress_bps, ...(next.progressAtMs !== undefined && { progressAtMs: next.progressAtMs }),
+  };
+}
+
+const laneRaise = (coin: HomeLaneCoin) => ({ lifecycle: coin.x, sale: laneSale(coin), progress_bps: coin.s.p, progressAtMs: coin.s.t });
+
 /**
  * A read row with the lane's numbers when the lane's are newer but not streamed (`k` 0: the lanes'
  * own read, about 10 s fresh), so a row without a held pool still moves.
  */
 function fresherRow(read: AppHomeCoin, coin: HomeLaneCoin, window: HomeWindow): BoardRow {
+  if (isRaising(read)) return furtherRaise(read, laneRaise(coin));
   const s = coin.s;
   // The lane's newest trade counts whatever its numbers' age: streamed stats name no trade time.
   const ready = coin.cl === "migration_ready" && read.curve?.lifecycle === "live"
@@ -737,7 +771,7 @@ function boardMembership(read: Board, launches: readonly AppHomeCoin[], nowMs: n
     const key = boardKey(coin);
     if (graduated.has(key)) continue;
     const previous = curves.get(key);
-    if (!previous || progressTime(previous) <= progressTime(coin)) curves.set(key, coin);
+    if (!previous || isAsFresh(coin, previous)) curves.set(key, coin);
     const lifecycle = readStage(coin).lifecycle;
     if (lifecycle === "migration_ready") ready.add(key);
     if (lifecycle === "migrated") movedIn.set(key, closedCurve(coin, "migrated"));
@@ -748,20 +782,20 @@ function boardMembership(read: Board, launches: readonly AppHomeCoin[], nowMs: n
 function curvePosition(coin: AppHomeCoin, stat: LiveStat | undefined, ready: boolean) {
   const closing = ready || stat?.lifecycle === "migration_ready";
   const progressBps = closing ? 10_000 : currentProgress(coin, stat);
-  if (progressBps === null || (!closing && readStage(coin).lifecycle !== "live")) return null;
+  if (progressBps === null || (!closing && !isRaising(coin) && readStage(coin).lifecycle !== "live")) return null;
   const column: AppHomeColumn = progressBps < APP_HOME_BONDING_MIN_BPS ? "new" : "graduating";
   return { closing, progressBps, column };
 }
 
 /** Resolve each type once across HTTP, independently refreshed lanes and discovery. */
-export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: LiveStats, nowMs = 0,
+export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: LiveStats, nowMs: number,
   filtered?: Partial<Record<AppHomeColumn, boolean>>): Board {
   const { graduated, movedIn, ready, curves } = boardMembership(read, launches, nowMs);
   const accepts = (column: AppHomeColumn, key: string) => !filtered?.[column] || read[column].some((row) => boardKey(row) === key);
   const fresh = [];
   const bonding = [];
   for (const [key, coin] of curves) {
-    if (graduated.has(key) || movedIn.has(key)) continue;
+    if (graduated.has(key) || movedIn.has(key) || missedTarget(coin, nowMs)) continue;
     const stat = stats.get(key);
     if (stat?.lifecycle === "migrated") {
       movedIn.set(key, closedCurve(coin, "migrated"));
@@ -772,7 +806,7 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
     const { column, progressBps, closing } = position;
     // A row moving from another column has not passed this column's server predicates.
     if (!accepts(column, key)) continue;
-    if (column === "new") fresh.push({ coin, coinType: coin.coin_type, progressBps, launchedMs: coin.launched_ms ?? coin.opened_ms ?? null });
+    if (column === "new") fresh.push({ coin, coinType: coin.coin_type, progressBps, launchedMs: coin.launched_ms ?? coin.sale?.start_ms ?? coin.opened_ms ?? null });
     else bonding.push({ coin: closing ? closedCurve(coin, "migration_ready") : coin, coinType: coin.coin_type, progressBps });
   }
   return {
@@ -782,13 +816,25 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
   };
 }
 
+/** A filtered answer whose presales take the live board's raise where that is further along, so an older raise is not read as a missed target. */
+export function withLiveRaises(read: Board, live: Board | null): Board {
+  const raising = new Map([...live?.new ?? [], ...live?.graduating ?? []].filter(isRaising).map((row) => [row.presale_id, row]));
+  if (raising.size === 0) return read;
+  const furthest = (rows: Board[AppHomeColumn]) => rows.map((row) => {
+    const other = raising.get(row.presale_id);
+    return other ? furtherRaise(row, other) : row;
+  });
+  return { ...read, new: furthest(read.new), graduating: furthest(read.graduating) };
+}
+
 /** A filtered result and the live board can straddle a stage change. Never render both copies. */
 export function exclusiveLanes(lanes: Readonly<Record<AppHomeColumn, readonly AppHomeCoin[] | null>>) {
-  const newTimes = new Map(lanes.new?.map((row) => [boardKey(row), progressTime(row)]));
+  const inNew = new Map(lanes.new?.map((row) => [boardKey(row), row]));
   const graduated = new Set(lanes.graduated?.map(boardKey));
-  const graduating = lanes.graduating?.filter((row) =>
-    !graduated.has(boardKey(row)) && (readStage(row).lifecycle === "migration_ready" ||
-      progressTime(row) >= (newTimes.get(boardKey(row)) ?? 0))) ?? null;
+  const graduating = lanes.graduating?.filter((row) => {
+    const other = inNew.get(boardKey(row));
+    return !graduated.has(boardKey(row)) && (!other || readStage(row).lifecycle === "migration_ready" || isAsFresh(row, other));
+  }) ?? null;
   const bonding = new Set(graduating?.map(boardKey));
   const fresh = lanes.new?.filter((row) => !graduated.has(boardKey(row)) && !bonding.has(boardKey(row))) ?? null;
   return { graduated: lanes.graduated, graduating, new: fresh };

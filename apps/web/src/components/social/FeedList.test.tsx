@@ -48,14 +48,14 @@ test("T-007: an empty feed offers the next action; a failed server read leaves t
   // The shared empty state, framed on its own card, with the next action.
   assert.match(empty, /<div class="empty card"[^>]*>/);
   assert.match(empty, /<p class="title">No theses yet<\/p>/);
-  assert.match(empty, /href="\/presale"/);
+  assert.match(empty, /href="\/"/);
   assert.doesNotMatch(empty, /<ol/);
   const pending = list(null);
   // Placeholder cards the size of a thesis (no layout shift), and a status for assistive tech.
   assert.equal(pending.match(/aria-label="Loading thesis"/g)?.length, 3);
   assert.match(pending, /role="status"[^>]*>Loading theses…/);
   assert.match(pending, /aria-busy="true"/);
-  assert.doesNotMatch(pending, /No theses yet|Browse presales|Show more/);
+  assert.doesNotMatch(pending, /No theses yet|Browse launches|Show more/);
 });
 
 test("UI-02: a visitor's feed has no follow buttons and its rockets link to sign-in; a signed-in viewer's are buttons", () => {

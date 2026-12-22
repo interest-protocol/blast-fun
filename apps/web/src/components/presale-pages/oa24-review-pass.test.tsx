@@ -7,8 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { avatarSource } from "#web/components/blast-ui/avatar-source.ts";
 import { SocialViewerProvider } from "#web/components/social/SignInGate.tsx";
 
-import { FIXTURE_NOW, fixtureDetail, fixtureId, fixtureList, fixtureViewer } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
-import { PresalesList } from "./PresalesList";
+import { FIXTURE_NOW, fixtureDetail, fixtureId, fixtureViewer } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { barStage } from "@blast/core/modules/presale/presentation.ts";
 import { placeMarks, raiseGeometry, raiseScale, saleChartMarks } from "./raise-geometry";
 import { unpiledMarks } from "./RaiseChart";
@@ -78,21 +77,8 @@ test("OA-24 chart: on the sale page no two drawn markers overlap, and none sits 
   }
 });
 
-test("OA-24 bars: a sale's bar wears its stage once it stops filling, on the rows and the sale page's main card", () => {
+test("OA-24 bars: a sale's bar wears its stage once it stops filling, on the sale page's main card", () => {
   assert.deepEqual((["pending", "open", "closed", "funded", "trading", "cancelled"] as const).map(barStage), [null, null, null, "funded", "trading", "cancelled"]);
-  const ended = renderToStaticMarkup(signedIn(<PresalesList initial={fixtureList("ended", "recent")} layout="list" nowMs={FIXTURE_NOW} sort="recent" status="ended" view="list" />));
-  const rows = [...ended.matchAll(/<a\b[^>]*data-list-row="[^"]+"[^>]*>(.*?)<\/a>/gs)].map((match) => {
-    const status = /class="status (?:status )?([a-z]+)/.exec(match[1]!)?.[1];
-    const stage = /data-stage="([a-z]+)"/.exec(match[1]!)?.[1];
-    return `${status}:${stage ?? "-"}`;
-  });
-  assert.ok(rows.length >= 3, rows.join(" "));
-  for (const row of rows) {
-    const [status, stage] = row.split(":");
-    assert.equal(stage, status, row);
-  }
-  const live = renderToStaticMarkup(signedIn(<PresalesList initial={fixtureList("live", "ending")} layout="list" nowMs={FIXTURE_NOW} sort="ending" status="live" view="list" />));
-  assert.doesNotMatch(live, /data-stage=/, "a filling bar keeps the pink fill");
   for (const [key, stage] of [["cblt", "funded"], ["kstl", "trading"], ["hlcn", "cancelled"], ["mrdn", null]] as const) {
     const html = renderToStaticMarkup(signedIn(<SaleView detail={fixtureDetail(key)} nowMs={FIXTURE_NOW} viewerEntry={null} />));
     const dom = new JSDOM(html);
@@ -128,14 +114,10 @@ test("OA-24 backers: ten rows, then \"Show 15 more\" (quiet, small) before the t
   assert.match(css, /:global\(\[data-blast-ui\]\) \.bk-more \{ margin-top: 10px; \}/);
 });
 
-test("OA-24 layout: view navigation stays in one row, and section titles wrap a long caption under a one-line title", () => {
-  assert.match(css, /\.presale-views \{[^}]*grid-auto-flow: column;[^}]*overflow-x: auto;/);
+test("OA-24 layout: section titles wrap a long caption under a one-line title", () => {
   assert.match(css, /:global\(\[data-blast-ui\]\) \.sec-title \{ flex-wrap: wrap; row-gap: 4px; \}\s*:global\(\[data-blast-ui\]\) \.sec-title h3 \{ white-space: nowrap; \}/);
   // The Raise title's overlays keep their own 10px row gap on phones (a more specific rule).
   assert.match(css, /\.sec-title:has\(> \.overlays\) \{ flex-wrap: wrap; row-gap: 10px; \}/);
-  // Shared tabs precede the content panel and preserve section title rules.
-  const list = renderToStaticMarkup(signedIn(<PresalesList initial={fixtureList("live", "ending")} nowMs={FIXTURE_NOW} sort="ending" status="live" view="list" />));
-  assert.match(list, /role="tablist" aria-label="Presale views"/);
 });
 
 test("layout (#586): the Momentum card uses two columns when narrow", () => {

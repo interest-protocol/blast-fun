@@ -29,6 +29,8 @@ const nextConfig = (phase: string): NextConfig => ({
     return [
       { source: "/mission", destination: "/", permanent: true },
       { source: "/closed", destination: "/", permanent: true },
+      // Presales have no list page: each is a row on Home until it trades (Jose, 2026-12-22).
+      { source: "/presale", destination: "/", permanent: false },
       // The previous site's coin addresses: a coin type opens its coin page, a retired ID gets its not-found page.
       { source: "/token/:key", destination: "/coin/:key", permanent: true },
       { source: "/meme/:key", destination: "/coin/:key", permanent: true },
