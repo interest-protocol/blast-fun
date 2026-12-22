@@ -1,7 +1,6 @@
-/* One surface, including its heading. Short cards reach the canvas sooner.
-   A phone's tabs sit above the card, so both inherit these stops from their group. */
+/* One surface, including its heading. Short cards reach the canvas sooner. */
 .surface, .heading {
-  --fade-start: var(--card-heading-height, 3rem);
+  --fade-start: 3rem;
   --fade-end: min(100%, 35rem);
   --card-fade: linear-gradient(var(--card) var(--fade-start), var(--bg) var(--fade-end));
 }

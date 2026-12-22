@@ -3,12 +3,11 @@
 import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import fadeCard from "../../../FadeCard.module.css";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { EmptyState } from "../../../EmptyState.tsx";
 import styles from "./PhoneListCard.module.css";
 
-/** One list in the card: a tab's list, or one of Launches' lanes. */
+/** One list on the screen: a tab's list, or one of Launches' lanes. */
 export type PhoneListPage = Readonly<{
   key: string;
   /** The panel's name, e.g. "New" or "Following". */
@@ -21,7 +20,7 @@ export type PhoneListPage = Readonly<{
 export type PhoneListCardProps = Readonly<{
   /** The list's name for screen readers, the shown tab's name ("Launches"). */
   heading: string;
-  /** A rounded card of rows, or the two-column grid of coin cards (Launches only). */
+  /** Rows straight on the page, or the two-column grid of coin cards (Launches only). */
   view: "list" | "grid";
   /**
    * One page for a plain list, or Launches' three lanes side by side: the card then swipes
@@ -37,9 +36,9 @@ export type PhoneListCardProps = Readonly<{
   loading?: boolean;
   /** A failed read above the list. Settled empty results belong to the active page. */
   empty?: ReactNode;
-  /** No gap above the card (Trending, whose bar sits right above it). */
+  /** No gap above the list (Trending, whose bar sits right above it). */
   flush?: boolean;
-  /** Under the card: Trending's `MoreButton` while the read holds more rows. */
+  /** Under the list: Trending's `MoreButton` while the read holds more rows. */
   more?: ReactNode;
 }>;
 
@@ -56,9 +55,9 @@ function reducedMotion() {
 }
 
 /**
- * Home's list on the phone: the rounded card holding the rows (or the grid of cards), the
- * "loading more" spinner under them, and one empty state inside the active page. On Launches it
- * holds the three lanes as swipeable pages.
+ * Home's list on the phone: the rows (or the grid of cards), the "loading more" spinner under
+ * them, and one empty state inside the active page. It is the only list on the screen, so it has
+ * no card of its own. On Launches it holds the three lanes as swipeable pages.
  */
 export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe, loading = false, empty, flush = false, more }: PhoneListCardProps) {
   const pager = useRef<HTMLDivElement>(null);
@@ -66,7 +65,6 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
   const placed = useRef(false);
   const swapped = useSwapped(page);
   const swipeable = pages.length > 1;
-  const listClass = `k-card m list ${fadeCard.surface}`;
   // The page the server painted: shown by a CSS shift (`.pager[data-start]`, Launches' three lanes)
   // until the first layout effect scrolls to it, so a lane other than the first is already the
   // first frame (a scroll position is not in HTML).
@@ -114,7 +112,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
   return (
     <>
       <h2 className="vh">{heading}</h2>
-      <div className={clsx(view === "grid" ? "lg-list" : listClass, flush ? styles.flush : styles.list)}>
+      <div className={clsx(view === "grid" ? "lg-list" : styles.rows, flush ? styles.flush : styles.list)}>
       {empty && !loading ? <EmptyState compact role="alert" title={empty} /> : null}
       {swipeable ? (
         <div className={clsx("ln-pg nosb", styles.pager)} data-start={start > 0 ? start : undefined} onScroll={onScroll} ref={pager}>

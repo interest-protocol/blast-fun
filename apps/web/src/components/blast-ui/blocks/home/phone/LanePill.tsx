@@ -46,7 +46,7 @@ export function LanePill({ lane, onLane, position = null, fresh = false, arrival
   }, [position]);
 
   return (
-    <div className="m-sub">
+    <div className={clsx("m-sub", styles.pill)}>
       <RadioGroup
         aria-label="Launch stage"
         className={clsx("mn-lanes", styles.lanes)}
@@ -55,7 +55,7 @@ export function LanePill({ lane, onLane, position = null, fresh = false, arrival
         ref={bar}
         value={lane}
       >
-        <span aria-hidden="true" className="mn-lthumb" />
+        <span aria-hidden="true" className={clsx("mn-lthumb", styles.thumb)} />
         {LANES.map((one, n) => {
           const dot = n === 0 && fresh && lane !== "new";
           const glow = n === 0 && arrival ? (arrival % 2 ? "ln-glw-a" : "ln-glw-b") : undefined;

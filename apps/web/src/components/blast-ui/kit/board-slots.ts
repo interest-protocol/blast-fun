@@ -47,7 +47,6 @@ export const kitSlots = {
   swapReceive: "sw-get",
   swapSearch: "sw-q",
   tab: "tab press",
-  tabBar: "glass-bar",
   tabPopup: "tb-pop",
   thickGlass: "k-glass-thick",
   ticker: "tk press",

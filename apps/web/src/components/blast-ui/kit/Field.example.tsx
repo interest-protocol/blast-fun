@@ -4,7 +4,6 @@ import type { KitExample } from "./catalog/example.ts";
 import { SendExample, TradePresetsExample } from "./Field.example.client.tsx";
 import styles from "./Field.example.module.css";
 import { AmountOutput, FieldBox, FieldBoxInput, FieldGroup, FieldInput } from "./Field.tsx";
-import { Glass } from "./Glass.tsx";
 import { CoinCaretIcon, SearchIcon } from "./icons.tsx";
 import { KeyChip } from "./KeyChip.tsx";
 import { KitButton } from "./KitButton.tsx";
@@ -18,7 +17,7 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 140,
     render: () => (
-      <Glass className={styles.panel} solid weight="thick">
+      <div className={clsx("k-glass-thick is-solid", styles.panel)}>
         <div className={styles.range}>
           <FieldGroup htmlFor="field-mc-min" label="Min" tone="soft">
             <FieldInput
@@ -41,7 +40,7 @@ const examples: KitExample[] = [
             />
           </FieldGroup>
         </div>
-      </Glass>
+      </div>
     ),
   },
   {
