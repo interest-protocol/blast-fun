@@ -30,10 +30,6 @@ import type {
   AllowlistEntriesResponse,
   AllowlistProofResponse,
   AllowlistResponse,
-  BridgeQuoteResponse,
-  BridgeTransferCreatedResponse,
-  BridgeTransferRequest,
-  BridgeTransferStatusResponse,
   ExecuteRequest,
   ExecuteResponse,
   OutcomeRequest,
@@ -69,10 +65,6 @@ export type PresaleSchemaTypes = {
   "allowlist-bind-request": AllowlistBindRequest;
   "allowlist-bind-response": AllowlistBindResponse;
   "allowlist-proof-response": AllowlistProofResponse;
-  "bridge-quote-response": BridgeQuoteResponse;
-  "bridge-transfer-request": BridgeTransferRequest;
-  "bridge-transfer-created-response": BridgeTransferCreatedResponse;
-  "bridge-transfer-status-response": BridgeTransferStatusResponse;
   "account-settings-request": AccountSettingsRequest;
   "account-settings-response": AccountSettingsResponse;
   "outcome-request": OutcomeRequest;
@@ -109,10 +101,6 @@ export const PRESALE_SCHEMA_NAMES = [
   "allowlist-bind-request",
   "allowlist-bind-response",
   "allowlist-proof-response",
-  "bridge-quote-response",
-  "bridge-transfer-request",
-  "bridge-transfer-created-response",
-  "bridge-transfer-status-response",
   "account-settings-request",
   "account-settings-response",
   "outcome-request",
@@ -213,21 +201,6 @@ export const PRESALE_ROUTES = {
     query: ["wallet"],
     responses: { 200: "allowlist-proof-response" },
     errors: ["not_eligible", "allowlist_unknown", "deployment_unavailable", "deployment_mismatch", "invalid_parameter", ...KIT],
-  },
-  "GET /api/presale/bridge/quote": {
-    query: ["source", "amount"],
-    responses: { 200: "bridge-quote-response" },
-    errors: ["bridge_unavailable", "invalid_parameter", ...KIT],
-  },
-  "POST /api/presale/bridge/transfers": {
-    request: "bridge-transfer-request",
-    responses: { 201: "bridge-transfer-created-response", 200: "bridge-transfer-created-response" },
-    errors: ["bridge_unavailable", "invalid_parameter", ...KIT],
-  },
-  "GET /api/presale/bridge/transfers/{id}": {
-    responses: { 200: "bridge-transfer-status-response" },
-    errors: ["bridge_unavailable", "invalid_parameter", "not_found", ...KIT],
-    note: "not_found for an unknown transfer id (CL-18).",
   },
   "GET /api/presale/receipts/{presale_id}/{wallet}/image": {
     query: ["format"],

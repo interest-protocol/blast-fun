@@ -6,7 +6,6 @@ export const PRESALE_ALLOWLIST_PATH = "/api/presale/allowlists/:allowlist_id" sa
 export const PRESALE_ALLOWLIST_ENTRIES_PATH = "/api/presale/allowlists/:allowlist_id/entries" satisfies RoutePath;
 export const PRESALE_ALLOWLIST_BIND_PATH = "/api/presale/allowlists/:allowlist_id/bind" satisfies RoutePath;
 export const PRESALE_PROOF_PATH = "/api/presale/presales/:presale_id/proof" satisfies RoutePath;
-export const PRESALE_BRIDGE_TRANSFER_PATH = "/api/presale/bridge/transfers/:id" satisfies RoutePath;
 
 /** Existing financial owners retain authentication, parsing and idempotency. */
 const routes: readonly PrivateRouteContract[] = [
@@ -70,24 +69,6 @@ const routes: readonly PrivateRouteContract[] = [
     id: "presale.allowlists.proof",
     method: "GET",
     path: PRESALE_PROOF_PATH,
-    maxBodyBytes: 0,
-  },
-  {
-    id: "presale.bridge.quote",
-    method: "GET",
-    path: "/api/presale/bridge/quote",
-    maxBodyBytes: 0,
-  },
-  {
-    id: "presale.bridge.register",
-    method: "POST",
-    path: "/api/presale/bridge/transfers",
-    maxBodyBytes: 65536,
-  },
-  {
-    id: "presale.bridge.status",
-    method: "GET",
-    path: PRESALE_BRIDGE_TRANSFER_PATH,
     maxBodyBytes: 0,
   },
   {

@@ -41,9 +41,6 @@
     "packages/core/src/modules/defillama/accounting.ts SUI",
     "packages/core/src/modules/defillama/frontend-fees.ts CETUS_CONFIRM_EVENTS",
     "packages/core/src/modules/mission-control/card-renderer/presale-receipt.ts COIN_TYPE",
-    "packages/core/src/modules/presale/bridge/cctp-message.ts SOURCE_USDC_BURN_TOKEN",
-    "packages/core/src/modules/presale/bridge/sui-burn.ts SUI_CCTP_V2_MAINNET",
-    "packages/core/src/modules/presale/bridge/sui-burn.ts SUI_CCTP_V2_MAINNET_MESSAGE_TRANSMITTER",
     "packages/core/src/modules/social/contracts/create.ts CREATE_DEEP_QUOTE_TYPE",
     "packages/core/src/modules/social/contracts/create.ts CREATE_HASHI_BTC_QUOTE_TYPE",
     "packages/core/src/modules/social/contracts/create.ts CREATE_QUOTE_TYPE",
@@ -68,7 +65,6 @@
     "packages/server/scripts/bench-home-discover.ts SUI",
     "packages/server/src/modules/launchpad-market/legacy-fdv.ts POOL_TYPES",
     "packages/server/src/modules/launchpad-search/query.ts COIN_TYPE",
-    "packages/server/src/modules/presale/bridge/activation.ts CIRCLE_FORWARD_HOOK_DATA",
     "packages/server/src/modules/social/commit/route.ts PAY_COIN_TYPES",
     "packages/server/src/modules/social/create/bluefin-chain.ts GLOBAL_CONFIG_TYPE",
     "packages/server/src/modules/social/create/cetus-chain.ts CETUS_PACKAGE",
@@ -92,11 +88,9 @@
     "POOL_TYPES",
     "PORTFOLIO_COIN_TYPES",
     "SOURCE_SWAP_TARGETS",
-    "SOURCE_USDC_BURN_TOKEN",
     "SPONSOR_FRAMEWORK_CALLS",
     "SPONSOR_SWAP_CALLS",
     "SUI",
-    "SUI_CCTP_V2_MAINNET",
     "SUI_COIN_TYPE",
     "SUI_TYPE",
     "TEST_SUI_COIN_TYPES",
@@ -149,9 +143,6 @@
     "SOURCE_SWAP_TARGETS": [
       "packages/server/src/modules/social/mayan-bridge-out/transaction.ts"
     ],
-    "SOURCE_USDC_BURN_TOKEN": [
-      "packages/core/src/modules/presale/bridge/cctp-message.ts"
-    ],
     "SPONSOR_FRAMEWORK_CALLS": [
       "packages/core/src/modules/sponsor/framework-calls.ts"
     ],
@@ -163,9 +154,6 @@
       "apps/workers/src/modules/worker-runtime/address-balance.ts",
       "packages/core/src/modules/defillama/accounting.ts",
       "packages/server/scripts/bench-home-discover.ts"
-    ],
-    "SUI_CCTP_V2_MAINNET": [
-      "packages/core/src/modules/presale/bridge/sui-burn.ts"
     ],
     "SUI_COIN_TYPE": [
       "packages/core/src/lib/sui/coin-types.ts"

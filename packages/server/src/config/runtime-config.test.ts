@@ -114,8 +114,6 @@ test("unset optionals leave their features off", () => {
   assert.equal(config.launchAssetBlobToken, null);
   assert.equal(config.tradeFee, null);
   assert.equal(config.publicReadNamespaces, null, "no replica: public reads go uncached");
-  assert.equal(config.bridge.forwarding, null);
-  assert.equal(config.bridge.relayerAddress, null);
   assert.equal(config.cardImages.store.blobToken, null);
   assert.equal(config.social.routeMetricSampleRate, undefined);
   assert.equal(config.social.createDraftLimit, 25);
@@ -157,8 +155,6 @@ test("a set but invalid value stops boot, naming the variable and never the valu
     ["PRESALE_SPONSOR_EXEC_DAILY_CAP", { PRESALE_SPONSOR_EXEC_DAILY_CAP: "leak-cap" }],
     ["BLAST_TRADE_FEE_BPS", { BLAST_TRADE_FEE_BPS: "leak-bps", BLAST_TRADE_FEE_RECEIVER: SPONSOR }],
     ["BLAST_TRADE_FEE_RECEIVER", { BLAST_TRADE_FEE_BPS: "50", BLAST_TRADE_FEE_RECEIVER: "leak-receiver" }],
-    ["PRESALE_BRIDGE_FORWARDING", { PRESALE_BRIDGE_FORWARDING: "leak-forwarding" }],
-    ["PRESALE_BRIDGE_RELAYER_ADDRESS", { PRESALE_BRIDGE_RELAYER_ADDRESS: "leak-relayer" }],
     ["CREATOR_CLAIM_SIGNER_KEY", { CREATOR_CLAIM_SIGNER_KEY: "suiprivkey1leak" }],
     ["DEFILLAMA_PROFILE", { DEFILLAMA_READ_DATABASE_URL: REPLICA, DEFILLAMA_PROFILE: "{\"leak\":1}" }],
     ["CARD_IMAGE_BLOB_ACCESS", { CARD_IMAGE_BLOB_ACCESS: "leak-access" }],

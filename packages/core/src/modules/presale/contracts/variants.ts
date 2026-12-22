@@ -29,8 +29,6 @@ const lifecycleExample = PRESALE_EXAMPLES["ws-presale-lifecycle"];
 const funded = FUNDED_PROJECTION;
 const [summary] = PRESALE_EXAMPLES["presale-list"].presales;
 const wallet = PRESALE_EXAMPLES["presale-wallet"];
-const quote = PRESALE_EXAMPLES["bridge-quote-response"];
-const transfer = PRESALE_EXAMPLES["bridge-transfer-status-response"];
 
 /** Migrated: allowlisted eligibility, uncapped for the eligible, a Bluefin pool, and the migration. */
 const migrated: PresaleProjectionPayload = {
@@ -258,22 +256,6 @@ export const PRESALE_VARIANTS: { readonly [Name in PresaleSchemaName]?: readonly
   "allowlist-response": [
     { ...PRESALE_EXAMPLES["allowlist-response"], warnings: [{ code: "quote_not_allowed", message: "USDT is not an allowed Quote." }] },
   ],
-  "bridge-quote-response": [{ ...quote, fast: null, forwarding: "blast", destination_caller: RELAYER, hook_data: "0x00ab" }],
-  "bridge-transfer-status-response": [
-    { ...transfer, status: "sent", timestamps: { ...transfer.timestamps, attested_ms: null } },
-    {
-      ...transfer,
-      status: "minted",
-      timestamps: { ...transfer.timestamps, minted_ms: 1_790_235_040_000 },
-      sui_digest: DIGEST,
-    },
-    {
-      ...transfer,
-      status: "failed",
-      timestamps: { sent_ms: 1_790_235_000_000, attested_ms: null, minted_ms: null, failed_ms: 1_790_238_600_000 },
-      error: "attestation_timeout",
-    },
-  ],
   "account-settings-response": [
     { explorer: "suiscan", theme: "dark", saved: true },
     { explorer: "suivision", theme: "light", saved: true },
@@ -292,11 +274,6 @@ export const PRESALE_VARIANTS: { readonly [Name in PresaleSchemaName]?: readonly
     // Social UI-14: a withdrawal names no presale.
     { sender: SPONSOR_EXAMPLE.sender, transaction_kind_bytes: SPONSOR_EXAMPLE.transaction_kind_bytes, intent: "withdraw" as const },
   ],
-  "bridge-transfer-request": (["solana", "arbitrum", "ethereum"] as const).map((source) => ({
-    ...PRESALE_EXAMPLES["bridge-transfer-request"],
-    source,
-    tx_hash: source === "solana" ? "5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW" : `0x${hex("cd")}`,
-  })),
   "outcome-response": [{ status: "duplicate" }],
   "reward-allocations-response": [
     {
@@ -319,6 +296,4 @@ export const PRESALE_VARIANTS: { readonly [Name in PresaleSchemaName]?: readonly
   "errors/budget_exceeded": [
     { error: { code: "budget_exceeded", message: "Two sponsored transactions are already waiting for a signature.", reason: "open_reservations" } },
   ],
-  // CL-18: an unknown bridge transfer id.
-  "errors/not_found": [{ error: { code: "not_found", message: "No bridge transfer has this id." } }],
 };

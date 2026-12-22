@@ -17,8 +17,6 @@ doc names must exist (`scripts/docs-paths.test.mjs`).
 - Admin console: [Home feed pins](admin/home-feed-pins.md),
   [known deployer badge](admin/verified-mark.md)
 - Runbooks: [treasury residuals](launchpad/runbooks/treasury-residuals.md),
-  [presale bridge activation](presale/runbooks/bridge-activation.md),
-  [stuck bridge transfers](presale/runbooks/bridge-stuck-transfers.md),
   [manual claim](presale/runbooks/manual-claim.md),
   [manual settle and migrate](presale/runbooks/manual-settle-migrate.md),
   [presale coin registration](presale/runbooks/coin-registration.md),

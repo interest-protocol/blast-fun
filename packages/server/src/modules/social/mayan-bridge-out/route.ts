@@ -83,7 +83,7 @@ async function prepare(context: SocialRequestContext): Promise<Response> {
 
   const details = JSON.stringify({ ...ask, recipient });
   const hash = createHash("sha256").update(mayanBridgeOutMessage(terms)).digest("hex");
-  const claim = await claimWithdrawal(context, terms.idempotencyKey, hash, Date.now(), { details });
+  const claim = await claimWithdrawal(context, terms.idempotencyKey, hash, Date.now(), details);
   const sponsor = sponsorService();
   const reservationId = claim.withdrawal_id;
   const signing = (sponsorship: Awaited<ReturnType<typeof sponsor.sponsorBridgeOut>>) => {

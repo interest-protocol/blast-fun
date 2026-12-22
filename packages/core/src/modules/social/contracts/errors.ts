@@ -92,10 +92,6 @@ export const SOCIAL_ERRORS = {
   nothing_to_claim: { status: 409, retryAfter: false },
   claim_conflict: { status: 409, retryAfter: false },
   claim_unavailable: { status: 409, retryAfter: false },
-  // The deposit transaction (OA-25): the CCTP bridge is off (its activation
-  // record) or lists no route from that chain; an attempt recorded differently.
-  deposit_unavailable: { status: 409, retryAfter: false },
-  deposit_conflict: { status: 409, retryAfter: false },
   // Sale details (R3-24): only the sale's creator edits them, never once it is cancelled, and each field has its rule.
   not_sale_creator: { status: 403, retryAfter: false },
   sale_cancelled: { status: 409, retryAfter: false },
@@ -109,11 +105,9 @@ export const SOCIAL_ERRORS = {
   cover_upload_unavailable: { status: 503, retryAfter: true },
   // Create's details (R3-25): a draft becomes one sale, once.
   draft_published: { status: 409, retryAfter: false },
-  // Withdraw to another chain (CCTP V2): the destination or Circle is not available now; a key reused for
-  // another withdrawal; Circle's fee rose above the one the sheet showed.
+  // Withdraw to another chain: the bridge is not available now; a key reused for another withdrawal.
   bridge_unavailable: { status: 503, retryAfter: true },
   bridge_withdraw_conflict: { status: 409, retryAfter: false },
-  bridge_fee_changed: { status: 409, retryAfter: false },
   // A launch's creator caps: the launch names another recipient, or its caps were already claimed.
   not_creator_recipient: { status: 403, retryAfter: false },
   creator_caps_claimed: { status: 409, retryAfter: false },
@@ -217,8 +211,6 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   nothing_to_claim: "There is nothing to claim from this sale for your Blast wallet.",
   claim_conflict: "This claim was already recorded differently.",
   claim_unavailable: "Claiming is not available yet.",
-  deposit_unavailable: "Sending from another chain is not available right now.",
-  deposit_conflict: "This deposit was already recorded differently.",
   not_sale_creator: "Only the sale’s creator can change its details.",
   sale_cancelled: "This sale was cancelled, so its details can’t change.",
   tagline_too_long: "Keep it to 120 characters.",
@@ -232,7 +224,6 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   draft_published: "This draft is already published as a sale.",
   bridge_unavailable: "Withdrawing to that chain is not available right now.",
   bridge_withdraw_conflict: "This withdrawal was already recorded differently. The recorded one is attached.",
-  bridge_fee_changed: "Circle’s fee changed. Check the new fee and try again.",
   not_creator_recipient: "This launch's creator rights belong to another account or wallet.",
   creator_caps_claimed: "This launch's creator rights were already claimed.",
   not_eligible: "Only holders and past traders of this coin can post a thesis.",

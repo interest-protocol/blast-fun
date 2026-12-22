@@ -159,10 +159,6 @@ async function expireUnsubmittedReservation(
   return expired.rowCount === 1;
 }
 
-export function expireUnsubmittedBridgeWithdrawal(sponsor: ModuleTransaction<"presale-sponsor">, request: Readonly<{ reservationId: string; privyDid: string; sender: string }>, at: Date): Promise<boolean> {
-  return expireUnsubmittedReservation(sponsor, request, at, "bridge_withdraw");
-}
-
 /** A retained create plan may be replaced only after execute has lost the ability to submit it. */
 export function expireUnsubmittedCreation(sponsor: ModuleTransaction<"presale-sponsor">, request: Readonly<{ reservationId: string; privyDid: string; sender: string }>, at: Date | null): Promise<boolean> {
   return expireUnsubmittedReservation(sponsor, request, at, "create");

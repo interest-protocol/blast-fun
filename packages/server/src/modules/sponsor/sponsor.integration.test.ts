@@ -841,9 +841,11 @@ test(
          ORDER BY conname`,
       );
       const intents = Object.keys(SPONSOR_INTENTS) as SponsorIntent[];
+      // The Circle bridge is gone from the registry; the CHECKs keep its intent because its tables stay as history.
+      const retired = "bridge_withdraw";
       assert.deepEqual(
         checks.map(({ definition }) => new Set(definition.match(/'[a-z_]+'/g)?.map((quoted) => quoted.slice(1, -1)))),
-        [new Set(intents), new Set(intents.filter((intent) => !namesPresale(intent)))],
+        [new Set([...intents, retired]), new Set([...intents.filter((intent) => !namesPresale(intent)), retired])],
       );
     } finally {
       await pool.end();

@@ -336,8 +336,6 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       presale_allowlist: { scope: "account_or_api_key", version: 1, windows: [{ limit: 20, windowSeconds: 3_600 }] },
       presale_allowlist_csv: { scope: "api_key", version: 1, windows: [{ limit: 10, windowSeconds: 60 }] },
       presale_proof: { scope: "ip", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
-      presale_bridge_quote: { scope: "ip", version: 1, windows: [{ limit: 60, windowSeconds: 60 }] },
-      presale_bridge_register: { scope: "ip", version: 1, windows: [{ limit: 20, windowSeconds: 600 }] },
       presale_receipt: { scope: "ip", version: 1, windows: [{ limit: 60, windowSeconds: 60 }] },
       presale_settings: { scope: "account", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
       presale_reward_proof: { scope: "ip", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
@@ -345,7 +343,6 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       presale_outcome: { scope: "ip", version: 1, windows: [{ limit: 30, windowSeconds: 60 }] },
       presale_account_wallets: { scope: "account", version: 1, windows: [{ limit: 60, windowSeconds: 600 }] },
       // WP3: unlimited presale reads, and the sponsor routes' per-IP and platform-wide daily layers.
-      presale_bridge_status: { scope: "ip", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       presale_allowlist_read: { scope: "account_or_api_key", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       presale_sponsor_ip: { scope: "ip", version: 1, windows: [{ limit: 120, windowSeconds: 600 }] },
       presale_sponsor_exec_ip: { scope: "ip", version: 1, windows: [{ limit: 60, windowSeconds: 3_600 }] },
@@ -385,8 +382,6 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       social_trade_quote: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       social_claim: { scope: "account", version: 1, windows: [{ limit: 60, windowSeconds: 600 }] },
       social_commit: { scope: "account", version: 1, windows: [{ limit: 60, windowSeconds: 600 }] },
-      social_deposit: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 600 }] },
-      social_bridge_withdraw: { scope: "account", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
       // The coin page's same-origin market routes (WP2), per client IP.
       launchpad_market_coin: { scope: "ip", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
       launchpad_market_holders: { scope: "ip", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
@@ -416,8 +411,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       social_read_quote: { scope: "ip", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
       social_trade_quote_anon: { scope: "ip", version: 1, windows: [{ limit: 20, windowSeconds: 60 }] },
       social_me_read: { scope: "account", version: 1, windows: [{ limit: 300, windowSeconds: 60 }] },
-      // Review L6, L4: a deposit's new burn registration per IP; failed wallet-session lookups per IP.
-      social_deposit_register: { scope: "ip", version: 1, windows: [{ limit: 20, windowSeconds: 600 }] },
+      // Review L4: failed wallet-session lookups per IP.
       social_auth_failure: { scope: "ip", version: 1, windows: [{ limit: 60, windowSeconds: 600 }] },
       partner_auth_ip: { scope: "ip", version: 1, windows: [{ limit: 600, windowSeconds: 60 }] },
       partner_auth_global: { scope: "global", version: 1, windows: [{ limit: 3_000, windowSeconds: 60 }] },

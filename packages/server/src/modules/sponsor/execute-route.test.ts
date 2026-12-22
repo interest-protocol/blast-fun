@@ -282,7 +282,7 @@ test("review H2: the third wrong signature expires the reservation; the platform
 });
 
 test("swaps and withdrawals execute after the platform daily sponsorship limit is exhausted", async () => {
-  for (const intent of ["trade", "withdraw", "bridge_withdraw"] as const) {
+  for (const intent of ["trade", "withdraw"] as const) {
     const limiter = new MemoryLimiter();
     limiter.refuse.add("presale_sponsor_exec_global");
     const { h, reservation, signature } = await reserved({ limiter }, { intent, presaleId: null });
