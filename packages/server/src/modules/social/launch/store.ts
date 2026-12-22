@@ -539,6 +539,11 @@ export async function saveLaunchPublication(social: ModuleTransaction<"social">,
   return proposed;
 }
 
+/** Stores the venue and pool fee a published coin's creation was built on, under the draft row lock `saveLaunchPublication` took. */
+export async function setLaunchPool(social: ModuleTransaction<"social">, accountId: string, draftId: string, { venue, pool_fee }: Pick<LaunchDraft, "venue" | "pool_fee">): Promise<void> {
+  await social.write(TABLE, `UPDATE ${TABLE} SET body = body || $3::jsonb WHERE draft_id = $1 AND account_id = $2`, [draftId, accountId, JSON.stringify({ venue, pool_fee })]);
+}
+
 /**
  * The step a publish replaces, recorded before the draft drops it. Registration
  * is never recorded (it creates nothing a draft could lose), nor bytes the
@@ -622,7 +627,7 @@ export type SupersededStep = "publish_coin" | "create_launch" | "payment";
 export type SupersededReason = "failed" | "route_expired" | "unrouted" | "expired" | "first_buy_changed" | "reopened" | "abandoned" | "refunded" | "payment_renewed";
 export type SupersededFee = "wallet" | "sponsored" | "worker";
 export type SupersededOutcome = "open" | "void" | "landed" | "adopted";
-/** Why `savedPlan` let a stored step go: `failed` cannot land; the others may. Nothing returns `expired` yet. */
+/** Why `savedPlan` let a stored step go: `failed` cannot land; the others may. `expired`: it was built on a venue that has closed since. */
 export type LaunchReplacement = Readonly<{ digest: string; reason: "failed" | "route_expired" | "unrouted" | "expired" }>;
 
 export type SupersededPlan = Readonly<{
