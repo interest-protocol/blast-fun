@@ -22,7 +22,7 @@
 .head { min-block-size: 7.5rem; }
 /* Narrow, the key takes two lines or three by the day: three are kept, so the slider under the map stays under the finger. */
 @container (width < 47.5rem) {
-  .frame[data-days] .head { min-block-size: 10.375rem; }
+  .frame[data-days] .head { min-block-size: 10.5rem; }
 }
 .trailHead { min-block-size: 5rem; align-content: center; }
 .head {
