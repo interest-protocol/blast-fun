@@ -27,7 +27,7 @@ import { useTrendingRead } from "../use-trending-read.ts";
 import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCoinCards, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm, showsHot } from "./search-panel-model.ts";
 
 const HOT_WINDOW = "24h";
-/** What the strip watches while it is not shown. An entry without data on the real key would keep the Top 10's streamed seed out (`fillSeeds`). */
+/** What the strip watches until Search first opens. An entry without data on the real key would keep the Top 10's streamed seed out (`fillSeeds`). */
 const NO_HOT_KEY = queryKeys.home.discover("search-closed");
 
 /** Typing settles this long before a read, as the app's search sheet (the CDN answers repeated terms). */
@@ -121,9 +121,12 @@ function useCoinResults(coins: readonly HomeCoinView[], coinQuery: string, found
  * The Hot strip: the day's Trending order on every screen, from the read the Top 10 already holds. A coin the
  * screen itself lists brings its live figures.
  */
-function useHotCoins(coins: readonly HomeCoinView[], shown: boolean, nowMs: number) {
-  const options = trendingPageOptions(HOT_WINDOW, "trending", HOME_PAGE_DEFAULT, shown);
-  const { read, failed, waiting, retry } = useTrendingRead(shown ? options : { ...options, queryKey: NO_HOT_KEY as typeof options.queryKey });
+function useHotCoins(coins: readonly HomeCoinView[], open: boolean, shown: boolean, nowMs: number) {
+  const [opened, setOpened] = useState(open);
+  if (open && !opened) setOpened(true);
+  const options = trendingPageOptions(HOT_WINDOW, "trending", HOME_PAGE_DEFAULT, open && shown);
+  const { read, failed, waiting, retry } = useTrendingRead(opened ? options : { ...options, queryKey: NO_HOT_KEY as typeof options.queryKey });
+  // Closed, the strip keeps its cards: the panel is still on screen while it leaves.
   const page = shown ? read.data : undefined;
   const hot = useMemo(() => {
     const listed = new Map(coins.map((coin) => [coin.address, coin]));
@@ -162,7 +165,7 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
 
   const posts = usePostResults(open, wantPosts, term, nowMs);
   const people = read.answer ? peopleForViewer(read.answer.people, viewer.callsign).map(personRow) : [];
-  const { hot, hotPending, hotRetry } = useHotCoins(coins, open && showsHot(term, topic), nowMs);
+  const { hot, hotPending, hotRetry } = useHotCoins(coins, open, showsHot(term, topic), nowMs);
   const groups = panelGroups({
     raw,
     topic,

@@ -414,7 +414,8 @@ test("the hour's move holds until the read with its next baseline can land, then
   // A quote inside the minute, then silence: the screen's clock ends it, not the next quote.
   assert.deepEqual(move(NOW + 19_000, NOW + 20_000), [10_000, "1h"]);
   assert.deepEqual(move(NOW + 19_000, NOW + 61_000), [100, "24h"]);
-  assert.deepEqual(move(NOW - 500, NOW + 61_000), [10_000, "1h"], "a price from inside the hour keeps the move it had");
+  assert.deepEqual(move(NOW - 500, NOW + 59_999), [10_000, "1h"]);
+  assert.equal(move(NOW - 500, NOW + 61_000)[1], "24h", "nor does a price from inside the hour outlive it");
 });
 
 test("a display price without a baseline keeps the independently reported daily move", () => {

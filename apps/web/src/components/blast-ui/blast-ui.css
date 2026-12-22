@@ -1291,7 +1291,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 }
 
 /* The dark fade a coin picture's price line stands on. It is dark in both themes, as the card's Buy chip is, so the
-   line and the bolt keep the colours made for the dark. */
+   line and the bolt keep the colours made for the dark. The line's own dark edge carries it over light artwork where
+   the fade is still thin. */
 [data-blast-ui] .k-art-fade {
   position: absolute;
   inset: auto 0 0;
@@ -1303,6 +1304,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --c-up: var(--on-art-up);
   --c-down: var(--on-art-down);
   --c-muted: var(--on-art-muted);
+  filter: drop-shadow(0 0 1px var(--art-88)) drop-shadow(0 0 1px var(--art-88));
 }
 [data-blast-ui] .gc-qb { --c-pink-text: var(--art-pink); }
 

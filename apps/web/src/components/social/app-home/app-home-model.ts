@@ -428,7 +428,7 @@ function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Rea
   if (minute != null) return { changeBps: minute, changeWindow: "1m" };
   const until = row.live_inputs?.baselines_until_ms;
   const hourIsCurrent = until === undefined ? figures.asOfMs === row.price_as_of_ms
-    : figures.asOfMs !== null && (figures.asOfMs < until || Math.max(figures.asOfMs, live.nowMs ?? 0) < until + HOUR_OPEN_GRACE_MS);
+    : figures.asOfMs !== null && Math.max(figures.asOfMs, live.nowMs ?? 0) < until + HOUR_OPEN_GRACE_MS;
   if (window === "1h" && hourIsCurrent) {
     const open = Number(row.live_inputs?.open_1h_usd ?? 0);
     const price = Number(figures.priceUsd ?? 0);
@@ -524,16 +524,18 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   // A coin quiet for a day shows no move and no line in any window, whatever a stream says: that would be its quote's drift.
   // A coin's first trade after a quiet day shows its move at once: the stream's trade count or a newer 5 min volume proves it.
   const volume = windowVolume(row, live, recentVolume);
-  // A newer count of trades in a window inside the day (DEX swaps or the tape) is proof of a trade. So is DEX
-  // volume in 5 min cut after a day read that counted no swaps; a curve's quiet day skips tiny trades, which
-  // that volume counts, so it does not end one.
-  const swaps = row.venue === "blast_curve" ? undefined : row.dex_swaps;
+  // A newer count of trades in a window inside the day (DEX swaps or the tape) is proof of a trade, and so is
+  // anything the stream counted after the read (`tradedAfterRead`), until the day has passed.
   const clock = Math.max(row.activity.to_ms, live.nowMs ?? 0);
+  const readEnd = tradesReadEnd(row);
+  const since = volume.tradedSinceMs ?? 0;
   const traded = (volume.dexTrades ?? 0) > 0 || (volume.tapeTrades?.buys ?? 0) + (volume.tapeTrades?.sells ?? 0) > 0
-    || (swaps?.count === 0 && Number(recentVolume?.usd ?? 0) > 0 && recentVolume!.atMs > swaps.to_ms)
-    || tradedAfterRead(row, live.stat, volume.tradedSinceMs ?? 0, clock);
+    || (since > 0 && since >= readEnd && since > clock - HOME_WINDOW_MS["24h"]);
   const quiet = !traded && quietForDay(row, clock);
-  const untraded = quiet && volume.volume.window === "24h" && volume.volume.text === null && countedNoCurveTrade(row);
+  const day = live.stat?.dayVolume;
+  // A newer partial sum leaves trades out, so its zero is not one.
+  const unpriced = day !== undefined && !day.complete && day.atMs > readEnd;
+  const untraded = quiet && volume.volume.window === "24h" && volume.liveTradeWindow === null && !unpriced && countedNoCurveTrade(row);
   const health = traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, live.nowMs, live.feedLive === false, row);
   return {
     ...figures, ...(quiet && { changeBps: null, quiet }), ...holderFigures(row, live),
@@ -542,19 +544,22 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   };
 }
 
+/** When the read of the coin's trades ends: its Cetus and Bluefin swaps, or its curve's trades. */
+function tradesReadEnd(row: AppHomeCoin): number {
+  return row.venue !== "blast_curve" && row.dex_swaps ? row.dex_swaps.to_ms : row.activity.to_ms;
+}
+
 /**
- * A day's tally newer than the read, holding a trade the read's last one cannot be, proves a trade since the
- * read. The live trade count lapses after a minute (`currentTapeTrades`); this stands for the trade's whole day.
+ * The earliest the trade can be that ended a quiet day; 0 without proof of one. The read counted none in the day
+ * it covers, so a trade in a later tally landed after the read. The tally's own date says when it was counted,
+ * never when its last trade landed. A live count lapses after a minute (`currentTapeTrades`); this stands.
  */
-function tradedAfterRead(row: AppHomeCoin, stat: LiveStat | undefined, provenSinceMs: number, clockMs: number): boolean {
-  const day = HOME_WINDOW_MS["24h"];
-  const readAt = Math.max(row.activity.to_ms, row.dex_swaps?.to_ms ?? 0);
-  if (provenSinceMs > readAt && provenSinceMs > clockMs - day) return true;
-  const proves = (atMs: number) => atMs > readAt && atMs > clockMs - day && (row.last_trade_ms ?? 0) < atMs - day;
-  const tape = stat?.tapeTrades?.["24h"];
-  const volume = stat?.dayVolume;
-  return (tape !== undefined && tape.buys + tape.sells > 0 && proves(tape.atMs))
-    || (volume !== undefined && Number(volume.usd ?? 0) > 0 && proves(volume.atMs));
+function tradedAfterRead(row: AppHomeCoin, stat: LiveStat | undefined, recent: LiveStat["recentVolume"]): number {
+  const readEnd = tradesReadEnd(row);
+  if (!quietForDay(row, readEnd)) return 0;
+  const day = stat?.dayVolume;
+  const tallies = [...tradeTallies(stat, recent), ...(day && Number(day.usd ?? 0) > 0 ? [{ atMs: day.atMs, window: "24h" as const }] : [])];
+  return Math.max(0, ...tallies.filter(({ atMs }) => atMs > readEnd).map((tally) => Math.max(readEnd, tallyStart(tally))));
 }
 
 /** Only a dated read of the whole pool over the whole day can say nobody traded: a row from the lanes has neither. */
@@ -605,12 +610,15 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
   const emptied = rolledEmpty(currentFlow, live.nowMs);
   const tape = emptied ? undefined : currentTapeTrades(row, live, window);
   const provenVolume = row.venue === "blast_curve" ? undefined : recentVolume;
-  const traded = !emptied && ((tape && tape.buys + tape.sells > 0) || tradedIn(live.stat, provenVolume, window, Math.max(row.activity.to_ms, live.nowMs ?? 0)));
+  const clock = Math.max(row.activity.to_ms, live.nowMs ?? 0);
+  const sinceRead = tradedAfterRead(row, live.stat, provenVolume);
+  const traded = !emptied && ((tape && tape.buys + tape.sells > 0) || (sinceRead > 0 && sinceRead > clock - HOME_WINDOW_MS[window])
+    || tradedIn(live.stat, provenVolume, window, clock));
   const dex = dexSwapFigures(dexRead, rank, newerDexRank);
   return {
     volume,
     ...dex,
-    tradedSinceMs: Math.max(live.stat?.tradedSinceMs ?? 0, tradedSince(live.stat, provenVolume, "24h"), countedSince(dex, live.stat?.dayVolume, window)),
+    tradedSinceMs: Math.max(sinceRead, live.stat?.tradedSinceMs ?? 0, tradedSince(live.stat, provenVolume, "24h"), countedSince(dex, live.stat?.dayVolume, window)),
     tapeTrades: tape,
     liveTradeWindow: traded || Number(currentFlow?.volumeUsd ?? 0) > 0 || Number(dayVolume?.usd ?? 0) > 0 ? window : null,
   };
@@ -630,18 +638,29 @@ function tradedIn(stat: LiveStat | undefined, recent: LiveStat["recentVolume"], 
   return since > 0 && since > nowMs - HOME_WINDOW_MS[window] - TAPE_TRADES_FRESH_MS;
 }
 
+/** A count of a window, dated, that holds a trade. */
+type TradeTally = Readonly<{ atMs: number; window: HomeTrendingWindow }>;
+
+/** A tally proves a trade at or after this time. */
+const tallyStart = ({ atMs, window }: TradeTally): number => atMs - HOME_WINDOW_MS[window];
+
+/** Every dated tally with a trade in it: the stream's volumes and trade counts, and the 5 min volume. */
+function tradeTallies(stat: LiveStat | undefined, recent: LiveStat["recentVolume"]): TradeTally[] {
+  const tallies: TradeTally[] = [];
+  for (const window of HOME_TRENDING_WINDOWS) {
+    const flow = stat?.windows[window];
+    const tape = stat?.tapeTrades?.[window];
+    // A lane frame can carry an older window over without its own date, so only a dated tally counts.
+    if (flow?.atMs != null && Number(flow.volumeUsd ?? 0) > 0) tallies.push({ atMs: flow.atMs, window });
+    if (tape && tape.buys + tape.sells > 0) tallies.push({ atMs: tape.atMs, window });
+  }
+  if (recent && Number(recent.usd ?? 0) > 0) tallies.push({ atMs: recent.atMs, window: "5m" });
+  return tallies;
+}
+
 /** The latest time a dated tally of `window` or shorter proves a trade at or after; 0 when none counted one. */
 function tradedSince(stat: LiveStat | undefined, recent: LiveStat["recentVolume"], window: HomeTrendingWindow): number {
-  const starts = HOME_TRENDING_WINDOWS.filter((each) => HOME_WINDOW_MS[each] <= HOME_WINDOW_MS[window]).flatMap((each) => {
-    const flow = stat?.windows[each];
-    const tape = stat?.tapeTrades?.[each];
-    return [
-      // A lane frame can carry an older window over without its own date, so only a dated tally counts.
-      flow?.atMs != null && Number(flow.volumeUsd ?? 0) > 0 ? flow.atMs - HOME_WINDOW_MS[each] : 0,
-      tape && tape.buys + tape.sells > 0 ? tape.atMs - HOME_WINDOW_MS[each] : 0,
-    ];
-  });
-  return Math.max(recent && Number(recent.usd ?? 0) > 0 ? recent.atMs - HOME_WINDOW_MS["5m"] : 0, ...starts);
+  return Math.max(0, ...tradeTallies(stat, recent).filter((tally) => HOME_WINDOW_MS[tally.window] <= HOME_WINDOW_MS[window]).map(tallyStart));
 }
 
 /** As `tradedSince`, from the window's DEX count and the stream's day volume. */
