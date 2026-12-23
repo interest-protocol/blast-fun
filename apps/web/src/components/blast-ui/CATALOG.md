@@ -1054,6 +1054,8 @@ Text tabs with a sliding underline, keyboard navigation and optional unread dots
 | --- | --- | --- |
 | `underline-tabs-home` | Home lists with unread posts | both |
 | `underline-tabs-hints` | Names a newcomer may not know | both |
+| `underline-links` | Places with a count each | both |
+| `underline-links-loading` | Counts still loading | both |
 
 ### BridgeLiveFrame
 
@@ -3048,7 +3050,7 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | `follow-loading` | Checking status | both |
 | `follow-retry` | Read failed | both |
 | `follow-undo` | Undo unfollow | both |
-| `follow-failed` | Write failed | both |
+| `follow-failed` | Write failed: the button is back as it was, a toast says why | both |
 
 ### ProfileLinks
 
