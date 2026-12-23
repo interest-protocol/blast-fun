@@ -21,7 +21,8 @@ export function useFirstCoinTap() {
   useLayoutEffect(() => connectFirstTap(href => {
     warmCoinChart();
     rememberListOrigin(href);
-    readPressedCoin(client, decodeURIComponent(href.slice("/coin/".length)));
+    // The link's own coin. Unlike decodeURIComponent, this never throws, so a strange link still opens.
+    readPressedCoin(client, new URLSearchParams(`coin=${href.slice("/coin/".length)}`).get("coin"));
     router.push(href);
   }), [router, client]);
 }
