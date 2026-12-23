@@ -74,11 +74,38 @@ function IndexedTheses({ coinType, symbol }: Readonly<{ coinType: string; symbol
     older={(under) => <HolderThesesView coinType={coinType} read={read} after={under?.after} empty={under && "No theses yet"} />} />;
 }
 
+/** Whether a read has been waited for longer than the older theses do. */
+function useSlow(waiting: boolean): boolean {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setSlow(true), THESES_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  return slow;
+}
+
 /**
- * A trading coin's theses: the box, each author's thesis with its stamp, then the older theses, written on trades.
- * When the theses read fails (a 404 included) or is slow, the tab is the older theses alone, and stays that way for
- * the visit: a late answer never pushes down what someone is reading. The next visit has it. With no older thesis to
- * read, a failure says so beside Retry.
+ * Whether the tab is the older theses alone: the theses read fails (a 404 included) or is slow. It stays that way for
+ * the visit: a late answer never pushes down what someone is reading. The next visit has it.
+ */
+function useOlderAlone(read: ReturnType<typeof useListedTheses>, reading: boolean): boolean {
+  const [olderOnly, setOlderOnly] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const waiting = !read.data;
+  const slow = useSlow(waiting);
+  // With no older thesis to read there is nothing to push down, so a late answer still takes the panel.
+  const yields = waiting && (hasFailed(read) || read.failureCount > 0 || (slow && reading));
+  if (yields && reading && !olderOnly) setOlderOnly(true);
+  // The server takes no theses on this coin: its older ones are all there is, one or none.
+  const refusal = read.error instanceof PublicError && read.error.httpStatus === 404;
+  if (refusal && !refused) setRefused(true);
+  return olderOnly || refusal || (yields && (reading || refused));
+}
+
+/**
+ * A trading coin's theses: the box, each author's thesis with its stamp, then the older theses, written on trades,
+ * or those alone. With no older thesis to read, a failure says so beside Retry.
  */
 export function TradingCoinTheses({ coinType, symbol, reading, older }: Readonly<{
   coinType: string;
@@ -89,26 +116,9 @@ export function TradingCoinTheses({ coinType, symbol, reading, older }: Readonly
   older: (under?: OlderPlace) => ReactNode;
 }>) {
   const [posted, setPosted] = useState<readonly CoinThesis[]>([]);
-  const [slow, setSlow] = useState(false);
-  const [olderOnly, setOlderOnly] = useState(false);
-  const [refused, setRefused] = useState(false);
   const read = useListedTheses(coinType);
   const known = usePrivateReads(coinType);
-  const waiting = !read.data;
-  // A recheck clears the read's own error and count, so an answer since this visit began counts too.
-  const failed = read.isError || read.failureCount > 0 || read.isFetchedAfterMount;
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = setTimeout(() => setSlow(true), THESES_WAIT_MS);
-    return () => clearTimeout(timer);
-  }, [waiting]);
-  // With no older thesis to read there is nothing to push down, so a late answer still takes the panel.
-  const yields = waiting && (failed || (slow && reading));
-  if (yields && reading && !olderOnly) setOlderOnly(true);
-  // The server takes no theses on this coin: its older ones are all there is, one or none.
-  const refusal = read.error instanceof PublicError && read.error.httpStatus === 404;
-  if (refusal && !refused) setRefused(true);
-  if (olderOnly || refusal || (yields && (reading || refused))) return older();
+  if (useOlderAlone(read, reading)) return older();
   if (!read.data) return hasFailed(read) ? <ThesesUnavailable read={read} /> : <PendingPanel label="Loading theses" />;
   const served = read.data.pages.flatMap((page) => page.theses);
   // Let go for good: a page that drops the thesis later must not bring back the stamp it was posted with.
