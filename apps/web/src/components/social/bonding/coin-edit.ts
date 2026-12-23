@@ -1,4 +1,4 @@
-import type { CoinFields } from "#web/components/blast-ui/blocks/coin/coin-fields.ts";
+import type { CoinFieldProblem, CoinFields } from "#web/components/blast-ui/blocks/coin/coin-fields.ts";
 import { launchpadDeployment, type BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { decodeLaunchpadEvent, getLaunch, LaunchpadTransactions } from "@interest-protocol/blast-sdk/launchpad";
 import type { ClientWithCoreApi } from "@mysten/sui/client";

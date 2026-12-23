@@ -524,6 +524,7 @@ export function EditProfileSheet({
   /** Reads the profile through the shared cache (OA-38). */
   function load() {
     const read = ++reading.current;
+    setLoadError(null);
     queries.fetchQuery({ ...profileEditQuery(api.getAccessToken), staleTime: 0 }).then(
       (body) => {
         if (read !== reading.current) return;
@@ -532,18 +533,12 @@ export function EditProfileSheet({
           setLoadError({ message: "Your account changed. Reopen your profile to edit it.", retry: false });
           return;
         }
-        setLoadError(null);
         setEdit(body);
       },
       (error: unknown) => {
         if (read === reading.current) setLoadError({ message: publicErrorMessage(error, "Your profile could not load."), retry: true });
       },
     );
-  }
-
-  function reload() {
-    setLoadError(null);
-    load();
   }
 
   useEffect(() => {
@@ -640,7 +635,7 @@ export function EditProfileSheet({
     if (!isOpen.current) reopening.current = true;
     onReopen();
   } : undefined;
-  return <EditSheetView avatarUrl={avatarUrl} callsign={edit?.callsign ?? callsign} field={field} getAccessToken={api.getAccessToken} initial={edit} loadError={loadError?.message} onReload={loadError?.retry ? reload : undefined} onClose={closeEditor} onReopen={reopen} onSave={save} open={open} />;
+  return <EditSheetView avatarUrl={avatarUrl} callsign={edit?.callsign ?? callsign} field={field} getAccessToken={api.getAccessToken} initial={edit} loadError={loadError?.message} onReload={loadError?.retry ? load : undefined} onClose={closeEditor} onReopen={reopen} onSave={save} open={open} />;
 }
 
 function ProfilePictureEditor({ canUpload, callsign, preview, openPicker, picking, choose, ready, canUseSource, canRemove, saving, setPicture }: Pick<ReturnType<typeof useEditSheetViewControls>, "canUpload" | "callsign" | "preview" | "openPicker" | "picking" | "choose" | "ready" | "canUseSource" | "canRemove" | "saving" | "setPicture">) {
