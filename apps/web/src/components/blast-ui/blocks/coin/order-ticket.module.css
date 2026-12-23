@@ -30,7 +30,7 @@
 [data-blast-ui] .percent.percent.percent.percent input {
   flex: 1;
   min-block-size: 0;
-  font-size: max(1rem, 16px);
+  font-size: 1rem;
   line-height: 1.25rem;
   letter-spacing: normal;
   text-align: end;
@@ -64,7 +64,7 @@
 .cap { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--blast-space-2); }
 .cap > :last-child { grid-column: 1 / -1; }
 [data-blast-ui] .count.count { flex: none; inline-size: 4.5rem; font-weight: 600; }
-[data-blast-ui] .count.count input { font-size: max(1rem, 16px); }
+[data-blast-ui] .count.count input { font-size: 1rem; }
 /* The smallest phones: the four choices stay whole. */
 @media (max-width: 359px) {
   [data-blast-ui] .setting.setting { gap: var(--blast-space-1); }
