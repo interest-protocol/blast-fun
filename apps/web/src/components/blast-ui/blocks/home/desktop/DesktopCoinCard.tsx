@@ -31,7 +31,7 @@ import { CoinLinks } from "./CoinLinks.tsx";
 import { HolderChange, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, holdersText } from "../holder-count-text.ts";
 import { useRankMotion, type RankAnchor } from "../../../use-rank-motion.ts";
-import { missingChange, missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { leadFigure, missingChange, missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
@@ -134,7 +134,8 @@ export function cardLabel(coin: DesktopCoin): string {
   if (coin.holders != null) parts.push(holdersLabel(coin.holders));
   if (coin.presale) return [...parts, ...saleRaiseWords(coin.presale, coin.progress)].join(", ");
   if (coin.age) parts.push(`${coin.age} old`);
-  if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
+  const lead = leadFigure(coin);
+  if (lead) parts.push(`${lead.word} ${lead.text}`);
   if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   if (coin.creator) parts.push(coin.creator.say ?? `by ${coin.creator.name}`);
@@ -219,13 +220,14 @@ function CardCreator({ coin }: Readonly<{ coin: DesktopCoin }>) {
  */
 function CapRow({ coin, before }: Readonly<{ coin: DesktopCoin; before: Readonly<{ marketCap?: string; change?: string }> }>) {
   const tick = coin.tick ?? 0;
+  const lead = leadFigure(coin);
   const missing = missingChange(coin);
   // A figure at the top of its Home list is bold (`laneStandouts`); a change only when it is up.
   const notableChange = Boolean(coin.standout?.change && coin.change?.dir === "up");
   return (
     <span className={clsx("gc-mc num", styles.cap)}>
-      {coin.marketCap
-        ? <b aria-hidden="true" className={styles.capValue} data-standout={coin.standout?.marketCap || undefined}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></b>
+      {lead
+        ? <b aria-hidden="true" className={styles.capValue} data-standout={coin.standout?.marketCap || undefined}><RollText before={before.marketCap} text={lead.text} tick={tick} /></b>
         : <NoFigure className={styles.capValue} explain text={DASH} {...missingMarketCap(coin)} />}
       {coin.change ? (
         <span aria-hidden="true" className={styles.pill} data-dir={coin.change.dir} data-standout={notableChange || undefined}>

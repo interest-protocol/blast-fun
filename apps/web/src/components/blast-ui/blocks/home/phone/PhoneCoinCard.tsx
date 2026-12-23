@@ -24,7 +24,7 @@ import { CardBonding, CardHeadline, SaleHeadline } from "../CardFigures.tsx";
 import { PresaleTag } from "../PresaleTag.tsx";
 import { saleRaiseWords } from "../sale-raise.ts";
 import { changeTrend } from "../card-figures.ts";
-import { missingChange, missingMarketCap, tradeDescription, type TradePop } from "../desktop/coin.ts";
+import { leadFigure, missingChange, missingMarketCap, tradeDescription, type TradePop } from "../desktop/coin.ts";
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { phoneCoinLink, quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
@@ -58,7 +58,7 @@ export function PhoneCoinCard({ expanded, coin, quickBuy, onQuickBuy, quickSell,
   const sellAction = useCardSell(coin.name, quickSell, pinned);
   const before = useBefore(coin);
   useConfirmedBuy(wrap, bought);
-  const explained = !coin.presale && (!coin.marketCap || !coin.change);
+  const explained = !coin.presale && (!leadFigure(coin) || !coin.change);
   // The outside lines enter with the card only if they were there from the start; lines that move
   // out later (a reading went missing) just appear.
   const [explainedAtEntry] = useState(explained);
@@ -99,7 +99,7 @@ function CardIdentity({ coin }: { coin: PhoneCoin }) {
 
 function Headline({ coin, before, explained }: Readonly<{ coin: PhoneCoin; before: ReturnType<typeof useBefore>; explained: boolean }>) {
   if (coin.presale) return <SaleHeadline presale={coin.presale} />;
-  return <CardHeadline before={before} change={coin.change} explain={explained} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />;
+  return <CardHeadline before={before} change={coin.change} explain={explained} marketCap={leadFigure(coin)?.text ?? null} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />;
 }
 
 function CardActivity({ coin }: { coin: PhoneCoin }) {
@@ -165,7 +165,8 @@ function spokenCard(coin: PhoneCoin): string {
   const parts = [coin.symbol];
   if (coin.presale) return `, ${[...parts, ...saleRaiseWords(coin.presale, coin.progress)].join(", ")}`;
   if (coin.age) parts.push(`${coin.age} old`);
-  if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
+  const lead = leadFigure(coin);
+  if (lead) parts.push(`${lead.word} ${lead.text}`);
   if (coin.change) parts.push(`${spokenChange(coin.change)} in ${coin.changePeriod ?? "24 hours"}`);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   return `, ${parts.join(", ")}`;
