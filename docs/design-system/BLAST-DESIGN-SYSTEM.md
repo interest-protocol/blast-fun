@@ -87,7 +87,8 @@ to find existing patterns. Import the specific kit module directly.
 | Need | Use |
 | --- | --- |
 | Action or navigation | `KitButton`, `KitButtonLink` from `kit/KitButton.tsx`. `KitReloadLink` loads a page the server could not read again |
-| The main button of a form or sheet | `MainAction` from `kit/MainAction.tsx` ([rule 18](#main-button)) |
+| A form that builds a transaction | `TransactionForm` from `kit/TransactionForm.tsx`: every place is a prop ([rule 30](#transaction-form)). `FactRows` shows the same rows alone, in a review or a receipt |
+| The main button of any other form or sheet | `MainAction` from `kit/MainAction.tsx` ([rule 18](#main-button)) |
 | Icon action or direction change | `IconButton`, `IconButtonLink`, `FlipButton` from `kit/IconButton.tsx` |
 | On/off or inclusion | `kit/Switch.tsx` (use `variant="settings"` for adjacent rows) or `kit/Checkbox.tsx` |
 | Text, search or amount | `FieldInput`, `FieldBox` with `FieldBoxInput`, or `AmountField` from `kit/Field.tsx` |
@@ -643,7 +644,8 @@ available space between the side selector and quote, with the action near the
 bottom content inset. Flexible margins collapse when space is tight; mobile
 keeps natural height and short desktop cards scroll. Preserve quote details
 before submission in both visual and keyboard order. Empty feedback must not
-reserve a footer gap; actual warnings and errors retain their space.
+reserve a footer gap; an error opens its own space in one smooth move
+([rule 30](#transaction-form)).
 
 ### Missing optional metrics
 
@@ -799,8 +801,8 @@ pink active tab underline, neutral focus and meaningful live feedback.
     (`working`, "Swapping…") with no ring. Keep a reason under 34 characters
     so it fits one line at 390px; a longer one takes a second line and is
     never cut. Empty optional review rows stay blank. Signed out, the button
-    reads "Sign in". A fee the wallet pays goes in the money sentence
-    ("Network fee ≈ 0.002 SUI."), never in the button label. Labels carry no
+    reads "Sign in". A fee the wallet pays is a fact row
+    ("Network fee", "≈ 0.002 SUI"), never in the button label. Labels carry no
     "+" or "↑" glyphs ("Add recipient", "Upload").
 19. Every error shown carries its code (and reference when there is one,
     `docs/errors.md`), as a smaller muted second line under the plain
@@ -895,6 +897,31 @@ pink active tab underline, neutral focus and meaningful live feedback.
     first step reports, it says "Opening your wallet…" and marks step 1 in
     progress. Copy uses full stops, never exclamation marks, and curly
     apostrophes (’) in every user-facing string.
+30. <a id="transaction-form"></a>Every form that builds a transaction is one
+    layout, `TransactionForm` (Jose, 2026-12-23): what you set (one amount or
+    two), its settings, the facts, what went wrong, the button. The places
+    never change order, so a trader who knows one form knows them all.
+    - Facts are rows, the name left and the value right. A form has no
+      sentence and no paragraph. A risk or a cost is a row too: "Once
+      sent", "Cannot be reversed". What can cost the trader money is never
+      behind Details. `lint` refuses a `<p>` beside a `TransactionForm`.
+    - A row is one line at every width, 264px the narrowest (Jose,
+      2026-12-23): a name of one to three words and one figure, about 34
+      letters together. What does not fit is worded shorter, or is two rows.
+      "Sell at ≈ $27.4K", "≈ 19.8 SUI", never "If market cap rises to about
+      $27.4K", "Tries to sell for about 19.8 SUI". An estimate wears "≈". The
+      one exception is a wallet address, shown in full under its name
+      (`wide`). A figure is never cut, only a coin's very long name.
+    - Why it cannot be sent is on the button (rule 18). Why the last press
+      failed is the `error`: red, centered, right above the button, with its
+      code (rule 19). A trader who said no in the wallet reads the same place
+      in muted ink (`notice`), because nothing failed.
+    - A failure before sending stays in the form, never in a toast. Once
+      sent, the toast speaks.
+    - Nothing jumps. A place that changes height moves there in 280 ms
+      (`SmoothHeight`), and the button's words, a value that replaces its
+      placeholder and an error fade in over 200 ms (`useStateReveal`). A live
+      figure that only changes does not fade. Reduced motion keeps the fades.
 
 For vesting, show identity, current status, available balance, beneficiary, and
 claim together. Claimed, total allocation, and locked are secondary metrics.

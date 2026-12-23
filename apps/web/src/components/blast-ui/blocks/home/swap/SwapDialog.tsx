@@ -107,6 +107,8 @@ export type SwapDialogView = Readonly<{
   locked: boolean;
   /** The pick the amount equals, among the trader's own percents. */
   picked: (percents: QuickPercents) => AmountPick | null;
+  /** The wallet holds none of what is paid, so no share of it can be picked. */
+  empty: boolean;
   slippage: Readonly<{ value: string; error: string | null; readOnly: boolean }>;
   /** The line above the button; `strong` when something needs reading before the press. */
   line: Readonly<{ text: string; strong: boolean }> | null;
@@ -246,7 +248,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
         ref={payRef}
         sub={<>
           <Dollars usd={pay.usd} />
-          <AmountPresets aria-label="Spend a share of your balance" disabled={view.locked} onPick={on.onPreset} selected={view.picked} />
+          <AmountPresets aria-label="Spend a share of your balance" disabled={view.locked} off={() => view.empty} onPick={on.onPreset} selected={view.picked} />
         </>}
         top={<PayBalance pay={pay} />}
         trailing={(

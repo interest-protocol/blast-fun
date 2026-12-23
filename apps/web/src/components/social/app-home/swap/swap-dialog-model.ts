@@ -10,6 +10,7 @@ import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS, SOCIAL_TRADE_MIN_SLIPPAGE_BPS, type SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
+import { balanceFigure } from "#web/lib/market-format.ts";
 import { BALANCE_FAILED, CANT_TRADE, type TradeBlock } from "../../trade/trade-ticket.ts";
 
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
@@ -353,6 +354,8 @@ export type SwapControls = ControlsState & Readonly<{
   /** The minimum payout shown when a curve trade is pressed. */
   curveMinimumOut?: bigint;
   inCoin: WalletCoinView;
+  /** The paid coin with the balance to show: the last one read, while a new one is on its way. Display only. */
+  shownCoin?: WalletCoinView;
   inBalanceShown: boolean;
   inBalancePending: boolean;
   usesExactBalance: boolean;
@@ -407,5 +410,5 @@ export function canPress({ block, waiting, working, done }: SwapDialogView["acti
 /** The pay balance as the board shows it: hidden, the amount, or nothing while it is not read (never a dash). */
 export function payBalance(coin: WalletCoinView, known: boolean, hidden: boolean): string | null {
   if (hidden) return HIDDEN_AMOUNT;
-  return known ? coinQuantity(atomsValue(coin.atoms, coin.decimals) ?? 0) : null;
+  return known ? balanceFigure(coin.atoms, coin.decimals) : null;
 }

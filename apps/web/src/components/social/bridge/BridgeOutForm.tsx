@@ -690,7 +690,7 @@ function BridgeOutPresets({ form }: { form: BridgeOutView }) {
   if (balance.status !== "ready") return <AmountPresets />;
   const { atoms } = balance;
   const figure = (preset: AmountPick) => decimal(sellPresetAtoms(preset, { atoms, decimals: input.decimals }).toString(), input.decimals);
-  return <AmountPresets disabled={locked || atoms === ZERO_ATOMS} selected={(percents) => typedPreset(amount, (text) => parseBridgeAmount(text, input.decimals).atoms, figure, percents)} onPick={(preset) => edit(() => setAmount(figure(preset)))} />;
+  return <AmountPresets disabled={locked} off={() => atoms === ZERO_ATOMS} selected={(percents) => typedPreset(amount, (text) => parseBridgeAmount(text, input.decimals).atoms, figure, percents)} onPick={(preset) => edit(() => setAmount(figure(preset)))} />;
 }
 
 function BridgeOutDestination({ action, chooseChain, form, wallets }: {
