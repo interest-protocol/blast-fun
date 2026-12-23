@@ -236,7 +236,10 @@ export function CrSeg<Value extends string | number | boolean>({
   return <Seg
     aria-label={label}
     items={options.map(([key, text]) => ({ value: String(key), label: text, disabled: disabled?.(key) }))}
-    onValueChange={(next) => onChange(options.find(([key]) => String(key) === next)![0])}
+    onValueChange={(next) => {
+      const picked = options.find(([key]) => String(key) === next);
+      if (picked) onChange(picked[0]);
+    }}
     value={String(value)}
   />;
 }
