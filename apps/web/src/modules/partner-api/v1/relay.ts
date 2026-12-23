@@ -19,6 +19,11 @@ import {
 
 type ReadHandler = (request: Request) => Promise<Response>;
 
+const TIMEOUT_MS = 5_000;
+/** A coin's holder history can take seconds the first time; the backend itself waits 7 s for it (`launchpad-market/routes.ts`). */
+const HISTORY_PATH = /^\/api\/v1\/market\/coins\/[^/]+\/(?:links|distributions)$/;
+const HISTORY_TIMEOUT_MS = 8_000;
+
 function unavailable(code: string, route?: string): Response {
   return publicErrorResponse(
     code,
@@ -89,7 +94,7 @@ export function createBackendRelay(
         headers: relayRequestHeaders(request, options.firstParty),
         signing: { scheme: "gateway", secret, ip: clientAddress, namespace: options.namespace },
         signal: request.signal,
-        timeoutMs: 5_000,
+        timeoutMs: HISTORY_PATH.test(canonicalPath) ? HISTORY_TIMEOUT_MS : TIMEOUT_MS,
         redirect: "error",
         fetch: bondingOriginAudit(request, options.fetch, bondingAuditScope !== undefined),
       });

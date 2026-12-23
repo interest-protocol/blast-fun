@@ -17,6 +17,7 @@ test("opening two presale maps shares one distribution read despite a missing li
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   for (const { address } of [...fixture.sources, ...fixture.positions]) client.setQueryData(confirmedNameQuery(address).queryKey, null);
   const urls: string[] = [];
+  const waits = t.mock.method(AbortSignal, "timeout");
   t.mock.method(globalThis, "fetch", async (input: string) => {
     urls.push(String(input));
     if (String(input).endsWith("/links")) return Response.json({ error: { code: "not_found", message: "No pool." } }, { status: 404 });
@@ -41,6 +42,7 @@ test("opening two presale maps shares one distribution read despite a missing li
   await waitFor(() => host.querySelectorAll('select[aria-label="Recipient"]').length === 2, "independent samples", 3000);
   assert.equal(urls.filter(u => u.endsWith("/distributions")).length, 1);
   assert.equal(urls.filter(u => u.endsWith("/links")).length, 1);
+  assert.ok(waits.mock.calls.length >= 2 && waits.mock.calls.every(call => call.arguments[0] === 9_000), "the page outwaits the relay's eight seconds");
   assert.match(host.textContent!, /Aggregator partner fee/);
 });
 
