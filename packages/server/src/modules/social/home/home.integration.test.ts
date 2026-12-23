@@ -3108,6 +3108,10 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
       .coins.find((coin) => coin.symbol === "SEVENTY");
     // A filling curve: jules's 4 of the 1,000 live supply (the curve's own balance is no holder), a launcher holding none who never sold, its $5 buy.
     const seventyRow = await statsAt("limit=50");
+    // Its liquidity is the 5,600 USDC buyers paid in, never the curve's virtual reserve, and only for a read that asks.
+    assert.equal(seventyRow?.curve_liquidity, undefined);
+    const seventyMoney = await statsAt("limit=50&mobile_market=1&live_metrics=1");
+    assert.deepEqual([seventyMoney?.curve_liquidity, seventyMoney?.pool_liquidity], [{ usd: "5600.00" }, undefined]);
     assert.deepEqual(seventyRow?.trader_stats, { top10_bps: 40, dev: { bps: 0, sold: false }, net_usd: "5.00", net_as_of_ms: seventyRow?.activity.to_ms, top10_excludes_services: true }, "a curve's net is counted to the activity window's end");
     await seedChainRead(admin, {
       activity: [activity("trade_sell", W.anon, null, now - MINUTE, { checkpoint: 49999, tx_slot: 1, coin_type: seventy, coin_amount: "1000000000", quote_amount: "2000000", usd_value: "2" })],
