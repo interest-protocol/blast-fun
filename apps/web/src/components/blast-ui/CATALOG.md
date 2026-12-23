@@ -1596,6 +1596,7 @@ Page through already-loaded rows too.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-holders-wallets` | Individual wallets and grouped accounts | both |
+| `coin-holders-dev-launcher` | The launcher passed the creator fees to another wallet | both |
 | `coin-holders-dev-unread` | The dev's line before its balance is read | both |
 | `coin-holders-dev-sold` | The dev holds none | both |
 | `coin-holders-dev-long` | A long ticker beside the dev's balance | both |
@@ -2855,8 +2856,14 @@ What creating a coin or a presale costs, one line each, above its button.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `leaderboard-card-owner` | Share my trade | both |
-| `leaderboard-card-sale` | Winning trade | both |
-| `leaderboard-card-loss` | Losing trade | both |
+| `leaderboard-card-sale` | One buy, sold in profit | both |
+| `leaderboard-card-five` | Five buys, with the average entry | both |
+| `leaderboard-card-loss` | Sold at a loss | both |
+| `leaderboard-card-part` | Second part of a position sold | both |
+| `leaderboard-card-presale` | Bought in the presale | both |
+| `leaderboard-card-tiny` | Long ticker, a few cents | both |
+| `leaderboard-card-crowd` | Forty buys | both |
+| `leaderboard-card-unknown` | Buys not known: cost and sale only | both |
 | `leaderboard-card-account` | Account’s trade | both |
 | `leaderboard-card-account-owner` | Share my account’s trade | both |
 

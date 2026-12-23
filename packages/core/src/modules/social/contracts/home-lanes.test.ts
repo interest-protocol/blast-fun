@@ -200,6 +200,7 @@ test("trade counts and the dev wallet stream on the row and only reach clients t
   assert.deepEqual([next.n, next.nt], [{ "5m": [4, 1] }, 11], "newer counts replace the set: a window they lack is not kept with a new time");
   assert.deepEqual(next.dw, [1_250, false], "an unknown dev field keeps the last known");
   assert.deepEqual(mergeHomeLaneStat(next, { ...stat(0), k: 11, t: 99, dw: [null, null] }).dw, [null, null]);
+  assert.deepEqual(mergeHomeLaneStat(next, { ...stat(0), k: 11, t: 99, dw: [460, null] }).dw, [460, null], "a new Dev's share never keeps the launcher's sale");
   const later = mergeHomeLaneStat(next, { ...stat(0), k: 11, t: 99 });
   assert.deepEqual([later.n, later.nt], [next.n, 11], "a stat without counts moves on in time, its counts do not");
   const variants = encodeHomeLaneVariants("new", 1, { stat: [{ ...stat(0), n: lane.n, nt: lane.nt, dw: lane.dw, i: 0 }] });

@@ -133,10 +133,11 @@ function CoinHoldersSlot({ page, market, initialActivity, holderNode }: Readonly
   // than an answer about its holders.
   if (page.confirmed && coinType) {
     const supply = sectionData(page.coin)?.supply.toString() ?? sectionData(page.curve)?.launch.economics.inputs.currencySupply?.toString() ?? null;
-    const dev = sectionData(page.coin)?.dev;
+    const { dev, launcher } = sectionData(page.coin) ?? {};
     return <CoinHoldersTape key={coinType} coinType={coinType} source={market && {
       launchId: page.launchId, expected: market.expected, initialActivity, symbol, supply, decimals: memeDecimals ?? undefined,
       dev: dev ? { address: dev, symbol, node: holderNode } : undefined,
+      launcher: launcher && launcher !== dev ? { address: launcher, symbol, node: holderNode } : undefined,
     }} />;
   }
   const reason = page.confirmed ? describeReason("coin type unknown") : "neither blast-infra nor the node confirms this launch";

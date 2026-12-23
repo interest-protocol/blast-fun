@@ -1365,7 +1365,7 @@ function curveChecks(view: View, page: CoinPage, quoteUsd?: string | null) {
     burns: burnFigures(fresh, view.economics?.inputs, inputs, false),
     quote: identity.quoteSymbol, quoteDecimals, quoteUsd,
     amount: n => quoteDecimals === null ? "—" : formatAmountShort(n, quoteDecimals),
-    launcher: launchWallet(page) ?? null,
+    dev: devWallet(page), launcher: launchWallet(page),
   });
 }
 

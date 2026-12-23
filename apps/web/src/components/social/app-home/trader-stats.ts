@@ -124,17 +124,17 @@ function readNetOf(row: ReadTraderStats | undefined, window: HomeTrendingWindow,
   return { netUsd: readNet, ...(untracked && { netUntracked: true }) };
 }
 
-/** The dev's share: the frame's when it carries one, else the read's last-known one. */
+/**
+ * The dev's share: the frame's when it carries one, else the read's last-known one. A frame without a figure never
+ * clears the read's: the frames of a coin whose launcher is no longer its dev carry no sale, and may carry no share.
+ */
 function devShare(stat: LiveStat | undefined, row: ReadTraderStats | undefined): TraderHealth {
   const read = row?.trader_stats;
-  if (stat?.dev) {
-    if (stat.dev.bps !== null || stat.dev.sold !== null) return {
-      devBps: stat.dev.bps, devSold: stat.dev.sold,
-      ...(stat.dev.boughtBps !== undefined && { devBoughtBps: stat.dev.boughtBps, devSoldBps: stat.dev.soldBps }),
-    };
-    // Never re-use a cached launcher sale after the live feed invalidates the Dev.
-    if (row && (row.traderStatsAsOfMs ?? row.activity.to_ms) < (stat.holdersAtMs ?? stat.atMs)) return {};
-  }
+  const live = stat?.dev;
+  if (live && (live.bps !== null || live.sold !== null)) return {
+    devBps: live.bps ?? read?.dev?.bps ?? null, devSold: live.sold ?? read?.dev?.sold ?? null,
+    ...(live.boughtBps !== undefined && { devBoughtBps: live.boughtBps, devSoldBps: live.soldBps }),
+  };
   if (!read) return {};
   if (read.dev === null) return { noDev: true };
   return { devBps: read.dev.bps, devSold: read.dev.sold, fromRead: { dev: true } };
