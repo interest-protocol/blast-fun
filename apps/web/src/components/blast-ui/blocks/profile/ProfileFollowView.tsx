@@ -65,7 +65,6 @@ export function ProfileFollowView({
         aria-label={followActionLabel(callsign, on, undo)}
         aria-pressed={on}
         className={styles.follow}
-        data-feel-follow=""
         data-state={on ? "following" : "not-following"}
         onClick={onToggle}
         size={size}

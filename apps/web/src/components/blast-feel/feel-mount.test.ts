@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { FeelNode, FeelSignal } from "./feel-cues.ts";
-import { isFeelNode, mountFeelCues } from "./feel-mount.ts";
+import { mountPresses } from "./feel-mount.ts";
 import { feelActive, FeelScope, type FeelEventTarget, type FeelScopeHost } from "./feel-scope.ts";
 
 /**
@@ -102,92 +101,27 @@ function fakeTarget(): Listening {
   };
 }
 
-function node(selectors: readonly string[], attributes: Readonly<Record<string, string>> = {}, tagName = "BUTTON"): FeelNode {
-  const own = new Set(selectors);
-  const self: FeelNode = {
-    tagName,
-    matches: (list) => list.split(",").some((part) => own.has(part.trim())),
-    closest: (list) => (self.matches(list) ? self : null),
-    getAttribute: (name) => attributes[name] ?? null,
-  };
-  return self;
-}
-
-test("an event target is only asked the press rule's questions when it can answer them", () => {
-  assert.equal(isFeelNode(node(["button"])), true);
-  assert.equal(isFeelNode(null), false);
-  assert.equal(isFeelNode(undefined), false);
-  assert.equal(isFeelNode("button"), false);
-  // A document or a window reaches a capture listener too, and has no `matches`.
-  assert.equal(isFeelNode({ tagName: "BUTTON" }), false);
-  assert.equal(isFeelNode({}), false);
-});
-
-test("the layer installs four delegated capture listeners, and no more", () => {
-  const harness = fakeHost();
+test("every press and key on the page is reported once: a mouse as it goes down, a finger as it lifts", () => {
   const listening = fakeTarget();
-  const scope = new FeelScope(harness.host);
-  mountFeelCues({ target: listening.target, scope, play: () => undefined });
-  assert.equal(listening.count(), 4, "pointerdown, pointerup, keydown, click — not 134 opt-ins");
-  assert.equal(listening.captureOnly(), true, "the layer answers before the page's own handler");
-  assert.equal(scope.active().listeners, 4);
+  const scope = new FeelScope(fakeHost().host);
+  let presses = 0;
+  mountPresses(listening.target, scope, () => { presses += 1; });
+  assert.equal(listening.captureOnly(), true, "heard before the page's own handler");
+  const reported = (type: string, event: unknown) => {
+    const before = presses;
+    listening.emit(type, event);
+    return presses - before;
+  };
+  assert.deepEqual(
+    [
+      reported("pointerdown", { button: 0, pointerType: "mouse" }), reported("pointerup", { button: 0, pointerType: "mouse" }),
+      reported("pointerdown", { button: 0, pointerType: "touch" }), reported("pointerup", { button: 0, pointerType: "touch" }),
+      reported("pointerdown", { button: 2, pointerType: "mouse" }), reported("keydown", { key: "a" }),
+    ],
+    [1, 0, 0, 1, 0, 1],
+  );
   scope.stop();
   assert.equal(listening.count(), 0);
-});
-
-test("the delegated listeners play the gate's cues, and nothing else", () => {
-  const harness = fakeHost();
-  const listening = fakeTarget();
-  const scope = new FeelScope(harness.host);
-  const played: FeelSignal[] = [];
-  mountFeelCues({ target: listening.target, scope, play: (signal) => played.push(signal) });
-
-  listening.emit("pointerdown", { button: 0, target: node(["button"]) });
-  assert.deepEqual(played, [{ kind: "tap" }]);
-
-  played.length = 0;
-  listening.emit("pointerdown", { button: 2, target: node(["button"]) });
-  listening.emit("pointerdown", { button: 0, target: node(["input"], {}, "INPUT") });
-  listening.emit("pointerdown", { button: 0, target: null });
-  listening.emit("pointerdown", { button: 0, target: "not a node" });
-  assert.deepEqual(played, [], "a right button, a field and a target that is not an element are all silent");
-
-  listening.emit("keydown", { key: "Enter", repeat: false, target: node(["button"]) });
-  listening.emit("keydown", { key: "Enter", repeat: true, target: node(["button"]) });
-  listening.emit("keydown", { key: "Tab", repeat: false, target: node(["button"]) });
-  assert.deepEqual(played, [{ kind: "tap" }], "Enter presses once; a repeat and Tab do not");
-
-  played.length = 0;
-  listening.emit("click", { target: node(["button", '[role="switch"]'], { "aria-checked": "true" }) });
-  listening.emit("click", { target: node(["button", "[aria-expanded]"], { "aria-expanded": "false" }) });
-  listening.emit("click", { target: node(["button"]) });
-  assert.deepEqual(played, [{ kind: "toggle", on: false }, { kind: "expand" }], "a plain button's click adds nothing to its press");
-  scope.stop();
-});
-
-test("R3-12: every press and key reports a gesture before its cue, so the first press of a session can already be heard", () => {
-  const harness = fakeHost();
-  const listening = fakeTarget();
-  const scope = new FeelScope(harness.host);
-  const log: string[] = [];
-  mountFeelCues({
-    target: listening.target,
-    scope,
-    gesture: () => log.push("gesture"),
-    play: (signal) => log.push(signal.kind),
-  });
-  listening.emit("pointerdown", { button: 0, target: node(["button"]) });
-  assert.deepEqual(log, ["gesture", "tap"]);
-  // A press on nothing pressable, or a key on nothing, is still the reader's gesture.
-  log.length = 0;
-  listening.emit("pointerdown", { button: 0, target: null });
-  listening.emit("keydown", { key: "a", repeat: false, target: node(["input"], {}, "INPUT") });
-  assert.deepEqual(log, ["gesture", "gesture"]);
-  // A click is not reported as a gesture: its own press already was.
-  log.length = 0;
-  listening.emit("click", { target: node(["button", '[role="switch"]'], { "aria-checked": "false" }) });
-  assert.deepEqual(log, ["toggle"]);
-  scope.stop();
 });
 
 test("a one-shot timer and a frame deregister themselves when they run", () => {
@@ -285,7 +219,7 @@ test("the gate's own leak check: 20 mounts and unmounts leave 0 timers, 0 frames
 
   for (let cycle = 0; cycle < 20; cycle += 1) {
     const scope = new FeelScope(harness.host);
-    mountFeelCues({ target: listening.target, scope, play: () => undefined });
+    mountPresses(listening.target, scope, () => undefined);
 
     // A press, armed and stepping, with the window listeners a live hold adds.
     scope.on(listening.target, "pointermove", () => undefined);
@@ -305,12 +239,11 @@ test("the gate's own leak check: 20 mounts and unmounts leave 0 timers, 0 frames
     });
 
     // Real traffic over the delegated listeners while all that is outstanding.
-    listening.emit("pointerdown", { button: 0, target: node(["button"]) });
-    listening.emit("keydown", { key: "Escape", repeat: false, target: node(["button"]) });
-    listening.emit("click", { target: node(["button"]) });
+    listening.emit("pointerdown", { button: 0 });
+    listening.emit("keydown", { key: "Escape" });
 
     assert.equal(scope.active().timers, 3, `cycle ${cycle}: three timers outstanding`);
-    assert.equal(scope.active().listeners, 8, `cycle ${cycle}: four delegated plus four for the hold`);
+    assert.equal(scope.active().listeners, 7, `cycle ${cycle}: three delegated plus four for the hold`);
 
     // The unmount.
     scope.stop();

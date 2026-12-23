@@ -1,4 +1,4 @@
-import type { TradeClip } from "./sound-clips.ts";
+import type { SoundClip } from "./sound-clips.ts";
 import type { Playing, PlayOptions } from "./sound-player.ts";
 
 /**
@@ -50,13 +50,13 @@ const PLAYED_KEPT = 200;
 
 export type TradeVoice = Readonly<{
   now: number;
-  play: (clip: TradeClip, options?: PlayOptions) => Playing | null;
+  play: (clip: SoundClip, options?: PlayOptions) => Playing | null;
 }>;
 
 const CLIPS = {
   buy: { 1: "buySmall", 2: "buy", 3: "buyHuge" },
   sell: { 1: "sellSmall", 2: "sell", 3: "sellHuge" },
-} as const satisfies Record<HeardTrade["side"], Record<Exclude<Size, 0>, TradeClip>>;
+} as const satisfies Record<HeardTrade["side"], Record<Exclude<Size, 0>, SoundClip>>;
 
 const smallGain = (usd: number | null) => Math.min(1.15, 0.55 + ((usd ?? 25) / 75) * 0.6);
 

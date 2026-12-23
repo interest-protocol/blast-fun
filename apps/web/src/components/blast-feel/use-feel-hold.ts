@@ -201,7 +201,6 @@ export function useFeelHold(options: FeelHoldOptions): FeelHold {
           scope: timers,
           events: button.ownerDocument.defaultView ?? button.ownerDocument,
           clicks: button.ownerDocument,
-          play,
           availableUsd: () => {
             const available = latest.current.availableUsd;
             return typeof available === "function" ? available() : available;
@@ -225,7 +224,7 @@ export function useFeelHold(options: FeelHoldOptions): FeelHold {
         contains: (node) => node instanceof Node && button.contains(node),
       });
     },
-    [play, provided, released, scopeRef],
+    [provided, released, scopeRef],
   );
   const onContextMenu = useCallback((event: ReactMouseEvent<HTMLElement>) => {
     if ((gestureRef.current?.gesture.phase ?? "idle") !== "idle") event.preventDefault();

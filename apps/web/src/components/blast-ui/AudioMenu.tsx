@@ -59,13 +59,12 @@ export type SoundState = Readonly<{ on: boolean; waiting: boolean; label: string
 export function useSoundState(): SoundState {
   const music = useSyncExternalStore(backgroundMusic.subscribe, backgroundMusic.getState, backgroundMusic.getInitialState);
   const { soundEnabled } = useFeel();
-  const { taps } = useSoundLevels();
   const held = useStore(soundStatus, ({ state }) => state !== "ready");
   useEffect(restoreBackgroundMusic, []);
   // The player itself arrives after the page: until it is there, nothing sounds either.
-  const waiting = (held && (soundEnabled || taps)) || music === "blocked";
+  const waiting = (held && soundEnabled) || music === "blocked";
   if (waiting) return { on: false, waiting, label: "Sound starts with your next click" };
-  const on = soundEnabled || taps || music === "playing" || music === "starting";
+  const on = soundEnabled || music === "playing" || music === "starting";
   return { on, waiting, label: on ? "Sound on" : "Sound off" };
 }
 
@@ -73,14 +72,10 @@ export function SoundGlyph({ state }: Readonly<{ state: SoundState }>) {
   return <span className={styles.glyph} data-waiting={state.waiting || undefined}>{state.on ? <SoundIcon /> : <SoundOffIcon />}</span>;
 }
 
-function LoadFailed({ when }: Readonly<{ when: boolean }>) {
-  return when ? <small role="status">Didn’t load. Your next click retries.</small> : null;
-}
-
 function Effects() {
   const { soundEnabled, prepare, preview } = useFeel();
   const choose = useContext(SoundChoice);
-  const { volume, taps } = useSoundLevels();
+  const { volume } = useSoundLevels();
   const failed = useStore(soundStatus, (status) => status.failed);
   // Ready before the press that turns sound on, so that press can start it.
   useEffect(() => void prepare(), [prepare]);
@@ -88,28 +83,19 @@ function Effects() {
   const hear = () => {
     if (!moved.current) return;
     moved.current = false;
-    if (soundEnabled) preview("trades");
-    else if (taps) preview("taps");
+    if (soundEnabled) preview();
   };
   return <div className={styles.effects}>
-    {/* Each control plays what it changed, so the page's own tap stays out of it. */}
     <label className={styles.row}>
-      <span>Trades and alerts<LoadFailed when={failed.includes("trades")} /></span>
-      <Switch aria-label="Trades and alerts" checked={soundEnabled} data-feel-sound="" onCheckedChange={(on) => {
+      <span>Trades and alerts{failed ? <small role="status">Didn’t load. Your next click retries.</small> : null}</span>
+      <Switch aria-label="Trades and alerts" checked={soundEnabled} onCheckedChange={(on) => {
         choose(on);
-        if (on) preview("trades");
-      }} variant="settings" />
-    </label>
-    <label className={styles.row}>
-      <span>Taps and pages<LoadFailed when={failed.includes("taps")} /></span>
-      <Switch aria-label="Taps and pages" checked={taps} data-feel-sound="" onCheckedChange={(on) => {
-        saveLevels({ taps: on });
-        if (on) preview("taps");
+        if (on) preview();
       }} variant="settings" />
     </label>
     <div className={styles.row}>
       <span aria-hidden="true">Volume</span>
-      <RangeSlider aria-label="Volume" aria-valuetext={`${volume}%`} className={styles.volume} data-feel-sound="" value={volume}
+      <RangeSlider aria-label="Volume" aria-valuetext={`${volume}%`} className={styles.volume} value={volume}
         onChange={(event) => {
           moved.current = true;
           saveLevels({ volume: Number(event.currentTarget.value) });

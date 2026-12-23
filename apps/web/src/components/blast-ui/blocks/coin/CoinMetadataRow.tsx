@@ -32,7 +32,7 @@ export function CoinFollow({ following, callsign, onToggle }: Readonly<{
   following: boolean; callsign?: string; onToggle: () => void;
 }>) {
   const action = following ? "Unfollow" : "Follow";
-  return <KitButton className={toolbar.filter} data-feel-follow="" aria-label={callsign ? `${action} @${callsign}` : action} aria-pressed={following}
+  return <KitButton className={toolbar.filter} data-follow-button="" aria-label={callsign ? `${action} @${callsign}` : action} aria-pressed={following}
     title={action} onClick={onToggle}>
     {action}
   </KitButton>;

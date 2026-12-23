@@ -543,7 +543,6 @@ test("desktop: sound downloads nothing until it is on, and a saved opt-in waits 
   const menu = muted.page.getByRole("dialog", { name: "Sound", exact: true });
   const trades = menu.getByRole("switch", { name: "Trades and alerts" });
   await trades.and(muted.page.locator('[aria-checked="false"]')).waitFor();
-  await menu.getByRole("switch", { name: "Taps and pages" }).and(muted.page.locator('[aria-checked="false"]')).waitFor();
   assert.deepEqual(none, [], "opening the menu fetches no sound");
   const file = muted.page.waitForResponse((response) => response.url().endsWith("/audio/blast-kaching.mp3"));
   await trades.click();
