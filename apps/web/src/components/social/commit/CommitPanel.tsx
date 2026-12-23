@@ -25,7 +25,7 @@ import { useSocialViewer } from "../SignInGate";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { WHY_TEXT_MESSAGES } from "../post/why-client";
 import { commitButton, type CommitButton } from "./commit-button.ts";
-import { CommitEstimate, CommitExtras, CommitLock } from "./CommitFormParts.tsx";
+import { CommitEstimate, CommitExtras, CommitLock, RouteDetails } from "./CommitFormParts.tsx";
 import styles from "./commit.module.css";
 import { coinTypeName, withPreferredCoins, maxWithdrawAtoms, type WalletCoinView } from "../coins/coin-model";
 import { fundedPaymentInput, saleQuoteCoin } from "./commit-payment";
@@ -404,11 +404,6 @@ function swapTerms(quote: NonNullable<ReturnType<typeof useCommitSwap>["quote"]>
   ];
 }
 
-function SwapTerms({ payment, walletFee, quoteCoin }: Readonly<{ payment: ReturnType<typeof useCommitSwap>; walletFee: CommitPanelProps["walletFee"]; quoteCoin: WalletCoinView }>) {
-  if (!payment.ready || !payment.quote) return null;
-  return swapTerms(payment.quote, quoteCoin, walletFee).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>);
-}
-
 /** The trader's own percents and Max of the pay coin's spendable balance, as on every trade ticket. */
 function CommitPresets({ coin: heldCoin, routed, busy, signedIn, input, typed, onPick, walletFee }: Readonly<{ coin: WalletCoinView | null; routed: boolean; busy: boolean; signedIn: boolean; input: CommitInput; /** The amount in the field: paid with another coin, `input` holds what the swap brings. */ typed: string; onPick: (value: string) => void; walletFee: CommitPanelProps["walletFee"] }>) {
   const textOf = presetText(heldCoin, walletFee, routed ? null : input);
@@ -552,12 +547,14 @@ function CommitEstimates({ controls }: Readonly<{ controls: ReturnType<typeof us
   const { purchase, amounts, terms, sale, routed, payment, walletFee, quoteCoin } = controls;
   const hasEstimate = amounts.quote > 0;
   const allocation = purchase ? `${Math.round(terms.fill * 100)}% at current funding` : allocationLine(terms);
-  return <CommitEstimate
-    allocation={hasEstimate ? allocation : null}
-    purchase={purchase}
-    route={routed ? <div><dt>Transaction details</dt><dd><details><summary>Route, fees and minimum</summary><dl><SwapTerms payment={payment} walletFee={walletFee} quoteCoin={quoteCoin} /></dl></details></dd></div> : null}
-    tokens={hasEstimate && terms.tokens !== null ? `≈ ${qty(terms.tokens)} ${sale.symbol}` : null}
-  />;
+  return <>
+    <CommitEstimate
+      allocation={hasEstimate ? allocation : null}
+      purchase={purchase}
+      tokens={hasEstimate && terms.tokens !== null ? `≈ ${qty(terms.tokens)} ${sale.symbol}` : null}
+    />
+    {routed ? <RouteDetails rows={payment.ready && payment.quote ? swapTerms(payment.quote, quoteCoin, walletFee) : []} /> : null}
+  </>;
 }
 
 function CommitAction({ controls }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {

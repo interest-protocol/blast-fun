@@ -1053,11 +1053,11 @@ function AboutCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
  * commit dialog, where a visitor finds Sign in. Signed in it is also hold to blast (R3-13): a hold charges
  * $50 → $1,000 within the wallet's USDC and commits on release through the one commit module.
  */
-function CommitBar({ detail, now, commit }: Readonly<{ detail: SocialPresaleDetail; now: number; commit: SaleCommit }>) {
+function CommitBar({ detail, now, commit, timingPending }: Readonly<{ detail: SocialPresaleDetail; now: number; commit: SaleCommit; timingPending: boolean }>) {
   const sale = detail.presale;
   const funding = fundingState(detail, now);
   const gate = useSignInGate();
-  const held = useHeldBlast(funding.open && gate.signedIn && !gate.sessionPending ? heldTargetOfSale(sale) : null);
+  const held = useHeldBlast(funding.open && !timingPending && gate.signedIn && !gate.sessionPending ? heldTargetOfSale(sale) : null);
   if (!funding.open) return null;
   return (
     <div className={cx("m-commitbar onSale")}>
@@ -1537,7 +1537,7 @@ export function SaleView({
           {position}
           {board}
           <LiveCoinPromotions coin={promotedSale(sale)} />
-          {commit ? <CommitBar commit={commit} detail={detail} now={now} /> : null}
+          {commit ? <CommitBar commit={commit} detail={detail} now={now} timingPending={timingPending} /> : null}
         </div>
       </div>
     </div>

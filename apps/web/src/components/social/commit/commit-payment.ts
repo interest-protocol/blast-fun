@@ -13,7 +13,10 @@ import { commitErrorText } from "./commit-input";
 import type { CommitBlastInput } from "./CommitPanel";
 import { COMMIT_COIN_TYPES, commitQuoteUsd } from "./commit-view";
 
-export function saleQuoteCoin(sale: Pick<CommitSale, "quoteCoin" | "quoteType" | "quoteDecimals">, coins: readonly WalletCoinView[] = []): WalletCoinView {
+/** The coin a sale is paid in: all that is known of it before the sale itself is read. */
+export type SaleQuote = Pick<CommitSale, "quoteCoin" | "quoteType" | "quoteDecimals">;
+
+export function saleQuoteCoin(sale: SaleQuote, coins: readonly WalletCoinView[] = []): WalletCoinView {
   const coinType = sale.quoteType ?? COMMIT_COIN_TYPES[sale.quoteCoin];
   const held = coins.find((coin) => coin.coinType === coinType);
   const base = PUBLIC_BASE_COINS.find((coin) => coin.coinType === coinType);
@@ -22,7 +25,7 @@ export function saleQuoteCoin(sale: Pick<CommitSale, "quoteCoin" | "quoteType" |
 }
 
 /** True when paying with `coin` swaps it into the sale's quote coin first; one coin pays for one purchase. */
-export function routedPayment(sale: CommitSale, coin: WalletCoinView): boolean {
+export function routedPayment(sale: SaleQuote, coin: WalletCoinView): boolean {
   return !sameCoinType(coin.coinType, saleQuoteCoin(sale).coinType);
 }
 

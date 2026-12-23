@@ -531,7 +531,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
       {commitKit ? <InlineCommit key={outCoin.presale.presaleId} kit={commitKit} presaleId={outCoin.presale.presaleId}
         purchase={{ active: props.open, onConfirmed: props.onConfirmed, initialPayCoin: inCoin.coinType, initialPaymentCoin: inCoin,
           draft: purchaseDrafts[outCoin.key], onDraftChange: savePurchaseDraft, onDetails: props.onClose, onPendingChange }}
-        fallback={<CommitFormLoading presaleId={outCoin.presale.presaleId} purchase quoteCoin={outCoin.presale.quoteSymbol} quoteType={outCoin.presale.quoteType} />} /> : <div className={commitStyles.purchaseRead}><p role="status">Presale purchases are unavailable here.</p><Link className={commitStyles.detailsLink} href={`/presale/${outCoin.presale.presaleId}`} onClick={props.onClose} prefetch={false}>Presale details →</Link></div>}
+        fallback={<CommitFormLoading payCoin={purchaseDrafts[outCoin.key]?.paymentCoin ?? inCoin} presaleId={outCoin.presale.presaleId} purchase quoteCoin={outCoin.presale.quoteSymbol} quoteType={outCoin.presale.quoteType} />} /> : <div className={commitStyles.purchaseRead}><p role="status">Presale purchases are unavailable here.</p><Link className={commitStyles.detailsLink} href={`/presale/${outCoin.presale.presaleId}`} onClick={props.onClose} prefetch={false}>Presale details →</Link></div>}
     </>;
     return (
       <>

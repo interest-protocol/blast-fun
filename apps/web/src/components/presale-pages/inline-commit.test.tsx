@@ -276,7 +276,8 @@ test("OA-43: a visitor gets the full commit form and public quote; without a kit
   assert.equal(reads.length, 1, "the public sale is quoted");
   const none = await mount(t, null);
   assert.equal(none.querySelector<HTMLElement>('[data-kind="commit"]'), null);
-  assert.equal(none.querySelector("#root button:not([aria-disabled])") ?? null, null);
+  const pressable = [...none.querySelectorAll("button, input, a, summary")].filter((control) => !control.closest("[inert]") && control.getAttribute("aria-disabled") !== "true");
+  assert.deepEqual(pressable.map((control) => control.textContent), [], "nothing in it can be pressed");
   assert.match(none.textContent ?? "", /You pay.*Loading presale terms/);
 });
 

@@ -7,6 +7,7 @@ import { ALON_ID, ALON_NOW, ALON_READ, TSUI } from "../../../../test/fixtures/so
 import { ACCESS_TOKEN, WALLET_FACTS, installWalletReads, walletReads } from "../../../../test/fixtures/social/commit/wallet-reads.ts";
 import { createCommitQuotes } from "./commit-quote";
 import { fetchCommitSale } from "./commit-client";
+import { PUBLIC_BASE_COINS } from "../coins/coin-model.ts";
 import { commitSaleOf, commitViewerOf } from "./commit-view";
 import type { CommitFacts, CommitKit } from "./commit-kit";
 import { QueryRefusal } from "#web/lib/query/client.ts";
@@ -57,7 +58,7 @@ test("a delayed purchase read shows its supplied loading status, then the real f
   assert.equal(container.querySelector('[data-presale-state="loading"]'), null);
 });
 
-test("the Buy sheet's form is laid out the same while the presale is read as once it is ready", async (t) => {
+for (const [pays, coin] of [["the presale's own coin", TSUI], ["another coin", PUBLIC_BASE_COINS[0]!]] as const) test(`the Buy sheet's form is laid out the same while the presale is read as once it is ready, paid in ${pays}`, async (t) => {
   const client = createTestQueryClient();
   const read = Promise.withResolvers<CommitFacts>();
   const quotes = createCommitQuotes<CommitFacts>({ client, read: () => read.promise });
@@ -66,9 +67,9 @@ test("the Buy sheet's form is laid out the same while the presale is read as onc
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); quotes.dispose(); client.clear(); container.remove(); });
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}>
-    <InlineCommit kit={kit} presaleId={ALON_ID} purchase={{ initialPayCoin: TSUI.coinType }} fallback={<CommitFormLoading presaleId={ALON_ID} purchase quoteCoin="TSUI" quoteType={TSUI.coinType} />} />
+    <InlineCommit kit={kit} presaleId={ALON_ID} purchase={{ initialPayCoin: coin.coinType, initialPaymentCoin: coin }} fallback={<CommitFormLoading payCoin={coin} presaleId={ALON_ID} purchase quoteCoin="TSUI" quoteType={TSUI.coinType} />} />
   </SocialViewerProvider>)));
-  const rows = () => [...container.querySelectorAll("dt, summary, a, .amt, .amtRow, .amtFoot, .allocationHeading, .commitTerms")].map((row) => ["DT", "SUMMARY", "A"].includes(row.tagName) ? row.textContent : row.className);
+  const rows = () => [...container.querySelectorAll("dt, summary, a, .amt, .amtRow, .amtFoot, .amtFoot > span, .note, .allocationHeading, .commitTerms")].map((row) => ["DT", "SUMMARY", "A", "P"].includes(row.tagName) ? row.textContent : `${row.className} ${row.getAttribute("data-routed") ?? ""}`);
   const waiting = rows();
   assert.ok(waiting.includes("Payment allocated"));
   assert.equal(container.querySelector("button:not([inert] *)")?.nextElementSibling?.textContent, "Loading presale terms");
