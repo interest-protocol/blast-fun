@@ -480,12 +480,12 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
     const tabs = dom.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]');
     assert.deepEqual([...tabs].map(tab => tab.textContent), ["Holders", "Trades", "Top traders", "Theses", "Vestings"]);
     assert.equal(tabs[1]?.getAttribute("aria-selected"), "true");
-    const tradeDetails = [...dom.querySelectorAll("#coin-trade button")].find((button) => button.textContent === "Trade details");
+    const tradeDetails = [...dom.querySelectorAll("#coin-trade button")].find((button) => button.textContent === "Details");
     assert.equal(tradeDetails?.getAttribute("aria-expanded"), "false", "details start collapsed before the first quote");
-    const costs = dom.querySelector('#coin-trade [aria-label="Trade costs"]');
+    const costs = dom.querySelector('#coin-trade [aria-label="Costs and terms"]');
     assert.ok(costs);
     assert.deepEqual([...costs.querySelectorAll("dt")].map(label => label.textContent), [
-      "Minimum received", "Blast fee", "Network fee",
+      "You get at least", "Blast fee", "Network fee",
     ]);
     assert.equal(costs.querySelector("dd")?.textContent, "—", "reserve the minimum without inventing a quote");
     assert.equal(dom.querySelector("#coin-trade [data-trade]")?.textContent, "Sign in");

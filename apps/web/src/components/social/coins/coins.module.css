@@ -119,6 +119,7 @@
 /* The balance beside its label: the figure stays on one line, held to its ticker by a no-break space; a long ticker breaks inside itself (the shared `.ticker`), so it shows in full here. */
 .amtTop > span:last-child { min-width: 0; text-align: right; }
 .balFigure { white-space: nowrap; }
+.balShort.balShort { color: var(--down); }
 .amtRow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; }
 .amtRow:has(> .cur, > .amtUnit) { flex-wrap: nowrap; }
 .amtRow .cur { font-size: 2.125rem; font-weight: 600; letter-spacing: -.045em; color: var(--ink); }
@@ -127,7 +128,6 @@
 .amtUnit { flex: 0 1 auto; min-width: 0; max-width: 50%; padding-inline: 0.5rem; }
 .amtFoot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* Quick amounts are words at the end of the dollar line, with a fill on the picked one only. */
-.tradeBody { --trade-gap: 1.3125rem; display: flex; flex-direction: column; gap: var(--trade-gap); }
 
 /* ---------- the address field ---------- */
 .field { display: flex; flex-direction: column; gap: 0.375rem; }
@@ -167,8 +167,6 @@
 .amtVal.zero { color: var(--muted); }
 /* OA-13: the last answer, faint, while the current amount is being asked. */
 .amtVal.pending, .amtFoot .pending { color: var(--faint); }
-/* The rate is read while it refreshes: muted (5.62:1 light, 6.52:1 dark), never faint. */
-.txSum .pending { color: var(--muted); }
 .tokChip { flex: none; height: 2.25rem; padding: 0 0.8125rem 0 0.375rem; border-radius: var(--r-button); background: var(--chip); display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.9375rem; font-weight: 600; letter-spacing: -.01em; color: var(--ink); }
 .tokChip :global([data-coin-mark][data-coin-size="18"]) { width: 1.5rem; height: 1.5rem; }
 /* A side's coin chip is the shared disclosure trigger beside its amount; only its place and the coin's 26px face are local. */
@@ -177,19 +175,6 @@
 .tokPick { flex: none; margin-inline-start: auto; }
 .tokPick :global([data-coin-mark][data-coin-size="28"]) { width: 1.625rem; height: 1.625rem; }
 .tokSymbol { max-width: 5.25rem; font-size: 0.9375rem; }
-
-/* ---------- trade details: one line that opens up (the gate's `.tx`) ---------- */
-/* 24px of clear space between the button and the detail under it. */
-.tx { display: flex; flex-direction: column; margin-top: calc(var(--blast-space-6) - var(--trade-gap)); }
-/* The shared ghost disclosure owns the press, focus and chevron. The line under the button: the rate in 13/500 muted,
-   the chevron at the end; its edges sit on the boxes' and the button's edges. */
-button.txSum[data-ui-button] { width: 100%; color: var(--muted); font-size: 0.8125rem; font-weight: 500; }
-.txSum [data-ui-label] > :first-child { min-width: 0; overflow-wrap: anywhere; }
-.txDetailSpace { padding-top: var(--disclosure-gap); }
-.txDet { padding: 0.75rem 0.9375rem; border-radius: var(--r-sm); background: var(--raised); }
-.txDet dd.warnT { color: var(--warn); }
-.txDet dd.down { color: var(--down); }
-.txDet dd { min-width: 0; overflow-wrap: anywhere; }
 
 /* ---------- coin selector: search, common coins, your coins first (the gate's `.tp-*`) ---------- */
 /*
@@ -332,11 +317,8 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 .swapDialog .head > h2 { min-width: 0; overflow-wrap: anywhere; }
 .swapDialog.flow .head h2 { font-family: var(--display); font-size: 1.4375rem; font-weight: 700; }
 [data-blast-ui] .sheet.sheet:has(> .swapDialog) > button[aria-label="Close"] { top: 1.375rem; right: 1.375rem; }
-.swapDialog .tradeBody { --trade-gap: 0.375rem; }
 [data-blast-ui] .swapDialog .amtRow input, .swapDialog .amtVal { letter-spacing: -.02em; line-height: 2.625rem; min-height: 2.625rem; }
-.swapDialog .txDet { padding: 0.75rem 0.875rem; border-radius: var(--r-button); }
 .swapDialog .status { max-width: 18.125rem; align-self: center; font-size: 0.8125rem; line-height: 1.5; }
-.swapDialog .validationSlot .status { max-width: none; }
 .swapDialog .tpBody { gap: 1rem; }
 .swapDialog .tpChips { margin-top: -0.25rem; }
 .swapDialog .tpChip { min-height: 2.25rem; height: 2.25rem; border-radius: var(--r-button); background: var(--raised); box-shadow: none; }
@@ -359,17 +341,12 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 }
 @media (max-width: 365px) {
   [data-blast-ui] .sheet.sheet:has(> .swapDialog) { --sheet-px: 0.875rem; }
-  .swapDialog .txDet { padding-inline: 0.625rem; font-size: 0.75rem; }
-  .swapDialog .terms div { gap: 0.375rem; }
   .swapDialog.flow .head h2 { font-size: 1.25rem; }
   .swapDialog .amtRow { --amount-max-size: 1.75rem; }
 }
 
-.loadingAmount { font-size: 2.125rem; font-weight: 600; letter-spacing: -.045em; }
-/* The loading form (SwapLoading): the amount at the read-out's line height, the coin at the chip's size, the details row at the trigger's height. */
-.loadingValue { flex: 1; min-width: 0; line-height: 3.125rem; }
-.swapDialog .loadingValue { line-height: 2.625rem; }
-.loadingChip { flex: none; display: inline-flex; align-items: center; min-height: 2.5rem; font-size: 0.9375rem; letter-spacing: normal; }
+/* The loading card (SwapLoading): the coin at the chip's size. */
+.loadingChip { flex: none; display: inline-flex; align-items: center; min-height: 2.75rem; font-size: 0.9375rem; letter-spacing: normal; }
 /* MA-8: the placeholders wait 300 ms, so a quick load never flashes them; the boxes hold their size from the start. */
 .swapLoading > [aria-hidden="true"] { animation: coinsWait var(--t4) step-end; }
 @keyframes coinsWait { from { visibility: hidden; } }
@@ -414,19 +391,6 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
   animation: none;
 }
 
-/* Keep the amount field anchored when a quote/validation message arrives. */
-/* The line sits at the slot's foot, 8px over the button it describes. */
-/* Its height holds the longest line it shows (a two-line sentence and the code line under it), so an error never crowds the presets or moves the button; it never pulls into the gap above.
-   The line keeps at least 16px above it (2x its 8px to the button, MA-2): the slot's top padding makes up what the body's gap lacks (the dialog's 6px). */
-.validationSlot { --slot-top: max(0px, calc(var(--blast-space-4) - var(--trade-gap))); min-height: calc(3.75rem + var(--slot-top)); padding-top: var(--slot-top); display: flex; flex-direction: column; justify-content: flex-end; margin-bottom: max(0px, calc(var(--blast-space-2) - var(--trade-gap))); }
-.validationSlot .status { margin: 0 auto; }
-.payoutWarning { color: var(--warn); font-weight: 600; }
-@media (max-width: 760px) {
-  .swapDialog .validationSlot { min-height: 0; }
-}
-/* A failed trade reads as two levels: the sentence in ink, its code line muted under it. */
-.validationSlot .status[role="alert"] { color: var(--ink); }
-
 /* Every step uses the same dialog viewport; scrolling owns long selectors. */
 @media (max-width:760px) { [data-blast-ui] .sheet.sheet { height:min(40rem, calc(var(--sheet-viewport-height, 100dvh) * .92)); } }
 .coinList { gap:0.25rem; }
@@ -434,11 +398,3 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 .walletSwitchCta { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 .walletSwitchStatus { grid-column: 1 / -1; min-height: 2.75rem; color: var(--down); }
 
-/*
- * The coin page's one trade card (blocks/coin/CoinTradeCard) owns its boxes; these rules are only
- * for the engine parts inside it. A general swap keeps its inline flip.
- */
-:global([data-trade-card]) .tradeBody { --trade-gap: .5rem; min-inline-size: 0; }
-:global([data-trade-card]) .validationSlot { min-height: 0; padding-block-start: 0; padding-inline-start: .875rem; }
-:global([data-trade-card]) .validationSlot .status { text-align: start; font-size: .8125rem; line-height: 1.4; }
-:global([data-trade-card]) .tx { margin-top: 0; }

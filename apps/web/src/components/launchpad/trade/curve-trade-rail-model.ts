@@ -12,7 +12,7 @@ import { atomsGrouped } from "@blast/core/web/format.ts";
 
 export type BondProjection = Readonly<{ reserve: bigint; target: bigint; afterBps: bigint }>;
 
-export type IndicativeEstimate = Readonly<{ bond?: BondProjection; receive: string; minimum: string; detail?: string; refund?: string; burn?: string; minimumAtomic?: bigint }>;
+export type IndicativeEstimate = Readonly<{ bond?: BondProjection; receive: string; minimum: string; detail?: string; refund?: string; burn?: string; burnRate?: string; minimumAtomic?: bigint }>;
 
 /** The estimate from the last curve read, with every curve fee the trade pays; null when there is none to show. */
 export function indicativeEstimate(curve: Curve, input: CurveTradeInput, direction: TradeDirection): IndicativeEstimate | null {

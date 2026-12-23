@@ -8,6 +8,7 @@ import { useState } from "react";
 
 import { KitDefs, PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
 import type { TileTone } from "../../../kit/Tile.tsx";
+import type { QuoteFacts } from "../../coin/quote-rows.tsx";
 import { SwapDialog, type SwapCoin, type SwapDialogView, type SwapPickRow, type SwapPicker } from "./SwapDialog.tsx";
 
 function coin(symbol: string, name: string, tone?: TileTone, verified?: boolean): SwapCoin {
@@ -112,6 +113,11 @@ function picker(side: "pay" | "get", current: Symbol | null, query = ""): SwapPi
 
 const PAY = { coin: SWAP_COINS.SUI, amount: "10", balance: "140.1", usd: "$32.00" };
 
+const QUOTE: QuoteFacts = {
+  minimum: { text: "655,290 STONE", exact: "655,290.184402 STONE" }, blastFee: "0.3%", network: "Paid by Blast",
+  rate: "1 SUI = 66,190.9 STONE", impact: { value: "0.41%", tone: null }, slippage: "0.5%", route: "Cetus",
+};
+
 /** Opened from Swap: 10 SUI, no coin picked yet. */
 export const EMPTY_VIEW: SwapDialogView = {
   title: "Swap",
@@ -124,8 +130,11 @@ export const EMPTY_VIEW: SwapDialogView = {
   locked: false,
   picked: () => null,
   empty: false,
-  slippage: { value: "0.5", error: null, readOnly: false },
-  line: null,
+  slippage: { value: "0.5", invalid: false, readOnly: false },
+  detailsOpen: false,
+  rows: { facts: { minimum: null, blastFee: null, network: "Paid by Blast", rate: null, impact: null, slippage: "0.5%", route: null } },
+  error: null,
+  notice: null,
   action: { verb: "Swap", block: { reason: "Select a coin", field: "get" } },
 };
 
@@ -136,7 +145,7 @@ export const BUY_VIEW: SwapDialogView = {
   price: { text: "$0.0000482", change: { text: "+2.9%", dir: "up" } },
   get: { coin: SWAP_COINS.STONE, amount: "661,909", usd: "$31.90", quickPicks: [] },
   flip: { off: false },
-  line: { text: "Buy at least 655,290 STONE for 10 SUI. Blast fee 0.3%.", strong: false },
+  rows: { facts: QUOTE },
   action: { verb: "Buy STONE" },
 };
 
@@ -151,26 +160,26 @@ export const SWAP_VIEWS = {
     ...BUY_VIEW,
     pay: { ...PAY, amount: "200", usd: "$640.00" },
     get: { ...BUY_VIEW.get, amount: "13,238,174", usd: "$638.08" },
-    line: null,
-    action: { verb: "Buy STONE", block: { reason: "Not enough SUI", tone: "wrong", field: "pay" } },
+    action: { verb: "Buy STONE", block: { reason: "Not enough SUI", tone: "wrong", field: "pay", short: true } },
   },
   longQuote: {
     ...BUY_VIEW,
     get: { ...BUY_VIEW.get, amount: "13,238,174.481920517" },
-    line: { text: "Buy at least 13,105,792 STONE for 10 SUI. Blast fee 0.3%.", strong: false },
+    rows: { facts: { ...QUOTE, minimum: { text: "13,105,792.7 STONE", exact: "13,105,792.737101311 STONE" } } },
   },
   invalidSlippage: {
     ...BUY_VIEW,
-    line: null,
-    slippage: { value: "99999999", error: "Enter 0.01–5%.", readOnly: false },
+    slippage: { value: "99999999", invalid: true, readOnly: false },
     action: { verb: "Buy STONE", block: { reason: "Set slippage to 0.01–5%", tone: "wrong", field: "slippage" } },
   },
-  busy: { ...BUY_VIEW, line: null, flip: { off: true }, locked: true, action: { verb: "Buy STONE", working: "Buying…" } },
+  busy: { ...BUY_VIEW, flip: { off: true }, locked: true, action: { verb: "Buy STONE", working: "Buying…" } },
+  reading: { ...BUY_VIEW, get: { ...BUY_VIEW.get, amount: "0", usd: "$0.00" }, rows: EMPTY_VIEW.rows, waiting: true, action: { verb: "Buy STONE", waiting: true } },
+  review: { ...BUY_VIEW, rows: { facts: { ...QUOTE, impact: { value: "11.2%", tone: "down" } }, priceChanged: true }, action: { verb: "Price changed. Confirm buy" } },
+  failed: { ...BUY_VIEW, error: "The swap would fail on chain. Nothing was sent." },
   done: {
     ...BUY_VIEW,
     pay: { ...PAY, amount: "", usd: "$0.00" },
     get: { ...BUY_VIEW.get, amount: "0", usd: "$0.00" },
-    line: null,
     locked: true,
     flip: { off: true },
     action: { verb: "Buy STONE", done: "Bought" },
@@ -181,13 +190,14 @@ export const SWAP_VIEWS = {
 export function SwapExample({ state }: Readonly<{ state: keyof typeof SWAP_VIEWS }>) {
   const view = SWAP_VIEWS[state];
   const [open, setOpen] = useState(true);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const none = () => undefined;
   return (
     <>
       {/* The shared sparkline gradients a real screen mounts once (DesktopHome does), so the fixture fills its lines too. */}
       <KitDefs />
       <SwapDialog onAmount={none} onBack={none} onChoose={none} onFlip={none} onOpenChange={setOpen} onPick={none} onPreset={none}
-        onPress={none} onQuery={none} onQueryEnter={none} onSlippage={none} open={open} view={view} />
+        onPress={none} onQuery={none} onQueryEnter={none} onSlippage={none} onDetailsOpen={setDetailsOpen} open={open} view={{ ...view, detailsOpen }} />
     </>
   );
 }

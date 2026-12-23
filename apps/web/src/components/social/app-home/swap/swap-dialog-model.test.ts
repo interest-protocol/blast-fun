@@ -5,7 +5,7 @@ import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import type { TradeBlock } from "../../trade/trade-ticket.ts";
 import {
-  actionView, boardLine, canPress, choosePair, openingPair, parseSwapSlippage, payBalance, pickedCoin, pickerView, quickPicks, SUI_COIN, swapKind, swapTitle, usdFigure, USDC_COIN, withRecent,
+  actionView, canPress, choosePair, openingPair, parseSwapSlippage, payBalance, pickedCoin, pickerView, quickPicks, SUI_COIN, swapKind, swapTitle, usdFigure, USDC_COIN, withRecent,
   type ControlsState, type SwapMarket,
 } from "./swap-dialog-model.ts";
 
@@ -15,7 +15,8 @@ const STONE = coin("STONE");
 const market = (symbol: string, change: string, column: SwapMarket["column"] = "new"): SwapMarket => ({ coin: tradeCoin(symbol), column, marketCap: "$40.6K", price: "$0.01", change: { text: change, dir: change.startsWith("+") ? "up" : "down" } });
 
 const idle: ControlsState = { cta: { label: "Buy STONE", enabled: true, busy: false, action: "trade" }, successful: false,
-  pending: false, waiting: false, review: null, warning: null, quoteError: null, cost: "Pay 10 SUI for at least 655,290 STONE. Blast fee 0.3%." };
+  pending: false, waiting: false, review: null, quoteError: null, reading: false,
+  rows: { facts: { minimum: null, blastFee: null, network: null, rate: null, slippage: null, route: null } } };
 
 test("kind and title follow the coins: buy a coin, sell a coin, else swap", () => {
   assert.equal(swapKind({ pay: SUI_COIN, get: STONE }), "buy");
@@ -170,27 +171,22 @@ test("quick picks leave out the pay coin and follow the first three eligible Tre
   assert.deepEqual(picks.map((coin) => coin.symbol), ["USDC", "PRISM", "DRIFT", "MOON"]);
 });
 
-test("the V1 money sentence in the board's order", () => {
-  assert.equal(boardLine("Pay 10 SUI for at least 655,290.5 STONE. Blast fee 0.3%.", "buy"), "Buy at least 655,290.5 STONE for 10 SUI. Blast fee 0.3%.");
-  assert.equal(boardLine("Sell 5 STONE for at least 1.2 SUI.", "sell"), "Sell 5 STONE for at least 1.2 SUI.");
-  assert.equal(boardLine("The network fee needs 0.01 SUI. You have 0 SUI.", "buy"), "The network fee needs 0.01 SUI. You have 0 SUI.");
-});
-
 test("the button: select, enter, not enough, busy, done", () => {
   const buy = { pay: SUI_COIN, get: STONE };
   assert.deepEqual(actionView({ pay: SUI_COIN, get: null }, idle).action, { verb: "Swap", block: { reason: "Select a coin", field: "get" } });
   const ready = actionView(buy, idle);
   assert.deepEqual(ready.action, { verb: "Buy STONE" });
   assert.equal(canPress(ready.action), true);
-  assert.equal(ready.line?.text, "Buy at least 655,290 STONE for 10 SUI. Blast fee 0.3%.");
-  const repriced = actionView(buy, { ...idle, review: "Price changed. Review the new minimum." });
-  assert.deepEqual(repriced.action, { verb: "Buy STONE" });
-  assert.match(repriced.line?.text ?? "", /Buy at least 655,290.*Press again to trade/);
-  const empty = actionView(buy, { ...idle, cta: { ...idle.cta, enabled: false, block: { reason: "Enter an amount", field: "pay" } }, cost: null });
-  assert.deepEqual(empty, { action: { verb: "Buy STONE", block: { reason: "Enter an amount", field: "pay" } }, line: null });
+  const repriced = actionView(buy, { ...idle, review: { verb: "Price changed. Confirm buy", priceChanged: true } });
+  assert.deepEqual(repriced.action, { verb: "Price changed. Confirm buy" });
+  assert.equal(canPress(repriced.action), true);
+  const declined = actionView(buy, { ...idle, quoteError: "You didn’t confirm it.", cancelled: true });
+  assert.deepEqual([declined.error, declined.notice], [null, "You didn’t confirm it."], "a no in the wallet is no error");
+  const empty = actionView(buy, { ...idle, cta: { ...idle.cta, enabled: false, block: { reason: "Enter an amount", field: "pay" } } });
+  assert.deepEqual(empty, { action: { verb: "Buy STONE", block: { reason: "Enter an amount", field: "pay" } }, error: null, notice: null });
   assert.equal(canPress(empty.action), false);
-  const short = actionView(buy, { ...idle, cta: { ...idle.cta, enabled: false, block: { reason: "Not enough SUI", tone: "wrong", field: "pay" } }, cost: null });
-  assert.deepEqual(short, { action: { verb: "Buy STONE", block: { reason: "Not enough SUI", tone: "wrong", field: "pay" } }, line: null }, "said once, on the button");
+  const short = actionView(buy, { ...idle, cta: { ...idle.cta, enabled: false, block: { reason: "Not enough SUI", tone: "wrong", field: "pay" } } });
+  assert.deepEqual(short, { action: { verb: "Buy STONE", block: { reason: "Not enough SUI", tone: "wrong", field: "pay" } }, error: null, notice: null }, "said once, on the button");
   const off = (block?: TradeBlock, quoteError: string | null = null) => actionView(buy, { ...idle, quoteError, cta: { ...idle.cta, enabled: false, ...(block && { block }) } }).action;
   assert.deepEqual(off(), { verb: "Buy STONE", waiting: true }, "a quote on its way gives no reason");
   const unread = { ...idle, cta: { ...idle.cta, enabled: false, block: { reason: "Your wallet could not load", tone: "wrong" as const } } };
