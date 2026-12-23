@@ -10,7 +10,7 @@ import { createMigrationFlow, type MigrationDiagnostic, type MigrationFlowState 
 
 function harness(
   overrides: Partial<MigrationFixtureState> = {},
-  options: Readonly<{ onSignature?: () => void; report?: (diagnostic: MigrationDiagnostic) => void }> = {},
+  options: Readonly<{ onSignature?: () => void } & Pick<Parameters<typeof createMigrationFlow>[0], "report" | "readLifecycle">> = {},
 ) {
   const fixture = createMigrationFixtureChain(overrides);
   const counts = { signatures: 0, completions: [] as unknown[], diagnostics: [] as MigrationDiagnostic[] };
@@ -36,6 +36,7 @@ function harness(
     launchId: MIGRATION_LAUNCH_ID,
     venue: overrides.witness ?? "cetus",
     report: options.report ?? ((diagnostic) => void counts.diagnostics.push(diagnostic)),
+    readLifecycle: options.readLifecycle,
     newReviewId: () => `review-${(reviews += 1)}`,
   });
   flow.onCompleted((completion) => void counts.completions.push(completion));
@@ -139,6 +140,20 @@ test("the loser of a race after signing reconciles from the launch's Migrated st
     { event: "migration_manual_used", venue: "cetus" },
     { event: "migration_manual_completed", venue: "cetus", by: "other" },
   ]);
+});
+
+test("a check left over from an earlier attempt never closes the card over an open signature", async () => {
+  const answer = Promise.withResolvers<"Migrated">();
+  const run = harness({ simulation: "failure" }, { readLifecycle: () => answer.promise, onSignature: () => answer.resolve("Migrated") });
+  run.flow.submit();
+  run.flow.chooseSigner("wallet");
+  while (run.flow.getState().action.phase !== "blocked") await new Promise((resolve) => setImmediate(resolve));
+  run.flow.cancel();
+  run.fixture.state.simulation = "success";
+  await review(run);
+  const done = await approve(run);
+  assert.equal(done.action.phase, "succeeded");
+  assert.deepEqual(done.settlement.status === "completed" && done.settlement.by, "you");
 });
 
 test("a failed simulation leaves the launch visibly ready and retryable", async () => {

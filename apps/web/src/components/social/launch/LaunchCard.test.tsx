@@ -119,7 +119,7 @@ test("the closed fee row never calls an unfinished recipient your wallet", () =>
   const draft = { ...base.draft, creator_fee_recipient: "@" };
   assert.match(text(card({ ...base, draft })), /Creator fees Check recipient/);
   assert.match(text(card(base)), /Creator fees Your wallet · /);
-  assert.match(text(card({ ...base, draft, recipientOpen: true })), /Creator fees No recipient yet · /, "no warning while it is typed, and never the own wallet");
+  assert.doesNotMatch(text(card({ ...base, draft, recipientOpen: true })), /Creator fees Check recipient/, "not while it is typed");
 });
 
 test("a missing X recipient can be retried unchanged and clears only when the recipient changes", () => {

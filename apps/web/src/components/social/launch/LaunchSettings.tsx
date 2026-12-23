@@ -144,24 +144,14 @@ function FixedFees({ form }: Readonly<{ form: Form }>) {
   </>;
 }
 
-function recipientName(draft: Form["state"]["draft"]): string {
-  const named = creatorRecipientLabel(draft);
-  if (named) return named;
-  switch (launchCreatorFeeRecipient(draft).kind) {
-    case "account": return "Your Blast account";
-    // An X account still without its handle, or an address still being typed.
-    case "invalid": return "No recipient yet";
-    default: return "Your wallet";
-  }
-}
-
 export function CreatorFees({ form }: Readonly<{ form: Form }>) {
   const { draft, recipientOpen, context, missingCreatorX, draftEpoch, editorEpoch } = form.state;
   const recipient = launchCreatorFeeRecipient(draft);
+  const fallback = recipient.kind === "account" ? "Your Blast account" : "Your wallet";
   const total = launchFeeTotalBps(draft);
   const locked = launchFieldsLocked(form.state);
   const errors = form.state.reviewed ? form.issues : [];
-  // Closed over an X account with no handle, the row asks for it.
+  // Closed over an X account with no handle, the row would otherwise read "Your wallet".
   const unset = recipient.kind === "invalid" && !recipientOpen;
   const warning = missingCreatorX || unset || errors.some(isCreatorRecipientIssue) ? "Check recipient"
     : total !== 10_000 ? pct(total) + " total" : errors.some(issue => issue.section === "fees") ? "Check fees" : undefined;
@@ -176,7 +166,7 @@ export function CreatorFees({ form }: Readonly<{ form: Form }>) {
   return <AdvancedRow aside={saved} locked={locked} name="Creator fees" open={recipientOpen}
     note={recipient.kind === "publishing_wallet" && !recipientOpen && OWN_WALLET_FEES}
     onToggle={() => launchStore.set({ recipientOpen: !recipientOpen })}
-    value={<>{recipientName(draft)} · {pct(draft.creator_fee_bps)}</>} warning={warning}>
+    value={<>{creatorRecipientLabel(draft) ?? fallback} · {pct(draft.creator_fee_bps)}</>} warning={warning}>
     <div className={styles.group} data-creator-destination="">
       <CreatorRecipientField form={form} key={[draftEpoch, editorEpoch, form.state.resetRevision].join(":")} segmented xAvailable={context.creator_x_available === true} />
     </div>

@@ -106,7 +106,7 @@ test("a launch that is not MigrationReady cannot be migrated, and one already Mi
   const live = await blockedWith(createMigrationFixtureChain({ lifecycle: "live" }), "stale-lifecycle");
   assert.match(live.message, /Live on Sui, not ready to migrate/);
   const migrated = await blockedWith(createMigrationFixtureChain({ lifecycle: "migrated" }), "stale-lifecycle");
-  assert.match(migrated.message, /already migrated/);
+  assert.match(migrated.message, /no longer waits for a migration/);
 });
 
 test("an unsupported recorded route is refused with its reason and no alternative venue", async () => {

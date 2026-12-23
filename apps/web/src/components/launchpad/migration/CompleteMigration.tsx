@@ -260,7 +260,8 @@ export function MigrationPanel({
   return (
     <section className={styles.migration} aria-label="Complete migration" data-phase={action.phase}>
       <Intro venue={venue} />
-      <div aria-live="polite" className={styles.step}>
+      {/* While Sui confirms, the button already says so. */}
+      <div aria-live={action.phase === "reconciling" ? "off" : "polite"} className={styles.step}>
         {completed ? (
           <Completed completion={completed} lostRace={action.phase === "failed" && action.stage === "execution"} />
         ) : (
@@ -341,9 +342,16 @@ function Facts({ facts }: Readonly<{ facts: readonly Readonly<{ key: string; lab
   );
 }
 
-/** The facts `migration-adapter` reviews at each venue, at the length of their real values. Never read. */
+/** The facts every review starts with, then those `migration-adapter` adds at each venue, at the length of their real values. Never read. */
+const PENDING_START = [
+  ["Network", "Sui mainnet"],
+  ["Signing wallet", "Blast wallet 0x12…3456"],
+  ["Blast deployment", "0123456789ab"],
+] as const;
+
 const PENDING_FACTS = {
   cetus: [
+    ...PENDING_START,
     ["Launch", "Migration ready, read from Sui now"],
     ["Recorded route", "Cetus CLMM, tick spacing 200, fee rate 10000"],
     ["Creates", "New Cetus pool COIN / SUI (COIN is coin A)"],
@@ -351,6 +359,7 @@ const PENDING_FACTS = {
     ["You pay", "Network fee only"],
   ],
   bluefin: [
+    ...PENDING_START,
     ["Launch", "Migration ready, read from Sui now"],
     ["Recorded route", "Bluefin Spot, tick spacing 200, fee rate 10000"],
     ["Creates", "New Bluefin pool COIN / SUI"],

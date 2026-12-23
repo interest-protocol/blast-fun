@@ -121,6 +121,12 @@ export function createMigrationFlow({
   /** While a submitted transaction is unresolved, nothing may leave it or start another attempt. */
   const holding = () => unresolved.size > 0;
 
+  /** Between the approval and its answer from Sui, this wallet can still sign or has just sent. */
+  function attemptOpen(): boolean {
+    const now = action.getState();
+    return now.phase === "signing" || now.phase === "reconciling" || (now.phase === "preflighting" && now.purpose !== "review");
+  }
+
   /** This flow's own unresolved transaction that carries `Migrated`, if one landed. */
   async function ownMigration(): Promise<MigrationCompletion | null> {
     const deployment = defineBlastDeployment(chain.manifest);
@@ -184,6 +190,8 @@ export function createMigrationFlow({
     if (lifecycle === "Migrated") {
       // Never credit another wallet with a migration this wallet's own unresolved transaction made.
       const own = await ownMigration().catch(() => null);
+      // An earlier attempt's check may not close the card over an open signature: that attempt's own end tells.
+      if (!own && attemptOpen()) return;
       return complete(own ?? { by: "another", digest: null, explorerUrl: null });
     }
     if (token !== checkToken) return;

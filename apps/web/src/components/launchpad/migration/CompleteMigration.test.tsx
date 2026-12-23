@@ -162,6 +162,7 @@ test("a completed transaction without Migrated is final and may be left for a ne
 });
 
 test("a submitted migration shows its confirmation after navigation without refreshing the old page", async (t) => {
+  const pendingFacts = [...new JSDOM(render(actions.preflighting)).window.document.querySelectorAll("dt")].map((label) => label.textContent);
   const fixture = createMigrationFixtureChain();
   const chain = { client: fixture.client, manifest: fixture.manifest, mode: "non-production" as const };
   const signer = fixtureWalletSigner();
@@ -185,14 +186,14 @@ test("a submitted migration shows its confirmation after navigation without refr
     container.remove();
   });
   let refreshes = 0;
-  const render = (showMigration: boolean) => root.render(
+  const show = (showMigration: boolean) => root.render(
     <ToastProvider>
       {showMigration && <LaunchpadSignerSourceProvider source={signers}>
         <CompleteMigration chain={chain} launchId={MIGRATION_LAUNCH_ID} venue="cetus" onCompleted={() => { refreshes += 1; }} />
       </LaunchpadSignerSourceProvider>}
     </ToastProvider>,
   );
-  await act(async () => render(true));
+  await act(async () => show(true));
   const click = async (label: string) => {
     const button = await waitFor(() => [...container.querySelectorAll("button")].find(
       (element) => element.textContent?.trim() === label,
@@ -200,9 +201,12 @@ test("a submitted migration shows its confirmation after navigation without refr
     await act(async () => button.click());
   };
   await click("Complete migration");
+  await waitFor(() => [...container.querySelectorAll("button")].some((button) => button.textContent === "Approve and sign" && !isOff(button)), "the review", 750);
+  const facts = [...container.querySelectorAll("dt")].map((label) => label.textContent);
+  assert.deepEqual(facts, pendingFacts, "the review opens in the boxes that were waiting, so the buttons stay");
   await click("Approve and sign");
   await waitFor(() => fixture.calls.execute === 1, "the submitted migration", 750);
-  await act(async () => render(false));
+  await act(async () => show(false));
   await act(async () => confirmation.resolve());
   const toast = await waitFor(() => container.querySelector("[data-sonner-toast]"), "the migration confirmation", 750);
   assert.match(toast.textContent!, /Migration complete/);
