@@ -84,7 +84,7 @@ export function isListPaste(text: string): boolean {
 /** The rows with the amounts mode and the same-amount field they are read with. */
 export type RowsDraft = Readonly<{ rows: readonly DraftRow[]; mode: AirdropMode; amount: string }>;
 
-const filled = (row: DraftRow) => row.address.trim() !== "" || row.amount.trim() !== "";
+export const isFilled = (row: DraftRow) => row.address.trim() !== "" || row.amount.trim() !== "";
 
 /**
  * A pasted list lands in row `id` (-1: pasted on the page, added at the end). When it replaces
@@ -95,7 +95,7 @@ const filled = (row: DraftRow) => row.address.trim() !== "" || row.amount.trim()
  */
 export function applyPaste(draft: RowsDraft, id: number, pasted: readonly DraftRow[]): RowsDraft {
   const rows = pasteRows(draft.rows, id, pasted);
-  const others = draft.rows.some((row) => row.id !== id && filled(row));
+  const others = draft.rows.some((row) => row.id !== id && isFilled(row));
   const withAmounts = pasted.filter((row) => row.amount.trim() !== "").length;
   if (!others) return { ...readMode(draft, pasted, withAmounts), rows };
   if (withAmounts === 0 || draft.mode === "listed") return { ...draft, rows };

@@ -1,5 +1,6 @@
 import type { LaunchFundingError } from "./launch-funding.ts";
 import type { LaunchPayPlan, LaunchPayRoute } from "./launch-pay-plan.ts";
+import { landOnField } from "#web/components/blast-ui/kit/land-on-field.ts";
 import { cetusPaused, CETUS_PAUSED_CHOOSE, CETUS_PAUSED_PUBLISHING, pausedCetusRules } from "#web/lib/cetus-paused.ts";
 import { afterPanelsOpen } from "./launch-reveal";
 import { focusNextFrame } from "#web/lib/deferred-focus.ts";
@@ -939,30 +940,8 @@ function revealLaunchField(path: string): void {
   if (typeof document === "undefined" || typeof requestAnimationFrame !== "function") return;
   requestAnimationFrame(() => {
     const field = document.querySelector<HTMLElement>(`[data-f="${path}"]`) ?? document.querySelector<HTMLElement>(`[data-err="${path}"]`);
-    if (field) afterPanelsOpen(field, () => landOn(field));
+    if (field) afterPanelsOpen(field, () => landOnField(field));
   });
-}
-
-/**
- * Centres the field, then gives it the keyboard — the control inside it, if it
- * has one. A message line keeps focus where it was: moving focus to a sentence
- * takes the creator's place away without giving them anything to type into.
- */
-function landOn(field: HTMLElement): void {
-  // `scrollIntoView` is missing in jsdom and in old Safari for options, so
-  // ask before calling: a throw inside a frame callback is unhandled.
-  if (typeof field.scrollIntoView === "function") {
-    field.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" });
-  }
-  const control = field.matches("input, select, textarea, button") ? field : field.querySelector<HTMLElement>("input:not([disabled]), select:not([disabled]), textarea:not([disabled])");
-  // `preventScroll`, or Safari and iOS scroll the field to their own idea of
-  // the right place and undo the centring above.
-  control?.focus({ preventScroll: true });
-}
-
-/** True when the reader asked for less movement; false where there is no window to ask. */
-function reducedMotion(): boolean {
-  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 export type LaunchAdvancedRow = "curve" | "supply" | "pool";

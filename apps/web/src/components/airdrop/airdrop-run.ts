@@ -1,8 +1,9 @@
+import { atomsText } from "@blast/core/web/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { fromBase64, normalizeStructTag, toBase64 } from "@mysten/sui/utils";
 import { Transaction } from "@mysten/sui/transactions";
 
-import { batchesOf, totalAtoms, type Recipient } from "#web/lib/airdrop/airdrop-model.ts";
+import { batchesOf, totalAtoms, type Recipient, type RecipientList } from "#web/lib/airdrop/airdrop-model.ts";
 import { airdropBatchTransaction, gasToSetAside, lastValidEpoch, runsInParallel, type SetAside } from "./airdrop-transaction.ts";
 
 /**
@@ -25,6 +26,8 @@ export type AirdropRun = Readonly<{
   sender: string;
   coinType: string;
   symbol: string;
+  /** What the amounts count: the coin, or "atoms" for one whose decimals are not known. Missing in records saved before 23 December 2026. */
+  unit?: string;
   decimals: number;
   /** `[address, atoms]`, in send order. */
   recipients: readonly (readonly [string, string])[];
@@ -75,7 +78,25 @@ export function runRecipients(run: Pick<AirdropRun, "recipients">): Recipient[] 
   return run.recipients.map(([address, atoms]) => ({ address, atoms: BigInt(atoms) }));
 }
 
-export function newRun(input: Readonly<{ sender: string; coinType: string; symbol: string; decimals: number; recipients: readonly Recipient[]; batchSize: number }>): AirdropRun {
+/** A kept airdrop's own wallets and amounts, for the form to show instead of its draft: Resume pays these. */
+export function runList(run: Pick<AirdropRun, "recipients" | "decimals">) {
+  const recipients = runRecipients(run);
+  const parsed: RecipientList = { recipients, issues: [], notes: new Map(), repeated: 0 };
+  const rows = recipients.map(({ address, atoms }, id) => ({ id, address, amount: atomsText(atoms, run.decimals) }));
+  return { rows, mode: "listed", amount: "", undo: null, parsed } as const;
+}
+
+/** The unit beside this airdrop's amounts. A record without one and without decimals may count atoms, so it says so. */
+export function runUnit(run: Pick<AirdropRun, "symbol" | "unit" | "decimals">): string {
+  return run.unit ?? (run.decimals === 0 ? "atoms" : run.symbol);
+}
+
+/** Another tab may have sent more of this airdrop, or replaced it: only what is kept says who was paid. */
+export function isSameProgress(kept: AirdropRun, shown: AirdropRun): boolean {
+  return kept.id === shown.id && JSON.stringify(kept.batches) === JSON.stringify(shown.batches);
+}
+
+export function newRun(input: Readonly<{ sender: string; coinType: string; symbol: string; unit: string; decimals: number; recipients: readonly Recipient[]; batchSize: number }>): AirdropRun {
   const recipients = input.recipients.map(({ address, atoms }) => [address, atoms.toString()] as const);
   return {
     version: 1,
@@ -83,6 +104,7 @@ export function newRun(input: Readonly<{ sender: string; coinType: string; symbo
     sender: input.sender,
     coinType: normalizeStructTag(input.coinType),
     symbol: input.symbol,
+    unit: input.unit,
     decimals: input.decimals,
     recipients,
     batchSize: input.batchSize,
@@ -264,7 +286,7 @@ const SETTLE_WAITS_MS = [800, 1_500, 2_500, 4_000];
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export const NOT_SAVED = "This browser couldn't save the airdrop's progress, so nothing more was sent. Free up storage or leave private browsing, then Resume.";
 export const FAILED_ON_CHAIN = "Failed on chain. Nothing in this batch was sent.";
-export const NOT_CONFIRMED = "Not confirmed yet. Try again sends the same transaction, so no one is paid twice.";
+export const NOT_CONFIRMED = "Not confirmed yet. Resume sends the same transaction, so no one is paid twice.";
 
 /** Runs one task at a time, in call order. */
 function lock() {

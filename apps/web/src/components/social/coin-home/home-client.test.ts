@@ -348,6 +348,18 @@ test("the coin page's answer survives another reader closing and a failed first 
   assert.equal(await coinPageAnswer(market.client, { coinType: c }), null);
 });
 
+test("a strip whose figures ran out asks the server again, never its own last answer", async t => {
+  const market = marketClient(t);
+  globalThis.fetch = async input => {
+    const params = new URL(String(input), "https://blast.fun").searchParams;
+    market.requests.push(params);
+    return Response.json(market.answer(params.getAll("presale"), 61_000));
+  };
+  await market.client.fetchQuery(strip(a, b));
+  await market.client.fetchQuery(strip(a, b));
+  assert.deepEqual(market.requests.map(q => q.getAll("presale")), [[a, b], [a, b]]);
+});
+
 test("a failed answer is not kept: the next strip asks for its coins again", async t => {
   const { client, requests, answer } = marketClient(t);
   const works = globalThis.fetch;
