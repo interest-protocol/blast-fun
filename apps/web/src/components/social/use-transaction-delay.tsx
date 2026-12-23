@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { useEffect, useLayoutEffect, useState } from "react";
 
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
@@ -18,7 +18,7 @@ export function useTransactionDelay({ accountId, getAccessToken, pending, retryA
   pending?: boolean;
   retryAccount?: () => void;
 }>) {
-  const path = usePathname();
+  const path = usePublicPathname();
   const [request, show] = useState<DelayedTransaction | null>(null);
   const settings = useQuery({ ...settingsQuery(getAccessToken, accountId), enabled: !!accountId, retry: false }, useAppQueryClient());
   const { refetch } = settings;

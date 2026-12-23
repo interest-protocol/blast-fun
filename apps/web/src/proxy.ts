@@ -31,10 +31,9 @@ import {
   isAnonymousPageRequest,
   pageRequestKind,
   pageCacheFamily,
-  SHARED_PAGE_PREFIX,
-  sharedPagePublicPath,
-  sharedPageTwin,
 } from "#web/lib/web-security/page-cache.ts";
+import { SHARED_PAGE_PREFIX, sharedPagePublicPath, sharedPageTwin } from "#web/lib/web-security/shared-page-path.ts";
+import { phoneDocument } from "#web/lib/phone-document.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
@@ -219,7 +218,7 @@ function sharedPageAnswer(request: NextRequest): NextResponse | "render-not-foun
       kind: pageRequestKind(request.headers),
     }, { sampleRate: 0.1 });
   }
-  const twin = anonymous ? sharedPageTwin(publicPath!) : null;
+  const twin = anonymous ? sharedPageTwin(publicPath!, phoneDocument(request.headers) ? "phone" : "wide") : null;
   if (twin !== null && webConfig().pageCache.has(family!)) {
     const forwarded = { request: { headers: anonymousRequestHeaders(request.headers) } };
     if (internal) return applyBrowserSecurity(NextResponse.next(forwarded), null);

@@ -202,7 +202,7 @@ function Quiet({ movers, pending, startHref, window: period, onHold }: Readonly<
                 <Tile size="xs" src={mover.logo} symbol={mover.symbol} tone={mover.tone} toneKey={mover.key} />
                 <b className={clsx("ticker", styles.moverSymbol)} dir="auto">{mover.symbol}</b>
                 {mover.change ? <span className={clsx("num", styles.move)} data-dir={mover.change.dir}>{mover.change.text}</span> : null}
-                {mover.change?.period ? <span className={styles.period}>{mover.change.period}</span> : null}
+                {mover.change?.period ? <span className={clsx("num", styles.period)}>{mover.change.period}</span> : null}
               </IntentLink>
             </li>
           ))}

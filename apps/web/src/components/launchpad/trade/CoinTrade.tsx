@@ -6,10 +6,10 @@ import {
   deploymentFingerprint,
 } from "@interest-protocol/blast-sdk/deployments";
 import { useRouter } from "next/navigation";
+import { useSoftRefresh } from "#web/components/shared-copy/SharedCopy.tsx";
 import {
   createContext,
   use,
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -101,11 +101,10 @@ function ConnectedExecution({
   connection: CoinTradeConnection;
   children: ReactNode;
 }>) {
-  const router = useRouter();
   const chain = useLaunchpadChain(config);
   const target = tradeTarget(page.availability, page.launchId);
   const [active, setActive] = useState<TradeTarget | null>(target);
-  const refresh = useCallback(() => router.refresh(), [router]);
+  const refresh = useSoftRefresh();
   if (!active && target) setActive(target);
   const execution = { target, enabled, fallback: children, setActive };
   return (

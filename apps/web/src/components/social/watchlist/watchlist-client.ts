@@ -24,16 +24,15 @@ export function fetchWatchlistKeys(options: SocialApiOptions): Promise<ApiResult
 }
 
 /**
- * One page of saved presales. `includeFollows` also returns followed presales.
+ * One page of followed presales: those followed with the icon, then those only
+ * the older Follow button knows (`include=follows`).
  */
 export function fetchWatchlistPage(
   options: SocialApiOptions,
   limit: number,
   cursor: string | null = null,
-  includeFollows = false,
 ): Promise<ApiResult<SocialWatchlistPage>> {
-  const query = new URLSearchParams({ limit: String(limit) });
-  if (includeFollows) query.set("include", WATCHLIST_INCLUDE_FOLLOWS);
+  const query = new URLSearchParams({ limit: String(limit), include: WATCHLIST_INCLUDE_FOLLOWS });
   if (cursor) query.set("cursor", cursor);
   return callSocialApi(options, `${SOCIAL_WATCHLIST_PATH}?${query}`, { method: "GET" }, socialWatchlistPageSchema);
 }

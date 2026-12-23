@@ -10,6 +10,7 @@ import { AppHomeScreen } from "#web/components/social/app-home/AppHomeScreen.tsx
 import { type AppHomePrefs, APP_HOME_PREFS_COOKIE, isFollowingLink, LAUNCHES_WINDOW, parseAppHomePrefs, withFollowingLink } from "#web/components/social/app-home/app-home-model.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
+import { phoneDocument } from "#web/lib/phone-document.ts";
 import { homeSnapshot } from "#web/lib/backend-api/home-snapshot.ts";
 import { readAppHomeFromBackend } from "#web/lib/backend-api/launches-read.ts";
 
@@ -139,14 +140,4 @@ async function seedRead<Result>(read: string, run: (signal: AbortSignal) => Prom
   const result = await Promise.race([run(signal).catch(() => null), expired]);
   if (result === null) recordMetric("social.home", { outcome: signal.aborted ? "timeout" : "unavailable", read });
   return result;
-}
-
-// A rendering hint for the first frame only. Keep both layouts for tablets,
-// narrow desktop windows and unknown clients. Never use this for data access.
-function phoneDocument(request: Headers): boolean {
-  const width = Number(request.get("sec-ch-viewport-width"));
-  if (Number.isFinite(width) && width > 0) return width <= 760;
-  const mobile = request.get("sec-ch-ua-mobile");
-  if (mobile === "?1" || mobile === "?0") return mobile === "?1";
-  return /\b(?:iPhone|iPod)\b|\bAndroid\b.*\bMobile\b/i.test(request.get("user-agent") ?? "");
 }
