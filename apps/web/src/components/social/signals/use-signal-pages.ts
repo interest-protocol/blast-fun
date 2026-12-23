@@ -59,16 +59,16 @@ export function useSignalPages(accountId: string | null, getAccessToken: AccessT
   // The next visit starts from what this one showed, with nothing new in it.
   useEffect(() => () => { client.setQueryData<SocialSignals>(queryKey, last => last && seenPage(last)); }, [client, queryKey]);
 
-  // The bell knows of something this page does not have yet. One read elsewhere while another arrived leaves the count as it was.
+  // The bell heard of something newer than this page has. Once for each: one the page leaves out would ask forever.
   const { data: arrivals } = useQuery<SocialNotificationUnreadNewest>({ queryKey: queryKeys.me.notifications.arrivals(), queryFn: skipToken }, client);
-  const bell = `${count}:${arrivals?.newest_unread_id ?? ""}`;
-  const heard = useRef(bell);
+  const newest = arrivals?.newest_unread_id ?? null;
+  const through = fresh ? data?.read_through ?? "0" : null;
+  const asked = useRef<string | null>(null);
   useEffect(() => {
-    const changed = bell !== heard.current;
-    heard.current = bell;
-    // A read already on its way may have left before this one arrived: it starts again.
-    if (changed && count > 0) void refetch();
-  }, [bell, count, refetch]);
+    if (newest === null || through === null || newest === asked.current || BigInt(newest) <= BigInt(through)) return;
+    asked.current = newest;
+    void refetch();
+  }, [newest, through, refetch]);
 
   const [older, setOlder] = useState<readonly SocialSignals[]>([]);
   const [reading, setReading] = useState<"idle" | "busy" | "failed">("idle");

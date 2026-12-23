@@ -210,13 +210,12 @@ function Search({ value, onChange }: SignalsViewProps["search"]) {
   </>;
 }
 
-/** Nothing from anybody yet: the board says so and has the one button. */
-const isEmpty = ({ kind, sections, search }: Pick<SignalsViewProps, "kind" | "sections" | "search">) => kind === "all" && search.value.trim() === "" && !sections.some(({ rows }) => rows.length);
+/** Nothing at all yet: the board says so. */
+const isEmpty = ({ kind, sections, todo, search }: SignalsViewProps) => kind === "all" && search.value.trim() === "" && !todo.length && !sections.some(({ rows }) => rows.length);
 
-/** The people behind the signals. The row keeps its height while they load; an empty board has the button for nobody yet. */
-function People({ people, person, onPerson, pending, empty }: Pick<SignalsViewProps, "people" | "person" | "onPerson"> & Readonly<{ pending: boolean; empty: boolean }>) {
+/** The people behind the signals. The row keeps its height while they load and when there is nobody yet. */
+function People({ people, person, onPerson, pending }: Pick<SignalsViewProps, "people" | "person" | "onPerson"> & Readonly<{ pending: boolean }>) {
   if (pending) return <div aria-hidden="true" className={styles.people}>{["Trader", "Name", "Trader"].map((name, index) => <span className={styles.pendingPerson} key={index}><SkeletonBox round /><SkeletonText>{name}</SkeletonText></span>)}</div>;
-  if (empty && !people.length) return null;
   return <div aria-label="People you follow" className={styles.people} role="group">
     {people.map(({ callsign, name, src }) => <Chip className={styles.personPick} key={callsign} onClick={() => onPerson(person?.callsign === callsign ? null : callsign)} pressed={person?.callsign === callsign}>
       <AvatarBall decorative name={name} size="xs" src={src} toneKey={callsign} />{name}
@@ -284,8 +283,7 @@ function Body(props: BoardProps) {
 export function SignalsView(props: SignalsViewProps) {
   const { mode, kind, onKind, people, person, onPerson, week, waiting, onShow, search } = props;
   const filters = useRef<HTMLDivElement>(null);
-  // Without a claim, a row or an older week there is nothing to filter or search.
-  const filterable = mode === "loading" || (mode === "ready" && (!isEmpty(props) || props.todo.length > 0 || props.hasOlder));
+  const filterable = mode === "loading" || (mode === "ready" && (!isEmpty(props) || props.hasOlder));
   /** The button pressed leaves with what it changed: the page starts at its top, and the keyboard goes on from the switch. */
   const restart = (change: () => void) => {
     change();
@@ -301,7 +299,7 @@ export function SignalsView(props: SignalsViewProps) {
     </div>
     {filterable ? <div className={styles.filters} ref={filters}>
       <Seg aria-label="Signals shown" className={clsx(toolbar.control, styles.kinds)} fit items={SIGNAL_KINDS} onValueChange={onKind} tight touch value={kind} />
-      <People empty={isEmpty(props)} onPerson={onPerson} pending={mode === "loading"} people={people} person={person} />
+      <People onPerson={onPerson} pending={mode === "loading"} people={people} person={person} />
     </div> : null}
     {person && week ? <PersonWeek person={person} week={week} /> : null}
     <Body {...props} onOpen={group => restart(() => onKind(group))} />

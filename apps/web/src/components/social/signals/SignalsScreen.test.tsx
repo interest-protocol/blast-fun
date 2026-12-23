@@ -86,7 +86,9 @@ async function open(t: TestContext, pages: Record<string, SocialSignals | Answer
   };
   /** The rows of a group once there are this many. The page opens within 1.5 s, whatever the other reads do. */
   const shows = (label: string, count: number) => waitFor(() => rows(label).length === count && rows(label), `${count} rows under ${label}`);
-  return { client, calls, container, rows, press, shows };
+  /** The bell hears of a newer one. */
+  const rings = (id: string) => act(async () => { client.setQueryData(queryKeys.me.notifications.arrivals(), { unread_count: 1, newest_unread_id: id }); });
+  return { calls, container, rows, press, shows, rings };
 }
 
 test("the page shows one line a coin, a person's own share, and marks what it showed as seen once", async (t) => {
@@ -103,14 +105,13 @@ test("a new signal waits behind a button: no row moves, and it stays unread, unt
   const page = await open(t, { "": () => Response.json(live) });
   const before = await page.shows("Buys", 2);
   live = { ...FIRST, read_through: "95", trades: [trade("buy", COINS.NOVA, [{ who: "mira", usd: "50", ago: 0, isNew: true }]), ...FIRST.trades] };
-  await act(async () => { page.client.setQueryData(queryKeys.me.notifications.unread(), { unread_count: 2 }); });
+  await page.rings("95");
   await waitFor(() => page.container.textContent!.includes("Show 1 new"), "the button for what is new");
   assert.deepEqual(page.rows("Buys"), before);
   const read = () => page.calls.flatMap(({ method, body }) => method === "POST" ? [(body as { through: string }).through] : []);
   assert.deepEqual(read(), ["90"]);
-  // Another tab read one while a second arrived: the count stands still, the newest one does not.
   live = { ...live, read_through: "97", trades: [trade("buy", COINS.PUFF, [{ who: "kai", usd: "40", ago: 0, isNew: true }]), ...live.trades] };
-  await act(async () => { page.client.setQueryData(queryKeys.me.notifications.arrivals(), { unread_count: 2, newest_unread_id: "97" }); });
+  await page.rings("97");
   await waitFor(() => page.container.textContent!.includes("Show 2 new"), "both that wait");
   await page.press("Show 2 new");
   assert.match((await page.shows("Buys", 3))[0]!, /PUFF/);
@@ -123,7 +124,7 @@ test("a buy the page offers stays in its place and is off once the coin's dev se
   const page = await open(t, { "": () => Response.json(live) });
   assert.match((await page.shows("Do now", 1))[0]!, /3 people bought.*View/);
   live = { ...live, trades: [trade("sell", COINS.NOVA, [{ who: "lulu", usd: "900", ago: 0, role: "dev", isNew: true }]), crowd] };
-  await act(async () => { page.client.setQueryData(queryKeys.me.notifications.unread(), { unread_count: 2 }); });
+  await page.rings("95");
   assert.match(await waitFor(() => page.rows("Do now").find(text => text?.includes("Dev sold")), "why it is off"), /3 people bought/);
 });
 
