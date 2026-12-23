@@ -26,9 +26,12 @@ export function useAirdropRows(initial: RowsDraft = EMPTY, initialUndo: string |
   function newRow(): DraftRow {
     return { id: nextId.current++, address: "", amount: "" };
   }
-  // Both start from the rows as they are by then: a file can finish loading after the list it replaces was paid.
+  // Every change starts from the rows as they are by then: a file can finish loading after the list it replaces was paid.
   function edit(change: (draft: RowsDraft) => RowsDraft) {
-    setList((now) => ({ draft: change(now.draft), undo: null }));
+    setList((now) => {
+      const next = change(now.draft);
+      return next === now.draft ? now : { draft: next, undo: null };
+    });
   }
   function replace(change: (draft: RowsDraft) => RowsDraft, text: (filled: number) => string) {
     setList((now) => {
@@ -50,7 +53,7 @@ export function useAirdropRows(initial: RowsDraft = EMPTY, initialUndo: string |
     setMode: (mode: AirdropMode) => edit((now) => ({ ...now, mode })),
     setAmount: (amount: string) => edit((now) => ({ ...now, amount })),
     change(id: number, patch: Partial<Pick<DraftRow, "address" | "amount">>) {
-      edit((now) => ({ ...now, rows: now.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) }));
+      edit((now) => (now.rows.some((row) => row.id === id) ? { ...now, rows: now.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) } : now));
     },
     remove(id: number) {
       const empty = newRow();
@@ -97,8 +100,8 @@ export function useAirdropRows(initial: RowsDraft = EMPTY, initialUndo: string |
       });
     },
     restore() {
-      if (!undo) return;
-      edit(() => undo.draft);
+      // Only the Undo that was pressed: a file that came in since has its own.
+      setList((now) => (undo && now.undo === undo ? { draft: undo.draft, undo: null } : now));
     },
   };
 }
