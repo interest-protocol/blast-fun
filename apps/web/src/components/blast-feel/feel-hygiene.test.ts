@@ -28,7 +28,7 @@ test("R3-12-AC-10: no window assignment, no wrapped global, no exported feelSoun
 test("a page that plays nothing loads none of the player", async () => {
   // The provider, its switches and the Sound button ship with every page; the player and the clip table must not.
   for (const { name, text } of await sources()) {
-    if (!["FeelProvider.tsx", "index.ts", "sound-levels.ts", "sound-status.ts", "feel-sound-pref.ts"].includes(name)) continue;
+    if (!["FeelProvider.tsx", "feel-play.ts", "index.ts", "sound-levels.ts", "sound-status.ts", "feel-sound-pref.ts"].includes(name)) continue;
     const loaded = [...text.matchAll(/^(?:import|export) (?!type)[^;]*? from "([^"]+)";/gm)].map(([, from]) => from);
     assert.deepEqual(loaded.filter((from) => /feel-mount|sound-player|sound-clips|trade-sound|coin-sounds|sound-turn/.test(from!)), [], name);
   }

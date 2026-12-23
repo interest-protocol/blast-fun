@@ -145,9 +145,9 @@ test("R3-55-AC-6: a sell submits the quote's token amount and minimum, and fills
   assert.deepEqual(options, {
     id: `trade:${built(quote, "blast", bytes).digest}`,
     sub: "KSTL → USDC · Cetus",
-    transaction: { digest: built(quote, "blast", bytes).digest, status: "confirmed" },
+    transaction: { digest: built(quote, "blast", bytes).digest, status: "confirmed", side: "sell" },
   });
-  assert.deepEqual(h.played, ["sell"]);
+  assert.deepEqual(h.played, [], "the toast sounds, not the trade");
   assert.equal(h.moved(), 1, "the balances read again");
 });
 
@@ -470,7 +470,7 @@ test("sponsorship succeeds with zero native SUI", async () => {
   const result = await sendTrade({ ...h.deps, suiBalance: async () => assert.fail("a sponsored trade should not need a gas balance read") }, { quote, coins: CAPTURED_COINS });
   assert.equal(result.status, "traded");
   assert.equal(h.signed.length, 1);
-  assert.deepEqual(h.played, ["buy"]);
+  assert.equal(h.toasts[0]!.options!.transaction!.side, "buy");
 });
 
 

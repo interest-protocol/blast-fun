@@ -40,7 +40,7 @@ and alerts on. A browser without Web Locks plays only in view. A locked phone st
 - The audio session is `ambient`: an iPhone's silent switch mutes it. An iPhone also sets music volume with its own
   buttons only, so there the slider moves the effects, and at 0 it silences the music too.
 
-Play cues through `useFeelSound().play`. Name a transaction with `{ id: digest }` so it sounds once.
+Play cues through `useFeelSound().play`. A trade needs no call of its own: its toast sounds when `transaction` is `confirmed` and names its `side`, or when it failed.
 
 ## The files
 

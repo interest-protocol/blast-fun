@@ -14,7 +14,6 @@ import type { ActionController } from "../transaction/controller";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
-import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import { usePublishHeldBalance } from "./held-balance.tsx";
@@ -178,7 +177,7 @@ export function CurveTradeProvider({
           ...words,
           id: tradeToastId(digest),
           href: explorerUrl ?? undefined,
-          transaction: { digest, status },
+          transaction: { digest, status, side: direction },
         });
         if (!delivered) return;
         // The toast is the trader's proof of this trade, so the live tape leaves it out.
@@ -333,7 +332,6 @@ export function CurveTradeProvider({
 
   // Diagnostics from each controller's state changes; completion, and a completed Buy's verified
   // outcome, only from the completed event.
-  const { play } = useFeelSound();
   const reportRef = useRef(report);
   const outcomeRef = useRef(reportOutcome);
   useEffect(() => {
@@ -355,7 +353,6 @@ export function CurveTradeProvider({
       reportOutcome: (outcome) => outcomeRef.current(outcome),
       onRead: (digest, read) => {
         setCompleted((entries) => ({ ...entries, [digest]: read }));
-        if (read !== "unavailable") play({ kind: read.kind === "Bought" ? "buy" : "sell" });
         const show = confirmationToasts.get(digest);
         confirmationToasts.delete(digest);
         const id = tradeToastId(digest);
@@ -376,7 +373,7 @@ export function CurveTradeProvider({
       refresh,
       onCompleted: readCompletion,
     });
-  }, [chain, coinIconUrl, confirmationToasts, controllers, deployment, launchId, play, refresh, signers, trades]);
+  }, [chain, coinIconUrl, confirmationToasts, controllers, deployment, launchId, refresh, signers, trades]);
 
   return (
     <Session

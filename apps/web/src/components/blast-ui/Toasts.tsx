@@ -25,8 +25,8 @@ import { toastCopy } from "./toast-copy.ts";
 export type ToastOptions = Readonly<{
   sub?: string;
   titleContent?: ReactNode;
-  /** The viewer's own transaction. `pending`: sent, and Sui does not show it yet. */
-  transaction?: Readonly<{ digest: string | null; status: "confirmed" | "pending" }>;
+  /** The viewer's own transaction. `pending`: sent, and Sui does not show it yet. `side`: a trade, which sounds once confirmed. */
+  transaction?: Readonly<{ digest: string | null; status: "confirmed" | "pending"; side?: "buy" | "sell" }>;
   /** A link that is not the transaction on the viewer's explorer, which `transaction` already gives. */
   href?: string;
   link?: string;

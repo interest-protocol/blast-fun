@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, typ
 import type { FeelSignal } from "./feel-cues.ts";
 import type { FeelPlayOptions } from "./feel-gate.ts";
 import type { FeelAudio } from "./feel-mount.ts";
+import { answerFeel } from "./feel-play.ts";
 import { FeelScope } from "./feel-scope.ts";
 import { setSoundEnabled, useSoundEnabled } from "./feel-sound-pref.ts";
 import type { SoundFile } from "./sound-clips.ts";
@@ -123,6 +124,7 @@ export function FeelProvider({ children }: Readonly<{ children: ReactNode }>) {
   useEffect(() => (wanted && !audioRef.current ? whenIdle(() => void prepare()) : undefined), [prepare, wanted]);
 
   const play = useCallback<FeelContextValue["play"]>((signal, options) => audioRef.current?.play(signal, options), []);
+  useEffect(() => answerFeel(play), [play]);
   const follow = useCallback<FeelContextValue["follow"]>((source) => audioRef.current?.follow(source) ?? (() => undefined), []);
   const preview = useCallback<FeelContextValue["preview"]>((file) => {
     if (audioRef.current) audioRef.current.preview(file);
