@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 
-import { applyLoad, applyPaste, isListPaste, rowsFromText, type AirdropMode, type DraftRow, type RowsDraft } from "#web/lib/airdrop/airdrop-model.ts";
+import { applyLoad, applyPaste, isFilled, isListPaste, rowsFromText, type AirdropMode, type DraftRow, type RowsDraft } from "#web/lib/airdrop/airdrop-model.ts";
 
 /** A file over this size is not a wallet list (10,000 rows of address and amount fit in about 1 MB). */
 export const MAX_LIST_BYTES = 2_000_000;
@@ -11,7 +11,6 @@ const EMPTY: RowsDraft = { rows: [{ id: 0, address: "", amount: "" }], mode: "sa
 
 type ListState = Readonly<{ draft: RowsDraft; undo: Readonly<{ draft: RowsDraft; text: string }> | null }>;
 
-const isFilled = (row: DraftRow) => !!(row.address.trim() || row.amount.trim());
 const plural = (count: number) => `${count.toLocaleString("en-US")} ${count === 1 ? "wallet" : "wallets"}`;
 
 /**
@@ -55,9 +54,12 @@ export function useAirdropRows(initial: RowsDraft = EMPTY, initialUndo: string |
     },
     remove(id: number) {
       const empty = newRow();
-      const without = (now: RowsDraft) => ({ ...now, rows: now.rows.length === 1 ? [empty] : now.rows.filter((row) => row.id !== id) });
-      if (draft.rows.some((row) => row.id === id && isFilled(row))) replace(without, () => "Wallet removed");
-      else edit(without);
+      setList((now) => {
+        const removed = now.draft.rows.find((row) => row.id === id);
+        if (!removed) return now;
+        const rows = now.draft.rows.length === 1 ? [empty] : now.draft.rows.filter((row) => row !== removed);
+        return { draft: { ...now.draft, rows }, undo: isFilled(removed) ? { draft: now.draft, text: "Wallet removed" } : null };
+      });
     },
     /** Adds an empty row at the end and returns its id. */
     add(): number {
@@ -85,10 +87,14 @@ export function useAirdropRows(initial: RowsDraft = EMPTY, initialUndo: string |
       const empty = newRow();
       replace((now) => ({ ...now, rows: [empty] }), (filled) => `Cleared ${plural(filled)}`);
     },
-    /** Empties the list an airdrop paid, with no Undo: those wallets were just paid. A list that replaced it since stays. */
+    /** Takes out the wallets an airdrop paid, with no Undo. What was pasted, loaded or typed since stays. */
     reset(paid: RowsDraft["rows"]) {
-      const row = newRow();
-      edit((now) => (now.rows === paid ? { ...now, rows: [row] } : now));
+      const empty = newRow();
+      const addresses = new Map(paid.map((row) => [row.id, row.address]));
+      edit((now) => {
+        const rows = now.rows.filter((row) => addresses.get(row.id) !== row.address);
+        return { ...now, rows: rows.length ? rows : [empty] };
+      });
     },
     restore() {
       if (!undo) return;

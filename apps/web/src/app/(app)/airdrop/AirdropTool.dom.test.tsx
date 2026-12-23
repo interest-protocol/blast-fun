@@ -6,6 +6,7 @@ import type { Transaction } from "@mysten/sui/transactions";
 
 import type { AirdropRun } from "#web/components/airdrop/airdrop-run.ts";
 import type { ShowToast } from "#web/components/blast-ui/Toasts.tsx";
+import { installTransactionDelay, type DelayedTransaction } from "#web/components/social/transaction-delay.ts";
 import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { window } = installTestDom();
@@ -151,6 +152,23 @@ test("a file that finishes loading after the airdrop is paid cannot bring the pa
   await finishLoading();
   assert.deepEqual(page.shown(), [wallet(2)]);
   assert.ok(page.button("Undo") === undefined, "Undo would offer the paid wallets");
+});
+
+test("wallets pasted during the countdown before Send are the next list, without the ones just paid", async (t) => {
+  const waiting: DelayedTransaction[] = [];
+  t.after(installTransactionDelay(true, (request) => void (request && waiting.push(request)), () => assert.fail("the delay is on"), new AbortController().signal));
+  const page = await open(t);
+  await page.draft(wallet(1));
+  await page.press("Send airdrop");
+  const [countdown] = waiting;
+  const text = `${wallet(2)},7\n${wallet(3)},7`;
+  await act(async () => document.body.dispatchEvent(testEvent("paste", { clipboardData: { getData: () => text } })));
+  assert.deepEqual(page.shown(), [wallet(1), wallet(2), wallet(3)]);
+  await act(async () => countdown!.proceed());
+  await waitFor(() => page.button("Send another"), "the airdrop paid");
+  assert.deepEqual(air.paid.map((inputs) => [1, 2, 3].filter((n) => inputs.includes(wallet(n)))), [[1]]);
+  await page.press("Send another");
+  assert.deepEqual(page.shown(), [wallet(2), wallet(3)]);
 });
 
 test("a stale tab neither forgets nor resumes an airdrop another tab went on with", async (t) => {
