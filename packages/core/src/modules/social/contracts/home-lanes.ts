@@ -281,7 +281,7 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
     ...(raising ? { r: [raising.raised, raising.raise_target, Math.min(raising.participants, TALLY_MAX), raising.start_ms, raising.end_ms] } : {}),
     q: quoteOf(coin), cl: curveStage(coin.curve?.lifecycle),
     s: {
-      k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: coin.market_cap_usd, c: coin.change_24h_bps,
+      k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: coin.market_cap_usd, c: bpsOrNull(coin.change_24h_bps),
       ...readObservations(coin, window),
       p: coin.progress_bps, w: { [window]: [coin.volume_usd, null] }, ...(coin.last_trade_ms === null ? {} : { a: coin.last_trade_ms }),
     },
@@ -544,8 +544,8 @@ function usdOrNull(value: string | null | undefined): string | null {
   return usd.safeParse(cut).success ? cut : null;
 }
 
-/** A stream bps string as a whole number, or null when missing, not an integer, or past ±1e9. */
-export function bpsOrNull(value: string | null | undefined): number | null {
+/** A move in bps as a whole number, or null when missing, not an integer, or past ±1e9. */
+export function bpsOrNull(value: string | number | null | undefined): number | null {
   if (value == null) return null;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && bps.safeParse(parsed).success ? parsed : null;

@@ -402,4 +402,6 @@ test("a raising presale's lane coin carries its raise and opening; a migrated on
   assert.deepEqual([raising.born, raising.g, raising.s.p, raising.sale], [opened, undefined, 7_310, presale.presale_id]);
   const migrated = homeLaneCoinSchema.parse(homeLaneCoinOf({ ...presale, lifecycle: "migrated", launched_ms: opened + 90_000_000, progress_bps: null }, 0, "24h", opened + 90_000_001));
   assert.deepEqual([migrated.r, migrated.born, migrated.g], [undefined, opened + 90_000_000, opened + 90_000_000]);
+  const moved = (change_24h_bps: number) => homeLaneCoinSchema.parse(homeLaneCoinOf({ ...presale, change_24h_bps }, 0, "24h", opened + 5)).s.c;
+  assert.deepEqual([moved(204), moved(1_999_990_000)], [204, null], "one move past the lane's limit is blank: it never stops the whole snapshot");
 });
