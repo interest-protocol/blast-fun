@@ -41,7 +41,7 @@ import { APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/m
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { BLAST_V1_COINS, ECOSYSTEM_LIST_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
+import { readFilteredAppHomes } from "@blast/server/modules/social/home/app-home.ts";
 import { FILLING_CURVES_BASE, HOUR_COUNT_STATEMENT_TIMEOUT_MS, readCoinFacts, readHomeDiscoverBase, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { promotionEligibility } from "@blast/server/modules/social/promotions/eligibility.ts";
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
@@ -3677,8 +3677,9 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     for (const filters of [{ new: { min_holders: 5 } }, { graduating: { progress_bps: 9_000 } }, { graduated: { verified: 1 } }]) {
       const fill = async (graduating: HomeDiscoverBase) => {
         reads = 0;
-        const { columns } = await readAppHome({ replica: counted, primary: counted }, "1h", context, { new: curves, graduating, all: everyCoin, sales }, { filters, liveMetrics: true });
-        return { columns, reads };
+        const [board] = await readFilteredAppHomes({ replica: counted, primary: counted }, "1h", context, { new: curves, graduating, all: everyCoin, sales }, [filters], { liveMetrics: true });
+        assert.ok(board?.status === "fulfilled");
+        return { columns: board.value.columns, reads };
       };
       const together = await fill(curves);
       const apart = await fill({ ...curves });
@@ -3757,6 +3758,50 @@ test("App Home bounds cold filtered builds across thresholds while shared and or
     fail = false;
     assert.equal((await read(filtered("40"))).status, 200, "a failed build frees its slot and does not poison the key");
     assert.equal((await read(`${filtered(String(30 + statuses.indexOf(503)))}&live_metrics=1`)).status, 200, "the rejected request is retryable");
+  }, { cached: true }));
+
+test("filters that wait together share one build, and each board is the one it gets alone", { skip, timeout: 60_000 }, () =>
+  withFixture(async ({ replica, appHomeInstance, forget }) => {
+    let reads = 0;
+    let gate: PromiseWithResolvers<void> | undefined;
+    const read = appHomeInstance(() => ({
+      async read(...args) {
+        reads += 1;
+        await gate?.promise;
+        return replica.read(...args);
+      },
+    }), 4);
+    const filters = ["new_min_holders=5", "graduating_min_holders=60", "graduated_trade_seconds=3600", "graduated_trade_seconds=86400&new_min_cap=1000"];
+    const board = async (filter: string, metrics = "") => {
+      const response = await read(`?window=24h&dex_swaps=1${metrics}&${filter}`);
+      assert.equal(response.status, 200);
+      return appHomeSchema.parse(await response.json()).columns;
+    };
+    await board("new_verified=1");
+    reads = 0;
+    const alone = [];
+    for (const filter of filters) alone.push(await board(filter));
+    const apart = reads;
+    // Nothing held in this process, and other keys in the fleet's tier, so every board is built again.
+    forget();
+    await board("new_verified=1", "&live_metrics=1");
+    // One build hangs on its rows while the four come, so all of them wait for the next.
+    reads = 0;
+    const opened = gate = Promise.withResolvers<void>();
+    const running = board("graduating_verified=1", "&live_metrics=1");
+    while (reads === 0) await sleep(10);
+    const answers = Promise.all(filters.map((filter) => board(filter, "&live_metrics=1")));
+    await sleep(2_000);
+    gate = undefined;
+    opened.resolve();
+    const together = await answers;
+    await running;
+    assert.ok(reads < apart * 0.7, `${reads} reads for the running build and one for all four, ${apart} apart`);
+    // `live_metrics` reads these itself; everything else in a row is the same with and without it.
+    const observed = ["holders", "holders_as_of_ms", "holder_baseline_5m", "holder_observation", "pool_liquidity", "volume_5m"];
+    const lanes = (columns: AppHome["columns"]) => Object.values(columns).map((coins) =>
+      coins.map((coin) => Object.fromEntries(Object.entries(coin).filter(([name]) => !observed.includes(name)))));
+    assert.deepEqual(together.map(lanes), alone.map(lanes));
   }, { cached: true }));
 
 test("filtered boards stay inside the builds' turns and hold two at most, so an ordinary board answers while a filter's reads hang", { skip, timeout: 60_000 }, () =>
