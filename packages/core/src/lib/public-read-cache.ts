@@ -169,7 +169,7 @@ export function createPublicReadCache(redis: RedisCommands, namespace: string, s
       if (hit) {
         return hit.data;
       }
-      // Cover the bounded replica query and subsequent 3s infra fetch. Waiters
+      // Cover the bounded replica query and subsequent infra fetch (at most 7s). Waiters
       // still fall back after `waitMs`, independently of this writer lease.
       ownsLock = await redis.execute(["SET", lock, token, "NX", "PX", "10000"]) === "OK";
       if (!ownsLock) {

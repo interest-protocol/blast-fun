@@ -66,7 +66,7 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * parameters (a canonical ID or coin type, only the query keys the page
  * sends, each at most once, through the same path builders the validated
  * client uses; otherwise 400 `invalid_parameter`); then one keyed read of
- * blast-infra (3 s). Its answer is relayed as it is, status and JSON body
+ * blast-infra (3 s; a coin's holder history 7 s). Its answer is relayed as it is, status and JSON body
  * (except `/status`, which keeps only its published fields: the engine's host
  * name `engine_id` and a committed reader's diagnostics are dropped),
  * so the browser's validated `/v1` client parses it unchanged (provenance,
@@ -548,9 +548,15 @@ function metric(route: MarketRouteName, outcome: string, fields: Record<string, 
 /** One in ten answered market reads logs its time; a failed one always logs as `launchpad.market_route`. */
 const MARKET_READ_SAMPLE_RATE = 0.1;
 
-export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">) {
-  const timeoutMs = dependencies.timeoutMs ?? 3_000;
+const TIMEOUT_MS = 3_000;
+/**
+ * Reads of a coin's whole holder history can take seconds the first time. blast-infra ends any read
+ * at 6 s, and one this server stopped waiting for runs on there to its end.
+ */
+const HISTORY_ROUTES: ReadonlySet<MarketRouteName> = new Set(["links", "distributions"]);
+const HISTORY_TIMEOUT_MS = 7_000;
 
+export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">) {
   return async function relay(path: string, { route, cache, answers, at }: Matched): Promise<Response> {
     let upstream: MarketUpstream;
     try {
@@ -568,7 +574,7 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
       const init: RequestInit = {
         cache: "no-store",
         headers: { accept: "application/json" },
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(dependencies.timeoutMs ?? (HISTORY_ROUTES.has(route) ? HISTORY_TIMEOUT_MS : TIMEOUT_MS)),
       };
       ({ status, text } = await visibleMarketPage(route, input, async (url) => {
         if (upstream.readText) return upstream.readText(url, init, at?.(), answers);

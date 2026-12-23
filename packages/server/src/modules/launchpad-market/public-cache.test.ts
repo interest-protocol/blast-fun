@@ -171,6 +171,21 @@ test("a map that is not from the day asked for is refused and never kept, so the
   assert.deepEqual([statuses, reads], [[503, 200, 200], 2]);
 });
 
+test("a coin's holder history gets longer than the reader's own six seconds, every other read three", async (t) => {
+  const waits: number[] = [];
+  t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    waits.push(ms);
+    return new AbortController().signal;
+  });
+  const routes = createMarketRoutes({ limiter: null, upstream: () => ({ origin, fetch: async () => Response.json({}) }) });
+  const coin = `coins/0x${"a".repeat(64)}::meme::MEME`;
+  for (const path of [`${coin}/links`, `${coin}/distributions`, coin, `${coin}/holders?view=snapshot`]) {
+    const response = await routes.handle(new Request(`https://blast.test/api/launchpad/market/${path}`), testClient());
+    assert.equal(response.status, 200, path);
+  }
+  assert.deepEqual(waits, [7_000, 7_000, 3_000, 3_000]);
+});
+
 test("linked holders and distributions share for the public cache's ceiling, which the Redis cache accepts", async () => {
   const ttls: number[] = [];
   const upstream = cachedMarketUpstream({ origin, fetch: async () => Response.json({ holders: [] }) }, async (_key, load, ttl) => {
