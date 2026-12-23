@@ -352,6 +352,16 @@ test("bought coins that leave and come back keep their acquisition cost", () => 
   assert.deepEqual([mixed.last_closed_trade?.invested_usd, mixed.last_closed_trade?.realized_usd], ["450.00", "250.00"]);
 });
 
+test("a coin the account was only sent is no row of its record", () => {
+  const read = (rows: readonly CostBasisRow[], balance: string) =>
+    lifetimePnl({ rows, truncated: false, heldAssets: [SALE], uncoveredAssets: new Set() }, wallet(balance), metadata, NOW);
+  const gift = row("pnl_transfer_in", "100", null);
+  const sent = read([gift], "100");
+  assert.deepEqual([sent.assets, sent.totals.total_usd, sent.history_complete], [[], "0.00", true]);
+  assert.equal(read([gift], "120").assets[0]?.total_usd, null, "a balance the record does not explain keeps its unknown row");
+  assert.equal(read([row("trade_buy", "50", "50"), row("trade_sell", "50", "60"), gift], "100").assets[0]?.total_usd, "10.00", "a closed trade stays closed");
+});
+
 test("coins somebody sent during the week are no profit of it", async () => {
   const rows = [row("trade_buy", "100", "100", { timestamp_ms: String(NOW - 2) }), row("pnl_transfer_in", "50", null, { timestamp_ms: String(NOW - 1) })];
   const result = await periodResult(historical(), { rows, truncated: false }, wallet("150", "1"), metadata, NOW, "1w");

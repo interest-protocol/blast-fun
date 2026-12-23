@@ -225,10 +225,21 @@ export function historyMarkets(history: PnlHistory, metadata: readonly PnlAssetM
   };
 }
 
-/** Pure accounting shared by the owner and opt-in profile reads. */
+/** Whether the account ever got the coin by a trade, a claim or a reward, rather than only by somebody sending it. */
+function traded({ unknown, tracked, purchased, exits }: CoinLedgerState): boolean {
+  return unknown || tracked > 0n || purchased !== 0n || exits?.sold !== 0n;
+}
+
+/**
+ * Pure accounting shared by the owner and opt-in profile reads. A coin the account was only sent has no result, so it is
+ * no row of the record: its $0 with nothing bought would read as a trade that was closed.
+ */
 export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, metadata: readonly PnlAssetMetadata[], nowMs: number, detail: PnlDetail = "summary"): SocialPnl {
   const trades = detail === "wallet" ? walletTrades() : null;
-  return historyPnl(pnlHistory(ledger, trades ?? undefined), wallet, metadata, nowMs, detail, trades);
+  const history = pnlHistory(ledger, trades ?? undefined);
+  const pnl = historyPnl(history, wallet, metadata, nowMs, detail, trades);
+  return { ...pnl, assets: pnl.assets.filter(asset =>
+    asset.total_usd === null || traded(history.book.coins.get(asset.launch_id ?? asset.presale_id!)!)) };
 }
 
 /** A history at these balances and prices. */

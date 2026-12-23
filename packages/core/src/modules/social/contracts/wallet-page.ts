@@ -20,7 +20,8 @@ import { socialAddressSchema, socialCallsignSchema } from "./primitives.ts";
  * - `pnl`: the lifetime PnL of Blast coins (`contracts/pnl.ts`), from the indexer's holder
  *   balances at the PnL receipts' checkpoint.
  * - `coins`: everything the address holds now, SUI and stablecoins included, from the fullnode,
- *   with Blast's metadata and prices; null when the fullnode did not answer in time.
+ *   with Blast's metadata and prices; null when the fullnode did not answer in time. With
+ *   `research=page&received=1` each coin also has its cost and `received_atoms`, as the portfolio's do.
  *
  * Ownership is read on the primary, figures on the replica. A malformed address is
  * `400 invalid_parameter`. Edge-cached for 10 s and never served stale.

@@ -165,6 +165,31 @@ test("a wallet no account holds reads its PnL at the receipts' checkpoint, even 
     assert.equal((await page(await read(STRANGER))).pnl?.wallet_sync.status, "stale");
   }));
 
+test("a page that asks gets each coin's cost, and the coins somebody sent apart from it", { skip }, () =>
+  withRoute(async (read, admin) => {
+    const aged = async (search: string) => {
+      const { basis_usd, basis_usd_exact, basis_complete, pnl_usd, received_atoms } = (await page(await read(STRANGER + search))).coins!.find((coin) => coin.coin_type === AGED_COIN)!;
+      return [basis_usd, basis_usd_exact, basis_complete, pnl_usd, received_atoms];
+    };
+    const unknown = [null, undefined, false, null, undefined];
+    const asked = "?research=page&received=1";
+    assert.deepEqual(await aged("?research=page"), unknown, "a page that does not ask gets no new field");
+    assert.deepEqual(await aged(asked), ["300.00", "300", true, "200.00", "0"]);
+    const sui = (await page(await read(STRANGER + asked))).coins!.find((coin) => coin.symbol === "SUI")!;
+    assert.deepEqual([sui.basis_complete, sui.received_atoms], [false, undefined], "a coin with no record is not called a gift");
+
+    // The record knows 750 of the 1,000 held, as for a buy it has not reached yet: a cost of part of them, and no gift.
+    await admin.query("UPDATE blast_infra_fixture.activity SET coin_amount = 750000000000 WHERE actor = $1", [STRANGER]);
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_movements SET received = 750000000000 WHERE owner = $1", [STRANGER]);
+    await admin.query("UPDATE blast_infra_fixture.coin_balances SET balance = 750000000000 WHERE owner = $1", [STRANGER]);
+    assert.deepEqual(await aged(asked), ["300.00", undefined, false, null, undefined]);
+
+    // The other 250 were sent: the 750 for $300 are worth $375.
+    await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES ($1, $2, 80002, 7, $3, 'gift', NULL, 250000000000, 0, false)", [STRANGER, AGED_COIN, NOW - 50_000]);
+    await admin.query("UPDATE blast_infra_fixture.coin_balances SET balance = 1000000000000 WHERE owner = $1", [STRANGER]);
+    assert.deepEqual(await aged(asked), ["300.00", "300", true, "75.00", "250000000000"]);
+  }));
+
 test("every address shows what it holds; only a public, sharing account's wallet names it", { skip }, () =>
   withRoute(async (read, admin) => {
     const stranger = await page(await read(STRANGER));
@@ -222,6 +247,15 @@ test("a sale realizes its share of the basis, and a wallet with no Blast activit
 test("public fills show both directions for exactly one address, without a profile or known profit", { skip }, () =>
   withRoute(async (_, admin, trades) => {
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata(coin_type,symbol,decimals) VALUES ($1,'USDC',6) ON CONFLICT (coin_type) DO UPDATE SET symbol='USDC',decimals=6", [PORTFOLIO_COIN_TYPES.usdc]);
+    // The 3 of 1,000 the buy's route kept, stored as a sale without dollars, are its fee and no fill.
+    await seedChainRead(admin, {
+      activity: [{
+        checkpoint: 80_002, tx_slot: 0, event_slot: 4_294_967_295, part: 0, timestamp_ms: NOW - 50_000, digest: "Wb2".padEnd(44, "1"),
+        kind: "trade_sell", product: "market", actor: TRADER, tx_sender: TRADER, presale_id: FEED_STORY_PRESALES.migratedLongAgo,
+        coin_type: AGED_COIN, quote_type: PORTFOLIO_COIN_TYPES.usdc, quote_amount: "300000000", coin_amount: "3000000000", quote_refund: null,
+        usd_value: null, usd_price_as_of_ms: null, venue: "other", participants_after: null, total_commitments_after: null,
+      }],
+    });
     const response = await trades(TRADER);
     assert.equal(response.status, 200);
     const page = walletTradesSchema.parse(await response.json());

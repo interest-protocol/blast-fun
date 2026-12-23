@@ -333,6 +333,15 @@ export async function readPnlLedger(db: ReadableDatabase, wallets: readonly stri
   return (await readPnlLedgers(db, new Map([["", wallets]]), holdings, scope, timing)).get("")!;
 }
 
+/** The same ledger with each launch under its coin type, the key a holding has. */
+export function ledgerByCoinType(ledger: CostBasisLedger,
+  coins: readonly Readonly<{ coin_type: string; launch_id?: string | null; presale_id?: string | null }>[]): CostBasisLedger {
+  const types = new Map(coins.map(coin => [coin.launch_id ?? coin.presale_id, coin.coin_type]));
+  const key = (id: string) => types.get(id) ?? id;
+  return { ...ledger, rows: ledger.rows.map(row => ({ ...row, asset_id: key(row.asset_id) })),
+    uncoveredAssets: new Set(Array.from(ledger.uncoveredAssets ?? [], key)) };
+}
+
 /** Portfolio and presales use token types for the same launch-keyed book. */
 export async function readSettledBasis(db: ReadableDatabase, addresses: readonly string[], snapshot?: WalletHoldings, presaleIds?: readonly string[]): Promise<CostBasisLedger | null> {
   try {
@@ -340,11 +349,7 @@ export async function readSettledBasis(db: ReadableDatabase, addresses: readonly
     if (wallet.sync.status !== "ready") return null;
     // Only the portfolio route passes a snapshot and reports its checkpoint.
     const scope = presaleIds ? { presales: new Set(presaleIds) } : "basis";
-    const settled = await readPnlLedger(db, addresses, wallet, scope, snapshot ? "as-of" : "current");
-    const ids = new Map(wallet.holdings.map(h => [h.launch_id ?? h.presale_id, h.coin_type]));
-    const key = (id: string) => ids.get(id) ?? id;
-    return { ...settled, rows: settled.rows.map(row => ({ ...row, asset_id: key(row.asset_id) })),
-      uncoveredAssets: new Set(Array.from(settled.uncoveredAssets ?? [], key)) };
+    return ledgerByCoinType(await readPnlLedger(db, addresses, wallet, scope, snapshot ? "as-of" : "current"), wallet.holdings);
   } catch {
     recordMetric("social.cost_basis", { outcome: "unavailable" });
     return null;

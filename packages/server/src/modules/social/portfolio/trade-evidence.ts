@@ -68,9 +68,14 @@ const POOL_SWAP_USD = `CASE WHEN a.kind NOT IN ('trade_buy','trade_sell') OR (a.
 
 // Beside a swap event, a balance row without dollars that repeats the event's payment is not a trade: it
 // is what the route kept of the coin.
-export const ROUTE_LEFTOVER = `(a.event_slot = 4294967295 AND a.usd_value IS NULL AND EXISTS (
+const leftoverSql = (size: string) => `(a.event_slot = 4294967295 AND a.usd_value IS NULL AND EXISTS (
   SELECT FROM chain_read_v1.activity o WHERE ${SAME_TRADE} AND o.kind IN ('trade_buy','trade_sell')
-    AND o.event_slot < 4294967295 AND (o.quote_type, o.quote_amount) = (a.quote_type, a.quote_amount)))`;
+    AND o.event_slot < 4294967295 AND (o.quote_type, o.quote_amount) = (a.quote_type, a.quote_amount)${size}))`;
+export const ROUTE_LEFTOVER = leftoverSql("");
+
+// A leftover of at most 1% of its swap is the route's fee, which no list shows as a sale. A larger one may
+// have been sold for something the rows do not say.
+export const ROUTE_FEE = leftoverSql(" AND a.coin_amount <= o.coin_amount * 0.01");
 
 // An unresolved row stands for two or more pool swaps of the coin in one transaction. It hides nothing
 // when their dollars add up to the trades beside it: a swap the other way would count twice against them.

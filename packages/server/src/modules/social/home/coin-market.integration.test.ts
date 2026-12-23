@@ -687,6 +687,36 @@ test("a holder reward costs nothing, and coins somebody sent stay out of the ent
     assert.deepEqual([late!.basis_usd, late!.basis_complete, late!.received_atoms], [null, false, undefined]);
   }));
 
+test("what a swap's route keeps is its fee, no sale, and a swap the wallet signed needs no other proof", { skip }, () =>
+  withFixture(async ({ admin, now, holders }) => {
+    const [routed, signed, split] = [hex("cc02"), hex("cc03"), hex("cc04")];
+    const at = now - 6 * HOUR;
+    const milli = (count: number) => String(count * 1_000_000);
+    await launchCurve(admin, now, hex("de02"));
+    await graduateCurve(admin);
+    // Every row read from balance changes is unclassified here, as one of a transaction the indexer cannot parse.
+    await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 57100");
+    const swap = (actor: string, checkpoint: number) => onCurve(at, "buy", actor, 4, checkpoint, { venue: "cetus" });
+    const leftover = (actor: string, checkpoint: number, kept: number) => offCurve(at, "sell", actor, 4, checkpoint, { venue: "other", coin_amount: milli(kept), usd_value: null });
+    await seedChainRead(admin, {
+      activity: [
+        // $4 for 100 tokens, 0.3 of them kept by the route.
+        swap(routed, 57_002), leftover(routed, 57_002, 300),
+        // A swap only its balance changes show, beside the pool's own $4 swap.
+        offCurve(at, "buy", signed, 4, 57_003),
+        // 40 of the 100 left the wallet: too many for a fee, so what they were sold for is not known.
+        swap(split, 57_004), leftover(split, 57_004, 40_000),
+      ],
+      coin_balances: [[routed, 99_700], [signed, 100_000], [split, 60_000]].map(([owner, count]) => ({ coin_type: CURVE, owner: String(owner), balance: milli(Number(count)), updated_checkpoint: 50_000 })),
+    });
+    await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume VALUES (57003, 0, 3, $2, 'cetus', 'pool', $1, $3, 4000000, 4)", [CURVE, at, QUOTE]);
+    const page = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10&exits=1&received=1`), "home-holders-page", "public, s-maxage=10");
+    const of = new Map(page.holders.map((holder) => [holder.actor.type === "address" ? holder.actor.address : "", [holder.basis_usd, holder.basis_complete, holder.received_atoms, holder.sold_atoms, holder.proceeds_usd]]));
+    assert.deepEqual(of.get(routed), ["4.00", true, "0", "0", "0.00"], "the whole price for the 99.7 that arrived");
+    assert.deepEqual(of.get(signed), ["4.00", true, "0", "0", "0.00"]);
+    assert.deepEqual(of.get(split), [null, false, undefined, null, null]);
+  }));
+
 test("a curve coin's holders have their entry and exits, filling and graduated, by the portfolio's rule", { skip }, () =>
   withFixture(async ({ admin, now, holders, cachedHolders }) => {
     const [trader, keeper, gifted] = [hex("cc01"), hex("cc02"), hex("cc03")];

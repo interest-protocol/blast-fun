@@ -4,7 +4,7 @@ import { accountHistorySchema, HISTORY_LIMIT, type HistoryEvent } from "@blast/c
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { decodeActivityCursor } from "../activity/read.ts";
 import { RECEIPT_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { TRADE_EVIDENCE_JOIN, TRADE_USD, WALLET_ACTIVITY } from "./trade-evidence.ts";
+import { ROUTE_FEE, TRADE_EVIDENCE_JOIN, TRADE_USD, WALLET_ACTIVITY } from "./trade-evidence.ts";
 
 // Keep the original receipts, including test markets. A curve pool identifies its launch
 // even before display metadata arrives, including after graduation.
@@ -86,7 +86,7 @@ export async function accountHistory(db: ReadableDatabase, addresses: readonly s
       JOIN history_identifiers c ON c.lookup = coalesce(a.presale_id, a.coin_type)
       WHERE a.actor = w.address AND a.kind IN ('trade_buy','trade_sell','presale_commit','presale_claim')
         AND a.checkpoint <= CASE WHEN a.kind IN ('trade_buy','trade_sell') THEN $2::bigint ELSE $3::bigint END
-        AND (a.checkpoint > $5::bigint OR ${WALLET_ACTIVITY})
+        AND (a.checkpoint > $5::bigint OR ${WALLET_ACTIVITY}) AND NOT ${ROUTE_FEE}
       `)}
       UNION ALL
       ${bounded(`SELECT concat_ws(':','reward',p.round_id,p.index), p.beneficiary, p.timestamp_ms, p.checkpoint,
