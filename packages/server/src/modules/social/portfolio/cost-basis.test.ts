@@ -106,6 +106,12 @@ test("R3-32-AC-4: coins somebody sent are left out of the cost and the P&L; an u
   assert.deepEqual(figures(ledger(commit("100000000", null), claim("1000000000000", "0")), holding("1000000000000")), UNKNOWN_BASIS);
   // A claim the ledger has no commitment for (its wallet committed elsewhere).
   assert.deepEqual(figures(ledger(claim("1000000000000", "0")), holding("1000000000000")), UNKNOWN_BASIS);
+  // A buy or claim that does not say how many coins came is no gift: what is held and what a sale gained are unknown.
+  const sizeless = buy(null as unknown as string, "100");
+  for (const rows of [[sizeless, sell("10", "50")], [buy("10", "10"), sizeless, sell("20", "200")], [claim(null as unknown as string, "0"), sell("10", "50")]]) {
+    assert.equal(costBasisBook(ledger(...rows)).coins.get(COIN)?.realised, null);
+  }
+  assert.equal(figures(ledger(buy("10", "10"), sizeless), holding("20")).basis_complete, false);
   // Selling only tokens the ledger never saw arrive gains and loses nothing the holder bought.
   assert.equal(costBasisBook(ledger(sell("10", "1"))).coins.get(COIN)?.realised, 0n);
 });

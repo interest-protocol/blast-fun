@@ -168,6 +168,13 @@ function replaceInventory(state: MutableCoin, atoms: bigint) {
   state.unknown = atoms > 0n;
 }
 
+/** A buy or claim that does not say how many coins came: what they cost and what a sale gains is unknown, and they are no gift. */
+function acquireUnknownSize(state: MutableCoin) {
+  state.unknown = true;
+  state.realised = null;
+  state.purchased = null;
+}
+
 export type Commitments = { quote: bigint; usd: bigint; unpriced: boolean };
 
 /**
@@ -208,8 +215,7 @@ export function createBasisAccumulator(observer?: BasisObserver) {
   const claimTokens = (row: CostBasisRow) => {
     const tokens = atomsOf(row.coin_amount);
     if (tokens === null) {
-      // The indexer always names a claim's tokens; without them what the claim delivered is unknown.
-      coin(row.asset_id).purchased = null;
+      acquireUnknownSize(coin(row.asset_id));
       return;
     }
     if (tokens === 0n) return; // a refund only (a cancelled sale): nothing acquired
@@ -250,8 +256,7 @@ export function createBasisAccumulator(observer?: BasisObserver) {
   const buyTokens = (row: CostBasisRow) => {
     const tokens = atomsOf(row.coin_amount);
     if (tokens === null) {
-      // A buy of unknown size still spent money: the total paid is unknown, never the rest alone.
-      coin(row.asset_id).purchased = null;
+      acquireUnknownSize(coin(row.asset_id));
       return;
     }
     if (tokens === 0n) return;
@@ -320,10 +325,8 @@ export function createBasisAccumulator(observer?: BasisObserver) {
       }
       case "trade_unresolved": {
         const state = coin(row.asset_id);
-        state.unknown = true;
-        state.realised = null;
-        state.exits = null; // it may have been a sale
-        state.purchased = null; // or a buy
+        acquireUnknownSize(state); // it may have been a buy
+        state.exits = null; // or a sale
         break;
       }
       case "reward_paid": {

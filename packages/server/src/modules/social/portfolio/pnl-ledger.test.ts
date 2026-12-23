@@ -120,6 +120,19 @@ test("a reward keeps its place between the trades of its transaction", async () 
   assert.deepEqual(rows.map(row => row.kind), ["reward_paid", "trade_sell"]);
 });
 
+test("rewards never make a wallet unreadable: not its trades, nor its totals for a coin it sent on", async () => {
+  const trades = Array.from({ length: COST_BASIS_ROWS_PER_WALLET }, (_, part) => activity("wallet-a", 1, { part, event_slot: String(part) }));
+  const { db } = indexedActivity(trades);
+  const PAID = `0x${"b".repeat(64)}`;
+  const reward = { ...activity("wallet-a", 1, { asset_id: PAID, kind: "reward_paid", presale_id: null, event_slot: "10", coin_amount: "5" }), checkpoint: "100", tx_slot: "0", coin_type: PAID };
+  const read = async (sql: string, values: readonly unknown[] = []) => sql.includes("vault_reward_payouts")
+    ? { rows: [{ ...reward, owner_key: (values[0] as string[])[0] }] } : db.read(sql, values);
+  const ledger = await readPnlLedger({ read } as unknown as ReadableDatabase, ["wallet-a"], snapshot);
+  assert.equal(ledger.truncated, false);
+  assert.equal(ledger.rows.length, trades.length);
+  assert.deepEqual([...ledger.uncoveredAssets!], [SALE], "a reward of a coin without receipts, sent on, hides no total");
+});
+
 test("a repeated wallet is read once for an account and the period guard still runs before any address", async () => {
   const batched = indexedActivity([activity("wallet-a", 1)]);
   const owners = new Map([["nova", ["wallet-a", "wallet-a"]]]);

@@ -226,10 +226,15 @@ const empty: CostBasisLedger = { rows: [], truncated: false };
 const unknown: CostBasisLedger = { rows: [], truncated: true };
 const overBound: CostBasisLedger = { rows: [], truncated: true, overLimit: true };
 
-/** A wallet's activity the ledger cannot price: a coin with no known curve, or more rows than the read takes. */
+/**
+ * A wallet's activity the ledger cannot price: a coin with no known curve, or more rows than the read takes. Each read
+ * has its own limit, so the rewards a wallet was paid never make its trades unreadable.
+ */
 function unreadable(rows: readonly LedgerRow[], rowsPerWallet: number): CostBasisLedger | null {
   if (rows.some(row => row.missing_curve)) return unknown;
-  return overLimit(rows.map(row => row.actor), rowsPerWallet) ? overBound : null;
+  const over = (rewards: boolean) =>
+    overLimit(rows.filter(row => (row.kind === "reward_paid") === rewards).map(row => row.actor), rowsPerWallet);
+  return over(false) || over(true) ? overBound : null;
 }
 
 function settledLedger(
@@ -245,8 +250,12 @@ function settledLedger(
     else changes.push(row);
   }
   if (overLimit(changes.map(row => row.owner), rowsPerWallet)) return overBound;
+  const merged = mergePnlBalances(activity, changes, uncoveredAssets, new Set(wallets));
+  // A coin the wallet was only ever paid as a reward and no longer holds has no cost or profit to be unsure about.
+  const counted = new Set([...heldAssets, ...merged.map(row => row.asset_id)]);
+  for (const id of uncoveredAssets) if (!counted.has(id)) uncoveredAssets.delete(id);
   return {
-    rows: mergePnlBalances(activity, changes, uncoveredAssets, new Set(wallets)),
+    rows: merged,
     truncated: false, uncoveredAssets, heldAssets, ...(observation && { observation }),
   };
 }
