@@ -442,8 +442,10 @@ test("phone: a long trader name leaves the amount, symbol and balance in view", 
   await page.goto("/dev/ui/frame/phone-header-switcher", { waitUntil: "load" });
   await page.locator("[data-shell-strip] .tk-who").first().waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  for (const width of [390, 320]) {
+  for (const width of [440, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
+    const heights = await page.locator("[data-shell-strip]").evaluateAll(strips => strips.map(strip => strip.getBoundingClientRect().height));
+    assert.equal(new Set(heights).size, 1, `${width}px: a buy, a sell and a quiet market keep one height, not ${heights.join(", ")}`);
     const accounts = await page.locator("[data-shell-topbar] [data-header-account]").evaluateAll(nodes =>
       nodes.map(node => {
         const { x, width } = node.getBoundingClientRect();

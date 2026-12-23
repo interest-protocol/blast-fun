@@ -20,7 +20,8 @@
 /* The 24h strip: its own row under the bar on every page, one height for a trade, a quiet market and the first load.
    Only the bar sticks; the strip scrolls away with the page. */
 [data-blast-ui] .strip { padding: .25rem .75rem 0; font-size: .8125rem; }
-[data-blast-ui] .strip > [data-home-live-trade] { min-width: 0; padding: 0; }
+/* A trade is two 1rem lines and its padding, which passes 44px once the phone scale grows the rem. */
+[data-blast-ui] .strip > [data-home-live-trade] { min-width: 0; min-block-size: max(44px, 2.5rem); padding: 0; }
 /* Let an exceptionally long symbol scroll as a whole pill. The inner clip is
    only for the departing line. Keep the amount and symbol together below the name. */
 [data-blast-ui] .strip a:global(.tk-hit) {
