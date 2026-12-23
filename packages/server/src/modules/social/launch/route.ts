@@ -648,8 +648,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    * begun. A post-quantum coin pays its own price instead.
    */
   async function launchFeeMist(publication: LaunchPublication | null): Promise<bigint> {
-    if (!dependencies.launchFee || publication?.postQuantum) return 0n;
-    return publication ? BigInt(publication.launchFeeMist ?? 0) : dependencies.launchFee.currentMist();
+    if (publication) return BigInt(publication.postQuantum ? 0 : publication.launchFeeMist ?? 0);
+    return dependencies.launchFee?.currentMist() ?? 0n;
   }
 
   /**
@@ -658,10 +658,13 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    * it, and is refused a launch begun with one, which it may never have shown.
    */
   async function agreedLaunchFee(publication: LaunchPublication | null, step: (typeof LAUNCH_PUBLISH_STEPS)[number], named: string | undefined): Promise<LaunchFee | null> {
-    if (!dependencies.launchFee || (!publication && named === undefined)) return null;
+    if (!publication && named === undefined) return null;
     const amountMist = await launchFeeMist(publication);
     if (step !== "register_currency" && BigInt(named ?? 0) !== amountMist) throw new SocialRouteError("price_changed", { extra: { launch_fee: amountMist.toString() } });
-    return amountMist > 0n ? { treasury: dependencies.launchFee.treasury, amountMist } : null;
+    if (amountMist === 0n) return null;
+    // Bytes already saved still pay the agreed fee, so a server that lost its treasury must not call the launch free.
+    if (!dependencies.launchFee) throw new SocialRouteError("publish_unavailable");
+    return { treasury: dependencies.launchFee.treasury, amountMist };
   }
 
   /** Who a launch pays. A post-quantum fee not paid before is split: the worker keeps its costs, the treasury gets the rest. */

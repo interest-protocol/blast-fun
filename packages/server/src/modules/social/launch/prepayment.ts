@@ -188,9 +188,9 @@ export async function deliverPostQuantum(context: Write, signal: AbortSignal, dr
   const handoff = prior && result?.$kind !== "FailedTransaction" && !expired ? prior :
     await (async () => {
       const moved = result?.$kind === "FailedTransaction" ? afterFailedHandoff(prior?.moved ?? publication.coin, result.FailedTransaction) : prior?.moved;
-      const share = terms ? treasuryShare(terms.fee_mist, published) : 0n;
-      // Once a handoff has failed the next one only delivers: a payment must never keep a paid coin from its creator.
-      const payment = publisher.treasury && terms?.prepayment && !moved ? { treasury: publisher.treasury, amountMist: share } : null;
+      // Once a handoff has failed the next one only delivers and the worker keeps the fee: a payment must never keep a paid coin from its creator.
+      const share = terms && !moved ? treasuryShare(terms.fee_mist, published) : 0n;
+      const payment = publisher.treasury && terms?.prepayment ? { treasury: publisher.treasury, amountMist: share } : null;
       const built = await publisher.prepare(workerHandoffTransaction(moved ?? publication.coin, creator, payment), signal, HANDOFF_GAS_BUDGET);
       const proposed = { ...built, ...(moved ? { moved } : {}), ...(terms?.prepayment ? {} : { treasuryMist: share.toString() }) };
       return context.transaction((social) => saveWorkerHandoff(social, {

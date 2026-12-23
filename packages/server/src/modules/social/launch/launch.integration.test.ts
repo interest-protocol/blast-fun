@@ -2542,7 +2542,7 @@ for (const full of [false, true]) test(`prepayment is pinned, resumed and refund
     const executions: string[] = [];
     const publisher: NonNullable<SocialLaunchRoutesDependencies["postQuantumPublisher"]> = {
       terms,
-      treasury: null,
+      treasury: OBJECT("7a"),
       async prepare(transaction) {
         const refund = transaction.getData().commands.some(c => c.MoveCall?.function === "send_funds");
         if (refund) {
@@ -2638,7 +2638,7 @@ test("a launch keeps the fee agreed when its coin was published, whatever the pr
         const to = JSON.stringify(inputs).includes(toBase64(bcs.Address.serialize(treasury).toBytes()));
         return [to, built.flatMap((command) => command.$Intent ? [String(command.$Intent.data.balance)] : []).filter((amount) => amount !== "0")];
       };
-      return { publish, shown, paid };
+      return { version, publish, shown, paid };
     };
 
     const priced = await started(uuid(0x150));
@@ -2658,6 +2658,17 @@ test("a launch keeps the fee agreed when its coin was published, whatever the pr
     await refusal(await priced.publish({ step: "create_launch", coin }), 409, "price_changed");
     assert.deepEqual(await priced.paid({ launch_fee: "3000000000" }), [true, ["3000000000"]]);
     await refusal(await priced.publish({ step: "create_launch", coin }), 409, "price_changed");
+    // A server without its treasury setting still shows the agreed fee, and hands out no bytes for it.
+    const unset = make({ ownedBalance: async () => 10_000_000_000n });
+    const pricedPath = path(uuid(0x150));
+    assert.equal((await ok<LaunchDraftResponse>(await unset.draft.GET(request(KAI.did, pricedPath + asks), testClient()))).launch_fee, "3000000000");
+    await refusal(await unset.publish.POST(request(KAI.did, path(uuid(0x150), "/publish"), { method: "POST", json: {
+      version: priced.version, creator: KAI.wallet, step: "create_launch", coin, launch_fee: "3000000000",
+    } }), testClient()), 409, "publish_unavailable");
+    // A changed first buy builds the creation again, still at the agreed fee.
+    const edited = await ok<LaunchDraftResponse>(await routes.draft.PUT(request(KAI.did, pricedPath, { method: "PUT", json: { version: priced.version, draft: named({ first_buy: 1 }) } }), testClient()));
+    const [toTreasury, amounts] = await priced.paid({ launch_fee: "3000000000", version: edited.version });
+    assert.ok(toTreasury && (amounts as string[]).includes("3000000000") && (amounts as string[]).length === 2, `the fee and the first buy, not ${String(amounts)}`);
 
     // Begun by a page from before the fee: it stays free, also for a page that knows of it.
     const older = await started(uuid(0x151));

@@ -80,4 +80,6 @@ test("after a failed handoff the coin is delivered from its moved references, an
   const { transaction, delivery } = await delivered(input);
   assert.deepEqual(transaction.inputs.flatMap(({ Object: object }) => object?.ImmOrOwnedObject?.version ?? []), ["13", "13"]);
   assert.deepEqual([delivery.coin.ticket.version, delivery.coin.sealed_treasury_cap.version], ["14", "14"]);
+  // Nor is the treasury due anything of a fee the creator still has to pay.
+  assert.equal((await delivered({ ...input, prepaid: false })).handoff.treasuryMist, "0");
 });

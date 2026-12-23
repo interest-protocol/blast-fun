@@ -138,6 +138,8 @@ Beside it Blast charges one of two prices, both set on the
   - The price is agreed at `publish_coin` and saved with the publication
     (`launchFeeMist`). The later steps keep it whatever a launch costs by then.
     Resetting the draft agrees the current price again.
+    A server that lost the setting starts new launches free, but builds nothing
+    for one that agreed a price, because its saved transaction still pays it.
   - A page that names another price gets `409 price_changed` with the current
     `launch_fee`, and nothing is built. A page that names none, from before the
     fee, starts a launch without it, and gets the same refusal for one begun
