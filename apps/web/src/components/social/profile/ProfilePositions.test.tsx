@@ -140,3 +140,12 @@ test("a card needs an account to sign it and every figure of its own coin; anoth
   assert.equal(wallet.querySelector('[aria-label^="PnL card"]'), null);
   assert.equal(frame(wallet).getAttribute("data-action"), null, "no row has an action, so no column waits for one");
 });
+
+test("your row's Sell names its coin to a screen reader, whether it opens the ticket or its menu", async (t) => {
+  const kstl = coin("KSTL", "200.00");
+  for (const swapCoin of [undefined, { coinType: kstl.coin_type }]) {
+    const portfolio = { coins: [kstl], quickSell: () => ({ onSell: () => {}, swapCoin }) } as never;
+    const container = await mount(<ProfilePositions callsign="kai" hidden={false} read={held([kstl])} trade={{ portfolio, shown: true }} />, t);
+    assert.equal(button(container, /^Sell$/)?.getAttribute("aria-label"), "Sell KSTL");
+  }
+});
