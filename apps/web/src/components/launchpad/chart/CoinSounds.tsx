@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent } from "react";
 import { useStore } from "zustand";
 import { useFeel } from "#web/components/blast-feel/FeelProvider.tsx";
 import { soundStatus } from "#web/components/blast-feel/sound-status.ts";
-import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
+import { tabMarketStream, type MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
 import { useOwnWallets } from "#web/components/social/app-home/use-own-wallets.ts";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { useCoinPriceCurrency } from "./CoinPriceCurrency.tsx";
@@ -27,10 +27,21 @@ export function CoinSounds({ coinType, poolKey, quoteDecimals }: Pick<SoundPage,
   useEffect(() => {
     const hub = soundEnabled && ready ? tabMarketStream() : null;
     if (!hub) return;
+    const read = (frame: MarketTrade) => heardTrade(frame, page(), Date.now());
     return follow({
-      coinType, hub,
-      read: (frame) => heardTrade(frame, page(), Date.now()),
-      readElsewhere: indexedPoolCoin(coinType) ? (swap) => heardSwap(swap, page(), Date.now()) : null,
+      screen: (hear) => {
+        const stop = hub.observe(coinType, { live: () => undefined, trade: (frame) => hear(read(frame)) });
+        // A coin that trades in many pools: the chart streams one or two, the coin's own tape has them all.
+        const elsewhere = indexedPoolCoin(coinType) ? hub.subscribe({
+          pools: [], swapCoin: coinType, expected: null,
+          listener: { state: () => undefined, coinTape: (_swaps, swap) => { if (swap) hear(heardSwap(swap, page(), Date.now())); } },
+        }) : null;
+        return () => {
+          stop();
+          elsewhere?.stop();
+        };
+      },
+      hidden: (hear) => hub.keepWhileHidden(coinType, (frame) => hear(read(frame))),
     });
   }, [coinType, follow, ready, soundEnabled]);
   return null;

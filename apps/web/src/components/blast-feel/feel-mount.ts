@@ -15,7 +15,7 @@
  */
 
 import { clipOf, isResult, keyPressSignal, ownSignal, pointerPressSignal, type FeelNode, type FeelSignal } from "./feel-cues.ts";
-import { backgroundMusicTime } from "#web/components/blast-ui/background-music.ts";
+import { backgroundMusicTime } from "./background-music.ts";
 import { documentVisible, FeelGate, type FeelPlayOptions } from "./feel-gate.ts";
 import type { FeelEventTarget, FeelScope } from "./feel-scope.ts";
 import { followSoundEnabled } from "./feel-sound-pref.ts";

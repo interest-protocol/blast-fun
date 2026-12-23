@@ -9,7 +9,7 @@ import { SkeletonRegion, SkeletonText } from "./Skeleton.tsx";
 import { KitButton } from "./kit/KitButton.tsx";
 import { Switch } from "./kit/Switch.tsx";
 import styles from "./SoundMixer.module.css";
-import { backgroundMusic, backgroundMusicStatus, restoreBackgroundMusic, setBackgroundMusic } from "./background-music.ts";
+import { backgroundMusic, backgroundMusicStatus, restoreBackgroundMusic, setBackgroundMusic } from "#web/components/blast-feel/background-music.ts";
 import { SoundOffIcon } from "./blocks/home/desktop/desktop-icons.tsx";
 import { IconButton } from "./kit/IconButton.tsx";
 import { SoundIcon } from "./kit/icons.tsx";

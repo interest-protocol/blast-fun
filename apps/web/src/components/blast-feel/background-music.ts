@@ -1,5 +1,5 @@
 import { createStore } from "zustand/vanilla";
-import { followLevels } from "#web/components/blast-feel/sound-levels.ts";
+import { followLevels } from "./sound-levels.ts";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 
 const MUSIC_URL = "/audio/cozy-vinyl-groove.mp3";

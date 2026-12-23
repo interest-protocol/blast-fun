@@ -386,7 +386,8 @@ function upstreamStatus(connection: Connection, state: unknown): boolean {
  * Each chart's frame for `wire`, and the frame trades use; null for an opening round, which is handled
  * here. Trades and lifecycles never read the migration; a candle is checked against each chart's. Throws on a bad frame.
  */
-function parseFrames(wire: Record<string, unknown>, key: string, expected: ExpectedDeployment | null, charts: readonly Subscriber[]) {
+function parseFrames(wire: Record<string, unknown>, key: string, expected: ExpectedDeployment | null, charts: readonly Subscriber[], tradesOnly: boolean) {
+  if (tradesOnly && wire.type !== "trade") return { frames: [], frame: undefined };
   if (wire.type === "opening_round") {
     round(parseChartFrame(wire, key, expected, null));
     return null;
@@ -666,6 +667,16 @@ export class MarketStreamHub {
     this.reconcile();
   }
 
+  /** The tab is shown again. No screen saw what arrived meanwhile: they all catch up from a new fence. */
+  private widen(): void {
+    // Prices the narrowed socket had not let go of yet are carried first, so they get the same grace.
+    this.connection?.priceValues.carry(this.now());
+    this.connection?.priceValues.shown(this.now());
+    this.pause();
+    this.narrowed = false;
+    this.reconcile();
+  }
+
   private keptTopics(): Wanted {
     const keeping = this.subscribers.filter(({ request }) => request.pools.length > 0 && this.kept.has(coinKey(request.coin) ?? ""));
     const expected = keeping[0]?.request.expected ?? null;
@@ -747,7 +758,10 @@ export class MarketStreamHub {
    * the part that fits, and the rest is `over_budget` until a slot frees.
    */
   private wanted(): Wanted {
-    if (this.narrowed) return this.keptTopics();
+    return this.narrowed ? this.keptTopics() : this.screenTopics();
+  }
+
+  private screenTopics(): Wanted {
     const pools = new Set<string>();
     const priceCoins = new Set<string>();
     const presale = this.subscribers.find(({ request }) => request.presale !== undefined)?.request.presale;
@@ -1314,15 +1328,8 @@ export class MarketStreamHub {
     if (this.deps.visible()) {
       this.cancelHidden?.();
       this.cancelHidden = null;
-      // Prices the narrowed socket had not let go of yet are carried first, so they get the same grace.
-      if (this.narrowed) this.connection?.priceValues.carry(this.now());
-      this.connection?.priceValues.shown(this.now());
-      if (this.narrowed) {
-        // No screen saw what arrived meanwhile: they all catch up from a new fence.
-        this.pause();
-        this.narrowed = false;
-        this.reconcile();
-      }
+      if (this.narrowed) this.widen();
+      else this.connection?.priceValues.shown(this.now());
       this.checkPrices();
       this.resumeTradeHints();
       if (this.connection?.source && this.connection.rankSnapshot) this.publishRank(this.connection, this.connection.rankSnapshot, true);
@@ -1498,17 +1505,17 @@ export class MarketStreamHub {
       if (!current()) return;
       connection.unavailableLast = false;
       expectHeartbeat();
-      if (!data) return;
+      if (!data || !reading()) return;
       const heartbeat = readObject(data);
       const clock = displayPriceClockSchema.safeParse(heartbeat?.prices);
-      if (clock.success && !this.narrowed) {
+      if (clock.success) {
         const change = connection.priceValues.advance(clock.data, this.now());
         for (const price of change?.prices ?? []) connection.readyPrices.add(price.coin_type);
         this.sendPrices(connection, change);
         if (change && current()) this.publish();
       }
       const held = connection.held.homeLanes;
-      if (!held?.length || this.narrowed) return;
+      if (!held?.length) return;
       // The relay sends each complete batch before the heartbeat. A missing last
       // part or final delta has no later delta to expose the gap on a quiet lane.
       const sequences = heartbeat?.lane_seq;
@@ -1881,12 +1888,11 @@ export class MarketStreamHub {
       return passed(pool, checkpoint);
     }
     if (data.length > MARKET_STREAM_BUDGET.maxUpstreamFrameChars) return this.refenceLocally(connection, key, pool, checkpoint);
-    if (this.narrowed && wire.type !== "trade") return passed(pool, checkpoint);
     const subscribers = this.subscribers.filter((subscriber) => subscriber.pools.has(key) && this.serves(subscriber, key));
     const charts = subscribers.filter((subscriber) => subscriber.request.migration);
     let parsed: ReturnType<typeof parseFrames>;
     try {
-      parsed = parseFrames(wire, key, connection.expected, charts);
+      parsed = parseFrames(wire, key, connection.expected, charts, this.narrowed);
     } catch {
       return this.refenceLocally(connection, key, pool, checkpoint);
     }
