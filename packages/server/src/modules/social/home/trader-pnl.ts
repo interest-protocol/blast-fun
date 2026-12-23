@@ -6,6 +6,7 @@ import { COST_BASIS_ROWS_PER_WALLET } from "@blast/core/modules/social/portfolio
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
 import { LEDGER_ACCOUNTS_PER_READ, priceTraderAccounts, traderHoldingsOf, traderPortfolioOf, type PricedTraderAccount } from "@blast/server/modules/social/home/traders.ts";
 import { createTraderHistories } from "@blast/server/modules/social/home/trader-histories.ts";
+import { unknownReasons } from "@blast/server/modules/social/portfolio/pnl.ts";
 
 /**
  * The PnL leaderboard's stored ranking (0215 `social_trader_pnl`): every live account's last
@@ -107,27 +108,38 @@ export type TraderPnlDependencies = Readonly<{
   rows?: Readonly<{ group: number; long: number }>;
 }>;
 
-export type TraderPnlTick = Readonly<{
+/** What one tick counts as it goes. */
+type TickCounts = {
+  /** Accounts priced in a group. */
   priced: number;
   ranked: number;
   /** Complete figures this tick (ranked or no history) over accounts priced: the null rate is 1 − this. */
   complete: number;
   kept: number;
   pending: number;
+  /** Accounts read alone with the long bound. */
   long_histories: number;
   /** Accounts whose history was read this tick: the costly part. */
   history_reads: number;
+  /** Accounts whose read failed (a statement timeout, the chain read unavailable): attempted, so the queue moves past them. */
+  failed: number;
+  /** Why a figure could not be made: a wallet is not synced, or the history does not add up. */
+  unknown_sync: number;
+  unknown_history: number;
+  /** The same for a history that adds up (`unknownReasons`). An account with several reasons counts under each. */
+  unknown_price: number;
+  unknown_opening: number;
+  unknown_claim: number;
+  unknown_movement: number;
+  unknown_trade: number;
+};
+
+export type TraderPnlTick = Readonly<TickCounts & {
   /** Accounts and coins whose history is in memory after this tick. */
   histories_kept: number;
   histories_coins: number;
-  /** Why a figure could not be made: a wallet is not synced, the history does not add up, or a price is missing. */
-  unknown_sync: number;
-  unknown_history: number;
-  unknown_price: number;
   /** Accounts whose history is longer even than `TRADER_PNL_LONG_HISTORY_ROWS`: kept at their last figure, or unlisted. */
   over_limit: readonly string[];
-  /** Accounts whose read failed (a statement timeout, the chain read unavailable): attempted, so the queue moves past them. */
-  failed: number;
   /** Rows still due when the tick ended: its budget ran out, or their first read waits for a later tick. */
   stale_left: number;
   elapsed_ms: number;
@@ -238,9 +250,7 @@ type TickRun = {
   readonly signal: AbortSignal | undefined;
   readonly recent: ReadonlySet<string>;
   readonly rows: ReadonlyMap<string, ListableRow>;
-  /** `priced` counts accounts priced in a group; `long_histories` the accounts read alone with the long bound. */
-  readonly counts: { priced: number; ranked: number; complete: number; kept: number; pending: number; long_histories: number; history_reads: number;
-    unknown_sync: number; unknown_history: number; unknown_price: number; failed: number };
+  readonly counts: TickCounts;
   readonly overLimit: string[];
   /** Long histories left for the next tick when the budget ran out. */
   skipped: number;
@@ -254,10 +264,10 @@ function recordOutcome(run: TickRun, outcome: StoreOutcome): void {
 }
 
 /** Why an account that was priced has no figure. */
-function recordReason(run: TickRun, { holdings, pnl }: PricedTraderAccount): void {
+function recordReason(run: TickRun, { history, holdings, pnl }: PricedTraderAccount): void {
   if (holdings.sync.status !== "ready") run.counts.unknown_sync += 1;
   else if (!pnl.history_complete) run.counts.unknown_history += 1;
-  else run.counts.unknown_price += 1;
+  else for (const reason of unknownReasons(history, pnl)) run.counts[`unknown_${reason}`] += 1;
 }
 
 /** Only a wallet over the read's row bound (`overLimit`), not a missing price or curve. */
@@ -435,7 +445,8 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
       for (const account of recent) histories.expire(account);
       const { priority, staleIds } = dueQueues(rows, recent, started, waits());
       const run: TickRun = { started, signal, recent, rows, overLimit: [], skipped: 0,
-        counts: { priced: 0, ranked: 0, complete: 0, kept: 0, pending: 0, long_histories: 0, history_reads: 0, unknown_sync: 0, unknown_history: 0, unknown_price: 0, failed: 0 } };
+        counts: { priced: 0, ranked: 0, complete: 0, kept: 0, pending: 0, long_histories: 0, history_reads: 0, failed: 0,
+          unknown_sync: 0, unknown_history: 0, unknown_price: 0, unknown_opening: 0, unknown_claim: 0, unknown_movement: 0, unknown_trade: 0 } };
       const { reads, prices, waiting } = planned(run, [...priority, ...staleIds]);
       let reading = true;
       while ((reads.length || prices.length) && inBudget(run)) {
