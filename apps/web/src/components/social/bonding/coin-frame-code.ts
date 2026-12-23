@@ -1,12 +1,11 @@
-import { createElement, type ReactNode } from "react";
+import { createElement, type ComponentProps, type ReactNode } from "react";
 
-import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { warmCoinChart } from "#web/components/charts/kline/coin-renderer.ts";
 
-type DrawFrame = (coin: OpeningCoin, late: boolean) => ReactNode;
+import type { CoinOpening } from "./CoinOpening.tsx";
 
 // Not a Suspense boundary: React holds a boundary's late content back for up to 300 ms, and this is only worth drawing now.
-let loaded: DrawFrame | undefined;
+let loaded: ((props: ComponentProps<typeof CoinOpening>) => ReactNode) | undefined;
 let show: (() => void) | undefined;
 
 export const coinFrame = () => loaded;
@@ -22,7 +21,7 @@ export function warmCoinPage() {
   warmCoinChart();
   if (loaded) return;
   void import("./CoinOpening.tsx").then(({ CoinOpening }) => {
-    loaded = (coin, late) => createElement(CoinOpening, { coin, late });
+    loaded = (props) => createElement(CoinOpening, props);
     show?.();
   }, noFrame);
 }

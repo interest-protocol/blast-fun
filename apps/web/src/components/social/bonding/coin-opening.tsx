@@ -20,5 +20,5 @@ export function PressedCoin({ coin }: Readonly<{ coin: OpeningCoin }>) {
   const { prices } = useHeaderExtras();
   const [late] = useState(() => priceWarning(prices) !== null);
   const draw = useSyncExternalStore(onCoinFrame, coinFrame, noFrame);
-  return draw ? draw(coin, late) : null;
+  return draw ? <>{draw({ coin, late })}</> : null;
 }
