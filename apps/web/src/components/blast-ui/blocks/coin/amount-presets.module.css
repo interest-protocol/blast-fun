@@ -1,13 +1,13 @@
-/* A mouse needs less room a pick, so the row stands beside the dollars in a laptop's trade card. */
+/* A mouse needs less room a pick. A form sets `--pick` to the room it has beside the dollars. */
 [data-blast-ui] .row.row.row.row { position: relative; margin-inline-end: 0; }
-[data-blast-ui] .row.row.row > button { min-inline-size: 1.75rem; padding-inline: 0; }
+[data-blast-ui] .row.row.row > button { min-inline-size: var(--pick, 2rem); padding-inline: 0; }
 
 /* Three fields take the room of the three percents and Max, so Edit moves nothing. */
 [data-blast-ui] .percent.percent {
   --h: 2.25rem;
   flex: none;
   justify-content: center;
-  inline-size: 2.75rem;
+  inline-size: calc((var(--pick, 2rem) * 4 + .125rem) / 3);
   gap: 0;
   padding-inline: 0;
   font-size: .875rem;
@@ -19,7 +19,8 @@
 .range { position: absolute; inset-block-start: calc(100% + .125rem); inset-inline-end: 0; color: var(--down); font-size: .8125rem; line-height: 1.25rem; white-space: nowrap; }
 
 /* An action, not a pick: words with no fill, ending on the line's edge. One width for "Edit" and "Done". */
-[data-blast-ui] .row.row.row > .edit.edit { --ic: .75rem; justify-content: flex-end; inline-size: 2.5rem; gap: .125rem; }
+[data-blast-ui] .row.row.row > .edit.edit { --ic: .75rem; justify-content: flex-end; inline-size: var(--pick-edit, 2.5rem); gap: .125rem; }
+.row .edit svg { display: var(--pick-pencil, block); }
 [data-blast-ui] .row .edit.edit::before { display: none; }
 [data-blast-ui] .row.row.row > .edit.edit:hover { color: var(--ink); }
 [data-blast-ui] .row.row.row > .edit.edit:disabled { color: inherit; opacity: .4; }

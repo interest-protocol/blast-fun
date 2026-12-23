@@ -143,6 +143,8 @@ type ViewState = SessionProps & Readonly<{
   slippage: string;
   slippageBps: number | null;
   setSlippage: (draft: string) => void;
+  detailsOpen: boolean;
+  setDetailsOpen: (open: boolean) => void;
 }>;
 
 /**
@@ -162,6 +164,7 @@ function SwapSession(props: SessionProps) {
   const { trending, trendingFeedback, retryTrending } = useSwapTrending(props.trendingLimit, active && (picking !== null || choosingReceive));
   const { route, retryRoute, attempt } = useCurveRoute(pair, request, active, migrated);
   const [slippageDraft, setSlippage] = useState<string | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const defaultBps = route.kind === "curve" ? Number(DEFAULT_SLIPPAGE_BPS) : SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS;
   const slippage = slippageDraft ?? String(defaultBps / 100);
   const slippageBps = slippageDraft === null ? defaultBps : parseSwapSlippage(slippageDraft);
@@ -173,7 +176,7 @@ function SwapSession(props: SessionProps) {
     setPair((current) => current.get === null ? current : { pay: current.get, get: current.pay });
     setField(next);
   };
-  const state: ViewState = { ...props, markets, marketFeedback, held, trending, trendingFeedback, retryTrending, pair, setPair, field, setField, picking, setPicking, slippage, slippageBps, setSlippage };
+  const state: ViewState = { ...props, markets, marketFeedback, held, trending, trendingFeedback, retryTrending, pair, setPair, field, setField, picking, setPicking, slippage, slippageBps, setSlippage, detailsOpen, setDetailsOpen };
 
   if (route.kind === "curve") {
     // The curve read names its quote coin: the other side becomes it; a coin that left its curve goes to the swap.
@@ -397,6 +400,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
     error, notice,
     rows: controls.rows,
     waiting: controls.reading,
+    detailsOpen: state.detailsOpen,
     ...slippageView(state, controls, choosingLocked, action),
   };
 
@@ -421,6 +425,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
         if (first && picking?.query.trim()) choose(first.coin.key, picking.side);
       }}
       onSlippage={(draft) => { if (!view.slippage.readOnly) state.setSlippage(draft); }}
+      onDetailsOpen={state.setDetailsOpen}
       onTrendingRetry={state.retryTrending}
       pickerFeedback={pickerFeedbackState}
       selectAmountOnOpen={state.request.fromShortcut && pair.get === null}

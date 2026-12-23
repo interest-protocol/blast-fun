@@ -9,6 +9,8 @@
   overscroll-behavior: contain;
   /* The title, both amounts and the settings start on one edge. */
   --ticket-inset: 0.5rem;
+  /* Room for a full press on each percent, beside the dollars. */
+  --pick: 2.75rem;
 }
 
 [data-blast-ui] .head {

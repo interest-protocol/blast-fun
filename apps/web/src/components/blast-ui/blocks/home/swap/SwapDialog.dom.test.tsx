@@ -12,26 +12,30 @@ const { BUY_VIEW, SWAP_VIEWS } = await import("./example-swap.tsx");
 const none = () => undefined;
 
 /** The Swap window with its own slippage, off while the figure is not one it can use. */
-function Swap({ initial }: Readonly<{ initial: string }>) {
+function Swap({ initial, set }: Readonly<{ initial: string; set: string[] }>) {
   const [slippage, setSlippage] = useState(initial);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const invalid = !(Number(slippage) >= 0.01 && Number(slippage) <= 5);
   return <SwapDialog onAmount={none} onBack={none} onChoose={none} onFlip={none} onOpenChange={none} onPick={none} onPreset={none} onPress={none} onQuery={none} onQueryEnter={none}
-    onSlippage={setSlippage} open view={{ ...BUY_VIEW, slippage: { value: slippage, invalid, readOnly: false }, action: invalid ? SWAP_VIEWS.invalidSlippage.action : BUY_VIEW.action }} />;
+    onSlippage={(text) => { set.push(text); setSlippage(text); }} onDetailsOpen={setDetailsOpen} open view={{ ...BUY_VIEW, detailsOpen, slippage: { value: slippage, invalid, readOnly: false }, action: invalid ? SWAP_VIEWS.invalidSlippage.action : BUY_VIEW.action }} />;
 }
 
 async function swap(t: test.TestContext, initial: string) {
   const mount = document.createElement("div");
   mount.dataset.blastUi = "";
   document.body.appendChild(mount);
+  const set: string[] = [];
   const root = createRoot(mount);
   t.after(async () => {
     await act(async () => root.unmount());
     mount.remove();
   });
-  await act(async () => root.render(<Swap initial={initial} />));
+  await act(async () => root.render(<Swap initial={initial} set={set} />));
   const field = () => document.querySelector<HTMLInputElement>('input[aria-label="Max slippage"]');
   return {
-    field,
+    field, set,
+    own: () => document.querySelector('button[aria-label^="Edit max slippage"]')?.textContent ?? null,
+    step: (words: string) => act(async () => [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((step) => step.textContent === words)!.click()),
     press: (words: string) => act(async () => [...document.querySelectorAll("button")].find((button) => button.textContent === words)!.click()),
     edit: () => act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Edit max slippage"]')!.click()),
     type: (text: string) => act(async () => {
@@ -62,5 +66,15 @@ test("Edit takes any slippage in range and gives the steps back", async (t) => {
   assert.equal(page.field()!.value, "9", "a figure it cannot use stays to be fixed");
   await page.type("3.25");
   await page.enter();
-  assert.deepEqual([page.steps(), page.chosen()], [["0.5%", "1%", "2%", "3.25%"], "3.25%"]);
+  assert.deepEqual([page.steps(), page.chosen(), page.own()], [["0.5%", "1%", "2%"], null, "3.25%"]);
+});
+
+test("a press on the step that is already on keeps it as the trader's own", async (t) => {
+  const page = await swap(t, "0.5");
+  await page.press("Details");
+  await page.step("0.5%");
+  assert.equal(page.set.at(-1), "0.5");
+  await page.step("2%");
+  assert.equal(page.set.at(-1), "2");
+  assert.equal(page.chosen(), "2%");
 });

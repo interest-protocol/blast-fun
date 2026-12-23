@@ -131,6 +131,7 @@ export const EMPTY_VIEW: SwapDialogView = {
   picked: () => null,
   empty: false,
   slippage: { value: "0.5", invalid: false, readOnly: false },
+  detailsOpen: false,
   rows: { facts: { minimum: null, blastFee: null, network: "Paid by Blast", rate: null, impact: null, slippage: "0.5%", route: null } },
   error: null,
   notice: null,
@@ -189,13 +190,14 @@ export const SWAP_VIEWS = {
 export function SwapExample({ state }: Readonly<{ state: keyof typeof SWAP_VIEWS }>) {
   const view = SWAP_VIEWS[state];
   const [open, setOpen] = useState(true);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const none = () => undefined;
   return (
     <>
       {/* The shared sparkline gradients a real screen mounts once (DesktopHome does), so the fixture fills its lines too. */}
       <KitDefs />
       <SwapDialog onAmount={none} onBack={none} onChoose={none} onFlip={none} onOpenChange={setOpen} onPick={none} onPreset={none}
-        onPress={none} onQuery={none} onQueryEnter={none} onSlippage={none} open={open} view={view} />
+        onPress={none} onQuery={none} onQueryEnter={none} onSlippage={none} onDetailsOpen={setDetailsOpen} open={open} view={{ ...view, detailsOpen }} />
     </>
   );
 }

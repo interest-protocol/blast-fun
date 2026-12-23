@@ -112,6 +112,8 @@ export type SwapDialogView = Readonly<{
   /** The wallet holds none of what is paid, so no share of it can be picked. */
   empty: boolean;
   slippage: Readonly<{ value: string; invalid: boolean; readOnly: boolean }>;
+  /** Held by the caller, so Details stays open through a coin pick and a changed route. */
+  detailsOpen: boolean;
   /** What the trade gives and costs. */
   rows: QuoteRows;
   /** The first quote for this amount is on its way. */
@@ -145,6 +147,7 @@ export type SwapDialogProps = Readonly<{
   onAmount: (text: string) => void;
   onPreset: (pick: AmountPick) => void;
   onSlippage: (draft: string) => void;
+  onDetailsOpen: (open: boolean) => void;
   onPick: (side: SwapSide) => void;
   onBack: () => void;
   onQuery: (query: string) => void;
@@ -229,7 +232,7 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
   );
 }
 
-type FormActions = Pick<SwapDialogProps, "onAmount" | "onPreset" | "onPick" | "onChoose" | "onFlip" | "onPress" | "onSlippage">;
+type FormActions = Pick<SwapDialogProps, "onAmount" | "onPreset" | "onPick" | "onChoose" | "onFlip" | "onPress" | "onSlippage" | "onDetailsOpen">;
 
 function FormStep({ view, on, payId, payRef }: Readonly<{
   view: SwapDialogView;
@@ -238,11 +241,10 @@ function FormStep({ view, on, payId, payRef }: Readonly<{
   payRef: React.RefObject<HTMLInputElement | null>;
 }>) {
   const { pay, get, flip, action, slippage } = view;
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const slippageRef = useRef<HTMLInputElement>(null);
   const toSlippage = () => {
     // A closed Details keeps the field out of reach.
-    flushSync(() => setDetailsOpen(true));
+    flushSync(() => on.onDetailsOpen(true));
     slippageRef.current?.focus();
   };
   const goTo = { pay: () => payRef.current?.focus(), get: () => on.onPick("get"), slippage: toSlippage };
@@ -298,8 +300,8 @@ function FormStep({ view, on, payId, payRef }: Readonly<{
       inputs={inputs}
       {...quoteRows(view.rows, <SlippageChoices bps={Math.round(Number(slippage.value) * 100)} disabled={slippage.readOnly} onChange={(bps) => on.onSlippage(String(bps / 100))}
         typed={{ text: slippage.value, invalid: slippage.invalid, onText: on.onSlippage }} ref={slippageRef} />)}
-      detailsOpen={detailsOpen}
-      onDetailsOpen={setDetailsOpen}
+      detailsOpen={view.detailsOpen}
+      onDetailsOpen={on.onDetailsOpen}
       waiting={view.waiting}
       locked={view.locked}
       error={view.error}
