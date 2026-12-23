@@ -303,6 +303,16 @@
   }
   .tradeViewport .tradeSummary [data-ui-chevron] { justify-self: end; margin-inline-end: 1rem; }
 }
+/* A wide table gives the fill's market cap a column of its own. A narrower one says it beside or under the value (`.fillCap`). */
+.tradeCap { display: none; }
+@container (min-width: 44rem) {
+  .tradeColumns, .tradeViewport[data-market-table] .tradeRow {
+    grid-template-columns: clamp(2.75rem, 8%, 5rem) clamp(2.75rem, 9%, 6rem) minmax(0, 1fr) minmax(3.5rem, 14%) minmax(4rem, 12%) 6.75rem 2.75rem;
+  }
+  .tradeCap { display: block; grid-column: 5; }
+  .tradeSummary .tradeCap { color: var(--ink-2); white-space: nowrap; }
+  .tradeColumns .tradeFilter { grid-column: 6 / -1; }
+}
 .tradeAge { grid-area: 1 / 2; position: relative; display: flex; align-items: center; min-block-size: 2.75rem; color: var(--muted); font-size: .8125rem; }
 a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; touch-action: manipulation; }
 .tradeViewport[data-market-table] .tradeRow > a:not(.tradeAge) { grid-area: 1 / -2; justify-self: center; }
@@ -349,7 +359,7 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
   text-overflow: ellipsis;
   overflow: hidden;
 }
-.tradeColumns > span:nth-child(4), .tradeSummary .tradeValue { text-align: end; }
+.tradeColumns > span:nth-of-type(n + 4), .tradeSummary :is(.tradeValue, .tradeCap) { text-align: end; }
 .tradeSummary [data-ui-chevron] { justify-self: center; color: var(--muted); }
 .tradeSummary[aria-expanded="true"] [data-ui-chevron] { transform: rotate(180deg); }
 @media (prefers-reduced-motion: no-preference) {
@@ -469,6 +479,9 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
 .connection { display: block; color: var(--muted); font-size: .75rem; padding-block: .25rem; }
 
 .fillCap { display: none; }
+@container (33rem <= width < 44rem) {
+  .tradeValue .fillCap { display: block; color: var(--ink-2); font-size: .75rem; line-height: 1rem; font-weight: 400; }
+}
 /* On the coin page group who traded and when above the fill amount and cap. */
 @container coin-activity (width < 33rem) {
   .tradeViewport[data-market-table] .tradeList { margin-inline: 0; }

@@ -316,6 +316,16 @@ test("request paths take bounded limits and only their own list's cursor", () =>
   assert.equal(classifiedActivityPath(LAUNCH, { walletLabels: true, labelReasons: true }),
     `/v1/launches/${LAUNCH}/activity?view=classified&limit=25&wallet_labels=true&label_reasons=true`);
   assert.throws(() => classifiedActivityPath(LAUNCH, { labelReasons: true }), CursorError);
+  const body = captured("v1-activity-classified.json");
+  const buy = (body.activity as Record<string, unknown>[]).find((row) => row.kind === "curve_buy")!;
+  // A trade's own dollars, only on a trade and only as a USD figure.
+  const priced = (row: object) => parseClassifiedActivityPage(CAPTURED, { ...body, activity: [row] }).activity[0]!.volumeUsd;
+  assert.equal(priced(buy), undefined);
+  assert.equal(priced({ ...buy, volume_usd: "3.4521" }), "3.4521");
+  assert.throws(() => priced({ ...buy, volume_usd: 3.4521 }), ContractViolation);
+  const settled = (body.activity as Record<string, unknown>[]).find((row) => row.kind === "opening_settlement")!;
+  assert.throws(() => priced({ ...settled, volume_usd: "1" }), ContractViolation);
+  assert.equal(classifiedActivityPath(LAUNCH, { volumeUsd: true }), `/v1/launches/${LAUNCH}/activity?view=classified&limit=25&volume_usd=true`);
   assert.equal(
     classifiedActivityPath(LAUNCH, { limit: "100", cursor: activity }),
     `/v1/launches/${LAUNCH}/activity?view=classified&limit=100&cursor=${activity}`,

@@ -167,12 +167,15 @@ function useHolderTheses(launchId: string | undefined, visible: boolean) {
   return query.isError || query.isStale ? undefined : query.data;
 }
 
+/** What the activity relay accepted, kept between this list's minute reads. */
+const activityRelay = { retryAt: 0, facts: 0 };
+
 async function classifiedTrades(source: WalletSource, firstRead: boolean) {
   // Only share a recent first activity read. Holders can open long after the chart.
   const seed = firstRead && await source.initialActivity;
   const valid = seed && seed.kind === "rows" && !seed.lagging && seed.provenance.timestampMs != null
     && Math.abs(Date.now() - seed.provenance.timestampMs) < 30_000;
-  const page = valid ? seed : await readActivityPage(source.launchId, null, browserMarketDependencies(source.expected));
+  const page = valid ? seed : await readActivityPage(source.launchId, null, browserMarketDependencies(source.expected), activityRelay);
   if (page.kind !== "rows" || page.lagging) return null;
   const now = Date.now();
   const rows = page.rows.filter(row => row.timestampMs > 0 && row.timestampMs <= now);

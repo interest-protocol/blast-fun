@@ -213,5 +213,6 @@ test("activity seeds preserve an older relay's fee flag refusal without caching 
   await assert.rejects(reader.fetch(path.split("&")[0]!));
   const reasons = await reader.fetch("https://blast-infra.invalid/v1/launches/0x1234/activity?view=classified&wallet_labels=true&label_reasons=true");
   assert.equal(reasons.status, 400);
+  assert.equal((await reader.fetch(path.replace("trade_fees", "volume_usd"))).status, 400);
   assert.deepEqual(calls, []);
 });
