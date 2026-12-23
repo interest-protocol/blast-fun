@@ -283,9 +283,9 @@ function jsIssues(file, code, tokens, report) {
   /** The pink 48px button of a form, off without a word: `MainAction` draws the reason on it. */
   function checkMainButton(node) {
     if (node.tagName.getText(source) !== 'KitButton') return;
-    const props = new Map(node.attributes.properties.filter(ts.isJsxAttribute).map(prop => [prop.name.getText(source), prop.initializer?.getText(source).replace(/[{}]/g, '')]));
-    if (props.get('variant') !== '"primary"' || props.get('size') !== '"xl"') return;
-    if (props.has('disabled') || props.has('aria-disabled')) flag(node, mainMessage, 'KitButton');
+    const props = new Map(node.attributes.properties.filter(ts.isJsxAttribute).map(prop => [prop.name.getText(source), prop.initializer?.getText(source).replace(/[{}'"`\s]/g, '')]));
+    if (props.get('variant') !== 'primary' || props.get('size') !== 'xl') return;
+    if (['disabled', 'aria-disabled'].some(name => props.has(name) && props.get(name) !== 'false')) flag(node, mainMessage, 'KitButton');
   }
 
   function checkAttribute(node) {

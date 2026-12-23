@@ -111,7 +111,7 @@ export type SwapDialogView = Readonly<{
   /** The main button (`MainAction`). `field` is where a press on a blocked one goes. */
   action: Readonly<{
     verb: string;
-    block?: Pick<ActionBlock, "reason" | "tone"> & Readonly<{ field?: "pay" | "get" | "slippage" }>;
+    block?: Pick<ActionBlock, "reason" | "tone" | "fix"> & Readonly<{ field?: "pay" | "get" | "slippage" }>;
     waiting?: boolean;
     working?: string;
     done?: string;

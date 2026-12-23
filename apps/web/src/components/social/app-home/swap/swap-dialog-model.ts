@@ -329,7 +329,7 @@ export function boardLine(cost: string, kind: SwapKind): string {
 
 /** What the V1 controller says about the trade, as `actionView` needs it. */
 export type ControlsState = Readonly<{
-  cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | null; reason?: string }>;
+  cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | null; reason?: string; /** The field that solves the reason. */ field?: "pay" | "get" }>;
   successful: boolean;
   pending: boolean;
   waiting: boolean;
@@ -337,6 +337,10 @@ export type ControlsState = Readonly<{
   warning: string | null;
   quoteError: string | null;
   cost: string | null;
+  /** The pay balance is still being read (a failed or missing read is not pending). */
+  inBalancePending?: boolean;
+  /** Set when the pay balance could not be read. */
+  retryBalance?: (() => void) | null;
 }>;
 
 /**
@@ -350,7 +354,6 @@ export type SwapControls = ControlsState & Readonly<{
   curveMinimumOut?: bigint;
   inCoin: WalletCoinView;
   inBalanceShown: boolean;
-  /** The pay balance is still being read (a failed or missing read is not pending). */
   inBalancePending: boolean;
   usesExactBalance: boolean;
   panels: Readonly<{ inUsd: string | null; out: Readonly<{ text: string; muted: boolean }>; outUsd: string | null }>;
@@ -359,10 +362,10 @@ export type SwapControls = ControlsState & Readonly<{
 }>;
 
 const ENTER_AMOUNT = "Enter an amount.";
+const NO_MARKET = "No market for this trade yet. Choose a different token.";
 
 /** The button's own words for reasons the V1 controllers write as a sentence. */
 const SHORT_REASONS: Readonly<Record<string, string>> = {
-  "No market for this trade yet. Choose a different token.": "No market yet. Pick another coin",
   "This trade wouldn’t go through right now.": "This trade won’t go through now",
 };
 
@@ -395,13 +398,17 @@ function actionLine(controls: ControlsState, kind: SwapKind): SwapDialogView["li
 }
 
 /** The button with nothing in flight: sign in, retry, why it is off, or the trade's verb. */
-function readyAction(pair: SwapPair, { cta, quoteError }: ControlsState, verb: string): SwapDialogView["action"] {
+function readyAction(pair: SwapPair, { cta, quoteError, inBalancePending, retryBalance }: ControlsState, verb: string): SwapDialogView["action"] {
   if (cta.action === "sign-in") return { verb: "Sign in" };
   if (cta.action === "retry") return { verb: cta.label, waiting: !cta.enabled };
   if (cta.enabled) return { verb };
   if (cta.reason === ENTER_AMOUNT) return { verb, block: { reason: "Enter an amount", field: "pay" } };
+  // An unread balance makes the controller say the wallet failed.
+  if (inBalancePending) return { verb, waiting: true };
+  if (retryBalance) return { verb, block: { reason: "Balance didn’t load. Try again", fix: retryBalance } };
   if (cta.reason === `Not enough ${pair.pay.symbol} for this amount.`) return { verb, block: { reason: `Not enough ${pair.pay.symbol}`, tone: "wrong", field: "pay" } };
-  if (cta.reason !== undefined) return { verb, block: { reason: SHORT_REASONS[cta.reason] ?? cta.reason.replace(/\.$/, ""), tone: "wrong" } };
+  if (cta.reason === NO_MARKET) return { verb, block: { reason: "No market yet. Pick another coin", tone: "wrong", field: "get" } };
+  if (cta.reason !== undefined) return { verb, block: { reason: SHORT_REASONS[cta.reason] ?? cta.reason.replace(/\.$/, ""), tone: "wrong", ...(cta.field && { field: cta.field }) } };
   // The line above says what failed, with its code.
   return quoteError === null ? { verb, waiting: true } : { verb, block: { reason: "Can’t trade right now", tone: "wrong" } };
 }

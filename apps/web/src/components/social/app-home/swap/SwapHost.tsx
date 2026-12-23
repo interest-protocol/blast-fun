@@ -439,7 +439,7 @@ function slippageView(
       readOnly: locked || controls.waiting || controls.review !== null,
     },
     line: valid ? line : null,
-    action: valid ? action : { ...action, block: { reason: SLIPPAGE_REASON, tone: "wrong", field: "slippage" } },
+    action: valid ? action : { ...action, block: { reason: SLIPPAGE_REASON, field: "slippage" } },
   };
 }
 

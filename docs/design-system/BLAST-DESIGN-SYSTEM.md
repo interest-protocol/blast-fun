@@ -788,8 +788,10 @@ pink active tab underline, neutral focus and meaningful live feedback.
     that cannot go through and is read out; the default is for a form that is
     not filled in yet. A press always leads somewhere if it can: `fix` solves
     it ("Use $5 minimum") and is drawn in ink, never in the trade's pink;
-    `goTo` moves to the missing field. Nothing beside the button repeats the
-    reason. A failure with a code keeps its sentence and code on the line
+    `goTo` moves to the missing field. A press does only what the button
+    offered when it began, so one that starts on a reason never trades. In a
+    `<form>`, use `type="submit"` and let `onSubmit` act. Nothing beside the
+    button repeats the reason. A failure with a code keeps its sentence and code on the line
     above. While a balance or quote is read the verb stays and no reason
     shows (`waiting`); a sent trade shows its running verb (`working`,
     "Swapping…") with no ring. Keep a reason under 34 characters so it fits

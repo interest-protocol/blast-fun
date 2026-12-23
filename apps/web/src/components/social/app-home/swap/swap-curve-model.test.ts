@@ -123,7 +123,10 @@ test("off: no amount, not enough, reading, closed curve", () => {
   const reading = curveControls({ ...input, curve: { status: "reading" }, estimate: null });
   assert.equal(reading.cta.enabled, false);
   assert.deepEqual(reading.out, { text: "", muted: true });
-  assert.deepEqual(actionView(pair, curveControls({ ...input, curve: { status: "ok", live: false }, estimate: null })).action.block, { reason: CURVE_CLOSED.slice(0, -1), tone: "wrong" });
+  for (const signedIn of [true, false]) {
+    assert.deepEqual(actionView(pair, curveControls({ ...input, signedIn, curve: { status: "ok", live: false }, estimate: null })).action.block, { reason: CURVE_CLOSED.slice(0, -1), tone: "wrong" }, "signing in does not open it");
+  }
+  assert.equal(actionView(pair, curveControls({ ...input, refusal: "Up to 9 decimals.", amountAtoms: null, estimate: null })).action.block?.field, "pay");
   assert.equal(actionView(pair, reading).action.waiting, true);
 });
 
@@ -141,8 +144,8 @@ test("in flight: Buying; confirmed: Bought; pending: Trade sent", () => {
 });
 
 test("curve read errors carry a support code and a moved price asks for another press", () => {
-  const failed = curveControls({ ...input, state: { phase: "failed", stage: "execution", message: "The curve refused. (code: x)", digest: null, explorerUrl: null, input: {}, attempt: 1 } });
-  assert.equal(actionView(pair, failed).line?.strong, true);
+  const failed = curveControls({ ...input, state: { phase: "failed", stage: "execution", message: "The curve refused. Code: x. Reference: ref1.", digest: null, explorerUrl: null, input: {}, attempt: 1 } });
+  assert.deepEqual(actionView(pair, failed).line, { text: "The curve refused. Code: x. Reference: ref1.", strong: true });
   assert.equal(failed.cta.enabled, true, "a failed press can be pressed again");
   const blocked = curveControls({ ...input, state: { phase: "blocked", block: { stage: "preview", code: "insufficient-balance", message: "Your wallet holds 1 SUI, less than this buy.", details: [] }, input: {}, attempt: 1 } });
   assert.equal(blocked.quoteError, "Your wallet holds 1 SUI, less than this buy.");
