@@ -134,8 +134,8 @@
 .change { font-size: 1.25rem; line-height: 1.75rem; letter-spacing: 0; white-space: nowrap; }
 .record [data-tone="up"] { color: var(--on-art-up); }
 .record [data-tone="down"] { color: var(--on-art-down); }
-/* The row may wrap between two figures, never inside one: a split amount is unreadable. */
-.second { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin-block-start: .25rem; font-size: 1rem; line-height: 1.5rem; color: var(--on-art-muted); font-variant-numeric: tabular-nums; }
+/* The row may wrap between two figures, never inside one: a split amount is unreadable. Its second line is kept, so a tag that arrives late moves nothing. */
+.second { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: .25rem 1rem; min-block-size: 3.25rem; margin-block-start: .25rem; font-size: 1rem; line-height: 1.5rem; color: var(--on-art-muted); font-variant-numeric: tabular-nums; }
 .second > span { white-space: nowrap; }
 /* Several skipped coins are named where the names fit, and counted on a narrow card. */
 .second .counted { display: none; }
@@ -146,6 +146,8 @@
 
 /* What made the figure: three coins, or the days of a range. */
 .aside { grid-area: 2 / 2; align-self: center; inline-size: 100%; min-inline-size: 13rem; display: grid; gap: .125rem; font-variant-numeric: tabular-nums; }
+/* One coin or three, the first stands where it loaded. */
+.aside:has(> .bestTitle) { align-self: start; }
 .bestTitle { font-size: .8125rem; line-height: 1.25rem; font-weight: 500; color: var(--on-art-muted); }
 .best { display: flex; align-items: center; gap: .5rem; min-width: 0; min-block-size: 1.75rem; font-size: .875rem; line-height: 1.25rem; font-weight: 600; }
 .best > [data-coin-mark] { flex: none; }
@@ -164,7 +166,7 @@
   .recText { grid-column: 1 / -1; }
   .big { font-size: 2.5rem; line-height: 2.75rem; }
   .big[data-long] { font-size: 2rem; }
-  .second { align-content: flex-start; row-gap: 0; min-block-size: 2.5rem; font-size: .875rem; line-height: 1.25rem; }
+  .second { row-gap: 0; min-block-size: 2.5rem; font-size: .875rem; line-height: 1.25rem; }
   /* The tag ends the second line. A long ticker is cut to the room left there (a press reads it whole), and its 22px stay
      inside the line's 20: the card keeps its loading height. */
   [data-blast-ui] .second > button { flex: 1 1 2.5rem; min-inline-size: 0; max-inline-size: max-content; margin-block: -.0625rem; }
