@@ -946,7 +946,7 @@ function useSharePrice(launchId: string, view: View, checkpoint: number | null, 
   const ownTrade = useOwnTradeCheckpoint(launchId);
   const beforeOwnTrade = ownTrade !== null && (checkpoint === null || checkpoint < ownTrade);
   const curvePrice = view.lifecycle === "migrated" || beforeOwnTrade ? null : view.economics?.price;
-  return { price: read?.price ?? curvePrice, capPending: priced && read === null };
+  return { price: read?.price ?? curvePrice, capPending: priced && read === null, ownTrade };
 }
 
 /** The share card's facts, from the figures the page already shows. */

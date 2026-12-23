@@ -183,8 +183,9 @@ const CAP_WAIT_MS = 5_000;
 /**
  * The sheet's state: the cards as they stood when it opened, which one is shown, the coin card's
  * line, and the PNG drawn for it. Each open counts once, so a reopened sheet never offers the
- * previous open's picture. Opened while the headline waits for a price, as right after the viewer's own
- * trade, the cards take the page's figures once more when it lands, and the PNG is drawn then.
+ * previous open's picture. While the headline waits for a price, as right after the viewer's own trade, the
+ * cards wait with it: they take the page's figures once more when it lands, and the PNG is drawn then. A trade
+ * of the viewer's that settles under an open card starts that wait too.
  */
 function useShareSheet(model: CoinShareModel, risk: CoinRiskModel | null) {
   const [shown, setShown] = useState<Shown | null>(null);
@@ -198,13 +199,18 @@ function useShareSheet(model: CoinShareModel, risk: CoinRiskModel | null) {
     const timer = setTimeout(() => setWaitedOut(true), CAP_WAIT_MS);
     return () => clearTimeout(timer);
   }, [waiting]);
-  if (waiting && (!model.capPending || waitedOut)) setShown({ coin: { ...model, capPending: false }, risk });
+  if (shown && model.ownTrade !== shown.coin.ownTrade) {
+    setShown({ coin: model, risk });
+    setWaitedOut(false);
+  } else if (waiting && (!model.capPending || waitedOut)) {
+    setShown({ coin: { ...model, capPending: false }, risk });
+  }
   const card = shown?.coin ?? model;
   const riskCard = kind === "risk" ? shown?.risk ?? null : null;
   const logo = useCardLogo(card.coinType, card.iconUrl, shown !== null);
   const ref = useRef<SVGSVGElement>(null);
   const name = riskCard ? riskFileName(card.symbol) : cardFileName(card.symbol);
-  const key = shown && !waiting && !logo.pending ? JSON.stringify([opened, kind, riskCard ? null : note, logo.png ? 1 : 0]) : null;
+  const key = shown && !waiting && !logo.pending ? JSON.stringify([opened, card.ownTrade, kind, riskCard ? null : note, logo.png ? 1 : 0]) : null;
   const made = useCardFile(ref, key, name);
   function open() {
     setOpened(opened + 1);
