@@ -2,7 +2,7 @@ import { sellPresetAmount, typedAmount, type TradeAmount } from "#web/components
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { FIXTURE_COINS, DEFAULT_SWAP_MODE } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 
@@ -20,6 +20,7 @@ const pressTrade = async (button: HTMLButtonElement, client: ReturnType<typeof c
   await act(async () => settleQueries(client));
 };
 const { CoinSheet } = await import("./CoinSheet");
+const { WalletFundingSwitch } = await import("./WalletFundingSwitch");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { TokenPickerBody } = await import("./TokenPicker");
 const { HeldBalanceProvider, useHeldCoin } = await import("#web/components/launchpad/trade/held-balance.tsx");
@@ -85,7 +86,7 @@ for (const ending of ["reset", "dismiss", "unmount", "pending"] as const) {
         assert.equal(container.querySelector<HTMLInputElement>("input")!.value, "100");
         assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, true);
         assert.equal(container.querySelector<HTMLButtonElement>("[data-flip]")!.disabled, true);
-        assert.match(container.querySelector('[role="status"]')!.textContent!, /Swap successful/);
+        assert.equal(container.querySelector('[role="status"]')!.textContent, "Successful");
         await act(async () => button.click());
         assert.equal(trades, ending === "reset" ? 2 : 1, "success cannot submit a second swap");
         if (ending === "reset") {
@@ -229,8 +230,9 @@ test("sign-in keeps the swap amount and pair, asks for a fresh quote, and never 
     await act(async () => button.click());
     assert.equal(signIns, 1);
     await render(false, true);
-    assert.equal(button.disabled, true);
-    assert.match(button.textContent ?? "", /Restoring session/);
+    assert.equal(isOff(button), true);
+    assert.deepEqual([button.textContent, button.getAttribute("aria-busy")], ["Swap", "true"], "the verb stays while the session is read");
+    assert.equal(button.nextElementSibling!.textContent, "Restoring your session", "the wait is read out");
     await render(true);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
     assert.equal(dom.document.querySelector('[data-coin-focus]'), input);
@@ -279,7 +281,7 @@ test("the pay balance keeps one slot through session restore, signer resolution 
     const first = slot()!;
     const action = host.querySelector<HTMLButtonElement>("[data-trade]")!;
     assert.equal(action.textContent, "Swap");
-    assert.equal(action.disabled, true);
+    assert.equal(isOff(action), true);
     assert.ok(first.querySelector('[aria-label="Checking balance"]'));
     await render(true, true, null);
     assert.equal(slot(), first);
@@ -288,7 +290,7 @@ test("the pay balance keeps one slot through session restore, signer resolution 
     assert.equal(answers.size, 2);
     assert.equal(host.querySelectorAll('[aria-label="Checking balance"]').length, 2, "each side says it is reading");
     assert.equal(action.textContent, "Swap", "the action stays in place while the private read finishes");
-    assert.equal(action.disabled, true);
+    assert.equal(isOff(action), true);
     assert.equal(slot(), first);
     assert.ok(first.querySelector('[aria-label="Checking balance"]'));
     await act(async () => { for (const answer of answers.values()) answer("42000000000"); await settleQueries(client); });
@@ -373,10 +375,10 @@ test("a rejected trade releases the busy controls and asks the person to check t
     )));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
     const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
-    assert.equal(button.disabled, false);
+    assert.equal(isOff(button), false);
     await pressTrade(button, client);
     assert.equal(calls, 1);
-    assert.equal(button.textContent, "Swap", "the button keeps its verb; the line above says what failed");
+    assert.equal(button.textContent, "Can’t trade right now", "the line above says what failed");
     assert.match(container.querySelector('[role="alert"]')!.textContent!, /Check your wallet before retrying/);
     assert.equal(button.getAttribute("aria-busy"), null);
     assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, false);
@@ -412,7 +414,7 @@ test("a declined signature keeps its line and lets the same amount be pressed ag
     assert.equal(calls, 1);
     assert.match(container.querySelector('p[role="status"]')!.textContent!, /You didn’t confirm it/);
     assert.equal(container.querySelector('[role="alert"]'), null, "a no in the wallet is a calm status, not an alert");
-    assert.equal(button.disabled, false, "nothing was sent, so the button stays on");
+    assert.equal(isOff(button), false, "nothing was sent, so the button stays on");
     await pressTrade(button, client);
     assert.equal(calls, 2, "a second press asks the wallet again");
   } finally {
@@ -444,9 +446,9 @@ test("the estimate stays on past the server quote's expiry; a press whose sealed
     )));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
     const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
-    assert.equal(button.disabled, false);
+    assert.equal(isOff(button), false);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 650)); });
-    assert.equal(button.disabled, false, "the estimate carries no expiry");
+    assert.equal(isOff(button), false, "the estimate carries no expiry");
     await act(async () => button.click());
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
     assert.equal(asks, 2, "the press asked for its sealed quote");
@@ -490,7 +492,7 @@ test("a press whose seal fails or is refused ends at once: the line says why, no
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
     assert.equal(asks, 2, "the press sealed once");
     assert.match(container.textContent ?? "", /could not be confirmed/);
-    assert.equal(button.disabled, false, "the next press is the retry");
+    assert.equal(isOff(button), false, "the next press is the retry");
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5_600)); });
     assert.equal(asks, 2, "a failed seal is never asked again on its own");
     answers.push({ status: "ok", body: refused, httpStatus: 200 });
@@ -501,7 +503,7 @@ test("a press whose seal fails or is refused ends at once: the line says why, no
     assert.doesNotMatch(container.textContent ?? "", /could not be confirmed/, "the next press clears the failed line");
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1_000)); });
     assert.equal(asks, 3, "a refused seal is never asked again on its own");
-    assert.equal(button.disabled, false, "the estimate stands (it is never read again here): the next press asks again");
+    assert.equal(isOff(button), false, "the estimate stands (it is never read again here): the next press asks again");
     answers.push({ status: "ok", body: { ...quote, quote_id: "sealed-retry" }, httpStatus: 200 });
     await act(async () => button.click());
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
@@ -514,7 +516,8 @@ test("a press whose seal fails or is refused ends at once: the line says why, no
   }
 });
 
-test("selecting a different coin restores focus to the same picker trigger on both sides", async (t) => {
+/** A page a sheet can open over, for a trader on the keyboard. */
+function keyboardPage(t: import("node:test").TestContext) {
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.appendChild(container);
@@ -527,6 +530,11 @@ test("selecting a different coin restores focus to the same picker trigger on bo
     container.remove();
     delete dom.document.documentElement.dataset.blastInput;
   });
+  return { container, root, client };
+}
+
+test("selecting a different coin restores focus to the same picker trigger on both sides", async (t) => {
+  const { root, client } = keyboardPage(t);
   await act(async () => root.render(withQueryClient(client,
     <SocialViewerProvider signedIn callsign="pilot">
       <CoinSheet first={{ kind: "trade", key: "usdc", out: "sui" }} session={1} open
@@ -548,6 +556,98 @@ test("selecting a different coin restores focus to the same picker trigger on bo
   }
 });
 
+
+test("a press on a reason goes where it is solved, comes back to that control, and never trades", async t => {
+  const { root, client } = keyboardPage(t);
+  const trade = t.mock.fn(async () => ({ status: "traded" as const }));
+  const signIn = t.mock.fn();
+  const answer = Promise.withResolvers<void>();
+  await act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn callsign="pilot">
+      <CoinSheet first={{ kind: "trade", key: "usdc", out: "sui" }} session={1} open
+        wallet={{ status: "ready", address: "0x1", fee: "sponsored", coins: FIXTURE_COINS }}
+        trading={{ signedIn: true, onSignIn: signIn, listCoins: async () => [], trade,
+          requestQuote: async (request) => {
+            await answer.promise;
+            const quote = fixtureQuote(request, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
+            return { status: "ok", httpStatus: 200, body: { ...quote, quote_id: null, amount_out: null, min_out: null, unavailable_reason: "no_pool" } };
+          } }}
+        onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false} />
+    </SocialViewerProvider>,
+  )));
+  const action = () => dom.document.querySelector<HTMLButtonElement>("[data-trade]")!;
+  const press = () => act(async () => { action().focus(); action().click(); });
+  const input = () => dom.document.querySelector<HTMLInputElement>("[data-coin-focus]")!;
+
+  assert.equal(action().textContent, "Enter an amount");
+  await press();
+  assert.equal(dom.document.activeElement, input());
+
+  await act(async () => { setInputValue(input(), "5"); input().dispatchEvent(testEvent("input")); });
+  await waitFor(() => action().nextElementSibling!.textContent === "Finding the best price", "the wait to be read out");
+  assert.equal(action().textContent, "Swap", "the verb stays while the price is read");
+  await press();
+  assert.equal(dom.document.activeElement, action(), "nothing to solve yet");
+
+  await act(async () => { answer.resolve(); await settleQueries(client); });
+  await waitFor(() => action().textContent === "No market yet. Pick another coin", "the reason");
+  await press();
+  const search = dom.document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  await act(async () => { setInputValue(search, "LUMN"); search.dispatchEvent(testEvent("input")); });
+  await act(async () => search.dispatchEvent(testEvent("keydown", { key: "ArrowDown" })));
+  await act(async () => search.dispatchEvent(testEvent("keydown", { key: "Enter" })));
+  assert.equal(dom.document.activeElement, dom.document.querySelector('[data-coin-pick="out"]'), "the focus returns to the coin that was picked");
+  assert.deepEqual([trade.mock.callCount(), signIn.mock.callCount()], [0, 0]);
+});
+
+test("a balance that did not load stands on the button, and the press reads only it again", async t => {
+  const { container, root, client } = keyboardPage(t);
+  const address = "0x" + "c".repeat(64);
+  const inCoin = FIXTURE_COINS[1]!;
+  let up = false;
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const coin = new URL(String(input), "https://blast.test").searchParams.get("balance_coin")!;
+    asked.push(coin);
+    if (!up && coin === inCoin.coinType) return Response.json({}, { status: 500 });
+    return Response.json({ address, coin_type: coin, atoms: "42000000000", as_of_ms: Date.now() });
+  });
+  const trade = t.mock.fn(async () => ({ status: "traded" as const }));
+  const requestQuote = t.mock.fn(async () => ({ status: "error" as const }));
+  await act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn callsign={null} getAccessToken={async () => "fixture"}>
+      <SwapForm active persistent inCoin={inCoin} outCoin={FIXTURE_COINS[2]!} field={typedAmount("", inCoin.decimals)}
+        onField={() => {}} detail={false} onDetail={() => {}} onFlip={() => {}} onPick={() => {}}
+        trading={{ signedIn: true, walletAddress: address, onSignIn() {}, listCoins: async () => [], requestQuote, trade }}
+        walletFee="sponsored" hidden={false} />
+    </SocialViewerProvider>,
+  )));
+  const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
+  await waitFor(() => button.textContent === "Balance didn’t load. Try again", "the failed read on the button");
+  up = true;
+  asked.length = 0;
+  await act(async () => button.click());
+  await waitFor(() => button.textContent === "Enter an amount", "the balance read again");
+  assert.deepEqual([...new Set(asked)], [inCoin.coinType], "only the failed balance is asked for");
+  assert.deepEqual([trade.mock.callCount(), requestQuote.mock.callCount()], [0, 0]);
+});
+
+test("when another of the trader's wallets covers the amount, the button says so and opens the switch", async t => {
+  const { container, root, client } = keyboardPage(t);
+  const switchAccount = t.mock.fn(async () => true);
+  await act(async () => root.render(withQueryClient(client,
+    <WalletFundingSwitch reason="Not enough USDC" surface="test" fallback={null} qualifies={({ atoms }) => atoms >= 5n}
+      funding={{ funds: { address: "0x" + "b".repeat(64), atoms: 5n }, name: "savings.sui", switchAccount }}
+      draft={{ screen: { kind: "trade", key: "usdc", out: "sui" }, coins: [], amount: "5" }} />,
+  )));
+  const button = container.querySelector("button")!;
+  assert.equal(button.textContent, "Not enough USDC. Switch account");
+  assert.deepEqual([button.getAttribute("aria-haspopup"), button.getAttribute("aria-expanded")], ["dialog", "false"]);
+  await act(async () => button.click());
+  assert.equal(button.getAttribute("aria-expanded"), "true");
+  assert.match(dom.document.querySelector('[role="dialog"]')!.textContent!, /Switch to savings\.sui\?/);
+  assert.equal(switchAccount.mock.callCount(), 0, "opening the switch changes no wallet");
+});
 
 test("a resumed inline ticket retains its edited amount across wallet loading without replaying the draft", async t => {
   const container = dom.document.createElement("div");
@@ -616,10 +716,10 @@ for (const [outcome, found] of [["pending", "reopening"], ["unknown", "reopening
       assert.equal(button.getAttribute("aria-disabled"), "true");
       assert.equal(button.textContent, "Successful");
     } else {
-      assert.equal(button.disabled, true);
+      assert.equal(isOff(button), true);
       assert.equal(button.textContent, "Swapping…");
       assert.equal(container.querySelector('[id$="-cost"]')!.textContent, "Waiting for your wallet. Check it before you trade again.");
-      assert.doesNotMatch(container.textContent!, /Successful|Swap successful/);
+      assert.doesNotMatch(container.textContent!, /Successful/);
     }
     await act(async () => button.click());
     assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, true);
@@ -684,31 +784,31 @@ test("a remounted form with a retained quote cache requires a new answer on retu
     await render(true);
     await debounce();
     assert.equal(reads, 1);
-    assert.equal(submit().disabled, false);
+    assert.equal(isOff(submit()), false);
     await render(false);
     await render(true);
     await debounce();
     assert.equal(reads, 2, "the first return gets a new dry run");
-    assert.equal(submit().disabled, false);
+    assert.equal(isOff(submit()), false);
 
     await act(async () => root.unmount());
     root = createRoot(container);
     await render(true);
     await debounce();
     assert.equal(reads, 2, "an ordinary same-request remount can reuse its fresh quote");
-    assert.equal(submit().disabled, false);
+    assert.equal(isOff(submit()), false);
     await render(false);
     holdAnswer = true;
     await render(true);
-    assert.equal(submit().disabled, true, "return cannot submit the previous mount's quote during debounce");
+    assert.equal(isOff(submit()), true, "return cannot submit the previous mount's quote during debounce");
     await debounce();
     assert.equal(reads, 3, "return starts a distinct quote read despite the retained five-minute cache");
-    assert.equal(submit().disabled, true, "fresh wallet facts cannot enable trade while its new quote is withheld");
+    assert.equal(isOff(submit()), true, "fresh wallet facts cannot enable trade while its new quote is withheld");
     assert.equal(container.querySelector<HTMLInputElement>("input")!.value, "100", "return retains the user's amount");
     assert.ok(answer, "a new quote answer is pending");
     await act(async () => answer!());
     await flush();
-    assert.equal(submit().disabled, false, "eligibility returns only after the new dry run settles");
+    assert.equal(isOff(submit()), false, "eligibility returns only after the new dry run settles");
   } finally {
     const readsBeforeUnmount = reads;
     await act(async () => root.unmount());
@@ -763,7 +863,7 @@ for (const side of ["buy", "sell"] as const) {
       for (const amount of ["1", "12"]) {
         await render(amount);
         assert.equal(action.getAttribute("aria-busy"), "true");
-        assert.equal(action.disabled, true);
+        assert.equal(isOff(action), true);
         assert.equal(minimum.textContent, empty);
         await act(async () => { await new Promise(resolve => setTimeout(resolve, 350)); });
         assert.equal(container.querySelector("[data-trade]"), action);

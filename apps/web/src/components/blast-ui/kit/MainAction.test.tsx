@@ -259,6 +259,8 @@ test("waiting keeps the verb; working and done say so; none of them trades", asy
   await view.draw({ waiting: true });
   assert.deepEqual([view.button().textContent, view.button().getAttribute("aria-busy")], ["Buy PIP", "true"]);
   await view.press();
+  await view.draw({ waiting: "Getting a price" });
+  assert.deepEqual([view.button().textContent, view.said()], ["Buy PIP", "Getting a price"], "what it waits for is only read out");
   await view.draw({ working: "Buying PIP…", block: { reason: "Not enough SUI" } });
   assert.deepEqual([view.button().textContent, view.said()], ["Buying PIP…", "Buying PIP…"], "a trade under way outranks a stale reason");
   assert.equal(view.button().getAttribute("aria-busy"), "true");
