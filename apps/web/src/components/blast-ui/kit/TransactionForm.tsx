@@ -24,6 +24,8 @@ export type FormFact = Readonly<{
   tone?: "warn" | "down";
   /** The sum the button asks for. */
   total?: true;
+  /** A wallet address in full, on its own lines under its name. Nothing else is long enough to need it. */
+  wide?: true;
 }>;
 
 type DataProps = Readonly<Record<`data-${string}`, string | boolean | undefined>>;
@@ -105,10 +107,13 @@ function Message({ id, error, notice }: Readonly<{ id: string; error: string | n
 /** An error's code and reference take their own quiet line. */
 const saidWords = (said: ReactNode) => (typeof said === "string" ? <DiagnosticText message={said} /> : said);
 
-/** Facts as rows, alone, for a receipt or a review. */
+/**
+ * Facts as rows, alone, for a receipt or a review. A row is one line: a name of one to three words and one
+ * figure. What does not fit is worded shorter, or is two rows (Jose, 2026-12-23).
+ */
 export function FactRows({ rows, waiting = false, ...props }: Readonly<{ "aria-label"?: string; id?: string; rows: readonly FormFact[]; waiting?: boolean }>) {
   return <dl {...props} className={styles.facts}>
-    {rows.map(({ label, value, tone, total }) => <div data-total={total} key={label}>
+    {rows.map(({ label, value, tone, total, wide }) => <div data-total={total} data-wide={wide} key={label}>
       <dt>{label}</dt>
       <FactValue tone={tone} value={value} waiting={waiting} />
     </div>)}

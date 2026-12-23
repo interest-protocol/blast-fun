@@ -157,11 +157,11 @@ test("a limit's market cap and percent write each other, and a percent follows t
   assert.deepEqual([field("target").value, field(PERCENT).value], ["1,200,000", "25"]);
   await type("target", "800000");
   assert.equal(field(PERCENT).value, "50");
-  assert.equal(row("When market cap"), "Drops to $800K");
+  assert.equal(row("Buy at $800K"), coin.symbol);
   await type(PERCENT, "12.5");
   assert.equal(field("target").value, "1,400,000");
   await type("target", "1599900");
-  assert.equal(row("When market cap"), "Drops to $1,599,900", "never the $1.6M it is at now");
+  assert.equal(row("Buy at $1,599,900"), coin.symbol, "never the $1.6M it is at now");
   await type(PERCENT, "10");
   assert.equal(field("target").value, "1,440,000");
   await act(async () => marketAt(2_000_000));
@@ -186,7 +186,7 @@ test("a quick pick is marked only when the target is exactly there, on that side
   assert.deepEqual(marked("Target market cap"), ["+100%"]);
   await press('[role="switch"][id$="-order-stop-on"]');
   assert.deepEqual(marked(STOP), ["−30%"]);
-  assert.deepEqual([row("If market cap rises to $3.2M"), row("If it drops to $1.12M")], [`Tries to sell for ${usd.symbol}`, `Tries to sell for ${usd.symbol}`], "two ways out of one sale");
+  assert.deepEqual([row("Sell at $3.2M"), row("Stop at $1.12M")], [usd.symbol, usd.symbol], "two ways out of one sale");
   await type("stop", "2080000");
   assert.deepEqual(marked(STOP), [], "30% above now is not −30%");
   await type("stop", "1120001");
@@ -197,20 +197,20 @@ test("a quick pick is marked only when the target is exactly there, on that side
 
 test("a DCA says what it will do in its own figures", async (t) => {
   const { type, press, row } = await openTicket(t, { tab: "DCA", side: "buy" });
-  const each = () => row(`Each buy of ${coin.symbol}`)?.replace("\u00a0", " ");
-  assert.deepEqual([each(), row("How often"), row("First buy"), row("Last buy")], [`Spends ${usd.symbol}`, "Every hour", "Now", "In 4 hours"]);
+  const each = () => row("Each buy")?.replace("\u00a0", " ");
+  assert.deepEqual([each(), row("How often"), row("First buy"), row("Last buy")], [usd.symbol, "Every hour", "Now", "In 4 hours"]);
   await type("amount", "10");
   await type("count", "3");
-  assert.equal(each(), `Spends about 3.33 ${usd.symbol}`, "a rounded figure says so");
+  assert.equal(each(), `≈ 3.33 ${usd.symbol}`, "a rounded figure says so");
   await type("count", "5");
   await type("every", "2");
-  assert.deepEqual([each(), row("How often"), row("Last buy")], [`Spends 2 ${usd.symbol}`, "Every 2 hours", "In 8 hours"]);
+  assert.deepEqual([each(), row("How often"), row("Last buy")], [`2 ${usd.symbol}`, "Every 2 hours", "In 8 hours"]);
   await press('[role="switch"][id$="-order-limit-on"]');
-  assert.deepEqual([row("Number of buys"), row("Only while market cap"), row("Last buy")], ["Up to 5", "Is below $3.2M", null], "a limit makes the buys a most and names no last one");
+  assert.deepEqual([row("Number of buys"), row("Only below"), row("Last buy")], ["Up to 5", "$3.2M market cap", null], "a limit makes the buys a most and names no last one");
   assert.deepEqual([row("Starts"), row("First buy")], ["Now", null], "the limit may skip the first one too");
   // Astra, 2026-12-23: $1,950,001 read as "only below $2M".
   await type("limit", "1950001");
-  assert.equal(row("Only while market cap"), "Is below about $1.95M", "a rounded figure says so, in dollars too");
+  assert.equal(row("Only below"), "≈ $1.95M market cap", "a rounded figure says so, in dollars too");
 });
 
 test("a length of time is never read as another one", async (t) => {
@@ -663,7 +663,7 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string 
   const view = await openTicket(t, { tab, side: "buy", signers, toasts, tones, host: "rail", quote: 0n });
   await view.settle();
   await view.type("amount", "10");
-  assert.match(view.ticket.textContent!, new RegExp(`Step 1: swap.*SUI.*${usd.symbol}.*Step 2: order`), "both steps are named before the press");
+  assert.match(view.ticket.textContent!, new RegExp(`Swap first.*SUI.*${usd.symbol}`), "the swap is named before the press");
   await press(view);
   await view.settle();
   const switchTo = async (next: Funds) => {
@@ -755,7 +755,7 @@ test("a refused swap is never held against another wallet that pays the same amo
   });
   assert.match(alert, /too little for this order/);
   await switchTo(inSui(OTHER));
-  assert.match(view.ticket.textContent!, /Step 1: swap/, "it still pays in SUI");
+  assert.match(view.ticket.textContent!, /Swap first/, "it still pays in SUI");
   assert.deepEqual([view.field("amount").value, view.text("[data-trade]"), view.text('[role="alert"]')], ["10", "Place limit buy", null]);
 });
 

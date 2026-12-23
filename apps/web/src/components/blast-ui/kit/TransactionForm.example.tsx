@@ -1,4 +1,5 @@
 import type { KitExample } from "./catalog/example.ts";
+import { FactRows, FormSetting } from "./TransactionForm.tsx";
 import { TransactionFormExample, TransactionFormPlay } from "./TransactionForm.example.client.tsx";
 
 const examples: KitExample[] = [
@@ -17,6 +18,8 @@ const examples: KitExample[] = [
   { id: "form-presale", title: "Presale", frame: "both", height: 480, render: () => <TransactionFormExample story="presale" /> },
   { id: "form-boost", title: "Boost", frame: "both", height: 480, render: () => <TransactionFormExample story="boost" /> },
   { id: "form-launch", title: "Launch payment", frame: "both", height: 420, render: () => <TransactionFormExample story="launch" /> },
+  { id: "form-rows", title: "The rows alone, in a receipt", frame: "both", render: () => <FactRows rows={[{ label: "Sold", value: "971,400 JOEY" }, { label: "Price impact", value: "14.2%", tone: "down" }, { label: "Sent to", value: `0x${"5c3e9e1a".repeat(8)}`, wide: true }]} /> },
+  { id: "form-setting", title: "One setting", frame: "both", render: () => <FormSetting label="Max slippage">1%</FormSetting> },
 ];
 
 export default examples;

@@ -113,18 +113,13 @@ const sui = (amount: string) => <CoinAmount named amount={amount} symbol="SUI" c
 
 function limitFacts({ target, stop, expiry }: LimitTicket, sell: boolean, amount: number): FormFact[] {
   const gets = (cap: string) => {
-    if (sell) return amount ? sui(`about ${short(amount / JOEY_PER_SUI * read(cap) / CAP)}`) : "SUI";
-    return amount ? <CoinAmount named amount={`about ${short(amount * JOEY_PER_SUI * CAP / read(cap))}`} symbol="JOEY" /> : "JOEY";
+    if (sell) return amount ? sui(`≈ ${short(amount / JOEY_PER_SUI * read(cap) / CAP)}`) : "SUI";
+    return amount ? <CoinAmount named amount={`≈ ${short(amount * JOEY_PER_SUI * CAP / read(cap))}`} symbol="JOEY" /> : "JOEY";
   };
   const end = { label: "If not filled", value: `Expires in ${spanOf(expiry, 1)}` };
-  if (stop?.on) return [
-    { label: `If market cap rises to about ${capText(target.cap)}`, value: <>Tries to sell for {gets(target.cap)}</> },
-    { label: `If it drops to about ${capText(stop.cap)}`, value: <>Tries to sell for {gets(stop.cap)}</> },
-    end,
-  ];
   return [
-    { label: sell ? "Tries to sell for" : "Tries to buy", value: gets(target.cap) },
-    { label: "When market cap", value: `${sell ? "Rises" : "Drops"} to about ${capText(target.cap)}` },
+    { label: `${sell ? "Sell" : "Buy"} at ≈ ${capText(target.cap)}`, value: gets(target.cap) },
+    ...(stop?.on ? [{ label: `Stop at ≈ ${capText(stop.cap)}`, value: gets(stop.cap) }] : []),
     end,
   ];
 }
@@ -138,19 +133,18 @@ function spanOf({ units, unit, value }: SpanField, times: number): string {
 function dcaFacts({ count, every, limit, recipient }: DcaTicket, sell: boolean, amount: number): FormFact[] {
   const trades = Number(count.value);
   const side = sell ? "sell" : "buy";
-  const each = sell
-    ? (amount ? <CoinAmount named amount={short(amount / trades)} symbol="JOEY" /> : "JOEY")
-    : <>Spends {amount ? sui(rounded(amount / trades)) : "SUI"}</>;
+  const eachSell = amount ? <CoinAmount named amount={short(amount / trades)} symbol="JOEY" /> : "JOEY";
+  const eachBuy = amount ? sui(rounded(amount / trades)) : "SUI";
   return [
-    { label: `Each ${side} of JOEY`, value: each },
+    { label: `Each ${side}`, value: sell ? eachSell : eachBuy },
     { label: "How often", value: `Every ${spanOf(every, 1).replace(/^1 /, "")}` },
     { label: limit.on ? "Starts" : `First ${side}`, value: "Now" },
     ...(limit.on ? [
       { label: `Number of ${side}s`, value: `Up to ${trades}` },
-      { label: "Only while market cap", value: `Is ${sell ? "above" : "below"} about ${capText(limit.cap)}` },
+      { label: sell ? "Only above" : "Only below", value: `≈ ${capText(limit.cap)} market cap` },
     ] : [{ label: `Last ${side}`, value: `In ${spanOf(every, trades - 1)}` }]),
     ...(recipient !== undefined && isWallet(recipient) ? [
-      { label: "All proceeds go to", value: recipient, tone: "warn" as const },
+      { label: "All proceeds go to", value: recipient, tone: "warn" as const, wide: true as const },
       { label: "Once sent", value: "Cannot be reversed", tone: "warn" as const },
     ] : []),
   ];
@@ -186,7 +180,7 @@ export function OrderTicketExample({ story }: Readonly<{ story: Story }>) {
     amount={<Amount label={LABELS[kind]} sell={sells(kind)} balance={balanceOf(story)} value={amount} onChange={setAmount} />}
     limit={isDca ? null : limit}
     dca={isDca ? dca : null}
-    facts={[...(isDca ? dcaFacts(dca, sells(kind), read(amount)) : limitFacts(limit, kind === "sell", read(amount))), ...(story === "limit-swap" ? [{ label: "Step 1: swap", value: "SUI → USDSUI · 0.3% fee" }, { label: "Step 2: order", value: "0.3% fee" }] : [{ label: "Blast fee", value: "0.3%" }]), network(isDca ? "0.28" : "0.08")]}
+    facts={[...(isDca ? dcaFacts(dca, sells(kind), read(amount)) : limitFacts(limit, kind === "sell", read(amount))), ...(story === "limit-swap" ? [{ label: "Swap first", value: "SUI → USDSUI" }, { label: "Swap fee", value: "0.3%" }, { label: "Order fee", value: "0.3%" }] : [{ label: "Blast fee", value: "0.3%" }]), network(isDca ? "0.28" : "0.08")]}
     failure={story === "failure" ? "The order could not be placed. Nothing was sent. Try again." : null}
     action={{
       verb: VERBS[kind],

@@ -39,6 +39,14 @@ test("one press fills in the $5 minimum, and only then is the order there to pla
   assert.equal(button().textContent, "Place limit buy");
 });
 
+/** The narrowest rail is 264px, which holds a name and a figure of 34 letters together. */
+test("a row is one line: no name and figure are too long to stand side by side", async (t) => {
+  for (const story of ["limit-buy", "limit-sell", "limit-swap", "dca", "dca-sell"] as const) {
+    const { container } = await show(t, story);
+    for (const row of container.querySelectorAll("dl > div")) assert.ok(row.textContent!.length <= 34, `${story}: ${row.textContent}`);
+  }
+});
+
 test("a DCA to another wallet leads to its address, and then names it in full among the rows", async (t) => {
   const { container, button, press } = await show(t, "dca-recipient");
   const field = container.querySelector<HTMLInputElement>("#story-order-recipient")!;
@@ -50,6 +58,6 @@ test("a DCA to another wallet leads to its address, and then names it in full am
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, wallet);
     field.dispatchEvent(new window.Event("input", { bubbles: true }));
   });
-  assert.ok([...container.querySelectorAll("dl dd")].some((value) => value.textContent === wallet));
+  assert.equal(container.querySelector("dl > [data-wide] dd")!.textContent, wallet);
   assert.equal(button().textContent, "Start DCA");
 });
