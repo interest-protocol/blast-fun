@@ -169,11 +169,11 @@ export function tradedHigh(bars: readonly Bar[], openTraded: boolean): number {
 }
 
 /**
- * The first bar's rate. No bar comes before it to show that some of its trades missed their dollars, so the `average` of
- * a longer time stands in for one, and is the answer when they did.
+ * The first bar's rate. No bar comes before it, and maybe none after, to show that some of its trades missed their
+ * dollars, so the `average` of a longer time stands in for them, and is the answer when they did.
  */
 export function firstRate(bars: readonly Bar[], average: number): number {
-  return barRates([{ ...bars[0]!, volume: 1, rate: average, trades: 1 }, ...bars])[1]!;
+  return barRates([{ ...bars[0]!, volume: 1, rate: average, trades: 1 }, ...bars], average)[1]!;
 }
 
 /** What the first bar opened at in dollars, at its own time's price. Null when no bar has a dollar price. */

@@ -65,6 +65,11 @@ test("the first price counts at the first trade's own quarter hour, not at its d
   assert.deepEqual(asked, [["venue:0x1", { interval: "15m", from: DAY, to: 2 * DAY, limit: 96 }]]);
   assert.equal(await first([pool("curve", day)], [quarter(80, "2")], { opening: { timestampMs: DAY, price: "1" } }), usd(.002), "a curve's launch price");
   assert.equal(await first([pool("venue", day)], [quarter(80, "2", 2), quarter(81, "4")]), usd(3 * .004), "a quarter that missed some dollars");
+  assert.equal(await first([pool("venue", day)], [quarter(80, "2", 2)]), usd(3 * .004), "the same, with no quarter after it");
+  const flat = { pools: [pool("venue", [candle(1, "3", "4")])] as unknown as Pools };
+  const opened = await atFirstTrade(lifetimeHigh(flat, 4 * DAY), flat.pools, async () => ({ source: "venue", interval: "15m", candles: [quarter(80, "5")] }) as never);
+  assert.equal(opened?.usd, opened?.firstUsd, "the high is never under the first price");
+  assert.equal(opened?.firstUsd?.toPrecision(6), usd(3 * .005));
   assert.equal(await first([pool("venue", day)], new Error("down")), usd(3 * .004), "the day's average stands in");
   assert.equal(await first([pool("venue", day)], []), usd(3 * .004));
   asked.length = 0;

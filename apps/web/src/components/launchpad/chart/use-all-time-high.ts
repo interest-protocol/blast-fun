@@ -84,7 +84,8 @@ export async function atFirstTrade(lifetime: Lifetime | null, pools: ChartSnapsh
   const page = await read(oldest[0], { interval: "15m", from: day.timestamp, to: day.timestamp + DAY_MS, limit: QUARTER_HOURS_PER_DAY }).catch(() => null);
   if (!page?.candles.length) return lifetime;
   const average = dollarOpen(days)! / day.open;
-  return { ...lifetime, firstUsd: lifetime.firstUsd / average * firstRate(readAtoms([{ source: page.source, page }]), average) };
+  const firstUsd = lifetime.firstUsd / average * firstRate(readAtoms([{ source: page.source, page }]), average);
+  return { ...lifetime, firstUsd, usd: Math.max(lifetime.usd ?? 0, firstUsd) };
 }
 
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
