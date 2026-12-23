@@ -217,5 +217,5 @@ export function ContinueSetup() {
 export function SignInLink() {
   const gate = useSignInGate();
   if (gate.signedIn || gate.sessionPending) return null;
-  return <KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="xs" variant="primary">Sign in</KitButtonLink>;
+  return <KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} variant="primary">Sign in</KitButtonLink>;
 }
