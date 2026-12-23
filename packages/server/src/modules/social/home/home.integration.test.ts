@@ -3483,13 +3483,13 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
         trade(coinsByPercent.get(99)!, now - 3 * HOUR, 48_000),
       ],
     });
-    // Trading minutes from nine days back: D95's four (one without a price), D90's 25, and one each for D99, whose day
+    // Trading minutes from nine days back: D95's four (one without a price), D90's 25 and 24 more without a price, and one each for D99, whose day
     // holds no price, and T45, whose day holds two.
     const pastFrom = Math.floor((now - 9 * DAY) / MINUTE) * MINUTE;
     await admin.query(`INSERT INTO blast_infra_fixture.candles_1m (pool_key, bucket_start, close) VALUES
       ($1, $4::bigint, 0.00002), ($1, $4::bigint + 60000, 0), ($1, $4::bigint + 7200000, 0.00003), ($1, $4::bigint + 86400000, 0.00004),
       ($2, $4::bigint, 0.00002), ($3, $4::bigint, 0.00002)`, [`blast_curve:${hex("e950")}`, `blast_curve:${hex("e990")}`, `blast_curve:${hex("e450")}`, pastFrom]);
-    await admin.query("INSERT INTO blast_infra_fixture.candles_1m (pool_key, bucket_start, close) SELECT $1, $2::bigint + n * 60000, 1 FROM generate_series(0, 24) n",
+    await admin.query("INSERT INTO blast_infra_fixture.candles_1m (pool_key, bucket_start, close) SELECT $1, $2::bigint + n * 60000, CASE WHEN n < 25 THEN 1 ELSE 0 END FROM generate_series(0, 48) n",
       [`blast_curve:${hex("e900")}`, pastFrom]);
     // On the half hours the day line keeps.
     const bucket = (ago: number) => Math.floor((now - ago) / (30 * MINUTE)) * 30 * MINUTE;
@@ -3537,7 +3537,7 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     assert.equal(page.columns.new[0]?.last_trade_ms, now - 10 * MINUTE);
     // Where the day has no line to draw, the row brings its last trading minutes, in its quote coin.
     assert.deepEqual(row("D95").past_line, { from_ms: pastFrom, to_ms: pastFrom + DAY, closes_bps: [5_000, 7_500, 10_000] });
-    assert.deepEqual(row("D90").past_line, { from_ms: pastFrom + MINUTE, to_ms: pastFrom + 24 * MINUTE, closes_bps: Array(24).fill(10_000) }, "the newest 24 minutes");
+    assert.deepEqual(row("D90").past_line, { from_ms: pastFrom + MINUTE, to_ms: pastFrom + 48 * MINUTE, closes_bps: Array(24).fill(10_000) }, "the newest 24 minutes with a price, dated by the newest of all");
     assert.deepEqual(row("D99").past_line, { from_ms: pastFrom, to_ms: pastFrom, closes_bps: [10_000] }, "it traded today, but its day holds no price");
     assert.deepEqual([row("T45").spark.length, row("T45").past_line], [2, undefined], "it traded today and its day has a line");
     assert.equal(row("D85").past_line, undefined, "nobody ever traded it");

@@ -7,13 +7,20 @@ import { HOME_PAST_POINTS } from "@blast/core/modules/social/contracts/home-sche
 /** An hour short of the day, so a board already in a browser holds the line when its coin turns quiet. */
 const QUIET_SOON_MS = 23 * 60 * 60 * 1000;
 
-/** One backward walk of the candles' `(pool_key, bucket_start)` key per pool, so a pool's age costs nothing. A minute can close at zero: it dates a trade, and draws nothing. */
+/**
+ * Each pool's newest minutes with a price, and its newest minute: one can close at zero, which dates a trade and draws
+ * nothing. Both walk the candles' `(pool_key, bucket_start)` key backward, so a pool's age costs nothing.
+ */
 const PAST_LINES_SQL = `SELECT k.pool_key, c.bucket_start::text AS at_ms, c.close::text AS close
   FROM unnest((SELECT $1::text[])) AS k(pool_key)
   CROSS JOIN LATERAL (
-    SELECT m.bucket_start, m.close FROM chain_read_v1.price_at_candles_1m m
-    WHERE m.pool_key = k.pool_key
-    ORDER BY m.bucket_start DESC LIMIT ${HOME_PAST_POINTS}
+    (SELECT m.bucket_start, m.close FROM chain_read_v1.price_at_candles_1m m
+      WHERE m.pool_key = k.pool_key AND m.close > 0
+      ORDER BY m.bucket_start DESC LIMIT ${HOME_PAST_POINTS})
+    UNION
+    (SELECT m.bucket_start, m.close FROM chain_read_v1.price_at_candles_1m m
+      WHERE m.pool_key = k.pool_key
+      ORDER BY m.bucket_start DESC LIMIT 1)
   ) c
   ORDER BY k.pool_key, c.bucket_start`;
 assertChainReadThroughViews(PAST_LINES_SQL);

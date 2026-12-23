@@ -13,7 +13,7 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import { isExactPoolCoin, poolDetails } from "@blast/server/config/exact-pool.ts";
-import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { blastV1Coin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { identitySql, namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -1061,14 +1061,12 @@ export function livePoolKey(facts: Readonly<{ curve_lifecycle?: string | null; l
   return key !== null && POOL_KEY.test(key) ? key : null;
 }
 
-/** Every pool the coin trades or traded in, the live one first: once migrated, its curve too, and a tracked coin's second pool. All share one quote coin. */
+/** Every pool the coin trades or traded in, the live one first: once migrated, its curve too, and every pool a tracked coin trades in. All share one quote coin. */
 export function tradedPoolKeys(facts: Parameters<typeof livePoolKey>[0] & Pick<FactsRow, "coin_type">): string[] {
   const live = livePoolKey(facts);
   if (live === null) return [];
   const curve = facts.launch_id !== null && facts.curve_lifecycle === "migrated" ? [`blast_curve:${facts.launch_id}`] : [];
-  const tracked = poolDetails.find(({ coinType }) => coinType === facts.coin_type);
-  const tape = tracked && "additionalTapePool" in tracked && tracked.additionalTapePool ? [tracked.additionalTapePool] : [];
-  return [...new Set([live, ...curve, ...tape])];
+  return [...new Set([live, ...curve, ...indexedPoolCoin(facts.coin_type)?.poolKeys ?? []])];
 }
 
 /** Each trading coin's last trades, for a read that asks. Optional: without them a quiet coin keeps its day line. */
