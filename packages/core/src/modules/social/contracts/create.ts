@@ -48,11 +48,13 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  *   but never recorded are `409 draft_published` with its `presale_id` (null
  *   until it is indexed), so a second browser records that one instead of
  *   paying for another.
- *   `presale_fee` is the fee the creator agreed to (`PRESALE_FEE_MIST`), sent
- *   with every step: the presale's own transaction then pays it, so a sale
- *   that is not created costs nothing. `409 insufficient_balance` when the
- *   wallet holds less, before the coin is published. Only Blast's page asks
- *   for it: the contract has no such fee, and a request without it pays none.
+ *   `presale_fee` is the fee in MIST the creator agreed to, sent with every
+ *   step: the presale's own transaction then pays it, so a sale that is not
+ *   created costs nothing. The admin website sets it: `409 price_changed` with
+ *   the current `presale_fee` when the page showed another, except for a coin
+ *   published at that fee. `409 insufficient_balance` when the wallet holds
+ *   less, before the coin is published. Only Blast's page asks for it: the
+ *   contract has no such fee, and a request without it pays none.
  *
  * Every figure in a draft is a JSON number with a bound that keeps the
  * on-chain conversion exact: dollars have at most two decimals and are at
@@ -101,8 +103,10 @@ export const CREATE_DRAFT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 
 export const CREATE_DRAFT_PAGE_DEFAULT_LIMIT = 20;
 export const CREATE_DRAFT_PAGE_MAX_LIMIT = 50;
-/** What Blast's Create page charges for a presale (Jose, 2026-12-22: few of them, on purpose): 10 SUI. */
-export const PRESALE_FEE_MIST = 10_000_000_000n;
+/** What Blast's Create page charges for a presale until the admin website sets a price (Jose, 2026-12-22: few of them, on purpose). */
+export const PRESALE_FEE_DEFAULT_SUI = 10;
+/** A page that shows the fee names this on its context read; one that does not would refuse the extra field. */
+export const CREATE_PRESALE_FEE_CAPABILITY = "presale_fee";
 
 /** A save body is at most 64 KiB (64 token and 64 raise recipients and 16 fee recipients fit in about 25 KiB). */
 export const CREATE_DRAFT_BODY_LIMIT_BYTES = 64 * 1_024;

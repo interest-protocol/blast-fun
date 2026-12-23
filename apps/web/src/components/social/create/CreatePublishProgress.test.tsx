@@ -188,6 +188,7 @@ test("an on-chain success with a failed metadata save preserves confirmed steps 
 test("a refused publish on the paused sheet says what failed; only the note says progress is saved", () => {
   const paused = scene("1 of 4 · Publish coin", {
     publish: { available: false, reasons: ["quote_unavailable"] },
+    presaleFeeMist: 10_000_000_000n,
     publishError: "No allowed raise coin is available right now. Code: publish_unavailable.",
   });
   const text = paused.textContent!;

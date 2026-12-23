@@ -13,8 +13,8 @@ import { CREATE_PUBLISH_BLOCKERS, savedPublishPackageSchema, type CreatePublishS
 import { readSponsoredBytes } from "#web/lib/sui-signing.ts";
 import { cannotRun, findPublishedCurrency, findTransaction, readPublishProgress, savedTransactionFields, sendPublishTransaction, type ConfirmedTransaction, type PublishSigner, type TransactionResult } from "#web/components/social/publish-transaction.ts";
 import { recordPublished, requestPublish, type CreateApiOptions } from "./create-client.ts";
-import { PRESALE_FEE_TEXT, publishOffLine } from "./create-review-model.ts";
-import { isEmptyPublishCheckpoint, publishStorageKey } from "./create-publish-storage.ts";
+import { presaleFeeText, publishOffLine } from "./create-review-model.ts";
+import { isEmptyPublishCheckpoint, publishStorageKey, savedPresaleFeeSchema } from "./create-publish-storage.ts";
 
 type PublishStep = CreatePublishStep["kind"];
 type PublishStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -25,6 +25,8 @@ const savedTransactionSchema = z.strictObject({
 });
 const checkpointSchema = z.strictObject({
   version: z.number().int().positive(),
+  /** The fee in MIST the creator agreed to when this publish began. */
+  presale_fee: savedPresaleFeeSchema.optional(),
   transactions: z.strictObject({
     publish_coin: savedTransactionSchema.optional(),
     register_currency: savedTransactionSchema.optional(),
@@ -34,7 +36,7 @@ const checkpointSchema = z.strictObject({
   replaced: z.partialRecord(z.enum(["publish_coin", "register_currency", "create_presale"]), z.array(savedTransactionSchema)).optional(),
 });
 type SavedTransaction = z.infer<typeof savedTransactionSchema>;
-type PublishCheckpoint = z.infer<typeof checkpointSchema>;
+type PublishCheckpoint = z.infer<typeof checkpointSchema> & { presale_fee: string };
 type PublishedCoin = ReturnType<typeof readPresaleCoinPublication>;
 
 type PublishInput = Readonly<{
@@ -44,6 +46,10 @@ type PublishInput = Readonly<{
   draftId: string;
   version: number;
   creator: string;
+  /** The fee in MIST the page shows. A publish that already began keeps its own. */
+  presaleFee: bigint;
+  /** The price changed: the page shows this one before the creator goes on. */
+  onPresaleFee(mist: bigint): void;
   fee: PublishSigner["fee"];
   sign: PublishSigner["sign"];
   progress(message: string): void;
@@ -196,7 +202,7 @@ async function signAndSubmit(
   saved: SavedTransaction | undefined,
   coin: Readonly<Record<string, unknown>> | undefined,
 ): Promise<TransactionResult> {
-  const prepared = saved ?? (await prepareTransaction(input, step, coin));
+  const prepared = saved ?? (await prepareTransaction(input, checkpoint, step, coin));
   await verifySigningDeployment(input.client, prepared);
   input.api.signal?.throwIfAborted();
 
@@ -233,6 +239,7 @@ async function verifySigningDeployment(client: ClientWithCoreApi, transaction: S
 
 async function prepareTransaction(
   input: PublishInput,
+  checkpoint: PublishCheckpoint,
   step: PublishStep,
   coin: Readonly<Record<string, unknown>> | undefined,
 ): Promise<SavedTransaction> {
@@ -241,6 +248,7 @@ async function prepareTransaction(
     input.draftId,
     input.version,
     input.creator,
+    checkpoint.presale_fee,
     step,
     coin,
     input.fee,
@@ -252,7 +260,8 @@ async function prepareTransaction(
     })
     .with({ status: "refused" }, ({ code, error, requestId }) => {
       if (code === "draft_published" && typeof error.presale_id === "string") throw new PresaleExists(error.presale_id);
-      throw new PublicError(publishRefusal(code, error), { code, requestId, reason: error.reason });
+      if (code === "price_changed") takeNewPrice(input, checkpoint, error.presale_fee);
+      throw new PublicError(publishRefusal(code, error, checkpoint.presale_fee), { code, requestId, reason: error.reason });
     })
     .with({ status: "error" }, ({ requestId, code, httpStatus }) => {
       throw new PublicError("The publish plan couldn’t load.", { code: code ?? "invalid_response", httpStatus, requestId });
@@ -281,8 +290,16 @@ async function prepareTransaction(
   return { bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes), reservationId: planned.sponsorship.reservation_id, presale_package: planned.presale_package };
 }
 
+/** Going on after this agrees to the new price, which the page and the refusal both name. */
+function takeNewPrice(input: PublishInput, checkpoint: PublishCheckpoint, current: unknown): void {
+  const price = savedPresaleFeeSchema.parse(current);
+  checkpoint.presale_fee = price;
+  savePublishProgress(input, checkpoint);
+  input.onPresaleFee(BigInt(price));
+}
+
 /** The sentence for a publish the server refused: the contract's own reason first. */
-function publishRefusal(code: string, error: Readonly<Record<string, unknown>>): string {
+function publishRefusal(code: string, error: Readonly<Record<string, unknown>>, presaleFee: string): string {
   const contract = presaleAbortMessage(error.contract_error) ?? presaleAbortMessage(error.move_abort);
   if (contract) return contract;
   if (error.reason === "minimum_raise") {
@@ -294,7 +311,9 @@ function publishRefusal(code: string, error: Readonly<Record<string, unknown>>):
     case "publish_unavailable":
       return publishOffLine(CREATE_PUBLISH_BLOCKERS.filter((reason) => Array.isArray(error.reasons) && error.reasons.includes(reason)), false);
     case "insufficient_balance":
-      return `Your wallet needs ${PRESALE_FEE_TEXT} for the presale fee. Add SUI, then retry.`;
+      return `Your wallet needs ${presaleFeeText(BigInt(presaleFee))} for the presale fee. Add SUI, then retry.`;
+    case "price_changed":
+      return `The presale fee is now ${presaleFeeText(BigInt(presaleFee))}. Resume to agree to it.`;
     case "draft_published":
       // Created, but not in our index yet: the next try finds it and records it.
       if (error.presale_id === null) return "This draft’s presale is already on-chain. Retry in a minute to finish it.";
@@ -343,18 +362,20 @@ function stepLabel(step: PublishStep): string {
 function loadPublishProgress(input: PublishInput): PublishCheckpoint {
   const key = publishStorageKey(input.draftId, input.creator);
   const raw = input.storage.getItem(key);
+  const fresh: PublishCheckpoint = { version: input.version, presale_fee: input.presaleFee.toString(), transactions: {} };
   if (!raw) {
-    return { version: input.version, transactions: {} };
+    return fresh;
   }
   if (isEmptyPublishCheckpoint(raw)) {
     input.storage.removeItem(key);
-    return { version: input.version, transactions: {} };
+    return fresh;
   }
 
-  return readPublishProgress(raw, checkpointSchema, input.version, {
+  const saved = readPublishProgress(raw, checkpointSchema, input.version, {
     invalid: "Saved publish progress is invalid. Keep this draft and contact support.",
     changed: "This draft changed after publishing started. Resume the original saved terms.",
   });
+  return { ...saved, presale_fee: saved.presale_fee ?? fresh.presale_fee };
 }
 
 function savePublishProgress(input: PublishInput, checkpoint: PublishCheckpoint): void {

@@ -11,7 +11,7 @@ import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import type { CreateApiOptions } from "./create-client.ts";
 import { review } from "./create-navigation.ts";
 import { createStore, presaleRaiseIssue, type CreateState } from "./create-store.ts";
-import { isEmptyPublishCheckpoint, publishStorageKey } from "./create-publish-storage.ts";
+import { isEmptyPublishCheckpoint, publishStorageKey, savedPresaleFee } from "./create-publish-storage.ts";
 
 type PublishOptions = Readonly<{
   state: CreateState;
@@ -30,9 +30,9 @@ export function useCreatePublish(options: PublishOptions): () => void {
   const { draftId, selfAddress } = options.state;
 
   useEffect(() => {
-    if (hasPublishProgress(draftId, selfAddress)) {
-      createStore.set({ publishLocked: true, reviewOpen: true });
-    }
+    const progress = readProgress(draftId, selfAddress);
+    if (progress === null) return;
+    createStore.set((current) => ({ publishLocked: true, reviewOpen: true, presaleFeeMist: savedPresaleFee(progress) ?? current.presaleFeeMist }));
   }, [draftId, selfAddress]);
 
   return useCallback(() => {
@@ -100,6 +100,10 @@ async function runPublishing(
           draftId: draft.draftId,
           version: draft.version,
           creator: signer.address,
+          presaleFee: draft.presaleFeeMist,
+          onPresaleFee: (presaleFeeMist) => {
+            if (!controller.signal.aborted) createStore.set({ presaleFeeMist });
+          },
           fee: signer.fee,
           sign: signer.sign,
           progress: (publishProgress) => {
@@ -149,17 +153,22 @@ function requireSavedDraft(saving: AbortController | null) {
   ) {
     throw new PublicError("Wait for your draft and images to finish saving, then publish.");
   }
-  return { ...draft, draftId: draft.draftId };
+  if (draft.presaleFeeMist === null) throw new PublicError("The presale fee couldn’t load. Reload the page, then publish.");
+  return { ...draft, draftId: draft.draftId, presaleFeeMist: draft.presaleFeeMist };
 }
 
 function hasPublishProgress(draftId: string | null, creator: string | null): boolean {
+  return readProgress(draftId, creator) !== null;
+}
+
+function readProgress(draftId: string | null, creator: string | null): string | null {
   if (!draftId || !creator) {
-    return false;
+    return null;
   }
   try {
     const raw = window.localStorage.getItem(publishStorageKey(draftId, creator));
-    return !!raw && !isEmptyPublishCheckpoint(raw);
+    return raw && !isEmptyPublishCheckpoint(raw) ? raw : null;
   } catch {
-    return false;
+    return null;
   }
 }

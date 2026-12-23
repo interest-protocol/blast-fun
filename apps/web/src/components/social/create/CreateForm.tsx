@@ -30,7 +30,7 @@ import { paymentAmounts } from "#web/components/blast-ui/blocks/launch/launch-va
 import { OverviewFigures } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
 import { VESTING_UNIT_LABEL } from "@blast/core/web/contracts/vesting.ts";
 import { fieldNumber, NO_VALUE, ppmPct, shortAddress, usd, utc } from "@blast/core/web/format.ts";
-import { CREATE_TAGLINE_MAX, CREATE_DECIMALS, CREATE_LIFT_HOURS, CREATE_LP_DAYS, CREATE_MAX_FEE_RECIPIENTS, CREATE_MAX_RECIPIENTS, CREATE_MAX_WALLETS, CREATE_START_MAX_AHEAD_MS, PRESALE_FEE_MIST, createMaxSupply, type CreateBuyerVesting, type CreateDraft, type CreateFeeRecipient, type CreateIssue, type CreateRecipient } from "@blast/core/web/contracts/create.ts";
+import { CREATE_TAGLINE_MAX, CREATE_DECIMALS, CREATE_LIFT_HOURS, CREATE_LP_DAYS, CREATE_MAX_FEE_RECIPIENTS, CREATE_MAX_RECIPIENTS, CREATE_MAX_WALLETS, CREATE_START_MAX_AHEAD_MS, createMaxSupply, type CreateBuyerVesting, type CreateDraft, type CreateFeeRecipient, type CreateIssue, type CreateRecipient } from "@blast/core/web/contracts/create.ts";
 import { allowlistFitsQuote, draftQuote, draftTerms, emptyFeeRecipient, emptyRecipient, liftSlots, pctText, sumBps, venueTiers } from "@blast/core/modules/social/create/model.ts";
 import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
@@ -436,7 +436,7 @@ function RaiseOverview({ form }: Readonly<{ form: Form }>) {
       figures={[
         ["Entry MCap", terms.price ? draftShort(draft, terms.price * draft.supply) : NO_VALUE],
         ["Launch MCap", terms.price && terms.launch ? <>{draftShort(draft, terms.fdv)} <span className={cx("muted")}>{premiumText(terms.premium)}</span></> : NO_VALUE],
-        ["Presale fee", paymentAmounts(null, false).number(PRESALE_FEE_MIST)],
+        ["Presale fee", paymentAmounts(null, false).number(form.state.presaleFeeMist)],
       ]}
       label="Presale overview"
     />

@@ -72,7 +72,7 @@ function useRaiseQuotePrice({ draft, phase, publish, publishLocked, quotes, rais
  * another tab in between refreshes the saved version while retaining local edits); the logo and
  * the allowlist reviewed before it uploads.
  */
-export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = null, bluefinOptions = { status: "unavailable" } }: Readonly<{ fees: CreateFeePolicy; publish: CreatePublishAvailability; quotes: readonly string[]; suiPrice: CreateQuotePrice | null; cetusTiers?: CreateCetusTiers | null; bluefinOptions?: BluefinCreateOptions }>) {
+export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, suiPrice, cetusTiers = null, bluefinOptions = { status: "unavailable" } }: Readonly<{ fees: CreateFeePolicy; publish: CreatePublishAvailability; presaleFeeMist?: string | null; quotes: readonly string[]; suiPrice: CreateQuotePrice | null; cetusTiers?: CreateCetusTiers | null; bluefinOptions?: BluefinCreateOptions }>) {
   const viewer = useSocialViewer();
   const { status, account: liveAccount, refresh: refreshAccount } = useSocialAccount();
   const account = viewer.signedIn ? liveAccount : null;
@@ -166,7 +166,9 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
       const disposition = restoreLocalDraft({ fees, publish, quotes, suiPrice, cetusTiers, bluefinOptions }, guest, recoveryOwnerId);
       updateGuestDisposition(disposition, adoptedGuestSnapshot(disposition, guest));
     }
-    createStore.set({ quotes, suiPrice, cetusTiers, bluefinOptions });
+    const fee = presaleFeeMist === null ? null : BigInt(presaleFeeMist);
+    // A started publish keeps the price it began with.
+    createStore.set(({ publishLocked, presaleFeeMist: agreed }) => ({ quotes, suiPrice, cetusTiers, bluefinOptions, presaleFeeMist: publishLocked ? agreed ?? fee : fee }));
     const current = createStore.get();
     if (status === "loading") {
       setUnknownAccountPhase(current, "loading", fees, publish);
@@ -178,7 +180,7 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
     }
     if (current.ownerId && current.ownerId !== accountId) {
       adoptedIdentity.current = null;
-      createStore.reset({ fees, publish, quotes, suiPrice, cetusTiers, bluefinOptions, nowMs: Date.now() });
+      createStore.reset({ fees, publish, presaleFeeMist: fee, quotes, suiPrice, cetusTiers, bluefinOptions, nowMs: Date.now() });
     }
     guestDispositionRef.current = createStore.bindGuestOwner(accountId).choice.disposition;
     if (!viewer.signedIn || status === "signed_out") {

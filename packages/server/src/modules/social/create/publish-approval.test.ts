@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ObjectError, TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
+import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction } from "@mysten/sui/transactions";
-import { coinKindProof, readCoinPublication, readUsedCoin } from "./publish-approval.ts";
+import { coinKindProof, readCoinPublication } from "./publish-approval.ts";
 
 const address = (value: string) => `0x${value.padStart(64, "0")}`;
 const digest = "4yUWbNQnn9KhVz9mSaQnTnmzAhHmzuHJyUz1rQpRKjat";
@@ -53,13 +53,5 @@ test("resume verifies the confirmed package, creator, and exact sealed cap", asy
     digest, timestampMs: 123, kindProof: await coinKindProof(bytes),
   });
   assert.equal(await readCoinPublication(client, coin, address("c04"), core, signal), null);
-
-  // The sealed cap tells whether a presale took the coin; an unsigned publication made none.
-  const used = (getObject: () => Promise<unknown>, getTransaction = client.core.getTransaction) =>
-    readUsedCoin({ core: { getTransaction, getObject } } as unknown as ClientWithCoreApi, digest, core, signal);
-  assert.equal(await used(async () => ({ object: { objectId: cap.objectId } })), null);
-  assert.equal(await used(() => Promise.reject(new ObjectError("notFound", "gone", { reason: "notFound" }))), coinType);
-  await assert.rejects(used(() => Promise.reject(new Error("node down"))), /node down/);
-  assert.equal(await used(() => assert.fail("no coin, no cap to read"), () => Promise.reject(new TransactionError("notFound", digest))), null);
   assert.equal(await readCoinPublication(client, { ...coin, sealedTreasuryCap: { ...cap, version: "13" } }, owner, core, signal), null);
 });

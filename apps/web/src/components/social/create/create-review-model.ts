@@ -1,5 +1,5 @@
 import { quoteDisplaySymbol } from "./quote-coins";
-import { PRESALE_FEE_MIST, type CreateBuyerVesting, type CreateDraft, type CreateIssue, type CreatePublishBlocker } from "@blast/core/web/contracts/create.ts";
+import type { CreateBuyerVesting, CreateDraft, CreateIssue, CreatePublishBlocker } from "@blast/core/web/contracts/create.ts";
 import { VESTING_UNIT_LABEL } from "@blast/core/web/contracts/vesting.ts";
 import { draftQuote, draftTerms, pctText } from "@blast/core/modules/social/create/model.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
@@ -11,7 +11,7 @@ import { walletLabel } from "./create-field-model";
 import type { CreateState } from "./create-store";
 
 /** "10 SUI": what creating a presale costs. */
-export const PRESALE_FEE_TEXT = `${groupedExact({ n: PRESALE_FEE_MIST, scale: 9 }, 2)} SUI`;
+export const presaleFeeText = (mist: bigint) => `${groupedExact({ n: mist, scale: 9 }, 2)} SUI`;
 
 /**
  * R3-25: the review's `Links` rows (the design's `crLinkList`): each valid
@@ -103,7 +103,7 @@ export function publishOffLine(reasons: readonly CreatePublishBlocker[], saved =
   const kept = saved ? " Your draft is saved." : "";
   if (reasons.includes("quote_unavailable")) return `No allowed raise coin is available right now.${kept}`;
   if (reasons.includes("creation_policy")) return `Presale permissions couldn’t be read from Sui. Try again shortly.${kept}`;
-  return `Publishing isn’t available for this draft yet.${kept}`;
+  return `Publishing isn’t available right now.${kept}`;
 }
 
 /**

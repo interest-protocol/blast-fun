@@ -86,6 +86,7 @@ function ready(patch: Partial<CreateState> = {}): CreateState {
     cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000]], [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]] },
     bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 },
     publish: { available: false, reasons: ["presale_not_deployed", "coin_template_missing"] },
+    presaleFeeMist: 10_000_000_000n,
     selfAddress: WALLET,
     nowMs: NOW,
     ...patch,

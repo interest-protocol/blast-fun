@@ -10,7 +10,7 @@ import { CreateLaunchScene } from "./CreateLaunchScene";
 import { LaunchFlight } from "./LaunchFlight";
 import { draftQuote } from "@blast/core/modules/social/create/model.ts";
 import { cx, createSlots } from "./cx";
-import { PRESALE_FEE_TEXT, PRESALE_SIGN_STEPS, presaleSignLabel, publishOffLine } from "./create-review-model";
+import { PRESALE_SIGN_STEPS, presaleFeeText, presaleSignLabel, publishOffLine } from "./create-review-model";
 import { SignLabelText } from "./fields";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 
@@ -77,12 +77,12 @@ function launchCopy(state: CreateState, stage: number, published: boolean, pause
 }
 
 /** The line under the steps: what to do now, or what a resumed publish still costs. */
-function publishNote(waiting: boolean, stage: number, failed: boolean): string {
+function publishNote(waiting: boolean, stage: number, failed: boolean, fee: bigint | null): string {
   const signing = stage < 3;
   if (waiting) return signing ? "Follow your wallet’s prompts. Each step waits for confirmation." : "No wallet approval needed. Saving your presale’s images and links.";
   const lines: string[] = [];
   if (failed) lines.push("Your progress is saved.");
-  if (signing) lines.push(`The ${PRESALE_FEE_TEXT} presale fee is paid once, when the presale is created.`);
+  if (signing && fee !== null) lines.push(`The ${presaleFeeText(fee)} presale fee is paid once, when the presale is created.`);
   return lines.join(" ");
 }
 
@@ -97,7 +97,7 @@ function PublishFooter({ state, stage, onRetry }: Readonly<{ state: CreateState;
   </SheetCta>;
   const waiting = state.publishProgress !== null && state.publishError === null;
   const off = state.publish.available ? null : publishOffLine(state.publish.reasons, state.publishError === null);
-  const note = publishNote(waiting, stage, state.publishError !== null);
+  const note = publishNote(waiting, stage, state.publishError !== null, state.presaleFeeMist);
   return <SheetCta className={cx(createSlots.launchAction)}>
     {/* Paused: one muted line under the steps says what was kept, once; the error above it does not repeat it. */}
     {note ? <p className={cx("snote")}>{note}</p> : null}

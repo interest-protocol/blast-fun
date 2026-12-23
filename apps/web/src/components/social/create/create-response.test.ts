@@ -59,7 +59,7 @@ test("every presale draft operation opts in to catalog quotes and keeps resume f
   await uploadLogo(client, id, new Blob());
   await uploadCover(client, id, new Blob());
   await removeCover(client, id);
-  await requestPublish(client, id, 1, "creator");
+  await requestPublish(client, id, 1, "creator", "10000000000");
   await recordPublished(client, id, "sale");
   await deleteDraft(client, id);
   assert.equal(urls.length, 9);

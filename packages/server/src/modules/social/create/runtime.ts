@@ -1,5 +1,5 @@
 import { readCreateQuotePrice, readSuiQuotePrice } from "./quote-price.ts";
-import { prepareWalletCoinPublication, readCoinPublication, readUsedCoin } from "./publish-approval.ts";
+import { prepareWalletCoinPublication, readCoinPublication } from "./publish-approval.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { optionalSource } from "../optional-source.ts";
 import { readCreationPolicy } from "./creation-policy.ts";
@@ -115,22 +115,12 @@ export function socialCreateRoutes(): SocialCreateRoutes {
         if (!client) throw new SocialRouteError("service_unavailable");
         return readCoinPublication(client, coin, creator, identity.presale.core.originalPackageId, signal);
       },
-      usedCoin: (digest, identity, signal) => {
-        const client = createNode();
-        if (!client) throw new SocialRouteError("service_unavailable");
-        return readUsedCoin(client, digest, identity.presale.core.originalPackageId, signal);
-      },
       prepareWalletPublication(transaction, signal) {
         const client = createNode();
         if (!client) throw new SocialRouteError("service_unavailable");
         return prepareWalletCoinPublication(client, transaction, signal);
       },
       authorize: (venue, signal) => presaleSigningIdentity(gate, { venue, signal, presalePauseBit: PRESALE_PAUSE_BITS.Create }),
-      presaleFee() {
-        const { presaleFeeTreasury: treasury } = config.social;
-        const client = createNode();
-        return treasury && client ? { treasury, client } : null;
-      },
       creationPolicy,
       cetusTiers: createCetusTiers,
       bluefinOptions: createBluefinOptions,

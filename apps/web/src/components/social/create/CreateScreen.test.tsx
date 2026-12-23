@@ -534,7 +534,7 @@ test("Review's Publish starts on one press for a ready draft, waits for uploads 
   dom.document.body.append(container);
   const root = createRoot(container);
   let publications = 0;
-  createStore.reset({ phase: "ready", draft: filledSample(), publish: { available: true }, step: "review", selfAddress: SIGNED_IN_WALLET, bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 } });
+  createStore.reset({ phase: "ready", draft: filledSample(), publish: { available: true }, presaleFeeMist: 10_000_000_000n, step: "review", selfAddress: SIGNED_IN_WALLET, bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 } });
   const render = () =>
     act(async () =>
       root.render(

@@ -16,14 +16,9 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 export function promotionPayment(request: TreasuryPayment): Transaction {
   const tx = new Transaction();
   tx.setSender(request.buyer);
-  addTreasuryPayment(tx, request);
-  return tx;
-}
-
-/** The payment alone, for a transaction that does more than pay (a presale's creation). The sender pays. */
-export function addTreasuryPayment(tx: Transaction, request: Omit<TreasuryPayment, "buyer">): void {
   const payment = tx.add(coinWithBalance({ type: request.coinType ?? SUI_COIN_TYPE, balance: request.amountMist, useGasCoin: false }));
   tx.transferObjects([payment], request.treasury);
+  return tx;
 }
 
 /**

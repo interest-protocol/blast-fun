@@ -41,7 +41,7 @@ test("Publish waits for the wallet and its balance, asks for funds without givin
     await act(async () => root.unmount());
     client.clear(); container.remove(); createStore.reset(); globalThis.fetch = realFetch;
   });
-  createStore.reset({ phase: "ready", publish: { available: true }, step: "review", selfAddress: WALLET });
+  createStore.reset({ phase: "ready", publish: { available: true }, presaleFeeMist: 10_000_000_000n, step: "review", selfAddress: WALLET });
   function Page() {
     useShellAction("openDeposit", () => { deposits.push("open"); });
     return <CreatePublish issues={[]} onPublish={() => published.push("go")} state={useCreateState()} />;

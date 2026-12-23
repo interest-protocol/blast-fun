@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useId, type ReactNode } from "react";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { PRESALE_FEE_MIST, type CreateIssue } from "@blast/core/web/contracts/create.ts";
+import type { CreateIssue } from "@blast/core/web/contracts/create.ts";
 import { paymentAmounts } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
 import { PaymentLine, PaymentLines } from "#web/components/blast-ui/blocks/launch/PaymentLines.tsx";
 import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -19,13 +19,13 @@ import { authenticatedAction } from "../sign-in-gate";
 import { useSocialViewer } from "../SignInGate";
 import { useActiveWallet } from "../use-active-wallet";
 import { review } from "./create-navigation";
-import { createBlockedReason, PRESALE_FEE_TEXT, publishOffLine } from "./create-review-model";
+import { createBlockedReason, presaleFeeText, publishOffLine } from "./create-review-model";
 import { createStore, type CreateState } from "./create-store";
 import { cx } from "./cx";
 import styles from "./create-panel.module.css";
 
 // The button names the fee: on a phone it is pinned over the lines that do.
-const PUBLISH = `Publish for ${PRESALE_FEE_TEXT}`;
+const publishText = (fee: bigint | null) => fee === null ? "Publish" : `Publish for ${presaleFeeText(fee)}`;
 
 type Props = Readonly<{ state: CreateState; issues: readonly CreateIssue[]; onPublish?: () => void }>;
 
@@ -33,22 +33,23 @@ type Props = Readonly<{ state: CreateState; issues: readonly CreateIssue[]; onPu
 function useFeeBalance(state: CreateState, enabled: boolean) {
   const balance = useWalletCoinBalance(state.selfAddress, SUI_COIN_TYPE, enabled);
   // A re-read keeps the last figure, so the button does not change back and forth.
+  const { presaleFeeMist: fee } = state;
   const held = balance.status === "loading" ? balance.lastAtoms ?? null : balance.status === "ready" ? balance.atoms : null;
   // One that could not be read stops nothing: the server checks it before any signature.
   return {
     held,
     checking: enabled && held === null && balance.status === "loading" && !balance.retrying,
-    short: enabled && held !== null && held < PRESALE_FEE_MIST ? PRESALE_FEE_MIST - held : null,
+    short: enabled && held !== null && fee !== null && held < fee ? fee - held : null,
   };
 }
 
-function Payment({ held }: Readonly<{ held: bigint | null | undefined }>) {
+function Payment({ fee, held }: Readonly<{ fee: bigint | null; held: bigint | null | undefined }>) {
   const { amountsHidden } = useShellPrefs();
   const { number } = paymentAmounts(null);
   return (
     <PaymentLines aria-label="Presale payment">
       <PaymentLine label="Network fees">Paid by Blast</PaymentLine>
-      <PaymentLine label="Presale fee" total>{number(PRESALE_FEE_MIST)}</PaymentLine>
+      <PaymentLine label="Presale fee" total>{number(fee)}</PaymentLine>
       {held === undefined ? null : <PaymentLine label="Available balance">{amountsHidden ? "Hidden" : number(held, 9, "SUI", true)}</PaymentLine>}
     </PaymentLines>
   );
@@ -85,7 +86,7 @@ function PublishButton({ state, gate, walletPending, describedBy, onPublish }: R
   const { started, blocked, addFunds } = gate;
   const paysNow = gate.paying && !started;
   const loading = viewer.sessionPending === true || (paysNow && !blocked && (gate.checking || walletPending));
-  const action = authenticatedAction(viewer, publishLabel(started, addFunds), "Sign in", blocked || (paysNow && !state.selfAddress));
+  const action = authenticatedAction(viewer, publishLabel(state.presaleFeeMist, started, addFunds), "Sign in", blocked || (paysNow && !state.selfAddress));
 
   function press() {
     if (!viewer.signedIn) run("openSignIn");
@@ -105,7 +106,7 @@ function PublishButton({ state, gate, walletPending, describedBy, onPublish }: R
       size="xl"
       variant="primary"
     >
-      {viewer.sessionPending ? PUBLISH : action.label}
+      {viewer.sessionPending ? publishText(state.presaleFeeMist) : action.label}
     </KitButton>
   );
 }
@@ -127,7 +128,7 @@ export function CreatePublish({ state, issues, onPublish }: Props) {
   return (
     <section aria-label="Publishing" className={styles.publishing}>
       <div className={styles.finish}>
-        <Payment held={paying ? held : undefined} />
+        <Payment fee={state.presaleFeeMist} held={paying ? held : undefined} />
         <p className={styles.gas} id={`${ids}-cost`}>The fee is not refunded. Publishing locks these terms.</p>
       </div>
       <div className={clsx(cx("cr-sticky-action"), styles.action)}>
@@ -140,9 +141,9 @@ export function CreatePublish({ state, issues, onPublish }: Props) {
   );
 }
 
-function publishLabel(started: boolean, addFunds: boolean): string {
+function publishLabel(fee: bigint | null, started: boolean, addFunds: boolean): string {
   if (started) return "View progress";
-  return addFunds ? "Add funds" : PUBLISH;
+  return addFunds ? "Add funds" : publishText(fee);
 }
 
 function publishReason(state: CreateState, issues: readonly CreateIssue[], off: string | null, blocked: boolean, short: bigint | null, hidden: boolean): string | null {

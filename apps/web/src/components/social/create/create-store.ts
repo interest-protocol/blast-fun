@@ -74,6 +74,8 @@ export type CreateState = Readonly<{
   allowlistUploading: boolean;
   fees: CreateFeePolicy;
   publish: CreatePublishAvailability;
+  /** What the creator is asked to pay for the presale: today's price, or the one a started publish began with. Null while unknown. */
+  presaleFeeMist: bigint | null;
   /** The creator's own wallet, shown on the "You" fee row. */
   selfAddress: string | null;
   /** Fields left once (their errors show), and whether Review was pressed with issues (every error shows). */
@@ -120,6 +122,7 @@ export const INITIAL_CREATE_STATE: CreateState = {
   allowlistUploading: false,
   fees: CREATE_DEFAULT_FEE_POLICY,
   publish: { available: false, reasons: ["presale_not_deployed"] },
+  presaleFeeMist: null,
   selfAddress: null,
   touched: new Set(),
   tried: false,
@@ -231,9 +234,9 @@ export const createStore = Object.freeze({
   },
   /** A completed launch stays on the profile; its form starts a separate draft, from its first step. */
   startNewDraft(): void {
-    const { ownerId, selfAddress, fees, publish, quotes, suiPrice, cetusTiers, bluefinOptions } = state;
+    const { ownerId, selfAddress, fees, publish, presaleFeeMist, quotes, suiPrice, cetusTiers, bluefinOptions } = state;
     createStore.reset({
-      ownerId, selfAddress, fees, publish, quotes, suiPrice, cetusTiers, bluefinOptions,
+      ownerId, selfAddress, fees, publish, presaleFeeMist, quotes, suiPrice, cetusTiers, bluefinOptions,
       phase: ownerId === null ? "visitor" : "ready",
       draftId: ownerId === null ? null : crypto.randomUUID(),
       nowMs: Date.now(),

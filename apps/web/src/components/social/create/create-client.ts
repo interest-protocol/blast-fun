@@ -5,7 +5,6 @@ import { responseDiagnostic } from "#web/lib/errors.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import {
   CREATE_CATALOG_QUOTES_CAPABILITY,
-  PRESALE_FEE_MIST,
   SOCIAL_CREATE_DRAFTS_PATH,
   createDraftPageSchema,
   createDraftResponseSchema,
@@ -162,9 +161,9 @@ export async function uploadAllowlist(options: CreateApiOptions, file: Blob, quo
   return error && typeof error.code === "string" ? { status: "refused", code: error.code, error, ...diagnostic } : { status: "error", code: "invalid_response", ...diagnostic };
 }
 
-/** Asks for one publish step after the preceding transaction has confirmed, agreeing to the presale fee Review shows. */
-export function requestPublish(options: CreateApiOptions, draftId: string, version: number, creator: string, step: CreatePublishStep["kind"] = "publish_coin", coin?: Readonly<Record<string, unknown>>, fee?: "sponsored" | "wallet"): Promise<CreateApiResult<CreateSigningPublishPlan>> {
-  return call(options, catalogPath(socialCreateDraftPublishPath(draftId)), { method: "POST", json: { version, step, creator, presale_fee: PRESALE_FEE_MIST.toString(), ...(coin ? { coin } : {}), ...(fee ? { fee } : {}) } }, createSigningPublishPlanSchema);
+/** Asks for one publish step after the preceding transaction has confirmed, agreeing to `presaleFee`, the MIST the page showed. */
+export function requestPublish(options: CreateApiOptions, draftId: string, version: number, creator: string, presaleFee: string, step: CreatePublishStep["kind"] = "publish_coin", coin?: Readonly<Record<string, unknown>>, fee?: "sponsored" | "wallet"): Promise<CreateApiResult<CreateSigningPublishPlan>> {
+  return call(options, catalogPath(socialCreateDraftPublishPath(draftId)), { method: "POST", json: { version, step, creator, presale_fee: presaleFee, ...(coin ? { coin } : {}), ...(fee ? { fee } : {}) } }, createSigningPublishPlanSchema);
 }
 
 export function fetchAllowlistEntries(options: CreateApiOptions, id: string): Promise<CreateApiResult<AllowlistEntriesResponse>> {

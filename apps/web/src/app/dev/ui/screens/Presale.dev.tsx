@@ -13,7 +13,7 @@ function Raise({ offered }: Readonly<{ offered: typeof quotes }>) {
   const state = useCreateState();
   useLayoutEffect(() => {
     createStore.reset({
-      phase: 'ready', step: 'raise', quotes: offered.map((coin) => coin.quote_type),
+      phase: 'ready', step: 'raise', presaleFeeMist: 10_000_000_000n, quotes: offered.map((coin) => coin.quote_type),
       bluefinOptions: { status: 'ready', min_tick: -443636, max_tick: 443636 },
       cetusTiers: {}, suiPrice: { usd_price: '3.42', as_of_ms: 1 },
     });

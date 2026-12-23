@@ -183,7 +183,10 @@ function fixture(context: TestContext) {
       steps: [{ kind: body.step, presale_package: PRESALE_PACKAGE, transaction: await transaction.toJSON(), ...(!omitSponsorship ? { sponsorship: { reservation_id: `00000000-0000-4000-8000-00000000000${step}`, transaction_bytes: toBase64(sponsoredBytes) } } : {}) }],
     });
   };
+  const prices: bigint[] = [];
   const input = {
+    presaleFee: 10_000_000_000n,
+    onPresaleFee(mist: bigint) { prices.push(mist); },
     api: { getAccessToken: async () => "token", fetch },
     client,
     storage,
@@ -206,6 +209,7 @@ function fixture(context: TestContext) {
   };
   return {
     input,
+    prices,
     stored,
     executed,
     requested,
@@ -594,6 +598,25 @@ test("every step agrees to the presale fee, and a wallet short of it is told how
   assert.deepEqual(flow.requested.map((body) => body.presale_fee), ["10000000000", "10000000000", "10000000000"]);
   flow.input.api.fetch = async () => Response.json({ error: { code: "insufficient_balance", reason: "presale_fee" } }, { status: 422 });
   await assert.rejects(publishPresale(flow.input), /Your wallet needs 10 SUI for the presale fee\. Add SUI, then retry\./);
+});
+
+test("a started publish keeps the fee it began with, until the server names another and the creator goes on", async (context) => {
+  const flow = fixture(context);
+  flow.cancel(3);
+  await assert.rejects(publishPresale(flow.input), /cancelled in your wallet/);
+  // The page was reloaded after the price went up.
+  const reloaded = { ...flow.input, presaleFee: 25_000_000_000n };
+  await assert.rejects(publishPresale(reloaded), /cancelled in your wallet/);
+  assert.equal(flow.requested.at(-1)!.presale_fee, "10000000000");
+
+  const { fetch } = flow.input.api;
+  reloaded.api = { ...flow.input.api, fetch: async () => Response.json({ error: { code: "price_changed", message: "The price changed.", presale_fee: "30000000000" } }, { status: 409 }) };
+  await assert.rejects(publishPresale(reloaded), /The presale fee is now 30 SUI\. Resume to agree to it\./);
+  assert.deepEqual(flow.prices, [30_000_000_000n], "the page shows the new price");
+  reloaded.api = { ...flow.input.api, fetch };
+  flow.cancel(0);
+  assert.equal(await publishPresale(reloaded), address("5a1e"));
+  assert.equal(flow.requested.at(-1)!.presale_fee, "30000000000");
   assert.equal(flow.stored.size, 0);
 });
 
