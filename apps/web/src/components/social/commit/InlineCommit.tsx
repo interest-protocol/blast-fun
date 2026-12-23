@@ -1,6 +1,7 @@
 "use client";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
 import { useState, useRef, useSyncExternalStore, useEffect, useLayoutEffect, type ReactNode } from "react";
@@ -154,9 +155,9 @@ function CommitReadNotice({ notice, purchase, onRetry }: Readonly<{ notice: { st
     <div className={purchase ? styles.purchaseBody : undefined}>
       <div className={styles.readNotice}>
         <p role="status">{notice.message}</p>
-        <KitButton onClick={onRetry}>Retry</KitButton>
+        {purchase ? null : <KitButton onClick={onRetry}>Try again</KitButton>}
       </div>
     </div>
-    {purchase ? <div className={styles.purchaseFooter}><p>Commitments can’t be withdrawn before close.</p><KitButton block disabled size="xl" variant="primary">Presale terms unavailable</KitButton></div> : null}
+    {purchase ? <div className={styles.purchaseFooter}><MainAction block={{ reason: "Try again", fix: onRetry }} onPress={onRetry} verb="Buy allocation" /></div> : null}
   </div>;
 }

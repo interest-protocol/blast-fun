@@ -203,7 +203,7 @@ function CommitSideBox({ detail, sale, mine, gate, position, noteId, now, commit
     <div className={SIDE_BOX}>
       <h2 className="sr-only">Commit {sale.quote_symbol}</h2>
       {/* OA-43: signed in under the commit host, the box is the commit panel itself (the dialog's, the same flow);
-          a visitor gets "Sign in to blast in", and the button stays until the panel's first quote answers. */}
+          a visitor gets the sign-in button, which stays until the panel's first quote answers. */}
       {kit ? <InlineCommit fallback={blastIn} key={sale.presale_id} kit={kit} onCommitted={onCommitted} presaleId={sale.presale_id} /> : blastIn}
       {mine ? <div className={cx("side-pos")}>You&apos;ve committed <b><QuoteAmount atoms={mine.commitment_atoms} sale={sale} /></b></div> : null}
     </div>

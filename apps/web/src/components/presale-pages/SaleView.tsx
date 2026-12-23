@@ -352,7 +352,7 @@ function RaiseProgress({ sale, funding }: Readonly<{ sale: SocialPresaleDetail["
       {/* `data-bar`: the gate's own attribute; a held blast's ball lands here (R3-13). */}
       <i data-bar={sale.presale_id} {...dyn({ width: `${funding.progress}%` })} />
     </div>
-    {funding.relationship === "unknown" ? null : <span aria-hidden="true" className={clsx(cx("sale-raise-percent"), "num")}>{funding.percentage.replace(/\.00%$/, "%")} funded</span>}
+    {funding.relationship === "unknown" ? null : <span aria-hidden="true" className={clsx(cx("sale-raise-percent"), "num")}>{funding.percentage} funded</span>}
   </div>;
 }
 

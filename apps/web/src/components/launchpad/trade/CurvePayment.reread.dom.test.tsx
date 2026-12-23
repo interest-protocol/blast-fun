@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 import test, { type TestContext } from "node:test";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import type { SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
+import type { SocialTradeQuote, SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { fixtureRoutedQuote, fixtureWallet } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import type { CurvePayment } from "./CurvePayment";
@@ -24,12 +24,13 @@ const { useCurvePayment } = await import("./CurvePayment");
 
 /** Buy on a SUI curve, opened from Home with USDC to pay with. */
 async function payWithUsdc(t: TestContext, wallet: () => Response) {
-  const reads = { usdc: 1_000_000n, balance: 0, quotes: 0 };
+  const reads = { usdc: 1_000_000n, balance: 0, quotes: 0, change: {} as Partial<SocialTradeQuote> };
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "https://blast.fun");
     if (url.pathname.endsWith("/trades/quote")) {
       reads.quotes += 1;
-      return Response.json(fixtureRoutedQuote(JSON.parse(String(init?.body)) as SocialTradeQuoteRequest, { num: 400n, den: 1n }, { nowMs: Date.now() }));
+      const quote = fixtureRoutedQuote(JSON.parse(String(init?.body)) as SocialTradeQuoteRequest, { num: 400n, den: 1n }, { nowMs: Date.now() });
+      return Response.json({ ...quote, ...reads.change });
     }
     const coin = url.searchParams.get("balance_coin");
     if (coin === null) return wallet();
@@ -64,6 +65,20 @@ test("a coin that pays by route is read again, with its price", async (t) => {
   await waitFor(() => payment().ready, "the payment once the wallet was topped up");
   assert.equal(payment().block, null);
   assert.ok(reads.balance > before.balance && reads.quotes > before.quotes, "both were asked again");
+});
+
+test("a coin that pays by route pays only with the price for what was typed", async (t) => {
+  const { reads, payment, press } = await payWithUsdc(t, () => Response.json({ ...fixtureWallet("sponsored", { usdc: 9_000_000n, kstl: 0n, lumn: 0n }), address: ADDRESS }));
+  reads.usdc = 9_000_000n;
+  reads.change = { amount_in: "4000000" };
+  await press(payment().reread!);
+  await waitFor(() => payment().block?.reason === "Price didn’t load. Try again", "a price for 4 USDC, when 5 was typed");
+  assert.equal(payment().ready, false);
+  assert.equal(payment().payment, undefined, "nothing to send");
+  reads.change = {};
+  await press(payment().block!.fix!);
+  await waitFor(() => payment().ready, "the price for 5 USDC");
+  assert.ok(payment().payment?.quoteId);
 });
 
 test("a wallet that did not load keeps its code and reference above the button that reads it again", async (t) => {

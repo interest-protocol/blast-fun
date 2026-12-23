@@ -2,7 +2,7 @@ import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
-import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { ALON_ID, ALON_READ, TSUI_TYPE } from "../../../../test/fixtures/social/commit/alon.ts";
 import type { CommitResult } from "./commit-flow";
 import type { CommitHostValue } from "./CommitHost";
@@ -78,8 +78,8 @@ test("confirmed contributions toast once with or without a receipt sheet", async
     // The Blast button itself, not any enabled primary: TanStack Query tells the panel about a new balance read
     // on a later macrotask, and until then a short balance still offers "Add TSUI", which closes the dialog.
     const buy = await waitFor(() => {
-      const button = container.querySelector<HTMLButtonElement>('[data-kind="commit"] .k-btn.pri');
-      return button && !button.disabled && button.textContent!.startsWith("Blast ") && button;
+      const button = container.querySelector<HTMLButtonElement>('[data-kind="commit"] [id^="go-"]');
+      return button && !isOff(button) && button.textContent!.startsWith("Blast ") && button;
     }, "an enabled Blast button");
     await act(async () => { buy.click(); buy.click(); });
     await waitFor(() => calls > 0 && /Confirm in your wallet/.test(container.textContent!), "the press to reach signing");
@@ -99,7 +99,7 @@ test("confirmed contributions toast once with or without a receipt sheet", async
   assert.equal(balanceReads, readsBeforeRefusal + 1);
   assert.equal(container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.value, "1000");
   assert.match(container.textContent!, /950 TSUI/);
-  assert.equal(container.querySelector('[data-kind="commit"] .k-btn.pri')?.textContent, "Add TSUI");
+  assert.equal(container.querySelector('[data-kind="commit"] [id^="go-"]')?.textContent, "Add TSUI");
   atoms = "5000000000000";
   await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.me.wallet() }); });
   pending = await begin();
