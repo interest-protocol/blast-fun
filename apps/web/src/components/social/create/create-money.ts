@@ -47,9 +47,3 @@ export function draftPrice(draft: Quoted, price: number): string {
   const value = exactDecimal(Number.isFinite(price) && price > 0 ? price.toFixed(18) : "0");
   return `${value === null ? "0" : pxNumExact(value)} ${quoteDisplaySymbol(quote.symbol)}`;
 }
-
-/** The launch market cap's premium over backers' entry market cap (the same as the prices'), in whole percent: `+10%`, `−3%`, `+0%`. */
-export function premiumText(premium: number): string {
-  const whole = Math.round(premium);
-  return `${whole >= 0 ? "+" : "−"}${Math.abs(whole)}%`;
-}

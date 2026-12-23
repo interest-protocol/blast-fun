@@ -25,20 +25,18 @@ import { useRowKeys } from "#web/components/ui-libraries/use-row-keys.ts";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { paymentAmounts } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
-import { OverviewFigures } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
 import { VESTING_UNIT_LABEL } from "@blast/core/web/contracts/vesting.ts";
-import { fieldNumber, NO_VALUE, ppmPct, shortAddress, usd, utc } from "@blast/core/web/format.ts";
+import { fieldNumber, ppmPct, shortAddress, usd, utc } from "@blast/core/web/format.ts";
 import { CREATE_TAGLINE_MAX, CREATE_DECIMALS, CREATE_LIFT_HOURS, CREATE_LP_DAYS, CREATE_MAX_FEE_RECIPIENTS, CREATE_MAX_RECIPIENTS, CREATE_MAX_WALLETS, CREATE_START_MAX_AHEAD_MS, createMaxSupply, type CreateBuyerVesting, type CreateDraft, type CreateFeeRecipient, type CreateIssue, type CreateRecipient } from "@blast/core/web/contracts/create.ts";
 import { allowlistFitsQuote, draftQuote, draftTerms, emptyFeeRecipient, emptyRecipient, liftSlots, pctText, sumBps, venueTiers } from "@blast/core/modules/social/create/model.ts";
 import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
-import { allowlistForChecks, createStore, selectedRaiseQuoteUsd, shownPresaleFee, type CreateState } from "./create-store";
+import { allowlistForChecks, createStore, selectedRaiseQuoteUsd, type CreateState } from "./create-store";
 import { DoneIcon, LockIcon, UploadIcon } from "./create-icons";
 import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "./cx";
-import { draftMoney, draftShort, draftTarget, premiumText, quoteAffix } from "./create-money";
+import { draftMoney, draftShort, draftTarget, quoteAffix } from "./create-money";
 import { AllocationStep, CoinMark, CrErr, CrField, CrIn, CrSeg, CrSwitch, FoldList, FoldSection, SplitSummary, useFold, type Fold } from "./fields";
 import { parseStartField, saleDayOptions, startFieldText, vestingUnitOptions, walletLabel, type FieldType } from "./create-field-model";
 import { QuoteMark } from "./QuoteMark";
@@ -47,6 +45,7 @@ import { goToStep, review } from "./create-navigation";
 
 import { BannerField } from "./BannerField";
 import { AllowlistCard, type AllowlistActions } from "./AllowlistCard";
+import { PresaleMarketCaps } from "./PresaleMarketCaps.tsx";
 import { Readiness } from "./Readiness";
 
 const DAY = 86_400_000;
@@ -346,22 +345,6 @@ function targetAffix(draft: CreateDraft): Readonly<{ pre: string } | { suf: Reac
 function poolFeeHelp(tiers: readonly (readonly [number, number])[]): string {
   if (tiers.length === 0) return "No supported pool fee is available for this raise coin.";
   return "What traders pay on each swap.";
-}
-
-/** What backers pay for the whole coin, what the pool opens at, and what the presale costs to create. A figure the draft can't make yet is a dash. */
-function RaiseOverview({ form }: Readonly<{ form: Form }>) {
-  const { draft, fees } = form.state;
-  const terms = draftTerms(draft, fees);
-  return (
-    <OverviewFigures
-      figures={[
-        ["Entry MCap", terms.price ? draftShort(draft, terms.price * draft.supply) : NO_VALUE],
-        ["Launch MCap", terms.price && terms.launch ? <>{draftShort(draft, terms.fdv)} <span className={cx("muted")}>{premiumText(terms.premium)}</span></> : NO_VALUE],
-        ["Presale fee", paymentAmounts(null, false).number(shownPresaleFee(form.state))],
-      ]}
-      label="Presale overview"
-    />
-  );
 }
 
 function RaiseCard({ form }: Readonly<{ form: Form }>) {
@@ -950,7 +933,7 @@ export function CreateForm({
     >
       {state.step === "token" ? <TokenStep form={form} onLogo={onLogo} /> : null}
       <AllocationStep active={showRaise} key={`${state.ownerId}:${state.draftId}`}>
-        {showRaise ? <><RaiseOverview form={form} /><RaiseCard form={form} /></> : null}
+        {showRaise ? <><PresaleMarketCaps draft={state.draft} fees={state.fees} /><RaiseCard form={form} /></> : null}
         <FoldList>
           {showRaise ? <>
             <RaiseAdvancedCard form={form} />
