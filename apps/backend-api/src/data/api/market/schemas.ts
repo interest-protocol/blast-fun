@@ -51,6 +51,10 @@ export const HoldersQuery = Schema.Struct({
   cursor: Schema.optionalKey(Schema.String),
 });
 
+export const LinksQuery = Schema.Struct({
+  day: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/))),
+});
+
 export const ActivityQuery = Schema.Struct({
   ...page,
   view: Schema.Literal("classified"),

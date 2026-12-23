@@ -1026,6 +1026,17 @@
             },
             "open_24h_until_ms": {
               "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "open_window_usd": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d+(?:\\.\\d+)?$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [

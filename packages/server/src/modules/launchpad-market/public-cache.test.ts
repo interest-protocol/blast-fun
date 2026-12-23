@@ -158,6 +158,19 @@ test("a hint's read past the shared answer reads blast-infra again, once per che
   assert.equal(reads, 2, "viewers of one hint share that read");
 });
 
+test("a map that is not from the day asked for is refused and never kept, so the next reader gets that day's", async () => {
+  const end = Date.UTC(2026, 10, 11) - 1;
+  let reads = 0;
+  const shared = cachedMarketUpstream({ origin, fetch: async () => {
+    reads++;
+    return Response.json({ timestamp_ms: end, coverage: { balance_history: "full", past_from_ms: reads === 1 ? null : 0 }, provenance: { timestamp_ms: end } });
+  } }, createPublicPresaleReader(() => 0));
+  const routes = createMarketRoutes({ limiter: null, upstream: () => shared });
+  const read = () => routes.handle(new Request(`https://blast.test/api/launchpad/market/coins/0x${"a".repeat(64)}::meme::MEME/links?day=2026-11-10`), testClient());
+  const statuses = [await read(), await read(), await read()].map((response) => response.status);
+  assert.deepEqual([statuses, reads], [[503, 200, 200], 2]);
+});
+
 test("linked holders and distributions share for the public cache's ceiling, which the Redis cache accepts", async () => {
   const ttls: number[] = [];
   const upstream = cachedMarketUpstream({ origin, fetch: async () => Response.json({ holders: [] }) }, async (_key, load, ttl) => {

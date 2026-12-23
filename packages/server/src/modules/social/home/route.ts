@@ -28,6 +28,7 @@ import {
   HOME_DEX_SWAPS_PARAM,
   HOME_TRADER_STATS_PARAM,
   HOME_TOP25_PARAM,
+  HOME_WINDOW_OPEN_PARAM,
   HOME_MOBILE_MARKET_PARAM,
   HOME_RECENT_BUYS_PARAM,
   HOME_RECENT_BUYS_WITH_USD,
@@ -186,12 +187,15 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     // Only a day read counts the hour, so only a day read keys on it.
     const includeDexHour = includeDexSwaps && window === "24h" && params.get(HOME_DEX_HOUR_PARAM) === "1";
     const includeMinuteChange = window === "1m" && market.includeMobileMarket && params.get("minute_change") === "1";
+    // Every read carries the hour's and the day's open, so only the windows between and beyond ask for theirs.
+    const includeShortOpen = (window === "5m" || window === "6h") && market.includeLiveInputs && params.get(HOME_WINDOW_OPEN_PARAM) === "1";
     const includeTraderStats = params.get(HOME_TRADER_STATS_PARAM) === "1";
     // Parsed on every read, so a bad value is refused; only trader stats carry it, so only they key on it.
     const includeTop25 = parseTop25(params) && includeTraderStats;
     return {
       options: {
-        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeTraderStats, includeTop25, includeMinuteChange,
+        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeTraderStats, includeTop25,
+        includeWindowOpen: includeMinuteChange || includeShortOpen,
         boundedRead: includeDexHour || includeTraderStats ? dependencies.boundedRead : undefined,
         holderHealth: includeTraderStats ? dependencies.caches?.holderHealth : undefined,
         netFromSides: dependencies.netFromSides ?? true,
@@ -199,7 +203,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       },
       // Only the new flags extend a key, so every existing URL keeps its cache entry.
       key: [...(includeDexSwaps ? [HOME_DEX_SWAPS_PARAM] : []), ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : []), ...(includeDexHour ? [HOME_DEX_HOUR_PARAM] : []),
-        ...(includeTraderStats ? [HOME_TRADER_STATS_PARAM] : []), ...(includeTop25 ? [HOME_TOP25_PARAM] : []), ...(includeMinuteChange ? ["minute_change"] : [])],
+        ...(includeTraderStats ? [HOME_TRADER_STATS_PARAM] : []), ...(includeTop25 ? [HOME_TOP25_PARAM] : []), ...(includeMinuteChange ? ["minute_change"] : []),
+        ...(includeShortOpen ? [HOME_WINDOW_OPEN_PARAM] : [])],
     };
   };
   const publicRead = { auth: "none", bucket: "social_read", cache: "public" } as const;

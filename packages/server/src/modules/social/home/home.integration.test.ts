@@ -929,6 +929,19 @@ test("Home lists opt in to circulating market cap and rolling change from a know
     assert.equal(orbit(minute)?.mobile_market?.change_1m_bps, 2500);
     assert.equal(orbit(minute)?.mobile_market?.change_1h_bps, -5000);
     assert.equal(orbit(await ok<HomeCoinsPage>(await discover(short), "home-coins-page"))?.mobile_market?.change_1m_bps, undefined);
+    // The 5m and 6h boards carry their window's opening price, only for a page that asks for it.
+    for (const [window, openUsd] of [["5m", "0.03"], ["6h", "0.02"]] as const) {
+      const board = `?window=${window}&sort=trending&mobile_market=1&live_inputs=1&limit=50`;
+      const unasked = await ok<HomeCoinsPage>(await discover(board), "home-coins-page");
+      assert.equal(orbit(unasked)?.live_inputs?.open_window_usd, undefined, `${window} keeps an older tab's shape`);
+      const from = orbit(unasked)!.activity.from_ms;
+      await admin.query("INSERT INTO blast_infra_fixture.native_coin_prices VALUES ($1, $2, $3, $4)", [orbitType, from, openUsd, from - 10_000]);
+      const asked = await ok<HomeCoinsPage>(await discover(`${board}&window_open=1`), "home-coins-page");
+      assert.equal(orbit(asked)?.live_inputs?.open_window_usd, openUsd, `${window} opens at its own start`);
+      assert.equal(orbit(asked)?.live_inputs?.open_1h_usd, "0.1", "the hour's open stays the hour's");
+    }
+    const hourBoard = await ok<HomeCoinsPage>(await discover("?window=1h&sort=trending&mobile_market=1&live_inputs=1&window_open=1&limit=50"), "home-coins-page");
+    assert.equal(orbit(hourBoard)?.live_inputs?.open_window_usd, undefined, "the hour already has its open");
     // EMAN last traded 12 minutes before the hour and again inside it: the hour opens at that earlier price.
     assert.equal(enriched.coins.find((coin) => coin.presale_id === P.eman)?.mobile_market?.change_1h_bps, 10000);
     assert.equal(enriched.coins.find((coin) => coin.presale_id === P.crowd)?.mobile_market?.change_1h_bps, 0);

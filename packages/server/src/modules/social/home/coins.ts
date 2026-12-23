@@ -555,7 +555,7 @@ type MobileMarketInputs = Readonly<{
   presale_id: string | null;
   coin_type: string;
   open_usd: string | null;
-  minute_open_usd?: string | null;
+  window_open_usd?: string | null;
   escrowed: string | null;
 }>;
 
@@ -563,12 +563,12 @@ type MobileMarketInputs = Readonly<{
  * Read the opening price and outstanding vesting for the trading rows on this page. The hour opens at the last price
  * at or before its start, however long the coin was quiet before it, as the day does.
  */
-function mobileMarketSql(minute: boolean) {
+function mobileMarketSql(windowOpen: boolean) {
   const sql = `SELECT coin.presale_id, coin.coin_type, trim_scale(opening.usd_price)::text AS open_usd, vesting.escrowed
-    ${minute ? ", trim_scale(minute_open.usd_price)::text AS minute_open_usd" : ""}
+    ${windowOpen ? ", trim_scale(window_open.usd_price)::text AS window_open_usd" : ""}
   FROM unnest($1::text[], $2::text[], $4::bigint[]) AS coin(coin_type, presale_id, tracking_start_ms)
   LEFT JOIN LATERAL (${rollingPriceAtSql("coin.coin_type", "$3::bigint", undefined, "coin.tracking_start_ms")}) opening ON TRUE
-  ${minute ? `LEFT JOIN LATERAL (${rollingPriceAtSql("coin.coin_type", "$5::bigint", undefined, "coin.tracking_start_ms")}) minute_open ON TRUE` : ""}
+  ${windowOpen ? `LEFT JOIN LATERAL (${rollingPriceAtSql("coin.coin_type", "$5::bigint", undefined, "coin.tracking_start_ms")}) window_open ON TRUE` : ""}
   LEFT JOIN LATERAL (
     ${outstandingSaleTokensSql("coin.presale_id")}
   ) vesting ON coin.presale_id IS NOT NULL`;
@@ -577,16 +577,16 @@ function mobileMarketSql(minute: boolean) {
 }
 
 const MOBILE_MARKET_SQL = mobileMarketSql(false);
-const MINUTE_MARKET_SQL = mobileMarketSql(true);
+const WINDOW_MARKET_SQL = mobileMarketSql(true);
 
-async function readMobileMarket(db: ReadableDatabase, trading: readonly FactsRow[], hourStart: number, minuteStart?: number) {
+async function readMobileMarket(db: ReadableDatabase, trading: readonly FactsRow[], hourStart: number, windowStart?: number) {
   if (trading.length === 0) return new Map<string, MobileMarketInputs>();
-  const { rows } = await db.read<MobileMarketInputs>(minuteStart === undefined ? MOBILE_MARKET_SQL : MINUTE_MARKET_SQL, [
+  const { rows } = await db.read<MobileMarketInputs>(windowStart === undefined ? MOBILE_MARKET_SQL : WINDOW_MARKET_SQL, [
     trading.map((coin) => coin.coin_type),
     trading.map((coin) => coin.presale_id),
     hourStart,
     trading.map((coin) => TRACKING_STARTS.get(coin.coin_type) ?? 0),
-    ...(minuteStart === undefined ? [] : [minuteStart]),
+    ...(windowStart === undefined ? [] : [windowStart]),
   ]);
   return new Map(rows.map((row) => [row.presale_id ?? row.coin_type, row]));
 }
@@ -704,12 +704,25 @@ function identityMarks(facts: Pick<FactsRow, "verified_team" | "post_quantum" | 
   };
 }
 
+/** The price the read's window opened at: undefined when the read did not ask, null when the coin launched inside the window. */
+function windowOpenOf({ activity, facts, mobileMarket }: CoinInputs): string | null | undefined {
+  const opening = mobileMarket?.window_open_usd;
+  if (opening === undefined) return undefined;
+  return facts.launched_ms === null || Number(facts.launched_ms) <= activity.from_ms ? opening : null;
+}
+
 /** Never compare a price with itself across a minute it predates, or reach behind launch. */
-function minuteComparison({ activity, facts, mobileMarket }: CoinInputs, price: ReturnType<typeof settledPriceOf>) {
-  const opening = mobileMarket?.minute_open_usd;
+function minuteComparison(input: CoinInputs, price: ReturnType<typeof settledPriceOf>) {
+  const { activity } = input;
+  const opening = windowOpenOf(input);
   if (activity.window !== "1m" || opening === undefined) return {};
-  const eligible = facts.launched_ms === null || Number(facts.launched_ms) <= activity.from_ms;
-  return { change_1m_bps: eligible && price && price.asOfMs > activity.from_ms && price.asOfMs <= activity.to_ms ? changeBps(price.price, opening) : null };
+  return { change_1m_bps: price && price.asOfMs > activity.from_ms && price.asOfMs <= activity.to_ms ? changeBps(price.price, opening) : null };
+}
+
+/** The picked 5m or 6h window's open, for the browser to compare each live price with, as it does the hour's. */
+function liveWindowOpen(input: CoinInputs): { open_window_usd?: string | null } {
+  const opening = windowOpenOf(input);
+  return input.activity.window === "1m" || opening === undefined ? {} : { open_window_usd: opening };
 }
 
 /** One coin item from its facts, its window and its supply. */
@@ -750,6 +763,7 @@ export function coinOf(input: CoinInputs): HomeCoin {
         circulating_supply: circulating,
         open_1h_usd: hourEligible ? mobileMarket.open_usd : null,
         open_24h_usd: openUsd,
+        ...liveWindowOpen(input),
         ...(baselineUntil !== undefined && { open_24h_until_ms: baselineUntil }),
         baselines_until_ms: (Math.floor(nowMs / PRICE_TIER_SPAN_MS["5m"]) + 1) * PRICE_TIER_SPAN_MS["5m"],
       },
@@ -944,7 +958,8 @@ export type HomeReadContext = Readonly<{
   signal?: AbortSignal;
   holderLimit?: number;
   includeMobileMarket?: boolean;
-  includeMinuteChange?: boolean;
+  /** Read each coin's price at the window's start: `minute_change` on 1m, `HOME_WINDOW_OPEN_PARAM` on 5m and 6h. */
+  includeWindowOpen?: boolean;
   includePoolLiquidity?: boolean;
   includeRecordedHigh?: boolean;
   includeLiveInputs?: boolean;
@@ -1109,7 +1124,7 @@ export async function assembleCoins(
     termsReader ? step("supplies", () => readSupplies(termsReader, missingSupply, context.signal)) : null,
     step("posts", () => readDiscussionCounts(db, presaleIds)),
     step("sparks", () => readSparks(db, trading, context.nowMs)),
-    context.includeMobileMarket ? step("mobile_market", () => readMobileMarket(db, trading, context.nowMs - HOME_WINDOW_MS["1h"], context.includeMinuteChange && span.window === "1m" ? span.fromMs : undefined)) : null,
+    context.includeMobileMarket ? step("mobile_market", () => readMobileMarket(db, trading, context.nowMs - HOME_WINDOW_MS["1h"], context.includeWindowOpen ? span.fromMs : undefined)) : null,
     trackedMarketRead,
   ]);
   const candidateIds = new Set(ids);

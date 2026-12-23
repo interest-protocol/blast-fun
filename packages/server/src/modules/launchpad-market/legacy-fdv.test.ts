@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { legacyCoinMarket, legacyFdvUsd, publishTimes, trackedPoolMarketOf, trackedPoolPriceUsd } from "./legacy-fdv.ts";
+import { legacyCoinMarket, legacyFdvUsd, newestSupplies, publishTimes, supplyOf, trackedPoolMarketOf, trackedPoolPriceUsd } from "./legacy-fdv.ts";
 
 test("values Wheels at the on-chain Bluefin close and rounds once after converting to USD", () => {
   const wheelsSupply = 981840660133807896n;
@@ -93,4 +93,27 @@ test("reads each coin's publish time once, shares a read in flight and retries a
   clock = 600_000;
   assert.deepEqual([...await times(["A", "B"])], [["A", 1_700_000_000_000], ["B", 1_600_000_000_000]]);
   assert.deepEqual(reads, ["A", "B", "C", "B"]);
+});
+
+test("a coin keeps its last whole supply for ten minutes while Sui answers late or in part", () => {
+  const last = { total: "100", burned: "10", asOfMs: 1_000 };
+
+  assert.deepEqual(supplyOf(100n, "10", 1_000, undefined), last);
+  assert.deepEqual(supplyOf(undefined, undefined, 2_000, last), last);
+  // Fifty minted straight to 0x0: the new burn balance never goes with the old total.
+  assert.deepEqual(supplyOf(undefined, "60", 2_000, last), last);
+  assert.deepEqual(supplyOf(150n, undefined, 2_000, last), last);
+  assert.deepEqual(supplyOf(150n, "60", 2_000, last), { total: "150", burned: "60", asOfMs: 2_000 });
+  assert.deepEqual(supplyOf(0n, "0", 2_000, last), { total: "0", burned: "0", asOfMs: 2_000 });
+  assert.deepEqual(supplyOf(undefined, undefined, 600_999, last), last);
+  assert.equal(supplyOf(undefined, undefined, 601_000, last), undefined);
+  assert.equal(supplyOf(150n, undefined, 2_000, undefined), undefined);
+  // More burned than was ever minted is two answers that do not belong together.
+  assert.deepEqual(supplyOf(100n, "101", 2_000, last), last);
+});
+
+test("another process's answer never replaces a coin's newer supply or drops a coin", () => {
+  const at = (asOfMs: number) => ({ total: "100", burned: "10", asOfMs });
+  assert.deepEqual(newestSupplies({ A: at(3), B: at(3), C: at(3) }, { A: at(2), B: at(4) }), { A: at(3), B: at(4), C: at(3) });
+  assert.deepEqual(newestSupplies({}, { A: at(2) }), { A: at(2) });
 });
