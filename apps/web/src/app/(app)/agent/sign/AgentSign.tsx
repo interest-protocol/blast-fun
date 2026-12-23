@@ -16,7 +16,7 @@ import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "#web/components/soc
 import { blastWalletSigner } from "#web/components/social/commit/commit-signers.ts";
 import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
 import { walletIdentityScope } from "#web/components/social/queries.ts";
-import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useActiveWallet, useActiveWalletQuery } from "#web/components/social/use-active-wallet.ts";
 import { telegramClient } from "#web/components/telegram/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -108,6 +108,7 @@ function Review({ bytes, checked }: Readonly<{ bytes: Uint8Array; checked: Check
   const ai = useQuery({ ...aiQuery, enabled: signedIn && privyWallet, staleTime: 60_000, retry: 1 }, queries);
   const explorer = useExplorerUrl("tx", checked.digest);
   const toast = useToast();
+  const captureViewer = useCaptureViewerScope();
   const done = useRef(false);
   // The kept link is spent once sent; dropped when the page goes, so the receipt stays meanwhile.
   useEffect(() => () => {
@@ -140,6 +141,7 @@ function Review({ bytes, checked }: Readonly<{ bytes: Uint8Array; checked: Check
       return;
     }
     setOutcome({ phase: "signing" });
+    const sameViewer = captureViewer();
     const next = await approveOwnerAction({
       bytes,
       checked,
@@ -155,7 +157,7 @@ function Review({ bytes, checked }: Readonly<{ bytes: Uint8Array; checked: Check
     if (next?.phase === "done") {
       done.current = true;
       // An unknown result stays on the page, which says so with the link.
-      if (next.executed !== "unknown") toast(sentTitle(checked, next.executed === "success"), {
+      if (next.executed !== "unknown" && sameViewer()) toast(sentTitle(checked, next.executed === "success"), {
         tone: next.executed === "success" ? undefined : "error",
         transaction: { digest: checked.digest, status: "confirmed" },
       });

@@ -147,8 +147,7 @@ function useFeeUpdate({ config, launchId, open }: Props) {
     setBusy(null);
   }
 
-  async function checkReceipt(tx: FeeSplitReceipt) {
-    const sameViewer = captureViewer();
+  async function checkReceipt(tx: FeeSplitReceipt, sameViewer: () => boolean) {
     const result = await reconcileFeeSplit(client, deployment, launchId, tx);
     await query.refetch();
     setMessage(result.status === "succeeded" ? success[tx.kind] : result.message);
@@ -166,7 +165,7 @@ function useFeeUpdate({ config, launchId, open }: Props) {
     if (running.current) return;
     running.current = true;
     setBusy("Checking transaction");
-    await checkReceipt(tx)
+    await checkReceipt(tx, captureViewer())
       .catch(() => setMessage("Couldn’t check the transaction. Try again."))
       .finally(clearBusy);
   }
@@ -201,6 +200,7 @@ function useFeeUpdate({ config, launchId, open }: Props) {
     running.current = true;
     setBusy("Checking fee update");
     setMessage("");
+    const sameViewer = captureViewer();
     const walletIsCurrent = () => currentIdentity.current === walletIdentity && signers.current()?.address === signer.address;
     void submitUpdate(signer).catch(() => setMessage("Couldn’t finish the fee update. Try again.")).finally(clearBusy);
 
@@ -251,7 +251,7 @@ function useFeeUpdate({ config, launchId, open }: Props) {
         return;
       }
       setBusy("Checking transaction");
-      await checkReceipt({ digest: result.digest, kind: input.kind, maxEpoch });
+      await checkReceipt({ digest: result.digest, kind: input.kind, maxEpoch }, sameViewer);
     }
   }
 

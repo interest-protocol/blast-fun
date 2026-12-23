@@ -55,11 +55,7 @@ export type TradeSendResult =
   /** Blast will not pay this fee today: show it, and send again with `acceptFee`. Nothing was recorded. */
   | TradeFeeRequired
   /** Nothing filled. `code` is the published one (`insufficient_balance`, `price_moved`, …) or null. */
-  | Readonly<{
-      status: "refused"; code: string | null; message: string;
-      /** It was sent, and could still land: news of it updates the toast that carries this digest. */
-      digest?: string;
-    }>;
+  | Readonly<{ status: "refused"; code: string | null; message: string }>;
 
 export type TradeKit = Readonly<{
   signedIn: boolean;

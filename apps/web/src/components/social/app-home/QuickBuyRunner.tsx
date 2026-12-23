@@ -39,8 +39,7 @@ export type QuickBuyOutcome =
   | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; paid?: string; recheck?: () => Promise<TradeSettlement> }>
   /** Only a coin a tap cannot route on its own could pay: the trade sheet opens on it. Nothing was sent. */
   | Readonly<{ kind: "review"; message: string; action: TradeAction }>
-  /** `digest`: it was sent, and could still land. */
-  | Readonly<{ kind: "failed"; message: string; digest?: string }>
+  | Readonly<{ kind: "failed"; message: string }>
   /** The trader said no in the wallet: nothing was sent, and the toast stays neutral. */
   | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;

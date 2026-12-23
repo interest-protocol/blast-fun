@@ -131,7 +131,7 @@ function useSaveCoin({ chain, target, before, address, close }: FormProps) {
     if (confirmation.status === "succeeded") {
       router.refresh();
       if (mounted.current) close();
-      if (sameViewer()) toast("Coin updated", { transaction: { digest: result.digest, status: "confirmed" } });
+      if (sameViewer()) toast("Coin updated", { id: `coin-edit:${result.digest}`, transaction: { digest: result.digest, status: "confirmed" } });
     } else {
       setError(confirmation.message);
     }

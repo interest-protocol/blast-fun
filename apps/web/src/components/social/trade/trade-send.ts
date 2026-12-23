@@ -80,9 +80,9 @@ function walletFeeOffer(result: TradeFeeRequired, available: bigint | null, inpu
 
 export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInput): Promise<TradeSendResult> {
   const { quote, coins } = input;
-  const refuse = (code: string | null, message: string, digest?: string | null): TradeSendResult => {
+  const refuse = (code: string | null, message: string): TradeSendResult => {
     if (code !== "rejected") deps.play({ kind: "error" });
-    return { status: "refused", code, message, ...(digest ? { digest } : {}) };
+    return { status: "refused", code, message };
   };
   if (quote.quote_id === null || quote.amount_in === null || quote.min_out === null) return refuse("quote_expired", diagnosticMessage("The quote expired. Refresh it and retry.", { code: "quote_expired" }));
   const wallet = await deps.wallet();
@@ -110,7 +110,7 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   moved();
   // Read while the trade was on its way, a balance can still be the old one: it is read again once the trade settles.
   const check = followSent(deps, client, input, result, moved);
-  if (result.status === "failed") return refuse(result.code, result.message, result.undecided ? result.trade?.digest : null);
+  if (result.status === "failed") return refuse(result.code, result.message);
   try { if (result.status === "traded") deps.play({ kind: result.trade.side }); } catch { /* Feedback is best effort. */ }
   const title = tradeTitle(deps, input, result);
   return settlementResult(result, title, input.trackPending ? check : undefined);

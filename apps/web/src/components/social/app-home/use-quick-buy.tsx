@@ -96,13 +96,7 @@ async function routedSwap(kit: TradeKit | null, buy: RowBuy, job: QuickBuyJob): 
 /** How a tap ended, as one toast; a buy that was only sent is followed until Sui settles it. */
 function showBuyResult(job: QuickBuyJob, outcome: Extract<QuickBuyOutcome, { kind: "ok" | "failed" | "cancelled" }>) {
   if (outcome.kind === "failed" || outcome.kind === "cancelled") {
-    const digest = outcome.kind === "failed" ? outcome.digest : undefined;
-    showToast(outcome.message, {
-      tone: outcome.kind === "failed" ? "error" : "neutral",
-      // Sent and not found in time: if it lands after all, the same toast says so.
-      id: digest ? tradeToastId(digest) : `quick-buy:${job.key}`,
-      transaction: digest ? { digest, status: "pending" } : undefined,
-    });
+    showToast(outcome.message, { tone: outcome.kind === "failed" ? "error" : "neutral", id: `quick-buy:${job.key}` });
     return;
   }
   const coin = job.buy.action.coin;
@@ -118,7 +112,8 @@ function showBuyResult(job: QuickBuyJob, outcome: Extract<QuickBuyOutcome, { kin
   // Its runner is gone long before a slow buy settles, so the shell follows it.
   void followTrade(outcome.recheck, job.isCurrentViewer).then((now) => {
     if (now === "pending" || !job.isCurrentViewer()) return;
-    if (now === "confirmed") showTradeReceipt({ ...receipt, status: "confirmed" });
+    // By its digest: the tap's own id may by then belong to a newer buy of this coin.
+    if (now === "confirmed") showTradeReceipt({ ...receipt, id: outcome.digest ? tradeToastId(outcome.digest) : receipt.id, status: "confirmed" });
     else showFailedTrade(receipt.id, outcome.digest, diagnosticMessage("Buy failed on Sui. You can try again.", { code: "execution_failed" }));
   });
 }

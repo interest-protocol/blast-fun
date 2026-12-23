@@ -5,7 +5,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { SOCIAL_TRADE_BASE_COINS, type SocialTradeQuote, type SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
 
 import { warmTrade } from "../trade/load-trade";
-import type { TradeKit, TradeSendInput, TradeSendResult, TradeSettlement } from "../trade/trade-kit";
+import type { TradeKit, TradeSendInput, TradeSettlement } from "../trade/trade-kit";
 import { isOffered } from "../trades/trade-quote-view";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
 import type { CurveTradeInput } from "#web/components/launchpad/trade/curve-adapter.ts";
@@ -18,8 +18,7 @@ export const NOT_SOLD = "Couldn’t sell. Nothing was sent.";
 
 export type QuickSwapOutcome =
   | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; recheck?: () => Promise<TradeSettlement> }>
-  /** `digest`: it was sent, and could still land. */
-  | Readonly<{ kind: "failed"; message: string; digest?: string }>
+  | Readonly<{ kind: "failed"; message: string }>
   | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;
 
@@ -53,7 +52,6 @@ export function quickSellSwap(kit: TradeKit | null, job: SellJob): Promise<Quick
   }, {
     canSubmit: job.isCurrentViewer,
     walletAddress: job.walletAddress,
-    trackPending: true,
     coins: {
       in: { symbol: coin.symbol, decimals: coin.decimals, iconUrl: coin.icon_url },
       out: pay === "sui" ? { symbol: "SUI", decimals: 9 } : { symbol: "USDC", decimals: 6 },
@@ -91,7 +89,7 @@ export async function quickCurvePayment(kit: TradeKit | null, buy: RowBuy, launc
 async function quickSwap(
   kit: TradeKit | null,
   request: SocialTradeQuoteRequest,
-  input: Pick<TradeSendInput, "coins" | "trackPending" | "walletAddress"> & Readonly<{ canSubmit: () => boolean }>,
+  input: Pick<TradeSendInput, "coins" | "walletAddress"> & Readonly<{ canSubmit: () => boolean }>,
 ): Promise<QuickSwapOutcome> {
   if (!kit?.signedIn || !input.canSubmit()) return { kind: "fallback" };
   warmTrade(); // Load the sender alongside the quote even for a tap without hover.
@@ -105,21 +103,16 @@ async function quickSwap(
     }
     if (!usableOffer(answer.quote, request)) return failure;
     if (!input.canSubmit()) return { kind: "fallback" };
-    const result = await kit.send({ ...input, quote: answer.quote, receiptToast: "caller" });
+    // One tap has no form to say "check first": a trade Sui does not show yet stays "sent", never "failed", so nobody buys twice.
+    const result = await kit.send({ ...input, quote: answer.quote, receiptToast: "caller", trackPending: true });
     if (result.status === "fee_required") return { kind: "fallback" };
-    if (result.status === "refused") return refusedSwap(result);
+    if (result.status === "refused") return { kind: result.code === "rejected" ? "cancelled" : "failed", message: shortMessage(result.message) };
     return result.status === "pending"
       ? { kind: "ok", sent: true, digest: result.digest, recheck: result.recheck }
       : { kind: "ok", sent: false, digest: result.digest };
   } catch {
     return { kind: "failed", message: `Couldn’t check the ${selling ? "sale" : "buy"}. See your activity before trying again.` };
   }
-}
-
-function refusedSwap({ code, digest, message }: Extract<TradeSendResult, { status: "refused" }>): QuickSwapOutcome {
-  const words = shortMessage(message);
-  if (code === "rejected") return { kind: "cancelled", message: words };
-  return { kind: "failed", message: words, ...(digest ? { digest } : {}) };
 }
 
 function usableOffer(quote: SocialTradeQuote, request: SocialTradeQuoteRequest): boolean {
