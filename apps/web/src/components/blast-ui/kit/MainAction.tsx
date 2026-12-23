@@ -40,6 +40,8 @@ const VARIANTS = { blocked: "default", wrong: "default", fix: "ink", done: "prim
 const DOUBLE_TAP_MS = 500;
 /** A finger's click may come this long after it lifts. */
 const TAP_DELAY_MS = 500;
+/** A mouse's comes right away, or not at all: the middle button, or a press that began beside the button. */
+const MOUSE_DELAY_MS = 50;
 
 type Act = Readonly<{ kind: "trade" | "fix" | "go"; run: () => void }>;
 
@@ -97,8 +99,8 @@ function usePress(act: Act | null) {
     const candidates = presses.current.filter(({ id, down }) => typeof id === source && (source === "string" || !down));
     const own = candidates.filter(({ id }) => id === pointerId);
     const behind = own.length > 0 ? own : candidates;
-    const clicked = behind.find(({ down }) => !down);
-    keep((press) => press !== clicked);
+    // Which one of several clicked is not known, so each stays until its own time is up.
+    if (behind.length === 1) keep((press) => press.down || press !== behind[0]);
     return behind;
   }
 
@@ -113,7 +115,7 @@ function usePress(act: Act | null) {
       if (event.isPrimary) begin(event.pointerId, event);
     },
     onPointerUp(event: PointerEvent<HTMLButtonElement>) {
-      if (event.isPrimary) end(event.pointerId, event, TAP_DELAY_MS);
+      if (event.isPrimary) end(event.pointerId, event, event.pointerType === "mouse" ? MOUSE_DELAY_MS : TAP_DELAY_MS);
     },
     onPointerCancel(event: PointerEvent<HTMLButtonElement>) { keep(({ id, down }) => id !== event.pointerId || !down); },
     onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {

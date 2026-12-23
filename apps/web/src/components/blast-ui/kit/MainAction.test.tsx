@@ -113,10 +113,11 @@ test("nor does a second press that began too soon and clicked late, whatever was
   const view = await mount(t);
   await view.draw({});
   const [lift, click] = up(2, 600);
-  const between: Record<string, Sent[]> = { "nothing": [], "a key": [SPACE_DOWN], "the next touch, with the same number": [down(2, 530)] };
+  // A click that names no pointer can belong to either touch.
+  const between: Record<string, Sent[]> = { "nothing": [], "a key": [SPACE_DOWN], "the next touch, with the same number": [down(2, 530)], "another finger's whole tap": [down(3, 510), ...up(3, 530)] };
   for (const [name, events] of Object.entries(between)) {
     await view.press();
-    await view.send(down(2, 400), lift!, ...events, click!);
+    await view.send(down(2, 400), lift!, ...anonymous([...events, click!]));
     assert.deepEqual(view.ran.splice(0), ["trade"], name);
     view.pause();
     await view.send(["pointercancel", { pointerId: 2 }], ["keyup", { key: " " }]);
@@ -231,12 +232,14 @@ test("no ordinary press is lost", async (t) => {
     "a second finger after one that never lifted on the button": [{ waiting: true }, [down(1)], [down(2), ...up(2)]],
     "a tap half a second after an impatient one": [{ waiting: true }, [down(2), ...up(2)], [down(3, 500), ...up(3, 550)]],
     "a finger after a mouse let go beside the button, in a browser whose click names no pointer": [{ waiting: true }, [down(1)], [down(2), ...anonymous(up(2))]],
+    "a mouse after it was let go here but pressed elsewhere": [{}, [["pointerup", { pointerId: 1, pointerType: "mouse" }]], [down(1, 60), ...up(1, 90)]],
+    "a mouse after a click of its middle button": [{ waiting: true }, [down(), ["pointerup", { pointerId: 1, pointerType: "mouse" }]], [down(1, 60), ...up(1, 90)]],
     "Space": [{}, [SPACE_DOWN], SPACE_UP],
   };
   for (const [name, [before, begins, ends]] of Object.entries(presses)) {
     await view.draw(before);
     await view.send(...begins);
-    await view.settle();
+    await view.settle(50);
     await view.draw({ verb: before.verb ? "Buy 47,599.5 PIP" : "Buy PIP" });
     await view.send(...ends);
     assert.deepEqual(view.ran.splice(0), ["trade"], name);
