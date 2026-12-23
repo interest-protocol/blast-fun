@@ -54,9 +54,6 @@
 }
 [data-blast-ui] .money [data-header-wallet] { justify-content: center; }
 [data-blast-ui] .actions .money [data-header-wallet] { inline-size: var(--header-address-inline); }
-/* The desktop ticker belongs to the shell, outside the board that shows the receipt. */
-:global([data-blast-ui]:has(.k-toast-dock[data-y-position="top"] [data-sonner-toast])) .ticker { visibility: hidden; }
-:global([data-blast-ui][data-top-receipt]) .ticker { visibility: hidden; }
 .ticker { position: relative; }
 
 [data-blast-ui] .ticker .sellAmount { color: var(--c-down, var(--down)); }

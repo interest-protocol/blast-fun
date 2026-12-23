@@ -45,6 +45,14 @@ test('a failed unit suite is summarized, partner checks still run and the job fa
   assert.match(readFileSync(summary, 'utf8'), /Unit tests[\s\S]*spacing scale[\s\S]*example.ts:42[\s\S]*AssertionError: design rule/);
 });
 
+test('the checks before a push read the checkout they run in, not the folder Git hands the hook', t => {
+  const { run, cwd } = fixture(t);
+  writeFileSync(join(cwd, 'scripts/contributor-checks.sh'), 'echo "mode=$1 dir=${GIT_DIR:-none}"');
+  const result = run('bash', '-c', 'echo "refs/heads/a $(git rev-parse HEAD) refs/heads/a 0" | GIT_DIR=$PWD/.git bash scripts/contributor-pre-push.sh');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), 'mode=quick dir=none');
+});
+
 test('the unit test lanes pass on their shard and leave web out of the other lane', t => {
   const { run } = fixture(t);
   const web = run('bash', 'scripts/contributor-checks.sh', 'web', '2/3');

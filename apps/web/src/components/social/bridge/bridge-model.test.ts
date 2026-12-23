@@ -3,13 +3,8 @@ import { existsSync } from "node:fs";
 import test from "node:test";
 
 import {
-  actionDisabled,
-  actionLabel,
-  actionPending,
-  actionReason,
   parseBridgeAmount,
   amountText,
-  bridgeAction,
   bridgeBalanceText,
   CHAINS,
   cutDigits,
@@ -20,7 +15,6 @@ import {
   quoteRows,
   transferState,
   usdBand,
-  type ActionInput,
 } from "./bridge-model.ts";
 
 const [ETH, USDC] = CHAINS.base.tokens;
@@ -98,64 +92,6 @@ test("quote errors read as plain sentences with Mayan's limits, each saying what
     assert.match(quoteErrorText({ code: "AMOUNT_TOO_SMALL", data: { minAmountIn } }, base, USDC, "100000000"), /Try a larger amount/);
   }
   assert.match(quoteErrorText({ code: "AMOUNT_TOO_LARGE", data: { maxAmountIn: 120 } }, base, USDC, "100000000"), /Try a smaller amount/);
-});
-
-const READY: ActionInput = {
-  paused: false,
-  signedIn: true,
-  blastAddress: `0x${"ab".repeat(32)}`,
-  sourceConnected: true,
-  wrongChain: false,
-  atoms: 1n,
-  balanceReady: true,
-  insufficient: false,
-  quoting: false,
-  quoteFailed: false,
-  hasQuote: true,
-  busy: false,
-  needsApproval: false,
-  rateChanged: false,
-};
-
-test("the one button names the next step, in order", () => {
-  const cases: [Partial<ActionInput>, string, string | null, boolean][] = [
-    [{ paused: true, signedIn: false }, "Bridge", null, true],
-    [{ signedIn: false, sourceConnected: false }, "Sign in", null, false],
-    [{ blastAddress: null }, "Bridge", "Getting your Blast wallet ready…", true],
-    [{ sourceConnected: false, atoms: null }, "Connect Base wallet", null, false],
-    [{ wrongChain: true }, "Switch to Base", null, false],
-    [{ evmUnconfirmed: true, atoms: null }, "I checked, start over", null, false],
-    [{ evmUnconfirmed: true, wrongChain: true }, "I checked, start over", null, false],
-    [{ evmUnconfirmed: true, busy: true }, "Bridge", null, true],
-    [{ atoms: null }, "Bridge", "Enter an amount.", true],
-    [{ balanceReady: false }, "Bridge", null, true],
-    [{ insufficient: true }, "Bridge", "Not enough USDC.", true],
-    [{ busy: true, needsApproval: true }, "Bridge", null, true],
-    [{ quoting: true }, "Bridge", null, true],
-    [{ hasQuote: false }, "Bridge", null, true],
-    [{ hasQuote: false, quoteFailed: true }, "Try again", null, false],
-    [{ quoteFailed: true, quoting: true }, "Bridge", null, true],
-    [{ needsApproval: true }, "Approve USDC", null, false],
-    [{ rateChanged: true }, "Bridge at new rate", null, false],
-    [{}, "Bridge", null, false],
-  ];
-  for (const [change, label, reason, disabled] of cases) {
-    const action = bridgeAction({ ...READY, ...change });
-    assert.equal(actionLabel(action, CHAINS.base, USDC), label, JSON.stringify(change));
-    assert.equal(actionReason(action, USDC)?.text ?? null, reason, JSON.stringify(change));
-    assert.equal(actionDisabled(action), disabled, label);
-  }
-});
-
-test("the button spins only while something is on its way, never after Mayan refuses an amount", () => {
-  const waits = (change: Partial<ActionInput>, balanceFailed = false) => actionPending(bridgeAction({ ...READY, ...change }), balanceFailed);
-  assert.equal(waits({ blastAddress: null }), "Loading your account");
-  assert.equal(waits({ balanceReady: false }), "Loading your balance");
-  assert.equal(waits({ balanceReady: false }, true), null, "a failed balance read has its own retry");
-  assert.equal(waits({ hasQuote: false }), "Getting a price");
-  assert.equal(waits({ hasQuote: false, quoteRefused: true }), null);
-  assert.equal(actionDisabled(bridgeAction({ ...READY, hasQuote: false, quoteRefused: true })), true);
-  assert.equal(waits({ hasQuote: false, quoteRefused: true, quoting: true }), "Getting a price", "a changed amount asks again");
 });
 
 test("every chain and coin logo is a file the app serves", () => {

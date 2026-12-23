@@ -51,17 +51,11 @@ html[data-blast-motion="Off"] [data-blast-ui] *::after {
   fill: transparent;
 }
 [data-blast-ui] [data-blast-star][aria-pressed="true"] svg { fill: currentColor; }
-[data-trade-receipt] { display: inline-flex; }
 @media (prefers-reduced-motion: no-preference) {
   html[data-blast-motion="Full"] [data-blast-star]:active svg { scale: .85; }
   html[data-blast-motion="Full"] [data-blast-star][aria-pressed="true"]:active svg { scale: 1.15; }
-  html[data-blast-motion="Full"] [data-trade-receipt="confirmed"] { animation: trade-confirm var(--t3) var(--ease-std); }
 }
 @media (prefers-reduced-motion: reduce) {
   html[data-blast-motion="Full"] [data-blast-star]:active svg,
   html[data-blast-motion="Full"] [data-blast-star][aria-pressed="true"]:active svg { transform: none; opacity: .7; }
-}
-@keyframes trade-confirm {
-  from { transform: scale(.86); opacity: .65; }
-  60% { transform: scale(1.06); }
 }

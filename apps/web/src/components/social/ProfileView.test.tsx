@@ -200,6 +200,10 @@ test("a coin without a dollar value is skipped and named, with an approximate to
   assert.match(approx, /≈\u00a0\+\$4\.20.*Realized \+\$5\.00.*Unrealized change −\$0\.80.*Skips QSUI/);
   assert.match(approx, /PnL card/);
   assert.doesNotMatch(approx, /No 7-day total/);
+  // Several names take a narrow card's whole line, so it counts them there.
+  const several = record(period("1w", { status: "ready", value: { ...week, estimate: { ...estimate, excluded: ["QSUI", "NOGAS"] } } }));
+  assert.match(several, /Skips 2 coins.*Skips QSUI and NOGAS/);
+  assert.doesNotMatch(approx, /Skips 1 coin/);
 });
 
 test("your page and anyone else's are one layout: yours adds Edit, the menu and Orders", () => {
