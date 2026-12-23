@@ -69,6 +69,7 @@ test("the new account's queued save waits for the earlier request and keeps its 
   await act(async () => { page.shown().change({ patch: { blast_mode_confirm_actions: true } }); });
   await page.render("b", async () => "token-b");
   await act(async () => { page.shown().change({ patch: { explorer: "suivision" } }); });
+  assert.equal(page.requests.length, 1, "the new account's save waits for the earlier request");
   await act(async () => { page.requests[0]!.answer(Response.json({ ...SETTINGS, blast_mode_confirm_actions: true })); });
   assert.deepEqual(page.saved, []);
   assert.equal(page.requests.length, 2);
