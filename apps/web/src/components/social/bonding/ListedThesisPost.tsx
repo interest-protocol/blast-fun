@@ -11,7 +11,7 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { PositionStamp } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
+import { PositionStamp, type StampLive } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { FieldGroup, TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -136,22 +136,24 @@ function Composer({ coinType, position, symbol, text, onText, post, onPosted, on
   return (
     <form className={styles.box} aria-label="Post a thesis" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       <Card open head={<><Me /><div id={stamp}><MyStamp position={position} symbol={symbol} /></div></>}>
-        {/* The label makes the line under the words part of the field's touch target. */}
-        <label className={styles.words}>
-          <TextArea aria-describedby={`${stamp} ${said}`} aria-invalid={problem || failure ? true : undefined} aria-label="Your thesis" className={styles.field}
-            disabled={write.isPending} maxLength={WHY_MAX_CODE_POINTS * 4} placeholder={whyThis(symbol)} resize="none" rows={1} value={text}
-            onChange={(event) => { onText(event.target.value); setFailure(null); }}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter") return;
-              event.preventDefault();
-              if (isEnterSubmit(event)) void submit();
-            }} />
-          <span className={styles.line}>
-            <span className={failure ? styles.failure : "sr-only"} aria-live="polite" id={said}>{failure ? <DiagnosticText message={failure} /> : problem && WHY_TEXT_MESSAGES[problem]}</span>
-            <Counter text={text} />
-          </span>
-        </label>
-        <KitButton type="submit" className={styles.send} size="lg" variant="primary" disabled={!checked?.ok} status={write.isPending ? "busy" : "idle"}>{problem ? STOPPED[problem] : "Post"}</KitButton>
+        <div className={styles.write}>
+          {/* The label makes the line under the words part of the field's touch target. */}
+          <label className={styles.words}>
+            <TextArea aria-describedby={`${stamp} ${said}`} aria-invalid={problem || failure ? true : undefined} aria-label="Your thesis" className={styles.field}
+              disabled={write.isPending} maxLength={WHY_MAX_CODE_POINTS * 4} placeholder={whyThis(symbol)} resize="none" rows={1} value={text}
+              onChange={(event) => { onText(event.target.value); setFailure(null); }}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                if (isEnterSubmit(event)) void submit();
+              }} />
+            <span className={styles.line}>
+              <span className={failure ? styles.failure : "sr-only"} aria-live="polite" id={said}>{failure ? <DiagnosticText message={failure} /> : problem && WHY_TEXT_MESSAGES[problem]}</span>
+              {failure ? null : <Counter text={text} />}
+            </span>
+          </label>
+          <KitButton type="submit" className={styles.send} size="lg" variant="primary" disabled={!checked?.ok} status={write.isPending ? "busy" : "idle"}>{problem ? STOPPED[problem] : "Post"}</KitButton>
+        </div>
       </Card>
     </form>
   );
@@ -195,16 +197,18 @@ function Me() {
   );
 }
 
-/** The position the thesis will carry for good; a private one says what a post still tells people. */
+/** What a post tells people about a writer whose shared wallets show no position. */
+const SHOWS_HOLDER: StampLive = { text: "Shows you hold or traded" };
+
+/** The position the thesis will carry for good, and under it whatever a post tells people that the figures here don't. */
 function MyStamp({ position, symbol }: Readonly<{ position: ThesisPosition; symbol: string }>) {
   const { amountsHidden } = useShellPrefs();
   const label = "Position on your thesis";
-  if (position.kind === "private") return <PositionStamp label={label} figures={stampFigures(position)} live={{ text: "Shows you hold or traded" }} facts={[]} />;
-  if (position.kind === "none") return <PositionStamp label={label} figures={stampFigures(position)} live={stampLive(position, null)} facts={factsOf(position, symbol)} />;
-  const live = { ...HOLDS_NOW, tone: "up" } as const;
-  if (amountsHidden) return <PositionStamp label={label} figures={{ share: null, value: HIDDEN_AMOUNT }} live={live} facts={[]} />;
+  if (position.kind === "private") return <PositionStamp label={label} figures={stampFigures(position)} live={SHOWS_HOLDER} facts={[]} />;
+  if (position.kind === "none") return <PositionStamp label={label} figures={stampFigures(position)} live={stampLive(position, null) ?? SHOWS_HOLDER} facts={factsOf(position, symbol)} />;
+  if (amountsHidden) return <PositionStamp label={label} figures={{ share: null, value: HIDDEN_AMOUNT }} live={{ text: "Shows your size" }} facts={[]} />;
   // Quiet in a list, a dust position is the viewer's own here.
-  return <PositionStamp label={label} figures={{ ...stampFigures(position), muted: false }} live={live} facts={factsOf(position, symbol)} />;
+  return <PositionStamp label={label} figures={{ ...stampFigures(position), muted: false }} live={{ ...HOLDS_NOW, tone: "up" }} facts={factsOf(position, symbol)} />;
 }
 
 /** The box when there is nothing to write yet: what goes here, over the one thing to do or to know first. */
@@ -237,7 +241,7 @@ function BoxSkeleton() {
 const POST_REFUSALS: ReadonlyMap<string, string> = new Map([
   ["position_syncing", "Your wallets are syncing."],
   ["not_eligible", "For holders and past traders."],
-  ["thesis_limit", `${COIN_THESES_PER_ACCOUNT_DAY} a day here. Try tomorrow.`],
+  ["thesis_limit", `${COIN_THESES_PER_ACCOUNT_DAY} theses per 24 hours.`],
   ["coin_busy", "Busy now. Try again soon."],
   ["not_found", "Theses are closed here."],
   ["blocked_term", "One word isn’t allowed."],

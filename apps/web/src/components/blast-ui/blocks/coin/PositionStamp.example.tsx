@@ -41,7 +41,7 @@ const examples: KitExample[] = [
     render: () => (
       <>
         <PositionStamp label={OWN} figures={{ share: "<0.01%", value: "$1", muted: false }} live={{ text: "Holds now", tone: "up" }} facts={FACTS} />
-        <PositionStamp label={OWN} figures={{ share: null, value: "••••" }} live={{ text: "Holds now", tone: "up" }} facts={[]} />
+        <PositionStamp label={OWN} figures={{ share: null, value: "••••" }} live={{ text: "Shows your size" }} facts={[]} />
         <PositionStamp label={OWN} figures={{ words: "Position private" }} live={{ text: "Shows you hold or traded" }} facts={[]} />
       </>
     ),

@@ -195,7 +195,7 @@ const refused = (code: string, status = 409): Reply => ({ status, body: { error:
 const holding = (): Routes => ({ theses: { body: thesesPage() }, eligibility: { body: thesisEligibility("holds") } });
 
 const POST_REFUSALS: readonly (readonly [string, string])[] = [
-  ["thesis_limit", "3 a day here. Try tomorrow."],
+  ["thesis_limit", "3 theses per 24 hours."],
   ["coin_busy", "Busy now. Try again soon."],
   ["not_found", "Theses are closed here."],
   ["position_syncing", "Your wallets are syncing."],
@@ -219,13 +219,15 @@ for (const [name, reply, copy] of [
   ["an unexpected refusal", refused("service_unavailable", 503), "Couldn’t post. Try again. Code: service_unavailable."],
   ["an unreadable answer", { status: 503, body: null }, "Couldn’t post. Try again. Code: invalid_response."],
 ] as const) {
-  test(`${name} shows its code, and goes with the next keystroke`, async (t) => {
+  test(`${name} shows its code, and takes the count's place until the next keystroke`, async (t) => {
     const { container } = await tab(t, { ...holding(), eligibility: { body: thesisEligibility("holds", PRIVATE_STAMP) }, post: reply }, { signedIn: true });
-    await write(container, "Adding here.");
+    await write(container, "a".repeat(240));
     await waitFor(() => container.querySelector(".err-code"), "the code");
     assert.deepEqual(said(container), [PRIVATE_BOX, copy]);
-    await act(async () => { const field = container.querySelector("textarea")!; setInputValue(field, "Adding here"); field.dispatchEvent(testEvent("input")); });
+    assert.doesNotMatch(text(container.querySelector("form")), /\/280/);
+    await act(async () => { const field = container.querySelector("textarea")!; setInputValue(field, "a".repeat(241)); field.dispatchEvent(testEvent("input")); });
     assert.deepEqual(said(container), [PRIVATE_BOX, ""]);
+    assert.match(text(container.querySelector("form")), /241\/280/);
   });
 }
 
@@ -281,7 +283,7 @@ test("the count shows only near the end", async (t) => {
 const PRIVATE_BOX = "Position on your thesis: Position privateShows you hold or traded";
 const BOXES: readonly (readonly [string, Reply, string])[] = [
   ["a past trader's", { body: thesisEligibility("traded") }, "Position on your thesis: No positionTraded before"],
-  ["a zero with no known trade's", { body: thesisEligibility("traded", thesisStamp(0, { eligibility: null })) }, "Position on your thesis: No position"],
+  ["a zero with no known trade's", { body: thesisEligibility("traded", thesisStamp(0, { eligibility: null })) }, "Position on your thesis: No positionShows you hold or traded"],
   ["a private", { body: thesisEligibility("holds", PRIVATE_STAMP) }, PRIVATE_BOX],
 ];
 for (const [whose, eligibility, shown] of BOXES) {
@@ -473,7 +475,7 @@ test("hidden amounts hide the position in the box", async (t) => {
   await waitFor(() => container.querySelector("form"), "the box");
   assert.match(shownIn(container), /1\.2%/);
   await act(async () => { container.setAttribute("data-amounts", "hidden"); notifyShellPrefs(); });
-  assert.equal(shownIn(container), `Position on your thesis: ${HIDDEN_AMOUNT}Holds now`);
+  assert.equal(shownIn(container), `Position on your thesis: ${HIDDEN_AMOUNT}Shows your size`);
   assert.equal(container.querySelector("form button.stamp"), null, "no figures behind a tap");
 });
 
