@@ -197,6 +197,8 @@ test("the button: select, enter, not enough, busy, done", () => {
   const retryBalance = () => undefined;
   assert.deepEqual(actionView(buy, { ...unread, retryBalance }).action.block, { reason: "Balance didn’t load. Try again", fix: retryBalance });
   assert.equal(off(undefined, "Couldn’t get a price. Try again.").block?.reason, "Can’t trade right now", "the line has the details");
+  const rereading = actionView(buy, { ...idle, quoteError: "Not enough USDC.", inBalancePending: true, cta: { ...idle.cta, enabled: false } });
+  assert.deepEqual(rereading.action, { verb: "Buy STONE", waiting: true }, "a balance read again may clear the failure");
   for (const action of [off({ reason: "x" }), off()]) assert.equal(canPress(action), false);
   const busy = actionView(buy, { ...idle, cta: { ...idle.cta, busy: true } }).action;
   assert.deepEqual(busy, { verb: "Buy STONE", working: "Buying…" });

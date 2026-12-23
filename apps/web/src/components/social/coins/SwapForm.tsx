@@ -111,6 +111,12 @@ function quoteWithWalletFee(quote: SocialTradeQuote | null, mist: string | null)
 const PENDING_LINE = "Waiting for your wallet. Check it before you trade again.";
 /** The line beside the button while a balance it needs is read. */
 const BALANCE_CHECK_LINE = "Checking your balance…";
+
+/** What a button that is off without a reason waits for, read out. */
+function waitWords(sessionPending: boolean | undefined, balancePending: boolean): string {
+  if (sessionPending) return "Restoring your session";
+  return balancePending ? BALANCE_CHECK_LINE : "Finding the best price";
+}
 const offeredNow = (quote: SocialTradeQuote) => isOffered(quote, Date.now());
 
 const PRICE_CHANGED_LINE = "The price changed before sending. Nothing was sent.";
@@ -148,7 +154,7 @@ function sheetWalletSwitch(surface: string | undefined, inCoin: WalletCoinView, 
   focus: string | null, detail: boolean, slippageBps: number | undefined, check: ReturnType<typeof useSheetSwapFunding>) {
   if (!surface) return null;
   return {
-    funding: check.funding, qualifies: check.qualifies, surface,
+    symbol: inCoin.symbol, funding: check.funding, qualifies: check.qualifies, surface,
     draft: atoms === null ? null : {
       screen: { kind: "trade" as const, key: inCoin.key, out: outCoin.key, ...(focus ? { focus } : {}) },
       coins: [inCoin, outCoin],
@@ -629,7 +635,7 @@ export function useSwapFormControls({
 
   const walletSwitch = sheetWalletSwitch(draftSurface, inCoin, outCoin, atoms, focus, detail, slippageBps, funding);
   const outReading = usesExactBalance && !outLine.known && (trading.sessionPending === true || outRead.status === "loading");
-  return { inCoin, outCoin, field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, quote, summary, rows, rateState, hasQuote: quote?.amount_out != null, routeError, cost: swapFundingCost(inCoin, cost, hidden, funding), warning, review, cta: action, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? quoteError, cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, balanceKnown, balancePending, inBalanceShown: balance.line.known, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
+  return { inCoin, outCoin, field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, quote, summary, rows, rateState, hasQuote: quote?.amount_out != null, routeError, cost: swapFundingCost(inCoin, cost, hidden, funding), warning, review, cta: action, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? quoteError, cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, waitingFor: waitWords(trading.sessionPending, balancePending), balanceKnown, balancePending, inBalanceShown: balance.line.known, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
 }
 
 type SwapFormProps = Parameters<typeof useSwapFormControls>[0];
@@ -958,20 +964,25 @@ function TradeLine({ quiet, message, cancelled, cost, costId, noticeId, symbols,
 }
 
 /** What the button says while the trade is off, and where a press then leads: a failed balance read is asked again. */
-function swapBlock({ cta, retryBalance, inputRef, onPick }: SwapControls): ActionBlock | undefined {
+function swapBlock({ cta, retryBalance, inputRef, scope, onPick }: SwapControls): ActionBlock | undefined {
   if (retryBalance) return { reason: BALANCE_FAILED, fix: retryBalance };
   if (!cta.block) return undefined;
   const { reason, tone, field } = cta.block;
-  const goTo = { pay: () => inputRef.current?.focus(), get: () => onPick("out"), slippage: undefined };
+  const pickOut = () => {
+    // The coin list gives the focus back to the control it was opened from.
+    scope.current?.querySelector<HTMLElement>('[data-coin-pick="out"]')?.focus({ preventScroll: true });
+    onPick("out");
+  };
+  const goTo = { pay: () => inputRef.current?.focus(), get: pickOut, slippage: undefined };
   return { reason, tone, goTo: field && goTo[field] };
 }
 
 function SwapAction({ controls, describedBy }: Readonly<{ controls: SwapControls; describedBy: string | undefined }>) {
-  const { cta, verb, successful, pending, waiting, press } = controls;
+  const { cta, verb, successful, pending, waiting, waitingFor, press } = controls;
   const running = cta.busy || pending || waiting;
   return <>
     <MainAction aria-describedby={describedBy} data-trade="" onPress={press} verb={cta.label} block={swapBlock(controls)}
-      waiting={!cta.enabled} working={running ? `${verb}…` : undefined} done={successful ? "Successful" : undefined} />
+      waiting={!cta.enabled && waitingFor} working={running ? `${verb}…` : undefined} done={successful ? "Successful" : undefined} />
     <span className="sr" role="status">{pending ? PENDING_LINE : ""}</span>
   </>;
 }

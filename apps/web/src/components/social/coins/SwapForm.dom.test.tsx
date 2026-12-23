@@ -20,6 +20,7 @@ const pressTrade = async (button: HTMLButtonElement, client: ReturnType<typeof c
   await act(async () => settleQueries(client));
 };
 const { CoinSheet } = await import("./CoinSheet");
+const { WalletFundingSwitch } = await import("./WalletFundingSwitch");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { TokenPickerBody } = await import("./TokenPicker");
 const { HeldBalanceProvider, useHeldCoin } = await import("#web/components/launchpad/trade/held-balance.tsx");
@@ -231,6 +232,7 @@ test("sign-in keeps the swap amount and pair, asks for a fresh quote, and never 
     await render(false, true);
     assert.equal(isOff(button), true);
     assert.deepEqual([button.textContent, button.getAttribute("aria-busy")], ["Swap", "true"], "the verb stays while the session is read");
+    assert.equal(button.nextElementSibling!.textContent, "Restoring your session", "the wait is read out");
     await render(true);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
     assert.equal(dom.document.querySelector('[data-coin-focus]'), input);
@@ -514,7 +516,8 @@ test("a press whose seal fails or is refused ends at once: the line says why, no
   }
 });
 
-test("selecting a different coin restores focus to the same picker trigger on both sides", async (t) => {
+/** A page a sheet can open over, for a trader on the keyboard. */
+function keyboardPage(t: import("node:test").TestContext) {
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.appendChild(container);
@@ -527,6 +530,11 @@ test("selecting a different coin restores focus to the same picker trigger on bo
     container.remove();
     delete dom.document.documentElement.dataset.blastInput;
   });
+  return { container, root, client };
+}
+
+test("selecting a different coin restores focus to the same picker trigger on both sides", async (t) => {
+  const { root, client } = keyboardPage(t);
   await act(async () => root.render(withQueryClient(client,
     <SocialViewerProvider signedIn callsign="pilot">
       <CoinSheet first={{ kind: "trade", key: "usdc", out: "sui" }} session={1} open
@@ -548,6 +556,64 @@ test("selecting a different coin restores focus to the same picker trigger on bo
   }
 });
 
+
+test("a press on a reason goes where it is solved, comes back to that control, and never trades", async t => {
+  const { root, client } = keyboardPage(t);
+  const trade = t.mock.fn(async () => ({ status: "traded" as const }));
+  const signIn = t.mock.fn();
+  const answer = Promise.withResolvers<void>();
+  await act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn callsign="pilot">
+      <CoinSheet first={{ kind: "trade", key: "usdc", out: "sui" }} session={1} open
+        wallet={{ status: "ready", address: "0x1", fee: "sponsored", coins: FIXTURE_COINS }}
+        trading={{ signedIn: true, onSignIn: signIn, listCoins: async () => [], trade,
+          requestQuote: async (request) => {
+            await answer.promise;
+            const quote = fixtureQuote(request, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
+            return { status: "ok", httpStatus: 200, body: { ...quote, quote_id: null, amount_out: null, min_out: null, unavailable_reason: "no_pool" } };
+          } }}
+        onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false} />
+    </SocialViewerProvider>,
+  )));
+  const action = () => dom.document.querySelector<HTMLButtonElement>("[data-trade]")!;
+  const press = () => act(async () => { action().focus(); action().click(); });
+  const input = () => dom.document.querySelector<HTMLInputElement>("[data-coin-focus]")!;
+
+  assert.equal(action().textContent, "Enter an amount");
+  await press();
+  assert.equal(dom.document.activeElement, input());
+
+  await act(async () => { setInputValue(input(), "5"); input().dispatchEvent(testEvent("input")); });
+  await waitFor(() => action().nextElementSibling!.textContent === "Finding the best price", "the wait to be read out");
+  assert.equal(action().textContent, "Swap", "the verb stays while the price is read");
+  await press();
+  assert.equal(dom.document.activeElement, action(), "nothing to solve yet");
+
+  await act(async () => { answer.resolve(); await settleQueries(client); });
+  await waitFor(() => action().textContent === "No market yet. Pick another coin", "the reason");
+  await press();
+  const search = dom.document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  await act(async () => { setInputValue(search, "LUMN"); search.dispatchEvent(testEvent("input")); });
+  await act(async () => search.dispatchEvent(testEvent("keydown", { key: "ArrowDown" })));
+  await act(async () => search.dispatchEvent(testEvent("keydown", { key: "Enter" })));
+  assert.equal(dom.document.activeElement, dom.document.querySelector('[data-coin-pick="out"]'), "the focus returns to the coin that was picked");
+  assert.deepEqual([trade.mock.callCount(), signIn.mock.callCount()], [0, 0]);
+});
+
+test("when another of the trader's wallets covers the amount, the button says so and opens the switch", async t => {
+  const { container, root, client } = keyboardPage(t);
+  const switchAccount = t.mock.fn(async () => true);
+  await act(async () => root.render(withQueryClient(client,
+    <WalletFundingSwitch symbol="USDC" surface="test" fallback={null} qualifies={({ atoms }) => atoms >= 5n}
+      funding={{ funds: { address: "0x" + "b".repeat(64), atoms: 5n }, name: "savings.sui", switchAccount }}
+      draft={{ screen: { kind: "trade", key: "usdc", out: "sui" }, coins: [], amount: "5" }} />,
+  )));
+  const button = container.querySelector("button")!;
+  assert.equal(button.textContent, "Not enough USDC. Switch account");
+  await act(async () => button.click());
+  assert.match(dom.document.querySelector('[role="dialog"]')!.textContent!, /Switch to savings\.sui\?/);
+  assert.equal(switchAccount.mock.callCount(), 0, "opening the switch changes no wallet");
+});
 
 test("a resumed inline ticket retains its edited amount across wallet loading without replaying the draft", async t => {
   const container = dom.document.createElement("div");

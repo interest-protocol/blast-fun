@@ -338,6 +338,8 @@ export type ControlsState = Readonly<{
   warning: string | null;
   quoteError: string | null;
   cost: string | null;
+  /** The pay balance is still being read (a failed or missing read is not pending). */
+  inBalancePending?: boolean;
   /** Set when the pay balance could not be read. */
   retryBalance?: (() => void) | null;
 }>;
@@ -353,7 +355,6 @@ export type SwapControls = ControlsState & Readonly<{
   curveMinimumOut?: bigint;
   inCoin: WalletCoinView;
   inBalanceShown: boolean;
-  /** The pay balance is still being read (a failed or missing read is not pending). */
   inBalancePending: boolean;
   usesExactBalance: boolean;
   panels: Readonly<{ inUsd: string | null; out: Readonly<{ text: string; muted: boolean }>; outUsd: string | null }>;
@@ -389,14 +390,14 @@ function actionLine(controls: ControlsState, kind: SwapKind): SwapDialogView["li
 }
 
 /** The button with nothing in flight: sign in, retry, why it is off, or the trade's verb. */
-function readyAction({ cta, quoteError, retryBalance }: ControlsState, verb: string): SwapDialogView["action"] {
+function readyAction({ cta, quoteError, inBalancePending, retryBalance }: ControlsState, verb: string): SwapDialogView["action"] {
   if (cta.action === "sign-in") return { verb: "Sign in" };
   if (cta.action === "retry") return { verb: cta.label, waiting: !cta.enabled };
   if (cta.enabled) return { verb };
   if (retryBalance) return { verb, block: { reason: BALANCE_FAILED, fix: retryBalance } };
   if (cta.block) return { verb, block: cta.block };
-  // The line above says what failed, with its code.
-  return quoteError === null ? { verb, waiting: true } : { verb, block: CANT_TRADE };
+  // The line above says what failed, with its code. A balance being read again may clear it.
+  return quoteError === null || inBalancePending ? { verb, waiting: true } : { verb, block: CANT_TRADE };
 }
 
 /** A press trades (or signs in, or asks again) only while the button shows its verb. */

@@ -24,8 +24,8 @@ export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref"
   verb: ReactNode;
   /** Null once nothing stands in the way. */
   block?: ActionBlock | null;
-  /** Off with no reason yet, while a balance or session is read. The verb stays, so no reason flashes past. */
-  waiting?: boolean;
+  /** Off with no reason yet, while a price, balance or session is read. The verb stays, so no reason flashes past; words are read out. */
+  waiting?: boolean | string;
   /** The step under way: "Placing order…". Blocks further presses. */
   working?: string | null;
   /** What just happened: "Bought". Shows a check. */
@@ -184,6 +184,6 @@ function stateOf({ verb, block, waiting, working, done, onPress }: Omit<MainActi
     if (fix) return { words: reason, spoken: reason, look: "fix", act: { kind: "fix", run: fix } };
     return { words: reason, spoken: reason, look: tone === "wrong" ? "wrong" : "blocked", ...(goTo && { act: { kind: "go", run: goTo } }) };
   }
-  if (waiting) return { words: verb, busy: true };
+  if (waiting) return { words: verb, spoken: typeof waiting === "string" ? waiting : undefined, busy: true };
   return { words: verb, act: { kind: "trade", run: onPress } };
 }
