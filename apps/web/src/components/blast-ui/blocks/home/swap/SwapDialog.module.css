@@ -2,7 +2,7 @@
 [data-blast-ui] .dialog {
   gap: 0.75rem;
   /* The window's own sides, which the button's ground reaches. */
-  --edge: 1rem;
+  --sheet-px: 1rem;
   /* The title, both amounts and the settings start on one edge. */
   --ticket-inset: 0.5rem;
   /* Room for a full press on each percent, beside the dollars. */
@@ -33,8 +33,8 @@
 @media (width > 760px) {
   [data-blast-ui] .dialog {
     width: 28.75rem;
-    padding: 1rem var(--edge) var(--edge);
-    --edge: 0.75rem;
+    padding: 1rem var(--sheet-px) var(--sheet-px);
+    --sheet-px: 0.75rem;
   }
 
   [data-blast-ui] .dialog > :global(.k-head) { padding: 0 0.5rem; }
@@ -51,9 +51,9 @@
   position: sticky;
   z-index: 2;
   /* Down through the window's own bottom padding, or the form shows under it. */
-  inset-block-end: calc(-1 * var(--edge));
-  margin: 0 calc(-1 * var(--edge)) calc(-1 * var(--edge));
-  padding: 0.5rem var(--edge) var(--edge);
+  inset-block-end: calc(-1 * var(--sheet-px));
+  margin: 0 calc(-1 * var(--sheet-px)) calc(-1 * var(--sheet-px));
+  padding: 0.5rem var(--sheet-px) var(--sheet-px);
   background: var(--card);
 }
 
