@@ -45,7 +45,7 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
   const input = `${id}-name`;
   const length = days === 365 ? "one year" : `${days} days`;
   const status = statusOf({ problem, availability, error, bought });
-  const ready = bought !== null || (signedIn ? !problem && (availability === "available" || availability === "unchecked") && !busy : !busy);
+  const ready = bought !== null || (!busy && (!signedIn || (!problem && isBuyable(availability))));
   const locked = busy || bought !== null;
   return <form className={styles.form} aria-label={`Name for $${coin.symbol}`} onSubmit={(event) => {
     event.preventDefault();
@@ -78,6 +78,11 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
       </Disclosure>
     </div>
   </form>;
+}
+
+/** Free, or not checked: paying checks the name again on the server. */
+function isBuyable(availability: CoinNameAvailability): boolean {
+  return availability === "available" || availability === "unchecked";
 }
 
 /** The button says what is happening now; failures and fixes stay on the line above, with their code. */

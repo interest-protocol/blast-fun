@@ -360,6 +360,14 @@ function launchSheetProgress(state: LaunchState, done: boolean) {
   return { current, running, note: running && current === 0 && selectedPostQuantum(state) ? "Blast sends the launch ticket to your wallet after publishing." : note };
 }
 
+/** A launch found again after its answer was lost: what happened, and its transaction. */
+function RecoveredLaunch({ recovered, state }: Readonly<{ recovered: LaunchRecovered; state: LaunchState }>) {
+  return <>
+    <p className={cx("snote")} role="status"><TickerText symbols={coinTickers(state)} text={recoveredLaunchText(state.draft.symbol, state.draft.quote_type, recovered)} /></p>
+    <TransactionButton digest={recovered.digest} size="md" />
+  </>;
+}
+
 function LaunchSheetBody({ celebration, current, done, recovered, state, titleRef }: Readonly<{
   celebration: "scene" | "flight" | null;
   current: number;
@@ -386,8 +394,7 @@ function LaunchSheetBody({ celebration, current, done, recovered, state, titleRe
     <div className={lcx("lc-sheet-head")}>
       <h2 aria-live="polite" className={cx("cr-launch-title")} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{sheetTitle(done, state.draft.symbol)}</h2>
     </div>
-    {recovered ? <p className={cx("snote")} role="status"><TickerText symbols={coinTickers(state)} text={recoveredLaunchText(state.draft.symbol, state.draft.quote_type, recovered)} /></p> : null}
-    <TransactionButton digest={recovered?.digest ?? null} size="md" />
+    {recovered ? <RecoveredLaunch recovered={recovered} state={state} /> : null}
     {!celebration && state.publishError && state.publishCancelled ? <p className={cx("cr-launch-error")} key="cancelled" role="status"><DiagnosticText message={state.publishError} /></p>
       : !celebration && state.publishError ? <p className={cx("cr-launch-error")} key="error" role="alert"><DiagnosticText message={state.publishError} /></p> : null}
     {!done ? <LaunchSheetSteps current={current} done={done} error={state.publishError} symbol={state.draft.symbol} worker={workerLabel(state)} /> : null}
