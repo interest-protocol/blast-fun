@@ -2,8 +2,8 @@ import type { CostBasisRow } from "./cost-basis.ts";
 
 export type PnlActivity = CostBasisRow & Readonly<{
   checkpoint: string; timestamp_ms: string; tx_slot: string;
-  /** A trade the wallet itself signed on a Blast curve event (not a balance row, not a delivery). */
-  signed_curve_trade?: boolean;
+  /** A swap the wallet itself signed, on any venue: it paid, or got, the swap's price. */
+  signed_trade?: boolean;
 }>;
 export type PnlBalanceChange = Readonly<{
   asset_id: string;
@@ -59,23 +59,56 @@ function executionBalance(rows: readonly PnlActivity[]) {
   return { opening, bought, sold };
 }
 
+/**
+ * The most a route may keep of the coins it swaps and still be its fee, in basis points. Ours: the
+ * routes seen take 0.3% or 0.5%. A larger difference is a transfer.
+ */
+const MAX_ROUTE_FEE_BPS = 100n;
+
+/**
+ * Owner rule (2026-12-23): whoever signs a swap made it, at the swap's own price. The indexer marks
+ * every movement of a transaction it cannot parse as unproven custody, yet a signed swap that moved
+ * the wallet's coins needs no other proof. What the wallet's net change says beyond its swaps is the
+ * route's fee, part of the price, or else a transfer. False when this rule cannot tell: a row the
+ * wallet did not sign, or a swap that moved none of its coins.
+ */
+function appendSignedTrades(result: CostBasisRow[], movement: Movement, bought: bigint, sold: bigint): boolean {
+  const { activity, received, sent } = movement;
+  // A route's swaps leave one unresolved row beside its net trade, or alone when it only passed
+  // through the coin. It says nothing the wallet's net change does not.
+  const trades = activity.filter((row) => row.kind !== "trade_unresolved");
+  const net = received - sent;
+  const rest = net - (bought - sold);
+  if (trades.length === 0) return activity.length > 0 && rest === 0n;
+  if (!trades.every((row) => row.signed_trade) || (received === 0n && sent === 0n)) return false;
+
+  const complete = trades.map((row) => ({ ...row, accounting_complete: true }));
+  const fee = -rest;
+  if (complete.length === 1 && fee > 0n && fee * 10_000n <= (bought + sold) * MAX_ROUTE_FEE_BPS) {
+    const moved = net < 0n ? -net : net;
+    result.push({ ...complete[0]!, coin_amount: moved.toString() });
+    return true;
+  }
+  // Buys first: a route that sells what it just bought sells coins the wallet has a cost for.
+  result.push(...complete.filter((row) => row.kind === "trade_buy"), ...complete.filter((row) => row.kind === "trade_sell"));
+  if (rest > 0n) result.push(custodyRow(movement, "pnl_transfer_in", rest));
+  if (rest < 0n) result.push(custodyRow(movement, "pnl_transfer_out", -rest));
+  return true;
+}
+
 function appendCustody(result: CostBasisRow[], movement: Movement, after: bigint, bought: bigint, sold: bigint): void {
   const { activity: rows, received, sent, ambiguous } = movement;
   const inbound = received - bought;
   const outbound = sent - sold;
   const unprovedCustody = inbound < 0n || outbound < 0n || (inbound > 0n && outbound > 0n)
     || ((bought > 0n || sold > 0n) && (inbound > 0n || outbound > 0n));
-  // The indexer marks every movement of a transaction it cannot parse (a trade routed through
-  // another coin) as unproven custody. A wallet's change that equals, in each direction, exactly
-  // the curve trades it signed in that transaction is those trades and nothing else.
   const exactly = rows.length > 0 && inbound === 0n && outbound === 0n;
-  const signedExactly = exactly && rows.every((row) => row.signed_curve_trade === true);
   const incomplete = rows.some((row) => row.accounting_complete === false);
-  if ((ambiguous && !signedExactly) || unprovedCustody || incomplete) {
+  if (ambiguous || unprovedCustody || incomplete) {
     result.push(...rows.map((row) => row.kind === "trade_sell" ? { ...row, pnl_cost_unknown: true } : row));
-    // A routed trade the wallet did not sign on a curve (a balance row on another venue) still moved
-    // the coin by exactly these rows. Their own cost keeps the evidence-only rule, and the cost of what
-    // was held before them stands: a reset here erased a presale claim's cost (NOGAS, 2026-12-18).
+    // A routed trade the wallet did not sign still moved the coin by exactly these rows. Their own cost
+    // keeps the evidence-only rule, and the cost of what was held before them stands: a reset here
+    // erased a presale claim's cost (NOGAS, 2026-12-18).
     if (!exactly || incomplete) result.push(custodyRow(movement, "pnl_unordered_balance", after));
     return;
   }
@@ -130,7 +163,7 @@ export function mergePnlBalances(
       continue;
     }
     balances.set(assetId, after);
-    appendCustody(result, movement, after, bought, sold);
+    if (!appendSignedTrades(result, movement, bought, sold)) appendCustody(result, movement, after, bought, sold);
   }
   return result;
 }

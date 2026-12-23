@@ -6,7 +6,7 @@ import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blas
 import { ACCOUNTING_COMPLETE_SQL, ACCOUNTING_FLOW_JOIN_SQL, COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, type CostBasisLedger } from "./cost-basis.ts";
 import { mergePnlBalances, type PnlActivity, type PnlBalanceChange } from "./pnl-balance-ledger.ts";
 import { readWalletHoldings, type WalletHoldings } from "./wallet-holdings.ts";
-import { CURVE_STAMP, SETTLED_AT_STAMP_USD, TRADE_EVIDENCE_JOIN, WALLET_ACTIVITY, transactionEvidence } from "./trade-evidence.ts";
+import { SETTLED_AT_STAMP_USD, SIGNED_TRADE, SWAP_USD, TRADE_EVIDENCE_JOIN, WALLET_ACTIVITY, transactionEvidence } from "./trade-evidence.ts";
 
 type LedgerRow = Omit<PnlActivity, "asset_id"> & { asset_id: string | null; coin_type: string | null; presale_origin: boolean; missing_curve: boolean };
 type BalanceRow = PnlBalanceChange & { owner: string };
@@ -58,12 +58,9 @@ CROSS JOIN LATERAL (
 ) evidence`;
 
 // Owner rule (2026-12-17): PnL takes the oracle price, else the quote's pinned SUI pool price.
-// Wallet evidence carries no value for a trade settled in a pool-priced quote, and none exists for
-// a trade the wallet signed through a route (it paid SUI, not the curve's quote). Such a curve
-// trade counts at its own stamp. A trade the wallet did not sign, such as an opening delivery or
-// a vault execution, keeps the evidence-only rule.
+// Wallet evidence, where there is some, is exact. A trade without it counts at its swap's price.
 const UNPRICED_TRADE_USD = `CASE WHEN s.checkpoint IS NOT NULL THEN ${SETTLED_AT_STAMP_USD}
-  WHEN b.checkpoint IS NULL AND ${CURVE_STAMP} AND a.actor = a.tx_sender THEN a.usd_value END`;
+  WHEN b.checkpoint IS NULL AND ${SIGNED_TRADE} THEN ${SWAP_USD} END`;
 
 async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart: string | undefined, rowsPerWallet: number) {
   // Acquisition history can predate the trading period. It still needs complete receipt
@@ -89,7 +86,7 @@ async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart:
       c.asset_id IS NULL AND a.presale_id IS NULL AND curve.coin_type IS NOT NULL AS missing_curve, coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_amount, coalesce(b.coin_amount, a.coin_amount)::text AS coin_amount,
       a.quote_refund::text AS quote_refund, (CASE WHEN a.kind IN ('trade_buy','trade_sell') THEN coalesce(b.usd_value, s.usd_value, ${UNPRICED_TRADE_USD}) ELSE a.usd_value END)::text AS usd_value,
       a.checkpoint::text, a.tx_slot::text,
-      (a.kind IN ('trade_buy','trade_sell') AND ${CURVE_STAMP} AND a.actor = a.tx_sender) IS TRUE AS signed_curve_trade
+      (${SIGNED_TRADE}) IS TRUE AS signed_trade
     FROM unnest((SELECT $1::text[]), (SELECT $2::text[]), (SELECT $5::bigint[])) AS w(owner_key, address, cut)
     CROSS JOIN LATERAL (
       SELECT * FROM ${source} a

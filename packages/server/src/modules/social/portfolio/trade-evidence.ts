@@ -32,15 +32,26 @@ const EXCLUDE_BUY_FEE = `NOT (a.kind = 'trade_sell' AND a.event_slot = 429496729
     = (a.checkpoint, a.tx_slot, a.actor, a.coin_type, a.digest, a.part)
 ) IS TRUE)`;
 
-// A Blast curve event's own trade, not a balance-derived row: its quote amount is exact, and its
-// USD stamp prices the quote at that trade (Pyth when the quote has a feed, otherwise the
-// quote's pinned SUI pool times SUI Pyth, as trades, charts and market caps use).
-export const CURVE_STAMP = `a.venue = 'blast_curve' AND a.event_slot <> 4294967295 AND a.quote_amount > 0`;
+// Owner rule (2026-12-23): whoever signs a swap is its buyer or seller, at the swap's own price, on
+// every venue. An order's fill is signed by a keeper, an opening delivery or a vault execution by
+// someone else: those count only from the wallet's own evidence.
+export const SIGNED_TRADE = `a.kind IN ('trade_buy','trade_sell') AND a.actor = a.tx_sender AND a.quote_amount > 0`;
+
+// The trade's own USD stamp prices its quote at that trade (Pyth when the quote has a feed, otherwise
+// the quote's pinned SUI pool times SUI Pyth, as trades, charts and market caps use). A trade stored
+// without one takes the price from the coin's own pool in the same transaction: per quote atom when
+// they share the quote, else the value of the route's one swap of the coin.
+export const SWAP_USD = `coalesce(a.usd_value, (
+  SELECT CASE
+    WHEN bool_and(d.quote_type = a.quote_type) THEN trunc(a.quote_amount * sum(d.usd_value) / nullif(sum(d.quote_amount), 0), 18)
+    WHEN count(*) = 1 THEN min(d.usd_value) END
+  FROM chain_read_v1.dex_swap_volume d
+  WHERE (d.checkpoint, d.tx_slot, d.coin_type) = (a.checkpoint, a.tx_slot, a.coin_type) AND d.usd_value IS NOT NULL))`;
 
 // A wallet settlement in a quote with no oracle price has no USD value. Value its settled amount
-// at the curve stamp's price per quote atom, in the same quote coin only.
-export const SETTLED_AT_STAMP_USD = `CASE WHEN ${CURVE_STAMP} AND s.quote_type = a.quote_type
-  THEN trim_scale(trunc(a.usd_value * s.quote_amount / a.quote_amount, 18)) END`;
+// at the swap's price per quote atom, in the same quote coin only.
+export const SETTLED_AT_STAMP_USD = `CASE WHEN a.quote_amount > 0 AND s.quote_type = a.quote_type
+  THEN trim_scale(trunc(${SWAP_USD} * s.quote_amount / a.quote_amount, 18)) END`;
 
 // The two evidence sources are disjoint and unique by transaction. Bind both
 // primary keys before joining so a wallet read never scans the historical book.
