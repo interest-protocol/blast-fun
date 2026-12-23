@@ -80,6 +80,18 @@ test("Dev's age filter finds a barely filled launch that only the legacy board l
   const expected = screen.columns.new.find((row) => row.coin_type === both!.coin_type)!;
   assert.deepEqual(columns.new.map((row: { coin_type: string; holders: number }) => [row.coin_type, row.holders]),
     [[expected.coin_type, expected.holders], [young!.coin_type, young!.holders]]);
+
+  // The published board lags: six minutes on the newer board's clock is past five minutes.
+  young!.launched_ms = board.clock_ms - 6 * 60_000;
+  screen.clock_ms = board.clock_ms - 2 * 60_000;
+  const lagging = await (await readDevLaunchFilters(input, async ({ url }) => read(url), dev)).json();
+  assert.deepEqual(lagging.columns.new.map((row: { coin_type: string }) => row.coin_type), [expected.coin_type]);
+
+  const alone = await readDevLaunchFilters(input, async ({ url }) => {
+    if (url === plain) throw new TypeError("network");
+    return read(url);
+  }, dev);
+  assert.deepEqual((await alone.json()).columns.new.map((row: { coin_type: string }) => row.coin_type), [expected.coin_type]);
 });
 
 test("Dev relay preserves native results, invalid queries and production responses", async () => {

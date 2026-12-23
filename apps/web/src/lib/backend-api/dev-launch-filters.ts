@@ -65,16 +65,19 @@ export async function readDevLaunchFilters(
   headers.delete("if-none-match");
   headers.delete("if-modified-since");
   const readBoard = async (path: string) => {
-    const source = await relay(new Request(new URL(path, url), { headers, signal: request.signal }));
-    const parsed = source.ok ? appHomeSchema.safeParse(await source.clone().json().catch(() => undefined)) : null;
+    // One board that cannot be read never costs the trader the other.
+    const source = await relay(new Request(new URL(path, url), { headers, signal: request.signal })).catch(() => null);
+    const parsed = source?.ok ? appHomeSchema.safeParse(await source.clone().json().catch(() => undefined)) : null;
     return { source, board: parsed?.success && parsed.data.window === read.window ? parsed.data : null };
   };
   // The board on screen holds New's fullest coins and the legacy one its newest, so a filter looks through both.
   const reads = await Promise.all((legacyBoard ? [BOARD_PATHS.legacy] : [BOARD_PATHS.preferred, BOARD_PATHS.legacy]).map(readBoard));
+  request.signal.throwIfAborted();
   const answered = reads.find(({ board }) => board !== null);
-  if (!answered?.board) return reads.find(({ source }) => !source.ok)?.source ?? response;
+  if (!answered?.board || !answered.source) return reads.find(({ source }) => source && !source.ok)?.source ?? response;
   const { board, source } = answered;
-  const { clock_ms: clock } = board;
+  // Ages count from the newest board, so a lagging one never makes a coin look younger.
+  const clock = Math.max(...reads.flatMap((other) => (other.board ? [other.board.clock_ms] : [])));
 
   const known = new Set(APP_HOME_COLUMNS.flatMap((column) => board.columns[column].map((coin) => coin.coin_type)));
   const others = reads.flatMap((other) => (other.board && other.board !== board ? [other.board.columns] : []));
