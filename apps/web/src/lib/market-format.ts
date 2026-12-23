@@ -66,9 +66,14 @@ export function readablePrice(raw: string): string {
   return subscriptZeros(rounded);
 }
 
+/** Cents take two places or none: `101.4` reads `101.40`, while `5`, `0.36` and `0.0125` stay as they are. */
+export function wholeCents(amount: string): string {
+  return /\.\d$/.test(amount) ? `${amount}0` : amount;
+}
+
 /**
  * A dollar total (volume, market cap, FDV, a trade, a P&L): compact from $1,000 (`$1.2K`, `$48.2M`, `$1.84B`), cents
- * from $1, meaningful digits from a cent to a dollar (`$0.36`), and in cents below one, as core's `cents` writes it:
+ * from $1 (`$101.40`, `$5`), meaningful digits from a cent to a dollar (`$0.36`), and in cents below one, as core's `cents` writes it:
  * `$0.01` from half a cent, `<$0.01` under it, never `$0`. Unit prices use `readableUsdPrice`: subscript zeros are
  * for tiny prices only.
  */
@@ -76,7 +81,8 @@ export function readableUsd(raw: string): string {
   const value = exactDecimal(raw);
   if (!value) return "—";
   if (value.n !== 0n && !atLeastPow10(value, -2)) return unitsAt(value, 2, "half-up") === 0n ? "<$0.01" : "$0.01";
-  return `$${atLeastPow10(value, 3) ? numShortExact(value) : atLeastPow10(value, 0) ? groupedExact(value, 2) : readablePrice(raw)}`;
+  if (atLeastPow10(value, 3)) return `$${numShortExact(value)}`;
+  return `$${wholeCents(atLeastPow10(value, 0) ? groupedExact(value, 2) : readablePrice(raw))}`;
 }
 
 /**

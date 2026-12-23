@@ -232,8 +232,8 @@ test("a positive volume under a dollar reads <$1 and never $0; a priced zero sta
   assert.equal(only([priced("0.005")]), "<$1");
   // A trader's own money keeps its cents (#193): a portfolio or P&L under a dollar is not a market figure.
   // A P&L under half a cent stays flat.
-  assert.equal(portfolioText("0.30", "1"), "$0.3");
-  assert.deepEqual(pnlText("0.30"), { text: "+$0.3", tone: "up" });
+  assert.equal(portfolioText("0.30", "1"), "$0.30");
+  assert.deepEqual(pnlText("0.30"), { text: "+$0.30", tone: "up" });
   assert.deepEqual(pnlText("-0.05"), { text: "−$0.05", tone: "down" });
   assert.deepEqual(pnlText("0.004"), { text: "$0", tone: "flat" });
 });
