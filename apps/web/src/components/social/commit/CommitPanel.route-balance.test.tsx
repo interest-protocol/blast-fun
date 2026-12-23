@@ -176,6 +176,30 @@ test("a late quote for an older amount never answers the newer one", async (t) =
   assert.equal(isOff(panel.buy()), false);
 });
 
+test("a press sends only the quote for what was typed, never the sale's own coin instead", async (t) => {
+  let change: Partial<SocialTradeQuote> = {};
+  const panel = await mount(t, (request) => ok(request, change));
+  let typed = 25;
+  for (change of [{ amount_in: null }, { amount_in: "1000000000" }, { quote_id: null }]) {
+    await panel.type(String(typed++));
+    await waitFor(() => panel.buy().textContent === "Couldn’t get a price. Try again", "a quote that cannot pay");
+    await panel.press();
+    assert.deepEqual(panel.sent, [], JSON.stringify(change));
+  }
+  change = {};
+  await panel.type("30");
+  await waitFor(() => /You contribute 59.7 USDC/.test(panel.text()), "the quote for 30");
+  const later = t.mock.method(Date, "now", (now => () => now + 3_600_000)(Date.now()));
+  await panel.press();
+  later.mock.restore();
+  assert.deepEqual(panel.sent, [], "it ran out before the press");
+  await waitFor(() => /You contribute 59.7 USDC/.test(panel.text()) && !isOff(panel.buy()), "a fresh quote for 30");
+  await panel.press();
+  await waitFor(() => panel.sent.length === 1, "the payment");
+  assert.ok(panel.sent[0]!.swapQuoteId);
+  assert.equal(panel.sent[0]!.paymentAtoms, "30000000000");
+});
+
 test("a balance that moves while the panel is open reaches Max and the checks without a reload", async (t) => {
   const panel = await mount(t, ok);
   await act(async () => panel.max().click());
