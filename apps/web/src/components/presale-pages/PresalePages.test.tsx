@@ -215,7 +215,7 @@ test("UI-10: each phase's side box says the design's words", () => {
     signed ? signedIn(<SideBox detail={fixtureDetail(key)} entry={fixtureViewer()[fixtureId(key)]} now={FIXTURE_NOW} />)
       : <SideBox detail={fixtureDetail(key)} entry={null} now={FIXTURE_NOW} />,
   ));
-  assert.equal(box("sabl").trim(), "Your access Open to everyone No allowlist You can buy 25 USDC to 20,000 USDC Per wallet · ≈ 25,000 to 20M SABL You can buy when the sale opens. Notify me");
+  assert.equal(box("sabl").trim(), "Your access Open to everyone No allowlist You can buy 25 USDC to 20,000 USDC Per wallet · ≈ 25,000 to 20M SABL You can buy when the sale opens.");
   assert.match(box("cblt"), /Allocation Everyone gets 80\.2% of their amount in tokens and the rest back\. You committed 500 USDC Estimated tokens 401,413 CBLT Estimated refund 98\.587026 USDC/);
   assert.match(box("kstl"), /Allocation 600K KSTL Current value \$1,260/);
   assert.equal(box("kstl", false), "");

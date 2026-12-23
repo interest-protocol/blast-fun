@@ -273,7 +273,7 @@ test("UI-12 (§5.5): the watchlist lines and the card", () => {
   const html = renderToStaticMarkup(<WatchlistCardView items={rows} nowMs={NOW} status="ready" total={3} />);
   const text = html.replace(/<svg.*?<\/svg>|<[^>]+>/g, " ").replace(/\s+/g, " ");
   assert.match(text, /Following 3 Meridian 73% filled · 6h 12m left Sable Opens 14 Oct ’26 Cobalt Funded/);
-  assert.match(html, /aria-label="Notify me for Sable"/);
+  assert.doesNotMatch(html, /<button|Notify/);
   assert.equal((html.match(/href="\/presale\//g) ?? []).length, 3);
   // Empty and visitor states keep the short status, without a count. Errors retain retry.
   assert.match(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="visitor" total={0} />), /<span>Following<\/span><\/h3><div class="[^"]*compactEmpty[^"]*"[^>]*><p[^>]*>No followed presales<\/p>/);
@@ -299,7 +299,6 @@ test("the boards' watchlist: a presale now trading is a coin row (ticker, price,
   assert.match(html, /<span class="down">−3\.05%<\/span>/);
   assert.match(html, /aria-label="HIPPO, \$0\.0₅812, \+18\.2% today"/);
   assert.doesNotMatch(text, /×/, "the multiple since the presale is not drawn under a coin's price");
-  assert.match(html, /aria-label="Notify me for Sable"[^>]*class="k-ib xs/);
   // Only the coin rows' changes are read.
   assert.deepEqual(watchedCoinIds([pending, open, unpriced, coin, falling]), [id(6), id(7)]);
 });
@@ -367,7 +366,7 @@ test("a stale viewer read never publishes keys, a failed save never broadcasts",
   assert.deepEqual([...next.getSnapshot().ids], [id(1)]);
 });
 
-test("profile Following is the one shared list, with its bell and an empty state that leads to a presale", () => {
+test("profile Following is the one shared list, with an empty state that leads to a presale", () => {
   const empty = renderToStaticMarkup(<FollowingList items={[]} status="ready" nowMs={NOW} />);
   assert.match(empty, /No followed presales yet/);
   assert.match(empty, /href="\/"/);
@@ -376,7 +375,7 @@ test("profile Following is the one shared list, with its bell and an empty state
   const coin = rowOfSummary(summary(3, { name: "Kite", phase: "trading", price_usd: "0.12" }));
   const rows = renderToStaticMarkup(<FollowingList items={[pending, coin]} status="ready" nowMs={NOW}
     changes={new Map([[coin.presale_id, 571]])} />);
-  assert.match(rows, /Coin.*Price · Status.*KITE.*\+5.71%.*SABLE.*Notify me for Sable/i);
+  assert.match(rows, /Coin.*Price · Status.*KITE.*\+5.71%.*SABLE/i);
   assert.equal((rows.match(/data-slot="data-row"/g) ?? []).length, 2);
   assert.doesNotMatch(rows, /data-aside-card|listCard|<h3/);
 });

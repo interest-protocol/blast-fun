@@ -2,7 +2,7 @@
 
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
-import { useCallback, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 
 import { dollarsText, opensAt, qty, quoteOf, readsInCoin } from "@blast/core/web/format.ts";
 import { atLeastPow10, exactAtoms, exactNumber, groupedExact, shortFloorExact, type Exact } from "@blast/core/lib/exact-amount.ts";
@@ -19,7 +19,6 @@ import { InlineCommit } from "#web/components/social/commit/InlineCommit.tsx";
 import { useCommitKit, useSaleCommit, useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.tsx";
 import { useSignInGate } from "#web/components/social/SignInGate.tsx";
 import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
-import { useViewerFollow, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
 import type { SocialPresaleDetail, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
 
 import { ClaimButton, usePresaleClaims } from "#web/components/social/claim/ClaimButton.tsx";
@@ -31,7 +30,6 @@ import { vestingPath } from "@blast/core/modules/vesting/model.ts";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { hasOverflowClaim, overflowRefund, owedToAnotherWallet } from "./sale-claim-eligibility.ts";
 import { heldTargetOfSale } from "./held-target";
-import { BellIcon } from "./PresaleIcons";
 import { SaleAccessContent, SignInToCheck } from "./SaleAccess";
 import type { SaleAccess } from "./sale-access";
 import { useSaleAccess } from "./use-sale-access";
@@ -68,38 +66,6 @@ function QuoteAmount({ sale, atoms, prominent = false }: Readonly<{
 
 function SaleTokenAmount({ sale, amount }: Readonly<{ sale: SocialPresaleDetail["presale"]; amount: string }>) {
   return <CoinAmount amount={amount} coinType={sale.coin_type} iconUrl={sale.icon_url} symbol={sale.symbol} />;
-}
-
-function NotifyMe({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
-  const sale = detail.presale;
-  const gate = useSignInGate();
-  const store = useViewerStateStore();
-  const toast = useToast();
-  const target = { kind: "presale", presale_id: sale.presale_id } as const;
-  const on = useViewerFollow(target) === true;
-  return (
-    <KitButton
-      aria-pressed={on}
-      block
-      icon={<BellIcon />}
-      size="xl"
-      variant={on ? "default" : "primary"}
-      disabled={gate.sessionPending}
-      onClick={async (event: MouseEvent) => {
-        if (!gate.signedIn) {
-          gate.openSignIn(event);
-          if (!event.defaultPrevented) window.location.assign(gate.signInHref);
-          return;
-        }
-        if (!store) return;
-        // Shown at once; a refusal puts the button back.
-        const result = await store.setFollowing(target, !on);
-        if (result.status !== "ok") toast("That didn't save", { sub: "Nothing changed. Try again in a moment." });
-      }}
-    >
-      {on ? "You’ll be notified" : "Notify me"}
-    </KitButton>
-  );
 }
 
 /**
@@ -225,7 +191,7 @@ function PendingSideBox({ sale, detail }: SideBoxContext) {
       <h2 className="sr-only">Your access</h2>
       <SaleAccessContent access={access} detail={detail} retry={retry} retrying={retrying} />
       {note ? <p className={cx("access-note")}>{note}</p> : null}
-      {access.kind === "signed_out" ? <SignInToCheck primary /> : <NotifyMe detail={detail} />}
+      {access.kind === "signed_out" ? <SignInToCheck primary /> : null}
     </div>
   );
 }

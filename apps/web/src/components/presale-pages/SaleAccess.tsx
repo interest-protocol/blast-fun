@@ -155,7 +155,7 @@ export function SignInToCheck({ primary }: Readonly<{ primary: boolean }>) {
 
 /**
  * The viewer's access on a phone and tablet, right under the raise: before the sale opens, and while
- * a live sale still takes only its allowlist. The bottom bar keeps Notify me and Commit.
+ * a live sale still takes only its allowlist. The bottom bar keeps Commit.
  */
 export function SaleAccessCard({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; nowMs: number }>) {
   const now = useBoundaryClock(detail.terms?.public_buy?.from_ms ?? null, nowMs);
