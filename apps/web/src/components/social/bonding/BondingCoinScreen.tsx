@@ -983,7 +983,7 @@ function CatalogDev({ dev }: Readonly<{ dev: string | null }>) {
   </span>;
 }
 
-/** Promote waits for its offer here, so it goes last. The date and Promote wait for the dev's profile, and Promote for the date: what is shown stays where it is. A profile that changes on an open page moves them once. */
+/** Promote waits for its offer here, so it goes last. The date and Promote wait for the dev's profile, and Promote for the date: what is shown stays where it is. */
 function PoolMetadata({ coinType, promote, dev, follow, createdAt, pending }: Readonly<{
   coinType: string; promote: ReactNode; dev: string | null; follow: ReactNode; createdAt: number | null | undefined; pending: boolean;
 }>) {
