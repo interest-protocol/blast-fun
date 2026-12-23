@@ -136,6 +136,8 @@ test("the dev's picture opens their profile wherever the page names them; a dev 
     assert.ok(link?.querySelector(`img[src="${avatarUrl}"]`));
   }
   assert.equal(paint().querySelector('a[aria-label^="View profile for"]'), null);
+  const room = (author?: Parameters<typeof paint>[3]) => paint({}, "live", undefined, author).querySelector("[data-coin-chart-header] .creator")?.classList.contains("pictureRoom");
+  assert.deepEqual([room(), room({ callsign: "nova", avatarUrl: null })], [true, false], "the picture's place is kept until it lands");
 });
 
 test("missing returns keep their chart shortcuts available", () => {

@@ -1263,6 +1263,15 @@
   }
   .page[data-coin-page] .terminalHeader .headerMetadata { align-self: center; justify-content: start; min-block-size: 0; }
   .page[data-coin-page] .terminalHeader .headerMetadata .creator { min-inline-size: 0; white-space: nowrap; }
+  .page[data-coin-page] .terminalHeader .headerMetadata .creator > a { --s: 2rem; }
+  /* The dev's profile arrives after the page. Until then this keeps the room it takes, so Coin stays where it is:
+     an empty picture where only the label shows, and the full width where the name shows too. */
+  @container coin-actions (width < 32rem) {
+    .page[data-coin-page] .terminalHeader .headerMetadata .pictureRoom::after { content: ""; flex: none; inline-size: 2rem; }
+  }
+  @container coin-actions (width >= 32rem) {
+    .page[data-coin-page] .terminalHeader .headerMetadata .lateProfile { inline-size: 11rem; }
+  }
   .page[data-coin-page] .stage { order: -2; }
   .page[data-coin-page] .headerPrice { grid-area: price; display: flex; align-items: center; margin: .25rem 0 0; }
   .page[data-coin-page] .headerPrice .marketPriceRow { inline-size: 100%; }
