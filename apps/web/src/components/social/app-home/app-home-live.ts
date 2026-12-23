@@ -1,6 +1,6 @@
 import { normalizeStructTag } from "@mysten/sui/utils";
 
-import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, compareBondingProgress, compareNewProgress, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, appHomeLaneRows, compareBondingProgress, compareNewProgress, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_NEW_SPAN_MS, HOME_TRENDING_WINDOWS, HOME_WINDOWS, type HomeTrendingWindow, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import {
@@ -810,8 +810,8 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
     else bonding.push({ coin: closing ? closedCurve(coin, "migration_ready") : coin, coinType: coin.coin_type, progressBps });
   }
   return {
-    new: fresh.sort(compareNewProgress).slice(0, APP_HOME_COLUMN_ROWS).map(({ coin }) => coin),
-    graduating: bonding.sort(compareBondingProgress).slice(0, APP_HOME_COLUMN_ROWS).map(({ coin }) => coin),
+    new: appHomeLaneRows(fresh.sort(compareNewProgress), ({ coin }) => isRaising(coin)).map(({ coin }) => coin),
+    graduating: appHomeLaneRows(bonding.sort(compareBondingProgress), ({ coin }) => isRaising(coin)).map(({ coin }) => coin),
     graduated: [...movedIn.values(), ...graduated.values()].slice(0, APP_HOME_COLUMN_ROWS),
   };
 }

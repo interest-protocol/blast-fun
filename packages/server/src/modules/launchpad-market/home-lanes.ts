@@ -4,7 +4,7 @@ import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import { coinStatsFrameSchema } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
-import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, compareBondingProgress, compareNewProgress, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, appHomeLaneRows, compareBondingProgress, compareNewProgress, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import {
   HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_FRESH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneVariants,
   HOME_ROLLING_WINDOWS, homeLaneBucketsOf, homeLaneLaunchOf, homeLaneRollAt, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLanesStateKey, homeLaneStatOf, homeLaneTradeCounts,
@@ -670,8 +670,8 @@ export class HomeLanes {
     const compare = lane === this.#lanes.graduated ? undefined : progressOrder(lane.coins, lane === this.#lanes.new);
     const order = Object.fromEntries(HOME_WINDOWS.map((window) => {
       const ids = [...lane.indexed[window], ...lane.launched.keys()];
-      if (compare) ids.sort(compare);
-      return [window, ids.slice(0, APP_HOME_COLUMN_ROWS)];
+      if (!compare) return [window, ids.slice(0, APP_HOME_COLUMN_ROWS)];
+      return [window, appHomeLaneRows(ids.sort(compare), (id) => lane.coins.get(id)?.r !== undefined)];
     })) as Record<HomeWindow, number[]>;
     if (sameOrder(order, lane.order)) return;
     lane.order = order;

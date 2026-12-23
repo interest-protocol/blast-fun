@@ -358,6 +358,25 @@ test("launches while the read is late keep New at 20 coins and drop the rest", (
   lanes.stop();
 });
 
+test("a presale nobody has backed yet keeps its place when a launch joins a full New lane", () => {
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+  const order = () => JSON.parse(sent.at(-1)!.split("data: ")[1]!).order["1h"];
+  const read = membership(1, Array.from({ length: 20 }, (_, i) => i + 1));
+  const last = read.lanes.new.coins[19]!;
+  read.lanes.new.coins[19] = { ...last, pool: null, x: "open", cl: null, r: ["0", "100", 0, 1, 9_000_000], s: { ...last.s, l: null, p: 0 } };
+  lanes.apply(read);
+  lanes.launches([{
+    launchId: `0x${hex(777)}`, coinType: coinOf(777), quoteType: `0x${hex(2)}::sui::SUI`,
+    lifecycle: "live", name: "Launch", symbol: "L", iconUrl: null, createdAtMs: 9_000, graduatedAtMs: null, quoteRemaining: "1", quoteDecimals: 9,
+    progressBps: 300, partner: null,
+  }], 9_000);
+  lanes.flush();
+  assert.deepEqual([order().length, order()[0], order().at(-1)], [20, 20, 19]);
+  lanes.stop();
+});
+
 test("a launch before New loads, a launch at the same time and a newer read all reach New", () => {
   const lanes = new HomeLanes(() => {});
   const sent: string[] = [];
