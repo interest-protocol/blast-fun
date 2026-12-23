@@ -816,13 +816,17 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
   };
 }
 
-/** A filtered answer whose presales take the live board's raise where that is further along, so an older raise is not read as a missed target. */
+/**
+ * A filtered answer whose presales take the live board's raise where that is further along, so an older raise is not
+ * read as a missed target. One that trades on the live board by now leaves New and Bonding.
+ */
 export function withLiveRaises(read: Board, live: Board | null): Board {
-  const raising = new Map([...live?.new ?? [], ...live?.graduating ?? []].filter(isRaising).map((row) => [row.presale_id, row]));
-  if (raising.size === 0) return read;
-  const furthest = (rows: Board[AppHomeColumn]) => rows.map((row) => {
-    const other = raising.get(row.presale_id);
-    return other ? furtherRaise(row, other) : row;
+  if (!live) return read;
+  const current = new Map([...live.new, ...live.graduating, ...live.graduated].filter((row) => row.presale_id !== null).map((row) => [row.presale_id, row]));
+  const furthest = (rows: Board[AppHomeColumn]) => rows.flatMap((row) => {
+    const other = isRaising(row) ? current.get(row.presale_id) : undefined;
+    if (!other) return row;
+    return isRaising(other) ? furtherRaise(row, other) : [];
   });
   return { ...read, new: furthest(read.new), graduating: furthest(read.graduating) };
 }

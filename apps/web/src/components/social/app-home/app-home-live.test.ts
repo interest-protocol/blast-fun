@@ -382,6 +382,8 @@ test("a presale's furthest raise wins between a filtered read and the live lanes
   const filtered = { new: [], graduating: [at("65")], graduated: [] };
   const later = (columns: Parameters<typeof withLiveRaises>[0]) => liveBoard(columns, [], new Map(), sale.end_ms + 1, { graduating: true }).graduating.map((row) => row.sale?.raised);
   assert.deepEqual([later(filtered), later(withLiveRaises(filtered, { new: [], graduating: [funded], graduated: [] }))], [[], ["100"]], "a filtered answer from before the sale filled keeps its row");
+  const trading = at("100", { lifecycle: "migrated" });
+  assert.deepEqual(withLiveRaises({ ...filtered, graduating: [funded] }, { new: [], graduating: [], graduated: [trading] }).graduating, [], "a sale that trades by now leaves a filtered Bonding");
   const links = { x: "https://x.com/a", website: null, telegram: null };
   const [kept] = withLiveRaises({ new: [], graduating: [at("100", { lifecycle: "funded", links })], graduated: [] }, { new: [], graduating: [at("100")], graduated: [] }).graduating;
   assert.deepEqual([kept?.lifecycle, kept?.links], ["funded", links], "a live row behind it takes nothing from it");

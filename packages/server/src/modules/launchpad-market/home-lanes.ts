@@ -198,6 +198,9 @@ function progressOrder(coins: ReadonlyMap<number, HomeLaneCoin>, fresh: boolean)
   return (a: number, b: number) => compare(position(a), position(b));
 }
 
+/** A presale past its end and short of its target leaves with the next read, so it holds no seat until then. */
+const holdsSeat = (sale: HomeLaneCoin["r"], nowMs: number) => sale !== undefined && (sale[4] > nowMs || BigInt(sale[0]) >= BigInt(sale[1]));
+
 const isRolling = (window: string) => (HOME_ROLLING_WINDOWS as readonly string[]).includes(window);
 
 /** The windows whose volume a read supplies: the reads' until a stream frame carries them. */
@@ -671,7 +674,7 @@ export class HomeLanes {
     const order = Object.fromEntries(HOME_WINDOWS.map((window) => {
       const ids = [...lane.indexed[window], ...lane.launched.keys()];
       if (!compare) return [window, ids.slice(0, APP_HOME_COLUMN_ROWS)];
-      return [window, appHomeLaneRows(ids.sort(compare), (id) => lane.coins.get(id)?.r !== undefined)];
+      return [window, appHomeLaneRows(ids.sort(compare), (id) => holdsSeat(lane.coins.get(id)?.r, Date.now()))];
     })) as Record<HomeWindow, number[]>;
     if (sameOrder(order, lane.order)) return;
     lane.order = order;
