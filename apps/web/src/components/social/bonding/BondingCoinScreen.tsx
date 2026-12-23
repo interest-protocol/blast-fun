@@ -340,7 +340,9 @@ function CoinOrdersLink({ currency, price, ...props }: Omit<Parameters<typeof us
   return useCoinOrdersLink({ ...props, quoteUsd: currency?.rate ?? null, quotePerToken });
 }
 
-function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, dayPeriod = "24h", coinType = null, quoteType, facts }: Readonly<{
+function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, dayPeriod = "24h", coinType = null, quoteType, facts, priced = true }: Readonly<{
+  /** False when the page knows no pool to read a price from, so none is on its way. */
+  priced?: boolean;
   units: PriceUnits | null; read: ChartPriceRead | null; tradeId?: string | null; activity?: ReactNode; showCurrency?: boolean;
   changeBps?: number | null; dayPeriod?: string; coinType?: string | null; quoteType?: string | null; facts?: ReactNode;
 }>) {
@@ -349,10 +351,10 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
   const currency = useCoinPriceCurrency();
   const delayed = usePriceDelay(units?.coinType ?? null, read);
   const pending = !read || (read.price !== null && (read.behindFence === true || !units || currency?.pending === true));
-  const { cap, capUsd } = useCapFigure(units, price, last, tradeId, pending);
+  const { cap, capUsd } = useCapFigure(units, price, last, tradeId, pending && priced);
   useCoinTabTitle(units?.symbol, capUsd);
   const asOf = read?.price === null && read.coveredByLive ? undefined : read?.provenance.timestampMs;
-  return <MarketPriceRow coinHeader delayed={delayed} priceLabel="Current pool price" price={price != null && units && !currency?.pending ? <PriceValue units={units} price={price} tradeId={tradeId} /> : missingPrice(pending)}
+  return <MarketPriceRow coinHeader delayed={delayed} priceLabel="Current pool price" price={price != null && units && !currency?.pending ? <PriceValue units={units} price={price} tradeId={tradeId} /> : missingPrice(pending && priced)}
     reserve={price == null && last != null && units ? <PriceValue units={units} price={last} tradeId={null} /> : null}
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
     cap={cap} change={cap ? dayPriceChange(changeBps, dayPeriod) : null} facts={facts} holder={<>
@@ -900,7 +902,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
         </>}
         identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
           share={share} sharePending={currency?.reading} risk={risk} />}
-        price={<MarketPrice units={units} read={priceRead} tradeId={tradeId ? livePriceCursor(price) : null}
+        price={<MarketPrice priced={poolKey !== null} units={units} read={priceRead} tradeId={tradeId ? livePriceCursor(price) : null}
           facts={inHeader ? <CoinHeaderFacts view={view} streamed={live.stats} graduated={graduated} price={price?.price} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
           quoteType={view.identity.quoteType} activity={recent} />}
@@ -1094,17 +1096,17 @@ function legacyChartSupply(
  */
 function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | null, legacy?: LegacyMarketInput) {
   const source = useHomeCoin(coinType, streamed);
-  const { coin, stats, isLoading, pending: sourcePending, asOf } = source;
+  const { coin, stats, firstLoading, pending: sourcePending, asOf } = source;
   const discovery = legacy?.discovery;
   const pending = <WaitingFigure sample="00.0K" />;
   const fdvUsd = stats?.fdvUsd ?? coin?.fdv_usd ?? discovery?.fdvUsd;
-  const fdvPending = coinType !== null && fdvUsd == null && (isLoading || discovery?.isLoading) ? pending : undefined;
+  const fdvPending = coinType !== null && fdvUsd == null && (firstLoading || discovery?.firstLoading) ? pending : undefined;
   const volume = dayVolume(coin, stats);
   return {
     fdvPending,
     fdvTiming: homeFdvTiming(source, discovery),
     ...rowFigures(coin, stats),
-    volume: volume ? <VolumeText volume={volume} /> : isLoading ? pending : undefined,
+    volume: volume ? <VolumeText volume={volume} /> : firstLoading ? pending : undefined,
     /** The skeleton a figure that only this read can answer holds its place with until it lands. */
     figurePending: pending,
     hasVolumeSource: coin !== null || stats?.volumeUsd != null,
@@ -1119,7 +1121,7 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
     hour: coin?.mobile_market?.change_1h_bps,
     launchedAt: useKeptLaunch(coinType, coin?.launched_ms),
     /** Home's first read of the coin is still on its way. */
-    launchPending: coinType !== null && coin === null && isLoading,
+    launchPending: coinType !== null && coin === null && firstLoading,
   };
 }
 
@@ -1458,7 +1460,7 @@ function LegacyMarketDetails({ market, decimals, symbol, name, promotions }: Rea
 
 /** A legacy coin's market read; it rests while the live screen's stream carries the coin's numbers. */
 function useLegacyMarket(coinType: string, enabled: boolean, listening: boolean) {
-  const { data, isLoading, isRefetchError, isStale } = useQuery({
+  const { data, isLoading, isFetched, isRefetchError, isStale } = useQuery({
     ...legacyCoinMarketQuery(),
     enabled,
     refetchInterval: listening ? false : (query) => pollInterval(60_000, query),
@@ -1466,7 +1468,7 @@ function useLegacyMarket(coinType: string, enabled: boolean, listening: boolean)
   const market = data?.legacyMarket?.[coinType];
   const asOf = market?.fdvAsOfMs;
   const fdvTiming = { pending: isStale || asOf === undefined, asOf, maxAgeMs: PORTFOLIO_PRICE_MAX_AGE_MS };
-  return { isLoading, market, fdvTiming, fdvUsd: isRefetchError ? undefined : data?.legacyFdvUsd?.[coinType] };
+  return { isLoading, firstLoading: isLoading && !isFetched, market, fdvTiming, fdvUsd: isRefetchError ? undefined : data?.legacyFdvUsd?.[coinType] };
 }
 
 function useLegacyCoinActivity(coinType: string, poolKey: VenuePoolKey, poolKeys: readonly VenuePoolKey[], quote: PoolQuote, major: boolean) {

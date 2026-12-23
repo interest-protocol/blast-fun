@@ -536,6 +536,9 @@ export function useSaleMarketReads(sale: Pick<SocialPresaleDetail["presale"], "p
   return { query, marketQuery, market, live, coin, statsRetry, stats: statsAfterRead(live.stats, query.data?.as_of.checkpoint ?? null) };
 }
 
+/** The first answer is still out. A retry after a failure is not: its figures stay a dash. */
+const firstRead = (read: Readonly<{ isPending: boolean; isFetched: boolean }>) => read.isPending && !read.isFetched;
+
 export function SaleMarket({
   sale,
   terms,
@@ -568,8 +571,8 @@ export function SaleMarket({
       header={header}
       coin={coin}
       market={market}
-      marketLoading={marketQuery.isPending}
-      marketFailed={marketQuery.isError}
+      marketLoading={firstRead(marketQuery)}
+      marketFailed={marketQuery.isError || (marketQuery.isPending && marketQuery.isFetched)}
       venue={sale.venue}
       liquidity={
         terms
@@ -581,8 +584,8 @@ export function SaleMarket({
             }
           : null
       }
-      loading={query.isPending}
-      failed={query.isError}
+      loading={firstRead(query)}
+      failed={query.isError || (query.isPending && query.isFetched)}
       asOf={query.data?.as_of ?? null}
       volume={
         coin ? (query.data?.pool_volumes?.[coin.coin_type] ?? null) : null
@@ -596,11 +599,11 @@ export function SaleMarket({
       chart={(extras, content) => {
         if (market?.pool) return <PooledSaleChart key={`${market.pool.venue}:${market.pool.id}`} sale={sale} market={market}
           pool={market.pool} opening={opening} extras={extras} activity={lastTrade} content={content} />;
-        const pending = marketQuery.isPending && isMigratorVenue(sale.venue);
+        const pending = firstRead(marketQuery) && isMigratorVenue(sale.venue);
         const price = <MarketPriceRow coinHeader={!!content} price={pending ? undefined : NO_VALUE} cap={null} reserveCurrency={content ? undefined : sale.quote_symbol} activity={lastTrade} timing={{ pending }}
-          facts={content && <SaleHeaderFacts content={content} market={null} price={null} />} />;
+          facts={content && <SaleHeaderFacts content={content} market={null} price={null} charted={false} />} />;
         const chart = pending ? <CompactChartLoading controls={opening} />
-          : <SalePriceChart embedded={!!content} sale={sale} trade={null} enabled={!marketQuery.isPending} windows={windows} note={extras.note} />;
+          : <SalePriceChart embedded={!!content} sale={sale} trade={null} enabled={!firstRead(marketQuery)} windows={windows} note={extras.note} />;
         if (content) return <CoinTerminal {...content} price={price} foot={null} chart={chart} returns={{}} />;
         return pending ? <div className={coinStyles.market} data-sale-market=""><ChartCard head={price}>{chart}</ChartCard></div> : chart;
       }}
@@ -705,7 +708,7 @@ function SaleChartCard({ market, launchedMs, symbol, move, activity, showCurrenc
   const live = liveUsdPrice({ memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }, headline.currency?.rate, headline.live);
   const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, day: headline.dayMove?.bps, hour: market.windows["1h"].change_bps, stats: null, live, launchedMs });
   const price = <PresaleMarketPrice coinHeader={!!content} market={market} symbol={symbol} headline={headline} activity={activity} showCurrency={showCurrency}
-    facts={content && <SaleHeaderFacts content={content} market={market} price={headline.live?.price ?? null} />} />;
+    facts={content && <SaleHeaderFacts content={content} market={market} price={headline.live?.price ?? null} charted={!showCurrency} />} />;
   const foot = <PresaleMarketMove market={market} headline={headline} />;
   if (content) return <CoinTerminal {...content} price={price} foot={foot} returns={returns} chart={children} />;
   return <div className={coinStyles.market} data-sale-market="">
@@ -716,11 +719,10 @@ function SaleChartCard({ market, launchedMs, symbol, move, activity, showCurrenc
 }
 
 /** The coin page's header facts on a graduated presale's desktop header: Liquidity, the day's volume, Holders and ATH. */
-function SaleHeaderFacts({ content, market, price }: Readonly<{ content: TerminalContent; market: HomeCoinMarket | null; price: string | null }>) {
+function SaleHeaderFacts({ content, market, price, charted }: Readonly<{ content: TerminalContent; market: HomeCoinMarket | null; price: string | null; charted: boolean }>) {
   if (!content.facts) return null;
   // A pool without a chart has no lifetime read to wait for.
-  const charted = market && chartedPoolKey(market.pool) !== null ? market.coin_type : null;
-  return <CoinHeaderFactRow facts={content.facts} coinType={charted} price={price} high={content.recordedHigh} tradeId={content.tradeId} />;
+  return <CoinHeaderFactRow facts={content.facts} coinType={charted && market ? market.coin_type : null} price={price} high={content.recordedHigh} tradeId={content.tradeId} />;
 }
 
 function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, coinHeader, facts }: Readonly<{
@@ -739,9 +741,10 @@ function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, 
   };
   // While the rate is read on a page with a supply, the market cap leads as a skeleton.
   const tradeId = shown?.quiet ? null : shown?.cursor ?? null;
-  // A read that found no price, or a pool nothing prices, has nothing on its way.
-  const missing = timing.pending && !priceEmpty && chartedPoolKey(market.pool) !== null ? undefined : NO_VALUE;
-  const cap = presaleCap(caps, leads, shown, held ? last : null, tradeId, missing);
+  // A read that found no price, or a pool without a chart (`showCurrency`), has nothing on its way.
+  const missing = timing.pending && !priceEmpty && !showCurrency ? undefined : NO_VALUE;
+  // A price shown in the quote coin does not end the cap's own wait for its dollar rate.
+  const cap = presaleCap(caps, leads, shown, held ? last : null, tradeId, shown && currency?.reading ? undefined : missing);
   return <MarketPriceRow coinHeader={coinHeader} delayed={delayed} showCurrency={showCurrency} priceNamesUnit={shown != null}
     activity={activity} facts={facts}
     timing={timing}

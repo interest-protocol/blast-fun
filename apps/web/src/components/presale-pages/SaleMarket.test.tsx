@@ -516,13 +516,14 @@ async function mountGraduatedSale(t: test.TestContext, venue: string, expectedMe
   await act(async () => root.render(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />)));
   await waitFor(() => document.body.textContent!.includes(expectedMessage), "the empty state", 5_000);
   return {
-    asked, shared: `/api/launchpad/market/pools/${venue}/${pool.id}/candles`,
+    asked, headline: container.querySelector('[aria-label="Price chart"] strong')?.textContent, shared: `/api/launchpad/market/pools/${venue}/${pool.id}/candles`,
     priceTiming: container.querySelector("[data-cap-price]")?.closest("[data-timing-state]")?.getAttribute("data-timing-state"),
   };
 }
 
 test("a graduated sale charts its verified pool on the shared market read, and shows the empty state when that read does not know the pool", async (t) => {
-  const { asked, shared, priceTiming } = await mountGraduatedSale(t, "bluefin", UNCHARTED);
+  const { asked, headline, shared, priceTiming } = await mountGraduatedSale(t, "bluefin", UNCHARTED);
+  assert.equal(headline, "—", "a pool without a chart has no figure on its way");
   assert.ok(asked.includes(shared), "the verified venue and pool id select the candles");
   assert.equal(asked.filter((path) => path === shared).length, 1);
   assert.ok(!asked.includes(SWAP_CHART), "never the database swap candles");
@@ -530,7 +531,8 @@ test("a graduated sale charts its verified pool on the shared market read, and s
 });
 
 test("a graduated sale on a venue the shared market feed does not index shows the empty state", async (t) => {
-  const { asked, shared } = await mountGraduatedSale(t, "aftermath", "Price history isn’t tracked for this pool");
+  const { asked, headline, shared } = await mountGraduatedSale(t, "aftermath", "Price history isn’t tracked for this pool");
+  assert.equal(headline, "—");
   assert.doesNotMatch(document.body.textContent!, /first recorded swap/);
   assert.ok(!asked.includes(shared), "the shared read is never asked for a pool it cannot key");
   assert.ok(!asked.includes(SWAP_CHART), "never the database swap candles");
