@@ -89,7 +89,7 @@ export class TradeSounds {
     const usd = trade.usd ?? 0;
     const heard = this.#heard && now < this.#heard.startsAt + QUIET_S ? this.#heard : null;
     // One sound per moment, and it is the biggest trade's: that one takes over from a smaller one.
-    const pending = heard !== null && now < heard.startsAt ? heard : null;
+    const pending = this.#pending();
     if (heard && size <= heard.size && !(pending && usd > heard.usd)) return;
     if (this.#repeats(trade.digest, pending)) return;
     const startsAt = pending?.startsAt ?? this.#start();
@@ -117,6 +117,11 @@ export class TradeSounds {
     if (this.#heard?.digest === digest) this.moved();
   }
 
+  /** The sound handed to the player that nobody can have heard yet: dropped now, it was never played. */
+  #pending(): Heard | null {
+    return this.#heard && this.#voice.now <= this.#heard.startsAt ? this.#heard : null;
+  }
+
   #remember(digest: string): void {
     this.#played.add(digest);
     if (this.#played.size > PLAYED_KEPT) this.#played.delete(this.#played.values().next().value!);
@@ -124,12 +129,13 @@ export class TradeSounds {
 
   /** The reader left or came back: a sound still to come was timed for where they were. */
   moved(): void {
-    if (this.#heard && this.#voice.now < this.#heard.startsAt) this.silence();
+    if (this.#pending()) this.silence();
   }
 
   /** Drops what is playing or still to come. */
   silence(): void {
-    if (this.#heard && this.#voice.now < this.#heard.startsAt) this.#played.delete(this.#heard.digest);
+    const pending = this.#pending();
+    if (pending) this.#played.delete(pending.digest);
     for (const sound of this.#recent) sound.stop();
     this.#recent = [];
     this.#heard = null;
