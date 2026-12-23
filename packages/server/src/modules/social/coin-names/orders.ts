@@ -8,7 +8,7 @@ import {
 } from "@blast/core/modules/social/contracts/coin-names.ts";
 import type { SponsorExecutionOutcome } from "@blast/server/modules/sponsor/executions.ts";
 import type { SponsorReservationState } from "@blast/server/modules/sponsor/reservations.ts";
-import { recordedPayment } from "@blast/server/modules/social/promotions/orders.ts";
+import { PAYMENT_SETTLES_WITHIN_MS, recordedPayment } from "@blast/server/modules/social/promotions/orders.ts";
 
 /**
  * The coin-name orders (`mission_control_coin_name`, migration 0220). One row is
@@ -157,9 +157,6 @@ export type CoinNameClaim =
   | Readonly<{ status: "paid"; order: CoinNameRecord }>
   | Readonly<{ status: "refused"; reason: "name_taken" | "reserved" | "payment_pending" | "too_many_holds" | "coin_busy" }>;
 
-/** A payment that has not shown up on chain this long after its order was made never will: its sponsorship window is far shorter. */
-export const COIN_NAME_PAYMENT_SETTLES_WITHIN_MS = 10 * 60_000;
-
 /**
  * Takes a name for a coin, or says why not, under one lock with the hold
  * written before it is released. A buyer who already holds this exact name
@@ -181,7 +178,7 @@ export async function claimCoinName(
         AND r.state IN ('submitted', 'unconfirmed')
         AND o.created_at > $3::timestamptz
       LIMIT 1`,
-    [request.buyer, request.now, new Date(request.now.getTime() - COIN_NAME_PAYMENT_SETTLES_WITHIN_MS)],
+    [request.buyer, request.now, new Date(request.now.getTime() - PAYMENT_SETTLES_WITHIN_MS)],
   );
   if (pending.length > 0) return { status: "refused", reason: "payment_pending" };
   await sweepCoinNames(orders, request.now, request.buyer);
@@ -343,10 +340,10 @@ export async function readCoinNameOrder(
 }
 
 /**
- * This buyer's recent lapsed orders, any name and any coin, whether or not a
- * sweep has relabelled them yet. A payment can land after its hold ran out; the
- * buy path settles such an order, or waits for one still confirming, instead of
- * charging a second 50 USDC.
+ * This buyer's lapsed orders with a payment that landed or may have, any name and
+ * any coin, however old, whether or not a sweep has relabelled them yet. A payment
+ * can land after its hold ran out; the buy path settles such an order, or waits for
+ * one still confirming, instead of charging a second 50 USDC.
  */
 export async function readOwnLapsedCoinNames(
   db: ReadableDatabase,
@@ -354,10 +351,12 @@ export async function readOwnLapsedCoinNames(
 ): Promise<readonly (CoinNameRecord & Readonly<{ buyer: string; createdAtMs: number }>)[]> {
   const { rows } = await db.read<OrderRow & { created_at: Date }>(
     `SELECT ${COLUMNS}, created_at
-       FROM mission_control_coin_name
+       FROM mission_control_coin_name o
       WHERE buyer_address = $1 AND NOT released AND refunded_at IS NULL
         AND (state = 'expired' OR (state = 'held' AND holds_until <= $2::timestamptz))
-        AND created_at > $2::timestamptz - interval '1 day'
+        AND EXISTS (SELECT 1 FROM presale_sponsor_reservations r
+                     WHERE r.id = o.id AND r.intent = 'coin_name'
+                       AND (r.state IN ('submitted', 'unconfirmed') OR (r.state = 'executed' AND r.effects_status = 'success')))
       ORDER BY created_at DESC
       LIMIT 5`,
     [request.buyer, request.now],
@@ -393,14 +392,6 @@ export function coinNameVerdict(
   const recorded = recordedPayment(reservation);
   if (recorded === "paid") return "pay_out";
   return recorded === "unknown" ? "ask_chain" : "nothing_owed";
-}
-
-/** What the chain says of a payment. `unpaid`: it has none, so far. `unknown`: the node gave no answer. */
-export type ChainPayment = "paid" | "unpaid" | "unknown";
-
-/** Whether a lapsed order still stops a new sale: never charge again while its own payment may be on Sui. */
-export function lapsedPaymentPending(payment: ChainPayment, orderAgeMs: number): boolean {
-  return payment === "unknown" || (payment === "unpaid" && orderAgeMs < COIN_NAME_PAYMENT_SETTLES_WITHIN_MS);
 }
 
 /**

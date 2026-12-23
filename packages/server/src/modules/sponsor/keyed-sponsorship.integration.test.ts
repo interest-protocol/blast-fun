@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 
 import { bcs } from "@mysten/sui/bcs";
-import { normalizeSuiAddress } from "@mysten/sui/utils";
+import { fromBase64, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { urlAs } from "../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../core/test/fixtures/modules/database/template.ts";
@@ -51,8 +51,9 @@ async function open() {
     config: () => ({ sponsorAddress: SPONSOR, maxGasMist: CAP, swapTargets: [], tradeFee: () => null }),
     clock: () => CLOCK,
   });
+  // Paid from the address balance, whose withdrawal names its coin: two owned coins would look the same.
   const payment = async (coinType?: string) => {
-    const kind = await kindOf(promotionPayment({ buyer: SENDER, treasury: normalizeSuiAddress("0xb1a57"), amountMist: AMOUNT, coinType }), { amount: AMOUNT, sender: SENDER });
+    const kind = await kindOf(promotionPayment({ buyer: SENDER, treasury: normalizeSuiAddress("0xb1a57"), amountMist: AMOUNT, coinType }), { source: "address balance", amount: AMOUNT, sender: SENDER });
     return bcs.TransactionKind.serialize(kind).toBytes();
   };
   const request = { caller: { kind: "privy", did: DID }, presaleId: null, sender: SENDER, kindBytes: await payment(), ip: "203.0.113.7" } as const;
@@ -116,6 +117,7 @@ test("a coin name is paid for: its order becomes sponsored bytes, then a paid na
   const id = claim.order.order_id;
   const answer = await s.sponsor.sponsorCoinName({ ...s.request, kindBytes: s.usdcKind, intent: "coin_name", reservationId: id });
   assert.equal(answer.reservation_id, id);
+  assert.ok(JSON.stringify(bcs.TransactionData.parse(fromBase64(answer.transaction_bytes))).includes("::usdc::USDC"), "the bytes to sign pay in USDC");
   assert.deepEqual(await s.reservations(), [{ id, intent: "coin_name", state: "reserved" }]);
   assert.deepEqual(await s.attempts(), []);
 

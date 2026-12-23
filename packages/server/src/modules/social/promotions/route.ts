@@ -35,6 +35,8 @@ import { buyerCannotPay, promotionPaymentKind } from "./payment.ts";
 import {
   claimPromotionSpot,
   extendPromotionHold,
+  lapsedPaymentPending,
+  type ChainPayment,
   readBuyerPromotions,
   openingRefusal,
   owedAction,
@@ -231,7 +233,7 @@ async function settle(context: SocialRequestContext): Promise<Response> {
 
   const now = new Date();
   const owed = reservation !== null &&
-    (verdict === "pay_out" || (verdict === "ask_chain" && await chainHasPayment(context, store, reservation, now)));
+    (verdict === "pay_out" || (verdict === "ask_chain" && await chainPayment(context, store, reservation, now) === "paid"));
   if (owed) {
     // The day's length comes from the order, so only the number of spots is
     // read from configuration here. A deployment with promotions switched off
@@ -307,8 +309,10 @@ async function owedDay(
   if (action === "sell") return null;
   if (action === "show") return context.json(record(lapsed));
   if (reservation === null) return null;
-  const paid = verdict === "pay_out" || await chainHasPayment(context, store, reservation, now);
-  if (!paid) return context.json(record(lapsed));
+  const payment = verdict === "pay_out" ? "paid" : await chainPayment(context, store, reservation, now);
+  if (lapsedPaymentPending(payment, now.getTime() - lapsed.createdAtMs)) return context.json(record(lapsed));
+  // It never reached Sui, or failed there: nothing was paid.
+  if (payment !== "paid") return null;
   const settled = await inTransaction(
     (promoted) => settlePromotion(promoted, { id: lapsed.promotion_id, digest: reservation.digest, spots, now }),
     "social.promotion_settle_owed",
@@ -330,17 +334,18 @@ async function owedDay(
  * settled is answered from its own row by `settleVerdict`, with no fullnode
  * call at all.
  */
-async function chainHasPayment(
+async function chainPayment(
   context: SocialRequestContext,
   store: PostgresSponsorExecutions,
   reservation: SponsorExecutionRow,
   now: Date,
-): Promise<boolean> {
+): Promise<ChainPayment> {
   const signal = AbortSignal.any([context.request.signal, AbortSignal.timeout(4_000)]);
-  const effects = await presaleSponsorTransactionLookup().effects(reservation.digest, { signal }).catch(() => null);
-  if (effects?.digest !== reservation.digest) return false;
+  const effects = await presaleSponsorTransactionLookup().effects(reservation.digest, { signal }).catch(() => "unknown" as const);
+  if (effects === "unknown") return "unknown";
+  if (effects?.digest !== reservation.digest) return "unpaid";
   await store.settle(reservation.id, { status: effects.status, gasUsed: effects.gasUsed }, now);
-  return effects.status === "success";
+  return effects.status === "success" ? "paid" : "unpaid";
 }
 
 /**

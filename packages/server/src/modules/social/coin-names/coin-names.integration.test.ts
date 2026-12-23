@@ -14,7 +14,6 @@ import {
   banCoinName,
   claimCoinName,
   extendCoinNameHold,
-  lapsedPaymentPending,
   markCoinNameRefunded,
   readBuyerCoinNames,
   readLiveCoinName,
@@ -92,7 +91,6 @@ test("coin names: first paid wins, one coin per name, and the clock ends the yea
     // arrived late is still owed the name, unless it was sold since.
     const late = new Date(paidAt.getTime() + COIN_NAME_HOLD_MS * 3);
     await run((orders) => sweepCoinNames(orders, late));
-    assert.equal((await readOwnLapsedCoinNames(reader, { buyer: OTHER, now: late }))[0]?.order_id, rivalId);
     const owed = await run((orders) => settleCoinName(orders, { id: rivalId, digest: SECOND_DIGEST, now: late }));
     assert.equal(owed.status, "paid");
 
@@ -157,6 +155,10 @@ test("coin names: anyone can buy one coin several names, and the shortest stands
     const again = (name: string) => run((orders) => claimCoinName(orders, { name, coinKey: CURVE, buyer: BUYER, ...price, now: lapsed }));
     assert.deepEqual(await again("x69slow"), { status: "refused", reason: "payment_pending" });
     assert.deepEqual(await again("x69other"), { status: "refused", reason: "payment_pending" });
+    // The buying route asks the chain about it, before any sweep relabels it and however late the buyer returns.
+    for (const at of [lapsed, new Date(lapsed.getTime() + 30 * 86_400_000)]) {
+      assert.deepEqual((await readOwnLapsedCoinNames(reader, { buyer: BUYER, now: at })).map((order) => order.order_id), [slow]);
+    }
     // Refused before anything lapsed: the hold is still there, and it settles once the payment lands.
     await web.query("UPDATE presale_sponsor_reservations SET state = 'executed', effects_status = 'success', gas_used = 1 WHERE id = $1::uuid", [slow]);
     const landed = await again("x69slow");
@@ -340,15 +342,6 @@ test("coin names: a hold whose payment is out is never released", { skip: !url }
   }
 });
 
-test("coin names: a lapsed order stops a new sale until the chain says it was not paid", () => {
-  const [minute, hour] = [60_000, 3_600_000];
-  assert.equal(lapsedPaymentPending("paid", minute), false);
-  assert.equal(lapsedPaymentPending("unpaid", minute), true, "it may still land");
-  assert.equal(lapsedPaymentPending("unpaid", hour), false, "it never will");
-  assert.equal(lapsedPaymentPending("unknown", minute), true);
-  assert.equal(lapsedPaymentPending("unknown", hour), true, "a node that does not answer never sells a second name");
-});
-
 /** Holds the server gave up never count against anyone; walked-away holds on one coin cool it down for everyone. */
 test("coin names: released holds are free, and a buyer who keeps walking away from one coin waits", { skip: !url }, async () => {
   const database = await freshTestDatabase();
@@ -358,7 +351,6 @@ test("coin names: released holds are free, and a buyer who keeps walking away fr
   }, "coin-names-holds-test");
   const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
     withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-holds-test" });
-  const reader = autocommitReader(web, "launchpad-coin-names", { label: "coin-names-holds-test" });
   const price = { amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365 };
   try {
     let now = new Date("2026-12-18T12:00:00.000Z");
@@ -368,11 +360,8 @@ test("coin names: released holds are free, and a buyer who keeps walking away fr
       assert.equal(held.status, "held");
       await run((orders) => releaseCoinNameHold(orders, held.status === "held" ? held.order.order_id : "", now));
     }
-    assert.equal((await readOwnLapsedCoinNames(reader, { buyer: BUYER, now })).length, 0);
     assert.equal((await run((orders) => claimCoinName(orders, { name: "x69", coinKey: CURVE, buyer: BUYER, ...price, now }))).status, "held");
     now = new Date(now.getTime() + COIN_NAME_HOLD_MS * 2);
-    // Its window is over: the buying route looks at it before any sweep relabels it.
-    assert.equal((await readOwnLapsedCoinNames(reader, { buyer: BUYER, now })).length, 1);
     await run((orders) => sweepCoinNames(orders, now));
 
     // One buyer walks away from the same coin three times in an hour (spaced

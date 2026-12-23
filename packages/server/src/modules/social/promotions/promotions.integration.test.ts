@@ -406,12 +406,13 @@ test("promoted coins: a hold that lapsed with a payment on its way never makes w
       [id, BUYER, DIGEST, bought],
     );
     const lapsed = new Date(bought.getTime() + PROMOTION_HOLD_MS + 1_000);
+    const muchLater = new Date(bought.getTime() + 3_600_000);
     assert.deepEqual(await claim(lapsed), { status: "owed" }, "it may still land");
     await web.query("UPDATE presale_sponsor_reservations SET state = 'executed', effects_status = 'success', gas_used = 1 WHERE id = $1::uuid", [id]);
-    assert.deepEqual(await claim(lapsed), { status: "owed" }, "it landed");
-    await web.query("UPDATE presale_sponsor_reservations SET effects_status = 'failure' WHERE id = $1::uuid", [id]);
-    const fresh = await claim(lapsed);
-    assert.ok(fresh.status === "held" && fresh.created, "it failed on Sui, so nothing was paid");
+    assert.deepEqual(await claim(muchLater), { status: "owed" }, "it landed");
+    await web.query("UPDATE presale_sponsor_reservations SET state = 'submitted', effects_status = NULL, gas_used = NULL WHERE id = $1::uuid", [id]);
+    const fresh = await claim(muchLater);
+    assert.ok(fresh.status === "held" && fresh.created, "a payment that never reached Sui does not block the coin for ever");
   } finally {
     await web.end();
     await database.drop();

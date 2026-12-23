@@ -216,6 +216,17 @@ export function recordedPayment(
   }
 }
 
+/** What the chain says of a payment. `unpaid`: it has none, so far. `unknown`: the node gave no answer. */
+export type ChainPayment = "paid" | "unpaid" | "unknown";
+
+/** A payment that has not shown up on chain this long after its order was made never will: its sponsorship window is far shorter. */
+export const PAYMENT_SETTLES_WITHIN_MS = 10 * 60_000;
+
+/** Whether a lapsed order still stops a new sale: never charge again while its own payment may be on Sui. */
+export function lapsedPaymentPending(payment: ChainPayment, orderAgeMs: number): boolean {
+  return payment === "unknown" || (payment === "unpaid" && orderAgeMs < PAYMENT_SETTLES_WITHIN_MS);
+}
+
 /**
  * Why this buyer cannot have a day for this coin, or null. A coin that already
  * holds a spot needs no free one: its next day starts when this one ends, which
@@ -314,16 +325,17 @@ export async function claimPromotionSpot(
   return { status: "held", order: await holdPromotion(orders, request), created: true };
 }
 
-/** The states `recordedPayment` calls `paid` or `unknown`, for the order `readOwnLapsedOrder` answers with. */
-async function lastOrderMayBePaid(orders: PromotedOrders, request: Readonly<{ coinKey: string; buyer: string }>): Promise<boolean> {
+/** For the order `readOwnLapsedOrder` answers with: a payment `recordedPayment` calls `paid`, or `unknown` while it can still show up. */
+async function lastOrderMayBePaid(orders: PromotedOrders, request: Readonly<{ coinKey: string; buyer: string; now: Date }>): Promise<boolean> {
   const { rows } = await orders.read(
     `SELECT 1
-       FROM (SELECT id FROM mission_control_promoted_coin
+       FROM (SELECT id, created_at FROM mission_control_promoted_coin
               WHERE coin_key = $1 AND buyer_address = $2 AND state = 'expired'
               ORDER BY created_at DESC LIMIT 1) last
        JOIN presale_sponsor_reservations r ON r.id = last.id AND r.intent = 'promote'
-      WHERE r.state IN ('submitted', 'unconfirmed') OR (r.state = 'executed' AND r.effects_status = 'success')`,
-    [request.coinKey, request.buyer],
+      WHERE (r.state IN ('submitted', 'unconfirmed') AND last.created_at > $3::timestamptz)
+         OR (r.state = 'executed' AND r.effects_status = 'success')`,
+    [request.coinKey, request.buyer, new Date(request.now.getTime() - PAYMENT_SETTLES_WITHIN_MS)],
   );
   return rows.length > 0;
 }
@@ -536,9 +548,9 @@ export function owedAction(verdict: SettleVerdict): "sell" | "settle" | "show" {
 export async function readOwnLapsedOrder(
   orders: PromotedOrders,
   request: Readonly<{ coinKey: string; buyer: string }>,
-): Promise<(PromotionRecord & Readonly<{ buyer: string }>) | null> {
-  const { rows } = await orders.read<OrderRow>(
-    `SELECT ${COLUMNS}
+): Promise<(PromotionRecord & Readonly<{ buyer: string; createdAtMs: number }>) | null> {
+  const { rows } = await orders.read<OrderRow & { created_at: Date }>(
+    `SELECT ${COLUMNS}, created_at
        FROM mission_control_promoted_coin
       WHERE coin_key = $1 AND buyer_address = $2 AND state = 'expired'
       ORDER BY created_at DESC
@@ -546,7 +558,7 @@ export async function readOwnLapsedOrder(
     [request.coinKey, request.buyer],
   );
   const row = rows[0];
-  return row ? { ...promotionRecordOf(row), buyer: row.buyer_address } : null;
+  return row ? { ...promotionRecordOf(row), buyer: row.buyer_address, createdAtMs: row.created_at.getTime() } : null;
 }
 
 /**

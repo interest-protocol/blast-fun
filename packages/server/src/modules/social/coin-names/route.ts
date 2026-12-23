@@ -21,6 +21,7 @@ import {
 import { runtimeConfig, type CoinNameSettings } from "@blast/server/config/runtime-config.ts";
 import { coinNamesAt, readSalePrice } from "@blast/server/modules/social/sale-prices/prices.ts";
 import { blastWalletOf } from "@blast/server/modules/social/coins/runtime.ts";
+import { lapsedPaymentPending, type ChainPayment } from "@blast/server/modules/social/promotions/orders.ts";
 import { buyerCannotPay, promotionPaymentKind } from "@blast/server/modules/social/promotions/payment.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext } from "@blast/server/modules/social/route-kit/route.ts";
 import { sharedSocialRouteKit, socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
@@ -34,8 +35,6 @@ import {
   claimCoinName,
   coinNameVerdict,
   extendCoinNameHold,
-  lapsedPaymentPending,
-  type ChainPayment,
   type CoinNameVerdict,
   readBuyerCoinNames,
   readCoinNameOrder,
@@ -161,9 +160,9 @@ function refusePayment(error: unknown): unknown {
 }
 
 /**
- * Before charging again: this buyer's recent lapsed orders, any name and any
- * coin. A payment that landed after its hold ran out becomes the name it paid
- * for when that name is still free; a payment still confirming stops a second
+ * Before charging again: this buyer's lapsed orders, any name and any coin. A
+ * payment that landed after its hold ran out becomes the name it paid for when
+ * that name is still free; a payment still confirming stops a second
  * charge until it settles. A paid order whose name was taken since does not
  * block a new purchase, but the buyer was told so when it settled, and the
  * order is on the operator list for a refund. Null when the sale may go ahead.

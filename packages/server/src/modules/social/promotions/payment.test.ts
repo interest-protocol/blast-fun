@@ -10,7 +10,7 @@ import { SPONSOR_RESERVATION_STATES, type SponsorReservationState } from "@blast
 import type { SponsorExecutionOutcome } from "@blast/server/modules/sponsor/executions.ts";
 import type { PromotionState } from "@blast/core/modules/social/contracts/promotions.ts";
 
-import { owedAction, recordedPayment, settleVerdict } from "./orders.ts";
+import { lapsedPaymentPending, owedAction, recordedPayment, settleVerdict } from "./orders.ts";
 import { promotionPayment, shortOfSui } from "./payment.ts";
 
 const TREASURY = normalizeSuiAddress("0xb1a57");
@@ -157,4 +157,13 @@ test("a lapsed order of your own decides whether anything is sold", () => {
   assert.equal(owedAction("done"), "show", "already a day: nothing to buy");
   assert.equal(owedAction("nothing_owed"), "sell", "no payment will land: a fresh order is right");
   assert.equal(owedAction("not_mine"), "sell", "somebody else's order cannot settle for this buyer");
+});
+
+test("a lapsed order stops a new sale until the chain says it was not paid", () => {
+  const [minute, hour] = [60_000, 3_600_000];
+  assert.equal(lapsedPaymentPending("paid", minute), false);
+  assert.equal(lapsedPaymentPending("unpaid", minute), true, "it may still land");
+  assert.equal(lapsedPaymentPending("unpaid", hour), false, "it never will, so the coin can be bought again");
+  assert.equal(lapsedPaymentPending("unknown", minute), true);
+  assert.equal(lapsedPaymentPending("unknown", hour), true, "a node that does not answer never sells a second time");
 });
