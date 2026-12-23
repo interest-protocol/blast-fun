@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 
-import { CoinQuote, type QuoteFacts } from "#web/components/blast-ui/blocks/coin/CoinQuote.tsx";
+import { quoteRows, type QuoteFacts } from "./quote-rows.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { TransactionForm } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
@@ -14,7 +14,7 @@ import { AmountPresets } from "./AmountPresets.tsx";
 import { CoinTradeCard, SlippageChoices, TradeBalance, TradeCoin, TradeDock, TradePair, TradePanel, type TradeSide } from "./CoinTradeCard.tsx";
 import styles from "./coin-trade-card.module.css";
 
-type Story = "graduated" | "curve" | "curve-sell" | "quote-coin" | "signed-out" | "reading" | "over" | "docked";
+type Story = "graduated" | "curve" | "curve-sell" | "quote-coin" | "signed-out" | "reading" | "over" | "docked" | "long-route" | "review" | "failed";
 type Coin = Readonly<{ key: string; round: boolean; symbol: string; name: string; iconUrl: null; coinType: string }>;
 
 const SUI: Coin = { key: "sui", round: true, symbol: "SUI", name: "Sui", iconUrl: null, coinType: "0x2::sui::SUI" };
@@ -50,7 +50,38 @@ const SETUPS: Record<Story, Setup> = {
   reading: { ...BUY_JOEY, amount: "", out: "0" },
   over: { ...BUY_JOEY, amount: "5" },
   docked: BUY_JOEY,
+  "long-route": BUY_JOEY,
+  review: BUY_JOEY,
+  failed: BUY_JOEY,
 };
+
+const stop = (symbol: string) => ({ coinType: `0x${symbol.toLowerCase()}`, symbol, iconUrl: null });
+
+function routeOf(...coins: ReturnType<typeof stop>[]) {
+  const venues = ["Cetus", "Bluefin", "Aftermath"];
+  return {
+    label: `${coins.map((coin) => coin.symbol).join(" → ")} · Sui pools`, coins,
+    steps: coins.slice(1).map((to, index) => ({ from: coins[index]!, to, venue: venues[index % venues.length]! })),
+  };
+}
+const LONG_ROUTE = routeOf(stop("USDC"), stop("DEEP"), stop("WAL"), stop("SUI"), stop("BLUE"), stop("JOEY"));
+
+/** What the story's quote says; a second look names the price that moved and what the trade now costs. */
+function storyRows(story: Story, filled: boolean) {
+  if (!filled) return { facts: EMPTY };
+  if (story === "long-route") return { facts: { ...FILLED, route: LONG_ROUTE } };
+  if (story !== "review") return { facts: FILLED };
+  return { facts: { ...FILLED, network: "≈ 0.00257 SUI" }, priceChanged: true, warnings: [{ label: "Low payout", value: "≈ 14% less than paid", tone: "down" as const }] };
+}
+
+function storyAction(story: Story, filled: boolean, verb: string) {
+  const onPress = () => undefined;
+  if (story === "signed-out") return { verb: "Sign in", onPress };
+  if (story === "reading") return { verb, waiting: true, onPress };
+  if (story === "over") return { verb, block: { reason: "Not enough USDC", tone: "wrong" as const }, onPress };
+  if (story === "review") return { verb: "Price changed. Confirm buy", onPress };
+  return { verb, block: filled ? null : { reason: "Enter an amount" }, onPress };
+}
 
 function Picker({ coin }: Readonly<{ coin: Coin }>) {
   return <DisclosureButton aria-label={`Change coin (${coin.symbol})`} className={styles.fixedCoin} leadingIcon={<CoinMark coin={coin} size={28} />} onClick={() => undefined}>
@@ -74,16 +105,16 @@ export function CoinTradeCardExample({ story }: Readonly<{ story: Story }>) {
   const setup = SETUPS[story];
   const [side, setSide] = useState<TradeSide>(setup.side);
   const [mode, setMode] = useState<(typeof MODES)[number]>("market");
-  const [open, setOpen] = useState(story === "graduated");
+  const [open, setOpen] = useState(story === "graduated" || story === "long-route");
   const [slippage, setSlippage] = useState(100);
   const [amount, setAmount] = useState(setup.amount);
   const filled = setup.amount !== "";
-  const action = story === "signed-out" ? "Sign in" : `${side === "buy" ? "Buy" : "Sell"} ${side === "buy" ? setup.get.symbol : setup.pay.symbol}`;
+  const verb = `${side === "buy" ? "Buy" : "Sell"} ${side === "buy" ? setup.get.symbol : setup.pay.symbol}`;
   return (
     <CoinTradeCard id="story-trade" side={side} onSide={setSide} data-trade-dock={story === "docked" || undefined}
       modes={<UnderlineTabs label="Order type" tabs={MODES} tab={mode} names={NAMES} hints={HINTS} onTab={setMode} />}>
       <div id={`story-trade-panel-${side}`} role="tabpanel" aria-labelledby={`story-trade-tab-${side}`} className={styles.card}>
-        <TradePair>
+        <TransactionForm aria-label={verb} inputs={<TradePair>
           <TradePanel kind="pay" label={side === "buy" ? "You pay" : "You sell"} labelFor="story-amount"
             balance={<PayBalance story={story} setup={setup} />}
             value={amount}
@@ -95,13 +126,10 @@ export function CoinTradeCardExample({ story }: Readonly<{ story: Story }>) {
             value={setup.out} muted={!filled}
             coin={setup.getFixed ? <TradeCoin coin={setup.get} /> : <Picker coin={setup.get} />}
             usd={filled ? "$0.99" : null} />
-        </TradePair>
-        <CoinQuote id="story-quote" facts={filled ? FILLED : EMPTY} open={open} onOpenChange={setOpen}
-          slippageControl={<SlippageChoices bps={slippage} onChange={setSlippage} />}>
-          <TradeDock docked={story === "docked"}>
-            <KitButton data-trade="" variant="primary" size="xl" disabled={!filled}>{action}</KitButton>
-          </TradeDock>
-        </CoinQuote>
+        </TradePair>}
+          {...quoteRows(storyRows(story, filled), <SlippageChoices bps={slippage} onChange={setSlippage} />)} detailsOpen={open} onDetailsOpen={setOpen}
+          waiting={story === "reading"} error={story === "failed" ? "The price moved before the trade landed. Nothing was sent." : null}
+          action={storyAction(story, filled, verb)} dock={(end) => <TradeDock docked={story === "docked"}>{end}</TradeDock>} />
       </div>
     </CoinTradeCard>
   );

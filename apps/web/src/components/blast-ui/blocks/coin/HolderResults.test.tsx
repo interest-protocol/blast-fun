@@ -17,7 +17,10 @@ test("a coin whose fee cap moved names the Dev and the launcher, each with its o
 });
 
 test("the dev's line keeps its place whether the balance is unknown, held or sold", () => {
-  assert.match(line({ ...dev, balance: null }), /Dev holding.*Balance not available/);
+  assert.match(line({ ...dev, balance: null }), /Dev holding.*—.*No figure/, "a failed read has no figure to wait for");
+  const unread = line({ ...dev, balance: null, waiting: true });
+  assert.match(unread, /Dev holding.*aria-hidden="true"[^>]*>000\.0K AUG<.*Reading balance/);
+  assert.doesNotMatch(unread, /—/, "a dash says there is none, and this one is only on its way");
   assert.match(line({ ...dev, balance: BigInt(1_000), decimals: 0, share: 500 }), /Dev holding.*1K.*AUG.*5%/);
   const sold = line({ ...dev, balance: BigInt(0), decimals: 0, share: 0 });
   assert.match(sold, /Dev holding.*>0<.*AUG/);

@@ -1,6 +1,7 @@
 .page {
   display: grid;
-  place-items: center;
+  /* From the top, not centred: the title stays where it is when the short check becomes the full panel. */
+  place-items: start center;
   /* The rest of the screen under `PublicPage`'s 4rem bar. */
   min-block-size: calc(100svh - 4rem);
   padding: var(--blast-space-4);

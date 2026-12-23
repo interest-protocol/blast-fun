@@ -55,10 +55,9 @@ test("paying an affordable fee requires a second press with the same attempt key
   const screen = await mountSwap(t, trading(async (ask) => { asks.push(ask); return asks.length === 1 ? { status: "fee_required", feeMist: "2350349" } : { status: "failed", code: "price_moved", message: "Price moved. Refresh the quote." }; }), { inCoin: TSUI });
   await screen.type("100000"); await screen.settle();
   await screen.press();
-  assert.equal(screen.trade().textContent, "Swap", "the fee is the money sentence's; the button keeps its verb");
-  assert.match(screen.container.querySelector('[id$="-cost"]')!.textContent!, /Network fee ≈ 0\.00235\u00a0SUI\./);
+  assert.equal(screen.trade().textContent, "Swap", "the fee is a row; the button keeps its verb");
+  assert.match(screen.container.textContent!, /Network fee≈ 0\.00235\u00a0SUI/);
   assert.doesNotMatch(screen.container.textContent!, /Free/);
-  assert.match(screen.container.textContent!, /Paid from your SUI/);
   await screen.press();
   assert.equal(asks[1]?.acceptFee, true);
   assert.equal(asks[1]?.idempotencyKey, asks[0]?.idempotencyKey);

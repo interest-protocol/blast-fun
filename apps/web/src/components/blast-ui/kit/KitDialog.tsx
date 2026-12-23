@@ -9,6 +9,7 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { dialogClasses, hiddenWhile } from "./dialog-parts.ts";
 import { CloseIcon } from "./icons-overlay.tsx";
+import styles from "./KitDialog.module.css";
 import scrimStyles from "./overlay-scrim.module.css";
 
 /** A desktop modal (Swap, Wallet): focus-trapped, closes on the scrim and Escape. Takes Base UI `Dialog.Root` props. */
@@ -78,7 +79,7 @@ export function KitDialogHeader({ title, sub, back, closeLabel = "Close", classN
     <div className={clsx("k-head", className)}>
       {children ?? (
         <div className="sw-hd">
-          {back}
+          {back && <div className={styles.back}>{back}</div>}
           <div>
             <Dialog.Title className="k-title">{title}</Dialog.Title>
             {sub}

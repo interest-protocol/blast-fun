@@ -170,6 +170,17 @@ test("a limit's market cap and percent write each other, and a percent follows t
   assert.deepEqual([field("target").value, field(PERCENT).value], ["1,800,000", "10"]);
 });
 
+test("a short balance marks the amount and the balance, any other refusal the amount alone", async (t) => {
+  const { field, type, text } = await openTicket(t, { tab: "Limit", side: "sell" });
+  const marked = () => [text("[data-trade]"), field("amount").getAttribute("aria-invalid"), text('[data-tone="down"]')?.startsWith("Balance") ?? false];
+  await type("amount", "999999999");
+  assert.deepEqual(marked(), [`Not enough ${coin.symbol}`, "true", true]);
+  await type("amount", "-1");
+  assert.deepEqual(marked().slice(1), ["true", false]);
+  await type("amount", "");
+  assert.deepEqual(marked(), ["Enter an amount", "false", false]);
+});
+
 test("a quick pick is marked only when the target is exactly there, on that side of now", async (t) => {
   const { type, press, row, ticket } = await openTicket(t, { tab: "Limit", side: "sell" });
   const marked = (label: string) => [...ticket.querySelectorAll(`[aria-label="${label}"] [aria-pressed="true"], [aria-label="${label}"] [aria-checked="true"]`)].map((node) => node.textContent);

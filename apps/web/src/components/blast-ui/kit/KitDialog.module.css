@@ -1,0 +1,2 @@
+/* The way back hangs out of the head as Close does, so both stand on the title's line. */
+.back { display: flex; margin-block: -.25rem; }

@@ -152,7 +152,7 @@
     font-size: .75rem;
   }
   .tabs [data-browsing] .chip {
-    flex-basis: max(5.5rem, calc((100% - .5rem) / 3));
+    flex-basis: max(6.75rem, calc((100% - .5rem) / 3)); /* An 8-letter ticker is whole; the next coin shows its edge. */
     background: transparent;
   }
   .tabs [data-browsing] .chip a {
