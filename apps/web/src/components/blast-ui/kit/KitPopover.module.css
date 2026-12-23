@@ -13,6 +13,12 @@
 }
 .head { display: flex; align-items: center; gap: .5rem; margin-block-end: .5rem; }
 .head > :first-child { flex-grow: 1; overflow-wrap: anywhere; }
+/* The kit lifts its close button into a corner; beside a title, the two share one middle. */
+.head.head > :global(.k-x) { margin-block: -.125rem; }
+@media (pointer: coarse) {
+  .head.head > :global(.k-x) { position: relative; }
+  .head.head > :global(.k-x)::after { content: ""; position: absolute; inset: -4px; }
+}
 
 /* The board styles its menu for desktop only. On a phone the same menu hangs from its trigger's
    right edge, with rows a finger can hit. A menu's own class still wins. */

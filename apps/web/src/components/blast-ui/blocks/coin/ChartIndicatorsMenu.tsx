@@ -23,7 +23,7 @@ export function ChartIndicatorsMenu({ choice, className }: Readonly<{ choice: In
   return <KitPopover>
     <KitPopoverTrigger render={<IconButton tone="muted" size="sm" dot={count > 0} className={className} title="Indicators"
       aria-label={count ? `Indicators, ${count} on` : "Indicators"}><ChartLineIcon /></IconButton>} />
-    <KitPopoverPanel beside title="Indicators">
+    <KitPopoverPanel beside className={styles.panel} title="Indicators">
       <div className={styles.controls}>
         <h3>On the price</h3>
         {CHART_INDICATORS.filter(({ kind }) => kind === "price").map(item => <IndicatorRow key={item.id} item={item} choice={choice} />)}
@@ -39,6 +39,6 @@ function IndicatorRow({ item, choice }: Readonly<{ item: (typeof CHART_INDICATOR
   const id = useId();
   return <div data-ui-row="" className={styles.choice}>
     <label htmlFor={id}><strong>{item.label}</strong><span className={own.detail}>{item.detail}</span></label>
-    <Switch id={id} aria-label={`${item.label} ${item.detail}`} checked={choice.on.includes(item.id)} onCheckedChange={shown => choice.toggle(item.id, shown)} />
+    <Switch size="sm" id={id} aria-label={`${item.label} ${item.detail}`} checked={choice.on.includes(item.id)} onCheckedChange={shown => choice.toggle(item.id, shown)} />
   </div>;
 }
