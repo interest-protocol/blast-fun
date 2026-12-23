@@ -137,13 +137,14 @@ test("in Blast mode the Boosted tag on a card keeps its own job", async (t) => {
 });
 
 test("in Blast mode a press meant for a Boosted tag that just went trades nothing", async (t) => {
-  const { card, draw, trade } = await strip(t, [coin("BLUB"), coin("PAID", { promoted_until_ms: Date.now() + 400 })]);
+  const { card, draw, faces } = await strip(t, [coin("BLUB"), coin("PAID", { promoted_until_ms: Date.now() + 400 })]);
   await draw(trades().ctx);
-  const [kept, tagged] = [trade(1).terms, trade(2).terms];
+  const [kept, tagged] = [faces.get(card(1)), faces.get(card(2))];
   assert.ok(card(2).querySelector("button"));
   await waitFor(() => !card(2).querySelector("button"), "the boost to end");
-  assert.notEqual(trade(2).terms, tagged, "a coin with new terms takes no press for a moment");
-  assert.equal(trade(1).terms, kept);
+  assert.ok(faces.get(card(2)));
+  assert.notEqual(faces.get(card(2)), tagged, "the coin starts again, and a coin that just came takes no press");
+  assert.equal(faces.get(card(1)), kept);
 });
 
 test("in Blast mode what a Top 10 card says about a trade never lands on the next coin in its place", async (t) => {
