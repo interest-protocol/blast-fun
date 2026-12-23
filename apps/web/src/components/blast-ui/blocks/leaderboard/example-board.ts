@@ -49,7 +49,7 @@ export const sale: SmartMoneyFill = {
   symbol: "SUI",
   decimals: 9,
   icon: null,
-  amount: "1000000000",
+  amount: "6910312500000000",
   quote: "USD",
   quoteAmount: "884520000",
   usd: "884.52",

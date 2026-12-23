@@ -21,8 +21,9 @@ test("a coin card replays its market cap with the trades and lands on the exact 
   }, NOW)!;
   assert.equal(replay.kind, "trade");
   assert.equal(replay.status, "Open");
-  assert.deepEqual(replay.facts.slice(0, 2), [["Invested", "$240"], ["Avg entry", "$10K"]]);
-  assert.equal(replay.marks.length, 1);
+  assert.deepEqual(replay.facts, [["Invested", "$240"]]);
+  assert.deepEqual(replay.marks.map(mark => [mark.word, mark.value]), [["Bought", 10_000]]);
+  assert.equal(replay.entry, undefined, "one buy is its own average");
   const end = replayFrame(replay, 1);
   assert.equal(end.pnl, "+$80.00");
   assert.equal(end.pct, "+33.3%");
@@ -99,6 +100,26 @@ test("coin returns move before rounded cents change, with no future trades or fi
   assert.match(end, />S<\/text>/);
   assert.match(end, />−14\.29%<\/text>/);
   assert.match(end, /−\$0\.01 on \$0\.07 invested/);
+});
+
+test("a position card names its first buy and last sale, and the average of several buys", () => {
+  const closed = { ...asset, tracked_balance: "0", total_usd: "60.00" };
+  const read = (trades: ReturnType<typeof trade>[]) => cardReplay({ callsign: "nova", figures: closed, asset: closed, returnText: "+40%" }, {
+    replay: "coin", range: null, coin_type: asset.coin_type, start_ms: NOW - 3 * DAY, end_ms: NOW,
+    points: [0, 1, 2, 3].map(day => ({ at_ms: NOW - (3 - day) * DAY, value_usd: 10_000 * (day + 1) })), trades,
+  }, NOW)!;
+  const art = renderToStaticMarkup(<PnlReplayArt replay={read([trade(NOW - 3 * DAY, "buy", 100), trade(NOW - 2 * DAY, "buy", 50),
+    trade(NOW - DAY, "sell", 90), trade(NOW, "sell", 120)])} progress={1} />);
+  assert.match(art, />Bought \$10K<.*>Sold \$40K</);
+  assert.equal(art.match(/>Sold /g)!.length, 1);
+  assert.match(art, />Avg entry \$12K</);
+  const held = read([...Array.from({ length: 60 }, (_, i) => trade(NOW - 3 * DAY + i, i === 31 ? "sell" : "buy", 10))]);
+  assert.deepEqual(held.marks.flatMap(mark => mark.word ?? []), ["Bought", "Sold"], "thinning a crowd of marks never drops the one sale");
+  const early = read([trade(NOW - 3 * DAY - 1, "buy", 100), trade(NOW, "sell", 120)]);
+  assert.deepEqual(early.marks.map(mark => [mark.word, mark.value]), [["Bought", undefined], ["Sold", 40_000]]);
+  assert.match(renderToStaticMarkup(<PnlReplayArt replay={early} progress={1} />), />Bought<.*>Sold \$40K</, "a buy the coin had no price at says no figure");
+  const many = Array.from({ length: 100 }, (_, i) => trade(i === 99 ? NOW : NOW - 2 * DAY + i, i % 2 ? "sell" : "buy", 10));
+  assert.deepEqual(read(many).marks.flatMap(mark => mark.word ?? []), ["Sold"], "older trades are missing, so the first one shown is not the first buy");
 });
 
 test("the last closed trade never replays a subsequent reopening as part of the same position", () => {
