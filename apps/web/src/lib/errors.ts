@@ -89,7 +89,7 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   coin_name_too_many_holds: "Too many unfinished tries. Wait 10 minutes.",
   coin_name_unknown_coin: "This coin can’t have a name yet.",
   coin_name_closed: "Names aren’t on sale right now.",
-  coin_name_cannot_pay: "Not enough USDC in your Blast wallet.",
+  coin_name_cannot_pay: "Not enough SUI in your Blast wallet.",
   coin_name_invalid: "Use lowercase letters and numbers, up to 20.",
   coin_name_not_ticker: "The name has to start with the coin’s ticker.",
   coin_name_reserved: "That name is reserved.",
