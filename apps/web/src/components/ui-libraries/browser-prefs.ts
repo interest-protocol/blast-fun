@@ -24,6 +24,13 @@ export function mediaStore(query: string) {
 /** Match the coin trade dock in bonding-coin.module.css, including tablet widths. */
 export const stackedCoinTicket = mediaStore("(width < 80rem)");
 
+const mouse = mediaStore("(hover: hover) and (pointer: fine)");
+
+/** Whether the main pointer is a mouse or trackpad (false on the server and on touch screens). */
+export function useHasMouse(): boolean {
+  return useSyncExternalStore(mouse.subscribe, mouse.snapshot, () => false);
+}
+
 const reducedMedia = mediaStore(REDUCED_MOTION_QUERY);
 
 /** Tracks reduced motion, including changes while the interface is open. */

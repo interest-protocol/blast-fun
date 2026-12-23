@@ -162,6 +162,16 @@ A {@link DataRow} about a coin.
 | `copy-button` | Copy buttons: address, link and chip | both |
 | `copy-glyph` | Copy glyph before and after, with its status | both |
 
+### CursorGlow
+
+[CursorGlow.tsx](CursorGlow.tsx) · examples [CursorGlow.example.tsx](CursorGlow.example.tsx) · `/dev/ui#CursorGlow`
+
+The mouse in the theme's colour: its pictures, and a soft light that trails it (Jose, 2026-12-23).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `cursor-glow` | Move the mouse: the theme's light trails it and text keeps its contrast | desktop |
+
 ### DataList
 
 [DataList.tsx](DataList.tsx) · examples [DataList.example.tsx](DataList.example.tsx) · `/dev/ui#DataList`

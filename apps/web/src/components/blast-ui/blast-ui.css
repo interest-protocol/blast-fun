@@ -85,6 +85,7 @@
   --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .135), 0 0 0 1px rgba(29, 29, 31, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .24);
   --tip-bg: #0f0e13; --tip-fg: #ffffff;
   --toast-bg: var(--card); --toast-fg: var(--ink); --toast-link: var(--pink-text);
+  --mouse-light: color-mix(in srgb, var(--pink) 16%, transparent); --mouse-light-edge: color-mix(in srgb, var(--pink) 7%, transparent); --mouse-light-blend: multiply;
   --toast-shadow: inset 0 0 0 1px var(--hair-2), var(--sh-pop);
   --sh-1: 0 1px 0.125rem rgba(0, 0, 0, .04);
   --sh-2: 0 1px 0.125rem rgba(15, 14, 19, .04), 0 0.625rem 1.75rem -1rem rgba(15, 14, 19, .18);
@@ -152,6 +153,7 @@
     --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
     --tip-bg: #f5f4f8; --tip-fg: #0b0a0f;
     --toast-bg: var(--raised); --toast-fg: var(--ink); --toast-link: var(--pink-text);
+    --mouse-light: color-mix(in srgb, var(--pink) 26%, transparent); --mouse-light-edge: color-mix(in srgb, var(--pink) 9%, transparent); --mouse-light-blend: screen;
     --toast-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0.25rem 0.75rem rgba(0, 0, 0, .32), 0 1.125rem 2.5rem -0.5rem rgba(0, 0, 0, .65);
     --sh-1: inset 0 1px 0 rgba(255, 255, 255, .04);
     --sh-2: 0 0 0 1px rgba(255, 255, 255, .05), 0 0.875rem 2.125rem -1.125rem rgba(0, 0, 0, .85);
@@ -191,6 +193,7 @@
   --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
   --tip-bg: #f5f4f8; --tip-fg: #0b0a0f;
   --toast-bg: var(--raised); --toast-fg: var(--ink); --toast-link: var(--pink-text);
+  --mouse-light: color-mix(in srgb, var(--pink) 26%, transparent); --mouse-light-edge: color-mix(in srgb, var(--pink) 9%, transparent); --mouse-light-blend: screen;
   --toast-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0.25rem 0.75rem rgba(0, 0, 0, .32), 0 1.125rem 2.5rem -0.5rem rgba(0, 0, 0, .65);
   --sh-1: inset 0 1px 0 rgba(255, 255, 255, .04);
   --sh-2: 0 0 0 1px rgba(255, 255, 255, .05), 0 0.875rem 2.125rem -1.125rem rgba(0, 0, 0, .85);
@@ -1772,6 +1775,11 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 /* The four palettes with the lightest chosen fill need a lighter red to stay readable on it. */
 [data-blast-ui][data-blast-ui]:is([data-applied-palette="dracula"], [data-applied-palette="cobalt2"], [data-applied-palette="one-dark"], [data-applied-palette="solarized-dark"]) {
   --down: #ffa3b1;
+}
+
+/* The editor palettes sit on a lighter ground, so the mouse's light is softer there and small red and green text stays at 4.5:1. */
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="dracula"], [data-applied-palette="night-owl"], [data-applied-palette="cobalt2"], [data-applied-palette="tokyo-night"], [data-applied-palette="one-dark"], [data-applied-palette="monokai"], [data-applied-palette="solarized-dark"], [data-applied-palette="ember"]) {
+  --mouse-light: color-mix(in srgb, var(--pink) 8%, transparent); --mouse-light-edge: color-mix(in srgb, var(--pink) 4%, transparent);
 }
 
 /* The Buy on a coin's picture is dark glass in every theme, and so is the picture under its price line.
