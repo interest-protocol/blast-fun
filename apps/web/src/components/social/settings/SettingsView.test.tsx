@@ -63,7 +63,6 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   const html = view();
   assert.deepEqual(headings(html), ORDER);
   assert.deepEqual(switches(html), [
-    ["Sale opens", "true"],
     ["80% filled", "true"],
     ["Last hour", "true"],
     ["Funded", "true"],
@@ -110,7 +109,7 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
   assert.match(loading, /^<div aria-busy="true" class="set" data-shell-aside="settings" data-surface="">/);
   assert.deepEqual(headings(loading), ORDER);
   assert.deepEqual(switches(loading), [["Celebrations", "true"], ["Buy alerts from people you follow", "true"]]);
-  assert.equal((loading.match(/aria-hidden="true" class="text"/g) ?? []).length, 8);
+  assert.equal((loading.match(/aria-hidden="true" class="text"/g) ?? []).length, 7);
   assert.match(loading, /skeleton fieldSize/);
   const error = view({ mode: "error", settings: null });
   assert.match(error, /role="alert"><p class="title">Your settings couldn’t load<\/p><p class="body">Nothing was changed\. Check your connection, then try again\. Code: request_failed\.<\/p><div class="action"><button type="button"[^>]*>Try again<\/button>/);
@@ -121,7 +120,7 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
 test("UI-07: a visitor sees all settings groups while account actions require sign-in", () => {
   const html = view({ mode: "visitor", explorer: "suivision", celebrate: false });
   assert.deepEqual(headings(html), ORDER);
-  assert.equal(switches(html).length, 10);
+  assert.equal(switches(html).length, 9);
   assert.match(html, /<option value="suiscan">Suiscan<\/option><option value="suivision" selected="">SuiVision<\/option>/);
   assert.match(html, /<b>Sign in<\/b>/);
   assert.doesNotMatch(html, /Log out|0x3f9a8c21/);

@@ -90,8 +90,8 @@ export type NotificationStepsConfig = Readonly<{
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
-/** How far behind the clock's cursor an opening is still looked for: a sale shared to open at once is indexed after its start. */
-const OPENED_LATE_MS = 10 * 60_000;
+/** How far behind the clock's cursor an opening is still looked for: a sale shared to open at once starts at or just before the checkpoint that carries it. */
+const OPENED_LATE_MS = 60_000;
 const RETENTION_EVERY_MS = 10 * 60_000;
 const RETENTION_BATCH = 10_000;
 /** An activity position past any slot in a checkpoint. */
@@ -230,7 +230,8 @@ const CLAIM_INSERT = `${INSERT}
  * A follow is a row of either list: the coin's icon writes
  * `social_watchlist`, the production sale page still writes `social_follows`.
  * The key is the one the alert an hour before used, so a sale announced by
- * that is not announced again.
+ * that is not announced again. No switch turns it off: following is asking
+ * for it.
  */
 const OPENS_INSERT = `${INSERT}
   SELECT f.account_id, 'soon', 'soon:' || p.presale_id || ':opens', p.presale_id, NULL, NULL,
@@ -243,9 +244,8 @@ const OPENS_INSERT = `${INSERT}
     SELECT s.follower_account_id FROM social_follows s
     WHERE s.target_kind = 'presale' AND s.target_id = p.presale_id AND s.created_at <= to_timestamp(p.start_ms / 1000.0)
   ) AS f
-  LEFT JOIN social_notification_preferences pref ON pref.account_id = f.account_id
   WHERE p.lifecycle = 'open' AND p.start_ms > $1::bigint - ${OPENED_LATE_MS} AND p.start_ms <= $2::bigint
-    AND p.end_ms > $2::bigint AND COALESCE(pref.opens_soon, true)
+    AND p.end_ms > $2::bigint
   ${DEDUPE}`;
 
 /** An hour before a backed open sale closes. */

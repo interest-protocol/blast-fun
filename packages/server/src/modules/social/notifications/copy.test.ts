@@ -45,6 +45,7 @@ test("UI-13 copy: the design's six sample notifications, verbatim", () => {
   assert.deepEqual([soon.title, soon.sub], ["Sable opens Oct 14, 18:00 UTC", "You asked to be notified"]);
   const open = renderNotification(row({ kind: "soon", data: { at: "open" } }), NOW);
   assert.deepEqual([open.title, open.sub], ["Meridian is open", "73% filled · 5h 58m left"]);
+  assert.equal(renderNotification(row({ kind: "soon", lifecycle: "cancelled", data: { at: "open" } }), NOW).title, "Meridian opened");
 
   const start = NOW + 91 * DAY;
   const unlock = renderNotification(row({ kind: "unlock", sale_name: "Kestrel", data: { s: start, e: start + 360 * DAY } }), NOW);

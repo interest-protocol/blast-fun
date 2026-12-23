@@ -322,25 +322,30 @@ test("Following a coin sends one alert when its sale opens, from either follow l
     await first.runPass();
     const opened = async () => (await stored(admin)).filter((row) => row.source_key.includes(opening));
 
-    // Shared with its start still ahead: nothing yet, not even an hour before.
-    const start = NOW - 60 * 60_000;
+    // Shared with its start still ahead: nothing yet, though the clock passes an hour before it.
+    const start = NOW - 30 * 60_000;
     await admin.query("UPDATE blast_infra_fixture.presales SET lifecycle = 'open', start_ms = $2, end_ms = $3 WHERE presale_id = $1", [opening, start, NOW + 3 * DAY]);
-    await admin.query(advanceWatermark(1_010, 90 * 60_000, "presale"));
+    await admin.query(advanceWatermark(1_010, 40 * 60_000, "presale"));
     await drain(first);
     assert.deepEqual(await opened(), []);
 
-    // Mira follows once it is open: she saw it open.
+    // Mira follows once it is open. The raise passes 10 backers and 80%, which only its backers hear, and nobody here backed it.
+    // The settings switch of the older alert no longer decides this one.
     await save(mira.id, new Date(start + 60_000));
+    await seedChainRead(admin, { activity: [commit(1_040, hex("feed"), { presale_id: opening, quote_amount: "500000000", participants_after: 10, total_commitments_after: "850000000" })] });
+    await admin.query("INSERT INTO social_notification_preferences (account_id, opens_soon) VALUES ($1, false)", [bob.id]);
     await admin.query(advanceWatermark(1_050, 0, "presale"));
+    // Two servers at the same time.
+    const second = worker();
+    await Promise.all([first.runPass(), second.runPass()]);
     await drain(first);
     const expected = [`bob|soon:${opening}:opens`, `kai|soon:${opening}:opens`];
     assert.deepEqual(keysOf(await opened()), expected);
     assert.deepEqual((await opened())[0]!.data, { at: "open" });
 
-    // A second server, or a restart with an older cursor, sends nothing twice.
+    // A restart with an older cursor sends nothing twice.
     await first.release();
     await admin.query("UPDATE social_worker_state SET value = jsonb_build_object('ms', $1::bigint) WHERE name = 'notify-clock'", [NOW - 3 * HOUR]);
-    const second = worker();
     await drain(second);
     assert.deepEqual(keysOf(await opened()), expected);
     await second.release();

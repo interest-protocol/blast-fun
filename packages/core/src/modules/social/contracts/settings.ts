@@ -42,9 +42,10 @@ export type SocialExplorer = (typeof SOCIAL_EXPLORERS)[number];
 export const DEFAULT_SOCIAL_EXPLORER: SocialExplorer = "suiscan";
 
 /**
- * The notification switches, in the design's order: "Sale opens", "80%
- * filled", "Last hour", "Funded", "Claims open", "Unlocks", "People you
- * follow", "Up since your call".
+ * The stored notification switches. `opens_soon` decides nothing since a
+ * follow always sends its alert (2026-12-23), and no screen shows it. The
+ * others, in the design's order: "80% filled", "Last hour", "Funded", "Claims
+ * open", "Unlocks", "People you follow", "Up since your call".
  */
 export const NOTIFICATION_PREFERENCE_KEYS = [
   "opens_soon",

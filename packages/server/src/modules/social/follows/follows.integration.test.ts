@@ -167,7 +167,7 @@ async function viewerBody(response: Response): Promise<SocialViewerStateResponse
 }
 
 test("T-009-AC-1 (AC-033): PUT twice then DELETE twice on both kinds is 204 each time; one row, then none", { skip }, () =>
-  withDatabase(async ({ admin, send }) => {
+  withDatabase(async ({ admin, send, viewerState }) => {
     const { kai, nova } = ACCOUNTS;
     for (const [kind, path, targetId] of [
       ["account", accountPath(nova.callsign), nova.id],
@@ -183,6 +183,8 @@ test("T-009-AC-1 (AC-033): PUT twice then DELETE twice on both kinds is 204 each
     }
     // The older button lets go of a sale the icon followed too.
     await admin.query("INSERT INTO social_watchlist (account_id, presale_id) VALUES ($1, $2)", [kai.id, FIXTURE_PRESALE_ID]);
+    const seen = await viewerBody(await viewerState.POST(stateRequest(kai.did, { presale_ids: [FIXTURE_PRESALE_ID] }), testClient()));
+    assert.deepEqual(seen.follows.presales, { [FIXTURE_PRESALE_ID]: true });
     await noContent(await send("DELETE", presalePath(FIXTURE_PRESALE_ID), kai.did), "DELETE of an icon follow");
     assert.equal((await admin.query("SELECT 1 FROM social_watchlist WHERE account_id = $1", [kai.id])).rowCount, 0);
     // Ten concurrent PUTs of one target still store one row.
