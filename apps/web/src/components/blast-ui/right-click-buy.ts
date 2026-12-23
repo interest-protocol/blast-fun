@@ -3,8 +3,8 @@ export const ROW_CONTROL = 'a:not([data-coin-link]), button, input, select, text
 /** A list still turning under the mouse can put another coin there. */
 const AFTER_WHEEL_MS = 300;
 
-/** The ⚡ a right-click here would press, and whether that press buys now. */
-type Press = Readonly<{ bolt: HTMLButtonElement; buys: boolean }>;
+/** The ⚡ a right-click here would press, and what it says: whether it buys now, the amount and the coin. */
+type Press = Readonly<{ bolt: HTMLButtonElement; says: string }>;
 
 function pressAt(target: EventTarget | null): Press | null {
   if (!(target instanceof Element)) return null;
@@ -12,14 +12,14 @@ function pressAt(target: EventTarget | null): Press | null {
   const bolt = row?.querySelector<HTMLButtonElement>("[data-quick-buy]");
   const control = target.closest(ROW_CONTROL);
   if (!row || !bolt || (control && row.contains(control))) return null;
-  return { bolt, buys: bolt.dataset.cursor === "buy" };
+  return { bolt, says: `${bolt.dataset.cursor} ${bolt.getAttribute("aria-label")}` };
 }
 
 /**
  * A right-click on a coin presses that row's own ⚡, so the amount, checks, wallet question and toast are
  * the ⚡'s, and a coin already buying does nothing. The mouse must have gone down on that same coin while its ⚡
- * said the same: a touch, the keyboard's menu key, a row that slid under the pointer and a press begun before
- * the last buy ended never buy.
+ * said the same: a touch, the keyboard's menu key, a row that slid under the pointer, a press begun before the
+ * last buy ended and an amount that changed during the press never buy.
  */
 export function watchRightClickBuy(page: Document): () => void {
   const watching = new AbortController();
@@ -38,7 +38,7 @@ export function watchRightClickBuy(page: Document): () => void {
     const up = pressAt(event.target);
     if (!down || event.shiftKey || event.defaultPrevented || up?.bolt !== down.bolt) return;
     event.preventDefault();
-    if (up.buys === down.buys && event.timeStamp - wheeledAt >= AFTER_WHEEL_MS) up.bolt.click();
+    if (up.says === down.says && event.timeStamp - wheeledAt >= AFTER_WHEEL_MS) up.bolt.click();
   }, { signal: watching.signal });
   return () => watching.abort();
 }

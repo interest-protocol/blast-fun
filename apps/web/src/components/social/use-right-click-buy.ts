@@ -13,7 +13,8 @@ const mouse = mediaStore("(hover: hover) and (pointer: fine)");
 export function useRightClickBuy(accountId: string | null): RightClickBuy | null {
   const hasMouse = useSyncExternalStore(mouse.subscribe, mouse.snapshot, () => false);
   const { rightClickBuy } = useDevicePrefs();
-  if (!accountId || !hasMouse) return null;
+  // The bolt over a coin (cursors.css) needs `:has()`. A browser without it gets no switch: no cursor, no buy.
+  if (!accountId || !hasMouse || !CSS.supports("selector(:has(a))")) return null;
   const others = rightClickBuy.filter((account) => account !== accountId);
   return {
     on: others.length < rightClickBuy.length,

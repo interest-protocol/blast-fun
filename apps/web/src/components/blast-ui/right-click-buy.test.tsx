@@ -23,8 +23,8 @@ const onQuickBuy = (picked: { key: string }, dialog: boolean) => { bought.push(d
 const container = document.createElement("div");
 document.body.append(container);
 const root = createRoot(container);
-const draw = (busy = false) => act(async () => root.render(<>
-  <DesktopCoinRow busy={busy} coin={coin} lane="new" onQuickBuy={onQuickBuy} quickBuy={quickBuy} />
+const draw = (busy = false, amount = "2") => act(async () => root.render(<>
+  <DesktopCoinRow busy={busy} coin={coin} lane="new" onQuickBuy={onQuickBuy} quickBuy={{ ...quickBuy, amount }} />
   <ul><DesktopCoinCard busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} /></ul>
   <DesktopTrending label="Trending" liquidity onQuickBuy={onQuickBuy} onSort={() => {}} other="24h" sort={null} sortable={new Set()} timeframe="1h"
     rows={[{ ...trending, busy, quickBuy }]} />
@@ -64,6 +64,10 @@ test("a right-click on a coin presses that row's own ⚡ in every list, and only
   await draw();
   assert.equal(coinLinks()[0]!.dispatchEvent(testEvent("contextmenu", { button: 2 })), false);
   assert.deepEqual(bought, [], "a press begun before that buy ended does not send another");
+  coinLinks()[0]!.dispatchEvent(testEvent("pointerdown", { button: 2, pointerType: "mouse" }));
+  await draw(false, "200");
+  coinLinks()[0]!.dispatchEvent(testEvent("contextmenu", { button: 2 }));
+  assert.deepEqual(bought, [], "nor does one whose amount changed under it");
 
   await draw();
   stop();

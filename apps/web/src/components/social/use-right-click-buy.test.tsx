@@ -13,6 +13,8 @@ test("the switch is off at first, belongs to one account, and is not there witho
   page.setAttribute("data-blast-ui", "");
   document.body.append(page);
   let mouse = true;
+  let has = true;
+  t.mock.method(globalThis.CSS, "supports", () => has);
   t.mock.method(window, "matchMedia", () => ({ matches: mouse, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
   let choice: ReturnType<typeof useRightClickBuy> = null;
   function Shell({ account }: { account: string | null }) {
@@ -37,10 +39,15 @@ test("the switch is off at first, belongs to one account, and is not there witho
   mouse = false;
   assert.equal(await as("mira"), null, "a phone");
   mouse = true;
+  has = false;
+  assert.equal(await as("mira"), null, "a browser that cannot show the bolt over a coin");
+  has = true;
   assert.equal(await as("mira"), true, "kept until it is turned off");
   t.mock.method(window.Storage.prototype, "setItem", () => { throw new Error("QuotaExceeded"); });
   await act(async () => choice!.onChange(false));
   assert.equal(await as("mira"), false);
-  await act(async () => window.dispatchEvent(new window.StorageEvent("storage", { key: "blast.celebrate" })));
-  assert.equal(await as("mira"), false, "off stays off when storage refused it and another tab changes something else");
+  for (const key of ["blast.celebrate", "blast.rightClickBuy"]) {
+    await act(async () => window.dispatchEvent(new window.StorageEvent("storage", { key })));
+    assert.equal(await as("mira"), false, `off stays off when storage refused it and another tab changes ${key}`);
+  }
 });

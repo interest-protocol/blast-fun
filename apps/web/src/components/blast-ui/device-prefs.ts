@@ -43,7 +43,7 @@ const DEVICE_PREF_NAMES = Object.keys(DEVICE_PREF_KEYS) as DevicePrefName[];
 
 export const DEFAULT_DEVICE_PREFS: DevicePrefs = Object.freeze({ celebrate: true, explorer: DEFAULT_SOCIAL_EXPLORER, buyAlerts: true, rightClickBuy: [] });
 
-type PrefStorage = Pick<Storage, "getItem" | "setItem">;
+type PrefStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 function parsed(storage: PrefStorage | null, key: string): unknown {
   try {
@@ -68,7 +68,10 @@ export function readDevicePrefs(storage: PrefStorage | null): DevicePrefs {
   };
 }
 
-/** Writes one preference; false when storage refused it (the in-memory value still holds). */
+/**
+ * Writes one preference; false when storage refused it. The in-memory value still holds, and the older stored one is
+ * dropped, so a choice that was changed here never comes back.
+ */
 export function writeDevicePref<Name extends DevicePrefName>(
   storage: PrefStorage | null,
   name: Name,
@@ -79,6 +82,7 @@ export function writeDevicePref<Name extends DevicePrefName>(
     storage.setItem(DEVICE_PREF_KEYS[name], JSON.stringify(value));
     return true;
   } catch {
+    try { storage?.removeItem(DEVICE_PREF_KEYS[name]); } catch { /* A storage that refuses this too is not read either. */ }
     return false;
   }
 }
