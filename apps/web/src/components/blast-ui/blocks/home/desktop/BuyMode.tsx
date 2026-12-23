@@ -6,6 +6,7 @@ import { useStore, type StoreApi } from "zustand";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { BoltIcon } from "../../../Icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
+import { usePaidCoin } from "../PaidMark.tsx";
 import { BUY_MODE_COIN, type BuyModeCoin, type BuyModeNews, type BuyModeView } from "./buy-mode.ts";
 import { BuyModeFaces, type BuyModeRegister } from "./buy-mode-faces.ts";
 import styles from "./BuyMode.module.css";
@@ -16,7 +17,9 @@ import styles from "./BuyMode.module.css";
  */
 export function BuyModeFace({ coin }: Readonly<{ coin: BuyModeCoin | undefined }>) {
   const register = use(BuyModeFaces);
-  return coin && register ? <Face coin={coin} register={register} /> : null;
+  const paid = usePaidCoin(coin?.key ?? "");
+  // Another coin starts clean. So does this one when its Boosted tag goes: a press meant for the tag must not land on the coin.
+  return coin && register ? <Face coin={coin} key={`${coin.key},${paid}`} register={register} /> : null;
 }
 
 /** A scroll carries a coin along: its place in the page stays the same. */

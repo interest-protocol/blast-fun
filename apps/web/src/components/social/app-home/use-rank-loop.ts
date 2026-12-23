@@ -3,7 +3,6 @@ import useEmblaCarousel, { type UseEmblaCarouselType } from "embla-carousel-reac
 import { WheelGesturesPlugin } from "embla-carousel-wheel-gestures";
 import { type RefObject, useEffect, useRef, useState } from "react";
 
-import { prefersReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { BUY_MODE_COIN } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { behindModal, modalFocusChange } from "#web/components/ui-libraries/modal-focus.ts";
 
@@ -13,7 +12,7 @@ function dragsStrip(_: unknown, event: MouseEvent | TouchEvent): boolean {
   return !event.target.closest(`button, [${BUY_MODE_COIN}]`)?.hasAttribute(BUY_MODE_COIN);
 }
 
-/** `trades`: Buy mode is on. The strip stops on whole cards and moves only by hand. */
+/** `trades`: Buy mode is on. The strip stops where it is and moves only by hand. */
 export function useRankLoop(paused: boolean, trades: boolean) {
   const [plugins] = useState(() => [
     AutoScroll({ speed: 0.8, startDelay: 0, playOnInit: false }),
@@ -28,9 +27,6 @@ export function useRankLoop(paused: boolean, trades: boolean) {
   const moving = useRef(false);
   const stopped = paused || trades;
   useEffect(() => bindPlayback(api, stopped, moving), [api, stopped]);
-  useEffect(() => {
-    if (trades) api?.scrollTo(api.selectedScrollSnap(), prefersReducedMotion());
-  }, [api, trades]);
   return viewport;
 }
 

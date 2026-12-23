@@ -135,3 +135,24 @@ test("in Blast mode the Boosted tag on a card keeps its own job", async (t) => {
   assert.equal(faceIn(faces, paid), null);
   assert.ok(faceIn(faces, card(2)), "beside the tag the card is the coin");
 });
+
+test("in Blast mode a press meant for a Boosted tag that just went trades nothing", async (t) => {
+  const { card, draw, faces } = await strip(t, [coin("BLUB"), coin("PAID", { promoted_until_ms: Date.now() + 400 })]);
+  await draw(trades().ctx);
+  const [kept, tagged] = [faces.get(card(1)), faces.get(card(2))];
+  assert.ok(card(2).querySelector("button"));
+  await waitFor(() => !card(2).querySelector("button"), "the boost to end");
+  assert.ok(faces.get(card(2)));
+  assert.notEqual(faces.get(card(2)), tagged, "the coin starts again, and a coin that just came takes no press");
+  assert.equal(faces.get(card(1)), kept);
+});
+
+test("in Blast mode what a Top 10 card says about a trade never lands on the next coin in its place", async (t) => {
+  const { card, draw, faces, names, read } = await strip(t, [coin("BLUB"), coin("HIPPO")]);
+  await draw(trades().ctx);
+  await act(async () => faces.get(card(1))!.show({ side: "buy", text: "Buy 2 SUI", step: 0, steps: 3, sent: true }));
+  assert.match(card(1).textContent ?? "", /Buy 2 SUI/);
+  read([coin("HIPPO"), coin("BLUB")]);
+  await waitFor(() => names()[0] === "HIPPO", "the new order");
+  assert.doesNotMatch(card(1).textContent ?? "", /Buy 2 SUI/);
+});
