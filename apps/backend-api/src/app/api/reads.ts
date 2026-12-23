@@ -67,6 +67,10 @@ export function createReadHandlers(createHandlers: (limiter: RateLimitPort) => P
       const url = new URL(request.url);
       const projection = partner ? v1Projection(name, path) : null;
       url.pathname = sourcePath;
+      // Opening prices are first-party: a partner's extra parameter stays ignored.
+      if (partner && url.searchParams.has("opens")) {
+        url.searchParams.delete("opens");
+      }
       const answer = await owners[name](
         new Request(url, { method: "GET", headers, signal: request.signal }),
         client,

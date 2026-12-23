@@ -22,7 +22,7 @@ import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, supplyOf, usdOfSid
 import { HOME_MARKET_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { readHomeBounds, visibleKinds, type HomeBounds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
-import { rollingPriceAtSql } from "@blast/server/modules/social/prices/price-at.ts";
+import { rollingPriceAtSql, tradeAnchorSql } from "@blast/server/modules/social/prices/price-at.ts";
 
 /**
  * Redesign gaps 1, 2, 8 and 10: one coin's market (`HomeCoinMarket`,
@@ -68,39 +68,14 @@ function openJoin(index: number, ms: number): string {
   return `LEFT JOIN LATERAL (${rollingPriceAtSql("c.sale_token", `$2::bigint - ${ms}`)}) open_${index} ON TRUE`;
 }
 
-// Five-minute curve closes expire after about a day. At an actual trade timestamp
-// the native reader can still use the USD stamp recorded on that swap. Seek the
-// trade through activity_coin, never use an execution average as a closing price.
-function tradeAnchor(first: boolean): string {
-  const cutoff = first ? "$2::bigint" : `$2::bigint - ${7 * DAY_MS}`;
-  const direction = first ? "ASC" : "DESC";
-  // Bound work even if pricing went offline or this coin has never been priced.
-  // Never read a mark from a millisecond that straddles the checkpoint fence.
-  return `SELECT candidate.timestamp_ms
-    FROM (
-      SELECT edge.timestamp_ms FROM (
-        SELECT a.timestamp_ms, a.usd_value
-        FROM chain_read_v1.activity a
-        WHERE a.coin_type = c.sale_token AND a.kind IN ('trade_buy', 'trade_sell')
-          AND a.timestamp_ms <= ${cutoff} AND a.checkpoint <= $3::bigint
-        ORDER BY a.timestamp_ms ${direction}, a.checkpoint, a.tx_slot, a.event_slot, a.part LIMIT 64
-      ) edge WHERE edge.usd_value > 0 ORDER BY edge.timestamp_ms ${direction} LIMIT 1
-    ) candidate
-    WHERE NOT EXISTS (
-      SELECT 1 FROM chain_read_v1.activity later
-      WHERE later.coin_type = c.sale_token AND later.timestamp_ms = candidate.timestamp_ms
-        AND later.kind IN ('trade_buy', 'trade_sell') AND later.checkpoint > $3::bigint
-    )`;
-}
-
 const RETURNS_JOINS = `
   LEFT JOIN LATERAL (${rollingPriceAtSql("c.sale_token", `$2::bigint - ${6 * HOME_MARKET_WINDOW_MS["1h"]}`)}) six_open ON TRUE
   LEFT JOIN LATERAL (${rollingPriceAtSql("c.sale_token", `$2::bigint - ${7 * DAY_MS}`)}) week_open ON TRUE
-  LEFT JOIN LATERAL (${tradeAnchor(false)}) prior_trade ON week_open.usd_price IS NULL
+  LEFT JOIN LATERAL (${tradeAnchorSql("c.sale_token", `$2::bigint - ${7 * DAY_MS}`, "$3::bigint", "DESC")}) prior_trade ON week_open.usd_price IS NULL
   LEFT JOIN LATERAL chain_read_v1.native_coin_price_at(c.sale_token, prior_trade.timestamp_ms) prior_mark
     ON prior_mark.as_of_ms = prior_trade.timestamp_ms
   -- Neither reader distinguishes an exact first swap from a bucket close in its result.
-  LEFT JOIN LATERAL (${tradeAnchor(true)}) launch ON NOT EXISTS (
+  LEFT JOIN LATERAL (${tradeAnchorSql("c.sale_token", "$2::bigint", "$3::bigint", "ASC")}) launch ON NOT EXISTS (
     SELECT 1 FROM chain_read_v1.activity same_time
     WHERE same_time.coin_type = c.sale_token AND same_time.timestamp_ms = launch.timestamp_ms
       AND same_time.kind IN ('trade_buy', 'trade_sell') OFFSET 1

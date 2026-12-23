@@ -40,7 +40,7 @@ export const V1_UNPUBLISHED = Object.freeze({
   activity: Object.freeze(["coin_type", "verified_team"]),
   terms: Object.freeze(["launch_fdv_quote", "trading_fee_ppm", "public_buy", "eligible_uncapped_from_ms"]),
   cover: Object.freeze(["source"]),
-  price: Object.freeze(["price_as_of_ms"]),
+  price: Object.freeze(["price_as_of_ms", "opens"]),
   market: Object.freeze(["fdv_usd"]),
   discovery: Object.freeze(["legacyMarket", "legacyFdvUsd", "openingRounds", "verifiedTeam", "featured"]),
 });

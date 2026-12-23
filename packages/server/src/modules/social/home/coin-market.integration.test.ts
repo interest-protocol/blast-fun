@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
 
+import { readPriceOpens } from "@blast/server/modules/social/prices/opens.ts";
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { seedChainRead, type ChainActivityRow, type ChainPresaleRow } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
@@ -394,7 +395,7 @@ test("chart returns are opt-in, use the cutoff price and leave daily pressure un
   }));
 
 test("old curve returns use stamped trades before the cutoff even after short-lived closes expire", { skip }, () =>
-  withFixture(async ({ admin, now, market }) => {
+  withFixture(async ({ admin, now, market, replica }) => {
     const returns = `${coin}&returns=1`;
     const first = now - 23 * DAY;
     const prior = now - 9 * DAY;
@@ -414,6 +415,7 @@ test("old curve returns use stamped trades before the cutoff even after short-li
     }
     const answer = await (await market(returns)).json();
     assert.deepEqual([answer.launch_usd, answer.open_7d_usd], ["0.01", "0.025"]);
+    assert.equal((await readPriceOpens(replica, ORBIT, now, 80_000))["7d"], "0.025", "the coin page's week opens on the same trade");
     assert.deepEqual([answer.change_launch_bps, answer.change_7d_bps], [40000, 10000]);
     await seedChainRead(admin, { activity: [
       { ...trade("buy", W.mayaB, 10, first), checkpoint: 40_014 },
