@@ -22,6 +22,7 @@ import { useSettledPayDefault } from "#web/components/social/coins/use-settled-p
 import { coinTypeName } from "#web/components/social/coins/coin-model.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import type { CurveTradeInput } from "./curve-adapter";
 import type { Curve } from "./curve-read";
@@ -40,8 +41,8 @@ export type CurvePayPrefill = Readonly<{ payKey?: string; amount?: string; seq: 
 export type CurvePayment = Readonly<{
   /** The pay coin's picker, on Buy only. */
   control: ReactNode;
-  /** The route, its fee and what comes back, under Trade details. */
-  details: ReactNode;
+  /** The route, its fee and what comes back, under Details. */
+  details: readonly FormFact[];
   /** The line above the button: Home's pay coin is gone from the wallet. */
   notice: string | null;
   /** Why this payment cannot go through, on the button. */
@@ -116,7 +117,7 @@ export function useCurvePayment(
         });
       },
     }),
-    details: route && ready && quote ? <RouteDetails {...route} quote={quote} symbol={curve?.symbol} /> : null,
+    details: route && ready && quote ? routeRows({ ...route, quote, symbol: curve?.symbol }) : [],
     ...prefillSaid(
       buy ? prefilled.notice : null,
       route && paymentBlock({ status, quote, selected: route.selected, balance: payBalance, needed: neededAtoms(body) }, paths),
@@ -314,7 +315,7 @@ function useCurveRouteBalance(wallet: ReturnType<typeof useCoinTradeWallet>, sel
 
 function curveRoutePayment(routed: boolean, snapshot: ReturnType<typeof useTradeQuoteQuery>, body: SocialTradeQuoteRequest | null, balance: WalletCoinBalance, selected: WalletCoinView | null) {
   const { quote, nowMs } = snapshot;
-  const quoted = paymentStatus(snapshot, nowMs);
+  const quoted = paymentStatus(snapshot, body, nowMs);
   const short = balance.status === "ready" && selected !== null && routableBalance(selected.coinType, balance.atoms) < neededAtoms(body);
   const status = quoted === "ready" && short ? "insufficient-balance" : quoted;
   const ready = !routed || (status === "ready" && balance.status === "ready" && Boolean(quote?.quote_id));
@@ -449,18 +450,14 @@ export function paymentBlock({ status, quote, selected, balance, needed }: Reado
 }
 
 /** What a payment in another coin does, once its price is ready. */
-function RouteDetails({ quote, selected, accepted, symbol }: Readonly<{ quote: SocialTradeQuote; selected: WalletCoinView; accepted: WalletCoinView; symbol?: string }>) {
+function routeRows({ quote, selected, accepted, symbol }: Readonly<{ quote: SocialTradeQuote; selected: WalletCoinView; accepted: WalletCoinView; symbol?: string }>): FormFact[] {
   const fee = BigInt(quote.blast_fee_amount ?? "0");
-  return (
-    <p role="status">
-      {selected.symbol} → {accepted.symbol} → {symbol}. Swap and buy complete
-      together.{" "}
-      {fee > BigInt(0)
-        ? `Routing fee ${atomsGrouped(fee, accepted.decimals)} ${accepted.symbol}. `
-        : ""}
-      Extra {accepted.symbol} returns to your wallet.
-    </p>
-  );
+  return [
+    { label: "Payment", value: `${selected.symbol} → ${accepted.symbol} → ${symbol}` },
+    { label: "Swap and buy", value: "Complete together" },
+    ...(fee > 0n ? [{ label: "Routing fee", value: `${atomsGrouped(fee, accepted.decimals)} ${accepted.symbol}` }] : []),
+    { label: `Extra ${accepted.symbol}`, value: "Comes back" },
+  ];
 }
 
 function curvePaymentCoin(

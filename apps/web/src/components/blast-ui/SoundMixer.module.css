@@ -61,6 +61,33 @@
   white-space: normal;
 }
 .recover u { color: var(--pink-text); text-underline-offset: .15em; }
+.effects { display: flex; flex-direction: column; margin-top: .5rem; }
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: max(44px, 3.25rem);
+  padding-inline: .75rem;
+  font-size: .9375rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+.row > span { flex: none; }
+.row > span:has(small) { flex: 1; }
+.row small { display: block; color: var(--down); font: 500 .8125rem/1rem var(--font); }
+.volume { flex: 1; min-width: 0; max-width: 14rem; }
+/* The browser holds sound back until the first click: a dot says it is on and waiting. */
+.glyph { position: relative; display: inline-flex; }
+.glyph[data-waiting]::after {
+  content: "";
+  position: absolute;
+  inset: -.125rem -.1875rem auto auto;
+  width: .5rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--pink-accent);
+}
 .record {
   flex: none;
   height: 2.75rem;

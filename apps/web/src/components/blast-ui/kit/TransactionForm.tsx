@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
@@ -25,10 +25,12 @@ export type FormFact = Readonly<{
   wide?: true;
 }>;
 
+type DataProps = Readonly<Record<`data-${string}`, string | boolean | undefined>>;
+
 export type TransactionFormProps = Readonly<{
   "aria-label": string;
-  /** What the trader sets: `AmountField`, then `FlipButton` and `AmountOutput` when something comes back. One input or two, they start here. */
-  inputs: ReactNode;
+  /** What the trader sets: `AmountField`, then `FlipButton` and `AmountOutput` when something comes back. One input or two, they start here. None on the last step of a longer form. */
+  inputs?: ReactNode;
   /** The form's choices, a `FormSetting` line each. */
   settings?: ReactNode;
   /** What the press costs and does. A sentence has no place on a form: a risk is a row too ("Once sent", "Cannot be reversed"). */
@@ -40,47 +42,77 @@ export type TransactionFormProps = Readonly<{
   onDetailsOpen?: (open: boolean) => void;
   /** The rows are being read. */
   waiting?: boolean;
-  /** What the wallet signs cannot change under it: nothing can be set, whatever the button is by then. */
+  /** What the wallet signs cannot change under it: nothing can be set. Left out, a working button locks the form. */
   locked?: boolean;
+  /** Read out when it appears or changes: the terms that turned against the trader, which the rows show in color. */
+  said?: string;
   /** Why the last press failed. Why the form cannot be sent yet belongs in `action.block`. */
   error?: string | null;
   /** What came of a press that did not fail: cancelled in the wallet, or a link to the transaction on its way. */
   notice?: ReactNode;
   /** The main button, or the link that stands in for it: Sign in. */
-  action: MainActionProps | Readonly<{ link: ReactNode }>;
+  action: (MainActionProps & DataProps) | Readonly<{ link: ReactNode }>;
   /** Beside the main button while it applies: Undo, Cancel. */
   second?: ReactNode;
   /** Wraps the message and the button, so both stay in reach above a phone's keyboard or in a sheet's footer. */
   dock?: (end: ReactNode) => ReactNode;
-} & Record<`data-${string}`, string | boolean | undefined>>;
+}> & DataProps;
+
+/** On a phone a field that is typed in moves out from under the docked button, by the scroll margin of `.form input`. Elsewhere the page stays put. */
+function clearDock(field: Element | null): void {
+  if (field instanceof HTMLInputElement && window.matchMedia?.("(max-width: 760px)").matches) field.scrollIntoView({ block: "nearest" });
+}
+
+/** A phone's keyboard shrinks the view only after the field has focus, and the dock moves up with it. */
+function useClearDock(form: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    let frame = 0;
+    // The sheet around the form takes its new height in the same event, so the field waits for the next frame.
+    const onResize = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => { if (form.current?.contains(document.activeElement)) clearDock(document.activeElement); });
+    };
+    viewport.addEventListener("resize", onResize);
+    return () => {
+      cancelAnimationFrame(frame);
+      viewport.removeEventListener("resize", onResize);
+    };
+  }, [form]);
+}
 
 /**
  * The one layout of every form that builds a transaction. Its places never change order: what you set, its
  * settings, the facts, what went wrong, the button. A trader who knows one form knows them all (Jose, 2026-12-23).
  * A place that changes height moves there, and what changes in it fades: nothing in a form jumps.
  */
-export function TransactionForm({ inputs, settings, facts, details, detailsOpen, onDetailsOpen, waiting = false, locked = false, error = null, notice = null, action, second, dock, ...props }: TransactionFormProps) {
+export function TransactionForm({ inputs, settings, facts, details, detailsOpen, onDetailsOpen, waiting = false, locked, said = "", error = null, notice = null, action, second, dock, ...props }: TransactionFormProps) {
   const id = useId();
+  const form = useRef<HTMLElement>(null);
+  useClearDock(form);
   const message = `${id}-message`;
+  const costs = `${id}-facts`;
   const link = "link" in action ? action.link : null;
   const button = "link" in action ? null : action;
   const end = <div>
     <SmoothHeight><Message error={error} id={message} notice={notice} /></SmoothHeight>
     <SmoothHeight className={clsx(styles.actions, second && styles.pair)}>
-      <div>{link}{button ? <MainAction data-trade="" {...button} aria-describedby={clsx(button["aria-describedby"], message)} /> : null}</div>
+      <div>{link}{button ? <MainAction data-trade="" {...button} aria-describedby={clsx(button["aria-describedby"], costs, message)} /> : null}</div>
       {second}
     </SmoothHeight>
   </div>;
-  return <section {...props} className={styles.form}>
-    <fieldset className={styles.fields} disabled={locked || Boolean(button?.working)}>
-      <SmoothHeight className={styles.inputs}>{inputs}</SmoothHeight>
+  return <section {...props} className={styles.form} data-transaction-form="" onFocus={(event) => clearDock(event.target)} ref={form}>
+    {inputs || settings ? <fieldset className={styles.fields} disabled={locked ?? Boolean(button?.working)}>
+      {inputs ? <SmoothHeight className={styles.inputs}>{inputs}</SmoothHeight> : null}
       {settings ? <div className={styles.settings}>{settings}</div> : null}
-    </fieldset>
+    </fieldset> : null}
     <div className={styles.rows}>
-      <SmoothHeight><FactRows aria-label="Trade facts" rows={facts} waiting={waiting} /></SmoothHeight>
+      <SmoothHeight><FactRows aria-label="Costs and terms" id={costs} rows={facts} waiting={waiting} /></SmoothHeight>
       {details ? <Details onOpen={onDetailsOpen} open={detailsOpen} rows={details} waiting={waiting} /> : null}
     </div>
     {dock ? dock(end) : end}
+    <span className="vh" role="status">{said}</span>
   </section>;
 }
 
@@ -105,7 +137,7 @@ const saidWords = (said: ReactNode) => (typeof said === "string" ? <DiagnosticTe
  * Facts as rows, alone, for a receipt or a review. A row is one line: a name of one to three words and one
  * figure. What does not fit is worded shorter, or is two rows (Jose, 2026-12-23).
  */
-export function FactRows({ rows, waiting = false, ...props }: Readonly<{ "aria-label"?: string; rows: readonly FormFact[]; waiting?: boolean }>) {
+export function FactRows({ rows, waiting = false, ...props }: Readonly<{ "aria-label"?: string; id?: string; rows: readonly FormFact[]; waiting?: boolean }>) {
   return <dl {...props} className={styles.facts}>
     {rows.map(({ label, value, tone, wide }) => <div data-wide={wide} key={label}>
       <dt>{label}</dt>

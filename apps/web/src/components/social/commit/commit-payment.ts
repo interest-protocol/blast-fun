@@ -5,7 +5,7 @@ import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, type SocialTradeQuote, type SocialTr
 import { commitAmounts, commitRefusal, type CommitInput, type CommitSale } from "@blast/core/modules/social/commit/quote.ts";
 
 import { PUBLIC_BASE_COINS, type WalletCoinView } from "../coins/coin-model";
-import { exactInRetry, exactOutAsk, routeImpactRefusal, sameCoinType } from "../coins/pay-route";
+import { answersRequest, exactInRetry, exactOutAsk, routeImpactRefusal, sameCoinType } from "../coins/pay-route";
 import type { TradeQuoteRequester } from "../trades/trades-client.ts";
 import { tradeSide } from "../trade/trade-ticket.ts";
 import { isOffered } from "../trades/trade-quote-view";
@@ -37,11 +37,16 @@ export function fundedPaymentInput(input: CommitInput, atoms: string | null, dec
   return { ...input, sale: { ...input.sale, quoteDecimals: decimals }, payWith: input.sale.quoteCoin, viewer: { ...input.viewer, quoteCoin: input.sale.quoteCoin, quoteUsd: commitQuoteUsd(input.sale, input.viewer), quoteBalance: atomsValue(amount, decimals) ?? 0 }, typed: atomsText(amount, decimals) };
 }
 
+/** The swap that pays `atoms` of `coin` into the sale; null without an amount. */
+export function paymentRequest(coin: WalletCoinView, quoteCoin: WalletCoinView, atoms: bigint | null): SocialTradeQuoteRequest | null {
+  if (atoms === null || atoms <= 0n) return null;
+  return { in_coin: coin.coinType, out_coin: quoteCoin.coinType, side: tradeSide(coin.coinType, quoteCoin.coinType), amount_in: atoms.toString(), slippage_bps: SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS };
+}
+
 function matchesPayment(input: CommitInput, coin: WalletCoinView, quote: SocialTradeQuote, nowMs: number): boolean {
-  return isOffered(quote, nowMs) && quote.unavailable_reason === null && quote.offer_refused === null &&
-    sameCoinType(quote.in_coin, coin.coinType) && sameCoinType(quote.out_coin, saleQuoteCoin(input.sale).coinType) &&
-    quote.side === tradeSide(quote.in_coin, quote.out_coin) && quote.slippage_bps === SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS &&
-    quote.amount_in === parseAtoms(input.typed, coin.decimals)?.toString() && quote.min_out !== null && BigInt(quote.min_out) > 0n;
+  const request = paymentRequest(coin, saleQuoteCoin(input.sale), parseAtoms(input.typed, coin.decimals));
+  return request !== null && answersRequest(quote, request) && isOffered(quote, nowMs)
+    && quote.unavailable_reason === null && quote.offer_refused === null && quote.min_out !== null && BigInt(quote.min_out) > 0n;
 }
 
 export function paymentPreview(input: CommitInput, coin: WalletCoinView, quote: SocialTradeQuote | null, nowMs: number): CommitInput {
@@ -73,13 +78,14 @@ const SWAP_UNAVAILABLE = () => routeRefusal(commitOffLine(["swap_unavailable"]))
 /** The quote request's own limit; a caller with a tighter budget passes its own signal too. */
 const QUOTE_TIMEOUT_MS = 15_000;
 
-/** One swap quote from `coin` into the sale's coin, exactly `amount_in` in or about `amount_out` out. */
+/** One swap quote from `coin` into the sale's coin, exactly `amount_in` in or about `amount_out` out. An answer to anything else never pays. */
 async function askQuote(read: TradeQuoteRequester, input: CommitInput, coin: WalletCoinView, amount: Pick<SocialTradeQuoteRequest, "amount_in" | "amount_out">, signal?: AbortSignal): Promise<SocialTradeQuote | PaymentRefusal> {
   const outType = saleQuoteCoin(input.sale).coinType;
+  const request: SocialTradeQuoteRequest = { in_coin: coin.coinType, out_coin: outType, side: tradeSide(coin.coinType, outType), ...amount, slippage_bps: SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS };
   try {
     const timeout = AbortSignal.timeout(QUOTE_TIMEOUT_MS);
-    const result = await read({ in_coin: coin.coinType, out_coin: outType, side: tradeSide(coin.coinType, outType), ...amount, slippage_bps: SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS }, signal ? AbortSignal.any([timeout, signal]) : timeout);
-    return result.status === "ok" ? result.body : SWAP_UNAVAILABLE();
+    const result = await read(request, signal ? AbortSignal.any([timeout, signal]) : timeout);
+    return result.status === "ok" && answersRequest(result.body, request) ? result.body : SWAP_UNAVAILABLE();
   } catch {
     return routeRefusal("Couldn’t get a swap quote. Try again.");
   }
@@ -132,13 +138,11 @@ export async function prepareCommitPayment(input: CommitInput, coin: WalletCoinV
 export type LandedPayment = (Readonly<{ input: CommitInput; order: CommitBlastInput; quote: SocialTradeQuote }> | PaymentRefusal) & Readonly<{ quotes: number }>;
 
 /** A quote checked for landing: good to go, a refusal, or a near miss (`min_out` under the need). */
-function landingCheck(quote: SocialTradeQuote | PaymentRefusal, input: CommitInput, coin: WalletCoinView, need: bigint, maxImpactBps: number, nowMs: number): SocialTradeQuote | PaymentRefusal | "short" {
+function landingCheck(quote: SocialTradeQuote | PaymentRefusal, coin: WalletCoinView, need: bigint, maxImpactBps: number, nowMs: number): SocialTradeQuote | PaymentRefusal | "short" {
   if ("refusal" in quote) return quote;
-  const outType = saleQuoteCoin(input.sale).coinType;
   // The router says the wallet holds less than the swap's input: another coin may still pay.
   if (quote.offer_refused === "insufficient_balance") return { refusal: "Not enough to cover it", kind: "balance" };
-  if (!isOffered(quote, nowMs) || quote.unavailable_reason !== null || quote.offer_refused !== null || !sameCoinType(quote.in_coin, coin.coinType) || !sameCoinType(quote.out_coin, outType) ||
-    quote.side !== tradeSide(quote.in_coin, quote.out_coin) || quote.slippage_bps !== SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS ||
+  if (!isOffered(quote, nowMs) || quote.unavailable_reason !== null || quote.offer_refused !== null ||
     !(BigInt(quote.amount_in ?? "0") > 0n) || !(BigInt(quote.amount_out ?? "0") > 0n) || !(BigInt(quote.min_out ?? "0") > 0n)) return SWAP_UNAVAILABLE();
   if (BigInt(quote.amount_in!) > coin.atoms) return { refusal: "Not enough to cover it", kind: "balance" };
   const impact = routeImpactRefusal(quote.price_impact_bps, maxImpactBps, coin.symbol);
@@ -174,13 +178,13 @@ export async function prepareLandingPayment(
   const ask = exactOutAsk(need, SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS);
   let quote = await askQuote(read, current, coin, { amount_out: ask.toString() }, limits.signal);
   let quotes = 1;
-  let checked = landingCheck(quote, current, coin, need, limits.maxImpactBps, now());
+  let checked = landingCheck(quote, coin, need, limits.maxImpactBps, now());
   if (checked === "short" && limits.quotesLeft > quotes && !("refusal" in quote)) {
     const amountIn = exactInRetry(BigInt(quote.amount_in!), ask, BigInt(quote.amount_out!));
     if (amountIn > coin.atoms) return { refusal: "Not enough to cover it", kind: "balance", quotes };
     quote = await askQuote(read, current, coin, { amount_in: amountIn.toString() }, limits.signal);
     quotes += 1;
-    checked = landingCheck(quote, current, coin, need, limits.maxImpactBps, now());
+    checked = landingCheck(quote, coin, need, limits.maxImpactBps, now());
   }
   if (checked === "short") return { refusal: `Paying with ${coin.symbol} wouldn’t land the full amount. Nothing was sent.`, kind: "route", quotes };
   if ("refusal" in checked) return { ...checked, quotes };

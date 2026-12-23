@@ -22,7 +22,7 @@ export function useFirstCoinTap() {
     warmCoinChart();
     rememberListOrigin(href);
     // The link's own coin. Unlike decodeURIComponent, this never throws, so a strange link still opens.
-    readPressedCoin(client, new URLSearchParams(`coin=${href.slice("/coin/".length)}`).get("coin"));
+    readPressedCoin(client, href, { address: new URLSearchParams(`coin=${href.slice("/coin/".length)}`).get("coin") });
     router.push(href);
   }), [router, client]);
 }

@@ -10,6 +10,8 @@ export type OpeningCoin = Readonly<{
   name: string;
   /** The full coin type. */
   address?: string;
+  /** The sale it was sold in, for a link by coin type: the page then opens on that sale. */
+  presaleId?: string | null;
   /** Where the coin is in its life; a link that does not know leaves it out. */
   kind?: "bonding" | "graduating" | "graduated";
   logo: string | null;

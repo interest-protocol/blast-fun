@@ -181,27 +181,30 @@ const sample = (signedIn = true, fee: "sponsored" | "wallet" = "sponsored") =>
     Date.now(),
   );
 
-test("typing an amount reads a quote, says its cost beside the button, and the detail opens under it", async (t) => {
+test("typing an amount reads a quote, says what it costs above the button, and the detail opens under it", async (t) => {
   const screen = await mountSwap(t, trading({ requestQuote: async () => ({ status: "ok", body: sample(), httpStatus: 200 }) }));
   await screen.type("100"); await screen.settle();
   assert.match(screen.container.textContent!, /341.99/);
   assert.match(screen.trade().textContent!, /^Swap$/);
   assert.equal(isOff(screen.trade()), false);
-  const detail = screen.container.querySelector<HTMLButtonElement>(".txSum")!;
+  const detail = screen.container.querySelector<HTMLButtonElement>("button[aria-expanded][aria-controls]")!;
   await screen.act(async () => detail.click());
   assert.equal(detail.getAttribute("aria-expanded"), "true");
-  const cost = document.getElementById(screen.trade().getAttribute("aria-describedby")!)!;
-  assert.equal(cost.textContent, "Sell 100\u00a0SUI for at least 340.28\u00a0USDC. Blast fee 0.5%.");
-  assert.deepEqual([...cost.querySelectorAll(".ticker")].map((node) => node.textContent), ["SUI", "USDC"], "each ticker takes the shared class");
+  const facts = document.querySelector('[aria-label="Costs and terms"]')!;
+  assert.match(facts.textContent!, /^You get at least340\.28\u00a0USDC.*Blast fee0\.5%Network fee/);
+  assert.ok(screen.trade().getAttribute("aria-describedby")!.split(" ").includes(facts.id), "the button is read out with what it costs");
 });
 
-test("a short fee balance: the button says so and the money sentence keeps the figures", async (t) => {
+test("a short fee balance: the button says so and the rows keep both figures", async (t) => {
   const short = { ...sample(), quote_id: null, offer_refused: "insufficient_balance" as const, balance_failure: { reason: "gas" as const, coin_type: SUI.coinType, required_atoms: "2820419", available_atoms: "0" } };
   const screen = await mountSwap(t, trading({ requestQuote: async () => ({ status: "ok", body: short, httpStatus: 200 }) }));
   await screen.type("100"); await screen.settle();
   assert.equal(screen.trade().textContent, "Not enough SUI for the network fee");
   assert.equal(isOff(screen.trade()), true);
-  assert.match(screen.container.querySelector('[id$="-cost"]')!.textContent!, /^The network fee needs [\d.]+\u00a0SUI\. You have [\d.]+\u00a0SUI\.$/);
+  const red = [...screen.container.querySelectorAll('dd[data-tone="down"]')].map((figure) => figure.textContent);
+  assert.equal(red.length, 2);
+  assert.match(red[0]!, /^Needs [\d.]+\u00a0SUI$/);
+  assert.equal(red[1], "0\u00a0SUI", "what the wallet holds has its own row");
   assert.equal(screen.container.querySelector('[role="alert"]'), null);
 });
 
@@ -232,14 +235,15 @@ test("a real trade blocks controls while pending and asks approval for an unspon
   }));
   await screen.type("500");
   assert.equal(screen.trade().textContent, "Not enough SUI", "the off button says why itself");
-  assert.equal(screen.container.querySelector('[id$="-cost"]')?.textContent ?? "", "", "and nothing repeats it");
+  assert.ok([...screen.container.querySelectorAll("dl, [role=alert]")].every((part) => !part.textContent!.includes("Not enough SUI")), "and nothing repeats it");
+  assert.equal(screen.container.querySelector('input[id$="-amount"]')!.getAttribute("aria-invalid"), "true", "the amount is marked with it");
   await screen.type("100"); await screen.settle();
   await screen.press();
   assert.equal(screen.trade().getAttribute("aria-busy"), "true");
   assert.equal(screen.container.querySelector<HTMLInputElement>("input")!.disabled, true);
   await screen.act(async () => pending.resolve({ status: "fee_required", feeMist: "2565136" }));
-  assert.equal(screen.trade().textContent, "Swap", "the fee goes in the money sentence; the button keeps its verb");
-  assert.match(screen.container.querySelector('[id$="-cost"]')!.textContent!, /Network fee ≈ 0\.00257\u00a0SUI\./);
+  assert.equal(screen.trade().textContent, "Swap", "the fee is a row; the button keeps its verb");
+  assert.match(screen.container.textContent!, /Network fee≈ 0\.00257\u00a0SUI/);
   await screen.act(async () => secondTap(screen.trade()));
   await screen.settle();
   assert.equal(calls, 1, "a double tap on Swap never accepts the fee");
@@ -384,7 +388,6 @@ test("Swap board: the sheet, the flip and the action keep the board's geometry",
   assert.match(css, /\.swapDialog\.screen \{ gap: 16px; \}/);
   assert.match(css, /\.swapFlip \{[^}]*width: 36px; height: 36px; border-radius: 12px; background: var\(--chip\); color: var\(--muted\);/);
   assert.match(button(render([{ kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out }])), /class="k-btn xl block/, "the kit’s largest action, quiet while it asks for an amount");
-  assert.match(css, /button\.txSum\[data-ui-button\] \{[^}]*color: var\(--muted\); font-size: 13px; font-weight: 500; \}/);
 });
 
 test("typing is priced from the browser's route; a press asks the server once", async (t) => {
@@ -488,9 +491,8 @@ test("a lower signed minimum waits for a fresh press even if the estimate is abo
   await screen.click();
   await screen.answer(2, { amount_out: "341000000", min_out: "339295000" });
   assert.deepEqual(screen.sent, []);
-  assert.match(screen.container.textContent!, /Price changed\. Review the new minimum\./);
-  assert.match(screen.container.textContent!, /at least 339\.29\sUSDC/);
-  assert.equal(screen.trade().textContent, "Confirm swap");
+  assert.equal(screen.trade().textContent, "Price changed. Confirm swap");
+  assert.match(screen.container.querySelector('dd[data-tone="warn"]')!.textContent!, /339\.29\sUSDC/, "the new minimum stands out");
   assert.equal(swapDom.document.activeElement, screen.trade());
   await screen.act(async () => secondTap(screen.trade()));
   assert.deepEqual(screen.sent, [], "a double tap on Swap never accepts the new minimum");
@@ -501,13 +503,13 @@ test("a lower signed minimum waits for a fresh press even if the estimate is abo
 
 test("a low payout first seen on the sealed quote is shown before another press can send it", async (t) => {
   const screen = await freshQuoteSwap(t, { price_impact_bps: 1_250 });
-  assert.match(screen.container.textContent!, /High price impact/);
+  assert.match(screen.container.textContent!, /Price impact12\.5\d*%/);
   await screen.click();
   await screen.answer(2, { amount_in_usd: "3200.00", amount_out_usd: "342.00", price_impact_bps: 125 });
   assert.deepEqual(screen.sent, [], "nothing is signed before the warning is shown");
   const descriptions = screen.trade().getAttribute("aria-describedby")!.split(" ");
-  assert.match(descriptions.map((id) => swapDom.document.getElementById(id)?.textContent).join(" "), /Low payout.*89% below/);
-  assert.equal(screen.trade().textContent, "Confirm swap");
+  assert.match(descriptions.map((id) => swapDom.document.getElementById(id)?.textContent).join(" "), /Low payout.*89% less than paid/);
+  assert.equal(screen.trade().textContent, "Low payout. Confirm swap");
   await screen.click();
   assert.deepEqual(screen.sent, ["q1.fresh-2"]);
 });

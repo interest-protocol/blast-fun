@@ -75,12 +75,13 @@ Give the amount the actual space left beside its coin and keep the native input 
 
 [AudioMenu.tsx](AudioMenu.tsx) · examples [AudioMenu.example.tsx](AudioMenu.example.tsx) · `/dev/ui#AudioMenu`
 
-Profile and Settings share the same music controls.
+The rail, Profile and Settings share the same sound controls.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `audio-menu` | Background music | both |
-| `audio-menu-dock` | Desktop music toggle on the rail | desktop |
+| `audio-menu` | Sound menu | both |
+| `sound-glyph` | Sound button: off, on, and waiting for the first click | both |
+| `audio-menu-dock` | Desktop Sound button on the rail | desktop |
 
 ### BlastMenu
 
@@ -1137,7 +1138,7 @@ The Blast agent's vault action for the owner's Main wallet to sign: what moves, 
 
 [blocks/airdrop/AirdropSummary.tsx](blocks/airdrop/AirdropSummary.tsx) · examples [blocks/airdrop/AirdropSummary.example.tsx](blocks/airdrop/AirdropSummary.example.tsx) · `/dev/ui#blocks/airdrop/AirdropSummary`
 
-The airdrop card, the same rows before, during and after sending so it never changes height: the coin and the headline first (the total, or the next step while there is none), then one status line, a progress track that fills once sending starts, and the facts.
+The airdrop card, the same rows before, during and after sending so it never changes height: the coin and the headline first (the total, once there is one), then one status line, a progress track that fills once sending starts, and the facts.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1430,20 +1431,6 @@ A coin page's Promote card: everything money buys for a coin, open to anyone.
 | `coin-promotions-name-open` | Get a name, open | both |
 | `coin-name-demo-nogas` | NOGAS: try the whole name purchase (nothing is paid) | both |
 
-### CoinQuote
-
-[blocks/coin/CoinQuote.tsx](blocks/coin/CoinQuote.tsx) · examples [blocks/coin/CoinQuote.example.tsx](blocks/coin/CoinQuote.example.tsx) · `/dev/ui#blocks/coin/CoinQuote`
-
-Keep the three costs in the same place while the action requests a fresh price.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `coin-quote-waiting` | Finding a price | both |
-| `coin-quote-buy` | Sponsored buy | both |
-| `coin-quote-sell` | Sell with wallet fees | both |
-| `coin-quote-long-route` | A long route, opened | both |
-| `trade-facts` | The rows alone, one still unknown | both |
-
 ### CoinReturnStrip
 
 [blocks/coin/CoinReturnStrip.tsx](blocks/coin/CoinReturnStrip.tsx) · examples [blocks/coin/CoinReturnStrip.example.tsx](blocks/coin/CoinReturnStrip.example.tsx) · `/dev/ui#blocks/coin/CoinReturnStrip`
@@ -1513,6 +1500,9 @@ The one Buy/Sell card on every coin page, whatever trades the coin underneath (i
 | `trade-card-over` | Over the balance: the balance line turns red | both |
 | `trade-card-docked` | Phone sheet: the action docks | phone |
 | `trade-card-reading` | Reading balances | both |
+| `trade-card-long-route` | A long route, opened | both |
+| `trade-card-review` | The price changed: a second press | both |
+| `trade-card-failed` | A press that failed | both |
 
 ### DevSignals
 
@@ -1595,6 +1585,7 @@ Page through already-loaded rows too.
 | `coin-holders-wallets` | Individual wallets and grouped accounts | both |
 | `coin-holders-dev-launcher` | The launcher passed the creator fees to another wallet | both |
 | `coin-holders-dev-unread` | The dev's line before its balance is read | both |
+| `coin-holders-dev-unknown` | The dev's balance could not be read | both |
 | `coin-holders-dev-sold` | The dev holds none | both |
 | `coin-holders-dev-long` | A long ticker beside the dev's balance | both |
 | `coin-holders-changed` | Wallet balances moved between pages | both |
@@ -2635,6 +2626,8 @@ A run of trades on one coin: buys against sells, and the tap that lists the rest
 | `trade-run-desktop` | A run of 14 trades (desktop) | desktop |
 | `trade-run-phone` | A run of 14 trades (phone) | phone |
 | `trade-run-one` | One more trade | phone |
+| `trade-run-waiting` | A run the next page may lengthen | phone |
+| `trade-run-floor` | A run that goes on past the next page | phone |
 
 ### SearchPanel
 
@@ -2667,6 +2660,9 @@ Home's Swap dialog.
 | `swap-short` | Swap, not enough SUI | desktop |
 | `swap-long-quote` | Swap, a long quote (every digit shows; the coin moves under it) | both |
 | `swap-invalid-slippage` | Swap, invalid slippage | both |
+| `swap-reading` | Swap, the first quote on its way | both |
+| `swap-review` | Swap, the price moved before the signature | both |
+| `swap-failed` | Swap, a failed press | both |
 | `swap-busy` | Swap, signing | desktop |
 | `swap-done` | Swap, bought | both |
 

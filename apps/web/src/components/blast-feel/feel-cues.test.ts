@@ -1,26 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  FEEL_ATTACK_MS,
-  FEEL_MASTER_GAIN,
-  FEEL_RELEASE_TAIL_MS,
-  FEEL_TICK_STEPS,
-  keyPressSignal,
-  ownSignal,
-  pointerPressSignal,
-  pressableFrom,
-  voicesFor,
-  type FeelNode,
-} from "./feel-cues.ts";
+import { clipOf, isResult, keyPressSignal, ownSignal, pointerPressSignal, pressableFrom, type FeelNode, type FeelSignal } from "./feel-cues.ts";
+import { SOUND_FILES } from "./sound-clips.ts";
 
-/**
- * OA-23 / FEEL-LAYER.md §1: the cue table and the one press rule, held to the
- * numbers measured in Chrome against the gate (`design/blast-feel-preview.html`,
- * sha256 `dd8cb26c…`) with `AudioContext.createOscillator` instrumented. A
- * measured length is `durationMs + FEEL_RELEASE_TAIL_MS`, because the gate
- * stops each oscillator after the decay rather than at it.
- */
+/** Which presses answer, and with what. */
 
 /** A stand-in for an element: the selectors it matches, plus its parent. */
 type Fake = FeelNode & { parent: Fake | null };
@@ -53,79 +37,12 @@ function node(
   return self;
 }
 
-test("the envelope and the master level are the gate's", () => {
-  assert.equal(FEEL_MASTER_GAIN, 0.32);
-  assert.equal(FEEL_ATTACK_MS, 6);
-  assert.equal(FEEL_RELEASE_TAIL_MS, 30);
-});
-
-test("every fixed cue matches the frequency, wave, glide and length measured in the gate", () => {
-  // Measured: "<hz>[→x<glide>]/<measured ms>/<wave>".
-  const measured: Readonly<Record<string, string>> = {
-    tap: "880/75/triangle",
-    fire: "260→x2.6/230/sine",
-    open: "440→x1.4/130/sine",
-    close: "560→x0.7/130/sine",
-    expand: "392→x1.25/110/sine",
-    collapse: "490→x0.8/110/sine",
-  };
-  for (const [kind, expected] of Object.entries(measured)) {
-    const voices = voicesFor({ kind } as never);
-    assert.equal(voices.length, 1, kind);
-    const voice = voices[0]!;
-    const glide = voice.glide === undefined ? "" : `→x${voice.glide}`;
-    assert.equal(`${voice.hz}${glide}/${voice.durationMs + FEEL_RELEASE_TAIL_MS}/${voice.wave}`, expected, kind);
-  }
-});
-
-test("land, claim, chord and error are phrases with the gate's offsets", () => {
-  // Measured after a held blast: 659.25/270 then 987.77/370.
-  const land = voicesFor({ kind: "land" });
-  assert.deepEqual(
-    land.map((v) => [v.hz, v.durationMs + FEEL_RELEASE_TAIL_MS, v.atMs ?? 0]),
-    [
-      [659.25, 270, 0],
-      [987.77, 370, 45],
-    ],
-  );
-  assert.deepEqual(voicesFor({ kind: "claim" }).map((v) => [v.hz, v.atMs ?? 0]), [
-    [523.25, 0],
-    [659.25, 60],
-    [783.99, 120],
-  ]);
-  assert.deepEqual(voicesFor({ kind: "chord" }).map((v) => [v.hz, v.atMs ?? 0, v.durationMs]), [
-    [523.25, 0, 700],
-    [659.25, 80, 700],
-    [783.99, 160, 700],
-    [1046.5, 240, 700],
-  ]);
-  assert.deepEqual(voicesFor({ kind: "error" }).map((v) => [v.hz, v.wave, v.atMs ?? 0]), [
-    [220, "triangle", 0],
-    [185, "triangle", 90],
-  ]);
-});
-
-test("the charge ticks walk the pentatonic climb and clamp at its top", () => {
-  // Measured over a charge to $500: 523.25, 588.66, 654.06, all triangle/110.
-  const hz = (level: number) => voicesFor({ kind: "tick", level }).map((v) => Math.round(v.hz * 100) / 100);
-  assert.deepEqual(hz(0), [523.25]);
-  assert.deepEqual(hz(1), [588.66]);
-  assert.deepEqual(hz(2), [654.06]);
-  const top = hz(FEEL_TICK_STEPS.length - 1);
-  assert.deepEqual(hz(99), top, "a level past the ladder stays on the last step");
-  assert.deepEqual(hz(-5), [523.25], "a negative level is the root");
-  const voice = voicesFor({ kind: "tick", level: 0 })[0]!;
-  assert.equal(voice.wave, "triangle");
-  assert.equal(voice.durationMs + FEEL_RELEASE_TAIL_MS, 110);
-});
-
-test("a switch ticks up for on and down for off; follow rises and falls", () => {
-  // Measured: clicking a checked switch gives 494, clicking it back gives 740.
-  assert.equal(voicesFor({ kind: "toggle", on: true })[0]!.hz, 740);
-  assert.equal(voicesFor({ kind: "toggle", on: false })[0]!.hz, 494);
-  assert.deepEqual(voicesFor({ kind: "follow", on: true }).map((v) => v.hz), [659.25, 987.77]);
-  assert.deepEqual(voicesFor({ kind: "follow", on: false }).map((v) => v.hz), [783.99, 523.25]);
-  assert.equal(voicesFor({ kind: "follow", on: true })[1]!.atMs, 70);
+test("every signal plays a clip that is in its own switch's file, and taps take turns", () => {
+  const kinds = ["buy", "sell", "land", "claim", "error", "notification", "graduation", "tap", "navigate", "fire", "open", "close", "expand", "collapse"] as const;
+  const signals: readonly FeelSignal[] = [...kinds.map((kind) => ({ kind })), { kind: "tick", level: 9 }, { kind: "toggle", on: true }, { kind: "follow", on: false }];
+  for (const signal of signals) assert.ok(clipOf(signal) in SOUND_FILES[isResult(signal) ? "trades" : "taps"].clips, signal.kind);
+  assert.deepEqual([0, 1, 2, 3, 4].map((turn) => clipOf({ kind: "tap" }, turn)), ["tap0", "tap1", "tap2", "tap3", "tap0"]);
+  assert.notEqual(clipOf({ kind: "buy" }), clipOf({ kind: "sell" }));
 });
 
 test("anything you can press answers with one tap; a field, a disabled control and a right button do not", () => {
@@ -207,15 +124,6 @@ test("R3-12: a follow control rises to follow and falls to unfollow, by the stat
   assert.equal(ownSignal(node(["button", "[data-feel-follow]"], { attributes: { "aria-pressed": "false" }, disabled: true })), null);
   // Its press gets no tap on top: the follow phrase is its whole answer.
   assert.equal(pointerPressSignal(0, notYet), null);
-  // The phrase itself: E5 to B5 to follow, G5 to C5 to unfollow, 140 ms each, 70 ms apart.
-  assert.deepEqual(voicesFor({ kind: "follow", on: true }).map((voice) => [voice.hz, voice.durationMs, voice.atMs ?? 0]), [
-    [659.25, 140, 0],
-    [987.77, 140, 70],
-  ]);
-  assert.deepEqual(voicesFor({ kind: "follow", on: false }).map((voice) => [voice.hz, voice.durationMs, voice.atMs ?? 0]), [
-    [783.99, 140, 0],
-    [523.25, 140, 70],
-  ]);
 });
 
 test("R3-12-AC-1: each of the ten pressable kinds answers with one tap; a switch, a disclosure and a follow answer with their own", () => {

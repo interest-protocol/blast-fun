@@ -18,7 +18,7 @@ import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx"
 import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
-import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
+import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { liveUsdPrice, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
 import { shortTicker } from "#web/components/social/coins/coin-display.ts";
 import { actorName, amountShort, dayVolume, volumeIsPartial, volumeLabel, volumeText } from "#web/components/social/coin-home/home-model.ts";
@@ -62,6 +62,7 @@ import { CoinHeaderFactRow } from "#web/components/social/bonding/coin-header-fa
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
+import { CoinSounds } from "#web/components/launchpad/chart/CoinSounds.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { ChartCoin, CoinPageRanges } from "#web/components/charts/kline/chart-coin.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
@@ -510,7 +511,7 @@ export function useSaleMarketReads(sale: Pick<SocialPresaleDetail["presale"], "p
   const refetchInterval = marketPoll(listening);
   const openedAt = useCoinOpenedAt();
   // The row re-reads at the fast pace while it lacks trader stats, as the bonding page's does.
-  const query = useQuery({ ...coinsByIdsQuery([sale.presale_id], "24h", HOME_MAX_HOLDERS, "row"), refetchInterval: traderStatsPoll(listening, openedAt) }, client);
+  const query = useQuery({ ...coinPageQuery({ coinType: sale.sale_token, presaleId: sale.presale_id }), refetchInterval: traderStatsPoll(listening, openedAt) }, client);
   // The coin's FDV and its day's move in dollars (interest-protocol/blast-v2#534), on Home's public root.
   const marketQuery = useQuery(
     {
@@ -565,8 +566,8 @@ export function SaleMarket({
   }));
   const { query, marketQuery, market, live, coin, stats } = useSaleMarketReads(sale);
   useReportListening(live.live);
-  // The only copy, so it plays the sound; a phone hides it from sight (screen readers keep it).
-  const lastTrade = <ChartLastTrade placement="headline" playSound showAge />;
+  // A phone hides it from sight; screen readers keep it.
+  const lastTrade = <ChartLastTrade placement="headline" showAge />;
   return (
     <SaleMarketView
       header={header}
@@ -648,6 +649,7 @@ function PooledSaleChart({ sale, market, pool, extras, activity, content, openin
       /> : frame(<EmptyState icon={<ChartLineIcon />} title="Price history isn’t tracked for this pool" />)}
     </ChartMarketCapSupply>
     {extras.note}
+    <CoinSounds coinType={sale.sale_token} poolKey={poolKey} quoteDecimals={market.quote.decimals} />
   </CoinPriceCurrencyProvider></ChartCoin>;
 }
 

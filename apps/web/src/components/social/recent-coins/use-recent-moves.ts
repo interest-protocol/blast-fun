@@ -11,7 +11,7 @@ import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.t
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { cachedMarkets, marketClock, marketPoll, unlistedKeys, type MarketPage } from "../coin-home/market-batch.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { coinsByIdsQuery } from "../coin-home/home-client.ts";
+import { coinsByIdsQuery, recentCoinsQuery } from "../coin-home/home-client.ts";
 import { coinAtPrice } from "../coin-home/live-market.ts";
 import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices.ts";
 import { openingKind } from "../app-home/home-coin-view.ts";
@@ -97,7 +97,7 @@ export function useRecentMoves(coins: readonly RecentCoin[], current: string, hi
   // A stored link needs a public market even when amounts are masked. Skip
   // polling and streaming prices in that mode.
   const reads = useQueries({ queries: batches.map(ids => ({
-    ...coinsByIdsQuery(ids, "24h", 1, "market"), refetchInterval: hidden ? false as const : marketPoll,
+    ...recentCoinsQuery(ids), refetchInterval: hidden ? false as const : marketPoll,
   })) }, client);
   const excluded = new Set(reads.flatMap(read => read.data?.excluded ?? []));
   const answers = reads.flatMap(read => read.isSuccess && !read.failureCount ? [read.data] : []);

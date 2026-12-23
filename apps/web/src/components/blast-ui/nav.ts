@@ -120,7 +120,7 @@ export type ShellActionName =
   | "openTrade"
   | "openAccountMenu"
   | "openMore"
-  | "toggleMusic"
+  | "openSound"
   | "openServiceStatus"
   | "openQuickBuy";
 

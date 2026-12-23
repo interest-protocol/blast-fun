@@ -60,7 +60,8 @@ export function fundingAmount(raisedAtoms: string, targetAtoms: string) {
   const percent = target > 0n ? raised * 10_000n / target : null;
   let percentage = NO_VALUE;
   if (percent !== null) {
-    percentage = `${percent / 100n}.${String(percent % 100n).padStart(2, "0")}%`;
+    const fraction = percent % 100n;
+    percentage = `${percent / 100n}${fraction === 0n ? "" : `.${String(fraction).padStart(2, "0")}`}%`;
     if (relationship === "oversubscribed" && percent === 10_000n) percentage = ">100%";
   }
   return { relationship, percentage, progress: Math.min(100, Number(percent ?? 0n) / 100) };

@@ -129,7 +129,7 @@ export function ProfileBoard({ identity, coverUrl, children, label, busy = false
  * counts, the row of actions, your own menu, then the wallets.
  */
 export function ProfileIdentity({
-  avatar, name, mark, handle, byline, links, tag, thesis, stats, actions, wallets, doors,
+  avatar, name, mark, handle, byline, links, tag, thesis, stats, actions, wallets, doors, mutuals,
 }: Readonly<{
   avatar: ReactNode;
   name: ReactNode;
@@ -145,7 +145,7 @@ export function ProfileIdentity({
   tag?: ReactNode;
   /** What they are trading and why, in their words. */
   thesis?: ReactNode;
-  /** The counts row: followers, following, and what else is known. */
+  /** The counts row: followers and following. */
   stats?: ReactNode;
   /** Edit and Share (yours), or Follow and Share (someone else's). */
   actions?: ReactNode;
@@ -153,6 +153,8 @@ export function ProfileIdentity({
   wallets?: ReactNode;
   /** Settings, Invites and Claims; yours alone. */
   doors?: ReactNode;
+  /** Who you both follow. Its read ends last, so it stands last and never moves Follow or a wallet. */
+  mutuals?: ReactNode;
 }>) {
   return (
     <section className={styles.identity} aria-labelledby="profile-name" data-profile-start="">
@@ -170,6 +172,7 @@ export function ProfileIdentity({
       {/* Your menu keeps its place while the wallets arrive under it. */}
       {doors}
       {wallets}
+      {mutuals ? <p className={styles.mutuals}>{mutuals}</p> : null}
     </section>
   );
 }

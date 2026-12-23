@@ -3,6 +3,7 @@
   display: block;
   flex: none;
   border: 0;
+  border-radius: 50%;
   background: var(--blast-color-surface);
   object-fit: cover;
 }

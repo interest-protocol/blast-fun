@@ -99,8 +99,8 @@ export function tradeSide(inType: string, outType: string): SocialTradeSide {
   return "buy";
 }
 
-/** Why the main button is off, in the button's own words. `field` is what the trader changes: a press goes there. */
-export type TradeBlock = Readonly<{ reason: string; tone?: "wrong"; field?: "pay" | "get" | "slippage" }>;
+/** Why the main button is off, in the button's own words. `field` is what the trader changes: a press goes there. `short`: the wallet holds less than the amount, so its balance is marked too. */
+export type TradeBlock = Readonly<{ reason: string; tone?: "wrong"; field?: "pay" | "get" | "slippage"; short?: true }>;
 
 export type TradeTicketCta = Readonly<{
   /** The verb. While the button is off it stays only when `block` is absent: a price or a wallet is being read. */

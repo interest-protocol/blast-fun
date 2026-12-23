@@ -192,7 +192,8 @@ test("a sell review shows the received SUI, the burn, and the fees from the SDK,
   assert.equal(shown["meme-in"], "1,000,000 TOAD");
   assert.equal(shown["quote-out"], `${atomsGrouped(expected.quoteOutNet, 9)} SUI`);
   assert.equal(shown["minimum-out"], "5.588289097 SUI");
-  assert.equal(shown.burn, `${atomsGrouped(expected.pendingBurnDelta, 9)} TOAD (2% of the sale after the fee)`);
+  assert.equal(shown.burn, `${atomsGrouped(expected.pendingBurnDelta, 9)} TOAD`);
+  assert.equal(shown["burn-rate"], "2% of the sale, after fee");
   if (state.phase === "review") h.controller.approve(state.review.id);
   assert.equal((await settle(h)).phase, "succeeded");
   assert.equal(fixture.state.meme[owner], 4_000_000_000_000_000n);

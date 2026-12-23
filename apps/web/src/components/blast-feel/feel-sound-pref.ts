@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { createContext, useSyncExternalStore } from "react";
 
 import { deviceStore } from "#web/components/ui-libraries/device-store.ts";
 
@@ -264,3 +264,6 @@ export function motionAllowed(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
   return !window.matchMedia(REDUCED_MOTION_QUERY).matches;
 }
+
+/** Turns trades and alerts on or off. The signed-in shell replaces it with one that keeps the choice on the account. */
+export const SoundChoice = createContext<(enabled: boolean) => void>(setSoundEnabled);
