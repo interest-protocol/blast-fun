@@ -121,6 +121,31 @@ test("presses that overlap never trade when they began on a waiting button", asy
   }
 });
 
+test("a press that must go as it began runs what the button did then; two that cannot be told apart run nothing", async (t) => {
+  const view = await mount(t);
+  const priced = (price: string) => view.draw({ asPressed: true, verb: "Place order", onPress: () => view.ran.push(price) });
+  const presses: Record<string, [begins: Sent[], ends: Sent[], ran: string[]]> = {
+    "finger or mouse": [[down()], up(), ["old"]],
+    "with Shift pressed under it": [[down()], [...SHIFT, ...up()], ["old"]],
+    "a second finger begun after the price moved": [[down(1)], [down(2), ...up(2)], ["new"]],
+    "Space": [[SPACE_DOWN], SPACE_UP, ["old"]],
+    "Enter": [[["keydown", { key: "Enter" }], ["click"]], [["keyup", { key: "Enter" }]], ["old"]],
+    "a screen reader": [[], [["click"]], ["new"]],
+    "two fingers, in a browser whose click names no pointer": [[down(1)], [down(2), ...anonymous(up(2))], []],
+  };
+  for (const [name, [begins, ends, ran]] of Object.entries(presses)) {
+    await priced("old");
+    await view.send(...begins);
+    await priced("new");
+    await view.send(...ends);
+    assert.deepEqual(view.ran.splice(0), ran, name);
+    await view.send(["pointercancel", { pointerId: 1 }]);
+    await view.settle(1_000);
+    await view.press();
+    assert.deepEqual(view.ran.splice(0), ["new"], `${name}: the next press is its own`);
+  }
+});
+
 test("a held Enter presses once", async (t) => {
   const view = await mount(t);
   await view.draw({});

@@ -4,7 +4,6 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
 import { aftermathPost, sameCoin, SUI_TYPE, SWAP_SLIPPAGE_BPS, type OrderFee } from "./aftermath-orders.ts";
-import { ORDER_NETWORK_FEE_ATOMS } from "./order-math.ts";
 
 /**
  * Paying for an order with a coin other than the order's quote coin (owner
@@ -42,8 +41,6 @@ export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Pro
     coinInAmount: swap.payAmount,
     ...(swap.fee ? { externalFee: { recipient: swap.fee.feeRecipient, feePercentage: swap.fee.feeBps / 10_000 } } : {}),
   });
-  // Asked of the quote, not of the simulation: the swap may land anywhere down to the quote less its slippage.
-  if (!swap.covers(leastReceived(route, swap.quoteType))) throw new PaySwapError("The swap would bring too little for this order. Nothing was sent. Enter more.");
   const { txKind } = await aftermathPost<{ txKind: string }>("router/v1/transactions/trade", {
     walletAddress: signer.address, completeRoute: route, slippage: SLIPPAGE, isSponsoredTx: false,
   });
@@ -51,6 +48,9 @@ export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Pro
   const transaction = Transaction.fromKind(txKind);
   transaction.setSender(signer.address);
   const bytes = await transaction.build({ client });
+  // Asked of the quote, not of the simulation: the swap may land anywhere down to the quote less its slippage and all its gas.
+  const gas = BigInt(transaction.getData().gasData.budget ?? GAS_ALLOWANCE);
+  if (!swap.covers(leastReceived(route, swap.quoteType, gas))) throw new PaySwapError("The swap would bring too little for this order. Nothing was sent. Enter more.");
   const simulated = await client.core.simulateTransaction({ transaction: bytes, include: { balanceChanges: true } });
   if (simulated.$kind !== "Transaction") throw new PaySwapError("The swap would fail on chain. Nothing was signed.");
   const problem = unexpectedChange(simulated.Transaction.balanceChanges, signer.address, swap);
@@ -70,13 +70,13 @@ type SwapRoute = Readonly<{ coinOut?: Readonly<{ amount?: unknown }> }>;
 
 /**
  * The least the swap may leave in the wallet and still land: its quote less the slippage it is built
- * with, and less its own network fee when it brings SUI. Exported for tests.
+ * with, and less all the gas it may spend when it brings SUI. Exported for tests.
  */
-export function leastReceived(route: SwapRoute, quoteType: string): bigint {
+export function leastReceived(route: SwapRoute, quoteType: string, gas: bigint): bigint {
   const quoted = route.coinOut?.amount;
   if (typeof quoted !== "bigint") throw new PaySwapError("The swap quote could not be read. Nothing was signed.");
   const least = (quoted * BigInt(10_000 - SWAP_SLIPPAGE_BPS)) / 10_000n;
-  return sameCoin(quoteType, SUI_TYPE) ? least - ORDER_NETWORK_FEE_ATOMS : least;
+  return sameCoin(quoteType, SUI_TYPE) ? least - gas : least;
 }
 
 type Change = Readonly<{ coinType: string; address: string; amount: string }>;

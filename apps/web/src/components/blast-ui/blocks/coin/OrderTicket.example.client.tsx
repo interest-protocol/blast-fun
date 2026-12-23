@@ -9,7 +9,7 @@ import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 import { TradeBalance, TradeCoin, TradePanel } from "./CoinTradeCard.tsx";
 import styles from "./order-ticket.module.css";
-import { OrderTicket, type DcaTicket, type LimitTicket, type OrderChoice, type OrderPlan, type OrderTicketAction, type SpanField } from "./OrderTicket.tsx";
+import { OrderTicket, type DcaTicket, type LimitTicket, type OrderChoice, type OrderPlan, type OrderTicketAction, type SpanField, type TargetField } from "./OrderTicket.tsx";
 
 type Story = "empty" | "limit-buy" | "limit-swap" | "limit-sell" | "dca" | "dca-recipient" | "signed-out" | "problem" | "short" | "signing" | "failure" | "docked";
 
@@ -22,8 +22,13 @@ const SUI = { key: SUI_TYPE, symbol: "SUI", iconUrl: null, round: true };
 const JOEY = { key: "joey", symbol: "JOEY", iconUrl: null, round: true };
 const SHARES = [["25", "25%"], ["50", "50%"], ["75", "75%"], ["100", "Max"]].map(([value, label]) => ({ value: value!, label: label! }));
 
-/** "≈ $5.60" at the story's own prices. */
-const dollars = (value: string, sell: boolean) => `≈ $${(Number(value.replaceAll(",", "")) * (sell ? 5.6 / 1_200_000 : 0.56)).toFixed(2)}`;
+/** The story's own prices: JOEY at a $13.7K market cap, SUI at $0.56. */
+const CAP = 13_700;
+const JOEY_PER_SUI = 120_000;
+const read = (text: string) => Number(text.replaceAll(",", ""));
+const short = (value: number) => value.toLocaleString("en-US", { notation: "compact", maximumSignificantDigits: 3 });
+/** "≈ $5.60". */
+const dollars = (value: string, sell: boolean) => `≈ $${(read(value) * 0.56 / (sell ? JOEY_PER_SUI : 1)).toFixed(2)}`;
 
 /** The pay panel the trade rail passes in. */
 function Amount({ label, sell, value, onChange }: Readonly<{ label: string; sell: boolean; value: string; onChange: (value: string) => void }>) {
@@ -42,27 +47,31 @@ function useSpan(count: string, start: string): SpanField {
   return { value, onChange, units: UNITS, unit, onUnit };
 }
 
-function useLimit(sell: boolean): LimitTicket {
-  const [cap, setCap] = useState(sell ? "27,400" : "10,275");
-  const [percent, setPercent] = useState(sell ? "100" : "25");
-  const [stopOn, setStopOn] = useState(sell);
-  const [stop, setStop] = useState("9,590");
-  const [stopPercent, setStopPercent] = useState("30");
-  const expiry = useSpan("7", DAY);
+/** A cap and a percent that write each other. */
+function useTarget(sign: "−" | "+", start: string, list: readonly number[]): TargetField {
+  const capOf = (text: string) => Math.round(CAP * (1 + (sign === "−" ? -1 : 1) * read(text) / 100)).toLocaleString("en-US");
+  const [cap, setCap] = useState(() => capOf(start));
+  const [percent, setPercent] = useState(start);
   return {
-    label: sell ? "Sell when market cap rises to" : "Buy when market cap falls to",
-    target: { cap, onCap: setCap, percent, onPercent: setPercent, sign: sell ? "+" : "−", picks: sell ? picks("+", [50, 100, 400]) : picks("−", [10, 25, 50]) },
-    stop: sell ? { on: stopOn, onToggle: setStopOn, cap: stop, onCap: setStop, percent: stopPercent, onPercent: setStopPercent, sign: "−", picks: picks("−", [10, 30, 50]) } : null,
-    expiry,
+    cap, percent, sign, picks: picks(sign, list), picked: percent,
+    onCap: (text) => { setCap(text); setPercent(String(Math.round(Math.abs(read(text) / CAP - 1) * 100))); },
+    onPercent: (text) => { setPercent(text); setCap(capOf(text)); },
   };
+}
+
+function useLimit(sell: boolean): LimitTicket {
+  const target = useTarget(sell ? "+" : "−", sell ? "100" : "25", sell ? [50, 100, 400] : [10, 25, 50]);
+  const [on, onToggle] = useState(sell);
+  const stop = useTarget("−", "30", [10, 30, 50]);
+  const expiry = useSpan("7", DAY);
+  return { label: sell ? "Sell when market cap rises to" : "Buy when market cap falls to", target, stop: sell ? { ...stop, on, onToggle } : null, expiry };
 }
 
 function useDca(toWallet: boolean): DcaTicket {
   const [count, setCount] = useState("5");
   const every = useSpan("1", HOUR);
   const [on, setOn] = useState(false);
-  const [cap, setCap] = useState("27,400");
-  const [percent, setPercent] = useState("100");
+  const cap = useTarget("+", "100", [25, 50, 100]);
   const [recipient, setRecipient] = useState<string | undefined>(toWallet ? "" : undefined);
   return {
     countLabel: "Buys",
@@ -70,8 +79,9 @@ function useDca(toWallet: boolean): DcaTicket {
     counts: ["3", "5", "10", "24"].map((value) => ({ value, label: value })),
     every,
     limitLabel: "Skip buys above a market cap",
-    limit: { on, onToggle: setOn, cap, onCap: setCap, percent, onPercent: setPercent, sign: "+", picks: picks("+", [25, 50, 100]) },
+    limit: { ...cap, on, onToggle: setOn },
     recipient,
+    recipientMissing: recipient?.length !== 66,
     onRecipient: setRecipient,
   };
 }
@@ -90,28 +100,39 @@ function blockOf(story: Story, amount: string, setAmount: (amount: string) => vo
 
 const network = (amount: string) => ({ label: "Network fee", value: <CoinAmount named amount={`≈ ${amount}`} symbol="SUI" coinType={SUI_TYPE} /> });
 
-/** What the order will do, as each kind says it. */
-function planOf(kind: keyof typeof VERBS, empty: boolean, limited: boolean): OrderPlan {
-  const sui = (amount: string) => <CoinAmount named amount={amount} symbol="SUI" coinType={SUI_TYPE} />;
-  if (kind === "dca") return {
-    outcomes: [{ key: "dca", does: <>Spend {empty ? "SUI" : sui("2")} every hour</>, when: limited ? "Up to 5 buys of JOEY, first now, last in 4 hours, only below $27.4K market cap" : "5 buys of JOEY, first now, last in 4 hours" }],
-    trades: 5,
+const sui = (amount: string) => <CoinAmount named amount={amount} symbol="SUI" coinType={SUI_TYPE} />;
+
+function limitPlan({ target, stop }: LimitTicket, sell: boolean, amount: number): OrderPlan {
+  const does = (cap: string) => {
+    if (sell) return <>sell for {amount ? sui(`about ${short(amount / JOEY_PER_SUI * read(cap) / CAP)}`) : "SUI"}</>;
+    return <>buy {amount ? <CoinAmount named amount={`about ${short(amount * JOEY_PER_SUI * CAP / read(cap))}`} symbol="JOEY" /> : "JOEY"}</>;
   };
-  if (kind === "sell") return { outcomes: [
-    { key: "target", does: <>Sell for {sui("about 19.6")}</>, when: "if market cap rises 100%, from $13.7K to $27.4K" },
-    { key: "stop", does: <>Sell for {sui("about 6.9")}</>, when: "if market cap drops 30%, from $13.7K to $9.6K" },
-  ] };
-  return { outcomes: [{ key: "target", does: <>Buy {empty ? "JOEY" : <CoinAmount named amount="about 970K" symbol="JOEY" />}</>, when: "if market cap drops 25%, from $13.7K to $10.3K" }] };
+  const outcomes = [{ key: "target", before: `If market cap ${sell ? "rises" : "drops"} ${target.percent}% to about $${short(read(target.cap))},`, does: does(target.cap) }];
+  if (!stop?.on) return { outcomes };
+  return { outcomes: [...outcomes, { key: "stop", before: `Or if it drops ${stop.percent}% to about $${short(read(stop.cap))} (stop loss),`, does: does(stop.cap) }] };
+}
+
+function dcaPlan({ count, every, limit }: DcaTicket, amount: number): OrderPlan {
+  const trades = Number(count.value);
+  const unit = every.units.find(({ value }) => value === every.unit)?.label ?? "";
+  const span = (length: number) => `${length} ${unit}${length === 1 ? "" : "s"}`;
+  const pace = every.value === "1" ? unit : span(Number(every.value));
+  return {
+    outcomes: [{ key: "dca", does: <>Spend {amount ? sui(short(amount / trades)) : "SUI"} every {pace}</>, after: limit.on
+      ? `Up to ${trades} buys of JOEY, starting now, only below about $${short(read(limit.cap))} market cap`
+      : `${trades} buys of JOEY, first now, last in ${span(Number(every.value) * (trades - 1))}` }],
+    trades,
+  };
 }
 
 const dockAction = (button: ReactNode) => <div className={styles.dock}>{button}</div>;
 
 /** What each story starts with typed in; the others pay 10 SUI. */
-const AMOUNTS: Partial<Record<Story, string>> = { empty: "", problem: "1", short: "1", "limit-sell": "1,200,000" };
+const AMOUNTS: Partial<Record<Story, string>> = { empty: "", problem: "1", short: "1", "limit-sell": "1,200,000", docked: "1,200,000" };
 
 function kindOf(story: Story): keyof typeof VERBS {
-  if (story.startsWith("dca") || story === "docked") return "dca";
-  return story === "limit-sell" ? "sell" : "limit";
+  if (story.startsWith("dca")) return "dca";
+  return story === "limit-sell" || story === "docked" ? "sell" : "limit";
 }
 
 export function OrderTicketExample({ story }: Readonly<{ story: Story }>) {
@@ -124,8 +145,8 @@ export function OrderTicketExample({ story }: Readonly<{ story: Story }>) {
     amount={<Amount label={LABELS[kind]} sell={kind === "sell"} value={amount} onChange={setAmount} />}
     limit={kind === "dca" ? null : limit}
     dca={kind === "dca" ? dca : null}
-    plan={planOf(kind, amount === "", dca.limit.on)}
-    facts={[...(story === "limit-swap" ? [{ label: "Swaps first", value: "SUI → USDSUI · 0.3%" }] : []), { label: "Blast fee", value: "0.3%" }, network(kind === "dca" ? "0.28" : "0.08")]}
+    plan={kind === "dca" ? dcaPlan(dca, read(amount)) : limitPlan(limit, kind === "sell", read(amount))}
+    facts={[...(story === "limit-swap" ? [{ label: "Step 1: swap", value: "SUI → USDSUI · 0.3% fee" }, { label: "Step 2: order", value: "0.3% fee" }] : [{ label: "Blast fee", value: "0.3%" }]), network(kind === "dca" ? "0.28" : "0.08")]}
     failure={story === "failure" ? "You declined in your wallet. Nothing was sent." : null}
     action={{
       verb: VERBS[kind],
@@ -133,7 +154,6 @@ export function OrderTicketExample({ story }: Readonly<{ story: Story }>) {
       waiting: false,
       working: story === "signing" ? "Placing order…" : null,
       block: blockOf(story, amount, setAmount),
-      onPressStart: () => undefined,
       onPress: () => undefined,
     }}
     dock={story === "docked" ? dockAction : undefined}

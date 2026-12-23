@@ -48,9 +48,10 @@ export function useOrderTabs(asset: TradedAsset | null, known: Readonly<{ coinTy
     : null;
   const market = held?.market ?? live;
   const side = held?.side ?? direction;
-  const watched = useWatched(side === direction);
+  // A coin whose live price is gone takes the ticket away once the wallet has answered.
+  const watched = useWatched(side === direction && live !== null);
   const hold = (next: OrderMarket | null) => setHeld(next && { market: next, side });
-  const tabs = market && <UnderlineTabs label="Order type" tabs={MODES} tab={mode} names={NAMES} hints={HINTS} onTab={(next) => { if (!placed) setMode(next); }} />;
+  const tabs = market && <UnderlineTabs label="Order type" tabs={MODES} tab={mode} names={NAMES} hints={HINTS} locked={placed} onTab={setMode} />;
   return { mode: market ? mode : "market", market, side, tabs, locked: placed, placing: { hold, watched } } as const;
 }
 

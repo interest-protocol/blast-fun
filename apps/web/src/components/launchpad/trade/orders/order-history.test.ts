@@ -4,7 +4,7 @@ import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { Transaction } from "@mysten/sui/transactions";
 import { matchesDcaRecipient, ORDER_CALLS } from "./aftermath-orders.ts";
-import { chartSpan, limitDistance, describeOrder, marketPoints, orderList, orderPrices, pointsAround, capScale, pricesAsCaps } from "./order-history.ts";
+import { chartSpan, limitDistance, describeOrder, marketPoints, orderList, orderPrices, pointsAround, capScale, pricesAsCaps, quoteRates, type Point } from "./order-history.ts";
 import type { DcaOrder, LimitOrder } from "./aftermath-orders.ts";
 
 const sui = "0x2::sui::SUI";
@@ -86,6 +86,10 @@ test("an order's chart shows the market around it, never past now", () => {
   const hour = 3_600_000;
   assert.deepEqual(chartSpan(100 * hour, 100 * hour, 200 * hour), { from: 94 * hour, to: 106 * hour }, "one trade: six hours either side");
   assert.deepEqual(chartSpan(100 * hour, 124 * hour, 130 * hour), { from: 76 * hour, to: 130 * hour }, "a day of buys: a day before, then up to now");
+  const minute = 60_000;
+  const buys = [0, 1, 2, 3, 4].map((at) => ({ at: 100 * hour + at * minute }));
+  assert.deepEqual(chartSpan(100 * hour, 100 * hour + 4 * minute, 200 * hour, buys), { from: 99.5 * hour, to: 100.5 * hour + 4 * minute }, "a minute apart: closer in, so they are not one dot");
+  assert.deepEqual(chartSpan(100 * hour, 104 * hour, 200 * hour, [100, 101, 102, 103, 104].map((at) => ({ at: at * hour }))), { from: 94 * hour, to: 110 * hour }, "an hour apart: six hours either side");
 });
 
 test("an old order still gets a chart: prices kept by the day are drawn around it, not cut to one dot", () => {
@@ -103,28 +107,44 @@ test("an old order still gets a chart: prices kept by the day are drawn around i
 test("a past price reads as the market cap of its own moment, never at today's rate", () => {
   const day = 86_400_000;
   const page = { cap: 1_000, quotePerToken: 1, quoteUsd: 4 };
-  const rates = [{ at: 0, value: 1 }, { at: day, value: 2 }];
+  const kept = (points: Point[], span = day) => ({ points, span });
+  const rates = kept([{ at: 0, value: 1 }, { at: day, value: 2 }]);
   const at = (days: number[]) => describeOrder({ ...dca, trades: [fill(days[0]! * day, "2000000000", "1000000"), fill(days[1]! * day, "3000000000", "3000000")] }, false);
   const capsOf = (order: ReturnType<typeof describeOrder>, known = rates, live: Parameters<typeof capScale>[2] = page) => pricesAsCaps(order, orderPrices(order, 6, 9), capScale(order, known, live));
   const caps = capsOf(at([0.1, 1]))!;
   assert.deepEqual(caps.fills.map((item) => item.value), [500, 500], "2 SUI at $1 and 1 SUI at $2 were the same cap");
   assert.equal(caps.average, 500);
   assert.equal(capsOf(at([0.1, 7])), null, "a trade with no rate near it keeps the whole order in prices");
-  assert.equal(capsOf(at([0.1, 1]), [{ at: 5 * day, value: 1 }]), null, "a later rate says nothing about an earlier trade");
+  assert.equal(capsOf(at([0.1, 1]), kept([{ at: 5 * day, value: 1 }])), null, "a later rate says nothing about an earlier trade");
   assert.equal(capsOf(at([0.1, 1]), rates, { ...page, quoteUsd: null }), null);
+  // Astra, 2026-12-23: a five-minute history with a hole lent a trade the rate of ten hours later.
+  assert.equal(capsOf(at([0.1, 1]), kept(rates.points.map((rate) => ({ ...rate, at: rate.at + 10 / 24 * day })), 300_000)), null, "each rate stands for its own five minutes");
 });
 
 test("a market point keeps the rate it was worked out with, so its cap is the coin's own dollar price", () => {
   const history = (points: [number, string][]) => ({ tier: "5m", points } as unknown as SocialPriceHistory);
   // $4 against $2 a moment later in the same bucket; the rate before it was $1.
   const [point] = marketPoints(history([[301_000, "4"]]), history([[299_000, "1"], [302_000, "2"]]), sui);
-  const scale = capScale(describeOrder(dca, false), [{ at: 299_000, value: 1 }, { at: 302_000, value: 2 }], { cap: 1_000, quotePerToken: 1, quoteUsd: 4 });
-  assert.equal(scale(point!.value, point!.at, point!.rate), 1_000, "$4 was a $1,000 cap");
+  const rates = { points: [{ at: 299_000, value: 1 }, { at: 302_000, value: 2 }], span: 300_000 };
+  // The same past point whatever the order: only an open limit's own target waits at today's rate.
+  for (const order of [describeOrder(dca, false), describeOrder({ ...limit, status: "Active", finished: undefined }, true)]) {
+    const scale = capScale(order, rates, { cap: 1_000, quotePerToken: 1, quoteUsd: 4 });
+    assert.equal(scale(point!.value, point!.at, point!.rate), 1_000, "$4 was a $1,000 cap");
+    assert.equal(scale(2, null), 2_000, "now");
+  }
+});
+
+test("a trade from a minute ago reads in market cap though the history ends before it", () => {
+  const minute = 60_000;
+  const quote = { tier: "5m", points: [[100 * minute, "2"]], price_usd: "4", price_as_of_ms: 110 * minute } as unknown as SocialPriceHistory;
+  const scale = capScale(describeOrder(dca, true), quoteRates(quote), { cap: 1_000, quotePerToken: 1, quoteUsd: 4 });
+  assert.deepEqual([scale(1, 109 * minute), scale(1, 101 * minute), scale(1, 130 * minute)], [1_000, 500, null]);
+  assert.deepEqual(quoteRates(undefined).points, []);
 });
 
 test("a limit reads in market cap only when the moment it traded is known", () => {
   const page = { cap: 1_000, quotePerToken: 1, quoteUsd: 4 };
-  const rates = [{ at: 100, value: 2 }];
+  const rates = { points: [{ at: 100, value: 2 }], span: 43_200_000 };
   const caps = (raw: Partial<LimitOrder>, active = false) => {
     const order = describeOrder({ ...limit, ...raw }, active);
     return pricesAsCaps(order, orderPrices(order, 6, 9), capScale(order, rates, page));

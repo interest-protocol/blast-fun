@@ -31,6 +31,8 @@ export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref"
   /** What just happened: "Bought". Shows a check. */
   done?: string | null;
   onPress: () => void;
+  /** `onPress` runs as it was when the press began, so an order goes as it was on screen though a price moved before the release. */
+  asPressed?: boolean;
 }>;
 
 /** The kit look of each state; a reason sits on the quiet fill. */
@@ -49,6 +51,8 @@ type Press = Readonly<{
   id: number | string;
   /** What the button offered when the press began: null while off, and for a press that began elsewhere. */
   kind: Act["kind"] | null;
+  /** What it did then. */
+  run: Act["run"] | null;
   /** The button's words then, without the figures a live quote moves. */
   words: string;
   at: number;
@@ -62,7 +66,7 @@ const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,
  * on "Not enough SUI" or "Sign in" buys if the button turns ready before it lifts, and a held Enter keeps
  * pressing by itself.
  */
-function usePress(act: Act | null) {
+function usePress(act: Act | null, asPressed: boolean) {
   const presses = useRef<readonly Press[]>([]);
   const fixedAt = useRef(-Infinity);
   const kind = act?.kind ?? null;
@@ -73,7 +77,7 @@ function usePress(act: Act | null) {
   function begin(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, beganHere = true) {
     // Those that ended have had their click by now.
     keep((press) => press.id !== id && press.down);
-    presses.current = [...presses.current, { id, kind: beganHere ? kind : null, words: wordsOf(event.currentTarget), at: event.nativeEvent.timeStamp, down: true }];
+    presses.current = [...presses.current, { id, kind: beganHere ? kind : null, run: act?.run ?? null, words: wordsOf(event.currentTarget), at: event.nativeEvent.timeStamp, down: true }];
   }
   /** The click comes next, within `clickDelay`. */
   function end(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, clickDelay: number) {
@@ -126,7 +130,9 @@ function usePress(act: Act | null) {
       if (act === null || began - fixedAt.current < DOUBLE_TAP_MS) return;
       if (behind.some((press) => press.kind !== kind || press.words !== words)) return;
       if (act.kind === "fix") fixedAt.current = timeStamp;
-      act.run();
+      if (!asPressed || behind.length === 0) return act.run();
+      // Which of two presses clicked is not known: neither goes.
+      if (behind.length === 1) behind[0]!.run?.();
     },
   };
 }
@@ -136,9 +142,9 @@ function usePress(act: Act | null) {
  * button itself says why and what to do, where the trader already looks, and never beside it in small print.
  * It keeps the focus in every state. A long reason takes a second line rather than being cut.
  */
-export function MainAction({ verb, block, waiting, working, done, onPress, className, ...props }: MainActionProps) {
+export function MainAction({ verb, block, waiting, working, done, onPress, asPressed = false, className, ...props }: MainActionProps) {
   const { words, spoken = "", look, act = null, busy } = stateOf({ verb, block, waiting, working, done, onPress });
-  const pressHandlers = usePress(act);
+  const pressHandlers = usePress(act, asPressed);
   return <>
     <KitButton
       {...props}
@@ -176,7 +182,7 @@ type State = Readonly<{
 }>;
 
 /** One state at a time: of those given, the first of done, working, block and waiting shows. */
-function stateOf({ verb, block, waiting, working, done, onPress }: Omit<MainActionProps, "className">): State {
+function stateOf({ verb, block, waiting, working, done, onPress }: Omit<MainActionProps, "className" | "asPressed">): State {
   if (done) return { words: done, spoken: done, look: "done" };
   if (working) return { words: working, spoken: working, busy: true };
   if (block) {

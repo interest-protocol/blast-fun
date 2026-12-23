@@ -39,13 +39,15 @@ type Props<T extends string> = Readonly<{
   shortNames?: Readonly<Partial<Record<T, string>>>;
   /** What each tab is, in plain words under its name, for names a newcomer may not know. */
   hints?: Readonly<Record<T, string>>;
+  /** The tab stays as it is for now, and the others say so. */
+  locked?: boolean;
 }>;
 
 // The selected word sizes the line, including on the server and while fonts load.
 // Only a change of selection needs geometry. Ref cleanup sees the outgoing line
 // mid-flight, before React removes it, even when the phone replaces its screen.
 /** Text tabs with a sliding underline, keyboard navigation and optional unread dots. */
-export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, onTab, className, motion, instant, panelGroup, shortNames, hints }: Props<T>) {
+export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, onTab, className, motion, instant, panelGroup, shortNames, hints, locked = false }: Props<T>) {
   const local = useTabMotion();
   const underline = useCallback((line: HTMLSpanElement | null) => {
     if (!line || instant) return;
@@ -86,7 +88,7 @@ export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys,
             <Tabs.Tab id={panelGroup ? `${panelGroup}-${id}` : undefined}
               aria-controls={panelGroup ? `${panelGroup}-${id}-panel` : undefined}
               aria-keyshortcuts={keys?.[id]} aria-label={names[id] + (hints ? `: ${hints[id]}` : "") + (dot ? ", new" : "")}
-              className={styles.tab} key={id} value={id}>
+              className={styles.tab} disabled={locked && id !== tab} key={id} value={id}>
               <span className={clsx(styles.label, hints && styles.hinted)} data-short-name={shortNames?.[id]}>
                 {shortNames?.[id] ? <span className={styles.fullName}>{names[id]}</span> : names[id]}
                 {hints && <span className={styles.hint}>{hints[id]}</span>}

@@ -27,8 +27,9 @@ export type TargetField = Readonly<{
   percent: string;
   onPercent: (text: string) => void;
   sign: "−" | "+";
-  /** One-tap percents. */
+  /** One-tap percents, and the one the target is at; "" for a target of the trader's own. */
   picks: readonly OrderChoice[];
+  picked: string;
 }>;
 
 /** A setting that is off until it is wanted. */
@@ -51,6 +52,8 @@ export type LimitTicket = Readonly<{
 
 export type DcaTicket = Readonly<{
   recipient?: string;
+  /** Another wallet is wanted, and what is typed is not one yet. */
+  recipientMissing?: boolean;
   onRecipient?: (value?: string) => void;
   /** "Buys" or "Sells". */
   countLabel: string;
@@ -62,8 +65,8 @@ export type DcaTicket = Readonly<{
   limit: TargetField & Optional;
 }>;
 
-/** One thing the order can do: "Buy about 970K JOEY", and when: "if market cap drops 25%, from $13.7K to $10.3K". */
-type PlanOutcome = Readonly<{ key: string; does: ReactNode; when: string }>;
+/** One thing the order can do, as a sentence: "If market cap drops 25% to $10.3K," before it, "buy about 970K JOEY", and what it takes after. */
+type PlanOutcome = Readonly<{ key: string; before?: string; does: ReactNode; after?: string }>;
 
 /** What the order will do, in its own figures, for someone who has never placed one (Jose, 2026-12-23). */
 export type OrderPlan = Readonly<{
@@ -84,8 +87,6 @@ export type OrderTicketAction = Readonly<{
   working: string | null;
   /** Why it cannot go, on the action itself. A press goes to its `field` (`${id}-order-${field}`), or runs `fix`, which `reason` then names. */
   block: Readonly<{ reason: string; field: string; wrong?: boolean; fix?: () => void }> | null;
-  /** A press has begun: what is on screen now is what it may place. */
-  onPressStart: () => void;
   onPress: () => void;
 }>;
 
@@ -141,18 +142,10 @@ export function OrderTicket({ id, amount, limit, dca, plan, facts, failure, acti
 }
 
 function OrderAction({ action, goTo }: Readonly<{ action: OrderTicketAction; goTo: (field: string) => void }>) {
-  const { signIn, verb, waiting, working, block, onPressStart, onPress } = action;
+  const { signIn, verb, waiting, working, block, onPress } = action;
   if (signIn) return <KitButtonLink href={signIn.href} onClick={signIn.onClick} prefetch={false} variant="primary" size="xl" block>Sign in</KitButtonLink>;
-  return <MainAction ref={(button) => onPressBegin(button, onPressStart)} data-trade="" verb={verb} waiting={waiting} working={working} onPress={onPress}
+  return <MainAction asPressed data-trade="" verb={verb} waiting={waiting} working={working} onPress={onPress}
     block={block && { reason: block.reason, tone: block.wrong ? "wrong" : "fill", fix: block.fix, goTo: () => goTo(block.field) }} />;
-}
-
-/** Tells when a finger, a mouse or a key goes down on the button, before the click that acts. */
-function onPressBegin(button: HTMLButtonElement | null, begin: () => void) {
-  const listening = new AbortController();
-  button?.addEventListener("pointerdown", begin, { signal: listening.signal });
-  button?.addEventListener("keydown", ({ repeat }) => { if (!repeat) begin(); }, { signal: listening.signal });
-  return () => listening.abort();
 }
 
 /** The trigger at the amount's own size: the cap on the line, the percent in its box, quick picks under both. */
@@ -170,7 +163,7 @@ function TargetPanel({ id, limit }: Readonly<{ id: string; limit: LimitTicket }>
 }
 
 function Picks({ label, field }: Readonly<{ label: string; field: TargetField }>) {
-  return <Presets surface="toolbar" aria-label={label} options={field.picks} value={field.percent} onPick={field.onPercent} />;
+  return <Presets surface="toolbar" aria-label={label} options={field.picks} value={field.picked} onPick={field.onPercent} />;
 }
 
 /** How far a cap is from now, typed: "− 25 %". */
@@ -201,7 +194,7 @@ const MOST_DOTS = 24;
 /** What the order will do: each outcome and when, then a DCA's trades, one dot each. */
 function Plan({ plan: { outcomes, trades } }: Readonly<{ plan: OrderPlan }>) {
   return <div className={styles.plan}>
-    {outcomes.map(({ key, does, when }) => <p key={key}><b>{does}</b> <span>{when}</span></p>)}
+    {outcomes.map(({ key, before, does, after }) => <p key={key}>{before && <span>{before} </span>}<b>{does}</b>{after && <span> {after}</span>}</p>)}
     {trades !== undefined && <Dots trades={trades} />}
   </div>;
 }
@@ -246,14 +239,15 @@ function SpanInput({ id, label, unitLabel, field }: Readonly<{ id: string; label
 /** Keeps what is typed as it is typed: "1.5" is refused on the button, never read as 15. */
 function CountInput({ id, field }: Readonly<{ id: string; field: CountField }>) {
   return <FieldBox surface="toolbar" num className={styles.count}>
-    <FieldBoxInput id={id} inputMode="numeric" autoComplete="off" placeholder="0" maxLength={9} value={field.value} onChange={(event) => field.onChange(event.target.value.trim())} />
+    <FieldBoxInput id={id} inputMode="numeric" autoComplete="off" placeholder="0" value={field.value} onChange={(event) => field.onChange(event.target.value)} />
   </FieldBox>;
 }
 
 /** What few DCAs need, one press away; closed, it still names what is on. */
 function DcaOptions({ id, dca, open, onOpen }: Readonly<{ id: string; dca: DcaTicket; open: boolean; onOpen: (open: boolean) => void }>) {
   const { limit } = dca;
-  const used = [limit.on && "market cap limit", dca.recipient !== undefined && "another wallet"].filter(Boolean).join(", ");
+  const wallet = dca.recipientMissing ? "recipient required" : "another wallet";
+  const used = [limit.on && "market cap limit", dca.recipient !== undefined && wallet].filter(Boolean).join(", ");
   return <div>
     <DisclosureButton variant="ghost" className={styles.more} aria-controls={`${id}-order-options`} aria-expanded={open} onClick={() => onOpen(!open)}>
       {used && !open ? `More options: ${used}` : "More options"}

@@ -50,7 +50,7 @@ import { refreshWalletCoinBalance, useWalletCoinBalance } from "./use-wallet-coi
 import { usePublishHeldBalance } from "#web/components/launchpad/trade/held-balance.tsx";
 import { OrderTicket } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
 import { sameCoin } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
-import { useMarketFigures, type OrderQuote } from "#web/components/launchpad/trade/orders/order-store.ts";
+import { useMarketFigures } from "#web/components/launchpad/trade/orders/order-store.ts";
 import { useOrderTabs } from "#web/components/launchpad/trade/orders/OrderModeTabs.tsx";
 import { useOrderTicket } from "#web/components/launchpad/trade/orders/use-order-ticket.tsx";
 import { useSwapWalletFunding, WalletFundingSwitch } from "./WalletFundingSwitch";
@@ -792,13 +792,15 @@ function InlineOrders({ id, direction, flip, locked, coin, walletCoins, children
   const phone = usePhoneLayout();
   const card = (body: ReactNode) => <CoinTradeCard id={id} side={orders.side} sideLocked={locked || orders.locked} onSide={(next) => { if (next !== direction) flip(); }} modes={orders.tabs}
     className={styles.swapDialog} data-trade-dock={phone || undefined}>{body}</CoinTradeCard>;
-  if (!quote || orders.mode === "market" || !orders.market) return card(children);
-  const quoteCoin = walletCoinOf(walletCoins, quote.coinType);
+  if (orders.mode === "market" || !orders.market) return card(children);
+  // The order's own market, which outlasts the page's live one while the wallet signs.
+  const { quoteType, quoteSymbol } = orders.market;
+  const quoteCoin = walletCoinOf(walletCoins, quoteType);
   return card(
     <div id={`${id}-panel-${orders.side}`} role="tabpanel" aria-labelledby={`${id}-tab-${orders.side}`}>
       <InlineOrderTicket key={`${orders.mode}:${orders.side}`} phone={phone} id={id} mode={orders.mode} side={orders.side} market={orders.market} placing={orders.placing}
-        balances={walletCoins ? { quote: heldAtoms(walletCoins, quote.coinType), meme: heldAtoms(walletCoins, coin.coinType) } : null}
-        payUnit={<OrderUnit coin={orders.side === "buy" ? quoteCoin : coin} quote={quote} />} iconUrl={coin.iconUrl} />
+        balances={walletCoins ? { quote: heldAtoms(walletCoins, quoteType), meme: heldAtoms(walletCoins, coin.coinType) } : null}
+        payUnit={<OrderUnit coin={orders.side === "buy" ? quoteCoin : coin} coinType={quoteType} symbol={quoteSymbol} />} iconUrl={coin.iconUrl} />
     </div>,
   );
 }
@@ -815,8 +817,8 @@ function InlineOrderTicket({ phone, ...props }: Parameters<typeof useOrderTicket
 }
 
 /** The coin beside an order amount: the traded coin, or SUI (null). */
-function OrderUnit({ coin, quote }: Readonly<{ coin: WalletCoinView | null; quote: OrderQuote }>) {
-  return <TradeCoin coin={coin ?? { key: quote.coinType, coinType: quote.coinType, iconUrl: null, round: true, symbol: quote.symbol }} />;
+function OrderUnit({ coin, coinType, symbol }: Readonly<{ coin: WalletCoinView | null; coinType: string; symbol: string }>) {
+  return <TradeCoin coin={coin ?? { key: coinType, coinType, iconUrl: null, round: true, symbol }} />;
 }
 
 /** A row's value, or a same-size placeholder while it is not known yet. */

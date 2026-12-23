@@ -1,7 +1,9 @@
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { amountWithSymbol, routedPaidText, sameCoinType } from "#web/components/social/coins/pay-route.ts";
 
+import { exactNumber, multiplyExact } from "@blast/core/lib/exact-amount.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { atomsGrouped } from "@blast/core/web/format.ts";
 
 import type { ParsedAmount } from "../amount.ts";
 import { KEEPER_GAS_ATOMS, LIMIT_MIN_USD, SWAP_SLIPPAGE_BPS, type DcaOrderRequest, type LimitOrderRequest, type OrderFee } from "./aftermath-orders.ts";
@@ -42,7 +44,7 @@ export const ORDER_NETWORK_FEE_ATOMS = 30_000_000n;
 export const orderGas = (keeper: bigint) => keeper + ORDER_NETWORK_FEE_ATOMS;
 
 const human = (atoms: bigint, decimals: number) => Number(atoms) / 10 ** decimals;
-const atomsOf = (value: number, decimals: number, round: (value: number) => number = Math.floor) => (Number.isFinite(value) && value > 0 ? BigInt(round(value * 10 ** decimals)) : 0n);
+const atomsOf = (value: number, decimals: number) => (Number.isFinite(value) && value > 0 ? BigInt(Math.floor(value * 10 ** decimals)) : 0n);
 
 /** The order's rate for a trigger at `cap`: coin per SUI for a buy, SUI per coin for a sell. */
 export function rateAt(market: OrderMarket, side: OrderSide, cap: number): number {
@@ -71,10 +73,12 @@ export function capText(cap: number): string {
   return `$${value >= 100 || unit === "" ? Math.round(value).toLocaleString("en-US") : value.toFixed(1).replace(/\.0$/, "")}${unit}`;
 }
 
-/** Caps told side by side: short, or in full dollars when the short ones would read the same ("$2,000,000" and "$2,000,100"). */
+const dollars = (maximumFractionDigits: number) => (cap: number) => `$${cap.toLocaleString("en-US", { maximumFractionDigits })}`;
+
+/** Caps told side by side: short, or with as many digits as it takes for two that differ to read apart ("$2,000,000" and "$2,000,100"). */
 export function capTexts(...caps: number[]): string[] {
-  const short = caps.map(capText);
-  return new Set(short).size === new Set(caps).size ? short : caps.map((cap) => `$${Math.round(cap).toLocaleString("en-US")}`);
+  const written = [capText, dollars(0), dollars(2), dollars(20)].map((write) => caps.map(write));
+  return written.find((texts) => new Set(texts).size === new Set(caps).size) ?? written[0]!;
 }
 
 /** The move from now to a target, as "−25%" or "+100%". */
@@ -126,8 +130,9 @@ export const keeperSui = (trades: number) => KEEPER_GAS_ATOMS * BigInt(trades >=
 
 /** A count or a length of time as typed: 0 for nothing yet, NaN for anything but a whole number. Nothing typed is ever read as another number. */
 export function wholeNumber(text: string): number {
-  if (text === "") return 0;
-  return /^\d+$/.test(text) ? Number(text) : Number.NaN;
+  const typed = text.trim();
+  if (typed === "") return 0;
+  return /^\d+$/.test(typed) ? Number(typed) : Number.NaN;
 }
 
 /** A buy in SUI keeps back the keeper's gas (`keeper`, null when the order pays in another coin) and the network fee, so Max still places. */
@@ -189,6 +194,13 @@ function neatAtoms(value: number, decimals: number): bigint | null {
   const step = Math.floor(Math.log10(value)) - 2;
   const scale = decimals + step;
   return scale < 0 ? BigInt(Math.ceil(value * 10 ** decimals)) : BigInt(Math.ceil(value / 10 ** step - 1e-9)) * 10n ** BigInt(scale);
+}
+
+/** `most`, or the four figures it starts with when those can go too: a button names exactly what it fills in, so it had better be short. */
+function neatMost(most: bigint, goes: (amount: bigint) => boolean): bigint {
+  const step = 10n ** BigInt(Math.max(0, String(most).length - 4));
+  const neat = most / step * step;
+  return goes(neat) ? neat : most;
 }
 
 /** The paid coin, and what of it may go. */
@@ -317,10 +329,14 @@ function minimumBlock(market: OrderMarket, draft: LimitDraft, funds: OrderFunds)
   const least = minimumPay(market, side, funds);
   if (least === null || funds.spendable === null) return missing("amount", `Enter at least $${LIMIT_MIN_USD}`);
   // The offer sits a little above $5; a wallet between the two may still place with all it has.
-  const offer = least > funds.spendable ? funds.spendable : least;
-  if (!limitPlaces(market, side, offer, funds)) return shortOfMinimum(market, side, funds);
-  return { reason: `Use ${amountWithSymbol(offer, funds.pay.decimals, funds.pay.symbol)} ($${LIMIT_MIN_USD} minimum)`, field: "amount", fix: offer };
+  const places = (amount: bigint) => limitPlaces(market, side, amount, funds) === true;
+  const offer = least > funds.spendable ? neatMost(funds.spendable, places) : least;
+  if (!places(offer)) return shortOfMinimum(market, side, funds);
+  return { reason: `Use ${exactAmount(offer, funds.pay)} ($${LIMIT_MIN_USD} minimum)`, field: "amount", fix: offer };
 }
+
+/** An amount to the last digit: the button fills in what it says. */
+const exactAmount = (atoms: bigint, { symbol, decimals }: OrderFunds["pay"]) => `${atomsGrouped(atoms, decimals)}\u00a0${symbol}`;
 
 const unpriced = ({ pay }: OrderFunds) => wrong("coin", `No price for ${pay.symbol}: pay with another coin`);
 
@@ -330,7 +346,8 @@ function fundsBlock(market: OrderMarket, side: OrderSide, amount: bigint, { pay,
   if (spendable !== null && amount > spendable) {
     // Only SUI keeps something back: the keeper's gas and the network fee.
     if (spendable <= 0n) return wrong("amount", `Not enough ${pay.symbol} for gas`);
-    return without(spendable) ?? { reason: `Use ${amountWithSymbol(spendable, pay.decimals, pay.symbol)}, keep the rest for gas`, field: "amount", fix: spendable };
+    const most = neatMost(spendable, (amount) => without(amount) === null);
+    return without(most) ?? { reason: `Use ${exactAmount(most, pay)}, keep the rest for gas`, field: "amount", fix: most };
   }
   return side === "sell" && sui !== null && orderGas(keeper) > sui ? wrong("amount", `You need ${amountWithSymbol(orderGas(keeper), market.quoteDecimals, market.quoteSymbol)} for gas`) : null;
 }
@@ -389,28 +406,44 @@ export function dcaBlock(market: OrderMarket, draft: DcaDraft, funds: OrderFunds
 /** Under this many atoms, a whole atom more or less moves a limit by over 1%: no floor can hold the cap that was typed. */
 const LEAST_FLOOR_ATOMS = 100n;
 
-/** What each trade must get at the least, in the bought coin's atoms, rounded up so no trade ever goes past the limit; 0 for no limit. */
+/** The most one figure in Aftermath's contract holds. */
+const U64_MAX = 2n ** 64n - 1n;
+
+/**
+ * What each trade must get at the least, in the bought coin's atoms, rounded up so no trade ever goes past
+ * the limit; 0 for no limit. `rateAt` in whole numbers: a float would lose atoms off a large trade's floor.
+ */
 function dcaMinOut(market: OrderMarket, draft: DcaDraft, perTrade: bigint): bigint {
   const { pay, get } = legs(market, draft.side);
-  if (draft.limit === null) return 0n;
-  // The step back is the size of the binary rounding itself, so a floor that is whole in decimals gains no atom.
-  return atomsOf(human(perTrade, pay.decimals) * rateAt(market, draft.side, draft.limit), get.decimals, (value) => Math.ceil(value * (1 - 8 * Number.EPSILON)));
+  const [cap, price, limit] = [market.cap, market.quotePerToken, draft.limit ?? Number.NaN].map(exactNumber);
+  if (!cap || !price || !limit) return 0n;
+  const atLimit = multiplyExact(price, limit);
+  const [over, under] = draft.side === "buy" ? [cap, atLimit] : [atLimit, cap];
+  const numerator = perTrade * over.n * 10n ** BigInt(get.decimals + under.scale);
+  const denominator = under.n * 10n ** BigInt(pay.decimals + over.scale);
+  return denominator > 0n ? (numerator + denominator - 1n) / denominator : 0n;
 }
 
-/** Whether a DCA that spends `amount` gives every trade something to spend, and its limit something to hold it to. */
+/** Whether a DCA that spends `amount` gives every trade something to spend, and its limit a floor that holds it. */
 export function dcaFunded(market: OrderMarket, draft: DcaDraft, amount: bigint): boolean {
   const perTrade = amount / BigInt(draft.trades);
-  return perTrade > 0n && (draft.limit === null || dcaMinOut(market, draft, perTrade) >= LEAST_FLOOR_ATOMS);
+  if (perTrade <= 0n || draft.limit === null) return perTrade > 0n;
+  const floor = dcaMinOut(market, draft, perTrade);
+  return floor >= LEAST_FLOOR_ATOMS && floor <= U64_MAX;
 }
 
 /** A DCA has no dollar minimum, but every trade must be worth an atom, and a swap into SUI must bring more than the gas its proceeds also pay. */
 function dcaSizeBlock(market: OrderMarket, draft: DcaDraft, funds: OrderFunds): OrderBlock | null {
-  const tooSmall = wrong("amount", `Each ${draft.side} is too small`);
-  if (!funds.swapping) return dcaFunded(market, draft, draft.amount) ? null : tooSmall;
+  const sized = (amount: bigint) => {
+    if (dcaFunded(market, draft, amount)) return null;
+    const tooLarge = dcaMinOut(market, draft, amount / BigInt(draft.trades)) > U64_MAX;
+    return wrong("amount", tooLarge ? "Enter a smaller amount" : `Each ${draft.side} is too small`);
+  };
+  if (!funds.swapping) return sized(draft.amount);
   const left = swappedFloor(market, draft.amount, funds);
   // Another quote coin keeps all a swap brings, so without a price there is nothing to judge.
   if (left === null) return paysSui(market) ? unpriced(funds) : null;
-  if (left > 0n || !paysSui(market)) return dcaFunded(market, draft, left) ? null : tooSmall;
+  if (left > 0n || !paysSui(market)) return sized(left);
   return wrong("amount", `Enter more: ${amountWithSymbol(orderGas(funds.keeper), market.quoteDecimals, market.quoteSymbol)} goes to gas`);
 }
 
@@ -430,7 +463,7 @@ export function dcaRequest(market: OrderMarket, draft: DcaDraft, walletAddress: 
     delayTimeMs: 0,
     maxAllowableSlippageBps: 100,
     coinPerTradeAmount: perTrade,
-    ...(minOut > 0n ? { strategy: { minPrice: minOut, maxPrice: 2n ** 64n - 1n } } : {}),
+    ...(minOut > 0n ? { strategy: { minPrice: minOut, maxPrice: U64_MAX } } : {}),
     ...(fee ? { integratorFee: fee } : {}),
   };
 }

@@ -31,7 +31,7 @@ test("the button itself says why the order cannot go, and a press leads to that 
   assert.equal(document.activeElement?.id, "story-order-amount");
 });
 
-test("one press fills in the $5 minimum, then the button places the order", async (t) => {
+test("one press fills in the $5 minimum, and only then is the order there to place", async (t) => {
   const { container, button, press } = await show(t, "problem");
   assert.equal(button().textContent, "Use 9.02\u00a0SUI ($5 minimum)");
   await press();

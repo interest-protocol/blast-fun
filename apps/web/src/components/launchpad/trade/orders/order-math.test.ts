@@ -49,6 +49,8 @@ test("a percent and a market cap write each other, on the side the order needs",
 test("two caps that differ never read the same", () => {
   assert.deepEqual(capTexts(13_700, 10_275), ["$13.7K", "$10.3K"]);
   assert.deepEqual(capTexts(2_000_000, 2_000_100), ["$2,000,000", "$2,000,100"]);
+  assert.deepEqual(capTexts(1_600_000, 1_599_999.9), ["$1,600,000", "$1,599,999.9"]);
+  assert.deepEqual(capTexts(1_600_000, 1_599_999.9999), ["$1,600,000", "$1,599,999.9999"]);
   assert.equal(limitBlock(market, { ...buy, target: 13_710 }, funds(20n * SUI))?.reason, "Set a market cap below $13,700");
 });
 
@@ -97,7 +99,8 @@ test("under $5 the button offers the minimum, and that amount always goes; a wal
   ];
   for (const [name, on, draft, held] of cases) {
     const offered = limitBlock(on, draft, held);
-    assert.match(offered?.reason ?? "", /^Use [\d.,]+[KMB]?\u00a0\w+ \(\$5 minimum\)$/, name);
+    const named = /^Use ([\d.,]+)\u00a0\w+ \(\$5 minimum\)$/.exec(offered?.reason ?? "")?.[1] ?? "";
+    assert.deepEqual(parseTradeAmount(named, held.pay.decimals), { ok: true, atomic: offered!.fix }, `${name}: it fills in what it says, to the last digit`);
     assert.equal(limitBlock(on, { ...draft, amount: offered!.fix! }, held), null, `${name}: the offered amount places`);
     assert.equal(limitBlock(on, { ...draft, amount: (offered!.fix! * 95n) / 100n }, held)?.fix, offered!.fix, `${name}: it is about the least`);
     const short = limitBlock(on, draft, { ...held, balance: draft.amount, spendable: draft.amount });
@@ -107,6 +110,10 @@ test("under $5 the button offers the minimum, and that amount always goes; a wal
   // The offer is a little over $5: a wallet that holds $5.02 places with all of it, never "not enough".
   const nearly = funds(null, { pay: usdc, balance: 5_020_000n, spendable: 5_020_000n });
   assert.equal(limitBlock(usdcMarket, { ...buy, amount: 1_000_000n }, nearly)?.fix, 5_020_000n);
+  // 8.937123456 SUI can go: four figures of it are over $5 too, and read better.
+  const all = limitBlock(market, { ...buy, amount: SUI }, funds(9_017_123_456n));
+  assert.deepEqual([all?.reason, all?.fix], ["Use 8.937\u00a0SUI ($5 minimum)", 8_937_000_000n]);
+  assert.equal(limitBlock({ ...market, quoteUsd: 340 }, { ...buy, amount: 1_000_000n }, funds(SUI))?.reason, "Use 0.0149\u00a0SUI ($5 minimum)");
   // 5.05 ÷ 0.56 = 9.017…: three figures, rounded up.
   assert.equal(minimumPay(market, "buy", funds(50n * SUI)), 9_020_000_000n);
   assert.equal(minimumPay({ ...market, quoteUsd: null }, "buy", funds(50n * SUI)), null);
@@ -149,7 +156,7 @@ test("a DCA runs as often as every minute, in the counts Aftermath's contract ta
 });
 
 test("a count or a length of time is never read as another number", () => {
-  for (const [text, value] of [["", 0], ["7", 7], ["1440", 1440], ["1.5", Number.NaN], ["1,5", Number.NaN], ["-3", Number.NaN], ["1e3", Number.NaN]] as const) assert.equal(wholeNumber(text), value, text);
+  for (const [text, value] of [["", 0], ["7", 7], ["1440", 1440], ["1.5", Number.NaN], ["1,5", Number.NaN], ["-3", Number.NaN], ["1e3", Number.NaN], ["1 5", Number.NaN], [" 7 ", 7], ["0000001440", 1440]] as const) assert.equal(wholeNumber(text), value, text);
   assert.equal(keeperSui(Number.NaN), keeperSui(1));
   assert.equal(keeperSui(999_999_999), keeperSui(1), "a count no DCA can have costs nothing it names");
 });
@@ -161,6 +168,14 @@ test("a DCA limit is rounded against the trade, never past the cap that was type
   // Each buy with 0.0000001 SUI must get 0.09999635 JOEY at $27,401.
   const buys = dcaRequest(market, { side: "buy", amount: 200n, trades: 2, everyMs: 60_000, limit: 27_401 }, wallet, null);
   assert.equal(buys.strategy?.minPrice, 99_997n);
+  // Astra, 2026-12-23: 1,000 SUI a buy at $27.4K lost an atom of its 1,000,000,000 JOEY to a float.
+  const large = dcaRequest(market, { side: "buy", amount: 2_000n * SUI, trades: 2, everyMs: 60_000, limit: 27_400 }, wallet, null);
+  assert.equal(large.strategy?.minPrice, 1_000_000_000_000_000n);
+  assert.equal(dcaRequest(market, { side: "buy", amount: 2_000n * SUI + 2n, trades: 2, everyMs: 60_000, limit: 27_400 }, wallet, null).strategy?.minPrice, 1_000_000_000_001_000n);
+  // A floor past what the contract's own figure holds is refused, never wrapped.
+  const vast = { side: "buy" as const, amount: 2n * 10n ** 17n, trades: 2, everyMs: 60_000, limit: 27_400, limitOn: true };
+  assert.equal(dcaFunded(market, vast, vast.amount), false);
+  assert.equal(dcaBlock(market, vast, funds(10n ** 18n))?.reason, "Enter a smaller amount");
   // 0.006 JOEY a sell brings 1.5 MIST: neither 1 nor 2 holds the cap, so nothing goes.
   const tiny = funds(null, { pay: { symbol: "JOEY", decimals: 6 }, balance: 12_000n, spendable: 12_000n });
   assert.equal(dcaBlock(market, { side: "sell", amount: 12_000n, trades: 2, everyMs: 60_000, limit: 6_850, limitOn: true }, tiny)?.reason, "Each sell is too small");

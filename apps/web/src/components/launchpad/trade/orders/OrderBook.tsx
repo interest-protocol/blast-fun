@@ -22,7 +22,7 @@ import { compactFigure } from "#web/lib/market-format.ts";
 import { useActiveTradeSigner } from "../CoinTradeSignerProvider.tsx";
 import { pastDcaOrders, pastLimitOrders } from "./aftermath-orders.ts";
 import { ensureCredential, useOpenOrders, useRefreshOrders } from "./use-orders.ts";
-import { capScale, orderTitle, orderPrices, orderList, type Order } from "./order-history.ts";
+import { orderTitle, orderPrices, orderList, type Order } from "./order-history.ts";
 import { assetQuery, useAsset } from "./order-asset.ts";
 import { capText } from "./order-math.ts";
 import { usePageMarket } from "./order-store.ts";
@@ -86,7 +86,8 @@ function useRowAmounts(order: Order) {
 function useLimitText(order: Order, target: number | null | undefined, quoteSymbol: string) {
   const page = usePageMarket(order.asset, order.quote);
   if (!target || !order.active) return null;
-  const cap = page && capScale(order, [], page)(target, 0);
+  // It waits for a price in the quote coin, so its cap is today's.
+  const cap = page && target * page.cap / page.quotePerToken;
   return cap ? capText(cap) + " market cap" : chartNumber(target) + " " + quoteSymbol;
 }
 

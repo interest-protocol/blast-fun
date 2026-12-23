@@ -26,12 +26,13 @@ import { compactFigure } from "#web/lib/market-format.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { QuoteAsset } from "../quote-asset.ts";
 import { sameCoin } from "./aftermath-orders.ts";
-import { capScale, chartSpan, orderTitle, limitDistance, marketPoints, orderPrices, pointsAround, pricesAsCaps, tradedAt, type Order, type OrderPrices, type Point } from "./order-history.ts";
+import { capScale, chartSpan, orderTitle, limitDistance, marketPoints, orderPrices, pointsAround, pricesAsCaps, quoteRates, tradedAt, type Order, type OrderPrices, type Point } from "./order-history.ts";
 import styles from "./orders.module.css";
 
 const stamp = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format;
-const marked = (figure: string, { symbol, coinType, iconUrl }: QuoteAsset) => <CoinAmount amount={figure} symbol={symbol} coinType={coinType} iconUrl={iconUrl} />;
-const amount = (atoms: bigint, unit: QuoteAsset) => marked(compactFigure(String(atoms), unit.decimals) ?? "—", unit);
+/** `named`: the ticker beside its mark, on the figures the window is about. */
+const marked = (figure: string, { symbol, coinType, iconUrl }: QuoteAsset, named = false) => <CoinAmount named={named} amount={figure} symbol={symbol} coinType={coinType} iconUrl={iconUrl} />;
+const amount = (atoms: bigint, unit: QuoteAsset, named?: boolean) => marked(compactFigure(String(atoms), unit.decimals) ?? "—", unit, named);
 const exact = (atoms: bigint, unit: QuoteAsset) => marked(atomsGrouped(atoms, unit.decimals), unit);
 
 /** When the order's own story ends: its last trade, or the moment it finished; null while it is open. */
@@ -42,7 +43,7 @@ function orderEnd({ active, limit, fills, created }: Order) {
 /** An open limit shows the last day; every other chart shows the order with the market around it. */
 function orderSpan(order: Order, now: number) {
   if (order.limit && order.active) return { from: now - PRICE_WINDOW_MS["24h"], to: now };
-  return chartSpan(order.created.timestamp, orderEnd(order) ?? now, now);
+  return chartSpan(order.created.timestamp, orderEnd(order) ?? now, now, order.fills);
 }
 
 function useMarket(order: Order) {
@@ -62,8 +63,7 @@ function useMarket(order: Order) {
       const direct = asset?.quote && sameCoin(asset.quote.coin_type, order.quote) ? asset.quote : null;
       const price = direct ? Number(direct.price) : Number(asset?.price_usd) / Number(quote?.price_usd);
       const latest = Number.isFinite(price) && price > 0 ? { at: direct?.as_of_ms ?? Math.min(asset?.price_as_of_ms ?? result.clock_ms, quote?.price_as_of_ms ?? result.clock_ms), value: price } : null;
-      const rates = quote?.points.map(([at, value]) => ({ at, value: Number(value) })) ?? [];
-      return { points: marketPoints(asset, quote, order.quote), latest, rates };
+      return { points: marketPoints(asset, quote, order.quote), latest, rates: quoteRates(quote) };
     },
     staleTime: 10_000, refetchInterval: order.active ? 15_000 : false, retry: false,
   }, useAppQueryClient());
@@ -219,15 +219,17 @@ function useFigures(order: Order, prices: OrderPrices, market: ReturnType<typeof
   const page = usePageMarket(order.asset, order.quote);
   const points = market?.points ?? [];
   if (!page) return { prices, points, current: market?.latest ?? null, inCap: false };
-  const scale = capScale(order, market?.rates ?? [], page);
+  const scale = capScale(order, market?.rates ?? { points: [], span: 0 }, page);
   const caps = pricesAsCaps(order, prices, scale);
-  if (!caps) return { prices, points, current: { at: page.observed, value: page.quotePerToken }, inCap: false };
+  const plotted = points.flatMap(({ at, value, rate }) => {
+    const cap = scale(value, at, rate);
+    return cap === null ? [] : [{ at, value: cap }];
+  });
+  // Without the dollar rates of those days, the chart stays in the quote coin rather than go empty.
+  if (!caps || (points.length > 1 && plotted.length < 2)) return { prices, points, current: { at: page.observed, value: page.quotePerToken }, inCap: false };
   return {
     prices: caps,
-    points: points.flatMap(({ at, value, rate }) => {
-      const cap = scale(value, at, rate);
-      return cap === null ? [] : [{ at, value: cap }];
-    }),
+    points: plotted,
     current: { at: page.observed, value: page.cap },
     inCap: true,
   };
@@ -246,7 +248,7 @@ function useExecution(props: DetailProps) {
   const [now] = useState(Date.now);
   const input = buy ? quote : asset;
   const output = buy ? asset : quote;
-  const reserved = amount(order.remaining, input);
+  const reserved = amount(order.remaining, input, true);
   const verb = buy ? "buy" : "sell";
   const done = dca ? dca.overview.totalTrades - dca.overview.tradesRemaining : 0;
   const waiting = limit && order.active;
@@ -277,9 +279,9 @@ function Summary({ order, asset, quote, waiting, paid, received, input, output, 
       <span className={styles.status} data-status={order.status}>{order.status}</span>
     </div>
     <div className={styles.totals}>
-      <div><small>{reservedOnly ? "Reserved" : buy ? "Spent" : "Sold"}</small><strong>{reservedOnly ? reserved : amount(paid, input)}</strong></div>
+      <div><small>{reservedOnly ? "Reserved" : buy ? "Spent" : "Sold"}</small><strong>{reservedOnly ? reserved : amount(paid, input, true)}</strong></div>
       <span aria-hidden="true">→</span>
-      <div><small>{order.active ? "Received so far" : "Received"}</small><strong>{amount(received, output)}</strong></div>
+      <div><small>{order.active ? "Received so far" : "Received"}</small><strong>{amount(received, output, true)}</strong></div>
     </div>
     {/* One trade, already made, has no schedule left to follow. */}
     {dca && !(done === 1 && dca.overview.totalTrades === 1) && <div className={styles.axis}>{done} of {dca.overview.totalTrades} {buy ? "buys" : "sales"}

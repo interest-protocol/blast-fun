@@ -83,28 +83,26 @@ export type OrderPrices = ReturnType<typeof orderPrices>;
 export type Point = Readonly<{ at: number; value: number }>;
 /** A price in the quote coin; `rate` is the dollar rate it was worked out with, when it came from two dollar prices. */
 type PricePoint = Point & Readonly<{ rate?: number }>;
-/** A price in the quote coin at a moment, as the market cap it stood for; null when that moment's dollar rate is not known. */
-export type CapScale = (price: number, at: number, rate?: number) => number | null;
+/** A price in the quote coin at a moment (null: now), as the market cap it stands for; null when that moment's dollar rate is not known. */
+export type CapScale = (price: number, at: number | null, rate?: number) => number | null;
+/** The quote coin's dollar prices, and how long each stands for: kept by five minutes, by the hour or by the day. */
+export type Rates = Readonly<{ points: readonly Point[]; span: number }>;
 
-/** Old prices are kept by the day, so the nearest one is at most this far from any moment they cover. */
-const RATE_REACH_MS = 43_200_000;
-
-function rateNear(rates: readonly Point[], at: number): number | null {
-  const nearest = rates.reduce<Point | null>((best, rate) => (best && Math.abs(best.at - at) <= Math.abs(rate.at - at) ? best : rate), null);
-  return nearest && Math.abs(nearest.at - at) <= RATE_REACH_MS ? nearest.value : null;
+/** The rate nearest a moment, unless the prices have a gap there. */
+function rateNear({ points, span }: Rates, at: number): number | null {
+  const nearest = points.reduce<Point | null>((best, rate) => (best && Math.abs(best.at - at) <= Math.abs(rate.at - at) ? best : rate), null);
+  return nearest && Math.abs(nearest.at - at) <= span ? nearest.value : null;
 }
 
-/**
- * Prices as market caps, the ticket's own measure, each at its own moment's dollar rate, as the coin's
- * chart drew it then. An open limit waits for a price in the quote coin, so today's rate is the right one.
- */
-export function capScale(order: Order, rates: readonly Point[], { cap, quotePerToken, quoteUsd }: Readonly<{ cap: number; quotePerToken: number; quoteUsd: number | null }>): CapScale {
+/** Prices as market caps, the ticket's own measure, each at its own moment's dollar rate, as the coin's chart drew it then. */
+export function capScale(order: Order, rates: Rates, { cap, quotePerToken, quoteUsd }: Readonly<{ cap: number; quotePerToken: number; quoteUsd: number | null }>): CapScale {
   const today = cap / quotePerToken;
   const steady = coreCoin(order.quote)?.category === "Stablecoin";
-  if (steady || (order.limit && order.active)) return (price) => price * today;
   return (price, at, rate) => {
+    if (at === null) return price * today;
     const then = rate ?? rateNear(rates, at);
-    return quoteUsd && then ? price * today * then / quoteUsd : null;
+    if (quoteUsd && then) return price * today * then / quoteUsd;
+    return steady ? price * today : null;
   };
 }
 
@@ -120,7 +118,8 @@ export function pricesAsCaps(order: Order, { average, target, fills }: OrderPric
     return value === null ? [] : [{ ...fill, value }];
   });
   const at = tradedAt(order);
-  const goal = target === null ? null : scale(target, at ?? order.created.timestamp);
+  // An open limit waits for a price in the quote coin, so its cap is today's.
+  const goal = target === null ? null : scale(target, order.active ? null : at ?? order.created.timestamp);
   const mean = averageCap(order, caps) ?? (average === null || at === null ? null : scale(average, at));
   // An open limit shows its target; what filled on the way has no time, so no cap either.
   const unread = caps.length < fills.length || (target !== null && goal === null) || (average !== null && mean === null && !(order.limit && order.active));
@@ -134,14 +133,18 @@ function averageCap(order: Order, caps: OrderPrices["fills"]): number | null {
   return total > 0 ? caps.reduce((sum, fill) => sum + fill.value * coins(fill), 0) / total : null;
 }
 
-const LEAST_CONTEXT_MS = 6 * 3_600_000;
+const HOUR_MS = 3_600_000;
+const LEAST_CONTEXT_MS = 6 * HOUR_MS;
 
 /**
  * The stretch an order's chart shows: the order itself with as much market on either side as it ran
  * for, six hours at least, so the trader sees where on the chart they bought (Jose, 2026-12-23).
+ * Trades minutes apart get less around them, half an hour at least, or their marks would be one dot.
  */
-export function chartSpan(from: number, to: number, now: number): Readonly<{ from: number; to: number }> {
-  const around = Math.max(to - from, LEAST_CONTEXT_MS);
+export function chartSpan(from: number, to: number, now: number, trades: readonly Pick<Point, "at">[] = []): Readonly<{ from: number; to: number }> {
+  const gap = trades.slice(1).reduce((least, trade, i) => Math.min(least, trade.at - trades[i]!.at), Infinity);
+  const context = Math.min(LEAST_CONTEXT_MS, Math.max(HOUR_MS / 2, 16 * gap));
+  const around = Math.max(to - from, context);
   return { from: from - around, to: Math.min(to + around, Math.max(now, to)) };
 }
 
@@ -159,6 +162,14 @@ export function pointsAround(market: readonly Point[], span: Readonly<{ from: nu
   const middle = (span.from + span.to) / 2;
   const nearest = [...market].sort((a, b) => Math.abs(a.at - middle) - Math.abs(b.at - middle)).slice(0, LEAST_POINTS);
   return nearest.sort((a, b) => a.at - b.at);
+}
+
+/** The quote coin's dollar prices, its latest one included: the history ends with the last whole bucket, and a trade a minute ago is after it. */
+export function quoteRates(quote: SocialPriceHistory | undefined): Rates {
+  if (!quote) return { points: [], span: 0 };
+  const points = quote.points.map(([at, value]) => ({ at, value: Number(value) }));
+  const { price_usd: latest, price_as_of_ms: at } = quote;
+  return { points: latest && at ? [...points, { at, value: Number(latest) }] : points, span: PRICE_TIER_SPAN_MS[quote.tier] };
 }
 
 /** Compare like units only. Never convert historical prices with today's quote. */

@@ -31,9 +31,10 @@
 }
 
 .list .tab[aria-selected="true"] { color: var(--ink); }
+.list .tab[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
 .list .tab:focus-visible { outline: var(--blast-border-thin) solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-s); }
 @media (hover: hover) and (pointer: fine) {
-  .list .tab[aria-selected="false"]:hover { color: var(--tab-hover); }
+  .list .tab[aria-selected="false"]:not([aria-disabled="true"]):hover { color: var(--tab-hover); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .list .tab { transition: color 140ms var(--ease-std); }
