@@ -195,13 +195,16 @@ test("typing an amount reads a quote, says what it costs above the button, and t
   assert.ok(screen.trade().getAttribute("aria-describedby")!.split(" ").includes(facts.id), "the button is read out with what it costs");
 });
 
-test("a short fee balance: the button says so and the fee row keeps the figures", async (t) => {
+test("a short fee balance: the button says so and the rows keep both figures", async (t) => {
   const short = { ...sample(), quote_id: null, offer_refused: "insufficient_balance" as const, balance_failure: { reason: "gas" as const, coin_type: SUI.coinType, required_atoms: "2820419", available_atoms: "0" } };
   const screen = await mountSwap(t, trading({ requestQuote: async () => ({ status: "ok", body: short, httpStatus: 200 }) }));
   await screen.type("100"); await screen.settle();
   assert.equal(screen.trade().textContent, "Not enough SUI for the network fee");
   assert.equal(isOff(screen.trade()), true);
-  assert.match(screen.container.querySelector('dd[data-tone="down"]')!.textContent!, /^Needs [\d.]+\u00a0SUI, you have [\d.]+\u00a0SUI$/);
+  const red = [...screen.container.querySelectorAll('dd[data-tone="down"]')].map((figure) => figure.textContent);
+  assert.equal(red.length, 2);
+  assert.match(red[0]!, /^Needs [\d.]+\u00a0SUI$/);
+  assert.equal(red[1], "0\u00a0SUI", "what the wallet holds has its own row");
   assert.equal(screen.container.querySelector('[role="alert"]'), null);
 });
 
