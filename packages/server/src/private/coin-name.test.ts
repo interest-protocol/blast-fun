@@ -25,12 +25,12 @@ function handler(loads: string[] = [], price: Parameters<typeof sharedCoinName>[
 }
 const get = (key: string) => new Request(`https://blast.test/api/launchpad/coin-names/${encodeURIComponent(key)}`);
 
-test("a name and a coin key are read through the shared cache", async () => {
+test("a name and a coin key are read through the shared cache, and a name's link carries no price", async () => {
   const loads: string[] = [];
-  for (const key of ["X69", COIN]) {
+  for (const [key, answer] of [["X69", { offer: null, name: LIVE }], [COIN, { sale: null, offer: null, name: LIVE }]] as const) {
     const response = await handler(loads)(get(key));
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { offer: null, name: LIVE });
+    assert.deepEqual(await response.json(), answer);
   }
   assert.deepEqual(loads, ["x69", COIN]);
 });
@@ -48,17 +48,24 @@ test("a key that is neither a coin nor a name is refused", async () => {
   assert.equal((await handler()(get("not a name"))).status, 400);
 });
 
-test("the offer is the admin website's price, or the settings' own while it has set none", async () => {
+test("a name is on sale at the admin website's price in SUI, and to a page that still reads USDC it is closed", async () => {
   installRuntimeConfig({ BLAST_COIN_NAME_TREASURY: `0x${"7".repeat(64)}` });
   const offered = async (price: Parameters<typeof sharedCoinName>[3]) => {
-    const response = await handler([], price)(get("x69"));
+    const response = await handler([], price)(get(COIN));
     assert.equal(response.status, 200);
-    return await response.json() as { offer: { price_units: string; price_version: string } | null; name: unknown };
+    return await response.json() as unknown;
   };
-  assert.equal((await offered(async () => ({ price: null }))).offer?.price_units, "50000000");
-  const set = await offered(async () => ({ price: { amount: 75, version: "admin-3" } }));
-  assert.deepEqual([set.offer?.price_units, set.offer?.price_version], ["75000000", "admin-3"]);
+  assert.deepEqual(await offered(async () => ({ price: null })), { sale: null, offer: null, name: LIVE });
+  assert.deepEqual(await offered(async () => ({ price: { amount: 75, version: "admin-3" } })),
+    { sale: { price_mist: "75000000000", price_version: "admin-3", days: 365 }, offer: null, name: LIVE });
   // No price is better than an old one, and the name's link still opens.
-  const failed = await offered(async () => { throw new Error("database down"); });
-  assert.deepEqual([failed.offer, failed.name], [null, LIVE]);
+  assert.deepEqual(await offered(async () => { throw new Error("database down"); }), { sale: null, offer: null, name: LIVE });
+});
+
+test("a USDC price that a server from before kept in the shared cache is no price in SUI", async () => {
+  installRuntimeConfig({ BLAST_COIN_NAME_TREASURY: `0x${"7".repeat(64)}` });
+  const kept: Record<string, unknown> = { "sale-price:coin_name:v1": { price: { amount: 75, version: "admin-1" } } };
+  const share = async <Value>(key: string, load: () => Promise<Value>) => (kept[key] as Value | undefined) ?? load();
+  const { sale } = await sharedCoinName({ coinKey: COIN }, share, async () => ({ name: null }), async () => ({ price: null }));
+  assert.equal(sale, null);
 });

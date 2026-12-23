@@ -3803,10 +3803,10 @@ test("a filter that finds nothing cached leaves an ordinary board a turn too", {
       },
     }), 3);
     const filter = read("?window=24h&live_metrics=1&new_verified=1");
-    while (held < 2) await sleep(10);
-    await sleep(300);
-    hanging = false;
     try {
+      for (let tries = 0; held < 2 && tries < 500; tries += 1) await sleep(10);
+      await sleep(300);
+      hanging = false;
       assert.equal(held, 2, "its bases, curves and rows hold two turns between them");
       assert.equal((await read("?window=1h&live_metrics=1")).status, 200);
     } finally {

@@ -11,8 +11,9 @@ import type { SponsorReservationState } from "@blast/server/modules/sponsor/rese
 import { PAYMENT_SETTLES_WITHIN_MS, recordedPayment } from "@blast/server/modules/social/promotions/orders.ts";
 
 /**
- * The coin-name orders (`mission_control_coin_name`, migration 0220). One row is
- * one order, and its id is the gas pool's reservation id. The shape and the
+ * The coin-name orders (`mission_control_coin_name`, migration 0220; 0233 says
+ * which coin each is paid in). One row is one order, and its id is the gas
+ * pool's reservation id. The shape and the
  * reasons are a promoted coin's (`promotions/orders.ts`); what differs is that
  * there is no cap on how many names exist: a coin can hold many (migration
  * 0227), and a live name opens one coin.
@@ -25,6 +26,7 @@ type OrderRow = Readonly<{
   coin_key: string;
   buyer_address: string;
   amount_units: string;
+  currency: "SUI" | "USDC";
   price_version: string;
   days: number;
   state: CoinNameState;
@@ -34,7 +36,7 @@ type OrderRow = Readonly<{
   revoked_reason: string | null;
 }>;
 
-const COLUMNS = "id, name, coin_key, buyer_address, amount_units, price_version, days, state, digest, started_at, ends_at, revoked_reason";
+const COLUMNS = "id, name, coin_key, buyer_address, amount_units, currency, price_version, days, state, digest, started_at, ends_at, revoked_reason";
 
 export function coinNameRecordOf(row: OrderRow): CoinNameRecord {
   return {
@@ -43,6 +45,7 @@ export function coinNameRecordOf(row: OrderRow): CoinNameRecord {
     name: row.name,
     state: row.state,
     price_units: row.amount_units,
+    ...(row.currency === "SUI" && { currency: row.currency }),
     price_version: row.price_version,
     days: row.days,
     digest: row.digest,
@@ -170,11 +173,12 @@ export type CoinNameClaim =
 /**
  * Takes a name for a coin, or says why not, under one lock with the hold
  * written before it is released. A buyer who already holds this exact name
- * for this coin gets that hold back, so asking twice never opens a second order.
+ * for this coin gets that hold back, so asking twice never opens a second order;
+ * one they opened in USDC, before names cost SUI, has to settle or lapse first.
  */
 export async function claimCoinName(
   orders: CoinNameOrders,
-  request: Readonly<{ name: string; coinKey: string; buyer: string; amountUnits: bigint; priceVersion: string; days: number; now: Date }>,
+  request: Readonly<{ name: string; coinKey: string; buyer: string; priceMist: bigint; priceVersion: string; days: number; now: Date }>,
 ): Promise<CoinNameClaim> {
   await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
   // A lapsed hold of this buyer's whose payment is still on its way: a new order now could charge them twice.
@@ -201,6 +205,7 @@ export async function claimCoinName(
   );
   const own = rows.find((row) => row.name === request.name && row.coin_key === request.coinKey && row.buyer_address === request.buyer);
   if (own?.state === "paid") return { status: "paid", order: coinNameRecordOf(own) };
+  if (own?.currency === "USDC") return { status: "refused", reason: "payment_pending" };
   if (own) return { status: "held", order: coinNameRecordOf(own), created: false };
   if (rows.some((row) => row.name === request.name)) return { status: "refused", reason: "name_taken" };
   const holds = rows.filter((row) => row.state === "held" && row.buyer_address === request.buyer).length;
@@ -228,10 +233,10 @@ export async function claimCoinName(
   const { rows: written } = await orders.write<OrderRow>(
     "mission_control_coin_name",
     `INSERT INTO mission_control_coin_name
-       (name, coin_key, buyer_address, amount_units, price_version, days, state, holds_until, created_at, updated_at)
-     VALUES ($1, $2, $3, $4::bigint, $5, $6::smallint, 'held', $7::timestamptz + ($8 || ' milliseconds')::interval, $7::timestamptz, $7::timestamptz)
+       (name, coin_key, buyer_address, amount_units, currency, price_version, days, state, holds_until, created_at, updated_at)
+     VALUES ($1, $2, $3, $4::bigint, 'SUI', $5, $6::smallint, 'held', $7::timestamptz + ($8 || ' milliseconds')::interval, $7::timestamptz, $7::timestamptz)
      RETURNING ${COLUMNS}`,
-    [request.name, request.coinKey, request.buyer, request.amountUnits.toString(), request.priceVersion,
+    [request.name, request.coinKey, request.buyer, request.priceMist.toString(), request.priceVersion,
       String(request.days), request.now, String(COIN_NAME_HOLD_MS)],
   );
   const row = written[0];
@@ -353,7 +358,7 @@ export async function readCoinNameOrder(
  * This buyer's lapsed orders with a payment that landed or may have, any name and
  * any coin, however old, whether or not a sweep has relabelled them yet. A payment
  * can land after its hold ran out; the buy path settles such an order, or waits for
- * one still confirming, instead of charging a second 50 USDC.
+ * one still confirming, instead of charging a second time.
  */
 export async function readOwnLapsedCoinNames(
   db: ReadableDatabase,
@@ -453,9 +458,9 @@ export async function assignCoinName(
   const { rows: written } = await orders.write<OrderRow>(
     "mission_control_coin_name",
     `INSERT INTO mission_control_coin_name
-       (name, coin_key, buyer_address, amount_units, price_version, days, state, assigned_by,
+       (name, coin_key, buyer_address, amount_units, currency, price_version, days, state, assigned_by,
         started_at, ends_at, created_at, updated_at)
-     VALUES ($1, $2, $3, 0, 'assigned', $4::smallint, 'paid', $5,
+     VALUES ($1, $2, $3, 0, 'SUI', 'assigned', $4::smallint, 'paid', $5,
         $6::timestamptz, $6::timestamptz + ($4 || ' days')::interval, $6::timestamptz, $6::timestamptz)
      RETURNING ${COLUMNS}`,
     [request.name, request.coinKey, request.owner, String(request.days), request.assignedBy, request.now],
