@@ -25,7 +25,7 @@ export function useCheckLinks(coinType: string, expected: ExpectedDeployment | n
  * docked bar, so the bar starts the linked-wallets read itself: once, sharing the card's cache entry,
  * and without polling (the card polls while it is on screen, and the map while it is open). Until that answer is in it shows only
  * High (`dockVerdict`) and otherwise "pending", a skeleton in the chip's room. The read starts with the coin, not with
- * the card's figures. Once both have answered the chip always says something (`dockVerdictState`). Null without a coin.
+ * the card's figures. Once both have answered the chip always says something (`dockVerdictState`).
  */
 export function useCheckVerdict(
   source: CheckSource | null,
@@ -34,17 +34,18 @@ export function useCheckVerdict(
   expected: ExpectedDeployment | null,
   dev: string | null,
   fallback?: CheckStats,
-): Readonly<{ verdict: CheckVerdictView | "pending" | null }> & Omit<CheckVerdictLinked, "units"> {
+): Readonly<{ verdict: CheckVerdictView | "pending" }> & Omit<CheckVerdictLinked, "units"> {
   const [open, onOpenChange] = useState(false);
   const links = useCoinLinks(coinType, expected, Boolean(coinType), dev, open, open);
   const stats = source ? checkStatsOf(source) : fallback;
   const read = withFewHolders(links, !!stats?.holders);
   const linked = linkedCheckState(read);
-  const checks = stats ? judgedChecks(stats, linked).checks : null;
+  // Without the coin's row Bundle still counts, but only as High: the unread checks could be worse than any lower level.
+  const { checks } = judgedChecks(stats ?? { unread: true }, linked);
   // From the stats, not `checks`: those are null when no check has a figure. Only a listed coin's row is read again.
   const settled = source && stats?.unread ? "unread" : "settled";
   const figures = !source && sourceLoading ? "loading" : settled;
-  const state = dockVerdictState(dockVerdict(checks, linked), figures, linked);
-  const verdict = state === "pending" ? state : { state, checks: verdictFacts(checks) };
-  return { verdict: coinType ? verdict : null, read, open, onOpenChange };
+  // A page that does not know its coin yet has no read to wait for.
+  const state = coinType ? dockVerdictState(dockVerdict(checks, linked), figures, linked) : "unrated";
+  return { verdict: state === "pending" ? state : { state, checks: verdictFacts(checks) }, read, open, onOpenChange };
 }

@@ -37,13 +37,11 @@ const factSaid = (fact: CoinRiskFact) => `${fact.label} ${fact.value.replace(" Â
  * read as a button that did nothing.
  */
 export function CheckVerdict({ verdict, linked }: Readonly<{
-  verdict: CheckVerdictView | "pending" | null;
+  verdict: CheckVerdictView | "pending";
   linked?: CheckVerdictLinked;
 }>) {
   const [open, setOpen] = useState(false);
   const chip = useRef<HTMLButtonElement>(null);
-  // No coin: Buy and Sell stay under the same fingers.
-  if (!verdict) return <span aria-hidden="true" className={styles.dockVerdict} />;
   // The read is under way: hold the chip's room, empty and unboxed, so nothing reads as a button.
   if (verdict === "pending") return (
     <span className={styles.dockVerdict} data-check-verdict="pending" aria-hidden="true">

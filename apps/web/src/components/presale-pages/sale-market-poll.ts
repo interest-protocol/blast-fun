@@ -57,7 +57,7 @@ export function answeredAt(state: Readonly<{ dataUpdatedAt: number; errorUpdated
  */
 const STATS_POLL_MS = 6_000;
 
-/** `marketPoll`, at `STATS_POLL_MS` while the read lacks trader stats (`statsRetrying`): at most about ten reads, most of them cache hits. */
+/** `marketPoll`, at `STATS_POLL_MS` while the read lacks trader stats (`statsRetrying`): about ten reads in an open tab, most of them cache hits. */
 export function traderStatsPoll(listening: boolean, openedAt: number) {
   const poll = marketPoll(listening);
   return (query: CoinsQuery) => statsRetrying(query.state.data, answeredAt(query.state), openedAt) ? pollInterval(STATS_POLL_MS, query) : poll(query);
