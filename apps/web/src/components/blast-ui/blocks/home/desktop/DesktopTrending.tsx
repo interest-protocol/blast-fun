@@ -92,7 +92,7 @@ export type DesktopTrendingProps = Readonly<{
   /** The picked timeframe ("1h") and the second change column's ("24h"). */
   timeframe: string;
   other: string;
-  /** Leave Liquidity out: no read carries it. */
+  /** False leaves the Liquidity column out. */
   liquidity: boolean;
   rows: readonly DesktopTrendingRow[];
   motionVersion?: number;
@@ -287,7 +287,9 @@ function VolumeCell({ row, notable, onQuickBuy, timeframe }: Readonly<{ row: Des
 }
 
 function LiquidityCell({ row, notable, pending }: Readonly<{ row: DesktopTrendingRow; notable: boolean | undefined; pending: boolean }>) {
-  const label = row.coin.activity?.liquidity?.label;
+  // The pool's value, or a bonding coin's curve: the label says which.
+  const stat = row.coin.stats?.liq;
+  const label = stat?.say;
   const placeholder = pending ? <FigurePlaceholder /> : null;
   return (
     <span aria-label={label} className={clsx("tr-n tr-liq", notable && standout.emphasis)} role="cell" title={label}>

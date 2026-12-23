@@ -74,10 +74,10 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-trending-no-liquidity",
-    title: "Without Liquidity: most outside pools have no figure (as the app ships)",
+    title: "Without Liquidity",
     frame: "desktop",
     height: 400,
-    render: () => <TrendingExample rows={BOARD_TRENDING.slice(0, 5)} />,
+    render: () => <TrendingExample liquidity={false} rows={BOARD_TRENDING.slice(0, 5)} />,
   },
   {
     id: "desktop-trending-edges",
@@ -95,17 +95,17 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-trending-worst",
-    title: "Worst case with Liquidity: a coin with no reads, the largest figures, longest name, RTL and emoji",
-    frame: "desktop",
-    height: 400,
-    render: () => <TrendingExample liquidity rows={WORST_ROWS} />,
-  },
-  {
-    id: "desktop-trending-worst-no-liquidity",
-    title: "Worst case without Liquidity (as the app ships)",
+    title: "Worst case: a coin with no reads, the largest figures, longest name, RTL and emoji",
     frame: "desktop",
     height: 400,
     render: () => <TrendingExample rows={WORST_ROWS} />,
+  },
+  {
+    id: "desktop-trending-worst-no-liquidity",
+    title: "Worst case without Liquidity",
+    frame: "desktop",
+    height: 400,
+    render: () => <TrendingExample liquidity={false} rows={WORST_ROWS} />,
   },
 ];
 

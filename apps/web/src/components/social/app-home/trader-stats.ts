@@ -207,6 +207,8 @@ export type StatFigures = Readonly<{
   health?: TraderHealth;
   /** The pool liquidity as shown, with its dollars for sorting. */
   liquidity?: Readonly<{ text: string; label: string; usd: number }>;
+  /** The real money in the bonding curve as the read had it, until the live feed sends its own. */
+  curveUsd?: number | null;
 }>;
 
 const counted = (count: number) => count.toLocaleString("en-US");
@@ -287,16 +289,20 @@ export function top25Stat({ top10Bps, top25Bps, top10ExcludesServices }: TraderH
   return top10ExcludesServices ? { ...stat, say: `${stat.say}, service wallets left out` } : stat;
 }
 
-/** Pool liquidity when the coin has a pool, else the launch curve's from the feed. */
-function liquidityStat(liquidity: StatFigures["liquidity"], health: TraderHealth): CoinStat | undefined {
+/**
+ * The real money a seller can sell into: the pool's when the coin has one, else what buyers paid into its
+ * bonding curve, from the feed or the read. A curve's virtual reserve is never counted.
+ */
+function liquidityStat({ liquidity, curveUsd, health = {} }: Pick<StatFigures, "liquidity" | "curveUsd" | "health">): CoinStat | undefined {
   if (liquidity && liquidity.usd > 0) return { text: liquidity.text, value: liquidity.usd, say: liquidity.label };
-  const curve = dollars(health.liquidityUsd);
-  if (curve === null || health.liquidityUsd == null || health.liquidityUsd <= 0) return undefined;
-  return held({ text: curve, value: health.liquidityUsd, say: `Curve liquidity: ${curve}` }, health.old);
+  const usd = health.liquidityUsd ?? curveUsd;
+  const text = dollars(usd);
+  if (text === null || usd == null || usd <= 0) return undefined;
+  return held({ text, value: usd, say: `Real money in the bonding curve: ${text}` }, health.old && health.liquidityUsd != null);
 }
 
 /** The rest of the phone Stats list: risk shares, liquidity, fees and pros. */
-function extraStats(row: Pick<AppHomeCoin, "pro_traders">, health: TraderHealth, liquidity: StatFigures["liquidity"]): CoinStats {
+function extraStats(row: Pick<AppHomeCoin, "pro_traders">, health: TraderHealth, money: Pick<StatFigures, "liquidity" | "curveUsd">): CoinStats {
   const fees = dollars(health.feesUsd);
   const pros = row.pro_traders;
   const old = health.old;
@@ -304,7 +310,7 @@ function extraStats(row: Pick<AppHomeCoin, "pro_traders">, health: TraderHealth,
     snipers: held(share(health.sniperBps, (text) => `Snipers hold ${text}`), old),
     insiders: held(share(health.insiderBps, (text) => `Insiders hold ${text}`), old),
     bundled: held(share(health.bundledBps, (text) => `Wallets that got it from a sniper hold ${text}`), old),
-    liq: liquidityStat(liquidity, health),
+    liq: liquidityStat({ ...money, health }),
     fees: held(fees !== null && health.feesUsd != null && health.feesUsd > 0 ? { text: fees, value: health.feesUsd, say: `${fees} in trading fees` } : undefined, old),
     pros: pros != null && pros > 0 ? { text: countText(pros), value: pros, say: `${plural(pros, "top trader holds", "top traders hold")} it` } : undefined,
   };
@@ -316,7 +322,7 @@ function present(stats: CoinStats): CoinStats {
 }
 
 /** The trader stats a coin has right now; a stat with nothing to say is left out. */
-export function coinStatsOf(row: Pick<AppHomeCoin, "pro_traders">, { window, trades, health = {}, liquidity }: StatFigures): CoinStats {
+export function coinStatsOf(row: Pick<AppHomeCoin, "pro_traders">, { window, trades, health = {}, liquidity, curveUsd }: StatFigures): CoinStats {
   const period = SPOKEN_WINDOW[window];
   // A sale not trading yet has none of these; a figure from the read is never "old".
   const shown = (stat: CoinStat | undefined, fromRead: true | undefined) => health.inSale ? none(IN_SALE[health.inSale]) : held(stat, health.old && !fromRead);
@@ -325,7 +331,7 @@ export function coinStatsOf(row: Pick<AppHomeCoin, "pro_traders">, { window, tra
     net: shown(netStat(health.netUsd, period, trades, health.netUntracked, health.netRolled), health.fromRead?.net),
     top10: shown(top10Stat(health), health.fromRead?.top10),
     dev: shown(devStat(health), health.fromRead?.dev),
-    ...extraStats(row, health, liquidity),
+    ...extraStats(row, health, { liquidity, curveUsd }),
   });
 }
 

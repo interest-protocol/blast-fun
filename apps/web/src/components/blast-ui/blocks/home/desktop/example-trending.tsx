@@ -32,7 +32,7 @@ function exampleWindow(rows: readonly DesktopTrendingRow[], frame: string, on: b
  * The table with its header sort working on the sample figures (highest first; pressing the sorted
  * header again goes back to the read's order, as Home's Trending sort does), and each bolt busy for a moment.
  */
-export function TrendingExample({ rows = BOARD_TRENDING, liquidity = false, waiting = false, following, empty }: Readonly<{
+export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true, waiting = false, following, empty }: Readonly<{
   rows?: readonly DesktopTrendingRow[];
   liquidity?: boolean;
   waiting?: boolean;

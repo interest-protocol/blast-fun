@@ -79,6 +79,13 @@ test("trader stats: the eight fixture cases show what they have and nothing else
   }, "graduated");
   assert.deepEqual(shown(statsOf(graduated)), { tx: "2,200", net: "+$41K", top10: "15%", liq: "$310K", pros: "23" }, "no dev figure, no dev item");
 
+  // Trending's read names no pool of its own; a quiet curve shows the read's paid-in money until a frame brings its own.
+  const listed = view({ row: coin("lofi", { pool_key: undefined, pool_liquidity: { pool_key: "cetus:0xpool", usd: "24000" } }) });
+  assert.equal(statsOf(listed).liq?.text, "$24K");
+  const curve = coin("kai", { curve_liquidity: { usd: "2100.00" } });
+  assert.equal(statsOf(view({ row: curve })).liq?.text, "$2.1K");
+  assert.equal(statsOf(view({ row: curve, health: { liquidityUsd: 2_600 } })).liq?.text, "$2.6K");
+
   const plain = view({ row: coin("plain", { creator: creator() }), tape: { buys: 200, sells: 12 }, health: { devBps: 500 } });
   assert.deepEqual(plain.view.creator && { name: plain.view.creator.name, named: plain.view.creator.named, address: plain.view.creator.address },
     { name: "0x3f2a…9c1d", named: false, address: WALLET }, "no X and no callsign: the short wallet, copied whole");
@@ -184,7 +191,7 @@ test("trader stats: a lane wire frame reaches the card's stats", () => {
   assert.equal(stats.insiders?.text, "1%");
   assert.equal(stats.bundled?.text, "2%");
   assert.equal(stats.fees?.text, "$8.25");
-  assert.match(stats.liq?.say ?? "", /Curve liquidity/);
+  assert.match(stats.liq?.say ?? "", /Real money in the bonding curve/);
   assert.equal(stats.pros?.say, "2 top traders hold it");
   assert.equal(traderHealthOf(stat, "24h", NOW).netUsd, 310.1, "net is per window");
   assert.equal(traderHealthOf(stat, "1h", NOW + 3_600_000).netUsd, null, "a window past its count hides its net");

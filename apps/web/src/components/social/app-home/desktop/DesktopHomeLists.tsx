@@ -524,7 +524,7 @@ function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, 
   });
   const { wait, onBodyHeight } = useTrendingWait(tableRows, view === "list" && loading);
   if (tableRows.length > 0 || wait) {
-    return <DesktopTrending rankGroup={rankGroup} label={label} liquidity={false} motionVersion={motionVersion} other={other} rows={tableRows}
+    return <DesktopTrending rankGroup={rankGroup} label={label} liquidity motionVersion={motionVersion} other={other} rows={tableRows}
       sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={sortable} timeframe={window} wait={wait} onBodyHeight={onBodyHeight}
       onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
       onSort={(key) => { if (sortable.has(key)) ctx.home.setHeaderSort(headerPress(ctx.home.sort, ctx.home.headerSort, key as HeaderSortColumn)); }} />;
@@ -548,7 +548,7 @@ function useTrendingWait(rows: readonly DesktopTrendingRow[], loading: boolean) 
   const [lastShape, setLastShape] = useState<TrendingWait | null>(null);
   // Kept here, not in the table, so it outlives the table (grid view, empty results) in between.
   const [height, setHeight] = useState(0);
-  const shape = rows.length > 0 ? trendingShape(rows, false) : null;
+  const shape = rows.length > 0 ? trendingShape(rows, true) : null;
   if (shape && JSON.stringify(shape) !== JSON.stringify(lastShape)) setLastShape(shape);
   const wait = rows.length === 0 && loading && lastShape ? { ...lastShape, height } : undefined;
   return { wait, onBodyHeight: setHeight };
