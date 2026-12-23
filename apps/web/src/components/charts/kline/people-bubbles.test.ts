@@ -272,6 +272,23 @@ test("a sell pushed under its candle leaves an event pin on the plot's floor in 
   assert.ok(shown.every((bubble) => bubble.y + 22 <= 286), shown.map((bubble) => bubble.y).join());
 });
 
+test("crowded or covered, own trades keep a bubble and a growing +N stays off its neighbour", () => {
+  const own = (index: number, side: Partial<Person> = {}) => person(ME, index, { ...side, own: true } as Partial<Extract<Person, { address: string }>>);
+  const [row, rowAt] = placedAt([...[40, 89, 92, 108, 111, 114, 142].map((x, i) => [own(i, sell), x, 60, 66] as const), ...[138, 146].map((x, i) => [own(i), x, 60, 66] as const)]);
+  assert.equal(shownIn(layoutBubbles(row, rowAt, 320, 200, 44, PHONE)), 9);
+
+  const sellers = Array.from({ length: 9 }, (_, i) => [person(`0x${i.toString(16).padStart(64, "0")}`, 0, sell), 101, 66, 70] as const);
+  const [wide, wideAt] = placedAt([...[91, 97, 103, 109].map((x, i) => [own(i), x, 66, 70] as const), ...sellers, [person(A, 9), 127, 140, 148]]);
+  const grown = layoutBubbles(wide, wideAt, 600, 200, 20, { ...NARROW, topInset: 56 });
+  assert.equal(shownIn(grown), 14);
+  const boxes = grown.map((bubble) => box(bubble, 20));
+  assert.ok(boxes.every((one, i) => boxes.every((other, j) => i === j || !overlaps(one, other))));
+
+  const [covered, coveredAt] = placedAt([[own(0), 100, 86, 102]]);
+  const signals = [{ x: 100, y: 68, hit: 44 }, { x: 100, y: 120, hit: 44 }];
+  assert.equal(layoutBubbles(covered, coveredAt, 320, 200, 44, { ...PHONE, pins: signals, floorPins: [{ x: 130, y: 186, hit: 20 }] }).length, 1);
+});
+
 test("a covered wallet returns on resize and the dev control has its own row", () => {
   const people = [person(A, 0)];
   const options = { topInset: 32, pins: [{ x: 26, y: 58, hit: 44 }] };

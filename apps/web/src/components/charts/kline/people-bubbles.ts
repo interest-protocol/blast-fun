@@ -295,18 +295,24 @@ export function layoutBubbles(people: readonly Person[], place: (person: Person)
   const sells = lay("sell", { ...drawn, pins: [...drawn.pins ?? [], ...buys.flatMap((bubble) => bubblePins(bubble, size))] });
   const drawnPeople = new Set(sells.flatMap(peopleIn));
   const stranded = anchored.filter(({ person }) => person.side === "sell" && !drawnPeople.has(person));
-  return [...sells, ...withOverflow(buys, stranded, 2 * bubblePitch(size))];
+  return [...sells, ...withOverflow(buys, stranded, sells, size)];
 }
 
 const peopleIn = (bubble: Bubble) => bubble.kind === "more" ? bubble.people : [bubble.person];
 
-/** Buys with the sells they left no spot for: each joins the nearest buys' "+N" within `reach` px, so no trade goes missing. */
-function withOverflow(buys: readonly Bubble[], sells: readonly Placed[], reach: number): readonly Bubble[] {
-  const joining = new Map<Bubble, Person[]>();
-  for (const { person, point } of sells) {
+/** Buys with the sells they left no spot for: each joins the nearest buys' "+N" within two bubbles, so no trade goes missing. */
+function withOverflow(buys: readonly Bubble[], stranded: readonly Placed[], sells: readonly Bubble[], size: number): readonly Bubble[] {
+  const pitch = bubblePitch(size), joining = new Map<Bubble, Person[]>();
+  // A longer number makes a wider "+N": it may not reach the bubble on its right.
+  const hasRoom = (host: Bubble) => {
+    const grown = moreWidth(peopleIn(host).length + (joining.get(host)?.length ?? 0) + 1, size) - size;
+    return ![...buys, ...sells].some((other) => other.x > host.x && other.x - host.x < pitch + grown && Math.abs(other.y - host.y) < pitch);
+  };
+  for (const { person, point } of stranded) {
     const away = (bubble: Bubble) => Math.abs(bubble.x - point.x);
+    const near = buys.filter((bubble) => away(bubble) <= 2 * pitch), roomy = near.filter(hasRoom);
     // In a column, its "+N" comes last, and so does the bubble to turn into one.
-    const host = buys.reduce<Bubble | null>((best, bubble) => away(bubble) <= (best ? away(best) : reach) ? bubble : best, null);
+    const host = (roomy.length ? roomy : near).reduce<Bubble | null>((best, bubble) => !best || away(bubble) <= away(best) ? bubble : best, null);
     if (host) joining.set(host, [...joining.get(host) ?? [], person]);
   }
   return buys.map((bubble) => {
@@ -347,8 +353,9 @@ function placeColumns(columns: readonly (readonly Placed[])[], size: number, sta
     const previous = placed.at(-1);
     const least = previous ? rightEdge(previous.bubbles, size) + 2 * RING + SPACING + size / 2 : -Infinity;
     if (previous && least > people.at(-1)!.point.x) {
-      const joined = [...previous.people, ...people];
-      placed[placed.length - 1] = { people: joined, bubbles: stack(joined, previous.least), least: previous.least };
+      const joined = [...previous.people, ...people], bubbles = stack(joined, previous.least);
+      // Where the wider column has no spot, the one already drawn stays.
+      if (bubbles.length || !previous.bubbles.length) placed[placed.length - 1] = { people: joined, bubbles, least: previous.least };
     } else placed.push({ people, bubbles: stack(people, least), least });
   }
   return placed.flatMap((column) => column.bubbles);
@@ -385,7 +392,8 @@ function signalSpace(pins: readonly Pin[], x: number, size: number, count: numbe
  * whole stack has no room over or under the price, more of it folds into the "+N" until
  * it fits with its gap; the viewer’s own bubbles have priority when the column fits.
  */
-function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, faceSize = size, spans = [], pins = [], floorPins = [], halfBar = 0 }: DrawnPrice, side: Person["side"]): Bubble[] {
+function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, drawn: DrawnPrice, side: Person["side"]): Bubble[] {
+  const { topInset = 0, stackLimit = STACK_LIMIT, faceSize = size, spans = [], pins = [], floorPins = [], halfBar = 0 } = drawn;
   const ranked = [...placed].sort((a, b) => priority(b.person) - priority(a.person) || b.person.labels.length - a.person.labels.length || b.person.lastMs - a.person.lastMs);
   const own = ranked.filter((entry) => entry.person.own).length;
   const roomFor = (limit: number) => Math.max(own, ranked.length > limit ? limit - 1 : limit);
@@ -425,7 +433,8 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
   // A full-height candle can leave no margin. Keep the fallback clear of the signal.
   const start = space.firstFree(top, bottom, stack);
   // Sample the column again after zooming rather than create a hidden tap target.
-  if (start === null) return [];
+  // A trade matters more than the floor's own row, though.
+  if (start === null) return floorPins.length ? stackColumn(placed, height, size, least, { ...drawn, floorPins: [] }, side) : [];
   let at = (slot: number) => clamp(start + stack - slot * step, top, bottom);
   const fitsAbove = above - stack >= top, fitsBelow = below + stack <= bottom;
   // A buy sits under its candle and a sell over it; the other side only when the plot leaves no room.
