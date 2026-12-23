@@ -2635,6 +2635,8 @@ A run of trades on one coin: buys against sells, and the tap that lists the rest
 | `trade-run-desktop` | A run of 14 trades (desktop) | desktop |
 | `trade-run-phone` | A run of 14 trades (phone) | phone |
 | `trade-run-one` | One more trade | phone |
+| `trade-run-waiting` | A run the next page may lengthen | phone |
+| `trade-run-floor` | A run that goes on past the next page | phone |
 
 ### SearchPanel
 

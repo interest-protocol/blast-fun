@@ -90,7 +90,7 @@ export const TICKER_MOVERS_FRESH_MS = 60_000;
 
 /**
  * What the ticker shows while no trade has landed: the board's coins ranked by the move the rows
- * already show, biggest rise first, then the smallest fall, then coins that have not moved in the
+ * already show, biggest rise first, then the smallest fall, then coins nobody traded in the
  * window (in the board's own order). The slot carries the market instead of reporting that nothing
  * happened, and the label names the window, so a figure never claims to be "now".
  *
@@ -99,8 +99,9 @@ export const TICKER_MOVERS_FRESH_MS = 60_000;
 export function tickerMovers(views: readonly HomeCoinView[], limit = TICKER_MOVERS): readonly PhoneTickerMover[] {
   const seen = new Set<string>();
   const once = views.filter((view) => !seen.has(view.key) && seen.add(view.key));
-  const moved = once.filter((view) => view.change !== null).sort((a, b) => b.change!.bps - a.change!.bps);
-  const still = once.filter((view) => view.change === null);
+  const ranked = (view: HomeCoinView) => view.change !== null && !view.change.untraded;
+  const moved = once.filter(ranked).sort((a, b) => b.change!.bps - a.change!.bps);
+  const still = once.filter((view) => !ranked(view));
   return [...moved, ...still].slice(0, limit).map((view) => ({
     key: view.key,
     symbol: view.symbol,

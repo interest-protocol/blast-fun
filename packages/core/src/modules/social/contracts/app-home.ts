@@ -200,8 +200,8 @@ export type AppHomePastLine = HomeWire<z.infer<typeof homePastLineSchema>>;
 export type AppHomeCoin = HomeWire<z.infer<typeof appHomeCoinSchema>>;
 
 /**
- * No trade in the last 24 hours: the coin's USD change is then only its quote's USD drift, so no change is
- * shown. Every curve trade is in `last_trade_ms`; a DEX pool's swaps are not, so a DEX coin is quiet only
+ * No trade in the last 24 hours: the coin's USD change is then only its quote's USD drift, so it is shown but
+ * ranks nothing. Every curve trade is in `last_trade_ms`; a DEX pool's swaps are not, so a DEX coin is quiet only
  * when a 24h read of its trades counted none, or when the minute of its last trade (`past_line`) is over a day old
  * and the read counted no swap in another pool, which tells it in any window. Unknown is never quiet.
  */
@@ -217,10 +217,4 @@ export function quietForDay(coin: Pick<AppHomeCoin, "last_trade_ms" | "venue" | 
   return coin.activity.window === "24h" && coin.dex_swaps?.count === 0;
 }
 
-/** The coin without the 24h change when {@link quietForDay}. */
-export function withoutQuietChange<T extends Pick<AppHomeCoin, "last_trade_ms" | "venue" | "activity" | "dex_swaps" | "past_line" | "change_24h_bps" | "change_24h_from_ms">>(coin: T, clockMs: number): T {
-  if (coin.change_24h_bps === null || !quietForDay(coin, clockMs)) return coin;
-  const { change_24h_from_ms, ...rest } = coin;
-  return { ...(change_24h_from_ms === undefined ? coin : rest), change_24h_bps: null } as T;
-}
 export type AppHome = HomeWire<z.infer<typeof appHomeSchema>>;
