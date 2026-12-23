@@ -1,7 +1,5 @@
 {
   "apps/web/src/app/(mission-control)/card/[id]/page.tsx": 2,
-  "apps/web/src/components/blast-ui/AccountBalance.tsx": 0,
-  "apps/web/src/components/blast-ui/AccountMenu.tsx": 5,
   "apps/web/src/components/blast-ui/AppShell.tsx": 8,
   "apps/web/src/components/blast-ui/RouteLoading.tsx": 1,
   "apps/web/src/components/blast-ui/ServiceStatus.tsx": 0,
@@ -42,7 +40,6 @@
   "apps/web/src/components/social/create/AllowlistCard.tsx": 0,
   "apps/web/src/components/social/create/AllowlistReview.tsx": 0,
   "apps/web/src/components/social/create/CreateForm.tsx": 0,
-  "apps/web/src/components/social/create/CreatePreview.tsx": 0,
   "apps/web/src/components/social/create/CreatePublishProgress.tsx": 0,
   "apps/web/src/components/social/create/CreateReview.tsx": 0,
   "apps/web/src/components/social/create/CreateView.tsx": 0,
@@ -50,7 +47,6 @@
   "apps/web/src/components/social/create/QuotePicker.tsx": 1,
   "apps/web/src/components/social/creator-earnings/CreatorEarnings.tsx": 1,
   "apps/web/src/components/social/FeedList.tsx": 0,
-  "apps/web/src/components/social/happening/TrendingCoinStrip.tsx": 0,
   "apps/web/src/components/social/notifications/NotificationsView.tsx": 0,
   "apps/web/src/components/social/onboarding/CallsignField.tsx": 0,
   "apps/web/src/components/social/portfolio/holding-search.tsx": 0,

@@ -72,7 +72,7 @@ test("a raising presale wears the coin header: one matching name, its stage, Dev
   assert.ok(header.compareDocumentPosition(document.querySelector(".sale-raise")!) & 4, "the head comes before the main card");
   assert.ok(header.querySelector('button[aria-label="Share"][aria-haspopup="menu"]'));
   assert.equal(header.querySelectorAll('button[aria-label="Follow $SAT"]').length, 1);
-  assert.equal(document.querySelectorAll("[data-feel-follow]").length, 0, "the icon is the only follow control");
+  assert.equal(document.querySelectorAll("[data-follow-button]").length, 0, "the icon is the only follow control");
   assert.ok(header.querySelector('a[href="/@lucaromano"]'));
   assert.equal(document.querySelector("[data-sale-page]")?.getAttribute("data-shell-aside"), "wide", "the page asks the shell for the boards' 380px column");
 });

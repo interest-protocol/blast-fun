@@ -1,20 +1,17 @@
 /*
  * Where a menu on base-ui's `Menu` sits (OA-28 M2b). base-ui's positioner
  * places it beside its trigger through the CSSOM (`position: fixed`, `top`,
- * `left`); the popup inside it is the menu's box (`AppShell.module.css`'s
- * `.menu`).
+ * `left`); the popup inside it is the menu's box (the caller's class).
  */
 /* Above sheets (80), so a menu opens inside one; below toasts (90). */
 .positioner { z-index: 85; }
 .backdrop { display: none; }
-.submenuPositioner { z-index: 86; }
 
 /*
  * The menu grows from its trigger: base-ui's `--transform-origin`, the trigger's
  * spot on the edge that faces it, whichever side the menu landed on. Without it,
  * `--menu-ox` (the trigger's spot along the menu's edge, set per menu) on the
- * facing edge; beside the collapsed rail the Create menu grows from 24px down
- * its left edge.
+ * facing edge; beside the rail More grows from 24px down its left edge.
  */
 .popup { transform-origin: var(--transform-origin, var(--menu-ox, 0px) 0%); }
 .popup[data-side="top"] { transform-origin: var(--transform-origin, var(--menu-ox, 0px) 100%); }
@@ -33,19 +30,6 @@
    fractional widths included, in syntax older Safari still reads. */
 @media (pointer: coarse) and (min-width: 760.02px) {
   :global([data-blast-ui]) .kit :global(.mm-i) { block-size: auto; min-block-size: 2.75rem; }
-}
-
-.submenuTrigger > svg { width: 1.125rem; height: 1.125rem; color: var(--muted); flex: none; transform: scaleX(-1); }
-@media (max-width: 760px) {
-  .submenuTrigger > svg { transform: rotate(-90deg); }
-}
-.submenuPopup {
-  transition: opacity var(--t1) var(--ease-std), transform var(--t1) var(--ease-std);
-}
-.submenuPopup:is([data-starting-style], [data-ending-style]) { opacity: 0; transform: scale(.97); }
-.submenuPopup[data-instant] { transition: none; }
-@media (prefers-reduced-motion: reduce) {
-  .submenuPopup:is([data-starting-style], [data-ending-style]) { transform: none; }
 }
 
 /*

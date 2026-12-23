@@ -1,6 +1,6 @@
-import { SOUND_FILES, SOUND_MARKER_S, type SoundClip, type SoundFile } from "./sound-clips.ts";
+import { SOUND_CLIPS, SOUND_FILE, SOUND_MARKER_S, type SoundClip } from "./sound-clips.ts";
 
-/** Plays clips out of the two sound files. Nothing is downloaded and no audio context exists before `wake`. */
+/** Plays clips out of the sound file. Nothing is downloaded and no audio context exists before `wake`. */
 
 export type PlayOptions = Readonly<{
   /** When to start, on the player's own clock; now when absent. */
@@ -24,8 +24,6 @@ type Bank = Readonly<{ buffer: AudioBuffer; skew: number }>;
 const outputGain = (volume: number) => (volume / 70) ** 2 * 1.25;
 const CUT_S = 0.02;
 
-const fileOf = (clip: SoundClip): SoundFile => (clip in SOUND_FILES.trades.clips ? "trades" : "taps");
-
 /** How late the file's click came out of the decoder: 0 in Chrome, about 25 ms in Safari. */
 export function decoderSkew(samples: Float32Array, sampleRate: number): number {
   const lead = samples.subarray(0, Math.floor(2 * SOUND_MARKER_S * sampleRate));
@@ -37,13 +35,13 @@ export function decoderSkew(samples: Float32Array, sampleRate: number): number {
 
 export class SoundPlayer {
   readonly #deps: SoundPlayerDependencies;
-  readonly #banks = new Map<SoundFile, Bank>();
-  readonly #loading = new Map<SoundFile, Promise<void>>();
-  readonly #playing = new Map<Playing, SoundFile>();
+  #bank: Bank | null = null;
+  #loading: Promise<void> | null = null;
+  readonly #playing = new Set<Playing>();
   #context: AudioContext | null = null;
   #output: GainNode | null = null;
   #volume = 70;
-  readonly #failed = new Set<SoundFile>();
+  #failed = false;
   #disposed = false;
 
   constructor(deps: SoundPlayerDependencies) {
@@ -55,13 +53,13 @@ export class SoundPlayer {
     return this.#context?.state === "running";
   }
 
-  get loaded(): readonly SoundFile[] {
-    return [...this.#banks.keys()];
+  get loaded(): boolean {
+    return this.#bank !== null;
   }
 
-  /** The files that did not load. The next press tries them again. */
-  get failed(): readonly SoundFile[] {
-    return [...this.#failed];
+  /** The file did not load. The next press tries it again. */
+  get failed(): boolean {
+    return this.#failed;
   }
 
   get now(): number {
@@ -73,21 +71,20 @@ export class SoundPlayer {
     if (this.#output) this.#output.gain.value = outputGain(volume);
   }
 
-  /** Called inside a press: opens or resumes the audio context, and starts the downloads that are missing. */
-  wake(files: readonly SoundFile[]): Promise<void> {
+  /** Called inside a press: opens or resumes the audio context, and starts the download if it is missing. */
+  wake(): Promise<void> {
     const context = this.#open();
     if (!context) return Promise.resolve();
     // Read before any await: Safari only honours a resume made inside the press.
     const resumed = context.state === "running" ? undefined : context.resume().catch(() => undefined);
-    return Promise.all([resumed, ...files.map((file) => this.#load(context, file))]).then(() => undefined);
+    return Promise.all([resumed, this.#load(context)]).then(() => undefined);
   }
 
   play(clip: SoundClip, { at = 0, gain = 1 }: PlayOptions = {}): Playing | null {
-    const file = fileOf(clip);
-    const bank = this.#banks.get(file);
+    const bank = this.#bank;
     const context = this.#context;
     if (!bank || !context || !this.#output || context.state !== "running") return null;
-    const [start, length] = (SOUND_FILES[file].clips as Record<string, readonly [number, number]>)[clip]!;
+    const [start, length] = SOUND_CLIPS[clip];
     const source = context.createBufferSource();
     const level = context.createGain();
     source.buffer = bank.buffer;
@@ -107,14 +104,14 @@ export class SoundPlayer {
       this.#playing.delete(playing);
       level.disconnect();
     };
-    this.#playing.set(playing, file);
+    this.#playing.add(playing);
     source.start(at, Math.max(0, start + bank.skew), length);
     return playing;
   }
 
-  /** Cuts what plays, or only what comes out of `file`. */
-  stop(file?: SoundFile): void {
-    for (const [playing, from] of [...this.#playing]) if (!file || from === file) playing.stop();
+  /** Cuts what plays. */
+  stop(): void {
+    for (const playing of [...this.#playing]) playing.stop();
   }
 
   /** Lets the speaker go while nothing may sound. The next `wake` takes it back. */
@@ -128,7 +125,7 @@ export class SoundPlayer {
     const context = this.#context;
     this.#context = null;
     this.#output = null;
-    this.#banks.clear();
+    this.#bank = null;
     void context?.close().catch(() => undefined);
   }
 
@@ -157,23 +154,22 @@ export class SoundPlayer {
     return context;
   }
 
-  #load(context: AudioContext, file: SoundFile): Promise<void> {
-    if (this.#banks.has(file)) return Promise.resolve();
-    const loading = this.#loading.get(file) ?? this.#deps.load(SOUND_FILES[file].url)
+  #load(context: AudioContext): Promise<void> {
+    if (this.#bank) return Promise.resolve();
+    this.#loading ??= this.#deps.load(SOUND_FILE)
       .then((bytes) => context.decodeAudioData(bytes))
       .then((buffer) => {
         if (this.#disposed) return;
-        this.#failed.delete(file);
-        this.#banks.set(file, { buffer, skew: decoderSkew(buffer.getChannelData(0), buffer.sampleRate) });
+        this.#failed = false;
+        this.#bank = { buffer, skew: decoderSkew(buffer.getChannelData(0), buffer.sampleRate) };
       }, () => {
-        this.#failed.add(file);
+        this.#failed = true;
       })
       .finally(() => {
-        this.#loading.delete(file);
+        this.#loading = null;
         this.#deps.onState?.();
       });
-    this.#loading.set(file, loading);
-    return loading;
+    return this.#loading;
   }
 }
 

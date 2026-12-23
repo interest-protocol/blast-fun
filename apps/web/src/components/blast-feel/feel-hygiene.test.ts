@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readdir, readFile, stat } from "node:fs/promises";
 import test from "node:test";
 
+import { SOUND_FILE } from "./sound-clips.ts";
+
 /**
  * R3-12-AC-10: the Feel layer writes nothing onto `window` and wraps no global
  * function, and sound costs nothing until a reader turns it on. Checked over the
@@ -34,8 +36,7 @@ test("a page that plays nothing loads none of the player", async () => {
   }
 });
 
-test("the shipped sound files stay small", async () => {
-  const size = async (name: string) => (await stat(new URL(`../../../public/audio/${name}`, HERE))).size;
-  assert.ok(await size("blast-kaching.mp3") < 80_000);
-  assert.ok(await size("blast-drawer.mp3") < 15_000);
+test("the shipped sound file stays small", async () => {
+  const { size } = await stat(new URL(`../../../public${SOUND_FILE}`, HERE));
+  assert.ok(size < 80_000);
 });

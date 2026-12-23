@@ -74,7 +74,6 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, ro
     <ActionButton onFocus={warm} onPointerEnter={warm} focusableDisabled aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
       aria-describedby={description}
       data-cursor={signs && wait === null && !busy && !disabled ? "buy" : undefined}
-      data-quick-buy=""
       data-wallet-pending={wait !== null || undefined}
       data-unavailable={wait !== null || disabled || undefined}
       aria-label={label}
@@ -165,6 +164,6 @@ function PostBolt() {
  * Trending table row (`tr-qbo`).
  */
 export function QuickBuyDock({ place, children }: Readonly<{ place: "row" | "card" | "table"; children: ReactNode }>) {
-  if (place === "table") return <span className="k-qbo tr-qbo" data-trade-buttons="">{children}</span>;
-  return <div className={place === "row" ? "k-qbo row lr-qbo" : "k-qbo row ct-qbo"} data-trade-buttons="">{children}</div>;
+  if (place === "table") return <span className="k-qbo tr-qbo">{children}</span>;
+  return <div className={place === "row" ? "k-qbo row lr-qbo" : "k-qbo row ct-qbo"}>{children}</div>;
 }

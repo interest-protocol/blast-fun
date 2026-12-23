@@ -1,8 +1,8 @@
 # Blast web audio
 
 The Sound button sits above the service dot at the bottom of the desktop rail; on desktop Home, M opens it too. The
-phone Profile menu and Feel in touch Settings open the same menu: background music, **Trades and alerts**, **Taps and
-pages**, and one volume for all three.
+phone Profile menu and Feel in touch Settings open the same menu: background music, **Trades and alerts**, and one
+volume for both.
 
 ## What sounds
 
@@ -17,9 +17,8 @@ sell is the same one reversed. Everything else is a piece of it, so nothing here
 | Your own buy or sell fails | The drawer shuts and no bell rings, once per transaction |
 | An alert arrives | The two bells alone, soft |
 | The open coin graduates | The ka-ching from $1,000 |
-| Presses, pages, panels, switches | The key and the drawer, very soft, only with Taps and pages on |
 
-Trades under $1 are silent. Trades that arrive together make one sound, the biggest one's: a sound that has not
+Presses, pages, tabs and panels make no sound. Trades under $1 are silent. Trades that arrive together make one sound, the biggest one's: a sound that has not
 started gives way to a bigger trade, and after that only a bigger size (small, $100, $1,000) cuts in for a second. A
 transaction sounds once, however many trades it makes.
 The coin's own page decides what is heard: a coin that trades in many pools sounds for all of them while in view.
@@ -33,10 +32,10 @@ and alerts on. A browser without Web Locks plays only in view. A locked phone st
 ## Rules
 
 - Off until the reader turns it on. `blast.sound` is Trades and alerts, which the account keeps; `blast.soundLevels`
-  holds the volume and Taps and pages on this device.
+  holds the volume on this device.
 - A page that plays nothing downloads no sound file. The player is its own chunk, loaded once the page is idle and only
-  while a switch is on, or when the Sound menu opens. The sound files come after that, on the first press: `blast-kaching.mp3` (69 KB), and
-  `blast-drawer.mp3` (12 KB) only with its own switch on.
+  while Trades and alerts is on, or when the Sound menu opens. The sound file, `blast-kaching.mp3` (69 KB), comes
+  after that, on the first press.
 - A browser plays nothing before the first press on a page. Until then the Sound button shows a dot and says
   "Sound starts with your next click".
 - A press on a Sound control answers with the sound it changed. The first time, that waits for its file, up to 1.5 s.
@@ -51,7 +50,7 @@ Play cues through `useFeelSound().play`. A trade needs no call of its own: its t
 
 Every clip was made for Blast in code (synthesis, no samples). The masters, the scripts and the listening board are in
 the workspace at `outputs/audio/2026-12-23-blast-sound-sets/`; `src/kaching.py` makes every
-sound, and `src/web_files.py` writes both MP3 files and the table in `sound-clips.ts`. The ka-ching and its
+sound, and `src/web_files.py` writes the MP3 file and the table in `sound-clips.ts`. The ka-ching and its
 reverse are the two Jose picked on 2026-12-23: the script stops when it would make anything else.
 
 *Cozy Vinyl Groove* starts off in an independent tab. Opening Sound does not fetch it. Turning music on loads the

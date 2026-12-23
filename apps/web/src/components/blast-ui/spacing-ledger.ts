@@ -42,20 +42,4 @@ export const SPACING_LEDGER: readonly LedgerEntry[] = [
     value: "0 16px 12px 68px",
     reason: "The portfolio sell presets start under the coin name: the row's 8px padding, the coin link's 8px padding, its 40px tile and the 12px gap (68).",
   },
-  {
-    file: "src/components/blast-ui/AppShell.module.css",
-    media: "phone",
-    selector: ".topbar .mark",
-    property: "width",
-    value: "2.0625rem",
-    reason: "The wordmark keeps its artwork's aspect at 22px high.",
-  },
-  {
-    file: "src/components/blast-ui/AppShell.module.css",
-    media: "",
-    selector: ".mark",
-    property: "width",
-    value: "2.125rem",
-    reason: "The helmet artwork keeps its 3:2 aspect at 23px high (34 x 23).",
-  },
 ];

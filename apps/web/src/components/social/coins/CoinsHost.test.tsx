@@ -14,7 +14,6 @@ const { ShellActionsProvider, useShellActions } = await import("#web/components/
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge.tsx");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
-const { TrendingCoinStripView } = await import("../happening/TrendingCoinStrip.tsx");
 const { fixtureDetail } = await import("../../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts");
 const { saveSignInDraft } = await import("../sign-in-draft.ts");
 const { CoinsHost, DEPOSIT_POLL_MS } = await import("./CoinsHost.tsx");
@@ -25,7 +24,6 @@ const { SWAP_SUCCESS_MS } = await import("./SwapForm.tsx");
 
 const detail = fixtureDetail("kstl");
 const sale = detail.presale;
-const trending = { coin_type: sale.sale_token, presale_id: sale.presale_id, name: sale.name, symbol: sale.symbol, icon_url: sale.icon_url, price_usd: sale.price_usd ?? "0.0021", change_24h_bps: 1200, buyers_24h: 50, holders: 100 };
 
 const WAL = { coin_type: "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL", symbol: "WAL", name: "Walrus", decimals: 9, icon_url: null, usd_price: null, presale_id: null };
 
@@ -33,7 +31,7 @@ const graduated = { side: "buy" as const, coin: { coin_type: "0x123::graduated::
 
 function EntryPoints({ inline = false, resume }: Readonly<{ resume?: () => void; inline?: boolean | "graduated" }>) {
   const run = useShellActions();
-  return <><ButtonBase onClick={() => run("openFund")}>Header Fund</ButtonBase><ButtonBase onClick={() => run("openTrade")}>Header Swap</ButtonBase><ButtonBase onClick={() => run("openCoin", WAL.coin_type)}>Search WAL</ButtonBase><TrendingCoinStripView coins={[trending]} onOpen={(key) => run("openCoin", key)} /><CoinsOverlay />{inline ? <section data-inline-trade=""><CoinsHost active={!resume} {...(inline === "graduated" ? { inlineTrade: graduated } : { inlineSale: sale })} /></section> : null}</>;
+  return <><ButtonBase onClick={() => run("openFund")}>Header Fund</ButtonBase><ButtonBase onClick={() => run("openTrade")}>Header Swap</ButtonBase><ButtonBase onClick={() => run("openCoin", WAL.coin_type)}>Search WAL</ButtonBase><ButtonBase onClick={() => run("openCoin", sale.presale_id)}>{sale.symbol}</ButtonBase><CoinsOverlay />{inline ? <section data-inline-trade=""><CoinsHost active={!resume} {...(inline === "graduated" ? { inlineTrade: graduated } : { inlineSale: sale })} /></section> : null}</>;
 }
 
 function walletResponse(walletCardCoins: typeof FIXTURE_COINS | undefined, getInputAtoms: () => bigint | undefined) {
@@ -103,7 +101,7 @@ async function mount(t: TestContext, {
   return { motion, click, render, recover: () => { failCoin = false; }, walletReads: () => walletReads, client, setInputAtoms: (atoms: bigint) => { inputAtoms = atoms; } };
 }
 
-test("an unheld trending coin opens its trade without a balance", async (t) => {
+test("an unheld coin opens its trade without a balance", async (t) => {
   const { click } = await mount(t);
   await click(sale.symbol);
   assert.equal(document.querySelector("h2")?.textContent, sale.name);

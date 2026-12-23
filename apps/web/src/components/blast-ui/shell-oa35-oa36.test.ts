@@ -78,7 +78,6 @@ test("tools share the title typography in every palette and leave their width to
 
 test("the desktop track reserves the 64px rail and 12px inset beside the page", () => {
   has(find(base, "[data-blast-ui]"), "--rail: 64px; --aside: 300px; --gap: 24px; --page-gutter: 40px; --page-max: calc(1080px + 2 * var(--page-gutter));");
-  has(find(shell, ".shell[data-home]"), "--aside: 220px;");
   // Proportional scale: the column keeps the board's width at every desktop size, so no wide-screen override is left.
   assert.ok(!base.some((rule) => rule.media === "(min-width: 1680px)" && /--aside/.test(rule.body)));
   // Every coin owns its ticket within the same full-width terminal, including graduated sales.
@@ -90,9 +89,9 @@ test("the desktop track reserves the 64px rail and 12px inset beside the page", 
   assert.doesNotMatch(read("./blast-ui.css"), oldColumns);
   assert.doesNotMatch(read("./AppShell.module.css"), oldColumns);
   // The column itself and its content take the token.
-  has(find(shell, ".asideFull"), "width: var(--aside);");
+  has(find(shell, ".asideCards"), "width: var(--aside);");
   // The shell spaces the column's cards 16px apart (the Portfolio and Profile boards); pages pass their cards without a wrapper.
-  has(find(shell, ".asideFull"), "gap: 16px;");
+  has(find(shell, ".asideCards"), "gap: 16px;");
   // Settings has no right column of its own any more (the header's wallet opens the drawer).
   assert.doesNotMatch(read("./AppShell.module.css"), /data-shell-aside="settings"/);
 });
@@ -109,7 +108,7 @@ test("a page is a centred reading page unless it is a board, and the rail stays 
   has(find(shell, ".shell"), "grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, calc(var(--page-max) - var(--page-gutter) - var(--aside))) var(--aside) minmax(var(--page-gutter), 1fr);");
   has(find(shell, ".main"), "padding: 0 var(--gap) 64px var(--page-gutter);");
   has(find(shell, ".view"), "min-width: 0; margin: 0;");
-  has(find(shell, ".shell[data-no-aside], :global([data-aside=\"collapsed\"]) .shell[data-no-aside]"), "grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr);");
+  has(find(shell, ".shell[data-no-aside]"), "grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr);");
   has(find(shell, ".shell[data-no-aside] .main"), "padding-right: var(--page-gutter);");
   // Below 1220 the column goes and the page takes its place.
   has(find(shell, ".aside", "(max-width: 1219px)"), "display: none;");
@@ -126,12 +125,4 @@ test("the flush rail sits on the page's background, scrolls with no visible scro
   has(find(shell, ".rail", "(pointer: coarse)"), "--rail-row: 48px;");
   assert.doesNotMatch(read("./AppShell.module.css"), /railFooter|railLaunch|rail\[data-open\]/);
   for (const gone of [".bal", ".cashRows", ".cashAdd", ".cashActs", ".fold", ".eye", ".railSpacer", ".railToggle"]) assert.ok(!shell.some((rule) => rule.selector.split(/[ ,:]/).includes(gone)), gone);
-});
-
-test("the account menu ends in an 18px faint chevron", () => {
-  assert.equal(find(shell, ".mitem.acctMe > svg:last-child"), "width: 18px; height: 18px; color: var(--faint); flex: none;");
-});
-
-test("Mobile board (#594): a visitor's top bar stays one row at 320px: Sign in sits flush after the bell", () => {
-  has(find(shell, ".shell .topbar .topbarSignin", "(max-width: 360px)"), "margin-left: 0;");
 });

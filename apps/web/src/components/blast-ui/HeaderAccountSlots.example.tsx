@@ -10,6 +10,13 @@ const examples: KitExample[] = [
   { id: "profile-account-pending", title: "Verifying wallet", frame: "both", render: () => <HeaderWalletFeedback error={false} /> },
   { id: "profile-account-error", title: "Account unavailable", frame: "both", render: () => <HeaderWalletFeedback error /> },
   {
+    id: "phone-header-served-balance",
+    title: "Balance that came with the page, account still loading",
+    frame: "phone",
+    height: 60,
+    render: () => <PhoneHeader accountState="loading" homeHref="#home" wallet={{ value: "$252.50", today: { dir: "up", text: "+2%" } }} />,
+  },
+  {
     id: "desktop-header-switching",
     title: "Switching wallets, balance pending",
     frame: "desktop",

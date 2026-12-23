@@ -6,7 +6,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { VIEWER } from "./board.ts";
-import { ALTERNATE_ADDRESS, HEADER_AVATAR } from "./header-account.ts";
+import { ALTERNATE_ADDRESS, ALTERNATE_DID, ALTERNATE_TOKEN, HEADER_AVATAR } from "./header-account.ts";
 import { json, sessionOf, unauthorized, type Route } from "./route.ts";
 
 const SESSION_COOKIE = "__Host-blast_wallet";
@@ -41,7 +41,12 @@ export function socialRoutes(): Route[] {
     },
     { method: "GET", path: "/api/social/me/presales", handle: (r) => sessionOf(r)
       ? json({ positions: [], created: [], watchlist: [], coins: [], vestings: [] }) : unauthorized() },
-    { method: "GET", path: "/api/social/me", handle: (r) => sessionOf(r) ? json({ account: viewerAccount() }) : unauthorized() },
+    { method: "GET", path: "/api/social/me", handle(r) {
+      const session = sessionOf(r);
+      if (!session) return unauthorized();
+      // The backend proves whose Privy token the page's server sent; the browser's reader drops the field.
+      return json({ account: viewerAccount(), ...(session === ALTERNATE_TOKEN ? { privy: { did: ALTERNATE_DID, expiresAtMs: Date.now() + 3_600_000 } } : {}) });
+    } },
     {
       method: "POST", path: "/api/social/sign-in/challenge", async handle(r) {
         const { address } = await r.request.json() as { address: string };

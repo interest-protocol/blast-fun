@@ -15,7 +15,6 @@ import { fundingCap } from "./catalog-model";
 import { CheckIcon, PencilIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
-import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
@@ -56,7 +55,6 @@ import { NO_VALUE, NOT_OPEN_YET, ago, atomsGrouped, atomsValue, bpsShare, dollar
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
 import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 import { ShareIcon } from "#web/components/blast-ui/blocks/profile/identity-actions.tsx";
@@ -123,13 +121,6 @@ export const SHOW_FOLLOWING_EVENT = "blast:presale-show-following";
 
 /** The commit hook: the commit dialog (§4/§11) registers it once the presale contract is live. */
 export type SaleCommit = Readonly<{ open: (presaleId: string) => void }>;
-
-export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
-  if (listed) return <PageBack header />;
-  return <div className={cx("backbar")} data-page-head="">
-    <PageBack parent={{ href: HOME_PATH, label: "Home" }} />
-  </div>;
-}
 
 /** The trust pills read the operator's flags. The verified mark sits beside the sale name. */
 export function TrustBadges({ sale }: Readonly<{ sale: Pick<SocialPresaleDetail["presale"], "verified_team" | "audited"> }>) {
@@ -1343,7 +1334,6 @@ function TradingSale(props: TradingProps) {
   const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id);
   return <div className={coinStyles.page} data-coin-page="" data-graduated-presale="" data-timed-page="coin" data-sale-content="">
     <PageBack header />
-    <CoinPageWallet />
     <CoinPositionProvider>
     <div className={coinStyles.layout} data-graduated="" data-no-trade={!supported || undefined}>
       <div className={coinStyles.market}>
@@ -1526,9 +1516,9 @@ export function SaleView({
       const focused = event.target.getBoundingClientRect();
       if (boundary.height > 0 && focused.bottom > boundary.top && focused.top < boundary.bottom) event.target.scrollIntoView({ block: "center", behavior: "instant" });
     }}>
-      {/* The way back and the recent coins share the row above both columns; the buy box starts beside the name. */}
+      <PageBack header />
+      {/* The recent coins stand above both columns; the buy box starts beside the name. */}
       <div className={cx("sale-top")}>
-        <SaleBackBar listed={false} />
         <RecentCoins raising coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} />
       </div>
       <div className={cx("sale-main")}>

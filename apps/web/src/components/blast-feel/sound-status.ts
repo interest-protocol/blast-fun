@@ -1,16 +1,15 @@
 import { createStore } from "zustand/vanilla";
-import type { SoundFile } from "./sound-clips.ts";
 
 export type SoundStatus = Readonly<{
   /** `waiting`: sound is on, and the browser holds it back until the reader presses something on the page. */
   state: "off" | "waiting" | "ready";
-  /** The files that can play. */
-  loaded: readonly SoundFile[];
-  /** The switches whose file did not load. */
-  failed: readonly SoundFile[];
+  /** The sound file can play. */
+  loaded: boolean;
+  /** It did not load. The next press tries it again. */
+  failed: boolean;
 }>;
 
-export const SOUND_OFF: SoundStatus = { state: "off", loaded: [], failed: [] };
+export const SOUND_OFF: SoundStatus = { state: "off", loaded: false, failed: false };
 
 /** What the Sound button and menu say. The player writes it. */
 export const soundStatus = createStore<SoundStatus>()(() => SOUND_OFF);

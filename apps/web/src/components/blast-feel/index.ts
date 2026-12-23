@@ -17,7 +17,6 @@ export {
   type HoldTimers,
 } from "./feel-hold-gesture.ts";
 export { feelBarFor, flashBar } from "./feel-ball.ts";
-export { useFeelOpenClose } from "./use-feel-open-close.ts";
 export {
   FEEL_HOLD_AMOUNTS_USD,
   FEEL_HOLD_ARM_MS,
@@ -37,5 +36,5 @@ export {
   startSoundSave,
   useSoundEnabled,
 } from "./feel-sound-pref.ts";
-export { FEEL_FRESH_GESTURE_MS, FEEL_MONEY_EVENT_MS, FEEL_TAP_MIN_GAP_MS, type FeelPlayOptions } from "./feel-gate.ts";
+export { FEEL_MONEY_EVENT_MS, type FeelPlayOptions } from "./feel-gate.ts";
 export type { FeelSignal } from "./feel-cues.ts";
