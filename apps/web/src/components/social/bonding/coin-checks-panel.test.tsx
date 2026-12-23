@@ -177,6 +177,8 @@ const chip = (verdict: CheckVerdictView, read: LinksRead) => new JSDOM(renderToS
   <CheckVerdict verdict={verdict} linked={{ read, units: LINKED_UNITS, open: false, onOpenChange: () => undefined }} />,
 )).window.document.querySelector("button[data-check-verdict]");
 
+const DEV_NOTE = "The wallet that owns this coin\u2019s creator fees now";
+
 test("the chip says Risk over one level, and speaks each check as a short fact", () => {
   const stats: CheckStats = {
     top10: { text: "24%", value: 2_400, say: "" }, largest: largest(1_800), dev: { text: "Holds 34.8% · sold", value: 3_480, say: "" },
@@ -184,7 +186,7 @@ test("the chip says Risk over one level, and speaks each check as a short fact",
   };
   const checks = riskFacts(coinChecks(stats));
   assert.deepEqual(checks, [
-    { label: "Top 10", value: "24%", state: "ok", note: SUPPLY_NOTE }, { label: "Largest holder", value: "18%", state: "risk" }, { label: "Dev", value: "Holds 34.8% · sold", state: "risk" },
+    { label: "Top 10", value: "24%", state: "ok", note: SUPPLY_NOTE }, { label: "Largest holder", value: "18%", state: "risk" }, { label: "Dev", value: "Holds 34.8% · sold", state: "risk", note: DEV_NOTE },
   ], "checks with no figure are left out, and so is Liq, which has no band");
   assert.deepEqual(riskFacts(coinChecks({ snipers: { text: "0%", value: 0, say: "Snipers hold 0%" } })), [{ label: "Snipers", value: "0%", state: "ok" }], "a measured zero is an answer, so it is listed");
   const button = chip({ state: "risk", checks }, LINKED_READS.none);
@@ -227,7 +229,7 @@ test("the Bundle row stays with a neutral answer while wallets are read only in 
 // the read's flag the row reads exactly as before.
 test("Top 10's label states that service wallets are left out only when the read says so", () => {
   const ruled = panel({ ...CLEAN, top10Bps: 2_200, top10ExcludesServices: true });
-  assert.equal(row(ruled, "Top 10 excl. service wallets"), "Top 10 excl. service wallets22%Top 10 holders own 22%, service wallets left out");
+  assert.equal(row(ruled, "Top 10 excl. services"), "Top 10 excl. services22%Top 10 holders own 22%, service wallets left out");
   assert.match(ruled.querySelector('[data-check="top10"] dt [aria-label]')?.getAttribute("aria-label") ?? "", /leaving out Blast, burn, router, exchange, bridge, gas station/);
   const outside = panel({ ...CLEAN, top10Bps: 2_200, top10ExcludesServices: true }, { ...largest(900), excludesServices: true });
   assert.equal(outside.querySelector('[data-check="largest"] dt')?.textContent, "Largest excl. services");

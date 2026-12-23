@@ -135,6 +135,7 @@ test("route feedback survives the initiating control and clears on commit or bro
               <Frame />
               <RouteLink href="/coin/moon" destinationCoin={{ symbol: "MOON", name: "Moon", logo: null }} prefetch={false}>Coin</RouteLink>
               <RouteLink href="/presale/sun" destinationCoin={{ symbol: "SUN", name: "Sun", logo: null }} prefetch={false}>Sale</RouteLink>
+              <RouteLink href="/presale/star" destinationCoin={{ symbol: "STAR", name: "Star", logo: null, kind: "graduated" }} prefetch={false}>Graduated</RouteLink>
               <RouteLink href="/invites" prefetch={false}>Invites</RouteLink>
               <RouteLink href={pathname + "#top"} prefetch={false}>This page</RouteLink>
             </RouteFeedback>
@@ -189,7 +190,9 @@ test("route feedback survives the initiating control and clears on commit or bro
     assert.equal(frame(), "", "the frame leaves with the page it covered");
     await act(async () => link("/presale/sun").click());
     assert.equal(status()?.textContent, "Opening SUN…");
-    assert.equal(frame(), "", "a sale's page has its own shape");
+    assert.equal(frame(), "", "a raise's page has its own shape");
+    await act(async () => link("/presale/star").click());
+    assert.equal(frame(), "Star", "a graduated coin opens as a market, whatever its address");
     await act(async () => link("/coin/moon").click());
     assert.equal(status()?.querySelector(".sr-only")?.textContent, "Opening MOON…");
     assert.equal(status()?.childElementCount, 1, "no floating quote or badge");

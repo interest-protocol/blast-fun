@@ -26,10 +26,10 @@ test("collapsed rail ignores expanded-card offsets and stays below the header as
     container.remove();
   });
   await act(async () => setShellPref("asideCollapsed", false));
-  const render = async (coins: number, presale = false) => {
+  const render = async (coins: number, presale = false, pathname = "/") => {
     await act(async () => root.render(
       <AppRouterContext value={router as never}>
-        <PathnameContext value="/">
+        <PathnameContext value={pathname}>
           <AppShell
             aside={<div className="card" data-aside-card="" />}
             asideMini={coins ? <div role="group" aria-label="Your coins">{Array.from({ length: coins }, (_, index) => <button key={index} type="button">Coin {index}</button>)}</div> : null}
@@ -50,6 +50,7 @@ test("collapsed rail ignores expanded-card offsets and stays below the header as
   await render(0);
   const aside = document.getElementById("aside")!;
   assert.equal(aside.style.marginTop, "856px", "expanded cards retain alignment to the page surface");
+  assert.equal(aside.hasAttribute("data-placed"), true, "the style sheet draws the column only once it is in place");
   await act(async () => setShellPref("asideCollapsed", true));
   for (const count of [0, 1, 10]) {
     await render(count);
@@ -59,6 +60,9 @@ test("collapsed rail ignores expanded-card offsets and stays below the header as
     assert.equal(aside.style.top, "64px", "coin count cannot push the expand control above or below the header");
     assert.equal(aside.querySelector(".asideMini")?.firstElementChild?.getAttribute("aria-label"), "Expand trending coins");
   }
+  await render(1, false, "/invites");
+  assert.equal(document.getElementById("aside")!.style.marginTop, "856px", "only Home's column collapses");
+  await render(0);
   await act(async () => setShellPref("asideCollapsed", false));
   assert.equal(aside.style.marginTop, "856px", "reopening restores expanded-card alignment");
   const stickyTop = aside.style.top;

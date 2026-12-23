@@ -10,7 +10,7 @@ const WALLET = `0x${"a".repeat(64)}`;
 
 test("an opened trade links to the trader's page: a profile, or else the wallet", () => {
   const receipt = (profile: Readonly<{ callsign: string; avatarUrl: null }> | null) => renderToStaticMarkup(
-    <CompactTradeRow figures={{ value: "$12", cap: "$18K" }} side="buy" trader="trader" profile={profile} wallet={WALLET} timestampMs={0} tokens="10" quote={null} digest={null} explorer={null} entering={false} leaving={false} />,
+    <CompactTradeRow figures={{ value: "$12", worth: "MC", at: "$18K" }} side="buy" trader="trader" profile={profile} wallet={WALLET} timestampMs={0} tokens="10" quote={null} digest={null} explorer={null} entering={false} leaving={false} />,
   ).split("<dl")[1]!;
   assert.match(receipt({ callsign: "kido", avatarUrl: null }), /href="\/@kido"/);
   assert.match(receipt(null), new RegExp(`href="/wallet/${WALLET}"`));

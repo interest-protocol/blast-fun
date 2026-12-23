@@ -295,11 +295,10 @@
 }
 
 /* On the narrowest rows with counts, the buy drops under the actions and stays on the right edge. */
-/* The actions and the buy stay one group on the right edge: when the line is short the whole group
-   drops under the evidence, so the buy never moves within it. */
+/* When the line is short the actions and the buy drop under the evidence together. */
 .footer {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
@@ -309,9 +308,11 @@
 
 .footer > * { flex-shrink: 0; }
 
+/* They hold the left edge, so Buy and then Sell arrive on the right without moving them. */
 .actions {
   display: flex;
   align-items: center;
+  margin-inline: -.75rem auto;
   color: var(--ink);
 }
 

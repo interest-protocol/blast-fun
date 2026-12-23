@@ -69,7 +69,7 @@ export const queryKeys = {
 
   /** Public profiles: the page, its tabs, the opted-in public portfolio. */
   profiles: {
-    saleHour: (coin: string, before: number) => [ROOT, "public", "sale-hour", coin, before] as const,
+    saleStory: (position: string) => [ROOT, "public", "sale-story", position] as const,
     all: [ROOT, "public", "profiles"] as const,
     detail: (callsign: string) => [ROOT, "public", "profiles", callsign] as const,
     read: (callsign: string, path: string) => [ROOT, "public", "profiles", callsign, "read", path] as const,

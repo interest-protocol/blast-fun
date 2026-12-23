@@ -172,6 +172,7 @@ test("switching coins keeps fresh moves while a different batch loads, then trus
   await waitFor(() => host.querySelector("nav li:last-child a")?.getAttribute("title")?.includes("−3.2%"), "fresh batch takes over");
   assert.equal(host.querySelectorAll("nav a").length, 3);
   assert.match(links[1]!.getAttribute("title") ?? "", /unavailable/);
+  assert.equal(links[1]!.querySelector("span:last-child")!.textContent, "", "no move is an empty place, never a dash");
   assert.ok(parseRecents(window.localStorage.getItem(scope)).coins.some(c => c.coinType === first.coinType),
     "a missing result alone never erases a saved visit");
   assert.equal(fetch.mock.callCount(), 0);

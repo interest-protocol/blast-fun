@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 
 import styles from "./orders-card.module.css";
 
@@ -56,26 +56,50 @@ export function OrdersCard({ rows, history, limitHidden = false, onShowLimit, on
   initialOpen?: string | null;
   initialConfirming?: boolean;
 }>) {
-  const [all, setAll] = useState(false);
   const count = rows?.length ?? 0;
-  const heading = <h2>Your orders{count > 0 && <span className={styles.count}>{count} open</span>}{history}</h2>;
-  if (rows === null) {
-    return <section data-coin-surface="" className={styles.card} aria-label="Your orders" aria-busy="true">
-      {heading}
-      <SkeletonRegion label="Loading your orders"><SkeletonBox className={styles.skeleton} /></SkeletonRegion>
-    </section>;
-  }
-  return <section data-coin-surface="" className={styles.card} aria-label="Your orders">
-    {heading}
-    {count === 0 ? <Empty onNew={onNew} limitHidden={limitHidden} onShowLimit={onShowLimit} /> : <ul className={styles.rows}>
+  // Nothing open is one line, not a card: most traders have no order, and the page under it matters more.
+  const quiet = rows === null || (count === 0 && !limitHidden && !error);
+  // One tree for every state: the history's open sheet stays open when the last order fills.
+  return <section data-coin-surface="" className={quiet ? styles.quiet : styles.card} aria-label="Your orders" aria-busy={rows === null || undefined}>
+    <OrdersHead count={count} history={history} loading={rows === null} onNew={onNew} quiet={quiet} />
+    {rows === null || quiet ? null : <OrdersList rows={rows} limitHidden={limitHidden} onShowLimit={onShowLimit} onCancel={onCancel} onNew={onNew} initialOpen={initialOpen} initialConfirming={initialConfirming} />}
+    {error && <p className={styles.note} role="alert">{error}</p>}
+  </section>;
+}
+
+/** The one line of an empty card, or the heading over its rows. */
+function OrdersHead({ loading, quiet, count, history, onNew }: Readonly<{ loading: boolean; quiet: boolean; count: number; history: ReactNode; onNew: (mode: OrderMode) => void }>) {
+  return <div className={styles.head}>
+    {loading
+      ? <SkeletonRegion label="Loading your orders"><SkeletonText>No open orders</SkeletonText></SkeletonRegion>
+      : <h2>{quiet ? "No open orders" : "Your orders"}</h2>}
+    {quiet && !loading && <KitButton size="xs" variant="text" onClick={() => onNew("limit")}>Set a limit</KitButton>}
+    {count > 0 && <span className={styles.count}>{count} open</span>}
+    <span className={styles.history}>{history}</span>
+  </div>;
+}
+
+/** The open orders, three at first, and what is not read yet. */
+function OrdersList({ rows, limitHidden, onShowLimit, onCancel, onNew, initialOpen, initialConfirming }: Readonly<{
+  rows: readonly OrderRowView[];
+  limitHidden: boolean;
+  onShowLimit?: () => void;
+  onCancel: (id: string) => Promise<void>;
+  onNew: (mode: OrderMode) => void;
+  initialOpen: string | null;
+  initialConfirming: boolean;
+}>) {
+  const [all, setAll] = useState(false);
+  if (rows.length === 0) return <Empty onNew={onNew} limitHidden={limitHidden} onShowLimit={onShowLimit} />;
+  return <>
+    <ul className={styles.rows}>
       {(all ? rows : rows.slice(0, SHOWN)).map((row) => <li key={row.id}>
         <OrderRow row={row} onCancel={onCancel} open={initialOpen === row.id} confirming={initialOpen === row.id && initialConfirming} />
       </li>)}
-    </ul>}
-    {count > SHOWN && <KitButton size="sm" variant="text" block aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : `Show all ${count}`}</KitButton>}
-    {limitHidden && count > 0 && <p className={styles.note}>Limit orders show after one free signature. <KitButton size="xs" variant="text" onClick={onShowLimit}>Show them</KitButton></p>}
-    {error && <p className={styles.note} role="alert">{error}</p>}
-  </section>;
+    </ul>
+    {rows.length > SHOWN && <KitButton size="sm" variant="text" block aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : `Show all ${rows.length}`}</KitButton>}
+    {limitHidden && <p className={styles.note}>Limit orders show after one free signature. <KitButton size="xs" variant="text" onClick={onShowLimit}>Show them</KitButton></p>}
+  </>;
 }
 
 function OrderRow({ row, onCancel, open, confirming: startConfirming }: Readonly<{

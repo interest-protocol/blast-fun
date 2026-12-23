@@ -392,13 +392,15 @@ for (const scenario of ["match", "mismatch", "expired", "in flight", "cached", "
     });
 
     let account!: ReturnType<typeof useSocialAccount>;
+    const room: (number | undefined)[] = [];
     function Probe() {
       account = useSocialAccount();
+      if (account.status === "loading" && account.sessionIdentity) room.push(account.walletCount);
       return null;
     }
 
     const tree = () => <QueryProvider client={client}>
-      <SocialSession initialSelection={scenario === "wallet" ? "wallet" : null} accountSeed={seed}><Probe /></SocialSession>
+      <SocialSession initialSelection={scenario === "wallet" ? "wallet" : null} accountSeed={seed} walletCount={2}><Probe /></SocialSession>
     </QueryProvider>;
     const render = () => act(async () => root!.render(tree()));
 
@@ -435,6 +437,8 @@ for (const scenario of ["match", "mismatch", "expired", "in flight", "cached", "
       }
       assert.equal(account.status, "loading");
       assert.equal(account.account, null);
+      // Until the session is confirmed the page's answer gives a number to hold room for, and nothing else.
+      assert.equal(account.walletCount, 2);
       assert.deepEqual(reads, []);
 
       const previousPrivateKey = ["blast", "me", "private-fixture"];
@@ -478,6 +482,7 @@ for (const scenario of ["match", "mismatch", "expired", "in flight", "cached", "
       }
 
       if (scenario === "mismatch") {
+        assert.deepEqual([...new Set(room)], [undefined], "another person's count holds no room");
         auth.user = { id: privySeedDid, linkedAccounts: [] };
         await render();
         await waitFor(() => reads.length === 2 && account.status === "ready", "new account read after switching to the original account");
