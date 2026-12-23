@@ -7,7 +7,7 @@ import { mulDiv } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import { readWalletHoldings, walletHoldingValue, type WalletHolding, type WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { readPnlLedger } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
-import { coinBasisFigures, costBasisBook, ledgerBalance, type CoinLedgerState, type CostBasisLedger } from "@blast/server/modules/social/portfolio/cost-basis.ts";
+import { coinBasisFigures, costBasisBook, ledgerBalance, type CoinLedgerState, type CostBasisBook, type CostBasisLedger } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 
 type AssetMetadata = Readonly<{ quote_type?: string | null; presale_id: string | null; launch_id?: string | null; coin_type: string; symbol: string; icon_url: string | null; decimals: number }>;
 export type PnlAssetMetadata = AssetMetadata;
@@ -45,13 +45,38 @@ function launchIdentity(item: AssetMetadata): Pick<PnlAsset, "presale_id" | "lau
 }
 
 /**
+ * A ledger after its last row: all that a new price or balance needs. It holds no rows, so the leaderboard keeps one
+ * for every account (`trader-histories.ts`) and reads a wallet's history again only when there is something new in it.
+ */
+export type PnlHistory = Readonly<{
+  book: CostBasisBook;
+  /** The Blast launches the rows and the wallet name. */
+  assetIds: readonly string[];
+  heldAssets: readonly string[];
+  /** Launches with a row nobody could account for, or without receipts. */
+  unaccounted: ReadonlySet<string>;
+  /** Whether receipts settled the ledger: what it says is held must then be the wallet's whole balance. */
+  settled: boolean;
+  /** How many rows it was made from. */
+  rows: number;
+}> & Pick<CostBasisLedger, "observation" | "overLimit" | "unread">;
+
+export function pnlHistory(ledger: CostBasisLedger, observer?: Parameters<typeof costBasisBook>[1]): PnlHistory {
+  const unaccounted = new Set(ledger.rows.flatMap((row) => row.accounting_complete === false ? [row.asset_id] : []));
+  for (const id of ledger.uncoveredAssets ?? []) unaccounted.add(id);
+  return {
+    book: costBasisBook(ledger, observer), assetIds: pnlAssetIds(ledger), heldAssets: ledger.heldAssets ?? [], unaccounted,
+    settled: ledger.uncoveredAssets !== undefined, rows: ledger.rows.length,
+    observation: ledger.observation, overLimit: ledger.overLimit, unread: ledger.unread,
+  };
+}
+
+/**
  * Whether every launch's history is complete, and whether one launch's is. A cut-short ledger or an unsynced
  * wallet can hide any coin's rows; a row the indexer could not account for only hides its own coin's.
  */
-function historyCompleteness(ledger: CostBasisLedger, wallet: WalletHoldings) {
-  const readComplete = !ledger.truncated && !wallet.holdings.some(h => h.missingCurve) && wallet.sync.status === "ready";
-  const unaccounted = new Set(ledger.rows.flatMap((row) => row.accounting_complete === false ? [row.asset_id] : []));
-  for (const id of ledger.uncoveredAssets ?? []) unaccounted.add(id);
+function historyCompleteness({ book, unaccounted }: PnlHistory, wallet: WalletHoldings) {
+  const readComplete = !book.truncated && !wallet.holdings.some(h => h.missingCurve) && wallet.sync.status === "ready";
   return { all: readComplete && unaccounted.size === 0, of: (assetId: string) => readComplete && !unaccounted.has(assetId) };
 }
 
@@ -155,18 +180,24 @@ function figuresOf(state: CoinLedgerState, holding: WalletHolding | undefined, f
     realized_usd: realized, unrealized_usd: unrealized, total_usd: sum([realized, unrealized]) };
 }
 
-function assetBalancesMatch(ledger: CostBasisLedger, balance: bigint, state: CoinLedgerState) {
-  return ledger.uncoveredAssets ? balance === ledgerBalance(state) : balance >= state.tracked;
+function assetBalancesMatch(history: PnlHistory, balance: bigint, state: CoinLedgerState) {
+  return history.settled ? balance === ledgerBalance(state) : balance >= state.tracked;
 }
 
 /** Only a known test coin or its original launch quote can exclude a market.
  * Keep unknown launches in the ledger so incomplete history still fails reconciliation. */
-export function pnlMarkets(ledger: CostBasisLedger, metadata: readonly PnlAssetMetadata[]) {
+function testMarkets(metadata: readonly PnlAssetMetadata[]): ReadonlySet<string> {
   const hidden = new Set<string>();
   for (const item of metadata) {
     const id = item.launch_id ?? item.presale_id;
     if (id && (TEST_SUI_COIN_TYPES.includes(item.coin_type) || (item.quote_type && TEST_SUI_COIN_TYPES.includes(item.quote_type)))) hidden.add(id);
   }
+  return hidden;
+}
+
+/** The ledger and its launches without the test markets. */
+export function pnlMarkets(ledger: CostBasisLedger, metadata: readonly PnlAssetMetadata[]) {
+  const hidden = testMarkets(metadata);
   if (!hidden.size) return { ledger, metadata };
   const visible = (id: string) => !hidden.has(id);
   return {
@@ -179,15 +210,36 @@ export function pnlMarkets(ledger: CostBasisLedger, metadata: readonly PnlAssetM
   };
 }
 
+/** `pnlMarkets` for a history whose rows are gone. A launch's state never depends on another's, so it is left out whole. */
+export function historyMarkets(history: PnlHistory, metadata: readonly PnlAssetMetadata[]) {
+  const hidden = testMarkets(metadata);
+  if (!hidden.size) return { history, metadata };
+  const visible = (id: string) => !hidden.has(id);
+  return {
+    metadata: metadata.filter(item => visible(item.launch_id ?? item.presale_id!)),
+    history: {
+      ...history, book: { ...history.book, coins: new Map([...history.book.coins].filter(([id]) => visible(id))) },
+      assetIds: history.assetIds.filter(visible), heldAssets: history.heldAssets.filter(visible),
+      unaccounted: new Set([...history.unaccounted].filter(visible)),
+    },
+  };
+}
+
 /** Pure accounting shared by the owner and opt-in profile reads. */
 export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, metadata: readonly PnlAssetMetadata[], nowMs: number, detail: PnlDetail = "summary"): SocialPnl {
   const trades = detail === "wallet" ? walletTrades() : null;
-  const book = costBasisBook(ledger, trades ?? undefined);
+  return historyPnl(pnlHistory(ledger, trades ?? undefined), wallet, metadata, nowMs, detail, trades);
+}
+
+/** A history at these balances and prices. */
+export function historyPnl(history: PnlHistory, wallet: WalletHoldings, metadata: readonly PnlAssetMetadata[], nowMs: number,
+  detail: PnlDetail = "summary", trades: ReturnType<typeof walletTrades> | null = null): SocialPnl {
+  const { book } = history;
   const holdings = new Map(wallet.holdings.map((holding) => [holding.coin_type, holding]));
-  const history = historyCompleteness(ledger, wallet);
+  const completeness = historyCompleteness(history, wallet);
   const identities = new Set(metadata.map(item => item.launch_id ?? item.presale_id));
-  let historyComplete = history.all && pnlAssetIds(ledger).every(id => identities.has(id))
-    && (ledger.heldAssets ?? []).every(id => book.coins.has(id));
+  let historyComplete = completeness.all && history.assetIds.every(id => identities.has(id))
+    && history.heldAssets.every(id => book.coins.has(id));
   const assets: PnlAsset[] = [];
   for (const item of metadata) {
     const assetId = item.launch_id ?? item.presale_id!;
@@ -197,9 +249,9 @@ export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, met
     const balance = BigInt(holding?.balance ?? "0");
     const tracked = balance < state.tracked ? balance : state.tracked;
     const figures = coinBasisFigures(book, assetId, { balance: tracked.toString(), decimals: item.decimals, price: holding?.price ?? null }, nowMs);
-    const matched = assetBalancesMatch(ledger, balance, state);
+    const matched = assetBalancesMatch(history, balance, state);
     if (!matched) historyComplete = false;
-    const accounted = history.of(assetId) && matched;
+    const accounted = completeness.of(assetId) && matched;
     assets.push({
       ...portfolioCost(detail, state, balance, accounted),
       ...trades?.amounts(state, balance, accounted),
@@ -214,7 +266,7 @@ export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, met
       unrealized_usd: sum(assets.map((asset) => asset.unrealized_usd)),
       total_usd: sum(assets.map((asset) => asset.total_usd)),
     } : UNKNOWN,
-    history_complete: historyComplete, wallet_sync: ledger.observation ? { ...wallet.sync, ...ledger.observation } : wallet.sync,
+    history_complete: historyComplete, wallet_sync: history.observation ? { ...wallet.sync, ...history.observation } : wallet.sync,
   };
 }
 
