@@ -332,6 +332,17 @@ async function checkSwitch(page, id) {
 
 const titleTop = page => page.locator('[data-page-head]').evaluate(node => getComputedStyle(node).paddingTop);
 
+/** In a header the way back follows the helmet, on the line of the money's button, over neither of them. */
+const wayBack = page => page.locator('header').first().evaluate(header => {
+  const box = node => node.getBoundingClientRect(), middle = ({ top, height }) => top + height / 2;
+  const [home, back] = [...header.querySelectorAll('a')], money = header.querySelector('[data-header-balance], [data-header-account] button');
+  const order = [home, back, money].map(box);
+  const apart = order.every((each, at) => !at || each.left >= order[at - 1].right);
+  const level = order.every(each => Math.abs(middle(each) - middle(order[0])) < 1);
+  const right = home.ariaLabel === 'Blast home' && back.ariaLabel.startsWith('Back to ');
+  return right && apart && level ? '' : 'The helmet, the way back and the money are not one clear row ' + JSON.stringify(order);
+});
+
 /** Boxes that only a browser can measure, by the frame that shows them. Each answers what is wrong, or nothing. */
 const layoutChecks = {
   // Beside Retry, Home's header leaves the message this much between 761 and 992px. The box a browser reports for
@@ -351,6 +362,8 @@ const layoutChecks = {
   // An icon button sizes every picture as a glyph, 16px in an 18px circle.
   'iconbutton-face': page => page.locator('.av').evaluate(face => face.firstElementChild.getBoundingClientRect().width >= face.getBoundingClientRect().width - .5
     ? '' : 'A face inside an icon button does not fill its circle'),
+  'return-coin-long': wayBack,
+  'return-phone-full': wayBack,
   'return-title': async page => await titleTop(page) === '0px' ? '' : 'The title keeps its own space under a Back row',
   'return-title-screen': async page => await titleTop(page) === '0px' ? '' : 'The title of a wrapped screen keeps its own space under a Back row',
 };
