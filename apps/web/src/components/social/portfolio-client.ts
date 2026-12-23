@@ -2,13 +2,11 @@ import { callSocialApi } from "#web/components/social/social-api.ts";
 import {
   portfolioCoinPageRowSchema,
   portfolioCoinPageSchema,
+  socialPortfolioReadPath,
   socialPortfolioSchema,
   PORTFOLIO_BASIS_EXACT_PARAM,
-  PORTFOLIO_BASIS_REASON_PARAM,
   PORTFOLIO_RECEIVED_PARAM,
-  PORTFOLIO_ROLLING_MOVE_PARAM,
   SOCIAL_PORTFOLIO_COINS_PATH,
-  SOCIAL_PORTFOLIO_PATH,
   type PortfolioCoinPage,
   type SocialPortfolio,
 } from "@blast/core/web/contracts/portfolio.ts";
@@ -40,16 +38,7 @@ export function isSocialPortfolio(value: unknown): value is SocialPortfolio {
 export async function fetchPortfolio(
   input: Readonly<{ getAccessToken: AccessTokenSource; summary?: boolean; wallet?: string; signal?: AbortSignal; fetch?: typeof globalThis.fetch }>,
 ): Promise<PortfolioReadResult> {
-  const params = new URLSearchParams();
-  if (input.summary) {
-    params.set("view", "summary");
-    params.set(PORTFOLIO_ROLLING_MOVE_PARAM, "1");
-  }
-  if (input.wallet) params.set("wallet", input.wallet);
-  params.set(PORTFOLIO_BASIS_REASON_PARAM, "1");
-  params.set(PORTFOLIO_BASIS_EXACT_PARAM, "1");
-  params.set(PORTFOLIO_RECEIVED_PARAM, "1");
-  const result = await callSocialApi(input, `${SOCIAL_PORTFOLIO_PATH}?${params}`, { method: "GET" }, socialPortfolioSchema);
+  const result = await callSocialApi(input, socialPortfolioReadPath(input), { method: "GET" }, socialPortfolioSchema);
   return result.status === "ok" ? { status: "ready", portfolio: result.body } : result;
 }
 

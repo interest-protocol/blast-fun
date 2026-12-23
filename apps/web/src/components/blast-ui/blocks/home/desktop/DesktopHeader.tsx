@@ -183,13 +183,14 @@ export function DesktopHeader({
 /** The shell owns the profile and actions. The portfolio slot supplies the active wallet. */
 const DesktopAccount = createContext<DesktopHeaderProps["account"]>(null);
 
-export function DesktopMoneySkeleton({ switching }: Readonly<{ switching: boolean }>) {
+/** `balance`: the figure that came with the page, once there is one, in the skeleton's place. */
+export function DesktopMoneySkeleton({ switching, balance }: Readonly<{ switching: boolean; balance?: ReactNode }>) {
   const preview = useWalletPreview();
   return (
     <div className={styles.money}>
-      <SkeletonRegion label={switching ? "Switching wallets" : "Loading wallet"}>
+      {balance ?? <SkeletonRegion label={switching ? "Switching wallets" : "Loading wallet"}>
         <span className={portfolioStyles.pillSkeleton} data-header-balance="loading"><HeaderWalletSkeleton /></span>
-      </SkeletonRegion>
+      </SkeletonRegion>}
       <span data-header-wallet="loading" data-switch-address={preview.address}>
         <span className={styles.pending} data-header-profile="">
           <DesktopAccountFace />

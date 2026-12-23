@@ -13,12 +13,12 @@ const SIGNED_OUT: HeaderAccountRead = { session: { signedIn: false, viewer: null
 const HEADER_SESSION_TIMEOUT_MS = 1_000;
 /** One in ten expected answers logs its time; a timeout, failure or server error always does. */
 const HEADER_SESSION_SAMPLE_RATE = 0.1;
-const EXPECTED_OUTCOMES: ReadonlySet<string> = new Set(["signed_in", "no_account", "aborted", "status_401"]);
+const EXPECTED_OUTCOMES: ReadonlySet<string> = new Set(["signed_in", "no_account", "ready", "syncing", "aborted", "status_401"]);
 
-/** How long the page waited on the account read before it could render the header (`social.header_session`). */
-function recordWait(startedMs: number, outcome: string): void {
+/** How long a read for the header took: the account the page waits on, or the balance it streams after. */
+export function recordHeaderRead(name: "social.header_session" | "social.header_wallet", startedMs: number, outcome: string): void {
   observeMetric(
-    "social.header_session",
+    name,
     { outcome, durationMs: Math.round(performance.now() - startedMs) },
     { sampleRate: EXPECTED_OUTCOMES.has(outcome) ? HEADER_SESSION_SAMPLE_RATE : 1 },
   );
@@ -54,9 +54,7 @@ export async function readHeaderSession(
     return privyEnabled ? null : SIGNED_OUT;
   }
 
-  const headers = new Headers(request.headers);
-  headers.delete("authorization");
-  if (privyToken) headers.set("authorization", `Bearer ${privyToken}`);
+  const headers = pageReadHeaders(request, privyToken);
   // This build reads the additive fields, so the seeded account carries them (`signing_wallet` signs an unlink).
   headers.set(SOCIAL_ME_SIGN_IN_FIELD_HEADER, "1");
   // Bun restores trusted SSR metadata only after verifying the separate read-only proof.
@@ -65,7 +63,15 @@ export async function readHeaderSession(
   return readAccount(request, headers, readMe, { privyEnabled, sentPrivyToken: privyToken !== null, explicitWallet });
 }
 
-/** The me read within the header's wait; every outcome is timed (`recordWait`). */
+/** The page's own headers with the reader's Privy cookie as the credential; an Authorization header it came with is never passed on. */
+export function pageReadHeaders(request: Request, privyToken: string | null): Headers {
+  const headers = new Headers(request.headers);
+  headers.delete("authorization");
+  if (privyToken) headers.set("authorization", `Bearer ${privyToken}`);
+  return headers;
+}
+
+/** The me read within the header's wait; every outcome is timed (`recordHeaderRead`). */
 async function readAccount(
   request: Request,
   headers: Headers,
@@ -83,7 +89,7 @@ async function readAccount(
     const response = await readMe(new Request(request.url, { headers, signal }));
     if (!response.ok) {
       // The relay answers its own 503 when either signal aborts it, so the signals say why the wait ended.
-      recordWait(startedMs, cutShort(request, deadline) ?? `status_${response.status}`);
+      recordHeaderRead("social.header_session", startedMs, cutShort(request, deadline) ?? `status_${response.status}`);
       return response.status === 401 && !privyEnabled ? SIGNED_OUT : null;
     }
     // The shared account schema strips the private proof. Validate that field
@@ -91,7 +97,7 @@ async function readAccount(
     const body: unknown = await response.json();
     const { account } = socialMeResponseSchema.parse(body);
     signal.throwIfAborted();
-    recordWait(startedMs, account ? "signed_in" : "no_account");
+    recordHeaderRead("social.header_session", startedMs, account ? "signed_in" : "no_account");
     // First-time account creation remains in the existing client sign-in flow.
     if (!account) return null;
     const session: HeaderSession = { signedIn: true, viewer: shellViewerOf(account), viewerLoading: false, viewerError: false };
@@ -102,7 +108,7 @@ async function readAccount(
     return { session, accountSeed, profileSeed: profileSeedFor(account.avatar_url, accountSeed?.did, explicitWallet), walletCount: account.wallets.length };
   } catch (error) {
     const timedOut = error instanceof DOMException && error.name === "TimeoutError";
-    recordWait(startedMs, timedOut ? "timeout" : (cutShort(request, deadline) ?? "failed"));
+    recordHeaderRead("social.header_session", startedMs, timedOut ? "timeout" : (cutShort(request, deadline) ?? "failed"));
     return null;
   }
 }
@@ -112,14 +118,14 @@ function profileSeedFor(avatarUrl: string | null, privyDid: string | undefined, 
   return sessionIdentity && avatarUrl ? { sessionIdentity, avatarUrl } : undefined;
 }
 
-/** Why the read ended early: the 1 s wait ran out, or the visitor left. */
-function cutShort(request: Request, deadline: AbortSignal): "timeout" | "aborted" | null {
+/** Why the read ended early: its wait ran out, or the visitor left. */
+export function cutShort(request: Request, deadline: AbortSignal): "timeout" | "aborted" | null {
   if (deadline.aborted) return "timeout";
   return request.signal.aborted ? "aborted" : null;
 }
 
 /** A refreshable or malformed cookie leaves the browser to resolve Privy's session. */
-function readPrivyAccessCookie(cookieHeader: string): string | null | undefined {
+export function readPrivyAccessCookie(cookieHeader: string): string | null | undefined {
   const cookies = cookieHeader.split(";").map((part) => part.trim());
   const tokens = cookies.filter((part) => part.startsWith("privy-token=")).map((part) => part.slice("privy-token=".length));
   if (tokens.length === 0) {

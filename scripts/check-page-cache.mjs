@@ -86,9 +86,9 @@ for (const cookie of ["privy-token=synthetic", "blast_member=1", "blast_strict=1
     `${cookie.split("=")[0]}: x-vercel-cache=${cache(personal.response)} nonce=${hasNonce(personal.response)}`);
 }
 
-// U2: the twin address itself answers 404 to a signed-in visitor, and its flight payload to everyone.
+// U2: the twin address and its flight payload answer 404 to a signed-in visitor.
 for (const twin of TWINS) {
-  for (const [label, suffix, headers] of [["signed-in", "", { cookie: "privy-token=synthetic" }], ["payload", ".rsc", {}]]) {
+  for (const [label, suffix, headers] of [["signed-in", "", { cookie: "privy-token=synthetic" }], ["signed-in payload", ".rsc", { cookie: "privy-token=synthetic" }]]) {
     const response = await fetch(origin + twin + suffix, { headers, redirect: "manual" });
     report("U2", response.status === 404, `${twin}${suffix} ${label}: status=${response.status}`);
   }

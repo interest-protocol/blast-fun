@@ -9,7 +9,7 @@ import { PROFILE_PNL } from "../../test/fixtures/social/profile/pnl-fixtures.ts"
 import { openHome, VIEWER } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { viewerAccount } from "../stub/social.ts";
-import { ALTERNATE_ADDRESS, ALTERNATE_COOKIE, ALTERNATE_NAME, ALTERNATE_TOKEN, HEADER_AVATAR } from "../stub/header-account.ts";
+import { ALTERNATE_ADDRESS, ALTERNATE_COOKIE, ALTERNATE_NAME, ALTERNATE_TOKEN, HEADER_AVATAR, PRIVY_HOLD } from "../stub/header-account.ts";
 
 type Box = { x: number; y: number; width: number; height: number };
 type Frame = {
@@ -710,6 +710,50 @@ for (const frame of ["desktop", "phone"] as const) {
 }
 
 const token = `Bearer ${ALTERNATE_TOKEN}`;
+/** "$563\n+<1%" as [563, "+<1%"]. */
+const figures = (label: string) => [Number(/\$([\d,]+)/.exec(label)?.[1]?.replaceAll(",", "")), label.slice(label.search(/[+−]/))] as const;
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame} Home: the balance that came with the page shows before the sign-in service starts, and nothing moves`, {
+    skip: process.env.E2E_HEADER_SIGN_IN !== "1",
+  }, async (t) => {
+    const { context, page } = await openHome(t, {
+      frame, reducedMotion: true, cookies: { "privy-token": ALTERNATE_TOKEN, [ALTERNATE_COOKIE]: "1", [PRIVY_HOLD]: "1" },
+    });
+    await context.addInitScript(recordHeader);
+    page.setDefaultTimeout(30_000);
+    const summaries: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === "/api/social/me/portfolio" && url.searchParams.get("view") === "summary") summaries.push(url.search);
+    });
+    await page.reload({ waitUntil: "commit" });
+    await page.locator(loading).waitFor();
+    const balance = page.locator("header:visible").getByRole("button", { name: /^Portfolio \$/ });
+    await balance.waitFor();
+    const served = await balance.innerText();
+    const box = await balance.boundingBox();
+    const drawer = page.locator("#pf-sheet, #wl-sheet");
+    await balance.click();
+    await nextPaint(page);
+    assert.equal(await drawer.count(), 0, "nothing to open until the account is confirmed");
+    assert.equal(await page.locator(loading).count(), 1);
+
+    await page.evaluate((name) => window.dispatchEvent(new Event(name)), PRIVY_HOLD);
+    await drawer.waitFor();
+    await page.waitForFunction(() => document.activeElement?.closest("#pf-sheet, #wl-sheet") != null);
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "hidden" });
+    const settled = await settledFrame(page);
+    // The open wallet prices each coin from the board, which the stub rounds: the last dollar may differ.
+    const [before, after] = [figures(served), figures(await balance.innerText())];
+    assert.ok(Math.abs(after[0] - before[0]) <= 1, `${served} became ${after[0]}`);
+    assert.equal(after[1], before[1]);
+    assertBox(await balance.boundingBox(), box, "Balance");
+    assertStable(await framesOf(page), settled, { signedInReload: true });
+    assert.deepEqual(summaries, [], "the page's own read is not asked for again");
+  });
+}
 
 for (const count of [2, 4]) {
   test(`desktop: a hard refresh waits for the active wallet and reveals ${count} wallets without reopening Account`, {
