@@ -99,6 +99,11 @@ test("a sold position stays, untouchable and unchanged, only until its exit ends
     <CoinPositionSlot />
   </CoinPositionProvider>));
   const card = () => mount.querySelector("[data-coin-position]");
+  // A slow machine can draw the first frame, which ends the starting style, before the render returns: watch it go.
+  let opened = false;
+  const watcher = new dom.window.MutationObserver(() => { opened = true; });
+  watcher.observe(mount, { subtree: true, attributes: true, attributeFilter: ["data-starting-style"] });
+  t.after(() => watcher.disconnect());
   await render(true);
   const shown = card();
   assert.ok(shown && !shown.closest("[inert], [data-starting-style]"), "a card that comes with the page is just there");
@@ -108,10 +113,16 @@ test("a sold position stays, untouchable and unchanged, only until its exit ends
   assert.equal(card()?.querySelector("strong")?.textContent, "$15");
   await render(false, "b");
   assert.equal(card(), null, "another wallet never sees it leave");
+  assert.equal(opened, false, "nothing has opened yet");
   await render(true, "b");
-  assert.ok(card()?.closest("[data-starting-style]"), "a buy opens the place");
+  await waitFor(() => opened, "a buy opens the place");
+  assert.ok(card() && !card()?.closest("[inert]"), "the bought card is there");
   await render(false, "b");
   await waitFor(() => card()?.closest("[data-ending-style]") != null, "the second exit begins");
+  await render(true, "b");
+  await waitFor(() => card() !== null && !card()?.closest("[inert], [data-ending-style]"), "a buy during the exit brings the card back");
+  await render(false, "b");
+  await waitFor(() => card()?.closest("[data-ending-style]") != null, "the third exit begins");
   asked = 0;
   await waitFor(() => asked > 0, "the exit is being watched");
   assert.ok(card(), "it waits for the exit");

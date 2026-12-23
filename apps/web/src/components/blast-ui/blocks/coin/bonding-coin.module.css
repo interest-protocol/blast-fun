@@ -1612,6 +1612,8 @@
 }
 @media (max-width: 760px) {
   .positionSlot > .positionHold, .positionSlot > .ordersHold { margin-inline: var(--coin-chart-heading-inset, .5rem); }
+  /* The phone column has no gap of its own: each card, and the place kept for it over a reload, brings the space below it. */
+  .positionSlot > *, .positionSlot .positionPlace { margin-block-end: .75rem; }
 }
 .page[data-coin-page] .addresses .creator > span { min-inline-size: 0; }
 .page[data-coin-page] .addresses .creator > a { flex: none; }
@@ -1788,7 +1790,6 @@
     padding-block: .75rem 1rem;
     border-block-start: 1px solid var(--hair);
   }
-  .positionSlot:has([data-coin-position]) + .pressure { margin-block-start: 1rem; }
   /* Reserve the heading and four rows before the phone layout and linked-wallet reads resolve. */
   .market .phoneChecksPreview { display: block; }
   .market .phoneChecksPreview, .page[data-coin-page] .market .checks { min-block-size: 16.5rem; }
