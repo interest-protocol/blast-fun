@@ -1,4 +1,5 @@
 import { createStore } from "zustand/vanilla";
+import { followLevels } from "#web/components/blast-feel/sound-levels.ts";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 
 const MUSIC_URL = "/audio/cozy-vinyl-groove.mp3";
@@ -49,6 +50,11 @@ export function setBackgroundMusic(enabled: boolean) {
   }
 }
 
+/** Seconds into the track, or null while it does not play: trade sounds land on its beat. */
+export function backgroundMusicTime(): number | null {
+  return player && !player.paused && player.currentTime > 0 ? player.currentTime : null;
+}
+
 function musicPlayer(): HTMLAudioElement {
   if (player) return player;
 
@@ -64,6 +70,8 @@ function musicPlayer(): HTMLAudioElement {
     clearGestureRetry();
     backgroundMusic.setState("failed");
   };
+  // The set is mixed for 70, where the track plays as it was recorded.
+  followLevels(({ volume }) => { audio.volume = Math.min(1, (volume / 70) ** 2); });
   player = audio;
   return audio;
 }

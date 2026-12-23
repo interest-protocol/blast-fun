@@ -296,6 +296,61 @@ test("a hidden tab keeps its stream for 15 s; longer pauses it, and showing it a
   assert.equal(chart.states.at(-1), "connecting");
 });
 
+test("a coin kept for its sound is all a hidden tab streams; showing it brings every screen back", async () => {
+  const s = setup();
+  const FLUFF = `0x${"4".repeat(64)}::fluff::FLUFF`;
+  const chart = watcher();
+  const other = watcher([OTHER]);
+  const heard: MarketTrade[] = [];
+  s.hub.subscribe({ pools: chart.pools, coin: FLUFF, expected, listener: chart.listener });
+  s.hub.subscribe({ pools: other.pools, priceCoins: [SUI], expected, listener: other.listener });
+  s.hub.observe(FLUFF, { live: () => {}, trade: (frame) => heard.push(frame) });
+  const release = s.hub.keepWhileHidden(FLUFF);
+  await settle();
+  s.source().hello();
+  s.source().fence(10);
+  s.source().fence(10, OTHER);
+  if (s.source().sets().length) s.source().answer();
+  const asked = s.source().sets().length;
+
+  s.setVisible(false);
+  s.source().emit("market", trade(11));
+  assert.equal(s.source().sets().length, asked, "a quick look at another tab changes nothing");
+  s.fire(HIDDEN_GRACE_MS);
+  await settle();
+  assert.equal(s.sources.length, 1);
+  assert.equal(s.source().closed, false);
+  const { pools, price_coins } = s.source().sets().at(-1)!;
+  assert.deepEqual([pools, price_coins], [[CURVE], []]);
+  s.source().answer();
+  assert.equal(other.states.at(-1), "paused");
+  s.source().emit("market", trade(12));
+  assert.deepEqual(heard.map(({ historical, unseen }) => [historical, unseen]), [[true, true], [true, true]], "live, though no screen may animate it");
+
+  // The connection drops while hidden: it comes back for that coin alone, and what it replays stays quiet.
+  s.source().emit("error");
+  s.fire(500);
+  assert.equal(s.sources.length, 2);
+  assert.deepEqual(s.source().pools(), [CURVE]);
+  s.source().hello();
+  s.source().emit("market", { ...trade(13), replayed: true });
+  assert.equal(heard.filter(({ unseen }) => unseen).length, 2);
+
+  s.setVisible(true);
+  await settle();
+  assert.equal(s.sources.length, 2, "the same socket serves the screens again");
+  assert.deepEqual(new Set(s.source().sets().at(-1)!.pools), new Set([CURVE, OTHER]));
+
+  s.source().answer();
+  s.setVisible(false);
+  s.fire(HIDDEN_GRACE_MS);
+  release();
+  await settle();
+  assert.equal(s.source().closed, true, "without the sound the hidden tab pauses as before");
+  assert.equal(chart.states.at(-1), "paused");
+  assert.equal(other.states.at(-1), "paused");
+});
+
 test("a pool set change sends one set on the same socket and never opens a second stream", async () => {
   const s = setup();
   const coin = watcher();

@@ -90,8 +90,9 @@ import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import { useCreatorWithdrawal } from "./creator-rewards.ts";
 import { CreatorFees } from "./CreatorFees.tsx";
 import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
-import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
+import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { ChartLastTrade, TradeHeadline } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
+import { CoinSounds } from "#web/components/launchpad/chart/CoinSounds.tsx";
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { GraduationLevel, graduationPrice, type Graduation } from "#web/components/charts/kline/key-levels.ts";
 import { CoinHeaderFactRow } from "./coin-header-facts.tsx";
@@ -822,7 +823,11 @@ function celebrateMigration(coin: string) {
  */
 function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey: string | null, checkpoint: number | null, expected: ExpectedDeployment | null) {
   const liveOn = useLiveScreen() && expected !== null && confirmed;
-  const live = useLiveCoin({ coin, pools: poolKey ? [poolKey] : [], expected, enabled: liveOn, onMigration: celebrateMigration });
+  const { play } = useFeelSound();
+  const live = useLiveCoin({ coin, pools: poolKey ? [poolKey] : [], expected, enabled: liveOn, onMigration: (graduated) => {
+    celebrateMigration(graduated);
+    play({ kind: "graduation" }, { id: "graduated:" + graduated });
+  } });
   useReportListening(live.live);
   return { liveOn, live, stats: statsAfterRead(live.stats, checkpoint) };
 }
@@ -865,9 +870,8 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const units = priceUnits(view);
   const displayedFdv = useDisplayedFdv(view, price);
   const changeBps = useHomeDayChange(snapshot.identity.coinType, live.stats, units, price, live.joining);
-  const touchAudio = useTouchAudioDevice();
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt, !!chart);
-  const recent = context && !chart && <ChartLastTrade placement="headline" playSound={touchAudio} />;
+  const recent = context && !chart && <ChartLastTrade placement="headline" />;
   const currency = useCoinPriceCurrency();
   const returns = useCoinReturns({ coinType: view.identity.coinType, decimals: units?.memeDecimals, enabled: !!chart, day: changeBps, stats,
     live: liveUsdPrice(units, currency?.rate, priceRead), launchedMs: view.curve?.launch.createdAtMs });
@@ -897,6 +901,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
         foot={<span className={styles.byline}><CreatorByline page={page} view={view} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
   </GraduationLevel></ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>
+  {view.identity.coinType && <CoinSounds coinType={view.identity.coinType} poolKey={poolKey} quoteDecimals={view.quoteDecimals} />}
   {children}
   </LiveCurveView>;
 }
@@ -1586,6 +1591,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
       <WalletTradesProvider key={coinType} deployer={null}>
         <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
+          <CoinSounds coinType={coinType} poolKey={poolKey} quoteDecimals={quote.decimals} />
           <div className={styles.market}>
             <ChartMarketCapSupply value={homeMarket.supply}>
               <PoolTerminal venue={venue} streamed={live.stats} streamJoining={live.joining}

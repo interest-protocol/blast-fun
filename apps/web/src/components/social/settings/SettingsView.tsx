@@ -221,7 +221,7 @@ function WalletRow({ wallet, onUnlink, unavailable }: Readonly<{
 function PhoneSoundSettings() {
   return <Group id="settings-feel" title="Feel">
     <div className={styles.row}>
-      <Text title="Sound" sub="Background music" />
+      <Text title="Sound" sub="Music, trades and taps" />
       <AudioMenu />
     </div>
   </Group>;

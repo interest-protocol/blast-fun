@@ -60,6 +60,7 @@ import { CoinHeaderFactRow } from "#web/components/social/bonding/coin-header-fa
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
+import { CoinSounds } from "#web/components/launchpad/chart/CoinSounds.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { ChartCoin, CoinPageRanges } from "#web/components/charts/kline/chart-coin.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
@@ -556,8 +557,8 @@ export function SaleMarket({
   }));
   const { query, marketQuery, market, live, coin, stats } = useSaleMarketReads(sale);
   useReportListening(live.live);
-  // The only copy, so it plays the sound; a phone hides it from sight (screen readers keep it).
-  const lastTrade = <ChartLastTrade placement="headline" playSound showAge />;
+  // A phone hides it from sight; screen readers keep it.
+  const lastTrade = <ChartLastTrade placement="headline" showAge />;
   return (
     <SaleMarketView
       header={header}
@@ -639,6 +640,7 @@ function PooledSaleChart({ sale, market, pool, extras, activity, content, openin
       /> : frame(<EmptyState icon={<ChartLineIcon />} title="Price history isn’t tracked for this pool" />)}
     </ChartMarketCapSupply>
     {extras.note}
+    <CoinSounds coinType={sale.sale_token} poolKey={poolKey} quoteDecimals={market.quote.decimals} />
   </CoinPriceCurrencyProvider></ChartCoin>;
 }
 

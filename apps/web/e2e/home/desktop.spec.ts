@@ -311,9 +311,10 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   const sound = page.getByRole("button", { name: "Sound", exact: true });
   assert.equal(await sound.getAttribute("aria-keyshortcuts"), "K");
   await page.locator("body").press("k");
-  await sound.and(page.locator('[aria-pressed="true"]')).waitFor();
-  await page.locator("body").press("k");
-  await sound.and(page.locator('[aria-pressed="false"]')).waitFor();
+  const soundMenu = page.getByRole("dialog", { name: "Sound", exact: true });
+  await soundMenu.waitFor();
+  await page.keyboard.press("Escape");
+  await soundMenu.waitFor({ state: "detached" });
   await page.locator("body").press("u");
   await page.getByRole("radio", { name: "Grid" }).and(page.locator('[aria-checked="true"]')).waitFor();
   await page.locator("body").press("g");
@@ -527,20 +528,36 @@ for (const [pay, currency, amount, balance] of [
   assert.deepEqual(tradeRequests, []);
 });
 
-test("desktop: a saved effects opt-in stays silent and Sound only offers music", async (t) => {
-  const home = await openHome(t, { frame: "desktop", storage: { [FEEL_SOUND_KEY]: "true" } });
-  await home.row("MOON").waitFor();
-  const speaker = home.page.getByRole("button", { name: "Sound", exact: true });
-  await waitForDesktopToolbar(home.page);
-  const position = await speaker.boundingBox();
-  assert.equal(await speaker.getAttribute("aria-pressed"), "false");
+test("desktop: sound downloads nothing until it is on, and a saved opt-in waits for the first click", async (t) => {
+  const requested = (page: Page) => {
+    const files: string[] = [];
+    page.on("request", (request) => { if (request.url().includes("/audio/")) files.push(new URL(request.url()).pathname); });
+    return files;
+  };
+  const muted = await openHome(t, { frame: "desktop" });
+  const none = requested(muted.page);
+  await muted.row("MOON").waitFor();
+  const speaker = muted.page.getByRole("button", { name: "Sound", exact: true });
+  await waitForDesktopToolbar(muted.page);
   await speaker.click();
-  await speaker.and(home.page.locator('[aria-pressed="true"]')).waitFor();
-  assert.equal(await home.page.getByRole("dialog").count(), 0);
-  assert.deepEqual(await speaker.boundingBox(), position);
-  await speaker.click();
-  await speaker.and(home.page.locator('[aria-pressed="false"]')).waitFor();
-  assert.equal(await home.page.evaluate(key => localStorage.getItem(key), FEEL_SOUND_KEY), "true");
+  const menu = muted.page.getByRole("dialog", { name: "Sound", exact: true });
+  const trades = menu.getByRole("switch", { name: "Trades and alerts" });
+  await trades.and(muted.page.locator('[aria-checked="false"]')).waitFor();
+  await menu.getByRole("switch", { name: "Taps and pages" }).and(muted.page.locator('[aria-checked="false"]')).waitFor();
+  assert.deepEqual(none, [], "opening the menu fetches no sound");
+  const file = muted.page.waitForResponse((response) => response.url().endsWith("/audio/blast-trades.mp3"));
+  await trades.click();
+  assert.equal((await file).status(), 200);
+  assert.deepEqual(none, ["/audio/blast-trades.mp3"]);
+
+  const saved = await openHome(t, { frame: "desktop", storage: { [FEEL_SOUND_KEY]: "true" } });
+  const later = requested(saved.page);
+  const waiting = saved.page.getByRole("button", { name: "Sound", exact: true }).and(saved.page.locator('[aria-description="Sound starts with your next click"]'));
+  await waiting.waitFor();
+  assert.deepEqual(later, []);
+  await saved.page.locator("body").press("Shift");
+  await saved.page.locator('[aria-label="Sound"][aria-description="Sound on"]').waitFor();
+  assert.deepEqual(later, ["/audio/blast-trades.mp3"]);
 });
 
 test("desktop: More keeps feedback and external links while Sound and service status stay on the rail", async (t) => {

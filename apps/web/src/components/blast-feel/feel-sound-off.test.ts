@@ -1,91 +1,78 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseMix, saveMix, soundMix, watchMix } from "./sound-mix.ts";
-import { PACKS, packVoices } from "./sound-packs.ts";
 import type { FeelNode, FeelSignal } from "./feel-cues.ts";
 import { runHeldRelease } from "./feel-hold-release.ts";
 import { startFeelAudio } from "./feel-mount.ts";
 import { FeelScope, type FeelEventTarget, type FeelScopeHost } from "./feel-scope.ts";
-import {
-  adoptAccountSound,
-  FEEL_SOUND_KEY,
-  motionAllowed,
-  resetSoundEnabledCache,
-  setSoundEnabled,
-  soundChangeMark,
-} from "./feel-sound-pref.ts";
-import type { FeelAudioContext, FeelAudioParam } from "./feel-synth.ts";
+import { adoptAccountSound, FEEL_SOUND_KEY, motionAllowed, resetSoundEnabledCache, setSoundEnabled, soundChangeMark } from "./feel-sound-pref.ts";
+import { SOUND_FILES } from "./sound-clips.ts";
+import { saveLevels, soundLevels, SOUND_LEVELS_KEY } from "./sound-levels.ts";
+import type { SoundPlayerDependencies } from "./sound-player.ts";
+import { soundStatus } from "./sound-status.ts";
 
 /**
- * Sound defaults to off. While muted, nothing plays
- * and no audio context is created or resumed, including under reduced motion.
- *
- * Proved over the provider's own audio path (`startFeelAudio`: the synth
- * following the flag, the gate, the delegated listeners) with a recording
- * `AudioContext` factory, driving every way a cue reaches it: the page-wide
- * press, key and click listeners; every signal a surface plays through the
- * provider (the commit's `land`/`error`, the celebration's `chord`, a sheet's
- * `open`/`close`, the hold's `tick`s); and a held blast's release, with and
- * without motion.
+ * Sound defaults to off. While both switches are off nothing plays, nothing is
+ * downloaded and no audio context is created or resumed. Proved over the
+ * provider's own audio path (`startFeelAudio`) with a recording audio context.
  */
 
 const EVERY_SIGNAL: readonly FeelSignal[] = [
-  { kind: "curve-buy" },
-  { kind: "curve-sell" },
-  { kind: "buy" },
-  { kind: "sell" },
-  { kind: "navigate" },
-  { kind: "notification" },
-  { kind: "tap" },
-  { kind: "tick", level: 0 },
-  { kind: "tick", level: 5 },
-  { kind: "fire" },
-  { kind: "land" },
-  { kind: "claim" },
-  { kind: "chord" },
-  { kind: "error" },
-  { kind: "open" },
-  { kind: "close" },
-  { kind: "expand" },
-  { kind: "collapse" },
-  { kind: "toggle", on: true },
-  { kind: "toggle", on: false },
-  { kind: "follow", on: true },
-  { kind: "follow", on: false },
+  ...(["buy", "sell", "land", "claim", "error", "notification", "graduation", "tap", "navigate", "fire", "open", "close", "expand", "collapse"] as const).map((kind) => ({ kind })),
+  { kind: "tick", level: 5 }, { kind: "toggle", on: true }, { kind: "follow", on: false },
 ];
 
+const RATE = 1_000;
+/** A decoder that puts 25 ms of silence first, as Safari's does. */
+const DECODER_DELAY_S = 0.025;
+
 function recorder() {
-  const log = { built: 0, resumed: 0, notes: 0, state: "running" };
-  const param = (): FeelAudioParam => ({
-    value: 0,
-    setValueAtTime: () => undefined,
-    linearRampToValueAtTime: () => undefined,
-    exponentialRampToValueAtTime: () => undefined,
-  });
+  const log = { built: 0, resumed: 0, loads: [] as string[], clips: [] as string[], state: "running", fail: false };
+  const names = (["trades", "taps"] as const).flatMap((file) =>
+    Object.entries(SOUND_FILES[file].clips).map(([clip, [start, length]]) => ({ file, clip, start, length })));
   const node = () => ({ connect: () => undefined, disconnect: () => undefined });
-  const factory = (): FeelAudioContext => {
+  const param = () => ({ value: 0, setTargetAtTime: () => undefined });
+  const context = () => {
     log.built += 1;
     return {
       currentTime: 0,
-      get state() {
-        return log.state;
-      },
+      get state() { return log.state; },
       destination: node(),
       createGain: () => ({ ...node(), gain: param() }),
-      createOscillator: () => {
-        log.notes += 1;
-        return { ...node(), type: "sine", frequency: param(), start: () => undefined, stop: () => undefined };
+      createDynamicsCompressor: () => ({ ...node(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() }),
+      createBufferSource: () => ({
+        ...node(), buffer: null as unknown, playbackRate: param(), stop: () => undefined,
+        start(_at: number, offset: number, length: number) {
+          const { file } = this.buffer as unknown as { file: string };
+          const hit = names.find((entry) => entry.file === file && entry.length === length && Math.abs(entry.start + DECODER_DELAY_S - offset) < 0.0015);
+          log.clips.push(hit?.clip ?? `nothing at ${offset}`);
+        },
+      }),
+      decodeAudioData: async (bytes: { file: string }) => {
+        const samples = new Float32Array(RATE);
+        samples[Math.round((0.1 + DECODER_DELAY_S) * RATE)] = 0.9;
+        return { file: bytes.file, sampleRate: RATE, getChannelData: () => samples };
       },
-      resume: () => {
+      resume: async () => {
         log.resumed += 1;
         log.state = "running";
       },
-      close: () => undefined,
-    };
+      suspend: async () => { log.state = "suspended"; },
+      close: async () => undefined,
+    } as unknown as AudioContext;
   };
-  return { log, factory };
+  const player: SoundPlayerDependencies = {
+    context,
+    load: async (url) => {
+      log.loads.push(url);
+      if (log.fail) throw new Error("offline");
+      return { file: url === SOUND_FILES.taps.url ? "taps" : "trades" } as unknown as ArrayBuffer;
+    },
+  };
+  return { log, player };
 }
+
+const settle = () => new Promise<void>((resolve) => { setImmediate(resolve); });
 
 function listening() {
   const listeners: { type: string; callback: EventListenerOrEventListenerObject | null }[] = [];
@@ -139,12 +126,12 @@ function page(stored: Readonly<Record<string, string>> = {}, reducedMotion = fal
     matchMedia: (query: string) => ({ matches: query.includes("pointer") ? phone : reducedMotion }),
   };
   resetSoundEnabledCache();
-  soundMix.forget(false);
-  const { log, factory } = recorder();
+  soundLevels.forget(false);
+  const { log, player } = recorder();
   const events = listening();
   const scope = new FeelScope(NO_TIMERS);
   const clock = { now: 10_000 };
-  const audio = startFeelAudio({ target: events.target, scope, audioContext: factory, now: () => clock.now, visible: () => true });
+  const audio = startFeelAudio({ target: events.target, scope, player, music: () => null, now: () => clock.now, visible: () => true });
   /** Another tab wrote `blast.sound`. */
   const otherTab = (value: boolean) => {
     values.set(FEEL_SOUND_KEY, JSON.stringify(value));
@@ -154,10 +141,7 @@ function page(stored: Readonly<Record<string, string>> = {}, reducedMotion = fal
     scope.stop();
     audio.dispose();
   };
-  const syncMix = () => {
-    for (const listener of storageListeners) listener({ key: "blast.soundMix" });
-  };
-  return { log, events, audio, clock, otherTab, close, syncMix };
+  return { log, events, audio, clock, otherTab, close };
 }
 
 test.after(() => {
@@ -206,195 +190,89 @@ async function everyCue(rig: ReturnType<typeof page>): Promise<void> {
   }
 }
 
-test("a fresh desktop stays silent through ordinary gestures and trade results", async () => {
-  const rig = page();
-  await everyCue(rig);
-  assert.deepEqual([rig.log.built, rig.log.resumed, rig.log.notes], [0, 0, 0]);
-  rig.close();
+const PRESS = { button: 0, target: null };
+
+test("a fresh device stays silent and downloads nothing, whatever happens on the page", async () => {
+  for (const stored of [{}, { [FEEL_SOUND_KEY]: "false" }]) {
+    const rig = page(stored);
+    await everyCue(rig);
+    assert.deepEqual([rig.log.built, rig.log.resumed, rig.log.loads, rig.log.clips], [0, 0, [], []]);
+    assert.equal(soundStatus.getState(), "off");
+    rig.close();
+  }
 });
 
-test("after an explicit opt-in the first press can play and rendering stays silent", () => {
+test("a saved opt-in waits for the first press, then plays trades and alerts but no taps", async () => {
   const rig = page({ [FEEL_SOUND_KEY]: "true" });
-  rig.audio.play({ kind: "navigate" });
-  assert.deepEqual([rig.log.built, rig.log.notes], [0, 0]);
+  assert.equal(soundStatus.getState(), "waiting");
+  assert.deepEqual([rig.log.built, rig.log.loads], [0, []], "a page view alone costs nothing");
   rig.events.emit("pointerdown", { button: 0, target: node(["button"]) });
-  assert.deepEqual([rig.log.built, rig.log.notes], [1, 1]);
+  await settle();
+  assert.equal(soundStatus.getState(), "ready");
+  assert.deepEqual(rig.log.loads, ["/audio/blast-trades.mp3"], "the taps file stays on the server");
+  rig.audio.play({ kind: "navigate" });
+  rig.audio.play({ kind: "buy" }, { id: "0xa" });
+  rig.audio.play({ kind: "notification" });
+  assert.deepEqual(rig.log.clips, ["bought", "alert"], "clips start after the decoder's own delay");
   rig.close();
 });
 
-test("OA-33: signing in to an account without a choice preserves a local mute", async () => {
-  const rig = page({ [FEEL_SOUND_KEY]: "false" });
-  assert.equal(adoptAccountSound(null, soundChangeMark()), null);
-  await everyCue(rig);
-  assert.equal(rig.log.built, 0);
-  assert.equal(rig.log.notes, 0);
+test("taps play only with their own switch, which leaves trades off", async () => {
+  const rig = page({ [SOUND_LEVELS_KEY]: '{"volume":40,"taps":true}' });
+  rig.events.emit("pointerdown", PRESS);
+  await settle();
+  assert.deepEqual(rig.log.loads, ["/audio/blast-taps.mp3"]);
+  rig.audio.play({ kind: "buy" });
+  rig.audio.play({ kind: "navigate" });
+  assert.deepEqual(rig.log.clips, ["nav"]);
+  saveLevels({ taps: false });
+  rig.audio.play({ kind: "navigate" });
+  assert.deepEqual(rig.log.clips, ["nav"]);
+  assert.equal(soundLevels.get().volume, 40);
   rig.close();
 });
 
-test("OA-33: a stored off is kept, under reduced motion too — motion is never what turns sound on or off", async () => {
-  const rig = page({ [FEEL_SOUND_KEY]: "false" }, true);
-  assert.equal(motionAllowed(), false, "reduced motion is on");
-  await everyCue(rig);
-  assert.deepEqual([rig.log.built, rig.log.resumed, rig.log.notes], [0, 0, 0]);
-  rig.close();
-});
-
-test("OA-33: turned on with a switch, it plays from then on (under reduced motion too); turned off, nothing new plays and the context is never resumed", async () => {
-  const rig = page({ [FEEL_SOUND_KEY]: "false" }, true);
-  // The switch: its press is the reader's gesture, and turning it on confirms with one tap (the provider's `set`).
-  rig.events.emit("pointerdown", { button: 0, target: node(["button", '[role="switch"]'], { "aria-checked": "false" }) });
+test("turning it on in the menu plays a buy inside that press; off stops at once, here and from another tab", async () => {
+  const rig = page({}, true);
   setSoundEnabled(true);
-  rig.audio.preview();
-  assert.deepEqual([rig.log.built, rig.log.notes], [1, 1], "the context is built by the confirming tap, inside the gesture");
-  await everyCue(rig);
-  assert.ok(rig.log.notes > 1, "every path sounds once it is on, including a held blast under reduced motion");
-  assert.equal(rig.log.built, 1, "one context for the page");
-
-  // Off again: the browser has suspended the idle context in the meantime.
-  const notes = rig.log.notes;
+  rig.audio.preview("trades");
+  await settle();
+  assert.deepEqual([rig.log.built, rig.log.clips], [1, ["buy4"]]);
   setSoundEnabled(false);
-  rig.log.state = "suspended";
+  assert.equal(rig.log.state, "suspended", "the speaker is let go");
   await everyCue(rig);
-  assert.deepEqual([rig.log.notes, rig.log.resumed], [notes, 0], "nothing new, and no resume");
-
-  // On again from the account's explicit choice (another device) — and off from another tab.
+  assert.deepEqual([rig.log.clips.length, rig.log.resumed], [1, 0], "nothing new, and no resume");
   adoptAccountSound(true, soundChangeMark());
   rig.events.emit("pointerup", { pointerType: "touch", button: 0, target: null });
+  await settle();
   rig.audio.play({ kind: "land" });
-  assert.equal(rig.log.resumed, 1, "a touch release resumes it");
-  assert.equal(rig.log.notes, notes + 2);
+  assert.deepEqual([rig.log.clips.at(-1), rig.log.resumed], ["bought", 1]);
   rig.otherTab(false);
-  rig.log.state = "suspended";
-  await everyCue(rig);
-  assert.deepEqual([rig.log.notes, rig.log.resumed], [notes + 2, 1], "off in another tab is off here at once");
+  rig.audio.play({ kind: "sell" });
+  assert.equal(rig.log.clips.length, 2);
   rig.close();
 });
 
-test("phone opt-in previews once, market notes are capped, own confirmations are independent", () => {
-  const rig = page({}, false, true);
-  const release = { pointerType: "touch", button: 0, target: null };
-  rig.events.emit("pointerup", release);
-  rig.audio.play({ kind: "curve-buy" });
-  assert.equal(rig.log.built, 0);
-  setSoundEnabled(true);
-  rig.audio.preview();
-  assert.equal(rig.log.notes, 1);
-  rig.audio.play({ kind: "curve-big-buy" });
-  rig.audio.play({ kind: "curve-sell" });
-  assert.equal(rig.log.notes, 2);
-  rig.audio.play({ kind: "buy" });
-  rig.audio.play({ kind: "buy" });
-  rig.audio.play({ kind: "sell" });
-  assert.equal(rig.log.notes, 5);
-  rig.clock.now += 1200;
-  rig.audio.play({ kind: "curve-sell" });
-  assert.equal(rig.log.notes, 6);
-  rig.events.emit("pointerup", { ...release, target: node(["button"]) });
-  rig.events.emit("click", { target: node(["button", '[role="switch"]']) });
-  rig.audio.play({ kind: "navigate" });
-  assert.equal(rig.log.notes, 6, "ordinary phone controls are quiet");
+test("a wallet that takes the speaker drops the sound instead of queueing it", async () => {
+  const rig = page({ [FEEL_SOUND_KEY]: "true" });
+  rig.events.emit("pointerdown", PRESS);
+  await settle();
   rig.log.state = "interrupted";
   rig.audio.play({ kind: "buy" });
-  rig.audio.play({ kind: "curve-buy" });
-  assert.equal(rig.log.notes, 6, "a wallet return cannot queue stale notes");
-  setSoundEnabled(false);
-  rig.audio.play({ kind: "buy" });
-  assert.equal(rig.log.notes, 6);
-  rig.close();
-
-  const reload = page({ [FEEL_SOUND_KEY]: "true" }, false, true);
-  reload.events.emit("pointerdown", release);
-  reload.audio.play({ kind: "curve-buy" });
-  assert.equal(reload.log.built, 0);
-  reload.log.state = "suspended";
-  reload.events.emit("pointerup", release);
-  assert.deepEqual([reload.log.built, reload.log.resumed, reload.log.notes], [1, 1, 0]);
-  reload.audio.play({ kind: "curve-buy" });
-  assert.equal(reload.log.notes, 1);
-  reload.close();
-});
-
-test("the mixer separates phone confirmations from market ticks and remembers opt-ins", () => {
-  const rig = page({ "blast.sound": "true" }, false, true);
-  saveMix({ pack: "Velvet", channels: { buy: false, market: false, move: true } });
-  soundMix.forget(false);
-  rig.events.emit("pointerup", { pointerType: "touch", button: 0, target: null });
-  rig.audio.play({ kind: "buy" });
-  rig.audio.play({ kind: "curve-big-buy" });
-  rig.audio.play({ kind: "curve-sell" });
-  rig.audio.play({ kind: "tap" });
-  assert.equal(rig.log.notes, 0);
-  rig.audio.play({ kind: "sell" });
-  assert.equal(rig.log.notes, 2, "Velvet phone sell, despite muted public trades");
-  rig.audio.play({ kind: "navigate" });
-  assert.equal(rig.log.notes, 4, "movement was explicitly enabled");
+  assert.deepEqual(rig.log.clips, []);
   rig.close();
 });
 
-test("previewing while muted leaves live effects silent and does not spend the trade budget", () => {
-  const rig = page({ "blast.sound": "false" });
-  rig.audio.audition("Arcade", [{ kind: "buy" }]);
-  assert.equal(rig.log.notes, 3);
-  rig.events.emit("pointerdown", { button: 0, target: node(["button"]) });
-  rig.audio.play({ kind: "buy" });
-  assert.equal(rig.log.notes, 3);
-  setSoundEnabled(true);
-  rig.audio.play({ kind: "buy" });
-  assert.equal(rig.log.notes, 5);
-  assert.equal(rig.log.built, 1);
+test("a failed download is reported and the next press tries again", async () => {
+  const rig = page({ [FEEL_SOUND_KEY]: "true" });
+  rig.log.fail = true;
+  rig.events.emit("pointerdown", PRESS);
+  await settle();
+  assert.equal(soundStatus.getState(), "failed");
+  rig.log.fail = false;
+  rig.events.emit("pointerdown", PRESS);
+  await settle();
+  assert.equal(soundStatus.getState(), "ready");
+  assert.equal(rig.log.loads.length, 2);
   rig.close();
-});
-
-test("malformed preferences fall back and every pack has a distinct buy, sell, click and move", () => {
-  assert.deepEqual(parseMix("{"), { pack: "Classic", channels: {} });
-  assert.deepEqual(parseMix('{"pack":"missing","channels":{"buy":"no","move":false}}'), { pack: "Classic", channels: { move: false } });
-  for (const kind of ["buy", "sell", "tap", "navigate"] as const) {
-    const sounds = PACKS.map(pack => JSON.stringify(packVoices(pack, { kind })));
-    assert.equal(new Set(sounds).size, PACKS.length);
-  }
-  for (const signal of EVERY_SIGNAL) {
-    for (const pack of PACKS) {
-      for (const v of packVoices(pack, signal)) {
-        assert.ok(v.hz > 0 && v.durationMs > 6 && v.gain > 0 && v.gain <= 0.35);
-      }
-    }
-  }
-});
-
-test("pack edits preserve a newer mute and live playback follows other tabs", () => {
-  const rig = page({ "blast.sound": "true" });
-  rig.events.emit("pointerdown", { button: 0, target: null });
-  soundMix.get();
-  window.localStorage.setItem("blast.soundMix", '{"channels":{"sell":false}}');
-  saveMix({ pack: "Anime" });
-  assert.deepEqual(soundMix.get(), { pack: "Anime", channels: { sell: false } });
-  window.localStorage.setItem("blast.soundMix", '{"pack":"8-Bit","channels":{"buy":false}}');
-  rig.syncMix();
-  assert.equal(soundMix.get().pack, "8-Bit");
-  rig.audio.play({ kind: "buy" });
-  assert.equal(rig.log.notes, 0);
-  rig.audio.play({ kind: "sell" });
-  assert.equal(rig.log.notes, 8);
-  rig.close();
-});
-
-test("selected nostalgia sets keep their melodies on touch while market trades stay short", () => {
-  const rig = page({ "blast.sound": "true" }, false, true);
-  rig.events.emit("pointerup", { pointerType: "touch", button: 0, target: null });
-  saveMix({ pack: "Anime" });
-  rig.audio.play({ kind: "buy" });
-  assert.equal(rig.log.notes, 10);
-  rig.audio.play({ kind: "curve-sell" });
-  assert.equal(rig.log.notes, 12);
-  rig.close();
-});
-
-test("a mute written during mixer loading reaches the listener at mount", () => {
-  const rig = page();
-  rig.close();
-  assert.equal(soundMix.get().channels.sell, undefined);
-  window.localStorage.setItem("blast.soundMix", '{"channels":{"sell":false}}');
-  const stop = watchMix();
-  assert.equal(soundMix.get().channels.sell, false);
-  stop();
 });

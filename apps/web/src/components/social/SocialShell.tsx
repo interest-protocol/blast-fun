@@ -22,6 +22,7 @@ import { shellViewerOf, type ShellViewer } from "#web/components/blast-ui/shell-
 import { PORTFOLIO_LOADING } from "#web/components/blast-ui/portfolio.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
+import { SoundChoice } from "#web/components/blast-feel/FeelProvider.tsx";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
 import { ShellSwap } from "./app-home/swap/ShellSwap.tsx";
 import { DesktopHealth } from "#web/components/blast-ui/service-notices.ts";
@@ -47,6 +48,7 @@ import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import { LinkWalletSheet } from "./settings/LinkWalletSheet";
 import { useWalletLink } from "./settings/use-wallet-link";
 import { WalletUnlinkHost } from "./settings/WalletUnlinkHost";
+import { useSoundSwitch } from "./settings/use-sound-switch";
 import { useAccountSettingsSync, WarmAccountSettingsContext } from "./settings/use-account-settings-sync";
 import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
@@ -193,6 +195,7 @@ function SocialShellContent({
     pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message, refreshAccount,
   });
   const warmSettings = useAccountSettingsSync(accountId, viewer.getAccessToken);
+  const setSound = useSoundSwitch();
   const portfolio = useShellPortfolio({
     enabled: viewer.signedIn && !home && !isLaunchOrProfile(pathname),
     accountId,
@@ -231,6 +234,7 @@ function SocialShellContent({
     <HeaderExtrasProvider settings={settings}>
     <ServiceNotices>
     <DesktopHealthProvider>
+    <SoundChoice value={setSound}>
     <AppShell
       phoneChrome={<ShellPhone trading={trading} />}
       desktopHeader={
@@ -282,6 +286,7 @@ function SocialShellContent({
     >
       <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>
     </AppShell>
+    </SoundChoice>
     </DesktopHealthProvider>
     </ServiceNotices>
     </HeaderExtrasProvider>

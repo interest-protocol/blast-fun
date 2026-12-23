@@ -6,11 +6,11 @@ import { DesktopNotifications } from "#web/components/blast-ui/controls.ts";
 import { DockSkeleton } from "./DockSkeleton.tsx";
 import dockStyles from "./HomeDock.module.css";
 import { HomeAppearance } from "./Appearance.tsx";
-import { AudioMenu } from "./AudioMenu.tsx";
+import { AudioMenu, SoundGlyph, useSoundState } from "./AudioMenu.tsx";
 import clsx from "clsx";
 import { IconButton, IconButtonLink } from "./kit/IconButton.tsx";
 import { usePathname } from "next/navigation";
-import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
 
 import { publicErrorMessage } from "#web/lib/errors.ts";
@@ -40,7 +40,7 @@ import {
   UserIcon,
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { LeaderboardIcon, SoundIcon } from "./kit/icons.tsx";
+import { LeaderboardIcon } from "./kit/icons.tsx";
 import { isMoreTool, MORE_TOOLS } from "./more-tools.ts";
 import { HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutBlocked, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link } from "./NavigationLink";
@@ -61,10 +61,9 @@ import { TooltipGroup } from "./TooltipGroup";
 import { useListRestoration } from "./list-restoration.ts";
 import { useHeaderExtras } from "./header-extras.tsx";
 import { applyTheme, setShellPref, useShellPrefs } from "./use-shell-prefs";
-import { backgroundMusic, restoreBackgroundMusic, setBackgroundMusic } from "./background-music.ts";
 import { SITE_DOCS_URL, SITE_MAP_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 import { MapIcon } from "./Icons.tsx";
-import { DocsIcon, SoundOffIcon, TelegramIcon, XIcon } from "./blocks/home/desktop/desktop-icons.tsx";
+import { DocsIcon, TelegramIcon, XIcon } from "./blocks/home/desktop/desktop-icons.tsx";
 import { keyShortcuts } from "./blocks/home/desktop/hotkeys.ts";
 
 /** A fixed icon rail and desktop trading dock surround the page. Phones use the shared tab bar. */
@@ -409,18 +408,17 @@ function RailUtilities() {
   const status = useContext(DesktopHealth);
   const trigger = useRef<HTMLButtonElement>(null);
   useShellAction("openServiceStatus", () => { trigger.current?.focus({ preventScroll: true }); trigger.current?.click(); });
-  const music = useSyncExternalStore(backgroundMusic.subscribe, backgroundMusic.getState, backgroundMusic.getInitialState);
-  useEffect(restoreBackgroundMusic, []);
-  const on = music === "playing" || music === "starting";
-  const toggle = () => setBackgroundMusic(!on);
-  useShellAction("toggleMusic", toggle);
-  const label = music === "failed" ? "Retry music" : on ? "Turn music off" : "Turn music on";
+  const sound = useSoundState();
+  const speaker = useRef<HTMLButtonElement>(null);
+  const [soundOpen, setSoundOpen] = useState(false);
+  useShellAction("openSound", () => setSoundOpen(true));
   return <div className={styles.utilities}>
-    <BoardAction surface="navigation" className={styles.navItem} aria-label="Sound" aria-description={label}
-      aria-pressed={on} aria-keyshortcuts={soundKey && keyShortcuts(soundKey)}
-      data-background-music-toggle="" title={label} onClick={toggle}>
-      {on ? <SoundIcon /> : <SoundOffIcon />}
+    <BoardAction ref={speaker} surface="navigation" className={styles.navItem} aria-label="Sound" aria-description={sound.label}
+      aria-haspopup="dialog" aria-expanded={soundOpen} aria-keyshortcuts={soundKey && keyShortcuts(soundKey)}
+      data-sound-on={sound.on || undefined} title={sound.label} onClick={() => setSoundOpen(true)}>
+      <SoundGlyph state={sound} />
     </BoardAction>
+    <AudioMenu profile={{ open: soundOpen, onOpenChange: setSoundOpen, trigger: speaker }} />
     {status && <ServiceStatusButton trigger={trigger} status={status} hotkey={railKeys?.service} />}
   </div>;
 }

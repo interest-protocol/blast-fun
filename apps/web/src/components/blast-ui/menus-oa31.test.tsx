@@ -260,8 +260,9 @@ test("background music keeps playing across navigation and tab switches until tu
   };
   const musicItem = () => document.querySelector<TestElement>('[role="switch"][aria-label="Background music"]')!;
   await openAudioMenu();
-  assert.equal(musicItem().closest('[role="dialog"]')?.querySelectorAll('[role="switch"]').length, 1);
-  assert.equal(document.querySelector('[aria-label="Sound set"], [aria-label^="Preview "], [aria-label="Sound effects"]'), null);
+  const switches = [...musicItem().closest('[role="dialog"]')!.querySelectorAll('[role="switch"]')];
+  assert.deepEqual(switches.map(item => [item.getAttribute("aria-label"), item.getAttribute("aria-checked")]),
+    [["Background music", "false"], ["Trades and alerts", "false"], ["Taps and pages", "false"]]);
   assert.equal(audio.getAttribute("src"), null, "opening Sound does not load the track");
   await press(musicItem());
   assert.equal(audio.getAttribute("src"), "/audio/cozy-vinyl-groove.mp3");

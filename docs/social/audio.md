@@ -1,12 +1,51 @@
 # Blast web audio
 
-Toggle music directly above the service dot at the bottom of the desktop rail.
-On desktop Home, M toggles music by default. The speaker turns green when enabled.
-The phone Profile menu and Feel in touch Settings also offer Sound controls.
+The Sound button sits above the service dot at the bottom of the desktop rail; on desktop Home, M opens it too. The
+phone Profile menu and Feel in touch Settings open the same menu: background music, **Trades and alerts**, **Taps and
+pages**, and one volume for all three.
 
-Sound effects and previews are unavailable. Saved effect preferences are preserved
-and do not start playback.
+## What sounds
 
-Cozy Vinyl Groove starts off in an independent tab. Opening Sound does not fetch audio. Turning music on loads the track, loops it across in-app navigation and keeps playing while the tab is hidden. Reloading the tab restores the choice. If autoplay is blocked, the next eligible gesture starts it.
+| When | Sound |
+| --- | --- |
+| A buy or a sell of the coin you have open | A short rising or falling hit; its note follows the price |
+| The same, from $100 and from $1,000 | A big hit, then the huge one |
+| Your own buy or sell confirms, or fails | Its own sound, once per transaction |
+| An alert arrives; the open coin graduates | Its own sound |
+| Presses, pages, panels, switches | Soft taps, only with Taps and pages on |
 
-The music is Mission Control’s *Cozy Vinyl Groove*, from the source `cozy-vinyl-groove.wav` in Blast history at `9b6bb418f`. The WAV’s embedded metadata identifies it as made with Suno. The full 188-second track is a quiet, 48 kbps stereo MP3 of 1,129,536 bytes. The browser sets the media URL when the reader turns on music or the saved setting is on. Playback adds no API requests. Music uses a static file that the browser can fetch in ranges.
+Trades under $1 are silent. Trades that arrive together make one sound, the biggest one's: a sound that has not
+started gives way to a bigger trade, and after that only a bigger size (small, $100, $1,000) cuts in for a second.
+While the music plays, trades land on its beat (`onBeat` in `trade-sound.ts` has the measured offsets).
+
+In another tab, only trades of $100 or more on the coin left open sound, after three notes that are always that
+coin's. For this the tab keeps that coin's pools streaming, and nothing else (`keepWhileHidden` in the market stream
+hub). Of several open tabs only the one used last does this, so a trader costs at most one extra live connection, and
+only with Trades and alerts on. A locked phone stops the page, so it is silent there.
+
+## Rules
+
+- Off until the reader turns it on. `blast.sound` is Trades and alerts, which the account keeps; `blast.soundLevels`
+  holds the volume and Taps and pages on this device.
+- A page that plays nothing downloads nothing. The player is its own chunk, loaded once the page is idle and only
+  while a switch is on. The sound files come after that, on the first press: `blast-trades.mp3` (206 KB), and
+  `blast-taps.mp3` (26 KB) only with its own switch on.
+- A browser plays nothing before the first press on a page. Until then the Sound button shows a dot and says
+  "Sound starts with your next click".
+- Nothing is queued. A cue that finds the sound off, blocked or held by another app is dropped, and trades replayed
+  after a lost connection never sound.
+- The audio session is `ambient`: an iPhone's silent switch mutes it.
+
+Play cues through `useFeelSound().play`. Name a transaction with `{ id: digest }` so it sounds once.
+
+## The files
+
+Every clip was made for Blast in code (synthesis, no samples). The masters, the scripts and the listening board are in
+the workspace at `outputs/audio/2026-12-23-blast-sound-sets/`; `src/web_files.py` writes both MP3 files and the table
+in `sound-clips.ts`.
+
+*Cozy Vinyl Groove* starts off in an independent tab. Opening Sound does not fetch it. Turning music on loads the
+track, loops it across in-app navigation and keeps playing while the tab is hidden. Reloading the tab restores the
+choice. If autoplay is blocked, the next eligible gesture starts it. It comes from the source `cozy-vinyl-groove.wav`
+in Blast history at `9b6bb418f`; the WAV's embedded metadata identifies it as made with Suno. The full 188-second
+track is a quiet, 48 kbps stereo MP3 of 1,129,536 bytes, a static file the browser can fetch in ranges.
