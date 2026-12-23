@@ -7,6 +7,7 @@ import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx
 import { CoinPromoteLink, LiveCoinPromotions, type PromotedCoin } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
+import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
 import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx";
 import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 
@@ -285,9 +286,12 @@ function PriceValue({ units, price: rawPrice, tradeId }: Readonly<{ units: Price
   const { memeDecimals, quoteDecimals, quoteMark, quoteSymbol } = units;
   const currency = useCoinPriceCurrency();
   const prices = poolPrices(memeDecimals, quoteDecimals, currency?.quoteUsd);
-  if (currency?.pending) return NO_VALUE;
+  if (currency?.pending) return <WaitingFigure sample="00.0K" />;
   return <CoinPriceFigure price={prices.price(rawPrice)} tradeId={tradeId} quoteSymbol={prices.usd ? undefined : quoteSymbol} quoteMark={quoteMark} />;
 }
+
+/** No price yet: still on its way (undefined, a skeleton), or a read that ended without one. */
+const missingPrice = (pending: boolean) => pending ? undefined : NO_VALUE;
 
 /** The coin's supply in circulation (Home's curve supply), or null when the page has none. */
 function circulatingSupply(view: View): MarketCapSupply | null {
@@ -305,22 +309,22 @@ function dayPriceChange(changeBps: number | null | undefined, period: string): P
 }
 
 /**
- * The market cap leads once the page has a supply and a rate, and as a dash while that rate is read; the
+ * The market cap leads once the page has a supply and a rate, and as a skeleton while that rate is read; the
  * price stays small under it in the chosen currency. Without either, the price leads, as on a coin with no supply.
  */
-function useCapFigure(units: PriceUnits | null, price: string | null | undefined, last: string | null, tradeId: string | null): Readonly<{ cap: CapFigure | null | undefined; capUsd: string | null }> {
+function useCapFigure(units: PriceUnits | null, price: string | null | undefined, last: string | null, tradeId: string | null, pending: boolean): Readonly<{ cap: CapFigure | null | undefined; capUsd: string | null }> {
   const capRate = useMarketCapRate();
   const leads = useMarketCapLeads();
   const supply = useContext(ChartMarketCapSupply);
   if (!leads || !units) return { cap: capRate === undefined ? undefined : null, capUsd: null };
-  if (capRate == null) return { cap: { figure: NO_VALUE, reserve: null }, capUsd: null };
+  if (capRate == null) return { cap: { figure: undefined, reserve: null }, capUsd: null };
   const caps = poolPrices(units.memeDecimals, units.quoteDecimals, capRate);
   const circulating = supply && compactFigure(supply.atoms.toString(), supply.decimals);
   return {
     cap: {
       // Rivals often lead with FDV, so the same coin can read higher there; say which supply this figure counts.
       explain: circulating ? `Price × ${circulating} coins in circulation: every coin minted, less coins burned and coins sent to 0x0. FDV prices every coin minted, so it can read higher.` : undefined,
-      figure: price == null ? NO_VALUE : <CoinCapFigure cap={caps.price(price)} tradeId={tradeId} />,
+      figure: price == null ? missingPrice(pending) : <CoinCapFigure cap={caps.price(price)} tradeId={tradeId} />,
       reserve: price == null && last != null ? <CoinCapFigure cap={caps.price(last)} tradeId={null} /> : null,
     },
     capUsd: price == null ? null : caps.price(price),
@@ -343,12 +347,12 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
   const price = read?.price;
   const last = useLastPrice(price);
   const currency = useCoinPriceCurrency();
-  const { cap, capUsd } = useCapFigure(units, price, last, tradeId);
-  useCoinTabTitle(units?.symbol, capUsd);
   const delayed = usePriceDelay(units?.coinType ?? null, read);
   const pending = !read || (read.price !== null && (read.behindFence === true || !units || currency?.pending === true));
+  const { cap, capUsd } = useCapFigure(units, price, last, tradeId, pending);
+  useCoinTabTitle(units?.symbol, capUsd);
   const asOf = read?.price === null && read.coveredByLive ? undefined : read?.provenance.timestampMs;
-  return <MarketPriceRow coinHeader delayed={delayed} priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : NO_VALUE}
+  return <MarketPriceRow coinHeader delayed={delayed} priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : missingPrice(pending)}
     reserve={price == null && last != null && units ? <PriceValue units={units} price={last} tradeId={null} /> : null}
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
     cap={cap} change={cap ? dayPriceChange(changeBps, dayPeriod) : null} facts={facts} holder={<>
@@ -1092,7 +1096,7 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
   const source = useHomeCoin(coinType, streamed);
   const { coin, stats, isLoading, pending: sourcePending, asOf } = source;
   const discovery = legacy?.discovery;
-  const pending = <span className={styles.loadingWait}><SkeletonText>0000</SkeletonText></span>;
+  const pending = <WaitingFigure sample="00.0K" />;
   const fdvUsd = stats?.fdvUsd ?? coin?.fdv_usd ?? discovery?.fdvUsd;
   const fdvPending = coinType !== null && fdvUsd == null && (isLoading || discovery?.isLoading) ? pending : undefined;
   const volume = dayVolume(coin, stats);

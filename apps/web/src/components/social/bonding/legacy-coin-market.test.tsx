@@ -127,7 +127,7 @@ test("V1 discovery reads refresh FDV and details while the price waits for its s
   assert.doesNotMatch(container.textContent ?? "", /\$24K/);
 
   await act(async () => { market.resolve(); await settleQueries(client); });
-  assert.match(container.textContent ?? "", /Current pool price—.*FDV\$24K/);
+  assert.match(container.textContent ?? "", /Current pool price00\.0K.*FDV\$24K/);
   const marketOverview = () => container.querySelector('[aria-label="Market overview"]');
   const fdvFact = () => [...(marketOverview()?.querySelectorAll("dt") ?? [])].find((dt) => dt.textContent === "FDV")?.parentElement;
   assert.equal(marketOverview()?.getAttribute("data-timing-state"), "settled");
@@ -150,7 +150,7 @@ test("V1 discovery reads refresh FDV and details while the price waits for its s
   price = "0.000017";
   fdv = "34000.00";
   await refresh();
-  assert.match(container.textContent ?? "", /Current pool price—.*FDV\$34K/);
+  assert.match(container.textContent ?? "", /Current pool price00\.0K.*FDV\$34K/);
   assert.equal(fdvFact()?.getAttribute("data-timing-state"), "settled");
   assert.equal(fdvFact()?.getAttribute("data-timing-as-of"), String(fdvAsOfMs));
 });
@@ -179,7 +179,7 @@ test("JustOneSui shows its on-chain description and project links with the share
   )));
   await act(async () => settleQueries(client));
   assert.equal(container.querySelectorAll('button[aria-label^="Follow $"]').length, 1);
-  assert.match(container.textContent ?? "", /Current pool price—.*FDV\$240K/);
+  assert.match(container.textContent ?? "", /Current pool price00\.0K.*FDV\$240K/);
   const about = container.querySelector('section[aria-label="Coin details"]');
   assert.equal(about?.querySelector("p")?.textContent, "Just One Sui, the community coin of Sui");
   assert.deepEqual([...about?.querySelectorAll("a") ?? []].map((link) => [link.textContent, link.href]), [
@@ -1033,7 +1033,7 @@ for (const symbol of ["DEEP", "WAL"]) {
     );
     await send(BLAST_V1_COINS[0].coinType);
     assert.doesNotMatch(overview(), /Holders|\$11K|\$22K/);
-    assert.match(overview(), /24h volume0000.*FDV0000/);
+    assert.match(overview(), /24h volume00\.0K.*FDV00\.0K/);
     await send(coin.coinType);
     assert.match(overview(), /24h volume\$22K.*Holders38.*FDV\$11K/);
   });

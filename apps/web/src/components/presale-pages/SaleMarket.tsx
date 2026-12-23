@@ -593,7 +593,7 @@ export function SaleMarket({
         if (market?.pool) return <PooledSaleChart key={`${market.pool.venue}:${market.pool.id}`} sale={sale} market={market}
           pool={market.pool} opening={opening} extras={extras} activity={lastTrade} content={content} />;
         const pending = marketQuery.isPending && isMigratorVenue(sale.venue);
-        const price = <MarketPriceRow coinHeader={!!content} price={NO_VALUE} cap={null} reserveCurrency={content ? undefined : sale.quote_symbol} activity={lastTrade} timing={{ pending }}
+        const price = <MarketPriceRow coinHeader={!!content} price={pending ? undefined : NO_VALUE} cap={null} reserveCurrency={content ? undefined : sale.quote_symbol} activity={lastTrade} timing={{ pending }}
           facts={content && <SaleHeaderFacts content={content} market={null} price={null} />} />;
         const chart = pending ? <CompactChartLoading controls={opening} />
           : <SalePriceChart embedded={!!content} sale={sale} trade={null} enabled={!marketQuery.isPending} windows={windows} note={extras.note} />;
@@ -733,13 +733,14 @@ function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, 
     asOf: shown?.provenance.timestampMs,
     maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs,
   };
-  // While the rate is read on a page with a supply, the market cap leads as a dash.
+  // While the rate is read on a page with a supply, the market cap leads as a skeleton.
   const tradeId = shown?.quiet ? null : shown?.cursor ?? null;
-  const cap = presaleCap(caps, leads, shown, held ? last : null, tradeId);
+  const missing = timing.pending ? undefined : NO_VALUE;
+  const cap = presaleCap(caps, leads, shown, held ? last : null, tradeId, missing);
   return <MarketPriceRow coinHeader={coinHeader} delayed={delayed} showCurrency={showCurrency} priceNamesUnit={shown != null}
     activity={activity} facts={facts}
     timing={timing}
-    price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={tradeId} /> : NO_VALUE}
+    price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={tradeId} /> : missing}
     reserve={held ? <CoinPriceFigure price={prices.price(last)} quoteSymbol={quoteSymbol} tradeId={null} /> : null}
     cap={cap} change={change}
     holder={<SaleHolder market={market} symbol={symbol} capUsd={caps && shown ? caps.price(shown.price) : null} price={shown?.price} />} />;
@@ -758,10 +759,10 @@ function SaleHolder({ market, symbol, capUsd, price }: Readonly<{ market: HomeCo
 }
 
 function presaleCap(caps: ReturnType<typeof usePresaleHeadline>["caps"], leads: boolean,
-  shown: ReturnType<typeof usePresaleHeadline>["live"], heldPrice: string | null, tradeId: string | null): CapFigure | null {
-  if (!caps) return leads ? { figure: NO_VALUE, reserve: null } : null;
+  shown: ReturnType<typeof usePresaleHeadline>["live"], heldPrice: string | null, tradeId: string | null, missing: string | undefined): CapFigure | null {
+  if (!caps) return leads ? { figure: missing, reserve: null } : null;
   return {
-    figure: shown ? <CoinCapFigure cap={caps.price(shown.price)} tradeId={tradeId} /> : NO_VALUE,
+    figure: shown ? <CoinCapFigure cap={caps.price(shown.price)} tradeId={tradeId} /> : missing,
     reserve: heldPrice !== null ? <CoinCapFigure cap={caps.price(heldPrice)} tradeId={null} /> : null,
   };
 }

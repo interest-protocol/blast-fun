@@ -212,7 +212,7 @@ test("a coin still on its curve draws the progress block, not the market row", (
 // On desktop the header carries liquidity, volume and holders beside the cap; the row keeps the rest, so none repeats.
 test("the header reads liquidity, volume and holders, and the row the rest, each figure against its own label", () => {
   const doc = paint();
-  assert.equal(doc.querySelector("[data-header-facts]")?.textContent, "Liquidity$11K24h volume$1KHolders212USD high\u2014No figure", "The high keeps its place when the trade history is missing");
+  assert.equal(doc.querySelector("[data-header-facts]")?.textContent, "Liquidity$11K24h volume$1KHolders212USD high00.0K", "The high keeps its place while the trade history is read");
   assert.equal(doc.querySelector('[aria-label="Market overview"]')?.textContent, "Buyers3Top 1012%FDV$53.9K");
 });
 

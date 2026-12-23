@@ -50,7 +50,7 @@ export function coinMarketFacts({ liquidity, volume, buyers, holders, top, topEx
   const buyerCount = { label: "Buyers", value: buyers?.toLocaleString("en-US") ?? waiting };
   const holderCount = { label: "Holders", value: holders === null ? null : holders?.toLocaleString("en-US") };
   return [
-    { label: "Liquidity", value: liquidity },
+    { label: "Liquidity", value: liquidity, settled: timing?.pending === false },
     { label: "24h volume", value: volume, timing },
     ...(holdersFirst ? [holderCount, buyerCount] : [buyerCount, holderCount]),
     topExcludesServices

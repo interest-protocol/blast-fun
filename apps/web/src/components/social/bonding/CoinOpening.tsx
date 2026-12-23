@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef } from "react";
 
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
+import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
@@ -71,8 +71,8 @@ function Price({ coin, late }: Readonly<{ coin: OpeningCoin; late: boolean }>) {
   const delayed = late || Object.values(coin.stats ?? {}).some((stat) => stat?.old);
   const { marketCap, priceUsd, holders, activity } = coin;
   return <MarketPriceRow coinHeader delayed={delayed} showCurrency={false} priceLabel="Current pool price"
-    price={priceUsd ? <CoinPriceFigure price={priceUsd} tradeId={null} /> : NO_VALUE}
-    cap={{ figure: amountsHidden ? HIDDEN_AMOUNT : marketCap ?? NO_VALUE }} change={dayMove(coin)}
+    price={priceUsd ? <CoinPriceFigure price={priceUsd} tradeId={null} /> : undefined}
+    cap={{ figure: amountsHidden ? HIDDEN_AMOUNT : marketCap ?? undefined }} change={dayMove(coin)}
     facts={<HeaderFacts facts={[
       { label: "Liquidity", value: activity?.liquidity?.text },
       { label: "24h volume", value: dayVolumeText(activity) },

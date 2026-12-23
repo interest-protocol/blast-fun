@@ -315,7 +315,7 @@ test("the coin page reads the coin market on Home's public root, keyed by the sa
   client.setQueryData([...queryKeys.home.all, "market", detail.presale.sale_token], fixtureCoinMarket());
   const html = renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />));
   assert.match(html, /<dt>FDV<\/dt><dd>.*\$412\.7M/);
-  assert.match(html, /<span>Price<\/span><strong>—<\/strong>/);
+  assert.match(html, /<span>Price<\/span><strong><span aria-hidden="true" class="text">00\.0K<\/span><\/strong>/);
   assert.doesNotMatch(html, /\$0\.0137/);
   // Another coin's answer is never drawn.
   client.setQueryData([...queryKeys.home.all, "market", detail.presale.sale_token], fixtureCoinMarket({ coin_type: "0x2::other::OTHER" }));
@@ -323,7 +323,7 @@ test("the coin page reads the coin market on Home's public root, keyed by the sa
   client.clear();
 });
 
-test("a graduated pool shows a dash until its current close is confirmed", () => {
+test("a graduated pool shows a skeleton until its current close is confirmed", () => {
   const client = createTestQueryClient();
   const detail = fixtureDetail("kstl");
   const sale = { ...detail.presale, price_usd: null };
@@ -337,7 +337,7 @@ test("a graduated pool shows a dash until its current close is confirmed", () =>
   const html = renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />));
   // The circulating supply and the rate make the market cap the headline; the price waits under it.
   // The 24h move keeps its space, unseen, between the cap and the price.
-  const dashed = /<span>Market cap<\/span><strong>—<\/strong><span class="priceChange" data-held="true" aria-hidden="true">[^<]*<span>24h<\/span><\/span><span class="capPrice" data-cap-price=""><span class="sr-only">Price <\/span><strong>—<\/strong>/;
+  const dashed = /<span>Market cap<\/span><strong><span aria-hidden="true" class="text">00\.0K<\/span><\/strong><span class="priceChange" data-held="true" aria-hidden="true">[^<]*<span>24h<\/span><\/span><span class="capPrice" data-cap-price=""><span class="sr-only">Price <\/span><strong><span aria-hidden="true" class="text">00\.0K<\/span><\/strong>/;
   assert.match(html, dashed);
   assert.doesNotMatch(html, /\+\$0\.0137/);
   // The chart's axis reads the same market cap.
@@ -345,7 +345,7 @@ test("a graduated pool shows a dash until its current close is confirmed", () =>
   // Without a circulating supply the price leads, as before.
   client.setQueryData([...queryKeys.home.all, "market", sale.sale_token], { ...market, supply: null });
   const priced = renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />));
-  assert.match(priced, /<span>Price<\/span><strong>—<\/strong>/);
+  assert.match(priced, /<span>Price<\/span><strong><span aria-hidden="true" class="text">00\.0K<\/span><\/strong>/);
   assert.match(priced, /data-cap-price="" aria-hidden="true"><\/span>/, "the shared price row retains an empty slot");
   assert.doesNotMatch(priced, /<h2>Market cap/);
   // The currency switch names the unit, so the chart beside the row may drop its unit title.
@@ -353,7 +353,7 @@ test("a graduated pool shows a dash until its current close is confirmed", () =>
   client.clear();
 });
 
-test("while the dollar rate is read, a sale with a supply already leads with a dashed market cap", async () => {
+test("while the dollar rate is read, a sale with a supply already leads with a waiting market cap", async () => {
   const { priceQuery } = await import("#web/components/social/prices/price-client.ts");
   const { quotePriceType } = await import("@blast/core/web/contracts/create.ts");
   // A SUI-quoted sale: its dollar rate is read, where USDC is at par from the first paint.
@@ -372,7 +372,7 @@ test("while the dollar rate is read, a sale with a supply already leads with a d
   const rateKey = priceQuery({ kind: "coin", id: quotePriceType(quote.type), window: "1h" }).queryKey;
   const reading = render();
   // No rate yet: the labels are the ones the rate will fill, so nothing renames when it lands.
-  assert.match(reading, /<span>Market cap<\/span><strong>—<\/strong><span class="priceChange" data-held="true"/);
+  assert.match(reading, /<span>Market cap<\/span><strong><span aria-hidden="true" class="text">00\.0K<\/span><\/strong><span class="priceChange" data-held="true"/);
   assert.match(reading, /<h2>Market cap<\/h2>/);
   assert.doesNotMatch(reading, /<span>Price<\/span>/);
   // The rate lands: the same labels (the figure waits on the pool's confirmed close).
@@ -774,7 +774,7 @@ test("a sale's move keeps its space only while it is on its way, beside the cap 
   // The dollar rate is still read (a SUI-quoted sale): both slots wait unseen.
   const reading = render(true);
   assert.match(chartFoot(reading), held);
-  assert.match(reading, /<span>Market cap<\/span><strong>—<\/strong><span class="priceChange" data-held="true"/);
+  assert.match(reading, /<span>Market cap<\/span><strong><span aria-hidden="true" class="text">00\.0K<\/span><\/strong><span class="priceChange" data-held="true"/);
   assert.match(chartFoot(render(true, { supply: null })), held);
   // The rate is known (USDC at par), and the day's move waits for the pool's first confirmed price.
   const waiting = render(false);
@@ -785,11 +785,11 @@ test("a sale's move keeps its space only while it is on its way, beside the cap 
   const day = fixtureCoinMarket().windows["24h"];
   const flat = render(false, { windows: { ...fixtureCoinMarket().windows, "24h": { ...day, open_usd: "0", change_usd: null, change_bps: null } } });
   assert.doesNotMatch(chartFoot(flat), /priceChange/);
-  assert.doesNotMatch(flat, /<span>Market cap<\/span><strong>—<\/strong><span class="priceChange"/);
+  assert.doesNotMatch(flat, /<span>Market cap<\/span><strong><span aria-hidden="true" class="text">00\.0K<\/span><\/strong><span class="priceChange"/);
   assert.match(flat, /<span>Market cap<\/span>/);
 });
 
-test("while the dollar rate is read, a sale shows its known move beside the dashed cap, as a bonding page does", async (t) => {
+test("while the dollar rate is read, a sale shows its known move beside the waiting cap, as a bonding page does", async (t) => {
   const { publishChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
   // The rate read never answers in this test.
   t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
@@ -816,7 +816,7 @@ test("while the dollar rate is read, a sale shows its known move beside the dash
   await act(async () => root.render(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />)));
   const headline = container.querySelector('[class*="marketPrice"]')!;
   assert.equal(headline.querySelector("span")?.textContent, "Market cap");
-  assert.equal(headline.querySelector("strong")?.textContent, "—");
+  assert.equal(headline.querySelector("strong")?.textContent, "00.0K");
   const move = headline.querySelector('[class*="priceChange"]');
   assert.match(move?.textContent ?? "", /^\+3\.42% 24h$/);
   assert.equal(move?.getAttribute("data-held"), null);
