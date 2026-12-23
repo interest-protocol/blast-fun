@@ -330,7 +330,7 @@ test("UI-09: each tab lists its sales in every server order, keyset paged and pu
     assert.deepEqual(names(await ok<SocialPresaleListPage>(await list(), "presale-list-page", SOCIAL_PUBLIC_CACHE_CONTROL)), ["Tidal"]);
   }));
 
-test("a sale names the original creator only while their creation is public", { skip }, () =>
+test("a sale names its creator by their public account now, also when it was linked after the creation", { skip }, () =>
   withFixture(async ({ admin, story, presale }) => {
     const read = async () => ok<SocialPresaleDetail>(await presale(story.presaleIds.MRDN), "presale-detail", "no-store");
     const named = await read();
@@ -338,11 +338,9 @@ test("a sale names the original creator only while their creation is public", { 
     assert.equal(named.creator?.account?.callsign, "lucaromano");
     await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [PRESALE_STORY_ACCOUNTS.luca]);
     assert.deepEqual((await read()).creator, { wallet: PRESALE_STORY_WALLETS.luca, account: null });
-    await admin.query("UPDATE social_accounts SET privacy = 'public', sharing_since = $2 WHERE account_id = $1", [PRESALE_STORY_ACCOUNTS.luca, new Date(NOW).toISOString()]);
-    assert.equal((await read()).creator?.account, null);
-    await admin.query("UPDATE social_accounts SET sharing_since = $2 WHERE account_id = $1", [PRESALE_STORY_ACCOUNTS.luca, new Date(NOW - 60 * 86_400_000).toISOString()]);
-    await admin.query("UPDATE social_account_wallets SET verified_at = $2 WHERE address = $1", [PRESALE_STORY_WALLETS.luca, new Date(NOW).toISOString()]);
-    assert.equal((await read()).creator?.account, null);
+    await admin.query("UPDATE social_accounts SET privacy = 'public', sharing_since = now() WHERE account_id = $1", [PRESALE_STORY_ACCOUNTS.luca]);
+    await admin.query("UPDATE social_account_wallets SET verified_at = now() WHERE address = $1", [PRESALE_STORY_WALLETS.luca]);
+    assert.equal((await read()).creator?.account?.callsign, "lucaromano", "public and linked long after the sale was created");
     await admin.query("UPDATE blast_infra_fixture.presales SET creator = $2 WHERE presale_id = $1", [story.presaleIds.MRDN, `0x${"f".repeat(64)}`]);
     assert.deepEqual((await read()).creator, { wallet: `0x${"f".repeat(64)}`, account: null });
   }));

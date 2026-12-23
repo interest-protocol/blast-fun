@@ -438,7 +438,7 @@ export const socialPresaleDetailSchema = z
       .nullable()
       .meta({
         description:
-          "Original creating wallet; account respects privacy and sharing at creation.",
+          "Original creating wallet. `account` is the public account the wallet is linked to now, also when it was linked after the creation; it is null for a private account or an unlinked wallet.",
       }),
     buyer_vesting: buyerVestingTotalsSchema.optional(),
   })

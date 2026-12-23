@@ -32,6 +32,7 @@ import {
 } from "@blast/core/modules/social/presales/sql.ts";
 import { ratioBps, readSummaries, summaryOf, type SummaryRow } from "@blast/server/modules/social/presales/summary.ts";
 import { vestingMsSql } from "@blast/core/modules/social/contracts/vesting.ts";
+import { coinDevsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { quotePerToken } from "@blast/server/modules/social/presales/quote-price.ts";
 import { readSteps } from "@blast/server/modules/social/read-steps.ts";
@@ -407,7 +408,7 @@ export async function readPresaleDetail(
     step("creator", () => db.read<PersonColumns & { wallet: string }>(
       `SELECT p.creator AS wallet, ${PERSON_COLUMNS}
        FROM ${SHOWN_PRESALES} p
-       ${identityJoinSql(namedPositionSql("p.creator", "p.created_at_ms"))}
+       ${identityJoinSql(`(SELECT dev.account_id FROM (${coinDevsOfSql("ARRAY[p.creator]")}) dev)`)}
        WHERE p.presale_id = $1 AND p.creator IS NOT NULL`,
       [presaleId],
     )),
