@@ -1,6 +1,6 @@
 "use client";
 
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 
 import {
@@ -35,7 +35,7 @@ import {
 } from "../../bridge/bridge-model.ts";
 import { explorerLink, refundPlace, type BridgeRow, type BridgeSdk, type TransferStatus } from "../../bridge/bridge-sdk.ts";
 import type { BridgeChain } from "../../bridge/bridge-config.ts";
-import { BridgeSubmissions, useBridgeRowStatus, type OnArrived } from "../../bridge/RecentBridges.tsx";
+import { answered, BridgeSubmissions, useBridgeRowStatus, type OnArrived } from "../../bridge/RecentBridges.tsx";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { PrivyCoinSignerBridge } from "../../coins/signers.tsx";
 import { sellPresetAtoms } from "../../trade/trade-ticket.ts";
@@ -43,6 +43,7 @@ import { BRIDGE_IDLE, bridgeStartingView } from "./bridge-starting.ts";
 import {
   bridgeTimeline,
   formStep,
+  openingToken,
   pickStep,
   recentRow,
   shortWallet,
@@ -72,6 +73,8 @@ type Watched = Readonly<{
   state: TransferState;
   toAmount: string | null;
   seenOnSource: boolean;
+  /** False while Mayan's first answer is out: `state` is then the history's guess. */
+  read: boolean;
 }>;
 
 const FORM: Screen = { kind: "form" };
@@ -111,6 +114,8 @@ function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
   const receipt = useQuery<TransferStatus>({ queryKey: ["bridge", "receipt", hash], queryFn: skipToken });
   const [query, setQuery] = useState("");
   const [details, setDetails] = useState(false);
+  // Each direction is its own view, so what keeps the room for a rate open across a flip lives here.
+  const [typed, setTyped] = useState(false);
   const [watched, setWatched] = useState<Readonly<Record<string, Watched>>>({});
   // Store only the terms tied to the submitted hash. Editing the next quote cannot change a receipt.
   const [sentQuotes] = useState(() => new Map<string, BridgeTransferTerms>());
@@ -118,7 +123,7 @@ function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
     (hash: string, next: Watched) =>
       setWatched((all) => {
         const before = all[hash];
-        if (before && before.state === next.state && before.toAmount === next.toAmount && before.seenOnSource === next.seenOnSource) return all;
+        if (before && before.state === next.state && before.toAmount === next.toAmount && before.seenOnSource === next.seenOnSource && before.read === next.read) return all;
         return { ...all, [hash]: next };
       }),
     [],
@@ -136,15 +141,23 @@ function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
     setQuery,
     details,
     setDetails,
+    typed,
+    setTyped,
     watched,
     sentQuotes,
-    timeline: (current: readonly BridgeRow[], other: readonly BridgeRow[], sent: readonly BridgeRow[]) =>
-      bridgeTimeline(current, other, sent, hash ?? undefined),
+    /** Both directions' histories land together: a second answer would push the first one's rows down. */
+    timeline: (current: HistoryRead, other: HistoryRead, sent: readonly BridgeRow[]) => {
+      const landed = answered(current.read) && answered(other.read);
+      return bridgeTimeline(landed ? current.rows : [], landed ? other.rows : [], sent, hash ?? undefined);
+    },
     watchers,
   };
 }
 
 type Panel = ReturnType<typeof usePanel>;
+
+/** One direction's past bridges and the read they come from. */
+type HistoryRead = Readonly<{ rows: readonly BridgeRow[]; read: Pick<UseQueryResult, "isFetched" | "isLoading"> }>;
 
 /** One row's live state through the V1 hook: Mayan's status every 2 s while pending and visible, never after it settles. */
 function RowWatch({
@@ -160,7 +173,7 @@ function RowWatch({
   onArrived: OnArrived;
   onWatch: (hash: string, next: Watched) => void;
 }>) {
-  const { state, toAmount: reported, seenOnSource } = useBridgeRowStatus({
+  const { state, toAmount: reported, seenOnSource, read } = useBridgeRowStatus({
     row,
     sdk,
     onArrived,
@@ -181,8 +194,9 @@ function RowWatch({
       state,
       toAmount: toAmount ?? null,
       seenOnSource: seenOnSource === true,
+      read,
     });
-  }, [onWatch, row.hash, state, toAmount, seenOnSource]);
+  }, [onWatch, row.hash, state, toAmount, seenOnSource, read]);
   return null;
 }
 
@@ -204,16 +218,20 @@ function rowState(row: BridgeRow, watched: Watched | undefined): Readonly<{ stat
   return { state, got: amount ? displayAmount(amount, row.toSymbol) : null };
 }
 
-function recentRows(rows: readonly BridgeRow[], watched: Panel["watched"]): BridgeRecentRow[] {
-  return rows.map((row) =>
-    recentRow({
+function recentRows(rows: readonly BridgeRow[], { watched, sentQuotes }: Panel): BridgeRecentRow[] {
+  return rows.map((row) => {
+    const { state, got } = rowState(row, watched[row.hash]);
+    // This panel's own send is on its way; any other pending row may have arrived days ago.
+    const known = row.state !== "pending" || watched[row.hash]?.read || sentQuotes.has(row.hash);
+    return recentRow({
       hash: row.hash,
       chain: row.chain,
       outbound: row.outbound === true,
       sent: displayAmount(row.fromAmount, row.fromSymbol),
-      ...rowState(row, watched[row.hash]),
-    }),
-  );
+      state: known ? state : null,
+      got,
+    });
+  });
 }
 
 function statusView(row: BridgeRow, panel: Panel, now: number): BridgePanelView {
@@ -269,7 +287,8 @@ function flip(card: BridgeCardView, panel: Panel) {
 function Inbound({ panel, card, flippedRef, blast, onDone }: DirectionProps) {
   const current = useBridgeForm(card.form);
   const other = useBridgeOutHistory(blast, card.reverse && card.form.signedIn);
-  const form = { ...current, rows: panel.timeline(current.reads.history.data ?? [], other.rows, current.send.sent) };
+  const { history } = current.reads;
+  const form = { ...current, rows: panel.timeline({ rows: history.data ?? [], read: history }, { rows: other.rows, read: other.history }, current.send.sent) };
   const { selection, send } = form;
   // The board opens on paying USDC for SUI (the V1 card starts on the chain's native coin).
   const opened = useRef(false);
@@ -277,9 +296,7 @@ function Inbound({ panel, card, flippedRef, blast, onDone }: DirectionProps) {
   useLayoutEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    const usdc = selection.info.tokens.find((option) => option.symbol === "USDC");
-    if (!usdc) return;
-    chooseToken(usdc);
+    chooseToken(openingToken(selection.info.tokens));
     setToIndex(0);
   }, [chooseToken, setToIndex, selection.info]);
   const { chain, info, token } = selection;
@@ -313,9 +330,14 @@ function Inbound({ panel, card, flippedRef, blast, onDone }: DirectionProps) {
       }
       panel.go(FORM);
     },
-    onAmount: form.changed(form.setAmount),
+    onAmount: (text) => {
+      panel.setTyped(true);
+      form.changed(form.setAmount)(text);
+    },
     onMax: () => {
-      if (form.balance !== undefined) form.changed(form.setAmount)(presetField(form.balance, token, "max"));
+      if (form.balance === undefined) return;
+      panel.setTyped(true);
+      form.changed(form.setAmount)(presetField(form.balance, token, "max"));
     },
     onPickPay: () => panel.go({ kind: "pick", side: "pay" }),
     onPickGet: () => panel.go({ kind: "pick", side: "get" }),
@@ -484,6 +506,7 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
     pay: { symbol: token.symbol, logo: token.logo, chain },
     get: { symbol: to.symbol, logo: to.logo, chain: "sui" },
     amount: form.amount,
+    typed: panel.typed,
     balance: balance === undefined ? null : bridgeBalanceText(balance, token.decimals),
     max: balance !== undefined && presetField(balance, token, "max") !== "0" && !form.inputsDisabled,
     invalid: Boolean(form.amountError) || form.insufficient,
@@ -509,7 +532,7 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
     coinsLocked: form.locked,
     details: inboundDetails(form, quoting),
     detailsOpen: panel.details,
-    recent: recentRows(form.rows, panel.watched),
+    recent: recentRows(form.rows, panel),
   };
 }
 
@@ -520,7 +543,7 @@ function Outbound({ panel, card, flippedRef, blast, coins, onDone }: DirectionPr
     onFlip: card.onFlip,
   });
   const other = useBridgeHistory(card.form.sdk, card.form.signedIn && current.sheetOpen ? blast : null, null);
-  const form = { ...current, rows: panel.timeline(current.listed, other.data ?? [], current.sent) };
+  const form = { ...current, rows: panel.timeline({ rows: current.listed, read: current.history }, { rows: other.data ?? [], read: other }, current.sent) };
   useShowSent(form.transfer, panel);
   const shownRow = panel.screen.kind === "status" ? form.rows.find((row) => panel.screen.kind === "status" && row.hash === panel.screen.hash) : undefined;
   const now = useNow(shownRow !== undefined);
@@ -542,10 +565,14 @@ function Outbound({ panel, card, flippedRef, blast, coins, onDone }: DirectionPr
         });
       panel.go(FORM);
     },
-    onAmount: (text) => form.edit(() => form.setAmount(text)),
+    onAmount: (text) => {
+      panel.setTyped(true);
+      form.edit(() => form.setAmount(text));
+    },
     onMax: () => {
       if (form.balance.status !== "ready") return;
       const { atoms } = form.balance;
+      panel.setTyped(true);
       form.edit(() => form.setAmount(bridgeAmountField(sellPresetAtoms("max", { atoms, decimals: form.input.decimals }), form.input.decimals)));
     },
     onPickPay: () => panel.go({ kind: "pick", side: "pay" }),
@@ -677,6 +704,7 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, b
     },
     get: { symbol: output.symbol, logo: outLogo, chain },
     amount: form.amount,
+    typed: panel.typed,
     balance: atoms === null ? null : bridgeBalanceText(atoms, form.input.decimals),
     max: atoms !== null && atoms > 0n && !form.locked,
     invalid: Boolean(form.amountError) || form.short,
@@ -696,7 +724,7 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, b
     coinsLocked: form.locked,
     details: outboundDetails(form),
     detailsOpen: panel.details,
-    recent: recentRows(form.rows, panel.watched),
+    recent: recentRows(form.rows, panel),
   };
 }
 

@@ -14,3 +14,7 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* The waiting frame: the QR card's own box, and the address over as many lines as a real one takes. */
+.qr.qr { align-self: center; inline-size: 12.5rem; block-size: 12.5rem; border-radius: var(--rd-l); }
+.address.address > span { white-space: normal; }

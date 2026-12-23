@@ -18,7 +18,6 @@ import { WalletWithdraw } from "#web/components/blast-ui/blocks/home/wallet/Wall
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { SpinnerRow } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -134,11 +133,8 @@ function DepositPanel({ address, creation, signer, fetching, error, onRetry }: R
   onRetry: () => void;
 }>) {
   const qr = useMemo(() => (address === null ? null : qrPath(qrMatrix(address))), [address]);
-  if (address && qr) {
-    return <WalletDeposit address={address} onBridge={() => showWallet("bridge")} qr={qr} />;
-  }
   const code = depositErrorCode(creation, signer, error);
-  if (fetching || code === null) return <SpinnerRow label="Loading your address" />;
+  if (address || fetching || code === null) return <WalletDeposit address={address} onBridge={() => showWallet("bridge")} qr={qr} />;
   const message = diagnosticMessage("Your wallet address isn’t ready. Try again.", { code });
   return (
     <>
@@ -317,7 +313,7 @@ function WalletFrame({ frame, place, view, tab, activeWallet, portfolio, panel, 
   return (
     <>
       <PhoneWalletSheet onAction={(next) => showWallet(next)} onOpenChange={(next) => { if (!next) close(); }} open={view === "wallet"} wallet={portfolio} />
-      <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(next) => { if (!next) showWallet("wallet"); }} open={flow} tab={tab} activeWallet={activeWallet}>
+      <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(next) => { if (!next) showWallet("wallet"); }} open={flow} tab={tab} activeWallet={activeWallet ?? null}>
         {flow ? panel(tab) : null}
       </PhoneWalletFlowSheet>
     </>

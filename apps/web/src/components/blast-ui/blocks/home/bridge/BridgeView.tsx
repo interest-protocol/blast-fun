@@ -90,8 +90,8 @@ export type BridgeRecentRow = Readonly<{
   route: string;
   /** `done` reads green; anything else pink. */
   state: "done" | "move" | "refund";
-  /** "+74.2 SUI" or "On the way · 0:21". */
-  text: string;
+  /** "+74.2 SUI" or "On the way · 0:21"; null until its status is read. */
+  text: string | null;
   label: string;
 }>;
 
@@ -134,7 +134,7 @@ export type BridgeFormStep = Readonly<{
   coinsLocked: boolean;
   /** Mayan's route and arrival time once quoting starts. */
   route: Readonly<{ name: string; eta: string }> | null;
-  /** Nothing to show under the fields and nothing coming, so their reserved places are not held. */
+  /** Nothing typed yet and nothing to say, so the places under the fields are not opened. */
   bare: boolean;
   /** A rate is on its way: the facts rows stand in their places, waiting for their figures. */
   quoting: boolean;
@@ -430,7 +430,9 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
               <li key={row.key}>
                 <BoardAction surface="walletRecent" aria-label={row.label} onClick={() => on.onRecent(row.key)}>
                   <span className="ws-rcp"><ChainLogo src={row.logo} /><span>{row.route}</span></span>
-                  <span className="num ws-rcs" data-s={row.state}>{row.unverifiedSymbols ? row.text : amountIcons(row.text)}</span>
+                  <span className="num ws-rcs" data-s={row.state}>
+                    {row.text === null ? <SkeletonText>On the way</SkeletonText> : row.unverifiedSymbols ? row.text : amountIcons(row.text)}
+                  </span>
                 </BoardAction>
               </li>
             ))}
@@ -533,18 +535,13 @@ function WalletLine({ text, address }: Readonly<{ text: string; address?: string
 /** The coin's logo or letter tile, with its chain's badge (`ws-ic`). A logo that fails falls back to the tile. */
 /**
  * What the trader is about to agree to, directly above the button: the route, the worst case, the fee
- * and anything that needs saying. Every slot here is reserved on the form step and never withdrawn,
- * so the button sits at one height in every state of either direction — nothing typed, a rate on its
- * way, a quote landed, a flip, an amount larger than the balance, a moved rate, a wallet that said no.
+ * and anything that needs saying.
  *
- * Reserve the message line even when it is empty. Conditional space
- * moved the button on a flip, which lands on an empty amount because each direction is its own
- * component. Holding the message line only after a press moved it when a balance read finished. The
- * brief asks that flipping move neither field nor the button, so the cost is paid once, here.
- *
- * The one exception is `bare`: with no wallet and an empty form nothing can arrive but a keystroke,
- * and holding 130 px for it left the button floating (Jose, 2026-12-11). Every case above has a
- * wallet, so none of them is `bare`.
+ * The form opens without this room (`bare`): holding 130 px for an empty form left the button floating
+ * (Jose, 2026-12-11). It never depends on what is still loading, such as the account or a remembered
+ * wallet, so nothing moves while the panel opens (Jose, 2026-12-23). The trader's first amount opens
+ * the room once, and from then on both slots are held in either direction: a rate on its way, a quote,
+ * a flip, a cleared amount, a short balance, a moved rate or a wallet that said no moves nothing.
  */
 function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
   const { action, details, line, route } = view;
@@ -556,20 +553,22 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
    */
   const terms = (details !== null || view.quoting) && !action.block;
   return (
-    <>
-      <div aria-live="polite" className={clsx("ws-rt", styles.route, view.bare && styles.gone)}>
-        {route ? (
-          <>
-            <span className="ws-rtn"><RouteBolt />{route.name}</span>
-            {route.eta ? <span className="num ws-rte"><RouteClock />{route.eta}</span> : null}
-          </>
-        ) : null}
+    <div className={styles.facts} data-open={!view.bare}>
+      <div>
+        <div aria-live="polite" className={clsx("ws-rt", styles.route)}>
+          {route ? (
+            <>
+              <span className="ws-rtn"><RouteBolt />{route.name}</span>
+              {route.eta ? <span className="num ws-rte"><RouteClock />{route.eta}</span> : null}
+            </>
+          ) : null}
+        </div>
+        <div aria-live="polite" className={styles.line}>
+          {terms ? <FactRows details={details} fees={view.fees} pay={view.pay.coin} quoting={view.quoting} /> : null}
+          {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}><DiagnosticText message={line.text} />{line.href ? <> <a className="ws-lk" href={line.href} rel="noopener noreferrer" target="_blank">View on Solana</a></> : null}</p> : null}
+        </div>
       </div>
-      <div aria-live="polite" className={clsx(styles.line, view.bare && styles.bare)}>
-        {terms ? <FactRows details={details} fees={view.fees} pay={view.pay.coin} quoting={view.quoting} /> : null}
-        {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}><DiagnosticText message={line.text} />{line.href ? <> <a className="ws-lk" href={line.href} rel="noopener noreferrer" target="_blank">View on Solana</a></> : null}</p> : null}
-      </div>
-    </>
+    </div>
   );
 }
 

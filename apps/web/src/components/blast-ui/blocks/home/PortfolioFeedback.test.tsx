@@ -8,6 +8,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { DesktopBalance } = await import("./desktop/DesktopPortfolio.tsx");
 const { PortfolioWallet } = await import("./portfolio/PortfolioWallet.tsx");
+const { WalletDeposit } = await import("./wallet/WalletDeposit.tsx");
 const { WalletWithdraw } = await import("./wallet/WalletWithdraw.tsx");
 const { setDevicePref } = await import("../../device-prefs.ts");
 
@@ -335,6 +336,29 @@ test("going back keeps the money page's panel until its slide ends, and a page o
     await waitFor(() => (page === null && !dialog.querySelector("[data-body]") ? dialog : null), "the panel to leave", 2_000);
     assert.equal(page, null);
     assert.equal(dialog.querySelector("[data-body]"), null, "the panel is dropped once it has left");
+  } finally {
+    await dispose();
+  }
+});
+
+test("Deposit waits in its final frame, and nothing can be copied before the address is there", async () => {
+  const { root, container, dispose } = mountHome();
+  const address = `0x${"ab".repeat(32)}`;
+  const line = () => container.querySelector(".ws-av");
+  const copy = () => container.querySelector<HTMLButtonElement>("button[aria-label='Copy your Sui address']");
+  try {
+    await act(async () => root.render(<WalletDeposit address={null} onBridge={noop} qr={null} />));
+    assert.equal(container.querySelector("[role=status]")?.textContent, "Loading your address");
+    assert.equal(container.querySelector("[role=img]"), null);
+    assert.equal(copy()?.disabled, true);
+    // The mono placeholder wraps over the same lines as an address of its length.
+    assert.equal(line()?.textContent?.length, address.length);
+    assert.equal(line()?.firstElementChild?.getAttribute("aria-hidden"), "true");
+
+    await act(async () => root.render(<WalletDeposit address={address} onBridge={noop} qr={{ d: "M0 0h1v1H0z", size: 33 }} />));
+    assert.equal(line()?.textContent, address);
+    assert.ok(container.querySelector("[role=img] path"));
+    assert.equal(copy()?.disabled, false);
   } finally {
     await dispose();
   }

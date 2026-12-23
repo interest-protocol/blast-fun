@@ -10,10 +10,15 @@ import type {
 
 import { BRIDGE_CHAINS, type BridgeChain } from "../../bridge/bridge-config.ts";
 import type { BridgeRow } from "../../bridge/bridge-sdk.ts";
-import { CHAINS, sourceAddressKey, type TransferState } from "../../bridge/bridge-model.ts";
+import { CHAINS, sourceAddressKey, type SourceToken, type TransferState } from "../../bridge/bridge-model.ts";
 
 /** Ours: a chain's token list can run to thousands; the picker draws the first 50 matches (search finds the rest). */
 export const PICK_ROWS = 50;
+
+/** The coin the panel opens on, before and after it is live: USDC, as the board draws it, else the chain's own coin. */
+export function openingToken(tokens: readonly SourceToken[]): SourceToken {
+  return tokens.find((token) => token.symbol === "USDC") ?? tokens[0]!;
+}
 
 /** A coin as the board draws it: logo or letter tile, with its chain's badge. */
 export function bridgeCoin(symbol: string, logo: string | null, chain: BridgeChain | "sui"): BridgeCoin {
@@ -134,7 +139,8 @@ export type RecentInput = Readonly<{
   chain: BridgeChain | null;
   outbound: boolean;
   sent: string;
-  state: TransferState;
+  /** Null until Mayan's first answer: a bridge from days ago is not "On the way" while it is read. */
+  state: TransferState | null;
   got: string | null;
 }>;
 
@@ -147,20 +153,25 @@ const RECENT_TEXT: Readonly<Record<TransferState, string>> = { pending: "On the 
 
 export function recentRow(row: RecentInput): BridgeRecentRow {
   const { from, to } = routeOf(row);
-  const state = row.state === "done" ? "done" : row.state === "pending" ? "move" : "refund";
-  const text = row.state === "done" && row.got ? `+${row.got}` : RECENT_TEXT[row.state];
-  return {
+  const shared = {
     key: row.hash,
     unverifiedSymbols: !row.outbound,
     logo: row.chain ? BRIDGE_LOGO[row.chain] : null,
     route: `${from} → ${to}`,
-    state,
-    text,
-    label: `${from} to ${to}, ${row.sent}, ${row.state === "done" && row.got ? `arrived ${row.got}` : RECENT_TEXT[row.state].toLowerCase()}`,
+  };
+  const label = `${from} to ${to}, ${row.sent}`;
+  if (row.state === null) return { ...shared, state: "move", text: null, label };
+  const arrived = row.state === "done" && row.got;
+  return {
+    ...shared,
+    state: row.state === "done" ? "done" : row.state === "pending" ? "move" : "refund",
+    text: arrived ? `+${row.got}` : RECENT_TEXT[row.state],
+    label: `${label}, ${arrived ? `arrived ${row.got}` : RECENT_TEXT[row.state].toLowerCase()}`,
   };
 }
 
-export type StatusInputs = RecentInput & Readonly<{
+export type StatusInputs = Omit<RecentInput, "state"> & Readonly<{
+  state: TransferState;
   wallets?: BridgeStatusStep["route"]["wallets"];
   seenOnSource: boolean;
   /** When the bridge started, ms. */
@@ -226,6 +237,8 @@ export type FormInputs = Readonly<{
   pay: Readonly<{ symbol: string; logo: string | null; chain: BridgeChain | "sui" }>;
   get: Readonly<{ symbol: string; logo: string | null; chain: BridgeChain | "sui" }>;
   amount: string;
+  /** The trader typed an amount since the panel opened, in either direction. */
+  typed: boolean;
   /** "450" in the pay coin, or null with no balance read. */
   balance: string | null;
   max: boolean;
@@ -290,13 +303,10 @@ export function formStep(input: FormInputs): Omit<BridgeFormStep, "announce"> {
     coinsLocked: input.coinsLocked,
     route: input.route ? { name: routeName(input.route.type), eta: etaShort(input.route.eta) } : null,
     /*
-     * No wallet and an empty form: nothing is in the places held for a route and a rate, and the only
-     * thing that can fill them is the trader's own first keystroke, which fills both at once. With a
-     * wallet the places are held through every state, so flipping direction still moves nothing (see
-     * `QuoteFacts`). The one move left: a returning trader whose outside wallet is remembered sees
-     * the button drop once as the live panel replaces the loading one, before anything is pressable.
+     * Nothing typed yet and nothing to say. The account and the wallet are not asked: both are still
+     * loading when the panel opens, and the button would drop as each one landed (see `QuoteFacts`).
      */
-    bare: input.wallet === null && input.amount.trim() === "" && input.route === null && input.details === null && !input.quoting && input.line.text === "",
+    bare: !input.typed && input.amount.trim() === "" && input.route === null && input.details === null && !input.quoting && input.line.text === "",
     quoting: input.quoting,
     fees: input.fees,
     line: input.line,

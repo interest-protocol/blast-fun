@@ -1,0 +1,9 @@
+/* The wallet's line is as tall before its address is read as after it (CopyAddress, a small button). */
+.wallet { display: grid; min-block-size: 2rem; }
+
+/*
+ * Bridge keeps one height: the form with its rate, a picker, a bridge on its way and Recent landing late
+ * all change what is inside. A sheet stands on the screen's foot, so each change would move its top and
+ * every control in it.
+ */
+.bridge.bridge { block-size: min(43rem, calc(100% - 4rem)); }

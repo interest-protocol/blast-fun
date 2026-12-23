@@ -3,7 +3,8 @@ import test from "node:test";
 
 import { shortBridgeAmount } from "#web/components/blast-ui/blocks/home/bridge/bridge-amount.ts";
 import { BRIDGE_CHAINS } from "../../bridge/bridge-config.ts";
-import { bridgeTimeline, chainTiles, etaShort, formStep, matchTokens, pickStep, PICK_ROWS, recentRow, routeName, statusStep, type FormInputs, type StatusInputs } from "./bridge-view.ts";
+import { CHAINS } from "../../bridge/bridge-model.ts";
+import { bridgeTimeline, chainTiles, etaShort, formStep, matchTokens, openingToken, pickStep, PICK_ROWS, recentRow, routeName, statusStep, type FormInputs, type StatusInputs } from "./bridge-view.ts";
 
 test("chain tiles show every supported chain with its logo and current selection", () => {
   const tiles = chainTiles("hyperevm");
@@ -43,6 +44,9 @@ test("recent rows read as the board's states", () => {
   assert.equal(recentRow({ ...base, state: "done", got: "99.8 USDC" }).text, "+99.8 USDC");
   assert.equal(recentRow({ ...base, state: "refunded" }).state, "refund");
   assert.equal(recentRow({ ...base, outbound: true, state: "failed" }).route, "Sui → Base");
+  // Not read yet: no claim that it is still on its way, to the eye or to a screen reader.
+  const unread = recentRow({ ...base, state: null });
+  assert.deepEqual([unread.text, unread.label], [null, "Base to Sui, 100 USDC"]);
 });
 
 test("status moves with the clock, then lands with a receipt or a refund", () => {
@@ -77,14 +81,29 @@ test("status moves with the clock, then lands with a receipt or a refund", () =>
   assert.equal(refunded.sub, "Back as USDC to Blast");
 });
 
+const QUOTED: FormInputs = {
+  into: true, chain: "base", pay: { symbol: "USDC", logo: null, chain: "base" }, get: { symbol: "USDC", logo: null, chain: "sui" },
+  amount: "100", typed: true, balance: "450", max: true, invalid: false, payUsd: null, out: "99.8", outUsd: 99.8, quoting: false, fees: true,
+  wallet: { name: "MetaMask", address: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F" }, route: { type: "FAST_MCTP", eta: 35 },
+  line: { text: "", err: false }, action: { verb: "Bridge", onPress() {} }, locked: false, flipOff: false, coinsLocked: false,
+  details: null, detailsOpen: false, recent: [],
+};
+
+test("the room for a rate opens on the first amount or a message, never on what is still loading", () => {
+  const empty: FormInputs = { ...QUOTED, amount: "", typed: false, out: null, outUsd: null, route: null };
+  // The account, a remembered wallet and its balance land one by one while the panel opens.
+  for (const landed of [{ wallet: null, balance: null }, { blast: `0x${"ab".repeat(32)}` }, { balance: null }, {}]) assert.equal(formStep({ ...empty, ...landed }).bare, true);
+  for (const change of [{ amount: "1" }, { typed: true }, { quoting: true }, { line: { text: "Try again.", err: true } }]) assert.equal(formStep({ ...empty, ...change }).bare, false);
+});
+
+test("the panel opens on USDC, or on the chain's own coin where it has none", () => {
+  assert.equal(openingToken(CHAINS.base.tokens).symbol, "USDC");
+  const native = CHAINS.base.tokens.filter((token) => token.native);
+  assert.equal(openingToken(native), native[0]);
+});
+
 test("the form shows the quote, route and USD only where the quote states them", () => {
-  const input: FormInputs = {
-    into: true, chain: "base", pay: { symbol: "USDC", logo: null, chain: "base" }, get: { symbol: "USDC", logo: null, chain: "sui" },
-    amount: "100", balance: "450", max: true, invalid: false, payUsd: null, out: "99.8", outUsd: 99.8, quoting: false, fees: true,
-    wallet: { name: "MetaMask", address: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F" }, route: { type: "FAST_MCTP", eta: 35 },
-    line: { text: "", err: false }, action: { verb: "Bridge", onPress() {} }, locked: false, flipOff: false, coinsLocked: false,
-    details: null, detailsOpen: false, recent: [],
-  };
+  const input = QUOTED;
   const step = formStep(input);
   assert.equal(step.pay.usd, "");
   assert.equal(step.get.usd, "≈ $99.80");

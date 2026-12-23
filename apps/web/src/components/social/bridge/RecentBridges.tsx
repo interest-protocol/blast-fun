@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -36,6 +36,11 @@ export function useBridgeSubmissions() {
   const shared = useContext(Submissions);
   const standalone = useSubmissionRows();
   return shared ?? standalone;
+}
+
+/** True from a read's first answer or failure on, and while it is off. A failed read asked again is not a first wait. */
+export function answered({ isFetched, isLoading }: Pick<UseQueryResult, "isFetched" | "isLoading">): boolean {
+  return isFetched || !isLoading;
 }
 
 export type OnArrived = (row: BridgeRow, toAmount: string | null) => void;
@@ -165,7 +170,7 @@ export function useBridgeRowStatus({ row, sdk, onArrived, now }: Readonly<{ row:
   }, [age, onArrived, queryClient, row, state, toAmount]);
   // Each status is short enough for one line on a phone; the title above already names the chain.
   const refundedTo = refundPlace(row);
-  return { age, gaveUp: age >= STATUS_GIVE_UP_MS, refundedTo, seenOnSource: status.data?.seenOnSource, state, toAmount };
+  return { age, gaveUp: age >= STATUS_GIVE_UP_MS, read: answered(status), refundedTo, seenOnSource: status.data?.seenOnSource, state, toAmount };
 }
 
 function TrackedTransferRow({ focusFallback, hash, hidden, received, seenOnSource, state, transfer }: Readonly<{

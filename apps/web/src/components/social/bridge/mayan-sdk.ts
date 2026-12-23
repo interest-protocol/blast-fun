@@ -29,6 +29,7 @@ import { readSolanaSubmission, rememberSolanaSubmission, settleSolanaSubmission,
 const ROUTES: QuoteOptions = { fastMctp: true, mctp: true, blink: true, swift: false, wormhole: false, shuttle: false, monoChain: false, gasless: false, fullList: true };
 const ERC20 = ["function balanceOf(address) view returns (uint256)"];
 const performWalletStep: WalletStep = (work) => work();
+const HISTORY_MS = 10_000;
 const TOKEN_2022_PROGRAM = new PublicKey("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
 
 /** The Mayan SDK, ethers and web3.js behind the card's `BridgeSdk`, on Mayan's RPCs. */
@@ -185,7 +186,8 @@ export function mayanSdk(): BridgeSdk {
       }
     }),
     async history(blastAddress) {
-      const response = await fetch(`${MAYAN_EXPLORER}/v3/swaps?trader=${encodeURIComponent(blastAddress)}&limit=20`);
+      // Our limit: Bridge shows both directions' histories together, so a stuck explorer must not hold back our own.
+      const response = await fetch(`${MAYAN_EXPLORER}/v3/swaps?trader=${encodeURIComponent(blastAddress)}&limit=20`, { signal: AbortSignal.timeout(HISTORY_MS) });
       if (!response.ok) throw new Error(`Mayan explorer ${response.status}`);
       return explorerRows(await response.json(), blastAddress);
     },

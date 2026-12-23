@@ -143,6 +143,13 @@ async function mount({ signedIn, evm = [], reverse = false }: Readonly<{ signedI
       </PrivySourceWalletsContext>
     </PrivySessionContext>,
   )));
+  /** What moves the panel when it changes: the two coins, the button's words and the room above the button. */
+  const frame = () => [
+    ...[...container.querySelectorAll("[data-ws-opens]")].map((button) => button.getAttribute("aria-label")),
+    container.querySelector(".ws-go button")?.textContent,
+    container.querySelector(".ws-rt")?.closest("[data-open]")?.getAttribute("data-open"),
+  ];
+  const opening = frame();
   await act(async () => store.publish(wallets(connects, evm)));
   const q = <T extends Element = HTMLElement>(selector: string) => container.querySelector<T & HTMLElement>(selector);
   const click = async (element: HTMLElement | null) => {
@@ -158,6 +165,9 @@ async function mount({ signedIn, evm = [], reverse = false }: Readonly<{ signedI
   return {
     client,
     connects,
+    frame,
+    /** The frame before the wallets answered. */
+    opening,
     store,
     q,
     click,
@@ -836,6 +846,53 @@ test("Recent keeps a Base arrival and its receipt when the next quote goes out o
   assert.equal(panel.q(".ws-st")?.textContent?.match(/1\.8663/g)?.length, 1);
   assert.equal(panel.q(".ws-st")?.textContent?.match(/0\.00072895/g)?.length, 1);
   assert.match(panel.q(".ws-ex")?.getAttribute("href") ?? "", /tx\/0xabc$/);
+});
+
+test("opening moves nothing: the waiting panel is the live one, and the room for a rate opens once", async (t) => {
+  await mayan(t);
+  const fresh = await mount({ signedIn: true, reverse: true });
+  t.after(fresh.unmount);
+  assert.deepEqual(fresh.opening, ["From USDC on Base. Change", "Get SUI on Sui. Change", "Connect Base wallet", "false"]);
+  assert.deepEqual(fresh.frame(), fresh.opening);
+
+  const room = () => fresh.frame().at(-1);
+  await fresh.type("ws-br-amt", "5");
+  assert.equal(room(), "true");
+  await fresh.type("ws-br-amt", "");
+  assert.equal(room(), "true", "a cleared amount");
+  await fresh.click(fresh.q(".sw-flip"));
+  await waitFor(() => fresh.q("button[aria-label^='Send ']"), "outbound");
+  assert.equal(room(), "true", "a flip after typing");
+
+  // A remembered wallet changes the button's words, never its place.
+  const returning = await mount({ signedIn: true, evm: [evmWallet("MetaMask", SOURCE)] });
+  t.after(returning.unmount);
+  await waitFor(() => returning.primary()?.textContent === "Enter an amount", "the remembered wallet");
+  assert.deepEqual(returning.frame().toSpliced(2, 1), fresh.opening.toSpliced(2, 1));
+});
+
+test("Recent lands once with both directions, and says how a bridge went only after it is read", async (t) => {
+  const arrived = Promise.withResolvers<object>();
+  const ours = Promise.withResolvers<object>();
+  await mayan(t, quoted, (url) => url.pathname.includes("/swap/trx/") ? arrived.promise : { data: [{
+    sourceTxHash: "0xabc", initiatedAt: "2026-12-20T18:29:06Z", sourceChain: "30", destChain: "21", destAddress: BLAST,
+    fromAmount: "20", fromTokenSymbol: "USDC", toAmount: "18.66", toTokenSymbol: "SUI", clientStatus: "COMPLETED",
+  }] });
+  const others = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) =>
+    /mayan-bridge-out/.test(String(input)) ? Response.json(await ours.promise) : others(input, init));
+  const panel = await mount({ signedIn: true, reverse: true });
+  t.after(panel.unmount);
+  await waitFor(() => panel.client.getQueryState(["bridge", "history", BLAST])?.status === "success", "Mayan's history");
+  assert.equal(panel.rows("Recent bridges").length, 0, "one direction alone does not land");
+
+  ours.resolve([{ digest: "9".repeat(44), chain: "base", from: "SUI", to: "native", amountIn64: "5000000000", recipient: SOURCE, at: "2026-12-21T18:29:06Z", state: "executed" }]);
+  const [newest, older] = await waitFor(() => { const rows = panel.rows("Recent bridges"); return rows.length === 2 && rows; }, "both rows");
+  assert.match(older?.textContent ?? "", /18\.66/);
+  assert.doesNotMatch(newest?.getAttribute("aria-label") ?? "", /on the way/);
+  assert.ok(newest?.querySelector(".ws-rcs [aria-hidden]"), "a skeleton in the figure's place");
+  arrived.resolve({ clientStatus: "COMPLETED", toAmount: "0.0019" });
+  await waitFor(() => /0\.0019/.test(panel.rows("Recent bridges")[0]?.textContent ?? ""), "how it went");
 });
 
 test("progress never rewinds within a receipt and resets for another transfer", async (t) => {
