@@ -1,7 +1,5 @@
 import { useCallback, useRef } from "react";
 
-import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
-import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useCaptureViewerScope } from "./SignInGate";
 
@@ -16,7 +14,6 @@ const titles = {
 export function usePublishConfirmationToast() {
   const captureViewer = useCaptureViewerScope();
   const toast = useToast();
-  const { explorer } = useDevicePrefs();
   const seen = useRef(new Set<string>());
 
   return useCallback(() => {
@@ -26,12 +23,12 @@ export function usePublishConfirmationToast() {
       if (!sameViewer() || seen.current.has(digest)) return;
       seen.current.add(digest);
       try {
-        toast(titles[step], { href: explorerTransactionUrl(explorer, digest) ?? undefined, id: `publish:${digest}`, ...(detail ? { sub: detail } : {}) });
+        toast(titles[step], { transaction: { digest: digest, status: "confirmed" }, id: `publish:${digest}`, ...(detail ? { sub: detail } : {}) });
       } catch {
         // Feedback cannot interrupt publishing after the step has confirmed.
       }
     };
-  }, [captureViewer, explorer, toast]);
+  }, [captureViewer, toast]);
 }
 
 export type PublishConfirmation = ReturnType<ReturnType<typeof usePublishConfirmationToast>>;

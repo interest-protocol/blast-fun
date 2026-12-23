@@ -9,10 +9,12 @@ import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { AmountField, AmountOutput, FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
+import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
 import { CoinCaretIcon, SearchIcon } from "../../../kit/icons.tsx";
 import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
+import { MainAction, type MainActionProps } from "../../../kit/MainAction.tsx";
 import { BackIcon } from "../../../kit/icons-overlay.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { Spinner } from "../../../kit/Spinner.tsx";
@@ -22,16 +24,9 @@ import { EASE_DRAWER, EASE_IN_OUT, T3 } from "../../../motion-tokens.ts";
 import { reducedMotion, useSlideIn } from "../../../use-slide-in.ts";
 import { ArrivedCheck, OutArrow, RefundArrow, RouteBolt, RouteClock } from "./bridge-icons.tsx";
 import { BRIDGE_ASSETS } from "./bridge-brands.ts";
+import { BRIDGE_FIELD, focusBridgeField } from "./bridge-fields.ts";
 import { shortBridgeAmount } from "./bridge-amount.ts";
 import styles from "./BridgeView.module.css";
-
-/** The fields' ids, as the board names them: the host focuses them after a pick or an unready press. */
-export const BRIDGE_FIELD = { query: "ws-br-q", amount: "ws-br-amt", line: "ws-br-line", details: "ws-br-det" } as const;
-
-/** Focuses one of the Bridge fields once it is on screen. */
-export function focusBridgeField(field: "query" | "amount") {
-  requestAnimationFrame(() => document.getElementById(BRIDGE_FIELD[field])?.focus());
-}
 
 /** A chain's or coin's letter on its brand colours (the board's inline `--k-tile-bg` and `--k-tile-fg`). */
 export type BridgeTile = Readonly<{ letter: string; bg: string; fg: string }>;
@@ -100,6 +95,8 @@ export type BridgeRecentRow = Readonly<{
   label: string;
 }>;
 
+export type BridgeMainAction = Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "onPress" | "asPressed" | "terms">;
+
 export type BridgeFormStep = Readonly<{
   step: "form";
   pay: Readonly<{
@@ -133,6 +130,8 @@ export type BridgeFormStep = Readonly<{
     walletAddress?: string | null;
   }>;
   flip: Readonly<{ label: string; off: boolean }>;
+  /** No other coin or chain while a wallet is asked: it was asked for these. */
+  coinsLocked: boolean;
   /** Mayan's route and arrival time once quoting starts. */
   route: Readonly<{ name: string; eta: string }> | null;
   /** Nothing to show under the fields and nothing coming, so their reserved places are not held. */
@@ -147,7 +146,8 @@ export type BridgeFormStep = Readonly<{
   fees: boolean;
   /** `href`: the Solana transaction the line speaks of. */
   line: Readonly<{ text: string; err: boolean; href?: string }>;
-  action: Readonly<{ label: string; off: boolean; busy: boolean }>;
+  /** The main button, which also says why it is off. */
+  action: BridgeMainAction;
   cancel: boolean;
   /** The rate and, when open, its rows. */
   details: Readonly<{ rate: string; open: boolean; minimum: string; /** True where a fee set at redemption can still move the figure, so it is not a floor. */ mayChange: boolean; fee: string; slippage: string; /** Where the money goes if it fails; null when the route states none. */ refund: string | null }> | null;
@@ -187,7 +187,6 @@ export type BridgeViewActions = Readonly<{
   onPickPay: () => void;
   onPickGet: () => void;
   onFlip: () => void;
-  onPress: () => void;
   onCancel: () => void;
   onDetails: () => void;
   onRecent: (key: string) => void;
@@ -362,7 +361,7 @@ function WalletsStep({ view, on }: Readonly<{ view: BridgeWalletsStep; on: Bridg
 }
 
 function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewActions }>) {
-  const { pay, get, flip, action, details } = view;
+  const { pay, get, flip, coinsLocked, action, details, line } = view;
   const [editing, setEditing] = useState(false);
   const compact = shortBridgeAmount(pay.amount);
   const display = editing || pay.invalid ? pay.amount : compact;
@@ -371,7 +370,8 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
   return (
     <>
       <AmountField
-        aria-describedby={view.line.text ? BRIDGE_FIELD.line : undefined}
+        // Without a line the button names what is wrong.
+        aria-describedby={line.text ? BRIDGE_FIELD.line : (pay.invalid && BRIDGE_FIELD.action) || undefined}
         onFocus={() => setEditing(true)}
         onBlur={() => setEditing(false)}
         title={shortened ? pay.amount : undefined}
@@ -387,7 +387,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
             {pay.max ? <BoardAction surface="walletLink" onClick={on.onMax}>Max</BoardAction> : null}
           </span>
         )}
-        trailing={<CoinButton coin={pay.coin} label={pay.label} opens="pay" onClick={on.onPickPay} />}
+        trailing={<CoinButton coin={pay.coin} label={pay.label} off={coinsLocked} opens="pay" onClick={on.onPickPay} />}
         value={display}
       />
       <FlipButton label={flip.label} off={flip.off} onFlip={on.onFlip} />
@@ -398,7 +398,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         label="To"
         sub={<><span>{get.usd}</span><WalletLine address={get.walletAddress} text={get.wallet} /></>}
         top={<span className="num" />}
-        trailing={<CoinButton coin={get.coin} label={get.label} opens="get" onClick={on.onPickGet} />}
+        trailing={<CoinButton coin={get.coin} label={get.label} off={coinsLocked} opens="get" onClick={on.onPickGet} />}
         value={output}
         zero={get.zero}
       />
@@ -409,9 +409,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         * quote, so the terms of the trade are never only behind a press.
         */}
       <div className="ws-go">
-        <KitButton aria-disabled={action.off} onClick={on.onPress} size="xl" status={action.busy ? "busy" : "idle"} variant="primary">
-          <span className="num">{amountIcons(action.label, pay.coin)}</span>
-        </KitButton>
+        <MainAction {...action} aria-describedby={line.text ? BRIDGE_FIELD.line : undefined} id={BRIDGE_FIELD.action} />
         {view.cancel ? <KitButton className={kitSlots.swapAction} onClick={on.onCancel} size="xl">Cancel</KitButton> : null}
       </div>
       {/* This row holds its place on the form step like the ones above the button, so Recent stays put. */}
@@ -444,14 +442,14 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
 }
 
 function QuoteDetails({ view }: Readonly<{ view: BridgeFormStep }>) {
-  const { pay, get, details } = view;
+  const { pay, get, details, quoting } = view;
   if (!details?.open) return null;
   return (
     <dl className="ws-rows ws-q" id={BRIDGE_FIELD.details}>
       {shortBridgeAmount(pay.amount) !== pay.amount ? <div><dt>Exact input</dt><dd className="num">{pay.amount} {pay.coin.symbol}</dd></div> : null}
       {shortBridgeAmount(get.amount) !== get.amount ? <div><dt>Quoted output</dt><dd className="num">{get.amount} {get.coin.symbol}</dd></div> : null}
-      <div><dt>Slippage</dt><dd>{details.slippage}</dd></div>
-      {details.refund ? <div><dt>If it fails</dt><dd>{amountIcons(details.refund)}</dd></div> : null}
+      <div><dt>Slippage</dt><dd>{quoting ? <SkeletonText>{details.slippage}</SkeletonText> : details.slippage}</dd></div>
+      {details.refund ? <div><dt>If it fails</dt><dd>{quoting ? <SkeletonText>{details.refund}</SkeletonText> : amountIcons(details.refund)}</dd></div> : null}
     </dl>
   );
 }
@@ -513,9 +511,9 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
   );
 }
 
-function CoinButton({ coin, label, opens, onClick }: Readonly<{ coin: BridgeCoin; label: string; opens: "pay" | "get"; onClick: () => void }>) {
+function CoinButton({ coin, label, off, opens, onClick }: Readonly<{ coin: BridgeCoin; label: string; off: boolean; opens: "pay" | "get"; onClick: () => void }>) {
   return (
-    <KitButton aria-haspopup="dialog" aria-label={label} className={kitSlots.walletCoin} data-ws-opens={opens} onClick={onClick}>
+    <KitButton aria-disabled={off} aria-haspopup="dialog" aria-label={label} className={kitSlots.walletCoin} data-ws-opens={opens} onClick={onClick}>
       <CoinMark coin={coin} size={28} />
       <span className="ws-tkn"><b>{coin.symbol}</b><span>{coin.chain}</span></span>
       <CoinCaretIcon />
@@ -552,12 +550,11 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
   const { action, details, line, route } = view;
   /*
    * The rows are the terms of a trade the trader can make, so they stay through a moved rate or a
-   * wallet that said no, where the button is still live and those terms are what it commits to. They
-   * go when the button is dead, because nothing can be agreed to and a worst case for an amount the
-   * trader cannot send would only mislead. Judged on the button rather than on the message, since
-   * the two directions do not word the same refusal the same way.
+   * wallet that said no, where a press still commits to them, and while the wallet asks. They go
+   * when the button says a reason: a worst case for a trade that cannot be made would only mislead,
+   * and the line, with its code, needs the room.
    */
-  const terms = (details !== null || view.quoting) && !action.off;
+  const terms = (details !== null || view.quoting) && !action.block;
   return (
     <>
       <div aria-live="polite" className={clsx("ws-rt", styles.route, view.bare && styles.gone)}>
@@ -570,7 +567,7 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
       </div>
       <div aria-live="polite" className={clsx(styles.line, view.bare && styles.bare)}>
         {terms ? <FactRows details={details} fees={view.fees} pay={view.pay.coin} quoting={view.quoting} /> : null}
-        {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}>{line.text}{line.href ? <> <a className="ws-lk" href={line.href} rel="noopener noreferrer" target="_blank">View on Solana</a></> : null}</p> : null}
+        {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}><DiagnosticText message={line.text} />{line.href ? <> <a className="ws-lk" href={line.href} rel="noopener noreferrer" target="_blank">View on Solana</a></> : null}</p> : null}
       </div>
     </>
   );
