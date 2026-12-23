@@ -6,6 +6,7 @@ import { tickerStem, type CoinNameOffer } from "@blast/core/modules/social/contr
 import { BoostForm } from "#web/components/blast-ui/blocks/coin/BoostForm.tsx";
 import { CoinNameForm } from "#web/components/blast-ui/blocks/coin/CoinNameForm.tsx";
 import { CoinPromotions, type BoostStatus, type CoinNameStatus } from "#web/components/blast-ui/blocks/coin/CoinPromotions.tsx";
+import type { CoinPriceValue } from "#web/components/blast-ui/blocks/coin/CoinPrice.tsx";
 import { PromoteLink } from "#web/components/blast-ui/blocks/coin/PromoteLink.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -80,7 +81,7 @@ export function CoinPromoteLink({ coin }: Readonly<{ coin: PromotedCoin }>) {
 }
 
 /** The buying form keeps its offer and stays up while it is open, whatever the reads say next: a payment is never closed under the buyer. */
-function useSale<Offer>(offer: Offer | null, price: (offer: Offer) => string, form: (offer: Offer, close: () => void) => ReactNode, onClose?: () => void) {
+function useSale<Offer>(offer: Offer | null, price: (offer: Offer) => CoinPriceValue, form: (offer: Offer, close: () => void) => ReactNode, onClose?: () => void) {
   const [open, setOpen] = useState(false);
   const [kept, setKept] = useState(offer);
   if (offer !== null && offer !== kept) setKept(offer);

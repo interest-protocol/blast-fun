@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import type { PromotionRead } from "@blast/core/modules/social/contracts/promotions.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
@@ -68,11 +69,12 @@ const wallet = `0x${"a".repeat(64)}`;
 const order = { promotion_id: id, coin_key: key, price_mist: offer.price_mist, price_version: "test", hours: 24, digest: null, pulled_reason: null };
 
 /** The signed-in card of a wallet whose payment went out from this device `minutes` ago. */
-async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ read: PromotionRead; settle: () => Response | Promise<Response>; buy?: () => Response }>, cards = 1) {
+async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ read: PromotionRead; settle: () => Response | Promise<Response>; buy?: () => Response; suiAtoms?: () => string }>, cards = 1) {
   const calls: string[] = [];
   const toasts: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    if (url.includes("balance_coin=")) return Response.json({ address: wallet, coin_type: SUI_COIN_TYPE, atoms: answers.suiAtoms!(), as_of_ms: 1 });
     if (url.includes("/api/social/me/wallet")) return Response.json({ address: wallet, signer: "wallet", fee: "wallet", coins: [], as_of_ms: 1 });
     if (url.includes("/api/launchpad/promotions/")) return Response.json(answers.read);
     calls.push(url.endsWith("/settle") ? "settle" : init?.method === "POST" ? "buy" : "mine");
@@ -200,6 +202,27 @@ test("an old payment is asked about once more before anyone pays again", async (
   assert.deepEqual(calls, ["settle", "settle"]);
 });
 
+test("a buyer without enough SUI is told on the button, and pressing it reads the balance and pays nothing", async (t) => {
+  let suiAtoms = "24999999999";
+  let reads = 0;
+  const refused = () => Response.json({ status: "refused", reason: "cannot_pay" });
+  const { calls, form, button } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: expired, buy: refused, suiAtoms: () => { reads += 1; return suiAtoms; } });
+  const press = async (label: string) => { const found = await button(label); await act(() => found.click()); };
+  await press("Boost 25 SUI");
+  await waitFor(() => form()?.textContent!.includes("we’ll refund it") || null, "what became of the last payment");
+  await press("Pay 25 SUI");
+  await button("Not enough SUI");
+  assert.match(form()!.textContent!, /Add SUI to your Blast wallet\..*promotion_cannot_pay/);
+  const asked = calls.length;
+  await press("Not enough SUI");
+  await waitFor(() => reads === 1 || null, "the balance");
+  await button("Not enough SUI");
+  suiAtoms = offer.price_mist;
+  await press("Not enough SUI");
+  await button("Pay 25 SUI");
+  assert.equal(calls.length, asked, "no order until Pay itself is pressed");
+});
+
 test("two cards confirm one payment once, and the form that is open keeps its receipt", async (t) => {
   let settle = expired;
   const { toasts, form, button } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: () => settle(), buy: () => assert.fail("nothing is ordered") }, 2);
@@ -231,8 +254,8 @@ test("the order names the end the buyer was shown, and a boost paid for since co
 });
 
 test("a bought coin name links its payment, and a name still on sale links nothing", () => {
-  const render = (bought: Parameters<typeof CoinNameForm>[0]["bought"]) => renderToStaticMarkup(<CoinNameForm coin={coin} name="x69" onName={() => undefined} problem="" availability="available"
-    price="50 USDC" days={365} signedIn busy={false} step="" error="" onPay={() => undefined} bought={bought} />);
+  const render = (bought: Parameters<typeof CoinNameForm>[0]["bought"]) => renderToStaticMarkup(<CoinNameForm coin={coin} name="x69" onName={() => undefined} problem={null} availability="available"
+    price={{ amount: "50", unit: { id: "usdc", symbol: "USDC" } }} days={365} signedIn step="" press="pay" block={null} error="" onPay={() => undefined} bought={bought} />);
   assert.ok(render({ until: "18 Dec 2027", digest, onCopy: () => undefined }).includes(`href="${paidUrl}"`));
   assert.ok(!render({ until: "18 Dec 2027", digest: null, onCopy: () => undefined }).includes("View transaction"), "a granted name has no payment");
   assert.ok(!render(null).includes("View transaction"));

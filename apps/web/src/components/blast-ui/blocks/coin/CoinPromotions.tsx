@@ -8,10 +8,11 @@ import { KitDialogHeader } from "../../kit/KitDialog.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../kit/KitSheet.tsx";
 import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
+import { CoinPrice, type CoinPriceValue } from "./CoinPrice.tsx";
 import styles from "./CoinPromotions.module.css";
 
 /** What is for sale: its price, and the buying form its button opens. */
-type Sale = Readonly<{ /** "25 SUI". */ price: string; open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode }>;
+type Sale = Readonly<{ price: CoinPriceValue; open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode }>;
 
 /** The coin's boost on Trending. `until` and `opens` are times in the reader's clock. */
 export type BoostStatus = Readonly<{
@@ -95,7 +96,7 @@ function Row({ icon, title, detail, action, boosted = false }: Readonly<{ icon: 
 function SaleSheet({ sale, label, title }: Readonly<{ sale: Sale; label: string; title: string }>) {
   const phone = usePhoneLayout();
   return <KitSheet open={sale.open} onOpenChange={sale.onOpenChange}>
-    <KitSheetTrigger render={<KitButton size="md" className={styles.buy} />}><span className={styles.label}>{label} <span className={styles.price}>{sale.price}</span></span></KitSheetTrigger>
+    <KitSheetTrigger render={<KitButton size="md" className={styles.buy} />}><span className={styles.label}>{label} <span className={styles.price}><CoinPrice price={sale.price} /></span></span></KitSheetTrigger>
     <KitSheetPopup formLayout={phone ? "sheet" : "wideDialog"}>
       {phone ? <KitSheetHeader title={title} /> : <KitDialogHeader title={title} />}
       {sale.children}

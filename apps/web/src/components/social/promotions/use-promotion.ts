@@ -4,7 +4,9 @@ import { skipToken, useQuery, type QueryClient } from "@tanstack/react-query";
 import { useState, type ComponentProps } from "react";
 
 import { PROMOTION_RENEW_MS, promotionRenewable, type PromotionOffer, type PromotionRead, type PromotionRecord } from "@blast/core/modules/social/contracts/promotions.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { BoostForm } from "#web/components/blast-ui/blocks/coin/BoostForm.tsx";
+import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
@@ -14,7 +16,9 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
 import { useActiveWallet } from "../use-active-wallet.ts";
 import { useServerPayer } from "../use-server-payer.ts";
-import { buyPromotion, PROMOTION_PLACES, promotionPrice, promotionTime, readMyPromotions, readPromotion, settledPromotion } from "./promotion-flow.ts";
+import { useBalanceCheck } from "../coins/use-balance-check.ts";
+import { failedButton, purchaseFailure, type PurchaseFailure } from "../purchase-failure.ts";
+import { BOOSTS_CLOSED, buyPromotion, PROMOTION_PLACES, promotionPrice, promotionTime, readMyPromotions, readPromotion, settledPromotion, SPOTS_TAKEN } from "./promotion-flow.ts";
 import { dropSentBoost, keepSentBoost, readSentBoost, useSentBoost } from "./sent-boosts.ts";
 
 const HOUR_MS = 3_600_000;
@@ -160,10 +164,11 @@ export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Pur
   const openSignIn = useOpenSignIn();
   const { signedIn, sessionPending } = useSocialViewer();
   const account = signedIn && !sessionPending;
-  const { bridge, pay, step, error } = usePayBoost({ coin, offer, sale, payment });
+  const { bridge, pay, recheck, step, failure } = usePayBoost({ coin, offer, sale, payment });
   const { open } = payment;
   const receipt = useReceipt(payment);
-  const closed = step || open || receipt ? "" : closedText(sale);
+  const closed = step || open || receipt ? null : closedSale(sale);
+  const button = failedButton(failure, () => void recheck());
   const until = open ? open.until : sale.until;
   return {
     bridge,
@@ -178,9 +183,10 @@ export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Pur
       digest: receipt && receipt.digest,
       signedIn: account,
       step: step || (open && payment.checking ? "Confirming" : ""),
-      unconfirmed: open !== null,
-      closed,
-      error: error || paymentText(payment),
+      press: open ? "check" : button.press,
+      block: open ? null : closed?.block ?? button.block,
+      note: closed?.note ?? "",
+      error: failure?.error ?? paymentText(payment),
       onPay: () => {
         if (!account) openSignIn();
         else void (open ? payment.check() : pay());
@@ -194,23 +200,24 @@ export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Pur
 function usePayBoost({ coin, offer, sale, payment }: Omit<Purchase, "onDone">) {
   const queries = useAppQueryClient();
   const { bridge, payer } = useServerPayer();
-  const [phase, setPhase] = useState({ step: "", error: "" });
+  const holds = useBalanceCheck();
+  const [phase, setPhase] = useState<Readonly<{ step: string; failure: PurchaseFailure | null }>>({ step: "", failure: null });
 
-  const fail = (message: string, code: string) => setPhase({ step: "", error: diagnosticMessage(message, { code }) });
+  const fail = (message: string, code: string) => setPhase({ step: "", failure: purchaseFailure(message, { code }) });
 
   async function pay() {
     if (phase.step) return;
-    const onStep = (step: string) => setPhase({ step, error: "" });
+    const onStep = (step: string) => setPhase({ step, failure: null });
     onStep("Preparing");
     let unpaid: string | undefined;
     if (payment.lost) {
       const last = await payment.check();
-      if (!last) return fail("Couldn’t check your last payment. Try again.", "promotion_settle_unavailable");
+      if (!last) return fail("Couldn’t check your last payment.", "promotion_settle_unavailable");
       if (last.state === "paid") return onStep("");
       if (isWaiting(last)) unpaid = payment.lost.id;
     }
     const paying = await payer();
-    if (!paying) return fail("Your Blast wallet is getting ready. Try again.", "promotion_wallet_missing");
+    if (!paying) return fail("Your Blast wallet is getting ready.", "promotion_wallet_missing");
     // Another tab paid, or saw this payment through, or the card did not know this wallet yet: show what is true now, sell nothing.
     if (readSentBoost(paying.address, coin.key)?.id !== unpaid) {
       void queries.invalidateQueries({ queryKey: publicKey(coin.key) });
@@ -231,10 +238,21 @@ function usePayBoost({ coin, offer, sale, payment }: Omit<Purchase, "onDone">) {
     if (sent) dropSentBoost(paying.address, coin.key, sent);
     if (outcome.endsAtMs) showEnd(queries, coin.key, outcome.endsAtMs);
     else void queries.invalidateQueries({ queryKey: publicKey(coin.key) });
-    setPhase({ step: "", error: outcome.error });
+    setPhase({ step: "", failure: outcome });
   }
 
-  return { bridge, pay, ...phase };
+  /** A press while Pay is off: reads again what stood in the way, and pays nothing. */
+  async function recheck() {
+    const { failure } = phase;
+    if (phase.step || failure === null || typeof failure.next === "string") return;
+    setPhase({ step: "Checking", failure });
+    if (failure.next.about === "balance") {
+      if (!await holds(SUI_COIN_TYPE, BigInt(offer.price_mist))) return setPhase({ step: "", failure });
+    } else await queries.invalidateQueries({ queryKey: publicKey(coin.key) });
+    setPhase({ step: "", failure: null });
+  }
+
+  return { bridge, pay, recheck, ...phase };
 }
 
 /** What to say about a payment whose result is not known. */
@@ -244,10 +262,10 @@ function paymentText({ open, checking, lost }: BoostPayment): string {
   return "";
 }
 
-/** Why nothing can be bought while the form is open, and when it can be again; empty while it can. */
-function closedText({ onSale, until, opensAt, now }: Purchase["sale"]): string {
-  if (onSale) return "";
-  if (opensAt === null) return "Boosts aren’t on sale right now.";
+/** Why nothing can be bought while the form is open, on its button, and when the next spot opens; null while it can. */
+function closedSale({ onSale, until, opensAt, now }: Purchase["sale"]): Readonly<{ block: ActionBlock; note: string }> | null {
+  if (onSale) return null;
+  if (opensAt === null) return { block: { reason: BOOSTS_CLOSED }, note: "" };
   const opens = promotionTime(opensAt, now);
-  return until === null ? `All spots are taken. Next one opens ${opens}.` : `You can add more from ${opens}.`;
+  return until === null ? { block: { reason: SPOTS_TAKEN }, note: `Next spot opens ${opens}.` } : { block: { reason: `Add more from ${opens}` }, note: "" };
 }

@@ -5,11 +5,13 @@ import { useState, type ComponentProps } from "react";
 
 import { COIN_NAME_USDC_DECIMALS, coinNameIssue, tickerStem, type CoinNameIssue, type CoinNameOffer, type CoinNameRead, type CoinNameRecord } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { CoinNameForm, CoinNameAvailability } from "#web/components/blast-ui/blocks/coin/CoinNameForm.tsx";
+import { coinNameProblem } from "#web/components/blast-ui/blocks/coin/coin-name-text.ts";
+import type { CoinPriceValue } from "#web/components/blast-ui/blocks/coin/CoinPrice.tsx";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
-import { diagnosticMessage } from "#web/lib/errors.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
@@ -17,7 +19,9 @@ import { SITE_ORIGIN } from "#web/lib/site.ts";
 
 import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
 import { useServerPayer } from "../use-server-payer.ts";
-import { coinNameIssueText, readCoinName } from "./coin-names-client.ts";
+import { useBalanceCheck } from "../coins/use-balance-check.ts";
+import { failedButton, purchaseFailure, type PurchaseFailure } from "../purchase-failure.ts";
+import { readCoinName } from "./coin-names-client.ts";
 import { buyCoinName } from "./coin-name-flow.ts";
 
 const NAME_STALE_MS = 30_000;
@@ -49,13 +53,13 @@ function untilNextName(read: CoinNameRead | undefined): number | false {
 /** The full link a bought name copies. */
 export const coinNameUrl = (name: string) => `${SITE_ORIGIN}/coin/${name}`;
 
-/** "50 USDC". */
-export function coinNamePrice(offer: CoinNameOffer) {
-  return `${formatAmountShort(BigInt(offer.price_units), COIN_NAME_USDC_DECIMALS)} USDC`;
+export function coinNamePrice(offer: CoinNameOffer): CoinPriceValue {
+  return { amount: formatAmountShort(BigInt(offer.price_units), COIN_NAME_USDC_DECIMALS), unit: { id: USDC_COIN_TYPE, symbol: "USDC", coinType: USDC_COIN_TYPE } };
 }
 
 /** `until`: the year's last day, formatted when the purchase lands (an event, so never during a server render). */
-type Phase = Readonly<{ busy: false; error: string } | { busy: true; step: string } | { busy: false; bought: CoinNameRecord; until: string }>;
+type Phase = Readonly<{ step: string; failure: PurchaseFailure | null; bought: Readonly<{ record: CoinNameRecord; until: string }> | null }>;
+const READY: Phase = { step: "", failure: null, bought: null };
 
 const UNTIL = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
@@ -96,23 +100,22 @@ export function useCoinNamePurchase({ coin, offer }: Readonly<{ coin: ComponentP
   const { bridge, payer } = useServerPayer();
   const toast = useToast();
   const [name, setName] = useState(() => tickerStem(symbol).slice(0, 20));
-  const [phase, setPhase] = useState<Phase>({ busy: false, error: "" });
+  const [phase, setPhase] = useState(READY);
+  const holds = useBalanceCheck();
   const issue = coinNameIssue(name, symbol);
   const availability = useAvailability(name, issue);
   const signedIn = viewer.signedIn && !viewer.sessionPending;
 
   async function pay() {
     if (!signedIn) return openSignIn();
-    if (phase.busy) return;
-    setPhase({ busy: true, step: "Preparing" });
+    if (phase.step) return;
+    const onStep = (step: string) => setPhase({ ...READY, step });
+    onStep("Preparing");
     const paying = await payer();
     if (!paying) {
-      return setPhase({ busy: false, error: diagnosticMessage("Your Blast wallet is getting ready. Try again.", { code: "coin_name_wallet_missing" }) });
+      return setPhase({ ...READY, failure: purchaseFailure("Your Blast wallet is getting ready.", { code: "coin_name_wallet_missing" }) });
     }
-    const outcome = await buyCoinName({
-      ...paying, coinKey, name, symbol, offer,
-      onStep: (step) => setPhase({ busy: true, step }),
-    });
+    const outcome = await buyCoinName({ ...paying, coinKey, name, symbol, offer, onStep });
     const landed = "bought" in outcome ? outcome.bought : outcome.earlier;
     if (landed) {
       // The shared read is edge-cached for up to a minute; the buyer sees their name now. Written under the
@@ -130,23 +133,34 @@ export function useCoinNamePurchase({ coin, offer }: Readonly<{ coin: ComponentP
       const { name: earlier, digest } = outcome.earlier;
       toast(`You own ${earlier}`, { sub: "Your earlier payment went through.", href: currentTransactionUrl(digest) });
     }
-    setPhase("bought" in outcome
-      ? { busy: false, bought: outcome.bought, until: outcome.bought.ends_at_ms === null ? "" : coinNameUntil(outcome.bought.ends_at_ms) }
-      : { busy: false, error: outcome.error });
+    if ("error" in outcome) return setPhase({ ...READY, failure: outcome });
+    const { bought } = outcome;
+    setPhase({ ...READY, bought: { record: bought, until: bought.ends_at_ms === null ? "" : coinNameUntil(bought.ends_at_ms) } });
   }
 
-  const record = "bought" in phase ? phase.bought : null;
+  /** A press while Pay is off: reads again what stood in the way, and pays nothing. */
+  async function recheck() {
+    const { failure } = phase;
+    if (phase.step || failure === null || typeof failure.next === "string") return;
+    setPhase({ ...phase, step: "Checking" });
+    if (failure.next.about === "balance") {
+      if (!await holds(USDC_COIN_TYPE, BigInt(offer.price_units))) return setPhase({ ...READY, failure });
+    } else await queries.invalidateQueries({ queryKey: ["coin-name", coinKey] });
+    setPhase(READY);
+  }
+
+  const record = phase.bought?.record ?? null;
   const shown = record?.name ?? name;
   return {
     bridge,
     form: {
       coin, name: shown, availability, price: coinNamePrice(offer), days: offer.days, signedIn,
-      onName: (next) => { setName(next); if (!phase.busy) setPhase({ busy: false, error: "" }); },
-      problem: issue && !record ? coinNameIssueText(issue, tickerStem(symbol)) : "",
-      busy: phase.busy, step: phase.busy ? phase.step : "", error: !phase.busy && "error" in phase ? phase.error : "",
+      onName: (next) => { setName(next); if (!phase.step) setPhase(READY); },
+      problem: issue && !record ? coinNameProblem(issue, name, tickerStem(symbol)) : null,
+      step: phase.step, error: phase.failure?.error ?? "", ...failedButton(phase.failure, () => void recheck()),
       onPay: () => void pay(),
-      bought: record ? {
-        until: "until" in phase ? phase.until : "",
+      bought: phase.bought && record ? {
+        until: phase.bought.until,
         digest: record.digest,
         onCopy: () => void navigator.clipboard.writeText(coinNameUrl(shown))
           .then(() => toast("Copied coin link", { sub: `blast.fun/coin/${shown}` }), () => toast("Couldn’t copy. Select the text instead.", { tone: "error" })),
