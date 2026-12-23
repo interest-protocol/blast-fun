@@ -1,15 +1,12 @@
 "use client";
 
-import { createContext, use, useLayoutEffect, useRef, useState } from "react";
+import { use, useLayoutEffect, useRef, useState } from "react";
 
 import { BoltIcon } from "../../../Icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import type { BuyModeCoin, BuyModeFaceHandle, BuyModeView } from "./buy-mode.ts";
+import type { BuyModeCoin, BuyModeView } from "./buy-mode.ts";
+import { BuyModeFaces, type BuyModeRegister } from "./buy-mode-faces.ts";
 import styles from "./BuyMode.module.css";
-
-/** Adds a coin's face to the press controller while the mode is on; null while it is off. */
-export type BuyModeRegister = (element: Element, face: BuyModeFaceHandle) => () => void;
-export const BuyModeFaces = createContext<BuyModeRegister | null>(null);
 
 /**
  * The whole coin as one button, over everything the coin draws, so no link, copy or Sell under the mouse can
@@ -47,7 +44,8 @@ function FaceText({ symbol, view }: Readonly<{ symbol: string; view: BuyModeView
 }
 
 /** Says the mode is on and how to leave it: a pink frame around the window and a bar above the dock. */
-export function BuyModeBar({ amount, coin, onExit }: Readonly<{ amount: string; coin: string; onExit: () => void }>) {
+export function BuyModeBar({ on, amount, coin, onExit }: Readonly<{ on: boolean; amount: string; coin: string; onExit: () => void }>) {
+  if (!on) return null;
   return <>
     <div aria-hidden="true" className={styles.frame} />
     <div aria-label="Buy mode" className={styles.bar} role="group">

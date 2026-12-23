@@ -6,7 +6,8 @@ import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts"
 const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { BuyModeFace, BuyModeFaces } = await import("#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx");
+const { BuyModeFace } = await import("#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx");
+const { BuyModeFaces } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts");
 const { useBuyMode } = await import("./use-buy-mode.ts");
 const { SETTLE_MS } = await import("./buy-mode-press.ts");
 
@@ -17,8 +18,8 @@ async function open(t: { after: (run: () => unknown) => void }) {
   const said: string[] = [];
   let mode!: Mode;
   const side = { steps: ["Buy 2 SUI"], covered: 1, send: (step: number) => { sent.push(step); } };
-  function Page({ available = true, guest = false }: Readonly<{ available?: boolean; guest?: boolean }>) {
-    mode = useBuyMode({ available, guest, onSignIn: () => said.push("sign in") });
+  function Page({ ready = true, guest = false }: Readonly<{ ready?: boolean; guest?: boolean }>) {
+    mode = useBuyMode({ place: true, ready, guest, onSignIn: () => said.push("sign in") });
     return <BuyModeFaces value={mode.register}><div><a href="/coin/cat">Cat</a><BuyModeFace coin={{ key: "cat", symbol: "CAT", buy: side, sell: side }} /></div></BuyModeFaces>;
   }
   const page = document.createElement("div");
@@ -62,7 +63,7 @@ test("the key turns the mode on and off, and a coin takes a press only while it 
 test("signing out, another tab and a hidden page turn it off, and it stays off after", async (t) => {
   const { draw, on, toggle } = await open(t);
   await toggle();
-  await draw({ available: false });
+  await draw({ ready: false });
   assert.equal(on(), false);
   await draw();
   assert.equal(on(), false);
@@ -74,10 +75,10 @@ test("signing out, another tab and a hidden page turn it off, and it stays off a
 
 test("signed out it asks to sign in, and where it has no place the key does nothing", async (t) => {
   const { draw, on, said, toggle } = await open(t);
-  await draw({ available: false, guest: true });
+  await draw({ ready: false, guest: true });
   assert.equal(await toggle(), "Sign in");
   assert.deepEqual(said, ["sign in"]);
-  await draw({ available: false });
+  await draw({ ready: false });
   assert.equal(await toggle(), null);
   assert.equal(on(), false);
 });

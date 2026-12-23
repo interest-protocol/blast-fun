@@ -3,8 +3,9 @@
 import clsx from "clsx";
 
 import { KitDefs } from "../../../kit/icons-coin.tsx";
-import { BuyModeBar, BuyModeFace, BuyModeFaces, type BuyModeRegister } from "./BuyMode.tsx";
+import { BuyModeBar, BuyModeFace } from "./BuyMode.tsx";
 import type { BuyModeCoin, BuyModeSide, BuyModeView } from "./buy-mode.ts";
+import { BuyModeFaces, type BuyModeRegister } from "./buy-mode-faces.ts";
 import type { DesktopCoin } from "./coin.ts";
 import { DesktopCoinCard, DesktopCoinGrid } from "./DesktopCoinCard.tsx";
 import { DesktopCoinRow } from "./DesktopCoinRow.tsx";
@@ -61,6 +62,6 @@ export function BuyModeExample({ as }: Readonly<{ as: "rows" | "cards" | "table"
       <DesktopTrending label="Trending coins, 1 hour" liquidity onQuickBuy={none} onSort={none} other="24h" sort={null} timeframe="1h"
         rows={table.map((row) => ({ ...row, buyMode: mode(row.coin) }))} />
     </div>}
-    <BuyModeBar amount="2" coin="SUI" onExit={none} />
+    <BuyModeBar on amount="2" coin="SUI" onExit={none} />
   </BuyModeFaces>;
 }

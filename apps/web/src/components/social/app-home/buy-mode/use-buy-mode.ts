@@ -2,18 +2,48 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { BuyModeRegister } from "#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx";
+import type { BuyModeRegister } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts";
 import type { BuyModeFaceHandle } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { shortcutBlocked } from "#web/components/blast-ui/nav.ts";
 import { FeelScope } from "#web/components/blast-feel/feel-scope.ts";
 
 import { BuyModePress, faceIn } from "./buy-mode-press.ts";
 
+/** Hears the mouse until the returned function runs. `off` turns the mode off. */
+function startBuyMode(faces: ReadonlyMap<Element, BuyModeFaceHandle>, off: () => void): () => void {
+  const scope = new FeelScope(window);
+  const press = new BuyModePress({
+    scope, events: window, clicks: document,
+    faceOf: (node) => faceIn(faces, node),
+    taken: shortcutBlocked,
+    focused: () => document.hasFocus(),
+    now: () => performance.now(),
+    leave: off,
+  });
+  scope.on(document, "visibilitychange", () => { if (document.hidden) off(); });
+  return () => {
+    press.dispose();
+    scope.stop();
+    // A page kept for Back comes back with the mode off.
+    off();
+  };
+}
+
+type BuyModeInput = Readonly<{
+  /** This view of Home lists coins that trade. */
+  place: boolean;
+  /** The wallet and the live board are here. */
+  ready: boolean;
+  guest: boolean;
+  onSignIn: () => void;
+}>;
+
 /**
  * Buy mode for the desktop Home. Off at each visit and never kept: leaving Home, hiding the tab, signing out
- * or switching wallet (`available` false) turns it off.
+ * or losing the wallet or the live board turns it off.
  */
-export function useBuyMode({ available, guest, onSignIn }: Readonly<{ available: boolean; guest: boolean; onSignIn: () => void }>) {
+export function useBuyMode({ place, ready, guest, onSignIn }: BuyModeInput) {
+  const available = place && ready;
   const [wanted, setWanted] = useState(false);
   if (wanted && !available) setWanted(false);
   const on = wanted && available;
@@ -24,26 +54,7 @@ export function useBuyMode({ available, guest, onSignIn }: Readonly<{ available:
   }, []);
   const leave = () => setWanted(false);
 
-  useEffect(() => {
-    if (!on) return;
-    const scope = new FeelScope(window);
-    const off = () => setWanted(false);
-    const press = new BuyModePress({
-      scope, events: window, clicks: document,
-      faceOf: (node) => faceIn(faces.current, node),
-      taken: shortcutBlocked,
-      focused: () => document.hasFocus(),
-      now: () => performance.now(),
-      leave: off,
-    });
-    scope.on(document, "visibilitychange", () => { if (document.hidden) off(); });
-    return () => {
-      press.dispose();
-      scope.stop();
-      // A page kept for Back comes back with the mode off.
-      off();
-    };
-  }, [on]);
+  useEffect(() => on ? startBuyMode(faces.current, () => setWanted(false)) : undefined, [on]);
 
   /** The key and the menu entry. Says what it did, or null when Buy mode has no place here. */
   const toggle = (): string | null => {
@@ -59,5 +70,5 @@ export function useBuyMode({ available, guest, onSignIn }: Readonly<{ available:
     setWanted(true);
     return "Buy mode on";
   };
-  return { on, leave, toggle, register: on ? register : null };
+  return { on, leave, toggle, register: on ? register : null, entry: place ? { on, toggle } : undefined };
 }

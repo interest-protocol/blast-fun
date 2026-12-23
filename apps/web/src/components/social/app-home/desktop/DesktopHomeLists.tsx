@@ -111,8 +111,7 @@ function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickS
     // A held place is inert but keeps its look, as on the phone.
     quickSell: inactive && sell ? { ...sell, onSell: () => {} } : sell,
     onQuickBuy: (picked: DesktopCoin, dialog: boolean) => { if (buy && !inactive) tap(buy, picked, dialog); },
-    buyMode: inactive ? undefined
-      : buyModeOf({ home, nowMs, trading, balances, buyMode }, { key: coin.key, symbol: coin.symbol, row, buying: busy, sell, tap: (picked) => tap(picked, coin, false) }),
+    buyMode: buyModeOf({ home, nowMs, trading, balances, buyMode }, { inactive, key: coin.key, symbol: coin.symbol, row, buying: busy, sell, tap: (picked) => tap(picked, coin, false) }),
   };
   return view === "grid"
     ? <DesktopCoinCard arrival={arrival} inactive={inactive} pinned={pinned} key={coin.key} pop={pop} variant={inLane && column === "graduating" ? "graduating" : "trending"}
@@ -121,11 +120,11 @@ function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickS
       holderRisk={<PreviewRisk key={coin.address} coin={coin} row={row} health={figures.health} live={figures} />} />;
 }
 
-type BuyModeRow = Pick<Parameters<typeof buyModeCoin>[0], "key" | "symbol" | "row" | "buying" | "sell" | "tap">;
+type BuyModeRow = Pick<Parameters<typeof buyModeCoin>[0], "key" | "symbol" | "row" | "buying" | "sell" | "tap"> & Readonly<{ inactive?: boolean }>;
 
 /** What a press on this coin does while Buy mode is on. */
-function buyModeOf({ buyMode, home, nowMs, trading, balances }: Pick<DesktopListContext, "buyMode" | "home" | "nowMs" | "trading" | "balances">, coin: BuyModeRow): BuyModeCoin | undefined {
-  return buyMode ? buyModeCoin({ ...coin, quick: home.quick, nowMs, trading, balances }) : undefined;
+function buyModeOf({ buyMode, home, nowMs, trading, balances }: Pick<DesktopListContext, "buyMode" | "home" | "nowMs" | "trading" | "balances">, { inactive, ...coin }: BuyModeRow): BuyModeCoin | undefined {
+  return buyMode && !inactive ? buyModeCoin({ ...coin, quick: home.quick, nowMs, trading, balances }) : undefined;
 }
 
 /** A coin the list can show but not trade: in Buy mode it says so instead of opening. */

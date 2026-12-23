@@ -29,7 +29,8 @@ import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/deskt
 import { LaneFiltersPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import { trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import { DESKTOP_TAB_NAME } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
-import { BuyModeBar, BuyModeFaces } from "#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx";
+import { BuyModeBar } from "#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx";
+import { BuyModeFaces } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts";
 import { DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
@@ -146,7 +147,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   const openDisplay = () => display?.setOpen(true);
   const openHotkeys = () => setHotkeysOpen(true);
   // Posts holds no coin lists, so the mode has no place there.
-  const buyMode = useBuyMode({ available: walletReady && trading && streaming && tab !== "posts", guest, onSignIn: signIn });
+  const buyMode = useBuyMode({ place: trading && tab !== "posts", ready: walletReady && streaming, guest, onSignIn: signIn });
   const announce = useHomeKeys({
     keys, home, walletReady, onPortfolio, onPreset, onBuyMode: buyMode.toggle, onSwap: () => swap.open({ fromShortcut: true }),
     onDisplay: openDisplay,
@@ -177,7 +178,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
     portfolioKey: keys.actions.portfolio,
     onDisplay: openDisplay,
     displayKey: keys.actions.display,
-    buyMode: trading && tab !== "posts" ? { on: buyMode.on, toggle: buyMode.toggle } : undefined,
+    buyMode: buyMode.entry,
     onHotkeys: openHotkeys,
     money,
     soundKey: keys.actions.sound,
@@ -223,7 +224,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
       <HomeDock guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} loading={!walletReady || portfolio.balancesLoading}
         onPortfolio={onPortfolio} presetTrigger={presetTrigger}
         launchKey={keys.actions.launch} portfolioKey={keys.actions.portfolio} presetKey={keys.actions.preset} />
-      {buyMode.on && <BuyModeBar amount={home.quick.amount} coin={PAY_COIN[home.quick.pay]} onExit={buyMode.leave} />}
+      <BuyModeBar on={buyMode.on} amount={home.quick.amount} coin={PAY_COIN[home.quick.pay]} onExit={buyMode.leave} />
     </div>
     <div className={styles.column} data-home-lists="">
       <div className={clsx("gut", styles.gut)}>
