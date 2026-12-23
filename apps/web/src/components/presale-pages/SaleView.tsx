@@ -56,7 +56,6 @@ import { NO_VALUE, NOT_OPEN_YET, ago, atomsGrouped, atomsValue, bpsShare, dollar
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
 import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 import { ShareIcon } from "#web/components/blast-ui/blocks/profile/identity-actions.tsx";
@@ -1382,7 +1381,6 @@ function TradingSale(props: TradingProps) {
   const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id);
   return <div className={coinStyles.page} data-coin-page="" data-graduated-presale="" data-timed-page="coin" data-sale-content="">
     <PageBack header />
-    <CoinPageWallet />
     <CoinPositionProvider>
     <div className={coinStyles.layout} data-graduated="" data-no-trade={!supported || undefined}>
       <div className={coinStyles.market}>

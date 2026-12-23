@@ -84,9 +84,9 @@ function glassSubtrees(src: string, glass: ReadonlySet<string>): string[] {
 
 type Source = readonly [file: string, src: string];
 
-/** Glass components, plus every exported component that renders its children inside glass (AccountMenu, WalletDialog …). */
+/** Glass components, plus every exported component that renders its children inside glass (WalletDialog …). */
 function glassComponents(files: readonly Source[]): Set<string> {
-  const glass = new Set(["BlastMenu", "BlastSubmenu", "PopoverSurface", "KitPopover", "KitDialog", "KitSheet", "Glass"]);
+  const glass = new Set(["BlastMenu", "PopoverSurface", "KitPopover", "KitDialog", "KitSheet", "Glass"]);
   const wraps = (own: string) => glassSubtrees(own, glass).some((tree) => /\{\s*children\s*\}|children\(/.test(tree));
   for (let grew = true; grew; ) {
     grew = false;

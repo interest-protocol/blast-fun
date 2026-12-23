@@ -26,7 +26,6 @@
   --bg: #f5f5f7; --card: #ffffff; --raised: #f9f9fb; --track: #ececf0; --hair: var(--blast-light-hair); --hair-2: #d9d9df;
   --ink: #1d1d1f; --ink-2: #3a3a3e; --muted: var(--blast-light-muted); --faint: var(--blast-light-faint);
   /* A card's lit top edge (dark mode) and its hairline. */
-  --card-lit: rgba(255, 255, 255, 0);
   /*
    * Matte content, glass on top (Jose picked this direction 2026-12-11): a content card is the
    * page's own ground with one neutral hairline, and no sheen at all. Sheen, blur and shadow
@@ -80,10 +79,8 @@
   --on-pink: #ffffff; --chip: #f0f0f3;
   --seg-track: #ebebef; --seg-edge: #dadae1; --thumb: #ffffff;
   --toolbar-well: var(--seg-track); --toolbar-hover: #f2f2f6; --toolbar-selected: var(--thumb);
-  --scrim: rgba(15, 14, 19, .34); --glass: rgba(244, 243, 247, .8); --glass-card: rgba(255, 255, 255, .82);
+  --scrim: rgba(15, 14, 19, .34); --glass-card: rgba(255, 255, 255, .82);
   /* The account ball. */
-  --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #ffffff, #e3e3e8 70%);
-  --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .135), 0 0 0 1px rgba(29, 29, 31, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .24);
   --tip-bg: #0f0e13; --tip-fg: #ffffff;
   --toast-bg: var(--card); --toast-fg: var(--ink); --toast-link: var(--pink-text);
   --toast-shadow: inset 0 0 0 1px var(--hair-2), var(--sh-pop);
@@ -127,7 +124,6 @@
     color-scheme: dark;
     --bg: #0a0a0d; --card: #121217; --raised: #18181e; --track: #1d1d23; --hair: #222228; --hair-2: #2e2e35;
     --ink: #f5f5f7; --ink-2: #d1d1d6; --muted: #98989f; --faint: #636369;
-    --card-lit: rgba(255, 255, 255, .028);
     /* Matte content (Jose, 2026-12-11). The card is the page colour with one hairline; sheen,
        blur and shadow belong to the floating tier. These two were the app's own copy of the
        board's tokens and sit on [data-blast-ui], so they beat the board's :root: the board
@@ -149,9 +145,7 @@
     --chip: #1d1d23;
     --seg-track: #151519; --seg-edge: #26262c; --thumb: #29292f;
     --toolbar-well: #0e0e12; --toolbar-hover: #2a2a31; --toolbar-selected: #303037;
-    --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
-    --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #36363e, #1d1d23 70%);
-    --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
+    --scrim: rgba(0, 0, 0, .6); --glass-card: rgba(18, 18, 23, .8);
     --tip-bg: #f5f4f8; --tip-fg: #0b0a0f;
     --toast-bg: var(--raised); --toast-fg: var(--ink); --toast-link: var(--pink-text);
     --toast-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0.25rem 0.75rem rgba(0, 0, 0, .32), 0 1.125rem 2.5rem -0.5rem rgba(0, 0, 0, .65);
@@ -167,7 +161,6 @@
   color-scheme: dark;
   --bg: #0a0a0d; --card: #121217; --raised: #18181e; --track: #1d1d23; --hair: #222228; --hair-2: #2e2e35;
   --ink: #f5f5f7; --ink-2: #d1d1d6; --muted: #98989f; --faint: #636369;
-  --card-lit: rgba(255, 255, 255, .028);
     /* Matte content (Jose, 2026-12-11). The card is the page colour with one hairline; sheen,
      blur and shadow belong to the floating tier. These two were the app's own copy of the
      board's tokens and sit on [data-blast-ui], so they beat the board's :root: the board
@@ -189,9 +182,7 @@
   --chip: #1d1d23;
   --seg-track: #151519; --seg-edge: #26262c; --thumb: #29292f;
   --toolbar-well: #0e0e12; --toolbar-hover: #2a2a31; --toolbar-selected: #303037;
-  --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
-  --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #36363e, #1d1d23 70%);
-  --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
+  --scrim: rgba(0, 0, 0, .6); --glass-card: rgba(18, 18, 23, .8);
   --tip-bg: #f5f4f8; --tip-fg: #0b0a0f;
   --toast-bg: var(--raised); --toast-fg: var(--ink); --toast-link: var(--pink-text);
   --toast-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0.25rem 0.75rem rgba(0, 0, 0, .32), 0 1.125rem 2.5rem -0.5rem rgba(0, 0, 0, .65);
@@ -257,11 +248,11 @@
  * set is declared twice and must stay identical, as above.
  */
 @media (prefers-reduced-transparency: reduce) {
-  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); }
+  [data-blast-ui][data-blast-ui] { --glass-card: var(--card); }
 }
 
 @media (prefers-contrast: more) {
-  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); --muted: #4d4c57; --faint: #6c6b76; --glass-faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4; }
+  [data-blast-ui][data-blast-ui] { --glass-card: var(--card); --muted: #4d4c57; --faint: #6c6b76; --glass-faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4; }
 }
 
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
@@ -609,45 +600,6 @@ html[data-blast-input="keyboard"] [data-blast-ui] :is(.k-thumb, [data-tab-indica
 html[data-blast-input="keyboard"] [data-blast-ui] button:active { transform: none; }
 
 html[data-blast-input="keyboard"] { scroll-behavior: auto; }
-
-/*
- * A column preference (the rail, the right column) moves as one sidebar, from snapshots rather than an animated grid.
- * The rail, top bar, main column and right column (when there is one) are their own groups, and each group's box
- * slides and resizes from where it was to where it lands. Their images are never scaled: pinned top-left and
- * clipped by the moving box, so the rail's icons stay put while its labels are clipped away and text never
- * stretches. Only the rail crossfades; elsewhere the moving box carries the change. The page itself is not
- * snapshotted, so its background never fades and the overlay passes clicks to whatever is not moving. Keyboard
- * toggles skip the transition (use-shell-prefs.ts); reduced motion has no movement, only a 120ms crossfade of the
- * page.
- */
-@media (prefers-reduced-motion: no-preference) {
-  html.blast-shell-changing { view-transition-name: none; }
-  html.blast-shell-changing [data-shell-rail] { view-transition-name: blast-rail; }
-  html.blast-shell-changing [data-shell-topbar] { view-transition-name: blast-topbar; }
-  html.blast-shell-changing #main[data-shell-column] { view-transition-name: blast-main; }
-  html.blast-shell-changing #aside[data-shell-column] { view-transition-name: blast-aside; }
-}
-html.blast-shell-changing::view-transition { pointer-events: none; }
-/* View-transition pseudo-elements sit outside `[data-blast-ui]`, so the curves below are `--ease-drawer` and `--ease-std` written out. */
-html.blast-shell-changing::view-transition-group(blast-rail), html.blast-shell-changing::view-transition-group(blast-topbar),
-html.blast-shell-changing::view-transition-group(blast-main), html.blast-shell-changing::view-transition-group(blast-aside) { animation-duration: 280ms; animation-timing-function: cubic-bezier(.32,.72,0,1); overflow: clip; }
-html.blast-shell-changing::view-transition-old(blast-rail), html.blast-shell-changing::view-transition-new(blast-rail),
-html.blast-shell-changing::view-transition-old(blast-topbar), html.blast-shell-changing::view-transition-new(blast-topbar),
-html.blast-shell-changing::view-transition-old(blast-main), html.blast-shell-changing::view-transition-new(blast-main),
-html.blast-shell-changing::view-transition-old(blast-aside), html.blast-shell-changing::view-transition-new(blast-aside) { width: auto; height: 100%; object-fit: none; object-position: left top; }
-/* The top bar's controls sit at its right end, which never moves; pinned there, they stay put while the bar's left edge travels. */
-html.blast-shell-changing::view-transition-old(blast-topbar), html.blast-shell-changing::view-transition-new(blast-topbar) { position: absolute; inset-inline: auto 0; object-position: right top; }
-html.blast-shell-changing::view-transition-old(blast-rail) { animation: blast-snapshot-out 140ms cubic-bezier(.23,1,.32,1) both; }
-html.blast-shell-changing::view-transition-new(blast-rail) { animation: blast-snapshot-in 140ms cubic-bezier(.23,1,.32,1) both; }
-html.blast-shell-changing::view-transition-old(blast-topbar), html.blast-shell-changing::view-transition-old(blast-main), html.blast-shell-changing::view-transition-old(blast-aside) { animation: none; opacity: 0; }
-html.blast-shell-changing::view-transition-new(blast-topbar), html.blast-shell-changing::view-transition-new(blast-main), html.blast-shell-changing::view-transition-new(blast-aside) { animation: none; }
-@keyframes blast-snapshot-out { to { opacity: 0; } }
-@keyframes blast-snapshot-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  html.blast-shell-changing::view-transition-old(root) { animation: blast-snapshot-out 120ms cubic-bezier(.23,1,.32,1) both; }
-  html.blast-shell-changing::view-transition-new(root) { animation: blast-snapshot-in 120ms cubic-bezier(.23,1,.32,1) both; }
-}
-html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root), html[data-blast-input="keyboard"].blast-shell-changing::view-transition-new(root) { animation: none; }
 
 /*
  * Shared controls consume semantic app tokens; features may scope their approved accent.

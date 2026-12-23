@@ -6,7 +6,6 @@ import {
   DEFAULT_SHELL_PREFS,
   HOME_PALETTES,
   homePalette,
-  nextTheme,
   type PrefStorage,
   readShellPrefs,
   restoreThemeColor,
@@ -16,6 +15,7 @@ import {
   shellPrefsFromAttributes,
   syncThemeColor,
   THEME_COLOR,
+  THEME_SETTINGS,
   themeLabel,
   writeShellPref,
 } from "./prefs.ts";
@@ -44,23 +44,8 @@ function boot(storage: PrefStorage | null, width: number, pathname = "", prefers
   return attributes;
 }
 
-test("UI-01: a first visit starts with the rail collapsed under 1400px and expanded from 1400px", () => {
-  assert.equal(readShellPrefs(memory(), 1399).railMini, true);
-  assert.equal(readShellPrefs(memory(), 1400).railMini, false);
-  assert.deepEqual(readShellPrefs(null, 1440), DEFAULT_SHELL_PREFS);
-});
-
-test("UI-01: the rail's remembered choice wins over the viewport, either way", () => {
-  const storage = memory();
-  writeShellPref(storage, "railMini", false);
-  assert.equal(storage.data.get(SHELL_PREF_KEYS.railMini), "false");
-  assert.equal(readShellPrefs(storage, 390).railMini, false);
-  writeShellPref(storage, "railMini", true);
-  assert.equal(readShellPrefs(storage, 1920).railMini, true);
-});
-
 test("Home has the saved palette before hydration and chooses dark on a fresh visit", () => {
-  assert.equal(readShellPrefs(memory(), 390).theme, "dark");
+  assert.equal(readShellPrefs(memory()).theme, "dark");
   assert.equal(boot(memory(), 390, "/leaderboard").get("data-theme-setting"), "dark");
   assert.equal(boot(memory({ "blast.theme": '"light"' }), 390, "/").get("data-theme-setting"), "light");
   assert.equal(boot(memory(), 390, "/").get("data-theme"), "dark");
@@ -110,18 +95,17 @@ test("UI-01: the theme persists per device as the prototype stores it (blast.the
   for (const theme of ["light", "dark", "system"] as const) {
     writeShellPref(storage, "theme", theme);
     assert.equal(storage.data.get("blast.theme"), JSON.stringify(theme));
-    assert.equal(readShellPrefs(storage, 1440).theme, theme);
+    assert.equal(readShellPrefs(storage).theme, theme);
   }
-  for (const junk of ["sepia", "{", "1", '"Dark"']) assert.equal(readShellPrefs(memory({ "blast.theme": junk }), 1440).theme, "dark", junk);
+  for (const junk of ["sepia", "{", "1", '"Dark"']) assert.equal(readShellPrefs(memory({ "blast.theme": junk })).theme, "dark", junk);
 });
 
-test("UI-01: the privacy eye and the right column's collapse are remembered; anything but true is off", () => {
+test("UI-01: the privacy eye is remembered; anything but true is off", () => {
   const storage = memory();
   writeShellPref(storage, "amountsHidden", true);
-  writeShellPref(storage, "asideCollapsed", true);
-  assert.deepEqual(readShellPrefs(storage, 1440), { theme: "dark", railMini: false, asideCollapsed: true, amountsHidden: true, hideSmallBalances: true, recapPinned: false });
-  assert.equal(readShellPrefs(memory({ "blast.hideBal": '"true"', "blast.collapsed": "1" }), 1440).amountsHidden, false);
-  assert.equal(readShellPrefs(memory({ "blast.collapsed": "1" }), 1440).asideCollapsed, false);
+  assert.equal(storage.data.get(SHELL_PREF_KEYS.amountsHidden), "true");
+  assert.deepEqual(readShellPrefs(storage), { theme: "dark", amountsHidden: true, hideSmallBalances: true });
+  assert.equal(readShellPrefs(memory({ "blast.hideBal": '"true"' })).amountsHidden, false);
 });
 
 test("UI-01: storage that refuses writes never throws (the page keeps the value in memory)", () => {
@@ -134,50 +118,45 @@ test("UI-01: storage that refuses writes never throws (the page keeps the value 
     },
   };
   assert.doesNotThrow(() => writeShellPref(refusing, "theme", "dark"));
-  assert.deepEqual(readShellPrefs(refusing, 1440), DEFAULT_SHELL_PREFS);
+  assert.deepEqual(readShellPrefs(refusing), DEFAULT_SHELL_PREFS);
 });
 
 test("UI-01: the root's attributes carry the preferences; system leaves data-theme off so prefers-color-scheme decides", () => {
   assert.deepEqual(shellPrefAttributes({ ...DEFAULT_SHELL_PREFS, theme: "system" }), {
     "data-theme": null,
     "data-theme-setting": "system",
-    "data-rail": "full",
-    "data-aside": "open",
     "data-amounts": "shown",
     "data-small-balances": "hidden",
-    "data-recap": "free",
   });
-  const prefs = { theme: "dark", railMini: true, asideCollapsed: true, amountsHidden: true, hideSmallBalances: true, recapPinned: true } as const;
+  const prefs = { theme: "dark", amountsHidden: true, hideSmallBalances: true } as const;
   const attributes = shellPrefAttributes(prefs);
   assert.equal(attributes["data-theme"], "dark");
   assert.deepEqual(shellPrefsFromAttributes((name) => attributes[name] ?? null), prefs);
 });
 
 test("UI-01: the boot script (no flash) applies exactly what readShellPrefs reads, for every stored combination", () => {
-  const cases = [undefined, '\"light\"', '\"dark\"', '\"system\"', "junk"].flatMap((theme) =>
-    [undefined, "true", "false"].flatMap((rail) => [390, 1024, 1440].map((width) => ({ theme, rail, width }))));
-  for (const { theme, rail, width } of cases) {
-    const entries: Record<string, string> = { "blast.collapsed": "true", "blast.hideBal": "false", "blast.recapPin": width === 1024 ? "true" : "1" };
+  const cases = [undefined, '"light"', '"dark"', '"system"', "junk"].flatMap((theme) =>
+    [undefined, "true", "false", "1"].flatMap((hidden) => [undefined, "true", "false"].map((small) => ({ theme, hidden, small }))));
+  for (const { theme, hidden, small } of cases) {
+    const entries: Record<string, string> = {};
     if (theme) entries["blast.theme"] = theme;
-    if (rail) entries["blast.railMini"] = rail;
+    if (hidden) entries["blast.hideBal"] = hidden;
+    if (small) entries["blast.hideSmallBalances"] = small;
     const storage = memory(entries);
-    const expected = Object.entries(shellPrefAttributes(readShellPrefs(storage, width))).filter(([, value]) => value !== null);
-    const actual = boot(storage, width);
+    const expected = Object.entries(shellPrefAttributes(readShellPrefs(storage))).filter(([, value]) => value !== null);
+    const actual = boot(storage, 1440);
     actual.delete("data-applied-palette");
-    assert.deepEqual(Object.fromEntries(actual), Object.fromEntries(expected), `${theme} ${rail} ${width}`);
+    assert.deepEqual(Object.fromEntries(actual), Object.fromEntries(expected), `${theme} ${hidden} ${small}`);
   }
-  // Blocked storage: the defaults for the width, and a stale data-theme is replaced.
+  // Blocked storage: the defaults, and a stale data-theme is replaced.
   assert.deepEqual(Object.fromEntries(boot(null, 1024)), {
-    ...Object.fromEntries(Object.entries(shellPrefAttributes(readShellPrefs(null, 1024))).filter(([, value]) => value !== null)),
+    ...Object.fromEntries(Object.entries(shellPrefAttributes(readShellPrefs(null))).filter(([, value]) => value !== null)),
     "data-applied-palette": "blast",
   });
 });
 
-test("UI-01: the account menu's Appearance cycles System → Light → Dark → System and reads the setting's name", () => {
-  assert.equal(nextTheme("system"), "light");
-  assert.equal(nextTheme("light"), "dark");
-  assert.equal(nextTheme("dark"), "system");
-  assert.deepEqual(["system", "light", "dark"].map((theme) => themeLabel(theme as "system")), ["System", "Light", "Dark"]);
+test("UI-01: the theme control names each setting", () => {
+  assert.deepEqual(THEME_SETTINGS.map(themeLabel), ["System", "Light", "Dark"]);
 });
 
 /** A `<meta name="theme-color">` as the sync reads and writes it. */
@@ -254,9 +233,9 @@ test("R3-02: a page without a theme-color meta, or without matchMedia, still boo
 
 test("small balances are hidden by default, can be shown, and survive boot and attribute roundtrips", () => {
   const storage = memory();
-  assert.equal(readShellPrefs(storage, 1440).hideSmallBalances, true);
+  assert.equal(readShellPrefs(storage).hideSmallBalances, true);
   writeShellPref(storage, "hideSmallBalances", false);
-  const prefs = readShellPrefs(storage, 1440);
+  const prefs = readShellPrefs(storage);
   assert.equal(prefs.hideSmallBalances, false);
   assert.equal(boot(storage, 1440).get("data-small-balances"), "shown");
   const attributes = shellPrefAttributes(prefs);

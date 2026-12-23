@@ -53,12 +53,10 @@ test("the foot of a list: the ring while more is coming, a button only when the 
   assert.equal(asked, 2);
 });
 
-test("the Home retry ring is invisible for 300 ms, including in the legacy shell", () => {
+test("the Home retry ring is invisible for 300 ms", () => {
   const tokens = readFileSync(new URL("../../blast-ui/blast-ui.css", import.meta.url), "utf8");
-  const shell = readFileSync(new URL("../../blast-ui/AppShell.module.css", import.meta.url), "utf8");
   const styles = readFileSync(new URL("../../blast-ui/blocks/home/HomeRetry.module.css", import.meta.url), "utf8");
   assert.match(tokens, /--t4:\s*\.3s;\s*--loading-delay:\s*var\(--t4\)/);
-  assert.doesNotMatch(shell, /--loading-delay\s*:/, "the shell can time its own transitions without shortening the feedback delay");
   assert.equal((styles.match(/showRetrySpinner var\(--loading-delay\) step-end/g) ?? []).length, 2, "both motion preferences use the same delay");
   assert.match(styles, /@keyframes showRetrySpinner\s*\{\s*from\s*\{\s*opacity:\s*0;/);
 });

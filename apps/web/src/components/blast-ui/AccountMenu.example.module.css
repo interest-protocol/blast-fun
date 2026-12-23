@@ -1,4 +1,0 @@
-.frame { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; width: min(100%, 42rem); margin: 0 auto; }
-.help { display: grid; gap: 0.25rem; font-size: 0.875rem; color: var(--muted); }
-.help strong { font-size: 1rem; color: var(--ink); }
-.help [role="status"] { font-size: 0.8125rem; }

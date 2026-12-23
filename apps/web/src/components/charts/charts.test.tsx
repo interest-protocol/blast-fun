@@ -9,8 +9,7 @@ import { FIXTURE_NOW, fixtureDetail } from "../../../../../packages/core/test/fi
 import { RAISE_CHART_HEIGHT, raiseData, raiseGeometry, raiseScale } from "#web/components/presale-pages/raise-geometry.ts";
 import { LibraryProviders } from "#web/components/ui-libraries/LibraryProviders.tsx";
 
-import { Sparkline } from "./MarketSparkline";
-import { gatePixel, gateSparkCoordinates, sparkCoordinates, sparkData, sparkDomain, sparkUp, sparkXDomain, type SparkPoint } from "./spark-model";
+import { gatePixel } from "./spark-model";
 
 /**
  * Legacy reference geometry and current CSP-clean SSR slots.
@@ -21,62 +20,8 @@ const NONCE = "chartsTestNonce0123456789abcdef";
 const html = (node: ReactNode) => renderToString(<LibraryProviders nonce={NONCE}>{node}</LibraryProviders>);
 const styleAttributes = (markup: string) => [...markup.matchAll(/\sstyle="([^"]*)"/g)].map((match) => match[1]!);
 
-/** The gate's `series()` (seeded, ending at `end` times its start), so the values are the gate's own. */
-function gateSeries(seed: number, end: number, n = 28): number[] {
-  let x = Math.sin(seed * 9.31) * 1e4;
-  const r = () => (x = Math.sin(x) * 1e4) - Math.floor(x);
-  const out: number[] = [];
-  let v = 1;
-  for (let i = 0; i < n; i += 1) {
-    v += (r() - 0.48) * 0.09 + (end - 1) / n;
-    out.push(Math.max(0.05, v));
-  }
-  const k = end / out[n - 1]!;
-  return out.map((p, i) => 1 + (p * k - 1) * (i / (n - 1)) ** 0.8);
-}
-
-const byIndex = (values: readonly number[]): SparkPoint[] => values.map((value, index) => [index, value]);
-
-test("OA-28 M4 sparkline: legacy reference coordinates match the gate's spark() at every size it draws", () => {
-  const cases: readonly (readonly [number[], number, number])[] = [
-    [gateSeries(0.05 * 100, 4.2), 89, 28], // a call card (Kestrel, 4.2×)
-    [gateSeries(0.002 * 1e5, 0.65), 89, 28], // a call under water
-    [gateSeries(0.0005 * 1e5, 4.2, 40), 160, 40], // Since launch
-    [gateSeries(7, 1.1, 60), 120, 28], // a Blast-mode card's 60 ticks
-    [gateSeries(9, 0.9, 60), 320, 40], // the panel
-  ];
-  for (const [values, width, height] of cases) {
-    const ours = sparkCoordinates(byIndex(values), width, height);
-    const gate = gateSparkCoordinates(values, width, height);
-    for (let i = 0; i < values.length; i += 1) {
-      assert.ok(Math.abs(ours[i]![0] - gate[i]![0]) < 1e-9 && Math.abs(ours[i]![1] - gate[i]![1]) < 1e-9, `${width}×${height} point ${i}`);
-    }
-    // The extremes sit 3 px inside the box; the area closes on its bottom edge (the domain's floor maps to `height`).
-    const ys = ours.map((point) => point[1]);
-    assert.ok(Math.abs(Math.min(...ys) - 3) < 1e-9 && Math.abs(Math.max(...ys) - (height - 3)) < 1e-9);
-  }
-  // A flat line sits on the lower inset, as the gate's `(max − min) || 1` puts it.
-  for (const [, y] of sparkCoordinates([[0, 5], [1, 5]], 89, 28)) assert.ok(Math.abs(y - 25) < 1e-9, String(y));
-  assert.deepEqual(sparkDomain([[0, 5], [1, 5]], 28), [5 - 3 / 22, 6 + 3 / 22]);
-  // Green when it ends at or above its start.
-  assert.equal(sparkUp([[0, 1], [1, 1]]), true);
-  assert.equal(sparkUp([[0, 1], [1, 0.99]]), false);
-  // A real series is spaced by time: a gap stays one straight segment between two real prices.
-  assert.deepEqual(sparkCoordinates([[0, 1], [10, 2], [40, 1.5]], 40, 28).map((point) => point[0]), [0, 10, 40]);
-});
-
-test("OA-28 M4: legacy reference data puts every vertex on the tenth of a pixel the gate's path writes", () => {
-  const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
-  // A sparkline: through the chart's own scales (x over its first to last, y over sparkDomain across the box).
-  for (const [values, width, height] of [[gateSeries(5, 4.2), 89, 28], [gateSeries(9, 0.9, 60), 320, 40]] as const) {
-    const points = byIndex(values);
-    const [x0, x1] = sparkXDomain(points);
-    const [y0, y1] = sparkDomain(points, height);
-    const drawn = sparkData(points, width, height).map((point) => [((point.x - x0) / (x1 - x0)) * width, height - ((point.v - y0) / (y1 - y0)) * height]);
-    const gate = gateSparkCoordinates(values, width, height).map(([x, y]) => [gatePixel(x), gatePixel(y)]);
-    drawn.forEach(([x, y], i) => assert.ok(near(x!, gate[i]![0]!) && near(y!, gate[i]![1]!), `${width}×${height} vertex ${i}`));
-  }
-  // The raise chart at 640: `M0 Y(0)` exact, every other vertex rounded.
+test("OA-28 M4: every vertex of the raise chart lands on the tenth of a pixel the gate's path writes", () => {
+  // `M0 Y(0)` exact, every other vertex rounded.
   const geometry = raiseGeometry(fixtureDetail("mrdn"), FIXTURE_NOW);
   const scale = raiseScale(geometry, 640);
   raiseData(geometry, 640).forEach((point, i) => {
@@ -103,14 +48,7 @@ test("OA-28 M4 raise chart: the gate's X and Y, the line from zero at the open t
   assert.equal(raiseGeometry(fixtureDetail("cblt"), FIXTURE_NOW).now, null, "a funded sale has none");
 });
 
-test("OA-28 M4: every chart's server HTML is its empty place, with no inline style (ui-libraries.md §3.6)", () => {
-  const points = byIndex(gateSeries(5, 4.2));
-  for (const markup of [
-    html(<Sparkline className="spark" height={28} points={points} slot="call-sparkline" width={89} />),
-    html(<Sparkline className="spark" height={28} points={null} slot="call-sparkline" width={89} />),
-  ]) {
-    assert.equal(markup, '<span aria-hidden="true" class="spark" data-slot="call-sparkline"></span>');
-  }
+test("OA-28 M4: the raise chart's server HTML is its empty place, with no inline style (ui-libraries.md §3.6)", () => {
   const raise = html(<RaiseChart detail={fixtureDetail("mrdn")} marks={[]} nowMs={FIXTURE_NOW} overlays={{ mine: true, following: true, big: true, thesis: false }} />);
   assert.match(raise, /^<div class="[^"]*chartBox[^"]*" id="chartBox"><\/div>$/);
   assert.deepEqual(styleAttributes(raise), []);

@@ -104,7 +104,6 @@ export type ShellActionName =
   | "openHomeSearch"
   | "openHomeSwap"
   | "openSearch"
-  | "openNotifications"
   | "openFund"
   | "openDeposit"
   | "toggleBlastMode"
