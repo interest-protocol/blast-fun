@@ -139,7 +139,7 @@ function quoteFigures(quote: Quote, before: string | null): Readonly<{ cap: stri
   const since = sinceVisit(quote?.price ?? null, before);
   return {
     cap: quote?.cap ? shortDollars(Number(quote.cap)) : NO_VALUE,
-    change: { text: since?.text ?? NO_VALUE, tone: since && since.direction !== "flat" ? since.direction : null, title: changeTitle(before, quote?.price) },
+    change: { text: since?.text ?? NO_VALUE, tone: since?.tone ?? null, title: changeTitle(before, quote?.price) },
   };
 }
 

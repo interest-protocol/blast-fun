@@ -72,9 +72,10 @@ test("a menu page opens where it starts and Profile keeps its place; nothing scr
   // on a phone it is not drawn with a menu page, so the page starts at that page's own links, over its content.
   let start = -300;
   let phone = false;
-  const drawn = (node: HTMLElement) => !(phone && node.matches("section"));
+  const isCover = (node: HTMLElement) => node.localName === "section";
+  const drawn = (node: HTMLElement) => !(phone && isCover(node));
   const topOf = (node: HTMLElement) => {
-    if (node.matches("section")) return phone ? start - 500 : start;
+    if (isCover(node)) return phone ? start - 500 : start;
     return node.matches("nav") && phone ? start : start + 90;
   };
   t.mock.method(window, "scrollTo", () => assert.fail("never the top of the page"));

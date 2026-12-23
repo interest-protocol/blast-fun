@@ -45,7 +45,7 @@ async function backed(t: TestContext, wallet: () => Response, overlays = {}) {
 for (const [when, overlays] of [["with claims", { claimPath }], ["without claims", {}]] as const) test(`Backed ${when} never shows every wallet's presales as the active wallet's`, async (t) => {
   const { host, server } = await backed(t, down, overlays);
   await waitFor(() => /Your wallet could not load/.test(host.textContent!), "the wallet's failure", 5_000);
-  assert.deepEqual(server.presales, [], "no presale is read without its wallet");
+  assert.equal(server.presales.length, 0, "no presale is read without its wallet");
   server.wallet = names(WALLET);
   await act(async () => { [...host.querySelectorAll("button")].find(button => button.textContent === "Try again")!.click(); });
   await waitFor(() => server.presales.length > 0, "the presales read", 5_000);
