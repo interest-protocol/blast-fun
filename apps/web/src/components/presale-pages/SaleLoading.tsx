@@ -7,6 +7,7 @@ import { useState } from "react";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
+import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { useOpenedCoin } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { OpenedCoinLoading } from "#web/components/social/bonding/coin-opening.tsx";
