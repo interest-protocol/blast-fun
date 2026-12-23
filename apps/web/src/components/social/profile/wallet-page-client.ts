@@ -2,14 +2,15 @@ import { walletLaunchesSchema } from "@blast/core/web/contracts/wallet-research.
 import { intervalFor } from "./wallet-interval.ts";
 import { queryOptions } from "@tanstack/react-query";
 import type { z } from "@blast/core/lib/zod.ts";
+import { PORTFOLIO_RECEIVED_PARAM } from "@blast/core/web/contracts/portfolio.ts";
 import { socialWalletPagePath, socialWalletPageSchema } from "@blast/core/web/contracts/wallet-page.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { PUBLIC_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 
-/** `GET /api/social/wallets/{address}`, anonymous: an answer for another address fails closed. */
+/** `GET /api/social/wallets/{address}`, anonymous, each coin with its cost and the part somebody sent: an answer for another address fails closed. */
 export function fetchWalletPage(address: string, signal?: AbortSignal) {
-  return callSocialApi({ getAccessToken: async () => null, signal }, socialWalletPagePath(address) + "?research=page", { method: "GET" },
+  return callSocialApi({ getAccessToken: async () => null, signal }, socialWalletPagePath(address) + `?research=page&${PORTFOLIO_RECEIVED_PARAM}=1`, { method: "GET" },
     socialWalletPageSchema.refine((page) => page.address === address));
 }
 

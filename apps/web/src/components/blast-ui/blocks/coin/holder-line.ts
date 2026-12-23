@@ -15,6 +15,13 @@ const UNDER_A_CENT = "<$0.01";
 export const NO_FIGURE = "—";
 /** What a holding says in place of a cost when every coin of it was sent. */
 export const NEVER_BOUGHT = "Received, not bought";
+/** The same in the narrow place of a row's gain. */
+export const RECEIVED = "Received";
+
+/** A row's amount, with the part of it somebody sent: "5,170.93 · 625 received". */
+export function amountWithReceived(amount: string, received: string | null | undefined): string {
+  return received ? `${amount} · ${received} received` : amount;
+}
 
 /**
  * The holder's entry and P&L in market-cap terms. The average cost per coin times the supply in

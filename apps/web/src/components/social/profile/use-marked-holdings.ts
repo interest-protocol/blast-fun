@@ -33,24 +33,9 @@ export function useMarkedHoldings(snapshot: SocialPortfolio | null, hidden = fal
   return { summary: state?.status === "ready" ? state.summary : null, live, coins: live.map(coin => position(coin, hidden)) };
 }
 
-/**
- * A wallet's coins arrive without their cost. The trading record knows it for the coins the wallet bought;
- * what it holds beyond those was sent.
- */
-export function withCost({ coins, pnl }: Pick<SocialWalletPage, "coins" | "pnl">) {
-  const assets = new Map(pnl.assets.map(asset => [asset.coin_type, asset]));
-  return coins && coins.map(coin => {
-    const asset = assets.get(coin.coin_type);
-    if (!asset?.basis_usd) return coin;
-    const received = BigInt(coin.balance) - BigInt(asset.tracked_balance);
-    if (received < 0n) return coin;
-    return { ...coin, basis_usd: asset.basis_usd, basis_usd_exact: asset.basis_usd, received_atoms: received.toString(), basis_complete: true };
-  });
-}
-
 /** One wallet's holdings, at the same live prices as an account's. */
 export function useWalletHoldings(page: SocialWalletPage | undefined, hidden = false) {
-  const held = useMemo(() => page ? { coins: withCost(page) as PortfolioCoin[] | null } : null, [page]);
+  const held = useMemo(() => page ? { coins: page.coins as PortfolioCoin[] | null } : null, [page]);
   const prices = usePortfolioPrices(held);
   const live = (held?.coins ?? NO_COINS).map(coin => liveCoin(coin, priceOf(prices, coin)));
   const values = live.flatMap(coin => holdingUsd(coin) ?? []);

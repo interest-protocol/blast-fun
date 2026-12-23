@@ -10,6 +10,7 @@ import { useListContent } from "../../list-restoration.ts";
 import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
+import { amountWithReceived } from "../coin/holder-line.ts";
 import { useBefore } from "../home/use-before.ts";
 import { rowFigure } from "./pnl-model.ts";
 import { assetPath, assetReturn, byResult } from "./trade-result.ts";
@@ -74,9 +75,10 @@ function OpenRow({ coin, action, onOpen }: Readonly<{ coin: Position; action?: R
   />;
 }
 
-/** How much they hold, without the ticker the row already leads with. */
-function quantity({ amount, symbol }: Position) {
-  return amount?.endsWith(symbol) ? amount.slice(0, -symbol.length).trim() : amount;
+/** How much they hold and how much of it was sent, without the ticker the row already leads with. */
+function quantity({ amount, received, symbol }: Position) {
+  const count = (held: string) => held.endsWith(symbol) ? held.slice(0, -symbol.length).trim() : held;
+  return amount && amountWithReceived(count(amount), received && count(received));
 }
 
 function ClosedRow({ asset, action }: Readonly<{ asset: Asset; action?: ReactNode }>) {

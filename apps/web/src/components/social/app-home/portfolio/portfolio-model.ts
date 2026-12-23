@@ -3,7 +3,7 @@
  * price stream follows, and what a sell from the sheet takes and says. The hook (`use-portfolio.tsx`)
  * wires these to the read, the stream and the trade paths.
  */
-import { exactNumber, exactText } from "@blast/core/lib/exact-amount.ts";
+import { exactAtoms, exactNumber, exactText, fixedExact, multiplyExact } from "@blast/core/lib/exact-amount.ts";
 import { cents, HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -15,6 +15,7 @@ import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trade
 import type { DeltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { PortfolioSellPct } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
+import { amountWithReceived, RECEIVED } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import type { PortfolioWalletBalance } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
 import { portfolioValue, type PortfolioSummary, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 
@@ -23,7 +24,7 @@ import { valuationHoldingsReady } from "../../portfolio/portfolio-model.ts";
 import { shellPortfolioSummary } from "../../use-shell-portfolio.ts";
 import type { Board } from "../app-home-live.ts";
 import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.ts";
-import { boughtAtoms } from "#web/lib/bought-part.ts";
+import { boughtValue, neverBought, notableReceived } from "#web/lib/bought-part.ts";
 import { coinGain, coinUnits, knownCost } from "../desktop/desktop-home-model.ts";
 import { buySigns, quickPayFacts, type RowBuy } from "../phone-home-model.ts";
 
@@ -66,10 +67,10 @@ export function portfolioPriceCoins(portfolio: HeldCoins | null, key: (type: str
   return [...new Set(types)].slice(0, MARKET_STREAM_BUDGET.maxPriceCoinsPerClient).sort();
 }
 
-/** What `atoms` of a held coin are worth at a live price, the whole balance by default; null without decimals or a price. */
-function liveValue(coin: PortfolioCoin, price: number | null | undefined, atoms = coin.balance): number | null {
+/** What a held coin is worth at a live price; null without decimals or a price. */
+function liveValue(coin: PortfolioCoin, price: number | null | undefined): number | null {
   if (!needsQuote(coin) || price == null || typeof coin.decimals !== "number") return null;
-  return atomsNumber(atoms, coin.decimals) * price;
+  return atomsNumber(coin.balance, coin.decimals) * price;
 }
 
 /**
@@ -79,22 +80,21 @@ function liveValue(coin: PortfolioCoin, price: number | null | undefined, atoms 
 export function liveCoin(coin: PortfolioCoin, price: number | null | undefined): PortfolioCoin {
   if (!needsQuote(coin)) return coin;
   if (price === null) return { ...coin, value_usd: null, value_usd_exact: null, pnl_usd: null, pnl_multiple: null };
-  const value = liveValue(coin, price);
-  if (value === null) return coin;
-  // Converting both factors to doubles and multiplying can move an unchanged mark a few ulps.
+  const held = exactAtoms(coin.balance, coin.decimals);
+  const quoted = price === undefined ? null : exactNumber(price);
+  if (!held || !quoted) return coin;
+  // Exact, with the digits the price prints as: three coins at $0.10 are $0.30, never a hair more.
+  const value = multiplyExact(held, quoted);
+  // The snapshot's price can have more digits than a double keeps, which is no move.
   const snapshot = coin.value_usd_exact == null ? null : Number(coin.value_usd_exact);
-  if (snapshot !== null && Math.abs(value - snapshot) <= 4 * Number.EPSILON * snapshot) return coin;
-  const dollars = value.toFixed(2);
-  const exact = exactNumber(value);
+  if (snapshot !== null && Math.abs(Number(exactText(value)) - snapshot) <= 4 * Number.EPSILON * snapshot) return coin;
   const cost = knownCost(coin);
-  const bought = liveValue(coin, price, boughtAtoms(coin).toString())!;
   return {
     ...coin,
-    value_usd: dollars,
-    // The digits the number prints as: its binary expansion can fall just short of a milestone and lose a tenth.
-    value_usd_exact: exact && exactText(exact),
+    value_usd: fixedExact(value, 2),
+    value_usd_exact: exactText(value),
     // Keep the API cent field for legacy consumers. The gain display uses both exact figures when available.
-    pnl_usd: cost === null ? null : (bought - cost).toFixed(2),
+    pnl_usd: cost === null ? null : (Number(exactText(boughtValue(coin, value))) - cost).toFixed(2),
     pnl_multiple: null,
   };
 }
@@ -322,16 +322,18 @@ function heldUsd(coin: PortfolioCoin): number | null {
 
 /** One held coin as a wallet line; without its decimals the amount is unknown, so it shows nothing (never a dash). */
 function walletHolding(coin: PortfolioCoin, hidden: boolean): PortfolioWalletBalance {
-  const units = typeof coin.decimals === "number" ? atomsNumber(coin.balance, coin.decimals) : null;
+  const units = (atoms: bigint | string) => typeof coin.decimals === "number" ? coinUnits(atomsNumber(atoms.toString(), coin.decimals)) : "";
   const usd = heldUsd(coin);
   const gain = hidden ? null : coinGain(coin);
+  const received = notableReceived(coin);
   return {
     key: coin.coin_type,
     symbol: coin.symbol,
     icon: coin.icon_url ?? null,
-    amount: hidden ? HIDDEN_AMOUNT : units === null ? "" : coinUnits(units),
+    amount: hidden ? HIDDEN_AMOUNT : amountWithReceived(units(coin.balance), received && units(received)),
     usd: hidden || usd === null ? null : cents(usd),
     ...(gain?.pct ? { gain: { pct: gain.pct, dir: gain.dir } } : {}),
+    ...(!hidden && neverBought(coin) ? { note: RECEIVED } : {}),
   };
 }
 

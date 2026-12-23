@@ -19,7 +19,7 @@ import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/deskto
 import type { TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
-import { NEVER_BOUGHT } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
+import { NEVER_BOUGHT, RECEIVED } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import { capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { boughtUsd, boughtValue, neverBought, notableReceived } from "#web/lib/bought-part.ts";
@@ -364,7 +364,7 @@ function heldAmount(coin: PortfolioCoin, atoms = coin.balance): string | null {
 /** What a Gain cell shows in place of a gain: the hidden mark, a word for coins somebody sent, or nothing with the reason there is none. */
 function gainMissingOf(coin: PortfolioCoin, hidden: boolean): DesktopPortfolioCoin["gainMissing"] {
   if (hidden) return { text: HIDDEN_AMOUNT };
-  return neverBought(coin) ? { text: "Received", note: gainNote(coin) } : { note: gainNote(coin) };
+  return neverBought(coin) ? { text: RECEIVED, note: gainNote(coin) } : { note: gainNote(coin) };
 }
 
 /** One held coin for the sheet. Buying opens the coin (the shell read has no Home row to buy on in one tap). */
@@ -386,9 +386,9 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
     value: hidden ? HIDDEN_AMOUNT : value === null ? "" : sheetValue(value),
     cost: hidden ? null : cost,
     amount: hidden ? null : heldAmount(coin),
-    received: hidden || received === null || cost === null ? null : heldAmount(coin, received.toString()),
+    received: hidden || received === null ? null : heldAmount(coin, received.toString()),
     gain,
-    ...(gain || (!hidden && value === null) ? {} : { gainMissing: gainMissingOf(coin, hidden) }),
+    ...(gain || (!hidden && value === null && !neverBought(coin)) ? {} : { gainMissing: gainMissingOf(coin, hidden) }),
     buy: { label: `Buy ${name}` },
   };
 }

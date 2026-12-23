@@ -102,7 +102,19 @@ test("a holding somebody added to keeps the gain of its bought part, on the prof
   assert.equal(portfolioCoinOf(mixed, true).received, null);
   assert.equal(holderLine({ ...cost, tracked_balance: "100000000" }, "125000000", "75")?.percent, gain.pct);
   const sent = portfolioCoinOf({ ...mixed, basis_usd: "0.00", basis_usd_exact: "0", received_atoms: mixed.balance, pnl_usd: null, pnl_multiple: null }, false);
+  assert.equal(portfolioCoinOf({ ...mixed, basis_usd: "0.00", basis_usd_exact: "0", pnl_usd: null, pnl_multiple: null }, false).received, "25 STONE", "a reward's $0 cost still names the rest");
   assert.deepEqual([sent.gain, sent.received, sent.gainMissing], [null, null, { text: "Received", note: "Received, not bought, so there is no gain to measure." }]);
+  const unpriced = { ...mixed, received_atoms: mixed.balance, value_usd: null, value_usd_exact: null };
+  assert.equal(portfolioCoinOf(unpriced, false).gainMissing?.text, "Received", "it needs no price to say so");
+  const phone = walletBalances(WALLET, [mixed, unpriced], false).slice(2);
+  assert.deepEqual(phone.map((row) => [row.amount, row.gain?.pct, row.note]), [["125 · 25 received", "+20.0%", undefined], ["125", undefined, "Received"]]);
+  assert.equal(walletBalances(WALLET, [unpriced], true)[2]?.note, undefined);
+});
+
+test("a live price moves a mixed holding by exactly its own digits", () => {
+  // One coin bought for $0.10, two more sent. In doubles, three of them at $0.10 are a hair over $0.30.
+  const held = { ...COIN, balance: "3000000", basis_usd: "0.10", basis_usd_exact: "0.1", received_atoms: "2000000", value_usd: "0.60", value_usd_exact: "0.6" };
+  assert.deepEqual([0.1, 0.3].map((price) => coinGain(liveCoin(held, price))?.pct), ["0.0%", "+200%"]);
 });
 
 test("the profile reads a small position's percent as the coin page does, before and after a live price", () => {

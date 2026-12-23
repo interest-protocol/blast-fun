@@ -2538,6 +2538,7 @@ The phone wallet sheet's total, 24-hour move, and balances.
 | `portfolio-wallet` | Phone wallet money (board) | phone |
 | `portfolio-wallet-unavailable` | Unknown portfolio value with funding actions | phone |
 | `portfolio-wallet-down` | Phone wallet money, a down day, no USDC and an unpriced coin | phone |
+| `portfolio-wallet-received` | Phone wallet money: coins somebody sent, a part of a holding or all of it | phone |
 
 ### DesktopPost
 
@@ -3007,6 +3008,7 @@ What someone holds and what they sold out of, in one frame: the switch moves not
 | `positions-search` | Search, small holdings, verified checks and coin addresses | both |
 | `positions-owner` | Your rows: press one to open the position | both |
 | `positions-long-figures` | Long figures and tickers: Sell and the values hold their columns at 320 px | both |
+| `positions-received` | Coins somebody sent, a part of a holding or all of it | both |
 | `positions-empty` | No holdings | both |
 
 ### PositionSheet
