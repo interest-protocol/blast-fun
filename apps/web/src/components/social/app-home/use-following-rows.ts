@@ -178,30 +178,39 @@ function savedMarkets(reads: readonly SavedRead[]) {
   };
 }
 
-/** The viewer's explicit follows need no buy or recent trade. Only the open list reads them.
- * Use the same market rows and refresh cadence as the watchlist, never another query's placeholder. */
-function useSavedRows(window: HomeV1Window, active: boolean) {
-  const snapshot = useWatchlistSnapshot(active);
-  const retry = useWatchlistRetry();
-  const batches = useMemo(() => active ? savedCoinBatches(snapshot.ids) : [], [active, snapshot.ids]);
+/** These coins' market rows, read by id in batches. The same rows and refresh cadence as the watchlist, never another query's placeholder. */
+export function useCoinRows(ids: ReadonlySet<string>, window: HomeV1Window, active: boolean) {
+  const batches = useMemo(() => active ? savedCoinBatches(ids) : [], [active, ids]);
   const market = useQueries({
     combine: savedMarkets,
-    queries: batches.map(ids => ({
-      ...followedFiguresQuery(ids, window),
+    queries: batches.map(batch => ({
+      ...followedFiguresQuery(batch, window),
       placeholderData: undefined,
       refetchInterval: marketPoll,
     })),
   }, useAppQueryClient());
-  const failed = snapshot.status === "error" || market.retries.length > 0;
+  const all = useMemo(() => savedCoinRows(ids, market.coins), [ids, market.coins]);
+  return {
+    all, missing: market.missing, loading: market.loading, failed: market.retries.length > 0, fetching: market.fetching,
+    refetch: () => Promise.all(market.retries.map(refetch => refetch())),
+  };
+}
+
+/** The viewer's explicit follows need no buy or recent trade. Only the open list reads them. */
+function useSavedRows(window: HomeV1Window, active: boolean) {
+  const snapshot = useWatchlistSnapshot(active);
+  const retry = useWatchlistRetry();
+  const market = useCoinRows(snapshot.ids, window, active);
+  const failed = snapshot.status === "error" || market.failed;
   const loading = snapshot.status !== "ready" || market.loading;
-  const all = useMemo(() => savedCoinRows(snapshot.ids, market.coins), [snapshot.ids, market.coins]);
+  const { all } = market;
   const missing = market.missing.filter(id => snapshot.ids.has(id));
   const state = followingState({ rows: all.length, failed, swept: !loading, unread: false, follows: 0 });
   return {
     all, missing, state, failed, fetching: snapshot.status === "loading" || market.fetching,
     refetch: async () => {
       if (snapshot.status === "error") await retry();
-      await Promise.all(market.retries.map(refetch => refetch()));
+      await market.refetch();
     },
   };
 }

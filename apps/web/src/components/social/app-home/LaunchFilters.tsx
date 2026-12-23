@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { replaceUrl } from "#web/lib/replace-url.ts";
@@ -112,10 +112,19 @@ export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>,
   const key = JSON.stringify([onlyHeld, onlyFollowed, follows.viewer, onlyHeld ? positionOwner : null]);
   const notice = filterNotice(error, waiting, () => selectFilters(false, false)) ??
     (follows.limit ? <div className={styles.notice} role="status">Following covers only the first {follows.limit} results.</div> : null);
+  // The coins both switches keep, once each has settled.
+  const members = useMemo(() => launchMembers(heldKeys, followedKeys), [heldKeys, followedKeys]);
   const reason = launchEmptyReason(heldKeys, followedKeys, follows.following, follows.limit);
-  return { controls, key, notice, waiting, held: onlyHeld, followed: onlyFollowed, reason,
+  return { controls, key, notice, waiting, held: onlyHeld, followed: onlyFollowed, reason, members,
     clear: () => selectFilters(false, false), failed: Boolean(error), active: onlyHeld || onlyFollowed,
     filter: (lanes: Lanes) => filterLaunches(lanes, heldKeys, followedKeys) };
+}
+
+/** Every coin the switches keep, on a lane or not; null while both are off or one has not settled. */
+export function launchMembers(held: Positions | undefined, followed: ReadonlySet<string> | null | undefined): ReadonlySet<string> | null {
+  if (typeof held === "string" || followed === null) return null;
+  if (held && followed) return new Set([...held].filter((key) => followed.has(key)));
+  return held ?? followed ?? null;
 }
 
 /** Only a complete read can explain an empty board across all stages. */

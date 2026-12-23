@@ -17,6 +17,7 @@ import {
 import { matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { HOME_DEFAULT_QUERY, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
+import { TINY_TRADE_USD } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { readStep } from "@blast/server/modules/social/read-steps.ts";
 import { optionalSource, optionalWithinBudget } from "@blast/server/modules/social/optional-source.ts";
@@ -320,24 +321,38 @@ async function readFilterHolders(db: ReadableDatabase, base: HomeDiscoverBase, c
   return new Map(rows.map(({ coin_type, holders }) => [coin_type, Number(holders)]));
 }
 
-const RECENT_TRADES_SQL = `
+/** Each coin's newest trade since `$2`. A graduated coin trades on its DEX pool, and those swaps are not all on the activity tape. */
+const recentTradesSql = (withSwaps: boolean) => `
   SELECT requested.coin_type, latest.timestamp_ms::text AS timestamp_ms
   FROM unnest($1::text[]) AS requested(coin_type)
   CROSS JOIN LATERAL (
-    SELECT a.timestamp_ms FROM chain_read_v1.activity a
-    WHERE a.coin_type = requested.coin_type AND a.timestamp_ms >= $2::bigint AND a.timestamp_ms <= $3::bigint
-      AND a.checkpoint <= $4::bigint AND a.kind = ANY($5::text[]) AND NOT ${tinyTradeSql("a")}
-    ORDER BY a.timestamp_ms DESC LIMIT 1
-  ) latest`;
+    SELECT max(trade.timestamp_ms) AS timestamp_ms FROM (
+      (SELECT a.timestamp_ms FROM chain_read_v1.activity a
+      WHERE a.coin_type = requested.coin_type AND a.timestamp_ms >= $2::bigint AND a.timestamp_ms <= $3::bigint
+        AND a.checkpoint <= $4::bigint AND a.kind = ANY($5::text[]) AND NOT ${tinyTradeSql("a")}
+      ORDER BY a.timestamp_ms DESC LIMIT 1)${withSwaps ? `
+      UNION ALL
+      (SELECT s.timestamp_ms FROM chain_read_v1.dex_swap_volume s
+      WHERE s.coin_type = requested.coin_type AND s.timestamp_ms >= $2::bigint AND s.timestamp_ms <= $3::bigint
+        AND s.checkpoint <= $4::bigint AND s.venue IN ('cetus', 'bluefin') AND NOT coalesce(s.usd_value < ${TINY_TRADE_USD}, false)
+      ORDER BY s.timestamp_ms DESC LIMIT 1)` : ""}
+    ) trade
+  ) latest
+  WHERE latest.timestamp_ms IS NOT NULL`;
+const RECENT_TRADES_SQL = recentTradesSql(true);
+const RECENT_TAPE_TRADES_SQL = recentTradesSql(false);
 assertChainReadThroughViews(RECENT_TRADES_SQL);
+assertChainReadThroughViews(RECENT_TAPE_TRADES_SQL);
 
 async function readRecentTrades(db: ReadableDatabase, base: HomeDiscoverBase, seconds: number): Promise<ReadonlyMap<string, number>> {
   const kinds = base.kinds.filter((kind) => kind === "trade_buy" || kind === "trade_sell");
   if (kinds.length === 0) return new Map();
-  const { clockMs, marketCheckpoint } = base.bounds;
+  const { clockMs, dexClockMs, marketCheckpoint } = base.bounds;
+  // A swap does not say its side, so swaps count only while buys and sells both do.
+  const sql = dexClockMs !== undefined && kinds.length === 2 ? RECENT_TRADES_SQL : RECENT_TAPE_TRADES_SQL;
   const coins = base.candidates.filter(({ facts }) => isGraduated(facts)).map(({ coinType }) => coinType);
   if (!coins.length) return new Map();
-  const { rows } = await db.read<{ coin_type: string; timestamp_ms: string }>(RECENT_TRADES_SQL, [coins, clockMs - seconds * 1_000, clockMs, marketCheckpoint, kinds]);
+  const { rows } = await db.read<{ coin_type: string; timestamp_ms: string }>(sql, [coins, clockMs - seconds * 1_000, clockMs, marketCheckpoint, kinds]);
   return new Map(rows.map(({ coin_type, timestamp_ms }) => [coin_type, Number(timestamp_ms)]));
 }
 

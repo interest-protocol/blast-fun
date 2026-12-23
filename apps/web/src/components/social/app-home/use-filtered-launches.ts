@@ -76,5 +76,5 @@ export function useFilteredLaunches({ board, live, read: boardRead, stats }: Boa
   // A new filter or fallback starts a new ranking.
   const rankKey = (column: AppHomeColumn) =>
     JSON.stringify([personalKey, filters[column], isFiltered(column) && failed && !data]);
-  return { rankKey, lanes: data ? exclusiveLanes(lanes) : lanes, status };
+  return { rankKey, lanes: data ? exclusiveLanes(lanes) : lanes, status, filters: activeFilters as AppHomeFilters };
 }
