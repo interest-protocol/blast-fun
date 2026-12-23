@@ -32,7 +32,7 @@
 
 .list .tab:is([aria-selected="true"], [aria-current="page"]) { color: var(--ink); }
 .list a.tab { text-decoration: none; }
-.count { margin-inline-start: .375rem; font-size: .8125rem; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.count { margin-inline-start: .5rem; font-size: .8125rem; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .list .tab[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
 .list .tab:focus-visible { outline: var(--blast-border-thin) solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-s); }
 @media (hover: hover) and (pointer: fine) {
