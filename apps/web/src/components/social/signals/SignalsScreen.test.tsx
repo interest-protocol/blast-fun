@@ -227,9 +227,9 @@ test("a buy the page offers stays in its place and is off once the coin's dev se
   assert.match(await waitFor(() => page.rows("Do now").find(text => text?.includes("Dev sold")), "why it is off"), /3 people bought/);
 });
 
-const earning = (id: string, symbol: string, quote_symbol: string, quote: string | null) => ({
+const earning = (id: string, symbol: string, quote_symbol: string, quote: string | null, left: string | null = null) => ({
   presale_id: `0x${id.repeat(64)}`, vault_id: `0x${id.repeat(64)}`, name: symbol, symbol, icon_url: "", quote_symbol, fee_share_bps: 5_000,
-  collection_status: quote ? "ready" : "empty", collect: quote ? { meme: "0", quote } : null, residuals: null, received: { meme: "0", quote: "0" },
+  collection_status: quote ? "ready" : "empty", collect: quote ? { meme: "0", quote } : null, residuals: left ? { meme: "0", quote: left } : null, received: { meme: "0", quote: "0" },
 });
 const earnings = (...rows: readonly ReturnType<typeof earning>[]) => () => Response.json({ earnings: rows, vestings: [], next_cursor: null });
 
@@ -239,12 +239,16 @@ function waitsForever(t: TestContext) {
   t.mock.method(window, "setTimeout", (run: () => void, ms?: number) => ms === 1_500 ? 0 : timer(run, ms));
 }
 
-test("the largest claim stands first: the page waits for the prices that say which one it is", async (t) => {
+const LARGEST = {
+  "of two launches": { rows: [earning("a", "SMALL", "USDC", "5"), earning("b", "LARGE", "SUI", "72")], order: [/LARGE.*\$41/, /SMALL.*\$5/] },
+  "of one launch": { rows: [earning("a", "PIP", "SUI", "1", "72")], order: [/Launch leftovers.*\$41/, /Creator fees.*\$0\.57/] },
+};
+for (const [name, { rows: claims, order }] of Object.entries(LARGEST)) test(`the largest claim ${name} stands first: the page waits for the price that says which one it is`, async (t) => {
   waitsForever(t);
   const price = Promise.withResolvers<Response>();
   let asked = false;
   const page = await open(t, { "": FIRST }, { also: {
-    "/api/social/me/creator-earnings": earnings(earning("a", "SMALL", "USDC", "5"), earning("b", "LARGE", "SUI", "72")),
+    "/api/social/me/creator-earnings": earnings(...claims),
     "/api/social/prices": () => { asked = true; return price.promise; },
   } });
   // Every other read has answered, and the page had time to draw it: only the price is out.
@@ -253,8 +257,7 @@ test("the largest claim stands first: the page waits for the prices that say whi
   assert.deepEqual(page.rows("Do now"), []);
   await act(async () => { price.resolve(Response.json(SUI_PRICE)); });
   const rows = await page.shows("Do now", 2);
-  assert.match(rows[0]!, /LARGE.*\$41/);
-  assert.match(rows[1]!, /SMALL.*\$5/);
+  order.forEach((line, index) => assert.match(rows[index]!, line));
 });
 
 test("one claim opens the page without its price: there is nothing to order", async (t) => {
@@ -301,6 +304,19 @@ test("a list read while You still loads was read", async (t) => {
   await page.shows("You", 1);
   await page.leave();
   assert.equal(await visit(t, read(FIVE)), "Buys");
+});
+
+test("a payment that stood behind You's skeleton stays new", async (t) => {
+  const answer = Promise.withResolvers<Response>();
+  const page = await open(t, { "": { ...FIRST, payouts: [{ ...PAID, read: false }] } }, { rewards: () => answer.promise });
+  await page.shows("Buys", 2);
+  await page.kind("Buys");
+  await act(async () => { answer.resolve(Response.json(EARNED)); });
+  await waitFor(() => page.calls.some(({ method }) => method === "POST"), "that the visit was marked as seen");
+  await page.leave();
+  const next = await open(t, { "": { ...FIRST, payouts: [PAID] } });
+  await next.shows("You", 1);
+  assert.equal(next.container.querySelector('[data-group="you"] h2')!.textContent, "You1 new");
 });
 
 test("a tab left open does not bring back what another one showed", async (t) => {

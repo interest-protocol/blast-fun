@@ -51,8 +51,9 @@ function usePricedClaims(earnings: readonly CreatorEarning[], fees: readonly Wal
   const { rateOf, pending } = useRates([
     ...earned.map(row => PAY_COIN_TYPES[row.quote_symbol]), ...owed.map(({ quote }) => quote), ...unlocks.map(row => row.coin_type),
   ]);
-  // Two claims of a kind stand in the order of their dollars, and a row never moves once it is shown.
-  return { earned, owed, rateOf, unordered: pending && (owed.length + earned.length > 1 || unlocks.length > 1) };
+  // Two claims of a kind stand in the order of their dollars, and a row never moves once it is shown. One launch can have two.
+  const claims = [...owed.flatMap(row => feeToDo(row, noRate)), ...earned.flatMap(row => earningToDo(row, noRate))];
+  return { earned, owed, rateOf, unordered: pending && (claims.length > 1 || unlocks.length > 1) };
 }
 
 /** Everything the account can claim now: fees first, then presales, creator caps and unlocks. */

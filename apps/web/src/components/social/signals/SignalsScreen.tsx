@@ -91,8 +91,11 @@ function picked({ choice, ...filters }: ReturnType<typeof useFilters>, first: Op
   const pick = (from: readonly SignalItem[]) => itemsOf(from, who).filter(item => search.matches(...signalWords(item)));
   const { rows, waiting } = steady(pick(first.items), pick(live));
   const groups = signalGroups(uniqueItems([...rows, ...pick(older)]), { kind, limit, you: who || searching ? null : you });
+  // While You loads its rows stand behind the skeleton, but for a search of the whole board.
+  const loading = you === "loading" && !who && (kind === "you" || !searching);
+  const onScreen = groups.flatMap(({ group, items }) => loading && group === "you" ? [] : items);
   const unseen = [...waiting, ...steady(first.items, live).waiting].some(({ isNew }) => isNew);
-  return { ...filters, kind, people, person, who, pick, groups, waiting, unseen, news: newRows(first.items, live, groups.flatMap(group => group.items), who) };
+  return { ...filters, kind, people, person, who, pick, groups, waiting, unseen, news: newRows(first.items, live, onScreen, who) };
 }
 
 /** What the page opened with. Another wallet's money never stays on it. */
