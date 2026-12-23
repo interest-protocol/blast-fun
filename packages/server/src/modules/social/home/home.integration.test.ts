@@ -3493,8 +3493,8 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
       [`blast_curve:${hex("e900")}`, pastFrom]);
     // On the half hours the day line keeps.
     const bucket = (ago: number) => Math.floor((now - ago) / (30 * MINUTE)) * 30 * MINUTE;
-    await seedChainRead(admin, { price_history: [2 * HOUR, HOUR].map((ago) => (
-      { coin_type: traded, resolution: "5m" as const, bucket_ms: bucket(ago), usd_price: "0.00001", as_of_ms: bucket(ago), source: "pool" as const })) });
+    await seedChainRead(admin, { price_history: [traded, coinOf(P.quiet, "QUIET")].flatMap((coin_type) => [2 * HOUR, HOUR].map((ago) => (
+      { coin_type, resolution: "5m" as const, bucket_ms: bucket(ago), usd_price: "0.00001", as_of_ms: bucket(ago), source: "pool" as const }))) });
     const orbit = coinOf(P.orbit, "ORBIT");
     // This match is outside the unfiltered 100. Filtering after either preview would lose it.
     await launched(low[104]!, W.anon, `blast_curve:${hex("a0680")}`, 105 * MINUTE);
@@ -3542,12 +3542,17 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     assert.deepEqual([row("T45").spark.length, row("T45").past_line], [2, undefined], "it traded today and its day has a line");
     assert.equal(row("D85").past_line, undefined, "nobody ever traded it");
     // Trending's rows, read by id: the same line, only for a client that asks, never from the other's cached answer.
+    // QUIET last traded 30 hours ago; someone claimed it ten minutes ago, which is no trade.
+    await seedChainRead(admin, { activity: [activity("presale_claim", W.anon, QUIET, now - 10 * MINUTE, { checkpoint: 49_300, coin_amount: "1000000000" })] });
+    const quietAt = Math.floor((now - 30 * HOUR) / MINUTE) * MINUTE;
+    await admin.query("INSERT INTO blast_infra_fixture.candles_1m (pool_key, bucket_start, close) VALUES ($1, $2, 0.5)", [`cetus:${hex("9001")}`, quietAt]);
     const lines = async (flag: string) => {
-      const ids = [coinsByPercent.get(95)!, coinsByPercent.get(85)!, traded].map((coin) => `presale=${encodeURIComponent(coin)}`).join("&");
+      const ids = [coinsByPercent.get(95)!, coinsByPercent.get(85)!, traded, P.quiet].map((coin) => `presale=${encodeURIComponent(coin)}`).join("&");
       return (await ok<HomeCoinsByIds>(await coins(`?${ids}&window=1h${flag}`), "home-coins-page")).coins.map((coin) => coin.past_line);
     };
-    assert.deepEqual(await lines(""), [undefined, undefined, undefined]);
-    assert.deepEqual(await lines("&past_line=1"), [row("D95").past_line, undefined, undefined], "quiet, never traded, traded a minute ago");
+    assert.deepEqual(await lines(""), [undefined, undefined, undefined, undefined]);
+    const claimed = { from_ms: quietAt, to_ms: quietAt, closes_bps: [10_000] };
+    assert.deepEqual(await lines("&past_line=1"), [row("D95").past_line, undefined, undefined, claimed], "quiet, never traded, traded a minute ago, only claimed");
     // Every window reads; a window off the list is refused.
     assert.ok(Object.values(page.columns).flat().every((coin) => coin.activity.window === "1h"), "each row's activity is the page's window");
     for (const window of ["5m", "6h", "24h"]) {

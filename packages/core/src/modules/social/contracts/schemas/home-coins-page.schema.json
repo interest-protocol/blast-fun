@@ -1352,7 +1352,7 @@
               "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
             },
             "to_ms": {
-              "description": "The newest of the minutes: when the pool last traded, a DEX pool's swaps included. Absent from older servers.",
+              "description": "The minute the coin last traded in any of its pools, which can be later than the line's newest. Absent from older servers.",
               "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
             },
             "closes_bps": {

@@ -1061,10 +1061,20 @@ export function livePoolKey(facts: Readonly<{ curve_lifecycle?: string | null; l
   return key !== null && POOL_KEY.test(key) ? key : null;
 }
 
+/** Every pool the coin trades or traded in, the live one first: once migrated, its curve too, and a tracked coin's second pool. All share one quote coin. */
+export function tradedPoolKeys(facts: Parameters<typeof livePoolKey>[0] & Pick<FactsRow, "coin_type">): string[] {
+  const live = livePoolKey(facts);
+  if (live === null) return [];
+  const curve = facts.launch_id !== null && facts.curve_lifecycle === "migrated" ? [`blast_curve:${facts.launch_id}`] : [];
+  const tracked = poolDetails.find(({ coinType }) => coinType === facts.coin_type);
+  const tape = tracked && "additionalTapePool" in tracked && tracked.additionalTapePool ? [tracked.additionalTapePool] : [];
+  return [...new Set([live, ...curve, ...tape])];
+}
+
 /** Each trading coin's last trades, for a read that asks. Optional: without them a quiet coin keeps its day line. */
 function readAskedPastLines(db: ReadableDatabase, trading: readonly FactsRow[], context: HomeReadContext, step: ReadSteps) {
   if (!context.includePastLine) return null;
-  return optionalSource("home_past_lines", () => step("past_lines", () => readPastLines(db, trading.flatMap((facts) => livePoolKey(facts) ?? []))), null);
+  return optionalSource("home_past_lines", () => step("past_lines", () => readPastLines(db, trading.map(tradedPoolKeys))), null);
 }
 
 /**
@@ -1186,7 +1196,7 @@ export async function assembleCoins(
     const priced = candidate.facts.tracked_pool_only
       ? withTrackedPoolMarket(indexed, trackedMarket, totalSupply, candidate.facts.supply)
       : indexed;
-    const coin = { ...priced, ...discoverPastLineOf(pastLines, livePoolKey(candidate.facts), priced, bounds.clockMs) };
+    const coin = { ...priced, ...discoverPastLineOf(pastLines, livePoolKey(candidate.facts), priced, candidate.lastTradeMs ?? 0, bounds.clockMs) };
     const dex = dexVolumes?.get(candidate.coinType);
     // Swaps carry a side but the stats-only DEX read failed: the classified trades would understate the net.
     const dexUnread = withTraderStats && dexVolumes === null && bounds.hasDexTradeSides === true;

@@ -7,27 +7,43 @@ import { HOME_PAST_POINTS } from "@blast/core/modules/social/contracts/home-sche
 /** An hour short of the day, so a board already in a browser holds the line when its coin turns quiet. */
 const QUIET_SOON_MS = 23 * 60 * 60 * 1000;
 
-/** One backward walk of the candles' `(pool_key, bucket_start)` key per pool, so a pool's age costs nothing. */
+/** One backward walk of the candles' `(pool_key, bucket_start)` key per pool, so a pool's age costs nothing. A minute can close at zero: it dates a trade, and draws nothing. */
 const PAST_LINES_SQL = `SELECT k.pool_key, c.bucket_start::text AS at_ms, c.close::text AS close
   FROM unnest((SELECT $1::text[])) AS k(pool_key)
   CROSS JOIN LATERAL (
     SELECT m.bucket_start, m.close FROM chain_read_v1.price_at_candles_1m m
-    WHERE m.pool_key = k.pool_key AND m.close > 0
+    WHERE m.pool_key = k.pool_key
     ORDER BY m.bucket_start DESC LIMIT ${HOME_PAST_POINTS}
   ) c
   ORDER BY k.pool_key, c.bucket_start`;
 assertChainReadThroughViews(PAST_LINES_SQL);
 
-/** Each pool's last trading minutes as a line, by pool key. A pool nobody ever traded has none. */
-export async function readPastLines(db: ReadableDatabase, poolKeys: readonly string[]): Promise<ReadonlyMap<string, AppHomePastLine>> {
+type PastMinute = Readonly<{ pool_key: string; at_ms: string; close: string }>;
+
+/**
+ * Each coin's last trading minutes as a line, by its first pool key. A coin comes with every pool it trades or traded
+ * in: the line is the first one's that has prices, so a graduated coin nobody bought on its DEX keeps its curve's. Two
+ * pools are never joined: a pool can open far from where its curve closed. A coin nobody ever traded has no line.
+ */
+export async function readPastLines(db: ReadableDatabase, coins: readonly (readonly string[])[]): Promise<ReadonlyMap<string, AppHomePastLine>> {
+  const poolKeys = [...new Set(coins.flat())];
   if (poolKeys.length === 0) return new Map();
-  const { rows } = await db.read<{ pool_key: string; at_ms: string; close: string }>(PAST_LINES_SQL, [[...new Set(poolKeys)]]);
-  return new Map([...Map.groupBy(rows, (row) => row.pool_key)].flatMap(([poolKey, minutes]) => {
-    const last = Number(minutes[minutes.length - 1].close);
-    const closes = minutes.map(({ close }) => Math.round(Number(close) / last * 10_000));
-    // The contract carries safe integers; a line past them would fail the whole board.
-    return closes.every(Number.isSafeInteger) ? [[poolKey, { from_ms: Number(minutes[0].at_ms), to_ms: Number(minutes[minutes.length - 1].at_ms), closes_bps: closes }] as const] : [];
+  const { rows } = await db.read<PastMinute>(PAST_LINES_SQL, [poolKeys]);
+  const minutes = Map.groupBy(rows, (row) => row.pool_key);
+  return new Map(coins.flatMap((keys) => {
+    const line = lineOf(keys.map((key) => minutes.get(key) ?? []));
+    return line ? [[keys[0], line] as const] : [];
   }));
+}
+
+function lineOf(pools: readonly (readonly PastMinute[])[]): AppHomePastLine | null {
+  const drawn = pools.map((minutes) => minutes.filter(({ close }) => Number(close) > 0)).find((minutes) => minutes.length > 0);
+  if (!drawn) return null;
+  const last = Number(drawn[drawn.length - 1].close);
+  const closes = drawn.map(({ close }) => Math.round(Number(close) / last * 10_000));
+  // The contract carries safe integers; a line past them would fail the whole board.
+  if (!closes.every(Number.isSafeInteger)) return null;
+  return { from_ms: Number(drawn[0].at_ms), to_ms: Math.max(...pools.flat().map(({ at_ms }) => Number(at_ms))), closes_bps: closes };
 }
 
 /**
@@ -40,14 +56,19 @@ export function pastLineOf(lines: ReadonlyMap<string, AppHomePastLine> | null, r
 }
 
 /**
- * The same for a Discover or by-ids row, whose window can be an hour: its own newest trade says nothing about the
- * day, so the pool's newest minute dates it. A filling curve's day read also calls it quiet over trades under a
- * cent, which that minute counts.
+ * The same for a Discover or by-ids row, whose window can be an hour: the newest trade it counted (`countedMs`) says
+ * nothing about the day, so the line's own time dates the coin. A filling curve's day read also calls it quiet over
+ * trades under a cent, which that time holds.
  */
-export function discoverPastLineOf(lines: ReadonlyMap<string, AppHomePastLine> | null, poolKey: string | null, coin: Pick<HomeCoin, "venue" | "activity" | "spark">, clockMs: number): Pick<HomeCoin, "past_line"> {
-  const countedMs = coin.activity.latest_ms ?? 0;
-  const poolMs = lines?.get(poolKey ?? "")?.to_ms ?? 0;
+export function discoverPastLineOf(
+  lines: ReadonlyMap<string, AppHomePastLine> | null,
+  poolKey: string | null,
+  coin: Pick<HomeCoin, "venue" | "activity" | "spark">,
+  countedMs: number,
+  clockMs: number,
+): Pick<HomeCoin, "past_line"> {
+  const lineMs = lines?.get(poolKey ?? "")?.to_ms ?? 0;
   const isCurveDay = coin.venue === "blast_curve" && coin.activity.window === "24h";
-  const last_trade_ms = isCurveDay ? countedMs : Math.max(countedMs, poolMs);
+  const last_trade_ms = isCurveDay ? countedMs : Math.max(countedMs, lineMs);
   return pastLineOf(lines, { pool_key: poolKey, last_trade_ms, spark: coin.spark }, clockMs);
 }

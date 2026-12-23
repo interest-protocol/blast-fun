@@ -22,6 +22,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import {
   assembleCoins,
   livePoolKey,
+  tradedPoolKeys,
   curveOf,
   isGraduated,
   isKnownDeployer,
@@ -353,8 +354,7 @@ export async function readAppHome(
     readStep("app_home", "creators", () => optionalSource("app_home_creators", () => readAppHomeCreators(db, pickedTypes), null), { window }),
     readStep("app_home", "made_for", () => optionalSource("app_home_made_for", () => readAppHomeMadeFor(db, picked.map(({ facts }) => facts)), null), { window }),
     readStep("app_home", "pro_traders", () => optionalSource("app_home_pro_traders", () => readProTraders(db.replica, pickedTypes), null), { window }),
-    readStep("app_home", "past_lines", () => optionalSource("app_home_past_lines", () => readPastLines(db.replica,
-      picked.flatMap(({ facts }) => livePoolKey(facts) ?? [])), null), { window }),
+    readStep("app_home", "past_lines", () => optionalSource("app_home_past_lines", () => readPastLines(db.replica, picked.map(({ facts }) => tradedPoolKeys(facts))), null), { window }),
     options.liveMetrics ? readAppHomeMetrics(db.replica, picked.map(({ facts }) => facts), newest, visible) : undefined,
   ]);
   const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column, index) => {

@@ -195,9 +195,9 @@ export const HOME_PAST_POINTS = 24;
 
 export const homePastLineSchema = z.looseObject({
   from_ms: feedItemDefinitions.millis,
-  to_ms: feedItemDefinitions.millis.optional().describe("The newest of the minutes: when the pool last traded, a DEX pool's swaps included. Absent from older servers."),
+  to_ms: feedItemDefinitions.millis.optional().describe("The minute the coin last traded in any of its pools, which can be later than the line's newest. Absent from older servers."),
   closes_bps: z.array(z.number().int().min(0)).min(1).max(HOME_PAST_POINTS),
-}).describe("The last trading minutes of the coin's live pool (its curve while it fills, then its DEX pool), sent when nobody traded it in the last 23 hours or spark has fewer than two points: each minute's closing price in its quote coin as basis points of the newest one (10000), oldest first, from from_ms. Minutes without a trade are left out. A reader holds the newest price level until the next trade. App Home dates the coin by last_trade_ms, which does not count a DEX pool's swaps, so there a DEX coin can bring it while it trades. Absent for a pool with no trade on record, and from older servers.");
+}).describe("The last trading minutes of the coin's live pool, or of its curve while nobody has traded its DEX pool, sent when nobody traded the coin in the last 23 hours or spark has fewer than two points: each minute's closing price in its quote coin as basis points of the newest one (10000), oldest first, from from_ms. Minutes without a trade are left out. A reader holds the newest price level until the next trade. App Home dates the coin by last_trade_ms, which does not count a DEX pool's swaps, so there a DEX coin can bring it while it trades. Absent for a coin with no trade on record, and from older servers.");
 
 export const homeCoinSchema = z.strictObject({
   promoted_until_ms: z.number().int().positive().optional().describe("Expiry of a paid promotion on Trending, in Unix milliseconds. Absent for organic rows and on older servers."),
