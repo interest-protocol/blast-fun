@@ -142,6 +142,7 @@ export function useCoinNamePurchase({ coin, offer }: Readonly<{ coin: ComponentP
       onPay: () => void pay(),
       bought: record ? {
         until: "until" in phase ? phase.until : "",
+        digest: record.digest,
         onCopy: () => void navigator.clipboard.writeText(coinNameUrl(shown))
           .then(() => toast("Copied coin link", { sub: `blast.fun/coin/${shown}` }), () => toast("Couldn’t copy. Select the text instead.", { tone: "error" })),
       } : null,

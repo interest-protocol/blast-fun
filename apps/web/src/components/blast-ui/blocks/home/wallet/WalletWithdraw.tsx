@@ -13,6 +13,7 @@ import { CheckIcon, CoinCaretIcon, SearchIcon, WalletIcon } from "../../../kit/i
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { CopyAddress } from "../../../CopyAddress.tsx";
+import { TransactionButton } from "../../../TransactionLink.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { Spinner } from "../../../kit/Spinner.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
@@ -102,6 +103,8 @@ export type WalletWithdrawView =
       amount: string;
       to: string;
       fee: "sponsored" | "wallet";
+      /** The transaction that sent it. */
+      digest: string;
       onDone: () => void;
       announce: string;
     }>;
@@ -295,7 +298,8 @@ function WithdrawDone({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
         <div><dt>To</dt><dd className="num">{view.to}</dd></div>
         <FeeRow fee={view.fee} />
       </dl>
-      <div className="ws-go">
+      <div className={clsx("ws-go", styles.sent)}>
+        <TransactionButton digest={view.digest} />
         <KitButton onClick={view.onDone} size="xl" variant="primary">Done</KitButton>
       </div>
     </>

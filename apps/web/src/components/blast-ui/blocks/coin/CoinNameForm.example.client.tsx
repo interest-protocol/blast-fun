@@ -17,5 +17,5 @@ export function CoinNameExample({ start = "x69", availability = "available", pro
   const [name, setName] = useState(start);
   return <CoinNameForm coin={COIN} name={name} onName={setName} problem={problem} availability={availability} price="50 USDC" days={365}
     signedIn={signedIn} busy={busy} step="Approve in your wallet" error={error} onPay={() => undefined}
-    bought={bought ? { until: "18 Dec 2027", onCopy: () => undefined } : null} />;
+    bought={bought ? { until: "18 Dec 2027", digest: "9xQ1111111111111111111111111111111111111111", onCopy: () => undefined } : null} />;
 }

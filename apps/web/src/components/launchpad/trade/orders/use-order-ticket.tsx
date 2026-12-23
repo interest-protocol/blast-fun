@@ -4,6 +4,7 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 
 import type { CapMove, DcaTicket, LimitTicket, OrderTicket, OrderTicketAction } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
 import { useToast, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
+import { currentDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { TradeBalance, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { usdText } from "#web/components/social/coins/swap-model.ts";
@@ -11,6 +12,7 @@ import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGat
 import { AmountPresets } from "#web/components/social/coins/AmountPresets.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
+import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { useLaunchpadSigners } from "../../transaction/LaunchpadSignerProvider.tsx";
@@ -239,7 +241,7 @@ async function submitOrder({ mode, side, market, form, onSwapped, signer, setPha
     void refreshOrders(signer.address);
     // Aftermath lists a new order a few seconds after it lands; read once more then.
     setTimeout(() => void refreshOrders(signer.address), 6_000);
-    toast(placedTitle(mode, side), { sub: placedSub(form.pay, paidAtoms, swapped, market, amount), transaction: { digest: placed.digest, side, status: "confirmed" } });
+    toast(placedTitle(mode, side), { sub: placedSub(form.pay, paidAtoms, swapped, market, amount), href: explorerTransactionUrl(currentDevicePrefs().explorer, placed.digest) ?? undefined });
   } catch (error) {
     setPhase({ kind: "failed", message: orderFailure(error) });
     leftOver();

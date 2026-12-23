@@ -443,6 +443,14 @@ A ticker in the one shared class (`.ticker` in blast-ui.css): whole when it fits
 | `ticker-bare` | Bare | both |
 | `ticker-long` | Long | both |
 
+### TransactionLink
+
+[TransactionLink.tsx](TransactionLink.tsx) · examples [TransactionLink.example.tsx](TransactionLink.example.tsx) · `/dev/ui#TransactionLink`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `transaction-button` | Beside the main action once a transaction lands | both |
+
 ### card-coin
 
 [card-coin.tsx](card-coin.tsx) · examples [card-coin.example.tsx](card-coin.example.tsx) · `/dev/ui#card-coin`
@@ -2552,6 +2560,7 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 | `wallet-phone-withdraw-checking` | Wallet, Withdraw: checking the account preference | phone |
 | `wallet-phone-withdraw-retry` | Wallet, Withdraw: retry the account preference | phone |
 | `wallet-phone-withdraw-counting` | Phone wallet, Withdraw flow sheet: Undo enabled | phone |
+| `wallet-phone-withdraw-done` | Phone wallet, Withdraw flow sheet: Sent | phone |
 
 ### CreatorStepCard
 

@@ -114,6 +114,7 @@ export function useBoostPayment(coinKey: string | null) {
     /** The payment that never got an answer. */
     lost: lost ? sent : null,
     paidUntil: settle.data?.state === "paid" ? settle.data.ends_at_ms : null,
+    digest: settle.data?.digest ?? null,
     checking: settle.isFetching,
     /** What the server says now; null when it gives no answer. */
     check: async () => ask && queries.fetchQuery({ queryKey, queryFn: ask, staleTime: 0, retry: false }).catch(() => null),
@@ -162,6 +163,7 @@ export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Pur
       // The end once this is paid; while nothing can be bought, the end the coin has.
       until: until === null ? null : promotionTime(closed ? until : until + offer.hours * HOUR_MS, sale.now),
       bought: paidUntil === null ? null : promotionTime(paidUntil, sale.now),
+      digest: payment.digest,
       signedIn: account,
       step: step || (open && payment.checking ? "Confirming" : ""),
       unconfirmed: open !== null,

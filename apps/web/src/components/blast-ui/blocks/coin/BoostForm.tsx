@@ -3,6 +3,7 @@
 import { KitButton } from "../../kit/KitButton.tsx";
 import { FieldGroup } from "../../kit/FormFields.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
+import { TransactionButton } from "../../TransactionLink.tsx";
 import { Disclosure } from "../../Disclosure.tsx";
 import { PurchaseStatus } from "./PurchaseStatus.tsx";
 import styles from "./purchase-form.module.css";
@@ -14,7 +15,7 @@ import styles from "./purchase-form.module.css";
  * terms, and one full-width action that carries the price and says what is
  * happening. The host owns the reads and the payment; this block only shows them.
  */
-export function BoostForm({ coin, price, hours, places, until, bought, signedIn, step, unconfirmed, closed, error, onPay, onDone }: Readonly<{
+export function BoostForm({ coin, price, hours, places, until, bought, digest, signedIn, step, unconfirmed, closed, error, onPay, onDone }: Readonly<{
   coin: Readonly<{ key: string; symbol: string; iconUrl: string | null; coinType?: string }>;
   /** "25 SUI". */
   price: string;
@@ -25,6 +26,8 @@ export function BoostForm({ coin, price, hours, places, until, bought, signedIn,
   until: string | null;
   /** Set once the chain confirms: when the paid time ends. */
   bought: string | null;
+  /** The payment's transaction, once it is paid. */
+  digest: string | null;
   signedIn: boolean;
   /** What the payment is waiting for: "Approve in your wallet", "Confirming". Empty while nothing runs. */
   step: string;
@@ -49,9 +52,12 @@ export function BoostForm({ coin, price, hours, places, until, bought, signedIn,
     </FieldGroup>
     <PurchaseStatus status={statusOf({ bought, closed, error })} />
     <p className={styles.money}>{moneyLine({ price, hours, renewing: until !== null, bought: bought !== null })}</p>
-    <KitButton variant="primary" size="xl" block onClick={bought ? onDone : onPay} disabled={!ready} aria-busy={busy || undefined}>
-      {actionLabel({ bought: bought !== null, step, unconfirmed, signedIn, price })}
-    </KitButton>
+    <div className={styles.actions}>
+      <TransactionButton digest={bought ? digest : null} />
+      <KitButton variant="primary" size="xl" block onClick={bought ? onDone : onPay} disabled={!ready} aria-busy={busy || undefined}>
+        {actionLabel({ bought: bought !== null, step, unconfirmed, signedIn, price })}
+      </KitButton>
+    </div>
     <div className={styles.rules}>
       <Disclosure title="Rules" size="md">
         <p>First place is always earned, never sold. Trending hides any coin under a $1,000 market cap, boosted or not, and the time keeps running. Blast can take down any boost.</p>

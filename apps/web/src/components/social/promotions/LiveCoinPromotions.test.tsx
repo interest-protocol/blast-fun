@@ -176,10 +176,12 @@ test("an old payment is asked about once more before anyone pays again", async (
   const open = await button("Boost 25 SUI");
   await act(() => open.click());
   await waitFor(() => form()?.textContent!.includes("we’ll refund it") || null, "what became of the last payment");
-  settle = paid;
+  const digest = "9".repeat(44);
+  settle = () => Response.json({ ...order, digest, state: "paid", started_at_ms: Date.now(), ends_at_ms: Date.now() + 24 * HOUR });
   const pay = await button("Pay 25 SUI");
   await act(() => pay.click());
   await waitFor(() => form()!.textContent!.includes("Paid.") || null, "the paid boost");
+  assert.equal([...form()!.querySelectorAll("a")].find((link) => link.textContent === "View transaction")?.href, `https://suiscan.xyz/mainnet/tx/${digest}`);
   assert.deepEqual(calls, ["settle", "settle"]);
 });
 

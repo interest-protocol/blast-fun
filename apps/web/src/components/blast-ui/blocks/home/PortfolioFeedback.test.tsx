@@ -9,6 +9,7 @@ const { createRoot } = await import("react-dom/client");
 const { DesktopBalance } = await import("./desktop/DesktopPortfolio.tsx");
 const { PortfolioWallet } = await import("./portfolio/PortfolioWallet.tsx");
 const { WalletWithdraw } = await import("./wallet/WalletWithdraw.tsx");
+const { setDevicePref } = await import("../../device-prefs.ts");
 
 const header = { value: "$44", today: null };
 const tokens = { SUI: "10", USDC: "<1" };
@@ -281,6 +282,24 @@ test("an empty Withdraw list leads to Deposit, and a search with no match leads 
     assert.ok(buttons().includes("Clear search"));
     assert.ok(!buttons().includes("Deposit"), "a search miss offers to clear the search, not to deposit");
   } finally {
+    await dispose();
+  }
+});
+
+test("a sent withdrawal opens its transaction on the trader's explorer, beside Done", async () => {
+  const { root, container, dispose } = mountHome();
+  const digest = "9".repeat(44);
+  const view = { step: "done" as const, sub: "2 SUI to pal.sui", amount: "2 SUI", to: "pal.sui", fee: "sponsored" as const, digest, onDone: noop, announce: "Sent 2 SUI." };
+  try {
+    setDevicePref("explorer", "suivision");
+    await act(async () => root.render(<WalletWithdraw view={view} />));
+    const link = container.querySelector<HTMLAnchorElement>(".ws-go > a");
+    assert.equal(link?.textContent, "View transaction");
+    assert.equal(link?.href, `https://suivision.xyz/txblock/${digest}`);
+    assert.equal(link?.target, "_blank");
+    assert.equal(link?.nextElementSibling?.textContent, "Done");
+  } finally {
+    setDevicePref("explorer", "suiscan");
     await dispose();
   }
 });
