@@ -37,7 +37,7 @@ function kept(drafts: Drafts, now: QuickPercents): QuickPercents {
     return at === (next[had] === percent ? had : next.indexOf(percent)) ? percent : now[at];
   };
   // A place that goes back can meet another, so once for each place.
-  for (const _ of PLACES) next = [settle(0), settle(1), settle(2)];
+  PLACES.forEach(() => { next = [settle(0), settle(1), settle(2)]; });
   return next;
 }
 
