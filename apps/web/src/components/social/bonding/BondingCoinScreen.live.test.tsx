@@ -251,6 +251,11 @@ test("a share card opened right after the viewer's trade waits for the headline'
   assert.notEqual(after, before);
   await page.publish(page.checkpoint + 3, "5");
   assert.equal(page.cap(), after, "the card then stands as it is");
+  await page.trade(page.checkpoint + 5);
+  assert.deepEqual([page.cap(), page.drawn()], ["—", false], "a trade that settles under the open card starts the wait again");
+  await page.publish(page.checkpoint + 5, "7.5");
+  assert.notEqual(page.cap(), "—");
+  assert.notEqual(page.cap(), after);
   await page.close();
 
   await page.trade(page.checkpoint + 9);

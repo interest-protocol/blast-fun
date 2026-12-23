@@ -19,6 +19,8 @@ export type CoinShareModel = Readonly<{
   cap: string | null;
   /** The page's headline still waits for its price, so an opened card holds the market cap's place for it. */
   capPending?: boolean;
+  /** The checkpoint of the viewer's own latest trade: a new one makes an open card take the figures again. */
+  ownTrade?: number | null;
   start: string | null;
   end: string | null;
   /** Bonding progress, 0 to 100. */
