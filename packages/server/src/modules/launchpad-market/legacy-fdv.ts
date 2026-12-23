@@ -306,7 +306,7 @@ export async function readLegacyMarket(): Promise<LegacyDiscoveryMarket> {
 
 export async function readTrackedPoolMarket(coinType?: string): Promise<TrackedPoolMarkets> {
   if (exactPool && coinType === exactPool.coinType) {
-    const key = ["exact-pool-v1", coinType, exactPool.poolKey, exactPool.decimals].join(":");
+    const key = ["exact-pool-v2", coinType, exactPool.poolKey, exactPool.decimals].join(":");
     return (await readPoolMarket(key, [poolDescriptor(exactPool)])).tracked ?? {};
   }
   return (await readPoolMarket()).tracked ?? {};

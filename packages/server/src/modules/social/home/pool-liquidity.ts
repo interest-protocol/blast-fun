@@ -17,6 +17,9 @@ type ReserveRow = Readonly<{
   reserves_as_of_ms: string | null;
   quote_usd: string | null;
   quote_as_of_ms: string | null;
+  /** The coin's newest price, when the reserves may be newer than the row's own price. */
+  coin_usd?: string | null;
+  coin_as_of_ms?: string | null;
 }>;
 
 /** Ours: liquidity is one figure of a row, so a slow read leaves it out and never holds the page. */
@@ -35,8 +38,9 @@ export function liquidityOf(coin: Pick<HomeCoin, "price_usd" | "price_as_of_ms" 
   if (!Number.isSafeInteger(reservesAt) || reservesAt <= 0 || reservesAt > endMs) return undefined;
   const quote = observedHomePrice(row.quote_usd, row.quote_as_of_ms, endMs);
   if (coin.price_as_of_ms === null || coin.price_as_of_ms > endMs) return undefined;
+  const newest = observedHomePrice(row.coin_usd ?? null, row.coin_as_of_ms ?? null, endMs);
   const usd = usdOfSides([
-    [row.coin_reserve, coin.price_usd, coin.decimals],
+    [row.coin_reserve, newest?.price ?? coin.price_usd, coin.decimals],
     [row.quote_reserve, quote?.price ?? null, coin.quote.decimals],
   ], "exact");
   return usd === null ? undefined : { chain: "sui", pool_key: coin.pool_key, usd, reserves_as_of_ms: reservesAt };
@@ -46,12 +50,14 @@ export function liquidityOf(coin: Pick<HomeCoin, "price_usd" | "price_as_of_ms" 
 // quote's price; a curve has no pool, so it has no reserves here.
 const RESERVES_SQL = `
 SELECT requested.coin_type, r.coin_reserve::text, r.quote_reserve::text, r.timestamp_ms::text AS reserves_as_of_ms,
-  trim_scale(q.usd_price)::text AS quote_usd, q.as_of_ms::text AS quote_as_of_ms
+  trim_scale(q.usd_price)::text AS quote_usd, q.as_of_ms::text AS quote_as_of_ms,
+  trim_scale(c.usd_price)::text AS coin_usd, c.as_of_ms::text AS coin_as_of_ms
 FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) AS requested(coin_type, pool_id, venue, quote_type)
 LEFT JOIN chain_read_v1.pool_reserves r ON r.coin_type = requested.coin_type AND r.pool_id = requested.pool_id
   AND r.venue = requested.venue AND r.quote_type = requested.quote_type
   AND r.checkpoint <= $5::bigint AND r.timestamp_ms <= $6::bigint
-LEFT JOIN ${displayPriceOf("requested.quote_type")} q ON TRUE`;
+LEFT JOIN ${displayPriceOf("requested.quote_type")} q ON TRUE
+LEFT JOIN ${displayPriceOf("requested.coin_type", "r.pool_id IS NOT NULL")} c ON TRUE`;
 assertChainReadThroughViews(RESERVES_SQL);
 
 /** The tracked pools' own balances, for the pools blast-infra keeps no reserves of: the 10 s pool read every market reader shares. */
