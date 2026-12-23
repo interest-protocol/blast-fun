@@ -2,7 +2,6 @@
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
-import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
@@ -19,7 +18,7 @@ import { SALE_TAGLINE_MAX, type SaleMetadataField, type SocialSaleMetadata, type
 import { saleLinkLabel, saleTaglineLength } from "@blast/core/modules/social/sales/validate.ts";
 import { presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 
-import { DocIcon, ImageIcon, LinkIcon, ShieldIcon, TelegramIcon, UploadIcon, XMark } from "./PresaleIcons";
+import { DocIcon, LinkIcon, ShieldIcon, TelegramIcon, UploadIcon, XMark } from "./PresaleIcons";
 import { EDIT_DETAILS_FIELDS, coverTooLarge, editFieldMessage, editInputValue, editRequestOf, editValuesOf, fetchSaleDetails, saleDetailsRefusal, saveSaleDetails, uploadSaleCover, type EditDetailsValues } from "./sale-details";
 import styles from "./SaleDetails.module.css";
 

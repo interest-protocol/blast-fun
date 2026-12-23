@@ -451,10 +451,6 @@
   :global([data-blast-ui]) .tbl .backer-expanded { display: table-row; background: var(--raised); }
   :global([data-blast-ui]) .tbl .backer-expanded dl { margin: 0; padding: .25rem .5rem; }
 }
-/* Last, and one type selector stronger, so they win over the components they hide, including global controls. */
-@media (min-width: 761px) {
-  :global(html [data-blast-ui]) .phone-only { display: none; }
-}
 
 :global([data-blast-ui]) .presale-panel:where(.sale-card) { padding: .75rem 0 0; gap: 1.5rem; }
 /* Twice `.card`: the shared cards carry the live page's fade surface, which these flat sections drop. */
