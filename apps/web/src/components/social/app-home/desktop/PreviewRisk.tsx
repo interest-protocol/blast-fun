@@ -51,10 +51,12 @@ function usePreviewCurve({ coin, row }: Preview, enabled: boolean) {
     queryFn: () => launch ? readPreviewCurve(launch, coin.address) : null,
     enabled: enabled && !!launch, retry: false, staleTime: 30_000, refetchOnWindowFocus: false,
   }, useAppQueryClient());
+  // Offline, the first read waits for a connection: no answer is coming, so the preview says so.
+  const offline = curve.isPending && curve.isPaused;
   return {
     plan: curve.isError ? undefined : curve.data ?? undefined,
-    pending: !!launch && curve.isPending,
-    failed: bonding && (!launch || curve.isError),
+    pending: !!launch && curve.isPending && !offline,
+    failed: bonding && (!launch || curve.isError || offline),
   };
 }
 
@@ -113,7 +115,7 @@ function PreviewLevel(props: Preview) {
   const waiting = !settled || pending || detailPending || linked === "loading";
   const largest = stats.largest?.none ? undefined : stats.largest?.text;
   const snapshot = { holders, largest, share: stats.top10 ?? props.coin.stats?.top10 };
-  if (waiting && level !== "extreme") return <HolderRisk level="Checking…" {...snapshot} />;
+  if (waiting && level !== "extreme") return <HolderRisk level={null} {...snapshot} />;
   const warning = level && plan?.warning?.state === level ? plan.warning : undefined;
   return <HolderRisk level={level ? RISK_WORD[level] : "Unrated"} {...snapshot}
     warning={warning} atGraduation={warning !== plan?.start} />;

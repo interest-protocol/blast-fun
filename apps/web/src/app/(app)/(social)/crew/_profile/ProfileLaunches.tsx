@@ -3,7 +3,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import type { z } from "zod";
+import type { z } from "@blast/core/lib/zod.ts";
 import type { walletLaunchesSchema } from "@blast/core/web/contracts/wallet-research.ts";
 import { NO_VALUE, shortDollars, signPct } from "@blast/core/web/format.ts";
 import { readAgain } from "#web/components/blast-ui/reads-on.ts";

@@ -13,7 +13,7 @@ export function ShellPortfolioProvider({ value, children }: Readonly<{ value: Sh
   return <ShellPortfolioContext value={value}><Sales value={actions}>{children}{runner}</Sales></ShellPortfolioContext>;
 }
 
-/** The viewer's portfolio as the shell read it. */
+/** The shell's `refresh` for the viewer's portfolios. */
 export function useShellPortfolioContext(): ShellPortfolio {
   return useContext(ShellPortfolioContext);
 }

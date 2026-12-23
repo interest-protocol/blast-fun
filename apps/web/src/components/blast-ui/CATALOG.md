@@ -1018,6 +1018,32 @@ The board's coin tile (`k-tile`): a rounded square holding the coin's logo, fill
 | --- | --- | --- |
 | `transaction-delay` | Opt-in transaction delay | both |
 
+### TransactionForm
+
+[kit/TransactionForm.tsx](kit/TransactionForm.tsx) · examples [kit/TransactionForm.example.tsx](kit/TransactionForm.example.tsx) · `/dev/ui#kit/TransactionForm`
+
+The one layout of every form that builds a transaction.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `form-one-input` | One input: Withdraw | both |
+| `form-empty` | Two inputs, nothing typed | both |
+| `form-ready` | Two inputs, ready | both |
+| `form-blocked` | Blocked: under the minimum | both |
+| `form-short` | Blocked: not enough SUI | both |
+| `form-waiting` | Waiting for a price | both |
+| `form-working` | Sent to the wallet | both |
+| `form-error` | The press failed | both |
+| `form-cancelled` | Cancelled in the wallet | both |
+| `form-long` | The longest text | both |
+| `form-play` | Press it: from blocked to a failure and back | both |
+| `form-bridge` | Bridge | both |
+| `form-presale` | Presale | both |
+| `form-boost` | Boost | both |
+| `form-launch` | Launch payment | both |
+| `form-rows` | The rows alone, in a receipt | both |
+| `form-setting` | One setting | both |
+
 ### UnderlineTabs
 
 [kit/UnderlineTabs.tsx](kit/UnderlineTabs.tsx) · examples [kit/UnderlineTabs.example.tsx](kit/UnderlineTabs.example.tsx) · `/dev/ui#kit/UnderlineTabs`
@@ -1040,6 +1066,14 @@ The wallet dialog's (or phone sheet's) Bridge tab with the app's live panel, `Br
 | `bridge-live` | Wallet, Bridge, live panel: signed in, stub Privy | desktop |
 | `bridge-live-signed-out` | Wallet, Bridge, live panel: signed out | desktop |
 | `bridge-live-phone` | Phone wallet, Bridge, live panel: signed in, stub Privy | phone |
+
+### form-motion
+
+[kit/form-motion.tsx](kit/form-motion.tsx) · examples [kit/form-motion.example.tsx](kit/form-motion.example.tsx) · `/dev/ui#kit/form-motion`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `smooth-height` | A line comes and goes | both |
 
 ### icons
 
@@ -1676,7 +1710,7 @@ Find a wallet, filter the payments, share or export: one row above the map and a
 
 [blocks/coin/OrderTicket.tsx](blocks/coin/OrderTicket.tsx) · examples [blocks/coin/OrderTicket.example.tsx](blocks/coin/OrderTicket.example.tsx) · `/dev/ui#blocks/coin/OrderTicket`
 
-Limit and DCA under Buy and Sell, in Market's own shape so switching never moves the eye: what you pay, then what sets the order off at the same size, its settings, what all that will do, the same cost rows, the action.
+Limit and DCA under Buy and Sell: what you pay, then what sets the order off at the same size, its settings, and as rows what all that will do and cost.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1737,6 +1771,7 @@ The price grid and axes, with no line that could read as a trade.
 | `coin-pool-traders` | Indexed volume | both |
 | `coin-pool-swaps` | Listed pool swaps | both |
 | `coin-pool-partial` | Recent volume | both |
+| `coin-pool-pending` | Top traders on their way, in a row's own columns | both |
 
 ### PositionStamp
 
@@ -1921,6 +1956,7 @@ Trade averages and markers in the Traders popover and phone sheet.
 | `coin-traders-hidden` | Hidden amounts | both |
 | `coin-traders-retry` | Recover and show empty ranking | both |
 | `coin-buyers-missing` | New to Blast while it reads (no row once it answers without a figure) | both |
+| `coin-buyers-pending` | New to Blast on its way | both |
 | `coin-buyers` | New to Blast | both |
 
 ### TraderSignals
@@ -2141,6 +2177,7 @@ A desktop Home lane row (`CoinRow`).
 | `desktop-coin-row-verified` | Verified, three links (Ember, board) | desktop |
 | `desktop-coin-row-glyphs` | Helmet, copy and links together (post-quantum) | desktop |
 | `desktop-coin-row-graduating` | Graduating at 99%, gold ring, no age (Snowball, board) | desktop |
+| `desktop-coin-row-risk-checking` | Holder snapshot while the risk is read: a skeleton at a level's size | desktop |
 | `desktop-coin-row-presale` | Presales beside curves: New at 18% and Bonding at 73% (commit only) | desktop |
 | `desktop-coin-row-graduated` | Graduated line row with chart and chevron (RCLUB, board) | desktop |
 | `desktop-coin-row-edges` | Unpriced, long name and ticker, flat, no links | desktop |

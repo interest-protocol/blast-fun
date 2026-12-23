@@ -20,7 +20,6 @@ import { HeaderProfilePreview } from "#web/components/blast-ui/header-profile-pr
 import { useListTraversal } from "#web/components/blast-ui/list-restoration.ts";
 import { ToastProvider } from "#web/components/blast-ui/Toasts.tsx";
 import { shellViewerOf, type ShellViewer } from "#web/components/blast-ui/shell-viewer.ts";
-import { PORTFOLIO_LOADING } from "#web/components/blast-ui/portfolio.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
@@ -61,7 +60,7 @@ import { useNotificationArrivals } from "./notifications/use-notification-arriva
 import { SearchSheet } from "./search/SearchSheet";
 import { useBridge } from "./bridge/bridge-context";
 import { WatchlistProvider } from "./watchlist/Watchlist";
-import { useShellPortfolio } from "./use-shell-portfolio";
+import { useRefreshPortfolio } from "./use-shell-portfolio";
 
 const renderAccountAvatar: RenderAvatar = (props) => <AccountAvatar {...props} />;
 
@@ -194,19 +193,12 @@ function SocialShellContent({
     pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message, refreshAccount,
   });
   const warmSettings = useAccountSettingsSync(accountId, viewer.getAccessToken);
-  const portfolio = useShellPortfolio({
-    enabled: viewer.signedIn && !home && !isLaunchOrProfile(pathname),
-    accountId,
-    getAccessToken: viewer.getAccessToken,
-  });
-  const shared = useMemo(
-    () => ({ state: portfolio.state, portfolio: portfolio.portfolio, refresh: portfolio.refresh }),
-    [portfolio.state, portfolio.portfolio, portfolio.refresh],
-  );
+  const refreshPortfolio = useRefreshPortfolio();
+  const shared = useMemo(() => ({ refresh: refreshPortfolio }), [refreshPortfolio]);
   const unread = useUnreadNotificationsState({ accountId, getAccessToken: viewer.getAccessToken });
   const subscribeNotificationArrivals = useNotificationArrivals(accountId, viewer.getAccessToken, unread.set);
   // UI-14: a deposit landing or a withdrawal going out makes every balance read again ("balances move").
-  const balances = useBalances(portfolio.refresh);
+  const balances = useBalances(refreshPortfolio);
   // The balances go in: this hook runs above the BalancesProvider it would otherwise read.
   const commit = useCommitHost({ presaleDeployed, balances });
   // R3-63: the claim transaction, beside the commit and gated the same way.
@@ -256,7 +248,6 @@ function SocialShellContent({
       bridge={bridge}
       onAccountMenuOpen={warmSettings}
       onRetryAccount={refreshAccount}
-      onRetryPortfolio={portfolio.refresh}
       overlays={
         <>
           <SignInSheet />
@@ -275,7 +266,6 @@ function SocialShellContent({
           {trade.node}
         </>
       }
-      portfolio={status === "loading" ? PORTFOLIO_LOADING : portfolio.state}
       signInHref={signInHref(pathname)}
       notificationsHref={NOTIFICATIONS_PATH}
       unreadCount={unread.count}

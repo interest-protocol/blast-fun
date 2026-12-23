@@ -34,7 +34,7 @@ import type {
   HomeTradersPage,
 } from "@blast/core/modules/social/contracts/home.ts";
 import type { SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
-import { traders, accountScores, boardInterval, type BoardQuery } from "./feed";
+import { FIRST_BOARD, traders, accountScores, boardInterval, type BoardQuery } from "./feed";
 import { accountPage } from "./trade-cache";
 import {
   SCORE_LABEL,
@@ -780,13 +780,16 @@ function boardView(draft: string, query: BoardQuery, loaded?: Loaded, failedQuer
 export function Leaderboard({
   load = traders,
   loadAccount = accountScores,
+  last,
 }: {
   load?: typeof traders;
   loadAccount?: LoadAccount;
+  /** The first page as last read. It stays on screen, with its own time, while the page is read again. */
+  last?: HomeTradersPage;
 }) {
   const [draft, edit] = useState("");
-  const [query, setQuery] = useState<BoardQuery>({ search: "", page: 1 });
-  const [loaded, set] = useState<Loaded>();
+  const [query, setQuery] = useState<BoardQuery>(FIRST_BOARD);
+  const [loaded, set] = useState<Loaded | undefined>(last && { data: last, query: FIRST_BOARD });
   const [pass, announce] = useState("");
   const prior = useRef<string | undefined>(undefined);
   // A failure belongs to the query that failed: asking another page or search

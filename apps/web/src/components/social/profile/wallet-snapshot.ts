@@ -1,6 +1,6 @@
 import { ACTIVITY_CURSOR_PATTERN } from "@blast/core/web/contracts/activity.ts";
 import type { WalletInterval } from "@blast/core/web/contracts/wallet-research.ts";
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 import { walletTradesSchema } from "@blast/core/web/contracts/wallet-trades.ts";
 import { WINDOW_EVENTS, routedHistorySchema } from "@blast/core/web/contracts/routed-trades.ts";
 import { intervalFor } from "./wallet-interval.ts";

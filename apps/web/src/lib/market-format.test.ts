@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { numberDecimal, readablePrice, readableUsd, readableUsdPrice, readableUsdWhole, subscriptZeros, tickerAmount } from "./market-format";
+import { balanceFigure, numberDecimal, readablePrice, readableUsd, readableUsdPrice, readableUsdWhole, subscriptZeros, tickerAmount } from "./market-format";
 
 test("dollar totals keep cents under a dollar and read in cents under one (<$0.01 under half a cent), never a price's subscript or $0", () => {
   assert.equal(readableUsd("0.36"), "$0.36");
@@ -72,6 +72,14 @@ test("a headline market cap reads in whole dollars from $10 to $1K and never rou
   assert.equal(readableUsdWhole("4.64"), "$4.64", "under $10 the cents still tell coins apart");
   assert.equal(readableUsdWhole("1300"), "$1.3K");
   assert.equal(readableUsdWhole("0.004"), "<$0.01");
+});
+
+test("a balance never reads as more than the wallet holds", () => {
+  const shown = ["1614.287", "24894.99", "1239999.9", "0.29876", "0"].map((held) => {
+    const [whole, rest = ""] = held.split(".");
+    return balanceFigure(BigInt(whole! + rest.padEnd(9, "0")), 9);
+  });
+  assert.deepEqual(shown, ["1,614.28", "24,894", "1.23M", "0.298", "0"]);
 });
 
 test("a large phone ticker leaves room for the symbol without abbreviating trade descriptions or tiny amounts", () => {
