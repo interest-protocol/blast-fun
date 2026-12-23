@@ -230,6 +230,8 @@ test("a coin page says $0 for a curve nobody traded today, and stays blank when 
   // The stream saw a trade after the read, or already has the day's figure.
   assert.equal(dayVolume(quiet, live({ tradedSinceMs: NOW })), null);
   assert.equal(dayVolume(quiet, live({ volumeUsd: "42" }))?.text, "$42");
+  // Trades under a cent are volume but no events.
+  assert.equal(dayVolume({ ...quiet, activity: activity({ ...none, bought: [amount({ atoms: "4000", usd: "0.00" })] }) }, null)?.text, "<$1");
   // Trades without dollars, a coin on a DEX with no covered sum, a curve that migrated, a shorter window.
   assert.equal(dayVolume({ ...quiet, activity: activity({ ...none, bought: [sui("1000000000")], events: 1 }) }, null), null);
   assert.equal(dayVolume({ ...quiet, venue: "cetus" }, null), null);

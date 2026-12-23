@@ -432,7 +432,9 @@ export function dayVolume(
  */
 function isQuietCurve({ venue, curve, dex_volume, activity }: DayMarket, tradedSinceMs: number): boolean {
   return venue === "blast_curve" && curve?.lifecycle !== "migrated" && !dex_volume
-    && activity.scope === "pool" && activity.window === "24h" && activity.events === 0 && tradedSinceMs < activity.from_ms;
+    && activity.scope === "pool" && activity.window === "24h" && tradedSinceMs < activity.from_ms
+    // Trades under a cent are volume but no `events`.
+    && activity.events === 0 && activity.bought.length + activity.sold.length === 0;
 }
 
 /** A portfolio's value for a tight row: `$1.2K`, `<$0.01` for a `0.00` with `atoms` behind it; null when it is not shown. */
