@@ -640,7 +640,7 @@ for (const frame of ["phone", "desktop"] as const) {
       hold.resolve();
       balance.resolve();
     }
-    await card.getByText("Add name, ticker and logo").waitFor();
+    await action.filter({ hasText: "Add name, ticker and logo" }).waitFor();
     await page.evaluate(() => document.fonts.ready);
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });

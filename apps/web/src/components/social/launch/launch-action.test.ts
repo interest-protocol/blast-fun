@@ -90,7 +90,7 @@ test("the wait is read out by its cause", () => {
 test("a refusal or a failure's code stays in words above the button, unless it names a hidden balance", () => {
   const detail = (payment: Partial<LaunchPayment>, hidden = false) => paymentDetail({ ...covered, ...payment } as LaunchPayment, hidden);
   assert.equal(detail({ refusal: "No single coin covers $50.00." }), "No single coin covers $50.00.");
-  assert.equal(detail({ refusal: "No single coin covers $50.00. Most: $7.12 in SUI. Code: insufficient_balance." }, true), "No swap covers this launch. Code: insufficient_balance.");
+  assert.equal(detail({ refusal: "No single coin covers $50.00. Most: $7.12 in SUI.", refusalWhy: "No swap covers this launch." }, true), "No swap covers this launch.");
   assert.match(detail({ failed: { status: "unavailable", code: "request_failed", requestId: "launch-12", retry: () => {} } })!, /Code: request_failed\. Reference: launch-12\./);
   assert.equal(detail({}), null);
 });

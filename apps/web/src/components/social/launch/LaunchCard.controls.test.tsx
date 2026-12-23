@@ -168,13 +168,17 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   let launches = 0;
   launchPublishAction.set(() => { launches++; });
   t.after(() => launchPublishAction.set(null));
-  /** Enter in every field, and the submit a browser makes of it. */
+  /** Enter in every field, and what a browser makes of it: it presses the form's submit button, or submits a form without one. */
   const enter = () => {
-    const fields = [...container.querySelectorAll<HTMLInputElement>("form input[data-f]")];
+    const form = container.querySelector("form")!;
+    const submit = [...form.elements].find((element): element is HTMLButtonElement => element instanceof window.HTMLButtonElement && element.type === "submit");
+    const fields = [...form.querySelectorAll<HTMLInputElement>("input[data-f]")];
     assert.ok(fields.length >= 3);
     for (const field of fields) {
       const key = new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
-      if (field.dispatchEvent(key)) container.querySelector("form")!.requestSubmit();
+      if (!field.dispatchEvent(key)) continue;
+      if (submit) submit.click();
+      else form.requestSubmit();
     }
   };
   const draft = { ...base.draft, name: "Pip", symbol: "PIP", virtual_quote: 268, graduation_target: 759 };

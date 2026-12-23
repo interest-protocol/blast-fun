@@ -83,6 +83,8 @@ export type LaunchPayRefusal = Readonly<{
   action: "fund" | "retry" | "review";
   /** `fund`: what to add, "Add 0.57 SUI". A swap may cover the rest, so it can be less than the wallet's whole shortfall. */
   add?: string;
+  /** The reason alone, for a screen with hidden balances. Missing when it says what the wallet holds. */
+  why?: string;
 }>;
 
 export type LaunchPayResult = Readonly<{ plan: LaunchPayPlan }> | LaunchPayRefusal;
@@ -190,9 +192,9 @@ function needUsd(coins: readonly WalletCoinView[], coin: PayCoin, atoms: bigint,
 
 const addText = (atoms: bigint, coin: PayCoin) => addFundsText(atoms, coin.decimals, coin.symbol);
 
-/** Adding the coin itself is the way out; `why` says what was tried first. */
-function fundRefusal(add: string, why = ""): LaunchPayRefusal {
-  return { refusal: `${why} ${add} to continue.`.trim(), action: "fund", add };
+/** Adding the coin itself is the way out; `why` says what was tried first, and `namesBalance` that it gives a balance away. */
+function fundRefusal(add: string, why = "", namesBalance = false): LaunchPayRefusal {
+  return { refusal: `${why} ${add} to continue.`.trim(), action: "fund", add, ...(why && !namesBalance && { why }) };
 }
 
 const REVIEW_AGAIN = "Review again to continue. Nothing was sent.";
@@ -259,27 +261,32 @@ async function routeLeg(input: LaunchPayInput, leg: Leg, now: () => number): Pro
     candidates = routeCandidates(leg.coins, need, LAUNCH_ROUTE_BUFFER_BPS, leg.spentSui);
   }
   if (candidates.length === 0) {
-    const words = need.usd === null
-      ? `Couldn’t price ${amountOf(leg.need, leg.lands)} in your other coins. Nothing was sent.`
-      : nothingCoversText(need, mostRoutable(leg.coins, need.coinType, LAUNCH_ROUTE_BUFFER_BPS, leg.spentSui));
-    return fundRefusal(leg.add, words);
+    if (need.usd === null) return fundRefusal(leg.add, `Couldn’t price ${amountOf(leg.need, leg.lands)} in your other coins. Nothing was sent.`);
+    const most = mostRoutable(leg.coins, need.coinType, LAUNCH_ROUTE_BUFFER_BPS, leg.spentSui);
+    return fundRefusal(leg.add, nothingCoversText(need, most), true);
   }
   let transient = false;
+  let namesBalance = false;
   const attempt = async ({ coin }: RouteCandidate, { quotesLeft }: RouteAllowance): Promise<RouteAttempt<RoutedLeg>> => {
     // Only this coin's own failed read makes the refusal a retry; every other exit is final.
     transient = false;
+    namesBalance = false;
     const spendable = spendableAtoms(coin, leg.spentSui);
+    const overspent = (needed: bigint | null): string => {
+      namesBalance = true;
+      return canSpendText(coin, spendable, needed, leg.leg);
+    };
     const target = exactOutAsk(leg.need, LAUNCH_ROUTE_SLIPPAGE_BPS);
     let asked = await askQuote(input, coin, leg.lands, { amount_out: target.toString() }, now);
     let quotes = 1;
     // A near miss retries the same coin once, exact-in, when the payment still has a quote.
     if ("quote" in asked && BigInt(asked.quote.min_out!) < leg.need && quotesLeft >= 2) {
       const amountIn = exactInRetry(BigInt(asked.quote.amount_in!), target, BigInt(asked.quote.amount_out!));
-      if (amountIn > spendable) return { next: canSpendText(coin, spendable, amountIn, leg.leg), quotes };
+      if (amountIn > spendable) return { next: overspent(amountIn), quotes };
       asked = await askQuote(input, coin, leg.lands, { amount_in: amountIn.toString() }, now);
       quotes = 2;
     }
-    if ("short" in asked) return { next: canSpendText(coin, spendable, asked.short, leg.leg), quotes };
+    if ("short" in asked) return { next: overspent(asked.short), quotes };
     if ("failed" in asked) {
       transient = asked.failed === "transient";
       return { next: routeFailedText(coin, leg.leg), quotes };
@@ -290,7 +297,7 @@ async function routeLeg(input: LaunchPayInput, leg: Leg, now: () => number): Pro
     if (minOut < leg.need) {
       return { next: `Paying with ${coin.symbol} lands at least ${amountOf(minOut, leg.lands)}; the ${legLabel(leg.leg)} needs ${amountOf(leg.need, leg.lands)}. Nothing was sent.`, quotes };
     }
-    if (amountIn > spendable) return { next: canSpendText(coin, spendable, amountIn, leg.leg), quotes };
+    if (amountIn > spendable) return { next: overspent(amountIn), quotes };
     const impact = routeImpactRefusal(quote.price_impact_bps, QUICK_COMMIT_MAX_IMPACT_BPS, coin.symbol);
     if (impact !== null) return { next: impact, quotes };
     return {
@@ -305,7 +312,7 @@ async function routeLeg(input: LaunchPayInput, leg: Leg, now: () => number): Pro
   if ("ok" in result) return { ok: result.ok };
   const refusal = result.refusal ?? `Couldn’t get a swap for the ${legLabel(leg.leg)}. Nothing was sent.`;
   if (leg.pinned) return { refusal: `${refusal.replace(/ Nothing was sent\.$/, "")} ${REVIEW_AGAIN}`, action: "review" };
-  return transient ? { refusal, action: "retry" } : fundRefusal(leg.add, refusal);
+  return transient ? { refusal, action: "retry" } : fundRefusal(leg.add, refusal, namesBalance);
 }
 
 /** A payment the reviewed plan paid directly that the wallet no longer covers. */

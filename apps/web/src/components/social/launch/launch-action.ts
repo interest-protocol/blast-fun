@@ -3,7 +3,7 @@ import { launchBlockedReason } from "./launch-review-model";
 import type { LaunchPayment } from "./launch-payment";
 import type { LaunchIssue } from "@blast/core/modules/social/launch/model.ts";
 import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
-import { diagnosticMessage, splitDiagnostic } from "#web/lib/errors.ts";
+import { diagnosticMessage } from "#web/lib/errors.ts";
 import { BALANCE_FAILED } from "../trade/trade-ticket.ts";
 
 type Paths = Readonly<{
@@ -67,9 +67,7 @@ export function launchWait(state: LaunchState, payment: LaunchPayment, issues: r
 }
 
 /** What the button's short reason leaves out: why no swap covers the payment, or the code of a balance that did not load. */
-export function paymentDetail({ failed, refusal, routeRetry }: LaunchPayment, amountsHidden: boolean): string | null {
-  // A refusal's words name what the wallet holds; its code does not.
-  if (refusal && amountsHidden && !routeRetry) return `No swap covers this launch. ${splitDiagnostic(refusal).detail ?? ""}`.trim();
-  if (refusal) return refusal;
+export function paymentDetail({ failed, refusal, refusalWhy }: LaunchPayment, amountsHidden: boolean): string | null {
+  if (refusal) return amountsHidden ? refusalWhy : refusal;
   return failed?.retry ? diagnosticMessage("", { code: failed.code, requestId: failed.requestId }) : null;
 }
