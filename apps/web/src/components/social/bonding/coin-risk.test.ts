@@ -176,22 +176,20 @@ describe("riskCardText", () => {
   });
 });
 
-describe("dockVerdictState: the dock's verdict column moves Buy and Sell at most once", () => {
+describe("dockVerdictState: the dock's verdict column always says where the rating stands", () => {
   it("holds the room while the figures or the linked read are on their way, whichever finishes first", () => {
     for (const linked of [undefined, "loading", "ok", "failed"] as const) assert.equal(dockVerdictState(null, "loading", linked), "pending", `figures loading, linked ${linked}`);
-    for (const figures of ["ready", "missing"] as const) {
-      assert.equal(dockVerdictState(null, figures, undefined), "pending");
-      assert.equal(dockVerdictState(null, figures, "loading"), "pending");
-    }
+    for (const figures of ["unread", "settled"] as const) for (const linked of [undefined, "loading"] as const) assert.equal(dockVerdictState(null, figures, linked), "pending");
   });
-  it("collapses only when both have settled with nothing to say", () => {
-    for (const figures of ["ready", "missing"] as const) for (const linked of ["ok", "watch", "risk", "failed", "none"] as const) {
-      assert.equal(dockVerdictState(null, figures, linked), null, `${figures} / ${linked}`);
+  it("never goes blank once both have answered without a level", () => {
+    for (const linked of ["ok", "watch", "risk", "failed", "none"] as const) {
+      assert.equal(dockVerdictState(null, "unread", linked), "checking", linked);
+      assert.equal(dockVerdictState(null, "settled", linked), "unrated", linked);
     }
   });
   it("shows a level as soon as there is one", () => {
-    assert.equal(dockVerdictState("risk", "ready", "loading"), "risk");
-    assert.equal(dockVerdictState("risk", "ready", "failed"), "risk");
+    assert.equal(dockVerdictState("risk", "settled", "loading"), "risk");
+    assert.equal(dockVerdictState("risk", "unread", "failed"), "risk");
   });
 });
 

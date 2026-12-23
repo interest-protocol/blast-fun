@@ -12,8 +12,14 @@ import { LinkedWalletsOverlay } from "./LinkedWallets.tsx";
 import { bundleFact, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
 import styles from "./bonding-coin.module.css";
 
-/** The level and the judged checks behind it, every figure already written for display. */
-export type CheckVerdictView = Readonly<{ state: RiskState; checks: readonly CoinRiskFact[] }>;
+/** The level, or why there is none yet, and the judged checks behind it, every figure already written for display. */
+export type CheckVerdictView = Readonly<{ state: RiskState | "checking" | "unrated"; checks: readonly CoinRiskFact[] }>;
+
+/** The chip's words without a level, as Home's preview has them, and the reason its popover gives. */
+const NO_LEVEL = {
+  checking: { word: "Checking…", why: "Still reading who holds this coin." },
+  unrated: { word: "Unrated", why: "Not enough data to rate this coin yet." },
+} as const;
 
 /** The linked-wallets read: the Bundle row's answer and the map it opens. */
 export type CheckVerdictLinked = Readonly<{ read: LinksRead; units: LinkedUnits; open: boolean; onOpenChange: (open: boolean) => void }>;
@@ -26,28 +32,27 @@ const factSaid = (fact: CoinRiskFact) => `${fact.label} ${fact.value.replace(" �
 /**
  * The risk level beside Buy: "Risk" over Low, Medium or High, in the Checks card's own badge
  * (`.verdict`). A tap lists each check with its figure in that check's colour; Bundle
- * opens the map. While the reads are under way its room stays empty and unboxed; with nothing to say
- * there is no chip at all. An empty box beside Buy read as a button that did nothing.
+ * opens the map. While the first reads are under way a skeleton holds its room. With no level it says so
+ * ("Checking…", "Unrated") and a tap gives the reason with the checks it has: an empty box beside Buy
+ * read as a button that did nothing.
  */
 export function CheckVerdict({ verdict, linked }: Readonly<{
-  verdict: CheckVerdictView | "pending" | null;
+  verdict: CheckVerdictView | "pending";
   linked?: CheckVerdictLinked;
 }>) {
   const [open, setOpen] = useState(false);
   const chip = useRef<HTMLButtonElement>(null);
-  // An empty result must leave Buy and Sell under the same fingers as the pending read.
-  if (!verdict) return <span aria-hidden="true" className={styles.dockVerdict} />;
   // The read is under way: hold the chip's room, empty and unboxed, so nothing reads as a button.
   if (verdict === "pending") return (
     <span className={styles.dockVerdict} data-check-verdict="pending" aria-hidden="true">
       <SkeletonBox className={styles.dockSkeleton} />
     </span>
   );
-  const word = RISK_WORD[verdict.state];
+  const { word, why } = verdict.state === "checking" || verdict.state === "unrated" ? NO_LEVEL[verdict.state] : { word: RISK_WORD[verdict.state], why: undefined };
   const bundle = linked ? bundleFact(linked.read) : null;
   // Lead with the checks that set the rating.
   const facts = [...verdict.checks, ...(bundle ? [bundle] : [])].sort(worstFirst);
-  const said = [`Risk ${word.toLowerCase()}`, ...facts.map(factSaid)].join(". ") + ".";
+  const said = [`Risk ${word.toLowerCase().replace("…", "")}`, ...(why ? [why.slice(0, -1)] : []), ...facts.map(factSaid)].join(". ") + ".";
   // The map outlives the popover it is opened from, so it sits beside it.
   const openMap = () => { setOpen(false); linked?.onOpenChange(true); };
   return <>
@@ -57,6 +62,7 @@ export function CheckVerdict({ verdict, linked }: Readonly<{
       </KitPopoverTrigger>
       <KitPopoverNote side="top" align="start" label={said}>
         <div className={styles.riskHead} data-state={verdict.state}><span>Risk</span><span>{word}</span></div>
+        {why && <p className={styles.riskWhy}>{why}</p>}
         <dl className={styles.riskRows}>
           {facts.map((fact) => <div key={fact.label} data-state={fact.state ?? "none"} data-decrease={fact.decrease || undefined}>
             <dt title={fact.note}>{fact.label}</dt>

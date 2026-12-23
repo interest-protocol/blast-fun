@@ -43,7 +43,7 @@ export function CoinRiskWarning({ of }: Readonly<{ of: keyof typeof CASES }>) {
   return <div data-bonding-coin="" data-coin-page="" className={layout.page}>
     <div className={styles.activity}>
       <ChecksPanel stats={stats} linked={{ read, rowRef: null, units: LINKED_UNITS }} />
-      <CheckVerdict verdict={level && { state: level, checks: verdictFacts(checks) }} linked={{ read, units: LINKED_UNITS, open: false, onOpenChange: () => {} }} />
+      <CheckVerdict verdict={{ state: level ?? "unrated", checks: verdictFacts(checks) }} linked={{ read, units: LINKED_UNITS, open: false, onOpenChange: () => {} }} />
       {card && <CoinRiskCard model={card} />}
     </div>
   </div>;

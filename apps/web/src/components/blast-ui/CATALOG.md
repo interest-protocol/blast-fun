@@ -1184,7 +1184,9 @@ The risk level beside Buy: "Risk" over Low, Medium or High, in the Checks card's
 | `check-verdict-mixed` | Risk beside Buy: medium (a graduated sale, no dev wallet), a small bundle | both |
 | `check-verdict-risky` | Risk beside Buy: high, dev sold, bundle found | both |
 | `check-verdict-unavailable` | Risk beside Buy: high, the linked-wallets read failed, so no Bundle row | both |
-| `check-verdict-waiting` | Checks still reading: the chip's room is held empty | both |
+| `check-verdict-checking` | Risk beside Buy: Top 10 and Dev are read again | both |
+| `check-verdict-unrated` | Risk beside Buy: not enough data for a level | both |
+| `check-verdict-waiting` | Checks still reading: a skeleton holds the chip's room | both |
 
 ### CoinAge
 

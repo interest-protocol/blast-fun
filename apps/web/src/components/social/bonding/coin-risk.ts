@@ -322,15 +322,16 @@ export function coinRiskModel(input: Readonly<{
 }
 
 /**
- * What the dock's verdict column shows. While the coin's figures or the linked-wallets read are on
- * their way it is "pending" (a skeleton holding the room); it collapses to null only when both have
- * settled with nothing to say, so Buy and Sell move at most once, and on most coins never.
+ * What the dock's verdict column shows. Until the coin's figures and the linked-wallets read have answered it is
+ * "pending" (a skeleton). Then it always says something, as Home's preview does (`PreviewRisk`): the level, "checking"
+ * while Top 10 or Dev is read again, or "unrated" when the checks settle without a level.
  */
 export function dockVerdictState(
   level: RiskState | null,
-  figures: "loading" | "missing" | "ready",
+  figures: "loading" | "unread" | "settled",
   linked: LinkedVerdictInput,
-): RiskState | "pending" | null {
+): RiskState | "pending" | "checking" | "unrated" {
   if (level) return level;
-  return figures === "loading" || linked === undefined || linked === "loading" ? "pending" : null;
+  if (figures === "loading" || linked === undefined || linked === "loading") return "pending";
+  return figures === "unread" ? "checking" : "unrated";
 }
