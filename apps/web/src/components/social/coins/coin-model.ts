@@ -355,6 +355,11 @@ export function withdrawCheck(input: Readonly<{
   return { ready: prompt === null, label: prompt ?? `Withdraw ${coinAmt(coin, v)}`, message, bad, recipientValid: ok, value, atoms };
 }
 
+/** Why the wallet on screen cannot make a withdrawal another of the account's wallets can. */
+export function withdrawSwitchReason(coin: Pick<WalletCoinView, "atoms" | "symbol">, atoms: bigint | null): string {
+  return atoms !== null && atoms > coin.atoms ? `Not enough ${coin.symbol}` : "That’s this wallet";
+}
+
 function withdrawPrompt(atoms: bigint | null, tooMuch: boolean, address: string, valid: boolean, needsFee: boolean, minimum: bigint): string | null {
   if (!atoms) return "Enter an amount";
   if (tooMuch) return "More than you have";

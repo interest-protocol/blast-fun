@@ -79,10 +79,10 @@ export function useOtherWalletFunds(activeAddress: string | null | undefined, co
   };
 }
 
-/** The main button when another of the account's wallets covers the amount; `fallback` when none does. */
-export function WalletFundingSwitch({ symbol, funding, qualifies, surface, draft, fallback }: Readonly<{
-  /** The coin the active wallet is short of. */
-  symbol: string;
+/** The main button when another of the account's wallets can do it; `fallback` when none can. */
+export function WalletFundingSwitch({ reason, funding, qualifies, surface, draft, fallback }: Readonly<{
+  /** Why the active wallet cannot: "Not enough USDC". */
+  reason: string;
   funding: ReturnType<typeof useOtherWalletFunds>;
   qualifies: (available: Funds) => boolean;
   surface?: string;
@@ -128,7 +128,7 @@ export function WalletFundingSwitch({ symbol, funding, qualifies, surface, draft
   return (
     <>
       {offer || open
-        ? <MainAction verb="Switch account" waiting={!offer} onPress={openSheet} block={offer ? { reason: `Not enough ${symbol}. Switch account`, fix: openSheet } : null} />
+        ? <MainAction aria-haspopup="dialog" aria-expanded={open} verb="Switch account" waiting={!offer} onPress={openSheet} block={offer ? { reason: `${reason}. Switch account`, fix: openSheet } : null} />
         : fallback}
       <Sheet describedBy={`${id}-lead`} hasCta initialFocus={() => cancelButton.current} labelledBy={id} onRequestClose={cancel} open={open}>
         <SheetHeading id={id} leadId={`${id}-lead`} title={`Switch to ${funding.name}?`}

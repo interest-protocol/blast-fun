@@ -600,17 +600,51 @@ test("a press on a reason goes where it is solved, comes back to that control, a
   assert.deepEqual([trade.mock.callCount(), signIn.mock.callCount()], [0, 0]);
 });
 
+test("a balance that did not load stands on the button, and the press reads only it again", async t => {
+  const { container, root, client } = keyboardPage(t);
+  const address = "0x" + "c".repeat(64);
+  const inCoin = FIXTURE_COINS[1]!;
+  let up = false;
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const coin = new URL(String(input), "https://blast.test").searchParams.get("balance_coin")!;
+    asked.push(coin);
+    if (!up && coin === inCoin.coinType) return Response.json({}, { status: 500 });
+    return Response.json({ address, coin_type: coin, atoms: "42000000000", as_of_ms: Date.now() });
+  });
+  const trade = t.mock.fn(async () => ({ status: "traded" as const }));
+  const requestQuote = t.mock.fn(async () => ({ status: "error" as const }));
+  await act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn callsign={null} getAccessToken={async () => "fixture"}>
+      <SwapForm active persistent inCoin={inCoin} outCoin={FIXTURE_COINS[2]!} field={typedAmount("", inCoin.decimals)}
+        onField={() => {}} detail={false} onDetail={() => {}} onFlip={() => {}} onPick={() => {}}
+        trading={{ signedIn: true, walletAddress: address, onSignIn() {}, listCoins: async () => [], requestQuote, trade }}
+        walletFee="sponsored" hidden={false} />
+    </SocialViewerProvider>,
+  )));
+  const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
+  await waitFor(() => button.textContent === "Balance didn’t load. Try again", "the failed read on the button");
+  up = true;
+  asked.length = 0;
+  await act(async () => button.click());
+  await waitFor(() => button.textContent === "Enter an amount", "the balance read again");
+  assert.deepEqual([...new Set(asked)], [inCoin.coinType], "only the failed balance is asked for");
+  assert.deepEqual([trade.mock.callCount(), requestQuote.mock.callCount()], [0, 0]);
+});
+
 test("when another of the trader's wallets covers the amount, the button says so and opens the switch", async t => {
   const { container, root, client } = keyboardPage(t);
   const switchAccount = t.mock.fn(async () => true);
   await act(async () => root.render(withQueryClient(client,
-    <WalletFundingSwitch symbol="USDC" surface="test" fallback={null} qualifies={({ atoms }) => atoms >= 5n}
+    <WalletFundingSwitch reason="Not enough USDC" surface="test" fallback={null} qualifies={({ atoms }) => atoms >= 5n}
       funding={{ funds: { address: "0x" + "b".repeat(64), atoms: 5n }, name: "savings.sui", switchAccount }}
       draft={{ screen: { kind: "trade", key: "usdc", out: "sui" }, coins: [], amount: "5" }} />,
   )));
   const button = container.querySelector("button")!;
   assert.equal(button.textContent, "Not enough USDC. Switch account");
+  assert.deepEqual([button.getAttribute("aria-haspopup"), button.getAttribute("aria-expanded")], ["dialog", "false"]);
   await act(async () => button.click());
+  assert.equal(button.getAttribute("aria-expanded"), "true");
   assert.match(dom.document.querySelector('[role="dialog"]')!.textContent!, /Switch to savings\.sui\?/);
   assert.equal(switchAccount.mock.callCount(), 0, "opening the switch changes no wallet");
 });

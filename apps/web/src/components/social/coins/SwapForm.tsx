@@ -154,7 +154,7 @@ function sheetWalletSwitch(surface: string | undefined, inCoin: WalletCoinView, 
   focus: string | null, detail: boolean, slippageBps: number | undefined, check: ReturnType<typeof useSheetSwapFunding>) {
   if (!surface) return null;
   return {
-    symbol: inCoin.symbol, funding: check.funding, qualifies: check.qualifies, surface,
+    reason: `Not enough ${inCoin.symbol}`, funding: check.funding, qualifies: check.qualifies, surface,
     draft: atoms === null ? null : {
       screen: { kind: "trade" as const, key: inCoin.key, out: outCoin.key, ...(focus ? { focus } : {}) },
       coins: [inCoin, outCoin],
