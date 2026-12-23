@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { coinCall, onBeat, priceNote, TradeSounds, type HeardTrade } from "./trade-sound.ts";
+import { onBeat, TradeSounds, type HeardTrade } from "./trade-sound.ts";
 
 type Hit = { clip: string; at: number; cutAt: number | null };
 
@@ -16,8 +16,9 @@ function rig(music: number | null = null) {
       return { stop: () => { hit.cutAt ??= clock.now; } };
     },
   }, () => music);
+  let trades = 0;
   const hear = (usd: number | null, change: Partial<HeardTrade> = {}, away = false) =>
-    sounds.hear({ coin: "0x1::fluff::FLUFF", digest: "d", event: "1:1:1", pool: "curve", side: "buy", usd, price: 1, ...change }, away);
+    sounds.hear({ coin: "0x1::fluff::FLUFF", digest: `trade ${trades += 1}`, event: "1:1:1", side: "buy", usd, ...change }, away);
   /** What came out of the speaker: everything not dropped before it started. */
   const heard = () => hits.filter(({ at, cutAt }) => cutAt === null || cutAt > at).map(({ clip }) => clip);
   return { clock, hits, hear, heard, silence: () => sounds.silence(), moved: () => sounds.moved(), played: (digest: string) => sounds.played(digest), giveWay: (digest: string) => sounds.giveWay(digest) };
@@ -29,10 +30,10 @@ test("ten trades that arrive together make one sound: the biggest one's", () => 
     hear(usd, { side: usd === 250 ? "sell" : "buy" });
     clock.now += 0.005;
   }
-  assert.deepEqual(heard(), ["bigsell"]);
+  assert.deepEqual(heard(), ["sell"]);
   clock.now += 1.1;
   hear(5);
-  assert.deepEqual(heard(), ["bigsell", "buy3"], "a second later the next one sounds");
+  assert.deepEqual(heard(), ["sell", "buySmall"], "a second later the next one sounds");
 });
 
 test("only a transaction that was really heard counts as heard", () => {
@@ -59,6 +60,20 @@ test("only a transaction that was really heard counts as heard", () => {
   assert.equal(played("mine"), true, "it sounded already, so the toast is silent");
 });
 
+test("a transaction that trades several times sounds once, as its biggest trade", () => {
+  const { clock, hear, heard } = rig();
+  hear(15, { digest: "one" });
+  clock.now += 0.02;
+  hear(1_200, { digest: "one", side: "sell" });
+  clock.now += 0.25;
+  hear(5_000, { digest: "one" });
+  assert.deepEqual(heard(), ["sellHuge"]);
+  clock.now += 1.1;
+  hear(200, { digest: "one" });
+  hear(15);
+  assert.deepEqual(heard(), ["sellHuge", "buySmall"], "the next transaction sounds");
+});
+
 test("for a second after a hit only a bigger size cuts in, and it cuts the hit short", () => {
   const { clock, hits, hear, heard } = rig();
   hear(5);
@@ -67,7 +82,7 @@ test("for a second after a hit only a bigger size cuts in, and it cuts the hit s
     hear(usd);
     clock.now += 0.1;
   }
-  assert.deepEqual(heard(), ["buy3", "big1"]);
+  assert.deepEqual(heard(), ["buySmall", "buy"]);
   assert.notEqual(hits[0]!.cutAt, null);
 });
 
@@ -75,7 +90,7 @@ test("another coin, another tab or losing the turn drops a sound that is still t
   const coin = rig();
   coin.hear(5_000);
   coin.hear(5, { coin: "0x2::koi::KOI" });
-  assert.deepEqual(coin.heard(), ["buy3"]);
+  assert.deepEqual(coin.heard(), ["buySmall"]);
   const left = rig();
   left.hear(9);
   left.clock.now += 0.04;
@@ -85,7 +100,7 @@ test("another coin, another tab or losing the turn drops a sound that is still t
   left.clock.now += 0.5;
   left.moved();
   left.hear(110, {}, true);
-  assert.deepEqual([left.heard()[0], left.heard().length], ["buy3", 5], "the coin's three notes come first there");
+  assert.deepEqual(left.heard(), ["buySmall", "buy"]);
   const lost = rig();
   lost.hear(400, {}, true);
   lost.silence();
@@ -102,39 +117,37 @@ test("another coin, another tab or losing the turn drops a sound that is still t
   assert.ok(tail.hits.every(({ cutAt }) => cutAt !== null), "the huge one still ringing stops too");
 });
 
-test("size: silent under $1, small, big from $100, huge from $1,000; an unknown size is small", () => {
+test("a sound dropped before anyone heard it, up to the instant it starts, leaves its transaction free to sound", () => {
+  for (const [late, sounds] of [[-0.04, 2], [0, 2], [0.01, 1]] as const) {
+    const { clock, hear, hits, silence } = rig();
+    hear(200, { digest: "one" });
+    clock.now = hits[0]!.at + late;
+    silence();
+    clock.now += 1.2;
+    hear(1_200, { digest: "one" });
+    assert.equal(hits.length, sounds, `dropped ${late} s after its start`);
+  }
+});
+
+test("size: silent under $1, short, the full ka-ching from $100, more coins from $1,000; an unknown size is short", () => {
   const clipOf = (usd: number | null, side: "buy" | "sell" = "buy") => {
     const { hear, heard } = rig();
     hear(usd, { side });
     return heard();
   };
-  assert.deepEqual([clipOf(0.99), clipOf(1), clipOf(null, "sell"), clipOf(100), clipOf(999, "sell"), clipOf(1_000)], [[], ["buy3"], ["sell3"], ["big1"], ["bigsell"], ["whale"]]);
+  assert.deepEqual([clipOf(0.99), clipOf(1), clipOf(null, "sell"), clipOf(100), clipOf(999, "sell"), clipOf(1_000)], [[], ["buySmall"], ["sellSmall"], ["buy"], ["sell"], ["buyHuge"]]);
 });
 
-test("the note climbs with the price, and another pool's or coin's prices do not move it", () => {
-  assert.deepEqual([priceNote([], 5), priceNote([1, 2], 3), priceNote([2, 3], 1), priceNote([0, 7], 4)], [3, 7, 0, 4]);
+test("in another tab a small trade is silent, and from $100 it is the same ka-ching or its reverse", () => {
   const { clock, hear, heard } = rig();
-  for (const [price, pool] of [[1, "a"], [2, "a"], [900, "b"], [1, "a"]] as const) {
-    hear(5, { price, pool });
-    clock.now += 1.1;
-  }
-  hear(5, { price: 50, coin: "0x2::koi::KOI", pool: "a" });
-  assert.deepEqual(heard(), ["buy3", "buy7", "buy3", "buy0", "buy3"]);
-});
-
-test("in another tab a small trade is silent, and a big one comes after the coin's own three notes", () => {
-  const { clock, hits, hear, heard } = rig();
   hear(99, {}, true);
   assert.deepEqual(heard(), []);
   hear(400, { side: "sell" }, true);
-  const { notes } = coinCall("0x1::fluff::FLUFF");
-  assert.deepEqual(heard(), [...notes.map((note) => `buy${note}`), "bigsell"]);
-  assert.ok(hits.every(({ at }, index) => index === 0 || at > hits[index - 1]!.at));
-  assert.deepEqual(coinCall("0x1::fluff::FLUFF"), coinCall("0x1::fluff::FLUFF"));
-  assert.notDeepEqual(coinCall("0x1::fluff::FLUFF"), coinCall("0x2::koi::KOI"));
-  clock.now += 2;
+  clock.now += 1.1;
   hear(200, {}, true);
-  assert.equal(heard().length, 8, "two seconds later the next one gets its whole phrase");
+  clock.now += 1.1;
+  hear(1_000, {}, true);
+  assert.deepEqual(heard(), ["sell", "buy", "buyHuge"]);
 });
 
 test("with music on, a hit lands on the track's half beat and never early", () => {
