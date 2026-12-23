@@ -1001,3 +1001,28 @@ test("a fresh draft starts on a fee its venue offers, and on Cetus only when Cet
     createStore.reset();
   }
 });
+
+test("the review writes an amount as the presale takes it, cents and all", () => {
+  const raise = (patch: Partial<CreateState["draft"]>) => {
+    const groups = reviewGroups({ ...ready({ draft: { ...filledSample(), ...patch } }), allowlistWallets: null });
+    const { summary, rows } = groups.find((group) => group.title === "Raise")!;
+    const liquidity = groups.find((group) => group.title === "Launch")!.rows.find((row) => row.key === "Liquidity")!.value;
+    return { summary, liquidity, ...Object.fromEntries(rows.map((row) => [row.key, row.value])) } as Record<string, string>;
+  };
+  const exact = raise({ target: 250_000.49, min_commitment: 10.5, wallet_cap: 25_000.49 });
+  assert.equal(exact["Target"], "$250,000.49");
+  assert.match(exact["summary"]!, /^Target \$250,000\.49,/);
+  assert.equal(exact["Who can join"], "Anyone, $10.50 to $25,000.49 each");
+  assert.match(exact["liquidity"]!, / \+ \$187,500\.37$/);
+  // A whole amount stays without cents.
+  assert.deepEqual([raise({})["Target"], raise({})["Who can join"]], ["$250,000", "Anyone, $10 to $25,000 each"]);
+  assert.match(raise({ quote_type: CREATE_HASHI_BTC_QUOTE_TYPE, target: 1.2345 })["liquidity"]!, / \+ 0\.9259 /);
+});
+
+test("the review says what still holds once limits lift: only the wallet cap goes", () => {
+  const lifted = (patch: Partial<CreateState["draft"]>) => reviewGroups({ ...ready({ draft: { ...filledSample(), lift: true, lift_hours: 6, launch_when_filled: false, lift_hard_cap: false, ...patch } }), allowlistWallets: null })
+    .find((group) => group.title === "Raise")!.rows.find((row) => row.key === "Lift limits near the end")!.value;
+  assert.equal(lifted({ lift_access: "anyone", lift_min: 5.25, lift_max_wallets: 50_000 }), "Last 6 hours: no wallet cap for anyone, at least $5.25 each, 50,000 wallets at most");
+  assert.equal(lifted({ lift_access: "eligible" }), "Last 6 hours: no wallet cap for the same wallets");
+  assert.equal(lifted({ lift_access: "eligible", lift_hard_cap: true }), "Last 6 hours: no wallet cap for the same wallets, stops at the target");
+});

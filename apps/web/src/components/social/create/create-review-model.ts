@@ -179,18 +179,26 @@ type ReviewInput = Pick<CreateState, "draft" | "fees" | "nowMs" | "selfAddress">
 const named = (row: { label: string }) => row.label.trim() || "Recipient";
 const days = (count: number) => (count === 1 ? "1 day" : `${count} days`);
 
+/** What changes once limits lift. Only the most one wallet may put in goes; the least and the number of wallets still hold. */
+function liftedTerms(draft: CreateDraft): string {
+  const terms = draft.lift_access === "anyone"
+    ? ["no wallet cap for anyone", `at least ${draftMoney(draft, draft.lift_min)} each`, `${draft.lift_max_wallets.toLocaleString("en-US")} wallets at most`]
+    : ["no wallet cap for the same wallets"];
+  if (draft.launch_when_filled || draft.lift_hard_cap) terms.push("stops at the target");
+  return terms.join(", ");
+}
+
 function raiseRows({ draft, nowMs, allowlistWallets }: ReviewInput): readonly ReviewRow[] {
   // The window runs from the scheduled start, else from the publish.
   const closes = utc((draft.start_ms ?? nowMs) + draft.days * DAY);
   const open = draft.eligibility === "open";
-  const stops = draft.launch_when_filled || draft.lift_hard_cap;
   return [
     { key: "Target", value: draftTarget(draft) },
     { key: "Opens", value: `${draft.start_ms === null ? "When you publish" : utc(draft.start_ms)} · ${days(draft.days)}` },
     { key: "Closes", value: draft.launch_when_filled ? `At the target, or by ${closes}` : closes },
     { key: "Who can join", value: open ? `Anyone, ${draftMoney(draft, draft.min_commitment)} to ${draftMoney(draft, draft.wallet_cap)} each` : `${(allowlistWallets ?? 0).toLocaleString("en-US")} wallets on your list` },
     ...(open ? [{ key: "Maximum participating wallets", value: draft.max_wallets.toLocaleString("en-US") }] : []),
-    { key: "Lift limits near the end", value: draft.lift ? `${LIFT_LABELS[draft.lift_hours]}: no limits for ${draft.lift_access === "anyone" ? "anyone" : "the same wallets"}${stops ? ", stops at the target" : ""}` : "Off" },
+    { key: "Lift limits near the end", value: draft.lift ? `${LIFT_LABELS[draft.lift_hours]}: ${liftedTerms(draft)}` : "Off" },
   ];
 }
 
