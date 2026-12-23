@@ -6,8 +6,8 @@
 /* One step of the panel: the form, a picker, the wallets or a bridge's status. */
 .step { display: flex; flex-direction: column; gap: 0.75rem; min-inline-size: 0; }
 
-/* The phone sheet's head has a 4px gap: the title starts where the arrow's touch area ends, not inside it. */
-@media (max-width: 760px) { .back.back { margin-inline-end: -4px; } }
+/* The phone sheet's head has a small gap of its own: the title starts after the arrow's touch area, not inside it. */
+@media (max-width: 760px) { .back.back { margin-inline-end: 0; } }
 
 /*
  * From and To: one height, always. The balance, the wallet and the dollar value each keep their line while
