@@ -97,6 +97,35 @@ function Review({ review, changes = [] }: Readonly<{ review: FreshReview; change
   );
 }
 
+function Blocked({ block }: Readonly<{ block: Extract<MigrationFlowState["action"], { phase: "blocked" }>["block"] }>) {
+  return (
+    <>
+      <Caution>{block.message}</Caution>
+      {block.details.length > 0 ? (
+        <ul className={styles.details}>
+          {block.details.map((detail) => (
+            <li key={detail}>{detail}</li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
+}
+
+function Unsettled({ action }: Readonly<{ action: Extract<MigrationFlowState["action"], { phase: "ambiguous" }> }>) {
+  return (
+    <>
+      <Caution>{action.message}</Caution>
+      <p className={styles.note}>
+        Transaction <code className={styles.digest}>{action.digest}</code>{" "}
+        {action.reason === "evidence-missing"
+          ? "completed without migrating the launch."
+          : "will not be signed or sent again automatically. No other migration can start here until Sui settles it."}
+      </p>
+    </>
+  );
+}
+
 /** What each step tells above the button. */
 function Step({ state, venue, signerKinds, controls }: Readonly<{ state: MigrationFlowState; venue: string; signerKinds: readonly SignerKind[]; controls: Controls }>) {
   const { action } = state;
@@ -118,14 +147,7 @@ function Step({ state, venue, signerKinds, controls }: Readonly<{ state: Migrati
     case "blocked":
       return (
         <>
-          <Caution>{action.block.message}</Caution>
-          {action.block.details.length > 0 ? (
-            <ul className={styles.details}>
-              {action.block.details.map((detail) => (
-                <li key={detail}>{detail}</li>
-              ))}
-            </ul>
-          ) : null}
+          <Blocked block={action.block} />
           <SettlementNote state={state} controls={controls} />
         </>
       );
@@ -150,17 +172,7 @@ function Step({ state, venue, signerKinds, controls }: Readonly<{ state: Migrati
         </>
       );
     case "ambiguous":
-      return (
-        <>
-          <Caution>{action.message}</Caution>
-          <p className={styles.note}>
-            Transaction <code className={styles.digest}>{action.digest}</code>{" "}
-            {action.reason === "evidence-missing"
-              ? "completed without migrating the launch."
-              : "will not be signed or sent again automatically. No other migration can start here until Sui settles it."}
-          </p>
-        </>
-      );
+      return <Unsettled action={action} />;
     // Completion shows only from the settlement; a succeeded action without one is still confirming.
     case "connecting":
     case "succeeded":
