@@ -36,6 +36,7 @@ import {
   unreachableRouter,
   USDC,
 } from "../../../../test/fixtures/modules/social/trades/fixtures.ts";
+import { parseTradeCoinListQuery } from "@blast/server/modules/social/trades/coin-list.ts";
 import { openTradeQuote, tradeQuoteKey } from "@blast/server/modules/social/trades/quote-token.ts";
 import { createSocialTradeRoutes } from "@blast/server/modules/social/trades/route.ts";
 
@@ -332,6 +333,15 @@ test("search finds a graduated Blast coin by name, ticker and exact type", { ski
     assert.deepEqual(byName.coins.map((coin) => [coin.symbol, coin.name]), [["JOEY", "Little Joey"]]);
     assert.deepEqual((await coinPageOf(await coins("?q=Joey"))).coins, [], "the trade picker stays unchanged");
     const ranked = async (query: string) => (await coinPageOf(await coins(`${query}&include_launch=1&sort=volume`))).coins;
+    // Letters missing at the end: `::JOE` is still a complete type, `::joey::`, the bare address and a piece of it are not.
+    for (const typed of [coinType, coinType.slice(0, -1), coinType.slice(0, -4), coinType.split("::")[0]!, coinType.slice(0, 60), coinType.toUpperCase().replace("0X", "0x").slice(0, 20)]) {
+      assert.deepEqual((await ranked(`?q=${encodeURIComponent(typed)}`)).map((coin) => coin.coin_type), [coinType], typed);
+    }
+    assert.deepEqual((await ranked(`?q=${encodeURIComponent(SALE_B.slice(0, -1))}`)).map((coin) => coin.coin_type), [SALE_A, SALE_B], "sales, both from one package");
+    assert.deepEqual((await ranked(`?q=${encodeURIComponent(OPEN_COIN.slice(0, -1))}`)).map((coin) => coin.coin_type), [OPEN_COIN], "a sale out of trading, as its full type does");
+    assert.deepEqual((await ranked("?q=0xc0de0::ope")).map((coin) => coin.coin_type), [OPEN_COIN], "leading zeros left out");
+    assert.deepEqual(await ranked(`?q=${encodeURIComponent(coinType.replace("bcd7", "bcd8"))}`), [], "a wrong letter names no coin");
+    assert.deepEqual((await coinPageOf(await coins(`?q=${encodeURIComponent(coinType.slice(0, -1))}&include_launch=1`))).coins, [], "a picker's exact lookup never answers another coin");
     const launched = async (n: string, symbol: string, checkpoint: number) => {
       const type = `0x${n.repeat(32)}::coin::COIN`;
       await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type, name, symbol, decimals) VALUES ($1, 'Copy', $2, 9)", [type, symbol]);
@@ -345,6 +355,12 @@ test("search finds a graduated Blast coin by name, ticker and exact type", { ski
     assert.deepEqual((await ranked("?q=Joey")).map((coin) => coin.coin_type), [coinType, made[0], made[1]], "the full matches, the original over its copy, then the checked coin");
     assert.deepEqual((await ranked("?q=oey")).map((coin) => coin.coin_type), [made[1], coinType, made[0]], "no full match: the checked coin leads");
     assert.deepEqual((await ranked("?q=Joey&limit=1")).map((coin) => coin.coin_type), [coinType]);
+    // Zeros inside a module's name are its own, and a coin named after an address is not the coin at it.
+    const odd = `0x${"0c".repeat(32)}::m0x01::ODD`;
+    await admin.query("UPDATE blast_infra_fixture.coin_metadata SET name = $2 WHERE coin_type = $1", [made[0], `${coinType.slice(0, 20)} Club`]);
+    await admin.query("UPDATE coins SET metadata = jsonb_set(metadata, '{name}', to_jsonb($2::text)) WHERE coin_type = $1", [made[0], `${coinType.slice(0, 20)} Club`]);
+    assert.deepEqual((await ranked(`?q=${coinType.slice(0, 20)}`)).map((coin) => coin.coin_type), [coinType]);
+    assert.equal(parseTradeCoinListQuery(new URL(`https://blast.test/?q=${encodeURIComponent(odd.slice(0, -4))}`)).q, odd.slice(0, -4).toLowerCase());
     for (const table of ["social_coin_trust", "pools", "coins"]) await admin.query(`DELETE FROM ${table} WHERE coin_type = ANY($1::text[])`, [made]);
     await admin.query("UPDATE blast_infra_fixture.presales SET sale_name = 'Sui sale' WHERE sale_token = ANY($1::text[])", [[SALE_A, SALE_B]]);
     await admin.query("UPDATE coins SET metadata = jsonb_set(metadata, '{name}', to_jsonb($2::text)) WHERE coin_type = $1", [coinType, "Sui Joey"]);

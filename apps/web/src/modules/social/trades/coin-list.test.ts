@@ -16,6 +16,7 @@ import {
   decodeTradeCoinCursor,
   encodeTradeCoinCursor,
   likePattern,
+  searchPatterns,
   parseTradeCoinListQuery,
   readTradeCoinPage,
   TRADE_COIN_LIST_SQL,
@@ -57,6 +58,24 @@ test("the query: q trimmed, lowercased and without a leading $; limit 1 to 50; a
 test("a search's % and _ match themselves", () => {
   assert.equal(likePattern("kstl"), "%kstl%");
   assert.equal(likePattern("50%_off\\"), "%50\\%\\_off\\\\%");
+  assert.deepEqual(searchPatterns("0xcat"), { name: "%0xcat%", type: "0xcat" }, "a name, or the start of a type");
+  assert.deepEqual(searchPatterns("0x577a8add"), { name: null, type: "0x577a8add" }, "an address is never a name");
+});
+
+test("Global Search finds a catalog coin by its type with letters missing; a picker does not", async () => {
+  const db: ReadableDatabase = {
+    async read<Row extends QueryResultRow>(): Promise<QueryResult<Row>> {
+      return { rows: [], rowCount: 0, command: "SELECT", oid: 0, fields: [] };
+    },
+  };
+  const search = async (q: string, rest = "&include_launch=1&sort=volume") =>
+    (await readTradeCoinPage(db, parseTradeCoinListQuery(url(`?q=${encodeURIComponent(q)}${rest}`)), NOW)).coins.map((coin) => coin.symbol);
+  const cetus = "0x06864a6f921804860930db6ddbe2e16acdf8504495ea7481637a1c8b9a8fe54b::cetus::CETUS";
+  for (const typed of [cetus, cetus.slice(0, -1), cetus.slice(0, 68), cetus.slice(0, 30), "0x6864a6f"]) assert.deepEqual(await search(typed), ["CETUS"], typed);
+  assert.deepEqual(await search("0x2::sui::SU"), ["SUI"]);
+  assert.deepEqual(await search(cetus.slice(0, -1), ""), [], "an exact lookup never answers another coin");
+  assert.deepEqual(await search(cetus.replace("864a", "864b")), []);
+  assert.deepEqual(await search(`0x${"0".repeat(55)}356a26eb`), [], "typed zeros are part of the address, so this is not WAL");
 });
 
 test("coin searches accept full types and normalize padded package addresses", () => {
@@ -88,14 +107,14 @@ test("one statement per page through SHOWN_PRESALES; a row is a coin; a price ol
     },
   };
   const page = await readTradeCoinPage(db, { q: "aaa", cursor: null, limit: 2 }, NOW);
-  assert.deepEqual(seen, [["%aaa%", null, null, 3, NOW, false, null]], "asks one more than a page to know there is another");
+  assert.deepEqual(seen, [["%aaa%", null, null, 3, NOW, null, null]], "asks one more than a page to know there is another");
   assert.deepEqual(page.coins, [
     { coin_type: `${id(1)}::coin::AAA`, symbol: "AAA", name: "Aaa", decimals: 9, icon_url: "https://i.blast.test/a.png", usd_price: "0.0021", presale_id: id(1) },
     { coin_type: `${id(2)}::coin::BBB`, symbol: "BBB", name: "Bbb", decimals: 6, icon_url: null, usd_price: null, presale_id: id(2) },
   ]);
   assert.deepEqual(decodeTradeCoinCursor(page.next_cursor!), { symbol: "BBB", presaleId: id(2) });
   const last = await readTradeCoinPage(db, { q: null, cursor: { symbol: "BBB", presaleId: id(2) }, limit: 50 }, NOW);
-  assert.deepEqual(seen[1], [null, "BBB", id(2), 51, NOW, false, null]);
+  assert.deepEqual(seen[1], [null, "BBB", id(2), 51, NOW, null, null]);
   assert.equal(last.next_cursor, null);
   // The read goes through SHOWN_PRESALES (T-020's guard), migrated sales only, keyset ordered.
   assert.match(TRADE_COIN_LIST_SQL, /FROM \(SELECT \* FROM chain_read_v1\.presales\s+WHERE sale_decimals IS NOT NULL/);
