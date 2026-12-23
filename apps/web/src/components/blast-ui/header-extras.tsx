@@ -50,7 +50,11 @@ export function HeaderExtrasProvider({ children, settings }: Readonly<{
 }>) {
   const [extras, setExtras] = useState<HeaderExtras | null>(null);
   const publish = useMemo(() => (next: HeaderExtras | null) => setExtras(next), []);
-  const value = useMemo(() => settings ? { ...(extras ?? NONE), ...settings } : extras ?? NONE, [extras, settings]);
+  // A page's own Hotkeys and Display win; the shell's stand in where it has none.
+  const value = useMemo(() => {
+    const page = extras ?? NONE;
+    return { ...page, onDisplay: page.onDisplay ?? settings?.onDisplay, onHotkeys: page.onHotkeys ?? settings?.onHotkeys };
+  }, [extras, settings]);
   return (
     <PublishContext value={publish}>
       <ExtrasContext value={value}>{children}</ExtrasContext>

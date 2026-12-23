@@ -158,14 +158,15 @@ function CreatorAlerts({ viewer, enabled }: Readonly<{ viewer: ShellViewer | nul
 
 const BoardSettings = dynamic(() => import("./app-home/BoardSettings.tsx"), { ssr: false });
 
+/** Hotkeys and Display away from Home. Home opens its own, but its board loads after the menus: until then Hotkeys opens here. */
 function useBoardPanel(home: boolean) {
   const [boardPanel, setBoardPanel] = useState<"hotkeys" | "display" | null>(null);
-  const settings = useMemo(() => home ? undefined : {
-    onDisplay: () => setBoardPanel("display"),
+  const settings = useMemo(() => ({
+    onDisplay: home ? undefined : () => setBoardPanel("display"),
     onHotkeys: () => setBoardPanel("hotkeys"),
-  }, [home]);
-  if (home && boardPanel) setBoardPanel(null);
-  return { settings, panel: home ? null : boardPanel, closePanel: () => setBoardPanel(null) };
+  }), [home]);
+  if (home && boardPanel === "display") setBoardPanel(null);
+  return { settings, panel: boardPanel, closePanel: () => setBoardPanel(null) };
 }
 
 function useShellViewer() {

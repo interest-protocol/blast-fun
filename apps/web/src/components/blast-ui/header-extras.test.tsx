@@ -27,8 +27,8 @@ function Bar() {
 }
 
 /** Stands in for a page that lends the bar its back link (a plain node: what it links to is the page's own business). */
-function Page({ label, soundKey }: Readonly<{ label: string; soundKey?: string }>) {
-  usePublishHeaderExtras({ buy: null, lead: <span data-back="">{label}</span>, soundKey });
+function Page({ label, soundKey, onHotkeys }: Readonly<{ label: string; soundKey?: string; onHotkeys?: () => void }>) {
+  usePublishHeaderExtras({ buy: null, lead: <span data-back="">{label}</span>, soundKey, onHotkeys });
   return null;
 }
 
@@ -78,6 +78,12 @@ test("the coin back link and shared settings remain usable together", async () =
   assert.equal(dom.window.document.querySelector("[data-back]")?.textContent, "Coin");
   for (const button of dom.window.document.querySelectorAll("button")) button.click();
   assert.deepEqual(fired, ["density", "shortcuts"]);
+
+  // Home opens its own Hotkeys once it has loaded.
+  const own = () => fired.push("Home's shortcuts");
+  await act(async () => root.render(<HeaderExtrasProvider settings={settings}><Bar /><Controls /><Page label="Home" onHotkeys={own} /></HeaderExtrasProvider>));
+  dom.window.document.querySelectorAll("button")[1]!.click();
+  assert.deepEqual(fired.slice(2), ["Home's shortcuts"]);
   await act(async () => root.unmount());
   dom.window.close();
 });
