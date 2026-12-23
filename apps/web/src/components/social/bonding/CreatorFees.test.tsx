@@ -263,12 +263,12 @@ test("listed wallets combine priced buys and sells, ignoring unidentified and un
     [[2, 75n, 26n, 101n, 1], [1, 10n, 0n, 10n, 0]]);
 });
 
-test("listed trader volume uses the swap's own quote and only falls back to USDC at par", async () => {
+test("listed trader volume uses the swap's own quote and only falls back to a stable at par", async () => {
   const { executionUsd } = await import("#web/components/launchpad/chart/last-trade-usd.ts");
-  const { CREATE_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
+  const { CREATE_QUOTE_TYPE, PRESALE_PAR_QUOTE_TYPES } = await import("@blast/core/web/contracts/create.ts");
   const paid = { n: 314n, scale: 2 };
   assert.equal(executionUsd("2.89", CREATE_QUOTE_TYPE, paid), "2.89");
-  assert.equal(executionUsd(undefined, CREATE_QUOTE_TYPE, paid), "3.14");
+  for (const stable of PRESALE_PAR_QUOTE_TYPES) assert.equal(executionUsd(undefined, stable, paid), "3.14", stable);
   assert.equal(executionUsd(undefined, SUI_COIN_TYPE, paid), null);
 });
 

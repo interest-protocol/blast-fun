@@ -199,6 +199,11 @@ export function quotePriceType(quoteType: string): string {
   return type === CREATE_TEST_SUI_QUOTE_TYPE ? CREATE_SUI_QUOTE_TYPE : type;
 }
 
+/** Whether one whole coin of this quote is shown as one dollar: every stable a coin can trade in, not only USDC. */
+export function isParQuote(quoteType: string | null | undefined): boolean {
+  return !!quoteType && PRESALE_PAR_QUOTE_TYPES.includes(quotePriceType(quoteType));
+}
+
 /** R3-42: the SUI row of `chain_read_v1.prices` the picker converts at (USD a whole SUI, and when it was taken). */
 export type CreateQuotePrice = Readonly<{ usd_price: string; as_of_ms: number }>;
 

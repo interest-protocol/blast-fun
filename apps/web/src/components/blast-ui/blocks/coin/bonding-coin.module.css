@@ -663,8 +663,8 @@
 
 /* A terminal hierarchy: identity, price, chart, then supporting figures. */
 .page { max-width: none; }
-.layout { grid-template-columns: minmax(0, 1fr) 20rem; gap: .75rem; }
-.market, .details, .aside { gap: .75rem; }
+.layout { grid-template-columns: minmax(0, 1fr) 20rem; gap: 1.5rem .75rem; }
+.market, .details, .aside { gap: 1.5rem; }
 .identity { gap: .75rem; padding-block: .5rem .5rem; }
 .identity h1 { font-size: 1.75rem; }
 .card { padding: 1rem; border-radius: var(--rd-l); }
@@ -710,8 +710,8 @@
   .layout[data-no-market] { grid-template-areas: "aside" "details"; }
 }
 @media (max-width: 760px) {
-  .layout { grid-template-columns: minmax(0, 1fr); }
-  .market, .details { gap: .5rem; }
+  .layout { grid-template-columns: minmax(0, 1fr); row-gap: 1rem; }
+  .market, .details { gap: 1rem; }
   .card { padding: .5rem; }
   .marketPrice strong { font-size: 1.75rem; }
   .marketPrice > span:first-child {
@@ -1340,12 +1340,12 @@
   .page[data-coin-page] .marketChart .marketStats .stats > div { grid-column: auto; }
   .page[data-coin-page] .marketChart .marketStats .stats dd { font-size: 1.25rem; font-weight: 650; }
   .page[data-coin-page] .marketChart .pressure { margin-top: .75rem; }
-  .page[data-coin-page] .pinZone { gap: .75rem; }
+  .page[data-coin-page] .pinZone { gap: 1.5rem; }
   .page[data-coin-page] .pinZone > .card { padding: 1.5rem; }
   @container coin-page (width >= 72rem) {
     .page[data-coin-page] .layout:not([data-no-trade]) {
       grid-template-columns: minmax(0, 1fr) clamp(20rem, 25cqi + 2rem, 21.5rem);
-      gap: clamp(.75rem, 12.5cqi - 8.5rem, 1.5rem);
+      column-gap: clamp(.75rem, 12.5cqi - 8.5rem, 1.5rem);
     }
   }
 }
