@@ -1612,6 +1612,24 @@ test("a press on the older send never clears a newer one that arrived under it",
   }
 });
 
+test("a failure stays while the amount typed before it settles", async (t) => {
+  t.after(() => window.localStorage.clear());
+  t.mock.method(navigator.locks, "request", async (_name: string, _options: LockOptions, work: (lock: null) => unknown) => work(null));
+  window.localStorage.setItem(EVM_RECORD, `base:${BEFORE_EXPIRY}`);
+  const form = await mount(fakeSdk(newCalls(), [QUOTE]), newCalls());
+  const input = form.container.querySelector<HTMLInputElement>("input")!;
+  try {
+    await act(async () => { setInputValue(input, "0.01"); input.dispatchEvent(testEvent("input")); });
+    assert.equal(form.button().textContent, "I checked, start over");
+    await act(async () => form.button().click());
+    await waitFor(() => /bridge_send_unsecured/.test(form.codes()), "the other tab holds this wallet");
+    await waitFor(() => form.client.getQueryCache().getAll().some(({ queryKey }) => queryKey.includes("10000000000000000")), "the amount settles");
+    assert.match(form.codes(), /bridge_send_unsecured/);
+  } finally {
+    await form.unmount();
+  }
+});
+
 test("while another tab holds this wallet, a press sends nothing", async (t) => {
   t.mock.method(navigator.locks, "request", async (_name: string, _options: LockOptions, work: (lock: null) => unknown) => work(null));
   const calls = newCalls();

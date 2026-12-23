@@ -455,6 +455,57 @@ for (const side of ["From", "To"] as const) {
   });
 }
 
+test("a network changed back before a switch is confirmed counts", async () => {
+  dom.window.localStorage.clear();
+  const confirmed = Promise.withResolvers<void>();
+  const source = networkWallet(MAYAN_BRIDGE_NETWORKS.optimism.chainId);
+  let switched = false;
+  const first = {
+    ...source.wallet,
+    switchChain: async (next: number) => { await source.wallet.switchChain(next); switched = true; },
+    getEthereumProvider: async (): Promise<Eip1193> => switched ? { request: async () => { await confirmed.promise; return "0x1"; } } : source.wallet.getEthereumProvider(),
+  };
+  const card = await mount(() => new Promise(() => undefined), true, true);
+  try {
+    await act(async () => card.store.publish(privyWallets([first], () => undefined)));
+    await waitFor(() => card.button("From Base. Change chain"), "the chain picker");
+    await selectChain(card, "From", "Base", "Ethereum");
+    await waitFor(() => switched && card.primary()?.hasAttribute("aria-busy"), "the switch waits for its confirmation");
+    await act(async () => card.store.publish(privyWallets([{ ...source.wallet }], () => undefined)));
+    await waitFor(() => source.subscriptions.size === 1, "the wallet announced again is listened to");
+    await act(async () => source.setNetwork(MAYAN_BRIDGE_NETWORKS.optimism.chainId));
+    await act(async () => confirmed.resolve());
+    await waitFor(() => !card.primary()?.hasAttribute("aria-busy") && card.primary()?.textContent === "Switch to Ethereum", "the network it is on now");
+  } finally {
+    confirmed.resolve();
+    await card.unmount();
+  }
+});
+
+test("a first provider that comes late never replaces the one a switch confirmed", async () => {
+  dom.window.localStorage.clear();
+  const late = Promise.withResolvers<Eip1193>();
+  const source = networkWallet(MAYAN_BRIDGE_NETWORKS.optimism.chainId);
+  let asked = false;
+  const wallet = { ...source.wallet, getEthereumProvider: () => {
+    if (asked) return source.wallet.getEthereumProvider();
+    asked = true;
+    return late.promise;
+  } };
+  const card = await mount(() => new Promise(() => undefined), true, true);
+  try {
+    await act(async () => card.store.publish(privyWallets([wallet], () => undefined)));
+    await waitFor(() => card.button("From Base. Change chain"), "the chain picker");
+    await selectChain(card, "From", "Base", "Ethereum");
+    await waitFor(() => card.primary()?.textContent === "Enter an amount", "the switch is confirmed");
+    await act(async () => late.resolve({ request: async () => "0xa", on: () => undefined, removeListener: () => undefined }));
+    assert.equal(card.primary()?.textContent, "Enter an amount");
+    assert.equal(source.subscriptions.size, 1, "the confirmed provider is still listened to");
+  } finally {
+    await card.unmount();
+  }
+});
+
 test("closing Bridge during the wallet network read prevents a delayed switch prompt", async () => {
   dom.window.localStorage.clear();
   const source = networkWallet(MAYAN_BRIDGE_NETWORKS.base.chainId);

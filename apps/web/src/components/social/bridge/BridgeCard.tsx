@@ -31,6 +31,7 @@ export type BridgeCardProps = Readonly<{
 /** Privy's chain can lag the connector. Observe the provider that will actually sign. `sourceId`: the wallet app and its address. */
 function useEvmNetwork(wallet: EvmWallet | null, sourceId: string | null, connectorChain: string | undefined) {
   const [observed, setObserved] = useState<Readonly<{ sourceId: string | null; id: number | null }> | null>(null);
+  /** Counts reads and reported changes: only the newest is believed. */
   const revision = useRef(0);
   const binding = useRef<Readonly<{ provider: Eip1193; unsubscribe: () => void }> | null>(null);
   const observe = useCallback((id: number | null) => {
@@ -45,34 +46,38 @@ function useEvmNetwork(wallet: EvmWallet | null, sourceId: string | null, connec
     if (provider.removeListener) provider.on?.("chainChanged", changed);
   }, [observe]);
 
+  /** Asks the provider being listened to, or `other` while there is none. */
+  const read = useCallback(async (other: Eip1193) => {
+    revision.current += 1;
+    const asked = revision.current;
+    const id = await readEvmChain(binding.current?.provider ?? other);
+    if (revision.current === asked) observe(id);
+  }, [observe]);
+
   useEffect(() => {
     if (!wallet) return;
     let cancelled = false;
-    let beforeRead = revision.current;
-    void wallet.provider().then(async (provider) => {
-      if (cancelled) return;
+    void wallet.provider().then((provider) => {
+      // A switch that ended meanwhile already listens to the provider it confirmed.
+      if (cancelled || binding.current) return;
       listen(provider);
-      // A change made before this provider was listened to is only in the read; one it reports from here on is newer.
-      beforeRead = revision.current;
-      const id = await readEvmChain(provider);
-      if (!cancelled && revision.current === beforeRead) observe(id);
-    }).catch(() => {
-      if (!cancelled && revision.current === beforeRead) observe(null);
-    });
+      return read(provider);
+    }).catch(() => undefined); // What was known stays: a send asks the wallet again.
     return () => {
       cancelled = true;
+      revision.current += 1;
       binding.current?.unsubscribe();
       binding.current = null;
     };
-  }, [connectorChain, listen, observe, wallet]);
+  }, [connectorChain, listen, read, wallet]);
 
-  return { chainId: observed?.sourceId === sourceId ? observed.id : null, listen, observe };
+  return { chainId: observed?.sourceId === sourceId ? observed.id : null, listen, observe, read };
 }
 
 type NetworkSwitch = Readonly<{ sourceId: string | null; chain: BridgeChain; signal: AbortSignal }>;
 
 function useBridgeNetwork(wallet: EvmWallet | null, sourceId: string | null, connectorChain: string | undefined, chain: BridgeChain) {
-  const { chainId, listen, observe } = useEvmNetwork(wallet, sourceId, connectorChain);
+  const { chainId, listen, observe, read } = useEvmNetwork(wallet, sourceId, connectorChain);
   const latest = useRef(wallet);
   useLayoutEffect(() => { latest.current = wallet; }, [wallet]);
   const sheetOpen = useSheetOpen();
@@ -103,9 +108,11 @@ function useBridgeNetwork(wallet: EvmWallet | null, sourceId: string | null, con
     try {
       const provider = await alignEvmChain(wallet, next, current);
       if (provider && current()) {
-        // A wallet announced again meanwhile is already listened to, on its own provider.
+        // A wallet announced again meanwhile is listened to on its own provider.
         if (latest.current === wallet) listen(provider);
         observe(target);
+        // The wallet may have moved on while it confirmed. Nothing waits for this answer.
+        void read(provider).catch(() => undefined);
       }
     } catch {
       if (current()) setFailed(change);
