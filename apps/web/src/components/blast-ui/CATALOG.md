@@ -299,7 +299,7 @@ The rows after a list: read as its end comes near, or on a press when a search l
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `more-rows` | More to read, reading, and a page that failed | both |
+| `more-rows` | More to read, reading, a page that failed, and the press alone | both |
 
 ### NavigationLink
 

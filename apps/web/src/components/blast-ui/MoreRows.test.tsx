@@ -34,11 +34,11 @@ test("a press for more rows puts the keyboard on the first new one, unless the r
   await press("Show more");
   window.dispatchEvent(testEvent("wheel"));
   await act(async () => answer(10));
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
+  // As long as the press looks for its rows.
+  await act(async () => { for (let frame = 0; frame < 12; frame += 1) await new Promise(resolve => window.requestAnimationFrame(resolve)); });
   assert.equal(at(), "Show more", "a reader who scrolled away is left alone");
 
   await press("Show more");
   await act(async () => answer());
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
-  assert.equal(at(), "/coin/10", "the button left and nothing came: the keyboard goes on at the last row");
+  await waitFor(() => at() === "/coin/10", "the last row, once the button left and nothing came");
 });

@@ -5,7 +5,7 @@ const names = { backed: "Backed", created: "Created", record: "Record", saved: "
 
 const examples: KitExample[] = [
   { id: "page-tabs", title: "A page's sections, one open", frame: "both", height: 200, render: () => <PageTabs group="example" label="Your presales" names={names} tab="created"
-    tabs={["backed", "created", "record", "saved"]}><p>The open tab's list</p></PageTabs> },
+    tabs={["backed", "created", "record", "saved"]}><p>The open tab’s list</p></PageTabs> },
 ];
 
 export default examples;
