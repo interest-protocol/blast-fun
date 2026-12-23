@@ -113,9 +113,9 @@ export function curveAmount(field: TradeAmount, pay: Readonly<{ atoms: bigint; d
   return atoms === null ? field.typed : atomsGrouped(atoms, pay.decimals);
 }
 
-/** Every digit of what is paid, when its field shows fewer than the curve trades (a Max); null when the field says it all. */
+/** Every digit of what goes in, when its field shows fewer than the curve trades (a Max); null when the field says it all. A buy that fills the curve gets part of it back, so it is sent, not paid. */
 export function curvePays(field: TradeAmount, amount: string, direction: CurveDirection, symbol: string): QuoteRows["pays"] {
-  return field.mode === "typed" || amount === field.typed ? null : { label: direction === "buy" ? "You pay" : "You sell", exact: `${amount} ${symbol}` };
+  return field.mode === "typed" || amount === field.typed ? null : { label: direction === "buy" ? "You send" : "You sell", exact: `${amount} ${symbol}` };
 }
 
 /** `≈ $12.34` for `atoms` of a coin at `rate` USD per whole coin; nothing without a rate (Home never draws a dash). */

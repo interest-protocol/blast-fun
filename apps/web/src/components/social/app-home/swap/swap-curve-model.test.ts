@@ -104,6 +104,7 @@ test("Max trades every atom, past the places its field shows; anything else trad
   assert.equal(curveAmount(typedAmount("4583.9", 9), pay), "4,583.9");
   assert.deepEqual(curvePays(max, "4,583.904703412", "sell", "MOON"), { label: "You sell", exact: "4,583.904703412 MOON" }, "the digits its field leaves out have their own row");
   assert.equal(curvePays(typedAmount("4583.9", 9), "4,583.9", "sell", "MOON"), null);
+  assert.equal(curvePays(max, "4,583.904703412", "buy", "SUI")!.label, "You send", "a buy that fills the curve is refunded in part");
 });
 
 test("dollars: the quote amount at its rate, the dash without one", () => {
