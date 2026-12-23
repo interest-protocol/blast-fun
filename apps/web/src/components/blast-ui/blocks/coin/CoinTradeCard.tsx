@@ -39,12 +39,13 @@ export function CoinTradeCard({ id, side, onSide, sideLocked = false, modes, cla
         className={toolbar.control}
         size="lg"
         value={side}
-        onValueChange={(next) => { if (!sideLocked) onSide(next); }}
+        onValueChange={onSide}
         items={(["buy", "sell"] as const).map((value) => ({
           value,
           label: value === "buy" ? "Buy" : "Sell",
           id: `${id}-tab-${value}`,
           "aria-controls": `${id}-panel-${value}`,
+          disabled: sideLocked && value !== side,
         }))}
       />
       <div className={styles.modes}>{modes}</div>

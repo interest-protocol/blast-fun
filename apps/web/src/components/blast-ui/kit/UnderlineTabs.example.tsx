@@ -1,5 +1,5 @@
 import type { KitExample } from "./catalog/example.ts";
-import { HomeTabs } from "./UnderlineTabs.example.client.tsx";
+import { HintedTabs, HomeTabs } from "./UnderlineTabs.example.client.tsx";
 
 const examples: KitExample[] = [
   {
@@ -8,6 +8,13 @@ const examples: KitExample[] = [
     frame: "both",
     height: 80,
     render: () => <HomeTabs />,
+  },
+  {
+    id: "underline-tabs-hints",
+    title: "Names a newcomer may not know",
+    frame: "both",
+    height: 80,
+    render: () => <HintedTabs />,
   },
 ];
 

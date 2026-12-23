@@ -615,3 +615,16 @@ test("Coin floors the minimum, uses quoted costs and drops stale or unavailable 
     });
   }
 });
+
+test("the route is the coins it passes through, and a split step names each venue once", () => {
+  const deep = `0x${"d".repeat(64)}::deep::DEEP`;
+  const hop = (in_coin: string, out_coin: string, venue: string, amount_in: string) => ({ pool_id: "0x1", venue, in_coin, out_coin, amount_in, amount_out: "1" });
+  const quote = quoteOf({ route: [
+    hop(SUI.coinType, deep, "cetus", "60"), hop(SUI.coinType, deep, "bluefin", "40"), hop(SUI.coinType, deep, "cetus", "5"), hop(deep, USDC.coinType, "cetus", "9"),
+  ] });
+  const { route } = coinQuoteFacts({ inCoin: SUI, outCoin: USDC, walletFee: "reading", slippageBps: 100, quote });
+  assert.ok(route && typeof route === "object");
+  assert.equal(route.label, quote.route_label);
+  assert.deepEqual(route.coins.map((coin) => coin.symbol), ["SUI", "DEEP", "USDC"], "a coin Blast does not list keeps its place");
+  assert.deepEqual(route.steps.map((step) => [step.from.symbol, step.to.symbol, step.venue]), [["SUI", "DEEP", "Cetus, Bluefin"], ["DEEP", "USDC", "Cetus"]]);
+});

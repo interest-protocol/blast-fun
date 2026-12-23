@@ -6,10 +6,14 @@ import { MainAction, type MainActionProps } from "./MainAction.tsx";
 
 type Sent = readonly [type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel" | "keydown" | "keyup" | "click", init?: PointerEventInit & KeyboardEventInit & { at?: number }];
 
+/** Pointer 1 is the mouse; every other one is a finger, the first on the screen and so primary, as the mouse always is. */
+const pointer = (pointerId: number, at: number) => ({ at, pointerId, pointerType: pointerId === 1 ? "mouse" : "touch" });
 /** A click from a finger or mouse counts clicks in `detail`; one from a key or a screen reader has 0. */
-const down = (pointerId = 1, at = 0): Sent => ["pointerdown", { at, pointerId }];
-const up = (pointerId = 1, at = 0): Sent[] => [["pointerup", { at, pointerId }], ["click", { at, pointerId, detail: 1 }]];
-const anonymous = (events: Sent[]): Sent[] => events.map(([type, init]) => type === "click" ? [type, { ...init, pointerId: -1 }] : [type, init]);
+const down = (pointerId = 1, at = 0): Sent => ["pointerdown", pointer(pointerId, at)];
+const up = (pointerId = 1, at = 0): Sent[] => [["pointerup", pointer(pointerId, at)], ["click", { ...pointer(pointerId, at), detail: 1 }]];
+/** A second finger put down beside the first is not primary, and never clicks. */
+const second = ([type, init]: Sent): Sent => [type, { ...init, isPrimary: false }];
+const anonymous = (events: Sent[]): Sent[] => events.map(([type, init]) => type === "click" ? [type, { ...init, pointerId: -1, pointerType: "" }] : [type, init]);
 const SHIFT: Sent[] = [["keydown", { key: "Shift" }], ["keyup", { key: "Shift" }]];
 const SPACE_DOWN: Sent = ["keydown", { key: " " }];
 const SPACE_UP: Sent[] = [["keyup", { key: " " }], ["click"]];
@@ -219,6 +223,84 @@ test("a held Enter presses once", async (t) => {
   const [first] = await view.send(["keydown", { key: "Enter" }], ["click"]);
   const [again] = await view.send(["keydown", { key: "Enter", repeat: true }]);
   assert.deepEqual([first!.defaultPrevented, again!.defaultPrevented, view.ran], [false, true, ["trade"]], "the browser turns each repeat into a click");
+});
+
+test("a press that must go as it began runs what the button did then, or nothing when that is not known", async (t) => {
+  const view = await mount(t);
+  const priced = (price: string) => view.draw({ asPressed: true, verb: "Place order", onPress: () => view.ran.push(price) });
+  const [lift, click] = up() as [Sent, Sent];
+  const presses: Record<string, [begins: Sent[], ends: Sent[], ran: string[]]> = {
+    "finger or mouse": [[down()], up(), ["old"]],
+    "with Shift pressed under it": [[down()], [...SHIFT, ...up()], ["old"]],
+    "a finger put down after the price moved, the mouse still down": [[down()], [down(2), ...up(2)], ["new"]],
+    "the same, in a browser whose click names no pointer": [[down()], [down(2), ...anonymous(up(2))], ["new"]],
+    "a second finger that comes and goes under the first": [[down(2)], [second(down(3)), second(up(3)[0]!), ...up(2)], ["old"]],
+    "a click that comes after the next press began": [[down(), lift], [SPACE_DOWN, click], ["old"]],
+    "two lifted presses, and a click that names neither": [[down(), lift], [down(2), up(2)[0]!, ...anonymous([up(2)[1]!])], []],
+    "Space": [[SPACE_DOWN], SPACE_UP, ["old"]],
+    "Enter": [[["keydown", { key: "Enter" }], ["click"]], [["keyup", { key: "Enter" }]], ["old"]],
+    "Enter while Space is held": [[SPACE_DOWN], [["keydown", { key: "Enter" }], ["click"], ["keyup", { key: "Enter" }], ...SPACE_UP], ["new"]],
+    "a screen reader": [[], [["click"]], ["new"]],
+  };
+  for (const [name, [begins, ends, ran]] of Object.entries(presses)) {
+    await priced("old");
+    await view.send(...begins);
+    await priced("new");
+    await view.send(...ends);
+    assert.deepEqual(view.ran.splice(0), ran, name);
+    await view.settle(1_000);
+    view.pause();
+    await view.press();
+    assert.deepEqual(view.ran.splice(0), ["new"], `${name}: the next press is its own`);
+    view.pause();
+  }
+  await priced("old");
+  await view.send(down(), lift);
+  await priced("new");
+  await view.settle(550);
+  await view.send(click);
+  assert.deepEqual(view.ran, [], "a click so late that its press is forgotten");
+});
+
+test("a press on a fix never places the order it uncovers, though another press began meanwhile", async (t) => {
+  const view = await mount(t);
+  const [lift, click] = up() as [Sent, Sent];
+  await view.draw({ asPressed: true, block: { reason: "Use 2,530 PIP ($5 minimum)", fix: () => view.ran.push("fix") } });
+  await view.send(down(), lift);
+  await view.draw({ asPressed: true });
+  await view.send(SPACE_DOWN, click);
+  assert.deepEqual(view.ran, []);
+});
+
+// Astra, 2026-12-23: a finger's click came late, borrowed the mouse's press, and an order went.
+test("a click so late that its press is forgotten never borrows another pointer's", async (t) => {
+  const view = await mount(t);
+  const [lift, click] = up(2, 610) as [Sent, Sent];
+  const late: Record<string, Sent> = {
+    "named": click,
+    "named by its number alone": ["click", { ...click[1], pointerType: "" }],
+    "in a browser that names no pointer, before the mouse's press": anonymous([["click", { ...click[1], at: 550 }]])[0]!,
+  };
+  const order = async (sent: Sent) => {
+    await view.draw({ asPressed: true, block: { reason: "Use 2,530 PIP ($5 minimum)", fix: () => view.ran.push("fix") } });
+    await view.send(down(2), lift);
+    await view.settle(550);
+    await view.draw({ asPressed: true });
+    return sent;
+  };
+  for (const [name, sent] of Object.entries(late)) for (const mouse of [1, 0]) {
+    await view.send(down(mouse, 600), up(mouse, 600)[0]!, await order(sent));
+    assert.deepEqual(view.ran, [], name);
+    await view.settle(1_000);
+    view.pause();
+    await view.press();
+    assert.deepEqual(view.ran.splice(0), ["trade"], `${name}: the next press counts`);
+    view.pause();
+  }
+  const right = ([type, init]: Sent): Sent => [type, { ...init, button: 2 }];
+  const [unnamed] = anonymous([await order(click)]);
+  await view.send(right(down(1, 600)), right(up(1, 600)[0]!), unnamed!);
+  assert.deepEqual(view.ran, [], "a right mouse button never clicks, so it has no press to lend");
 });
 
 test("no ordinary press is lost", async (t) => {

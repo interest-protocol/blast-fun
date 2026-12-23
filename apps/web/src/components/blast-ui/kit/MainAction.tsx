@@ -31,6 +31,8 @@ export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref"
   /** What just happened: "Bought". Shows a check. */
   done?: string | null;
   onPress: () => void;
+  /** `onPress` runs as it was when the press began, so an order goes as it was on screen though a price moved before the release. */
+  asPressed?: boolean;
 }>;
 
 /** The kit look of each state; a reason sits on the quiet fill. */
@@ -51,6 +53,8 @@ type Press = Readonly<{
   id: number | string;
   /** What the button offered when the press began: null while off, and for a press that began elsewhere. */
   kind: Act["kind"] | null;
+  /** What it did then. */
+  run: Act["run"] | null;
   /** The button's words then, without the figures a live quote moves. */
   words: string;
   at: number;
@@ -58,6 +62,9 @@ type Press = Readonly<{
 }>;
 
 const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,]+/g, "");
+
+/** A second finger never clicks, nor does a mouse's right button. */
+const canClick = ({ isPrimary, button }: PointerEvent<HTMLButtonElement>) => isPrimary && button === 0;
 
 /**
  * When a main button was last clicked, whatever that did: what the first tap of a double tap opens, closes or draws
@@ -71,7 +78,7 @@ let lastClickAt = -Infinity;
  * on "Not enough SUI" or "Sign in" buys if the button turns ready before it lifts, and a held Enter keeps
  * pressing by itself.
  */
-function usePress(act: Act | null) {
+function usePress(act: Act | null, asPressed: boolean) {
   const presses = useRef<readonly Press[]>([]);
   const kind = act?.kind ?? null;
 
@@ -81,7 +88,7 @@ function usePress(act: Act | null) {
   function begin(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, beganHere = true) {
     // One that lifted may still wait for its click, and the next touch can carry the same number.
     keep((press) => press.id !== id || !press.down);
-    presses.current = [...presses.current, { id, kind: beganHere ? kind : null, words: wordsOf(event.currentTarget), at: event.nativeEvent.timeStamp, down: true }];
+    presses.current = [...presses.current, { id, kind: beganHere ? kind : null, run: act?.run ?? null, words: wordsOf(event.currentTarget), at: event.nativeEvent.timeStamp, down: true }];
   }
   /** The click comes next, within `clickDelay`. */
   function end(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, clickDelay: number) {
@@ -90,15 +97,17 @@ function usePress(act: Act | null) {
     presses.current = [...presses.current.filter((press) => press.id !== id || !press.down), ended];
     setTimeout(() => keep((press) => press !== ended), clickDelay);
   }
-  /** The press behind a click, or every press it may be when the browser does not say. A screen reader's click has none. */
+  /** The press behind a click, or every press it may be when the browser does not say. A screen reader's click has none; a click that comes too late finds none either. */
   function take({ nativeEvent: click }: MouseEvent<HTMLButtonElement>): readonly Press[] {
     // Only a finger or a mouse counts its clicks.
     const source = click.detail > 0 ? "number" : "string";
-    const pointerId = click instanceof window.PointerEvent ? click.pointerId : null;
-    // A finger or mouse clicks once it has lifted: one still down, or let go somewhere else, did not click.
-    const candidates = presses.current.filter(({ id, down }) => typeof id === source && (source === "string" || !down));
+    const { pointerId, pointerType } = click instanceof window.PointerEvent ? click : { pointerId: -1, pointerType: "" };
+    // Enter clicks when it goes down, every other press once it has lifted: one still down, let go somewhere else, or put down since did not click.
+    const candidates = presses.current.filter(({ id, down, at }) => typeof id === source && (id === "Enter" || !down) && at <= click.timeStamp);
     const own = candidates.filter(({ id }) => id === pointerId);
-    const behind = own.length > 0 ? own : candidates;
+    // A click that names its finger or mouse ends that one's press, or one too old to be remembered: never another's.
+    const named = source === "number" && (pointerType !== "" || pointerId > 0);
+    const behind = own.length > 0 || named ? own : candidates;
     // Which one of several clicked is not known, so each stays until its own time is up.
     if (behind.length === 1) keep((press) => press.down || press !== behind[0]);
     return behind;
@@ -112,10 +121,10 @@ function usePress(act: Act | null) {
     /** Lets a key on an off button reach the handlers below, so its release does not trade once the button is ready. */
     onUnavailablePress() {},
     onPointerDown(event: PointerEvent<HTMLButtonElement>) {
-      if (event.isPrimary) begin(event.pointerId, event);
+      if (canClick(event)) begin(event.pointerId, event);
     },
     onPointerUp(event: PointerEvent<HTMLButtonElement>) {
-      if (event.isPrimary) end(event.pointerId, event, event.pointerType === "mouse" ? MOUSE_DELAY_MS : TAP_DELAY_MS);
+      if (canClick(event)) end(event.pointerId, event, event.pointerType === "mouse" ? MOUSE_DELAY_MS : TAP_DELAY_MS);
     },
     onPointerCancel(event: PointerEvent<HTMLButtonElement>) { keep(({ id, down }) => id !== event.pointerId || !down); },
     onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
@@ -132,7 +141,7 @@ function usePress(act: Act | null) {
     },
     onBlur() { keep(({ id }) => typeof id === "number"); },
     onClick(event: MouseEvent<HTMLButtonElement>) {
-      const { buttons, timeStamp } = event.nativeEvent;
+      const { buttons, detail, timeStamp } = event.nativeEvent;
       // Another mouse button is still down: the browser never said when this press began.
       if (buttons !== 0) {
         lastClickAt = timeStamp;
@@ -144,7 +153,10 @@ function usePress(act: Act | null) {
       if (act === null || began - lastClickAt < DOUBLE_TAP_MS) return;
       lastClickAt = timeStamp;
       if (behind.some((press) => press.kind !== kind || press.words !== words)) return;
-      act.run();
+      // Which press this click ends is not known, so neither is what was on screen when it began. Only a screen reader's click has no press.
+      if (asPressed && behind.length !== 1 && (detail > 0 || behind.length > 1)) return;
+      const run = asPressed ? behind[0]?.run : null;
+      (run ?? act.run)();
     },
   };
 }
@@ -154,9 +166,9 @@ function usePress(act: Act | null) {
  * button itself says why and what to do, where the trader already looks, and never beside it in small print.
  * It keeps the focus in every state. A long reason takes a second line rather than being cut.
  */
-export function MainAction({ verb, block, waiting, working, done, onPress, className, ...props }: MainActionProps) {
+export function MainAction({ verb, block, waiting, working, done, onPress, asPressed = false, className, ...props }: MainActionProps) {
   const { words, spoken = "", look, act = null, busy } = stateOf({ verb, block, waiting, working, done, onPress });
-  const pressHandlers = usePress(act);
+  const pressHandlers = usePress(act, asPressed);
   return <>
     <KitButton
       {...props}
@@ -190,7 +202,7 @@ type State = Readonly<{
 }>;
 
 /** One state at a time: of those given, the first of done, working, block and waiting shows. */
-function stateOf({ verb, block, waiting, working, done, onPress }: Omit<MainActionProps, "className">): State {
+function stateOf({ verb, block, waiting, working, done, onPress }: Omit<MainActionProps, "className" | "asPressed">): State {
   if (done) return { words: done, spoken: done, look: "done" };
   if (working) return { words: working, spoken: working, busy: true };
   if (block) {

@@ -40,16 +40,17 @@ async function payWithUsdc(t: TestContext, wallet: () => Response) {
   const session = { launchId: "0xlaunch", direction: "buy", balances: { quote: 9_000_000_000n, meme: 0n }, controllers: { buy: { getState: () => ({ phase: "editing", input }), edit() {} } } };
   const curve = { symbol: "TOAD", quote: { coinType: SUI_COIN_TYPE, symbol: "SUI", decimals: 9, iconUrl: null } };
   let payment!: CurvePayment;
-  function Subject() {
-    payment = useCurvePayment(session as never, curve as never, { input, phase: "editing" }, true, { payKey: "usdc", seq: 1 });
-    return null;
+  function Subject({ phase, control }: { phase: string; control: boolean }) {
+    payment = useCurvePayment(session as never, curve as never, { input, phase }, true, { payKey: "usdc", seq: 1 });
+    return control && payment.control;
   }
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   const client = createTestQueryClient({ queries: { retry: false } });
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
-  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={async () => "token"}><Subject /></SocialViewerProvider>)));
+  const show = (phase: string, control = false) => act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={async () => "token"}><Subject phase={phase} control={control} /></SocialViewerProvider>)));
+  await show("editing");
   await act(async () => settleQueries(client));
-  return { reads, payment: () => payment, press: (run: () => void) => act(async () => { run(); await settleQueries(client); }) };
+  return { reads, show, payment: () => payment, press: (run: () => void) => act(async () => { run(); await settleQueries(client); }) };
 }
 
 test("a coin that pays by route is read again, with its price", async (t) => {
@@ -77,4 +78,24 @@ test("a wallet that did not load keeps its code and reference above the button t
   const before = asked;
   await press(payment().block!.fix!);
   assert.ok(asked > before, "the press asks for the wallet again");
+});
+
+test("a coin picker left open closes for good once the wallet is asked, or when it leaves the panel", async (t) => {
+  const { press, show } = await payWithUsdc(t, () => Response.json({ ...fixtureWallet("sponsored", { usdc: 9_000_000n, kstl: 0n, lumn: 0n }), address: ADDRESS }));
+  const picker = () => document.querySelector<HTMLButtonElement>('[aria-label="Pay with USDC"]')!;
+  const state = () => [picker().getAttribute("aria-expanded"), picker().disabled];
+  const open = async () => {
+    await show("editing", true);
+    await press(() => picker().click());
+    assert.deepEqual(state(), ["true", false]);
+  };
+  await open();
+  await show("signing", true);
+  assert.deepEqual(state(), ["false", true]);
+  await show("editing", true);
+  assert.deepEqual(state(), ["false", false]);
+  await open();
+  await show("editing", false);
+  await show("editing", true);
+  assert.deepEqual(state(), ["false", false]);
 });

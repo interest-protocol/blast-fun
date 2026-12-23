@@ -187,13 +187,14 @@ function balanceDisplay(balance: bigint | null, decimals: number | null) {
 }
 
 /** The coin each field names: a buy pays the quote and gets the traded coin; a sell the other way round. */
-type OrderPanelProps = Omit<Parameters<typeof useOrderTicket>[0], "mode" | "market"> & Readonly<{ phone: boolean }>;
+type OrderPanelProps = Omit<Parameters<typeof useOrderTicket>[0], "mode" | "market" | "side" | "placing"> & Readonly<{ phone: boolean }>;
 
 /** Limit or DCA in place of the market ticket (`children`), keyed by mode and side so each starts fresh. */
 function OrderSwitch({ orders, children, ...panel }: OrderPanelProps & Readonly<{ orders: ReturnType<typeof useOrderTabs>; children: ReactNode }>) {
   if (orders.mode === "market" || !orders.market) return children;
-  return <div id={`${panel.id}-panel-${panel.side}`} role="tabpanel" aria-labelledby={`${panel.id}-tab-${panel.side}`}>
-    <OrderPanel key={`${orders.mode}:${panel.side}`} {...panel} mode={orders.mode} market={orders.market} />
+  const { mode, side, market, placing } = orders;
+  return <div id={`${panel.id}-panel-${side}`} role="tabpanel" aria-labelledby={`${panel.id}-tab-${side}`}>
+    <OrderPanel key={`${mode}:${side}`} {...panel} mode={mode} side={side} market={market} placing={placing} />
   </div>;
 }
 
@@ -202,8 +203,9 @@ function OrderPanel({ phone, ...props }: Parameters<typeof useOrderTicket>[0] & 
 }
 
 function railUnits(direction: TradeDirection, amountAsset: Asset | null, asset: Asset | null, traded: ReturnType<typeof tradedCoin>) {
-  if (direction === "buy") return { pay: amountAsset && quoteCoin(amountAsset.quote), receive: traded };
-  return { pay: traded, receive: asset && quoteCoin(asset.quote) };
+  const iconUrl = traded?.iconUrl ?? null;
+  if (direction === "buy") return { pay: amountAsset && quoteCoin(amountAsset.quote), receive: traded, iconUrl };
+  return { pay: traded, receive: asset && quoteCoin(asset.quote), iconUrl };
 }
 
 /** The side on screen, and the one whose sent trade has no known result yet, which stays in front. */
@@ -261,14 +263,14 @@ export function TradeRail<Input extends TradeInput>({
   const tradable = payable && preview?.minimumAtomic !== undefined;
   usePublishBondPreview(shownEstimate?.bond, tradable, state.phase);
   const bonded = useConfirmedBondPreview(shownEstimate?.bond);
-  const orders = useOrderTabs(asset, coin, session.setDirection);
+  const orders = useOrderTabs(asset, coin, direction, session.setDirection);
   const figures = useMarketFigures(asset?.coinType ?? coin?.coinType);
   const usd = railUsd(figures, asset, direction, state.input.amount, received, amountAsset);
   return (
-    <CoinTradeCard id={id} side={direction} onSide={session.setDirection} modes={orders.tabs} className={clsx(styles.rail, swapStyles.swapDialog)}
+    <CoinTradeCard id={id} side={orders.side} sideLocked={orders.locked} onSide={session.setDirection} modes={orders.tabs} className={clsx(styles.rail, swapStyles.swapDialog)}
       data-coin-trade="blast_curve" data-trade-dock={docked || undefined}>
-      <OrderSwitch orders={orders} id={id} side={direction} balances={session.balances} phone={phone}
-        payUnit={<FixedCoin coin={units.pay} />} receiveUnit={<FixedCoin coin={units.receive} />}>
+      <OrderSwitch orders={orders} id={id} balances={session.balances} phone={phone}
+        payUnit={<FixedCoin coin={traded} />} iconUrl={units.iconUrl}>
       <div
         id={`${id}-panel-${direction}`}
         role="tabpanel"

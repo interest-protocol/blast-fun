@@ -6,7 +6,8 @@
   font-size: .875rem;
   line-height: 1.4;
 }
-.body { overflow-y: auto; overscroll-behavior: contain; }
+/* The body scrolls, so it reaches into the window's padding: a row's fill needs that room beside its content. */
+.body { overflow-y: auto; overscroll-behavior: contain; margin-inline: -.75rem; padding-inline: .75rem; }
 .book { flex-shrink: 0; container-type: inline-size; padding-block: .375rem; }
 .filters, .note, .axis, .headline, .totals, .selected, .extra > div:not(.execution), .identity {
   display: flex;
@@ -21,6 +22,7 @@
   color: var(--muted);
   font-weight: 400;
 }
+.axis { --address-inset: .25rem; }
 .note { flex-wrap: wrap; min-height: 2rem; }
 .note strong { color: var(--ink); font-size: .9375rem; }
 .empty { padding-block: 2rem; text-align: center; }
@@ -28,7 +30,6 @@
   display: grid;
   align-items: center;
   text-align: start;
-  width: 100%;
   gap: .625rem;
   cursor: pointer;
   background: transparent;
@@ -36,8 +37,10 @@
   border-radius: var(--rd-s);
   color: inherit;
   font: inherit;
-  padding: .75rem 0;
+  padding: .75rem .5rem;
 }
+/* The fill reaches past the row, its content stays on the column's edge. */
+.row { width: calc(100% + 1rem); margin-inline: -.5rem; }
 .row { grid-template-columns: 2rem minmax(0, 1.4fr) 5rem repeat(2, minmax(0, 1fr)) .75rem; }
 .row[data-compact] { grid-template-columns: 2rem minmax(0, 1.5fr) minmax(0, 1fr) .75rem; gap: .375rem; padding-block: .5rem; }
 .row[data-compact] .money { display: flex; flex-direction: column-reverse; }
@@ -60,10 +63,11 @@
 .status[data-status="Failed"], .detail [data-side="sell"] { color: var(--down); }
 .row:focus-visible, .execution button:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
 @media (hover: hover) {
-  .row:hover, .execution button:hover { background: var(--raised); }
+  .row:hover, .execution:hover { background: var(--row-hover); }
 }
 @container (max-width: 590px) {
-  .row:not([data-compact]) { grid-template-columns: 2rem minmax(0,1fr) auto .75rem; gap: .5rem; background: var(--raised); padding: .75rem; margin-bottom: .5rem; }
+  .row:not([data-compact]) { grid-template-columns: 2rem minmax(0,1fr) auto .75rem; gap: .5rem; width: 100%; margin-inline: 0; background: var(--raised); padding: .75rem; margin-bottom: .5rem; }
+  .row:not([data-compact]):hover { background: var(--ink-tint-10); }
   .money { grid-column: 1 / -1; grid-row: 2; justify-self: start; max-width: 50%; text-align: start; }
   .money + .money { justify-self: end; text-align: end; }
   .money strong { font-size: 1rem; }
@@ -91,7 +95,7 @@
 .progress::-webkit-progress-value { background: var(--pink-accent); }
 .progress::-moz-progress-bar { background: var(--pink-accent); }
 .headline, .totals { align-items: baseline; overflow-wrap: anywhere; }
-.totals strong { display: block; font-size: clamp(.9375rem,4.6vw,1.25rem); letter-spacing: -.025em; }
+.totals strong { display: block; white-space: nowrap; font-size: clamp(.9375rem,4.6vw,1.25rem); letter-spacing: -.025em; }
 .totals > span { color: var(--pink-text); }
 .headline { padding-top: .5rem; align-items: center; }
 .headline strong { display: block; font-size: clamp(1.25rem, 5vw, 1.5rem); letter-spacing: -.035em; }
@@ -106,11 +110,15 @@
 .graph .labels { width: 5rem; font-size: .75rem; cursor: default; }
 .labels tspan { font-size: .8125rem; font-weight: 600; }
 .selected b, .axis b { color: var(--ink); }
-.execution { display: grid; grid-template-columns: minmax(0, 1fr) 2.75rem; align-items: center; }
-.execution button { grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1fr); padding: .375rem; font-size: .8125rem; }
+/* The chosen trade is one filled row, its link included. */
+.execution { display: grid; grid-template-columns: minmax(0, 1fr) 2.75rem; align-items: center; border-radius: var(--rd-s); }
+[data-blast-ui] .execution.execution button { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1fr); justify-content: stretch; width: 100%; height: auto; padding: .375rem .25rem; font-size: .8125rem; font-weight: 500; text-align: start; }
+[data-blast-ui] .execution.execution button::before { content: none; }
 .execution button span { overflow-wrap: anywhere; }
 .execution small { display: block; }
 .execution button > :first-child { color: var(--muted); text-align: center; }
-.execution[data-selected="true"] button { background: var(--raised); }
+.execution[data-selected="true"] { background: var(--ink-tint-10); }
 .extra > div { min-height: 2rem; overflow-wrap: anywhere; }
 .extra b { color: var(--ink); text-align: end; }
+/* The swap before an order: two marks and their names on one line. */
+.swapPair { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .25rem; }

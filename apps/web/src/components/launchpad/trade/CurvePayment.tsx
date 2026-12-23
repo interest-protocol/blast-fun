@@ -87,7 +87,7 @@ export function useCurvePayment(
   const refresh = () => snapshot.refresh({ cancel: true });
   const { quote } = snapshot;
   const { status, ready, payment } = curveRoutePayment(routed, snapshot, body, payBalance, selected);
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = usePicking(held);
   const rereadBalance = useRereadBalance(wallet?.address, selected?.coinType);
   const route = paymentRoute(payingByRoute, selected, accepted);
   const paths = {
@@ -130,6 +130,13 @@ export function useCurvePayment(
     // Max and the over-balance warning use what may pay: a routed SUI payment keeps its gas reserve.
     payBalance: routedPayBalance(payingByRoute, payBalance, selected),
   };
+}
+
+/** Whether the pay coin's picker is open; it closes once the wallet is asked, as what is being paid can no longer change. */
+function usePicking(held: boolean) {
+  const [picking, setPicking] = useState(false);
+  if (held && picking) setPicking(false);
+  return [picking, setPicking] as const;
 }
 
 /** The two coins of a payment that takes a route; null when the curve's own quote coin pays, and on Sell. */

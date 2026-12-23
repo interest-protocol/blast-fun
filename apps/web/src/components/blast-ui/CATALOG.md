@@ -985,6 +985,7 @@ Text tabs with a sliding underline, keyboard navigation and optional unread dots
 | Example | Title | Frame |
 | --- | --- | --- |
 | `underline-tabs-home` | Home lists with unread posts | both |
+| `underline-tabs-hints` | Names a newcomer may not know | both |
 
 ### BridgeLiveFrame
 
@@ -1350,6 +1351,8 @@ Keep the three costs in the same place while the action requests a fresh price.
 | `coin-quote-waiting` | Finding a price | both |
 | `coin-quote-buy` | Sponsored buy | both |
 | `coin-quote-sell` | Sell with wallet fees | both |
+| `coin-quote-long-route` | A long route, opened | both |
+| `trade-facts` | The rows alone, one still unknown | both |
 
 ### CoinReturnStrip
 
@@ -1620,15 +1623,19 @@ Find a wallet, filter the payments, share or export: one row above the map and a
 
 [blocks/coin/OrderTicket.tsx](blocks/coin/OrderTicket.tsx) · examples [blocks/coin/OrderTicket.example.tsx](blocks/coin/OrderTicket.example.tsx) · `/dev/ui#blocks/coin/OrderTicket`
 
-Limit and DCA under Buy and Sell: the amount (the market ticket's own panel), the trigger in market cap with quick picks, then one sentence that says what happens and the action.
+Limit and DCA under Buy and Sell, in Market's own shape so switching never moves the eye: what you pay, then what sets the order off at the same size, its settings, what all that will do, the same cost rows, the action.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `order-empty` | Nothing typed yet | both |
 | `order-limit-buy` | Limit buy at a market cap | both |
+| `order-limit-swap` | Limit buy paid with another coin | both |
 | `order-limit-sell` | Limit sell with a stop loss | both |
 | `order-dca` | DCA buy | both |
+| `order-dca-recipient` | DCA to a wallet still to type | both |
 | `order-signed-out` | Signed out | both |
 | `order-problem` | Under the $5 minimum | both |
+| `order-short` | Too little for the minimum | both |
 | `order-signing` | Waiting for the wallet | both |
 | `order-failure` | Declined in the wallet | both |
 | `order-docked` | Phone sheet, action docked | phone |
