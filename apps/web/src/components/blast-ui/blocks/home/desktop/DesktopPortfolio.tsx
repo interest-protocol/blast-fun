@@ -68,6 +68,8 @@ export type DesktopPortfolioCoin = Readonly<{
   cost?: string | null;
   /** How much you hold ("140.1 SUI"), shown under the value when there is no cost to show. */
   amount?: string | null;
+  /** The part of it somebody sent ("40K JOEY"): in the value, not in the cost or the gain. Left out when there is none worth naming. */
+  received?: string | null;
   /** Your gain on it: the amount and the percent ("+54.3%"), left out without the exact cost; null when unknown. */
   gain: (DesktopMove & Readonly<{ pct?: string }>) | null;
   /**
@@ -459,13 +461,17 @@ function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
   );
 }
 
+/** Whose gain it is, when somebody sent part of the coin. */
+const boughtOnly = (received: string) => `Gain on the bought coins. ${received} received.`;
+
 /** Everything the row says about one coin: what it is, what it is worth, and its gain or why there is none. */
 function rowSaid(coin: DesktopPortfolioCoin, missing: GainMissing): string {
   const { gain } = coin;
   if (!coin.value) return coin.amount ? `${coin.name}, ${coin.amount}.` : coin.name;
   const amount = !coin.cost && coin.amount ? `${coin.amount}, ` : "";
   const holding = `${coin.name}, ${amount}worth ${coin.value}`;
-  if (gain) return `${holding}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount}${gain.pct ? ` (${gain.pct})` : ""}.`;
+  const received = coin.received ? ` ${boughtOnly(coin.received)}` : "";
+  if (gain) return `${holding}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount}${gain.pct ? ` (${gain.pct})` : ""}.${received}`;
   return `${holding}.${missing.note ? ` ${missing.note}` : ""}`;
 }
 
@@ -513,11 +519,12 @@ function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; miss
     );
     return missing.note ? <HoverTip say={missing.note}>{cell}</HoverTip> : cell;
   }
-  return (
+  const cell = (
     <span aria-hidden="true" className="pf-g num" data-dir={gain.dir} data-fx={flash(gain)}>
       <b>{SIGN[gain.dir]}{gain.amount}</b>{gain.pct && <span>{gain.pct}</span>}
     </span>
   );
+  return coin.received ? <HoverTip say={boughtOnly(coin.received)}>{cell}</HoverTip> : cell;
 }
 
 /** Sell and the one-tap buy; cash swaps instead. */

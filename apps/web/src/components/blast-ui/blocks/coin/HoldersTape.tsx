@@ -1,5 +1,6 @@
 "use client";
 
+import { NEVER_BOUGHT } from "./holder-line.ts";
 import { IconButtonLink } from "../../kit/IconButton.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
@@ -100,8 +101,6 @@ export function HoldersTape({ symbol, tags, smartRule, holders, decimals, theses
 function columnsAttribute({ entry, profit }: TapeColumns): string {
   return entry ? (profit ? "figures" : "entry") : (profit ? "profit" : "plain");
 }
-
-const NEVER_BOUGHT = "Received, not bought";
 
 function entryLabel(row: HolderRow) {
   if (row.averageEntry && !row.concentrated) return "Avg entry " + row.averageEntry + " MC";

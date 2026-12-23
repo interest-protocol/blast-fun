@@ -19,8 +19,10 @@ import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/deskto
 import type { TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+import { NEVER_BOUGHT } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import { capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
+import { boughtUsd, boughtValue, neverBought, notableReceived } from "#web/lib/bought-part.ts";
 import { gainOver, readableUsd, tickerAmount } from "#web/lib/market-format.ts";
 import { PAY_COIN_ICON, type PayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { portfolioValue, type PortfolioSummaryState, type WalletCoin } from "#web/components/blast-ui/portfolio.ts";
@@ -266,16 +268,17 @@ function coinOver(coin: PortfolioCoin) {
   const cost = exactDecimal(coin.basis_usd_exact);
   const mark = exactDecimal(coin.value_usd_exact);
   const value = mark ?? exactDecimal(coin.value_usd);
-  const gain = cost && value && gainOver(value, cost);
+  const gain = cost && value && gainOver(boughtValue(coin, value), cost);
   if (gain) return { dir: gain.dir, pct: gain.pct, dollars: mark && Number(exactText(gain.move)) };
   const multiple = exactDecimal(coin.pnl_multiple);
   const relative = multiple && gainOver(multiple, ONE);
   return relative && { dir: relative.dir, pct: relative.pct, dollars: null };
 }
 
-/** The gain in dollars: the read's, else the value over the cost as shown. Null when either is unknown. */
+/** The gain in dollars: the read's, else the bought part's value over the cost as shown. Null when either is unknown. */
 function gainDollars(coin: PortfolioCoin, cost: number): number | null {
-  const pnl = figure(coin.pnl_usd) ?? (coin.value_usd === null ? null : Number(coin.value_usd) - cost);
+  const value = boughtUsd(coin);
+  const pnl = figure(coin.pnl_usd) ?? (value === null ? null : Number(value) - cost);
   return pnl !== null && Number.isFinite(pnl) ? pnl : null;
 }
 
@@ -311,6 +314,7 @@ export function coinGain(coin: PortfolioCoin): DesktopPortfolioCoin["gain"] {
  * walks per coin, so it can arrive after the value does.
  */
 function gainNote(coin: PortfolioCoin): string {
+  if (neverBought(coin)) return `${NEVER_BOUGHT}, so there is no gain to measure.`;
   if (coin.basis_usd === null) {
     return coin.basis_unavailable_reason === "missing_trade_classification"
       ? "Some past transactions couldn’t be identified as trades, so gain isn’t available."
@@ -351,15 +355,16 @@ export function holdingUsd(coin: PortfolioCoin): number | null {
  */
 export const coinUnits = kfmt;
 
-/** How much of a coin you hold ("1.2M JOEY"); null without its decimals. */
-function heldAmount(coin: PortfolioCoin): string | null {
-  const units = atomsValue(coin.balance, coin.decimals ?? null);
+/** How much of a coin you hold ("1.2M JOEY"), or the size of a part of it; null without its decimals. */
+function heldAmount(coin: PortfolioCoin, atoms = coin.balance): string | null {
+  const units = atomsValue(atoms, coin.decimals ?? null);
   return units === null ? null : `${coinUnits(units)} ${coin.symbol}`;
 }
 
-/** The hidden mark a Gain cell shows in place of a gain, or nothing with the reason there is none. */
+/** What a Gain cell shows in place of a gain: the hidden mark, a word for coins somebody sent, or nothing with the reason there is none. */
 function gainMissingOf(coin: PortfolioCoin, hidden: boolean): DesktopPortfolioCoin["gainMissing"] {
-  return hidden ? { text: HIDDEN_AMOUNT } : { note: gainNote(coin) };
+  if (hidden) return { text: HIDDEN_AMOUNT };
+  return neverBought(coin) ? { text: "Received", note: gainNote(coin) } : { note: gainNote(coin) };
 }
 
 /** One held coin for the sheet. Buying opens the coin (the shell read has no Home row to buy on in one tap). */
@@ -369,6 +374,7 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
   const gain = hidden || value === null ? null : coinGain(coin);
   const basis = knownCost(coin);
   const cost = basis === null ? null : basis === 0 ? "<$0.01" : sheetValue(basis);
+  const received = notableReceived(coin);
   return {
     key: coin.coin_type,
     symbol: coin.symbol,
@@ -380,6 +386,7 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
     value: hidden ? HIDDEN_AMOUNT : value === null ? "" : sheetValue(value),
     cost: hidden ? null : cost,
     amount: hidden ? null : heldAmount(coin),
+    received: hidden || received === null || cost === null ? null : heldAmount(coin, received.toString()),
     gain,
     ...(gain || (!hidden && value === null) ? {} : { gainMissing: gainMissingOf(coin, hidden) }),
     buy: { label: `Buy ${name}` },

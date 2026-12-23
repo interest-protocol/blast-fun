@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
+import { NEVER_BOUGHT } from "../coin/holder-line.ts";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { CoinResultSheet, SheetNote, SheetResult, type SheetFact } from "./CoinResultSheet.tsx";
 import type { Position } from "./PositionList.tsx";
@@ -54,6 +55,7 @@ export function PositionSheet({ coin, open, onClose, onClosed, realized, share, 
     value={coin.value || NO_VALUE}
     result={<PositionGain coin={coin} />}
     facts={positionFacts(coin, realized)}
+    lines={coin.received ? [{ key: "received", label: NEVER_BOUGHT, value: coin.received }] : undefined}
     share={share}
     actions={<>
       {sell}

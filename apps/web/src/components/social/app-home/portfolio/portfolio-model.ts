@@ -23,6 +23,7 @@ import { valuationHoldingsReady } from "../../portfolio/portfolio-model.ts";
 import { shellPortfolioSummary } from "../../use-shell-portfolio.ts";
 import type { Board } from "../app-home-live.ts";
 import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.ts";
+import { boughtAtoms } from "#web/lib/bought-part.ts";
 import { coinGain, coinUnits, knownCost } from "../desktop/desktop-home-model.ts";
 import { buySigns, quickPayFacts, type RowBuy } from "../phone-home-model.ts";
 
@@ -65,14 +66,14 @@ export function portfolioPriceCoins(portfolio: HeldCoins | null, key: (type: str
   return [...new Set(types)].slice(0, MARKET_STREAM_BUDGET.maxPriceCoinsPerClient).sort();
 }
 
-/** A held coin's worth at a live price; null without decimals or a price. */
-function liveValue(coin: PortfolioCoin, price: number | null | undefined): number | null {
+/** What `atoms` of a held coin are worth at a live price, the whole balance by default; null without decimals or a price. */
+function liveValue(coin: PortfolioCoin, price: number | null | undefined, atoms = coin.balance): number | null {
   if (!needsQuote(coin) || price == null || typeof coin.decimals !== "number") return null;
-  return atomsNumber(coin.balance, coin.decimals) * price;
+  return atomsNumber(atoms, coin.decimals) * price;
 }
 
 /**
- * A held coin at its live price: value, and (when the cost is known in full) the gain against it.
+ * A held coin at its live price: value, and (when the cost is known in full) the gain of the bought part against it.
  * Without a live price the coin keeps the read's figures.
  */
 export function liveCoin(coin: PortfolioCoin, price: number | null | undefined): PortfolioCoin {
@@ -86,13 +87,14 @@ export function liveCoin(coin: PortfolioCoin, price: number | null | undefined):
   const dollars = value.toFixed(2);
   const exact = exactNumber(value);
   const cost = knownCost(coin);
+  const bought = liveValue(coin, price, boughtAtoms(coin).toString())!;
   return {
     ...coin,
     value_usd: dollars,
     // The digits the number prints as: its binary expansion can fall just short of a milestone and lose a tenth.
     value_usd_exact: exact && exactText(exact),
     // Keep the API cent field for legacy consumers. The gain display uses both exact figures when available.
-    pnl_usd: cost === null ? null : (value - cost).toFixed(2),
+    pnl_usd: cost === null ? null : (bought - cost).toFixed(2),
     pnl_multiple: null,
   };
 }
