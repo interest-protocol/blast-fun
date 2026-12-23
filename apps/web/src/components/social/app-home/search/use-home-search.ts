@@ -109,8 +109,8 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
  */
 function useCoinResults(coins: readonly HomeCoinView[], coinQuery: string, found: readonly SocialTradeCoin[], topic: SearchTopic, wantCoins: boolean, enabled: boolean) {
   const shown = useMemo(
-    () => coinMatches(coins, wantCoins ? listedCoins(coinQuery, found, SEARCH_COINS_ASKED) : [], coinQuery).slice(0, coinRowLimit(topic)),
-    [coins, wantCoins, coinQuery, found, topic],
+    () => coinMatches(coins, wantCoins ? listedCoins(coinQuery, found, SEARCH_COINS_ASKED) : [], coinQuery, enabled).slice(0, coinRowLimit(topic)),
+    [coins, wantCoins, coinQuery, found, topic, enabled],
   );
   const listed = useMemo(() => shown.flatMap((match) => ("found" in match ? [match.found] : [])), [shown]);
   const { marketFor } = useListedMarkets(listed, enabled);

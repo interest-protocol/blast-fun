@@ -126,7 +126,7 @@ function useSearch(client: SearchClient, raw: string, active: boolean, peopleOnl
   const failed = settled && read.failed;
   const ready = active && !loading;
   const answered = !loading && !failed;
-  return { read, loading, failed, ready, answered, coinOnly: noAnswer, retry: () => setAttempt((n) => n + 1) };
+  return { read, loading, failed, ready, answered, coinOnly: coinType !== null || (noAnswer && /^0x/i.test(raw.trim())), retry: () => setAttempt((n) => n + 1) };
 }
 
 /** History is only a unit-price and move fallback. Never source a cap from its cache. */

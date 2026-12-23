@@ -456,20 +456,22 @@ export const SOCIAL_TRADE_COINS_PATH = "/api/social/trades/coins";
 export const SOCIAL_TRADE_COINS_MAX_LIMIT = 50;
 export const SOCIAL_TRADE_COINS_MAX_QUERY = 512;
 
-/** Canonical SDK tags when complete; case-insensitive text with compact addresses for partial searches. */
+/**
+ * Canonical SDK tags when complete, else lowercase text. A package address that a `:` ends is complete, so it is
+ * written in full (`0x2::su` is `0x000…02::su`); one still being typed stays as typed, zeros included.
+ */
 export function normalizeTradeCoinQuery(text: string): string {
   const query = text.trim().replace(/^\$/, "").trim();
   return isValidStructTag(query)
     ? normalizeStructTag(query)
-    : withoutLeadingZeros(query.toLowerCase());
+    : query.toLowerCase().replace(/^0x([0-9a-f]{1,64})(?=:)/, (_, digits: string) => `0x${digits.padStart(64, "0")}`);
 }
 
-const withoutLeadingZeros = (text: string) => text.replace(/0x0+([0-9a-f])/g, "0x$1");
-
-/** Whether `coinType` starts with typed address text (`0x` and two more characters at least), whose leading zeros may be left out. */
-export function coinTypeStartsWith(coinType: string, typed: string): boolean {
-  const [type, text] = [coinType.toLowerCase(), typed.toLowerCase()];
-  return text.length >= 4 && text.startsWith("0x") && (type.startsWith(text) || withoutLeadingZeros(type).startsWith(text));
+/** Whether `coinType` starts with a normalized query of `0x` and two more characters at least; its leading zeros may be left out. */
+export function coinTypeStartsWith(coinType: string, query: string): boolean {
+  const type = coinType.toLowerCase();
+  const text = query.toLowerCase();
+  return text.length >= 4 && text.startsWith("0x") && (type.startsWith(text) || type.replace(/^0x0+/, "0x").startsWith(text));
 }
 
 /** Coin metadata accepted by trading; the quote determines liquidity. */

@@ -282,6 +282,9 @@ test("an address with letters missing or wrong is asked once and never shows an 
       assert.equal(document.querySelector('[role="dialog"] [role="alert"]'), null, typed);
     }
     assert.match(document.querySelector('[role="dialog"]')!.textContent!, /No coin matches this address/);
+    await typeSearch("long words ".repeat(7));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 120)));
+    assert.match(document.querySelector('[role="dialog"]')!.textContent!, /No coins, presales or people match/);
   } finally {
     globalThis.fetch = originalFetch;
   }
