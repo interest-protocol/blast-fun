@@ -61,12 +61,12 @@ test("a solid card outranks the fade it is built on", () => {
 /** On 2026-12-23 the dev's name and picture landed after the page and pushed the Coin button up to 36px aside. */
 test("a dev's late profile has its room from the start, with and without its name in view", () => {
   const kept: string[] = [];
-  css.walkRules(/\.(lateProfile|pictureRoom)$/, (rule) => rule.walkDecls(({ prop, value }) => {
+  css.walkRules(/\.(lateProfile|pictureRoom::after)$/, (rule) => rule.walkDecls("inline-size", ({ prop, value }) => {
     kept.push(`${(rule.parent as postcss.AtRule).params} ${prop}: ${value}`);
   }));
-  // The picture's button and the byline's gap where only the label shows; the byline's widest where the name shows too.
-  assert.deepEqual(kept, ["coin-actions (width < 32rem) padding-inline-end: calc(32px + .25rem)", "coin-actions (width >= 32rem) inline-size: 11rem"]);
-  const sizes: string[] = [];
-  read("../../kit/kit.css").walkRules(/\.k-ib\.xs$/, (rule) => rule.walkDecls("--s", ({ value }) => { sizes.push(value); }));
-  assert.deepEqual([...new Set(sizes)], ["32px"]);
+  // An empty picture where only the label shows; the byline's widest where the name shows too.
+  assert.deepEqual(kept, ["coin-actions (width < 32rem) inline-size: 2rem", "coin-actions (width >= 32rem) inline-size: 11rem"]);
+  const picture: string[] = [];
+  css.walkRules(/\.headerMetadata \.creator > a$/, (rule) => rule.walkDecls("--s", ({ value }) => { picture.push(value); }));
+  assert.deepEqual(picture, ["2rem"], "the picture's button is as wide as the room kept for it");
 });
