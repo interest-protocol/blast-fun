@@ -61,6 +61,7 @@ function useBannerHint(source: Readonly<{ width: number; height: number }> | nul
 /**
  * The picture across the top of a coin's or a presale's page, at the 3:1 it is stored and shown at, with the part a
  * phone keeps outlined. The empty frame is the upload button and holds the picture's place, so nothing moves when it lands.
+ * A form that needs a signed-in creator stops a press on `data-cr-upload` and opens sign-in instead.
  */
 export function BannerField({ state: { cover, coverPreview }, busy = false, disabled = false, onPick, onRemove }: Readonly<{
   state: Banner;
@@ -98,7 +99,7 @@ export function BannerField({ state: { cover, coverPreview }, busy = false, disa
       <div className={cx("cr-cover-head")}>
         <span className={cx("cr-label")}>Banner</span>
         {shown ? <span className={cx("cr-cover-actions")}>
-          <KitButton aria-label="Replace banner" disabled={off} onClick={choose} size="xs">Replace</KitButton>
+          <KitButton aria-label="Replace banner" data-cr-upload="" disabled={off} onClick={choose} size="xs">Replace</KitButton>
           <KitButton aria-label="Remove banner" disabled={off || !cover} onClick={remove} size="xs">Remove</KitButton>
         </span> : null}
       </div>
@@ -108,7 +109,7 @@ export function BannerField({ state: { cover, coverPreview }, busy = false, disa
         <img alt="Banner preview" height={512} src={shown} width={1_536} />
         <SafeArea />
         {uploading || busy ? <span className={cx("cr-cover-busy")}><Spinner /></span> : null}
-      </div> : <BoardAction aria-label="Upload banner" className={cx(createSlots.banner)} disabled={off} onClick={choose} surface="plain">
+      </div> : <BoardAction aria-label="Upload banner" className={cx(createSlots.banner)} data-cr-upload="" disabled={off} onClick={choose} surface="plain">
         <SafeArea />
         <span className={cx("cr-cover-empty")}><UploadIcon />Upload banner</span>
       </BoardAction>}
