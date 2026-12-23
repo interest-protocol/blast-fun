@@ -16,8 +16,6 @@ import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, PanelRightIcon, PieIcon } from 
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
-import { BackIcon } from "../../../kit/icons-overlay.tsx";
-import { IconButton } from "../../../kit/IconButton.tsx";
 import { SwapIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
@@ -27,6 +25,7 @@ import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import toolbar from "../../../kit/Toolbar.module.css";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
 import { T3 } from "../../../motion-tokens.ts";
+import { BackButton } from "../../../PageBack.tsx";
 import type { PhoneWallet } from "../phone/PhoneHeader.tsx";
 import { UNAVAILABLE_NOTE, UNAVAILABLE_USD, UNPRICED_NOTE } from "../../../portfolio.ts";
 import { blastUiRoot } from "../../../use-shell-prefs.ts";
@@ -390,7 +389,7 @@ function DrawerPage({ page, body, live, onPage }: Readonly<{ page: WalletTab; bo
   return (
     <>
       <div className={styles.pageHead}>
-        <IconButton aria-label="Back to your coins" onClick={() => onPage(null)} square tone="raised"><BackIcon weight="bold" /></IconButton>
+        <BackButton aria-label="Back to your coins" onClick={() => onPage(null)} />
         <SegTabs aria-label="Move money" className={styles.pageTabs} items={PAGES} onValueChange={onPage} value={page} />
       </div>
       <div aria-labelledby={`pf-tab-${page}`} className={clsx("ws-pn", styles.pageBody)} id="pf-panel" ref={panel} role="tabpanel">

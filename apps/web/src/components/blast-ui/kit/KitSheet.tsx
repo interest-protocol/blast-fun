@@ -13,7 +13,8 @@ import { springHome } from "../sheet-gesture-model.ts";
 import { bindSheetGesture, springSheetHome } from "../sheet-gesture.ts";
 import { bindSheetViewport } from "../sheet-viewport.ts";
 import { liveTranslateY } from "../sheet-motion.ts";
-import { BackIcon, CloseIcon } from "./icons-overlay.tsx";
+import { BackButton } from "../PageBack.tsx";
+import { CloseIcon } from "./icons-overlay.tsx";
 import { dialogClasses, hiddenWhile } from "./dialog-parts.ts";
 import styles from "./KitSheet.module.css";
 import scrimStyles from "./overlay-scrim.module.css";
@@ -217,7 +218,7 @@ type KitSheetHeaderProps = Readonly<{
   title: ReactNode;
   /** A glyph before the title (`.qb-ttl`), 20 px, as the wallet sheets have. */
   icon?: ReactNode;
-  /** The round button on the left closes the sheet; `back` draws it as a back chevron (a sheet opened from another). */
+  /** The button on the left closes the sheet; `back` draws it as the one way back (a sheet opened from another). */
   back?: boolean;
   /** Its accessible name: "Close", or where back goes ("Back to wallet"). */
   closeLabel?: string;
@@ -229,9 +230,9 @@ type KitSheetHeaderProps = Readonly<{
 export function KitSheetHeader({ title, icon, back = false, closeLabel = back ? "Back" : "Close", end }: KitSheetHeaderProps) {
   return (
     <div className="k-head rf-hd">
-      <Dialog.Close aria-label={closeLabel} className="rf-x">
-        {back ? <BackIcon weight="bold" /> : <CloseIcon weight="bold" />}
-      </Dialog.Close>
+      {back
+        ? <Dialog.Close render={<BackButton aria-label={closeLabel} className={styles.back} />} />
+        : <Dialog.Close aria-label={closeLabel} className="rf-x"><CloseIcon weight="bold" /></Dialog.Close>}
       <div>
         <Dialog.Title className={clsx("k-title", icon !== undefined && ["qb-ttl", styles.title])}>
           {icon}

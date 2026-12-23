@@ -1,30 +1,50 @@
 /* Above a page title: 8px over it. The title drops its own top padding (PageHeader.module.css). */
 .bar { display: flex; margin-block: var(--page-title-top, 1.5rem) .5rem; }
-.link {
+/* No box: the words carry it. The arrow's own margin hangs out, so its tip starts on the edge the title starts on. */
+.back {
+  --back-size: 2.25rem;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   flex: 0 1 auto;
-  gap: .5rem;
-  min-block-size: 2.75rem;
-  min-inline-size: 2.75rem;
+  justify-self: start;
+  gap: .125rem;
+  min-block-size: var(--back-size);
+  min-inline-size: var(--back-size);
   max-inline-size: 100%;
-  padding: 0 .75rem 0 .5rem;
+  margin-inline-start: -.25rem;
+  padding-inline-end: .5rem;
   border-radius: var(--rd-m);
-  background: var(--chip);
-  color: var(--ink);
+  color: var(--ink-2);
   font-size: .875rem;
   font-weight: 600;
-  transition: background var(--t2) var(--ease-std), transform var(--t1) var(--ease-std);
+  line-height: 1.25rem;
+  transition: color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std);
 }
-.link svg { flex: none; inline-size: 1.125rem; block-size: 1.125rem; }
-.link span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (hover: hover) { .link:hover { background: var(--hair-2); } }
-.link:active { transform: scale(.97); }
-.link:focus-visible { outline: 0.125rem solid currentColor; outline-offset: 0.125rem; }
-@media (prefers-reduced-motion: reduce) { .link { transition: none; } .link:active { transform: none; opacity: .7; } }
+/* The arrow alone keeps a full touch area and gives its empty end back to the title beside it. */
+.arrow { margin-inline-end: -.5rem; }
+.back svg { flex: none; inline-size: 1.125rem; block-size: 1.125rem; }
+.back span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (hover: hover) { .back:hover { color: var(--ink); } }
+.back:active { color: var(--ink); transform: scale(.97); }
+.back:disabled { opacity: .5; }
+.back:focus-visible { outline: 0.125rem solid currentColor; outline-offset: 0; }
+@media (prefers-reduced-motion: reduce) { .back { transition: none; } .back:active { transform: none; opacity: .7; } }
+
+/* In a header: the helmet, a thin line, then the way back. */
+.header { display: flex; align-items: center; min-inline-size: 0; }
+.header::before { content: ""; flex: none; inline-size: 1px; block-size: 1.25rem; margin-inline: .75rem .875rem; background: var(--hair-2); }
+/* No room for a readable name beside the money: the arrow alone, never a cut letter. */
+@container (max-width: 9rem) { .header .back span { display: none; } }
+
+@media (max-width: 760px), (pointer: coarse) {
+  .back { --back-size: 2.75rem; }
+}
 @media (max-width: 760px) {
-  .link[data-page-return="header"] { padding: 0; inline-size: 2.75rem; margin-inline: -.25rem; }
-  .link[data-page-return="header"] span { display: none; }
-  .link[data-page-return="header"] svg { inline-size: 1.25rem; block-size: 1.25rem; }
+  /* The line sits in the helmet's own end padding, so the arrow keeps a full thumb and the balance its room. */
+  .header { margin-inline-start: -.25rem; }
+  .header::before { margin-inline: 0; }
+  /* Beside a warning in the largest text it gives up its empty end first. */
+  .header .back { inline-size: var(--back-size); min-inline-size: 1.375rem; margin-inline-start: 0; padding: 0 0 0 .125rem; }
+  .header .back span { display: none; }
+  .header .back svg { inline-size: 1.25rem; block-size: 1.25rem; }
 }

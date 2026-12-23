@@ -332,6 +332,27 @@ async function checkSwitch(page, id) {
 
 const titleTop = page => page.locator('[data-page-head]').evaluate(node => getComputedStyle(node).paddingTop);
 
+/**
+ * In a header the helmet, the way back, a warning and the money are one row on one line, none over another, each at
+ * least as big as a finger (44px) on a phone. Each size is a width and the reader's text size, both in px.
+ */
+const wayBack = (least, ...sizes) => async page => {
+  for (const [width, text] of sizes) {
+    await page.setViewportSize({ width, height: 900 });
+    const row = await page.locator('header').first().evaluate((header, size) => {
+      document.documentElement.style.fontSize = size + 'px';
+      return [...header.querySelectorAll('a, button')].filter(node => node.offsetWidth).map(node => {
+        const { left, right, top, width: wide, height } = node.getBoundingClientRect();
+        return { name: node.ariaLabel, left, right, middle: top + height / 2, small: Math.min(wide, height) };
+      });
+    }, text);
+    const named = row[0].name === 'Blast home' && row[1].name.startsWith('Back to ');
+    const clear = row.every((each, at) => each.small >= least && (!at || (each.left >= row[at - 1].right && Math.abs(each.middle - row[0].middle) < 1)));
+    if (!named || !clear) return 'The header is not one clear row at ' + width + 'px, text ' + text + 'px: ' + JSON.stringify(row);
+  }
+  return '';
+};
+
 /** Boxes that only a browser can measure, by the frame that shows them. Each answers what is wrong, or nothing. */
 const layoutChecks = {
   // Beside Retry, Home's header leaves the message this much between 761 and 992px. The box a browser reports for
@@ -351,6 +372,8 @@ const layoutChecks = {
   // An icon button sizes every picture as a glyph, 16px in an 18px circle.
   'iconbutton-face': page => page.locator('.av').evaluate(face => face.firstElementChild.getBoundingClientRect().width >= face.getBoundingClientRect().width - .5
     ? '' : 'A face inside an icon button does not fill its circle'),
+  'return-coin-long': wayBack(32, [1440, 16], [1024, 16]),
+  'return-phone-full': wayBack(44, [390, 16], [320, 16], [320, 18]),
   'return-title': async page => await titleTop(page) === '0px' ? '' : 'The title keeps its own space under a Back row',
   'return-title-screen': async page => await titleTop(page) === '0px' ? '' : 'The title of a wrapped screen keeps its own space under a Back row',
 };

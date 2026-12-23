@@ -29,6 +29,7 @@ export type PhoneWallet = Readonly<{
 export type PhoneHeaderProps = Readonly<{
   homeHref: string;
   barRef?: Ref<HTMLElement>;
+  /** A page's way back, after the helmet (`PageBack`). */
   lead?: ReactNode;
   /** The 24h strip. It has its own row under the bar on every page and scrolls away with the page; without it there is no row. */
   ticker?: ReactNode;
@@ -45,8 +46,8 @@ export type PhoneHeaderProps = Readonly<{
 }>;
 
 /**
- * The shared mobile 48 px header (`header.bar`), the same on every page: the helmet home (or a
- * page's way back) and the wallet button with today's move when signed in, or Sign in for guests.
+ * The shared mobile 48 px header (`header.bar`), the same on every page: the helmet home, a page's
+ * way back (`lead`), and the wallet button with today's move when signed in, or Sign in for guests.
  * Nothing sits between them but a service warning (Jose, 2026-12-23): the 24h strip has its own
  * row below. Notifications sit in the tab bar's profile menu (`PhoneProfileMenu`), not here
  * (Jose, 2026-12-11).
@@ -54,12 +55,16 @@ export type PhoneHeaderProps = Readonly<{
 export function PhoneHeader({ homeHref, barRef, lead, ticker, status, ...account }: PhoneHeaderProps) {
   return <>
     <header ref={barRef} data-shell-topbar="" className={clsx("bar", styles.bar)}>
-      {lead ?? <Link aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
+      <Link aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
         <HelmetLogo />
-      </Link>}
-      {status}
-      <div className={account.accountState ? styles.account : undefined} data-header-account={account.accountState}>
-        <HeaderAccount {...account} />
+      </Link>
+      {lead}
+      {/* On the right, so a way back that arrives after the first paint moves nothing. */}
+      <div className={styles.end}>
+        {status}
+        <div className={account.accountState ? styles.account : undefined} data-header-account={account.accountState}>
+          <HeaderAccount {...account} />
+        </div>
       </div>
     </header>
     {ticker && <div className={styles.strip} data-shell-strip="">{ticker}</div>}
