@@ -99,9 +99,8 @@ async function list(pool: Pool): Promise<Response> {
       name: row.name,
       coin_key: row.coin_key,
       buyer: row.buyer_address,
-      /** In the base units of `currency`: "USDC" for an order from before names cost SUI. */
-      price_units: row.amount_units,
-      currency: row.currency,
+      // Two names, so an admin page left open since names cost USDC cannot show SUI as USDC.
+      ...(row.currency === "SUI" ? { price_mist: row.amount_units } : { price_units: row.amount_units }),
       state: row.state,
       digest: row.digest,
       started_at: row.started_at?.toISOString() ?? null,

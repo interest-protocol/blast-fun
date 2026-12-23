@@ -416,10 +416,10 @@ test("coin names: an order opened in USDC still becomes its name, and is never h
     assert.equal(settled.order.price_units, "1000000");
     assert.ok(!("currency" in settled.order), "the page that paid in USDC refuses a field it does not know");
 
-    const listed = await (await createAdminCoinNamesRoute(() => web)(new Request("https://backend.test/api/admin/coin-names"))).json() as { orders: { name: string; price_units: string; currency: string }[] };
+    const listed = await (await createAdminCoinNamesRoute(() => web)(new Request("https://backend.test/api/admin/coin-names"))).json() as { orders: { name: string; price_units?: string; price_mist?: string }[] };
     assert.deepEqual(
-      listed.orders.map(({ name, price_units, currency }) => [name, price_units, currency]).sort(),
-      [["x69", "1000000", "USDC"], ["x69army", "1000000000", "SUI"]],
+      listed.orders.map(({ name, price_units, price_mist }) => [name, price_units, price_mist]).sort(),
+      [["x69", "1000000", undefined], ["x69army", undefined, "1000000000"]],
     );
   } finally {
     await web.end();

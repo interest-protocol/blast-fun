@@ -61,3 +61,11 @@ test("a name is on sale at the admin website's price in SUI, and to a page that 
   // No price is better than an old one, and the name's link still opens.
   assert.deepEqual(await offered(async () => { throw new Error("database down"); }), { sale: null, offer: null, name: LIVE });
 });
+
+test("a USDC price that a server from before kept in the shared cache is no price in SUI", async () => {
+  installRuntimeConfig({ BLAST_COIN_NAME_TREASURY: `0x${"7".repeat(64)}` });
+  const kept: Record<string, unknown> = { "sale-price:coin_name:v1": { price: { amount: 75, version: "admin-1" } } };
+  const share = async <Value>(key: string, load: () => Promise<Value>) => (kept[key] as Value | undefined) ?? load();
+  const { sale } = await sharedCoinName({ coinKey: COIN }, share, async () => ({ name: null }), async () => ({ price: null }));
+  assert.equal(sale, null);
+});

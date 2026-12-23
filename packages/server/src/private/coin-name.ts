@@ -41,7 +41,8 @@ async function saleNow(share: Share, load: LoadPrice): Promise<CoinNameRead["sal
     const open = runtimeConfig().coinNames;
     if (open === null) return null;
     // One read serves every coin and name, so the database sees one per window for the whole fleet.
-    const { price } = await share("sale-price:coin_name:v1", load, NAME_SHARE_MS);
+    // Not `v1`: a server from before names cost SUI keeps its USDC price there.
+    const { price } = await share("sale-price:coin_name:v2", load, NAME_SHARE_MS);
     const settings = coinNamesAt(open, price);
     return settings && { price_mist: settings.priceMist.toString(), price_version: settings.priceVersion, days: settings.days };
   } catch {
