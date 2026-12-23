@@ -5,14 +5,12 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
 import { WalletDeposit } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
 import { WalletWithdraw } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
-import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SpinnerRow } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
@@ -116,7 +114,6 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
   const { account, status: accountStatus, refresh: refreshAccount } = useSocialAccount();
   const queries = useAppQueryClient();
   const balances = useBalancesContext();
-  const { explorer } = useDevicePrefs();
   const privyMounted = usePrivySessionMounted();
   const [privy, setPrivy] = useState<PrivyCoinSigner | null>(null);
   const getAccessToken = viewer.getAccessToken ?? noToken;
@@ -197,10 +194,8 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
     return { status: "sent", digest: result.digest };
   };
 
-  const onSent = (sent: WithdrawSent, closing: boolean) => {
-    const href = explorerTransactionUrl(explorer, sent.digest);
-    kitToast({ text: `Sent ${sent.amountText}`, num: true, ...(href ? { action: { label: "View", href } } : {}) });
-    if (closing) closeWallet(place);
+  const onSent = (sent: WithdrawSent) => {
+    showToast(`Sent ${sent.amountText}`, { transaction: { digest: sent.digest, status: "confirmed" } });
   };
 
   const withdrawing = active && view === "withdraw";
@@ -218,7 +213,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
     return { status: "ready", undoAccount: transactionDelayEnabled(settings.data) ? account.account_id : undefined };
   };
   const withdraw = useWalletWithdraw({
-    active: withdrawing, coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent,
+    active: withdrawing, coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent, onDone: () => closeWallet(place),
     preference: withdrawalPreference(),
   });
 

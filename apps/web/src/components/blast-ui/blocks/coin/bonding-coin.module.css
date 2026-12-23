@@ -135,9 +135,7 @@
 .curveGap strong { font-size: 1.125rem; font-weight: 650; color: var(--ink); }
 .curveGap[data-state="ok"] strong { color: var(--up); }
 .curveGap[data-state="watch"] strong, .curveComparison[data-state="watch"] strong { color: var(--warn); }
-.curveGap[data-cap-estimate][data-decrease] strong { color: var(--warn); }
-.curveGap:is([data-decrease]:not([data-cap-estimate]), [data-state="risk"], [data-state="extreme"]) strong,
-.riskRows > [data-decrease] > dd:first-of-type,
+.curveGap:is([data-state="risk"], [data-state="extreme"]) strong,
 .curveComparison:is([data-state="risk"], [data-state="extreme"]) strong { color: var(--down); }
 .curveChecks h3 {
   margin: .5rem 0 .75rem;

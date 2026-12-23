@@ -118,6 +118,8 @@ const BPS = 10_000;
  * unsold curve tokens burned at graduation play their part.
  */
 export const LAUNCH_CURVE_SHAPE = Object.freeze({ virtual: 6, raise: 17 });
+/** The default shape until 2026-12-03, virtual quote equal to the target: most coins launched before then have it. */
+export const LAUNCH_FIRST_CURVE_SHAPE = Object.freeze({ virtual: 1, raise: 1 });
 /** The default curve's share of the supply (`blankLaunchDraft`). */
 const LAUNCH_DEFAULT_CURVE_BPS = 8_194;
 /**

@@ -74,6 +74,6 @@ class ChunkBoundary extends Component<Readonly<{ onRetry: () => void; children: 
 
   render() {
     if (!this.state.failed) return this.props.children;
-    return <BridgeView on={{ ...BRIDGE_IDLE, onPress: this.retry }} view={bridgeStartingView("failed")} />;
+    return <BridgeView on={BRIDGE_IDLE} view={bridgeStartingView("failed", this.retry)} />;
   }
 }

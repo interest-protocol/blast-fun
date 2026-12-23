@@ -202,8 +202,8 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
 }
 
 /**
- * While the drawer is open the Blast UI root carries `data-side-drawer`, so the toast dock
- * (KitToast.module.css) centres receipts in the room left of the drawer: a sale's result never lands under it.
+ * While the drawer is open the Blast UI root carries `data-side-drawer`, so the toasts
+ * (Toasts.module.css) sit beside the drawer: a sale's result never lands under it.
  */
 function useSideDrawerFlag(open: boolean): void {
   useEffect(() => {

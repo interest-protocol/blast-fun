@@ -6,9 +6,9 @@ import { Fragment, lazy, Suspense, useEffect, useState } from "react";
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
 import { PhoneWalletSheet } from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.tsx";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
-import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { SpinnerRow } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 
 import { useSignInGate, useSocialViewer } from "../../SignInGate.tsx";
 import { WalletFrame } from "./WalletFrame.tsx";
@@ -30,7 +30,7 @@ function warmWallet() {
 function WalletUnavailable({ place }: Readonly<{ place: WalletPlace }>) {
   useEffect(() => {
     closeWallet(place);
-    kitToast({ text: "Your wallet couldn’t load", tone: "err", action: { label: "Reload page", onClick: () => window.location.reload() } }, { id: "wallet-code" });
+    showToast("Your wallet couldn’t load", { tone: "error", action: { label: "Reload page", onClick: () => window.location.reload() }, id: "wallet-code" });
   }, [place]);
   return null;
 }

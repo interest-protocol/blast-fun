@@ -72,7 +72,7 @@ export function CheckVerdict({ verdict, linked }: Readonly<{
           {checking && !facts.length && PENDING_CHECKS.map((label) => <div key={label} data-state="none">
             <dt><SkeletonText>{label}</SkeletonText></dt><dd><SkeletonText>00.0%</SkeletonText></dd>
           </div>)}
-          {facts.map((fact) => <div key={fact.label} data-state={fact.state ?? "none"} data-decrease={fact.decrease || undefined}>
+          {facts.map((fact) => <div key={fact.label} data-state={fact.state ?? "none"}>
             <dt title={fact.note}>{fact.label}</dt>
             <dd>{fact === bundle
               ? <BoardAction surface="plain" className={styles.riskMap} onClick={openMap} aria-label={`${factSaid(fact)}. Open the map`}>

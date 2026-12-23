@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ReactNode } from "react";
+import type { ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 import type { CoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
 
@@ -52,7 +52,7 @@ test("a DCA part links its newest trade, and the last part is said although the 
     return new Response(JSON.stringify([reads === 1 ? dca(0, [5], "0xother") : dca(0, [4, 1, 3, 2])], (_, value: unknown) => typeof value === "bigint" ? `${value}n` : value));
   });
   const toasts: unknown[] = [];
-  const show = (title: ReactNode, options?: { href?: string }) => { toasts.push([title, options?.href]); };
+  const show: ShowToast = (title, options) => { toasts.push([title, options?.transaction?.digest]); };
   function Notices({ orders, address }: Readonly<{ orders: Parameters<typeof useFillNotices>[0]; address: string }>) {
     useFillNotices(orders, address, COIN, UNITS);
     return null;
@@ -72,8 +72,8 @@ test("a DCA part links its newest trade, and the last part is said although the 
   await read();
   await settle();
   assert.equal(reads, 2, "a past list that lacks one of the orders is read again");
-  const url = (at: number) => `https://suiscan.xyz/mainnet/tx/${String(at).repeat(44)}`;
-  assert.deepEqual(toasts, [["DCA sell 3 of 4 done", url(3)], ["DCA sell 4 of 4 done", url(5)], ["DCA sell 4 of 4 done", url(4)]]);
+  const digest = (at: number) => String(at).repeat(44);
+  assert.deepEqual(toasts, [["DCA sell 3 of 4 done", digest(3)], ["DCA sell 4 of 4 done", digest(5)], ["DCA sell 4 of 4 done", digest(4)]]);
   await read(dca(1, [1, 2, 3]));
   await read();
   assert.equal(reads, 3);

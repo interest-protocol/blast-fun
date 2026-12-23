@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { shortBridgeAmount } from "#web/components/blast-ui/blocks/home/bridge/bridge-amount.ts";
 import { BRIDGE_CHAINS } from "../../bridge/bridge-config.ts";
-import { bridgeTimeline, chainTiles, etaShort, formStep, matchTokens, pickStep, PICK_ROWS, plainLine, recentRow, routeName, statusStep, type FormInputs, type StatusInputs } from "./bridge-view.ts";
+import { bridgeTimeline, chainTiles, etaShort, formStep, matchTokens, pickStep, PICK_ROWS, recentRow, routeName, statusStep, type FormInputs, type StatusInputs } from "./bridge-view.ts";
 
 test("chain tiles show every supported chain with its logo and current selection", () => {
   const tiles = chainTiles("hyperevm");
@@ -82,7 +82,7 @@ test("the form shows the quote, route and USD only where the quote states them",
     into: true, chain: "base", pay: { symbol: "USDC", logo: null, chain: "base" }, get: { symbol: "USDC", logo: null, chain: "sui" },
     amount: "100", balance: "450", max: true, invalid: false, payUsd: null, out: "99.8", outUsd: 99.8, quoting: false, fees: true,
     wallet: { name: "MetaMask", address: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F" }, route: { type: "FAST_MCTP", eta: 35 },
-    line: { text: "", err: false }, action: { label: "Bridge 100 USDC", off: false, busy: false }, locked: false, flipOff: false,
+    line: { text: "", err: false }, action: { verb: "Bridge", onPress() {} }, locked: false, flipOff: false, coinsLocked: false,
     details: null, detailsOpen: false, recent: [],
   };
   const step = formStep(input);
@@ -101,7 +101,6 @@ test("small words: eta, route kind and plain error lines", () => {
   assert.equal(routeName("MCTP"), "Mayan · MCTP");
   assert.equal(routeName("BLINK"), "Mayan · Blink");
   assert.equal(routeName(null), "Mayan");
-  assert.equal(plainLine("Mayan is busy. Code: 503."), "Mayan is busy.");
 });
 
 test("history merges both directions by time and keeps a local send until indexed", () => {
