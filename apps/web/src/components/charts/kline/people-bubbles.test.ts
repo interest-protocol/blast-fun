@@ -244,12 +244,12 @@ function placedAt(spots: readonly (readonly [Person, number, number, number])[])
 const shownIn = (bubbles: readonly Bubble[]) => bubbles.flatMap((bubble) => bubble.kind === "more" ? bubble.people : [bubble.person]).length;
 const PHONE = { topInset: 28, faceSize: 18, stackLimit: 1 }, NARROW = { topInset: 28, stackLimit: 1, halfBar: 1 };
 
-test("own buys fold for a sell that has no other spot, and only then", () => {
+test("a sell with no spot beside own buys joins their +N, and a free one stands alone", () => {
   const buy = (index: number) => person(ME, index, { own: true }), sold = person(ME, 9, { ...sell, own: true });
   const [full, fullAt] = placedAt([...[82, 94, 106, 118].map((x, i) => [buy(i), x, 60, 70] as const), [sold, 106, 60, 70]]);
   const crowded = layoutBubbles(full, fullAt, 320, 310, 44, PHONE);
   assert.equal(shownIn(crowded), 5);
-  assert.ok(crowded.some((bubble) => bubble.kind === "person" && bubble.person === sold));
+  assert.ok(crowded.find((bubble) => bubble.kind === "more")!.people.includes(sold));
   // A sell 81 px away leaves the five buys one by one.
   const [apart, apartAt] = placedAt([...[80, 89, 98, 107, 116].map((x, i) => [buy(i), x, 55, 60] as const), [sold, 179, 90, 110]]);
   assert.equal(layoutBubbles(apart, apartAt, 320, 310, 44, PHONE).filter((bubble) => bubble.kind === "person").length, 6);

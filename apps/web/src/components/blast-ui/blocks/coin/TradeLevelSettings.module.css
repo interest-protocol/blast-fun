@@ -68,15 +68,15 @@
 /* A list that has to scroll fades at its end, so a row half in view reads as more below. */
 @supports (animation-timeline: scroll()) {
   .controls {
-    --more: 0rem;
-    mask-image: linear-gradient(to top, transparent, var(--mask-opaque) var(--more));
+    --fade-end: 0rem;
+    mask-image: linear-gradient(to top, transparent, var(--mask-opaque) var(--fade-end));
     animation: more-below linear both;
     animation-timeline: scroll(self);
   }
   /* A focus ring at the edge stays whole. */
   .controls:has(:focus-visible) { mask-image: none; }
 }
-@keyframes more-below { from, 95% { --more: 2rem; } to { --more: 0rem; } }
+@keyframes more-below { from, 95% { --fade-end: 2rem; } to { --fade-end: 0rem; } }
 @media (hover: hover) and (pointer: fine) {
   .info.info[data-touch-guide] { display: none; }
 }
