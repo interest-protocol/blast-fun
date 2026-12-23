@@ -71,7 +71,7 @@ function storyRows(story: Story, filled: boolean) {
   if (!filled) return { facts: EMPTY };
   if (story === "long-route") return { facts: { ...FILLED, route: LONG_ROUTE } };
   if (story !== "review") return { facts: FILLED };
-  return { facts: { ...FILLED, network: "≈ 0.00257 SUI" }, priceChanged: true, warnings: [{ label: "Low payout", value: "About 14% less than you put in", tone: "down" as const }] };
+  return { facts: { ...FILLED, network: "≈ 0.00257 SUI" }, priceChanged: true, warnings: [{ label: "Low payout", value: "≈ 14% less than paid", tone: "down" as const }] };
 }
 
 function storyAction(story: Story, filled: boolean, verb: string) {

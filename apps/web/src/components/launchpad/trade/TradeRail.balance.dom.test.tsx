@@ -75,7 +75,7 @@ async function field(
   const button = container.querySelector<HTMLButtonElement>("button[data-trade]")!;
   const help = container.querySelector("[id$='-help']");
   return {
-    tradeFacts: [...container.querySelectorAll('dl[aria-label="Trade facts"] > div')].map(row => row.textContent),
+    tradeFacts: [...container.querySelectorAll('dl[aria-label="Costs and terms"] > div')].map(row => row.textContent),
     invalid: input?.getAttribute("aria-invalid") ?? null,
     off: isOff(button),
     action: button.textContent,

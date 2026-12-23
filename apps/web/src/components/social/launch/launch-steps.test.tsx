@@ -268,7 +268,7 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   // the creator learns they pay before Launch.
   const paid = launchCard({ ...done, networkFees: "wallet" });
   assert.match(text(paid), /Gas reserve 2 SUI/);
-  assert.match(paid, /Unused gas stays in your wallet/);
+  assert.match(text(paid), /Unused gas Stays in your wallet/);
   const blast = launchCard({ ...done, networkFees: "blast" });
   assert.match(blast, /data-launch=""[^>]*aria-disabled="true"/, "an unsupported gas payer cannot launch");
   assert.doesNotMatch(text(aside), /Three signatures/);
@@ -431,6 +431,6 @@ test("an incomplete launch never claims readiness or renders an empty identity",
 test("loading reserves the single-column form and its final action", () => {
   const html = renderToStaticMarkup(<LaunchLoadingFields />);
   assert.match(html, /lc-wait/);
-  assert.match(html, /summary.*identity.*names.*pair.*advanced.*finish/);
+  assert.match(html, /summary.*data-transaction-form.*identity.*names.*pair.*settings.*Creation fee.*Launch</);
   assert.doesNotMatch(html, /How it appears/);
 });

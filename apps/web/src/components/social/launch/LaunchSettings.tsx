@@ -1,13 +1,9 @@
-import clsx from "clsx";
 import { useId, type ReactNode } from "react";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { ControlChevron } from "#web/components/blast-ui/ControlChevron.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { SplitBar } from "#web/components/blast-ui/SplitBar.tsx";
 import { FieldGroup, SelectField, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { FormSection } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { venueName } from "@blast/core/lib/format.ts";
 import { ppmPct } from "@blast/core/web/format.ts";
@@ -38,12 +34,11 @@ function keyedRecipients(rows: readonly LaunchRecipient[]): readonly { key: stri
 
 
 /** Only the body locks while publishing. Reading a setting or copying a recipient stays available. */
-function AdvancedRow({ aside, children, locked, name, note, open, onToggle, value, warning }: Readonly<{
+export function LaunchSection({ aside, children, locked, name, open, onToggle, value, warning }: Readonly<{
   aside?: ReactNode;
   children: ReactNode;
   locked: boolean;
   name: string;
-  note?: string | false;
   open: boolean;
   onToggle: () => void;
   value: ReactNode;
@@ -51,28 +46,17 @@ function AdvancedRow({ aside, children, locked, name, note, open, onToggle, valu
 }>) {
   const id = useId();
   return (
-    <div className={styles.advanced}>
-      <KitButton aria-controls={id} aria-expanded={open} className={styles.advToggle} block wrap size="xl" onClick={() => {
-        onToggle();
-        if (!open) revealControl(id);
-      }} variant="text">
-        <span className={styles.advName}>{name}</span>
-        <span className={styles.advValue} data-warning={warning || undefined}>
-          {warning ? <><AlertCircleIcon aria-hidden="true" />{warning}</> : value}
-        </span>
-        <ControlChevron />
-      </KitButton>
-      {note && <p className={clsx(styles.gas, styles.rowNote)}>{note}</p>}
-      <Collapse data-advanced-panel="" id={id} open={open}>
-        <div className={styles.advBody}>
-          <fieldset className={styles.settings} disabled={locked}>{children}</fieldset>
-          {aside}
-        </div>
-      </Collapse>
-    </div>
+    <FormSection data-advanced-panel="" id={id} label={name} open={open} value={value} warning={warning} onToggle={() => {
+      onToggle();
+      if (!open) revealControl(id);
+    }}>
+      <div className={styles.sectionBody}>
+        <fieldset className={styles.settings} disabled={locked}>{children}</fieldset>
+        {aside}
+      </div>
+    </FormSection>
   );
 }
-
 
 function Allocation({ parts }: Readonly<{ parts: readonly (readonly [string, number])[] }>) {
   const colors = splitShades(parts.map(([, bps]) => bps));
@@ -161,8 +145,7 @@ export function CreatorFees({ form }: Readonly<{ form: Form }>) {
       </div>
     ))}
   </div>;
-  return <AdvancedRow aside={saved} locked={locked} name="Creator fees" open={recipientOpen}
-    note={recipient.kind === "publishing_wallet" && "Fees go to the wallet you launch with. Sign in the same way to claim them."}
+  return <LaunchSection aside={saved} locked={locked} name="Creator fees" open={recipientOpen}
     onToggle={() => launchStore.set({ recipientOpen: !recipientOpen })}
     value={<>{creatorRecipientLabel(draft) ?? fallback} · {pct(draft.creator_fee_bps)}</>} warning={warning}>
     <div className={styles.group} data-creator-destination="">
@@ -170,7 +153,7 @@ export function CreatorFees({ form }: Readonly<{ form: Form }>) {
     </div>
     <PoolSplit form={form} />
     <FixedFees form={form} />
-  </AdvancedRow>;
+  </LaunchSection>;
 }
 
 function Curve({ form }: Readonly<{ form: Form }>) {
@@ -319,7 +302,7 @@ export function AdvancedSection({ form }: Readonly<{ form: Form }>) {
   const errors = form.state.reviewed ? visibleIssues(form.state, form.issues).map(advancedRowOfIssue) : [];
   const problem = errors.find(row => row !== null);
   const value = <>{venueName(draft.venue)} · {ppmPct(draft.pool_fee)}{draft.graduation_target > 0 && <> · {compact(draft.graduation_target)} <Unit symbol={quoteLabel(draft.quote_type)} /></>}</>;
-  return <AdvancedRow locked={false} name="Advanced" onToggle={() => launchStore.set({ advancedOpen: !advancedOpen })}
+  return <LaunchSection locked={false} name="Advanced" onToggle={() => launchStore.set({ advancedOpen: !advancedOpen })}
     open={advancedOpen} warning={problem ? "Check " + names[problem].toLowerCase() : undefined} value={value}>
     <UnderlineTabs<LaunchAdvancedRow> label="Advanced" tabs={tabs} names={names} tab={advancedTab}
       className={styles.tabs} onTab={advancedTab => launchStore.set({ advancedTab })} />
@@ -328,5 +311,5 @@ export function AdvancedSection({ form }: Readonly<{ form: Form }>) {
       {advancedTab === "supply" && <Supply form={form} />}
       {advancedTab === "pool" && <Pool form={form} />}
     </fieldset>
-  </AdvancedRow>;
+  </LaunchSection>;
 }

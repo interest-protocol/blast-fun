@@ -855,7 +855,7 @@ for (const side of ["buy", "sell"] as const) {
     try {
       await render("");
       const action = container.querySelector<HTMLButtonElement>("[data-trade]")!;
-      const rows = container.querySelector('[aria-label="Trade facts"]')!;
+      const rows = container.querySelector('[aria-label="Costs and terms"]')!;
       const minimum = rows.querySelector("dd")!;
       const details = container.querySelector<HTMLButtonElement>("button[aria-expanded][aria-controls]")!;
       await act(async () => details.click());

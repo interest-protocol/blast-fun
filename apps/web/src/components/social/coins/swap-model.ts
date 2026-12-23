@@ -300,7 +300,7 @@ export function swapPayoutWarning(quote: SocialTradeQuote | null): string | null
     const received = unitsAt(payoutValue, scale, "floor");
     if (sold > received) {
       const lossPercent = ((sold - received) * 100n) / sold;
-      if (lossPercent >= 10n) return `About ${lossPercent}% less than you put in`;
+      if (lossPercent >= 10n) return `≈ ${lossPercent}% less than paid`;
     }
   }
 

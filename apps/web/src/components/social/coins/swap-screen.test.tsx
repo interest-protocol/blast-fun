@@ -190,7 +190,7 @@ test("typing an amount reads a quote, says what it costs above the button, and t
   const detail = screen.container.querySelector<HTMLButtonElement>("button[aria-expanded][aria-controls]")!;
   await screen.act(async () => detail.click());
   assert.equal(detail.getAttribute("aria-expanded"), "true");
-  const facts = document.querySelector('[aria-label="Trade facts"]')!;
+  const facts = document.querySelector('[aria-label="Costs and terms"]')!;
   assert.match(facts.textContent!, /^You get at least340\.28\u00a0USDC.*Blast fee0\.5%Network fee/);
   assert.ok(screen.trade().getAttribute("aria-describedby")!.split(" ").includes(facts.id), "the button is read out with what it costs");
 });

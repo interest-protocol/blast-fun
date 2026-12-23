@@ -302,7 +302,7 @@ test("the figures sit on top of Raise, what is left sits above Details' buttons,
   assert.deepEqual(issuesOf(ready({ draft: filledSample() })), []);
   assert.match(view(ready({ draft: filledSample(), step: "details" })), /<span class="sr-only" role="status">Nothing left to fix<\/span>/);
   const review = publishing(ready({ draft: filledSample(), publish: { available: true } }));
-  assert.match(words(review), /Network fees Paid by Blast Presale fee 10 SUI Available balance .*The fee is not refunded\. Publishing locks these terms\. .*Publish for 10 SUI/);
+  assert.match(words(review), /Network fees Paid by Blast Presale fee 10 SUI Available .*Fee refund None After publishing Terms are locked .*Publish for 10 SUI/);
   // An allowlist just read in the browser (no root yet) counts for the form; the chain's checks wait for the server's summary.
   const listed = ready({ draft: { ...filledSample(), eligibility: "allowlist", allowlist_id: "00000000-0000-4000-8000-000000000a11" }, localAllowlist: { n: 1_200, min: 100, max: 5_000, quoteType: CREATE_QUOTE_TYPE }, step: "raise" });
   assert.deepEqual(issuesOf(listed), []);
@@ -313,7 +313,7 @@ test("UI-20: Review says publishing is off and keeps Publish disabled (OA-13); n
   const html = view(ready({ draft: filledSample(), step: "review" }));
   assert.match(words(publishing(ready({ draft: filledSample() }))), /Publishing is off\. Check again/);
   assert.equal(publishButton(html), "", "the button says it is off, not what it would do");
-  assert.doesNotMatch(html, /Available balance/, "nothing to pay yet, so no balance is read");
+  assert.doesNotMatch(html, />Available</, "nothing to pay yet, so no balance is read");
   // An empty optional row stays blank: no filler rendered as data.
   assert.match(html, /<dt>Links<\/dt><dd class="num"><\/dd>/);
   const text = words(html);

@@ -456,7 +456,7 @@ function routeRows({ quote, selected, accepted, symbol }: Readonly<{ quote: Soci
     { label: "Payment", value: `${selected.symbol} → ${accepted.symbol} → ${symbol}` },
     { label: "Swap and buy", value: "Complete together" },
     ...(fee > 0n ? [{ label: "Routing fee", value: `${atomsGrouped(fee, accepted.decimals)} ${accepted.symbol}` }] : []),
-    { label: `Extra ${accepted.symbol}`, value: "Returns to your wallet" },
+    { label: `Extra ${accepted.symbol}`, value: "Comes back" },
   ];
 }
 

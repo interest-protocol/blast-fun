@@ -1,13 +1,12 @@
 "use client";
 
 import clsx from "clsx";
-import { useId } from "react";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { CreateIssue } from "@blast/core/web/contracts/create.ts";
 import { paymentAmounts } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
-import { PaymentLine, PaymentLines } from "#web/components/blast-ui/blocks/launch/PaymentLines.tsx";
-import { MainAction, type ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
+import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
+import { TransactionForm, type FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 
@@ -38,16 +37,17 @@ function useFeeBalance(state: CreateState, enabled: boolean) {
   };
 }
 
-function Payment({ fee, held }: Readonly<{ fee: bigint | null; held: bigint | null | undefined }>) {
+/** What the presale costs and what cannot be undone. `held` is undefined while no balance pays for it. */
+function useCosts(fee: bigint | null, held: bigint | null | undefined): FormFact[] {
   const { amountsHidden } = useShellPrefs();
   const { number } = paymentAmounts(null);
-  return (
-    <PaymentLines aria-label="Presale payment">
-      <PaymentLine label="Network fees">Paid by Blast</PaymentLine>
-      <PaymentLine label="Presale fee" total>{number(fee)}</PaymentLine>
-      {held === undefined ? null : <PaymentLine label="Available balance">{amountsHidden ? "Hidden" : number(held, 9, "SUI", true)}</PaymentLine>}
-    </PaymentLines>
-  );
+  return [
+    { label: "Network fees", value: "Paid by Blast" },
+    { label: "Presale fee", value: number(fee), total: true },
+    ...(held === undefined ? [] : [{ label: "Available", value: amountsHidden ? "Hidden" : number(held, 9, "SUI", true) }]),
+    { label: "Fee refund", value: "None", tone: "warn" },
+    { label: "After publishing", value: "Terms are locked", tone: "warn" },
+  ];
 }
 
 /** What the draft itself still waits for, first thing first; null once it can publish. */
@@ -92,20 +92,11 @@ function usePublishAction({ state, issues, onPublish }: Props, funds: ReturnType
 
 /** Review's end: what the presale costs, the balance that pays it, and Publish. */
 export function CreatePublish({ state, issues, onPublish }: Props) {
-  const costId = useId();
   const viewer = useSocialViewer();
   const paying = viewer.signedIn && state.publish.available;
   const funds = useFeeBalance(state, paying && !state.publishLocked);
   const action = usePublishAction({ state, issues, onPublish }, funds);
-  return (
-    <section aria-label="Publishing" className={styles.publishing}>
-      <div className={styles.finish}>
-        <Payment fee={shownPresaleFee(state)} held={paying ? funds.held : undefined} />
-        <p className={styles.gas} id={costId}>The fee is not refunded. Publishing locks these terms.</p>
-      </div>
-      <div className={clsx(cx("cr-sticky-action"), styles.action)}>
-        <MainAction aria-describedby={costId} {...action} />
-      </div>
-    </section>
-  );
+  const facts = useCosts(shownPresaleFee(state), paying ? funds.held : undefined);
+  return <TransactionForm aria-label="Publishing" facts={facts} action={action}
+    dock={(end) => <div className={clsx(cx("cr-sticky-action"), styles.action)}>{end}</div>} />;
 }

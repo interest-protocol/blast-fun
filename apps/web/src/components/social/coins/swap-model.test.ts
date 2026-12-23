@@ -72,8 +72,8 @@ const factsOf = (quote: SocialTradeQuote | null, walletFee: SwapWalletFee = "spo
   coinQuoteFacts({ inCoin, outCoin, quote, walletFee });
 
 test("the payout warning uses quoted values without rounding away precision", () => {
-  assert.match(swapPayoutWarning(quoteOf({ amount_in_usd: "0.019", amount_out_usd: "0.009" })) ?? "", /About 52% less than you put in/);
-  assert.match(swapPayoutWarning(quoteOf({ amount_in_usd: "10.00", amount_out_usd: "9.00" })) ?? "", /About 10% less than you put in/);
+  assert.match(swapPayoutWarning(quoteOf({ amount_in_usd: "0.019", amount_out_usd: "0.009" })) ?? "", /≈ 52% less than paid/);
+  assert.match(swapPayoutWarning(quoteOf({ amount_in_usd: "10.00", amount_out_usd: "9.00" })) ?? "", /≈ 10% less than paid/);
   assert.equal(swapPayoutWarning(quoteOf({ amount_in_usd: "10.00", amount_out_usd: "9.01" })), null);
   assert.match(swapPayoutWarning(quoteOf({ amount_in_usd: null, price_impact_bps: 1_250 })) ?? "", /High price impact/);
 });

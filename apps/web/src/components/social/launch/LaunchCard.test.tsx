@@ -6,6 +6,7 @@ import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/crea
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 
 import { LaunchCard } from "./LaunchCard";
+import { LaunchRefundNotice } from "./LaunchRecoveryNotice";
 import { valuation } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
 import { initialLaunchState, issuesOf, launchStore, reviewLaunch, type LaunchState } from "./launch-store";
 
@@ -79,8 +80,8 @@ test("creator fees use the publishing wallet by default and preserve legacy Blas
   assert.doesNotMatch(card(base), /Sui address or X @handle/);
 });
 
-test("only a launch that pays the publishing wallet says where fees go and how to claim them", () => {
-  const note = /Fees go to the wallet you launch with\. Sign in the same way to claim them\./;
+test("only a launch that pays the publishing wallet says who can claim its fees", () => {
+  const note = /Claim fees with<.*>This wallet</;
   const base = ready();
   assert.equal(base.recipientOpen, false);
   assert.match(card(base), note);
@@ -156,17 +157,18 @@ test("with the raise coin's rate, market caps read in dollars and keep the coin 
 
 test("post-quantum is a toggle on the card, and names what launching costs either way", () => {
   const off = card(ready());
-  assert.match(text(off), /Post-quantum publishing 2.5 SUI.*Creation fee 1 SUI Gas reserve 2 SUI/);
+  assert.match(text(off), /Post-quantum publishing 2.5 SUI.*Creation fee 1 SUI Gas reserve 2 SUI Unused gas Stays in your wallet/);
   assert.match(off, /<button(?=[^>]*aria-checked="false")(?=[^>]*aria-label="Post-quantum publishing")(?=[^>]*role="switch")/);
   const on = card(ready({ selectPostQuantum: true }));
   assert.match(text(on), /Post-quantum publishing 2.5 SUI.*Launch fee 3.5 SUI/);
   assert.doesNotMatch(text(on), /Gas reserve/);
-  assert.match(text(on), /Pay 2.5 SUI before publishing. If publishing fails, we refund this fee/);
+  assert.match(text(on), /Paid first 2.5 SUI If publishing fails Refunded/);
   const stored = { post_quantum: ready().context.post_quantum, publishing: true, payment_state: "paid" } as LaunchState["stored"];
   const paid = text(card(ready({ publishing: true, stored })));
   assert.match(paid, /Paid 2.5 SUI/);
   assert.match(paid, /Creation fee 1 SUI/);
-  assert.doesNotMatch(paid, /Pay 2.5 SUI before/);
+  assert.match(paid, /Publishing fee Already paid/);
+  assert.doesNotMatch(paid, /Paid first/);
   assert.match(on, /<button(?=[^>]*aria-checked="true")(?=[^>]*aria-label="Post-quantum publishing")(?=[^>]*role="switch")/);
 });
 
@@ -312,9 +314,8 @@ test("a raise coin with no price does not stop the launch", () => {
 test("a resuming creator can open Advanced and read what they are about to finish", () => {
   const html = card(ready({ publishing: true, advancedOpen: true, advancedTab: "curve" }));
   // The header is outside the lock, so it can be pressed; the fields inside it are not.
-  assert.equal(lockedAt(html, "advToggle"), false, "an Advanced header stays pressable while publishing");
+  assert.equal(lockedAt(html, ">Advanced<"), false, "an Advanced header stays pressable while publishing");
   assert.equal(lockedAt(html, 'data-f="graduation_target"'), true, "its fields stay locked");
-  assert.equal(lockedAt(html, "Advanced"), false, "the Advanced toggle itself is never locked");
   // And the figures are readable: the point of opening it.
   assert.match(text(html), /Raise target/);
 });
@@ -683,22 +684,23 @@ test("a busy logo keeps an accessible label and uses the kit ring over the previ
   assert.doesNotMatch(html, />Uploading…</);
 });
 
-test("a refund the server unwound names what came back above an editable launch; an older refunded answer keeps its words", () => {
+test("a refund the server unwound names what came back beside an editable launch; an older refunded answer asks for a new draft", () => {
   const recipient = "0x12" + "0".repeat(58) + "abcd";
   const refund = { fee_mist: "5000000000", recipient, payment_digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi", refund_digest: "Abc9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bxyz", refunded_at_ms: 1 };
   const stored = { publishing: false, published_launch_id: null, recovery: { unresolved: 0, refund } } as unknown as LaunchState["stored"];
-  const unwound = card(ready({ stored }));
+  const refundOf = (state: LaunchState) => renderToStaticMarkup(<LaunchRefundNotice state={state} />);
+  const unwound = refundOf(ready({ stored }));
   // `text` folds the no-break space; the markup keeps the amount and its unit together.
   assert.match(unwound, /5(?:\u00a0|&nbsp;)SUI refunded/);
   assert.match(text(unwound), /Publishing failed\. 5 SUI refunded to 0x1200…abcd · tx Abc…xyz(?: \(refund on the explorer, opens in a new tab\))? ?\. You can edit and launch again\. Dismiss/);
-  assert.match(text(unwound), /Launch \$PIP/, "the launch stays available below the notice");
+  assert.match(text(card(ready({ stored }))), /Launch \$PIP/, "the launch stays available below the notice");
   assert.doesNotMatch(text(unwound), /Start a new draft/);
   // Without the paying wallet the sentence drops the address, never invents one.
   const unnamed = { ...stored!, recovery: { unresolved: 0, refund: { ...refund, recipient: undefined } } } as LaunchState["stored"];
-  assert.match(text(card(ready({ stored: unnamed }))), /5 SUI refunded · tx Abc…xyz/);
+  assert.match(text(refundOf(ready({ stored: unnamed }))), /5 SUI refunded · tx Abc…xyz/);
 
   const pinned = { publishing: true, published_launch_id: null, payment_state: "refunded", post_quantum: ready().context.post_quantum } as unknown as LaunchState["stored"];
   const older = text(card(ready({ publishing: true, stored: pinned })));
-  assert.match(older, /Publishing failed\. Fee refunded to your wallet\. Start a new draft\./);
+  assert.match(older, /Publishing Failed Publishing fee Refunded Start a new draft to launch/);
   assert.doesNotMatch(older, /You can edit and launch again/);
 });
