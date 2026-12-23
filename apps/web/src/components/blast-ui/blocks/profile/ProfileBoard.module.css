@@ -136,6 +136,8 @@
 .record [data-tone="down"] { color: var(--on-art-down); }
 /* The row may wrap between two figures, never inside one: a split amount is unreadable. Its second line is kept, so a tag that arrives late moves nothing. */
 .second { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: .25rem 1rem; min-block-size: 3.25rem; margin-block-start: .25rem; font-size: 1rem; line-height: 1.5rem; color: var(--on-art-muted); font-variant-numeric: tabular-nums; }
+/* A note ("Syncing wallet history…") stands in the kept line, so the card is as tall with it as without it. */
+.second:has(+ .recNote) { min-block-size: 1.75rem; }
 .second > span { white-space: nowrap; }
 /* Several skipped coins are named where the names fit, and counted on a narrow card. */
 .second .counted { display: none; }

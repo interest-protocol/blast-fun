@@ -309,7 +309,7 @@ test("unfollow retains its position, Undo performs a real request, failures keep
   await act(async () => { release!(); await settleQueries(client); });
   assert.deepEqual(methods, ["DELETE", "PUT", "PUT"]);
   assert.equal(button.getAttribute("aria-pressed"), "true");
-  assert.equal(toasts.length, 1, "one failure, one toast, and nothing in the row moved");
+  assert.deepEqual(toasts.slice(1), ["Now following @nova"], "the retry takes the place of the refusal");
   assert.match(container.textContent!, /2 following/);
   assert.match(originalRows[0]!.textContent!, /Follows you/);
   const secondButton = originalRows[1]!.querySelector("button")!;
@@ -321,4 +321,45 @@ test("unfollow retains its position, Undo performs a real request, failures keep
   assert.match(button.textContent!, /Undo/);
   assert.equal(secondButton.getAttribute("aria-pressed"), "true");
   assert.match(container.textContent!, /1 following/);
+});
+
+test("an unfollow answered during a search keeps its row and Undo; leaving the list drops both", async (t) => {
+  t.mock.method(ViewerStateStore.prototype, "want", () => undefined);
+  t.mock.method(ViewerStateStore.prototype, "following", (target: { callsign?: string }) => target.callsign !== "nova" || !gone);
+  let gone = false;
+  const answer = Promise.withResolvers<void>();
+  t.mock.method(globalThis, "fetch", async (path: string | URL | Request) => {
+    if (String(path).includes("/follows/account/")) { await answer.promise; gone = true; return new Response(null, { status: 204 }); }
+    const { searchParams } = new URL(String(path), "https://blast.fun");
+    if (!searchParams.has("tab")) return Response.json({ followers: 1, following: gone ? 1 : 2 });
+    const all = [account("mallory"), ...(gone ? [] : [account("nova")])];
+    return Response.json(page(searchParams.get("tab") === "followers" ? [account("sol")] : all.filter(({ callsign }) => callsign.includes(searchParams.get("q") ?? ""))));
+  });
+  const client = createTestQueryClient();
+  const container = document.createElement("div"); document.body.appendChild(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  const show = async (tab: "followers" | "following") => {
+    await act(async () => root.render(<QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai"><ConnectionsView profile={profile} tab={tab} /></SocialViewerProvider></QueryProvider>));
+    await act(async () => settleQueries(client));
+  };
+  const search = async (text: string) => {
+    const input = container.querySelector("input")!;
+    await act(async () => { setInputValue(input, text); input.dispatchEvent(testEvent("input")); });
+    await act(async () => new Promise(resolve => setTimeout(resolve, 220)));
+    await act(async () => settleQueries(client));
+  };
+  await show("following");
+  assert.ok(container.querySelector('a[aria-label="NOVA @nova"]'), "a link names the person by name and handle");
+  await act(async () => container.querySelectorAll("li")[1]!.querySelector("button")!.click());
+  await search("mallory");
+  assert.equal(container.querySelectorAll("li").length, 1);
+  await act(async () => { answer.resolve(); await settleQueries(client); });
+  await search("");
+  const kept = container.querySelectorAll("li")[1]!;
+  assert.match(kept.textContent!, /NOVA.*No longer following.*Undo/);
+  await show("followers");
+  await show("following");
+  assert.equal(container.querySelectorAll("li").length, 1, "Back and Forward show the list as it is now");
+  assert.doesNotMatch(container.textContent!, /No longer following/);
 });

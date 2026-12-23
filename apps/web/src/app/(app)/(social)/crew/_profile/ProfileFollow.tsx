@@ -26,16 +26,28 @@ export function ProfileFollow({ callsign, undo = false, followingHint, size }: R
   const following = useViewerFollow({ kind: "account", callsign }) ?? followingHint;
   const readFailed = useViewerFollowReadFailed({ kind: "account", callsign });
   const toast = useToast();
+  const [failed, setFailed] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   async function toggle() {
     if (following === undefined || gate.sessionPending || !store) return;
     const next = undo || following !== true;
-    const refused = (failure: SocialCallFailure) => toast(followErrorMessage(failure, next), { id: `follow:${callsign}`, tone: "error", life: 7000 });
+    const id = `follow:${callsign}`;
+    const refused = (failure: SocialCallFailure) => {
+      setFailed(true);
+      toast(followErrorMessage(failure, next), { id, tone: "error", life: 7000 });
+    };
     setAnnouncement("");
     try {
       const result = await store.setFollowing({ kind: "account", callsign }, next);
-      if (result.status !== "ok") refused(result);
-      else setAnnouncement(next ? `Now following @${callsign}` : `Unfollowed @${callsign}`);
+      if (result.status !== "ok") {
+        refused(result);
+        return;
+      }
+      const done = next ? `Now following @${callsign}` : `Unfollowed @${callsign}`;
+      setAnnouncement(done);
+      // The button says it. Only a refusal still on screen needs correcting, in its own toast.
+      if (failed) toast(done, { id });
+      setFailed(false);
     } catch {
       refused({ status: "error" });
     }

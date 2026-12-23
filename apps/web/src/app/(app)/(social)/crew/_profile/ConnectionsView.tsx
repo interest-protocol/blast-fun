@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ConnectionAccount, ConnectionTab } from "@blast/core/web/contracts/connections.ts";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 import { personName } from "@blast/core/web/format.ts";
@@ -67,7 +67,8 @@ export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProf
   </>;
 }
 
-type Held = Readonly<{ account: ConnectionAccount; index: number; removed: boolean }>;
+type Place = Readonly<{ account: ConnectionAccount; index: number }>;
+type Held = Place & Readonly<{ removed: boolean }>;
 const NONE_HELD: ReadonlyMap<string, Held> = new Map();
 
 /** Someone just unfollowed keeps their place until the reader leaves the list, so Undo stays under the finger. */
@@ -81,23 +82,34 @@ function withHeld(accounts: ReadonlyMap<string, ConnectionAccount>, held: Readon
   return rows;
 }
 
-/** The rows held on this visit. Another tab, person or viewer starts with none. */
+/** The rows held on this visit. Another tab, person or viewer starts with none, and coming back does too. */
 function useHeldRows(visit: string, watched: boolean, accounts: ReadonlyMap<string, ConnectionAccount>, q: string) {
   const store = useViewerStateStore();
   const [state, setState] = useState({ visit, held: NONE_HELD });
+  if (state.visit !== visit) setState({ visit, held: NONE_HELD });
   const held = state.visit === visit ? state.held : NONE_HELD;
   const rows = withHeld(accounts, held, q);
+  // Where each person stood. A search may take the row away before the unfollow is answered.
+  const seen = useRef({ visit, places: new Map<string, Place>() });
+  useEffect(() => {
+    if (seen.current.visit !== visit) seen.current = { visit, places: new Map() };
+    const { places } = seen.current;
+    for (const [index, account] of rows.entries()) {
+      if (!q || !places.has(account.callsign)) places.set(account.callsign, { account, index });
+    }
+  }, [rows, q, visit]);
   useEffect(() => {
     if (!watched || !store) return;
     return store.subscribeFollowWrites((target, following) => {
-      if (target.kind !== "account") return;
-      const index = rows.findIndex(account => account.callsign === target.callsign);
-      const before = held.get(target.callsign) ?? (rows[index] ? { account: rows[index], index } : null);
-      if (!before) return;
-      const row = { ...before, removed: !following };
-      setState(now => ({ visit, held: new Map(now.visit === visit ? now.held : NONE_HELD).set(target.callsign, row) }));
+      const place = target.kind === "account" ? seen.current.places.get(target.callsign) : undefined;
+      if (!place) return;
+      setState(now => {
+        const before = now.visit === visit ? now.held : NONE_HELD;
+        const row = { ...(before.get(place.account.callsign) ?? place), removed: !following };
+        return { visit, held: new Map(before).set(place.account.callsign, row) };
+      });
     });
-  }, [store, watched, rows, held, visit]);
+  }, [store, watched, visit]);
   return { rows, isRemoved: (callsign: string) => held.get(callsign)?.removed ?? false };
 }
 
@@ -153,6 +165,8 @@ function ConnectionRow({ account, you, removed, relation, followingHint }: Reado
   return <DataRow
     action={you ? null : <ProfileFollow callsign={callsign} undo={removed} followingHint={followingHint} />}
     href={profilePath(callsign)}
+    // Two people may share a name; their handles never match.
+    label={name === handle ? undefined : `${name} ${handle}`}
     mark={<Avatar seed={callsign} url={account.avatar_url} size={40} />}
     name={name}
     // One line on a phone: what just changed speaks alone.

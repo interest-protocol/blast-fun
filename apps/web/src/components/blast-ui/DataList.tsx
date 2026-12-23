@@ -185,23 +185,25 @@ export type DataRowProps = Readonly<{
   selected?: boolean;
   /** The whole name on hover, when the row shows a short one. */
   title?: string;
+  /** What the row's link is called for assistive tech, when two rows may share a name: "Alex @alex". Starts with the name. */
+  label?: string;
   action?: ReactNode;
 }>;
 
-function RowName({ name, title, href, onOpen, onSelect, selected = false }: Pick<DataRowProps, "name" | "title" | "href" | "onOpen" | "onSelect" | "selected">) {
+function RowName({ name, title, label, href, onOpen, onSelect, selected = false }: Pick<DataRowProps, "name" | "title" | "label" | "href" | "onOpen" | "onSelect" | "selected">) {
   if (onSelect) return <BoardAction aria-pressed={selected} className={styles.open} onClick={onSelect} surface="plain" title={title}>{name}</BoardAction>;
   if (onOpen) return <BoardAction aria-haspopup="dialog" className={styles.open} onClick={onOpen} surface="plain" title={title}>{name}</BoardAction>;
-  if (href) return <IntentLink className={styles.open} href={href} title={title}>{name}</IntentLink>;
+  if (href) return <IntentLink aria-label={label} className={styles.open} href={href} title={title}>{name}</IntentLink>;
   return <span className={styles.text} title={title}>{name}</span>;
 }
 
 /** One row of a {@link DataList}. The name presses and its hit area covers the row; copy and the action keep their own. */
-export function DataRow({ mark, name, verified = false, copy, tag, sub, value, tone, note, noteTone, href, onOpen, onSelect, selected, title, action }: DataRowProps) {
+export function DataRow({ mark, name, verified = false, copy, tag, sub, value, tone, note, noteTone, href, onOpen, onSelect, selected, title, label, action }: DataRowProps) {
   return <div className={styles.row} data-selected={selected || undefined} data-slot="data-row">
     {mark}
     <span className={styles.main}>
       <span className={styles.name}>
-        <RowName name={name} title={title} href={href} onOpen={onOpen} onSelect={onSelect} selected={selected} />
+        <RowName name={name} title={title} label={label} href={href} onOpen={onOpen} onSelect={onSelect} selected={selected} />
         {verified ? <CoinVerifiedMark account={verified === "account"} /> : null}
         {copy ? <CopyControl aria-label={copy.label} className={styles.copy} size="row" value={copy.value} /> : null}
       </span>
