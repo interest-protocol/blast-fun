@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
-import { Fragment, lazy, Suspense, useEffect, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useState, type LazyExoticComponent } from "react";
 
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
 import { PhoneWalletSheet } from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.tsx";
@@ -16,6 +16,7 @@ import { answerInTime } from "#web/lib/answer-in-time.ts";
 
 import { useSignInGate, useSocialViewer } from "../../SignInGate.tsx";
 import { loadWallet, warmWallet } from "./wallet-code.ts";
+import type { OpenWallet } from "./OpenWallet.tsx";
 import { WalletFrame } from "./WalletFrame.tsx";
 import { closeWallet, showWallet, useWallet, type WalletPlace } from "./wallet-store.ts";
 import styles from "./WalletHost.module.css";
@@ -23,10 +24,18 @@ import styles from "./WalletHost.module.css";
 /** A download that hangs is said to have failed, or the window would wait without a way on. */
 const CODE_WAIT_MS = 20_000;
 
-const OpenWallet = lazy(() => answerInTime(loadWallet, CODE_WAIT_MS, "The wallet took too long to load.").then(
-  ({ OpenWallet }) => ({ default: OpenWallet }),
-  () => ({ default: WalletUnavailable }),
-));
+/** `lazy` keeps its first answer for good, so a failure leaves a new one for the next opening: the code may be here by then. */
+function lazyWallet(): LazyExoticComponent<typeof OpenWallet> {
+  return lazy(() => answerInTime(loadWallet, CODE_WAIT_MS, "The wallet took too long to load.").then(
+    ({ OpenWallet }) => ({ default: OpenWallet }),
+    () => {
+      nextWallet = lazyWallet();
+      return { default: WalletUnavailable };
+    },
+  ));
+}
+
+let nextWallet = lazyWallet();
 
 /** A page as tall as it will be, until its code is here. Deposit is light, so its own first frame stands in. */
 function WalletWait({ tab }: Readonly<{ tab: WalletTab }>) {
@@ -39,7 +48,7 @@ function WalletWait({ tab }: Readonly<{ tab: WalletTab }>) {
   );
 }
 
-/** Only a failed or hanging download reaches this. A page that lost its code needs a reload. */
+/** Only a failed or hanging download reaches this. A page that lost its code for good needs a reload. */
 function WalletUnavailable({ place }: Readonly<{ place: WalletPlace }>) {
   useEffect(() => {
     closeWallet(place);
@@ -86,17 +95,21 @@ export function WalletHost({ frame, portfolio = null, place = "sheet", active = 
 
   // Mount the form and QR renderer on first use, then keep the last form for its exit animation.
   const [session, setSession] = useState(open ? 1 : 0);
+  const [Wallet, setWallet] = useState(() => nextWallet);
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
-    if (open) setSession((value) => value + 1);
+    if (open) {
+      setSession((value) => value + 1);
+      setWallet(() => nextWallet);
+    }
   }
 
   if (!signedIn || session === 0) return null;
   return <Fragment key={session}>
     {frame === "phone" && place === "sheet" && <PhoneWalletSheet onAction={(next) => showWallet(next)} onOpenChange={(next) => { if (!next) closeWallet(place); }} open={view === "wallet"} wallet={portfolio} />}
     <Suspense fallback={<WalletFrame frame={frame} panel={(tab) => <WalletWait tab={tab} />} place={place} view={view} />}>
-      <OpenWallet active={active} frame={frame} place={place} view={view} />
+      <Wallet active={active} frame={frame} place={place} view={view} />
     </Suspense>
   </Fragment>;
 }
