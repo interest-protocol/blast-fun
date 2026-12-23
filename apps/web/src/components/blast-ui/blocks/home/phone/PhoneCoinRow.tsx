@@ -23,7 +23,7 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
 import { readableUsdPrice } from "../../../../../lib/market-format.ts";
-import { missingFigureWords, shownCount, tradeDescription, type TradePop } from "../desktop/coin.ts";
+import { leadFigure, missingFigureWords, shownCount, tradeDescription, type TradePop } from "../desktop/coin.ts";
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { phoneCoinLink, quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
 import { LinkGlyph } from "./phone-icons.tsx";
@@ -111,7 +111,8 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
  * figures or moving a touch target. A new fill takes precedence briefly. */
 function rowDescription(coin: PhoneCoin, pop: TradePop | null | undefined, trending: boolean) {
   if (pop) return tradeDescription(pop);
-  const price = coin.priceUsd ? `Price ${readableUsdPrice(coin.priceUsd)}` : null;
+  // A row that leads with its price has said it already.
+  const price = coin.priceUsd && coin.soloPrice === undefined ? `Price ${readableUsdPrice(coin.priceUsd)}` : null;
   const recent = coin.activity?.recentVolume;
   const sides = coin.activity?.tradeSides;
   const counts = sides && (shownCount(sides.buys) || shownCount(sides.sells)) ? sides.label : null;
@@ -200,9 +201,9 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
       <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
         {marketCap ? (
           <span className="lr-mc">
-            <span className="vh">Market cap </span>
+            <span className="vh">{coin.marketCap ? "Market cap " : "Price "}</span>
             <span aria-hidden="true">{marketCap}</span>
-            <span className="vh">{coin.marketCap}</span>
+            <span className="vh">{leadFigure(coin)?.text}</span>
           </span>
         ) : null}
         {change}
@@ -233,9 +234,10 @@ function RowTile({ coin, form, verificationId }: Readonly<{ coin: PhoneCoin; for
 function useFigures(coin: PhoneCoin, tradeVisible: boolean) {
   const before = useBefore(coin);
   const tick = coin.tick ?? 0;
+  const lead = leadFigure(coin);
   return {
     // A market cap or rise at the top of its lane is bold (`laneStandouts`).
-    marketCap: coin.marketCap ? <span className={coin.standout?.marketCap ? standout.emphasis : undefined}><RollText before={tradeVisible ? undefined : before.marketCap} text={coin.marketCap} tick={tick} /></span> : null,
+    marketCap: lead ? <span className={coin.standout?.marketCap ? standout.emphasis : undefined}><RollText before={tradeVisible ? undefined : before.marketCap} text={lead.text} tick={tick} /></span> : null,
     change: coin.change ? <Delta before={tradeVisible ? undefined : before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.emphasis : undefined} digits dir={coin.change.dir} hidden period={coin.change.period} text={coin.change.text} tick={tick} /> : null,
   };
 }
@@ -258,11 +260,12 @@ function Links({ links }: Readonly<{ links: PhoneCoin["links"] }>) {
 
 /** What the rich row says after the ticker and name: ", market cap $9.4K, up 1.8%, 2m old, on X, hot". */
 function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string; showAge: boolean }>) {
+  const lead = leadFigure(coin);
   const change = coin.change ? `${spokenChange(coin.change)} over ${coin.changePeriod ?? "24 hours"}` : null;
   const tail = [...(coin.presale ? [] : missingFigureWords(coin)), showAge && coin.age ? `${coin.age} old` : null, spokenLinks(coin.links), coin.hot ? "hot" : null].filter(Boolean);
   return (
     <span className="vh" id={id}>
-      {coin.marketCap ? <>, market cap <span>{coin.marketCap}</span></> : null}
+      {lead ? <>, {lead.word} <span>{lead.text}</span></> : null}
       {change ? <>, <span>{change}</span></> : null}
       {coin.presale ? <span>{`, ${saleRaiseWords(coin.presale, coin.progress, !coin.presale.backers).join(", ")}`}</span>
         : !showAge && coin.progress !== null ? <span>{`, Bonding ${bondingPercent(coin.progress)}%`}</span> : null}

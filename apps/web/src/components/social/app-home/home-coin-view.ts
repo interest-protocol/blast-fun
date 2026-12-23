@@ -9,7 +9,7 @@ import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.t
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { ago, shortQty, timeUntil } from "@blast/core/lib/format.ts";
 import type { SaleRaise } from "#web/components/blast-ui/blocks/home/sale-raise.ts";
-import { readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
+import { readableUsd, readableUsdPrice, readableUsdWhole } from "#web/lib/market-format.ts";
 import { movePeriod, shorterPeriod } from "#web/lib/home-window.ts";
 import { ANY, LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
@@ -38,6 +38,8 @@ export type HomeCoinView = Readonly<{
   progress: number | null;
   priceUsd: string | null;
   marketCap: string | null;
+  /** The price of a coin with no market cap here (SUI, for one), shown where others show the cap; null while it has none. */
+  soloPrice?: string | null;
   holders: number | null;
   holderChange?: RecentHolderChange;
   /** The move as shown, with the basis points it was drawn from, so a caller can rank by it. */
@@ -564,9 +566,16 @@ function shownMarketCap(row: AppHomeCoin, figures: LiveFigures): string | null {
   return shown === null || shown === "\u2014" ? null : shown;
 }
 
+/** A saved coin with a kept price and no market here (SUI): the read names no venue, so it has no cap, volume or trades. */
+function hasNoMarket(row: Pick<AppHomeCoin, "venue">): boolean {
+  return row.venue === "";
+}
+
 /** A shorter pool read cannot disprove the daily comparison. Keep the actual trade verdict
  * separate so a price change never counts as a trade, or supplies another window's move. */
 export function comparableMove(row: AppHomeCoin, figures: LiveFigures, traded: boolean | null): number | null {
+  // A coin priced with no market here moves without a trade we could see.
+  if (hasNoMarket(row)) return figures.changeBps;
   const dayOnShortRead = figures.changeWindow === "24h" && row.activity.window !== "24h" && isDexMarket(row);
   return traded === true || (traded === null && dayOnShortRead) ? figures.changeBps : null;
 }
@@ -605,6 +614,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     progress: progress === null ? null : Math.max(0, Math.min(100, progress / 100)),
     priceUsd: figures.priceUsd,
     marketCap: shownMarketCap(row, figures),
+    ...(hasNoMarket(row) && { soloPrice: figures.priceUsd ? readableUsdPrice(figures.priceUsd) : null }),
     holders: figures.holders,
     ...(figures.holderChange && nowMs < figures.holderChange.expiresAtMs && { holderChange: figures.holderChange }),
     ...changeFields(row, figures, nowMs, traded),
