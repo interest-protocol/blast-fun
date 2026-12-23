@@ -56,7 +56,6 @@ import {
   searchEmptyTitle,
   searchGroups,
   searchHref,
-  searchedAddress,
   isVerifiedCommunity,
   type SearchCoin,
   type SearchGroup,
@@ -94,10 +93,9 @@ type Read = Readonly<{ term: string; peopleOnly: boolean; answer: SocialSearchRe
  */
 function useSearch(client: SearchClient, raw: string, active: boolean, peopleOnly: boolean) {
   const coinType = peopleOnly ? null : exactCoinSearchTerm(raw);
-  const coinOnly = coinType !== null;
-  // A pasted address is longer than a search term may be: it has no presales or people to ask
-  // for, only its wallet row (`searchGroups`) and any coin it names.
-  const noAnswer = coinOnly || searchedAddress(raw) !== null;
+  // An address, whole or with letters missing, is longer than a search term may be: it has no presales or people
+  // to ask for, only its wallet row (`searchGroups`) and the coins it starts.
+  const noAnswer = coinType !== null || normalizeSearchQuery(raw) === null;
   const term = coinType ?? normalizeSearchQuery(raw) ?? raw;
   const [read, setRead] = useState<Read>(() => ({ term, peopleOnly, answer: client.remembered(term), coins: peopleOnly ? [] : client.rememberedCoins(term), failed: false }));
   const [attempt, setAttempt] = useState(0);
@@ -128,7 +126,7 @@ function useSearch(client: SearchClient, raw: string, active: boolean, peopleOnl
   const failed = settled && read.failed;
   const ready = active && !loading;
   const answered = !loading && !failed;
-  return { read, loading, failed, ready, answered, coinOnly, retry: () => setAttempt((n) => n + 1) };
+  return { read, loading, failed, ready, answered, coinOnly: coinType !== null || (noAnswer && /^0x/i.test(raw.trim())), retry: () => setAttempt((n) => n + 1) };
 }
 
 /** History is only a unit-price and move fallback. Never source a cap from its cache. */
@@ -223,7 +221,7 @@ function SearchFeedback({ answer, groups, raw, peopleOnly, coinOnly, clear }: Re
   const title = peopleOnly ? groups.length === 0 && "No matching traders" : searchEmptyTitle(raw, answer, groups, coinOnly);
   if (!title) return null;
   return <EmptyState icon={<SearchIcon />} role="status" title={title} action={<KitButton onClick={clear}>Start over</KitButton>}>
-    {peopleOnly ? "Try a name or @handle." : coinOnly ? "Check the coin type or try its ticker." : "Try a shorter name or a ticker."}
+    {peopleOnly ? "Try a name or @handle." : coinOnly ? "Check the address or try a ticker." : "Try a shorter name or a ticker."}
   </EmptyState>;
 }
 

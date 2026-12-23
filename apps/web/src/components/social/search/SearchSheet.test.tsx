@@ -256,6 +256,40 @@ test("typing Joey or pasting its full coin type links to the same launch page", 
   }
 });
 
+test("an address with letters missing or wrong is asked once and never shows an error", async () => {
+  const coinType = `${hex(25)}::joey::JOEY`;
+  const coin: SocialTradeCoin = { coin_type: coinType, name: "Joey", symbol: "JOEY", decimals: 9, icon_url: null, usd_price: null, presale_id: null, launch_id: hex(25) };
+  const reads: string[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input), "https://blast.test");
+    const term = url.searchParams.get("q");
+    if (url.pathname === "/api/social/search") reads.push(url.pathname);
+    if (url.pathname === "/api/social/trades/coins" && term) {
+      reads.push(url.pathname);
+      return Response.json({ coins: term.endsWith("99") ? [] : [coin], next_cursor: null });
+    }
+    return Response.json({});
+  };
+  try {
+    await render({ initiallyOpen: true });
+    for (const [typed, found] of [[coinType.slice(0, -1), 1], [coinType.slice(0, -4), 1], [coinType.slice(0, 65), 1], [`0x${"7".repeat(61)}99`, 0]] as const) {
+      reads.length = 0;
+      await typeSearch(typed);
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 120)));
+      assert.deepEqual(reads, ["/api/social/trades/coins"], typed);
+      assert.equal(document.querySelectorAll('[role="option"]').length, found, typed);
+      assert.equal(document.querySelector('[role="dialog"] [role="alert"]'), null, typed);
+    }
+    assert.match(document.querySelector('[role="dialog"]')!.textContent!, /No coin matches this address/);
+    await typeSearch("long words ".repeat(7));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 120)));
+    assert.match(document.querySelector('[role="dialog"]')!.textContent!, /No coins, presales or people match/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("retrying a failed coin-type lookup can confirm that the coin is missing", async () => {
   const originalFetch = globalThis.fetch;
   let lookups = 0;
@@ -280,7 +314,7 @@ test("retrying a failed coin-type lookup can confirm that the coin is missing", 
     await act(async () => retry.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 120)));
     assert.equal(getSheet().querySelector('[role="alert"]'), null);
-    assert.match(getSheet().textContent!, /No coin matches this type/);
+    assert.match(getSheet().textContent!, /No coin matches this address/);
     assert.equal(getSheet().querySelector('[role="option"]'), null);
   } finally {
     globalThis.fetch = originalFetch;
