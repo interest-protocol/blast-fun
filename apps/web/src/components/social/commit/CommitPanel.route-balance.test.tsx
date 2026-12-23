@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import { installTestDom, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import { KAI, STORY_NOW, TIDE } from "../../../../test/fixtures/social/commit/commit-fixtures.ts";
@@ -50,10 +50,10 @@ async function mount(t: TestContext, answer: Answer, held = [WAL]) {
   </SocialViewerProvider>)));
   await render(WALLET_ADDRESS);
   const field = () => container.querySelector<HTMLInputElement>("input")!;
-  const buy = () => container.querySelector<HTMLButtonElement>('.k-btn.pri')!;
+  const buy = () => container.querySelector<HTMLButtonElement>('[id^="go-"]')!;
   const type = (value: string) => act(async () => { setInputValue(field(), value); field().dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   const text = () => container.textContent ?? "";
-  const retry = () => [...container.querySelectorAll("button")].find((button) => /^(Try again|Refresh quote)$/.test(button.textContent ?? ""));
+  const marked = () => [field().getAttribute("aria-invalid"), container.querySelector(".balance")?.getAttribute("data-tone") ?? null];
   const cached = () => client.getQueryCache().findAll({ queryKey: queryKeys.me.wallet() }).map((entry) => entry.state.data as { atoms: bigint } | undefined).find((data) => data?.atoms !== undefined)?.atoms;
   const max = () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Max")!;
   // Marks the wallet reads stale and waits until the read they trigger has landed.
@@ -68,7 +68,7 @@ async function mount(t: TestContext, answer: Answer, held = [WAL]) {
   await act(async () => option.click());
   await waitFor(() => container.querySelector('button[aria-label="Pay with WAL"]'), "WAL is the payment coin");
   await waitFor(() => !max().disabled, "the balance read landed");
-  return { container, wallet, client, asked, cached, render, field, buy, type, text, retry, max, reread };
+  return { container, wallet, client, asked, cached, render, field, buy, type, text, marked, max, reread };
 }
 
 const ok = (request: SocialTradeQuoteRequest) => Response.json(fixtureQuote(request, [FIXTURE_COINS[0]!, WAL], { quote: "ok", trade: "ok", signedIn: true, fee: "sponsored" }, Date.now()));
@@ -77,11 +77,12 @@ test("a route shows the estimate and the swap action, and never says there is no
   const panel = await mount(t, ok);
   await panel.type("6");
   assert.doesNotMatch(panel.text(), /No route/, "typing alone is not a refusal");
-  assert.match(panel.text(), /Checking swap route|Finding a route/i);
-  await waitFor(() => panel.buy().textContent === "Swap & contribute", "the route answered");
+  assert.match(panel.text(), /Finding a route/);
+  await waitFor(() => panel.buy().textContent === "Swap & contribute" && !isOff(panel.buy()), "the route answered");
   assert.match(panel.text(), /You contribute/);
+  assert.deepEqual(panel.marked(), [null, null]);
   assert.equal(panel.buy().textContent, "Swap & contribute");
-  assert.equal(panel.buy().disabled, false);
+  assert.equal(isOff(panel.buy()), false);
   assert.doesNotMatch(panel.text(), /No route/, "a valid route never says there is no route");
 });
 
@@ -89,31 +90,30 @@ test("only a confirmed no-route answer says there is no route", async (t) => {
   const panel = await mount(t, (request) => Response.json(fixtureQuote(request, [WAL], { quote: "unavailable", trade: "ok", signedIn: true, fee: "sponsored" }, Date.now())));
   await panel.type("6");
   await waitFor(() => /No route from WAL to USDC/.test(panel.text()), "the quote service said there is no route");
-  assert.equal(panel.buy().disabled, true);
+  assert.ok(isOff(panel.buy()));
 });
 
 test("a timeout or an error is retryable and never claims there is no route", async (t) => {
   let healthy = false;
   const panel = await mount(t, (request) => healthy ? ok(request) : Response.json({}, { status: 503 }));
   await panel.type("6");
-  await waitFor(panel.retry, "the error offers a retry");
+  await waitFor(() => panel.buy().textContent === "Couldn’t get a price. Try again", "the button offers a retry");
   assert.doesNotMatch(panel.text(), /No route/, "an error is not a confirmed no-route");
-  assert.equal(panel.buy().disabled, true);
+  assert.ok(isOff(panel.buy()));
   healthy = true;
-  await act(async () => panel.retry()!.click());
-  await waitFor(() => panel.buy().textContent === "Swap & contribute", "the retry found the route");
-  assert.equal(panel.retry(), undefined);
-  assert.equal(panel.buy().textContent, "Swap & contribute");
-  assert.equal(panel.buy().disabled, false);
+  await act(async () => panel.buy().click());
+  await waitFor(() => panel.buy().textContent === "Swap & contribute" && !isOff(panel.buy()), "the retry found the route");
+  assert.equal(isOff(panel.buy()), false);
 });
 
-test("a route with too little balance keeps the quote and says Insufficient balance", async (t) => {
+test("a route with too little balance keeps the quote and says so on the button", async (t) => {
   const panel = await mount(t, ok, [{ ...WAL, atoms: 1_000_000_000n }]);
   await panel.type("25");
   await waitFor(() => /You contribute 49.75 USDC/.test(panel.text()), "the route answered");
-  assert.equal(panel.buy().textContent, "Insufficient balance");
+  assert.equal(panel.buy().textContent, "Not enough WAL");
+  assert.deepEqual(panel.marked(), ["true", "down"], "the amount and the balance turn red, as when paying with the sale's own coin");
   assert.match(panel.text(), /You contribute 49.75 USDC/, "the quote stays");
-  assert.equal(panel.buy().disabled, true);
+  assert.ok(isOff(panel.buy()));
   assert.doesNotMatch(panel.text(), /No route/, "a quote exists, so the route is not the problem");
 });
 
@@ -146,7 +146,7 @@ test("a late quote for an older amount never answers the newer one", async (t) =
   await flush();
   assert.match(panel.text(), /You contribute 59.7 USDC/, "the answer for 25 was discarded");
   assert.doesNotMatch(panel.text(), /49.75/);
-  assert.equal(panel.buy().disabled, false);
+  assert.equal(isOff(panel.buy()), false);
 });
 
 test("a balance that moves while the panel is open reaches Max and the checks without a reload", async (t) => {
@@ -159,7 +159,7 @@ test("a balance that moves while the panel is open reaches Max and the checks wi
   await act(async () => panel.max().click());
   assert.equal(panel.field().value, "10", "Max follows the fresh spendable balance");
   await panel.type("25");
-  await waitFor(() => panel.buy().textContent === "Insufficient balance", "the moved balance is checked");
+  await waitFor(() => panel.buy().textContent === "Not enough WAL", "the moved balance is checked");
 });
 
 test("an older read never replaces a newer balance", async (t) => {
@@ -183,7 +183,7 @@ test("switching wallets never shows the previous wallet's balance", async (t) =>
   panel.wallet.state.coins = [{ ...WAL, atoms: 3_000_000_000n }];
   await panel.render(OTHER_WALLET);
   assert.ok(panel.max().disabled, "no Max while the new wallet's balance is unknown");
-  assert.equal(panel.buy().disabled, true);
+  assert.ok(isOff(panel.buy()));
   assert.doesNotMatch(panel.text(), /100 WAL/);
   panel.wallet.state.hold = null;
   release();
@@ -198,7 +198,7 @@ test("an unreadable balance disables balance-dependent actions and says so", asy
   await panel.reread();
   await waitFor(() => /Balance unavailable/.test(panel.text()), "the unreadable balance is shown");
   assert.ok(panel.max().disabled);
-  assert.equal(panel.buy().disabled, true);
+  assert.ok(isOff(panel.buy()));
 });
 
 test("while the wallet address is still being read the balance is loading, not unavailable", async (t) => {
@@ -206,7 +206,7 @@ test("while the wallet address is still being read the balance is loading, not u
   await panel.render(null, "loading");
   assert.doesNotMatch(panel.text(), /Balance unavailable/);
   assert.ok(panel.max().disabled);
-  assert.equal(panel.buy().disabled, true);
+  assert.ok(isOff(panel.buy()));
   await panel.render(WALLET_ADDRESS);
   await waitFor(() => !panel.max().disabled, "the balance read landed");
 });
@@ -271,7 +271,7 @@ test("a window focus after the balance went stale reads it again", async (t) => 
   panel.wallet.state.hold = new Promise<void>((resolve) => { release = resolve; });
   await act(async () => { dom.window.dispatchEvent(new dom.window.Event("focus")); });
   await waitFor(() => panel.max().disabled, "an out-of-date balance is not a fact while it is read again");
-  assert.equal(panel.buy().disabled, true);
+  assert.ok(isOff(panel.buy()));
   assert.doesNotMatch(panel.text(), /Balance 100 WAL/);
   panel.wallet.state.hold = null;
   release();

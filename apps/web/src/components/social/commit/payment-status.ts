@@ -19,15 +19,12 @@ export function paymentStatus(snapshot: TradeQuoteSnapshot, nowMs: number, submi
   return isOffered(quote, nowMs) && quote.min_out !== null && BigInt(quote.min_out) > 0n && quote.offer_refused === null ? "ready" : "temporary-error";
 }
 
-export function paymentStatusMessage(state: PaymentStatus, symbol: string, target: string): string | null {
+/** The line under the amount. What to do about it, and any wait or failed read, stands on the main button. */
+export function paymentStatusMessage(state: PaymentStatus, symbol: string, target: string): string {
   switch (state) {
-    case "quoting": return `Finding a route to ${target}…`;
-    case "no-route": return `No route from ${symbol} to ${target} for this presale, or insufficient liquidity for this amount. Try another coin or amount.`;
-    case "temporary-error": return "Couldn’t get a price. Try again.";
-    case "expired": return "Quote expired. Refresh it before contributing.";
+    case "no-route": return `No route from ${symbol} to ${target} for this presale, or insufficient liquidity for this amount.`;
     case "insufficient-balance": return `Not enough ${symbol} to pay this amount and network fee.`;
     case "unsupported": return `This asset or network is unsupported for this presale. Choose another payment coin on Sui mainnet.`;
-    case "ready": return `The swap and contribution succeed together. Any extra ${target} returns to your wallet.`;
-    default: return null;
+    default: return `The swap and contribution succeed together. Any extra ${target} returns to your wallet.`;
   }
 }
