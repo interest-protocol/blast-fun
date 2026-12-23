@@ -11,6 +11,7 @@ import type { LegacyCoinMarket, LegacyDiscoveryMarket } from "@blast/core/module
 import { SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
+import { usdOfSides } from "@blast/server/modules/social/home/fdv.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
 import { socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 
@@ -27,7 +28,11 @@ export type TrackedPoolMarket = Readonly<{
   price?: UsdObservation;
   totalSupplyAtoms?: string;
   circulatingSupplyAtoms?: string;
+  liquidity?: TrackedPoolLiquidity;
 }>;
+
+/** What the pool really holds of both coins, in dollars. */
+export type TrackedPoolLiquidity = Readonly<{ poolKey: string; usd: string; asOfMs: number }>;
 
 type TrackedPoolMarkets = Readonly<Record<string, TrackedPoolMarket | undefined>>;
 
@@ -57,8 +62,8 @@ const POOL_QUOTE_TYPES = [...new Set(pools.map(({ coin }) => coin.quote.coinType
 const BURN_ADDRESS = `0x${"0".repeat(64)}`;
 const CACHE_MS = 10_000;
 const SUPPLY_KEEP_MS = 600_000;
-// A service running an older catalog must not overwrite this batch with fewer markets.
-const CACHE_KEY = JSON.stringify(["legacy-market-v3", pools.map(({ coin }) => [coin.coinType, coin.poolKey, coin.decimals])]);
+// A service running an older catalog or shape must not overwrite this batch with fewer markets or figures.
+const CACHE_KEY = JSON.stringify(["legacy-market-v4", pools.map(({ coin }) => [coin.coinType, coin.poolKey, coin.decimals])]);
 
 /** Pool price is quote atoms per coin atom, stored as a Q64.64 square root.
  * Dividing its square by 2^128 is exactly multiplying by 5^128 / 10^128.
@@ -102,6 +107,23 @@ export function trackedPoolMarketOf(
     : undefined;
   if (!price && totalSupplyAtoms === undefined) return undefined;
   return { price, totalSupplyAtoms, circulatingSupplyAtoms };
+}
+
+/**
+ * A tracked pool's two balances in dollars. `poolDescriptor` checks the pool's type, so `coin_a` is the
+ * coin and `coin_b` its quote. A missing balance or price gives nothing, never a half.
+ */
+export function trackedPoolLiquidity(
+  fields: Readonly<Record<string, unknown>> | null,
+  coin: Pick<IndexedPoolCoin, "poolKey" | "decimals" | "quote">,
+  priceUsd: string | undefined,
+  quoteUsd: string | undefined,
+  asOfMs: number | undefined,
+): TrackedPoolLiquidity | undefined {
+  const { coin_a: coinAtoms, coin_b: quoteAtoms } = fields ?? {};
+  if (typeof coinAtoms !== "string" || typeof quoteAtoms !== "string" || asOfMs === undefined) return undefined;
+  const usd = usdOfSides([[coinAtoms, priceUsd ?? null, coin.decimals], [quoteAtoms, quoteUsd ?? null, coin.quote.decimals]]);
+  return usd === null ? undefined : { poolKey: coin.poolKey, usd, asOfMs };
 }
 
 /** Graduated coins have no pending curve burns. Treasury supply already excludes native burns. */
@@ -255,7 +277,10 @@ async function loadLegacyMarket(batch: typeof pools, last: SupplyObservations): 
       legacyMarket[coin.coinType] = { ...market, fdvAsOfMs };
     }
     if (fdv !== null) legacyFdvUsd[coin.coinType] = fdv;
-    if (snapshot) tracked[coin.coinType] = snapshot;
+    if (snapshot) {
+      const liquidity = trackedPoolLiquidity(fields, coin, snapshot.price?.priceUsd, quoteUsd?.priceUsd, poolsRead?.asOfMs);
+      tracked[coin.coinType] = { ...snapshot, ...(liquidity && { liquidity }) };
+    }
   }
   return { legacy: { legacyFdvUsd, legacyMarket }, tracked, supplies };
 }
@@ -281,7 +306,7 @@ export async function readLegacyMarket(): Promise<LegacyDiscoveryMarket> {
 
 export async function readTrackedPoolMarket(coinType?: string): Promise<TrackedPoolMarkets> {
   if (exactPool && coinType === exactPool.coinType) {
-    const key = ["exact-pool-v1", coinType, exactPool.poolKey, exactPool.decimals].join(":");
+    const key = ["exact-pool-v2", coinType, exactPool.poolKey, exactPool.decimals].join(":");
     return (await readPoolMarket(key, [poolDescriptor(exactPool)])).tracked ?? {};
   }
   return (await readPoolMarket()).tracked ?? {};

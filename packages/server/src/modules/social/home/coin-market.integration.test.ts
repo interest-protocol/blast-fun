@@ -740,6 +740,11 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
     assert.equal((await figures())[trader]![2], null);
     assert.equal((await prices())[trader], "0.04");
     await setBalance(trader, 150);
+    // What the wallet proved it paid, fee included, comes before the swap's own price, as in the portfolio.
+    await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_settlements
+      SELECT checkpoint, tx_slot, event_slot, part, quote_type, 5000000, 5 FROM blast_infra_fixture.activity WHERE checkpoint = 57002`);
+    assert.deepEqual((await figures())[keeper], ["5.00", true, "0.05", "0", "0.00"]);
+    await admin.query("DELETE FROM blast_infra_fixture.pnl_receipt_settlements");
     const tradesHidden = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10&exits=1&avg_buy=1`, false), "home-holders-page", "public, s-maxage=10");
     assert.ok(tradesHidden.holders.every(holder => holder.average_buy_usd === null));
     assert.ok(tradesHidden.holders.every((holder) => holder.sold_atoms === null && holder.proceeds_usd === null), "trading hidden: no exits");
@@ -868,7 +873,7 @@ test("creator=1: a sale creator's trades at any size but dust, newest first, cut
     assert.deepEqual([rest.trades.map((row) => row.usd), rest.truncated], [["400.00", "3.00"], false], "an earlier to_ms reads on");
   }));
 
-test("creator=1: a curve coin answers its launcher's trades, filling or graduated; a coin nobody launched here has none, an unknown one is not found", { skip }, () =>
+test("creator=1: a curve coin answers its dev's trades, the launcher's until the fee cap moves; a coin nobody launched here has none, an unknown one is not found", { skip }, () =>
   withFixture(async ({ admin, now, trades }) => {
     const launcher = hex("de02");
     const claimer = hex("de03");
@@ -880,6 +885,10 @@ test("creator=1: a curve coin answers its launcher's trades, filling or graduate
     assert.deepEqual(await sides(CURVE), launched, "the launcher's, not the wallet that claimed the creator's rights");
     await graduateCurve(admin);
     assert.deepEqual(await sides(CURVE), launched);
+    await admin.query("UPDATE coins SET metadata=jsonb_build_object('dev',$1::text) WHERE coin_type=$2", [claimer, CURVE]);
+    assert.deepEqual(await sides(CURVE), [["buy", "9.00"]], "the markers follow the fee cap to its new owner");
+    await admin.query("UPDATE coins SET metadata=jsonb_build_object('dev',NULL) WHERE coin_type=$1", [CURVE]);
+    assert.deepEqual(await sides(CURVE), [], "a cap no wallet owns leaves no dev");
     const tracked = INDEXED_POOL_COINS[0]!.coinType;
     await admin.query(`INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
       VALUES ($1,9,$2,$2,'{}',$3,41000,$4,1000000000000,0)`, [tracked, launcher, INDEXED_POOL_COINS[0]!.poolKey, now - DAY]);

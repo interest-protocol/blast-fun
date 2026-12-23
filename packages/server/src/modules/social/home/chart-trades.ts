@@ -28,7 +28,7 @@ import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
  * `contracts/coin-market.ts`). "Big trades" are the coin's trades of at
  * least `min_usd` in the chart's span; "My swaps" are the viewer's own trades
  * of the coin from every wallet linked to the account; "Dev trades"
- * (`creator=1`) are the trades of the wallet that made the coin, at any size
+ * (`creator=1`) are the trades of the coin's dev now (a sale's creator), at any size
  * a trades list shows (`TINY_TRADE_USD` still applies). Each is one range of
  * blast-infra's `activity` indexes, bounded by the span (at most
  * `HOME_CHART_TRADES_SPAN_MS`), the market pipeline's checkpoint and the
@@ -50,7 +50,7 @@ function single(params: URLSearchParams, name: string): string | null {
 
 /**
  * `coin`, `from_ms` and `to_ms` (the span, at most 30 days, `from_ms < to_ms`), and for big trades
- * `min_usd` (at least `HOME_BIG_TRADE_USD`). One wallet's trades, the creator's (`creator=1`) or the viewer's own
+ * `min_usd` (at least `HOME_BIG_TRADE_USD`). One wallet's trades, the dev's (`creator=1`) or the viewer's own
  * (`mine`), keep every trade and refuse it; the viewer's own also refuse `creator`.
  */
 export function parseChartTradesQuery(params: URLSearchParams, mine = false): ChartTradesQuery {
@@ -76,7 +76,7 @@ export function parseChartTradesQuery(params: URLSearchParams, mine = false): Ch
  * checkpoint, $5 the visible trade kinds, $6 the filter's value (the
  * smallest USD, or the wallets), $7 rows to read. One statement per filter,
  * so each can plan for its own index: the coin's time range for big trades,
- * each wallet's for the creator's and the viewer's own.
+ * each wallet's for the dev's and the viewer's own.
  */
 function chartTradesSql(filter: string): string {
   return `SELECT t.* FROM (
@@ -110,15 +110,15 @@ const KNOWN_COIN_SQL = `SELECT 1 FROM ${HOME_MARKET_COIN_SOURCES} c WHERE c.sale
 assertChainReadThroughViews(KNOWN_COIN_SQL);
 
 /**
- * $1 coin type: the wallet that made the coin, by the rule each kind of coin already has. A sale's is its creator, as
- * the sale's page names it; any other Blast coin's is its launcher, the wallet Home's Dev figures count
- * (`trader-stats.ts`). Null for a coin nobody launched here. Only that wallet is read, never others its owner linked.
+ * $1 coin type: the wallet whose trades are marked as the dev's. A sale's is its creator, as the sale's page names it;
+ * any other Blast coin's is its dev now, the wallet Home's Dev figures count (`trader-stats.ts`). Null for a coin
+ * nobody launched here. Only that wallet is read, never others its owner linked.
  * A curve still filling is known here too (`HOME_LIST_COIN_SOURCES`), looked up by id as the holders read does.
  */
-export const COIN_CREATOR_SQL = `SELECT CASE WHEN c.tracked_pool_only THEN NULL WHEN c.presale_id IS NULL THEN k.launcher ELSE p.creator END AS creator
+export const COIN_CREATOR_SQL = `SELECT CASE WHEN c.tracked_pool_only THEN NULL WHEN c.presale_id IS NULL THEN r.dev ELSE p.creator END AS creator
   FROM ${HOME_LIST_COIN_SOURCES} c
   LEFT JOIN ${SHOWN_PRESALES} p ON p.presale_id = c.presale_id
-  LEFT JOIN chain_read_v1.coins k ON k.coin_type = c.sale_token
+  LEFT JOIN chain_read_v1.launch_roles r ON r.coin_type = c.sale_token
   WHERE c.source_id = coalesce((SELECT s.presale_id FROM ${SHOWN_PRESALES} s WHERE s.sale_token = $1 LIMIT 1), $1)
     AND c.sale_token = $1
   LIMIT 1`;
@@ -173,9 +173,9 @@ export type ChartTradesContext = Readonly<{ nowMs: number; hiddenKinds: readonly
 
 /**
  * The span's trades of the coin: every trade of `viewerWallets` (the viewer's
- * own) or of the coin's creator (`query.creator`), else the big trades (at
+ * own) or of the coin's dev (`query.creator`), else the big trades (at
  * least `minUsd`). `not_found` when no shown sale, launch vault or public
- * curve trades the coin. The creator lookup also knows tracked pools without a launcher.
+ * curve trades the coin. The dev lookup also knows tracked pools, which have no dev.
  */
 export async function readChartTrades(
   db: ReadableDatabase,

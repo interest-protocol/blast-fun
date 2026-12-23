@@ -16,13 +16,15 @@ cleanup() {
 
 trap cleanup EXIT INT TERM
 
+# Production's server cannot compile queries (pg_jit_available() is false). Here, compiling a large query
+# for a few fixture rows would take seconds and fail its read budget.
 docker run --detach --rm \
   --name "${container_name}" \
   --shm-size "${POSTGRES_TEST_SHM_SIZE:-64m}" \
   --env "POSTGRES_DB=${database_name}" \
   --env "POSTGRES_PASSWORD=${database_password}" \
   --publish 127.0.0.1::5432 \
-  "${postgres_image}" -c max_connections=300 >/dev/null
+  "${postgres_image}" -c max_connections=300 -c jit=off >/dev/null
 
 # Over TCP: the image's first-boot server (initdb, init scripts) listens only on
 # the Unix socket and then restarts, so a socket check can pass too early.
