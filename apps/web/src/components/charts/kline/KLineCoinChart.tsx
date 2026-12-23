@@ -568,7 +568,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onPointerMove={() => setStepping(false)} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": plotBase } as CSSProperties)} />
         <SignalLayer store={signalStore} />
-        {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} keyNames={keyNames} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
+        {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} keyNames={keyNames} tagAt={tagAt} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
         {legendFoot !== null && <ChartLegend signals={signals} hidden={hiddenNote ? { text: hiddenNote, count: hiddenCount } : null} onShowAll={() => minTrade.set(0)}
           // On the price pane's floor, over the faint volume, where candles, labels and marks never go; with volume in
           // its own pane, over that pane's foot. Never over an indicator pane or the time axis, short of the price axis.

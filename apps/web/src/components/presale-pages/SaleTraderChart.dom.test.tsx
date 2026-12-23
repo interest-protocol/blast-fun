@@ -150,28 +150,32 @@ test("a buy on the newest candle leaves the name of the entry level readable", a
   const sources: DrawnSeries[] = [{ source: "venue", page: {
     poolKey: `cetus:0x${"f".repeat(64)}`, venue: "cetus", source: "venue", interval: "5m", migration: null,
     candles: Array.from({ length: 12 }, (_, bar) => ({
-      bucketStart: start + bar * 300_000, open: "1", high: "2", low: "1", close: "1.9", volumeQuote: 10n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1,
+      bucketStart: start + bar * 300_000, open: "1", high: "2", low: "1", close: "1", volumeQuote: 10n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1,
     })),
   } }];
-  const newest: PersonTrade = { id: "newest", timestampMs: start + 11 * 300_000 + 1_000, address: `0x${"a".repeat(64)}`, side: "buy", usd: 25, labels: [] };
+  const trades: readonly PersonTrade[] = [{ id: "newest", timestampMs: start + 11 * 300_000 + 1_000, address: `0x${"a".repeat(64)}`, side: "buy", usd: 25, labels: [] }];
   const client = createTestQueryClient();
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  const show = (levels: readonly KeyLevel[]) => act(async () => root.render(withQueryClient(client,
-    <KeyLevels value={levels}><ChartPeopleTrades value={[newest]}>
-      <KLineCoinChart sources={sources} interval="5m" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable label="Price" traders />
+  const show = (levels: readonly KeyLevel[], latest: boolean) => act(async () => root.render(withQueryClient(client,
+    <KeyLevels value={levels}><ChartPeopleTrades value={trades}>
+      <KLineCoinChart sources={sources} interval="5m" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable={latest} label="Price" traders />
     </ChartPeopleTrades></KeyLevels>,
   )));
   const top = () => Number.parseFloat(container.querySelector<HTMLElement>("[data-side=buy][aria-label]")?.style.top ?? "");
-  await show([]);
+  await show([], false);
   await waitFor(() => top() > 0, "the buy's marker", 2_000);
   // The level is the candle's low, so its 16px name starts right where the buy's marker sits.
   const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
   const nameBottom = [chart.convertToPixel({ value: 1 }, { paneId: "candle_pane" })].flat()[0]!.y! + 8;
   assert.ok(top() < nameBottom, "with no level, the marker sits beside its candle");
-  await show([{ id: "entry", price: "1" }]);
+  const entry: readonly KeyLevel[] = [{ id: "entry", price: "1" }];
+  await show(entry, false);
   await waitFor(() => top() >= nameBottom, "the marker past the name", 2_000);
+  // The current price's tag takes that row and moves the name under it, where the marker stood.
+  await show(entry, true);
+  await waitFor(() => top() + 20 <= nameBottom || top() >= nameBottom + 19, "the marker off the name's new row", 2_000);
 });
 
 test("with other traders off, the viewer's own $1 buy is marked by name and stays after it leaves the feed", async (t) => {

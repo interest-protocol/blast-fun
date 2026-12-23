@@ -147,13 +147,15 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
  * The chart shares activity and identity reads with the tape. Launch charts keep up to 200 recent
  * creator trades visible even when the wider Traders overlay is off.
  */
-export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS, keyNames = NO_KEY_NAMES, interval, allVenues, subscribePriceRange, topInset = 0 }: Readonly<{
+export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS, keyNames = NO_KEY_NAMES, tagAt = null, interval, allVenues, subscribePriceRange, topInset = 0 }: Readonly<{
   chart: RefObject<Chart | null>;
   people: readonly Person[];
   signalStore?: SignalStore;
   signals?: DevEvents;
   /** The key levels named at the plot's right edge: no bubble covers one. */
   keyNames?: readonly KeyName[];
+  /** The current price's tag, null when the chart shows none: the names stand clear of it, so they move with it. */
+  tagAt?: number | null;
   interval?: CandleInterval;
   allVenues: boolean;
   subscribePriceRange: (listener: () => void) => () => void;
@@ -164,7 +166,7 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
   const { profile: ownProfile } = useOwnTrader();
   const layer = useRef<HTMLDivElement>(null);
   const hydrated = useHydrated();
-  const { bubbles, size, pins } = useBubbleLayout(chart, layer, people, topInset, subscribePriceRange, signals, keyNames, interval, signalStore);
+  const { bubbles, size, pins } = useBubbleLayout(chart, layer, people, topInset, subscribePriceRange, signals, keyNames, tagAt, interval, signalStore);
 
   const profile = useCallback((person: Person) => {
     if (allVenues && person.address !== null) return null;
@@ -213,7 +215,7 @@ function legendBox(layer: HTMLElement | null, resize: ResizeObserver): LegendBox
   return { right: box.right - origin.left, top: box.top - origin.top };
 }
 
-function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLElement | null>, people: readonly Person[], topInset: number, subscribePriceRange: (listener: () => void) => () => void, signals: DevEvents, keyNames: readonly KeyName[], interval?: CandleInterval, signalStore?: SignalStore) {
+function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLElement | null>, people: readonly Person[], topInset: number, subscribePriceRange: (listener: () => void) => () => void, signals: DevEvents, keyNames: readonly KeyName[], tagAt: number | null, interval?: CandleInterval, signalStore?: SignalStore) {
   const touch = useMobileChartLayout();
   const [layout, setLayout] = useState<{ bubbles: readonly Bubble[]; size: number; pins: { x: number; y: number; vest: boolean }[] }>({ bubbles: [], size: 20, pins: [] });
   const latest = useRef({ people, topInset, signals, keyNames, interval });
@@ -311,7 +313,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
     latest.current = { people, topInset, signals, keyNames, interval };
     // Wait a frame so the chart has drawn the new bars and axis first.
     schedule.current();
-  }, [people, topInset, signals, keyNames, interval]);
+  }, [people, topInset, signals, keyNames, tagAt, interval]);
   return layout;
 }
 
