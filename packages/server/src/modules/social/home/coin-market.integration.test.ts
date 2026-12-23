@@ -653,10 +653,38 @@ test("presale exits respect the wallet snapshot and the pool accounting cutoff",
       [lateWallet, A.maya, new Date(now + HOUR).toISOString()]);
     await seedChainRead(admin, { activity: [{ ...trade("sell", lateWallet, 1, now - HOUR), checkpoint: 57_010 }] });
     assert.equal((await read()).proceeds_usd, "10.00");
+    // A trade of the sale's coin counts even when its row does not name the sale.
+    await seedChainRead(admin, { activity: [{ ...trade("sell", W.mayaA, 1, now - HOUR), checkpoint: 57_009, presale_id: null }] });
+    assert.equal((await read()).proceeds_usd, "11.00");
     await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 57012");
     await seedChainRead(admin, { activity: [{ ...trade("sell", W.mayaA, 1, now - HOUR), checkpoint: 57_011, event_slot: 4_294_967_295 }] });
     const guarded = await read();
     assert.deepEqual([guarded.basis_usd, guarded.sold_atoms, guarded.proceeds_usd], [null, null, null]);
+  }));
+
+test("a holder reward costs nothing, and coins somebody sent stay out of the entry, the cost and the PnL", { skip }, () =>
+  withFixture(async ({ admin, now, holders }) => {
+    const [keeper, gifted] = [hex("cc02"), hex("cc03")];
+    const tokens = (count: number) => String(count * 1_000_000_000);
+    await launchCurve(admin, now, hex("de02"));
+    // $4 for 100 tokens, 25 paid as rewards, 10 sent by somebody: 135 held.
+    await seedChainRead(admin, {
+      activity: [onCurve(now - 8 * HOUR, "buy", keeper, 4, 57_002)],
+      coin_balances: [{ owner: keeper, count: 135 }, { owner: gifted, count: 10 }].map(({ owner, count }) => ({ coin_type: CURVE, owner, balance: tokens(count), updated_checkpoint: 50_000 })),
+    });
+    await admin.query(`INSERT INTO blast_infra_fixture.vaults (vault_id,meme_type,venue_type,pool_id,quote_type,created_checkpoint)
+      VALUES ('vault',$1,'cetus','pool',$2,1), ('other','0x9::other::OTHER','cetus','pool-2',$2,1)`, [CURVE, QUOTE]);
+    await admin.query("INSERT INTO blast_infra_fixture.vault_rounds VALUES ('round','vault',1), ('round-2','other',1)");
+    await admin.query(`INSERT INTO blast_infra_fixture.vault_reward_payouts VALUES
+      ('round',1,'vault',$1,$2,0,57003,1,1,$4,'Paid',NULL), ('round-2',1,'other',$1,$3,0,57003,1,2,$4,'Paid',NULL)`, [keeper, tokens(25), tokens(900), now - 7 * HOUR]);
+    const read = async (extra: string) => (await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10${extra}`), "home-holders-page", "public, s-maxage=10")).holders;
+    const figures = (await read("&received=1")).map(({ basis_usd, basis_complete, average_entry_usd, received_atoms }) => [basis_usd, basis_complete, average_entry_usd, received_atoms]);
+    assert.deepEqual(figures, [["4.00", true, "0.032", tokens(10)], [null, true, null, tokens(10)]]);
+    assert.ok((await read("")).every((holder) => !("received_atoms" in holder)), "only a caller that asks gets the field");
+    // A reward the balances may hold and the ledger does not is no gift: the figures wait until the reads agree.
+    await admin.query(`INSERT INTO blast_infra_fixture.vault_reward_payouts VALUES ('round',2,'vault',$1,$2,0,9000000,1,1,$3,'Paid',NULL)`, [keeper, tokens(25), now]);
+    const [late] = await read("&received=1");
+    assert.deepEqual([late!.basis_usd, late!.basis_complete, late!.received_atoms], [null, false, undefined]);
   }));
 
 test("a curve coin's holders have their entry and exits, filling and graduated, by the portfolio's rule", { skip }, () =>
@@ -692,7 +720,7 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
       [keeper]: ["4.00", true, "0.04", "0", "0.00"],
       maya: ["1.00", true, "0.04", tokens(25), "1.00"],
       [W.leo]: ["0.96", true, "0.04", "0", "0.00"], // his portfolio is private, so his wallet is unnamed, with its own figures
-      [gifted]: [null, false, null, "0", "0.00"], // a transfer in: no known cost, and nothing sold
+      [gifted]: [null, true, null, "0", "0.00"], // a transfer in: no cost to measure, and nothing sold
     };
     assert.deepEqual(await figures(), filling);
     const prices = async () => {
@@ -737,7 +765,7 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
     const before = await prices();
     assert.deepEqual([before[trader], before.maya, before[W.leo], before[gifted]], ["0.04", "0.04", "0.04", null]);
     await setBalance(trader, 175);
-    assert.equal((await figures())[trader]![2], null);
+    assert.equal((await figures())[trader]![2], "0.04", "25 tokens somebody sent change no figure");
     assert.equal((await prices())[trader], "0.04");
     await setBalance(trader, 150);
     // What the wallet proved it paid, fee included, comes before the swap's own price, as in the portfolio.

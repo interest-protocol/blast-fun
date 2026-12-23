@@ -33,7 +33,7 @@ type Movement = {
   ambiguous: boolean;
 };
 
-function compareInteger(first: string, second: string): number {
+export function compareInteger(first: string, second: string): number {
   return first.length - second.length || (first < second ? -1 : first > second ? 1 : 0);
 }
 
@@ -57,6 +57,7 @@ function executionBalance(rows: readonly PnlActivity[]) {
         break;
       case "trade_buy":
       case "presale_claim":
+      case "reward_paid":
         bought += atoms;
         break;
       case "trade_sell":
@@ -99,20 +100,27 @@ function isPassedThrough({ activity, received, sent }: Movement, held: bigint): 
 function signedTrades(movement: Movement, held: bigint): readonly CostBasisRow[] | null {
   const { activity, received, sent } = movement;
   const marks = activity.filter((row) => row.kind === "trade_unresolved");
-  const swaps = activity.filter((row) => row.kind !== "trade_unresolved");
+  const rewards = activity.filter((row) => row.kind === "reward_paid");
+  const swaps = activity.filter((row) => row.kind !== "trade_unresolved" && row.kind !== "reward_paid");
   if (swaps.length === 0) return isPassedThrough(movement, held) ? [] : null;
   const trades = swaps.filter((row) => !row.route_leftover);
-  if (!marks.every((row) => row.added_up) || !trades.every((row) => row.signed_trade) || (received === 0n && sent === 0n)) return null;
+  if (!marks.every((row) => row.added_up) || !trades.every((row) => row.signed_trade)
+    || (received === 0n && sent === 0n && rewards.length === 0)) return null;
 
-  const net = received - sent;
+  // A holder reward paid in the same transaction is no part of the swap.
+  const rewarded = executionBalance(rewards).bought;
+  const net = received - sent - rewarded;
   const { bought, sold } = executionBalance(trades);
-  const complete = inOrder(trades, held, sold)?.map((row) => ({ ...row, accounting_complete: true }));
-  if (!complete) return null;
+  const ordered = inOrder(trades, held + rewarded, sold);
+  if (!ordered) return null;
+  const asRead = ordered.every((row, at) => row === trades[at]);
+  const rows = asRead ? activity.filter((row) => rewards.includes(row) || trades.includes(row)) : [...rewards, ...ordered];
+  const complete = rows.map((row) => ({ ...row, accounting_complete: true }));
   const rest = net - (bought - sold);
   if (rest === 0n) return complete;
-  if (complete.length === 1 && rest < 0n && -rest * 10_000n <= (bought + sold) * MAX_ROUTE_FEE_BPS) {
+  if (trades.length === 1 && rest < 0n && -rest * 10_000n <= (bought + sold) * MAX_ROUTE_FEE_BPS) {
     const moved = net < 0n ? -net : net;
-    return [{ ...complete[0]!, coin_amount: moved.toString() }];
+    return complete.map((row) => row.kind === "reward_paid" ? row : { ...row, coin_amount: moved.toString() });
   }
   // A leftover larger than a fee may have been sold for something the rows do not say.
   if (trades.length < swaps.length) return null;
@@ -191,5 +199,6 @@ export function mergePnlBalances(
     if (signed) result.push(...signed);
     else appendCustody(result, movement, after, bought, sold);
   }
-  return result;
+  // Without receipts nothing says whether a reward is still held, so it is no holding at a known cost.
+  return result.filter((row) => row.kind !== "reward_paid" || !uncoveredAssets.has(row.asset_id));
 }

@@ -1,5 +1,5 @@
 import { atomsOf, COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, costBasisBook, DECIMAL, mulDiv,
-  type CostBasisBook, type CostBasisLedger, type CostBasisRow, type PresaleAcquisition } from "@blast/core/modules/social/portfolio/cost-book.ts";
+  type CoinLedgerState, type CostBasisBook, type CostBasisLedger, type CostBasisRow, type PresaleAcquisition } from "@blast/core/modules/social/portfolio/cost-book.ts";
 export { usdOf, COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, costBasisBook, type CoinLedgerState, type CostBasisBook,
   type CostBasisKind, type CostBasisLedger, type CostBasisRow, type PresaleAcquisition } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import { exactText } from "@blast/core/lib/exact-amount.ts";
@@ -46,12 +46,16 @@ import { atomsToUsd, isFreshPrice, type PortfolioPrice } from "@blast/core/modul
  * commitments priced as blast-infra prices them), a `trade_buy` its
  * `usd_value` (what was paid). A `trade_sell` takes away
  * `sold / held × basis`, leaving the per-token average unchanged; the
- * realised part (`proceeds − that cost`) is kept apart. Tokens that arrived
- * with no priced acquisition — a transfer in, an airdrop, a reward, a vesting
- * claim, an unpriced commitment or trade — have no cost, so the basis is
- * then **incomplete** (`basis_complete: false`) and no P&L or multiple is
- * given. Tokens that left without a trade (a transfer out, a liquidity
- * deposit) leave at the average cost.
+ * realised part (`proceeds − that cost`) is kept apart. A commitment or trade
+ * with no price leaves the basis **incomplete** (`basis_complete: false`) and
+ * no P&L or multiple is given. Tokens that left without a trade (a transfer
+ * out, a liquidity deposit) leave at the average cost.
+ *
+ * **Coins nobody bought** (2026-12-23). A holder reward is the coin's own
+ * payout: it joins the holding at $0. Coins somebody sent (a transfer, an
+ * airdrop, a vesting claim) stay outside the cost and the P&L, and the rest
+ * is answered as if they were not there: a sale takes the bought coins first,
+ * a transfer out the sent ones, so a stranger's dust changes no figure.
  *
  * **Exact.** Atoms are integers, USD is an integer of 10⁻¹⁸ dollars
  * (blast-infra's own `usd_value` precision), and every step is integer
@@ -223,14 +227,13 @@ export type CoinHolding = Readonly<{ balance: string; decimals: number; price: P
 
 /**
  * One coin's four figures: the ledger's state measured against what is held
- * now. More held than the ledger accounts for is an unknown component
- * (`basis_complete: false`, no P&L); less held means tokens left without a
- * trade, at the average cost. `basis_usd` is the basis of what is held —
+ * now. More held than the ledger accounts for was sent to the holder and is
+ * left out (`received`); less held means tokens left without a trade, at the
+ * average cost. `basis_usd` is the basis of the bought part of what is held —
  * when incomplete, the part that is known (a lower bound, since no cost is
- * negative), or null when no part is. `pnl_usd` is `value − basis` at the
- * value the portfolio shows (`saleCoinValueUsd`, so the figures add up on
- * screen) and `pnl_multiple` `value / basis`; both are null when the basis
- * is zero or unknown, or the coin has no price fresher than 120 s.
+ * negative), or null when no part is. `pnl_usd` is the bought part's
+ * `value − basis` and `pnl_multiple` its `value / basis`; both are null when
+ * the basis is zero or unknown, or the coin has no price fresher than 120 s.
  *
  * `includeExactBasis` adds the complete basis before its rounding to cents.
  *
@@ -243,26 +246,27 @@ export function coinBasisFigures(book: CostBasisBook | null, key: string, holdin
   const held = atomsOf(holding?.balance ?? "0");
   if (held === null) return UNKNOWN_BASIS;
   const state = book.coins.get(book.saleCoins.get(key) ?? key);
-  // Held with no acquisition at all (a transfer in, an airdrop, a vesting claim).
-  if (!state) return held === 0n ? NO_COST_BASIS : UNKNOWN_BASIS;
-  let basis = state.basis;
-  let unknown = state.unknown;
-  if (held > state.tracked) unknown = true;
-  else if (held < state.tracked) {
-    basis = mulDiv(basis, held, state.tracked);
-    if (held === 0n) unknown = false;
-  }
-  if (unknown) return basis === 0n ? UNKNOWN_BASIS : { ...UNKNOWN_BASIS, basis_usd: cents(basis) };
+  // Held with no acquisition at all (a transfer in, an airdrop, a vesting claim): there is no cost to measure.
+  if (!state) return NO_COST_BASIS;
+  const bought = held < state.tracked ? held : state.tracked;
+  const basis = held < state.tracked ? mulDiv(state.basis, held, state.tracked) : state.basis;
+  if (state.unknown && held > 0n) return basis === 0n ? UNKNOWN_BASIS : { ...UNKNOWN_BASIS, basis_usd: cents(basis) };
   const basisUsd = cents(basis);
   const known = { basis_usd: basisUsd, ...(includeExactBasis ? { basis_usd_exact: exactText({ n: basis, scale: 18 }) } : {}), basis_complete: true };
   const price = holding?.price ?? undefined;
-  if (basis === 0n || held === 0n || !holding || !isFreshPrice(price, nowMs)) {
+  if (basis === 0n || bought === 0n || !holding || !isFreshPrice(price, nowMs)) {
     return { ...known, pnl_usd: null, pnl_multiple: null };
   }
-  const value = atomsToUsd(held.toString(), holding.decimals, price.usd_price);
-  const multiple = multipleOf(held, holding.decimals, price.usd_price, basis);
+  const value = atomsToUsd(bought.toString(), holding.decimals, price.usd_price);
+  const multiple = multipleOf(bought, holding.decimals, price.usd_price, basis);
   if (value === null || multiple === null) return { ...known, pnl_usd: null, pnl_multiple: null };
   return { ...known, pnl_usd: centsDifference(value, basisUsd), pnl_multiple: multiple };
+}
+
+/** How much of `held` the holder bought, claimed or was paid as a reward, by the same `key`: what `coinBasisFigures` measures. */
+export function boughtAtoms(book: CostBasisBook, key: string, held: bigint): bigint {
+  const tracked = book.coins.get(book.saleCoins.get(key) ?? key)?.tracked ?? 0n;
+  return held < tracked ? held : tracked;
 }
 
 /** What a holder sold of a coin and the dollars it got; both null when any part is unknown, `"0"` and `"0.00"` when it never sold. */
@@ -303,6 +307,19 @@ export function presaleCallMultiple(acquisition: PresaleAcquisition | undefined,
   return multipleOf(acquisition.tokens, decimals, fresh.usd_price, acquisition.basis);
 }
 
+/** What a settled ledger says is held of a coin: the bought part and the part somebody sent. */
+export function ledgerBalance(state: CoinLedgerState | undefined): bigint {
+  return state ? state.tracked + state.received : 0n;
+}
+
+/**
+ * The figures of a holding as a reader without `received_atoms` gets them: incomplete, since it would set the cost of
+ * the bought part against the whole balance.
+ */
+export function incompleteBasis({ basis_usd }: CostBasisFigures): CostBasisFigures {
+  return { ...UNKNOWN_BASIS, basis_usd: basis_usd === "0.00" ? null : basis_usd };
+}
+
 /** A holding the basis is measured against: a sale coin's (`readSaleCoinHoldings`) or a wallet's (`readWalletHoldings`). */
 export type CostBasisHolding = Readonly<{
   coin_type: string;
@@ -311,6 +328,13 @@ export type CostBasisHolding = Readonly<{
   balance: string;
   decimals: number;
   price: PortfolioPrice | null;
+}>;
+
+export type CostBasisOptions = Readonly<{
+  includeUnavailableReason?: boolean;
+  includeExactBasis?: boolean;
+  /** Leave the coins somebody sent out of the basis and say how many there are (`PORTFOLIO_RECEIVED_PARAM`). */
+  includeReceived?: boolean;
 }>;
 
 /**
@@ -328,7 +352,7 @@ export function costBasisFiguresOf(
   ledger: CostBasisLedger | null,
   holdings: readonly CostBasisHolding[] | null,
   nowMs: number,
-  { includeUnavailableReason = false, includeExactBasis = false }: Readonly<{ includeUnavailableReason?: boolean; includeExactBasis?: boolean }> = {},
+  { includeUnavailableReason = false, includeExactBasis = false, includeReceived = false }: CostBasisOptions = {},
 ): (key: string) => CostBasisFigures {
   if (ledger === null || ledger.truncated || holdings === null) return () => UNKNOWN_BASIS;
   const book = costBasisBook(ledger);
@@ -354,11 +378,19 @@ export function costBasisFiguresOf(
     // (only untagged trades of the coin), so the book's key is the coin either way.
     const asset = book.saleCoins.get(key) ?? holding?.coin_type ?? key;
     const unavailable = unaccounted.get(asset);
-    const tracked = book.coins.get(asset)?.tracked;
-    if (ledger.heldAssets && tracked !== undefined && tracked > BigInt(holding?.balance ?? "0")) return UNKNOWN_BASIS;
+    const balance = BigInt(holding?.balance ?? "0");
+    // A settled ledger names every movement, so a balance it does not add up to hides one. A raw one names no transfers.
+    const explained = ledger.heldAssets ? ledgerBalance(book.coins.get(asset)) : balance;
+    if (explained > balance) return UNKNOWN_BASIS;
     if (unavailable) return unavailable;
     let answer = figures.get(key);
-    if (!answer) figures.set(key, (answer = coinBasisFigures(book, asset, holding, nowMs, includeExactBasis)));
+    if (!answer) {
+      answer = coinBasisFigures(book, asset, holding, nowMs, includeExactBasis);
+      const received = balance - boughtAtoms(book, asset, balance);
+      if (includeReceived && answer.basis_complete && explained === balance) answer = { ...answer, received_atoms: received.toString() };
+      else if (received > 0n) answer = incompleteBasis(answer);
+      figures.set(key, answer);
+    }
     return answer;
   };
 }

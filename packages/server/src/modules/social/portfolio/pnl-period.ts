@@ -124,13 +124,19 @@ function gainsAt(point: Sample, valueOf: (mark: Mark) => bigint | null) {
   return gains;
 }
 
+/** What the bought part of a holding is worth now; null without a price or a known cost. Sent coins are not in it. */
+function boughtValue(coin: CoinLedgerState, holding: WalletHoldings["holdings"][number] | undefined, end: number) {
+  if (!holding || coin.unknown) return null;
+  const balance = BigInt(holding.balance) < coin.tracked ? holding.balance : coin.tracked.toString();
+  return usdOf(walletHoldingExactValue({ ...holding, balance }, end));
+}
+
 function closingGains(book: ReturnType<typeof costBasisBook>, wallet: WalletHoldings, end: number) {
   const holdings = new Map(wallet.holdings.map(h => [h.launch_id ?? h.presale_id, h]));
   const gains = new Map<string, bigint | null>();
   for (const [id, coin] of book.coins) {
     if (!coin.tracked) continue;
-    const holding = holdings.get(id);
-    const value = holding && !coin.unknown ? usdOf(walletHoldingExactValue(holding, end)) : null;
+    const value = boughtValue(coin, holdings.get(id), end);
     gains.set(id, value === null ? null : value - coin.basis);
   }
   return gains;
@@ -174,8 +180,7 @@ function endingUnrealized(book: ReturnType<typeof costBasisBook>, wallet: Wallet
   const holdings = new Map(wallet.holdings.map(h => [h.launch_id ?? h.presale_id, h]));
   for (const [id, coin] of book.coins) {
     if (!coin.tracked) continue;
-    const holding = holdings.get(id);
-    const value = holding && !coin.unknown ? usdOf(walletHoldingExactValue(holding, end)) : null;
+    const value = boughtValue(coin, holdings.get(id), end);
     if (value === null) { net = null; break; }
     net += value - coin.basis;
   }

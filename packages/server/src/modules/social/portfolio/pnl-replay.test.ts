@@ -31,6 +31,14 @@ test("the portfolio replay draws in-range PnL from zero and keeps each dated tra
   assert.deepEqual(replay.trades.map(t => [t.side, t.usd, t.symbol]), [["buy", 100, "COIN"], ["sell", 150, "COIN"]]);
 });
 
+test("a coin whose balance history is missing keeps its trades but moves no line", async () => {
+  // It sold 100 rewards with the 100 it bought. Without receipts the ledger holds no reward, so its sale has no true gain.
+  const rows = [row("trade_buy", "100", "100", NOW - 3 * DAY), row("trade_sell", "200", "150", NOW - DAY)];
+  const replay = await portfolioReplay(db, { rows, truncated: false, uncoveredAssets: new Set([SALE]) }, assets, NOW, "1w");
+  assert.ok(replay.points.every(point => point.value_usd === 0));
+  assert.deepEqual(replay.trades.map(t => [t.side, t.usd]), [["buy", 100], ["sell", 150]]);
+});
+
 test("a closed coin replays its market cap from the first buy to the last sale", async () => {
   const rows = [row("trade_buy", "100", "100", NOW - 3 * DAY), row("trade_sell", "100", "180", NOW - DAY)];
   const replay = await coinReplay(db, { rows, truncated: false }, assets, NOW, COIN);

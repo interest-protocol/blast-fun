@@ -320,7 +320,7 @@ async function bench() {
   const marketCp = 100_000_000;
   timings.push(await explained(replicaPool, "market trades statement, the hot coin (60,000 trades in its day)", MARKET_TRADES_SQL, [hotCoin, clock, marketCp, ["trade_buy", "trade_sell"]], plans));
   timings.push(await explained(replicaPool, "market coin statement (price, four opening prices, vesting, pool reserves)", MARKET_COIN_SQL, [hotCoin, clock], plans));
-  timings.push(await explained(replicaPool, "holders' ledger statement, the hot coin's 100 largest (400 rows each)", HOLDER_LEDGER_SQL, [holderWallets, hotPresale, [...COST_BASIS_KINDS], COST_BASIS_ROWS_PER_WALLET + 1, marketCp, marketCp], plans));
+  timings.push(await explained(replicaPool, "holders' ledger statement, the hot coin's 100 largest (400 rows each)", HOLDER_LEDGER_SQL, [holderWallets, hotPresale, [...COST_BASIS_KINDS], COST_BASIS_ROWS_PER_WALLET + 1, marketCp, marketCp, hotCoin], plans));
   timings.push(await explained(replicaPool, "big trades statement, the hot coin, 24 h", BIG_TRADES_SQL, [hotCoin, clock - DAY, clock, marketCp, ["trade_buy", "trade_sell"], "1000", 201], plans));
   timings.push(await explained(replicaPool, "big trades statement, the hot coin, 30 days", BIG_TRADES_SQL, [hotCoin, clock - 30 * DAY, clock, marketCp, ["trade_buy", "trade_sell"], "1000", 201], plans));
   timings.push(await explained(replicaPool, "my trades statement, a holder's wallet, 7 days", MY_TRADES_SQL, [hotCoin, clock - 7 * DAY, clock, marketCp, ["trade_buy", "trade_sell"], HEAVY.wallets, 201], plans));

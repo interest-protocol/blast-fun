@@ -7,6 +7,7 @@ import {
 } from "./items.ts";
 import {
   portfolioBasisUsdSchema,
+  portfolioReceivedAtomsSchema,
   portfolioBasisCompleteSchema,
   portfolioPnlUsdSchema,
   portfolioPnlMultipleSchema,
@@ -452,6 +453,7 @@ export const homePositionHolderSchema = z.strictObject({
     .xor([z.null(), homeIntegerSchema.min(0)])
     .describe("With buys=1: when the holder first bought or claimed the coin, in milliseconds; null when it never did or bought_usd is null.")
     .optional(),
+  received_atoms: portfolioReceivedAtomsSchema.optional(),
   basis_usd: portfolioBasisUsdSchema,
   basis_complete: portfolioBasisCompleteSchema,
   pnl_usd: portfolioPnlUsdSchema,

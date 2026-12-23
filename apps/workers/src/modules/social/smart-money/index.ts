@@ -98,6 +98,8 @@ function resume(row: Trade, existing?: Position) {
   const coin = {
     asset_id: row.asset_id,
     tracked: BigInt(state.tracked),
+    received: 0n, // Its ledger holds trades only; coins somebody sent leave the position unreconciled.
+    away: { atoms: 0n, basis: 0n, unknown: false },
     purchased: null, // This projection does not persist lifetime purchase totals.
     basis: BigInt(state.basis),
     unknown: state.unknown,
@@ -128,7 +130,11 @@ function applyRow(entry: ReturnType<typeof resume>, row: Trade) {
   if (!row.inventory_covered) state.reconciled = false;
   // The accumulator holds one wallet and one sale token. Venue fills can
   // omit the presale id, including on the first row after a restart.
-  const profit = book.apply({ ...row, presale_id: null }) ?? null;
+  const oversold = row.kind === "trade_sell" && row.coin_amount !== null && BigInt(row.coin_amount) > coin.tracked;
+  const booked = book.apply({ ...row, presale_id: null }) ?? null;
+  // The book counts the bought part of a sale; this projection scores whole sales only.
+  const profit = oversold ? null : booked;
+  if (oversold) coin.realised = null;
   const missingAmount = (row.kind === "trade_buy" || row.kind === "trade_sell") && row.coin_amount === null;
   if (!row.accounting_complete || missingAmount) {
     coin.realised = null;
