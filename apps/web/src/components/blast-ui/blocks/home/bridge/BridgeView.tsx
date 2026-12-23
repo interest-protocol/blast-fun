@@ -16,10 +16,9 @@ import { CoinCaretIcon, SearchIcon } from "../../../kit/icons.tsx";
 import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { MainAction, type MainActionProps } from "../../../kit/MainAction.tsx";
-import { BackIcon } from "../../../kit/icons-overlay.tsx";
-import { IconButton } from "../../../kit/IconButton.tsx";
 import { Spinner } from "../../../kit/Spinner.tsx";
 import { CopyAddress } from "../../../CopyAddress.tsx";
+import { BackButton } from "../../../PageBack.tsx";
 import { SkeletonText } from "../../../Skeleton.tsx";
 import { EASE_DRAWER, EASE_IN_OUT, T3 } from "../../../motion-tokens.ts";
 import { reducedMotion, useSlideIn } from "../../../use-slide-in.ts";
@@ -291,7 +290,7 @@ function useFlip(rootRef: RefObject<HTMLElement | null>, flippedRef: RefObject<b
 function StepHead({ title, onBack }: Readonly<{ title: string; onBack: () => void }>) {
   return (
     <div className="ws-pkh">
-      <IconButton aria-label="Back" className={kitSlots.walletBack} onClick={onBack} square tone="raised"><BackIcon weight="bold" /></IconButton>
+      <BackButton className={styles.back} onClick={onBack} />
       <p className="ws-pkt">{title}</p>
     </div>
   );
