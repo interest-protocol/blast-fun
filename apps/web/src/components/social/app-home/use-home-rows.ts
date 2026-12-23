@@ -61,7 +61,7 @@ export function useRowFigures(rows: readonly AppHomeCoin[], { window, nowMs, ran
   // it: `poolStates` only ever grows, so a coin that left the list while stale would otherwise hold
   // every row still for as long as the list stayed mounted (HEAT-6, TRUE-3).
   const feedLive = pools.every((pool) => poolLive(poolStates, pool));
-  return { observe: follow ? observe : undefined, figuresOf, feedLive, pops: trades.state.pops, latestTrade: trades.state.latestTrade };
+  return { observe: follow ? observe : undefined, stats, figuresOf, feedLive, pops: trades.state.pops, latestTrade: trades.state.latestTrade };
 }
 
 /** The active signing wallet's SUI and USDC in atoms, once its read is ready. */

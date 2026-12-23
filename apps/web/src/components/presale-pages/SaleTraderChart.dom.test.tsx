@@ -17,6 +17,9 @@ const { createRoot } = await import("react-dom/client");
 const { init } = await import("klinecharts");
 const { default: KLineCoinChart } = await import("#web/components/charts/kline/KLineCoinChart.tsx");
 const { SaleTradeFeed } = await import("./SaleTrades.tsx");
+const { ChartCoin } = await import("#web/components/charts/kline/chart-coin.ts");
+const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
+const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
 
 test("a graduated presale chart shows public profiles and wallets from its trade feed", async (t) => {
   const { document, window } = dom;
@@ -74,7 +77,7 @@ test("a graduated presale chart shows public profiles and wallets from its trade
   assert.equal(tradeReads, 1);
 });
 
-test("the chart leaves space above its candles only for trades that can have markers", async (t) => {
+test("no candle moves when trader markers appear, leave or are switched off", async (t) => {
   const { document, window } = dom;
   t.mock.method(Date, "now", () => FIXTURE_NOW);
   t.mock.getter(window.HTMLElement.prototype, "clientWidth", () => 840);
@@ -111,15 +114,15 @@ test("the chart leaves space above its candles only for trades that can have mar
     assert.ok(point?.y !== undefined && Number.isFinite(point.y));
     return point.y;
   };
-  const highLabel = () => chart.getStyles().candle.priceMark.high.show;
-  await act(async () => { await waitFor(highLabel, "the high label clear of the last-price tag", 2_000); });
   const plain = high();
   await show(true, [{ ...swap, timestampMs: start - 1_000 }]);
-  assert.equal(high(), plain, "a trade outside the candle range leaves the highest wick in place");
+  assert.equal(high(), plain, "switching traders on");
   await show(true, [swap]);
   await waitFor(() => container.querySelector("[data-side=buy][aria-label]"), "the matching trade marker", 2_000);
-  assert.ok(high() > plain, "the highest wick moves down to make room for the marker");
-  await act(async () => { await waitFor(() => !highLabel(), "the high label to yield to the last-price tag", 2_000); });
+  assert.equal(high(), plain, "a marker arriving");
+  await show(false, [swap]);
+  assert.equal(high(), plain, "switching traders off");
+  await show(true, [swap]);
   // Simulate the library's Y-axis mouse drag and reset without browser pointer geometry.
   const priceAxis = chart.getYAxes({ paneId: "candle_pane" })[0] as YAxis & {
     setRange: (range: AxisRange) => void;
@@ -133,7 +136,51 @@ test("the chart leaves space above its candles only for trades that can have mar
   priceAxis.setAutoCalcTickFlag(true);
   chart.resize();
   await act(async () => {});
-  assert.equal(high(), plain, "the candle recovers the space once the axis returns to automatic scaling");
+  assert.equal(high(), plain, "the candle returns to its place once the axis scales itself again");
+});
+
+test("with other traders off, the viewer's own $1 buy is marked by name and stays after it leaves the feed", async (t) => {
+  const { document, window } = dom;
+  for (const [side, size] of [["clientWidth", 840], ["offsetWidth", 840], ["clientHeight", 420], ["offsetHeight", 420]] as const) {
+    t.mock.getter(window.HTMLElement.prototype, side, () => size);
+  }
+  // The history read hangs while the feed moves on, then a listed coin refuses it.
+  let refuse = () => {};
+  const refused = new Promise<void>(resolve => { refuse = resolve; });
+  t.mock.method(globalThis, "fetch", () => refused.then(() => Response.json({ error: { code: "not_found", message: "Not found" } }, { status: 404 })));
+  const start = FIXTURE_NOW - 3_600_000;
+  const sources: DrawnSeries[] = [{ source: "venue", page: {
+    poolKey: `cetus:0x${"f".repeat(64)}`, venue: "cetus", source: "venue", interval: "5m", migration: null,
+    candles: Array.from({ length: 12 }, (_, bar) => ({
+      bucketStart: start + bar * 300_000, open: "1", high: "2", low: "1", close: "1.5", volumeQuote: 10n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1,
+    })),
+  } }];
+  const wallet = `0x${"a".repeat(64)}`;
+  const mine: PersonTrade = { id: "9:0:0:0", timestampMs: start + 301_000, address: null, profile: { callsign: "maralin", avatarUrl: null }, side: "buy", usd: 1, labels: [] };
+  const other: PersonTrade = { ...mine, id: "10:0:0:0", timestampMs: start + 1_501_000, profile: { callsign: "kai", avatarUrl: null } };
+  const account = { callsign: "maralin", avatar_url: null, wallets: [{ address: wallet }] } as never;
+  const client = createTestQueryClient();
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  const show = (trades: readonly PersonTrade[]) => act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn sessionIdentity="did:maralin" callsign="maralin" getAccessToken={async () => "token"}>
+      <SocialAccountContext value={{ status: "ready", account, refresh() {} }}><ChartCoin value="0x2::sui::SUI"><ChartPeopleTrades value={trades}>
+        <KLineCoinChart sources={sources} interval="5m" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable label="Price" traders={false} />
+      </ChartPeopleTrades></ChartCoin></SocialAccountContext>
+    </SocialViewerProvider>,
+  )));
+  const markers = () => container.querySelectorAll("[data-side=buy][aria-label]").length;
+  // The live row carries the wallet; the feed's next read carries the name in its place.
+  await show([{ ...mine, address: wallet, profile: undefined }, other]);
+  await waitFor(() => markers() === 1, "only the viewer's marker", 2_000);
+  await show([mine, other]);
+  assert.equal(markers(), 1, "the named row");
+  await show([other]);
+  assert.equal(markers(), 1, "off the feed, with the history read still open");
+  refuse();
+  await waitFor(() => client.isFetching() === 0, "the history read to settle", 5_000);
+  assert.equal(markers(), 1, "and once it is refused");
 });
 
 test("the grouped trader marker opens wallet actions and public profiles", async (t) => {

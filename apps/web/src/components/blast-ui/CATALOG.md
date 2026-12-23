@@ -1243,6 +1243,9 @@ Reserve the market and execution columns without a quote, account or action.
 | `coin-details` | Token details | both |
 | `coin-project-links` | Project links | both |
 | `coin-project-links-share` | Project links with share card and short link | both |
+| `coin-project-links-followed` | Project links, coin followed | both |
+| `coin-project-links-follow-retry` | Project links, followed coins failed to load | both |
+| `coin-follow-alone` | Follow on a coin with no share card or links | both |
 
 ### CoinNameForm
 

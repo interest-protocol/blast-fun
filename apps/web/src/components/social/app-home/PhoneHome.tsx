@@ -32,6 +32,7 @@ import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
 import { homeCoinKey } from "../coin-home/home-model";
 import { useOpenSignIn } from "../SignInGate";
+import { usePersonalLanes } from "./use-personal-lanes";
 import { useLaunchFilters, useLaunchSwitches, type LaunchSelection } from "./LaunchFilters";
 import { useFilteredLaunches } from "./use-filtered-launches";
 import { followedOrder, followingColumn } from "./app-home-following";
@@ -282,7 +283,7 @@ function SwipePill({ lane, onLane, ref }: Readonly<{ lane: AppHomeColumn; onLane
   return <LanePill lane={lane} onLane={onLane} position={position} />;
 }
 
-function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio, quickSell, tabMotion, unreadPosts, onSwap, ticker, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
+function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances, portfolio, quickSell, tabMotion, unreadPosts, onSwap, ticker, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
   personal: LaunchSelection;
   initial: AppHomeRead | null;
   initialAt: number;
@@ -293,12 +294,12 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const lane = home.lane;
   const { choices } = home;
   const followed = useMemo(() => streaming ? phoneHomeLanes(lane) : [], [streaming, lane]);
-  const { read, board, live, stats, staleLaneBoard, priceStatus, announcement, figuresOf, trades, observe } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
+  const { read, board, live, stats, staleLaneBoard, priceStatus, announcement, figuresOf, trades, observe: observeBoard } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
   useAnnounceTickerHint(announcement);
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);
-  const filtered = useFilteredLaunches({ board, live, read, stats }, choices, personal.key, nowMs);
-  const lanes = personal.filter(filtered.lanes);
+  const filtered = useFilteredLaunches({ board, live, read, stats }, choices, selection.key, nowMs);
+  const { personal, lanes, figuresOf: rowFigures, pops, observe } = usePersonalLanes(selection, filtered, { figuresOf, pops: trades.pops, observe: observeBoard }, { nowMs, tradeHistory });
 
   const { shown, ranks } = useLaneHold(lanes, home.view + lane, filtered.rankKey);
   useVisibleArrivals(live.arrivals, shown);
@@ -321,7 +322,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
       return { key: column, label: LANE_WORD[column], rows: null };
     }
     const rows = shown[column];
-    const figures = rows?.map((row) => figuresOf(row)) ?? [];
+    const figures = rows?.map((row) => rowFigures(row)) ?? [];
     const standout = rows ? laneStandouts(rows, figures) : [];
     return {
       key: column,
@@ -352,7 +353,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
             column, figures: figures[index]!, hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view, standout: standout[index],
             buy, quickBuys: home.quickBuys,
             pinned: ranks[column].anchor?.key === key, quickSell: inactive && sell ? { ...sell, onSell: () => {} } : sell,
-            pop: trades.pops.get(key) ?? null, onBuy: inactive ? () => {} : tap,
+            pop: pops.get(key) ?? null, onBuy: inactive ? () => {} : tap,
           })}</div>;
         })}
       </RankMotion> : null,

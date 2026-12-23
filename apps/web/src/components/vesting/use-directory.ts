@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { z } from "zod";
 import { isContinuousLinear } from "@blast/core/modules/vesting/model.ts";
 import { publicVestingSchema } from "@blast/core/modules/vesting/responses.ts";
@@ -14,19 +14,38 @@ const page = z.object({
   aggregate: z.object({ made: z.boolean(), receives: z.boolean(), remaining: z.string().regex(/^\d+$/) }).optional(),
 });
 
+async function readDirectory(query: string | null, after: string, signal: AbortSignal) {
+  const params = new URLSearchParams(query === null ? { browse: "1" } : { q: query });
+  if (after) params.set("after", after);
+  const response = await fetch("/api/vesting?" + params, { signal });
+  if (!response.ok) throw new Error(response.status === 400 ? "Invalid search" : "Vesting unavailable");
+  return page.parse(await response.json());
+}
+
+/** All of each wallet's schedules, in order; undefined for a wallet not read, or with more than one page. */
+export function useWalletSchedules(wallets: readonly string[]) {
+  const reads = useQueries({
+    queries: wallets.map(wallet => ({
+      queryKey: ["blast", "vesting", "search", wallet, "first"],
+      queryFn: ({ signal }: { signal: AbortSignal }) => readDirectory(wallet, "", signal),
+      staleTime: 10_000,
+      retry: false,
+    })),
+  }, useAppQueryClient());
+  return {
+    schedules: reads.map(read => read.data?.next === null ? read.data.schedules : undefined),
+    pending: reads.some(read => read.isPending),
+    updatedAt: Math.max(0, ...reads.map(read => read.dataUpdatedAt)),
+  };
+}
+
 export function useDirectory(query: string | null) {
   return useInfiniteQuery({
     queryKey: ["blast", "vesting", "search", query],
     enabled: query !== "",
     initialPageParam: "",
     getNextPageParam: (last: z.infer<typeof page>) => last.next,
-    queryFn: async ({ signal, pageParam }) => {
-      const params = new URLSearchParams(query === null ? { browse: "1" } : { q: query });
-      if (pageParam) params.set("after", pageParam);
-      const response = await fetch("/api/vesting?" + params, { signal });
-      if (!response.ok) throw new Error(response.status === 400 ? "Invalid search" : "Vesting unavailable");
-      return page.parse(await response.json());
-    },
+    queryFn: ({ signal, pageParam }) => readDirectory(query, pageParam, signal),
     staleTime: 10_000,
     refetchOnWindowFocus: true,
     retry: false,

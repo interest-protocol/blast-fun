@@ -126,6 +126,38 @@ test("reading payments leaves the populated wallet list in place with no visible
   assert.equal(region.parentElement?.querySelector('[aria-busy="true"]:not(.sr-only)'), null);
 });
 
+test("a balance that does not answer says nothing; payments that do not answer say so and can be retried", async t => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const { LinkedHolders } = await import("./LinkedHolders.tsx");
+  const down = (what: "balances" | "payments") => async (input: string) => {
+    const balance = new URL(input, "https://blast.fun").searchParams.has("coin");
+    if (balance === (what === "balances")) return Response.json({}, { status: 500 });
+    return Response.json(balance ? { balance: "1" } : { rows: [], next: null });
+  };
+  const open = async (what: "balances" | "payments") => {
+    const client = createTestQueryClient();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const mock = t.mock.method(globalThis, "fetch", down(what));
+    t.after(async () => { await act(async () => root.unmount()); host.remove(); client.clear(); });
+    await act(async () => root.render(withQueryClient(client,
+      <LinkedHolders links={linksFixture([[0, 1]], 3)} units={{ symbol: "TEST", decimals: 6, mainnet: true }} />)));
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label^="Group 1,"]')!.click());
+    const detail = host.querySelector('[aria-label="Wallet balances"]')!.parentElement!;
+    await waitFor(() => mock.mock.callCount() > 0 && !detail.querySelector('[role="status"][aria-label^="Checking"]'), what + " settle", 12_000);
+    return { text: detail.textContent!, retry: [...detail.querySelectorAll("button")].some(button => button.textContent === "Retry") };
+  };
+  const balances = await open("balances");
+  assert.doesNotMatch(balances.text, /unavailable/);
+  assert.equal(balances.retry, false);
+  const payments = await open("payments");
+  assert.match(payments.text, /Some payments unavailable/);
+  assert.equal(payments.retry, true);
+});
+
 test("only a complete quiet visit advances unseen history, and the button then opens the last day", async t => {
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");

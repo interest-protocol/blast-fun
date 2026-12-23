@@ -27,16 +27,19 @@ export type QuickSellControl = Readonly<{
   out?: PayCoin;
 }>;
 
-/** Keep Buy out of Sell's slot during a balance refresh. Only the footprint survives the action. */
+/**
+ * A card's Sell and the slot it stands in. While the pointer holds the card (`pinned`) the slot cannot open or
+ * close, so Buy never lands under it. When the position is gone, Sell fades, then the slot closes and Buy
+ * slides over; only an inert face is left for that.
+ */
 export function useCardSell(name: string, control: QuickSellControl | undefined, pinned: boolean) {
   const sell = holderSell(control);
-  const [space, setSpace] = useState<boolean | null>(null);
-  const reserved = pinned ? space ?? Boolean(sell) : null;
-  if (reserved !== space) setSpace(reserved);
-  if (reserved === false) return null;
+  const [slot, setSlot] = useState(Boolean(sell));
+  if (sell && !slot && !pinned) setSlot(true);
+  if (!slot) return null;
   if (sell) return <PortfolioSell card compact name={name} {...sell} />;
-  if (!reserved) return null;
-  return <KitButton className={styles.sellTrigger} data-card data-compact inert size="xs" variant="default">
+  return <KitButton className={styles.sellTrigger} data-card data-compact data-leaving={pinned ? undefined : ""} inert size="xs" variant="default"
+    onAnimationEnd={pinned ? undefined : () => setSlot(false)}>
     <span className={styles.sellLabel}>Sell</span>
   </KitButton>;
 }

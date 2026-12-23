@@ -2,12 +2,13 @@
 
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useState, type ReactNode } from "react";
-import { BookIcon, DocIcon, ExternalIcon, GlobeIcon, LinkIcon, TelegramIcon, XLogo } from "../../Icons.tsx";
-import { CopyButton } from "../../CopyButton.tsx";
-import { IconButtonLink } from "../../kit/IconButton.tsx";
+import { AlertCircleIcon, BookIcon, DocIcon, ExternalIcon, GlobeIcon, LinkIcon, PlusIcon, TelegramIcon, XLogo } from "../../Icons.tsx";
+import { CopyButton, CopyGlyph } from "../../CopyButton.tsx";
+import { IconButton, IconButtonLink } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../kit/KitSheet.tsx";
 import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
+import { ShareIcon } from "../profile/identity-actions.tsx";
 import { CoinShare } from "./CoinShareCard.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
 import { linkTip } from "./link-tip.ts";
@@ -39,17 +40,40 @@ export function CoinFollow({ following, callsign, onToggle, size }: Readonly<{
   </KitButton>;
 }
 
-export function CoinProjectLinks({ links, share, risk, children }: Readonly<{
+/** The coin's follow control, a glyph beside Share: a plus, then a check once followed. */
+export function CoinFollowIcon({ symbol, following, retry = false, waiting = false, onToggle }: Readonly<{
+  symbol: string; following: boolean; onToggle: () => void;
+  /** The saved coins could not be read: a press reads them again. */
+  retry?: boolean;
+  /** The saved coins are being read, or this press is being saved: the glyph dims until it can answer. */
+  waiting?: boolean;
+}>) {
+  const action = `${following ? "Unfollow" : "Follow"} $${symbol.replace(/^\$/, "")}`;
+  const label = retry ? "Couldn’t load followed coins. Retry" : action;
+  return <HoverTip say={label}>
+    <IconButton className={styles.projectLink} size="xs" aria-label={label} aria-disabled={waiting || undefined} onClick={onToggle}>
+      {retry ? <AlertCircleIcon /> : <CopyGlyph copied={following} icon={<PlusIcon />} />}
+    </IconButton>
+  </HoverTip>;
+}
+
+export function CoinProjectLinks({ links, share, sharePending = false, risk, follow, children }: Readonly<{
   links: readonly Readonly<{ label: string; url: string }>[];
   /** The coin's share card, opened from the row's first glyph. */
   share?: CoinShareModel | null;
+  /** The share card waits for a price: Share and Copy link hold their places, dimmed, so no icon moves when it lands. */
+  sharePending?: boolean;
   /** The coin's risk check, offered beside the share card when the page has its checks. */
   risk?: CoinRiskModel | null;
+  /** The coin's follow glyph, right after Share. */
+  follow?: ReactNode;
   children?: ReactNode;
 }>) {
-  if (!links.length && !children && !share) return null;
+  if (!links.length && !children && !share && !sharePending && !follow) return null;
   return <span className={styles.coinActions}>
     {share && <CoinShare model={share} risk={risk} triggerClassName={styles.projectLink} />}
+    {!share && sharePending && <IconButton className={styles.projectLink} size="xs" aria-label="Share card" disabled><ShareIcon /></IconButton>}
+    {follow}
     {links.map(({ label, url }) => <HoverTip key={label} say={linkTip(label, url)}>
       <IconButtonLink className={styles.projectLink} aria-label={linkTip(label, url)} href={url} target="_blank" rel="noopener noreferrer" size="xs">
         {projectLinkIcon(label)}
@@ -59,6 +83,7 @@ export function CoinProjectLinks({ links, share, risk, children }: Readonly<{
     {share && <CopyButton className={styles.projectLink} size="xs" icon={<LinkIcon />} label={linkTip("Copy link", share.url)} tip={linkTip("Copy link", share.url)}
       failureMessage="Copying is blocked here. Copy the link from the address bar instead."
       onCopy={() => navigator.clipboard.writeText(share.url).then(() => true)} />}
+    {!share && sharePending && <IconButton className={styles.projectLink} size="xs" tone="muted" aria-label="Copy link" disabled><LinkIcon /></IconButton>}
     {children}
   </span>;
 }

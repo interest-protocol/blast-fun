@@ -312,7 +312,13 @@ test("R3-82: the coins read: the coins route for the term by volume, no credenti
   assert.deepEqual(await createSearchClient(async () => new Response("{}", { status: 503 })).coins("a"), []);
   assert.deepEqual(await createSearchClient(async () => { throw new TypeError("offline"); }).coins("a"), []);
   assert.deepEqual(await createSearchClient(async () => Response.json({ coins: [{ symbol: "X" }], next_cursor: null })).coins("a"), []);
+  // An address with letters missing is past the search route's 64 characters, and still a coin search.
+  for (const typed of [`0x${"AB".repeat(32)}::moon::`, `0x${"AB".repeat(32)}`]) {
+    await client.coins(typed);
+    assert.equal(new URL(calls.at(-1)!.url, "https://blast.test").searchParams.get("q"), typed.toLowerCase());
+  }
   const before = calls.length;
+  assert.deepEqual(await client.coins("x".repeat(65)), []);
   assert.deepEqual(await client.coins("x".repeat(513)), []);
   assert.deepEqual(client.rememberedCoins("x".repeat(513)), []);
   assert.equal(calls.length, before);

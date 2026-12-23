@@ -344,6 +344,8 @@
 @media (min-width: 761px) {
   .page { container: coin-page / inline-size; }
   .aside { scroll-margin-block-start: var(--stick-top, 5rem); }
+  /* A column, not a grid: a card on its way out takes its gap with it (`.positionPlace`), which a grid row cannot. */
+  .pinZone { --card-gap: 1.5rem; display: flex; flex-direction: column; gap: var(--card-gap); }
 }
 
 /*
@@ -372,17 +374,6 @@
   .pinZone {
     position: sticky;
     top: var(--stick-top, 5rem);
-    /* A column, not a grid: a card on its way out takes its gap with it (`.positionPlace`), which a grid row cannot. */
-    display: flex;
-    flex-direction: column;
-    /*
-     * Each card keeps its own height. Without this the column shares the cap between them and shrinks
-     * the Buy box to fit: at 1366x650 it came out 388px against its 511px of content, and since a
-     * card clips what overflows, "Buy AUG" sat 109px below the card's own edge with no way to
-     * reach it. The cap belongs to the block, and the block scrolls; the cards do not shrink.
-     */
-    --card-gap: 1rem;
-    gap: var(--card-gap);
     /*
      * Never taller than the screen under the header: a Buy button below the fold cannot be pressed,
      * and a check nobody scrolls to is not a check. Past the cap the block scrolls inside itself,
@@ -402,6 +393,12 @@
   @media (max-height: 47.999rem) {
     .pinZone { position: static; max-height: none; overflow: visible; }
   }
+  /*
+   * Each card keeps its own height. Without this the column shares the cap between them and shrinks
+   * the Buy box to fit: at 1366x650 it came out 388px against its 511px of content, and since a
+   * card clips what overflows, "Buy AUG" sat 109px below the card's own edge with no way to
+   * reach it. The cap belongs to the block, and the block scrolls; the cards do not shrink.
+   */
   .pinZone > *, .pinZone > .positionSlot > * { flex-shrink: 0; }
 
   /*
@@ -666,8 +663,8 @@
 
 /* A terminal hierarchy: identity, price, chart, then supporting figures. */
 .page { max-width: none; }
-.layout { grid-template-columns: minmax(0, 1fr) 20rem; gap: .75rem; }
-.market, .details, .aside { gap: .75rem; }
+.layout { grid-template-columns: minmax(0, 1fr) 20rem; gap: 1.5rem .75rem; }
+.market, .details, .aside { gap: 1.5rem; }
 .identity { gap: .75rem; padding-block: .5rem .5rem; }
 .identity h1 { font-size: 1.75rem; }
 .card { padding: 1rem; border-radius: var(--rd-l); }
@@ -713,8 +710,8 @@
   .layout[data-no-market] { grid-template-areas: "aside" "details"; }
 }
 @media (max-width: 760px) {
-  .layout { grid-template-columns: minmax(0, 1fr); }
-  .market, .details { gap: .5rem; }
+  .layout { grid-template-columns: minmax(0, 1fr); row-gap: 1rem; }
+  .market, .details { gap: 1rem; }
   .card { padding: .5rem; }
   .marketPrice strong { font-size: 1.75rem; }
   .marketPrice > span:first-child {
@@ -1343,12 +1340,11 @@
   .page[data-coin-page] .marketChart .marketStats .stats > div { grid-column: auto; }
   .page[data-coin-page] .marketChart .marketStats .stats dd { font-size: 1.25rem; font-weight: 650; }
   .page[data-coin-page] .marketChart .pressure { margin-top: .75rem; }
-  @media (width >= 80rem) { .page[data-coin-page] .pinZone { --card-gap: .75rem; } }
   .page[data-coin-page] .pinZone > .card { padding: 1.5rem; }
   @container coin-page (width >= 72rem) {
     .page[data-coin-page] .layout:not([data-no-trade]) {
       grid-template-columns: minmax(0, 1fr) clamp(20rem, 25cqi + 2rem, 21.5rem);
-      gap: clamp(.75rem, 12.5cqi - 8.5rem, 1.5rem);
+      column-gap: clamp(.75rem, 12.5cqi - 8.5rem, 1.5rem);
     }
   }
 }
@@ -1612,6 +1608,8 @@
 }
 @media (max-width: 760px) {
   .positionSlot > .positionHold, .positionSlot > .ordersHold { margin-inline: var(--coin-chart-heading-inset, .5rem); }
+  /* The phone column has no gap of its own: each card, and the place kept for it over a reload, brings the space below it. */
+  .positionSlot > *, .positionSlot .positionPlace { margin-block-end: 1rem; }
 }
 .page[data-coin-page] .addresses .creator > span { min-inline-size: 0; }
 .page[data-coin-page] .addresses .creator > a { flex: none; }
@@ -1788,7 +1786,6 @@
     padding-block: .75rem 1rem;
     border-block-start: 1px solid var(--hair);
   }
-  .positionSlot:has([data-coin-position]) + .pressure { margin-block-start: 1rem; }
   /* Reserve the heading and four rows before the phone layout and linked-wallet reads resolve. */
   .market .phoneChecksPreview { display: block; }
   .market .phoneChecksPreview, .page[data-coin-page] .market .checks { min-block-size: 16.5rem; }

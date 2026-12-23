@@ -10,7 +10,7 @@ import { activityAnchor, isActivityTrade, parseClassifiedActivityPage, parseCurv
 import type { LaunchLifecycle } from "@blast/core/modules/launchpad-contract/discovery.ts";
 import { parseInfraProvenance } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { parseTraderProfilesRequest, traderProfileKey, type TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { CREATE_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
+import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
 import { explorerAccountUrl } from "@blast/core/lib/explorer.ts";
 import { shortAddress } from "@blast/core/lib/format.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
@@ -790,6 +790,17 @@ test("with blast-infra's reasons, a trade's tag gives its figure and the cutoff 
   const html = render({ compact: true, activity: { ...state, view: { ...state.view!, rows: [tagged] } } });
   assert.match(html, /Whale\. Trade of \$12,401 · whale size \$10,000/);
   assert.doesNotMatch(html, /large-trade size/);
+});
+
+test("a trade paid in another stable shows its dollars and market cap, and one paid in SUI claims neither", () => {
+  const state = activity("migrated");
+  const buy = state.view!.rows.find(row => row.kind === "venue_buy")!;
+  const rows = [{ ...buy, volumeUsd: undefined, amounts: { meme: 2_000_000n, quote: 4_000_000n } }];
+  const shown = (quoteType: string, quoteSymbol: string) => text(renderToStaticMarkup(
+    <ChartMarketCapSupply value={{ atoms: 12_500_000_000n, decimals: 6 }}>{activityElement({ compact: true,
+      units: { ...UNITS, quoteType, quoteSymbol, quoteDecimals: 6 }, activity: { ...state, view: { ...state.view!, rows } } })}</ChartMarketCapSupply>));
+  assert.match(shown(CREATE_USDSUI_QUOTE_TYPE, "USDsui"), /\$4(?:\.00)?.*Paid 4 USDsui Market cap \$25K/);
+  assert.match(shown(CREATE_SUI_QUOTE_TYPE, "SUI"), /Paid 4 SUI Market cap —/);
 });
 
 test("trade columns use exact USDC fills and keep events separate", () => {

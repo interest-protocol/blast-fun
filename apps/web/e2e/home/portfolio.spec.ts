@@ -32,6 +32,21 @@ async function assertEventually(check: () => boolean | Promise<boolean>, what: s
   assert.fail(`timed out waiting for ${what}`);
 }
 
+type BlinkWindow = Window & { sellBlinks?: number };
+
+/** Counts every moment the named Sell is missing or cannot be pressed, however short. */
+async function watchSell(page: Page, label: string) {
+  await page.evaluate((name) => {
+    const view = window as BlinkWindow;
+    view.sellBlinks = 0;
+    new MutationObserver(() => {
+      const button = document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+      if (!button || button.disabled) view.sellBlinks = (view.sellBlinks ?? 0) + 1;
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["disabled"] });
+  }, label);
+}
+const sellBlinks = (page: Page) => page.evaluate(() => (window as BlinkWindow).sellBlinks);
+
 /** The requests the page sends to `pattern`, passed on to the stub unchanged. */
 async function watch(page: Page, pattern: RegExp): Promise<Request[]> {
   const seen: Request[] = [];
@@ -615,6 +630,7 @@ for (const side of ["buy", "sell"] as const) {
     const original = await moon.elementHandle();
     const release = Promise.withResolvers<void>();
     let waiting = false;
+    await watchSell(page, "Sell Paper Moon");
     await page.route(url => url.pathname === "/api/social/me/portfolio" && url.searchParams.get("view") !== "summary", async route => {
       waiting = true;
       await release.promise;
@@ -631,16 +647,92 @@ for (const side of ["buy", "sell"] as const) {
       await wallet.approve();
       const receipt = await expectTradeReceipt(page, side === "buy" ? /Bought AUG/ : /Sold AUG/, request);
       assert.equal(await receipt.locator("xpath=ancestor::*[@data-sonner-toaster]").getAttribute("data-y-position"), "bottom");
-      await assertEventually(() => waiting && sell.isDisabled(), "the delayed balance gates selling");
+      await assertEventually(() => waiting, "the balance is on its way");
+      assert.equal(await sell.isEnabled(), true, "Sell stays through the refresh");
       assert.ok(await original?.evaluate(row => row.isConnected), "an unrelated row stays mounted");
       assert.equal(await moon.isVisible(), true);
       assert.equal(await home.row("PICO").count(), 0);
     } finally {
       release.resolve();
     }
-    await assertEventually(() => sell.isEnabled(), "selling resumes after the fresh read");
+    await assertEventually(() => sell.isEnabled(), "Sell is there after the fresh read");
+    assert.equal(await sellBlinks(page), 0, "another coin's Sell never blinked");
   });
 }
+
+test("desktop: Grid keeps Sell through a refresh and a lagging wallet, and drops it once the position is gone", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const { page, wallet } = home;
+  await waitForDesktopToolbar(page);
+  await home.live();
+  // One grid that holds both coins: on Launches they sit in two lanes.
+  await page.getByRole("tab", { name: "Trending" }).click();
+  await page.getByRole("radio", { name: "Grid" }).click();
+  const moon = page.getByRole("button", { name: "Sell Paper Moon", exact: true });
+  const august = page.getByRole("button", { name: "Sell August", exact: true });
+  await assertEventually(() => moon.isEnabled(), "the active wallet's holdings", 30_000);
+  await watchSell(page, "Sell Paper Moon");
+
+  let status = "stale";
+  let gone = false;
+  let reads = 0;
+  await page.route((url) => url.pathname === "/api/social/me/portfolio", async (route) => {
+    const url = new URL(route.request().url());
+    const response = await fetch(new URL(url.pathname + url.search, STUB_URL), { headers: { cookie: `__Host-blast_wallet=${VIEWER.sessionToken}` } });
+    const data = await response.json();
+    data.wallet_sync.status = status;
+    if (gone && data.coins) data.coins = data.coins.filter((coin: { coin_type: string }) => coin.coin_type !== COINS.MOON!.coinType);
+    reads += 1;
+    return route.fulfill({ json: data });
+  });
+  await page.getByRole("button", { name: /^Quick buy .* of August$/ }).click();
+  await wallet.next(15_000);
+  await wallet.approve();
+  await assertEventually(() => reads > 0, "the read after the buy");
+  await page.waitForTimeout(1_000);
+  assert.equal(await moon.isEnabled(), true, "a lagging wallet read takes no Sell away");
+  assert.equal(await august.isEnabled(), true);
+  assert.equal(await sellBlinks(page), 0, "Sell never left the page");
+
+  // The board is still behind. A press sells from the wallet's own balance, and only once that is in.
+  const quotes = await watch(page, /\/api\/social\/trades\/quote$/);
+  const answer = Promise.withResolvers<void>();
+  let refused = true;
+  let pressed = 0;
+  await page.route((url) => url.pathname === "/api/social/me/wallet" && url.searchParams.has("balance_coin"), async (route) => {
+    pressed += 1;
+    if (refused) return route.fulfill({ status: 400, json: { error: { code: "bad_request", message: "no" } } });
+    await answer.promise;
+    const coinType = new URL(route.request().url()).searchParams.get("balance_coin");
+    return route.fulfill({ json: { address: VIEWER.address, coin_type: coinType, atoms: "8000000000000", as_of_ms: Date.now() } });
+  });
+  const sellQuarter = async () => {
+    await august.click();
+    await sellPreset(page, 25).click();
+  };
+  await sellQuarter();
+  await page.getByText("Could not read your balance in time. Nothing was sold. Try again.").waitFor();
+  await assertEventually(() => august.isEnabled(), "Sell is free again after the failed read");
+  assert.equal(quotes.length, 0, "nothing is quoted without a balance");
+
+  refused = false;
+  pressed = 0;
+  await sellQuarter();
+  await assertEventually(() => pressed > 0, "the press reads the wallet's balance");
+  await page.waitForTimeout(500);
+  assert.equal(quotes.length, 0, "nothing is quoted before the balance is in");
+  answer.resolve();
+  await assertEventually(() => quotes.length > 0, "the sale's quote");
+  assert.equal((quotes[0]!.postDataJSON() as { amount_in: string }).amount_in, "2000000000000", "25% of the balance just read, not of the board's");
+  await wallet.next(15_000);
+  status = "ready";
+  gone = true;
+  await wallet.approve();
+  await page.mouse.move(0, 0);
+  await assertEventually(async () => (await moon.count()) === 0, "a finished read without the coin drops its Sell", 15_000);
+  await assertEventually(async () => (await page.locator("[data-leaving]").count()) === 0, "its slot closes");
+  assert.equal(await august.isEnabled(), true);
+});
 
 test("desktop: board Quick Sell uses active holdings and the selected payout", async (t) => {
   const { page, wallet } = await openHome(t, {

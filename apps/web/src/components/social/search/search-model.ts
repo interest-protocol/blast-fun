@@ -2,7 +2,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { SocialPresalePerson } from "@blast/core/web/contracts/presales.ts";
 import { normalizeSearchQuery, peopleForViewer, type SocialSearchPresale, type SocialSearchResponse } from "@blast/core/web/contracts/search.ts";
-import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import { coinTypeStartsWith, normalizeTradeCoinQuery, type SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { readableUsdWhole } from "#web/lib/market-format.ts";
 import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
@@ -106,7 +106,8 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
   // The web catalog can ship before the search service, and the service can fail. Keep exact catalog matches
   // reachable, and coins that wear a check from their first letters, so a copy of the ticker is never the only
   // answer, and use the service's price when it has the coin.
-  const local = CORE_COINS.filter((coin) => (inCatalogAs(coin, term) || coin.coinType === raw.trim())
+  const type = normalizeTradeCoinQuery(raw);
+  const local = CORE_COINS.filter((coin) => (inCatalogAs(coin, term) || coinTypeStartsWith(coin.coinType, type))
     && !(sui.length && coin.coinType === SUI_COIN_TYPE)
     && !sales.some((sale) => sale.coinType === coin.coinType),
   ).map((coin): SearchCoinListing => ({
@@ -313,8 +314,10 @@ export function noMatchText(raw: string): string {
 }
 
 export function searchEmptyTitle(raw: string, answer: SocialSearchResponse | null, groups: readonly SearchGroup[], coinOnly: boolean): string | null {
-  if (coinOnly) return groups.length === 0 ? "No coin matches this type" : null;
-  return noMatches(raw, answer, groups) ? noMatchText(raw) : null;
+  if (coinOnly) return groups.length === 0 ? "No coin matches this address" : null;
+  // Text too long to ask for has no answer to wait for.
+  const unasked = answer === null && raw.trim() !== "" && groups.length === 0;
+  return unasked || noMatches(raw, answer, groups) ? noMatchText(raw) : null;
 }
 
 /** ArrowDown and ArrowUp move the highlight and wrap; with no rows there is none. */

@@ -219,10 +219,11 @@ export const queryKeys = {
       : [ROOT, "me", "portfolio", "pnl", wallet] as const,
     /**
      * `GET /api/social/me/home/trades?coin=`: the account's own trades of one coin before this visit, for the chart's
-     * marks. Not under `portfolio()`: the tape draws the trades made while the page is open, so a trade or a refresh
-     * need not read these again.
+     * marks. Not under `portfolio()`: the chart keeps the trades made while the page is open (`keptChartTrades`), so a
+     * trade or a refresh need not read these again. Linking or unlinking a wallet changes the answer, so `wallets` is in both.
      */
-    ownChartTrades: (scope: string, coinType: string) => [ROOT, "me", "chart-trades", scope, coinType] as const,
+    ownChartTrades: (scope: string, wallets: string, coinType: string) => [ROOT, "me", "chart-trades", scope, wallets, coinType] as const,
+    keptChartTrades: (scope: string, wallets: string, coinType: string) => [ROOT, "me", "kept-chart-trades", scope, wallets, coinType] as const,
     /**
      * `GET /api/social/me/portfolio/position?coin=`: the coin page's position, under the portfolio prefix a completed trade
      * invalidates. Keyed by the active wallet, which belongs to one account, so another account never reads this answer.
