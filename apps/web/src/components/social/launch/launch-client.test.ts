@@ -7,6 +7,7 @@ import { blankLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
 import { launchDraftAbandonRequestSchema, launchDraftResponseSchema } from "@blast/core/modules/social/contracts/launch.ts";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, requestLaunchStep, saveLaunchDraft } from "./launch-client.ts";
+import { LaunchPriceChanged } from "./launch-pay-refusal.ts";
 import { publishLaunch } from "./launch-publish-flow.ts";
 
 const id = "00000000-0000-4000-8000-000000000101";
@@ -106,6 +107,35 @@ for (const step of ["publish_coin", "post_quantum"]) {
     }
   });
 }
+
+test("a launch names the price the page showed, and a changed one is reviewed before anything is signed", async () => {
+  const terms = { worker: address, fee_mist: "3000000000" };
+  const current = { worker: address, fee_mist: "1000000000" };
+  for (const [offer, error, named, postQuantum] of [
+    [{ launchFee: "2000000000" }, { launch_fee: "5000000000" }, { launch_fee: "2000000000" }, undefined],
+    [{}, { launch_fee: "5000000000" }, {}, undefined],
+    [{ postQuantum: terms }, { post_quantum: current }, { post_quantum: terms }, current],
+  ] as const) {
+    let sent: Record<string, unknown> = {};
+    await assert.rejects(publishLaunch({
+      api: { getAccessToken: async () => "token", fetch: async (_url, init) => {
+        sent = JSON.parse(String(init?.body));
+        return Response.json({ error: { code: "price_changed", ...error } }, { status: 409 });
+      } },
+      client: {} as ClientWithCoreApi,
+      storage: { getItem: () => null, setItem: () => assert.fail("unexpected save"), removeItem: () => assert.fail("unexpected delete") },
+      draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {}, ...offer,
+      sign: () => assert.fail("a price nobody saw cannot be signed"),
+    }), (thrown: unknown) => {
+      assert.ok(thrown instanceof LaunchPriceChanged);
+      assert.match(thrown.message, /The launch price changed. Review again to continue. Nothing was sent/);
+      assert.deepEqual(thrown.postQuantum, postQuantum);
+      return true;
+    });
+    const { launch_fee, post_quantum } = sent;
+    assert.deepEqual({ launch_fee, post_quantum }, { launch_fee: undefined, post_quantum: undefined, ...named });
+  }
+});
 
 test("the launch refusal rounds the deposit up before any signature", async () => {
   const funding = { kind: "gas", balance_mist: "20000000", gas_mist: "2000000001", launch_mist: "1000000000" };

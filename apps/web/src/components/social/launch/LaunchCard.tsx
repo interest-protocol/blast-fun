@@ -332,9 +332,9 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
 }
 
 /**
- * Post-quantum publishing, with what it costs either way: the deployment's
- * creation fee, plus the worker's while it is on. The row only exists when the
- * worker has quoted terms — there is nothing to offer otherwise.
+ * Post-quantum publishing and its price, which replaces the launch price while
+ * it is on. The row only exists when the worker has quoted terms — there is
+ * nothing to offer otherwise.
  */
 function QuantumRow({ state }: Readonly<{ state: LaunchState }>) {
   const id = useId();
@@ -348,7 +348,7 @@ function QuantumRow({ state }: Readonly<{ state: LaunchState }>) {
         <CoinPostQuantumMark decorative />
         <span>Post-quantum<span className="sr-only"> publishing</span></span>
       </span>
-      <span className={styles.quantumFee} id={id}>{valid ? <>{state.stored?.payment_state === "paid" ? "Paid " : "+"}{paymentNumber(BigInt(offer.fee_mist), 9)} <Unit symbol="SUI" /></> : "Unavailable"}</span>
+      <span className={styles.quantumFee} id={id}>{valid ? <>{state.stored?.payment_state === "paid" ? "Paid " : ""}{paymentNumber(BigInt(offer.fee_mist), 9)} <Unit symbol="SUI" /></> : "Unavailable"}</span>
       <Switch
         aria-describedby={id}
         aria-label="Post-quantum publishing"

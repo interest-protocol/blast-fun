@@ -173,6 +173,11 @@ export function selectedPostQuantum(state: LaunchState) {
   return state.stored?.post_quantum ?? (state.selectPostQuantum && !state.publishing ? state.context.post_quantum : undefined);
 }
 
+/** Blast's price for launching a coin, as `rules.creation_fee` includes it; undefined from a server that quotes none. */
+export function launchFeeOf(state: Pick<LaunchState, "stored" | "context">): string | undefined {
+  return (state.stored ?? state.context).launch_fee;
+}
+
 export function initialLaunchState(context: LaunchPageContext): LaunchState {
   const rules = context.rules ? pausedCetusRules(context.rules) : null;
   const draft = defaultLaunchDraft(rules);

@@ -9,13 +9,16 @@ export const launchRules = launchRulesSchema.parse({
   quotes: CREATE_QUOTES.map(q => q.quote_type), cetus_tiers: {},
   bluefin_options: { status: "ready", min_tick: -443636, max_tick: 443636 },
 });
+// Blast's own launch price, as the server adds it to the contract's creation fee.
+const launch_fee = "1000000000";
+const pricedRules = { ...launchRules, creation_fee: launch_fee };
 // Only editable drafts. The fixture has no publish endpoint or signing step.
 let saved: LaunchDraftResponse | undefined;
 export function resetLaunch() { saved = undefined; }
 
 export const launchRoutes: Route[] = [
   { method: "GET", path: "/api/social/launch-context", handle: () => json({
-    rules: launchRules, publish: { available: true, reasons: [] },
+    rules: pricedRules, launch_fee, publish: { available: true, reasons: [] },
     creator_x_available: true,
     post_quantum: { worker: "0x" + "9".repeat(64), fee_mist: "2500000000" },
   }) },
@@ -29,7 +32,7 @@ export const launchRoutes: Route[] = [
     const body = await request.json();
     const logo = body.show_images?.logo;
     saved = launchDraftResponseSchema.parse({
-      draft_id: params.id, version: body.version + 1, draft: body.draft, rules: launchRules,
+      draft_id: params.id, version: body.version + 1, draft: body.draft, rules: pricedRules, launch_fee,
       created_at_ms: saved?.created_at_ms ?? Date.now(), updated_at_ms: Date.now(),
       logo_url: logo === undefined ? saved?.logo_url ?? null : logo ? "/blast-ui/coins/v1-wheels.jpg" : null,
       cover: null, publishing: false, published_launch_id: null, issues: [],

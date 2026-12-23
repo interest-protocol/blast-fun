@@ -14,7 +14,7 @@ import { useQuoteUsd } from "../prices/use-quote-usd";
 import { requestTradeQuote, tradeQuoteReader } from "../trades/trades-client";
 import type { TradeQuoteRead } from "../trade/trade-quotes";
 import { planLaunchPay, reviewedDrift, SUI_PAY_COIN, withExactBalances, type LaunchPayPlan, type LaunchPayRefusal, type PayCoin } from "./launch-pay-plan";
-import { amountsPending, issuesOf, launchStore, validFirstBuy, selectedPostQuantum, visibleIssues, type LaunchState, type PressedFor } from "./launch-store";
+import { amountsPending, issuesOf, launchFeeOf, launchStore, validFirstBuy, selectedPostQuantum, visibleIssues, type LaunchState, type PressedFor } from "./launch-store";
 
 // The worker pays only for publishing. Registration may already be done.
 // create_launch always needs at least the minimum Sui gas budget. The actual
@@ -32,13 +32,15 @@ export function launchCosts(state: LaunchState) {
   const paymentState = state.stored?.payment_state;
   const worker = paymentState === "paid" || paymentState === "refunding" || paymentState === "refunded"
     ? 0n : BigInt(quantum?.fee_mist ?? 0);
-  const fee = BigInt(rules.creation_fee) + worker;
+  // A post-quantum coin pays its own price instead of the launch price.
+  const extra = worker - BigInt(quantum ? launchFeeOf(state) ?? 0 : 0);
+  const fee = BigInt(rules.creation_fee) + extra;
   const minimum = Boolean(quantum || (state.publishing && (state.receipt?.coinPublished || state.stored?.coin_published)));
   const gas = minimum ? MIN_GAS_BUDGET_MIST : INITIAL_LAUNCH_GAS_RESERVE_MIST;
   // A malformed edit must not discount the base fee or hide a known shortfall.
   const valid = validFirstBuy(draft);
   const buy = valid ? toAtomic(draft.first_buy, quote.decimals) : 0n;
-  const own = valid ? launchOwnSui(draft, rules) + worker : fee;
+  const own = valid ? launchOwnSui(draft, rules) + extra : fee;
   const required = own + gas;
   if (required > 2n ** 64n - 1n) return null;
   const separate = buy > 0n && quote.quote_type !== SUI_COIN_TYPE;
