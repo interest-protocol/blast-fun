@@ -67,7 +67,7 @@ function screen(page: CoinPage) {
   }} />;
 }
 
-function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinScreenFixture>[0] = "migrated", moves?: Partial<Record<"1h" | "6h" | "24h" | "7d" | "all", number | null>>) {
+function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinScreenFixture>[0] = "migrated", moves?: Partial<Record<"1h" | "6h" | "24h" | "7d" | "all", number | null>>, author: { callsign: string; avatarUrl: string | null } | null = null) {
   const page = coinScreenFixture(lifecycle);
   assert.ok(page.curve.state === "available");
   const coinType = page.curve.data.launch.coinType;
@@ -76,7 +76,7 @@ function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinSc
   assert.ok(page.coin.state === "available" && page.coin.data.dev);
   client.setQueryData(["coin-launch-author", {
     address: page.coin.data.dev, timestampMs: page.curve.data.launch.createdAtMs,
-  }], null);
+  }], author);
   client.setQueryData(
     coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey,
     // The page's own count is the newer one: 212, where Home's says 102.
@@ -122,6 +122,20 @@ test("price returns run from one hour to launch and keep zero distinct from miss
   // 1M has no return figure yet: its tile is the range shortcut alone.
   assert.equal(shown.slice(3).join(" "), "1W+8.10% 1M Launch0.00%");
   assert.equal(doc.querySelector("[data-coin-chart-header] [class*='priceChange']"), null);
+});
+
+test("the dev's picture opens their profile wherever the page names them; a dev with no profile has none", () => {
+  const avatarUrl = "https://images.example/nova.png";
+  const bylines = [...paint({}, "migrated", undefined, { callsign: "nova", avatarUrl }).querySelectorAll('[class*="creator"]')]
+    .filter((one) => one.textContent?.startsWith("Dev"));
+  assert.ok(bylines.length > 1);
+  for (const byline of bylines) {
+    assert.match(byline.textContent!, /@nova/);
+    const link = byline.querySelector('a[href="/@nova"]');
+    assert.equal(link?.getAttribute("aria-label"), "View profile for @nova");
+    assert.ok(link?.querySelector("[data-person-avatar]"));
+  }
+  assert.equal(paint().querySelector('a[aria-label^="View profile for"]'), null);
 });
 
 test("missing returns keep their chart shortcuts available", () => {

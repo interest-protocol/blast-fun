@@ -57,7 +57,7 @@ import { short } from "@blast/core/lib/format.ts";
 import { NO_VALUE, NOT_OPEN_YET, ago, atomsGrouped, atomsValue, bpsShare, dollarsText, opensAt, personName, ppmPct, qm, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, shortQty, usdc } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
-import { IconButton, IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
 import { CoinFollow, CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
@@ -81,6 +81,7 @@ import { tradesInApp } from "@blast/core/web/contracts/trades.ts";
 import type { PresaleMomentumWindow, SocialPresaleBacker, SocialPresaleDetail, SocialPresaleRecipient, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
 
 import { ProgressBar } from "#web/components/blast-ui/ProgressBar.tsx";
+import { CreatorProfileLink } from "#web/components/social/CreatorProfileLink.tsx";
 import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
 import { RelTag, TimeLeft, WalletAvatar } from "./bits";
@@ -188,17 +189,7 @@ function SaleCreator({ creator, coinHeader = false }: Readonly<{ creator: Social
   return (
     <span className={coinHeader ? coinStyles.creator : cx("sale-creator")}>
       <CopyAddress inline={coinHeader} fullValueTip={coinHeader} value={wallet} label={coinHeader ? "Dev" : "Created by"} copyLabel={`Copy ${coinHeader ? "dev" : "creator"} wallet address`} name={name} />
-      {account ? (
-        <IconButtonLink
-          aria-label={`View profile for ${name}`}
-          href={`/@${account.callsign}`}
-          prefetch={false}
-          size="xs"
-          title="View profile"
-        >
-          <PersonAvatar person={account} size={18} />
-        </IconButtonLink>
-      ) : null}
+      {account ? <CreatorProfileLink person={account} /> : null}
     </span>
   );
 }
