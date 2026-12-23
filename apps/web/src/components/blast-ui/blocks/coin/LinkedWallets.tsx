@@ -10,7 +10,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
-import { SkeletonBox, SkeletonRegion, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonBox, SkeletonLine, SkeletonRegion, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { DistributionMap } from "./DistributionMap.tsx";
 import sourceStyles from "./DistributionMap.module.css";
@@ -162,7 +162,7 @@ export function LinkedCheckRow({ read, units, rowRef, open, onOpenChange }: Read
     <dt>Bundle</dt>
     <dd>{links
       ? <LinkedWalletsOverlay read={read} units={units} open={open} onOpenChange={onOpenChange} trigger={<KitSheetTrigger render={<BoardAction surface="plain" className={styles.trigger} aria-label={`${linkedFigure(links) === NO_VALUE ? "No answer yet" : linkedFigure(links)}. ${linkedDetail(links)}. Open the map`} />}><CheckValue links={links} /></KitSheetTrigger>} />
-        : <><span aria-hidden="true">—</span><span className="sr">Loading</span></>}</dd>
+        : <SkeletonLine label="Loading" />}</dd>
   </div>;
 }
 

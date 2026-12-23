@@ -1010,7 +1010,8 @@ function SendPresets({ amount, balance, busy, onAmount, token }: Readonly<{
   if (balance === undefined) return <AmountPresets />;
   const figure = (preset: AmountPick) => presetField(balance, token, preset);
   return <AmountPresets
-    disabled={busy || figure("max") === "0"}
+    disabled={busy}
+    off={() => figure("max") === "0"}
     selected={(percents) => typedPreset(amount, (text) => parseBridgeAmount(text, token.decimals).atoms, figure, percents)}
     onPick={(preset) => onAmount(figure(preset))}
   />;

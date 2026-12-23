@@ -72,6 +72,17 @@
   line-height: 20px;
 }
 
+/* The review on its way keeps the review's gap, and its long values wrap where the real ones do. */
+.reviewPending {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.reviewPending dd > span {
+  white-space: normal;
+}
+
 .fact dt {
   color: var(--lp-muted);
 }

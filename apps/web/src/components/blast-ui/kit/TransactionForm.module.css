@@ -1,0 +1,56 @@
+/* The one layout of a form that builds a transaction. Words, figures and rows share one left edge. */
+.form {
+  --amount-inset: var(--ticket-inset, .25rem);
+  /* A column, not a grid: a button that sticks to the bottom of the screen cannot leave its own grid row. */
+  display: flex;
+  flex-direction: column;
+  gap: var(--blast-space-4);
+  min-inline-size: 0;
+}
+.form > * { min-inline-size: 0; }
+/* In a sheet that is taller than the form, the room goes above the button. */
+.form > .rows { flex: 1 0 auto; }
+
+.fields { --ticket-inset: var(--amount-inset); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-4); margin: 0; border: 0; padding: 0; }
+.inputs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-3); }
+
+/* One setting a line: its name, then its field or its choices. */
+.settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-2); padding-inline: var(--amount-inset); }
+.setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--blast-space-3); min-block-size: 2.75rem; }
+.setting > :first-child { min-inline-size: 4.25rem; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
+.setting > :last-child { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--blast-space-2); min-inline-size: 0; margin-inline-start: auto; }
+.setting:has(> :last-child > [role="switch"]) { flex-wrap: nowrap; }
+/* A name and its field always share a line. The choices end that line too, one width in every setting so the fields line up; a narrow form puts only them on the next. */
+.setting:has(> :last-child > :nth-child(2)) { gap: var(--blast-space-2); }
+.setting:has(> :last-child > :nth-child(2)) > :first-child { flex: 1 0 auto; min-inline-size: 0; }
+.setting > :last-child:has(> :nth-child(2)) { display: contents; }
+.setting > :last-child > :nth-child(2):last-child { min-inline-size: 11.75rem; justify-content: space-between; }
+
+.more { padding-block-start: var(--blast-space-2); }
+
+.facts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-1); margin: 0; padding-inline: var(--amount-inset); font-size: .8125rem; line-height: 1.25rem; }
+/* One line a row, always. Only a coin's own name can be too long for it, and that alone is cut. */
+.facts > div { display: flex; justify-content: space-between; column-gap: var(--blast-space-3); min-block-size: 1.5rem; align-items: center; }
+.facts dt { flex: none; color: var(--muted); white-space: nowrap; }
+.facts dd { min-inline-size: 0; margin: 0; color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; text-align: end; text-overflow: ellipsis; white-space: nowrap; }
+.facts dd:not(:has(button, a)) { overflow: hidden; }
+.facts dd :global(.coin-amount) { max-inline-size: 100%; vertical-align: bottom; }
+.facts dd :global(.coin-amount) > :last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The one exception: an address is never shortened, so it goes under its name. */
+.facts > [data-wide] { flex-direction: column; align-items: stretch; padding-block: var(--blast-space-1); }
+.facts > [data-wide] dd { text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.facts dd[data-tone="warn"] { color: var(--warn); }
+.facts dd[data-tone="down"] { color: var(--down); }
+.unknown { color: var(--muted); }
+
+[data-blast-ui] .toggle.toggle.toggle { --control-pad-start: 0; --control-pad-end: 0; inline-size: calc(100% - 2 * var(--amount-inset)); max-inline-size: none; margin-inline: var(--amount-inset); color: var(--muted); font-size: .8125rem; }
+
+/* What went wrong, always here: red, centered, right above the button. It takes no room until there is something to say. */
+.message { position: relative; }
+.message > div { padding-block-end: var(--blast-space-3); color: var(--muted); font-size: .8125rem; line-height: 1.25rem; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.message > [data-failed] { color: var(--down); }
+/* On its way out it holds no room, so the button is already moving back over its place. */
+.message > .leaving { position: absolute; inset-inline: 0; inset-block-start: 0; }
+
+.actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-2); }
+.pair { grid-template-columns: minmax(0, 1fr) auto; }

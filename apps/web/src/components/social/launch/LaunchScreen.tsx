@@ -211,7 +211,7 @@ export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLa
       {before}
       <PageHeader actions={<>
         {edit && !state.sheetOpen && canRequestLaunchEdit(state) ? (
-          <KitButton disabled={state.checkingDraftEdit} onClick={edit} size="sm" variant="default">{state.checkingDraftEdit ? "Checking draft…" : "Edit draft"}</KitButton>
+          <KitButton loading={state.checkingDraftEdit} loadingLabel="Checking draft" onClick={edit} size="sm">Edit draft</KitButton>
         ) : null}
         {reset}
       </>} title="Launch a coin" />

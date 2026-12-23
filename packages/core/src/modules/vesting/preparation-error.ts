@@ -23,5 +23,5 @@ export function preparationMessage(reasons: readonly string[] = []): string {
     return "Your wallet needs more SUI for network gas. Add SUI, then retry. Your draft is saved here.";
   if (reasons.includes("insufficient_coin_balance"))
     return "Your coin balance no longer covers this amount. Check the amount and retry.";
-  return "We couldn’t prepare this transaction. Your draft is saved here. Retry preparation.";
+  return "We couldn’t prepare this transaction. Your draft is saved here. Try again.";
 }
