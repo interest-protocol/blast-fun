@@ -927,7 +927,7 @@ test("a listed coin's desktop header names its volume and holders once, and no h
   const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
   t.mock.method(globalThis, "fetch", async () => new Promise<Response>(() => {}));
   const volume = { usd: "443.00", usd_complete: true };
-  for (const coin of [indexedPoolCoin(INDEXED_POOL_COINS.find((item) => item.symbol === "FAITH")!.coinType)!, BLAST_V1_COINS[2]!]) {
+  for (const [coin, legacy] of [[indexedPoolCoin(INDEXED_POOL_COINS.find((item) => item.symbol === "FAITH")!.coinType)!, false], [BLAST_V1_COINS[2]!, true]] as const) {
     const client = createTestQueryClient();
     client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
       coins: [{ ...fixtureMarket(0), lifecycle: "migrated", presale_id: null, coin_type: coin.coinType, holders: 3263, fdv_usd: "260000.00",
@@ -936,7 +936,7 @@ test("a listed coin's desktop header names its volume and holders once, and no h
     });
     const container = document.createElement("div");
     const root = createRoot(container);
-    await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={<p>Chart</p>} trade={null} />)));
+    await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={<p>Chart</p>} trade={null} legacy={legacy} />)));
     const labels = (where: string) => [...container.querySelectorAll(`${where} dt`)].map((cell) => cell.textContent);
     const header = labels("[data-header-facts]");
     assert.deepEqual(header.filter((label) => label !== "Liquidity"), ["24h volume", "Holders"]);

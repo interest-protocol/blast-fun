@@ -3,7 +3,7 @@
 import { useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
-import { SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
 import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
 import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
@@ -42,7 +42,7 @@ const unframed = (chart: ReactNode) => chart;
  */
 export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POOL_QUOTE, initialControls, live = false, price, uncovered, frame = unframed }: Readonly<{
   poolKey: string; coinType?: string; symbol: string; decimals: number;
-  quote?: Readonly<{ symbol: string; decimals: number; coinType?: string }>;
+  quote?: PoolQuote;
   initialControls: ChartControls;
   live?: boolean;
   /** The current price the page shows beside the chart, held to the page's own rule; the chart's own price when absent. */

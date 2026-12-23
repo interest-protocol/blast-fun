@@ -2,7 +2,7 @@ import { createContext, useEffect, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { barReader, dollarHigh, dollarOpen, opensAtTrade } from "#web/components/charts/kline/candle-bars.ts";
+import { barReader, dollarHigh, dollarOpen, opensAtTrade, type Bar } from "#web/components/charts/kline/candle-bars.ts";
 import { highestPrice, type KeyLevel } from "#web/components/charts/kline/key-levels.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readChartSnapshot, type ChartPoolRead, type ChartSnapshot, type ChartSource } from "./chart-client";
@@ -15,22 +15,25 @@ const LIFETIME: ChartControls = { range: "all", interval: "1d" };
 /** Candles as the chart reads them, in atoms. */
 const readAtoms = barReader(0, 0);
 
-/**
- * The chart's candles as bars in atoms, for their dollar prices. Trades in a coin paired with a dollar coin can come
- * without their dollars. When none has any, a dollar coin counts as $1, as everywhere on the site.
- */
-function dollarAtoms(drawn: readonly DrawnSeries[], quoteType: string | null | undefined) {
-  const bars = readAtoms(drawn);
+/** Bars at `par` dollars per quote atom, unless a trade recorded its dollars, which always lead. */
+function barsAtPar(bars: readonly Bar[], par: number | undefined): readonly Bar[] {
+  return !par || bars.some((bar) => bar.rate) ? bars : bars.map((bar) => ({ ...bar, rate: par }));
+}
+
+/** Dollars per atom of a dollar coin, which counts as $1 while its price is not known, as everywhere on the site. */
+function dollarCoinPar(quoteType: string | null | undefined): number | undefined {
   const quote = quoteType ? coreCoin(quoteType) : undefined;
-  if (quote?.category !== "Stablecoin" || bars.some((bar) => bar.rate)) return bars;
-  return bars.map((bar) => ({ ...bar, rate: 10 ** -quote.decimals }));
+  return quote?.category === "Stablecoin" ? 10 ** -quote.decimals : undefined;
 }
 
 /**
  * The highest price in quote atoms per coin atom, and the highest in dollars per coin atom, each at its own time's
  * quote rate. The two can fall on different days, as the quote coin moves too. No dollar price in any day is a null.
  */
-export type LifetimeHigh = Required<Pick<KeyLevel, "price" | "usd">>;
+export type LifetimeHigh = Required<Pick<KeyLevel, "price" | "usd">> & Readonly<{
+  /** The dollars per quote atom the whole history counts at, when no trade in it recorded its dollars. */
+  par?: number;
+}>;
 
 /** What the lifetime read answers: the high, and the dollars per coin atom the chart's first bar opened at. */
 export type Lifetime = LifetimeHigh & Readonly<{ firstUsd: number | null }>;
@@ -50,9 +53,11 @@ export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number
   }
   const price = highestPrice(history.flatMap(({ page }) => page.candles.map((candle) => candle.high)));
   if (!price) return null;
-  const bars = dollarAtoms(history, quoteType);
+  const traded = readAtoms(history);
+  const par = traded.some((bar) => bar.rate) ? undefined : dollarCoinPar(quoteType);
+  const bars = barsAtPar(traded, par);
   const launched = opening && history[0]?.source === "curve" ? [{ ...bars[0]!, open: Number(opening.price) }, ...bars.slice(1)] : bars;
-  return { price, usd: dollarHigh(bars, true), firstUsd: dollarOpen(launched) };
+  return { price, usd: dollarHigh(bars, true), firstUsd: dollarOpen(launched), ...(par && { par }) };
 }
 
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
@@ -142,15 +147,16 @@ export function useRaiseAllTimeHigh(coinType: string | null, price: string | nul
  * `known` is the high now. It can arrive after the candles, and from days, each at its average rate, so the candles
  * are held against it whenever either changes.
  */
-export function useRaiseDollarHigh(coinType: string | null, drawn: readonly DrawnSeries[], quoteType: string | null | undefined, known: number | null) {
+export function useRaiseDollarHigh(coinType: string | null, drawn: readonly DrawnSeries[], known: number | null) {
   const client = useAppQueryClient();
   useEffect(() => {
     if (!coinType || !known) return;
-    const usd = dollarHigh(dollarAtoms(drawn, quoteType), opensAtTrade(drawn));
-    if (!usd) return;
     // Held against the saved high as it is now, which can be newer than the one drawn. An undefined answer saves nothing.
-    client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (high) => high?.usd && usd > high.usd ? { ...high, usd } : undefined);
-  }, [client, coinType, drawn, quoteType, known]);
+    client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (high) => {
+      const usd = high?.usd && dollarHigh(barsAtPar(readAtoms(drawn), high.par), opensAtTrade(drawn));
+      return high?.usd && usd && usd > high.usd ? { ...high, usd } : undefined;
+    });
+  }, [client, coinType, drawn, known]);
 }
 
 /** The lifetime high CoinChart read, for the chart's ATH line. */

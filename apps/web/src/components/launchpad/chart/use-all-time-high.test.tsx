@@ -51,7 +51,7 @@ test("a coin paired with a dollar coin has its dollars when its trades came with
   const paired = (quoteType: string, ...volumes: (string | null)[]) => lifetimeHigh({ pools: [pool("venue",
     volumes.map((volume, day) => candle(day + 1, `${volumes.length - day}`, volume)))] as unknown as ChartSnapshot["pools"] }, 4 * DAY, { quoteType });
   for (const dollar of [CREATE_USDSUI_QUOTE_TYPE, USDC_COIN_TYPE]) {
-    assert.deepEqual(paired(dollar, null, null), { price: "2", usd: 2e-6, firstUsd: 2e-6 });
+    assert.deepEqual(paired(dollar, null, null), { price: "2", usd: 2e-6, firstUsd: 2e-6, par: 1e-6 });
     assert.equal(paired(dollar, null, "0.002")?.firstUsd, 4e-6, "a dollar price any trade did record leads");
   }
   assert.deepEqual(paired("0x2::sui::SUI", null, null), { price: "2", usd: null, firstUsd: null }, "another coin's dollars of the time are not known");
@@ -65,7 +65,7 @@ test("a new dollar high in the chart's candles stays after its candle leaves the
   const client = new QueryClient();
   function Chart({ drawn, stale }: Readonly<{ drawn: readonly DrawnSeries[]; stale?: number }>) {
     const { data } = useQuery<LifetimeHigh>({ queryKey: key, queryFn: skipToken });
-    useRaiseDollarHigh("0x1::a::A", drawn, null, stale ?? data?.usd ?? null);
+    useRaiseDollarHigh("0x1::a::A", drawn, stale ?? data?.usd ?? null);
     return null;
   }
   const root = createRoot(window.document.getElementById("root")!);
@@ -82,6 +82,9 @@ test("a new dollar high in the chart's candles stays after its candle leaves the
   assert.deepEqual(await after(candle(1, "9", "1"), candle(2, "8", "2")), { price: "10", usd: .016 }, "a dollar high under the high in the quote coin");
   assert.deepEqual(await after(candle(3, "7", "1")), { price: "10", usd: .016 }, "its candle left the range");
   assert.deepEqual(await after(candle(4, "20", null)), { price: "10", usd: .016 }, "no dollar price in the range");
+  client.setQueryData(key, { price: "10", usd: .016, par: .002 });
+  assert.deepEqual(await after(candle(4, "9", null)), { price: "10", usd: .018, par: .002 }, "a history counted at par raises at par");
+  client.setQueryData(key, { price: "10", usd: .016 });
   const fell = { ...candle(5, "9", "3"), low: "6", close: "6" };
   assert.deepEqual(await draw("1s", { timestampMs: fell.bucketStart, price: "9" }, [fell]), { price: "10", usd: 6 * .003 }, "Live opened at a close carried in from before");
   assert.deepEqual(await draw("1s", undefined, [fell]), { price: "10", usd: 9 * .003 }, "Live's whole tape opens at a trade");
