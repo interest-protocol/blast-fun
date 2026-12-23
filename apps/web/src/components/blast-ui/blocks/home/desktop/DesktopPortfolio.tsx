@@ -121,6 +121,9 @@ export type DesktopPortfolioProps = Readonly<{
   pageBody?: (live: boolean) => ReactNode;
   /** A cash row's Swap, starting from that coin. Left out: cash rows carry no action. */
   onSwap?: (key: string) => void;
+  /** The trader's Swap key ("S"), heard over the coins and never over a money page. */
+  swapHotkey?: string;
+  onSwapKey?: () => void;
   onSell: (key: string, pct: PortfolioSellPct) => void;
   onBuy: (key: string) => void;
   open?: boolean;
@@ -358,26 +361,36 @@ function usePageExit(page: WalletTab | null, onPage: DesktopPortfolioProps["onPa
 function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: DesktopPortfolioProps; finalFocus: React.RefObject<HTMLButtonElement | null>; onClose: () => void }>) {
   const root = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const { hotkey, page } = portfolio;
+  const { hotkey, page, onSwap, swapHotkey, onSwapKey } = portfolio;
   const { shown, onPage } = usePageExit(page, portfolio.onPage);
   usePageFocus(root, shown);
-  // The key that opened the drawer closes it too; Home's own keys stay quiet while a dialog is open.
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.repeat || event.nativeEvent.isComposing || event.defaultPrevented) return;
-    if (!hotkey || event.ctrlKey || event.metaKey || event.altKey || event.key.toUpperCase() !== hotkey.toUpperCase()) return;
-    if (event.target instanceof HTMLElement && typing(event.target)) return;
-    event.preventDefault();
-    onClose();
-  };
-  // A cash row's Swap opens its own dialog: the drawer steps aside first, so one panel is open at a time,
-  // and leaves focus in the swap instead of pulling it back to the pill when its exit ends.
+  // Swap opens its own dialog: the drawer steps aside first, so one panel is open at a time, and
+  // leaves focus in the swap instead of pulling it back to the pill when its exit ends.
   const swapped = useRef(false);
-  const { onSwap } = portfolio;
-  const swap = onSwap && ((key: string) => {
+  const stepAside = () => {
     swapped.current = true;
     onClose();
+  };
+  const swap = onSwap && ((key: string) => {
+    stepAside();
     onSwap(key);
   });
+  // The page's own keys stay quiet while a dialog is open, so the drawer hears two of them itself: the
+  // key that opened it closes it, and the Swap key swaps from your coins.
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.repeat || event.nativeEvent.isComposing || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    // A window opened from the drawer sends its keys through here too.
+    if (!(event.target instanceof HTMLElement) || !event.currentTarget.contains(event.target) || typing(event.target)) return;
+    const key = event.key.toUpperCase();
+    if (key === hotkey?.toUpperCase()) {
+      event.preventDefault();
+      onClose();
+    } else if (onSwapKey && !shown && key === swapHotkey?.toUpperCase()) {
+      event.preventDefault();
+      stepAside();
+      onSwapKey();
+    }
+  };
   const returnFocus = () => (swapped.current ? false : finalFocus.current);
   // The coins and the money page are two layers that only trade places: the coins keep their scroll, the
   // close button never moves, and a press partway through a slide turns it around where it is.
