@@ -51,6 +51,7 @@ export const kitSlots = {
   swapSearch: "sw-q",
   tab: "tab press",
   tabPopup: "tb-pop",
+  thickGlass: "k-glass-thick",
   ticker: "tk press",
   tickerCoin: "tk-c",
   tickerHit: "tk-hit press",
