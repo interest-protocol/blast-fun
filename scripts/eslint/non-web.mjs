@@ -37,6 +37,7 @@ const blastTextVersion = pluginVersion("blast-text");
 const importSyntax = (patterns) => patterns.map(({ regex, message }) => ({
   selector: [
     `ImportExpression[source.value=/${regex.replaceAll("/", "\\/")}/]`,
+    `ImportExpression[source.quasis.0.value.raw=/${regex.replaceAll("/", "\\/")}/]`,
     `CallExpression[callee.name='require'][arguments.0.value=/${regex.replaceAll("/", "\\/")}/]`,
   ].join(", "),
   message,
@@ -112,7 +113,7 @@ const boundaries = [
     { regex: "^#workers/", message: "packages/core must not import from apps/*." },
     { regex: "^@blast/(web|workers)(/|$)", message: "packages/core must not import from apps/*." },
     { regex: "^(\\.\\.?/)*\\.\\./apps(/|$)", message: "packages/core must not import from apps/*." },
-    { regex: "^@blast/server(/|$)", message: "packages/core must not import from packages/server." },
+    { regex: "^(@blast|(\\.\\.?/)*\\.\\.)/server(/|$)", message: "packages/core must not import from packages/server." },
   ]),
   boundary(["apps/workers/**"], workerPatterns),
   {

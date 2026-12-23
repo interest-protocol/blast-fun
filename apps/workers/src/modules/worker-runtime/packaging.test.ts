@@ -16,6 +16,34 @@ function deployedWorkers(): string[] {
   return list.stdout.trim().split("\n");
 }
 
+type LockEntry = Readonly<{
+  resolved?: string;
+  link?: boolean;
+  dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+}>;
+
+/** The lockfile paths of the packages `npm ci --omit=dev --workspace @blast/workers` installs, or more: optional ones count. */
+function installedPackages(): Set<string> {
+  const { packages } = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8")) as { packages: Record<string, LockEntry> };
+  const installed = new Set<string>();
+  const queue = ["apps/workers"];
+  for (const owner of queue) {
+    const { dependencies, optionalDependencies, peerDependencies } = packages[owner]!;
+    for (const name of Object.keys({ ...dependencies, ...optionalDependencies, ...peerDependencies })) {
+      // Node looks in the owner's own node_modules, then in each folder above it.
+      const folders = owner.split("/").map((_, depth, parts) => `${parts.slice(0, parts.length - depth).join("/")}/`);
+      const found = [...folders, ""].map((folder) => `${folder}node_modules/${name}`).find((path) => packages[path]);
+      const path = found && (packages[found]!.link ? packages[found]!.resolved! : found);
+      if (!path || installed.has(path)) continue;
+      installed.add(path);
+      queue.push(path);
+    }
+  }
+  return installed;
+}
+
 /** What the image copies from the repository. */
 function imageSources(): string[] {
   const dockerfile = readFileSync(join(WORKERS, "Dockerfile"), "utf8");
@@ -78,11 +106,9 @@ const WORKER_MAINS: Readonly<Record<string, string>> = {
   social: "modules/social/worker/main.ts",
 };
 
-test("each worker loads only its own main module, files the image copies, no devDependency and no .tsx module, so the image is enough to start it", () => {
+test("each worker loads only its own main module, only files the image copies and packages it installs, and no .tsx module", () => {
   const sources = imageSources();
-  const lock = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8")) as {
-    packages: Record<string, { dev?: boolean; devOptional?: boolean }>;
-  };
+  const installed = installedPackages();
   const out = mkdtempSync(join(tmpdir(), "worker-packaging-"));
   try {
     for (const name of deployedWorkers()) {
@@ -107,21 +133,17 @@ test("each worker loads only its own main module, files the image copies, no dev
       const mains = Object.values(WORKER_MAINS).filter((main) => urls.some((url) => url.endsWith(`/src/${main}`)));
       assert.deepEqual(mains, [WORKER_MAINS[name]], `${name} starts its own worker`);
       assert.deepEqual(urls.filter((url) => url.endsWith(".tsx")), [], name);
-      const inImage = (file: string) => sources.some((source) => file === source || (source.endsWith("/") && file.startsWith(source)));
+      const inImage = (file: string) => !/\.test\.tsx?$/.test(file) && sources.some((source) => file === source || (source.endsWith("/") && file.startsWith(source)));
       const files = urls.filter((url) => url.startsWith("file:") && !url.includes("/node_modules/")).map((url) => relative(ROOT, fileURLToPath(url)));
       assert.deepEqual(files.filter((file) => !inImage(file)), [], `${name} loads files the image does not have`);
       if (name !== "social") assert.deepEqual(urls.filter((url) => /\/node_modules\/@interest-protocol\/blast-(?:util-)?sdk\//.test(url)), [], `${name} loads only the fresh scoped SDK graph`);
       const packages = new Set(
         urls.flatMap((url) => {
           const match = /\/(node_modules\/(?:@[^/]+\/)?[^/]+(?:\/node_modules\/(?:@[^/]+\/)?[^/]+)*)\//.exec(url);
-          return match ? [match[1]!] : [];
+          return match ? [relative(ROOT, fileURLToPath(url.slice(0, match.index + 1 + match[1]!.length)))] : [];
         }),
       );
-      for (const path of packages) {
-        const lockEntry = lock.packages[path];
-        assert.ok(lockEntry, `${path} is in package-lock.json`);
-        assert.ok(!lockEntry.dev && !lockEntry.devOptional, `${name} loads devDependency ${path}`);
-      }
+      assert.deepEqual([...packages].filter((path) => !installed.has(path)), [], `${name} loads packages the image does not install`);
     }
   } finally {
     rmSync(out, { recursive: true, force: true });
