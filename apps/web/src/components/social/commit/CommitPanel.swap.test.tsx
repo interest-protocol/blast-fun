@@ -51,6 +51,8 @@ test("with no USDC, a held coin funds the presale with one clear swap-and-buy ac
     <CommitPanel sale={TIDE} viewer={{ ...KAI, usdc: 0 }} walletCoins={coins} walletAddress={WALLET_ADDRESS} walletFee="sponsored" blockers={[]} nowMs={STORY_NOW} onBlast={async (input) => { sent.push(input); return { ok: true }; }} onDeposit={() => assert.fail("a routed purchase must not open a deposit")} inline />
   </SocialViewerProvider>)));
   await pickPayment(container, "WAL");
+  const swapDetails = () => [...container.querySelectorAll("details")].find((each) => each.textContent!.startsWith("Swap route, fees and minimum"))?.textContent ?? "";
+  assert.match(swapDetails(), /Shown here once your amount has a quote\.$/);
   const type = async (value: string) => act(async () => { const input = container.querySelector<HTMLInputElement>("input")!; setInputValue(input, value); input.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   await type("25");
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
@@ -58,7 +60,7 @@ test("with no USDC, a held coin funds the presale with one clear swap-and-buy ac
   assert.equal(buy().textContent, "Swap & contribute");
   assert.equal(isOff(buy()), false);
   assert.match(container.textContent!, /You contribute 49.75 USDC/);
-  assert.match(container.textContent!, /Paid by Blast/);
+  assert.match(swapDetails(), /minimumEstimated swap output.*Minimum contribution49\.75 USDC.*Swap route.*Price impact.*Slippage.*Blast swap fee.*Network feePaid by Blast$/);
   assert.equal(asked[0]!.in_coin, WAL.coinType);
   await act(async () => buy().click());
   assert.equal(sent.length, 1);

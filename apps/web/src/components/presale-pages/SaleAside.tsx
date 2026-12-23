@@ -15,8 +15,9 @@ import { saleClaimTarget, type ClaimPath } from "#web/components/social/claim/cl
 import { NO_CLAIMS } from "#web/components/social/claim/claim-runner.ts";
 import type { Claims } from "#web/components/social/claim/use-claims.tsx";
 import type { CommitKit } from "#web/components/social/commit/commit-kit.ts";
+import { CommitFormLoading } from "#web/components/social/commit/CommitFormParts.tsx";
 import { InlineCommit } from "#web/components/social/commit/InlineCommit.tsx";
-import { useCommitKit, useSaleCommit, useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.tsx";
+import { useCommitKit, useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.tsx";
 import { useSignInGate } from "#web/components/social/SignInGate.tsx";
 import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
 import type { SocialPresaleDetail, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
@@ -29,13 +30,12 @@ import { presaleDetailQuery } from "#web/components/social/queries.ts";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { hasOverflowClaim, overflowRefund, owedToAnotherWallet } from "./sale-claim-eligibility.ts";
-import { heldTargetOfSale } from "./held-target";
 import { SaleAccessContent, SignInToCheck } from "./SaleAccess";
 import type { SaleAccess } from "./sale-access";
 import { useSaleAccess } from "./use-sale-access";
 import { claimableTokenText, fundingState, n, saleMoney } from "@blast/core/modules/presale/presentation.ts";
 import { useSaleDetail, useViewerPresalesRead } from "./presales-client";
-import { BlastButton, FriendsCard, SHOW_FOLLOWING_EVENT, type SaleCommit } from "./SaleView";
+import { FriendsCard, SHOW_FOLLOWING_EVENT } from "./SaleView";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SaleTransition } from "./SaleTransition";
 import { CreatorStepCard } from "#web/components/blast-ui/blocks/launch/CreatorStepCard.tsx";
@@ -91,7 +91,6 @@ function useSideBoxContext({
   detail,
   entry,
   now,
-  commit,
   kit = null,
   onCommitted,
   claims = NO_CLAIMS,
@@ -102,7 +101,6 @@ function useSideBoxContext({
   /** The read behind `entry`: an ended sale says the viewer has no commitment only once it has answered. */
   position?: ReturnType<typeof useViewerPresalesRead>["status"];
   now: number;
-  commit?: SaleCommit;
   /** The commit host's kit: with it, an open sale's box draws the commit panel inline (OA-43). */
   kit?: CommitKit | null;
   /** A blast from the inline panel landed: the page reads the viewer's position again. */
@@ -114,7 +112,7 @@ function useSideBoxContext({
   const mine = gate.signedIn ? entry?.mine ?? null : null;
   const money = sideMoney(sale, mine);
   const noteId = `commit-note-${sale.presale_id.slice(-6)}`;
-  return { detail, sale, mine, gate, position, now, commit, kit, onCommitted, claims, noteId, ...money };
+  return { detail, sale, mine, gate, position, now, kit, onCommitted, claims, noteId, ...money };
 }
 
 type SideBoxContext = ReturnType<typeof useSideBoxContext>;
@@ -139,24 +137,8 @@ function NoCommitmentBox({ gate, position }: Pick<SideBoxContext, "gate" | "posi
   );
 }
 
-function CommitSideBox({ detail, sale, mine, gate, position, noteId, now, commit, kit, onCommitted }: SideBoxContext) {
+function CommitSideBox({ detail, sale, mine, gate, position, now, kit, onCommitted }: SideBoxContext) {
   const funding = fundingState(detail, now);
-  const blastIn = (
-    <>
-      <BlastButton
-        commit={commit}
-        describedBy={noteId}
-        gate={gate}
-        held={heldTargetOfSale(sale)}
-        label={`Commit ${sale.quote_symbol}`}
-        large
-        presaleId={sale.presale_id}
-      />
-      {gate.signedIn && !commit ? (
-        <p className={cx("side-note-muted")} id={noteId}>Commits open here once the sale contract is live on Sui.</p>
-      ) : null}
-    </>
-  );
   // The main card says a sale has closed and what happens next: the box then holds only the viewer's commitment.
   if (!funding.open) return mine ? (
     <div className={SIDE_BOX}>
@@ -164,13 +146,13 @@ function CommitSideBox({ detail, sale, mine, gate, position, noteId, now, commit
       <div className={cx("cd-big num")}><QuoteAmount atoms={mine.commitment_atoms} prominent sale={sale} /></div>
     </div>
   ) : <NoCommitmentBox gate={gate} position={position} />;
+  const loading = <CommitFormLoading presaleId={sale.presale_id} quoteCoin={sale.quote_symbol} quoteType={sale.quote_type} />;
   // The Sale board's ticket: the commit panel, which starts at its amount; the time left is the main card's.
   return (
     <div className={SIDE_BOX}>
       <h2 className="sr-only">Commit {sale.quote_symbol}</h2>
-      {/* OA-43: signed in under the commit host, the box is the commit panel itself (the dialog's, the same flow);
-          a visitor gets the sign-in button, which stays until the panel's first quote answers. */}
-      {kit ? <InlineCommit fallback={blastIn} key={sale.presale_id} kit={kit} onCommitted={onCommitted} presaleId={sale.presale_id} /> : blastIn}
+      {/* OA-43: the box is the commit panel itself, the dialog's, with the same flow. While the sale is read it stands there as tall as it will be. */}
+      {kit ? <InlineCommit fallback={loading} key={sale.presale_id} kit={kit} onCommitted={onCommitted} presaleId={sale.presale_id} /> : loading}
       {mine ? <div className={cx("side-pos")}>You&apos;ve committed <b><QuoteAmount atoms={mine.commitment_atoms} sale={sale} /></b></div> : null}
     </div>
   );
@@ -422,7 +404,6 @@ export function SideBox(props: Parameters<typeof useSideBoxContext>[0]) {
 export function SaleAside({
   detail: served,
   nowMs,
-  commit,
   claim,
   kit,
   compact = false,
@@ -430,10 +411,9 @@ export function SaleAside({
   detail: SocialPresaleDetail;
   compact?: boolean;
   nowMs: number;
-  commit?: SaleCommit;
   /** The claim transaction (R3-63); by default the shell's, which exists only with a mainnet deployment and a signed-in viewer. */
   claim?: ClaimPath;
-  /** The commit host's kit (OA-43's inline panel); by default the shell's. `null`: none (the box keeps its "Blast in" button). */
+  /** The commit host's kit (OA-43's inline panel); by default the shell's. `null`: none (the box waits for it). */
   kit?: CommitKit | null;
 }>) {
   // The main column's read (one shared query): a commit or the sale's close moves the box too.
@@ -444,8 +424,6 @@ export function SaleAside({
   const [reads, setReads] = useState(0);
   const viewer = useViewerPresalesRead([detail.presale.presale_id], reads);
   const entry = viewer.data?.[detail.presale.presale_id] ?? null;
-  // Under the shell's commit dialog, "Blast in" opens it (UI-09/10's hand-off).
-  const hostCommit = useSaleCommit();
   const hostClaim = useShellClaimPath();
   const hostKit = useCommitKit();
   const queries = useAppQueryClient();
@@ -467,7 +445,6 @@ export function SaleAside({
       <SaleTransition aside sale={detail.presale}>
         <SideBox
           claims={claims}
-          commit={commit ?? hostCommit}
           detail={detail}
           entry={entry}
           kit={kit === undefined ? hostKit : kit}

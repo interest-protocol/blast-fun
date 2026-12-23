@@ -42,7 +42,8 @@
 }
 .sheet::-webkit-scrollbar { display: none; }
 .sheet > * { flex-shrink: 0; }
-.sheet.hasCta { padding-bottom: 0; }
+/* A field reached with Tab stops above the button and its longest message, not behind them. */
+.sheet.hasCta { padding-bottom: 0; scroll-padding-bottom: 12rem; }
 
 /*
  * A bar that sticks to the bottom edge is part of the sheet: the sheet takes the bar's solid ground, so both are one

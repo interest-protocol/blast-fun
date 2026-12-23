@@ -80,13 +80,13 @@ test("graduated sales leave the shell rail empty for the shared coin ticket", ()
   assert.doesNotMatch(text(html), /you follow,? holds?/);
 });
 
-test("an open sale renders its purchase box without the trading form placeholder", () => {
+test("an open sale's box waits as the whole purchase form, without the trading form placeholder", () => {
   const html = renderToStaticMarkup(signedIn(<SaleAside detail={fixtureDetail("mrdn")} kit={null} nowMs={FIXTURE_NOW} />));
-  assert.match(text(html), /Commit USDC/);
+  assert.match(text(html), /Commit USDC You pay .*Estimated tokens if closed now — Allocation — Tokens unlock At launch, no lockup Add a thesis Optional Blast .*Loading presale terms/);
   assert.doesNotMatch(html, /aria-label="Loading trading form"/);
 });
 
-test("UI-10: the sale page shows the design's figures, backers and terms; a visitor signs in to blast in", () => {
+test("UI-10: the sale page shows the design's figures, backers and terms", () => {
   const mrdn = fixtureDetail("mrdn");
   const viewer = fixtureViewer()[fixtureId("mrdn")];
   const words = text(renderToStaticMarkup(signedIn(<SaleView detail={mrdn} nowMs={FIXTURE_NOW} viewerEntry={viewer} />)));
@@ -108,12 +108,8 @@ test("UI-10: the sale page shows the design's figures, backers and terms; a visi
   assert.match(words, /Terms Opened 2 Oct ’26 Backers’ entry MCap 556K USDC Launch MCap 625K USDC Team vesting Vests 12 mo, 3-mo cliff/);
   assert.doesNotMatch(words, /\$[\d,.]+[kKMB]? USDC/, "no figure carries two units");
 
-  const visitor = renderToStaticMarkup(<SideBox detail={mrdn} entry={null} now={FIXTURE_NOW} />);
-  assert.match(text(visitor), /Commit USDC Sign in to commit/);
-  assert.match(visitor, /href="\/sign-in\?next=/);
   const member = renderToStaticMarkup(signedIn(<SideBox detail={mrdn} entry={viewer} now={FIXTURE_NOW} />));
-  assert.match(member, /<button[^>]*disabled=""[^>]*>Commit USDC<\/button>/);
-  assert.match(text(member), /Commits open here once the sale contract is live on Sui\. You've committed 100 USDC/);
+  assert.match(text(member), /You've committed 100 USDC/);
 });
 
 test("a delayed funding cap preserves the allocation and refund terms above target", () => {

@@ -24,6 +24,12 @@ export const wide = [
   { key: "kite", coinType: typeOf("4b", "KITE"), verified: true, symbol: "KITE", name: "Kite", amount: "20 KITE", value: "$52.80", cost: "$40.00", gain: { amount: "$12.80", dir: "up" as const, pct: "+32.0%" }, usd: 52.8, small: false },
   { key: SUI, coinType: SUI, symbol: "SUI", name: "Sui", amount: "12.5 SUI", value: "$41.25", cost: "$38.00", gain: { amount: "$3.25", dir: "up" as const, pct: "+8.6%" }, usd: 41.25, small: false },
 ];
+/** The gain is the bought part's, and the coins nobody bought have none. */
+const received = [
+  { key: "swarm", coinType: typeOf("f6", "SWARMNETWORK"), symbol: "SWARMNETWORK", name: "Swarm Network", amount: "1,402.77 SWARMNETWORK", received: "280.55 SWARMNETWORK", value: "$3,402", cost: "$4,980", gain: { amount: "$2,258", dir: "down" as const, pct: "−45.3%" }, usd: 3402.17, small: false },
+  { key: "joey", coinType: typeOf("a7", "JOEY"), verified: true, symbol: "JOEY", name: "Joey", amount: "2,502 JOEY", received: "625 JOEY", value: "$240.00", cost: "$120.00", gain: { amount: "$60.05", dir: "up" as const, pct: "+50.0%" }, usd: 240, small: false },
+  { key: "stone", coinType: typeOf("b8", "STONE"), symbol: "STONE", name: "Stone Cut", amount: "125 STONE", value: "$75.00", gain: null, gainMissing: { text: "Received", note: "Received, not bought, so there is no gain to measure." }, usd: 75, small: false },
+];
 import type { KitExample } from "../../kit/catalog/example.ts";
 
 const examples: KitExample[] = [
@@ -31,6 +37,7 @@ const examples: KitExample[] = [
   { id: "positions-search", title: "Search, small holdings, verified checks and coin addresses", frame: "both", height: 430, render: () => <ExamplePositions coins={coins} /> },
   { id: "positions-owner", title: "Your rows: press one to open the position", frame: "both", height: 430, render: () => <ExamplePositions coins={owned} opens /> },
   { id: "positions-long-figures", title: "Long figures and tickers: Sell and the values hold their columns at 320 px", frame: "both", height: 430, render: () => <ExamplePositions closed={large.assets} coins={wide} opens /> },
+  { id: "positions-received", title: "Coins somebody sent, a part of a holding or all of it", frame: "both", height: 300, render: () => <ExamplePositions coins={received} opens /> },
   { id: "positions-empty", title: "No holdings", frame: "both", render: () => <ExamplePositions coins={[]} /> },
 ];
 

@@ -200,7 +200,9 @@ test("no two bubbles ever overlap, rings and +N included, however the trades fal
       return { ...person(`0x${index.toString(16).padStart(64, "0")}`, at, { ...random() < .5 ? sell : {}, high, low, own: random() < .03, labels: random() < .1 ? ["whale"] : [] }), bar: T0 + at * MINUTE };
     });
     const placeAt = (one: Person) => ({ x: (one.bar - T0) / MINUTE * spacing, top: px(one.high), bottom: px(one.low) });
-    const bubbles = layoutBubbles(crowd, placeAt, 1_000, 400, size, { topInset: 20 });
+    // Every third plot is also named at mid-height, where the crowd stands: keeping off the name breaks none of this.
+    const names = round % 3 ? [] : [{ left: spacing * 20, right: spacing * 20 + 64, top: 180, bottom: 196 }];
+    const bubbles = layoutBubbles(crowd, placeAt, 1_000, 400, size, { topInset: 20, names });
     const boxes = bubbles.map((bubble) => box(bubble, size));
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
       assert.ok(!overlaps(boxes[i]!, boxes[j]!), `round ${round}: ${bubbles[i]!.key} and ${bubbles[j]!.key} overlap`);
@@ -243,6 +245,55 @@ function placedAt(spots: readonly (readonly [Person, number, number, number])[])
 }
 const shownIn = (bubbles: readonly Bubble[]) => bubbles.flatMap((bubble) => bubble.kind === "more" ? bubble.people : [bubble.person]).length;
 const PHONE = { topInset: 28, faceSize: 18, stackLimit: 1 }, NARROW = { topInset: 28, stackLimit: 1, halfBar: 1 };
+
+test("no bubble covers a key level's name: it slides past, on a wide plot and a phone's", () => {
+  // Read off a real chart: "Your entry" sits just under the newest candle, on the trader's own buys.
+  const entry = { left: 767, right: 831, top: 206, bottom: 222 };
+  const mine = [person(ME, 0, { own: true }), person(ME, 0, { ...sell, own: true })];
+  const [people, at] = placedAt(mine.map((one) => [one, 799, 194, 202] as const));
+  for (const [size, options] of [[20, { topInset: 28 }], [44, PHONE]] as const) {
+    const face = "faceSize" in options ? options.faceSize : size;
+    const covered = (names: (typeof entry)[]) => layoutBubbles(people, at, 833, 286, size, { ...options, names })
+      .filter((bubble) => names.some((name) => overlaps(box(bubble, face), name)));
+    const free = layoutBubbles(people, at, 833, 286, size, options);
+    assert.ok(free.some((bubble) => overlaps(box(bubble, face), entry)), "without the names, the buy lands on the name");
+    assert.deepEqual(covered([entry]), []);
+    assert.deepEqual(covered([{ ...entry, top: 174, bottom: 190 }]), [], "a name over the candle moves the sell");
+    assert.deepEqual(covered([entry, { ...entry, top: 224, bottom: 240 }]), [], "past two stacked names");
+    const shown = layoutBubbles(people, at, 833, 286, size, { ...options, names: [{ ...entry, left: 0, right: 64 }] });
+    assert.deepEqual(shown, free, "a name in another column moves nothing");
+    // No room under the name: the trade still shows.
+    assert.equal(shownIn(layoutBubbles(people, at, 833, 232, size, { ...options, names: [entry] })), 2);
+  }
+});
+
+test("keeping off a name folds a stack before it covers the name, and never costs a trade or an event pin its place", () => {
+  const nobodyOn = (name: Parameters<typeof overlaps>[1], bubbles: readonly Bubble[], size: number) => !bubbles.some((bubble) => overlaps(box(bubble, size), name));
+  // Three buys under a tall candle: past the name there is room for one face and a "+2".
+  const [three, threeAt] = placedAt([A, B, C].map((address) => [person(address, 0), 799, 90, 195] as const));
+  const entry = { left: 767, right: 831, top: 206, bottom: 222 };
+  const folded = layoutBubbles(three, threeAt, 833, 286, 20, { topInset: 28, names: [entry] });
+  assert.deepEqual([folded.length, shownIn(folded), nobodyOn(entry, folded, 20)], [2, 3, true]);
+  // With less room, one "+3" stands clear of it; the viewer's own faces never fold away.
+  const [low, lowAt] = placedAt([A, B, C].map((address) => [person(address, 0), 799, 30, 174] as const));
+  const lower = { ...entry, top: 230, bottom: 246 };
+  const group = layoutBubbles(low, lowAt, 833, 286, 20, { topInset: 28, names: [lower] });
+  assert.deepEqual([group.length, shownIn(group), nobodyOn(lower, group, 20)], [1, 3, true]);
+  const own = layoutBubbles(low.map((one) => ({ ...one, own: true })), () => lowAt(low[0]!), 833, 286, 20, { topInset: 28, names: [lower] });
+  assert.equal(own.filter((bubble) => bubble.kind === "person").length, 3);
+
+  // Moving the buys off the name would leave the first sell no spot.
+  const sellers = Array.from({ length: 10 }, (_, i) => [person(`0x${i.toString(16).padStart(64, "0")}`, i, sell), i ? 765 : 740, 100, 105] as const);
+  const [crowd, crowdAt] = placedAt([[person(A, 10), 795, 108, 113], [person(B, 11), 825, 108, 113], ...sellers]);
+  const crowded = layoutBubbles(crowd, crowdAt, 850, 200, 20, { ...NARROW, pins: [{ x: 745, y: 60, hit: 28 }, { x: 750, y: 112, hit: 28 }], names: [{ left: 784, right: 848, top: 135, bottom: 151 }] });
+  assert.equal(shownIn(crowded), 12);
+
+  // On a phone, moving the buy off the name would push the sell onto the event pin on the floor.
+  const pin = { left: 276, right: 296, top: 226, bottom: 246 };
+  const [pair, pairAt] = placedAt([[person(A, 0), 286, 108, 116], [person(B, 0, sell), 286, 108, 116]]);
+  const phone = layoutBubbles(pair, pairAt, 320, 250, 44, { ...PHONE, pins: [{ x: 286, y: 90, hit: 44 }], floorPins: [{ x: 286, y: 236, hit: 20 }], names: [{ left: 254, right: 318, top: 146, bottom: 162 }] });
+  assert.deepEqual([shownIn(phone), nobodyOn(pin, phone, 18)], [2, true]);
+});
 
 test("a sell with no spot beside own buys joins their +N, and a free one stands alone", () => {
   const buy = (index: number) => person(ME, index, { own: true }), sold = person(ME, 9, { ...sell, own: true });
