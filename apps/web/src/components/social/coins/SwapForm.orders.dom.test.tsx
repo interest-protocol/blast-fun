@@ -460,8 +460,8 @@ const sui = FIXTURE_COINS[1]!;
 /** One price asked, for 10 SUI. */
 const TEN_SUI = [["10000000000n", normalizeStructTag(sui.coinType)]];
 
-/** What a wallet holds, in atoms: of the coin the order is in, and of SUI. */
-type Funds = Readonly<{ address: string; usd: string; sui: string }>;
+/** What a wallet holds, in atoms: of the coin a buy is priced in, of SUI, and of the traded coin (none unless a test says). */
+type Funds = Readonly<{ address: string; usd: string; sui: string; traded?: string }>;
 /** None of the coin the order is in, so a buy starts on SUI and swaps it first. */
 const inSui = (address: string): Funds => ({ address, usd: "0", sui: "400000000000" });
 
@@ -474,7 +474,11 @@ function suiWallet(t: test.TestContext, wallet: () => Funds, balance: Readonly<{
     const { address, ...atoms } = wallet();
     const asked = new URL(path, "https://blast.test").searchParams.get("balance_coin");
     if (asked !== null && balance.down) return new Response("{}", { status: 500 });
-    if (asked !== null) return Response.json({ address, coin_type: normalizeStructTag(asked), atoms: normalizeStructTag(asked) === normalizeStructTag(sui.coinType) ? atoms.sui : atoms.usd, as_of_ms: Date.now() });
+    if (asked !== null) {
+      const type = normalizeStructTag(asked);
+      const known = new Map([[usd.coinType, atoms.usd], [sui.coinType, atoms.sui], [coin.coinType, atoms.traded]].map(([each, amount]) => [normalizeStructTag(each!), amount]));
+      return Response.json({ address, coin_type: type, atoms: known.get(type) ?? "0", as_of_ms: Date.now() });
+    }
     if (!path.includes("/me/wallet") || path.includes("identity=1")) return answer(url, init);
     const coins = [held(usd, atoms.usd), held(sui, atoms.sui)];
     return Response.json({ address, signer: "wallet", fee: "wallet", coins, as_of_ms: 1, listing: { page: 1, total: 2, page_size: 20, value_usd: null, extra_coins: coins } });
@@ -519,22 +523,22 @@ const KINDS = [["graduated coin", { host: "swap", listed: 0n }], ["coin from out
 for (const tab of ["Limit", "DCA"] as const) for (const side of ["sell", "buy"] as const) for (const [kind, page] of KINDS) {
   test(`${tab} ${side} of a ${kind} spends from the wallet's own balance`, async (t) => {
     const { address, signers } = orderDesk(t, refused);
-    const spent = side === "sell" ? coin : usd;
-    suiWallet(t, () => ({ address, usd: String(24_894n * 10n ** BigInt(spent.decimals)), sui: "0" }), { down: false });
+    const [spent, holds] = side === "sell" ? [coin, "24,894"] : [usd, "310"];
+    suiWallet(t, () => ({ address, usd: String(310n * 10n ** BigInt(usd.decimals)), traded: String(24_894n * 10n ** BigInt(coin.decimals)), sui: "0" }), { down: false });
     const { ticket, press, field, settle } = await openTicket(t, { tab, side, signers, ...page });
     await settle();
-    assert.match(ticket.textContent!, new RegExp(`Balance\\s*24,894\\s*${spent.symbol}`));
+    assert.match(ticket.textContent!, new RegExp(`Balance\\s*${holds}\\s*${spent.symbol}`));
     const max = [...ticket.querySelectorAll("button")].find((button) => button.textContent === "Max")!;
     max.id = "max";
     await press("#max");
-    assert.equal(field("amount").value, "24,894");
+    assert.equal(field("amount").value, holds);
   });
 }
 
 test("a list that names the coin with nothing is never shown as an empty balance", async (t) => {
   const { address, signers } = orderDesk(t, refused);
   const balance = { down: true };
-  suiWallet(t, () => ({ address, usd: String(24_894n * 10n ** BigInt(coin.decimals)), sui: "0" }), balance);
+  suiWallet(t, () => ({ address, usd: "0", traded: "1", sui: "0" }), balance);
   const { ticket, settle } = await openTicket(t, { tab: "Limit", side: "sell", signers, listed: 0n });
   await settle();
   assert.doesNotMatch(ticket.textContent!, /Balance/, "nothing is known, so nothing is said");

@@ -188,6 +188,11 @@ test("a percent that is no news here still counts when another tab let go of it"
   document.cookie = presetPrefsCookieLine({ ...PRESET_DEFAULT_PREFS, percents: [10, 20, 30] }, false);
   await form.press("Done");
   assert.deepEqual([form.words(), form.kept()], ["50% 20% 30% Max Edit", [50, 20, 30]]);
+  await form.press("Edit");
+  for (const text of ["5", "50"]) await form.type("First", text);
+  document.cookie = presetPrefsCookieLine({ ...PRESET_DEFAULT_PREFS, percents: [10, 20, 30] }, false);
+  await form.press("Done");
+  assert.deepEqual([form.words(), form.kept()], ["50% 20% 30% Max Edit", [50, 20, 30]], "typed again, it is what the trader wants");
 });
 
 test("a line that only holds its place, or waits for the wallet, takes no press and keeps nothing", async (t) => {

@@ -120,8 +120,8 @@ function usePresetStore(initial: PresetPrefs): PresetStore {
     let next = changed;
     // Another tab stored a preset since: a change here is made over that one's other choice.
     if (keyOf(stored) !== seen.current) next = ownPercents ? change(stored) : { ...changed, percents: stored.percents };
-    // Nothing changed, unless percents that read the same here differ from the other tab's.
-    if (keyOf(changed) === keyOf(now) && !(ownPercents && keyOf(next) !== keyOf(now))) return;
+    // Nothing changed. Percents always store: ones that read the same here can be news to another tab.
+    if (keyOf(changed) === keyOf(now) && !ownPercents) return;
     latest.current = next;
     setPrefs(next);
     const before = seen.current;
