@@ -44,9 +44,9 @@
 /* With no room for a list under the field, the whole window scrolls behind it (`SearchPanel` lets go of its own list). */
 @container (height < 24rem) {
   [data-blast-ui] .searchDialog.searchDialog { overflow-y: auto; scroll-padding-block-start: 3.5rem; }
-  [data-blast-ui] .searchDialog.searchDialog > :global(.k-field) {
+  .searchField {
     position: sticky; z-index: 1; inset-block-start: 0;
-    background: linear-gradient(var(--chip), var(--chip)), var(--card);
+    background: var(--card);
     box-shadow: 0 -.5rem 0 var(--card), 0 .25rem 0 var(--card);
   }
 }

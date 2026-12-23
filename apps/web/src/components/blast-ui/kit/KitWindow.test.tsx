@@ -99,7 +99,10 @@ test("a window that holds its list still scrolls as one when the keyboard leaves
   };
   assert.match(readFileSync(new URL("./KitSheet.module.css", import.meta.url), "utf8"), /\.viewport \{[^}]*container-type: size;/, "the room is measured above the keyboard");
   assert.equal(short("../blocks/home/desktop/DesktopSearch.module.css", ".searchDialog", "overflow-y"), "auto");
+  assert.equal(short("../blocks/home/desktop/DesktopSearch.module.css", ".searchField", "position"), "sticky");
   assert.equal(short("../blocks/home/search/SearchPanel.module.css", ".results", "overflow"), "visible");
+  assert.equal(short("../blocks/home/search/SearchPanel.module.css", ".results", "flex"), "none", "the results keep their own height");
   assert.equal(short("../blocks/home/swap/SwapDialog.module.css", ".dialog.picking", "overflow-y"), "auto");
   assert.equal(short("../blocks/home/swap/SwapDialog.module.css", ".pickList", "overflow"), "visible");
+  assert.equal(short("../blocks/home/swap/SwapDialog.module.css", ".pickList", "flex"), "none", "the coins keep their own height");
 });

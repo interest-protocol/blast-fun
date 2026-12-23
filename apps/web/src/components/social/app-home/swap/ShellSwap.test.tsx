@@ -110,10 +110,21 @@ test("the trader's own Swap key opens Swap outside Home, never while typing", as
   await act(async () => saveDesktopPrefs({ keys: { ...DEFAULT_HOTKEYS, actions: { ...DEFAULT_HOTKEYS.actions, swap: "J" } } }));
   await press("s");
   assert.equal(opened(), 0, "a key the trader gave away opens nothing");
+  for (const role of ["menu", "dialog"]) {
+    const other = document.body.appendChild(document.createElement("div"));
+    other.setAttribute("role", role);
+    other.setAttribute("data-open", "");
+    await press("j");
+    assert.equal(document.querySelector('[aria-label="Pay with SUI. Change coin"]'), null, `an open ${role} keeps the key`);
+    other.remove();
+  }
   await press("j");
   assert.equal(opened(), 1);
+  const amount = document.querySelector<HTMLInputElement>('[role="dialog"] input[inputmode="decimal"]')!;
+  await act(async () => { setInputValue(amount, "0.75"); amount.dispatchEvent(testEvent("input")); });
   await press("j");
   assert.equal(opened(), 1);
+  assert.equal(document.querySelector<HTMLInputElement>('[role="dialog"] input[inputmode="decimal"]')!.value, "0.75", "a second press keeps what was typed");
 });
 
 test("the Swap shortcut selects the default Sell amount for replacement", async t => {
