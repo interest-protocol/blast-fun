@@ -1,4 +1,4 @@
-# The check mark: Team verified by Blast
+# The check mark: Verified
 
 The pink check says Blast checked who is behind a coin. It is set only when
 Jose says so, from the password-protected `admin-acl` console's **Check marks**

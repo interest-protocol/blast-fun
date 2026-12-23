@@ -5,12 +5,12 @@ import { useCallback, useEffect, useState } from "react";
 
 import { SheetCta } from "#web/components/blast-ui/Sheet.tsx";
 import { CheckIcon } from "./create-icons";
-import type { CreateState } from "./create-store";
+import { shownPresaleFee, type CreateState } from "./create-store";
 import { CreateLaunchScene } from "./CreateLaunchScene";
 import { LaunchFlight } from "./LaunchFlight";
 import { draftQuote } from "@blast/core/modules/social/create/model.ts";
 import { cx, createSlots } from "./cx";
-import { PRESALE_SIGN_STEPS, presaleSignLabel, publishOffLine } from "./create-review-model";
+import { PRESALE_SIGN_STEPS, presaleFeeText, presaleSignLabel, publishOffLine } from "./create-review-model";
 import { SignLabelText } from "./fields";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 
@@ -76,6 +76,16 @@ function launchCopy(state: CreateState, stage: number, published: boolean, pause
   return { heading: resuming ? "Pick up where you left off." : TITLES[stage] ?? "Ready for liftoff.", detail };
 }
 
+/** The line under the steps: what to do now, or what a resumed publish still costs. */
+function publishNote(waiting: boolean, stage: number, failed: boolean, fee: bigint | null): string {
+  const signing = stage < 3;
+  if (waiting) return signing ? "Follow your wallet’s prompts. Each step waits for confirmation." : "No wallet approval needed. Saving your presale’s images and links.";
+  const lines: string[] = [];
+  if (failed) lines.push("Your progress is saved.");
+  if (signing && fee !== null) lines.push(`The ${presaleFeeText(fee)} presale fee is paid once, when the presale is created.`);
+  return lines.join(" ");
+}
+
 function publishLabel(stage: number, waiting: boolean) {
   if (waiting) return stage >= 3 ? "Finalizing coin" : "Publishing on Sui";
   return stage === 3 ? "Retry finalization" : "Resume publishing";
@@ -87,11 +97,11 @@ function PublishFooter({ state, stage, onRetry }: Readonly<{ state: CreateState;
   </SheetCta>;
   const waiting = state.publishProgress !== null && state.publishError === null;
   const off = state.publish.available ? null : publishOffLine(state.publish.reasons, state.publishError === null);
+  const note = publishNote(waiting, stage, state.publishError !== null, shownPresaleFee(state));
   return <SheetCta className={cx(createSlots.launchAction)}>
     {/* Paused: one muted line under the steps says what was kept, once; the error above it does not repeat it. */}
-    {waiting ? <p className={cx("snote")}>{stage >= 3 ? "No wallet approval needed. Saving your presale’s images and links." : "Follow your wallet’s prompts. Each step waits for confirmation."}</p>
-      : state.publishError !== null ? <p className={cx("snote")}>Your progress is saved.</p> : null}
-    {off ? <p className={cx("cr-soon")}>{off}</p> : null}
+    {note ? <p className={cx("snote")}>{note}</p> : null}
+    {off ? <p className={cx("snote")}>{off}</p> : null}
     <KitButton block disabled={waiting || !onRetry || off !== null} onClick={onRetry} size="xl" status={waiting ? "busy" : "idle"} variant="primary">
       {publishLabel(stage, waiting)}
     </KitButton>

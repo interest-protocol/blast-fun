@@ -1,11 +1,13 @@
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
-import { CoinOrdersPlacement, CoinPosition, CoinPositionProvider, CoinPositionSlot } from "./CoinPosition.tsx";
+import { CoinOrdersPlacement, CoinPosition, CoinPositionPlacement, CoinPositionProvider, CoinPositionSlot } from "./CoinPosition.tsx";
 import { OrdersExample } from "./OrdersCard.example.client.tsx";
 import type { ComponentProps } from "react";
 
 function position(line: ComponentProps<typeof CoinPosition>["line"], orders = false, balance = "1,877 JOEY", unknownCost?: string, pending = false) {
   return <CoinPositionProvider>
-    <CoinPosition line={line} label="Your JOEY position" balance={line ? balance : undefined} unknownCost={unknownCost} pending={pending}>{line?.value}</CoinPosition>
+    <CoinPositionPlacement>
+      <CoinPosition line={line} label="Your JOEY position" balance={line ? balance : undefined} unknownCost={unknownCost} pending={pending}>{line?.value}</CoinPosition>
+    </CoinPositionPlacement>
     {orders && <CoinOrdersPlacement><OrdersExample state="open" /></CoinOrdersPlacement>}
     <CoinPositionSlot />
   </CoinPositionProvider>;

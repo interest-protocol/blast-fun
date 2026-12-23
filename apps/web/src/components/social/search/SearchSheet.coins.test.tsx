@@ -191,7 +191,7 @@ test("the marked coin option announces its identity and move independently of th
   const digest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
   await mount(t, { ...NIMBUS, launch_id: hex(25), post_quantum: digest, verified_team: true }, 500, "16700.00");
   const option = document.querySelector<HTMLElement>('[role="option"][aria-label^="Nimbus"]');
-  assert.match(option?.getAttribute("aria-label") ?? "", /Nimbus.*NIMB.*Market cap \$16\.7K.*Team verified by Blast.*Post-quantum publishing.*\+5(?:\.0+)?%/);
+  assert.match(option?.getAttribute("aria-label") ?? "", /Nimbus.*NIMB.*Market cap \$16\.7K.*Verified.*Post-quantum publishing.*\+5(?:\.0+)?%/);
   const helmet = document.querySelector<HTMLAnchorElement>("a.coinPostQuantumLink");
   assert.equal(helmet?.href, `https://suiscan.xyz/mainnet/tx/${digest}`);
   assert.equal(helmet?.closest('[role="option"]'), null);

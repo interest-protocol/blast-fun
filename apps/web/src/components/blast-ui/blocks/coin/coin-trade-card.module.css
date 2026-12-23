@@ -110,6 +110,9 @@
   padding: .5rem var(--sheet-px, 1.5rem) .75rem;
   background: linear-gradient(transparent, var(--card) .5rem);
 }
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .action { background: var(--card); }
+}
 
 /* On touch the amount keeps its size at rest as well as in focus, and the balance answers a 44px target. */
 @media (pointer: coarse) {

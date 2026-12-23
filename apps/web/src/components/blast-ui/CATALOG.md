@@ -2602,6 +2602,7 @@ Launch market caps and required funds.
 | `launch-overview-separate-minimum` | First buy and minimum plus gas | both |
 | `launch-overview-payment-pending` | Waiting for payment | both |
 | `launch-overview-valuations-pending` | Waiting for valuations | both |
+| `launch-overview-presale` | Presale terms | both |
 
 ### LaunchPair
 
@@ -2624,6 +2625,17 @@ Launch market caps and required funds.
 | `launch-unit-usdc` | Quote icon | both |
 | `launch-unit-symbol` | Quote with symbol | both |
 | `launch-unit-test` | Test SUI | both |
+
+### PaymentLines
+
+[blocks/launch/PaymentLines.tsx](blocks/launch/PaymentLines.tsx) · examples [blocks/launch/PaymentLines.example.tsx](blocks/launch/PaymentLines.example.tsx) · `/dev/ui#blocks/launch/PaymentLines`
+
+What creating a coin or a presale costs, one line each, above its button.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `payment-lines` | Coin launch | both |
+| `payment-lines-presale` | Presale, balance not read yet | both |
 
 ### Face
 

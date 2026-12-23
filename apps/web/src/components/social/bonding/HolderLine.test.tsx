@@ -453,17 +453,15 @@ test("the trader's own trade takes the old balance off the card but keeps its pl
   assert.ok(open && card() === open, "it is one card throughout");
 });
 
-test("a card whose new balance never arrives gives up its place", async (t) => {
+test("a card keeps its place for as long as its new balance takes", async (t) => {
   const { client, container, render } = await mount(true, 10n, "me", { symbol: "JOEY", memeDecimals: 0 });
   await waitFor(() => /10 JOEY.*\$100/.test(container.textContent ?? ""), "the card before the trade", 5_000);
   await render(null);
   t.mock.timers.enable({ apis: ["setTimeout"] });
   await act(async () => { void invalidateAfter(client, { kind: "trade" }); t.mock.timers.tick(1); });
-  await act(async () => { t.mock.timers.tick(7_000); });
-  assert.ok(container.querySelector("[data-coin-position]"), "still waiting");
-  await act(async () => { t.mock.timers.tick(1_500); });
-  // Not `equal` with null: on a failure that prints the whole page.
-  assert.ok(!container.querySelector("[data-coin-position]"), "the card still waits");
+  await act(async () => { t.mock.timers.tick(60_000); });
+  assert.ok(container.querySelector('[data-coin-position] [aria-busy="true"]'), "still waiting");
+  assert.doesNotMatch(container.textContent ?? "", /10 JOEY/);
 });
 
 test("when the trade panel does not read again, the card reads the balance itself", async (t) => {
@@ -526,6 +524,35 @@ for (const { name, atoms, shown, first } of [
   await render(0n);
   await waitFor(() => /20 JOEY · in another wallet/.test(container.textContent ?? ""), "it speaks again", 5_000);
   assert.ok(same(), "one card throughout");
+});
+
+test("selling one wallet's tokens keeps the card while another wallet holds some, however late the index; none in any ends it", async (t) => {
+  const before = world.pnl;
+  t.after(() => { world.pnl = before; });
+  world.pnl = held("2", { balance: "30", indexed: "10", others: [OTHER] });
+  const { client, container, render } = await mount(true, 10n, "me", { symbol: "JOEY", memeDecimals: 0 });
+  await waitFor(() => /30 JOEY/.test(container.textContent ?? ""), "the card before", 5_000);
+  const open = container.querySelector("[data-coin-position]");
+  const same = () => open !== null && container.querySelector("[data-coin-position]") === open;
+  const query = () => client.getQueryCache().find({ queryKey: ["blast", "me", "portfolio", "position", `0x${"0".repeat(63)}a`, RAIL_COIN] })!;
+  const readsAgain = () => {
+    const every = query().observers[0]!.options.refetchInterval;
+    return Number(typeof every === "function" ? every(query()) : every) > 0;
+  };
+  // Delayed, then ready but still counting the 10 tokens this wallet sold.
+  for (const late of [{ balance: "20", wallets: [OTHER], wallet_sync: { status: "stale" } }, { balance: "30", indexed: "10", others: [OTHER] }]) {
+    world.pnl = held("2", late);
+    await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
+    await render(0n);
+    await act(async () => settleQueries(client));
+    assert.ok(same(), "the other wallet still holds 20");
+    assert.ok(readsAgain(), "the card is not left waiting");
+  }
+  // The other wallet sold too: nothing is left to wait for, even if the index still counts what this one sold.
+  world.pnl = held("2", { balance: "10", indexed: "10" });
+  await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
+  await render(0n);
+  await waitFor(() => !container.querySelector("[data-coin-position]"), "the card goes", 5_000);
 });
 
 test("a position read that fails once after a sale is asked again while the card keeps its place", async (t) => {

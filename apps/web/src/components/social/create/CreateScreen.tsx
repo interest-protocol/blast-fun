@@ -17,12 +17,12 @@ import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 
 import { SignInLink, useSocialViewer, type SocialViewer } from "../SignInGate";
 import { useQuoteUsd } from "../prices/use-quote-usd";
+import { useActiveWallet } from "../use-active-wallet";
 import { useSocialAccount, type UseSocialAccount } from "../use-social-account";
 import { AllowlistReview } from "./AllowlistReview";
 import { fetchDraft, fetchLatestDraftId, removeCover, saveDraft, uploadCover, uploadLogo, type CreateApiOptions } from "./create-client";
 import { createStore, guestDispositionForOwner, persistGuestDraft, restoreGuestDraft, useCreateState, type CreateState, type GuestChoice, type GuestDisposition } from "./create-store";
 import { CreateView, DRAFT_NOT_LOADED } from "./CreateView";
-import { networkFeesOf, selfAddressOf } from "./create-screen-model";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { useAllowlistUpload } from "./use-allowlist-upload";
@@ -70,10 +70,9 @@ function useRaiseQuotePrice({ draft, phase, publish, publishLocked, quotes, rais
  * account's most recent draft, or a blank one; every edit saved after a
  * short pause, one save at a time, over the version it edited (a save from
  * another tab in between refreshes the saved version while retaining local edits); the logo and
- * the allowlist reviewed before it uploads. The preview in the right
- * column reads the same store.
+ * the allowlist reviewed before it uploads.
  */
-export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = null, bluefinOptions = { status: "unavailable" } }: Readonly<{ fees: CreateFeePolicy; publish: CreatePublishAvailability; quotes: readonly string[]; suiPrice: CreateQuotePrice | null; cetusTiers?: CreateCetusTiers | null; bluefinOptions?: BluefinCreateOptions }>) {
+export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, suiPrice, cetusTiers = null, bluefinOptions = { status: "unavailable" } }: Readonly<{ fees: CreateFeePolicy; publish: CreatePublishAvailability; presaleFeeMist?: string | null; quotes: readonly string[]; suiPrice: CreateQuotePrice | null; cetusTiers?: CreateCetusTiers | null; bluefinOptions?: BluefinCreateOptions }>) {
   const viewer = useSocialViewer();
   const { status, account: liveAccount, refresh: refreshAccount } = useSocialAccount();
   const account = viewer.signedIn ? liveAccount : null;
@@ -179,7 +178,7 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
     }
     if (current.ownerId && current.ownerId !== accountId) {
       adoptedIdentity.current = null;
-      createStore.reset({ fees, publish, quotes, suiPrice, cetusTiers, bluefinOptions, nowMs: Date.now() });
+      createStore.reset({ fees, publish, presaleFeeMist: current.presaleFeeMist, quotes, suiPrice, cetusTiers, bluefinOptions, nowMs: Date.now() });
     }
     guestDispositionRef.current = createStore.bindGuestOwner(accountId).choice.disposition;
     if (!viewer.signedIn || status === "signed_out") {
@@ -189,7 +188,7 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
     const controller = new AbortController();
     session.current = controller;
     const guest = createStore.get();
-    createStore.set({ ownerId: accountId, fees, publish, nowMs: Date.now(), selfAddress: selfAddressOf(account), networkFees: networkFeesOf(account) });
+    createStore.set({ ownerId: accountId, fees, publish, nowMs: Date.now() });
     const unsavedDraft = guest.version === 0 && guest.draftId !== null && guest.phase !== "error";
     if ((guest.ownerId === null && guest.dirty && guest.draftId === null) || unsavedDraft) {
       const draftId = guest.draftId ?? crypto.randomUUID();
@@ -217,6 +216,17 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
     // Refreshed account metadata must not reload the draft while the creator is typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewer.signedIn, viewer.sessionPending, status, accountId, generation]);
+
+  // Apart from the effect above, so an account change never brings back a price the server has replaced.
+  useLayoutEffect(() => {
+    createStore.set({ presaleFeeMist: presaleFeeMist === null ? null : BigInt(presaleFeeMist) });
+  }, [presaleFeeMist]);
+
+  // The wallet that publishes is the one signed in, as in the account menu, never another one the account links.
+  const selfAddress = useActiveWallet().wallet?.address ?? null;
+  useLayoutEffect(() => {
+    createStore.set({ selfAddress });
+  }, [selfAddress, viewer.signedIn, viewer.sessionPending, status, accountId, generation]);
 
   useEffect(() => () => {
     if (createStore.get().publishedPresaleId !== null) createStore.startNewDraft();
@@ -665,7 +675,7 @@ function restoreLocalDraft(patch: Pick<CreateState, "fees" | "publish" | "quotes
   if (disposition === "separate" || disposition === "keep_current") return disposition;
   if (disposition === "adopted") return ownsGuestSnapshot(guest) ? "adopted" : "review";
   if (current.ownerId !== null || current.draftId !== null || current.dirty) return "review";
-  createStore.reset(patch);
+  createStore.reset({ ...patch, presaleFeeMist: current.presaleFeeMist });
   if (guest.status === "canonical" && guest.recoveredFrom === null) {
     createStore.set({ draft: guest.draft, dirty: true });
     return "adopted";

@@ -14,7 +14,6 @@ export const cx = scopedCx(styles);
 export const createSlots = {
   action: "cr-cta",
   address: "addr",
-  asideCta: "cr-aside-cta",
   buyerSchedule: "cr-buyer-schedule",
   close: "cr-x",
   csvSheet: "cr-csv-sheet",
@@ -28,7 +27,6 @@ export const createSlots = {
   listSheet: "cr-list-sheet",
   loadingCard: "card cr-card cr-g",
   logo: "cr-logo",
-  previewToggle: "cr-preview-toggle",
   quoteRow: "qp-row",
   quoteSheet: "cr-qsheet",
   sheet: "cr-sheet",

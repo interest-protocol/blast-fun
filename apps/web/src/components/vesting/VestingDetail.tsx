@@ -385,7 +385,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
       <section className={detailStyles.overview}>
         <div className={clsx(detailStyles.overviewTop, detailStyles.single)}>
           <OneTimeRelease schedule={schedule} now={view.now} unlock={unlock} symbol={view.symbol} />
-          <div className={clsx("card", fade.surface, styles.panel, detailStyles.claimPane)}>
+          <div className={clsx("card", fade.surface, fade.solid, styles.panel, detailStyles.claimPane)}>
             <VestingActions phone={false} view={view} />
           </div>
         </div>
@@ -396,7 +396,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
   return (
     <section className={detailStyles.overview}>
       <div className={detailStyles.overviewTop}>
-        <div className={clsx("card", fade.surface, styles.panel, detailStyles.claimPane)}>
+        <div className={clsx("card", fade.surface, fade.solid, styles.panel, detailStyles.claimPane)}>
           <div className={detailStyles.currentState}>
             <RiskBadge row={schedule} />
             {schedule.status !== "canceled" && <h2>

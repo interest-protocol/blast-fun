@@ -3,6 +3,8 @@ import test, { after, beforeEach } from "node:test";
 import { liftCetusPauseForTest } from "#web/lib/cetus-paused.ts";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { installTestDom, recordAnimations, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { SOCIAL_WALLET_PATH } from "@blast/core/modules/social/contracts/coins.ts";
 import type { SocialMeAccount } from "@blast/core/modules/social/contracts/me.ts";
 import { CREATE_DEFAULT_FEE_POLICY } from "@blast/core/modules/social/create/model.ts";
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, SOCIAL_CREATE_DRAFTS_PATH, type CreateDraftResponse } from "@blast/core/modules/social/contracts/create.ts";
@@ -43,6 +45,13 @@ const account: SocialMeAccount = {
 // The list producer always includes this saved-draft summary beside its ID.
 const draftSummaryFields = { version: 1, name: "Saved draft", symbol: "SAVE", target: 1000, logo_url: null, updated_at_ms: 2 };
 const publish = { available: false, reasons: ["presale_not_deployed"] } as const;
+const SIGNED_IN_WALLET = `0x${"e1".padStart(64, "0")}`;
+// The signed-in wallet is answered here, so each test's own fetch sees the draft's requests only.
+let testFetch = globalThis.fetch;
+const pageFetch: typeof fetch = async (input, init) => String(input) === `${SOCIAL_WALLET_PATH}?identity=1`
+  ? Response.json({ address: SIGNED_IN_WALLET, signer: "wallet", fee: "sponsored", coins: null, as_of_ms: 1 })
+  : testFetch(input, init);
+Object.defineProperty(globalThis, "fetch", { configurable: true, get: () => pageFetch, set: (next: typeof fetch) => { if (next !== pageFetch) testFetch = next; } });
 const draftIdFrom = (input: RequestInfo | URL) => new URL(String(input), "https://blast.test").pathname.split("/").at(-1);
 // The page keeps its step in the URL hash; each test starts without one.
 beforeEach(() => dom.window.history.replaceState(null, "", "/"));
@@ -517,13 +526,15 @@ test("launch timing can be changed independently of wallet limits", async () => 
   }
 });
 
-test("Review's Publish starts on one press for a ready draft and stays blocked during publishing", async () => {
+test("Review's Publish starts on one press for a ready draft, waits for uploads and follows a started publish", async () => {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ address: SIGNED_IN_WALLET, coin_type: SUI_COIN_TYPE, atoms: "10000000000", as_of_ms: Date.now() });
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.append(container);
   const root = createRoot(container);
   let publications = 0;
-  createStore.reset({ phase: "ready", draft: filledSample(), publish: { available: true }, step: "review", networkFees: "blast", bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 } });
+  createStore.reset({ phase: "ready", draft: filledSample(), publish: { available: true }, presaleFeeMist: 10_000_000_000n, step: "review", selfAddress: SIGNED_IN_WALLET, bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 } });
   const render = () =>
     act(async () =>
       root.render(
@@ -543,16 +554,19 @@ test("Review's Publish starts on one press for a ready draft and stays blocked d
     );
   try {
     await render();
-    const button = () => container.querySelector<HTMLButtonElement>("button.k-btn.pri")!;
+    await act(async () => settleQueries(getQueryClient()));
+    const button = () => [...container.querySelectorAll("button")].find((button) => /Publish for 10 SUI|View progress/.test(button.textContent ?? ""))!;
     assert.equal(container.querySelector('input[type="checkbox"]'), null, "no acknowledgement box");
     assert.equal(button().disabled, false);
-    assert.equal(container.querySelector(".cr-cost")?.textContent, "Publishing moves no coins and locks the sale’s terms. Blast pays the network fees.");
     await act(async () => button().click());
     assert.equal(publications, 1);
     createStore.set({ publishLocked: true, publishProgress: "2 of 4 · Register currency" });
     await render();
-    assert.equal(button().disabled, true);
-    createStore.set({ publishLocked: false, publishProgress: null, logoPreview: "blob:uploading" });
+    assert.equal(button().textContent, "View progress");
+    await act(async () => button().click());
+    assert.equal(publications, 1, "a started publish is followed, not started again");
+    assert.equal(createStore.get().reviewOpen, true);
+    createStore.set({ publishLocked: false, publishProgress: null, reviewOpen: false, logoPreview: "blob:uploading" });
     await render();
     assert.equal(button().disabled, true);
     createStore.set({ logoPreview: null, allowlistUploading: true });
@@ -572,6 +586,7 @@ test("Review's Publish starts on one press for a ready draft and stays blocked d
     await act(async () => root.unmount());
     container.remove();
     createStore.reset();
+    globalThis.fetch = previousFetch;
   }
 });
 
@@ -665,6 +680,28 @@ test("Presale resume uses the settled Privy session for both list and detail whe
     assert.equal(createStore.get().phase, "ready");
     assert.equal(createStore.get().draftId, privyId);
     assert.equal(createStore.get().dirty, false);
+  } finally {
+    await screen.close();
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("the publishing wallet is the signed-in one, never another wallet the account links", async () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => String(input).includes("resume=true")
+    ? Response.json({ next_cursor: null, items: [{ ...draftSummaryFields, draft_id: id }] })
+    : Response.json(savedRecoveryDraft(id));
+  createStore.reset();
+  dom.window.sessionStorage.clear();
+  const screen = recoveryScreenHarness();
+  try {
+    await screen.render(true, { ...account, wallets: [{ address: `0x${"51".padStart(64, "0")}`, kind: "slush", linked_at_ms: 1 }] });
+    await act(async () => settleQueries(getQueryClient()));
+    assert.equal(createStore.get().phase, "ready");
+    assert.equal(createStore.get().selfAddress, SIGNED_IN_WALLET);
+    await screen.render(false);
+    assert.equal(createStore.get().selfAddress, null);
   } finally {
     await screen.close();
     globalThis.fetch = previousFetch;
@@ -801,14 +838,14 @@ test("the logo, cover and allowlist upload buttons gate the picker and preserve 
 });
 
 test("checklist fixes open the field's step, focus it and expose its error, including folded links", async () => {
-  const { Readiness } = await import("./CreatePreview");
+  const { Readiness } = await import("./Readiness");
   const { useCreateState, issuesOf } = await import("./create-store");
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
   const root = createRoot(container);
   function Draft() {
     const state = useCreateState();
-    // The checklist as Details' right column draws it, kept on screen while the fixes open other steps.
+    // The checklist as Details draws it, kept on screen while the fixes open other steps.
     return <SocialViewerProvider signedIn><CreateView state={state} onLogo={() => undefined} onList={() => undefined} onRetry={() => undefined} signIn={null} /><div data-test-readiness=""><Readiness issues={issuesOf(state)} state={state} /></div></SocialViewerProvider>;
   }
   const fix = (label: string) => container.querySelector<HTMLButtonElement>(`[data-test-readiness] button[aria-label="${label}"]`)!;
@@ -887,7 +924,7 @@ test("the step bar, Continue and Back open steps in place as history entries; th
     await act(async () => button("Back").click());
     assert.equal(current(), "Raise");
     assert.equal(dom.window.location.hash, "#raise");
-    await act(async () => button("Continue").click());
+    await act(async () => button("Continue to details").click());
     assert.equal(current(), "Details");
     // Back and Forward follow the history the steps added.
     dom.window.history.replaceState(null, "", "#token");
@@ -941,7 +978,7 @@ test("a recipient’s long SuiNS name resolves after Continue leaves the Raise s
     field.dispatchEvent(testEvent("input"));
   });
   assert.equal(field.value, name);
-  const next = [...container.querySelectorAll("button")].find((button) => button.textContent === "Continue")!;
+  const next = [...container.querySelectorAll("button")].find((button) => button.textContent === "Continue to details")!;
   await act(async () => next.click());
   assert.equal(createStore.get().step, "details");
   assert.equal(lookup.mock.calls.length, 1);
@@ -1560,7 +1597,7 @@ function recoveryScreenHarness() {
   dom.document.body.append(container);
   let root = createRoot(container);
   const render = async (signedIn: boolean, identity: SocialMeAccount | null = account, status: "ready" | "signed_out" | "loading" | "error" = signedIn ? "ready" : "signed_out", sessionPending = false) => act(async () => root.render(
-    <AppRouterContext value={router}><SocialAccountContext value={{ status, account: signedIn ? identity : null, refresh() {} }}><SocialViewerProvider signedIn={signedIn} sessionPending={sessionPending} getAccessToken={async () => signedIn ? "token" : null}><CreateScreen fees={CREATE_DEFAULT_FEE_POLICY} publish={publish} quotes={[filledSample().quote_type]} suiPrice={null} /></SocialViewerProvider></SocialAccountContext></AppRouterContext>,
+    <AppRouterContext value={router}><SocialAccountContext value={{ status, account: signedIn ? identity : null, refresh() {} }}><SocialViewerProvider signedIn={signedIn} sessionPending={sessionPending} getAccessToken={async () => signedIn ? "token" : null}><CreateScreen fees={CREATE_DEFAULT_FEE_POLICY} publish={publish} presaleFeeMist="10000000000" quotes={[filledSample().quote_type]} suiPrice={null} /></SocialViewerProvider></SocialAccountContext></AppRouterContext>,
   ));
   return {
     container, render,
@@ -1578,6 +1615,29 @@ function recoveryScreenHarness() {
     },
   };
 }
+
+test("the presale fee the server last gave stays through sign-in and an account switch; a started publish's own fee does not", async () => {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ drafts: [] });
+  createStore.reset();
+  dom.window.sessionStorage.clear();
+  const screen = recoveryScreenHarness();
+  const fees = () => [createStore.get().presaleFeeMist, createStore.get().agreedFeeMist];
+  try {
+    await screen.render(false, null, "loading", true);
+    assert.deepEqual(fees(), [10_000_000_000n, null]);
+    createStore.set({ presaleFeeMist: 25_000_000_000n });
+    await screen.render(false);
+    assert.deepEqual(fees(), [25_000_000_000n, null]);
+    await screen.render(true);
+    createStore.set({ agreedFeeMist: 30_000_000_000n });
+    await screen.render(true, { ...account, account_id: "another-owner" });
+    assert.deepEqual(fees(), [25_000_000_000n, null]);
+  } finally {
+    await screen.close();
+    globalThis.fetch = previousFetch;
+  }
+});
 
 function recoveredBrowserCopies() {
   const retained = "Opus v4 exact retained source";

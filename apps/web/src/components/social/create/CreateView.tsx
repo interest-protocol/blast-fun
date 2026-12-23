@@ -2,6 +2,7 @@
 
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
+import clsx from "clsx";
 import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 
 import { SegLinks } from "#web/components/blast-ui/kit/Seg.tsx";
@@ -9,12 +10,13 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 
 import { useBoundaryClock } from "../use-boundary-clock";
-import { createPublishAction, createStore, issuesOf, type CreateState } from "./create-store";
+import { createStore, issuesOf, type CreateState } from "./create-store";
 import { DoneIcon } from "./create-icons";
 import { CreateForm } from "./CreateForm";
-import { CreateAside } from "./CreatePreview";
+import { CreatePublish } from "./CreatePublish";
 import { CreateReview } from "./CreateReview";
 import { CreateSummary } from "./CreateSummary";
 import { goToStep, useStepLocation } from "./create-navigation";
@@ -22,13 +24,13 @@ import { CREATE_STEPS, STEP_LABEL, stepDone, stepHash, issueStep, type CreateSte
 import { cx, createSlots } from "./cx";
 import type { AllowlistActions } from "./AllowlistCard";
 import { QuotePicker } from "./QuoteSheet";
+import styles from "./create-panel.module.css";
 
 /**
  * The step bar (every Create board): Token · Raise · Details ·
  * Review as the shared `SegLinks`, the current step on the neutral
  * thumb and each finished step before it checked. Each is a link (`#raise`) a plain
- * click opens in place. Beside the title on desktop; under it, pinned below
- * the top bar, where the right column is folded into the page.
+ * click opens in place. Under the title, pinned below the top bar while the step scrolls.
  */
 function StepBar({ step, issues }: Readonly<{ step: CreateStep; issues: ReturnType<typeof issuesOf> }>) {
   const open = (item: CreateStep) => issues.some((issue) => issueStep(issue) === item);
@@ -74,23 +76,6 @@ function usePinnedOffsets(page: RefObject<HTMLDivElement | null>) {
   }, [page]);
 }
 
-/** The right column's Publish reaches the page's publishing through the store's registry. */
-function usePublishRegistry(onPublish: (() => void) | undefined) {
-  const latest = useRef(onPublish);
-  useEffect(() => {
-    latest.current = onPublish;
-  });
-  const available = onPublish !== undefined;
-  useEffect(() => {
-    if (!available) return;
-    const run = () => latest.current?.();
-    createPublishAction.set(run);
-    return () => {
-      if (createPublishAction.get() === run) createPublishAction.set(null);
-    };
-  }, [available]);
-}
-
 /**
  * A chosen start that passes while the form sits idle (#588): the page's
  * clock (`nowMs`) moves to that moment, so every check of the draft reruns
@@ -108,12 +93,10 @@ function useStartClock(state: CreateState) {
 export const DRAFT_NOT_LOADED = "Your draft could not load. Try again.";
 
 /**
- * The Create page (the CreateToken, CreateRaise, Create and CreateReview
- * boards): back to Home, the title and the step bar, then the current step,
- * with its right column in the shell's medium aside (folded under the step
- * below 1220px). Loading holds the disabled form; a failed read replaces
- * the step and its column with a state card, and a signed-out viewer adds
- * one under the form (OA-13). Publishing runs in a sheet.
+ * The Create page: back to Home, the title, the step bar, then the current
+ * step in one card, as Launch has it. Loading holds the disabled form; a
+ * failed read replaces the step with a state card, and a signed-out viewer
+ * gets one under the form (OA-13). Publishing runs in a sheet.
  */
 export function CreateView({
   state,
@@ -142,12 +125,11 @@ export function CreateView({
   useStartClock(state);
   useStepLocation(state.step);
   usePinnedOffsets(page);
-  usePublishRegistry(onPublish);
   return (
-    <div className={cx("createPage")} data-create-page="" data-shell-aside="medium" data-step={state.step} ref={page}>
+    <div className={cx("createPage")} data-create-page="" data-step={state.step} ref={page}>
       <PageBack header />
-      <StepBar step={state.step} issues={issues} />
       <PageHeader title={state.step === "review" ? "Review and publish" : "Create a presale"} />
+      <StepBar step={state.step} issues={issues} />
       <div aria-label={STEP_LABEL[state.step]} className={cx("cr-body")} data-create-step={state.step} role="group" tabIndex={-1}>
         {/* A draft that could not load replaces the step (as Launch does): no blank form to fill and nothing to continue. */}
         {state.phase === "error" ? (
@@ -155,11 +137,15 @@ export function CreateView({
             <DiagnosticCode generic={DRAFT_NOT_LOADED} message={state.errorMessage ?? diagnosticMessage(DRAFT_NOT_LOADED)} />
           </EmptyState>
         ) : (
-          <CreateForm allowlistActions={allowlistActions} issues={issues} onCover={onCover} onCoverRemove={onCoverRemove} onList={onList} onLogo={onLogo} state={state} />
+          <div className={clsx(kitSlots.card, styles.panel)}>
+            <CreateForm allowlistActions={allowlistActions} issues={issues} onCover={onCover} onCoverRemove={onCoverRemove} onList={onList} onLogo={onLogo} state={state} />
+            {state.step === "review" ? <>
+              <CreateSummary issues={issues} state={state} />
+              <CreatePublish issues={issues} onPublish={onPublish} state={state} />
+            </> : null}
+          </div>
         )}
-        {state.step === "review" && state.phase !== "error" ? <CreateSummary issues={issues} state={state} /> : null}
         {state.phase === "visitor" ? <EmptyState action={signIn} framed title="Sign in to save your draft" /> : null}
-        <CreateAside placement="page" state={state} />
       </div>
       <CreateReview onPublish={onPublish} state={state} />
       <QuotePicker state={state} />

@@ -61,7 +61,7 @@
 }
 
 /* The card beside the form, as Create vesting draws it: heading, coin and headline, one status line, a progress track, the facts, then Send. */
-.summary { composes: surface from "../../FadeCard.module.css"; position: sticky; top: 5.3125rem; min-width: 0; padding: 1rem; }
+.summary { composes: surface solid from "../../FadeCard.module.css"; position: sticky; top: 5.3125rem; min-width: 0; padding: 1rem; }
 .summaryBody { min-width: 0; }
 .summaryHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .summaryHeading h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.02em; }
