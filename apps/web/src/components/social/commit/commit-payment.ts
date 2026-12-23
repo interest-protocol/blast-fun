@@ -5,7 +5,7 @@ import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, type SocialTradeQuote, type SocialTr
 import { commitAmounts, commitRefusal, type CommitInput, type CommitSale } from "@blast/core/modules/social/commit/quote.ts";
 
 import { PUBLIC_BASE_COINS, type WalletCoinView } from "../coins/coin-model";
-import { exactInRetry, exactOutAsk, routeImpactRefusal, sameCoinType } from "../coins/pay-route";
+import { answersRequest, exactInRetry, exactOutAsk, routeImpactRefusal, sameCoinType } from "../coins/pay-route";
 import type { TradeQuoteRequester } from "../trades/trades-client.ts";
 import { tradeSide } from "../trade/trade-ticket.ts";
 import { isOffered } from "../trades/trade-quote-view";
@@ -37,11 +37,16 @@ export function fundedPaymentInput(input: CommitInput, atoms: string | null, dec
   return { ...input, sale: { ...input.sale, quoteDecimals: decimals }, payWith: input.sale.quoteCoin, viewer: { ...input.viewer, quoteCoin: input.sale.quoteCoin, quoteUsd: commitQuoteUsd(input.sale, input.viewer), quoteBalance: atomsValue(amount, decimals) ?? 0 }, typed: atomsText(amount, decimals) };
 }
 
+/** The swap that pays `atoms` of `coin` into the sale; null without an amount. */
+export function paymentRequest(coin: WalletCoinView, quoteCoin: WalletCoinView, atoms: bigint | null): SocialTradeQuoteRequest | null {
+  if (atoms === null || atoms <= 0n) return null;
+  return { in_coin: coin.coinType, out_coin: quoteCoin.coinType, side: tradeSide(coin.coinType, quoteCoin.coinType), amount_in: atoms.toString(), slippage_bps: SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS };
+}
+
 function matchesPayment(input: CommitInput, coin: WalletCoinView, quote: SocialTradeQuote, nowMs: number): boolean {
-  return isOffered(quote, nowMs) && quote.unavailable_reason === null && quote.offer_refused === null &&
-    sameCoinType(quote.in_coin, coin.coinType) && sameCoinType(quote.out_coin, saleQuoteCoin(input.sale).coinType) &&
-    quote.side === tradeSide(quote.in_coin, quote.out_coin) && quote.slippage_bps === SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS &&
-    quote.amount_in === parseAtoms(input.typed, coin.decimals)?.toString() && quote.min_out !== null && BigInt(quote.min_out) > 0n;
+  const request = paymentRequest(coin, saleQuoteCoin(input.sale), parseAtoms(input.typed, coin.decimals));
+  return request !== null && answersRequest(quote, request) && isOffered(quote, nowMs)
+    && quote.unavailable_reason === null && quote.offer_refused === null && quote.min_out !== null && BigInt(quote.min_out) > 0n;
 }
 
 export function paymentPreview(input: CommitInput, coin: WalletCoinView, quote: SocialTradeQuote | null, nowMs: number): CommitInput {

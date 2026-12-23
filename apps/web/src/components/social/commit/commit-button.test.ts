@@ -18,7 +18,7 @@ function said(input: Partial<CommitInput> = {}, state: Partial<CommitButtonState
   const { verb, block, waiting, onPress } = commitButton({
     session: SIGNED_IN, active: true, working: null, input: full, refusal: commitRefusal(full), pay: commitAmounts(full).pay, purchase: false,
     route: null, paySymbol: "USDC", balance: READY, short: false, ...state,
-  }, { signIn: path("sign in"), commit: path("commit"), deposit: path("deposit"), refreshQuote: path("refresh"), focusAmount: path("amount"), openMessage: path("message") });
+  }, { signIn: path("sign in"), commit: path("commit"), deposit: path("deposit"), refreshQuote: path("refresh"), focusAmount: path("amount"), pickCoin: path("coins"), openMessage: path("message") });
   if (block) (block.fix ?? block.goTo)?.();
   else if (!waiting) onPress();
   return [block?.reason ?? (waiting ? `… ${waiting === true ? "" : waiting}`.trim() : verb), calls[0] ?? null];
@@ -68,7 +68,7 @@ test("paying with another coin, its route is said on the button and never commit
   assert.deepEqual(route("quoting"), ["… Finding a route", null]);
   assert.deepEqual(route("quoting", true), ["Not enough WAL", "amount"], "a known shortfall does not wait for a route");
   assert.deepEqual(route("no-route"), ["Try another coin or amount", "amount"]);
-  assert.deepEqual(route("unsupported"), ["Pay with another coin", null]);
+  assert.deepEqual(route("unsupported"), ["Pay with another coin", "coins"]);
   assert.deepEqual(route("insufficient-balance"), ["Not enough WAL", "amount"]);
   assert.deepEqual(route("expired"), ["Quote expired. Refresh it", "refresh"]);
   assert.deepEqual(route("temporary-error"), ["Couldn’t get a price. Try again", "refresh"]);

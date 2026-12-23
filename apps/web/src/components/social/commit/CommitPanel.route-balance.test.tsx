@@ -6,7 +6,9 @@ import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixt
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import { KAI, STORY_NOW, TIDE } from "../../../../test/fixtures/social/commit/commit-fixtures.ts";
 import { ACCESS_TOKEN, WALLET_ADDRESS, walletReads } from "../../../../test/fixtures/social/commit/wallet-reads.ts";
-import type { SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
+import type { SocialTradeQuote, SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
+
+import type { CommitPanelProps } from "./CommitPanel";
 
 /**
  * The You pay panel's route states and its balance: the route message follows the latest quote for the
@@ -35,6 +37,7 @@ async function mount(t: TestContext, answer: Answer, held = [WAL]) {
   const originalFetch = globalThis.fetch;
   const wallet = walletReads(held);
   const asked: SocialTradeQuoteRequest[] = [];
+  const sent: Parameters<CommitPanelProps["onBlast"]>[0][] = [];
   globalThis.fetch = wallet.wrap(async (url, init) => {
     if (String(url) !== "/api/social/trades/quote") return Response.json({}, { status: 503 });
     const request = JSON.parse(String(init?.body)) as SocialTradeQuoteRequest;
@@ -46,11 +49,12 @@ async function mount(t: TestContext, answer: Answer, held = [WAL]) {
   const client = createTestQueryClient();
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); globalThis.fetch = originalFetch; });
   const render = (address: string | null, walletCoinsState: "loading" | "ready" = "ready") => act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}>
-    <CommitPanel sale={TIDE} viewer={{ ...KAI, usdc: 0 }} walletCoins={[WAL]} walletCoinsState={walletCoinsState} walletAddress={address} walletFee="sponsored" blockers={[]} nowMs={STORY_NOW} onBlast={async () => ({ ok: true })} onDeposit={() => assert.fail("a routed purchase must not open a deposit")} inline />
+    <CommitPanel sale={TIDE} viewer={{ ...KAI, usdc: 0 }} walletCoins={[WAL]} walletCoinsState={walletCoinsState} walletAddress={address} walletFee="sponsored" blockers={[]} nowMs={STORY_NOW} onBlast={async (input) => { sent.push(input); return { ok: true }; }} onDeposit={() => assert.fail("a routed purchase must not open a deposit")} inline />
   </SocialViewerProvider>)));
   await render(WALLET_ADDRESS);
   const field = () => container.querySelector<HTMLInputElement>("input")!;
   const buy = () => container.querySelector<HTMLButtonElement>('[id^="go-"]')!;
+  const press = () => act(async () => buy().click());
   const type = (value: string) => act(async () => { setInputValue(field(), value); field().dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   const text = () => container.textContent ?? "";
   const marked = () => [field().getAttribute("aria-invalid"), container.querySelector(".balance")?.getAttribute("data-tone") ?? null];
@@ -68,10 +72,11 @@ async function mount(t: TestContext, answer: Answer, held = [WAL]) {
   await act(async () => option.click());
   await waitFor(() => container.querySelector('button[aria-label="Pay with WAL"]'), "WAL is the payment coin");
   await waitFor(() => !max().disabled, "the balance read landed");
-  return { container, wallet, client, asked, cached, render, field, buy, type, text, marked, max, reread };
+  return { container, wallet, client, asked, sent, cached, render, field, buy, press, type, text, marked, max, reread };
 }
 
-const ok = (request: SocialTradeQuoteRequest) => Response.json(fixtureQuote(request, [FIXTURE_COINS[0]!, WAL], { quote: "ok", trade: "ok", signedIn: true, fee: "sponsored" }, Date.now()));
+const ok = (request: SocialTradeQuoteRequest, change: Partial<SocialTradeQuote> = {}) =>
+  Response.json({ ...fixtureQuote(request, [FIXTURE_COINS[0]!, WAL], { quote: "ok", trade: "ok", signedIn: true, fee: "sponsored" }, Date.now()), ...change });
 
 test("a route shows the estimate and the swap action, and never says there is no route", async (t) => {
   const panel = await mount(t, ok);
@@ -84,13 +89,32 @@ test("a route shows the estimate and the swap action, and never says there is no
   assert.equal(panel.buy().textContent, "Swap & contribute");
   assert.equal(isOff(panel.buy()), false);
   assert.doesNotMatch(panel.text(), /No route/, "a valid route never says there is no route");
+  await panel.press();
+  assert.equal(panel.sent.length, 1);
+  assert.match(panel.sent[0]!.swapQuoteId!, /^q1\.fixture-wal-/);
+  assert.equal(panel.sent[0]!.paymentAtoms, "6000000000", "what was typed, in the coin that pays");
 });
+
+for (const [name, change] of [["no amount", { amount_in: null }], ["another amount", { amount_in: "27000000000" }], ["another coin", { out_coin: WAL.coinType }]] as const) {
+  test(`an offer for ${name} is asked again and never pays`, async (t) => {
+    const panel = await mount(t, (request) => ok(request, change));
+    await panel.type("26");
+    await waitFor(() => panel.buy().textContent === "Couldn’t get a price. Try again", "the offer is refused");
+    const before = panel.asked.length;
+    await panel.press();
+    await waitFor(() => panel.asked.length > before, "the press asks again");
+    assert.deepEqual(panel.sent, []);
+    assert.doesNotMatch(panel.text(), /You contribute/);
+  });
+}
 
 test("only a confirmed no-route answer says there is no route", async (t) => {
   const panel = await mount(t, (request) => Response.json(fixtureQuote(request, [WAL], { quote: "unavailable", trade: "ok", signedIn: true, fee: "sponsored" }, Date.now())));
   await panel.type("6");
   await waitFor(() => /No route from WAL to USDC/.test(panel.text()), "the quote service said there is no route");
-  assert.ok(isOff(panel.buy()));
+  await panel.press();
+  assert.deepEqual(panel.sent, []);
+  assert.ok(dom.document.activeElement === panel.field(), "the press leads to the amount");
 });
 
 test("a timeout or an error is retryable and never claims there is no route", async (t) => {
@@ -113,7 +137,9 @@ test("a route with too little balance keeps the quote and says so on the button"
   assert.equal(panel.buy().textContent, "Not enough WAL");
   assert.deepEqual(panel.marked(), ["true", "down"], "the amount and the balance turn red, as when paying with the sale's own coin");
   assert.match(panel.text(), /You contribute 49.75 USDC/, "the quote stays");
-  assert.ok(isOff(panel.buy()));
+  await panel.press();
+  assert.deepEqual(panel.sent, []);
+  assert.ok(dom.document.activeElement === panel.field(), "the press leads to the amount");
   assert.doesNotMatch(panel.text(), /No route/, "a quote exists, so the route is not the problem");
 });
 

@@ -133,6 +133,38 @@ test("a press sends the amount it began on, or nothing", async (t) => {
   assert.deepEqual(sent, ["20000000000"]);
 });
 
+test("a press never outlives a change of person, though the wallet is the same or the first person is back", async (t) => {
+  const container = dom.document.createElement("div"); dom.document.body.append(container);
+  const root = createRoot(container); const client = createTestQueryClient();
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  const sent: string[] = [];
+  const render = async (callsign: string) => {
+    await act(async () => root.render(withQueryClient(client,
+      <SocialViewerProvider signedIn callsign={callsign} sessionIdentity={callsign} getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} draft={{ coinType: TSUI.coinType, amount: "10", why: "" }} onBlast={async () => { sent.push(callsign); return { ok: true }; }} /></SocialViewerProvider>)));
+    await waitFor(() => !isOff(goOf(container)), "a ready button");
+  };
+  await render("kai");
+  await pressDuring(goOf(container), () => render("mia"));
+  assert.deepEqual(sent, [], "it began for someone else");
+  await pressDuring(goOf(container), async () => { await render("kai"); await render("mia"); });
+  assert.deepEqual(sent, [], "it began before the account went away and came back");
+  await act(async () => goOf(container).click());
+  assert.deepEqual(sent, ["mia"]);
+});
+
+test("a coin that cannot pay leads to the coin list", async (t) => {
+  const container = dom.document.createElement("div"); dom.document.body.append(container);
+  const root = createRoot(container); const client = createTestQueryClient();
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  await act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} initialPayCoin={`0x${"c".repeat(64)}::old::OLD`} /></SocialViewerProvider>)));
+  await waitFor(() => goOf(container).textContent === "Pay with another coin", "the coin cannot be swapped");
+  const list = () => [...dom.document.querySelectorAll("dialog, [role=dialog]")].find((each) => each.textContent?.includes("Select payment coin"));
+  assert.ok(list() === undefined);
+  await act(async () => goOf(container).click());
+  await waitFor(list, "the coin list");
+});
+
 test("every payment selector opens the shared modal and remains honest about unavailable holdings", async (t) => {
   const container = dom.document.createElement("div"); dom.document.body.append(container);
   const root = createRoot(container); const client = createTestQueryClient();

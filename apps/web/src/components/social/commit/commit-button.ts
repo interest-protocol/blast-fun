@@ -27,7 +27,7 @@ export type CommitButtonState = Readonly<{
   short: boolean;
 }>;
 
-export type CommitButtonPaths = Readonly<Record<"signIn" | "commit" | "deposit" | "refreshQuote" | "focusAmount" | "openMessage", () => void>>;
+export type CommitButtonPaths = Readonly<Record<"signIn" | "commit" | "deposit" | "refreshQuote" | "focusAmount" | "pickCoin" | "openMessage", () => void>>;
 
 /** The presale form's main button: why it cannot commit yet and where a press leads, or the commitment itself. */
 export function commitButton(state: CommitButtonState, paths: CommitButtonPaths): CommitButton {
@@ -80,7 +80,7 @@ function offBlock(blockers: readonly CommitBlocker[]): Pick<CommitButton, "block
 }
 
 /** The swap into the sale's coin. The line above says why there is none. */
-function routeBlock({ route, short, paySymbol }: CommitButtonState, { focusAmount, refreshQuote }: CommitButtonPaths): Pick<CommitButton, "block" | "waiting"> | null {
+function routeBlock({ route, short, paySymbol }: CommitButtonState, { focusAmount, pickCoin, refreshQuote }: CommitButtonPaths): Pick<CommitButton, "block" | "waiting"> | null {
   if (route === null) return null;
   // The balance does not wait for a route: a known shortfall is the first thing to fix.
   if (short) return { block: notEnough(paySymbol, focusAmount) };
@@ -95,7 +95,7 @@ function routeBlock({ route, short, paySymbol }: CommitButtonState, { focusAmoun
     case "no-route":
       return { block: { reason: "Try another coin or amount", tone: "wrong", goTo: focusAmount } };
     case "unsupported":
-      return { block: { reason: "Pay with another coin", tone: "wrong" } };
+      return { block: { reason: "Pay with another coin", tone: "wrong", goTo: pickCoin } };
     case "insufficient-balance":
       return { block: notEnough(paySymbol, focusAmount) };
     case "expired":

@@ -145,12 +145,17 @@ function commitStatusText(blockers: readonly CommitBlocker[], allocationUsed: bo
   return reasons.length > 0 ? commitOffLine(reasons) : null;
 }
 
-const offeredNow = (quote: ReturnType<typeof useCommitSwap>["quote"]) => Boolean(quote && isOffered(quote, Date.now()));
+/** The sealed swap a payment in another coin goes with. Null without one that still holds: the order would spend the sale's own coin instead. */
+function swapOrder({ quote, ready }: Pick<ReturnType<typeof useCommitSwap>, "quote" | "ready">, coin: WalletCoinView | null) {
+  if (!ready || !coin || !quote?.quote_id || quote.min_out === null || quote.amount_in === null || !isOffered(quote, Date.now())) return null;
+  return { swapQuoteId: quote.quote_id, quoteAtoms: quote.min_out, paymentSymbol: coin.symbol, paymentAtoms: quote.amount_in, paymentDecimals: coin.decimals };
+}
 
-function swapOrder(routed: boolean, quote: ReturnType<typeof useCommitSwap>["quote"], coin: WalletCoinView | null) {
-  return routed && quote?.quote_id && quote.min_out !== null && quote.amount_in !== null && coin
-    ? { swapQuoteId: quote.quote_id, quoteAtoms: quote.min_out, paymentSymbol: coin.symbol, paymentAtoms: quote.amount_in, paymentDecimals: coin.decimals }
-    : {};
+/** Counts each change of person or wallet, so a press that began before one never commits, not even once the first is back. */
+function useViewerChanges(viewer: string): number {
+  const [seen, setSeen] = useState({ viewer, changes: 0 });
+  if (seen.viewer !== viewer) setSeen({ viewer, changes: seen.changes + 1 });
+  return seen.changes;
 }
 
 function amountAccessibility(refusal: ReturnType<typeof commitRefusal>, short: boolean, offLine: string | null, primaryId: string, noteId: string) {
@@ -289,6 +294,10 @@ function useCommitPanelControls({ sale, viewer, blockers, nowMs, onBlast, onDepo
     sale, quoteCoin, walletCoins, signedIn: session.signedIn, active, busy, draft, initialPayCoin, initialPaymentCoin, onDraftChange,
   });
   const walletExpected = session.signedIn && !session.sessionPending;
+  const viewerChanges = useViewerChanges([walletExpected, session.sessionIdentity, session.callsign, walletAddress].join(" "));
+  const [picking, setPicking] = useState(false);
+  // The coin on screen is being paid with: its list closes, and stays closed afterwards.
+  if (busy && picking) setPicking(false);
   /** The last blast's refusal; `cancelled` when the trader said no in the wallet (a calm status, not an alert). */
   const [refused, setRefused] = useState<Readonly<{ message: string; cancelled: boolean }> | null>(null);
   const [pending, setPending] = useState<Readonly<{ message: string; digest?: string }> | null>(null);
@@ -315,7 +324,8 @@ function useCommitPanelControls({ sale, viewer, blockers, nowMs, onBlast, onDepo
   async function submit() {
     if (submitting.current) return;
     // Recheck the quote immediately before requesting a signature.
-    if (routed && !offeredNow(payment.quote)) { payment.refresh(); return; }
+    const order = routed ? swapOrder(payment, swapCoin) : { quoteAtoms: (parseAtoms(typed, quoteCoin.decimals) ?? BigInt(0)).toString() };
+    if (!order) { payment.refresh(); return; }
     submitting.current = true;
     setRefused(null);
     setPending(null);
@@ -323,8 +333,7 @@ function useCommitPanelControls({ sale, viewer, blockers, nowMs, onBlast, onDepo
     setPhase("preparing");
     return await (async () => {
       const result = await onBlast({ payWith, pay: routed ? Number(typed.replaceAll(",", "")) : amounts.pay, usd: amounts.usd, quote: amounts.quote, why: why.trim(),
-        ...(!routed ? { quoteAtoms: (parseAtoms(typed, quoteCoin.decimals) ?? BigInt(0)).toString() } : {}),
-        ...swapOrder(routed, payment.quote, swapCoin),
+        ...order,
       }, setPhase);
       if (!result.ok) setRefused({ message: result.message ?? diagnosticMessage("That didn’t go through. Nothing was sent.", { code: "request_refused" }), cancelled: result.cancelled === true });
       else if (result.pending) setPending({ message: result.pending, digest: result.digest });
@@ -341,7 +350,7 @@ function useCommitPanelControls({ sale, viewer, blockers, nowMs, onBlast, onDepo
   const pickPayment = (coin: WalletCoinView) => {
     if (selectPayment(coin)) setRefused(null);
   };
-  const paymentChoice = <PaymentCoinSelector accepted={quoteCoin} coins={walletCoins} busy={busy} selected={payCoin} onPick={pickPayment} purchase={purchase} />;
+  const paymentChoice = <PaymentCoinSelector accepted={quoteCoin} coins={walletCoins} busy={busy} selected={payCoin} onPick={pickPayment} open={picking} onOpenChange={setPicking} purchase={purchase} />;
 
   const conversion = paymentConversion(input, routed, quotedAtoms);
   const balanceLine = paymentBalance(input, routed, payCoin, walletExpected);
@@ -355,6 +364,7 @@ function useCommitPanelControls({ sale, viewer, blockers, nowMs, onBlast, onDepo
       deposit: () => onDeposit(quoteCoin.key),
       refreshQuote: payment.refresh,
       focusAmount: () => ownAmount.current?.focus(),
+      pickCoin: () => setPicking(true),
       openMessage: () => {
         const field = document.getElementById(whyId);
         const disclosure = field?.closest("details");
@@ -363,7 +373,7 @@ function useCommitPanelControls({ sale, viewer, blockers, nowMs, onBlast, onDepo
       },
     }),
     asPressed: true,
-    terms: [sale.presaleId, walletAddress, payCoin.coinType, typed, why].join(" "),
+    terms: [sale.presaleId, viewerChanges, payCoin.coinType, typed, why].join(" "),
   });
 
   const attachAmount = (element: HTMLInputElement | null) => {
