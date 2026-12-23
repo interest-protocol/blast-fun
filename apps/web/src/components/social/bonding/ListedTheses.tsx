@@ -87,20 +87,20 @@ export function ListedTheses({ coinType, symbol, rows, posted, read }: Coin & Po
   );
 }
 
-type Paged = Readonly<{ read: Pick<ThesesRead, "hasNextPage" | "isFetchingNextPage" | "isFetchNextPageError"> & Readonly<{ fetchNextPage: () => unknown }> }>;
+type Paged = Readonly<{ read: Pick<ThesesRead, "hasNextPage" | "isFetchingNextPage" | "isFetchNextPageError"> & Readonly<{ fetchNextPage: () => unknown }>; more?: string }>;
 
-function MoreTheses({ read }: Paged) {
+function MoreTheses({ read, more = "Show more" }: Paged) {
   if (!read.hasNextPage) return null;
   return (
     <KitButton className={styles.more} loading={read.isFetchingNextPage} loadingLabel="Loading more theses" onClick={() => { read.fetchNextPage(); }}>
-      {read.isFetchNextPageError ? "Retry" : "Show more"}
+      {read.isFetchNextPageError ? "Retry" : more}
     </KitButton>
   );
 }
 
 /** A list of theses, over the button for its next page when there is one. */
-export function ThesisPages({ read, children }: Paged & Readonly<{ children: ReactNode }>) {
-  return <div className={styles.group}>{children}<MoreTheses read={read} /></div>;
+export function ThesisPages({ read, more, children }: Paged & Readonly<{ children: ReactNode }>) {
+  return <div className={styles.group}>{children}<MoreTheses read={read} more={more} /></div>;
 }
 
 /** Who wrote a thesis: the picture and the name both open the profile. */

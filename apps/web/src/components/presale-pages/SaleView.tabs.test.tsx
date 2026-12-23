@@ -64,9 +64,9 @@ test("a presale's coin takes theses once it trades, over the ones its backers wr
 test("a thesis on a claim says the tokens, and a longer list has its next page", async (t) => {
   const claim = { ...WHYS[0]!, kind: "presale_claim", amounts: { ...WHYS[0]!.amounts!, usd: null, tokens: "250000000000" } };
   const { reads } = await thesesTab(t, { theses: null, whys: [claim], next: "more" });
-  assert.match(await reads(/Claimed/), /Trade: 250 MRDNClaimed.*Show more/s);
+  assert.match(await reads(/Claimed/), /Trade: 250 MRDNClaimed.*Show earlier theses/s);
   const hidden = await thesesTab(t, { theses: null, whys: [], next: "more" });
-  assert.doesNotMatch(await hidden.reads(/Show more/), /No theses yet/, "an empty page can have more behind it");
+  assert.doesNotMatch(await hidden.reads(/Show earlier theses/), /No theses yet/, "an empty page can have more behind it");
 });
 
 test("older theses that fail to load are said under the others, with a retry", async (t) => {

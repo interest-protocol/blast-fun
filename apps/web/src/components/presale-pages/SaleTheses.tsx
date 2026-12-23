@@ -22,7 +22,7 @@ export function SaleTheses({ presaleId, coinType, symbol, nowMs }: Readonly<{ pr
   const items = read.data?.pages.flatMap((page) => page.items) ?? [];
   function older(under?: Readonly<{ after: boolean }>) {
     // A page can come back empty with more behind it, so its button does not wait for a row.
-    if (items.length > 0 || read.hasNextPage) return <ThesisPages read={read}>{items.length > 0 ? <WrittenTheses items={items} nowMs={nowMs} /> : null}</ThesisPages>;
+    if (items.length > 0 || read.hasNextPage) return <ThesisPages read={read} more="Show earlier theses">{items.length > 0 ? <WrittenTheses items={items} nowMs={nowMs} /> : null}</ThesisPages>;
     if (under?.after) return read.isError ? <EarlierFailed onRetry={() => void read.refetch()} /> : null;
     if (read.isPending) return <PendingPanel label="Loading theses" />;
     if (read.isError) return <EmptyState role="alert" title="Theses unavailable" action={<KitButton onClick={() => void read.refetch()}>Retry</KitButton>} />;
