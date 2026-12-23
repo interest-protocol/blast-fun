@@ -195,6 +195,32 @@ test("JustOneSui shows its on-chain description and project links with the share
   assert.equal(about?.querySelector("a"), null);
 });
 
+test("a first-launchpad coin's Dev copies the full wallet from the phone's Coin details", async (t) => {
+  const { document, window } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  const matchMedia = window.matchMedia.bind(window);
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...matchMedia(query), matches: /max-width|width <=/.test(query) }));
+  t.mock.method(globalThis, "fetch", async () => Response.json({}, { status: 404 }));
+  const copies = recordClipboardWrites(t);
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); });
+  const coin = BLAST_V1_COINS[0];
+  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={<div>Coin chart</div>} trade={null} />)));
+  const details = [...container.querySelectorAll("button")].find((button) => button.textContent === "Coin details");
+  assert.ok(details);
+  await act(async () => details.click());
+  assert.equal(details.getAttribute("aria-expanded"), "true");
+  const dev = container.querySelector<HTMLButtonElement>('[data-coin-panel="open"] button[aria-label$="Copy dev wallet address"]');
+  assert.ok(dev);
+  await act(async () => dev.click());
+  assert.deepEqual(copies, [coin.dev]);
+});
+
 test("a refused V1 candle read shows its diagnostic and skips retries without AbortSignal.any", async (t) => {
   const { document, window } = installTestDom();
   const { act } = await import("react");

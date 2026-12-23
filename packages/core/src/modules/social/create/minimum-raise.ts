@@ -1,6 +1,6 @@
 import { compareExact, divideExact, exactDecimal, exactText, multiplyExact } from "@blast/core/lib/exact-amount.ts";
 import { fieldNumber } from "@blast/core/lib/format.ts";
-import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_QUOTE_TYPE, createQuoteOf, type CreateDraft, type CreateIssue } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_QUOTE_TYPE, createQuoteOf, presaleMaxTarget, type CreateDraft, type CreateIssue } from "@blast/core/modules/social/contracts/create.ts";
 
 export function presaleTargetDecimals(quoteType: string): number {
   return quoteType === CREATE_HASHI_BTC_QUOTE_TYPE ? 4 : 2;
@@ -22,6 +22,8 @@ export function minimumRaiseIssue(draft: Pick<CreateDraft, "target" | "quote_typ
   if (minimum === null) {
     return { section: "raise", path: "target", message: "Wait for a price or choose another raise coin." };
   }
+  // So cheap a coin that no allowed target is worth the minimum.
+  if (minimum > presaleMaxTarget(draft.quote_type)) return { section: "raise", path: "target", message: "Use another raise coin." };
   if (draft.target >= minimum) return null;
 
   const symbol = createQuoteOf(draft.quote_type)?.symbol;
