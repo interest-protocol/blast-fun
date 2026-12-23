@@ -27,6 +27,8 @@ const DASHES = "2 4";
 /** Above this many, a coin's marks between the two with words are small dots, so they never cover each other. */
 const ROOMY = 8;
 
+type FrameProps = Readonly<{ replay: PnlReplay; frame: ReplayFrame }>;
+
 function tick(ms: number, intraday: boolean) {
   return intraday ? new Date(ms).toISOString().slice(11, 16)
     : new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -36,7 +38,7 @@ function toneColor(tone: ReplayFrame["tone"]) {
   return tone === "down" ? pnlPaint.loss : tone === "up" ? pnlPaint.gain : pnlPaint.ink;
 }
 
-function Footer({ replay }: Readonly<{ replay: PnlReplay }>) {
+function Footer({ replay, frame }: FrameProps) {
   const clip = useId();
   const remote = replay.avatar?.startsWith("https://");
   const { image, onFailed } = useAvatarImage(remote ? replay.avatar : null, cardAvatarSources);
@@ -51,7 +53,7 @@ function Footer({ replay }: Readonly<{ replay: PnlReplay }>) {
       <image href={photo} onError={onFailed} x="22" y="396" width="48" height="48" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clip})`} />
     </> : <text x="46" y="428" fontSize="22" fontWeight="800" textAnchor="middle">{[...replay.callsign][0]?.toUpperCase()}</text>}
     <text x="80" y={board ? 416 : 425} fontSize={fitText(name, 162, 15)} letterSpacing="-.02em" fontWeight="700">{name}</text>
-    {board && <text x="80" y="435" fontSize={Math.min(13, 162 / width(board))} fontWeight="700" fill={pnlPaint.subtle}>{board}</text>}
+    {board && <text x="80" y="435" fontSize={Math.min(13, 162 / width(board))} fontWeight="700" fill={pnlPaint.subtle}>{frame.x === 1 && board}</text>}
     <g transform="translate(250 411) scale(.435) translate(-44 -44)" dangerouslySetInnerHTML={{ __html: LOCKUP }} />
   </g>;
 }
@@ -91,8 +93,6 @@ function Mark({ mark, x, y, small }: Readonly<{ mark: ReplayMark; x: number; y: 
     </>}
   </g>;
 }
-
-type FrameProps = Readonly<{ replay: PnlReplay; frame: ReplayFrame }>;
 
 /** Where the line and its marks sit, on one fixed scale from the first frame to the last. */
 function plot({ line, marks, kind, entry }: PnlReplay) {
@@ -230,12 +230,12 @@ function Figures({ replay, frame }: FrameProps) {
     <text x="19" y="136" fontSize={size} fontStyle="italic" fontWeight="900" letterSpacing="-.02em"
       fill={pendingSale ? pnlPaint.ink : toneColor(frame.tone)}>{headline}</text>
     {detail && <text x="22" y="170" fontSize={fitText(detail, 316, 17)} fontWeight="700" fill={pnlPaint.label}>{detail}</text>}
-    <g fontSize="13" fill={pnlPaint.subtle} fontWeight="700">
+    <g fill={pnlPaint.subtle} fontWeight="700">
       {left && <>
         <line x1="22" x2="37" y1="208.5" y2="208.5" stroke={pnlPaint.subtle} strokeWidth="1.5" strokeDasharray={DASHES} />
-        <text x="43" y="213">{left}</text>
+        <text x="43" y="213" fontSize={Math.min(13, 135 / width(left))}>{left}</text>
       </>}
-      <text x="338" y="213" textAnchor="end">{right}</text>
+      {right && <text x="338" y="213" fontSize={Math.min(13, 145 / width(right))} textAnchor="end">{right}</text>}
     </g>
     {replay.kind === "portfolio" && frame.x === 1 && <PortfolioFacts facts={replay.facts} />}
     {replay.sale && <SaleFacts replay={replay} frame={frame} />}
@@ -256,7 +256,7 @@ export function PnlReplayArt({ replay, progress, fontData }: Readonly<{ replay: 
     <Header replay={replay} frame={frame} />
     <Figures replay={replay} frame={frame} />
     {charted ? <Chart replay={replay} frame={frame} /> : <ReceiptBars replay={replay} frame={frame} />}
-    <Footer replay={replay} />
+    <Footer replay={replay} frame={frame} />
   </svg>;
 }
 

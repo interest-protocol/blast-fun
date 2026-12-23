@@ -25,7 +25,7 @@ function trade(callsign: string, symbol: string, status: string, caps: number[],
   const last = line.at(-1)!;
   return {
     kind: "trade", callsign, status, endMs: END, coin: { symbol },
-    line, marks: tradeMarks(placed, line), ...(averageEntry !== null && { entry: averageEntry }),
+    line, marks: tradeMarks(placed, series), ...(averageEntry !== null && { entry: averageEntry }),
     total: last.pnl.toFixed(2), returnText: last.pct === null ? null : signedPct(last.pct),
     facts: [["Invested", "$" + invested.toFixed(0)]],
   };

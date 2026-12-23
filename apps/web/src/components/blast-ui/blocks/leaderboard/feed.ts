@@ -168,6 +168,7 @@ export async function saleStory(t: SmartMoneyFill, signal: AbortSignal): Promise
   if (res.status === 400 || res.status === 404) return null;
   if (!res.ok) throw Error("Read failed");
   const story = (await res.json()) as Partial<SmartMoneySale>;
-  if (story.sale !== t.position || !Array.isArray(story.points) || !Array.isArray(story.trades) || !supply) return null;
-  return { sale: story.sale, points: story.points, trades: story.trades, supply };
+  const dated = (list: readonly { atMs: number }[] | undefined) => Array.isArray(list) && list.every((item) => Number.isFinite(item?.atMs));
+  if (story.sale !== t.position || !dated(story.points) || !dated(story.trades) || !supply) return null;
+  return { sale: story.sale, points: story.points!, trades: story.trades!, supply };
 }

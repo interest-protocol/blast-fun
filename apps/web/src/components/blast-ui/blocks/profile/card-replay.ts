@@ -76,7 +76,7 @@ function tradeReplay(card: PnlCard, read: ReplayRead | null): PnlReplay | null {
     status: closed ? "Closed" : "Open",
     coin: { symbol: asset.symbol.replace(/^\$/, ""), icon: asset.icon_url },
     line: settle(line, card.figures.total_usd!, false),
-    marks: tradeMarks(read.trades.map(t => ({ at: t.at_ms, side: t.side })), line, read.trades.length < TRADES_READ),
+    marks: tradeMarks(read.trades.map(t => ({ at: t.at_ms, side: t.side })), caps, read.trades.length < TRADES_READ),
     ...(priced.filter(t => t.side === "buy").length > 1 && averageEntry !== null && { entry: averageEntry }),
     total: card.figures.total_usd!, returnText: card.returnText ?? null,
     facts: [["Invested", basis ? pnlFigure(basis).text.replace(/^\+/, "") : shortDollars(invested)]],

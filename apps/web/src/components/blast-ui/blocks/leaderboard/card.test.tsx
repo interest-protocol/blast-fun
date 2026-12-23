@@ -100,7 +100,7 @@ test("an account's card names its callsign, rank and board figure, with no SuiNS
   const art = host.querySelector("svg[role=img]")!;
   assert.match(
     art.getAttribute("aria-label")!,
-    /^@mira, PnL, all time \+\$[\d.]+M, \$SUI realized PnL \+\$684\.52$/,
+    /^@mira, PnL, all time \+\$[\d.]+M, \$SUI realized PnL \+\$684\.52, \+342\.26%, \$200\.00 became \$884\.52$/,
   );
   assert.match(art.textContent!, /RANK #01/);
   assert.doesNotMatch(art.textContent!, /0x/);
@@ -113,7 +113,7 @@ test("an account's card names its callsign, rank and board figure, with no SuiNS
   await render(<TradeCard p={{ ...mira, pnlUsd: null }} t={accountSale} />);
   assert.equal(
     host.querySelector("svg[role=img]")!.getAttribute("aria-label"),
-    "@mira, $SUI realized PnL +$684.52",
+    "@mira, $SUI realized PnL +$684.52, +342.26%, $200.00 became $884.52",
   );
 });
 
@@ -194,7 +194,7 @@ test("a sale's line runs from the first buy to the sale, with both named at the 
   assert.deepEqual(marksOf(frame(1)), ["Bought $59K", "Sold $128K"]);
   assert.equal(shortDollars(fillCap(t.costUsd, t.amount, story.supply)!), "$59K");
   assert.equal(shortDollars(fillCap(t.usd, t.amount, story.supply)!), "$128K");
-  assert.doesNotMatch(frame(0.5), /116\.95|233\.90|433\.90/);
+  assert.doesNotMatch(frame(0.5), /116\.95|233\.90|433\.90|PnL, all time/);
   assert.match(frame(1), /\+116\.95%.*\$200\.00 became \$433\.90/);
   assert.doesNotMatch(frame(1), /1h price|Avg entry/);
   assert.match(frame(1), /aria-label="[^"]*Bought \$59K market cap\. Sold \$128K market cap"/);
@@ -214,6 +214,17 @@ test("every buy and earlier sale is marked, and only several buys draw the avera
   assert.equal(ladder.marks.length, 24);
   assert.deepEqual([ladder.marks[0]!.word, ladder.marks.at(-1)!.word], ["Bought", "Sold"]);
   assert.equal(draw(crowd).match(/>[BS]<\/text>/g)!.length, 2, "a crowd between the two named marks is dots");
+});
+
+test("a round longer than the read never calls its first buy the average", () => {
+  const { t, story } = saleExamples.part;
+  const [buy, earlier, sold] = story.trades;
+  const step = (sold!.atMs - buy!.atMs) / 99;
+  const sales = Array.from({ length: 98 }, (_, i) => ({ ...earlier!, atMs: buy!.atMs + Math.round(step * (i + 1)) }));
+  const costUsd = String(Number(t.costUsd) * 2);
+  const replay = saleReplay({ p: mira, t: { ...t, costUsd } }, "@mira", { ...story, trades: [buy!, ...sales, sold!] });
+  assert.deepEqual(marksOf(frames(replay)(1)), ["Bought $44K", "Sold $162K"]);
+  assert.equal(shortDollars(replay.entry!), "$88K");
 });
 
 test("an earlier sale without a price sits on the line, with no figure made up for it", () => {
@@ -276,7 +287,7 @@ test("an opened card reads its sale once, and an API without the read leaves the
   assert.deepEqual(asked, ["/api/social/home/smart-money?sale=1%3A2%3A3%3A13"]);
 
   const signal = new AbortController().signal;
-  for (const old of [{ wallets: [], trades: [] }, { ...answer, sale: "9:9:9:9" }]) {
+  for (const old of [{ wallets: [], trades: [] }, { ...answer, sale: "9:9:9:9" }, { ...answer, points: [null] }]) {
     body = old;
     assert.equal(await saleStory(fill, signal), null, "an answer to another question is not this sale's trades");
   }

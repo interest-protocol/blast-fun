@@ -122,15 +122,19 @@ export function lastingMarks(marks: readonly ReplayMark[], max = 24): ReplayMark
   return marks.filter((mark, i) => spread.has(i) || mark.word);
 }
 
-/** The words for one coin's trades: where the first buy was, unless older trades are missing, and the last sale. */
-export function tradeMarks(trades: readonly Pick<ReplayTrade, "at" | "side">[], line: readonly ReplayPoint[], complete = true): ReplayMark[] {
+/**
+ * The words for one coin's trades: where the first buy was, unless older trades are missing, and the last sale. A trade
+ * the coin had no price at keeps its mark, and says no figure.
+ */
+export function tradeMarks(trades: readonly Pick<ReplayTrade, "at" | "side">[], caps: readonly Pick<ReplayPoint, "at" | "value">[], complete = true): ReplayMark[] {
+  const known = new Map(caps.map(cap => [cap.at, cap.value]));
   const bought = complete ? trades.findIndex(trade => trade.side === "buy") : -1;
   const sold = trades.findLastIndex(trade => trade.side === "sell");
-  return lastingMarks(trades.map(({ at, side }, index) => ({
-    at, side, value: valueAt(line, at),
-    ...(index === bought && { word: "Bought" }),
-    ...(index === sold && { word: "Sold" }),
-  })));
+  return lastingMarks(trades.map(({ at, side }, index) => {
+    const value = known.get(at);
+    if (value === undefined || (index !== bought && index !== sold)) return { at, side, value };
+    return { at, side, value, word: index === bought ? "Bought" : "Sold" };
+  }));
 }
 
 export type ReplayTrade = Readonly<{ at: number; side: "buy" | "sell"; usd: number }>;

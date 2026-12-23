@@ -64,8 +64,6 @@ function Receipt({ p, t, label, resolving, shareUrl }: Props & { label: string; 
     queryKey: queryKeys.profiles.saleStory(t.position),
     queryFn: ({ signal }) => readStory?.(t, signal) ?? null,
     enabled: !!readStory,
-    // A sale's story never changes. One that was not there yet is asked for when the card opens again.
-    staleTime: query => query.state.data ? Infinity : 0,
     retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
   }, useAppQueryClient());
   const [format, setFormat] = useState<"video" | "png">("video");
