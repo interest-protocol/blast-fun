@@ -235,8 +235,8 @@ const CLAIM_INSERT = `${INSERT}
 
 /**
  * A followed sale's coin started trading, to its followers: a curve coin's
- * graduation (`coin-actions.ts`), under the same switch. Its backers hear that
- * their claim is open instead.
+ * graduation (`coin-actions.ts`), under the same switch. Whoever was just told
+ * that their claim is open knows.
  */
 const TRADING_INSERT = `${INSERT}
   SELECT f.account_id, 'graduated', 'graduated:' || p.presale_id, p.presale_id, NULL, NULL, l.timestamp_ms, jsonb_build_object('venue', p.venue)
@@ -245,7 +245,7 @@ const TRADING_INSERT = `${INSERT}
   CROSS JOIN LATERAL ${followers("p.presale_id")} AS f
   LEFT JOIN social_notification_preferences pref ON pref.account_id = f.account_id
   WHERE l.state = 'migrated' AND l.checkpoint > $1::bigint AND l.checkpoint <= $2::bigint AND COALESCE(pref.funded, true)
-    AND f.account_id NOT IN (SELECT b.account_id FROM ${backers("p.presale_id")} b)
+    AND NOT EXISTS (SELECT 1 FROM social_notifications told WHERE told.account_id = f.account_id AND told.source_key = 'claim:' || p.presale_id)
   ${DEDUPE}`;
 
 /**

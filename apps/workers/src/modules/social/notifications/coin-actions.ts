@@ -109,19 +109,23 @@ type ActivityRow = Readonly<{ c: string; t: number; e: number; p: number; ts: st
  */
 const LAUNCH_ID = `curve.pool_id ~ '^0x[0-9a-f]{64}$'`;
 
+/** Sales in any state but cancelled, which sold nothing: the presale pipeline may be behind the coin's first trades. */
+const SALES = `(SELECT * FROM ${SHOWN_PRESALES} known WHERE known.lifecycle <> 'cancelled')`;
+
 /**
  * Every Blast coin that trades, by what it began as. `coin_key` is that and
  * the coin's page: a launch (its curve's pool id, `BLAST_LAUNCH_COINS.launch_id`)
- * or a presale, once its sale moved to a pool. A graduated coin keeps its curve
+ * or a presale, which wins as it does on Home. A graduated coin keeps its curve
  * pool row, so its venue trades find it too (`data.dex` says so).
  */
 const BLAST_COINS = `(
     SELECT curve.coin_type, curve.pool_id AS coin_key, curve.pool_id AS launch_id, NULL::text AS presale_id,
       NULL::text AS sale_creator, NULL::int AS sale_decimals
     FROM chain_read_v1.pools curve WHERE curve.venue = 'blast_curve' AND ${LAUNCH_ID}
+      AND NOT EXISTS (SELECT 1 FROM ${SALES} sale WHERE sale.sale_token = curve.coin_type)
     UNION ALL
     SELECT sale.sale_token, sale.presale_id, NULL, sale.presale_id, sale.creator, sale.sale_decimals::int
-    FROM ${SHOWN_PRESALES} sale WHERE sale.lifecycle = 'migrated')`;
+    FROM ${SALES} sale)`;
 
 const COIN_TRADE = `chain_read_v1.activity a
   JOIN ${BLAST_COINS} coin ON coin.coin_type = a.coin_type`;

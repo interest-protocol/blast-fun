@@ -283,7 +283,7 @@ test("UI-13: notifications are generated once per recipient and event, within th
     assert.ok(keysOf(await stored(admin)).includes(`kai|follow:${activityId(beyond)}`));
 
     // Lifecycle: Cobalt funded then migrated. Bob already claimed, so only Kai hears claims are open. All
-    // three follow it: Mira has nothing in the sale, so she hears that it trades.
+    // three follow it: the two not told of a claim hear that it trades.
     for (const account of [ACCOUNTS.kai, ACCOUNTS.bob, ACCOUNTS.mira]) {
       await admin.query("INSERT INTO social_watchlist (account_id, presale_id) VALUES ($1, $2)", [account.id, P3]);
     }
@@ -303,7 +303,7 @@ test("UI-13: notifications are generated once per recipient and event, within th
     keys = keysOf(await stored(admin));
     assert.ok(keys.includes(`kai|claim:${P3}`));
     assert.ok(!keys.includes(`bob|claim:${P3}`));
-    assert.deepEqual((await stored(admin)).filter((row) => row.kind === "graduated").map((row) => row.account_id), [ACCOUNTS.mira.id]);
+    assert.deepEqual((await stored(admin)).filter((row) => row.kind === "graduated").map((row) => row.account_id).sort(), [ACCOUNTS.mira.id, ACCOUNTS.bob.id].sort());
     await restarted.release();
   }));
 
