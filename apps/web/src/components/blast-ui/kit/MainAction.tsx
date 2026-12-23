@@ -7,6 +7,7 @@ import { useStateReveal } from "./form-motion.tsx";
 import { guardDoubleTap, isSecondTap } from "./double-tap.ts";
 import { AlertIcon } from "./icons-overlay.tsx";
 import { KitButton } from "./KitButton.tsx";
+import { Spinner } from "./Spinner.tsx";
 import styles from "./MainAction.module.css";
 
 /** Why the main button cannot act yet, in the words it shows. */
@@ -40,7 +41,7 @@ export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref"
 }>;
 
 /** The kit look of each state; a reason sits on the quiet fill. */
-const VARIANTS = { blocked: "default", wrong: "default", fix: "ink", done: "primary" } as const;
+const VARIANTS = { blocked: "default", wrong: "default", waiting: "default", fix: "ink", done: "primary" } as const;
 
 /** A finger's click may come this long after it lifts. */
 const TAP_DELAY_MS = 500;
@@ -174,7 +175,7 @@ export function MainAction({ verb, block, waiting, working, done, onPress, asPre
       aria-busy={busy}
       aria-disabled={act === null}
       block
-      className={clsx(styles.main, (look === "blocked" || look === "wrong") && styles.blocked, className)}
+      className={clsx(styles.main, (look === "blocked" || look === "wrong" || look === "waiting") && styles.blocked, look === "waiting" && styles.waiting, className)}
       size="xl"
       status={look === "done" ? "done" : "idle"}
       variant={look ? VARIANTS[look] : "primary"}
@@ -182,6 +183,7 @@ export function MainAction({ verb, block, waiting, working, done, onPress, asPre
     >
       <span className={clsx("num", styles.words)} ref={shown}>
         {look === "wrong" ? <AlertIcon className={styles.warning} /> : null}
+        {busy ? <span className={styles.ring}><Spinner weight="thin" /></span> : null}
         {words}
       </span>
     </KitButton>
@@ -201,7 +203,7 @@ type State = Readonly<{
 
 /** What the button is saying, so its words fade in when that changes. A price being read again, or a figure a live quote moves, is no change. */
 const stepOf = (words: ReactNode, look: State["look"], working: boolean) =>
-  look || working ? `${look ?? "working"} ${typeof words === "string" ? words.replace(/[\d.,]+/g, "") : ""}` : "ready";
+  (look && look !== "waiting") || working ? `${look ?? "working"} ${typeof words === "string" ? words.replace(/[\d.,]+/g, "") : ""}` : "ready";
 
 /** One state at a time: of those given, the first of done, working, block and waiting shows. */
 function stateOf({ verb, block, waiting, working, done, onPress }: Omit<MainActionProps, "className" | "asPressed" | "terms">): State {
@@ -212,6 +214,6 @@ function stateOf({ verb, block, waiting, working, done, onPress }: Omit<MainActi
     if (fix) return { words: reason, spoken: reason, look: "fix", act: { kind: "fix", run: fix } };
     return { words: reason, spoken: reason, look: tone === "wrong" ? "wrong" : "blocked", ...(goTo && { act: { kind: "go", run: goTo } }) };
   }
-  if (waiting) return { words: verb, spoken: typeof waiting === "string" ? waiting : undefined, busy: true };
+  if (waiting) return { words: verb, spoken: typeof waiting === "string" ? waiting : undefined, look: "waiting", busy: true };
   return { words: verb, act: { kind: "trade", run: onPress } };
 }

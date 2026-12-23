@@ -10,7 +10,26 @@ button:global(.k-btn).blocked:global(:is([data-blast-ui] *)) {
   box-shadow: var(--control-field-edge);
 }
 
-.words { min-width: 0; text-wrap: balance; }
+/* It lights up when the price is there. The turn to quiet waits as long as the ring, so a quick read again shows nothing. */
+button:global(.k-btn).waiting:global(:is([data-blast-ui] *)) { transition-delay: var(--t4), var(--t4), var(--t4), 0s; }
+
+.words { position: relative; min-width: 0; text-wrap: balance; }
+
+/* Beside the words and outside their width, so neither they nor the button move. */
+.ring {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: calc(100% + .5rem);
+  translate: 0 -50%;
+  animation: ring-wait var(--t4) step-end;
+}
+
+@keyframes ring-wait { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ring { animation: ring-wait var(--t4) step-end !important; }
+  .ring > :global(.k-spin) { animation: none !important; }
+}
 
 /* Beside the first word, also when the reason takes two lines. */
 .warning {
