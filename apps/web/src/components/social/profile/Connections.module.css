@@ -30,6 +30,7 @@
 .avatarSkeleton { width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--chip); }
 .buttonSkeleton { display: flex; justify-content: center; align-items: center; border-radius: var(--rd-m); background: var(--chip); }
 .relationship { min-height: 0.875rem; line-height: 0.875rem; }
+.relationship:empty { display: none; }
 
 @starting-style { .list { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .list { transition: none; } }

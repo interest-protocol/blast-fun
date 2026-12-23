@@ -660,7 +660,6 @@ function ScheduleFields({ form }: Readonly<{ form: CreationForm }>) {
       <div className={createStyles.sectionHeading}>
         <span className={createStyles.number}>3</span>
         <h2 id="vesting-schedule-title">Release schedule</h2>
-        <span>All times UTC</span>
       </div>
       <div ref={kinds}>
         <Seg
