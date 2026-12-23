@@ -95,14 +95,15 @@ const BEFORE = "($2::bigint IS NULL OR (n.occurred_at_ms, n.notification_id) < (
  * The page: the last `SIGNALS_WINDOW_DAYS`, or that many days from the newest
  * row left when it is older, so no page opens empty. It starts and ends at rows
  * the account may see, so neither the page nor its cursor tells of a hidden one.
+ * Like the bell, it calls nothing older than `SIGNALS_WINDOW_DAYS` new.
  */
 const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
-    SELECT ${COLUMNS}, (n.read_at IS NULL
+    SELECT ${COLUMNS}, (n.read_at IS NULL AND n.occurred_at_ms > $5::bigint - ${WINDOW_MS}
       AND n.notification_id > CASE WHEN n.launch_id IS NULL THEN ${READ_THROUGH} ELSE ${CURVE_THROUGH} END) AS fresh
     FROM social_notifications n
-    CROSS JOIN (SELECT n.occurred_at_ms FROM ${LISTED_ROWS} AND ${COINS} AND ${BEFORE}
+    CROSS JOIN (SELECT n.occurred_at_ms, n.notification_id FROM ${LISTED_ROWS} AND ${COINS} AND ${BEFORE}
       ORDER BY n.occurred_at_ms DESC, n.notification_id DESC LIMIT 1) top
-    WHERE n.account_id = $1 AND ${BEFORE} AND ${COINS} AND n.occurred_at_ms <= top.occurred_at_ms
+    WHERE n.account_id = $1 AND ${BEFORE} AND ${COINS} AND (n.occurred_at_ms, n.notification_id) <= (top.occurred_at_ms, top.notification_id)
       AND n.occurred_at_ms > CASE WHEN top.occurred_at_ms > $5::bigint - ${WINDOW_MS} THEN $5::bigint ELSE top.occurred_at_ms END - ${WINDOW_MS}
     ORDER BY n.occurred_at_ms DESC, n.notification_id DESC
     LIMIT ${SCAN}`)},
@@ -268,7 +269,7 @@ export async function readSignals(
       return [{
         note,
         new: row.new,
-        phase: presalePhase(sale.lifecycle, Number(sale.start_ms ?? 0), Number(sale.end_ms ?? 0), nowMs),
+        phase: presalePhase(sale.lifecycle, Number(sale.start_ms ?? 0), Number(sale.end_ms ?? Number.MAX_SAFE_INTEGER), nowMs),
         start_ms: numberOf(sale.start_ms),
         end_ms: numberOf(sale.end_ms),
         filled_bps: numberOf(sale.filled_bps),

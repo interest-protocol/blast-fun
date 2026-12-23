@@ -13,9 +13,8 @@ import { socialCountSchema } from "./primitives.ts";
  * look, instead of one line per event. `auth: "account"`, the caller's own
  * data only, `Cache-Control: private, no-store`.
  *
- * `GET /api/social/me/signals?cursor=`: one window of up to `SIGNALS_WINDOW_DAYS`
- * days that starts at the newest event before the cursor, so an older page is
- * never empty.
+ * `GET /api/social/me/signals?cursor=`: the last `SIGNALS_WINDOW_DAYS` days, or
+ * that many from the newest event before the cursor when it is older.
  *
  * - `trades`: one row per coin and side, however many trades it took. Each row
  *   carries every person's own share, so picking a person needs no second read.
@@ -96,6 +95,7 @@ export const socialSignalsSchema = z
   .strictObject({
     /** The oldest event on the page; null when the caller has none. */
     from_ms: nullable(socialCountSchema),
+    /** Set on a page whose rows all total under `SIGNAL_MIN_USD` too: then the page is empty, and the reader reads on. */
     next_cursor: nullable(z.string().min(1).max(256)),
     /** Pass it as `through` to the mark-all-read route: it covers what this page read. */
     read_through: nullable(z.string().regex(NOTIFICATION_ID_PATTERN)),

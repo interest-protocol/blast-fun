@@ -214,7 +214,7 @@ test("an older page starts at the next event, however long ago, the last one say
     await trade({ who: BOB, usd: "9", ago: HOUR });
     await sql("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [BOB.id]);
     const now = await read();
-    assert.deepEqual([now.trades.map((row) => row.usd), now.from_ms, now.read_through], [["5"], NOW - 20 * DAY, seen]);
+    assert.deepEqual([now.trades.map((row) => [row.usd, row.new]), now.from_ms, now.read_through], [[["5", false]], NOW - 20 * DAY, seen]);
     // The bell is for this week: what is older waits on the page.
     assert.equal((await bell()).unread_count, 0);
     // A cursor names only a row the page showed.
