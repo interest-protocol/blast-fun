@@ -1,5 +1,6 @@
 "use client";
 
+import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { coinCopy } from "./blocks/profile/coin-copy.ts";
 import { CoinMark } from "./CoinMark.tsx";
 import { DataRow, type DataRowProps } from "./DataList.tsx";
@@ -11,6 +12,7 @@ export type RowCoin = Readonly<{
   icon?: string | null;
   /** Its whole name, on hover. */
   name?: string | null;
+  /** From the read. Blast's own first launches are known here, so every list marks them. */
   verified?: boolean;
   /** What picks the mark's colour when it has no picture: the coin type unless the coin has another key. */
   key?: string;
@@ -25,6 +27,6 @@ export function CoinRow({ coin, ...row }: Readonly<{ coin: RowCoin }> & Omit<Dat
     mark={<CoinMark showInitial size={40} coin={{ key: key ?? type ?? symbol, coinType: type ?? undefined, symbol, iconUrl: icon }} />}
     name={symbol}
     title={row.title ?? name ?? undefined}
-    verified={verified}
+    verified={verified || blastV1Coin(type ?? "")?.verifiedTeam === true}
   />;
 }

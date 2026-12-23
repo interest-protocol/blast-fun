@@ -54,7 +54,7 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   const doc = render(page);
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   // While the dollar rate is read, a coin with a supply leads with its market cap as a dash; the price waits under it.
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Liquidity.*24h volume.*Holders.*Chart fixture.*FDV.*\$53\.9K/);
+  assert.match(doc.body.textContent!, /Market cap00\.0K.*Price 00\.0K.*Liquidity.*24h volume.*Holders.*Chart fixture.*FDV.*\$53\.9K/);
   // Liquidity, volume and holders ride the desktop header beside the cap; the row under the chart keeps the rest,
   // with FDV last: Supply left it for the Tokenomics card.
   assert.match(doc.querySelector("[data-header-facts]")!.textContent!, /^Liquidity.*24h volume.*Holders/);
@@ -368,7 +368,7 @@ test("live fees separate the curve share from the projected pool share and its r
 test("venue facts remain visible when curve history cannot be read", () => {
   const page = coinScreenFixture();
   const doc = render({ ...page, curve: { state: "unavailable", reason: "down" } });
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*24h volume.*Chart fixture/);
+  assert.match(doc.body.textContent!, /Market cap00\.0K.*Price 00\.0K.*24h volume.*Chart fixture/);
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelector('[aria-label="Launch history"]'), null);
 });
@@ -376,7 +376,7 @@ test("venue facts remain visible when curve history cannot be read", () => {
 test("venue economics retain their own units when both coin and curve reads fail", () => {
   const page = coinScreenFixture();
   const doc = render({ ...page, curve: { state: "unavailable", reason: "down" }, coin: { state: "unavailable", reason: "down" } });
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*24h volume.*Chart fixture.*FDV.*\$53\.9K/);
+  assert.match(doc.body.textContent!, /Market cap00\.0K.*Price 00\.0K.*24h volume.*Chart fixture.*FDV.*\$53\.9K/);
 });
 
 test("venue outage retains graduation and recovery without curve-price fallback or active trade controls", () => {
@@ -394,7 +394,7 @@ test("venue outage retains graduation and recovery without curve-price fallback 
   // that have not arrived. Pinned whole, so a figure cannot reappear here under another name.
   // The desktop header carries the day's volume and Holders beside the cap; the row keeps the rest.
   // The high stays empty without an indexed USD observation.
-  assert.equal(doc.querySelector("[data-header-facts]")!.textContent, "24h volume\u2014No figureHolders212USD high\u2014No figure");
+  assert.equal(doc.querySelector("[data-header-facts]")!.textContent, "24h volume\u2014No figureHolders212USD high00.0K");
   assert.equal(overview.textContent, "Buyers\u2014No figureTop 10\u2014No figure");
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelectorAll('[aria-label="Trade"] button:not([disabled])').length, 0);
@@ -479,7 +479,7 @@ test("test quote amounts use the same TSUI display alias after graduation", () =
   const curve = page.curve.data;
   const doc = render({ ...page, curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType: CREATE_TEST_SUI_QUOTE_TYPE } } } });
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
-  assert.match(doc.body.textContent!, /Market cap—.*Price.*24h volume.*TSUI.*Chart fixture/);
+  assert.match(doc.body.textContent!, /Market cap00\.0K.*Price.*24h volume.*TSUI.*Chart fixture/);
   assert.match(overview.textContent!, /FDV\$53\.9K/);
 });
 

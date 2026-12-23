@@ -352,7 +352,7 @@ test("the creator, and only the creator, edits the coin's links from the card", 
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(site, "x69.fun");
     site.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await act(async () => site.form!.requestSubmit());
+  await act(async () => site.form!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
   await act(async () => settleQueries(client));
   await waitFor(() => saved.length === 1, "the save");
   assert.deepEqual(saved[0], { launch_id: launchId, site: "x69.fun", x_handle: "x69", telegram: "", docs_url: "", audit_url: "" });

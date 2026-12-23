@@ -25,6 +25,7 @@ import { presaleIdsOf } from "../app-home-following";
 import { statKey } from "../app-home-live";
 import type { Positions } from "../LaunchFilters";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
+import { OrdersLine } from "#web/components/launchpad/trade/orders/OrdersLine.tsx";
 import type { StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
 import { usePortfolioSales } from "./use-portfolio-sales.tsx";
 import type { SellJob } from "./SellRunner";
@@ -149,9 +150,10 @@ async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: Por
 
 const PortfolioOrders = lazy(() => import("#web/components/launchpad/trade/orders/OrderBook.tsx"));
 
-function portfolioOrders(owner: boolean, address: string | null | undefined, hidden: boolean) {
+/** The way to the wallet's orders, there before their code is. */
+export function portfolioOrders(owner: boolean, address: string | null | undefined, hidden: boolean) {
   if (!owner || !address || hidden) return null;
-  return <Suspense fallback={null}><PortfolioOrders key={address} address={address} drawer /></Suspense>;
+  return <Suspense fallback={<OrdersLine inert />}><PortfolioOrders key={address} address={address} drawer /></Suspense>;
 }
 
 /**

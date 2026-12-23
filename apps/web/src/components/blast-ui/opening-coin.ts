@@ -10,6 +10,8 @@ export type OpeningCoin = Readonly<{
   name: string;
   /** The full coin type. */
   address?: string;
+  /** Where the coin is in its life; a link that does not know leaves it out. */
+  kind?: "bonding" | "graduating" | "graduated";
   logo: string | null;
   verified?: boolean;
   verifiedCommunity?: boolean;
@@ -26,3 +28,9 @@ export type OpeningCoin = Readonly<{
     liquidity?: Readonly<{ text: string }>;
   }>;
 }>;
+
+/** Whether a link opens a coin's market. A coin sold in a presale keeps the sale's address when it graduates. */
+export function opensMarket(href: string, coin: OpeningCoin | undefined): boolean {
+  if (!coin) return false;
+  return href.startsWith("/coin/") || (coin.kind === "graduated" && href.startsWith("/presale/"));
+}

@@ -2,10 +2,12 @@
 
 import { Tabs } from "@base-ui/react/tabs";
 import clsx from "clsx";
-import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 
 import { EASE_OUT, T2 } from "../motion-tokens.ts";
 import { prefersReducedMotion } from "../../ui-libraries/browser-prefs.ts";
+import { RouteLink } from "../NavigationLink.tsx";
+import type { SegLink } from "./Seg.tsx";
 import styles from "./UnderlineTabs.module.css";
 
 type Frame = Readonly<{ tab: string; left: number; width: number; colors?: string[] }>;
@@ -46,13 +48,11 @@ type Props<T extends string> = Readonly<{
 // The selected word sizes the line, including on the server and while fonts load.
 // Only a change of selection needs geometry. Ref cleanup sees the outgoing line
 // mid-flight, before React removes it, even when the phone replaces its screen.
-/** Text tabs with a sliding underline, keyboard navigation and optional unread dots. */
-export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, onTab, className, motion, instant, panelGroup, shortNames, hints, locked = false }: Props<T>) {
+function useUnderline(tab: string, motion?: TabMotion, instant?: boolean) {
   const local = useTabMotion();
-  const underline = useCallback((line: HTMLSpanElement | null) => {
+  return useCallback((line: HTMLSpanElement | null) => {
     if (!line || instant) return;
-    const list = line.closest('[role="tablist"]')!;
-    const buttons = motion ? Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]')) : [];
+    const buttons = motion ? Array.from(line.closest('[role="tablist"]')!.querySelectorAll<HTMLElement>('[role="tab"]')) : [];
     const previous = motion ?? local;
     const from = previous.current;
     if (from && from.tab !== tab && from.width && !prefersReducedMotion()) {
@@ -78,6 +78,11 @@ export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys,
       previous.current = { tab, left, width, colors };
     };
   }, [instant, local, motion, tab]);
+}
+
+/** Text tabs with a sliding underline, keyboard navigation and optional unread dots. */
+export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, onTab, className, motion, instant, panelGroup, shortNames, hints, locked = false }: Props<T>) {
+  const underline = useUnderline(tab, motion, instant);
 
   return (
     <Tabs.Root className={styles.root} onValueChange={(next) => onTab(next as T)} value={tab}>
@@ -101,4 +106,22 @@ export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys,
       </Tabs.List>
     </Tabs.Root>
   );
+}
+
+/** The same tabs when each one is a place: a `nav` of links that open in a new tab too, each with how many it holds. */
+export function UnderlineLinks({ label, links, className }: Readonly<{
+  label: string;
+  links: readonly (SegLink & Readonly<{ count?: ReactNode }>)[];
+  className?: string;
+}>) {
+  const underline = useUnderline(links.find(link => link.current)?.href ?? "");
+  return <nav aria-label={label} className={clsx(styles.list, className)}>
+    {links.map(({ current, label: name, count, ...link }) => <RouteLink {...link} aria-current={current ? "page" : undefined} className={styles.tab} key={link.href}>
+      <span className={styles.label}>
+        {name}
+        {count === undefined ? null : <span className={styles.count}>{count}</span>}
+        {current ? <span aria-hidden="true" className={styles.line} ref={underline} /> : null}
+      </span>
+    </RouteLink>)}
+  </nav>;
 }

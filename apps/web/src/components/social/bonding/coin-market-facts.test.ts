@@ -12,6 +12,6 @@ test("the facts row's Top 10 states the service-wallet rule only when the read s
   assert.deepEqual(plain, { label: "Top 10", value: "12%" }, "no flag: today's label, its usual explanation from Fact");
   assert.equal(facts(false).some((fact) => fact.label === TOP10_SERVICES_WORD), false);
   const ruled = facts(true).find((fact) => fact.label === TOP10_SERVICES_WORD);
-  assert.deepEqual(ruled, { label: "Top 10 excl. service wallets", value: "12%", note: TOP10_SERVICES_NOTE });
+  assert.deepEqual(ruled, { label: "Top 10 excl. services", value: "12%", note: TOP10_SERVICES_NOTE });
   assert.notEqual(TOP10_SERVICES_NOTE, TOP10_NOTE);
 });

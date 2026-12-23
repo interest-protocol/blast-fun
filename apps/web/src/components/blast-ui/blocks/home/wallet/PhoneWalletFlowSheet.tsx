@@ -8,7 +8,7 @@ import type { HomeWallet } from "../../../portfolio.ts";
 import { CheckIcon } from "../../../kit/icons.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { ActionGlyph, type WalletTab } from "./wallet-icons.tsx";
-import { WALLET_TAB_LABEL } from "./WalletDialog.tsx";
+import { WALLET_TAB_LABEL } from "./wallet-tab.ts";
 
 // As on the board, a flow sheet opens with focus on its first control.
 const focusFirst = () => document.querySelector<HTMLElement>("#ws-sheet .ws-pn :is(button, input), #ws-sheet .k-actions .k-btn");

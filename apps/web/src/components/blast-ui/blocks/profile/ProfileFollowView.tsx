@@ -1,6 +1,5 @@
 "use client";
 
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import styles from "./Profile.module.css";
@@ -32,7 +31,6 @@ export function ProfileFollowView({
   signInHref,
   onSignIn,
   following,
-  error = null,
   onToggle,
   undo = false,
   readFailed = false,
@@ -46,7 +44,6 @@ export function ProfileFollowView({
   signInHref: string | null;
   onSignIn?: (event: MouseEvent) => void;
   following: boolean | undefined;
-  error?: string | null;
   onToggle?: () => void;
   undo?: boolean;
   readFailed?: boolean;
@@ -84,11 +81,6 @@ export function ProfileFollowView({
         )}
         <span className="sr"> @{callsign}</span>
       </KitButton>
-      {error ? (
-        <p className={styles.followError} role="alert">
-          <DiagnosticText message={error} /> <KitButton size="xs" variant="text" aria-label={`Retry follow action for @${callsign}`} onClick={onToggle} type="button">Retry</KitButton>
-        </p>
-      ) : null}
     </div>
   );
 }
