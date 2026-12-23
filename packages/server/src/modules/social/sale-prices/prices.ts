@@ -2,16 +2,18 @@ import { MIST_PER_SUI } from "@mysten/sui/utils";
 
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { COIN_NAME_USDC_DECIMALS } from "@blast/core/modules/social/contracts/coin-names.ts";
+import { PRESALE_FEE_DEFAULT_SUI } from "@blast/core/modules/social/contracts/create.ts";
 import type { CoinNameSettings, PromotionSettings } from "@blast/server/config/runtime-config.ts";
 
 /**
  * The prices the admin website sets (`mission_control_sale_price`, 0229): a coin
- * name in whole USDC and a boost in whole SUI. Without a row a product costs
- * what the service's settings say (`BLAST_COIN_NAME_PRICE_USDC`,
- * `BLAST_PROMOTION_PRICE_SUI`). Whether anything is on sale, and to whom, stays
- * with those settings: a price here never opens a sale.
+ * name in whole USDC, a boost and a presale in whole SUI. Without a row a product
+ * costs what the service's settings say (`BLAST_COIN_NAME_PRICE_USDC`,
+ * `BLAST_PROMOTION_PRICE_SUI`), and a presale `PRESALE_FEE_DEFAULT_SUI`. Whether
+ * anything is on sale, and to whom, stays with those settings: a price here never
+ * opens a sale.
  */
-export const SALE_PRODUCTS = ["coin_name", "boost"] as const;
+export const SALE_PRODUCTS = ["coin_name", "boost", "presale"] as const;
 export type SaleProduct = (typeof SALE_PRODUCTS)[number];
 export const SALE_PRICE_MAX = 100_000;
 
@@ -58,4 +60,9 @@ export function coinNamesAt(settings: CoinNameSettings, price: SalePrice | null)
 export function promotionsAt(settings: PromotionSettings, price: SalePrice | null): PromotionSettings {
   if (price === null) return settings;
   return { ...settings, priceMist: BigInt(price.amount) * MIST_PER_SUI, priceVersion: price.version };
+}
+
+/** What creating a presale costs. */
+export function presaleFeeMistAt(price: SalePrice | null): bigint {
+  return BigInt(price?.amount ?? PRESALE_FEE_DEFAULT_SUI) * MIST_PER_SUI;
 }

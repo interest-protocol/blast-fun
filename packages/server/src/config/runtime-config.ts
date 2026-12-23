@@ -138,7 +138,7 @@ export type RuntimeConfig = Readonly<{
   social: Readonly<{
     createDraftLimit: number;
     createFeePolicy: CreateFeePolicy;
-    /** `BLAST_PRESALE_FEE_TREASURY`: the Sui address the presale fee (`PRESALE_FEE_MIST`) is sent to. Null while unset, and then a presale that asks to pay it cannot be published. */
+    /** `BLAST_PRESALE_FEE_TREASURY`: the Sui address the presale fee is sent to. Null while unset, and then a presale that asks to pay it cannot be published. */
     presaleFeeTreasury: string | null;
     /** Undefined keeps the route kit's default share. */
     routeMetricSampleRate: number | undefined;

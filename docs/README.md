@@ -46,7 +46,7 @@ doc names must exist (`scripts/docs-paths.test.mjs`).
   [frontend swap tracking](launchpad/frontend-swap-tracking.md)
 - Presale: [web foundation](presale/foundation.md), [gas sponsorship](presale/sponsor.md),
   [outcomes](presale/outcomes.md), [standalone vaults](presale/standalone-vaults.md),
-  [the 10 SUI creation fee](social/presale-fee.md)
+  [the creation fee](social/presale-fee.md)
 - Social: [worker](social/worker.md), [competitions](social/competitions.md),
   [trade candles](social/trade-candles.md), [audio](social/audio.md),
   [followers and following](mission-control/profile-connections-ux.md)

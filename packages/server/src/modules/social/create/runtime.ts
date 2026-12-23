@@ -23,11 +23,12 @@ import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
 import { CREATE_QUOTES, PRESALE_QUOTES, type CreateFeePolicy, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import { findBlockedTerm } from "@blast/core/modules/social/config/reader.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
+import { presaleFeeMistAt, readSalePrice } from "@blast/server/modules/social/sale-prices/prices.ts";
 import { saleEditor } from "@blast/server/modules/social/sales/runtime.ts";
 import { feePolicySource } from "@blast/server/modules/social/create/chain.ts";
 import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 import { presaleCoinTemplate } from "@blast/server/modules/social/create/coin-template.ts";
-import { allowlistCapRange, createSocialCreateRoutes, offeredQuotes, type CreationPolicyReader, type SocialCreateRoutes } from "@blast/server/modules/social/create/route.ts";
+import { allowlistCapRange, createSocialCreateRoutes, offeredQuotes, type CreationPolicyReader, type PresaleFee, type SocialCreateRoutes } from "@blast/server/modules/social/create/route.ts";
 
 import { readBluefinCreateOptions } from "@blast/server/modules/social/create/bluefin-chain.ts";
 import { readCreateCetusTiers } from "@blast/server/modules/social/create/cetus-chain.ts";
@@ -75,6 +76,15 @@ export function createFeePolicy(): Promise<CreateFeePolicy> {
   return processSingleton("social.create-fee-policy", () => ({
     read: feePolicySource({ state: presaleDeploymentGate().state, client: createNode, configured: runtimeConfig().social.createFeePolicy, trackWork: trackRequestWork }),
   })).read();
+}
+
+/** What a presale costs now (the admin website's price), or null while no treasury is set to receive it. */
+export async function readPresaleFee(): Promise<PresaleFee | null> {
+  const { presaleFeeTreasury: treasury } = runtimeConfig().social;
+  const client = createNode();
+  if (!treasury || !client) return null;
+  const prices = autocommitReader(databaseFor("write"), "launchpad-sale-prices", { label: "social.presale_price" });
+  return { treasury, client, amountMist: presaleFeeMistAt(await readSalePrice(prices, "presale")) };
 }
 
 /**
@@ -126,11 +136,7 @@ export function socialCreateRoutes(): SocialCreateRoutes {
         return prepareWalletCoinPublication(client, transaction, signal);
       },
       authorize: (venue, signal) => presaleSigningIdentity(gate, { venue, signal, presalePauseBit: PRESALE_PAUSE_BITS.Create }),
-      presaleFee() {
-        const { presaleFeeTreasury: treasury } = config.social;
-        const client = createNode();
-        return treasury && client ? { treasury, client } : null;
-      },
+      presaleFee: readPresaleFee,
       creationPolicy,
       cetusTiers: createCetusTiers,
       bluefinOptions: createBluefinOptions,

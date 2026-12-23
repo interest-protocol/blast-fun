@@ -25,7 +25,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import type { PresaleDeploymentState, PresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/contracts.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { TEST_SUI_COIN_TYPES, CREATE_CATALOG_QUOTES_CAPABILITY, CREATE_QUOTES, createDraftRequestSchema, CREATE_DRAFT_BODY_LIMIT_BYTES, CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES, PRESALE_QUOTES, CREATE_QUOTE_TYPE, createQuoteOf, PRESALE_FEE_MIST, SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_COVER_ROUTE, SOCIAL_CREATE_DRAFT_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISHED_ROUTE, SOCIAL_CREATE_DRAFT_READ_ROUTE, SOCIAL_CREATE_DRAFT_SAVE_ROUTE, SOCIAL_CREATE_DRAFTS_ROUTE, type CreateAllowlistSummary, type CreateDraft, type CreateDraftResponse, type CreateQuote, type CreateIssue, type CreatePublishPlan, type CreateQuotePrice } from "@blast/core/modules/social/contracts/create.ts";
+import { TEST_SUI_COIN_TYPES, CREATE_CATALOG_QUOTES_CAPABILITY, CREATE_QUOTES, createDraftRequestSchema, CREATE_DRAFT_BODY_LIMIT_BYTES, CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES, PRESALE_QUOTES, CREATE_QUOTE_TYPE, createQuoteOf, CREATE_PRESALE_FEE_CAPABILITY, SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_COVER_ROUTE, SOCIAL_CREATE_DRAFT_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISHED_ROUTE, SOCIAL_CREATE_DRAFT_READ_ROUTE, SOCIAL_CREATE_DRAFT_SAVE_ROUTE, SOCIAL_CREATE_DRAFTS_ROUTE, type CreateAllowlistSummary, type CreateDraft, type CreateDraftResponse, type CreateQuote, type CreateIssue, type CreatePublishPlan, type CreateQuotePrice } from "@blast/core/modules/social/contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { minimumRaiseIssue } from "@blast/core/modules/social/create/minimum-raise.ts";
 import type { BlockedTermFinder } from "@blast/server/modules/social/accounts/creation.ts";
@@ -98,13 +98,15 @@ export type SocialCreateRoutesDependencies = Readonly<{
   prepareWalletPublication: (transaction: Transaction, signal: AbortSignal) => Promise<Readonly<{ transaction: string; digest: string }>>;
   /** Sponsors only the transaction this route built, after checking the draft and creator. */
   sponsorCreation?: (request: Readonly<{ caller: SponsorCaller; sender: string; transaction: Transaction; ip: string; signal: AbortSignal }>) => Promise<NonNullable<CreatePublishPlan["steps"][number]["sponsorship"]>>;
-  /** Where `PRESALE_FEE_MIST` goes and the node that finds the creator's SUI, or null while no treasury is set. */
-  presaleFee?: () => PresaleFee | null;
+  /** What a presale costs now, where that goes and the node that finds the creator's SUI, or null while no treasury is set. */
+  presaleFee?: () => Promise<PresaleFee | null>;
   /** The clock a draft's scheduled start is checked against (default `Date.now`). */
   now?: () => number;
 }>;
 
-type PresaleFee = Readonly<{ treasury: string; client: ClientWithCoreApi }>;
+export type PresaleFee = Readonly<{ treasury: string; client: ClientWithCoreApi; amountMist: bigint }>;
+/** `amountMist` is what the creator agreed to and pays; `currentMist` what a presale costs now. */
+type AgreedPresaleFee = PresaleFee & Readonly<{ currentMist: bigint }>;
 
 /**
  * R3-42: an uploaded list's caps in whole coins of the list's own quote (to
@@ -121,6 +123,10 @@ export function allowlistCapRange(found: Readonly<{ root: string; leafCount: num
 
 export function catalogRequested(request: Request): boolean {
   return new URL(request.url).searchParams.get(CREATE_CATALOG_QUOTES_CAPABILITY) === "1";
+}
+
+export function presaleFeeRequested(request: Request): boolean {
+  return new URL(request.url).searchParams.get(CREATE_PRESALE_FEE_CAPABILITY) === "1";
 }
 
 const catalogTypes = CREATE_QUOTES.slice(PRESALE_QUOTES.length).map((quote) => quote.quote_type);
@@ -225,28 +231,30 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
     return minimumRaiseIssue(draft, rate);
   }
 
-  async function approvedPublication(context: Context, row: DraftRow, input: StepInput, coin: PublicationCoin): Promise<boolean> {
+  /** The approval this coin was published with, and the fee agreed then; null when it has none. */
+  async function approvedPublication(context: Context, row: DraftRow, input: StepInput, coin: PublicationCoin): Promise<Readonly<{ presaleFeeMist: bigint | null }> | null> {
     const { creator, identity } = input;
     const publication = await dependencies.coinPublication(coin, creator, identity, context.request.signal);
-    if (!publication) return false;
+    if (!publication) return null;
     const accountId = context.account!.account_id;
     const { digest } = publication;
     const approval = await read(context, "social.create_publish_approval", (db) => readPublishApproval(db, row, creator, digest, accountId));
-    if (approval.matches) return true;
+    if (approval.matches) return approval;
 
     // Older clients have the on-chain coin but no admission record. Match the
     // old publish template and only recover terms saved before the rollout.
     const rollout = approval.legacyUntilMs;
-    if (rollout === null || row.updatedAtMs > rollout) return false;
+    if (rollout === null || row.updatedAtMs > rollout) return null;
     let sponsoredAt = null;
     if (context.caller) {
       const key = sponsorAccountKey(context.caller);
       sponsoredAt = await read(context, "social.create_legacy_sponsorship", (db) => legacySponsorshipTime(db, digest, key, creator));
     }
     const startedAt = sponsoredAt ?? publication.timestampMs;
-    if (startedAt === null || startedAt < row.updatedAtMs || startedAt > rollout) return false;
-    if (publication.kindProof !== await coinKindProof(await coinPublishTransaction(input))) return false;
-    return context.transaction((db) => recordPublishApproval(db, row, accountId, creator, digest), { label: "social.create_legacy_publish_approval" });
+    if (startedAt === null || startedAt < row.updatedAtMs || startedAt > rollout) return null;
+    if (publication.kindProof !== await coinKindProof(await coinPublishTransaction(input))) return null;
+    const saved = await context.transaction((db) => recordPublishApproval(db, row, accountId, creator, digest, null), { label: "social.create_legacy_publish_approval" });
+    return saved ? { presaleFeeMist: null } : null;
   }
 
   /**
@@ -269,25 +277,26 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
 
   /**
    * The fee this request agreed to pay, or null when it names none. The first
-   * step already refuses a wallet that cannot pay the last one, so nobody
-   * publishes a coin for a presale they cannot afford to create.
+   * step already refuses another price and a wallet that cannot pay the last
+   * step, so nobody publishes a coin for a presale they cannot afford to create.
    */
-  async function agreedPresaleFee(body: Record<string, unknown>, creator: string, signal: AbortSignal): Promise<PresaleFee | null> {
+  async function agreedPresaleFee(body: Record<string, unknown>, creator: string, signal: AbortSignal): Promise<AgreedPresaleFee | null> {
     if (body.presale_fee === undefined) return null;
-    if (body.presale_fee !== PRESALE_FEE_MIST.toString()) throw new SocialRouteError("invalid_request", { extra: { field: "presale_fee" } });
-    const fee = dependencies.presaleFee?.() ?? null;
+    const amountMist = BigInt(socialInput(z.string().regex(/^[1-9][0-9]{0,18}$/), body.presale_fee));
+    const fee = await dependencies.presaleFee?.() ?? null;
     if (!fee) throw new SocialRouteError("service_unavailable");
     if (body.step === "publish_coin") {
+      if (amountMist !== fee.amountMist) refuseOldPrice(fee.amountMist);
       const { balance } = await fee.client.core.getBalance({ owner: creator, coinType: SUI_COIN_TYPE, signal });
-      if (BigInt(balance.balance) < PRESALE_FEE_MIST) refusePresaleFee();
+      if (BigInt(balance.balance) < amountMist) refusePresaleFee();
     }
-    return fee;
+    return { ...fee, amountMist, currentMist: fee.amountMist };
   }
 
-  async function preparePublishStep(context: Context, row: DraftRow, creator: string, sponsored: boolean, plan: CreatePublishPlan["steps"][number]) {
+  async function preparePublishStep(context: Context, row: DraftRow, creator: string, sponsored: boolean, presaleFee: PresaleFee | null, plan: CreatePublishPlan["steps"][number]) {
     async function approveCoin(digest: string) {
       const saved = await context.transaction((db) =>
-        recordPublishApproval(db, row, context.account!.account_id, creator, digest),
+        recordPublishApproval(db, row, context.account!.account_id, creator, digest, presaleFee?.amountMist ?? null),
       { label: "social.create_publish_approval" });
       if (!saved) throw new SocialRouteError("draft_conflict");
     }
@@ -586,7 +595,12 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
           return {
             ...await stepPlan(body, stepInput, async (coin) => {
               const issue = await raiseIssue(draft);
-              if (issue && !(await approvedPublication(context, row, stepInput, coin))) refuseRaise(issue);
+              const repriced = presaleFee !== null && presaleFee.amountMist !== presaleFee.currentMist;
+              if (!issue && !repriced) return;
+              // What moved after the coin was published does not stop its presale.
+              const approval = await approvedPublication(context, row, stepInput, coin);
+              if (issue && !approval) refuseRaise(issue);
+              if (repriced && approval?.presaleFeeMist !== presaleFee.amountMist) refuseOldPrice(presaleFee.currentMist);
             }),
             presale_package: {
               package_id: identity.presale.packageId,
@@ -597,7 +611,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
             },
           };
         }, { operation: "publish" });
-        const prepared = await preparePublishStep(context, row, creator, body.fee === "sponsored", plan);
+        const prepared = await preparePublishStep(context, row, creator, body.fee === "sponsored", presaleFee, plan);
         const answer: CreatePublishPlan = { draft_id: row.draftId, version: row.version, steps: [prepared] };
         return context.json(answer);
       }),
@@ -625,6 +639,10 @@ function refusePresaleFee(): never {
   throw new SocialRouteError("insufficient_balance", { extra: { reason: "presale_fee" } });
 }
 
+function refuseOldPrice(currentMist: bigint): never {
+  throw new SocialRouteError("price_changed", { extra: { presale_fee: currentMist.toString() } });
+}
+
 type StepInput = Readonly<{ identity: PresaleRuntimeIdentity; args: ReturnType<typeof presaleArgs>; creator: string; template: CoinTemplate; presaleFee: PresaleFee | null }>;
 
 async function coinPublishTransaction(input: StepInput): Promise<string> {
@@ -649,7 +667,7 @@ async function coinPublishTransaction(input: StepInput): Promise<string> {
 async function stepPlan(
   body: Record<string, unknown>,
   input: StepInput,
-  authorizeRaise: (coin: PublicationCoin) => Promise<void>,
+  authorizeCreation: (coin: PublicationCoin) => Promise<void>,
 ): Promise<CreatePublishPlan["steps"][number]> {
   const rawCoin = body.coin;
   if (body.step === "publish_coin") {
@@ -676,7 +694,7 @@ async function stepPlan(
       coinType: normalizeStructTag(coin.coin_type),
       sealedTreasuryCap: { objectId: objectIdOf(sealedCap.object_id), version: sealedCap.version, digest: sealedCap.digest },
     };
-    await authorizeRaise(publicationCoin);
+    await authorizeCreation(publicationCoin);
     const tx = createPresaleTransaction({
       identity: input.identity,
       args: input.args,
@@ -689,7 +707,7 @@ async function stepPlan(
     tx.setSenderIfNotSet(input.creator);
     const { presaleFee } = input;
     if (!presaleFee) return { kind: "create_presale", transaction: await tx.toJSON() };
-    addTreasuryPayment(tx, { treasury: presaleFee.treasury, amountMist: PRESALE_FEE_MIST });
+    addTreasuryPayment(tx, { treasury: presaleFee.treasury, amountMist: presaleFee.amountMist });
     // The node picks the creator's coins here, so the sponsored bytes and the ones the browser checks are the same.
     const transaction = await tx.toJSON({ client: presaleFee.client }).catch((error: unknown) => {
       if (shortOfSui(error)) refusePresaleFee();

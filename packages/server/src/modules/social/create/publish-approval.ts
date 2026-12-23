@@ -96,31 +96,36 @@ export function sponsoredCoinDigest(bytes: string): string {
 }
 
 export async function recordPublishApproval(
-  db: ModuleTransaction<"social">, row: DraftRow, accountId: string, creator: string, digest: string,
+  db: ModuleTransaction<"social">, row: DraftRow, accountId: string, creator: string, digest: string, presaleFeeMist: bigint | null,
 ): Promise<boolean> {
   const approval = await db.write("social_presale_publish_approvals", `
-    INSERT INTO social_presale_publish_approvals (draft_id, draft_version, creator, digest)
-    SELECT draft_id, version, $4, $5 FROM social_presale_drafts
+    INSERT INTO social_presale_publish_approvals (draft_id, draft_version, creator, digest, presale_fee_mist)
+    SELECT draft_id, version, $4, $5, $6 FROM social_presale_drafts
     WHERE draft_id = $1 AND account_id = $2 AND version = $3 AND published_presale_id IS NULL
     FOR SHARE
     ON CONFLICT DO NOTHING
     RETURNING digest`,
-  [row.draftId, accountId, row.version, creator, digest]);
+  [row.draftId, accountId, row.version, creator, digest, presaleFeeMist?.toString() ?? null]);
   return approval.rows.length > 0 || (await readPublishApproval(db, row, creator, digest, accountId)).matches;
 }
 
 export async function readPublishApproval(
   db: ReadableDatabase, row: DraftRow, creator: string, digest: string, accountId: string,
-): Promise<Readonly<{ matches: boolean; legacyUntilMs: number | null }>> {
-  const { rows: [approval] } = await db.read<{ matches: boolean | null; legacy_until_ms: string }>(`
+): Promise<Readonly<{ matches: boolean; presaleFeeMist: bigint | null; legacyUntilMs: number | null }>> {
+  const { rows: [approval] } = await db.read<{ matches: boolean | null; presale_fee_mist: string | null; legacy_until_ms: string }>(`
     SELECT a.draft_id = $1 AND a.draft_version = $2 AND a.creator = $3
       AND d.version = a.draft_version AND d.account_id = $5 AND d.published_presale_id IS NULL AS matches,
+      a.presale_fee_mist::text AS presale_fee_mist,
       (extract(epoch FROM coalesce(r.legacy_until, statement_timestamp())) * 1000)::bigint::text AS legacy_until_ms
     FROM social_presale_raise_floor_rollout r
     LEFT JOIN social_presale_publish_approvals a ON a.digest = $4
     LEFT JOIN social_presale_drafts d ON d.draft_id = a.draft_id`,
   [row.draftId, row.version, creator, digest, accountId]);
-  return { matches: approval?.matches === true, legacyUntilMs: approval?.matches === null ? Number(approval.legacy_until_ms) : null };
+  return {
+    matches: approval?.matches === true,
+    presaleFeeMist: approval?.matches && approval.presale_fee_mist !== null ? BigInt(approval.presale_fee_mist) : null,
+    legacyUntilMs: approval?.matches === null ? Number(approval.legacy_until_ms) : null,
+  };
 }
 
 export async function legacySponsorshipTime(

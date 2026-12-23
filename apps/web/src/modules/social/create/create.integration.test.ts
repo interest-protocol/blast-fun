@@ -958,7 +958,7 @@ test(`publishing a ${symbol} draft requires policy approval and uses its quote a
 }
 
 
-test("the presale fee: 10 SUI to the treasury inside the creation, refused before the coin when the wallet is short", { skip }, () =>
+test("the presale fee goes to the treasury inside the creation, and is refused before the coin when the wallet is short", { skip }, () =>
   withDatabase(async ({ routesWith }) => {
     const { did, wallet: creator } = ACCOUNTS.kai;
     const id = uuid(0xe6);
@@ -983,7 +983,7 @@ test("the presale fee: 10 SUI to the treasury inside the creation, refused befor
         return { reservation_id: uuid(0xf1), transaction_bytes: "AA==" };
       },
     });
-    const routes = routesPaying(() => ({ treasury, client }));
+    const routes = routesPaying(async () => ({ treasury, client, amountMist: fee }));
     await ok(await routes.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 0, draft } }), testClient()), 201, "create-draft-response");
     const publish = (json: Record<string, unknown>, from = routes) => from.publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: { version: 1, creator, ...json } }), testClient());
     const createSale = { step: "create_presale", coin: { coin_type: `${wallet("c01")}::drft::DRFT`, sealed_treasury_cap: SEALED_TREASURY_CAP, currency: { object_id: wallet("cc"), initial_shared_version: "12" } } };
@@ -1021,9 +1021,51 @@ test("the presale fee: 10 SUI to the treasury inside the creation, refused befor
       const short = await refusal(await publish({ ...step, presale_fee }), 409, "insufficient_balance");
       assert.equal(short.reason, "presale_fee");
     }
-    const other = await refusal(await publish({ step: "publish_coin", presale_fee: "1" }), 400, "invalid_request");
-    assert.equal(other.field, "presale_fee");
-    await refusal(await publish({ step: "publish_coin", presale_fee }, routesPaying(() => null)), 503, "service_unavailable");
+    await refusal(await publish({ step: "publish_coin", presale_fee: "0" }), 400, "invalid_request");
+    await refusal(await publish({ step: "publish_coin", presale_fee }, routesPaying(async () => null)), 503, "service_unavailable");
+  }));
+
+test("a presale pays the price it began with; anything else the page did not show is refused with the current price", { skip }, () =>
+  withDatabase(async ({ routesWith }) => {
+    const { did, wallet: creator } = ACCOUNTS.kai;
+    const id = uuid(0xe8);
+    const draft = suiDraft();
+    const treasury = wallet("b1a57");
+    const client = { core: {
+      getBalance: async ({ coinType }: { coinType: string }) => ({ balance: { coinType, balance: "90000000000", coinBalance: "90000000000", addressBalance: "0" } }),
+      listCoins: async () => ({ hasNextPage: false, cursor: null, objects: [{ objectId: wallet("d0"), version: "11", digest: PUBLISHED_OBJECT_DIGEST, balance: "90000000000", type: "0x2::coin::Coin<0x2::sui::SUI>" }] }),
+    } } as unknown as ClientWithCoreApi;
+    let amountMist = 10_000_000_000n;
+    let published = "";
+    const routes = routesWith({
+      deployment: () => ({ status: "ready", identity: MAINNET }),
+      authorize: async () => MAINNET,
+      template: coinTemplate,
+      creationPolicy: async () => ({ quotes: [draft.quote_type], witnesses: [normalizeStructTag(`${MAINNET.presale.migrators.originalPackageId}::${draft.venue}::Venue`)] }),
+      cetusTiers: async () => ({ [draft.quote_type]: [[200, 10_000]] }),
+      presaleFee: async () => ({ treasury, client, amountMist }),
+      coinPublication: async () => ({ digest: published, kindProof: "", timestampMs: null }),
+    });
+    await ok(await routes.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 0, draft } }), testClient()), 201, "create-draft-response");
+    const publish = (json: Record<string, unknown>) => routes.publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: { version: 1, creator, ...json } }), testClient());
+    const createSale = { step: "create_presale", coin: { coin_type: `${wallet("c01")}::drft::DRFT`, sealed_treasury_cap: SEALED_TREASURY_CAP, currency: { object_id: wallet("cc"), initial_shared_version: "12" } } };
+    const pays = async (response: Response, mist: bigint) => {
+      const plan = await ok<CreatePublishPlan>(response, 200, "create-publish-plan");
+      const { commands, inputs } = Transaction.from(plan.steps[0]!.transaction!).getData();
+      const split = commands.at(-2)!.SplitCoins!;
+      assert.deepEqual(fromBase64(inputs[(split.amounts[0] as { Input: number }).Input]!.Pure!.bytes), bcs.U64.serialize(mist).toBytes());
+    };
+
+    const plan = await ok<CreatePublishPlan>(await publish({ step: "publish_coin", presale_fee: "10000000000" }), 200, "create-publish-plan");
+    published = await Transaction.from(plan.steps[0]!.transaction!).getDigest();
+    amountMist = 25_000_000_000n;
+    await pays(await publish({ ...createSale, presale_fee: "10000000000" }), 10_000_000_000n);
+    await pays(await publish({ ...createSale, presale_fee: "25000000000" }), 25_000_000_000n);
+    for (const step of [{ step: "publish_coin", presale_fee: "10000000000" }, { ...createSale, presale_fee: "1" }]) {
+      assert.equal((await refusal(await publish(step), 409, "price_changed")).presale_fee, "25000000000");
+    }
+    published = PUBLISHED_OBJECT_DIGEST;
+    assert.equal((await refusal(await publish({ ...createSale, presale_fee: "10000000000" }), 409, "price_changed")).presale_fee, "25000000000", "a coin nobody approved at that price");
   }));
 
 test("a draft whose presale was never recorded answers with it instead of publishing another", { skip }, () =>

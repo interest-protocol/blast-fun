@@ -1,12 +1,12 @@
 import { encodeCreateContext } from "@blast/core/modules/social/create/context.ts";
-import { catalogRequested } from "../modules/social/create/route.ts";
+import { catalogRequested, presaleFeeRequested } from "../modules/social/create/route.ts";
 import { createPageContext } from "../modules/social/create/context.ts";
 import { socialCreateRoutes } from "../modules/social/create/runtime.ts";
 import type { PrivateHandlers } from "./handler.ts";
 
 export const SOCIAL_CREATE_HANDLERS = {
   "social.create.context": async (request) =>
-    new Response(encodeCreateContext(await createPageContext(catalogRequested(request))), {
+    new Response(encodeCreateContext(await createPageContext({ catalog: catalogRequested(request), presaleFee: presaleFeeRequested(request) })), {
       headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store" },
     }),
   "social.create.list": (request, { client }) => socialCreateRoutes().list.GET(request, client),

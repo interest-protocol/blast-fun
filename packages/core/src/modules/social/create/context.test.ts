@@ -13,6 +13,7 @@ test("create context preserves exact decimal strings and configured/unavailable 
   assert.deepEqual(decodeCreateContext(encodeCreateContext(context)), context);
   const disabled: CreatePageContext = { ...context, fees: { ...context.fees, source: "config" }, publish: { available: true }, cetusTiers: null, bluefinOptions: { status: "unavailable" }, suiPrice: null };
   assert.deepEqual(decodeCreateContext(encodeCreateContext(disabled)), disabled);
+  for (const presaleFeeMist of ["10000000000", null]) assert.deepEqual(decodeCreateContext(encodeCreateContext({ ...context, presaleFeeMist })), { ...context, presaleFeeMist });
 });
 
 test("create context rejects malformed nested primitives, unknown fields and future envelopes", () => {
@@ -27,7 +28,7 @@ test("create context rejects malformed nested primitives, unknown fields and fut
     { bluefinOptions: { status: "ready", min_tick: "-1", max_tick: 1 } },
     { bluefinOptions: { status: "unavailable", key: "unknown" } },
     { cetusTiers: { quote: [[1, 2, 3]] } }, { cetusTiers: { quote: [[1, "2"]] } },
-    { extra: true },
+    { extra: true }, { presaleFeeMist: "0" }, { presaleFeeMist: 10 },
   ]) assert.throws(() => decodeCreateContext(JSON.stringify({ schema: "blast.create-context.v1", context: { ...context, ...changes } })));
   assert.throws(() => decodeCreateContext(JSON.stringify({ schema: "future", context })));
   assert.throws(() => decodeCreateContext(JSON.stringify({ schema: "blast.create-context.v1", context, extra: true })));
