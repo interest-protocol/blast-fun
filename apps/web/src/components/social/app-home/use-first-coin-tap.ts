@@ -6,11 +6,14 @@ import { useLayoutEffect } from "react";
 import { rememberListOrigin } from "#web/components/blast-ui/list-restoration.ts";
 import { warmCoinChart } from "#web/components/charts/kline/coin-renderer.ts";
 import { isHomePath } from "#web/components/blast-ui/nav.ts";
+import { readPressedCoin } from "#web/components/social/bonding/coin-opening.tsx";
 import { connectFirstTap, finishFirstNavigation } from "#web/lib/first-tap.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 export function useFirstCoinTap() {
   const router = useRouter();
   const pathname = usePathname();
+  const client = useAppQueryClient();
   useLayoutEffect(() => {
     // Unmount the independent preview after this commit, before the next paint.
     if (!isHomePath(pathname)) queueMicrotask(finishFirstNavigation);
@@ -18,6 +21,7 @@ export function useFirstCoinTap() {
   useLayoutEffect(() => connectFirstTap(href => {
     warmCoinChart();
     rememberListOrigin(href);
+    readPressedCoin(client, decodeURIComponent(href.slice("/coin/".length)));
     router.push(href);
-  }), [router]);
+  }), [router, client]);
 }

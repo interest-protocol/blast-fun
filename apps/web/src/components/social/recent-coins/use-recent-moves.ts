@@ -59,7 +59,7 @@ function pendingMoves(client: ReturnType<typeof useAppQueryClient>, pending: rea
     const row = snapshot?.coin;
     if (snapshot?.excluded === false) moves.set(coin.coinType, { change: null });
     if (snapshot && row && row.presale_id === coin.presaleId && coinKey(row.coin_type) === coin.coinType) {
-      moves.set(coin.coinType, { change: dayMove(row, undefined, snapshot.as_of.timestamp_ms, now) ?? undefined, since: row.change_24h_from_ms });
+      moves.set(coin.coinType, { change: dayMove(row, undefined, snapshot.as_of.timestamp_ms, now) ?? undefined, since: row.change_24h_from_ms, name: row.name });
     }
   }
   return moves;
