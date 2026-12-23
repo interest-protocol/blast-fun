@@ -15,6 +15,8 @@ const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { FollowCoin } = await import("./FollowCoin.tsx");
 const { SaleView } = await import("#web/components/presale-pages/SaleView.tsx");
+const { SocialViewerProvider } = await import("../SignInGate.tsx");
+const { SocialAccountContext } = await import("../use-social-account.ts");
 const { WatchlistCard } = await import("./WatchlistCard.tsx");
 const { WatchlistProvider, useWatchStar } = await import("./Watchlist.tsx");
 
@@ -139,6 +141,33 @@ test("unsaving a followed presale removes it from the Watchlist card", async (t)
   assert.equal(reads, 2);
   assert.equal(Boolean(row()), false, "the unsaved presale should leave the card");
   assert.match(container.textContent ?? "", /No followed presales/);
+});
+
+test("while the session is still being read the card waits: it never says a trader follows nothing", async (t) => {
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+  });
+  const refresh = t.mock.fn();
+  const card = async (viewer: { sessionPending?: boolean; signedIn: boolean }, status: "loading" | "error" | "signed_out") => {
+    await act(async () => root.render(<QueryProvider client={client}><AppRouterContext value={router}>
+      <SocialAccountContext value={{ status, account: null, sessionStatus: "authenticated", refresh }}>
+        <SocialViewerProvider {...viewer}><WatchlistCard nowMs={0} /></SocialViewerProvider>
+      </SocialAccountContext>
+    </AppRouterContext></QueryProvider>));
+    return container.querySelector("[data-aside-card]")!;
+  };
+  const waiting = await card({ sessionPending: true, signedIn: false }, "loading");
+  assert.equal(waiting.getAttribute("aria-busy"), "true");
+  assert.doesNotMatch(waiting.textContent ?? "", /No followed presales/);
+  const failed = await card({ signedIn: true }, "error");
+  assert.doesNotMatch(failed.textContent ?? "", /No followed presales/);
+  await act(async () => failed.querySelector("button")!.click());
+  assert.equal(refresh.mock.callCount(), 1, "the account is what could not be read");
+  assert.match((await card({ signedIn: false }, "signed_out")).textContent ?? "", /No followed presales/);
 });
 
 test("Follow coin retries a failed read, updates immediately, rolls back and clears across accounts", async (t) => {

@@ -1,4 +1,4 @@
-.body, .book, .detail {
+.body, .detail {
   min-width: 0;
   color: var(--ink);
   text-align: start;
@@ -8,7 +8,6 @@
 }
 /* The body scrolls, so it reaches into the window's padding: a row's fill needs that room beside its content. */
 .body { overflow-y: auto; overscroll-behavior: contain; margin-inline: -.75rem; padding-inline: .75rem; }
-.book { flex-shrink: 0; padding-block: .375rem; }
 .note, .axis, .headline, .totals, .selected, .extra > div:not(.execution), .identity {
   display: flex;
   align-items: center;
@@ -22,7 +21,6 @@
 }
 .axis { --address-inset: .25rem; }
 .note { flex-wrap: wrap; min-height: 2rem; }
-.note strong { color: var(--ink); font-size: .9375rem; }
 .execution button {
   display: grid;
   align-items: center;
