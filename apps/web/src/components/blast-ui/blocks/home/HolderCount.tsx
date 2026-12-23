@@ -37,7 +37,7 @@ function HolderChangeChip({ count, expiresAtMs }: RecentHolderChange) {
   const label = holderChangeLabel(count);
   return (
     <span className={styles.change} data-holder-change={count} data-direction={count > 0 ? "up" : "down"} title={label}>
-      <span aria-hidden="true"><LiveRollText text={text} /></span>
+      <span aria-hidden="true" className="num"><LiveRollText text={text} /></span>
       <span className="vh">{label}</span>
     </span>
   );
@@ -56,7 +56,7 @@ export function HolderCount({ change, className, count, hidden = false, notable 
       {count === null ? null : (
         <>
           <HolderIcon />
-          <span aria-hidden="true" className={notable ? standout.emphasis : undefined}><LiveRollText text={holdersText(count)} /></span>
+          <span aria-hidden="true" className={clsx("num", notable && standout.emphasis)}><LiveRollText text={holdersText(count)} /></span>
           {hidden ? null : <span className="vh">{label}</span>}
           <HolderChange change={change} />
         </>

@@ -31,6 +31,7 @@ import { homeCoinKey } from "../coin-home/home-model";
 import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
 import { useHomeSolid } from "../coin-home/use-home-solid.ts";
 import type { HomeListCoin } from "../coin-home/use-home-rank";
+import { releaseHeldSeeds } from "#web/components/shared-copy/shared-copy.ts";
 import { appHomeQuery } from "./app-home-client";
 import { laneBoard, laneStats, liveBoard, MAX_RECENT_TRADES, noteHomeTrade, rowPool, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type HomeTradeGroup, type HomeTradeSeen } from "./app-home-live";
 import { LAUNCHES_WINDOW, liveFigures, memoizeFigures } from "./app-home-model";
@@ -301,6 +302,9 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   const data = read.data;
   useHomeFreshness("Launches", data?.as_of, read.isRefetchError, followed.length > 0);
   const { lanesLive, laneless, legacyMetrics, hadMarketFallback, usesPools, showLaneBoard, staleLaneBoard, boardRef, pools, live } = useLaneSource(followed, data !== undefined);
+  // An old stored copy hides its numbers until the board's first live answer, from the read or the socket.
+  const liveAnswer = read.dataUpdatedAt > initialAt || lanesLive.laneReady;
+  useEffect(() => { if (liveAnswer) releaseHeldSeeds(); }, [liveAnswer]);
   const stats = useMemo(() => {
     // Membership can fall back to HTTP. Keep the last dated observations for
     // coins still present, comparing each field against the read independently.

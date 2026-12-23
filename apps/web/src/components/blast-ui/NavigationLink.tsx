@@ -2,6 +2,7 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
+import { openedOnSharedCopy } from "#web/components/shared-copy/shared-copy.ts";
 import { isHomePath } from "./nav.ts";
 import { opensMarket, type OpeningCoin } from "./opening-coin.ts";
 import { useCoinIntent, useRouteFeedback } from "./RouteFeedback.tsx";
@@ -19,14 +20,23 @@ export function NavPending({ label, children }: Readonly<{ label?: string; child
   return pending ? <i data-pending="link" hidden /> : null;
 }
 
+type LinkProps = ComponentProps<typeof Link>;
+
+/** The link's own choice, except that a tab opened on a shared copy of Home never prefetches Home (`openedOnSharedCopy`). */
+function prefetchOf(href: LinkProps["href"], prefetch: LinkProps["prefetch"]): LinkProps["prefetch"] {
+  const toHome = typeof href === "string" && isHomePath(href.split(/[?#]/, 1)[0]!);
+  return toHome && openedOnSharedCopy() ? false : prefetch;
+}
+
 /** Keep Next's normal link navigation while reporting the click outside the route. */
 export function RouteLink({
   href,
   destinationCoin,
   onClick,
   onNavigate,
+  prefetch,
   ...props
-}: ComponentProps<typeof Link> & { destinationCoin?: OpeningCoin }) {
+}: LinkProps & { destinationCoin?: OpeningCoin }) {
   const begin = useRouteFeedback();
   const pointerLink = useRef<HTMLAnchorElement | null>(null);
 
@@ -34,6 +44,7 @@ export function RouteLink({
     <Link
       {...props}
       href={href}
+      prefetch={prefetchOf(href, prefetch)}
       onClick={(event) => {
         pointerLink.current = event.detail > 0 ? event.currentTarget : null;
         onClick?.(event);
@@ -59,8 +70,9 @@ export function PrimaryLink({
   href,
   scroll,
   replace,
+  prefetch,
   ...props
-}: Omit<ComponentProps<typeof Link>, "href" | "onNavigate"> & {
+}: Omit<LinkProps, "href" | "onNavigate"> & {
   href: string;
 }) {
   const router = useRouter();
@@ -70,6 +82,7 @@ export function PrimaryLink({
     <Link
       {...props}
       href={href}
+      prefetch={prefetchOf(href, prefetch)}
       scroll={scroll}
       onNavigate={(event) => {
         event.preventDefault();

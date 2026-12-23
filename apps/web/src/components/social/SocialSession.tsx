@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
-import type { PrivySession } from "#web/components/auth/privy-session.ts";
+import { usePrivySession, type PrivySession } from "#web/components/auth/privy-session.ts";
+import { browserPrivySession } from "#web/components/auth/privy-stored-session.ts";
 import { useRestorePrivyWallet } from "#web/components/auth/privy-wallet-picker.ts";
 import type { ActivitySession } from "#web/components/analytics/account-activity.ts";
 import { AccountActivity } from "#web/components/analytics/AccountActivity.tsx";
@@ -32,6 +33,7 @@ import { HOME_FEED_ENDPOINT } from "./feed-client";
 import { showWallet } from "./app-home/wallet/wallet-store";
 import { useTransactionDelay } from "./use-transaction-delay.tsx";
 import { viewerSession } from "./viewer-session";
+import { clearMemberCookie, setMemberCookie } from "./member-cookie";
 
 type AccountScope = Readonly<{
   client: ReturnType<typeof makeQueryClient>;
@@ -195,6 +197,7 @@ function SocialSessionViewer({ children, accountSeed, candidate, walletCount }: 
     });
     return () => controller.abort();
   }, [privyId, accountSettled, hasNoXLink, hasSyncedXHandle, linkedXSubject, linkedXHandle, getAccessToken, client]);
+  useMemberCookie(privy.walletActive);
   const { end, keepAccount, selection } = wallet;
   const { logout: privyLogout } = privy;
   const [signingOut, setSigningOut] = useState(false);
@@ -212,6 +215,7 @@ function SocialSessionViewer({ children, accountSeed, candidate, walletCount }: 
       if (walletResult.status === "rejected") throw walletResult.reason;
       if (privyResult.status === "rejected") throw privyResult.reason;
       keepAccount(null);
+      clearMemberCookie();
     })().finally(() => {
       signOutInFlight.current = null;
       setSigningOut(false);
@@ -249,6 +253,20 @@ function SocialSessionViewer({ children, accountSeed, candidate, walletCount }: 
       </SocialViewerProvider>
     </SocialAccountContext>
   );
+}
+
+/**
+ * Any live session, fresh or restored from local storage, keeps this browser
+ * on strict pages from its next load. Privy's own state, not the active
+ * account's: a live Privy session counts while the wallet account is chosen.
+ */
+function useMemberCookie(walletActive: boolean) {
+  const rawPrivy = usePrivySession();
+  const signedIn = (rawPrivy.ready && rawPrivy.authenticated) || walletActive;
+  useEffect(() => {
+    // A stored Privy token counts at hydration, before (or without) Privy's SDK starting.
+    if (signedIn || browserPrivySession()) setMemberCookie();
+  }, [signedIn]);
 }
 
 /** An unlink already ended the wallet. Resume only a verified same-owner login. */
