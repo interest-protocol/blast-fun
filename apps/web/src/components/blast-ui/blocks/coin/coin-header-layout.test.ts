@@ -97,8 +97,12 @@ test("every coin's desktop figures stand in the same five places, sized without 
     if (/\.marketPrice$/.test(rule.selector)) rule.walkDecls("grid-template-columns", ({ value }) => { columns.push(value); });
   });
   assert.deepEqual(places, ["quote 1 / 1", "capPrice 1 / 2", '[data-market-fact="24h volume"] 1 / 3', '[data-market-fact="Holders"] 1 / 4', '[data-market-fact="USD high"] 1 / 5']);
-  assert.equal(columns.length, 1);
-  assert.doesNotMatch(columns[0]!, /auto|content/, "a figure that lands late moves nothing");
+  // A tablet keeps two of them, beside the name.
+  css.walkRules(/\.headerPrice \.marketPrice$/, (rule) => {
+    if ((rule.parent as postcss.AtRule).params === "(761px <= width <= 1024px)") rule.walkDecls(/^(display|grid-template-columns)$/, ({ value }) => { columns.push(value); });
+  });
+  assert.equal(columns.length, 2);
+  for (const value of columns) assert.doesNotMatch(value, /auto|content|flex/, "a figure that lands late moves nothing");
 });
 
 /** The price once ended 46px short of the edge on a coin with no move: the move now comes before it. */
@@ -112,4 +116,24 @@ test("on a phone the price ends on the edge with or without a move", () => {
   const orders: string[] = [];
   css.walkRules(/\.headerPrice \.capPrice \.priceChange$/, (rule) => rule.walkDecls("order", ({ value }) => { orders.push(`${(rule.parent as postcss.AtRule).params} ${value}`); }));
   assert.deepEqual(orders, ["(max-width: 760px) -1"]);
+});
+
+/** "Delayed" stood over "+12.34%" once the move came before the price's label, which is the shorter word. */
+test("on a phone a late price's word takes the move's place, with its own room", () => {
+  const hidden: string[] = [];
+  css.walkRules(/\.capPrice \.priceChange/, (rule) => {
+    if ((rule.parent as postcss.AtRule).params === "(max-width: 760px)") rule.walkDecls("clip-path", () => { hidden.push(...rule.selectors.map((selector) => selector.split(".marketPrice").at(-1)!)); });
+  });
+  assert.deepEqual(hidden, [":not([data-delayed]) .capPrice > span:first-child", "[data-delayed] .capPrice .priceChange", ".page[data-coin-page] .headerPrice .capPrice .priceChange[data-names-dollars]"]);
+  const word: string[] = [];
+  css.walkRules(/\.headerPrice \.marketPrice\[data-delayed\] \.capPrice > span:first-child::after$/, (rule) => rule.walkDecls("position", ({ value }) => {
+    word.push(`${(rule.parent as postcss.AtRule).params} ${value}`);
+  }));
+  assert.deepEqual(word, ["(max-width: 760px) static"]);
+});
+
+test("the narrowest phone drops only the period a tile names too", () => {
+  const dropped: string[] = [];
+  css.walkRules(/\.priceChange > span/, (rule) => rule.walkDecls("clip-path", () => { dropped.push(rule.selector.split(" ").at(-1)!); }));
+  assert.deepEqual(dropped, ["span:not([data-short-period])"]);
 });

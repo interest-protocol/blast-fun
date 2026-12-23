@@ -306,7 +306,8 @@ function circulatingSupply(view: View): MarketCapSupply | null {
  */
 function dayPriceChange(changeBps: number | null | undefined, period: string): PriceMoveLabel | null | undefined {
   if (changeBps == null) return changeBps;
-  return { value: <>{formatChange(changeBps)} <span>{period}<span className="sr"> price</span></span></>, direction: priceDirection(changeBps) };
+  // A narrow phone drops "24h", which the 1D tile names too. No tile names a shorter time.
+  return { value: <>{formatChange(changeBps)} <span data-short-period={period === "24h" ? undefined : ""}>{period}<span className="sr"> price</span></span></>, direction: priceDirection(changeBps) };
 }
 
 /**

@@ -17,7 +17,7 @@ type HeaderCase = "bonding" | "graduated" | "waiting";
 /**
  * The coin page's header band with the parts the page passes (`MarketPriceRow` in the screen layer
  * draws the same markup): the cap label with its explanation, the day's move beside it, a stage badge and
- * links on a graduated coin, and the six figures a graduated coin carries.
+ * links on a graduated coin, and the five figures every coin has.
  */
 function CompactHeader({ coin }: Readonly<{ coin: HeaderCase }>) {
   const waiting = coin === "waiting";
@@ -43,14 +43,15 @@ function CompactHeader({ coin }: Readonly<{ coin: HeaderCase }>) {
               <span className={styles.quoteLabel} data-cap-label="">Market cap</span>
               <strong>{waiting ? "—" : "$48.4K"}</strong>
             </div>
-            <span className={styles.priceChange} data-direction={waiting ? undefined : "up"} data-held={waiting || undefined} aria-hidden={waiting || undefined}>+12.4% <span>24h</span></span>
           </div>
-          <span className={styles.capPrice}><span>Price </span><strong>{waiting ? "—" : "$0.0₄484"}</strong></span>
+          <span className={styles.capPrice}>
+            <span>Price </span><strong>{waiting ? "—" : "$0.0₄484"}</strong>
+            <span className={styles.priceChange} data-direction={waiting ? undefined : "up"} data-held={waiting || undefined} aria-hidden={waiting || undefined}>+12.4% <span>24h</span></span>
+          </span>
           <HeaderFacts facts={[
-            ...(graduated ? [{ label: "Liquidity", value: "$21.6K" }] : []),
             { label: "24h volume", value: waiting ? undefined : "$8.1K" },
             { label: "Holders", value: waiting ? undefined : "686" },
-            { label: "ATH", value: waiting ? null : "$61.2K" },
+            { label: "USD high", value: waiting ? null : "$61.2K" },
           ]} />
         </div></div>} />
     </div>

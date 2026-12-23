@@ -1412,15 +1412,21 @@
     display: flex; align-items: baseline; justify-content: flex-end; gap: .5rem; align-self: start; white-space: nowrap;
   }
   .page[data-coin-page] .headerPrice .capPrice .priceChange { order: -1; }
-  /* A dollar figure under the cap needs no "Price": the word is still read out, and comes back to say "Delayed". */
-  .page[data-coin-page] .headerPrice .marketPrice:not([data-delayed]) .capPrice > span:first-child {
+  /* A dollar figure under the cap needs no "Price": the word is still read out, and comes back to say "Delayed",
+     in the move's place. A move in dollars beside a price in SUI goes too. The ticker needs the room, and the 1D tile
+     under the chart keeps the move. */
+  .page[data-coin-page] .headerPrice .marketPrice:not([data-delayed]) .capPrice > span:first-child,
+  .page[data-coin-page] .headerPrice .marketPrice[data-delayed] .capPrice .priceChange,
+  .page[data-coin-page] .headerPrice .capPrice .priceChange[data-names-dollars] {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .page[data-coin-page] .marketPrice[data-delayed] .capPrice > span:first-child::after { inset-inline-end: .25rem; }
+  /* The word needs its own room: it is longer than the "Price" it stands for. */
+  .page[data-coin-page] .headerPrice .marketPrice[data-delayed] .capPrice > span:first-child { font-size: 0; }
+  .page[data-coin-page] .headerPrice .marketPrice[data-delayed] .capPrice > span:first-child::after { position: static; font-size: .75rem; }
   .page[data-coin-page] .marketPrice[data-delayed] .quoteLabel:not([data-cap-label])::after { inset-inline-end: 0; }
   /* A phone reads these under the chart; the server's page, which cannot know it draws for a phone, still carries them. */
   .page[data-coin-page] .headerPrice .headerFacts { display: none; }
@@ -1612,8 +1618,8 @@
   }
   .page[data-coin-page] .headerPrice .quote strong { font-size: 1.25rem; }
   .page[data-coin-page] .headerPrice .marketPrice .capPrice:not(:empty) { gap: .25rem; }
-  /* The ticker needs this room; the 1D tile under the chart names the same move's period. */
-  .page[data-coin-page] .headerPrice .capPrice .priceChange > span {
+  /* The ticker needs this room; the 1D tile under the chart names the same day. */
+  .page[data-coin-page] .headerPrice .capPrice .priceChange > span:not([data-short-period]) {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -2231,7 +2237,7 @@
   }
   .page[data-coin-page] .headerPrice { margin: 0; }
   /* The last trade and your position each keep their own line, as on desktop. Beside the figures they crush them. */
-  .page[data-coin-page] .headerPrice .marketPrice { display: flex; padding: 0; border: 0; gap: 0 1rem; }
+  .page[data-coin-page] .headerPrice .marketPrice { grid-template-columns: 7rem 14.5rem; gap: 0; padding: 0; }
   .page[data-coin-page] .headerPrice .headerFacts { display: none; }
   .chartActions { padding-inline: 0; }
 }
