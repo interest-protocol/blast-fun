@@ -11,8 +11,6 @@ import {
   type BridgeViewActions,
 } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
 import type { PrivySourceWallets } from "#web/components/auth/privy-session.ts";
-import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
-import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 
 import { estimatesBridgeOutReceipt } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
 
@@ -87,19 +85,8 @@ const SECOND = 1_000;
 export default function BridgeLive(props: BridgeLiveProps) {
   const { source, failed } = useBridgeStartup();
   if (!source) return <BridgeView on={BRIDGE_IDLE} view={bridgeStartingView(failed ? "privy" : "loading")} />;
-  return <ToastRoute show={showKitToast}><BridgeReady key={props.signedIn ? props.blastAddress : null} {...props} source={source} /></ToastRoute>;
+  return <BridgeReady key={props.signedIn ? props.blastAddress : null} {...props} source={source} />;
 }
-
-/** The bridge card's toasts (today only its arrival) in Home's kit toast, like the rest of Home. It maps tone, text, sub, link and action; a `pending` tone, `transaction` and `mobileTargetId` have no kit form, so map them here before a bridge part sends one. */
-const showKitToast: ShowToast = (title, options = {}) => {
-  const text = options.titleContent ?? title;
-  kitToast({
-    tone: options.tone === "error" ? "err" : options.tone === "neutral" ? "neutral" : "ok",
-    text: options.sub ? <>{text} · {options.sub}</> : text,
-    wrapText: true,
-    action: options.href ? { label: "View", ariaLabel: options.link, href: options.href, target: "_blank" } : options.action,
-  }, { id: options.id });
-};
 
 function BridgeReady(props: BridgeLiveProps & Readonly<{ source: PrivySourceWallets }>) {
   const card = useBridgeCard({

@@ -115,7 +115,6 @@ function setup(options: Readonly<{ fee: "sponsored" | "wallet"; session?: boolea
     key: () => "4a0b7c5e-8f3d-4b2a-9c1e-6d5f4e3a2b1c",
     play: (cue) => void played.push(cue.kind),
     toast: (title, toastOptions) => void toasts.push({ title, options: toastOptions }),
-    explorer: "suiscan",
     moved: () => void (moved += 1),
   };
   return { deps, calls, executed, signed, played, toasts, moved: () => moved };
@@ -140,12 +139,13 @@ test("R3-55-AC-6: a sell submits the quote's token amount and minimum, and fills
   const settled = h.calls.filter((call) => call.url.endsWith("/settle")).length;
   assert.ok(settled >= 1, "the fill is read from the chain (settle)");
   assert.ok(BigInt(quote.amount_out!) >= BigInt(quote.min_out!), "the swap cannot fill below min_out (in the transaction)");
-  assert.deepEqual(h.toasts.map((toast) => toast.title), ["Traded 47,619 KSTL for 99.89 USDC"]);
+  assert.deepEqual(h.toasts.map((toast) => toast.title), ["Sold 47,619 KSTL for 99.89 USDC"]);
   const { titleContent, ...options } = h.toasts[0]!.options!;
   assert.match(renderToStaticMarkup(titleContent), /99\.89.*data-coin-mark=.*\/coins\/usdc\.svg/);
   assert.deepEqual(options, {
+    id: `trade:${built(quote, "blast", bytes).digest}`,
     sub: "KSTL → USDC · Cetus",
-    href: `https://suiscan.xyz/mainnet/tx/${built(quote, "blast", bytes).digest}`,
+    transaction: { digest: built(quote, "blast", bytes).digest, side: "sell", status: "confirmed" },
   });
   assert.deepEqual(h.played, ["sell"]);
   assert.equal(h.moved(), 1, "the balances read again");
@@ -321,7 +321,7 @@ test("sent, and the chain does not show it yet: `Trade sent`, no fill claimed an
   const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: pending }), settled: { ...pending, transaction_bytes: null } });
   const result = await sendTrade(h.deps, { quote, coins: COINS_BUY });
   assert.deepEqual(result, { status: "pending", title: "Trade sent", digest: pending.digest });
-  assert.equal(h.toasts[0]!.title, "Trade sent");
+  assert.equal(h.toasts[0]!.title, "Buying KSTL");
   assert.equal((h.toasts[0]!.options as { sub?: string }).sub, "Your coins update when it lands");
   assert.deepEqual(h.played, [], "no success cue for a fill nobody has seen");
   assert.equal(h.moved(), 1);
@@ -350,6 +350,10 @@ test("a trade still on its way is looked for until it settles, with nothing on s
   await followTrade(followed[0]!, () => true);
   assert.ok(cutOff);
   assert.deepEqual([looks, h.moved()], [3, 2], "a look that hangs and a trade no checkpoint holds yet are not the end");
+  assert.deepEqual(h.toasts.map(({ title, options }) => [title, options?.id, options?.transaction?.status]), [
+    ["Buying KSTL", `trade:${pending.digest}`, "pending"],
+    ["Bought KSTL", `trade:${pending.digest}`, "confirmed"],
+  ], "the same toast says how the trade ended");
   // The form and the shell can ask at the same moment: one look answers both.
   let told = 0;
   const shared = tradeCheck(client, pending.digest!, () => { told += 1; });
@@ -398,6 +402,7 @@ test("the pending-sale check only accepts checkpointed effects for the original 
   assert.equal(await result.recheck(), "failed");
   assert.equal(await result.recheck(), "failed");
   assert.equal(h.moved(), 2, "the balances are read once more when the trade settles, and only then");
+  assert.deepEqual(h.toasts.map(({ title, options }) => [title, options?.tone]), [["Selling KSTL", undefined], ["Trade failed on Sui", "error"]]);
   assert.equal(h.calls.length, calls, "status checks never resubmit or change the server record");
   assert.equal(h.signed.length, 1);
 });

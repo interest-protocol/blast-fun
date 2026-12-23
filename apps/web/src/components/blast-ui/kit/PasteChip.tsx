@@ -3,7 +3,7 @@
 import { useRef, useState, useSyncExternalStore, type RefObject } from "react";
 
 import { KitButton } from "./KitButton.tsx";
-import { kitToast } from "./kit-toast.tsx";
+import { showToast } from "../Toasts.tsx";
 import { fillField, pasteHint, pasteSupport, readClipboard } from "./paste-text.ts";
 import styles from "./PasteChip.module.css";
 
@@ -63,14 +63,14 @@ export function PasteChip({ target, value, disabled = false, size = "sm" }: Past
       // One dismissal is a choice; a second in a row means this browser will not let the chip read.
       if (refusals.current > 1) {
         const hint = pasteHint(window.matchMedia("(pointer: coarse)").matches, /Mac|iPhone|iPad/.test(navigator.userAgent));
-        kitToast({ tone: "neutral", text: hint });
+        showToast(hint, { tone: "neutral" });
         say(hint);
       }
       return;
     }
     refusals.current = 0;
     if (result.kind === "empty") {
-      kitToast({ tone: "neutral", text: EMPTY_CLIPBOARD });
+      showToast(EMPTY_CLIPBOARD, { tone: "neutral" });
       say(EMPTY_CLIPBOARD);
       return;
     }

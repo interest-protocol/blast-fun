@@ -310,8 +310,9 @@ export function CompleteMigration({
     captureConfirmation(signer) {
       const show = captureToast(signer);
       return (completion) => show("Migration complete", {
-        href: completion.explorerUrl ?? undefined,
         id: `migration:${completion.digest}`,
+        href: completion.explorerUrl ?? undefined,
+        transaction: { digest: completion.digest, status: "confirmed" },
       });
     },
   }));

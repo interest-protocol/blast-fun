@@ -9,7 +9,6 @@ import { toast as sonner, type ToastT } from "sonner";
 import { LibraryProviders } from "#web/components/ui-libraries/LibraryProviders.tsx";
 
 import { DiagnosticText } from "./DiagnosticText.tsx";
-import { KitToastView } from "./kit/KitToast.tsx";
 import { ToastProvider, useToast, type ShowToast } from "./Toasts.tsx";
 
 /**
@@ -130,6 +129,27 @@ test("OA-28 M1: a toast has a tick, bold title, subtitle, explorer link and dism
   assert.match(markup(latest()), />View transaction<svg/, "a link without its own words reads View transaction");
 });
 
+const DIGEST = "4".repeat(44);
+
+test("every transaction reads the same: a check, what happened, View transaction and Dismiss, for 10 s", () => {
+  showToast("Bought MOON", { transaction: { digest: DIGEST, side: "buy", status: "confirmed" } });
+  assert.equal(latest().duration, 10_000);
+  assert.equal(latest().className, "rich");
+  const done = markup(latest());
+  assert.match(done, /^<span class="tick"><svg/);
+  assert.match(done, /<b>Bought MOON<\/b><a class="link" href="https:\/\/suiscan\.xyz\/mainnet\/tx\/4{44}"[^>]*>View transaction<svg/);
+  assert.match(done, /aria-label="Dismiss"/);
+
+  showToast("Trade sent", { transaction: { digest: DIGEST, status: "pending" } });
+  const sent = markup(latest());
+  assert.match(sent, /data-toast-pending/, "no check before Sui shows it");
+  assert.match(sent, />View transaction</);
+
+  showToast("Trade failed on Sui", { tone: "error", transaction: { digest: DIGEST, status: "confirmed" } });
+  assert.equal(latest().duration, Infinity);
+  assert.match(markup(latest()), />View transaction</);
+});
+
 test("OA-28 M1: the dismiss button closes its own toast through sonner", () => {
   const frame = globalThis.requestAnimationFrame;
   const cancel = globalThis.cancelAnimationFrame;
@@ -231,18 +251,15 @@ test("one keyed lifecycle toast is updated in place, and app links stay in this 
   assert.match(html, /aria-label="Dismiss"/);
 });
 
-test("Home and shell toasts keep recovery copy without codes or request references", () => {
+test("toasts keep recovery copy without codes or request references", () => {
   const message = "Reconnect your wallet. Code: request_failed. Reference: abc-123.";
   for (const text of [message, <DiagnosticText key="detail" message={message} />]) {
-    const home = renderToString(<KitToastView tone="err" text={text} action={{ label: "Dismiss", onClick: () => undefined }} />);
     showToast(message, { tone: "error", titleContent: text, sub: "Try again. Code: http_503." });
-    const shell = markup(latest());
-    for (const html of [home, shell]) {
-      assert.match(html, /Reconnect your wallet\./);
-      assert.match(html, /Dismiss/);
-      assert.doesNotMatch(html, /err-code|Code:|Reference:|request_failed|abc-123|http_503/);
-    }
-    assert.match(shell, /Try again\./);
+    const html = markup(latest());
+    assert.match(html, /Reconnect your wallet\./);
+    assert.match(html, /Try again\./);
+    assert.match(html, /Dismiss/);
+    assert.doesNotMatch(html, /err-code|Code:|Reference:|request_failed|abc-123|http_503/);
   }
   assert.match(renderToString(<DiagnosticText message={message} />), /err-code/);
 });

@@ -5,9 +5,8 @@
  * everywhere else. The link is the canonical `/@<callsign>`, so whoever opens it lands on the page
  * that now holds everything.
  */
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { showToast } from "#web/components/blast-ui/Toasts.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 
 /** What a Share press did: the share sheet took it, the trader closed the sheet, or the link went to the clipboard (or could not). */
@@ -41,7 +40,7 @@ export async function copyProfileLink(callsign: string) {
     return true;
   } catch {
     const message = diagnosticMessage("Copying is blocked here. Copy the address from the bar.", { code: "clipboard_blocked" });
-    kitToast({ tone: "err", text: <DiagnosticText message={message} />, wrapText: true });
+    showToast(message, { tone: "error" });
     return false;
   }
 }

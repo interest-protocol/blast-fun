@@ -18,6 +18,8 @@ import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { useCaptureViewerScope } from "#web/components/social/SignInGate.tsx";
 import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 import { PublicError } from "#web/lib/errors.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -63,7 +65,7 @@ import {
   unconfirmedSendText,
   usdBand,
 } from "./bridge-model.ts";
-import { mergeRows, type BridgeRow, type BridgeSdk, type EvmWallet, type SolanaWallet, type SourceWallet } from "./bridge-sdk.ts";
+import { explorerLink, mergeRows, type BridgeRow, type BridgeSdk, type EvmWallet, type SolanaWallet, type SourceWallet } from "./bridge-sdk.ts";
 import { BridgeDirection } from "./BridgeDirection.tsx";
 import { ChainChoice } from "./ChainChoice.tsx";
 import styles from "./bridge.module.css";
@@ -325,6 +327,8 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
 }>) {
   const { chain, info, token, to } = selection;
   const queryClient = useQueryClient();
+  const toast = useToast();
+  const captureViewer = useCaptureViewerScope();
   const [walletPending, setWalletPending] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [feeReview, setFeeReview] = useState<FeeReview | null>(null);
@@ -492,6 +496,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   };
 
   const sendQuotedBridge = async (fresh: Quote, ask: BridgeRequest, source: SourceWallet, fromAmount: string, press: AbortSignal) => {
+    const sameViewer = captureViewer();
     const terms: BridgeTransferTerms = {
       send: { amount: fromAmount, asset: token, chain: info.label },
       receive: {
@@ -527,6 +532,13 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
     }
     routeEvent(fresh, chain, token);
     clearSentAmount(source);
+    // The arrival updates this toast (`BridgeCard`).
+    if (signedHash && sameViewer()) toast(`Sent ${fromAmount} ${token.symbol} from ${info.label}`, {
+      id: `bridge:${signedHash}`,
+      sub: "On the way to your Blast wallet",
+      transaction: { digest: signedHash, status: "pending" },
+      href: explorerLink(signedHash),
+    });
     // The send spent the allowance; the same amount again must check it afresh.
     queryClient.removeQueries({ queryKey: ["bridge", "allowance"] });
   };

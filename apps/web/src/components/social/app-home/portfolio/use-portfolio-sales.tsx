@@ -1,13 +1,14 @@
 "use client";
 
 import { createContext, useCallback, useContext, useRef, useState } from "react";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { showToast } from "#web/components/blast-ui/Toasts.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { ShellPortfolio } from "#web/components/social/shell-portfolio-context-model.ts";
 import { NOT_SOLD } from "#web/components/social/app-home/quick-swap.ts";
-import { useTradeReceiptToast } from "#web/components/social/app-home/use-trade-receipt-toast.tsx";
+import { showTradeReceipt } from "#web/components/social/app-home/trade-receipt-toast.tsx";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
+import { atomsGrouped } from "@blast/core/web/format.ts";
+import { tradeToastId } from "#web/components/social/app-home/own-trades.ts";
 import { saleKey, spend, type Spent } from "./portfolio-model.ts";
 import type { SellJob, SellOutcome, SellRunner } from "./SellRunner.tsx";
 import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
@@ -36,22 +37,22 @@ type Runner = typeof SellRunner;
  */
 function unsentSell(job: SellJob, outcome: SellOutcome, replan: (key: string) => void): outcome is Extract<SellOutcome, { kind: "cancelled" | "failed" }> {
   if (outcome.kind === "cancelled") {
-    kitToast({ tone: "neutral", text: outcome.message }, { id: `sell:${job.key}` });
+    showToast(outcome.message, { tone: "neutral", id: `sell:${job.key}` });
     return true;
   }
   if (outcome.kind !== "failed") return false;
   replan(job.key);
-  kitToast({ tone: "err", text: outcome.message }, { id: `sell:${job.key}` });
+  showToast(outcome.message, { tone: "error", id: `sell:${job.key}` });
   return true;
 }
 
 function saleStopped(job: SellJob, outcome: SellOutcome, replan: (key: string) => void) {
-  if (!unsentSell(job, outcome, replan)) kitToast({ text: "Quick Sell unavailable. Use Swap." }, { id: `sell:${job.key}` });
+  if (!unsentSell(job, outcome, replan)) showToast("Quick Sell unavailable. Use Swap.", { tone: "neutral", id: `sell:${job.key}` });
 }
 
-function notifyRevertedSale(job: SellJob, outcome: SellOutcome) {
+function notifyRevertedSale(job: SellJob, digest: string | null, outcome: SellOutcome) {
   if (outcome.kind !== "reverted") return;
-  kitToast({ tone: "err", text: <DiagnosticText message={outcome.message} />, wrapText: true }, { id: `sell:${job.key}` });
+  showToast(outcome.message, { tone: "error", id: digest ? tradeToastId(digest) : `sell:${job.key}`, transaction: { digest, side: "sell", status: "confirmed" } });
 }
 
 function saleReceipt(job: SellJob, status: "confirmed" | "pending", digest: string | null) {
@@ -62,12 +63,12 @@ function saleReceipt(job: SellJob, status: "confirmed" | "pending", digest: stri
     side: "sell",
     status,
     digest,
+    amount: atomsGrouped(job.atoms, job.coin.decimals),
   } as const;
 }
 
 // The shell owns submissions even while the header hands the drawer to a page.
 export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
-  const showReceipt = useTradeReceiptToast();
   // Header and page can overlap for one commit while the drawer changes hands.
   const surfaces = useRef(new Set<{ owner: string | null }>());
   const replan = useRef<(key: string) => void>(() => undefined);
@@ -95,7 +96,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     importSellRunner().then((module) => setRunner(() => module.SellRunner), () => {
       for (const queued of waiting.current) clearBusy(saleKey(queued.owner, queued.key));
       setJobs([]);
-      kitToast({ tone: "err", text: NOT_SOLD });
+      showToast(NOT_SOLD, { tone: "error" });
     }).finally(() => {
       loading.current = false;
       waiting.current = [];
@@ -111,7 +112,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
       setSpent(current => outcome.kind === "reverted" ? releaseSale(current, job) : new Map(current));
       if (currentViewer) {
         refresh();
-        notifyRevertedSale(job, outcome);
+        notifyRevertedSale(job, pending.digest, outcome);
       }
       return;
     }
@@ -128,8 +129,8 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     }));
     if (!currentViewer) return;
     refresh();
-    showReceipt(saleReceipt(job, outcome.sent ? "pending" : "confirmed", outcome.digest));
-  }, [clearBusy, refresh, showReceipt]);
+    showTradeReceipt(saleReceipt(job, outcome.sent ? "pending" : "confirmed", outcome.digest));
+  }, [clearBusy, refresh]);
 
   const onDone = useCallback((job: SellJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
@@ -141,9 +142,9 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
       onSettled({ ...pending.job, isCurrentViewer }, { kind: "reverted", message: diagnosticMessage("Sale failed on Sui. You can try again.", { code: "execution_failed" }) });
     } else if (status === "confirmed") {
       onSettled({ ...pending.job, isCurrentViewer }, { kind: "confirmed" });
-      showReceipt(saleReceipt(pending.job, "confirmed", pending.digest));
+      showTradeReceipt(saleReceipt(pending.job, "confirmed", pending.digest));
     } else {
-      showReceipt(saleReceipt(pending.job, "pending", pending.digest));
+      showTradeReceipt(saleReceipt(pending.job, "pending", pending.digest));
     }
   };
 

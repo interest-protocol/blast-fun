@@ -17,6 +17,7 @@ import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { formatDuration } from "#web/components/launchpad/coin/coin-format.ts";
 import { feeRouteLabel } from "#web/components/launchpad/coin/coin-view.ts";
@@ -115,6 +116,7 @@ function useFeeUpdate({ config, launchId, open }: Props) {
   const wallet = useCoinTradeWallet();
   const { getAccessToken } = useSocialViewer();
   const signers = useLaunchpadSigners();
+  const toast = useToast();
   const id = useId();
   const walletIdentity = wallet?.identity;
   const currentIdentity = useRef(walletIdentity);
@@ -148,6 +150,7 @@ function useFeeUpdate({ config, launchId, open }: Props) {
     const result = await reconcileFeeSplit(client, deployment, launchId, tx);
     await query.refetch();
     setMessage(result.status === "succeeded" ? success[tx.kind] : result.message);
+    if (result.status === "succeeded") toast(success[tx.kind].replace(/\.$/, ""), { id: `fee-split:${tx.digest}`, transaction: { digest: tx.digest, status: "confirmed" } });
     if (result.status !== "pending") {
       clearReceipt(receiptKey, tx.digest);
       setReceipt((current) => current?.digest === tx.digest ? null : current);

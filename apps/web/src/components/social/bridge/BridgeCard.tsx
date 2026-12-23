@@ -288,8 +288,9 @@ export function useBridgeCard({ blastAddress, signedIn, onSignIn, reverseEnabled
     if (!row.outbound) balances.changed();
     toast(`Arrived · ${toAmount ? displayAmount(toAmount, row.toSymbol) : row.toSymbol}`, {
       sub: row.outbound && row.chain ? `In your ${CHAINS[row.chain].label} wallet` : "In your Blast wallet",
+      id: `bridge:${row.hash}`,
+      transaction: { digest: row.hash, status: "confirmed" },
       href: explorerLink(row.hash),
-      link: "View on Mayan",
     });
   }, [balances, toast]);
 

@@ -13,12 +13,12 @@ export async function readTradeSettlement(client: ClientWithCoreApi, digest: str
   return transaction.effects.status.success ? "confirmed" : "failed";
 }
 
-/** Checks a sent trade, one look at a time whoever asks, and calls `moved` once, when it is found settled. */
-export function tradeCheck(client: ClientWithCoreApi, digest: string, moved: () => void): () => Promise<TradeSettlement> {
+/** Checks a sent trade, one look at a time whoever asks, and calls `settled` once, with how it ended. */
+export function tradeCheck(client: ClientWithCoreApi, digest: string, settled: (now: "confirmed" | "failed") => void): () => Promise<TradeSettlement> {
   let look: Promise<TradeSettlement> | null = null;
   return () => look ??= readTradeSettlement(client, digest).then((now) => {
     if (now === "pending") look = null;
-    else moved();
+    else settled(now);
     return now;
   }, (error) => {
     look = null;

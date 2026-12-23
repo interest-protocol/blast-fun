@@ -12,7 +12,7 @@ import { FiltersIcon, SearchIcon } from "#web/components/blast-ui/kit/icons.tsx"
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitMenu, KitMenuItem, KitMenuPopup, KitMenuTrigger, KitPopover, KitPopoverPanel, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
-import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { showToast } from "#web/components/blast-ui/Toasts.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
@@ -178,9 +178,9 @@ function MapMenu({ links, units, names, dev, filter, target, past }: ToolsProps)
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(new URL(mapPath(links.coin, { target, filter }), window.location.origin).toString());
-      kitToast({ text: "Link to this map copied" });
+      showToast("Link to this map copied");
     } catch {
-      kitToast({ tone: "err", text: "Copying isn’t allowed here" });
+      showToast("Copying isn’t allowed here", { tone: "error" });
     }
   };
   return <KitMenu>

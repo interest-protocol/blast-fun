@@ -17,7 +17,7 @@ import type { PortfolioSellPct, QuickSellControl } from "#web/components/blast-u
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { QuickBuyTip } from "#web/components/blast-ui/kit/QuickBuy.tsx";
-import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { showToast } from "#web/components/blast-ui/Toasts.tsx";
 import { PORTFOLIO_LOADING, type HomeWallet, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { mediaStore } from "#web/components/ui-libraries/browser-prefs.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -250,18 +250,18 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const sale = await withinPress(readSale());
     if (!sale || !isCurrentViewer()) {
       clearBusy(scopedKey);
-      if (isCurrentViewer()) kitToast({ text: "Could not read your balance in time. Nothing was sold. Try again." }, { id: `sell:${key}` });
+      if (isCurrentViewer()) showToast("Could not read your balance in time. Nothing was sold. Try again.", { tone: "neutral", id: `sell:${key}` });
       return;
     }
     const { plan, from } = sale;
     if (plan.route === "sheet") {
       clearBusy(scopedKey);
-      kitToast({ text: "Quick Sell unavailable. Use Swap." }, { id: `sell:${key}` });
+      showToast("Quick Sell unavailable. Use Swap.", { tone: "neutral", id: `sell:${key}` });
       return;
     }
     const left = unsold(from, spent.get(scopedKey));
     if (left === "0") {
-      kitToast({ text: `No ${coin.symbol} available to sell. Check your activity.` }, { id: `sell:${key}` });
+      showToast(`No ${coin.symbol} available to sell. Check your activity.`, { tone: "neutral", id: `sell:${key}` });
       clearBusy(scopedKey);
       refresh();
       return;
@@ -269,7 +269,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const atoms = sellAtoms(left, pct);
     if (!atoms) {
       clearBusy(scopedKey);
-      kitToast({ text: "Amount too small to sell." }, { id: `sell:${key}` });
+      showToast("Amount too small to sell.", { tone: "neutral", id: `sell:${key}` });
       return;
     }
     const job: SellJob = {
@@ -297,7 +297,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const coin = listed(key);
     if (!coin) return;
     const href = coinPagePath(coin.coin_type);
-    const go = (buy: RowBuy | null) => buy ? tap(buy, { key, href, symbol: coin.symbol, walletAddress: address }) : kitToast({ text: "Quick Buy unavailable. Use Swap." });
+    const go = (buy: RowBuy | null) => buy ? tap(buy, { key, href, symbol: coin.symbol, walletAddress: address }) : showToast("Quick Buy unavailable. Use Swap.", { tone: "neutral" });
     if (!trading) return;
     const known = planNow(coin);
     if (known) return go(heldBuy(coin, known, quick, balances));

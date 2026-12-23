@@ -20,6 +20,9 @@ const OWN_TRADE_MS = 60_000;
 /** A receipt: the coin and side it is for, when it was shown, and the transaction it turned out to be. */
 type OwnTrade = Readonly<{ key: string; atMs: number; tx?: string }>;
 
+/** One toast and one claim per transaction: its fill, or how a sent trade ended, updates the toast already up. */
+export const tradeToastId = (digest: string) => `trade:${digest}`;
+
 /** By receipt id, so a trade whose receipt shows twice (pending, then confirmed) is still one trade. */
 const claims = new Map<string, OwnTrade>();
 

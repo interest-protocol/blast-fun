@@ -32,6 +32,7 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { readBrowserStorage } from "#web/lib/browser-storage.ts";
 import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
@@ -418,6 +419,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
   const viewer = useSocialViewer();
   const walletSession = useWalletSession();
   const captureScope = useCaptureViewerScope();
+  const toast = useToast();
   const balances = useBalancesContext();
   const queryClient = useAppQueryClient();
   const sheetOpen = useSheetOpen();
@@ -483,6 +485,16 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
       sender,
       recipient,
     };
+    /** Said even when the form has closed since, unless another account signed in. */
+    function announceSent(digest: string) {
+      balances.changed();
+      if (!scope()) return;
+      toast(`Sent ${decimal(ask.amountIn64, input.decimals)} ${from} to ${info.label}`, {
+        id: `bridge:${digest}`,
+        transaction: { digest, status: "confirmed" },
+        href: explorerLink(digest),
+      });
+    }
     setTransfer({ terms });
     void runBridgeOut({
       wallet, signal, current, accountKey, getAccessToken, terms: { ask, approval: agreed, sender, recipient },
@@ -503,7 +515,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
       if (result.status === "sent") {
         void queryClient.invalidateQueries({ queryKey: historyKey });
         const complete = bridgeOutComplete(result);
-        if (complete) balances.changed();
+        if (complete) announceSent(result.digest);
         if (signal.aborted || !scope()) return;
         if (complete) {
           setTransfer({ terms, hash: result.digest, seenOnSource: true });

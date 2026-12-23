@@ -5,7 +5,6 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 import type { QuoteExtra } from "#web/components/blast-ui/blocks/coin/CoinQuote.tsx";
 import type { DcaTicket, LimitTicket, OrderChoice, OrderPlan, OrderTicket, OrderTicketAction, SpanField, TargetField } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
 import { useToast, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
-import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -304,7 +303,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
   const fail = (message: string, unsure = false, short?: SwapShort) => {
     setPhase({ kind: "failed", message, short });
     const held = swapped !== null && !unsure ? `${compactFigure(String(swapped), market.quoteDecimals) ?? "0"}\u00a0${market.quoteSymbol}` : null;
-    if (held) toast("Second transaction failed: order not placed", { sub: `You now have ${held} in your wallet.`, tone: "error", href: currentTransactionUrl(swapDigest), link: "View swap" });
+    if (held) toast("Second transaction failed: order not placed", { sub: `You now have ${held} in your wallet.`, tone: "error", transaction: { digest: swapDigest, status: "confirmed" } });
     else if (!placing.watched()) toast(message, { tone: "error" });
     if (swapped === null && !unsure) return;
     // The coin is spent, or may be: the next order starts from an empty amount, paid with what the wallet holds now.
@@ -356,7 +355,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
     reread();
     // Aftermath lists a new order a few seconds after it lands; read once more then.
     setTimeout(reread, 6_000);
-    toast(placedTitle(mode, side), { sub: placedSub(pay, paidAtoms, swapped, market, order.request.allocateCoinAmount, keeper), href: currentTransactionUrl(placed.digest) });
+    toast(placedTitle(mode, side), { sub: placedSub(pay, paidAtoms, swapped, market, order.request.allocateCoinAmount, keeper), transaction: { digest: placed.digest, status: "confirmed" } });
   } catch (error) {
     const short = mode === "limit" && error instanceof PaySwapShortError ? { payer: form.payer, places: (amount: bigint) => covers(error.leastFor(amount)) } : undefined;
     fail(orderFailure(error, swapped !== null), error instanceof OrderUncertainError || error instanceof PaySwapUnsureError, short);

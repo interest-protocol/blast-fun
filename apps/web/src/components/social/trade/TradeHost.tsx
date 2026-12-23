@@ -19,6 +19,7 @@ import { loadPrivyKey } from "../coins/load-privy-key";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers";
 import { quoteWalletQuery } from "../commit/commit-quote";
 import { walletIdentityQuery, walletIdentityScope, walletQuery } from "../queries";
+import { claimOwnTrade } from "../app-home/own-trades";
 import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
 import { requestTradeQuote } from "../trades/trades-client";
 import type { TradeKit, TradeSendResult } from "./trade-kit";
@@ -46,7 +47,7 @@ const findBrowserRoute: TradeRouteFinder = (request) => import("./trade-estimate
  *   signs in Slush, and Blast's gas pool sponsors both. Where the server answers
  *   wallet-pays, the wallet session pays its own fee. It plays the Feel layer's `land` on
  *   a fill and `error` on a refusal (FEEL-LAYER.md: the gate wraps
- *   `executeTrade` with `land`), toasts `Traded 100 USDC for 47,566 KSTL`
+ *   `executeTrade` with `land`), toasts `Bought 47,566 KSTL for 100 USDC`
  *   with the route and the viewer's explorer, and moves the balances.
  *
  * Trading is not gated on the presale deployment: the route builds and the
@@ -156,8 +157,10 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
             flow: () => Promise.resolve(flow),
             key: () => crypto.randomUUID(),
             play: (cue) => shell.feel.play(cue),
-            toast: shell.toast,
-            explorer: shell.explorer,
+            toast: (title, options) => {
+              if (sameViewer()) shell.toast(title, options);
+            },
+            own: claimOwnTrade,
             // A trade can settle after another account signed in: its balances did not move.
             moved: () => {
               if (!sameViewer()) return;

@@ -15,8 +15,6 @@ import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts"
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useCoinPins } from "./coin-pins";
 import { coinView } from "./coin-model";
-import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
-import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
@@ -174,7 +172,6 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
   const tradeKit = useTradeKit();
   const run = useShellActions();
   const toast = useToast();
-  const { explorer } = useDevicePrefs();
   const balances = useBalancesContext();
   const privyMounted = usePrivySessionMounted();
   const privy = useRef<PrivyCoinSigner | null>(null);
@@ -348,11 +345,10 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       return false;
     }
     releaseAttempt();
-    const href = explorerTransactionUrl(explorer, result.digest);
     if (!signal?.aborted) setOpen(false);
     toast(`Sent ${coinAmt(ask.coin, ask.amount)}`, {
       sub: `To ${shortAddress(ask.recipient)}`,
-      ...(href ? { href } : {}),
+      transaction: { digest: result.digest, status: "confirmed" },
     });
     balances.changed();
     void load(signal);

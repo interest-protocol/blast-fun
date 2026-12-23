@@ -329,7 +329,7 @@ test("desktop: the signing request carries the right coins and amount; success a
   assert.equal(request.kind, "signTransaction");
   await home.wallet.approve();
   await dialog.getByRole("button", { name: /Bought/ }).waitFor({ timeout: 15_000 });
-  await expectTradeReceipt(page, /Bought AUG/, request);
+  await expectTradeReceipt(page, /Bought .*AUG/, request);
   assert.equal(await dialog.getByRole("textbox", { name: "You pay", exact: true }).inputValue(), "");
   assert.equal(await dialog.locator(".sw-get output").innerText(), "0");
   await dialog.getByRole("button", { name: "Pay with SUI. Change coin" }).waitFor();
@@ -393,7 +393,7 @@ test("phone: messages and a confirmed curve swap keep the form in place", async 
   assert.deepEqual(await geometry(), ready, "confirmation leaves the action in place");
   assert.equal(await amount.inputValue(), "");
   assert.equal(await dialog.locator(".sw-get output").innerText(), "0");
-  await expectTradeReceipt(page, /Bought MOON/, request);
+  await expectTradeReceipt(page, /Bought .*MOON/, request);
   await dialog.getByRole("button", { name: "Enter an amount", exact: true }).waitFor({ timeout: 10_000 });
   await dialog.getByRole("button", { name: "Pay with SUI. Change coin" }).waitFor();
   await dialog.getByRole("button", { name: "Receive MOON. Change coin" }).waitFor();
@@ -433,7 +433,7 @@ test("desktop: a curve Swap receipt arrives after closing and reopening the dial
   } finally {
     resume.resolve();
   }
-  await expectTradeReceipt(page, /Bought MOON/, request);
+  await expectTradeReceipt(page, /Bought .*MOON/, request);
 });
 
 test("desktop: an ambiguous curve Swap shows its pending receipt", async (t) => {

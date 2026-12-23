@@ -3,10 +3,8 @@ import { TradeFill } from "#web/components/blast-ui/CoinAmount.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 
-import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import type { ToastOptions } from "#web/components/blast-ui/Toasts.tsx";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
-import type { SocialExplorer } from "@blast/core/web/contracts/settings.ts";
 
 import type { CommitSigner } from "../commit/commit-flow";
 import { blastWalletSigner } from "../commit/commit-signers";
@@ -17,6 +15,8 @@ import { readTradeSettlement, tradeCheck } from "./trade-settlement";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { SOCIAL_TRADE_BASE_COINS, walletTradeGasBudget, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 import { tradeBalanceMessage } from "./trade-balance";
+import { tradeToastId } from "../app-home/own-trades";
+import { tradeWords } from "../app-home/trade-receipt-toast";
 import { sentToast, tradedToast } from "./trade-result";
 
 /**
@@ -54,7 +54,8 @@ export type TradeSendDependencies = Readonly<{
   key: () => string;
   play: (cue: Readonly<{ kind: "buy" | "sell" | "error" }>) => void;
   toast: (title: string, options?: ToastOptions) => void;
-  explorer: SocialExplorer;
+  /** The trade is on screen, so the live tape leaves it out (`own-trades.ts`). */
+  own?: (receiptId: string, coinType: string, side: "buy" | "sell") => void;
   /** The balances moved (or may have): every balance reads again. */
   moved: () => void;
   /** Keeps checking a trade that was sent and has not settled yet. */
@@ -108,7 +109,7 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   const moved = () => { try { deps.moved(); } catch { /* Read refresh cannot change the execution outcome. */ } };
   moved();
   // Read while the trade was on its way, a balance can still be the old one: it is read again once the trade settles.
-  const check = followSent(deps, client, result, moved);
+  const check = followSent(deps, client, input, result, moved);
   if (result.status === "failed") return refuse(result.code, result.message);
   try { if (result.status === "traded") deps.play({ kind: result.trade.side }); } catch { /* Feedback is best effort. */ }
   const title = tradeTitle(deps, input, result);
@@ -116,26 +117,54 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
 }
 
 /** Hands the shell a check of a trade that was sent and may still settle, one a surface reports as refused included. */
-function followSent(deps: TradeSendDependencies, client: ClientWithCoreApi, result: Exclude<TradeResult, { status: "fee_required" }>, moved: () => void) {
+function followSent(deps: TradeSendDependencies, client: ClientWithCoreApi, input: TradeSendInput, result: Exclude<TradeResult, { status: "fee_required" }>, moved: () => void) {
   const digest = result.trade?.digest ?? null;
   const open = result.status === "pending" || (result.status === "failed" && result.undecided === true);
   if (!open || digest === null) return undefined;
-  const check = tradeCheck(client, digest, moved);
+  const check = tradeCheck(client, digest, (now) => {
+    moved();
+    settledToast(deps, input, digest, now, result.status === "pending");
+  });
   deps.follow?.(check);
   return check;
 }
 
+/** The coin a trade buys or sells: the side that is not its money. */
+function tradedCoin(input: TradeSendInput) {
+  const { side, in_coin, out_coin } = input.quote;
+  return side === "buy" ? { coinType: out_coin, ...input.coins.out } : { coinType: in_coin, ...input.coins.in };
+}
+
 function tradeTitle(deps: TradeSendDependencies, input: TradeSendInput, result: Extract<TradeResult, { status: "traded" | "pending" }>): string {
+  const { digest, side } = result.trade;
   const fill = result.status === "traded" ? tradedToast(result.trade, input.coins) : null;
-  const words = fill ?? sentToast();
-  if (input.receiptToast === "caller") return words.title;
-  const href = result.trade.digest === null ? null : explorerTransactionUrl(deps.explorer, result.trade.digest);
-  try { deps.toast(words.title, {
-    ...(fill ? { titleContent: createElement(TradeFill, { verb: "Traded", first: fill.first, second: fill.second }) } : {}),
-    ...(words.sub === null ? {} : { sub: words.sub }),
-    ...(href ? { href } : {}),
-  }); } catch { /* The submitted transaction remains successful or pending. */ }
-  return words.title;
+  const { title, sub } = fill ?? sentToast();
+  if (input.receiptToast === "caller") return title;
+  const id = digest === null ? undefined : tradeToastId(digest);
+  const coin = tradedCoin(input);
+  const words = fill ? { title, titleContent: createElement(TradeFill, { verb: fill.verb, first: fill.first, second: fill.second }) } : tradeWords(side, "pending", coin);
+  try {
+    if (id) deps.own?.(id, coin.coinType, side);
+    deps.toast(words.title, {
+      id,
+      titleContent: words.titleContent,
+      ...(sub === null ? {} : { sub }),
+      transaction: { digest, side, status: fill ? "confirmed" : "pending" },
+    });
+  } catch { /* The submitted transaction remains successful or pending. */ }
+  return title;
+}
+
+/** A trade that was only sent has settled: the same toast now says how it ended. One already reported as failed speaks up only if it landed. */
+function settledToast(deps: TradeSendDependencies, input: TradeSendInput, digest: string, now: "confirmed" | "failed", announced: boolean) {
+  const { side } = input.quote;
+  const shown = { id: tradeToastId(digest), transaction: { digest, side, status: "confirmed" } } as const;
+  try {
+    if (now === "confirmed") {
+      const { title, titleContent } = tradeWords(side, "confirmed", tradedCoin(input));
+      deps.toast(title, { ...shown, titleContent });
+    } else if (announced) deps.toast("Trade failed on Sui", { ...shown, tone: "error", sub: "No coins were traded." });
+  } catch { /* Feedback is best effort. */ }
 }
 
 function silentResult(result: TradeResult, client: ClientWithCoreApi, trackPending?: boolean): TradeSendResult {

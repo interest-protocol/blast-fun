@@ -35,6 +35,7 @@ import serviceStatus from "#web/components/blast-ui/ServiceStatus.example.tsx";
 import sheet from "#web/components/blast-ui/Sheet.example.tsx";
 import telegramPanel from "#web/components/blast-ui/TelegramPanel.example.tsx";
 import ticker from "#web/components/blast-ui/Ticker.example.tsx";
+import toasts from "#web/components/blast-ui/Toasts.example.tsx";
 import transactionLink from "#web/components/blast-ui/TransactionLink.example.tsx";
 import cardCoin from "#web/components/blast-ui/card-coin.example.tsx";
 import headerExtras from "#web/components/blast-ui/header-extras.example.tsx";
@@ -60,7 +61,6 @@ import kitKitDialog from "#web/components/blast-ui/kit/KitDialog.example.tsx";
 import kitKitPopover from "#web/components/blast-ui/kit/KitPopover.example.tsx";
 import kitKitSheet from "#web/components/blast-ui/kit/KitSheet.example.tsx";
 import kitKitSkeleton from "#web/components/blast-ui/kit/KitSkeleton.example.tsx";
-import kitKitToast from "#web/components/blast-ui/kit/KitToast.example.tsx";
 import kitLiveRollText from "#web/components/blast-ui/kit/LiveRollText.example.tsx";
 import kitMainAction from "#web/components/blast-ui/kit/MainAction.example.tsx";
 import kitMetricButton from "#web/components/blast-ui/kit/MetricButton.example.tsx";
@@ -284,6 +284,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(sheet, { component: "Sheet", path: "src/components/blast-ui/Sheet.tsx", layer: 2 }),
   ...withSource(telegramPanel, { component: "TelegramPanel", path: "src/components/blast-ui/TelegramPanel.tsx", layer: 2 }),
   ...withSource(ticker, { component: "Ticker", path: "src/components/blast-ui/Ticker.tsx", layer: 2 }),
+  ...withSource(toasts, { component: "Toasts", path: "src/components/blast-ui/Toasts.tsx", layer: 2 }),
   ...withSource(transactionLink, { component: "TransactionLink", path: "src/components/blast-ui/TransactionLink.tsx", layer: 2 }),
   ...withSource(cardCoin, { component: "card-coin", path: "src/components/blast-ui/card-coin.tsx", layer: 2 }),
   ...withSource(headerExtras, { component: "header-extras", path: "src/components/blast-ui/header-extras.tsx", layer: 2 }),
@@ -309,7 +310,6 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitKitPopover, { component: "KitPopover", path: "src/components/blast-ui/kit/KitPopover.tsx", layer: 2 }),
   ...withSource(kitKitSheet, { component: "KitSheet", path: "src/components/blast-ui/kit/KitSheet.tsx", layer: 2 }),
   ...withSource(kitKitSkeleton, { component: "KitSkeleton", path: "src/components/blast-ui/kit/KitSkeleton.tsx", layer: 2 }),
-  ...withSource(kitKitToast, { component: "KitToast", path: "src/components/blast-ui/kit/KitToast.tsx", layer: 2 }),
   ...withSource(kitLiveRollText, { component: "LiveRollText", path: "src/components/blast-ui/kit/LiveRollText.tsx", layer: 2 }),
   ...withSource(kitMainAction, { component: "MainAction", path: "src/components/blast-ui/kit/MainAction.tsx", layer: 2 }),
   ...withSource(kitMetricButton, { component: "MetricButton", path: "src/components/blast-ui/kit/MetricButton.tsx", layer: 2 }),

@@ -207,7 +207,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
             : attempt.action === "cancel"
               ? "Vesting canceled"
               : "Schedule closed",
-          { href: explorerTransactionUrl(explorer, result.digest) ?? undefined },
+          { transaction: { digest: result.digest, status: "confirmed" } },
         );
         await Promise.all([read.refetch(), eligibility.refetch()]);
       },

@@ -13,6 +13,8 @@ import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { createMainnetClient, signExactly } from "#web/components/social/sponsored-transaction.ts";
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { useActiveWallet, useActiveWalletQuery } from "#web/components/social/use-active-wallet.ts";
+import { atomsGrouped } from "@blast/core/web/format.ts";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
@@ -50,6 +52,7 @@ const clearable = (run: AirdropRun | null, running: boolean, sender: string | nu
 export function useAirdrop(concurrency: number) {
   const viewer = useSocialViewer();
   const queries = useAppQueryClient();
+  const toast = useToast();
   const active = useActiveWallet();
   const sender = active.wallet?.address ? normalizeSuiAddress(active.wallet.address) : null;
   const signing = useAirdropSigner();
@@ -131,7 +134,15 @@ export function useAirdrop(concurrency: number) {
     setRunning(false);
     // Every wallet paid: the list clears itself. The run stays kept as paid, so a stale tab's Resume finds
     // nothing to send; the next airdrop overwrites it.
-    if (paidInFull(outcome)) draft.rows.reset();
+    if (paidInFull(outcome)) {
+      draft.rows.reset();
+      const paid = runRecipients(outcome);
+      toast(`Airdrop sent to ${paid.length} wallet${paid.length === 1 ? "" : "s"}`, {
+        id: `airdrop:${outcome.id}`,
+        sub: `${atomsGrouped(totalAtoms(paid), outcome.decimals)} ${outcome.symbol}`,
+        transaction: { digest: outcome.batches.at(-1)?.digest ?? null, status: "confirmed" },
+      });
+    }
     void refreshWalletCoinBalance(queries, owner, prepared.coinType);
   }
 

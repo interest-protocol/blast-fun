@@ -6,7 +6,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import { PhoneWalletFlowSheet } from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.tsx";
 import { PhoneWalletSheet } from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.tsx";
@@ -17,8 +16,7 @@ import { WalletDeposit } from "#web/components/blast-ui/blocks/home/wallet/Walle
 import { WalletDialog } from "#web/components/blast-ui/blocks/home/wallet/WalletDialog.tsx";
 import { WalletWithdraw } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
-import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { showToast } from "#web/components/blast-ui/Toasts.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SpinnerRow } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -166,7 +164,6 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
   const { account, status: accountStatus, refresh: refreshAccount } = useSocialAccount();
   const queries = useAppQueryClient();
   const balances = useBalancesContext();
-  const { explorer } = useDevicePrefs();
   const privyMounted = usePrivySessionMounted();
   const [privy, setPrivy] = useState<PrivyCoinSigner | null>(null);
   const getAccessToken = viewer.getAccessToken ?? noToken;
@@ -248,8 +245,7 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
   };
 
   const onSent = (sent: WithdrawSent, closing: boolean) => {
-    const href = explorerTransactionUrl(explorer, sent.digest);
-    kitToast({ text: `Sent ${sent.amountText}`, num: true, ...(href ? { action: { label: "View", href } } : {}) });
+    showToast(`Sent ${sent.amountText}`, { transaction: { digest: sent.digest, status: "confirmed" } });
     if (closing) closeWallet(place);
   };
 
