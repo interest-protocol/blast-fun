@@ -13,14 +13,10 @@ type RetryButtonProps = Readonly<{
 /** "Try again" after a read that failed. */
 export function RetryButton({ retry, line = false }: RetryButtonProps) {
   const [busy, setBusy] = useState(false);
-  const press = async () => {
+  const press = () => {
     setBusy(true);
-    try {
-      await retry();
-    } finally {
-      setBusy(false);
-    }
+    void new Promise(resolve => { resolve(retry()); }).finally(() => setBusy(false));
   };
   // `aria-disabled` keeps the focus on the button while it waits.
-  return <KitButton size="sm" variant={line ? "line" : "default"} loading={busy} loadingLabel="Trying again" aria-disabled={false} onClick={() => void press()}>Try again</KitButton>;
+  return <KitButton size="sm" variant={line ? "line" : "default"} loading={busy} loadingLabel="Trying again" aria-disabled={false} onClick={press}>Try again</KitButton>;
 }

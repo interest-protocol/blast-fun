@@ -66,6 +66,8 @@ a.posTop:active { opacity: .6; } /* OA-31: a link inside a row, not the row, dip
    a pending row is a `div` with its own link and bell, so only that link dips. */
 :is(a, button).lrow:active { background: var(--hair); }
 .lrow > a.t:active { opacity: .6; }
+/* A coin mark still loading. */
+.lrow > .mark { flex: none; width: 2rem; height: 2rem; border-radius: 0.5rem; }
 .lrow .t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25rem; }
 .lrow .t b { font-size: 0.875rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lrow .t span { font-size: 0.75rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

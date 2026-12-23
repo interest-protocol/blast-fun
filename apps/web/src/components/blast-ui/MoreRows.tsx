@@ -33,9 +33,11 @@ function newRow(list: Element, keys: readonly string[], before: ReadonlySet<stri
     .map(row => row.querySelector<HTMLElement>(CONTROL)).find(control => control !== null);
 }
 
-/** Where a reader goes on when the button left and no new row is in sight: the last row, or the search that found none. */
-const nearest = (list: Element) => [...list.querySelectorAll<HTMLElement>(`[data-item-index] ${CONTROL}`)].at(-1)
-  ?? list.closest("section")?.querySelector<HTMLElement>("input");
+/** Where a reader goes on when the button left and no new row is in sight: what opens the last row, or the search that found none. */
+function nearest(list: Element) {
+  const last = [...list.querySelectorAll("[data-item-index]")].at(-1);
+  return last?.querySelector<HTMLElement>(CONTROL) ?? list.closest("section")?.querySelector<HTMLElement>("input");
+}
 
 /** Brings more rows, then puts the keyboard on the first new one: the button may leave with the last page. A reader who moved on keeps their place. */
 async function bringRows(button: HTMLElement, keys: () => readonly string[], onMore: () => unknown) {
@@ -56,8 +58,11 @@ async function bringRows(button: HTMLElement, keys: () => readonly string[], onM
     // A second frame without a new row: the press brought nothing.
     if (frame > 0 && keys().every(key => before.has(key))) break;
   }
-  if (!signal.aborted) (target ?? (button.isConnected ? null : nearest(list)))?.focus({ preventScroll: true });
+  const movedOn = signal.aborted;
   moved.abort();
+  if (movedOn) return;
+  if (target) target.focus({ preventScroll: true });
+  else if (!button.isConnected) nearest(list)?.focus();
 }
 
 type MoreButtonProps = Readonly<{
