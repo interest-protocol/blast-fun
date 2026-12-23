@@ -282,6 +282,8 @@ type PromotionClaimRefusal = Extract<PromotionRefusal, "already_promoted" | "cha
 
 export type PromotionClaim =
   | Readonly<{ status: "held"; order: PromotionRecord; created: boolean }>
+  /** This buyer's last hold on the coin lapsed with a payment that landed or still may: settle that one, sell nothing. */
+  | Readonly<{ status: "owed" }>
   | Readonly<{ status: "refused"; reason: PromotionClaimRefusal; opening: PromotionOpening }>;
 
 /**
@@ -305,9 +307,25 @@ export async function claimPromotionSpot(
   // two asks from one buyer can both see no hold, and only one of them makes
   // it. The other must not treat that shared hold as its own to give up.
   if (opening.ownHold && !boostedSince(opening, request.shownEndMs)) return { status: "held", order: opening.ownHold, created: false };
+  // The buying route looked for such a payment before the lock, and that hold may have lapsed since.
+  if (await lastOrderMayBePaid(orders, request)) return { status: "owed" };
   const reason = openingRefusal(opening, request.spots, request.shownEndMs, request.now);
   if (reason !== null) return { status: "refused", reason, opening };
   return { status: "held", order: await holdPromotion(orders, request), created: true };
+}
+
+/** The states `recordedPayment` calls `paid` or `unknown`, for the order `readOwnLapsedOrder` answers with. */
+async function lastOrderMayBePaid(orders: PromotedOrders, request: Readonly<{ coinKey: string; buyer: string }>): Promise<boolean> {
+  const { rows } = await orders.read(
+    `SELECT 1
+       FROM (SELECT id FROM mission_control_promoted_coin
+              WHERE coin_key = $1 AND buyer_address = $2 AND state = 'expired'
+              ORDER BY created_at DESC LIMIT 1) last
+       JOIN presale_sponsor_reservations r ON r.id = last.id AND r.intent = 'promote'
+      WHERE r.state IN ('submitted', 'unconfirmed') OR (r.state = 'executed' AND r.effects_status = 'success')`,
+    [request.coinKey, request.buyer],
+  );
+  return rows.length > 0;
 }
 
 /**

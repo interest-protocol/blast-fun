@@ -21,7 +21,7 @@ import {
 import { runtimeConfig, type CoinNameSettings } from "@blast/server/config/runtime-config.ts";
 import { coinNamesAt, readSalePrice } from "@blast/server/modules/social/sale-prices/prices.ts";
 import { blastWalletOf } from "@blast/server/modules/social/coins/runtime.ts";
-import { promotionPaymentKind, shortOfSui } from "@blast/server/modules/social/promotions/payment.ts";
+import { buyerCannotPay, promotionPaymentKind } from "@blast/server/modules/social/promotions/payment.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext } from "@blast/server/modules/social/route-kit/route.ts";
 import { sharedSocialRouteKit, socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { sponsorAccountKey } from "@blast/server/modules/sponsor/caller.ts";
@@ -31,10 +31,11 @@ import { presaleSponsorTransactionLookup, sponsorService } from "@blast/server/m
 
 import { coinNameCoin } from "./coin.ts";
 import {
-  COIN_NAME_PAYMENT_SETTLES_WITHIN_MS,
   claimCoinName,
   coinNameVerdict,
   extendCoinNameHold,
+  lapsedPaymentPending,
+  type ChainPayment,
   type CoinNameVerdict,
   readBuyerCoinNames,
   readCoinNameOrder,
@@ -101,21 +102,9 @@ async function buy(context: SocialRequestContext): Promise<Response> {
   const order = claim.order;
 
   try {
-    const sponsor = sponsorService();
-    const retained = await sponsor.recoverCoinName({ reservationId: order.order_id, accountKey: sponsorAccountKey(caller), sender: buyer });
-    const sponsorship = retained ?? await sponsor.sponsorCoinName({
-      caller,
-      intent: "coin_name",
-      presaleId: null,
-      sender: buyer,
-      kindBytes: await promotionPaymentKind(
-        { buyer, treasury: settings.treasury, amountMist: BigInt(order.price_units), coinType: USDC_COIN_TYPE },
-        socialMainnetClient("social.coin-names-fullnode"),
-      ),
-      ip: context.client.rateKey,
-      signal: AbortSignal.any([context.request.signal, AbortSignal.timeout(20_000)]),
-      reservationId: order.order_id,
-    });
+    const sponsorship = await orderPayment(context, { caller, buyer, order, treasury: settings.treasury });
+    // A first answer whose time ran out cannot be paid any more; its hold lapses seconds later.
+    if (sponsorship.expires_at_ms <= Date.now()) return refused(context, "payment_pending");
     const held = await inTransaction((named) => extendCoinNameHold(
       named, order.order_id, new Date(sponsorship.expires_at_ms + SETTLE_GRACE_MS), new Date(),
     ), "social.coin_name_extend");
@@ -131,9 +120,32 @@ async function buy(context: SocialRequestContext): Promise<Response> {
     });
   } catch (error) {
     if (claim.created) await inTransaction((named) => releaseCoinNameHold(named, order.order_id, new Date()), "social.coin_name_release");
-    if (shortOfSui(error) || (error instanceof PresaleRouteError && error.code === "dry_run_failed")) return refused(context, "cannot_pay");
+    if (buyerCannotPay(error)) return refused(context, "cannot_pay");
     throw refusePayment(error);
   }
+}
+
+/** The order's sponsored USDC payment: the bytes its first ask got, or new ones. */
+async function orderPayment(
+  context: SocialRequestContext,
+  { caller, buyer, order, treasury }: Readonly<{ caller: NonNullable<SocialRequestContext["caller"]>; buyer: string; order: CoinNameRecord; treasury: string }>,
+) {
+  const sponsor = sponsorService();
+  const reservationId = order.order_id;
+  const retained = await sponsor.recoverCoinName({ reservationId, accountKey: sponsorAccountKey(caller), sender: buyer });
+  return retained ?? sponsor.sponsorCoinName({
+    caller,
+    intent: "coin_name",
+    presaleId: null,
+    sender: buyer,
+    kindBytes: await promotionPaymentKind(
+      { buyer, treasury, amountMist: BigInt(order.price_units), coinType: USDC_COIN_TYPE },
+      socialMainnetClient("social.coin-names-fullnode"),
+    ),
+    ip: context.client.rateKey,
+    signal: AbortSignal.any([context.request.signal, AbortSignal.timeout(20_000)]),
+    reservationId,
+  });
 }
 
 /** The gas pool's refusals, in the words the buying route answers with. */
@@ -169,11 +181,9 @@ async function owedName(
     const reservation = await store.find(order.order_id, sponsorAccountKey(caller));
     const verdict = coinNameVerdict(order, buyer, reservation);
     if (reservation === null || (verdict !== "pay_out" && verdict !== "ask_chain")) continue;
-    const paid = verdict === "pay_out" || await chainHasPayment(context, store, reservation);
-    if (!paid) {
-      if (now.getTime() - order.createdAtMs < COIN_NAME_PAYMENT_SETTLES_WITHIN_MS) return refused(context, "payment_pending");
-      continue;
-    }
+    const payment = verdict === "pay_out" ? "paid" : await chainPayment(context, store, reservation);
+    if (lapsedPaymentPending(payment, now.getTime() - order.createdAtMs)) return refused(context, "payment_pending");
+    if (payment !== "paid") continue;
     const settled = await orders(context)((named) => settleCoinName(named, { id: order.order_id, digest: reservation.digest, now }), "social.coin_name_settle_owed");
     if (settled.status === "paid") return context.json(record(settled.order));
   }
@@ -219,7 +229,7 @@ async function settlePayment(context: SocialRequestContext, request: Readonly<{
 }>): Promise<CoinNameSettleResponse | null> {
   const { id, order, verdict, reservation, store } = request;
   const paid = reservation !== null &&
-    (verdict === "pay_out" || (verdict === "ask_chain" && await chainHasPayment(context, store, reservation)));
+    (verdict === "pay_out" || (verdict === "ask_chain" && await chainPayment(context, store, reservation) === "paid"));
   if (!paid) return verdict === "ask_chain" && order.state === "expired" ? { status: "refused", reason: "payment_pending" } : null;
   const settled = await orders(context)((named) => settleCoinName(named, { id, digest: reservation.digest, now: new Date() }), "social.coin_name_settle");
   if (settled.status === "paid") return record(settled.order);
@@ -227,12 +237,13 @@ async function settlePayment(context: SocialRequestContext, request: Readonly<{
 }
 
 /** Whether the chain has this payment, settled and successful, by the digest the server itself registered. */
-async function chainHasPayment(context: SocialRequestContext, store: PostgresSponsorExecutions, reservation: SponsorExecutionRow): Promise<boolean> {
+async function chainPayment(context: SocialRequestContext, store: PostgresSponsorExecutions, reservation: SponsorExecutionRow): Promise<ChainPayment> {
   const signal = AbortSignal.any([context.request.signal, AbortSignal.timeout(4_000)]);
-  const effects = await presaleSponsorTransactionLookup().effects(reservation.digest, { signal }).catch(() => null);
-  if (effects?.digest !== reservation.digest) return false;
+  const effects = await presaleSponsorTransactionLookup().effects(reservation.digest, { signal }).catch(() => "unknown" as const);
+  if (effects === "unknown") return "unknown";
+  if (effects?.digest !== reservation.digest) return "unpaid";
   await store.settle(reservation.id, { status: effects.status, gasUsed: effects.gasUsed }, new Date());
-  return effects.status === "success";
+  return effects.status === "success" ? "paid" : "unpaid";
 }
 
 const record = (order: CoinNameRecord): CoinNameRecord => ({

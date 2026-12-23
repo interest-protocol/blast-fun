@@ -10,6 +10,7 @@ import { freshTestDatabase } from "../../../../core/test/fixtures/modules/databa
 import { fixtureChainNode, SUI_MAINNET_CHAIN_IDENTIFIER } from "../../../../core/test/fixtures/modules/presale/deployment/fixtures.ts";
 import { kindOf, SENDER } from "../../../../core/test/fixtures/modules/sponsor/fixtures.ts";
 import { CAP, CLOCK, DID, fixtureChain, identity, MemoryLimiter, SPONSOR } from "../../../test/fixtures/modules/sponsor/route-fixtures.ts";
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { createPresaleDeploymentGate } from "@blast/core/modules/presale/deployment/service.ts";
@@ -39,20 +40,34 @@ async function open() {
     lockTimeoutMs: 2_000, max: 6, statementTimeoutMs: 5_000,
   }, "keyed-sponsorship-test");
   const limits = new MemoryLimiter();
+  const reservations = new PostgresSponsorReservations(web);
   const sponsor = createSponsorService({
     deployment: createPresaleDeploymentGate({ environment: identity(), node: async () => fixtureChainNode(SUI_MAINNET_CHAIN_IDENTIFIER) }),
     wallets: { require: async () => SENDER },
     chain: fixtureChain().chain,
-    reservations: new PostgresSponsorReservations(web),
+    reservations,
     executions: { today: async () => ({ allowed: false }) },
     limits,
     config: () => ({ sponsorAddress: SPONSOR, maxGasMist: CAP, swapTargets: [], tradeFee: () => null }),
     clock: () => CLOCK,
   });
-  const kind = await kindOf(promotionPayment({ buyer: SENDER, treasury: normalizeSuiAddress("0xb1a57"), amountMist: AMOUNT }), { amount: AMOUNT, sender: SENDER });
-  const request = { caller: { kind: "privy", did: DID }, presaleId: null, sender: SENDER, kindBytes: bcs.TransactionKind.serialize(kind).toBytes(), ip: "203.0.113.7" } as const;
+  const payment = async (coinType?: string) => {
+    const kind = await kindOf(promotionPayment({ buyer: SENDER, treasury: normalizeSuiAddress("0xb1a57"), amountMist: AMOUNT, coinType }), { amount: AMOUNT, sender: SENDER });
+    return bcs.TransactionKind.serialize(kind).toBytes();
+  };
+  const request = { caller: { kind: "privy", did: DID }, presaleId: null, sender: SENDER, kindBytes: await payment(), ip: "203.0.113.7" } as const;
   return {
     web, sponsor, request, limits,
+    usdcKind: await payment(USDC_COIN_TYPE),
+    /** Runs `rival` once, right before the sponsor's next `open` or `claim`: another ask that got there first. */
+    before(step: "open" | "claim", rival: () => Promise<unknown>) {
+      const real = reservations[step].bind(reservations) as (...given: unknown[]) => Promise<never>;
+      reservations[step] = async (...given: unknown[]) => {
+        delete (reservations as Partial<typeof reservations>)[step];
+        await rival();
+        return real(...given);
+      };
+    },
     attempts: async () => (await web.query("SELECT reservation_id::text AS id, state FROM presale_sponsor_budget_attempts")).rows,
     reservations: async () => (await web.query("SELECT id::text AS id, intent, state FROM presale_sponsor_reservations")).rows,
     /** The gas pool's half: the signed bytes go out once and the chain confirms them. */
@@ -80,10 +95,8 @@ test("a boost is paid for: its order becomes sponsored bytes, then a paid day", 
   const id = claim.order.promotion_id;
   const boost = { ...s.request, intent: "promote", reservationId: id } as const;
 
-  // Two presses at once build two transactions; one is kept, and both presses get its bytes.
-  const [first, second] = await Promise.all([s.sponsor.sponsorPromote(boost), s.sponsor.sponsorPromote(boost)]);
+  const first = await s.sponsor.sponsorPromote(boost);
   assert.equal(first.reservation_id, id);
-  assert.deepEqual(second, first);
   assert.deepEqual(await s.sponsor.recoverPromote({ reservationId: id, accountKey: DID, sender: SENDER }), first);
   assert.deepEqual(await s.reservations(), [{ id, intent: "promote", state: "reserved" }]);
   assert.deepEqual(await s.attempts(), []);
@@ -101,7 +114,7 @@ test("a coin name is paid for: its order becomes sponsored bytes, then a paid na
   }), { label: "test.name" });
   assert.equal(claim.status, "held");
   const id = claim.order.order_id;
-  const answer = await s.sponsor.sponsorCoinName({ ...s.request, intent: "coin_name", reservationId: id });
+  const answer = await s.sponsor.sponsorCoinName({ ...s.request, kindBytes: s.usdcKind, intent: "coin_name", reservationId: id });
   assert.equal(answer.reservation_id, id);
   assert.deepEqual(await s.reservations(), [{ id, intent: "coin_name", state: "reserved" }]);
   assert.deepEqual(await s.attempts(), []);
@@ -112,15 +125,32 @@ test("a coin name is paid for: its order becomes sponsored bytes, then a paid na
   assert.equal(settled.status, "paid");
 });
 
-test("one buyer holds two unsigned payments at most, and a full buyer's order can be asked for again", { skip: !url }, async () => {
+test("two presses at once for one order both get the first one's bytes, even on the buyer's last open slot", { skip: !url }, async () => {
+  await using s = await open();
+  await s.sponsor.sponsorCoinName({ ...s.request, kindBytes: s.usdcKind, intent: "coin_name", reservationId: randomUUID() });
+  for (const step of ["open", "claim"] as const) {
+    const boost = { ...s.request, intent: "promote", reservationId: randomUUID() } as const;
+    let winner: unknown;
+    s.before(step, async () => { winner = await s.sponsor.sponsorPromote(boost); });
+    const loser = await s.sponsor.sponsorPromote(boost);
+    assert.ok(winner, step);
+    assert.deepEqual(loser, winner, step);
+    await s.execute(boost.reservationId);
+  }
+  assert.equal((await s.reservations()).length, 3);
+});
+
+test("one buyer holds two unsigned payments at most, and a refused order is paid for once a slot frees", { skip: !url }, async () => {
   await using s = await open();
   const [first, second, third] = [randomUUID(), randomUUID(), randomUUID()];
   const paid = await s.sponsor.sponsorPromote({ ...s.request, intent: "promote", reservationId: first });
-  await s.sponsor.sponsorCoinName({ ...s.request, intent: "coin_name", reservationId: second });
-  const refused = s.sponsor.sponsorPromote({ ...s.request, intent: "promote", reservationId: third });
-  await assert.rejects(refused, (error: { code?: string; retryAfterSeconds?: number }) => error.code === "budget_exceeded" && error.retryAfterSeconds! > 0);
+  await s.sponsor.sponsorCoinName({ ...s.request, kindBytes: s.usdcKind, intent: "coin_name", reservationId: second });
+  const ask = () => s.sponsor.sponsorPromote({ ...s.request, intent: "promote", reservationId: third });
+  await assert.rejects(ask(), (error: { code?: string; retryAfterSeconds?: number }) => error.code === "budget_exceeded" && error.retryAfterSeconds! > 0);
   assert.deepEqual(await s.sponsor.sponsorPromote({ ...s.request, intent: "promote", reservationId: first }), paid);
   assert.equal((await s.reservations()).length, 2);
+  await s.execute(second);
+  assert.equal((await ask()).reservation_id, third);
 });
 
 test("a bridge transfer still records its one budget attempt, which must name its claim", { skip: !url }, async () => {

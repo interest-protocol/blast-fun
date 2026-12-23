@@ -31,7 +31,7 @@ import { KeyedSponsorRefusal } from "@blast/server/modules/sponsor/reservations.
 import { presaleSponsorTransactionLookup, sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 
 import { promotionEligibility } from "./eligibility.ts";
-import { promotionPaymentKind, shortOfSui } from "./payment.ts";
+import { buyerCannotPay, promotionPaymentKind } from "./payment.ts";
 import {
   claimPromotionSpot,
   extendPromotionHold,
@@ -117,6 +117,9 @@ async function buy(context: SocialRequestContext): Promise<Response> {
     hours: settings.hours, spots: settings.spots, shownEndMs, now,
   }), "social.promotion_claim");
   if (claim.status === "refused") return refused(context, claim.reason, claim.opening);
+  if (claim.status === "owed") {
+    return await owedDay(context, { caller, buyer, coinKey, spots: settings.spots, now }) ?? refused(context, "already_promoted");
+  }
   const order = claim.order;
   // Whether this request opened the hold, as the lock itself reports it — not
   // as a look taken before the lock would guess. Two asks from one buyer can
@@ -141,6 +144,8 @@ async function buy(context: SocialRequestContext): Promise<Response> {
       signal: AbortSignal.any([context.request.signal, AbortSignal.timeout(20_000)]),
       reservationId: order.promotion_id,
     });
+    // A first answer whose time ran out cannot be paid any more; its hold lapses seconds later.
+    if (sponsorship.expires_at_ms <= Date.now()) return refused(context, "already_promoted");
     // The hold now covers the whole window the payment can execute in. If it is
     // no longer there to extend, another ask of this buyer's released it while
     // these bytes were being built, and handing them over would ask them to pay
@@ -168,12 +173,8 @@ async function buy(context: SocialRequestContext): Promise<Response> {
     // transient failure here cannot strand their payment.
     if (ourHold) await inTransaction((promoted) => releasePromotionHold(promoted, order.promotion_id, new Date()), "social.promotion_release");
     // Too little SUI is the ordinary way this fails, and it is the buyer's to
-    // fix: tell them so instead of answering as if Blast were broken. It
-    // arrives two ways -- the wallet is short while the bytes are built, or the
-    // dry run refuses them -- and both are the same answer to the buyer.
-    if (shortOfSui(error) || (error instanceof PresaleRouteError && error.code === "dry_run_failed")) {
-      return refused(context, "cannot_pay");
-    }
+    // fix: tell them so instead of answering as if Blast were broken.
+    if (buyerCannotPay(error)) return refused(context, "cannot_pay");
     throw refusePayment(error);
   }
 }

@@ -577,6 +577,28 @@ async function retainedReservation(
   return recoverReservation(dependencies.reservations, { reservationId: request.reservationId, accountKey: sponsorAccountKey(request.caller), sender: request.sender }, request.intent);
 }
 
+/**
+ * Two asks for one order can build at once: the first to claim wins, and the other
+ * answers its bytes. A budgeted intent has its own reconciliation (`requireKeyedClaim`).
+ */
+async function firstAnswer(dependencies: PresaleSponsorServiceDependencies, request: SponsorKindRequest): Promise<SponsorResponse | null> {
+  return recordsBudgetAttempt(request.intent) ? null : retainedReservation(dependencies, request);
+}
+
+/** Step 6: at most two open reservations. Answers when the slot that filled the account is this very order's. */
+async function requireOpenSlot(
+  dependencies: PresaleSponsorServiceDependencies,
+  request: SponsorKindRequest,
+  did: string,
+  now: Date,
+): Promise<SponsorResponse | null> {
+  const open = await dependencies.reservations.open(did, now);
+  if (open.count < MAX_OPEN_SPONSOR_RESERVATIONS) return null;
+  const first = await firstAnswer(dependencies, request);
+  if (first) return first;
+  throw openCapExceeded(open.nextExpiry, now);
+}
+
 /** Step 5: the intent's target policy. Server-built kinds (`trusted`, and `sponsorServerCommit`'s) never reach the public route. */
 async function policyDecision(inputs: PolicyInputs) {
   const { body, kind } = inputs;
@@ -834,9 +856,8 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
 
     // Step 6 here refuses early, before simulation; the claim rechecks it under the account's lock (Q-001).
     const checkedAt = clock();
-    const open = await dependencies.reservations.open(did, checkedAt);
-    if (open.count >= MAX_OPEN_SPONSOR_RESERVATIONS)
-      throw openCapExceeded(open.nextExpiry, checkedAt);
+    const answered = await requireOpenSlot(dependencies, request, did, checkedAt);
+    if (answered) return answered;
 
     if (hasDailySponsorshipLimit(body.intent)) await requireDailyExecution(dependencies, did, checkedAt);
 
@@ -896,11 +917,8 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
       },
       claimedAt,
     );
-    if (claimResult.status !== "claimed" && attemptId === undefined) {
-      // Two asks for one order can build at once. The first to claim wins, and the other answers its bytes.
-      const first = await retainedReservation(dependencies, request);
-      if (first) return first;
-    }
+    const first = claimResult.status === "claimed" ? null : await firstAnswer(dependencies, request);
+    if (first) return first;
     const claim = await requireClaimed(dependencies, attemptId, claimResult, claimedAt, clock);
 
     // Keyed workflows insert the bytes with the reservation. A crash cannot leave

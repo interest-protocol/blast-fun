@@ -14,6 +14,7 @@ import {
   banCoinName,
   claimCoinName,
   extendCoinNameHold,
+  lapsedPaymentPending,
   markCoinNameRefunded,
   readBuyerCoinNames,
   readLiveCoinName,
@@ -310,6 +311,44 @@ test("coin names: a banned name is gone for everyone until an operator allows it
   }
 });
 
+/** Two asks can share a hold: one hands its payment over while the other fails, and the name must not go back on sale under it. */
+test("coin names: a hold whose payment is out is never released", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "coin-names-release-test");
+  const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
+    withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-release-test" });
+  const now = new Date("2026-12-18T12:00:00.000Z");
+  const claim = (buyer: string) => run((orders) => claimCoinName(orders, {
+    name: "x69", coinKey: CURVE, buyer, amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365, now,
+  }));
+  try {
+    const held = await claim(BUYER);
+    assert.ok(held.status === "held");
+    const id = held.order.order_id;
+    // Even a payment that ends before the hold does counts as out.
+    assert.equal(await run((orders) => extendCoinNameHold(orders, id, now, now)), true);
+    await run((orders) => releaseCoinNameHold(orders, id, now));
+    const again = await claim(BUYER);
+    assert.ok(again.status === "held" && !again.created && again.order.order_id === id);
+    assert.deepEqual(await claim(OTHER), { status: "refused", reason: "name_taken" });
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});
+
+test("coin names: a lapsed order stops a new sale until the chain says it was not paid", () => {
+  const [minute, hour] = [60_000, 3_600_000];
+  assert.equal(lapsedPaymentPending("paid", minute), false);
+  assert.equal(lapsedPaymentPending("unpaid", minute), true, "it may still land");
+  assert.equal(lapsedPaymentPending("unpaid", hour), false, "it never will");
+  assert.equal(lapsedPaymentPending("unknown", minute), true);
+  assert.equal(lapsedPaymentPending("unknown", hour), true, "a node that does not answer never sells a second name");
+});
+
 /** Holds the server gave up never count against anyone; walked-away holds on one coin cool it down for everyone. */
 test("coin names: released holds are free, and a buyer who keeps walking away from one coin waits", { skip: !url }, async () => {
   const database = await freshTestDatabase();
@@ -332,6 +371,8 @@ test("coin names: released holds are free, and a buyer who keeps walking away fr
     assert.equal((await readOwnLapsedCoinNames(reader, { buyer: BUYER, now })).length, 0);
     assert.equal((await run((orders) => claimCoinName(orders, { name: "x69", coinKey: CURVE, buyer: BUYER, ...price, now }))).status, "held");
     now = new Date(now.getTime() + COIN_NAME_HOLD_MS * 2);
+    // Its window is over: the buying route looks at it before any sweep relabels it.
+    assert.equal((await readOwnLapsedCoinNames(reader, { buyer: BUYER, now })).length, 1);
     await run((orders) => sweepCoinNames(orders, now));
 
     // One buyer walks away from the same coin three times in an hour (spaced

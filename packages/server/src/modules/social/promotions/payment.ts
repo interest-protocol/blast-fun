@@ -2,6 +2,7 @@ import { coinWithBalance, Transaction } from "@mysten/sui/transactions";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 
 /**
  * A promotion's payment: exactly `amountMist` of the buyer's own SUI to the
@@ -48,4 +49,9 @@ export async function promotionPaymentKind(
  */
 export function shortOfSui(error: unknown): boolean {
   return error instanceof Error && /^Insufficient (balance of|address balance)/.test(error.message);
+}
+
+/** Whether the buyer has too little of the coin they pay in: the wallet is short while the bytes are built, or the dry run refuses them. */
+export function buyerCannotPay(error: unknown): boolean {
+  return shortOfSui(error) || (error instanceof PresaleRouteError && error.code === "dry_run_failed");
 }

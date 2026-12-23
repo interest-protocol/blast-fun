@@ -232,14 +232,17 @@ export async function claimCoinName(
   return { status: "held", order: coinNameRecordOf(row), created: true };
 }
 
-/** Stretches a hold to cover the window its payment can still execute in. False when the hold is gone or its name was banned: nobody is asked to pay for it. */
+/**
+ * Stretches a hold to cover the window its payment can still execute in. False when the hold is gone or its name was banned: nobody is asked to pay for it.
+ * It always moves the deadline, which is how a release knows bytes are out.
+ */
 export async function extendCoinNameHold(orders: CoinNameOrders, id: string, until: Date, now: Date): Promise<boolean> {
   // Waits for a ban that is being saved, so the payment is not handed out behind it.
   await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
   const { rows } = await orders.write<{ id: string }>(
     "mission_control_coin_name",
     `UPDATE mission_control_coin_name mine
-        SET holds_until = GREATEST(holds_until, $2::timestamptz), updated_at = $3::timestamptz
+        SET holds_until = GREATEST(holds_until + interval '1 millisecond', $2::timestamptz), updated_at = $3::timestamptz
       WHERE id = $1::uuid AND state = 'held' AND NOT ${bannedSql("mine.name")}
       RETURNING id`,
     [id, until, now],
@@ -247,14 +250,18 @@ export async function extendCoinNameHold(orders: CoinNameOrders, id: string, unt
   return rows.length > 0;
 }
 
-/** Gives up a hold whose payment could not be built, so the name is free at once. */
+/**
+ * Gives up a hold whose payment could not be built, so the name is free at once.
+ * A hold that was extended stays: another ask of this buyer's built its payment,
+ * and they may be signing it now.
+ */
 export async function releaseCoinNameHold(orders: CoinNameOrders, id: string, now: Date): Promise<void> {
   await orders.write(
     "mission_control_coin_name",
     `UPDATE mission_control_coin_name
         SET state = 'expired', released = true, holds_until = NULL, updated_at = $2::timestamptz
-      WHERE id = $1::uuid AND state = 'held'`,
-    [id, now],
+      WHERE id = $1::uuid AND state = 'held' AND holds_until = created_at + ($3 || ' milliseconds')::interval`,
+    [id, now, String(COIN_NAME_HOLD_MS)],
   );
 }
 
@@ -336,9 +343,10 @@ export async function readCoinNameOrder(
 }
 
 /**
- * This buyer's recent lapsed orders, any name and any coin. A payment can land
- * after its hold ran out; the buy path settles such an order, or waits for one
- * still confirming, instead of charging a second 50 USDC.
+ * This buyer's recent lapsed orders, any name and any coin, whether or not a
+ * sweep has relabelled them yet. A payment can land after its hold ran out; the
+ * buy path settles such an order, or waits for one still confirming, instead of
+ * charging a second 50 USDC.
  */
 export async function readOwnLapsedCoinNames(
   db: ReadableDatabase,
@@ -347,7 +355,8 @@ export async function readOwnLapsedCoinNames(
   const { rows } = await db.read<OrderRow & { created_at: Date }>(
     `SELECT ${COLUMNS}, created_at
        FROM mission_control_coin_name
-      WHERE buyer_address = $1 AND state = 'expired' AND NOT released AND refunded_at IS NULL
+      WHERE buyer_address = $1 AND NOT released AND refunded_at IS NULL
+        AND (state = 'expired' OR (state = 'held' AND holds_until <= $2::timestamptz))
         AND created_at > $2::timestamptz - interval '1 day'
       ORDER BY created_at DESC
       LIMIT 5`,
@@ -384,6 +393,14 @@ export function coinNameVerdict(
   const recorded = recordedPayment(reservation);
   if (recorded === "paid") return "pay_out";
   return recorded === "unknown" ? "ask_chain" : "nothing_owed";
+}
+
+/** What the chain says of a payment. `unpaid`: it has none, so far. `unknown`: the node gave no answer. */
+export type ChainPayment = "paid" | "unpaid" | "unknown";
+
+/** Whether a lapsed order still stops a new sale: never charge again while its own payment may be on Sui. */
+export function lapsedPaymentPending(payment: ChainPayment, orderAgeMs: number): boolean {
+  return payment === "unknown" || (payment === "unpaid" && orderAgeMs < COIN_NAME_PAYMENT_SETTLES_WITHIN_MS);
 }
 
 /**
