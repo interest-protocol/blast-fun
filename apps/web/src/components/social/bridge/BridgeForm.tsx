@@ -5,19 +5,23 @@ import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { track } from "@vercel/analytics";
 import clsx from "clsx";
-import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEventHandler, type ReactNode, type Ref, type RefObject } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEventHandler, type ReactNode, type Ref } from "react";
 
 import type { Quote } from "@mayanfinance/swap-sdk";
 
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
+import type { BridgeMainAction } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { useCaptureViewerScope } from "#web/components/social/SignInGate.tsx";
 import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 import { PublicError } from "#web/lib/errors.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -31,10 +35,6 @@ import coinStyles from "../coins/coins.module.css";
 import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
 import { bridgeInReceipt, bridgeInReceiptText, estimatesBridgeInReceipt, guardQuote, quoteFacts, type BridgeRequest } from "./bridge-guard.ts";
 import {
-  actionDisabled,
-  actionLabel,
-  actionPending,
-  actionReason,
   parseBridgeAmount,
   BALANCE_FAILED_TEXT,
   bridgeAction,
@@ -64,7 +64,8 @@ import {
   unconfirmedSendText,
   usdBand,
 } from "./bridge-model.ts";
-import { mergeRows, type BridgeRow, type BridgeSdk, type EvmWallet, type SolanaWallet, type SourceWallet } from "./bridge-sdk.ts";
+import { explorerLink, mergeRows, pressSignal, type BridgeRow, type BridgeSdk, type EvmWallet, type SolanaWallet, type SourceWallet } from "./bridge-sdk.ts";
+import { bridgeInButton, shortNote } from "./bridge-button.ts";
 import { BridgeDirection } from "./BridgeDirection.tsx";
 import { ChainChoice } from "./ChainChoice.tsx";
 import styles from "./bridge.module.css";
@@ -234,7 +235,7 @@ function useSourceReads({ sdk, selection, wallet }: ReadArgs, { quote, settled, 
     staleTime: Infinity,
     retry: 1,
   });
-  return { balance, evmWallet, wrongChain, allowance, allowanceKey };
+  return { balance, balanceKey, evmWallet, wrongChain, allowance, allowanceKey };
 }
 
 function recentSubmissionKey(blastAddress: string) {
@@ -282,7 +283,7 @@ export function useBridgeHistory(sdk: BridgeSdk, blastAddress: string | null, un
   });
 }
 
-type SendKeys = Readonly<{ quoteKey: readonly unknown[]; allowanceKey: readonly unknown[] }>;
+type SendKeys = Readonly<{ quoteKey: readonly unknown[]; allowanceKey: readonly unknown[]; balanceKey: readonly unknown[] }>;
 
 function sendLockMessage(): string {
   return navigator.locks ? SEND_UNSECURED_TEXT : "Check pending sends, then use another browser. Code: bridge_send_unsecured.";
@@ -310,41 +311,72 @@ function quoteNeedsReview(fresh: Quote, agreed: Quote | undefined) {
 /** A send waiting on the second press: the estimate that was shown before the fee review. */
 type FeeReview = Readonly<{ inputs: string; agreed: Quote; ask: BridgeRequest; source: SourceWallet; amount: string }>;
 
-/** Approve, switch and bridge: each re-asks Mayan for a bound quote and checks it before any wallet call. */
-function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, solanaAddress, solanaSignature, evmWallet }: Readonly<{
-  sdk: BridgeSdk;
-  selection: Selection;
-  keys: SendKeys;
-  shown: Quote | undefined;
-  now: () => number;
-  onPaused: (error: unknown) => void;
-  onSent: () => void;
+/** The wallets on the card, and what they still have on the way. */
+type SendAccounts = Readonly<{
+  /** The wallet app and its address: two apps can hold one address. */
+  sourceId: string | null;
+  blastAddress: string | null;
+  /** The saved record of an EVM send with no clear answer, from any tab. */
+  held: string | null;
   solanaAddress: string | null;
   /** The Solana send still pending, from any tab. */
   solanaSignature: string | null;
-  evmWallet: EvmWallet | null;
-}>) {
-  const { chain, info, token, to } = selection;
-  const queryClient = useQueryClient();
-  const [walletPending, setWalletPending] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
-  const [feeReview, setFeeReview] = useState<FeeReview | null>(null);
-  const [feeOpen, setFeeOpen] = useState(false);
+}>;
+
+/** What the card says about the last press, while that still concerns the wallet, account and inputs on it. */
+function useSendNotes({ inputs, sourceId, blastAddress, held, solanaAddress, solanaSignature }: SendAccounts & Readonly<{ inputs: string }>) {
+  const [failure, setFailure] = useState<Readonly<{ text: string; record: string | null; accounts: string }> | null>(null);
   // The inputs for a fresh route or lower rate that needs review.
   const [rateChangedFor, setRateChangedFor] = useState<string | null>(null);
   // The inputs of the send the wallet said no to; new inputs or the next press clear it.
   const [cancelledFor, setCancelledFor] = useState<string | null>(null);
-  const [sent, setSent] = useBridgeSubmissions();
-  const [transfer, setTransfer] = useState<BridgeTransfer | null>(null);
   const [solanaNotice, setSolanaNotice] = useState<Readonly<{ address: string; text: string; error: boolean; signature: string | null }> | null>(null);
   // A newer send ends what was said about an older one, for good.
   if (solanaSignature && solanaNotice && solanaNotice.signature !== solanaSignature) setSolanaNotice(null);
-  const evmProvider = evmWallet?.provider ?? null;
-  const connected = useRef({ evm: evmProvider, solana: solanaAddress });
-  useLayoutEffect(() => { connected.current = { evm: evmProvider, solana: solanaAddress }; }, [evmProvider, solanaAddress]);
+  /** The wallet that sends and the account that receives. */
+  const accounts = [sourceId, blastAddress].join("|");
+  /** The send from this wallet that is not settled, from any tab. */
+  const record = held ?? solanaSignature;
+  // A send recorded since the press began leads: that press's failure must not hide its warning.
+  // It says nothing about another wallet or account either.
+  if (failure && (failure.record !== record || failure.accounts !== accounts)) setFailure(null);
+  const began = useRef({ record, accounts });
+  const setFailed = (text: string) => setFailure({ text, ...began.current });
+  const dismissFailed = () => {
+    setFailure(null);
+    setSolanaNotice(null);
+  };
+  /** A press starts: what it says later is about this wallet, account and record. */
+  const begin = () => {
+    began.current = { record, accounts };
+    setCancelledFor(null);
+    dismissFailed();
+  };
+  const notice = solanaNotice?.address === solanaAddress ? solanaNotice : null;
+  return {
+    failed: failure?.text ?? (notice?.error ? notice.text : null),
+    solanaNotice: notice?.error ? null : notice,
+    rateChanged: rateChangedFor === inputs,
+    cancelled: cancelledFor === inputs,
+    begin, setFailed, setSolanaNotice, setRateChangedFor, setCancelledFor, dismissFailed,
+  };
+}
+
+/** One press at a time: it starts, asks the wallet, and ends. */
+function useBridgePress({ inputs, sourceId, solanaAddress, solanaSignature, notes, onPaused }: Pick<SendAccounts, "sourceId" | "solanaAddress" | "solanaSignature"> & Readonly<{
+  inputs: string;
+  notes: ReturnType<typeof useSendNotes>;
+  onPaused: (error: unknown) => void;
+}>) {
+  const { begin, setFailed, setSolanaNotice, setCancelledFor } = notes;
+  const queryClient = useQueryClient();
+  const [walletPending, setWalletPending] = useState(false);
+  const latest = useRef({ solana: solanaAddress, inputs });
+  useLayoutEffect(() => { latest.current = { solana: solanaAddress, inputs }; }, [solanaAddress, inputs]);
   const running = useRef(false);
-  const walletCancelled = useRef(false);
-  // Closing the sheet or changing EVM connectors aborts any wallet request that has not started,
+  // The person's no in the wallet, or a press that may no longer open one: neither is a failure.
+  const ended = useRef(false);
+  // Closing the sheet or changing the source wallet aborts any wallet request that has not started,
   // including one the SDK is still preparing. The closing animation keeps the card mounted.
   const sheetOpen = useSheetOpen();
   const life = useRef<AbortController | null>(null);
@@ -353,10 +385,105 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
     const controller = new AbortController();
     life.current = controller;
     return () => controller.abort();
-  }, [evmProvider, sheetOpen]);
-  const inputs = keys.quoteKey.join("|");
-  /** True when no wallet may open for this press: the card closed, or another wallet is connected now. */
-  const abandoned = (source: SourceWallet, press: AbortSignal) => press.aborted || (source.kind === "evm" ? connected.current.evm !== source.provider : connected.current.solana !== source.address);
+  }, [sheetOpen, sourceId]);
+  /** False once the card shows other coins, another amount or another wallet than at this press. */
+  const inputsShown = () => latest.current.inputs === inputs;
+  const solanaShown = (address: string) => latest.current.solana === address;
+  /** For the SDK, which prepares a while and asks `gone` right before each wallet request. */
+  const whileWanted = (gone: () => boolean) => pressSignal(gone, () => { ended.current = true; });
+
+  // One wallet step at a time; its pending state is the card's busy state.
+  const step = useMutation({
+    mutationFn: ({ work, press }: Readonly<{ work: (press: AbortSignal) => Promise<void>; press: AbortSignal; switching?: boolean; checkingAddress?: string }>) => work(press),
+    // Run now even offline: the quote fails with its copy, instead of pausing and prompting the wallet on reconnect.
+    networkMode: "always",
+    onError: (error, { checkingAddress, press }) => {
+      if (press.aborted || ended.current) return;
+      console.error("Bridge failed", error);
+      const lockError = isSendRecordUnavailable(error) ? sendLockMessage() : null;
+      if (checkingAddress) {
+        if (solanaShown(checkingAddress)) {
+          setSolanaNotice({ address: checkingAddress, text: lockError ?? "Couldn’t check Solana. Try again. Code: bridge_solana_status_failed.", error: true, signature: solanaSignature });
+        }
+        return;
+      }
+      if (lockError) {
+        setFailed(lockError);
+        return;
+      }
+      if (isPausedError(error)) onPaused(error);
+      setFailed(isPausedError(error) ? PAUSED_TEXT : error instanceof PublicError ? error.message : SEND_FAILED_TEXT);
+    },
+    // An approval or a bridge spends from the source wallet, gas included.
+    // Not awaited, so the button frees up before the balance comes back.
+    onSuccess: (_result, { checkingAddress }) => {
+      if (!checkingAddress) void queryClient.invalidateQueries({ queryKey: ["bridge", "balance"] });
+    },
+    onSettled: () => { running.current = false; },
+  });
+  const run = (work: (press: AbortSignal) => Promise<void>, options: Readonly<{ switching?: boolean; checkingAddress?: string }> = {}) => {
+    // The ref also stops a second press that lands before the busy render.
+    // The sheet still draws the card while it closes: a key press then starts nothing.
+    const press = life.current?.signal;
+    if (running.current || !press || press.aborted) return;
+    running.current = true;
+    ended.current = false;
+    begin();
+    step.mutate({ work, press, ...options });
+  };
+  const walletStep = async <Result,>(work: () => Promise<Result>) => {
+    setWalletPending(true);
+    try {
+      const result = await work();
+      setWalletPending(false);
+      return result;
+    } catch (error) {
+      setWalletPending(false);
+      if (rejected(error)) {
+        ended.current = true;
+        setCancelledFor(inputs);
+      }
+      throw error;
+    }
+  };
+
+  const waitingText = walletPending ? BUSY_TEXT : PREPARING_TEXT;
+  return {
+    busy: step.isPending,
+    switching: step.isPending && step.variables.switching === true,
+    busyText: step.variables?.checkingAddress ? CHECKING_TEXT : waitingText,
+    run, walletStep, whileWanted, inputsShown, solanaShown,
+  };
+}
+
+/** Approve, switch and bridge: each re-asks Mayan for a bound quote and checks it before any wallet call. */
+function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sourceId, blastAddress, held, solanaAddress, solanaSignature }: Readonly<{
+  sdk: BridgeSdk;
+  selection: Selection;
+  keys: SendKeys;
+  shown: Quote | undefined;
+  now: () => number;
+  onPaused: (error: unknown) => void;
+  onSent: () => void;
+}> & SendAccounts) {
+  const { chain, info, token, to } = selection;
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const captureViewer = useCaptureViewerScope();
+  const [feeReview, setFeeReview] = useState<FeeReview | null>(null);
+  const [feeOpen, setFeeOpen] = useState(false);
+  const [sent, setSent] = useBridgeSubmissions();
+  const [transfer, setTransfer] = useState<BridgeTransfer | null>(null);
+  const inputs = [...keys.quoteKey, sourceId].join("|");
+  const notes = useSendNotes({ inputs, sourceId, blastAddress, held, solanaAddress, solanaSignature });
+  const { setFailed, setSolanaNotice, setRateChangedFor } = notes;
+  const { run, walletStep, whileWanted, inputsShown, solanaShown, ...state } = useBridgePress({ inputs, sourceId, solanaAddress, solanaSignature, notes, onPaused });
+  /** True when no wallet may open for this press: the card closed, it shows other coins, another amount or another wallet, or the latest balance no longer covers the amount. */
+  const abandoned = (ask: BridgeRequest, press: AbortSignal) => {
+    if (press.aborted || !inputsShown()) return true;
+    const balance = queryClient.getQueryData<bigint>(keys.balanceKey);
+    return balance !== undefined && exceedsBalance(BigInt(ask.amountIn64), balance, token);
+  };
 
   /** The guard that runs before a wallet call; a refusal says so on the card. */
   const guarded = (quote: Quote, ask: BridgeRequest): boolean => {
@@ -383,65 +510,9 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
     return guarded(fresh, ask) ? fresh : null;
   };
 
-  // One wallet step at a time; its pending state is the card's busy state.
-  const step = useMutation({
-    mutationFn: ({ work, press }: Readonly<{ work: (press: AbortSignal) => Promise<void>; press: AbortSignal; switching?: boolean; checkingAddress?: string }>) => work(press),
-    // Run now even offline: the quote fails with its copy, instead of pausing and prompting the wallet on reconnect.
-    networkMode: "always",
-    onError: (error, { checkingAddress, press }) => {
-      if (press.aborted || walletCancelled.current) return;
-      console.error("Bridge failed", error);
-      const lockError = isSendRecordUnavailable(error) ? sendLockMessage() : null;
-      if (checkingAddress) {
-        if (connected.current.solana === checkingAddress) {
-          setSolanaNotice({ address: checkingAddress, text: lockError ?? "Couldn’t check Solana. Try again. Code: bridge_solana_status_failed.", error: true, signature: solanaSignature });
-        }
-        return;
-      }
-      if (lockError) {
-        setFailed(lockError);
-        return;
-      }
-      if (isPausedError(error)) onPaused(error);
-      setFailed(isPausedError(error) ? PAUSED_TEXT : error instanceof PublicError ? error.message : SEND_FAILED_TEXT);
-    },
-    // An approval or a bridge spends from the source wallet, gas included.
-    // Not awaited, so the button frees up before the balance comes back.
-    onSuccess: (_result, { checkingAddress }) => {
-      if (!checkingAddress) void queryClient.invalidateQueries({ queryKey: ["bridge", "balance"] });
-    },
-    onSettled: () => { running.current = false; },
-  });
-  const run = (work: (press: AbortSignal) => Promise<void>, options: Readonly<{ switching?: boolean; checkingAddress?: string }> = {}) => {
-    // The ref also stops a second press that lands before the busy render.
-    // The sheet still draws the card while it closes: a key press then starts nothing.
-    const press = life.current?.signal;
-    if (running.current || !press || press.aborted) return;
-    running.current = true;
-    walletCancelled.current = false;
-    setCancelledFor(null);
-    dismissFailed();
-    step.mutate({ work, press, ...options });
-  };
-  const walletStep = async <Result,>(work: () => Promise<Result>) => {
-    setWalletPending(true);
-    try {
-      const result = await work();
-      setWalletPending(false);
-      return result;
-    } catch (error) {
-      setWalletPending(false);
-      walletCancelled.current = rejected(error);
-      if (walletCancelled.current) setCancelledFor(inputs);
-      throw error;
-    }
-  };
-  const dismissFailed = () => {
-    setFailed(null);
-    setSolanaNotice(null);
-  };
-
   const approve = (ask: BridgeRequest, source: EvmWallet) => run(async (press) => {
+    // Another tab can start a send meanwhile. It settles before this wallet is asked for more.
+    const gone = () => abandoned(ask, press) || Boolean(openSend(source));
     const fresh = await freshQuote(ask, press);
     if (!fresh) return;
     if (shown && fresh.type !== shown.type) {
@@ -449,9 +520,9 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
       setRateChangedFor(inputs);
       return;
     }
-    if (abandoned(source, press)) return;
-    if (!await beforeTransaction("Approval", press) || abandoned(source, press) || !guarded(fresh, ask)) return;
-    await sdk.approve(fresh, ask, source, press, walletStep);
+    if (gone()) return;
+    if (!await beforeTransaction("Approval", press) || gone() || !guarded(fresh, ask)) return;
+    await sdk.approve(fresh, ask, source, whileWanted(gone), walletStep);
     // The approval succeeded. If the read fails, refresh the saved allowance independently.
     try {
       queryClient.setQueryData(keys.allowanceKey, await sdk.allowanceEnough(fresh, source, chain));
@@ -462,7 +533,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
 
   /** A sent amount clears, unless another Solana wallet is shown by now. */
   const clearSentAmount = (source: SourceWallet) => {
-    if (source.kind !== "solana" || connected.current.solana === source.address) onSent();
+    if (source.kind !== "solana" || solanaShown(source.address)) onSent();
   };
 
   /** Use the quote and any fee warning the person saw at the press. */
@@ -482,17 +553,18 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
       return;
     }
     // The wallet or the clock may have moved while the allowance was read.
-    if (abandoned(source, press) || !guarded(fresh, ask)) return;
+    if (abandoned(ask, press) || !guarded(fresh, ask)) return;
     if (!feeAccepted && estimatesBridgeInReceipt(fresh)) {
       setFeeReview({ inputs, agreed: fresh, ask, source, amount: fromAmount });
       setFeeOpen(true);
       return;
     }
-    if (!await beforeTransaction("Bridge", press) || abandoned(source, press) || !guarded(fresh, ask)) return;
+    if (!await beforeTransaction("Bridge", press) || abandoned(ask, press) || !guarded(fresh, ask)) return;
     await sendQuotedBridge(fresh, ask, source, fromAmount, press);
   };
 
   const sendQuotedBridge = async (fresh: Quote, ask: BridgeRequest, source: SourceWallet, fromAmount: string, press: AbortSignal) => {
+    const sameViewer = captureViewer();
     const terms: BridgeTransferTerms = {
       send: { amount: fromAmount, asset: token, chain: info.label },
       receive: {
@@ -506,15 +578,16 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
     };
     setTransfer({ terms });
     let signedHash: string | undefined;
-    const record = (hash: string) => {
+    let onTheWay = true;
+    const recordHash = (hash: string) => {
       signedHash = hash;
       setTransfer({ terms, hash });
       rememberSubmission(ask.blastAddress, hash);
       setSent((rows) => withRow(rows, { hash, chain, fromAmount, fromSymbol: token.symbol, toAmount: null, toSymbol: to.symbol, state: "pending", refundOnSui: fresh.type !== "BLINK", at: new Date(now()).toISOString() }));
     };
     try {
-      const hash = await sdk.send(fresh, ask, source, record, press, walletStep);
-      if (!signedHash) record(hash);
+      const hash = await sdk.send(fresh, ask, source, recordHash, whileWanted(() => abandoned(ask, press)), walletStep);
+      if (!signedHash) recordHash(hash);
     } catch (error) {
       if (!signedHash) setTransfer(null);
       if (source.kind === "evm" && readEvmSubmission(source.address)) {
@@ -524,10 +597,18 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
         return;
       }
       if (source.kind !== "solana" || !signedHash) throw error;
+      onTheWay = false;
       console.error("Solana bridge submission could not be confirmed", error);
     }
     routeEvent(fresh, chain, token);
     clearSentAmount(source);
+    // The arrival updates this toast (`BridgeCard`).
+    if (signedHash && sameViewer()) toast(`Sending ${fromAmount} ${token.symbol} from ${info.label}`, {
+      id: `bridge:${signedHash}`,
+      sub: onTheWay ? "On the way to your Blast wallet" : "Solana has not confirmed it yet",
+      transaction: { digest: signedHash, status: "pending" },
+      href: explorerLink(signedHash),
+    });
     // The send spent the allowance; the same amount again must check it afresh.
     queryClient.removeQueries({ queryKey: ["bridge", "allowance"] });
   };
@@ -539,7 +620,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   const bridge = (ask: BridgeRequest, source: SourceWallet, amount: string) => submit(ask, source, amount, shown, false);
   // The second press rechecks the quoted receipt.
   const confirmFee = () => {
-    if (!feeReview || !feeOpen) return;
+    if (!feeReview || !feeOpen || feeReview.inputs !== inputs) return;
     setFeeOpen(false);
     submit(feeReview.ask, feeReview.source, feeReview.amount, feeReview.agreed, true);
   };
@@ -551,7 +632,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
       forgetSubmission(blastAddress, result.signature);
       setSent((rows) => rows.filter((row) => row.hash !== result.signature));
     }
-    if (press.aborted || connected.current.solana !== address) return;
+    if (press.aborted || !solanaShown(address)) return;
     if (result.state === "failed") {
       setSolanaNotice({ address, text: "Solana send failed. You can bridge again. Code: bridge_solana_not_sent.", error: true, signature: result.signature });
     } else if (result.state === "confirmed") {
@@ -575,8 +656,14 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
 
   const switchTo = (source: EvmWallet) => run(() => walletStep(() => source.switchChain(info.chainId!)), { switching: true });
 
-  const notice = solanaNotice?.address === solanaAddress ? solanaNotice : null;
-  return { busy: step.isPending, switching: step.isPending && step.variables.switching === true, busyText: step.variables?.checkingAddress ? CHECKING_TEXT : walletPending ? BUSY_TEXT : PREPARING_TEXT, failed: failed ?? (notice?.error ? notice.text : null), setFailed, dismissFailed, solanaNotice: notice?.error ? null : notice, rateChanged: rateChangedFor === inputs, cancelled: cancelledFor === inputs, sent, transfer, clearTransfer: () => setTransfer(null), approve, bridge, checkSolana, checkedWallet, switchTo, feeReview, feeOpen: feeOpen && feeReview?.inputs === inputs, confirmFee, dismissFee: () => setFeeOpen(false), clearFee: (closing: NonNullable<typeof feeReview>) => setFeeReview((review) => review === closing ? null : review) };
+  return {
+    ...state,
+    failed: notes.failed, dismissFailed: notes.dismissFailed, solanaNotice: notes.solanaNotice, rateChanged: notes.rateChanged, cancelled: notes.cancelled,
+    sent, transfer, clearTransfer: () => setTransfer(null),
+    approve, bridge, checkSolana, checkedWallet, switchTo,
+    feeReview, feeOpen: feeOpen && feeReview?.inputs === inputs, confirmFee, dismissFee: () => setFeeOpen(false),
+    clearFee: (closing: FeeReview) => setFeeReview((review) => review === closing ? null : review),
+  };
 }
 
 /**
@@ -590,12 +677,6 @@ function routeEvent(quote: Quote, chain: BridgeChain, token: SourceToken) {
   } catch {
     // Analytics never breaks the card.
   }
-}
-
-/** The line under the panels: paused, a failed send, or why the quote failed. */
-function noteText(paused: boolean, failed: string | null, quoteError: string | null): string | null {
-  if (paused) return PAUSED_TEXT;
-  return failed ?? quoteError;
 }
 
 /** The chain, coins and amount the user picked; a new coin starts with an empty amount. */
@@ -641,7 +722,7 @@ type ActionInputs = Readonly<{
   blastAddress: string | null;
 }>;
 
-/** The button's step, what it waits on, and the one line above it. */
+/** The button's step and the one line above it. */
 function formAction({ reads, send, selection, wallet, atoms, paused, signedIn, blastAddress, solanaSignature, unconfirmed, switchingNetwork, networkError }: ActionInputs) {
   const { info, token } = selection;
   const quoteSettled = reads.quote.isError && !reads.quote.isFetching && atoms !== null && !reads.typing && !paused;
@@ -670,20 +751,33 @@ function formAction({ reads, send, selection, wallet, atoms, paused, signedIn, b
   // A failure takes the quote’s place, so the next press only clears it. A press that sends shows the quote above it.
   const action: BridgeAction = send.failed !== null && (next.kind === "bridge" || next.kind === "requote") ? { kind: "retry" } : next;
   const balanceFailed = wallet !== null && reads.balance.isError && !reads.balance.isFetching;
-  // A held send's warning leads: a failed price or balance read must not take its line.
-  const readError = quoteError ?? (balanceFailed ? BALANCE_FAILED_TEXT : null);
-  const error = noteText(paused, send.failed ?? networkError, unconfirmed ? null : readError);
+  const error = formError({
+    unsettled: unconfirmed !== null || solanaSignature !== null, paused, failed: send.failed,
+    other: networkError ?? quoteError ?? (balanceFailed ? BALANCE_FAILED_TEXT : null),
+  });
   const line = cardLine({
     error,
-    busy: send.busy ? send.busyText : null,
-    // The record exists while its own wallet prompt is open too, where the busy line leads.
+    // The record exists while its own wallet prompt is open too, and then the button leads.
+    busy: send.busy,
     held: heldLine(unconfirmed),
-    note: solanaLine(send.solanaNotice, solanaSignature) ?? cancelledLine(send.cancelled) ?? (action.kind === "short" ? null : actionReason(action, token)),
+    note: solanaLine(send.solanaNotice, solanaSignature) ?? cancelledLine(send.cancelled),
   });
-  const pending = send.busy ? send.busyText : actionPending(action, balanceFailed);
   const balance = reads.balance.isSuccess ? reads.balance.data : undefined;
   const balanceLoading = wallet !== null && balance === undefined && !balanceFailed;
-  return { action, balance, balanceFailed, balanceLoading, error, insufficient, message: formMessage(line, reads, selection, action.kind === "wait"), pending };
+  return { action, balance, balanceFailed, balanceLoading, error, insufficient, message: formMessage(line, reads, selection) };
+}
+
+/** The one failure to show. A send that is not settled leads, so only what the last press did takes its line. */
+function formError({ unsettled, paused, failed, other }: Readonly<{ unsettled: boolean; paused: boolean; failed: string | null; other: string | null }>): string | null {
+  if (unsettled) return failed;
+  return paused ? PAUSED_TEXT : failed ?? other;
+}
+
+/** What the button shows while a step runs. */
+function workingWords(send: ReturnType<typeof useBridgeSend>, { switchingTo, wallet }: Readonly<{ switchingTo: string | null; wallet: string | undefined }>): string | null {
+  if (switchingTo !== null) return `Switching to ${switchingTo}…`;
+  if (!send.busy) return null;
+  return send.busyText === BUSY_TEXT ? `Confirm in ${wallet ?? "your wallet"}…` : send.busyText.replace(/\.$/, "…");
 }
 
 /** The warning that leads while an EVM send has no clear answer, naming its chain when the record does. */
@@ -703,10 +797,9 @@ function solanaLine(notice: Readonly<{ text: string; signature: string | null }>
   return text ? { tone: "note", text, signature: notice?.signature ?? undefined } : null;
 }
 
-function formMessage(line: CardLine | null, reads: ReturnType<typeof useBridgeReads>, selection: Selection, waitingForWallet: boolean) {
-  const quote = !line || (waitingForWallet && line.tone === "note") ? inboundQuoteDetails(reads, selection) : null;
-  const hasDescription = quote !== null || (line !== null && line.tone !== "busy");
-  return { hasDescription, line, quote };
+function formMessage(line: CardLine | null, reads: ReturnType<typeof useBridgeReads>, selection: Selection) {
+  const quote = line ? null : inboundQuoteDetails(reads, selection);
+  return { hasDescription: quote !== null || line !== null, line, quote };
 }
 
 /** The same summary in both directions, with refunds described by each quote. */
@@ -749,13 +842,14 @@ export function useBridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, 
   }, []);
 
   const wallet: SourceWallet | null = wallets[info.kind];
+  const source = wallets.sources[info.kind];
   const { solanaAddress, signature, solanaPending } = usePendingSolanaSubmission(wallet);
   const unconfirmed = useUnconfirmedEvmSend(wallet);
   const { atoms, error: amountError } = parseBridgeAmount(amount, token.decimals);
   const reads = useBridgeReads({ sdk, selection, wallet, blastAddress, atoms: solanaPending ? null : atoms, paused, onPaused, unconfirmedAt: unconfirmed?.at ?? null });
-  const send = useBridgeSend({ sdk, selection, keys: reads, shown: reads.shown, now, onPaused, onSent: () => setAmount(""), solanaAddress, solanaSignature: signature, evmWallet: wallet?.kind === "evm" ? wallet : null });
+  const send = useBridgeSend({ sdk, selection, keys: reads, shown: reads.shown, now, onPaused, onSent: () => setAmount(""), sourceId: source.current?.id ?? null, blastAddress, held: unconfirmed?.saved ?? null, solanaAddress, solanaSignature: signature });
   const switchingNetwork = chainChoice?.switching === true;
-  const { action, balance, balanceFailed, balanceLoading, error, insufficient, message, pending } = formAction({
+  const { action, balance, balanceFailed, balanceLoading, error, insufficient, message } = formAction({
     reads, send, selection, wallet, atoms, paused, signedIn, blastAddress, solanaSignature: signature, unconfirmed,
     switchingNetwork, networkError: chainChoice?.networkError ?? null,
   });
@@ -780,20 +874,30 @@ export function useBridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, 
 
   // Nothing to change while a wallet is asked or Mayan has paused this SDK. The wallet menu stays open to a paused card: leaving a wallet needs no Mayan.
   const locked = send.busy || switchingNetwork || paused;
-  const inputsDisabled = locked || solanaPending || unconfirmed !== null;
+  /** An earlier send from this wallet has no known result yet. */
+  const held = solanaPending || unconfirmed !== null;
+  const inputsDisabled = locked || held;
   /** A new choice leaves the last send's error behind. */
   const changed = <T,>(change: (next: T) => void) => (next: T) => {
     change(next);
     send.clearTransfer();
     send.dismissFailed();
   };
-  const source = wallets.sources[info.kind];
+  const retryBalance = () => { void reads.balance.refetch(); };
+  const working = workingWords(send, { switchingTo: switchingNetwork ? info.label : null, wallet: source.current?.name });
+  /** The main button. `focusAmount` is where a press on a missing or wrong amount leads. */
+  const mainAction = (focusAmount: () => void): BridgeMainAction => ({
+    ...bridgeInButton(action, { chain: info, token, atoms, invalid: amountError !== undefined, balanceFailed, working }, { press, focusAmount, retryBalance }),
+    asPressed: true,
+    // The app too: two apps can hold one address, and only the one on screen may be asked.
+    terms: [chain, token.mayan, toIndex, atoms, source.current?.id, wallet?.address, blastAddress].join(" "),
+  });
   const rows = mergeRows(send.sent, reads.history.data ?? []);
   const tracking = rows.some((row) => row.hash === send.transfer?.hash);
   return {
     id, button, selection, toIndex, setToIndex, amount, setAmount, chooseChain, chooseToken, paused, wallet, solanaAddress, signature,
     solanaPending, unconfirmed, amountError, atoms, reads, send, switchingNetwork, action, balance, balanceFailed, balanceLoading, error,
-    insufficient, message, pending, press, locked, inputsDisabled, changed, source, rows, tracking,
+    insufficient, message, mainAction, retryBalance, locked, held, inputsDisabled, changed, source, rows, tracking,
   };
 }
 
@@ -803,11 +907,12 @@ export function BridgeForm(props: BridgeFormProps) {
   const { sdk, wallets, blastAddress, onArrived, flipRef, onFlip, now = Date.now } = props;
   const {
     id, button, selection, toIndex, setToIndex, amount, setAmount, chooseChain, chooseToken, signature, amountError, reads, send,
-    switchingNetwork, action, balance, balanceFailed, balanceLoading, error, insufficient, message, pending, press, locked, inputsDisabled,
-    changed, source, rows, tracking,
+    switchingNetwork, balance, balanceFailed, balanceLoading, error, insufficient, message, mainAction, retryBalance, locked,
+    inputsDisabled, changed, source, rows, tracking,
   } = useBridgeForm(props);
   const { chain, info, token } = selection;
   const noteId = `${id}-bridge-note`;
+  const go = mainAction(() => document.getElementById(`${id}-amount`)?.focus());
   const footer = <BridgeFooter key="bridge-history" focusFallback={button} now={now} onArrived={onArrived} onRetry={reads.retryHistory} rows={rows} sdk={sdk} transfer={send.transfer} />;
 
   return (
@@ -818,7 +923,7 @@ export function BridgeForm(props: BridgeFormProps) {
           <SendPanel
             amount={amount}
             amountError={amountError}
-            amountWarning={insufficient ? actionReason({ kind: "short" }, token)?.text : undefined}
+            amountWarning={shortNote(insufficient, go, token.symbol)}
             balance={balance}
             balanceFailed={balanceFailed}
             balanceLoading={balanceLoading}
@@ -826,7 +931,8 @@ export function BridgeForm(props: BridgeFormProps) {
             chain={chain}
             id={id}
             onAmount={changed(setAmount)}
-            onRetryBalance={() => { void reads.balance.refetch(); }}
+            onRetryBalance={retryBalance}
+            short={insufficient}
             onToken={changed(chooseToken)}
             sdk={sdk}
             token={token}
@@ -864,45 +970,14 @@ export function BridgeForm(props: BridgeFormProps) {
         ) : <MessageLine line={message.line} noteId={noteId} quote={message.quote} refreshing={reads.refreshing} signature={signature} waiting={reads.waiting && !error} />}
         {!tracking ? footer : null}
       </div>
-      <ActionButton
-        busyText={send.busyText}
-        describedBy={message.hasDescription ? noteId : undefined}
-        disabled={switchingNetwork || actionDisabled(action)}
-        label={actionLabel(action, info, token)}
-        onPress={press}
-        pending={switchingNetwork ? `Switching to ${info.label}` : pending}
+      <MainAction
+        {...go}
+        aria-describedby={message.hasDescription ? noteId : undefined}
+        id={`${id}-go`}
         ref={button}
       />
       <FeeStep send={send} />
     </div>
-  );
-}
-
-/** The card's one button: always there, it names the next step and shows what it waits on. */
-function ActionButton({ label, pending, disabled, describedBy, onPress, busyText, ref }: Readonly<{
-  label: string;
-  pending: string | null;
-  disabled: boolean;
-  describedBy: string | undefined;
-  onPress: () => void;
-  busyText: string;
-  ref: RefObject<HTMLButtonElement | null>;
-}>) {
-  return (
-    <KitButton
-      aria-describedby={describedBy}
-      aria-disabled={disabled}
-      block
-      loading={pending !== null}
-      loadingLabel={pending ?? busyText}
-      onClick={onPress}
-      ref={ref}
-      size="xl"
-      variant="primary"
-      wrap
-    >
-      {label}
-    </KitButton>
   );
 }
 
@@ -926,17 +1001,8 @@ function MessageLine({ line, noteId, quote, signature, refreshing, waiting }: Re
 }
 
 function MessageText({ line, signature }: Readonly<{ line: CardLine; signature: string | null }>) {
-  let role: "alert" | "status" | undefined;
-  if (line.tone === "error") role = "alert";
-  else if (line.tone === "note" || line.tone === "short") role = "status";
   return (
-    <p
-      // The button's own spinner names this wait to a screen reader.
-      aria-hidden={line.tone === "busy" || undefined}
-      className={styles.message}
-      data-tone={line.tone}
-      role={role}
-    >
+    <p className={styles.message} data-tone={line.tone} role={line.tone === "error" ? "alert" : "status"}>
       <DiagnosticText message={line.text} />
       {signature ? <> <a href={solanaTransactionUrl(signature)} rel="noopener noreferrer" target="_blank">View on Solana</a></> : null}
     </p>
@@ -1003,11 +1069,13 @@ function SendPresets({ amount, balance, busy, onAmount, token }: Readonly<{
   />;
 }
 
-function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, balanceFailed, balanceLoading, onRetryBalance, busy, chain, sdk, token, onToken, children }: Readonly<{
+function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, balanceFailed, balanceLoading, onRetryBalance, busy, chain, sdk, short, token, onToken, children }: Readonly<{
   id: string;
   amount: string;
   amountError?: string;
-  amountWarning?: string;
+  amountWarning: string | null;
+  /** More than the wallet holds. */
+  short: boolean;
   onAmount: (amount: string) => void;
   balance: bigint | undefined;
   balanceFailed: boolean;
@@ -1032,8 +1100,9 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
         <AmountFit value={amount}>
           <TextField
             line
-            aria-describedby={amountNote ? `${id}-amount-note` : undefined}
-            aria-invalid={Boolean(amountError) || undefined}
+            // Without a note the button names what is wrong.
+            aria-describedby={amountNote ? `${id}-amount-note` : (short && `${id}-go`) || undefined}
+            aria-invalid={Boolean(amountError) || short || undefined}
             autoComplete="off"
             className={styles.amountInput}
             data-coin-focus=""
