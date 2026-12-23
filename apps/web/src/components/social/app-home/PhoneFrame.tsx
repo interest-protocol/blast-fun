@@ -69,7 +69,7 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
       lead={lead} ticker={ticker}
       onRetryAccount={retry}
       barRef={bar}
-      // The warning leaves the bar once it clears, so focus moves to the bar's first link: Home, or the page's way back.
+      // The warning leaves the bar once it clears, so focus moves to the bar's first link: the helmet.
       status={<ServiceStatusButton mobile status={service}
         finalFocus={service.pending || service.tone === "healthy" ? () => bar.current?.querySelector("a") : undefined} />}
       homeHref={HOME_PATH} onSignIn={signIn} onWallet={showWallet}

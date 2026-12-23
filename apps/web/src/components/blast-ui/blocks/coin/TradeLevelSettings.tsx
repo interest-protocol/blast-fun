@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { EyeIcon, EyeOffIcon, InfoIcon, PeopleIcon } from "../../Icons.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
@@ -9,6 +10,7 @@ import { Seg } from "../../kit/Seg.tsx";
 import { KitPopover, KitPopoverTrigger, KitPopoverPanel } from "../../kit/KitPopover.tsx";
 import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader, KitSheetClose } from "../../kit/KitSheet.tsx";
 import { Switch } from "../../kit/Switch.tsx";
+import { BackButton } from "../../PageBack.tsx";
 import { SkeletonBox } from "../../Skeleton.tsx";
 import { TraderTag } from "./wallet-concepts.tsx";
 import { MIN_TRADE_SIZES, minTradeLabel, type MinTradeChoice } from "./overlay-choices.ts";
@@ -205,12 +207,18 @@ function OverlayFooter({ visibility, reset }: Pick<Overlays, "visibility" | "res
 export function TradersMenu({ phone, className, allVenues, ...overlays }: Overlays & Readonly<{ phone: boolean; allVenues?: boolean; className?: string }>) {
   const { levels, reset, visibility } = overlays;
   const [info, setInfo] = useState(false);
+  const turn = useRef<HTMLButtonElement>(null);
+  /** The guide's button and its way back stand in one place, so the keyboard stays on whichever is there. */
+  function show(next: boolean) {
+    flushSync(() => setInfo(next));
+    turn.current?.focus({ preventScroll: true });
+  }
   const title = info ? "Overlay guide" : "Overlays";
   // Keep the tap guide for the phone sheet and wide touchscreens without hover.
-  const action = <KitButton variant="text" size="lg" className={styles.info} data-touch-guide={!phone && !info || undefined}
-    aria-label={info ? "Back to switches" : "Overlay info"} onClick={() => setInfo(!info)}>
-    {info ? "Back" : <InfoIcon />}
-  </KitButton>;
+  const action = info
+    ? <BackButton ref={turn} aria-label="Back to switches" className={styles.back} label="Back" onClick={() => show(false)} />
+    : <KitButton ref={turn} variant="text" size="lg" className={styles.info} data-touch-guide={!phone || undefined}
+      aria-label="Overlay info" onClick={() => show(true)}><InfoIcon /></KitButton>;
   function onOpenChange(open: boolean) {
     if (open) setInfo(false);
   }

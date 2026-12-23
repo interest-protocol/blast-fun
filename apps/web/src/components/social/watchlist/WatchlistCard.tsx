@@ -1,21 +1,18 @@
 "use client";
 
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
-import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
+import { diagnosticMessage } from "#web/lib/errors.ts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useContext, useMemo } from "react";
 
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { BellIcon } from "#web/components/blast-ui/Icons.tsx";
 import { VERIFIED_MARK_LABEL } from "#web/components/blast-ui/kit/Tag.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { NOT_OPEN_YET, opensAt } from "@blast/core/web/format.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
@@ -27,35 +24,9 @@ import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { pricesByKey, salesPricesQuery } from "../prices/price-client";
 import { useSocialViewer } from "../SignInGate";
 import { SocialAccountContext } from "../use-social-account";
-import { useViewerFollow, useViewerStateStore } from "../ViewerState";
 import { useWatchlistRows } from "./Watchlist";
 import { WatchlistRowsSkeleton } from "./WatchlistSkeleton";
 import { rowOfSummary, watchedCoin, watchedCoinIds, watchlistLine, watchlistOrder, type WatchlistRow } from "./watchlist-model";
-
-/** A pending presale's bell: following the presale (§5.3; the bell is the follow, the star the watchlist). */
-export function NotifyBell({ presale }: Readonly<{ presale: Pick<WatchlistRow, "presale_id" | "name"> }>) {
-  const store = useViewerStateStore();
-  const following = useViewerFollow({ kind: "presale", presale_id: presale.presale_id }) === true;
-  const toast = useToast();
-  return (
-    <IconButton
-      aria-label={`${following ? "Notifications on" : "Notify me"} for ${presale.name}`}
-      aria-pressed={following}
-      className={styles.notify}
-      data-on={following || undefined}
-      onClick={async () => {
-        if (!store) return;
-        // Shown at once; a refusal puts the bell back.
-        const result = await store.setFollowing({ kind: "presale", presale_id: presale.presale_id }, !following);
-        if (result.status !== "ok") toast("Notifications could not be saved", { sub: diagnosticMessage(publicErrorCopy(result.code), result) });
-      }}
-      size="xs"
-      title={following ? "You’ll be notified" : "Notify me"}
-    >
-      <BellIcon />
-    </IconButton>
-  );
-}
 
 /**
  * The coin rows' last 24 hours (R3-20's public `GET /api/social/prices`, the
@@ -146,7 +117,7 @@ function CoinPrice({ coin }: Readonly<{ coin: NonNullable<ReturnType<typeof watc
 /**
  * One row (the Portfolio board's three kinds): a presale now trading is a
  * coin, its ticker with the price over its 24-hour change; an open one its
- * fill and time left with a chevron; a pending one its opening with the bell.
+ * fill and time left; a pending one its opening.
  */
 function WatchlistItem({ presale, nowMs, changeBps }: Readonly<{ presale: WatchlistRow; nowMs: number; changeBps: number | null | undefined }>) {
   const coin = watchedCoin(presale, changeBps);
@@ -161,24 +132,12 @@ function WatchlistItem({ presale, nowMs, changeBps }: Readonly<{ presale: Watchl
       </Link>
     );
   }
-  if (presale.phase === "pending") {
-    return (
-      <div className={styles.lrow}>
-        <Mark presale={presale} />
-        <Link className={styles.t} href={presalePath(presale.presale_id)}>
-          {presale.verifiedTeam ? <span className={styles.named}><b>{presale.name}</b><CoinVerifiedMark /></span> : <b>{presale.name}</b>}
-          <WatchlistOpening start={presale.start_ms} />
-        </Link>
-        <NotifyBell presale={presale} />
-      </div>
-    );
-  }
   return (
     <Link className={styles.lrow} href={presalePath(presale.presale_id)}>
       <Mark presale={presale} />
       <span className={styles.t}>
         {presale.verifiedTeam ? <span className={styles.named}><b>{presale.name}</b><CoinVerifiedMark /></span> : <b>{presale.name}</b>}
-        <WatchlistTime presale={presale} serverNowMs={nowMs} />
+        {presale.phase === "pending" ? <WatchlistOpening start={presale.start_ms} /> : <WatchlistTime presale={presale} serverNowMs={nowMs} />}
       </span>
       <ChevIcon className={styles.chev} />
     </Link>

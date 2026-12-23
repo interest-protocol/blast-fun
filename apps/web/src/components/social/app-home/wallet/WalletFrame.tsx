@@ -11,11 +11,12 @@ import type { WalletHostProps } from "./WalletHost.tsx";
 import { closeWallet, showWallet, type WalletPlace, type WalletView } from "./wallet-store.ts";
 
 /** Where the open wallet page shows: the drawer's page, the desktop dialog, or the phone's flow sheet over its wallet sheet. */
-export function WalletFrame({ frame, place, view, activeWallet, panel }: Readonly<{
+export function WalletFrame({ frame, place, view, activeWallet = null, panel }: Readonly<{
   frame: WalletHostProps["frame"];
   place: WalletPlace;
   view: WalletView;
-  activeWallet?: HomeWallet;
+  /** Null while it is read. */
+  activeWallet?: HomeWallet | null;
   panel: (shown: WalletTab) => ReactNode;
 }>) {
   const tab: WalletTab = view === null || view === "wallet" ? "deposit" : view;

@@ -24,9 +24,8 @@ import { createLastGood, readCoinPage, type LastGood } from "@blast/server/modul
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 
 import type { ChartControls } from "../chart/chart-model";
-import { CoinTheses } from "../theses/CoinTheses";
-import type { ThesesPosting } from "../theses/theses-model";
-import { coinChartOptions, coinScreenSlots, type ActivityOptions, type CoinActionSlots, type ThesesSlot } from "./CoinSlots";
+import { coinChartOptions, coinScreenSlots, type ActivityOptions, type CoinActionSlots } from "./CoinSlots";
+import { coinIdentity } from "./coin-view.ts";
 
 test("coin follow announces the visible action for accounts and presales", () => {
   for (const callsign of [undefined, "nova"]) {
@@ -309,28 +308,12 @@ test("the chart takes the venue pool from the committed migration, whatever the 
   assert.doesNotMatch(live.chart, /Bluefin/);
 });
 
-test("the Theses destination reads the launch's public theses and offers posting only where this app can take posts", async () => {
+test("the Theses destination is given the launch, its coin and ticker, and says when there is no launch to show", async () => {
   const page = await coinPage(indexed("live"), freshAt("live"));
-  const posting = (configured: ThesesPosting): ThesesSlot =>
-    function PostingTheses({ launchId, symbol }) {
-      return <CoinTheses launchId={launchId} symbol={symbol} posting={configured} />;
-    };
-  const theses = (shown: CoinPage, slot: ThesesSlot) =>
-    text(renderToStaticMarkup(<>{coinSlots(shown, undefined, null, { theses: slot }).theses}</>));
-
-  const open = theses(page, posting({ network: "mainnet", privyAppId: "privy-app", nonce: "n" }));
-  assert.doesNotMatch(open, /Thesis are their authors' claims, not Blast's/);
-  assert.match(open, /Loading thesis/);
-  assert.match(open, /Sign in to post a thesis/);
-  assert.doesNotMatch(open, /not connected yet/);
-  const walletOnly = theses(page, posting({ network: "mainnet", privyAppId: null, nonce: "n" }));
-  assert.match(walletOnly, /Sign in to post a thesis/);
-  assert.doesNotMatch(walletOnly, /Post with Privy/);
-
   let asked: unknown = null;
   coinSlots(page, undefined, null, { theses: (launch) => void (asked = launch) });
-  assert.deepEqual(asked, { launchId: COIN_FIXTURE.launchId, symbol: "FROGGY" }, "the slot names the launch and its ticker");
+  assert.deepEqual(asked, { launchId: COIN_FIXTURE.launchId, coinType: coinIdentity(page).coinType, symbol: "FROGGY" });
 
   const unconfirmed: CoinPage = { ...page, confirmed: false };
-  assert.match(theses(unconfirmed, () => null), /Unavailable Thesis couldn’t load/);
+  assert.match(text(renderToStaticMarkup(<>{coinSlots(unconfirmed, undefined, null, { theses: () => null }).theses}</>)), /Unavailable Thesis couldn’t load/);
 });

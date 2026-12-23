@@ -4,6 +4,7 @@ import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import type { CoinThesisReason } from "@blast/core/web/contracts/coin-theses.ts";
 import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { HOLDERS, LISTED_COIN, PRIVATE_STAMP, THESES, THESES_NOW, thesesPage, thesisEligibility, thesisRow, thesisStamp } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
+import { FIXTURE_ALPHA_THESES, FIXTURE_LAUNCH_ALPHA } from "../../../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -15,10 +16,11 @@ const { withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { usePoolActivity } = await import("./PoolActivity.tsx");
+const { LaunchTheses } = await import("#web/components/launchpad/theses/LaunchTheses.tsx");
 
 type Reply = Readonly<{ status?: number; body: unknown; after?: Promise<void> }>;
 /** Read on every request, so a test can change an answer. */
-type Routes = { theses?: Reply; author?: Reply; eligibility?: Reply; holders?: Reply; post?: Reply };
+type Routes = { theses?: Reply; author?: Reply; eligibility?: Reply; holders?: Reply; launch?: Reply; post?: Reply };
 
 const SALE = `0x${"5".repeat(64)}`;
 const NOT_SERVED: Reply = { status: 404, body: { error: { code: "not_found", message: "Not found" } } };
@@ -31,12 +33,12 @@ function Theses({ sale }: Readonly<{ sale: boolean }>) {
 
 const PATHS: Readonly<Record<string, keyof Routes>> = {
   "/api/social/home/theses": "theses", "/api/social/home/holders": "holders",
-  "/api/social/me/home/theses": "post", "/api/social/me/home/theses/eligibility": "eligibility",
+  "/api/launchpad/theses": "launch", "/api/social/me/home/theses": "post", "/api/social/me/home/theses/eligibility": "eligibility",
 };
 const routeOf = (url: URL) => (url.searchParams.has("author") ? "author" : PATHS[url.pathname]);
 
 /** The Theses tab over the app's own query client (its retries and rechecks included) and these answers. */
-async function tab(t: TestContext, routes: Routes, { signedIn = false, sale = false } = {}) {
+async function tab(t: TestContext, routes: Routes, { signedIn = false, sale = false, launch = false } = {}) {
   const requests: string[] = [];
   const bodies: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -63,7 +65,8 @@ async function tab(t: TestContext, routes: Routes, { signedIn = false, sale = fa
   const render = (shown = true) => act(async () => root.render(
     <AppRouterContext value={router as never}>{withQueryClient(client,
       <SocialViewerProvider signedIn={signedIn} sessionIdentity="did:test" callsign={signedIn ? "jose" : null} signingOut={signingOut} getAccessToken={async () => "token"}>
-        {shown ? <Theses sale={sale} /> : null}
+        {shown && launch ? <LaunchTheses launchId={FIXTURE_LAUNCH_ALPHA} coinType={LISTED_COIN} symbol="MANIFEST" /> : null}
+        {shown && !launch ? <Theses sale={sale} /> : null}
       </SocialViewerProvider>)}</AppRouterContext>));
   await render();
   const signOut = () => { signingOut = true; return render(); };
@@ -612,3 +615,74 @@ test("no theses at all is one sentence under the box", async (t) => {
   await settled(container);
   assert.equal(text(container), "Why $MANIFEST?Sign in to postNo theses yet");
 });
+
+/** Theses written on a launch before its coin had the box. */
+const LAUNCH: Reply = { body: { launchId: FIXTURE_LAUNCH_ALPHA, theses: {
+  state: "available", data: { items: FIXTURE_ALPHA_THESES.theses, nextCursor: null },
+  provenance: { source: "replica", network: "mainnet", deployment: "5".repeat(64), checkpoint: 9, timestampMs: 1, observedAt: 2, lagMs: 1 },
+} } };
+
+test("a launch's coin has the same box and list, over the theses written before them", async (t) => {
+  const { container } = await tab(t, { theses: { body: thesesPage() }, launch: LAUNCH, eligibility: { body: thesisEligibility("holds") } }, { launch: true, signedIn: true });
+  await waitFor(() => container.querySelector("textarea") && container.querySelector('[aria-label="Earlier theses"]'), "the box and the older theses");
+  assert.equal(container.querySelector("textarea")!.getAttribute("placeholder"), "Why $MANIFEST?");
+  assert.equal(container.querySelectorAll('[aria-label="Theses"] > li').length, THESES.length);
+  assert.equal(container.querySelectorAll('[aria-label="Earlier theses"] > li').length, FIXTURE_ALPHA_THESES.theses.length);
+  assert.equal(container.querySelectorAll("form").length, 1, "one way to post");
+});
+
+test("while the server refuses theses on a launch's coin, its older ones stand alone", async (t) => {
+  const { container } = await tab(t, { launch: LAUNCH }, { launch: true, signedIn: true });
+  await waitFor(() => container.querySelector('[aria-label="Earlier theses"]'), "the older theses");
+  assert.equal(container.querySelector("textarea"), null);
+  assert.equal(container.querySelectorAll('[aria-label="Earlier theses"] > li').length, FIXTURE_ALPHA_THESES.theses.length);
+});
+
+test("a refusal forgets the list, so a later outage cannot bring the box back", async (t) => {
+  const routes: Routes = { launch: LAUNCH, theses: { body: thesesPage() } };
+  const { container, client, render } = await tab(t, routes, { launch: true });
+  const queryKey = queryKeys.home.coinTheses(LISTED_COIN);
+  await waitFor(() => rowsOf(container).length === THESES.length, "the theses");
+  const refetch = (reply: Reply) => { routes.theses = reply; return act(async () => client.refetchQueries({ queryKey })); };
+  const olderAlone = () => rowsOf(container).length === 0 && !/Sign in to post/.test(text(container)) && !!container.querySelector('[aria-label="Earlier theses"]');
+  await refetch(NOT_SERVED);
+  await waitFor(olderAlone, "the older theses alone");
+  await render(false);
+  await refetch({ status: 503, body: null });
+  await render();
+  await waitFor(olderAlone, "still the older theses alone");
+});
+
+test("a list that fails on a coin with nothing older says so beside Retry, which keeps its focus", async (t) => {
+  const routes: Routes = { theses: { status: 503, body: null }, holders: { body: { ...HOLDERS, holders: [] } } };
+  const { container, count } = await tab(t, routes);
+  const alert = await waitFor(() => container.querySelector("[role=alert]"), "the failure");
+  assert.match(text(alert), /Theses unavailable/);
+  const retry = button(container, "Retry")!;
+  retry.focus();
+  const asked = count("theses");
+  await act(async () => retry.click());
+  await waitFor(() => count("theses") > asked && !retry.hasAttribute("aria-disabled"), "the second failure");
+  assert.ok(document.activeElement === retry && retry.isConnected);
+  routes.theses = { body: thesesPage() };
+  await act(async () => retry.click());
+  await waitFor(() => rowsOf(container).length === THESES.length, "the theses");
+});
+
+for (const [page, next, reply, focused] of [
+  ["a page with more behind it", "its first thesis", thesesPage(THESES.slice(3), "more"), 3],
+  ["the last page", "its first thesis", thesesPage(THESES.slice(3)), 3],
+  ["an empty last page", "the last thesis shown", thesesPage([]), 2],
+] as const) {
+  test(`${page} takes the focus of the button that asked for it to ${next}`, async (t) => {
+    const routes: Routes = { theses: { body: thesesPage(THESES.slice(0, 3), "next") } };
+    const { container, count } = await tab(t, routes);
+    await settled(container);
+    const more = button(container, "Show more")!;
+    more.focus();
+    routes.theses = { body: reply };
+    await act(async () => more.click());
+    await waitFor(() => count("theses") === 2 && document.activeElement !== more, "the page");
+    assert.ok(document.activeElement === rowsOf(container)[focused]!.querySelector("article"));
+  });
+}

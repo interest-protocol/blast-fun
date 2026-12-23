@@ -11,6 +11,7 @@ import { flushSync } from "react-dom";
 import { focusForTyping } from "../focus-for-typing.ts";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
+import { BackButton } from "../../../PageBack.tsx";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { Delta, type Move } from "../../../kit/Delta.tsx";
@@ -18,7 +19,7 @@ import { AmountField, AmountOutput, FieldBox, FieldBoxIcon, FieldBoxInput } from
 import { CoinCaretIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { KitDialog, KitDialogBack, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
+import { KitDialog, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
 import type { ActionBlock } from "../../../kit/MainAction.tsx";
 import { TransactionForm } from "../../../kit/TransactionForm.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
@@ -206,7 +207,7 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
         }}
       >
         <KitDialogHeader
-          back={picking ? <KitDialogBack onClick={on.onBack} /> : undefined}
+          back={picking ? <BackButton onClick={on.onBack} /> : undefined}
           className={styles.head}
           sub={picking ? undefined : (
             <div className={clsx("num", styles.price)}>
