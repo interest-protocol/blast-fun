@@ -59,7 +59,7 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
   const notify = useRef(onBegin);
   useLayoutEffect(() => { notify.current = onBegin; }, [onBegin]);
   const pathname = usePathname();
-  const [pending, setPending] = useState<{ from: string; to: string; coin?: OpeningCoin } | null>(null);
+  const [pending, setPending] = useState<{ from: string; to: string; coin?: OpeningCoin; late?: true } | null>(null);
   const [opened, setOpened] = useState<{ to: string; coin?: OpeningCoin } | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
@@ -90,15 +90,17 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
     const from = window.location.pathname;
     setPending({ from, to: destination.pathname, coin });
     notify.current?.(destination.pathname, coin);
-    timer.current = window.setTimeout(clear, ABANDONED_NAVIGATION_MS);
+    // A page this late may still come, and its loading screen needs the coin; only the feedback stops.
+    timer.current = window.setTimeout(() => setPending((now) => now && { ...now, late: true }), ABANDONED_NAVIGATION_MS);
   }, [clear]);
 
-  const opening = pending?.from === pathname ? pending : null;
+  const waiting = pending !== null && !pending.late;
+  const opening = waiting && pending.from === pathname ? pending : null;
   const openingCoin = opening && opensMarket(opening.to, opening.coin) ? opening.coin : null;
   const openedCoin = opened?.to === pathname ? opened.coin : null;
   return (
     <RouteFeedbackContext value={begin}>
-      <NavigationPending value={pending !== null}>
+      <NavigationPending value={waiting}>
         <CoinIntentContext value={onCoinIntent}>
           <OpeningCoinContext value={openingCoin ?? null}>
             <OpenedCoinContext value={openedCoin ?? null}>{children}</OpenedCoinContext>

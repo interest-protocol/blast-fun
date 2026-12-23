@@ -563,8 +563,12 @@ test("a confirmed coin with an empty wallet can finish saving without another la
   assert.equal(calls.length, 1);
 });
 
-for (const newest of [DRAFT_ID, "00000000-0000-4000-8000-000000000302"]) {
-  test(`Launch reads the draft last open here beside the list, ${newest === DRAFT_ID ? "and opens it" : "and still opens a newer one"}`, async (t) => {
+for (const { newest, version, opens, again } of [
+  { newest: DRAFT_ID, version: 9, opens: "and opens it", again: [] },
+  { newest: DRAFT_ID, version: 10, opens: "and reads it again when another tab saved meanwhile", again: [DRAFT_ID] },
+  { newest: "00000000-0000-4000-8000-000000000302", version: 1, opens: "and still opens a newer one", again: ["00000000-0000-4000-8000-000000000302"] },
+]) {
+  test(`Launch reads the draft last open here beside the list, ${opens}`, async (t) => {
     window.localStorage.clear();
     const context = { rules: RULES, publish: { available: true, reasons: [] } };
     const draft = { ...stored(), publishing: false };
@@ -590,9 +594,9 @@ for (const newest of [DRAFT_ID, "00000000-0000-4000-8000-000000000302"]) {
     await act(async () => root.render(<Loader />));
     await waitFor(() => reads.length === 2, "both reads leave together");
     assert.equal(launchStore.get().phase, "loading", "the list still says which draft opens");
-    await act(async () => list.resolve(Response.json({ drafts: [{ draft_id: newest, version: 9, updated_at_ms: 1, name: "", symbol: "", logo_url: null }] })));
+    await act(async () => list.resolve(Response.json({ drafts: [{ draft_id: newest, version, updated_at_ms: 1, name: "", symbol: "", logo_url: null }] })));
     await waitFor(() => launchStore.get().phase === "ready", "the draft opens");
     assert.equal(launchStore.get().draftId, newest);
-    assert.deepEqual(reads, newest === DRAFT_ID ? ["launches", DRAFT_ID] : ["launches", DRAFT_ID, newest]);
+    assert.deepEqual(reads, ["launches", DRAFT_ID, ...again]);
   });
 }

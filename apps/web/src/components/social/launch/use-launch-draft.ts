@@ -79,7 +79,7 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "sa
   const frozen = body.publishing || body.published_launch_id !== null;
   if (!canAdoptDraft(body, current, sameDraft, source, frozen)) return false;
   clearFreshDraftHistory(current.accountId, body.draft_id);
-  rememberLastDraft(current.accountId, body);
+  if (current.accountId) rememberLastDraft(current.accountId, body.published_launch_id === null ? body.draft_id : null);
   const keepTyping = source === "save";
   const { rules, draft } = adoptedLaunchDraft(body, frozen);
   const replaced = !(keepTyping && (newerLocalEdits ?? current.dirty));
@@ -205,12 +205,11 @@ function lastDraft(owner: string): string | null {
   }
 }
 
-/** A launched coin's draft is not the one Launch opens next. */
-function rememberLastDraft(owner: string | null, { draft_id, published_launch_id }: LaunchDraftResponse): void {
-  if (owner === null) return;
+/** Null forgets it: a launched coin's draft, or one the list no longer puts first. */
+function rememberLastDraft(owner: string, draftId: string | null): void {
   try {
-    if (published_launch_id === null) window.localStorage.setItem(lastDraftKey(owner), draft_id);
-    else window.localStorage.removeItem(lastDraftKey(owner));
+    if (draftId === null) window.localStorage.removeItem(lastDraftKey(owner));
+    else window.localStorage.setItem(lastDraftKey(owner), draftId);
   } catch {
     // Without storage the draft is read after the list.
   }
@@ -225,6 +224,7 @@ async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise
   const fresh = freshDraftInHistory(owner);
   const selected = fresh !== null && CREATE_DRAFT_ID_PATTERN.test(fresh) ? fresh : null;
   let draftId = selected;
+  let newest: LaunchDraftList["drafts"][number] | undefined;
   let early: Readonly<{ draftId: string; answer: Promise<LaunchApiResult<LaunchDraftResponse> | null> }> | null = null;
   if (selected) void listRecoveredDrafts(api, signal, inEditor);
   if (!draftId) {
@@ -235,11 +235,15 @@ async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise
     if (!inEditor()) return;
     if (latest.status !== "ok") return launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(latest.code, NOT_LOADED), latest) });
     keepRecoveredDrafts(latest.body);
-    draftId = latest.body.drafts[0]?.draft_id ?? null;
+    newest = latest.body.drafts[0];
+    draftId = newest?.draft_id ?? null;
+    if (early && early.draftId !== draftId) rememberLastDraft(owner, null);
   }
   if (!draftId) return launchStore.set({ phase: "ready", draftId: crypto.randomUUID(), version: 0 });
   const known = early?.draftId === draftId ? await early.answer : null;
-  const draft = known?.status === "ok" ? known : await fetchLaunchDraft(api(signal), draftId);
+  // Another tab can save between the two reads; the list's version is then the newer one.
+  const current = known?.status === "ok" && newest !== undefined && known.body.version >= newest.version && known.body.updated_at_ms >= newest.updated_at_ms;
+  const draft = current ? known : await fetchLaunchDraft(api(signal), draftId);
   if (!inEditor()) return;
   if (draft.status === "ok") adoptLaunchDraft(draft.body, "read");
   else if (draft.status === "refused" && draft.code === "not_found" && selected !== null) {

@@ -1,15 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useState } from "react";
 
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
+import { PhoneWalletSheet } from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.tsx";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { SpinnerRow } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 
 import { useSignInGate, useSocialViewer } from "../../SignInGate.tsx";
+import { WalletFrame } from "./WalletFrame.tsx";
 import { closeWallet, showWallet, useWallet, type WalletPlace } from "./wallet-store.ts";
 
 // The forms, the QR code and the bridge are not part of a page's first load.
@@ -78,7 +80,10 @@ export function WalletHost({ frame, portfolio = null, place = "sheet", active = 
   }
 
   if (!signedIn || session === 0) return null;
-  return <Suspense fallback={place === "drawer" && view !== null ? <SpinnerRow label="Loading your wallet" /> : null}>
-    <OpenWallet active={active} frame={frame} key={session} place={place} portfolio={portfolio} view={view} />
-  </Suspense>;
+  return <Fragment key={session}>
+    {frame === "phone" && place === "sheet" && <PhoneWalletSheet onAction={(next) => showWallet(next)} onOpenChange={(next) => { if (!next) closeWallet(place); }} open={view === "wallet"} wallet={portfolio} />}
+    <Suspense fallback={<WalletFrame frame={frame} panel={() => <SpinnerRow label="Loading your wallet" />} place={place} view={view} />}>
+      <OpenWallet active={active} frame={frame} place={place} view={view} />
+    </Suspense>
+  </Fragment>;
 }

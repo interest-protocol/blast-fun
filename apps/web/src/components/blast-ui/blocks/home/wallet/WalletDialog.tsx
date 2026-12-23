@@ -9,6 +9,7 @@ import { useHeightSettle } from "../../../feedback-motion.ts";
 import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "../../../kit/KitDialog.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import type { WalletTab } from "./wallet-icons.tsx";
+import { WALLET_TAB_LABEL } from "./wallet-tab.ts";
 
 const TABS: readonly Readonly<{ value: WalletTab; label: string; id: string }>[] = [
   { value: "deposit", label: "Deposit", id: "ws-tab-deposit" },

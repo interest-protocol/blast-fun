@@ -1735,7 +1735,8 @@
     font-weight: 500;
     color: var(--ink);
   }
-  .page[data-coin-page] .headerMetadata .stage { display: none; }
+  /* An older pool coin has no sale section to say it graduated. */
+  .page[data-coin-page]:not([data-legacy-coin]) .headerMetadata .stage { display: none; }
   .headerMetadata .addresses { justify-content: space-between; inline-size: 100%; gap: 0 .5rem; }
   .headerMetadata .addresses { --address-ink: var(--ink); }
   .page[data-coin-page] .headerMetadata .projectLink { color: var(--ink); }

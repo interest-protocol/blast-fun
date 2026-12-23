@@ -3,17 +3,12 @@
 import { transactionDelayEnabled } from "#web/components/social/transaction-delay.ts";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
-import { PhoneWalletFlowSheet } from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.tsx";
-import { PhoneWalletSheet } from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.tsx";
-import type { HomeWallet } from "#web/components/blast-ui/portfolio.ts";
-import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
 import { WalletDeposit } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
-import { WalletDialog } from "#web/components/blast-ui/blocks/home/wallet/WalletDialog.tsx";
 import { WalletWithdraw } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
@@ -42,6 +37,7 @@ import { useSocialViewer } from "../../SignInGate.tsx";
 import { useSocialAccount } from "../../use-social-account.ts";
 import { useWalletWithdraw, type WithdrawalPreference, type WithdrawSendResult, type WithdrawSent } from "./use-wallet-withdraw.ts";
 import { qrPath } from "./wallet-model.ts";
+import { WalletFrame } from "./WalletFrame.tsx";
 import type { WalletHostProps } from "./WalletHost.tsx";
 import { closeWallet, showWallet, type WalletPlace, type WalletView } from "./wallet-store.ts";
 
@@ -115,7 +111,7 @@ function needsWalletAddress(view: WalletView, frame: WalletHostProps["frame"]) {
 }
 
 /** One opening of the wallet. Its code is loaded apart from the shell (`WalletHost`), on first use. */
-export function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active: boolean; frame: WalletHostProps["frame"]; place: WalletPlace; portfolio: PortfolioWalletProps | null; view: WalletView }>) {
+export function OpenWallet({ active, frame, place, view }: Readonly<{ active: boolean; frame: WalletHostProps["frame"]; place: WalletPlace; view: WalletView }>) {
   const viewer = useSocialViewer();
   const { account, status: accountStatus, refresh: refreshAccount } = useSocialAccount();
   const queries = useAppQueryClient();
@@ -226,7 +222,6 @@ export function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{
     preference: withdrawalPreference(),
   });
 
-  const tab: WalletTab = view === null || view === "wallet" ? "deposit" : view;
   const close = () => closeWallet(place);
 
   const panel = (shown: WalletTab) => {
@@ -244,41 +239,7 @@ export function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{
   return (
     <>
       {bridge}
-      <WalletFrame activeWallet={activeWallet} close={close} frame={frame} panel={panel} place={place} portfolio={portfolio} tab={tab} view={view} />
-    </>
-  );
-}
-
-/** Where the open wallet shows: the drawer's page, the desktop dialog, or the phone wallet sheet and its flow sheet. */
-function WalletFrame({ frame, place, view, tab, activeWallet, portfolio, panel, close }: Readonly<{
-  frame: WalletHostProps["frame"];
-  place: WalletPlace;
-  view: WalletView;
-  tab: WalletTab;
-  activeWallet: HomeWallet | undefined;
-  portfolio: PortfolioWalletProps | null;
-  panel: (shown: WalletTab) => ReactNode;
-  close: () => void;
-}>) {
-  if (place === "drawer") {
-    // The drawer draws the page's back arrow and tabs. Each panel names the wallet where it uses it: Deposit's
-    // address, Withdraw's and Bridge's amount field.
-    return view === null ? null : panel(tab);
-  }
-  if (frame === "desktop") {
-    return (
-      <WalletDialog onOpenChange={(next) => { if (!next) close(); }} onTab={(next) => showWallet(next)} open={view !== null} tab={tab} activeWallet={activeWallet}>
-        {panel(tab)}
-      </WalletDialog>
-    );
-  }
-  const flow = view !== null && view !== "wallet";
-  return (
-    <>
-      <PhoneWalletSheet onAction={(next) => showWallet(next)} onOpenChange={(next) => { if (!next) close(); }} open={view === "wallet"} wallet={portfolio} />
-      <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(next) => { if (!next) showWallet("wallet"); }} open={flow} tab={tab} activeWallet={activeWallet}>
-        {flow ? panel(tab) : null}
-      </PhoneWalletFlowSheet>
+      <WalletFrame activeWallet={activeWallet} frame={frame} panel={panel} place={place} view={view} />
     </>
   );
 }

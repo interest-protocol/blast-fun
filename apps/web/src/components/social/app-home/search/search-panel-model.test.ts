@@ -230,7 +230,7 @@ test("a picked coin shows Home's live figures, or the market read's when Home do
   const graduated = rememberPick(store(), [], homeCoinRow({ ...SNOW, kind: "graduated" }))[0]!;
   assert.equal(livePicks([graduated], [], () => undefined)[0]!.kind, "graduated", "known before its market is read");
   const market = (coinType: string): DatedMarket => ({
-    coin_type: coinType, presale_id: null, lifecycle: null, change_24h_bps: 340, launched_ms: null, readAtMs: 0,
+    coin_type: coinType, presale_id: null, lifecycle: "live", change_24h_bps: 340, launched_ms: null, readAtMs: 0,
     mobile_market: { market_cap_usd: "479000" } as DatedMarket["mobile_market"],
   });
   const read = livePicks([stale], [], () => market(SNOW.address))[0]!;
