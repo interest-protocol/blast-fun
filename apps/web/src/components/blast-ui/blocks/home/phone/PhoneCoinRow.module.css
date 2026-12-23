@@ -286,6 +286,8 @@
 @container phone-coin (width < 21rem) {
   [data-phone-home] .wrap .actions,
   [data-phone-home] .wrap .row { --trade-width:8.25rem; }
+  /* Sell starts where Copy ends here. One pixel keeps their taps apart and moves no text. */
+  [data-phone-home] .row .copy { right:1px; }
 }
 @container phone-coin (width < 24rem) {
   /* Keep the symbol, Copy and Boosted in place before and after wallet verification. */
