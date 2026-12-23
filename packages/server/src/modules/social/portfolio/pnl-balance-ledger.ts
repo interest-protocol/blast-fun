@@ -57,6 +57,7 @@ function executionBalance(rows: readonly PnlActivity[]) {
         break;
       case "trade_buy":
       case "presale_claim":
+      case "reward_paid":
         bought += atoms;
         break;
       case "trade_sell":

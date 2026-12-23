@@ -50,9 +50,10 @@ function chain({ held, activity = [], movements = [] }: Chain) {
         ]);
       }
       if (sql.includes("AS w(owner_key, address, cut)")) {
-        reads.push("activity");
+        const rewards = sql.includes("vault_reward_payouts");
+        reads.push(rewards ? "rewards" : "activity");
         const [keys, addresses] = values as [string[], string[]];
-        return result<Row>(keys.flatMap((owner_key, index) => activity.filter(row => (row.actor ?? A) === addresses[index]).map(row => ({
+        return result<Row>(keys.flatMap((owner_key, index) => activity.filter(row => (row.actor ?? A) === addresses[index] && (row.kind === "reward_paid") === rewards).map(row => ({
           owner_key, kind: row.kind, accounting_complete: true, asset_id: row.coin === OTHER ? OTHER : SALE,
           presale_id: row.coin === OTHER ? null : SALE, timestamp_ms: String(row.checkpoint), coin_type: row.coin ?? COIN,
           presale_origin: row.coin !== OTHER, actor: row.actor ?? A, missing_curve: false, quote_amount: row.quote ?? "0",
@@ -97,7 +98,7 @@ test("a presale committed before the PnL period keeps its cost in the basis scop
     basis_usd: "10.00", basis_complete: true, pnl_usd: "10.00", pnl_multiple: "2.0000",
   });
   assert.ok(reads.includes(`movements:${SALE}`), "the movements read covers only the page's coin");
-  const exact = await readPortfolioPosition(db, [A], COIN, NOW, true);
+  const exact = await readPortfolioPosition(db, [A], COIN, NOW, { includeExactBasis: true });
   socialPortfolioPositionSchema.parse(exact);
   assert.deepEqual(exact, { ...position, basis_usd_exact: "10" });
 });
@@ -124,11 +125,22 @@ test("tokens received by transfer say so, across every wallet that holds the coi
   assert.equal(position.basis_usd, "10.00");
   assert.equal(position.basis_complete, false);
   assert.equal(position.basis_unavailable_reason, "transfer_in");
+  // A reader that asks what was sent gets the bought part's figures: 5,000 at $0.004 for $10.
+  const { basis_unavailable_reason, received_atoms, ...bought } = await readPortfolioPosition(db, [B, A], COIN, NOW, { includeReceived: true });
+  assert.deepEqual([received_atoms, basis_unavailable_reason], ["500", undefined]);
+  assert.deepEqual([bought.balance, bought.basis_usd, bought.basis_complete, bought.pnl_usd], ["5500", "10.00", true, "10.00"]);
   const mixed = await readPortfolioPosition(chain({ held: { [A]: "6000", [B]: "500" },
     activity: [...presale, { kind: "trade_buy", checkpoint: 150, tokens: "1000", usd: null }],
     movements: [claimed, { checkpoint: 150, received: "1000" }, { checkpoint: 160, owner: B, received: "500" }] }).db, [A, B], COIN, NOW);
   assert.equal(mixed.basis_complete, false);
   assert.equal(mixed.basis_unavailable_reason, undefined, "an unpriced buy beside the transfer is not explained by the transfer");
+});
+
+test("a holder reward joins the position at no cost", async () => {
+  const position = await readPortfolioPosition(chain({ held: { [A]: "5500" }, activity: [...presale, { kind: "reward_paid", checkpoint: 160, tokens: "500", usd: "0" }],
+    movements: [claimed, { checkpoint: 160, received: "500", ambiguous: true }] }).db, [A], COIN, NOW);
+  // 5,500 held at $0.004 for the $10 the presale took.
+  assert.deepEqual([position.basis_usd, position.basis_complete, position.pnl_usd], ["10.00", true, "12.00"]);
 });
 
 test("a coin no wallet holds answers an empty position without reading the ledger", async () => {

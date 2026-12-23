@@ -58,6 +58,7 @@ function fixture(count: number, publicCount = count) {
         asset_id: "c", presale_id: "c", coin_type: "0x1::c::C", presale_origin: true, actor: (values[1] as string[])[i],
         coin_amount: "1", quote_amount: "1", usd_value: "1", checkpoint: "1", tx_slot: "1", timestamp_ms: "1000" }));
     }
+    if (sql.includes("vault_reward_payouts")) return [];
     if (sql.includes("wallet_balances")) {
       holdingsReads++;
       await setImmediate();

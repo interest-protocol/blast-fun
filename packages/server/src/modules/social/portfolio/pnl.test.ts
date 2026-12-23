@@ -102,7 +102,7 @@ test("presale claims use indexed commitments and deduct the refunded share", () 
 
 test("stale marks, truncation, synchronization and transfer mismatches keep PNL unavailable", () => {
   const rows = [row("trade_buy", "100", "100"), row("trade_sell", "50", "100")];
-  assert.equal(pnl([row("trade_sell", "100", "200")], "0").totals.realized_usd, null);
+  assert.equal(pnl([row("trade_sell", "100", "200")], "0").totals.realized_usd, "0.00", "only coins somebody sent were sold");
   assert.equal(pnl([row("presale_claim", "100", null)], "100").totals.total_usd, null, "A missing commitment is missing history, not a missing price");
   assert.equal(pnl([row("trade_buy", "100", "invalid")], "100").totals.total_usd, null);
   const stale = lifetimePnl({ rows, truncated: false }, wallet("50", "2", 120_001), metadata, NOW);
@@ -329,10 +329,10 @@ test("a partial withdrawal keeps acquisition spend and prorates the cost of the 
   assert.equal(closed.realized_usd, "50.00");
 });
 
-test("an equal replacement of outgoing inventory has unknown acquisition cost", () => {
+test("bought coins that leave and come back keep their acquisition cost", () => {
   const rows = [row("trade_buy", "10", "50"), row("pnl_transfer_out", "10", null), row("pnl_transfer_in", "10", null)];
-  assert.equal(pnl(rows, "10").totals.total_usd, null);
-  assert.equal(pnl([...rows, row("trade_sell", "10", "80")], "0").totals.realized_usd, null);
+  assert.equal(pnl(rows, "10").assets[0].basis_usd, "50.00");
+  assert.equal(pnl([...rows, row("trade_sell", "10", "80")], "0").totals.realized_usd, "30.00");
 });
 
 test("the final period mark rounds both gain components together", async () => {
@@ -368,9 +368,9 @@ test("a period with one unpriced coin still estimates the total of the coins Bla
 test("the estimate's closing marks are not starved by unknown days", async () => {
   const many = Array.from({ length: 40 }, (_, i) => `0x${(i + 16).toString(16).padStart(64, "0")}`);
   const assets = many.map((id, i) => ({ presale_id: id, coin_type: `${id}::c::C${i}`, symbol: `C${i}`, icon_url: null, decimals: 0 }));
-  // Each coin bought before the month; one transfer mid-month makes every later day unknown.
+  // Each coin bought before the month; one unordered movement mid-month makes every later day unknown.
   const rows = many.map(id => row("trade_buy", "1", "1", { asset_id: id, presale_id: id, timestamp_ms: String(NOW - 31 * 86_400_000) }));
-  rows.push(row("pnl_transfer_in", "1", null, { asset_id: many[0]!, presale_id: many[0]!, timestamp_ms: String(NOW - 20 * 86_400_000) }));
+  rows.push(row("pnl_unordered_balance", "2", null, { asset_id: many[0]!, presale_id: many[0]!, timestamp_ms: String(NOW - 20 * 86_400_000) }));
   const held: WalletHoldings = { sync: { status: "ready", checkpoint: "10", as_of_ms: NOW }, holdings: assets.map((a, i) => ({
     coin_type: a.coin_type, symbol: a.symbol, name: null, icon_url: null, decimals: 0, presale_id: a.presale_id,
     balance: i === 0 ? "2" : "1", price: { usd_price: "3", as_of_ms: NOW }, priceUnavailable: false })) };
@@ -380,6 +380,6 @@ test("the estimate's closing marks are not starved by unknown days", async () =>
   const observation = { checkpoint: "9", as_of_ms: NOW };
   const month = await periodResult(marks, { rows, truncated: false, observation }, held, assets, NOW, "1m");
   assert.equal(month.total_usd, null);
-  // 39 coins went from 2 to 3; C0 moved in by transfer and is named.
+  // 39 coins went from 2 to 3; C0 moved without an order and is named.
   assert.deepEqual(month.estimate, { total_usd: "39.00", realized_usd: "0.00", unrealized_change_usd: "39.00", excluded: ["C0"] });
 });

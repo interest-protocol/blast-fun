@@ -11,6 +11,7 @@ import {
   HOME_HOLDER_BUYS_PARAM,
   HOME_HOLDER_WALLET_PARAM,
   HOME_HOLDER_EXITS_PARAM,
+  HOME_HOLDER_RECEIVED_PARAM,
   HOME_HOLDER_WHY_PARAM,
   HOME_HOLDERS_DEFAULT,
   HOME_HOLDERS_MAX,
@@ -40,6 +41,7 @@ import {
   ACCOUNTING_FLOW_JOIN_SQL,
   COST_BASIS_KINDS,
   COST_BASIS_ROWS_PER_WALLET,
+  boughtAtoms,
   coinBasisFigures,
   coinBoughtUsd,
   coinExitFigures,
@@ -126,6 +128,11 @@ export function parseHoldersWhy(params: URLSearchParams): boolean {
 /** `buys`, at most once and only `1`: add what each holder paid for its buys (`bought_usd`) and when it first bought (`first_buy_ms`). */
 export function parseHoldersBuys(params: URLSearchParams): boolean {
   return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_HOLDER_BUYS_PARAM), HOME_HOLDER_BUYS_PARAM) !== null;
+}
+
+/** `received`, at most once and only `1`: add how much of each holding somebody sent (`received_atoms`). */
+export function parseHoldersReceived(params: URLSearchParams): boolean {
+  return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_HOLDER_RECEIVED_PARAM), HOME_HOLDER_RECEIVED_PARAM) !== null;
 }
 
 export function parseHolderWallet(params: URLSearchParams): boolean {
@@ -229,9 +236,18 @@ export const HOLDER_WHYS_PLAIN_SQL = latestWhysSql(false);
 assertChainReadThroughViews(HOLDER_WHYS_SQL);
 assertChainReadThroughViews(HOLDER_WHYS_PLAIN_SQL);
 
+/** The holder rewards of `coin` paid to the wallet `w`, as rows of the ledgers below ($4 rows per wallet): coins at no cost. */
+const rewardRowsSql = (asset: string, coin: string, checkpoint: string) => `
+    SELECT 'reward_paid', ${asset}, NULL::text, p.beneficiary, '0', p.meme_amount::text, NULL::text, '0',
+      p.timestamp_ms, p.checkpoint, p.tx_slot, p.event_slot, 0
+    FROM chain_read_v1.vault_reward_payouts p JOIN chain_read_v1.vaults v USING (vault_id)
+    WHERE p.beneficiary = w.address AND v.meme_type = ${coin} AND p.meme_amount > 0 AND p.checkpoint <= ${checkpoint}
+    ORDER BY p.timestamp_ms, p.checkpoint, p.tx_slot, p.event_slot
+    LIMIT $4`;
+
 /**
  * $1 wallets, $2 the sale, $3 the basis kinds, $4 rows per wallet, $5 and $6
- * the presale and market pipelines' committed checkpoints: each wallet's rows
+ * the presale and market pipelines' committed checkpoints, $7 the sale's coin: each wallet's rows
  * of this sale in chain order (the portfolio's ledger, kept to one sale
  * inside the scan), bounded by the watermark as every Home read is, so the
  * basis never counts a trade the balances do not reflect yet. The sale is
@@ -244,7 +260,7 @@ export const HOLDER_LEDGER_SQL = `
   SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value, r.timestamp_ms::text AS timestamp_ms,
     ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
   FROM unnest((SELECT $1::text[])) AS w(address)
-  CROSS JOIN LATERAL (
+  CROSS JOIN LATERAL ((
     SELECT a.kind, a.presale_id AS asset_id, a.presale_id, a.actor, coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_amount,
       coalesce(b.coin_amount, a.coin_amount)::text AS coin_amount, a.quote_refund::text AS quote_refund, ${TRADE_USD}::text AS usd_value,
       a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
@@ -254,7 +270,7 @@ export const HOLDER_LEDGER_SQL = `
       AND a.checkpoint <= CASE WHEN a.kind IN ('presale_commit', 'presale_claim') THEN $5::bigint ELSE $6::bigint END
       AND NOT ${ADDED_UP_UNRESOLVED} AND ${EXCLUDE_BUY_FEE}
     ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
-    LIMIT $4
+    LIMIT $4) UNION ALL (${rewardRowsSql("$2::text", "$7::text", "$6::bigint")})
   ) r
   ${ACCOUNTING_FLOW_JOIN_SQL}
   ORDER BY r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part`;
@@ -269,7 +285,7 @@ export const CURVE_HOLDER_LEDGER_SQL = `
   SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value, r.timestamp_ms::text AS timestamp_ms,
     ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
   FROM unnest((SELECT $1::text[])) AS w(address)
-  CROSS JOIN LATERAL (
+  CROSS JOIN LATERAL ((
     SELECT a.kind, a.coin_type AS asset_id, a.presale_id, a.actor, coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_amount,
       coalesce(b.coin_amount, a.coin_amount)::text AS coin_amount, a.quote_refund::text AS quote_refund, ${TRADE_USD}::text AS usd_value,
       a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
@@ -278,7 +294,7 @@ export const CURVE_HOLDER_LEDGER_SQL = `
     WHERE a.actor = w.address AND a.coin_type = $2::text AND a.kind = ANY($3::text[]) AND a.checkpoint <= $5::bigint
       AND NOT ${ADDED_UP_UNRESOLVED} AND ${EXCLUDE_BUY_FEE}
     ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
-    LIMIT $4
+    LIMIT $4) UNION ALL (${rewardRowsSql("$2::text", "$2::text", "$5::bigint")})
   ) r
   ${ACCOUNTING_FLOW_JOIN_SQL}
   ORDER BY r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part`;
@@ -354,6 +370,8 @@ export type HoldersReadContext = Readonly<{
   trackedPoolMarket?: typeof readTrackedPoolMarket;
   /** Add each holder's exits (`HOME_HOLDER_EXITS_PARAM`). */
   exits?: boolean;
+  /** Add the part of each holding somebody sent (`HOME_HOLDER_RECEIVED_PARAM`). */
+  received?: boolean;
   /** Add each holder's bought dollars and first buy (`HOME_HOLDER_BUYS_PARAM`). */
   buys?: boolean;
   /**
@@ -538,7 +556,7 @@ async function readHolderLedgers(
     const since = "presaleId" in key ? Math.min(marketTime, bounds.presaleClockMs ?? 0) : marketTime;
     [{ rows: ledger }, { rows: moved }] = await Promise.all([
       "presaleId" in key
-        ? db.read<HolderFill>(HOLDER_LEDGER_SQL, [wallets, key.presaleId, [...COST_BASIS_KINDS], cap, bounds.presaleCheckpoint, bounds.marketCheckpoint])
+        ? db.read<HolderFill>(HOLDER_LEDGER_SQL, [wallets, key.presaleId, [...COST_BASIS_KINDS], cap, bounds.presaleCheckpoint, bounds.marketCheckpoint, coinType])
         : db.read<HolderFill>(CURVE_HOLDER_LEDGER_SQL, [wallets, key.curveCoin, [...COST_BASIS_KINDS], cap, bounds.marketCheckpoint]),
       db.read<{ actor: string }>(MOVED_PAST_BOUND_SQL, [
         wallets, coinType, bounds.marketCheckpoint, since, BALANCE_TRADE_KINDS,
@@ -665,6 +683,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
     const book = bookOf(row);
     const why = row.account_id === null ? null : whyOf.get(row.account_id) ?? null;
     const figures = coinBasisFigures(book, key, { balance: row.balance, decimals: coin.sale_decimals, price }, context.nowMs);
+    const bought = book && figures.basis_complete ? boughtAtoms(book, key, BigInt(row.balance)) : null;
     return {
       actor: actorOf({ account_id: row.account_id, wallet: row.wallet }, people.identities),
       // A grouped row's MIN(owner) is not an account address. Require a sole holder
@@ -677,11 +696,12 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
       share_bps: shareBps(row.balance, supply),
       ...serviceOf(row),
       value_usd: fresh ? atomsToUsd(row.balance, coin.sale_decimals, fresh.usd_price) : null,
-      average_entry_usd: figures.basis_complete && figures.basis_usd !== null ? averageEntryUsd(figures.basis_usd, row.balance, coin.sale_decimals) : null,
+      average_entry_usd: bought && figures.basis_usd !== null ? averageEntryUsd(figures.basis_usd, bought.toString(), coin.sale_decimals) : null,
       why: why === null ? null : why.text,
       ...(context.why ? whyFields(why) : {}),
       ...buyFields(context, row, book ? ledgers : null, namedFrom, coin.sale_decimals),
       ...figures,
+      ...(context.received && bought !== null ? { received_atoms: (BigInt(row.balance) - bought).toString() } : {}),
       ...(context.exits ? coinExitFigures(sellsShown ? book : null, key) : {}),
       ...boughtFields(context, row, book, ledgers?.rows.get(row.who) ?? [], namedFrom, key),
     };

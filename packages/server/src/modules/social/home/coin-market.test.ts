@@ -5,7 +5,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, socialHomeHoldersPath, socialHomeMarketPath } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
-import { parseAfterRank, HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, firstBuyMs, payingFills, walletsOfHolders, parseHoldersAverageBuy, parseHoldersBuys, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
+import { parseAfterRank, HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, firstBuyMs, payingFills, walletsOfHolders, parseHoldersAverageBuy, parseHoldersBuys, parseCoinInsights, parseHoldersExits, parseHoldersReceived, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
 import { decimalDifference, parseMarketCoin, usdOfSides } from "@blast/server/modules/social/home/market.ts";
 import { supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -124,7 +124,7 @@ test("the holders read answers a thesis post, its age and its rockets only when 
 });
 
 test("exits and insights are independent opt-ins and reject invalid or repeated flags", () => {
-  for (const [name, parse] of [["exits", parseHoldersExits], ["insights", parseCoinInsights], ["buys", parseHoldersBuys]] as const) {
+  for (const [name, parse] of [["exits", parseHoldersExits], ["insights", parseCoinInsights], ["buys", parseHoldersBuys], ["received", parseHoldersReceived]] as const) {
     assert.equal(parse(new URLSearchParams()), false);
     assert.equal(parse(new URLSearchParams(name + "=1")), true);
     for (const value of ["0", "", "true", "1&" + name + "=1"]) {

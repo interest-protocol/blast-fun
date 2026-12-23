@@ -52,12 +52,14 @@ function walk(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], time
       while (cuts.length < times.length && now > times[cuts.length]!) cut(coins);
     },
     onBuy(id, atoms, cost, bought) {
-      if ((bought || cost !== null) && atoms > 0n && included(id)) trades.push({ at: now, id, side: "buy", usd: cost });
+      // A holder reward costs nothing and is no trade.
+      if ((bought || (cost !== null && cost > 0n)) && atoms > 0n && included(id)) trades.push({ at: now, id, side: "buy", usd: cost });
     },
-    onSale(state, cost, gain, atoms) {
-      if (!included(state.asset_id)) return;
-      if (gain !== null) realized += gain;
-      if (atoms > 0n) trades.push({ at: now, id: state.asset_id, side: "sell", usd: gain === null ? null : cost + gain });
+    onSale(state, _cost, gain) {
+      if (gain !== null && included(state.asset_id)) realized += gain;
+    },
+    onProceeds(id, atoms, proceeds) {
+      if (included(id)) trades.push({ at: now, id, side: "sell", usd: proceeds });
     },
   });
   while (cuts.length < times.length) cut(book.coins);

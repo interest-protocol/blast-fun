@@ -25,7 +25,7 @@ const activity = (actor: string, timestamp_ms: number, extra: Partial<StoredRow>
  * own, the whole answer ordered by owner and then chain order.
  */
 function indexedActivity(history: readonly StoredRow[], unchanged?: string[], checkpoint = "100") {
-  const counts = { period: 0, activity: 0, receipts: 0 };
+  const counts = { period: 0, activity: 0, rewards: 0, receipts: 0 };
   const db: ReadableDatabase = {
     async read<Row extends QueryResultRow>(sql: string, values: readonly unknown[] = []) {
       if (sql.includes("blast_pnl_period")) {
@@ -34,6 +34,10 @@ function indexedActivity(history: readonly StoredRow[], unchanged?: string[], ch
       }
       if (sql.includes("blast_pnl_receipt_movements") && typeof values[0] === "string") {
         counts.receipts++;
+        return { rows: [] as Row[], rowCount: 0, command: "SELECT", oid: 0, fields: [] };
+      }
+      if (sql.includes("vault_reward_payouts")) {
+        counts.rewards++;
         return { rows: [] as Row[], rowCount: 0, command: "SELECT", oid: 0, fields: [] };
       }
       counts.activity++;
@@ -70,7 +74,7 @@ test("batched reads cover every account, and each account gets the rows its own 
   const owners = new Map([["nova", ["wallet-a", "wallet-b"]], ["ember", ["wallet-c"]], ["quiet", ["wallet-empty"]], ["unlinked", []]]);
   const batched = indexedActivity(history);
   const together = await readPnlLedgers(batched.db, owners, snapshots(owners));
-  assert.deepEqual(batched.counts(), { period: 1, activity: 1, receipts: 1 }, "fixed reads per page");
+  assert.deepEqual(batched.counts(), { period: 1, activity: 1, rewards: 1, receipts: 1 }, "fixed reads per page");
 
   for (const [id, wallets] of owners) {
     const alone = indexedActivity(history);

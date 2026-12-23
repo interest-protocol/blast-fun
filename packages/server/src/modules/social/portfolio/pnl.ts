@@ -6,7 +6,7 @@ import type { PnlAsset, PnlFigures, SocialPnl } from "@blast/core/modules/social
 import { readWalletHoldings, walletHoldingValue, type WalletHolding, type WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { readPnlLedger } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
-import { coinBasisFigures, costBasisBook, type CoinLedgerState, type CostBasisLedger } from "@blast/server/modules/social/portfolio/cost-basis.ts";
+import { coinBasisFigures, costBasisBook, ledgerBalance, type CoinLedgerState, type CostBasisLedger } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 
 type AssetMetadata = Readonly<{ quote_type?: string | null; presale_id: string | null; launch_id?: string | null; coin_type: string; symbol: string; icon_url: string | null; decimals: number }>;
 export type PnlAssetMetadata = AssetMetadata;
@@ -107,7 +107,7 @@ function walletTrades() {
     else closed.set(id, { ...lineOf(line), invested_usd: usd(invested), realized_usd: usd(realized) });
   };
   const amounts = (coin: CoinLedgerState, balance: bigint, accounted: boolean) => {
-    if (!accounted || balance !== coin.tracked) return {};
+    if (!accounted || balance !== ledgerBalance(coin)) return {};
     const last = closed.get(coin.asset_id);
     const partial = sold.get(coin.asset_id);
     const open = coin.tracked > 0n && !coin.unknown && partial?.gain !== null
@@ -128,7 +128,7 @@ function walletTrades() {
 type PnlDetail = "summary" | "portfolio" | "wallet";
 
 function portfolioCost(detail: PnlDetail, state: CoinLedgerState, balance: bigint, accounted: boolean) {
-  return detail === "portfolio" && accounted && balance === state.tracked ? purchaseCost(state) : {};
+  return detail === "portfolio" && accounted && balance === ledgerBalance(state) ? purchaseCost(state) : {};
 }
 
 function figuresOf(state: CoinLedgerState, holding: WalletHolding | undefined, figures: CostBasisFigures,
@@ -139,8 +139,8 @@ function figuresOf(state: CoinLedgerState, holding: WalletHolding | undefined, f
     realized_usd: realized, unrealized_usd: unrealized, total_usd: sum([realized, unrealized]) };
 }
 
-function assetBalancesMatch(ledger: CostBasisLedger, balance: bigint, tracked: bigint) {
-  return ledger.uncoveredAssets ? balance === tracked : balance >= tracked;
+function assetBalancesMatch(ledger: CostBasisLedger, balance: bigint, state: CoinLedgerState) {
+  return ledger.uncoveredAssets ? balance === ledgerBalance(state) : balance >= state.tracked;
 }
 
 /** Only a known test coin or its original launch quote can exclude a market.
@@ -181,7 +181,7 @@ export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, met
     const balance = BigInt(holding?.balance ?? "0");
     const tracked = balance < state.tracked ? balance : state.tracked;
     const figures = coinBasisFigures(book, assetId, { balance: tracked.toString(), decimals: item.decimals, price: holding?.price ?? null }, nowMs);
-    const matched = assetBalancesMatch(ledger, balance, state.tracked);
+    const matched = assetBalancesMatch(ledger, balance, state);
     if (!matched) historyComplete = false;
     const accounted = history.of(assetId) && matched;
     assets.push({

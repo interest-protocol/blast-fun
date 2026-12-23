@@ -64,11 +64,34 @@ CROSS JOIN LATERAL (
 const UNPRICED_TRADE_USD = `CASE WHEN s.checkpoint IS NOT NULL THEN ${SETTLED_AT_STAMP_USD}
   WHEN b.checkpoint IS NULL AND ${SIGNED_TRADE} THEN ${SWAP_USD} END`;
 
-async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart: string | undefined, rowsPerWallet: number) {
+/**
+ * $1..$3 each wallet's owner key, address and cut, $4 rows per wallet, $5 the period's first checkpoint, $6 whether
+ * the read wants the cost from before it: the holder rewards each wallet was paid. As with trades, history from
+ * before the period counts only where the receipts cover it.
+ */
+const REWARDS_SQL = `SELECT w.owner_key, 'reward_paid' AS kind, true AS accounting_complete, c.asset_id, NULL::text AS presale_id,
+    p.timestamp_ms::text, c.coin_type, c.presale_id IS NOT NULL AS presale_origin, p.beneficiary AS actor, false AS missing_curve,
+    '0' AS quote_amount, p.meme_amount::text AS coin_amount, NULL::text AS quote_refund, '0' AS usd_value,
+    p.checkpoint::text, p.tx_slot::text
+  FROM unnest((SELECT $1::text[]), (SELECT $2::text[]), (SELECT $3::bigint[])) AS w(owner_key, address, cut)
+  CROSS JOIN LATERAL (
+    SELECT p.*, v.meme_type FROM chain_read_v1.vault_reward_payouts p JOIN chain_read_v1.vaults v USING (vault_id)
+    WHERE p.beneficiary = w.address AND p.meme_amount > 0 AND p.checkpoint <= w.cut
+      AND (p.checkpoint >= $5::bigint OR ($6::boolean AND EXISTS (
+        SELECT FROM chain_read_v1.blast_pnl_receipt_coverage e
+        WHERE e.coin_type = v.meme_type AND e.first_checkpoint <= p.checkpoint)))
+    ORDER BY p.checkpoint, p.tx_slot, p.event_slot
+    LIMIT $4
+  ) p
+  JOIN ${BLAST_LAUNCH_COINS} c ON c.coin_type = p.meme_type
+  WHERE ${liveCoinSql("c.coin_type")}
+  ORDER BY w.owner_key, p.checkpoint, p.tx_slot, p.event_slot`;
+
+async function readActivities(db: ReadableDatabase, slices: Slice[], first: string, wholeCost: boolean, rowsPerWallet: number) {
   // Acquisition history can predate the trading period. It still needs complete receipt
   // coverage. Never count the period's synthetic openings alongside the original trades.
   const columns = "venue, tx_sender, quote_type, digest, checkpoint, tx_slot, event_slot, part, timestamp_ms, kind, actor, presale_id, coin_type, quote_amount, coin_amount, quote_refund, usd_value";
-  const source = basisStart ? `(
+  const source = wholeCost ? `(
       SELECT ${columns}, ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
       FROM chain_read_v1.activity r ${ACCOUNTING_FLOW_JOIN_SQL}
       WHERE r.checkpoint < $6::bigint AND EXISTS (
@@ -83,7 +106,8 @@ async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart:
         WHERE c.coin_type = p.coin_type AND c.first_checkpoint < $6::bigint)
     )` : "chain_read_v1.blast_pnl_activity";
   const pairs = slices.flatMap(({ owner_key, wallets, cut }) => wallets.map(address => ({ owner_key, address, cut })));
-  const { rows } = await db.read<LedgerRow & { owner_key: string }>(`SELECT w.owner_key, a.kind, a.accounting_complete, c.asset_id, a.presale_id, a.timestamp_ms::text,
+  const wallets = [pairs.map(p => p.owner_key), pairs.map(p => p.address), pairs.map(p => p.cut)] as const;
+  const [{ rows }, { rows: rewards }] = await Promise.all([db.read<LedgerRow & { owner_key: string }>(`SELECT w.owner_key, a.kind, a.accounting_complete, c.asset_id, a.presale_id, a.timestamp_ms::text,
       c.coin_type, c.presale_origin, a.actor,
       c.asset_id IS NULL AND a.presale_id IS NULL AND curve.coin_type IS NOT NULL AS missing_curve, coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_amount, coalesce(b.coin_amount, a.coin_amount)::text AS coin_amount,
       a.quote_refund::text AS quote_refund, (CASE WHEN a.kind IN ('trade_buy','trade_sell') THEN coalesce(b.usd_value, s.usd_value, ${UNPRICED_TRADE_USD}) ELSE a.usd_value END)::text AS usd_value,
@@ -111,10 +135,12 @@ async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart:
       CROSS JOIN LATERAL unnest(array_remove(ARRAY[c.presale_id, c.coin_type], NULL)) AS k(lookup_key)
     ) c ON c.lookup_key = coalesce(a.presale_id, a.coin_type)
     ORDER BY w.owner_key, a.checkpoint, a.tx_slot, a.event_slot, a.part`,
-  [pairs.map(p => p.owner_key), pairs.map(p => p.address), [...COST_BASIS_KINDS, "pnl_opening_balance", "pnl_opening_commitment"],
-    rowsPerWallet + 1, pairs.map(p => p.cut), ...(basisStart ? [basisStart] : [])]);
+  [wallets[0], wallets[1], [...COST_BASIS_KINDS, "pnl_opening_balance", "pnl_opening_commitment"],
+    rowsPerWallet + 1, wallets[2], ...(wholeCost ? [first] : [])]),
+  db.read<LedgerRow & { owner_key: string }>(REWARDS_SQL, [...wallets, rowsPerWallet + 1, first, wholeCost])]);
   const byOwner = new Map<string, LedgerRow[]>(slices.map(s => [s.owner_key, []]));
-  for (const { owner_key, ...activity } of rows) {
+  // The book orders rows by their transaction, so a reward's place in this list does not matter.
+  for (const { owner_key, ...activity } of [...rows, ...rewards]) {
     byOwner.get(owner_key)!.push(activity);
   }
   return byOwner;
@@ -240,7 +266,7 @@ function walletSlices(
 }
 
 /**
- * Three bounded reads per group: period, settled activity, then movements. `rowsPerWallet` bounds
+ * Four bounded reads per group: period, settled activity with holder rewards, then movements. `rowsPerWallet` bounds
  * each wallet's history in memory; requests keep the default, and only the leaderboard's background
  * refresher (`trader-pnl.ts`) reads one long history at a time with a higher bound.
  */
@@ -252,7 +278,7 @@ export async function readPnlLedgers(db: ReadableDatabase, owners: ReadonlyMap<s
   const unchanged = new Set(boundary.unchanged);
   const { ledgers, slices } = walletSlices(owners, holdings, first, market);
   if (!slices.length) return ledgers;
-  const activities = await readActivities(db, slices, scope !== "pnl" ? first : undefined, rowsPerWallet);
+  const activities = await readActivities(db, slices, first, scope !== "pnl", rowsPerWallet);
   const prepared = new Map<string, ReturnType<typeof prepare>>();
   const inputs: Evidence[] = [];
   for (const slice of slices) {

@@ -12,6 +12,7 @@ import {
   NO_COST_BASIS,
   PORTFOLIO_PARTS,
   PORTFOLIO_BASIS_EXACT_PARAM,
+  PORTFOLIO_RECEIVED_PARAM,
   PORTFOLIO_BASIS_REASON_PARAM,
   PORTFOLIO_ROLLING_MOVE_PARAM,
   SOCIAL_PORTFOLIO_ROUTE,
@@ -76,6 +77,7 @@ export async function assemblePortfolio(
     view?: "full" | "summary";
     includeBasisReason?: boolean;
     includeExactBasis?: boolean;
+    includeReceived?: boolean;
     includeRollingMove?: boolean;
     /** Owner-only utility schedule visibility; the public read has no active caller. */
     ownerWallet?: () => Promise<string | null>;
@@ -111,7 +113,7 @@ export async function assemblePortfolio(
   const asOf = [priced?.pricesAsOfMs ?? null, coinsAsOf, valued.pricesAsOfMs].filter((value): value is number => value !== null);
   // Every coin with decimals, not only a presale's: a bonding curve's coin has a basis too (R3-32).
   const basisHoldings = holdings?.flatMap((coin) => coin.decimals === null ? [] : [{ ...coin, decimals: coin.decimals, price: coin.priceUnavailable ? null : coin.price }]) ?? null;
-  const basisOf = costBasisFiguresOf(ledger, basisHoldings, valuedAt, { includeUnavailableReason: input.includeBasisReason, includeExactBasis: input.includeExactBasis });
+  const basisOf = costBasisFiguresOf(ledger, basisHoldings, valuedAt, { includeUnavailableReason: input.includeBasisReason, includeExactBasis: input.includeExactBasis, includeReceived: input.includeReceived });
   const coins = holdings?.map((coin) => ({
     coin_type: coin.coin_type, symbol: coin.symbol, name: coin.name, decimals: coin.decimals,
     icon_url: coin.icon_url, presale_id: coin.presale_id, ...(coin.verified_team ? { verified_team: true } : {}), ...(coin.post_quantum ? { post_quantum: coin.post_quantum } : {}), balance: coin.balance,
@@ -197,7 +199,10 @@ export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDep
         const params = new URL(context.request.url).searchParams;
         const coin = parseMarketCoin(params);
         const { addresses } = await addressesOf(context.account.account_id, context.caller!, params);
-        return context.json(await readPortfolioPosition(database(), addresses, coin, now(), params.get(PORTFOLIO_BASIS_EXACT_PARAM) === "1"));
+        return context.json(await readPortfolioPosition(database(), addresses, coin, now(), {
+          includeExactBasis: params.get(PORTFOLIO_BASIS_EXACT_PARAM) === "1",
+          includeReceived: params.get(PORTFOLIO_RECEIVED_PARAM) === "1",
+        }));
       },
     ),
     ACTIVITY: kit.route(
@@ -239,6 +244,7 @@ export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDep
           view,
           includeBasisReason: params.get(PORTFOLIO_BASIS_REASON_PARAM) === "1",
           includeExactBasis: params.get(PORTFOLIO_BASIS_EXACT_PARAM) === "1",
+          includeReceived: params.get(PORTFOLIO_RECEIVED_PARAM) === "1",
           includeRollingMove: params.get(PORTFOLIO_ROLLING_MOVE_PARAM) === "1",
         });
         return context.json(body);
