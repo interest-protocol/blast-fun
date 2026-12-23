@@ -223,7 +223,7 @@ test("no indexed turnover is zero; unpriced trades remain unavailable", () => {
 // This fails if a quiet curve coin's 24h volume goes blank, or if a window nobody proved empty reads as $0.
 test("a coin page says $0 for a curve nobody traded today, and stays blank when that is not proven", () => {
   const none = { bought: [], sold: [], committed: [], events: 0, latest_ms: null };
-  const quiet = { venue: "blast_curve", activity: activity(none), curve: { lifecycle: "live", graduation_progress_bps: 100, remaining_quote_atoms: null } } as const;
+  const quiet = { venue: "blast_curve", activity: activity(none), curve: { lifecycle: "live", progress_bps: 100, quote_remaining: null } } as const;
   assert.deepEqual(dayVolume(quiet, null), { window: "24h", usd: "0", text: "$0", label: "No trades in the last 24 hours" });
   const live = (over: object) => ({ volumeUsd: null, volumeComplete: true, tradedSinceMs: 0, ...over });
   assert.equal(dayVolume(quiet, live({}))?.text, "$0");
