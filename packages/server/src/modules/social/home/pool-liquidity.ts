@@ -5,7 +5,8 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { optionalWithinBudget } from "@blast/server/modules/social/optional-source.ts";
-import type { FactsRow } from "./coins.ts";
+import type { TrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
+import type { FactsRow, HomeReadContext } from "./coins.ts";
 import { usdOfSides } from "./fdv.ts";
 import type { HomeBounds } from "./sql.ts";
 
@@ -16,7 +17,13 @@ type ReserveRow = Readonly<{
   reserves_as_of_ms: string | null;
   quote_usd: string | null;
   quote_as_of_ms: string | null;
+  /** The coin's newest price, when the reserves may be newer than the row's own price. */
+  coin_usd?: string | null;
+  coin_as_of_ms?: string | null;
 }>;
+
+/** Ours: liquidity is one figure of a row, so a slow read leaves it out and never holds the page. */
+const LIQUIDITY_BUDGET_MS = 1_000;
 
 /** Display the last observation with its timestamp. Pool prices are event-driven, not a heartbeat. */
 export function observedHomePrice(price: string | null, asOfMs: string | null, nowMs: number): Readonly<{ price: string; asOfMs: number }> | null {
@@ -30,41 +37,85 @@ export function liquidityOf(coin: Pick<HomeCoin, "price_usd" | "price_as_of_ms" 
   const reservesAt = Number(row.reserves_as_of_ms);
   if (!Number.isSafeInteger(reservesAt) || reservesAt <= 0 || reservesAt > endMs) return undefined;
   const quote = observedHomePrice(row.quote_usd, row.quote_as_of_ms, endMs);
-  if (coin.price_as_of_ms === null || coin.price_as_of_ms > endMs) return undefined;
+  const own = observedHomePrice(coin.price_usd, coin.price_as_of_ms === null ? null : String(coin.price_as_of_ms), endMs);
+  const read = observedHomePrice(row.coin_usd ?? null, row.coin_as_of_ms ?? null, endMs);
+  const newest = own && read ? (read.asOfMs > own.asOfMs ? read : own) : own ?? read;
   const usd = usdOfSides([
-    [row.coin_reserve, coin.price_usd, coin.decimals],
+    [row.coin_reserve, newest?.price ?? null, coin.decimals],
     [row.quote_reserve, quote?.price ?? null, coin.quote.decimals],
   ], "exact");
   return usd === null ? undefined : { chain: "sui", pool_key: coin.pool_key, usd, reserves_as_of_ms: reservesAt };
 }
 
-// One optional indexed read for the requested markets. A pool id alone is ambiguous across venues.
+// One optional indexed read for the requested markets. A pool id alone is ambiguous across venues. Every row has its
+// quote's price; a curve has no pool, so it has no reserves here.
 const RESERVES_SQL = `
-SELECT r.coin_type, r.coin_reserve::text, r.quote_reserve::text, r.timestamp_ms::text AS reserves_as_of_ms,
-  trim_scale(q.usd_price)::text AS quote_usd, q.as_of_ms::text AS quote_as_of_ms
+SELECT requested.coin_type, r.coin_reserve::text, r.quote_reserve::text, r.timestamp_ms::text AS reserves_as_of_ms,
+  trim_scale(q.usd_price)::text AS quote_usd, q.as_of_ms::text AS quote_as_of_ms,
+  trim_scale(c.usd_price)::text AS coin_usd, c.as_of_ms::text AS coin_as_of_ms
 FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) AS requested(coin_type, pool_id, venue, quote_type)
-JOIN chain_read_v1.pool_reserves r USING (coin_type, pool_id, venue, quote_type)
-LEFT JOIN ${displayPriceOf("r.quote_type")} q ON TRUE
-WHERE r.checkpoint <= $5::bigint AND r.timestamp_ms <= $6::bigint`;
+LEFT JOIN chain_read_v1.pool_reserves r ON r.coin_type = requested.coin_type AND r.pool_id = requested.pool_id
+  AND r.venue = requested.venue AND r.quote_type = requested.quote_type
+  AND r.checkpoint <= $5::bigint AND r.timestamp_ms <= $6::bigint
+LEFT JOIN ${displayPriceOf("requested.quote_type")} q ON TRUE
+LEFT JOIN ${displayPriceOf("requested.coin_type", "r.pool_id IS NOT NULL")} c ON TRUE`;
 assertChainReadThroughViews(RESERVES_SQL);
 
-export async function readCoinLiquidity(db: ReadableDatabase, facts: readonly FactsRow[], bounds: HomeBounds) {
+/** The tracked pools' own balances, for the pools blast-infra keeps no reserves of: the 10 s pool read every market reader shares. */
+export function readTrackedLiquidity(facts: readonly Pick<FactsRow, "tracked_pool_only">[], read: HomeReadContext["trackedPoolMarket"]) {
+  if (!read || !facts.some((row) => row.tracked_pool_only)) return undefined;
+  return optionalWithinBudget("tracked_pool_liquidity", () => read(), LIQUIDITY_BUDGET_MS, {});
+}
+
+/** The coin's tracked pool, only while it is the pool the row trades in. */
+export function trackedLiquidityOf(market: TrackedPoolMarket | undefined, poolKey: string | null | undefined): AppHomeCoin["pool_liquidity"] {
+  const pool = market?.liquidity;
+  return pool && pool.poolKey === poolKey ? { chain: "sui", pool_key: pool.poolKey, usd: pool.usd, reserves_as_of_ms: pool.asOfMs } : undefined;
+}
+
+const onCurve = (row: FactsRow) => row.curve_lifecycle === "live" || row.curve_lifecycle === "migration_ready";
+
+/** What buyers have paid into a curve and not taken out, in dollars. Its virtual reserve only sets the price: nobody can sell into it. */
+function curveLiquidityOf(coin: HomeCoin, facts: FactsRow | undefined, row: ReserveRow | undefined, endMs: number) {
+  const quote = row && observedHomePrice(row.quote_usd, row.quote_as_of_ms, endMs);
+  const usd = quote && facts ? usdOfSides([[facts.quote_reserve, quote.price, coin.quote.decimals]]) : null;
+  return usd === null ? undefined : { usd };
+}
+
+/**
+ * Each coin's real money, never a virtual reserve: a pool's indexed reserves, else its tracked pool's; a filling
+ * curve's paid-in quote. An unknown pool, or a side without a price, adds nothing.
+ */
+export async function readCoinLiquidity(
+  db: ReadableDatabase, facts: readonly FactsRow[], bounds: Pick<HomeBounds, "marketCheckpoint" | "marketClockMs">,
+  { trackedPoolMarket, includeCurveLiquidity }: Pick<HomeReadContext, "trackedPoolMarket" | "includeCurveLiquidity">,
+) {
   const endMs = bounds.marketClockMs;
   const pools = facts.filter((row) => row.lifecycle === "migrated" && row.pool_id !== null
     && (!row.launch_id || row.curve_lifecycle == null || row.curve_lifecycle === "migrated")
     && MIGRATOR_POOL_KEY.test(`${row.venue}:${row.pool_id}`));
-  if (endMs === undefined || !pools.length) return undefined;
+  const curves = new Map((includeCurveLiquidity ? facts.filter(onCurve) : []).map((row) => [row.coin_type, row]));
+  const asked = [...pools, ...curves.values()];
+  if (endMs === undefined || !asked.length) return undefined;
   const keys = new Map(pools.map((row) => [row.coin_type, `${row.venue}:${row.pool_id}`]));
-  return optionalWithinBudget("coin_liquidity", async () => {
-    const { rows } = await db.read<ReserveRow>(RESERVES_SQL, [
-      pools.map((c) => c.coin_type), pools.map((c) => c.pool_id), pools.map((c) => c.venue),
-      pools.map((c) => c.quote_type), bounds.marketCheckpoint, endMs,
-    ]);
-    const reserves = new Map(rows.map((row) => [row.coin_type, row]));
-    return (coin: HomeCoin) => {
-      const row = reserves.get(coin.coin_type);
-      const pool = row && liquidityOf({ ...coin, pool_key: keys.get(coin.coin_type) ?? null }, row, endMs);
-      return pool ? { ...coin, pool_liquidity: pool } : coin;
-    };
-  }, 1_000, undefined);
+  const [reserves, tracked] = await Promise.all([
+    optionalWithinBudget("coin_liquidity", async () => {
+      const { rows } = await db.read<ReserveRow>(RESERVES_SQL, [
+        asked.map((c) => c.coin_type), asked.map((c) => c.pool_id), asked.map((c) => c.venue),
+        asked.map((c) => c.quote_type), bounds.marketCheckpoint, endMs,
+      ]);
+      return new Map(rows.map((row) => [row.coin_type, row]));
+    }, LIQUIDITY_BUDGET_MS, undefined),
+    readTrackedLiquidity(pools, trackedPoolMarket),
+  ]);
+  return (coin: HomeCoin) => {
+    const row = reserves?.get(coin.coin_type);
+    if (curves.has(coin.coin_type)) {
+      const curve = curveLiquidityOf(coin, curves.get(coin.coin_type), row, endMs);
+      return curve ? { ...coin, curve_liquidity: curve } : coin;
+    }
+    const poolKey = keys.get(coin.coin_type) ?? null;
+    const pool = (row && liquidityOf({ ...coin, pool_key: poolKey }, row, endMs)) ?? trackedLiquidityOf(tracked?.[coin.coin_type], poolKey);
+    return pool ? { ...coin, pool_liquidity: pool } : coin;
+  };
 }

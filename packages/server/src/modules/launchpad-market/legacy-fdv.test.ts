@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { legacyCoinMarket, legacyFdvUsd, newestSupplies, publishTimes, supplyOf, trackedPoolMarketOf, trackedPoolPriceUsd } from "./legacy-fdv.ts";
+import { legacyCoinMarket, legacyFdvUsd, newestSupplies, publishTimes, supplyOf, trackedPoolLiquidity, trackedPoolMarketOf, trackedPoolPriceUsd } from "./legacy-fdv.ts";
 
 test("values Wheels at the on-chain Bluefin close and rounds once after converting to USD", () => {
   const wheelsSupply = 981840660133807896n;
@@ -116,4 +116,15 @@ test("another process's answer never replaces a coin's newer supply or drops a c
   const at = (asOfMs: number) => ({ total: "100", burned: "10", asOfMs });
   assert.deepEqual(newestSupplies({ A: at(3), B: at(3), C: at(3) }, { A: at(2), B: at(4) }), { A: at(3), B: at(4), C: at(3) });
   assert.deepEqual(newestSupplies({}, { A: at(2) }), { A: at(2) });
+});
+
+test("a tracked pool's liquidity is both of its balances in dollars, or nothing", () => {
+  const coin = { poolKey: "cetus:0x1", decimals: 9, quote: { decimals: 9 } } as Parameters<typeof trackedPoolLiquidity>[1];
+  const fields = { coin_a: "2000000000000", coin_b: "30000000000" };
+  // 2,000 coins at $0.005 and 30 SUI at $0.50.
+  assert.deepEqual(trackedPoolLiquidity(fields, coin, "0.005", "0.5", 7), { poolKey: "cetus:0x1", usd: "25.00", asOfMs: 7 });
+  assert.equal(trackedPoolLiquidity({ coin_a: "1" }, coin, "0.005", "0.5", 7), undefined);
+  assert.equal(trackedPoolLiquidity(fields, coin, undefined, "0.5", 7), undefined, "never half a pool");
+  assert.equal(trackedPoolLiquidity(fields, coin, "0.005", undefined, 7), undefined);
+  assert.equal(trackedPoolLiquidity(null, coin, "0.005", "0.5", 7), undefined);
 });
