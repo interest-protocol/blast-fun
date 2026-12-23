@@ -76,6 +76,16 @@ export function compareBondingProgress(a: BondingPosition, b: BondingPosition): 
     || (a.coinType < b.coinType ? -1 : a.coinType > b.coinType ? 1 : 0);
 }
 
+/** Seats New and Bonding keep for presales. Only Home lists them, and one that nobody has backed yet ranks last. */
+export const APP_HOME_SALE_SEATS = 5;
+
+/** The rows a ranked lane shows: its first ones, always with its best `APP_HOME_SALE_SEATS` presales among them. Shared by the read, hints, and browser. */
+export function appHomeLaneRows<Row>(ranked: readonly Row[], isSale: (row: Row) => boolean): Row[] {
+  const seated = ranked.filter(isSale).slice(0, APP_HOME_SALE_SEATS);
+  const shown = new Set([...new Set([...seated, ...ranked])].slice(0, APP_HOME_COLUMN_ROWS));
+  return ranked.filter((row) => shown.has(row));
+}
+
 /** The app Home path for a window; the default window is left out so equal views share one URL. */
 export function appHomePath(window: HomeWindow = APP_HOME_DEFAULT_WINDOW, { dexSwaps = true, dexSides = false, liveMetrics = false } = {}): string {
   const params = new URLSearchParams();

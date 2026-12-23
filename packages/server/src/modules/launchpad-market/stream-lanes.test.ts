@@ -358,6 +358,30 @@ test("launches while the read is late keep New at 20 coins and drop the rest", (
   lanes.stop();
 });
 
+test("a presale nobody has backed yet keeps its place when a launch joins a full New lane, until it misses its target", () => {
+  const newIds = (endMs: number) => {
+    const lanes = new HomeLanes(() => {});
+    const sent: string[] = [];
+    lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+    const read = membership(1, Array.from({ length: 20 }, (_, i) => i + 1));
+    const last = read.lanes.new.coins[19]!;
+    read.lanes.new.coins[19] = { ...last, pool: null, x: "open", cl: null, r: ["0", "100", 0, 1, endMs], s: { ...last.s, l: null, p: 0 } };
+    lanes.apply(read);
+    lanes.launches([{
+      launchId: `0x${hex(777)}`, coinType: coinOf(777), quoteType: `0x${hex(2)}::sui::SUI`,
+      lifecycle: "live", name: "Launch", symbol: "L", iconUrl: null, createdAtMs: 9_000, graduatedAtMs: null, quoteRemaining: "1", quoteDecimals: 9,
+      progressBps: 300, partner: null,
+    }], 9_000);
+    lanes.flush();
+    lanes.stop();
+    return JSON.parse(sent.at(-1)!.split("data: ")[1]!).order["1h"] as number[];
+  };
+  const raising = newIds(Date.now() + 60_000);
+  assert.deepEqual([raising.length, raising[0], raising.at(-1)], [20, 20, 19]);
+  const missed = newIds(1);
+  assert.deepEqual([missed.length, missed.includes(19)], [20, false]);
+});
+
 test("a launch before New loads, a launch at the same time and a newer read all reach New", () => {
   const lanes = new HomeLanes(() => {});
   const sent: string[] = [];
