@@ -13,6 +13,8 @@ Object.assign(document, { oninput: null });
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { SocialViewerProvider } = await import("../../SignInGate");
+const { HeaderExtrasProvider, usePublishHeaderExtras } = await import("#web/components/blast-ui/header-extras.tsx");
+const { DEFAULT_HOTKEYS } = await import("#web/components/blast-ui/blocks/home/desktop/hotkeys.ts");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { HomeSearch } = await import("./HomeSearch.tsx");
@@ -207,4 +209,44 @@ test("Theses lists the posts someone wrote on, with their words, and leaves plai
   assert.equal(rows.length, 1);
   assert.ok(rows[0]!.textContent?.includes(text));
   assert.ok(rows[0]!.getAttribute("aria-label")?.includes(text));
+});
+
+/** On 2026-12-23 only the header's Search led to Hotkeys; the same Search opened from the left menu had no such entry. */
+test("Search leads to Hotkeys from the header and from the left menu", async () => {
+  globalThis.fetch = (async () => Response.json({}, { status: 503 })) as typeof fetch;
+  let opened = 0;
+  const onHotkeys = () => { opened += 1; };
+  function HomeKeys() {
+    usePublishHeaderExtras({ buy: null, railKeys: DEFAULT_HOTKEYS.actions, onHotkeys });
+    return null;
+  }
+  const settings = { onHotkeys, onDisplay: () => undefined };
+  for (const from of ["header", "left menu"] as const) {
+    const queries = createTestQueryClient({ queries: { gcTime: 60_000, retry: false } });
+    const container = document.body.appendChild(document.createElement("div"));
+    container.setAttribute("data-blast-ui", "");
+    const root = createRoot(container);
+    close = async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      queries.clear();
+    };
+    await act(async () => root.render(withQueryClient(queries,
+      <AppRouterContext value={router}><SocialViewerProvider callsign={null} signedIn={false}>
+        <HeaderExtrasProvider settings={from === "header" ? undefined : settings}>
+          {from === "header" && <HomeKeys />}
+          <HomeSearch {...(from === "left menu" && { external: { opener: null, onClosed: () => undefined } })} coins={[]} nowMs={0} />
+        </HeaderExtrasProvider>
+      </SocialViewerProvider></AppRouterContext>)));
+    if (from === "header") await act(async () => document.querySelector<HTMLButtonElement>("[data-home-search-trigger]")!.click());
+    const entry = await waitFor(() => [...document.querySelectorAll("button")].find((button) => button.textContent === "Hotkeys"), `the entry from the ${from}`);
+    // Only Home hears the key, so only Home's Search names it.
+    assert.equal(entry.getAttribute("aria-keyshortcuts"), from === "header" ? DEFAULT_HOTKEYS.actions.help : null);
+    const before = opened;
+    await act(async () => entry.click());
+    await waitFor(() => opened === before + 1, `Hotkeys, once Search has closed, from the ${from}`);
+    assert.equal(document.querySelector("[role=combobox]"), null);
+    await close();
+    close = undefined;
+  }
 });

@@ -229,7 +229,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
               keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs} unread={{ posts: unreadPosts }}
               view={home.view} viewKey={keys.actions.view}
               launchFilters={launches && personal.controls}
-              search={<HomeSearch coins={searchCoins} helpKey={keys.actions.help} hotkey={keys.actions.search} nowMs={nowMs} onHotkeys={openHotkeys} />}
+              search={<HomeSearch coins={searchCoins} hotkey={keys.actions.search} nowMs={nowMs} />}
               order={tabOrderControls({ keys, tabs })}
             />
           </div>

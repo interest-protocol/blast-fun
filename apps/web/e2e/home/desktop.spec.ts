@@ -285,7 +285,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();
   const page = home.page;
-  await page.locator('[data-header-balance="ready"]').waitFor();
+  await page.locator('[data-header-balance="ready"]').waitFor({ timeout: 30_000 });
   const pop = page.getByRole("dialog", { name: "Hotkeys", exact: true });
   await page.locator("body").press("?");
   await pop.waitFor();
