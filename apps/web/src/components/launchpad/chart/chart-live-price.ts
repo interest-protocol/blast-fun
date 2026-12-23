@@ -51,6 +51,11 @@ export function onOwnTrade(launchId: string, settled: () => void): () => void {
   });
 }
 
+/** The checkpoint of the viewer's latest trade on `launchId` in this tab. */
+export function useOwnTradeCheckpoint(launchId: string | null): number | null {
+  return useSyncExternalStore(subscribeOwnTrades, () => launchId === null ? null : ownTrades.get(launchId) ?? null, noPrice);
+}
+
 /** The launch whose pool `poolKey` prices, for `useChartPrice` calls below the one that names it. */
 export const ChartPriceLaunch = createContext<Readonly<{ poolKey: string | null; launchId: string }> | null>(null);
 
@@ -69,7 +74,7 @@ export function useChartPrice(poolKey: string | null, checkpoint: number | null 
 export function useChartPriceRead(poolKey: string | null, checkpoint: number | null = null, ownLaunch?: string): ChartPriceRead | null {
   const launch = useContext(ChartPriceLaunch);
   const launchId = ownLaunch ?? (launch && launch.poolKey === poolKey ? launch.launchId : null);
-  const ownTrade = useSyncExternalStore(subscribeOwnTrades, () => launchId === null ? null : ownTrades.get(launchId) ?? null, noPrice);
+  const ownTrade = useOwnTradeCheckpoint(launchId);
   const subscribe = useCallback((changed: () => void) => poolKey
     ? subscribeChartPrice(poolKey, null, changed)
     : () => {}, [poolKey]);
