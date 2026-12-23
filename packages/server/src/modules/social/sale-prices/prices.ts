@@ -24,10 +24,10 @@ export type SalePrice = Readonly<{ amount: number; version: string }>;
 
 const versionOf = (revision: number) => `admin-${revision}`;
 
-/** The admin website's price of one product, or null while it has set none. */
+/** The admin website's price of one product, or null while it has set none. A name's price from when names cost USDC is none. */
 export async function readSalePrice(db: ReadableDatabase, product: SaleProduct): Promise<SalePrice | null> {
   const { rows: [row] } = await db.read<{ amount: number; revision: number }>(
-    "SELECT amount, revision FROM mission_control_sale_price WHERE product = $1",
+    "SELECT amount, revision FROM mission_control_sale_price WHERE product = $1 AND (product <> 'coin_name' OR currency = 'SUI')",
     [product],
   );
   return row ? { amount: row.amount, version: versionOf(row.revision) } : null;
@@ -43,8 +43,8 @@ export async function setSalePrice(
   if (before?.amount === request.amount) return { before, after: before };
   const { rows: [row] } = await prices.write<{ amount: number; revision: number }>(
     "mission_control_sale_price",
-    `INSERT INTO mission_control_sale_price AS price (product, amount) VALUES ($1, $2)
-     ON CONFLICT (product) DO UPDATE SET amount = excluded.amount, revision = price.revision + 1, updated_at = now()
+    `INSERT INTO mission_control_sale_price AS price (product, amount, currency) VALUES ($1, $2, 'SUI')
+     ON CONFLICT (product) DO UPDATE SET amount = excluded.amount, currency = excluded.currency, revision = price.revision + 1, updated_at = now()
      RETURNING amount, revision`,
     [request.product, request.amount],
   );
@@ -54,7 +54,7 @@ export async function setSalePrice(
 
 export type CoinNameTerms = CoinNameSettings & Readonly<{ priceMist: bigint; priceVersion: string }>;
 
-/** What a name is sold at, or null while the admin website has set no price: names have no other. */
+/** What a name is sold at, or null while the admin website has set no price in SUI: names have no other. */
 export function coinNamesAt(settings: CoinNameSettings, price: SalePrice | null): CoinNameTerms | null {
   if (price === null) return null;
   return { ...settings, priceMist: BigInt(price.amount) * MIST_PER_SUI, priceVersion: price.version };

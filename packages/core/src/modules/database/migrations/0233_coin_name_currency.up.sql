@@ -8,3 +8,10 @@ SET LOCAL lock_timeout = '3s';
 ALTER TABLE mission_control_coin_name
   ADD COLUMN currency TEXT NOT NULL DEFAULT 'USDC'
     CONSTRAINT mission_control_coin_name_currency_check CHECK (currency IN ('USDC', 'SUI'));
+
+-- The coin a price was set in; everything but a coin name was always in SUI.
+-- A name's price from before is a number of USDC, and nobody chose it in SUI:
+-- without 'SUI' here names stay closed until the admin website sets a new one.
+ALTER TABLE mission_control_sale_price
+  ADD COLUMN currency TEXT
+    CONSTRAINT mission_control_sale_price_currency_check CHECK (currency = 'SUI');

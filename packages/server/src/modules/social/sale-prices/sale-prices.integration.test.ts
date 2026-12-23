@@ -37,14 +37,21 @@ test("the admin website sets a price for the next buyers, and every change keeps
       { product: "post_quantum", amount: 2.5, currency: "SUI", hours: null, on_sale: true, history: [] },
     ]);
     assert.equal(await selling(), null, "a name is not sold before its first price");
+    // As a server from before names cost SUI writes it, and as it is in production.
+    await web.query("INSERT INTO mission_control_sale_price (product, amount) VALUES ('coin_name', 75), ('boost', 1)");
+    assert.equal(await selling(), null, "75 USDC is not a price in SUI");
+    assert.equal((await list()).products[0]?.amount, null);
+    assert.equal((await readSalePrice(reader, "boost"))?.amount, 1, "a boost's price was always in SUI");
 
     const change = async (body: unknown) => await (await route(post(body))).json() as { changed?: boolean };
-    assert.equal((await change({ product: "coin_name", amount: 75, reason: "Jose: raise" })).changed, true);
+    assert.equal((await route(post({ product: "coin_name", amount: 75, reason: "a page that still says USDC" }))).status, 409);
+    assert.equal(await selling(), null);
+    assert.equal((await change({ product: "coin_name", amount: 75, currency: "SUI", reason: "Jose: raise" })).changed, true, "the same number, now in SUI");
     const first = await selling();
-    assert.deepEqual([first?.priceMist, first?.priceVersion], [75_000_000_000n, "admin-1"]);
-    assert.equal((await change({ product: "coin_name", amount: 75, reason: "again" })).changed, false, "the same price keeps its version");
-    await change({ product: "coin_name", amount: 60, reason: "Jose: sale" });
-    assert.equal((await selling())?.priceVersion, "admin-2");
+    assert.deepEqual([first?.priceMist, first?.priceVersion], [75_000_000_000n, "admin-2"]);
+    assert.equal((await change({ product: "coin_name", amount: 75, currency: "SUI", reason: "again" })).changed, false, "the same price keeps its version");
+    await change({ product: "coin_name", amount: 60, currency: "SUI", reason: "Jose: sale" });
+    assert.equal((await selling())?.priceVersion, "admin-3");
     // A price never opens a sale: a boost has one now and is still closed.
     await change({ product: "boost", amount: 25, reason: "Jose: first price" });
 
@@ -77,7 +84,7 @@ test("the admin website sets a price for the next buyers, and every change keeps
     assert.deepEqual(names?.history.map(({ from, to, currency, reason }) => [from, to, currency, reason]),
       [[75, 60, "SUI", "Jose: sale"], [null, 75, "SUI", "Jose: raise"], [null, 1, "USDC", "Jose: first test"]]);
     assert.deepEqual([boost?.amount, boost?.on_sale, boost?.history.map(({ from, to, currency }) => [from, to, currency])],
-      [25, false, [[null, 25, "SUI"], [null, 1, "SUI"]]]);
+      [25, false, [[1, 25, "SUI"], [null, 1, "SUI"]]]);
     assert.deepEqual([presale?.amount, presale?.on_sale, presale?.history[0]?.from], [1, true, 10]);
     assert.deepEqual([launch?.amount, launch?.history.map(({ from, to }) => [from, to])], [0, [[2, 0], [0, 2]]]);
     assert.deepEqual([postQuantum?.amount, postQuantum?.history[0]?.from], [1, 2.5]);

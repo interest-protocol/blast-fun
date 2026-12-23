@@ -9,3 +9,6 @@ BEGIN
   END IF;
 END $$;
 ALTER TABLE mission_control_coin_name DROP COLUMN currency;
+-- A price in SUI would read as USDC too: without it the server sells names at its own USDC price.
+DELETE FROM mission_control_sale_price WHERE product = 'coin_name' AND currency = 'SUI';
+ALTER TABLE mission_control_sale_price DROP COLUMN currency;

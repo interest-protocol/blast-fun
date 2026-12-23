@@ -16,7 +16,7 @@ import { readSalePrice, SALE_PRICE_MAX, SALE_PRODUCTS, salePriceMin, setSalePric
  * presale, launching a coin and a post-quantum coin cost, all in SUI.
  *
  *   GET                              today's price of each, how long it lasts, whether it is on sale, and its last changes
- *   POST {product, amount, reason}   sets one price for the next buyers
+ *   POST {product, amount, currency, reason}   sets one price for the next buyers
  *
  * An order already made keeps its own price, and a buyer whose screen shows the
  * old one is told that the price changed. Neither method opens or closes a sale,
@@ -31,8 +31,13 @@ const changeSchema = z.strictObject({
   product: z.enum(SALE_PRODUCTS),
   /** Whole SUI. */
   amount: z.number().int().max(SALE_PRICE_MAX),
+  /** The coin the operator's page showed. */
+  currency: z.literal(CURRENCY).optional(),
   reason: z.string().trim().min(1).max(500).refine((value) => !/[\u0000-\u001f\u007f]/.test(value)),
 }).refine(({ product, amount }) => amount >= salePriceMin(product));
+
+/** A page from before 2026-12-23 asks for a name's price in USDC and says no coin. */
+const isInOldCoin = ({ product, currency }: z.infer<typeof changeSchema>) => product === "coin_name" && currency === undefined;
 
 function failure(status: number, code: string, message: string): Response {
   return publicJson({ error: { code, message } }, { status, headers: HEADERS });
@@ -113,6 +118,7 @@ async function change(request: Request, pool: () => Pool, config: () => SaleSett
   if (!parsed.success) {
     return failure(400, "ADMIN_REQUEST_INVALID", `Enter a whole number from 1 to ${SALE_PRICE_MAX} (0 makes launching a coin free) and a reason (1 to 500 characters).`);
   }
+  if (isInOldCoin(parsed.data)) return failure(409, "ADMIN_PAGE_OUTDATED", "Coin names cost SUI now. Reload the page and enter the price again.");
   const { product, amount, reason } = parsed.data;
   const changed = await withTransaction(pool(), async (transaction) => {
     const { before, after } = await setSalePrice(transaction.forModule("launchpad-sale-prices"), { product, amount });

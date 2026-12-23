@@ -3,13 +3,14 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 
 import { bcs } from "@mysten/sui/bcs";
-import { fromBase64, normalizeSuiAddress } from "@mysten/sui/utils";
+import { fromBase64, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { urlAs } from "../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../core/test/fixtures/modules/database/template.ts";
 import { fixtureChainNode, SUI_MAINNET_CHAIN_IDENTIFIER } from "../../../../core/test/fixtures/modules/presale/deployment/fixtures.ts";
 import { kindOf, SENDER } from "../../../../core/test/fixtures/modules/sponsor/fixtures.ts";
 import { CAP, CLOCK, DID, fixtureChain, identity, MemoryLimiter, SPONSOR } from "../../../test/fixtures/modules/sponsor/route-fixtures.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { createPresaleDeploymentGate } from "@blast/core/modules/presale/deployment/service.ts";
@@ -31,6 +32,12 @@ import { createSponsorService } from "./service.ts";
 const url = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
 const COIN = `0x${"c3".repeat(32)}`;
 const AMOUNT = 1_000_000_000n;
+
+/** What a payment's bytes take from the buyer's address balance: each amount and its coin. */
+function withdrawals(bytes: string) {
+  const { inputs } = bcs.TransactionData.parse(fromBase64(bytes)).V1!.kind.ProgrammableTransaction!;
+  return inputs.flatMap(({ FundsWithdrawal: taken }) => taken ? [[taken.reservation.MaxAmountU64, normalizeStructTag(taken.typeArg.Balance)]] : []);
+}
 
 async function open() {
   const database = await freshTestDatabase();
@@ -112,7 +119,7 @@ test("a coin name is paid for: its order becomes sponsored bytes, then a paid na
   const id = claim.order.order_id;
   const answer = await s.sponsor.sponsorCoinName({ ...s.request, intent: "coin_name", reservationId: id });
   assert.equal(answer.reservation_id, id);
-  assert.match(JSON.stringify(bcs.TransactionData.parse(fromBase64(answer.transaction_bytes))), /::sui::SUI/, "the bytes to sign pay in SUI");
+  assert.deepEqual(withdrawals(answer.transaction_bytes), [[String(AMOUNT), SUI_COIN_TYPE]], "the bytes to sign pay the order's price in SUI");
   assert.deepEqual(await s.reservations(), [{ id, intent: "coin_name", state: "reserved" }]);
   assert.deepEqual(await s.attempts(), []);
 

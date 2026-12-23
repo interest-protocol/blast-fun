@@ -10,7 +10,8 @@ The admin website sets what everything Blast itself charges for costs (Jose,
   Launching a coin may also cost 0, and does until a price is set.
 
 Everything is paid in SUI (Jose, 2026-12-23), so that the treasury holds SUI. A
-coin name was in USDC before that. The number set then stays, and now means SUI.
+coin name was in USDC before that. A number set then is not a price in SUI: names
+are closed until a new one is entered.
 
 - The next buyer pays the new price at once. Pages show it within about a minute
   (10 seconds in the backend's shared cache plus the edge's share window). A buyer
@@ -18,7 +19,8 @@ coin name was in USDC before that. The number set then stays, and now means SUI.
   A purchase already being made when the price changes keeps the price it began with.
 - An order keeps the price it was made at. Its `price_version` is `admin-<n>`,
   the nth price set here, or the date of the price list in the code.
-- A price never opens or closes a sale. That stays with the service's settings
+- A price never opens or closes a sale, except that coin names wait for their first
+  price in SUI. That stays with the service's settings
   (the treasury, the pause and the read switches), and so does who may buy during
   a test.
 - Until a price is set here, a coin name is not sold. A boost costs the service's
@@ -29,10 +31,11 @@ coin name was in USDC before that. The number set then stays, and now means SUI.
 
 `/api/admin/prices` uses the same private bearer as the
 [check mark](verified-mark.md). `GET` returns each price and the coin it is in, the hours a buyer has it for, whether it is on sale
-and its last ten changes, each with the coin it was in. `POST {product, amount, reason}` sets one; `product` is
-`coin_name`, `boost`, `presale`, `coin_launch` or `post_quantum`. The price is one row per product in
-`mission_control_sale_price` (migrations `0229_admin_controls`, `0231_presale_price` and
-`0232_launch_prices`), and every change
+and its last ten changes, each with the coin it was in. `POST {product, amount, currency, reason}` sets one; `product` is
+`coin_name`, `boost`, `presale`, `coin_launch` or `post_quantum`, and `currency` is
+`SUI`. A coin name's price without it is refused (409): that page still says USDC. The price is one row per product in
+`mission_control_sale_price` (migrations `0229_admin_controls`, `0231_presale_price`,
+`0232_launch_prices` and `0233_coin_name_currency`), and every change
 appends a `price.set` row to `social_operator_log` in the same transaction.
 
 The migration has to be on the database before the code: without its tables no

@@ -148,18 +148,21 @@ read switch is off.
 
 ### Releasing the change from USDC to SUI
 
-An API server from before the change reads every order as USDC, so an open SUI
-order must never meet one. Release in this order:
+An API server from before the change reads every order as USDC, so it must never
+meet an order in SUI. Names therefore stay closed until someone enters a price in
+SUI on the admin website, and that is the last step:
 
 1. Migration 0233, while the old servers still run. What they write is USDC, and
    the column says so.
-2. The API, on every server. No page asks for SUI yet, so names are closed for a
-   while. Name links keep opening.
-3. The web page that asks for SUI, once no old API server is left.
+2. The API, on every server. Names are closed now: the old price was in USDC.
+   Name links keep opening.
+3. The admin website and the web page that asks for SUI, in any order. Reload an
+   admin page that was open: it still says USDC, and its price is refused.
+4. Once no old API server is left, enter the price in SUI. Names are on sale.
 
-After the first sale in SUI, do not roll the API back past this change: it would
-show a refund of 1 SUI as 1,000 USDC. If it has to be, set
-`BLAST_COIN_NAMES_PAUSED=1` first.
+From then on do not roll the API back past this change, not even with names
+paused: the old one shows a refund of 1 SUI as 1,000 USDC. Pause names and fix
+forward instead.
 
 ### Before the next dev-to-main release
 
